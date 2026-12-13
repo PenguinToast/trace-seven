@@ -46,8 +46,7 @@
 !game/public/trace-192.png
 !game/public/trace-512.png
 !game/public/trace-maskable.png
-!game/public/back-orbit.webp
-!game/public/back-koi.webp
+!game/public/back-*.webp
 !game/public/cel-*.webp
 !game/public/heist-art/*.webp
 !game/public/home-art/*.webp

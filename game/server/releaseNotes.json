@@ -748,5 +748,12 @@
     "changes": [
       "In Recent games and Match history, select an opponent’s name to open their profile if it’s public."
     ]
+  },
+  {
+    "id": "illustrated-card-backs",
+    "title": "Illustrated card backs",
+    "changes": [
+      "Try the four redesigned card backs in Settings or under Personalize → Table on your profile."
+    ]
   }
 ]

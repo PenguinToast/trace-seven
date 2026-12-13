@@ -1,16 +1,25 @@
 import { cards } from './catalog.ts'
 import type { CardBack } from './protocol.ts'
 
+export const sleeveArt = {
+  Koi: '/back-koi.webp',
+  Orbit: '/back-orbit.webp',
+  Skyhook: '/back-skyhook.webp',
+  Vault: '/back-vault.webp',
+  Headquarters: '/back-headquarters.webp',
+  Laboratory: '/back-laboratory.webp',
+} as const satisfies Record<Exclude<CardBack, 'Classic' | 'Trace'>, string>
+
 // Only named artwork ships to clients. A portrait can also be the ID of
 // a printed identity, independent of the player's match history.
 export const illustrations = {
-  Koi: ['/back-koi.webp', 'center'],
-  Orbit: ['/back-orbit.webp', 'center'],
+  Koi: [sleeveArt.Koi, 'center'],
+  Orbit: [sleeveArt.Orbit, 'center'],
   Skyhook: ['/heist-art/site-skyhook.webp', '93% center'],
   Vault: ['/heist-art/site-vault.webp', '91% center'],
   Headquarters: ['/heist-art/site-headquarters.webp', '78% center'],
   Laboratory: ['/heist-art/site-lab.webp', '92% center'],
-} as const satisfies Record<Exclude<CardBack, 'Classic' | 'Trace'>, readonly [string, string]>
+} as const
 export type Illustration = keyof typeof illustrations
 export const isIllustration = (name: string): name is Illustration => Object.hasOwn(illustrations, name)
 

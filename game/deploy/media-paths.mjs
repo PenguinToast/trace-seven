@@ -1,3 +1,4 @@
+import { sleeveArt } from '../appearance.ts'
 import { styleArtPaths } from '../cardStyles.ts'
 import translatedArt from '../data/translatedArt.json' with { type: 'json' }
 import { cards } from '../catalog.ts'
@@ -13,9 +14,10 @@ import { fullArt } from '../ui/cards/cardArt.ts'
 export function mediaPaths() {
   const paths = new Set([
     '/rain.svg', '/favicon.svg', '/favicon.ico', '/apple-touch-icon.png', '/trace-192.png', '/trace-512.png',
-    '/trace-maskable.png', '/back-orbit.webp', '/back-koi.webp', '/credit.ttf', '/barlow-Barlow-Medium.ttf',
+    '/trace-maskable.png', '/credit.ttf', '/barlow-Barlow-Medium.ttf',
     '/barlowcondensed-BarlowCondensed-SemiBold.ttf', '/barlowcondensed-BarlowCondensed-BoldItalic.ttf',
     '/barlow-OFL.txt', '/barlowcondensed-OFL.txt',
+    ...Object.values(sleeveArt),
     ...scenePaths(),
     ...Object.values(translatedArt).flatMap(prints => Object.values(prints)),
     '/voice/silence.mp3', ...[...script.keys()].map(key => '/voice/' + key + '.mp3'),
