@@ -367,6 +367,7 @@ export async function handleCommand(
     checkSpectator(m, side)
     const sub = subscribe(m, p)
     const value = viewingSnapshot(m, await store.head(m), sub)
+    value.portraits = await store.portraits.get(m)
     if (value.allowSpectatorChat) value.chat = chatLines(m, owner)
     connection.following = sub
     return { value }
@@ -397,7 +398,9 @@ export async function handleCommand(
       store.botErrors.delete(m.id)
       const head = await store.head(m)
       context.schedule(m, head)
-      return { value: snapshot(m, side, head, store.botErrors.get(m.id), context.spectatorNames(m.id)) }
+      const value = snapshot(m, side, head, store.botErrors.get(m.id), context.spectatorNames(m.id))
+      value.portraits = await store.portraits.get(m)
+      return { value }
     }
     case 'replayLink':
       return { value: replayLink(m, side, p.branch) }

@@ -251,6 +251,8 @@ export type Snapshot = {
   /** Admin observers use a separate read-only feed and log. */
   admin?: true
   cardBacks?: TableBacks
+  /** Current account artwork on live multiplayer boards. Never part of a recording. */
+  portraits?: Partial<Record<Side, string>>
   botTier?: number
   spectator?: Record<Side, string>
   spectatorNames?: string[]

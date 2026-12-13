@@ -85,7 +85,9 @@
 .pcPortraits button {
   display: flex; flex-direction: column; justify-content: start; min-width: 0; gap: 6px;
   padding: 0 0 4px; border: 0; background: transparent; font: 1rem/1.1 cond; text-wrap: balance;
+  overflow-wrap: anywhere;
 }
+.pcPortraits + h3 { margin: 8px 0 0; font: 1.1rem cond; color: var(--dim); }
 .pcPortraits .pcPortrait { width: 100%; max-width: clamp(110px, 16dvh, 140px); }
 .pcArtChoices:has(+ .pcPortraits) { justify-content: center; margin-bottom: 4px; }
 .pcLandscapes { display: grid; gap: 8px; grid-template-columns: repeat(3,minmax(0,1fr)); }

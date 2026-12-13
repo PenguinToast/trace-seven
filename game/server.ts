@@ -109,6 +109,7 @@ async function publish(matchId: string, { reopened, renamed, rooms, privateTo, a
     const recipients = await auth.authorizedSockets(interested.map(([ws]) => ws), db)
     if (recipients.size) {
       const prev = await store.head(m)
+      const portraits = await store.portraits.get(m)
       const boards = new Map<Perspective, Snapshot>()
       let adminBoard: Snapshot | undefined
       const viewers = cluster.audience.names(m.id)
@@ -122,7 +123,9 @@ async function publish(matchId: string, { reopened, renamed, rooms, privateTo, a
         const s = seat(m, c.owner)
         if (s) {
           if (progress && !progress.has(s)) progress.set(s, await store.archive.lobbyGames(c.owner, !c.user))
-          send(ws, { snapshot: snapshot(m, s, prev, store.botErrors.get(m.id), viewers), games: progress?.get(s) })
+          const board = snapshot(m, s, prev, store.botErrors.get(m.id), viewers)
+          board.portraits = portraits
+          send(ws, { snapshot: board, games: progress?.get(s) })
           if (audienceEvent) send(ws, { spectatorEvent: audienceEvent })
         }
         const watch = c.adminWatch
@@ -151,6 +154,7 @@ async function publish(matchId: string, { reopened, renamed, rooms, privateTo, a
           const { perspective } = c.following
           if (!boards.has(perspective)) boards.set(perspective, viewingSnapshot(m, prev, c.following))
           const board = boards.get(perspective)!
+          board.portraits = portraits
           send(ws, { snapshot: board.allowSpectatorChat ? { ...board, chat: chatLines(m, c.owner) } : board })
           c.following.revision = m.revision
           c.following.chatNumber = chatNumber
@@ -178,7 +182,7 @@ async function roomsChanged(initial?: WebSocket, starting?: string, roomChat?: s
     if (!roomChat) trackedRoomOwners = []
     return
   }
-  await store.read(async () => {
+  return store.read(async () => {
     const recipients = await auth.authorizedSockets(players, db)
     const owner = initial && recipients.has(initial) && connections.get(initial)?.owner
     const games = owner ? await store.archive.lobbyGames(owner) : undefined
@@ -223,6 +227,7 @@ async function roomsChanged(initial?: WebSocket, starting?: string, roomChat?: s
           send(ws, { spectatorEvent: { ...event, room: sub.id } })
       }
     }
+    return all
   })
 }
 async function sendLobbyChat(recipients: Iterable<WebSocket>) {
@@ -530,7 +535,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
 }
 
 const cluster = await clusterEvents(db, change => {
-  if (!connections.size) return
+  if (!connections.size && !change.portraitOwner) return
   enqueue('cluster', async () => {
     if (change.audienceEvent) {
       const { room, match } = change.audienceEvent
@@ -538,8 +543,14 @@ const cluster = await clusterEvents(db, change => {
       await roomsChanged(undefined, undefined, undefined, room ? event : undefined)
       if (match) await publish(match, { audienceEvent: event })
     } else if (change.presenceOnly) await refreshPresence()
-    else if (change.portraitOwner && trackedRoomOwners.includes(change.portraitOwner)) await roomsChanged()
-    else if (change.rooms) await roomsChanged(undefined, change.starting, change.roomChat, change.roomEvent)
+    else if (change.portraitOwner) {
+      store.portraits.invalidate(change.portraitOwner)
+      if (trackedRoomOwners.includes(change.portraitOwner)) {
+        const rooms = await roomsChanged()
+        for (const r of rooms ?? []) if (r.match && seat(r, change.portraitOwner))
+          await publish(r.match, { rooms: true })
+      }
+    } else if (change.rooms) await roomsChanged(undefined, change.starting, change.roomChat, change.roomEvent)
     if (change.lobbyChat) await lobbyChatChanged()
     if (change.spectatorRoom) await spectatorRoomChanged(change.spectatorRoom, change.seatedOwner)
     // Recheck subscriptions after any in-flight spectate request on this pod.

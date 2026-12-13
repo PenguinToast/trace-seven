@@ -1,7 +1,10 @@
 import { useLanguage } from '../i18n/language.tsx'
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { observeLayout } from './observeLayout.ts'
 import type { Face, Side } from '../../types.ts'
+import { isPortrait } from '../../appearance.ts'
+import { Portrait, usePortraitLabel } from '../account/Personalize.tsx'
+import { Modal } from '../shared.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { AbilityNotches, abilityLimitNote } from '../cards/AbilityLimits.tsx'
@@ -49,6 +52,33 @@ function FittedLabel({ wide, short }: { wide: string; short?: string }) {
   return <span className="seatFit" ref={ref}><span>{wide}</span><span>{short}</span></span>
 }
 
+function SeatPortrait({ portrait, name, role, identity }: {
+  portrait: string; name: string; role: string; identity: string
+}) {
+  const { t } = useLanguage()
+  const portraitLabel = usePortraitLabel()
+  const [open, setOpen] = useState(false)
+  const label = t('Portrait') + ' · ' + name
+  const picture = <span className="pcPortrait"><Portrait name={portrait} /></span>
+  return <>
+    <button className="seatPortrait bare" aria-haspopup="dialog" aria-label={label}
+      title={label} onClick={() => setOpen(true)}>
+      {picture}
+    </button>
+    {open && <Modal label={label} close={() => setOpen(false)}>
+      <div className="seatPortraitDetail">
+        <figure>{picture}<figcaption>{portraitLabel(portrait)}</figcaption></figure>
+        <div>
+          <small>{role}</small>
+          <bdi>{name}</bdi>
+          <small>{t('Identity')}</small>
+          {identity}
+        </div>
+      </div>
+    </Modal>}
+  </>
+}
+
 type Props = {
   side: Side
   identity: Face
@@ -84,6 +114,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
   const label = [role, name === role ? undefined : name, presence && t(presence), printed].filter(Boolean).join(' · ')
   const note = t(ready ? 'Review identity abilities' : 'Inspect identity')
   const details = t(expanded ? 'Hide player details and piles' : 'Show player details and piles')
+  const portrait = match.snap.portraits?.[side]
   const usePortrait = chapter && (self || chapter.opponentPortrait)
   const art = faceArt(identity)
   return (
@@ -127,6 +158,8 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
           <FittedLabel wide={t(ownerReminder ?? cue.wide)} short={ownerReminder ? cue.ownerShort && t(cue.ownerShort) : t(cue.short)} />
         </span>}
       </button>
+      {isPortrait(portrait) && <SeatPortrait key={side}
+        portrait={portrait} name={name} role={role} identity={printed} />}
       <button className="seatToggle bare" aria-expanded={expanded}
         title={details} aria-label={details + ' · ' + display} onClick={toggle}>
         <svg aria-hidden="true" viewBox="0 0 16 16" width="16">
