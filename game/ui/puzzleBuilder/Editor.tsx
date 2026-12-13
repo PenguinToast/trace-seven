@@ -1,4 +1,5 @@
-import { hasRecording } from '../../puzzles/author.ts'
+import { puzzlePause, puzzlePayment, replyOption } from '../../puzzles/recording.ts'
+import { actionRepliesOnly, hasRecording } from '../../puzzles/author.ts'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Replies, type ReplyForm } from './Replies.tsx'
 import { locate, nextRemote, setupZones } from '../../puzzles/editorZones.ts'
@@ -44,6 +45,12 @@ export function Editor(props: Props) {
   const editing = mode === 'edit', recording = mode === 'record'
   const [reply, setReply] = useState<ReplyForm>({})
   const offer = recording && board?.offer
+  const actionsOnly = !!offer && actionRepliesOnly(draft)
+  const picked = offer && (reply.picked ?? offer.selected)
+  const payment = offer && board.view.funding && (reply.extra && reply.extra.key === picked
+    ? reply.extra.move : offer.options.find(o => o.key === picked)?.move)
+  const recordedPayment = payment && payment.kind === 'pay' && payment.remaining
+    ? [payment.credits, ...payment.remaining.map(source => source.credits)] : undefined
   const inspectNext = useRef<Inspect | undefined>(undefined)
   useEffect(() => {
     const intent = inspectNext.current
@@ -99,8 +106,11 @@ export function Editor(props: Props) {
     if (key === 'undo') return seek(Math.max(0, cursor - 1))
     if (key === 'reset-puzzle') return seek(0)
     if (offer) {
-      const match = !Object.values(plan ?? {}).some(Boolean) && offer.options.find(o => o.key === key)
-      setReply(match ? { ...reply, picked: match.key, bundled: false } : { ...reply, bundled: true })
+      const move = actionsOnly ? undefined
+        : plan?.fundingPlan ? puzzlePayment(board.view, key, plan.fundingPlan)?.move : puzzlePause(board.view, key)
+      const extra = move && replyOption(move)
+      const match = extra ?? (!Object.values(plan ?? {}).some(Boolean) && offer.options.find(o => o.key === key))
+      setReply(match ? { ...reply, picked: match.key, extra, bundled: false } : { ...reply, bundled: true })
       open('reply')
       return
     }
@@ -227,6 +237,7 @@ export function Editor(props: Props) {
       puzzle={{ position, library: back, review: () => open('solution'), statsButton: null, hintsButton: null,
         revealed, reveal, complete: false }}
       editor={{
+        recordedPayment, actionsOnly,
         panel: !recording ? panel : undefined,
         position: !editing ? undefined : {
           setup: () => open('goal'),

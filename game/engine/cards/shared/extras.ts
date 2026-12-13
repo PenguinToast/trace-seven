@@ -43,7 +43,7 @@ export { once } from '../../turnLimits.ts'
 
 // Show the last spend through the turn, then retire the empty agenda's cue.
 export const agendaLimit = (label: string) =>
-  turnLimit(label, usedThisTurn, (g, p) => p.counters.agenda > 0 || usedThisTurn(g, p))
+  turnLimit(label, undefined, (g, p) => p.counters.agenda > 0 || usedThisTurn(g, p))
 
 export const isCorp = (g: Game, p: Piece) => g.corp.scored.includes(p)
 

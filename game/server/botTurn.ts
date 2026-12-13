@@ -19,8 +19,10 @@ function plan({ match, head, side }: BotTurn, metrics?: BotContext['metrics']) {
     checkRevision(match.revision)
     const memory = structuredClone(match.memory)
     const view = { ...seatView(head.frame, side), decklist: match.seats[side].deck?.cards }
-    const scripted = lessonStep(match, view)?.key ?? puzzleReply(view, match.puzzlePlan, memory, () => head.frame.omni)
-    if (scripted !== undefined) return { key: scripted, memory }
+    const lesson = lessonStep(match, view)
+    if (lesson) return { key: lesson.key, memory }
+    const scripted = puzzleReply(view, match.puzzlePlan, memory, () => head.frame.omni)
+    if (scripted) return { key: scripted.key, plan: scripted.plan, memory }
     const started = performance.now()
     try {
       const tier = match.adaptive?.tier ?? match.level!
@@ -59,7 +61,7 @@ export async function playBotTurn({ store, online, changed, metrics }: BotContex
     if (head.frame[side].decision !== side) return
     if ('error' in choice) throw choice.error
     current.memory = choice.memory
-    await store.move(current, side, choice.key)
+    await store.move(current, side, choice.key, choice.plan)
     await changed(current)
     return { moved: current }
   })

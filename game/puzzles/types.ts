@@ -2,7 +2,7 @@ import { cardCounterKinds } from '../cardCounters.ts'
 import type { CardPosition } from './locations.ts'
 import type { PlaybackMove } from '../engine/playbackMove.ts'
 import { serverZones } from '../engine/state.ts'
-import { currentTimingVersion } from '../engine/timing.ts'
+import { currentTimingVersion, type InitialTiming } from '../engine/timing.ts'
 import type { Side, View } from '../types.ts'
 
 export function isCommunityPuzzle(id: string) {
@@ -31,6 +31,8 @@ export function puzzleTurn(view: Pick<View, 'turn' | 'active'>, side: Side) {
 
 export type Slot = string | {
   id: string
+  marks?: Record<string, number>
+  installed?: number
   counters?: Record<string, number>
   rezzed?: boolean
   hosted?: Slot[]
@@ -39,12 +41,12 @@ export type Slot = string | {
 export const idOf = (slot: Slot) => typeof slot === 'string' ? slot : slot.id
 export const hostedCards = (slot: Slot) => typeof slot === 'string' ? [] : slot.hosted ?? []
 type Seat = {
-  identity: string
+  identity: Slot
   credits: number
   hand?: string[]
   deck?: string[]
   discard?: string[]
-  scored?: string[]
+  scored?: Slot[]
   tags?: number
 }
 
@@ -78,6 +80,7 @@ export type Puzzle = {
   side: Side
   // Active seat at the opening action window. Defaults to the solver.
   active?: Side
+  timing?: InitialTiming
   difficulty: 1 | 2 | 3 | 4
   art: string
   intel?: PuzzleIntel[]
@@ -98,6 +101,10 @@ export type Puzzle = {
 }
 
 export const openingSide = (p: Pick<Puzzle, 'side' | 'active'>) => p.active ?? p.side
+// Match.serial advances once per active turn. Card use and install stamps
+// have the same values in an authored position and a saved match.
+export const openingSerial = (p: Pick<Puzzle, 'side' | 'active'>) =>
+  2 * puzzleStartTurn - Number(p.side === 'corp') - Number(openingSide(p) !== p.side)
 export const openingClicks = (p: Puzzle, side: Side) => side === openingSide(p) ? p.clicks : 0
 
 // A reply is offered once, in the opponent's action phase after this

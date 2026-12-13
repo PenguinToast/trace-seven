@@ -31,6 +31,18 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Turn history and payment timing · December 13, 2026
+
+The following checks passed on all 68 emulated layouts above, including both browsers at every iPhone Duo size and the short landscape phones.
+
+- In Goal & setup, add, count and remove earlier actions and events from this turn and the previous turn. Set and clear a mark. Mark a specific hosted copy as installed and its ability as used. Set uses on an identity and scored agenda, rotate, change the starting side, save and reload.
+- Set independent starting timing for each side. Check Smart, Always, Stop at all windows, Run begins and the Runner’s program review. Check help, rotation, dismissal, keyboard focus and persistence. Record, undo and redo the solver’s choices.
+- Record an opponent’s timing change and exact payment. Reopen Edit reply, check the saved split, select Suggested, edit the amounts and verify the winning line. Publish three sample lines locally and replay as a guest. Check that the opponent’s timing stays private and the solver’s settings survive playback.
+- In a two-player match, change payment timing through the menu and the board. Check help, rotation, switching modes and reload. Install The Twinning with Paladin Poėmu available. Confirm that Smart pauses with the usual split and no strategy hint. Clear the amounts, return to Suggested and pay from the pool. Check the subsequent counter and the other player’s view.
+- Check the four updated highlights, scrolling, rotation and dismissal in English and a second language per layout, covering all 12 translations.
+
+Some concurrent runs hit test-server connection limits or page-load timeouts. The affected layouts passed on retry. Gameplay was tested in English. No physical devices were tested.
+
 ## Puzzle openings and credit choices · December 13, 2026
 
 The following walkthroughs passed on all 68 emulated layouts above, including both browsers at every iPhone Duo size and the short landscape phones.

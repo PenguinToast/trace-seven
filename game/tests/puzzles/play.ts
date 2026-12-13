@@ -11,7 +11,8 @@ function respond(g: Match) {
   for (let n = 0; !g.winner && g.actingSeat !== player; n++) {
     if (n > 50) throw Error('Opponent stalled')
     const view = g.project(g.actingSeat)
-    g.apply(g.actingSeat, puzzleReply(view, plan, memory, () => g.project('omni')) ?? choose(view, 'hard', memory, undefined, false))
+    const reply = puzzleReply(view, plan, memory, () => g.project('omni'))
+    g.apply(g.actingSeat, reply?.key ?? choose(view, 'hard', memory, undefined, false), reply?.plan)
   }
 }
 export function start(p: PublishedPuzzle, spectators = false, tieBreak = 0) {

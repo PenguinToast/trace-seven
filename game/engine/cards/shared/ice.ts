@@ -281,7 +281,7 @@ export const firstFullBreak = (label: string, fx: Effect): Definition => {
   }
   fullBreak.order = fx.order
   return {
-    turnLimits: [turnLimit(label, (g, p) => p.marks.full === g.serial)],
+    turnLimits: [turnLimit(label, 'full')],
     when: { fullBreak: (g, p, t) => t === p && p.marks.full !== g.serial },
     on: { fullBreak },
   }

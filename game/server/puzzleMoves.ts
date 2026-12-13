@@ -3,14 +3,15 @@ import { decisionLabel } from '../decisionLabels.ts'
 import { moveMessage, playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { labeled } from '../engine/messages.ts'
 import type { Match } from '../engine.ts'
-import { parseStop, pauseForKey, pauseSettings } from '../engine/timing.ts'
+import { pauseSettings } from '../engine/timing.ts'
 import { canBreak } from '../engine/breakPlan.ts'
 import { observeDecision, rememberAction, type Memory } from '../ai/memory.ts'
 import { serverZones } from '../engine/state.ts'
 import { pilePositions } from '../puzzles/locations.ts'
 import { matchesBoard } from '../puzzles/conditions.ts'
 import { puzzleTurn, type PublishedPuzzle, type PuzzleDecision, type PuzzleLine, type PuzzleMoment, type PuzzleMove, type PuzzlePlans } from '../puzzles/types.ts'
-import { jsonEncoder, stableJSON } from '../stableJSON.ts'
+import { stableJSON } from '../stableJSON.ts'
+import { puzzlePause, puzzlePayment, withoutUIDs } from '../puzzles/recording.ts'
 import type { Action, Face, MovePlan, View } from '../types.ts'
 
 // Match UIDs change with the puzzle seed. When the print alone can't
@@ -37,8 +38,6 @@ function locations(v: View) {
 }
 
 type Mode = (key: string) => string | undefined
-const withoutUIDs = jsonEncoder(key => key === 'uid')
-export const withoutCopyIds = (record: PlaybackMove): PlaybackMove => JSON.parse(withoutUIDs(record))
 
 // A puzzle stores the same facts as a replay, with portable card references.
 // The actual tape retains the live UIDs for highlighting cards on the board.
@@ -111,19 +110,6 @@ function matchMove(view: View, step: PlaybackMove | undefined, where?: string, o
   throw Error(where + ' · ' + problem + '. Choose from\n' + choices.join('\n'))
 }
 
-// Pauses change which decisions the solver will see. Record the desired
-// state so editing an earlier step can't silently invert a toggle.
-export function puzzlePause(view: View, key: string): PlaybackMove | undefined {
-  const actor = view.side
-  if (view.winner || view.decision !== actor) return
-  const when = pauseForKey(key)
-  if (when && (when !== 'program' || actor === 'runner'))
-    return { kind: 'pause', actor, when, enabled: !view[pauseSettings[when].field] }
-  const stop = parseStop(key, actor)
-  if (stop && view.stops && !view.manualWindows && (view.stops[stop.name] ?? 'smart') !== stop.mode)
-    return { kind: 'timing', actor, window: stop.name, policy: stop.mode }
-}
-
 // A version change belongs to the recording, never to the player's command.
 export function replayPuzzleMove(game: Match, step: PuzzleMove) {
   if (!step?.resumeTiming) return step
@@ -132,14 +118,36 @@ export function replayPuzzleMove(game: Match, step: PuzzleMove) {
   return move
 }
 
-export function puzzleChoice(view: View, step: PlaybackMove | undefined, where: string, mode?: Mode) {
+function controlChoice(view: View, step: PlaybackMove | undefined, where?: string) {
+  function invalid(problem: string) {
+    if (where !== undefined) throw Error(where + ' · ' + problem)
+    return undefined
+  }
   if (step?.kind === 'pause' || step?.kind === 'timing') {
     const key = step.kind === 'timing' ? 'stop/' + step.window + '/' + step.policy
       : pauseSettings[step.when].key
-    if (!isDeepStrictEqual(puzzlePause(view, key), step)) throw Error(where + ' · Invalid timing change')
+    if (!isDeepStrictEqual(puzzlePause(view, key), step)) return invalid('Invalid timing change')
     const action: Action = { key, kind: step.kind, ...labeled(moveMessage(step)) }
     return { action, move: step, record: step, plan: undefined }
   }
+  if (step?.kind === 'pay' && step.remaining) {
+    // Match the first-source key, then check the full allocation against
+    // this offer. Another line may have spent some of these credits already.
+    const first = view.actions.find(a => a.mode === step.credits)
+    const accounts = view.funding?.sources.filter(s => s.assigned === undefined)
+    if (!first || !accounts || accounts.length !== step.remaining.length + 1) return invalid('Invalid payment')
+    const choice = puzzlePayment(view, first.key, [step, ...step.remaining].map((s, i) => ({
+      source: accounts[i].uid ?? accounts[i].kind, amount: s.credits,
+    })))
+    if (!choice) return invalid('That action is unavailable')
+    if (!isDeepStrictEqual(choice.move, step)) return invalid('Invalid payment')
+    return choice
+  }
+}
+
+export function puzzleChoice(view: View, step: PlaybackMove | undefined, where: string, mode?: Mode) {
+  const special = controlChoice(view, step, where)
+  if (special) return special
   const options = puzzleOptions(view, mode)
   let plan: MovePlan | undefined
   if (step?.kind === 'break' && !options.some(o => isDeepStrictEqual(o.move, step))) {
@@ -155,20 +163,6 @@ export function puzzleChoice(view: View, step: PlaybackMove | undefined, where: 
       purpose: 'replace', targets: [target] }, where, normalized)!)
     plan = { trashInstalled: picks.map(p => p.action.card!) }
     return { ...picks[0], move: step, record: playedMove(view, picks[0].action.key, plan), plan }
-  }
-  if (step?.kind === 'pay' && step.remaining) {
-    // Match the ordinary first-source key, then verify the complete
-    // portable split without enumerating every possible allocation.
-    const { remaining, ...first } = step
-    const selected = matchMove(view, first, where, options)!
-    const accounts = view.funding!.sources.filter(s => s.assigned === undefined)
-    if (accounts.length !== remaining.length + 1) throw Error(where + ' · Invalid payment')
-    plan = { fundingPlan: [first, ...remaining].map((s, i) => ({
-      source: accounts[i].uid ?? accounts[i].kind, amount: s.credits,
-    })) }
-    const record = playedMove(view, selected.action.key, plan)
-    if (!isDeepStrictEqual(withoutCopyIds(record), step)) throw Error(where + ' · Invalid payment')
-    return { ...selected, move: step, record, plan }
   }
   return { ...matchMove(view, step, where, options)!, plan }
 }
@@ -255,9 +249,10 @@ function recordedReply(view: View, { scripts, tieBreak, recording }: PuzzlePlans
     // Let authors revisit the recorded choice when an edit blocked it.
     // Repetitions and publication always evaluate the live condition.
     if (!preview && rule.when && !matchesBoard(board ??= conditionBoard(fullBoard), rule.when)) return
-    const action = rule.move && matchMove(view, rule.move, undefined, options ??= puzzleOptions(view))?.action
+    const special = controlChoice(view, rule.move)
+    const action = special?.action ?? (rule.move && matchMove(view, rule.move, undefined, options ??= puzzleOptions(view))?.action)
     if (rule.move && !action) return
-    return { index, action, conditional: !!rule.when }
+    return { index, action, special, conditional: !!rule.when }
   }
   function response(line: number, next: number) {
     const rules = scripts[line].decisions!
@@ -280,13 +275,14 @@ function recordedReply(view: View, { scripts, tieBreak, recording }: PuzzlePlans
   const choice = choices.find(c => c.rule?.conditional) ?? choices.find(c => c.rule || delegate)
   if (!choice) return
   const action = choice.rule?.action
-  const compatible = choices.filter(c => c.rule?.action?.key === action?.key)
+  const special = choice.rule?.special
+  const compatible = choices.filter(c => c.rule?.action?.key === action?.key && isDeepStrictEqual(c.rule?.special?.plan, special?.plan))
   state.candidates = compatible.map(({ line, next, rule }) => ({ line, next: next + Number(rule?.index === next) }))
   state.line = state.candidates[0].line
   state.next = state.candidates[0].next
   state.used = compatible[0].rule?.index
   if (verify && state.line !== tieBreak) throw Error('Unreachable opponent plan in ' + verify)
-  return action
+  return action && { action, special }
 }
 
 function selectLine(view: View, { scripts, tieBreak }: PuzzlePlans, fullBoard: FullBoard, verify?: string) {
@@ -327,14 +323,16 @@ function plannedReply(view: View, plan: PuzzlePlans, memory: Memory, fullBoard: 
     action = matchMove(view, reply.move, verify && verify + ' · reply ' + (state.next + 1))?.action
     state.next = action ? state.next + 1 : -1
   }
-  return action
+  return action && { action, special: undefined }
 }
 
 export function puzzleReply(view: View, plan: PuzzlePlans | undefined, memory: Memory, fullBoard: FullBoard, verify?: string) {
   if (!plan || view.decision !== view.side) return
   const reply = plan.scripts[0].decisions ? recordedReply : plannedReply
-  const action = reply(view, plan, memory, fullBoard, verify)
-  if (!action) return
-  rememberAction(observeDecision(view, 'hard', memory, undefined, false), action, memory)
-  return action.key
+  const selected = reply(view, plan, memory, fullBoard, verify)
+  if (!selected) return
+  const { action, special } = selected
+  if (action.kind !== 'pause' && action.kind !== 'timing')
+    rememberAction(observeDecision(view, 'hard', memory, undefined, false), action, memory)
+  return { key: action.key, plan: special?.plan, move: special?.move }
 }

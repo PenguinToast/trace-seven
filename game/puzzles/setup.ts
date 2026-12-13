@@ -34,12 +34,12 @@ export function puzzleDecks(p: Puzzle): Record<Side, Deck> {
     for (const id of [...(seat.hand ?? []), ...(seat.deck ?? []), ...(seat.discard ?? []), ...extras]) {
       cards[id] = (cards[id] ?? 0) + 1
     }
-    return { side, identity: seat.identity, name: p.title, format: 'puzzle', cards }
+    return { side, identity: idOf(seat.identity), name: p.title, format: 'puzzle', cards }
   }
   return {
     corp: inventory('corp', [
-      ...(p.corp.scored ?? []),
-      ...(p.runner.scored ?? []),
+      ...(p.corp.scored?.map(idOf) ?? []),
+      ...(p.runner.scored?.map(idOf) ?? []),
       ...table.corp,
     ]),
     runner: inventory('runner', table.runner),

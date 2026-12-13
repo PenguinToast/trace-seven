@@ -4,7 +4,7 @@ import { winLabels } from '../outcomes.ts'
 import type { Client } from 'pg'
 import type { WebSocket } from 'ws'
 import type { Match as Game } from '../engine.ts'
-import { parseStop, pauseForKey, pauseSettings, type InitialTiming } from '../engine/timing.ts'
+import { parseStop, pauseForKey, pauseSettings, stops, timingMode, toggleFunding, type InitialTiming } from '../engine/timing.ts'
 import { readTiming, saveTiming } from './accounts/timing.ts'
 import { forgetTurn } from '../engine/turnPass.ts'
 import { boardEvents } from '../engine/logWindow.ts'
@@ -575,7 +575,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
         const live = liveTiming(m, board)
         if (preparing) check(key === 'prepare/cancel' ? live.prepared :
           live.prepare?.actions.some(a => a.key === key), 'That response is unavailable.')
-        if (stop) check((live.stops?.[stop.name] ?? 'smart') !== stop.mode, 'That timing policy is already selected.')
+        if (stop) check(timingMode(live, stop.name) !== stop.mode, 'That timing policy is already selected.')
         const timing = m.pendingTiming ??= { side: rival(v.decision), settings: {} }
         const { settings } = timing
         if (forget) {
@@ -587,9 +587,13 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
         }
         if (cancelPlan) delete m.nextAction
         if (preparing) settings.prepared = key
-        else if (setting !== 'reviewPrograms' && setting !== 'manualFunding' && (settings.prepared || board.prepared))
+        else if ((setting === 'holding' || setting === 'manualWindows' || (stop && Object.hasOwn(stops, stop.name))) &&
+            (settings.prepared || board.prepared))
           settings.prepared = 'prepare/cancel'
-        if (stop) settings.stops = { ...live.stops, [stop.name]: stop.mode }
+        if (stop) {
+          settings.stops = { ...live.stops, [stop.name]: stop.mode }
+          if (stop.name === 'payment') settings.manualFunding = false
+        } else if (setting === 'manualFunding') Object.assign(settings, toggleFunding(live))
         else if (setting) settings[setting] = !live[setting]
         await save(m)
         if (owner) await saveTiming(db, owner, s, stop ?? { manualWindows: !!settings.manualWindows })

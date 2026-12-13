@@ -387,6 +387,7 @@ export type BreachPreview = {
 type LimitState = boolean | number | undefined
 export type AbilityLimit = {
   label: string
+  stamp?: string
   spent: (g: Game, p: Piece) => LimitState
   applies?: (g: Game, p: Piece, viewer: Viewer) => LimitState
 }

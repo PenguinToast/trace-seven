@@ -10,11 +10,12 @@ import { activePrint, cards, deckCopies, type Deck } from '../catalog.ts'
 import { Piece, registry, amounts, promptFields, hintFields, duringRun, choiceValue, sourcePiece, type PriorityIntent, type RuleChoice, type TrashActor } from './api.ts'
 import type { Puzzle } from '../puzzles/types.ts'
 import { Objective, placePuzzle } from './puzzle.ts'
+import { openingFlags } from '../puzzles/turnHistory.ts'
 import { Mission, prepare } from './mission.ts'
 import type { Heist } from '../heist/model.ts'
 import { auditBadPub, HeistRules } from '../heist/rules.ts'
 import { selectSetup } from '../story/setup.ts'
-import { alwaysReviewPrograms, currentTimingVersion, isPreferenceKey, parseStop, precedesIce, priorityPhase, type InitialTiming, type Policies, type Stop } from './timing.ts'
+import { alwaysReviewPrograms, changesPriority, currentTimingVersion, isPreferenceKey, parseStop, precedesIce, priorityPhase, timingMode, toggleFunding, type InitialTiming, type Policies, type Stop } from './timing.ts'
 import { decoratePick, InvalidPick, pickByTitle, planPicks } from './groupPick.ts'
 import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
 import type { BoardDetail, Action, CardAccess, CascadeRow, DamageFormula, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
@@ -329,6 +330,7 @@ export class Match implements Game {
     this.runner = this.player(runner)
     if (puzzle && !('position' in puzzle)) {
       this.objective = new Objective(puzzle)
+      timing = puzzle.timing
       // Reconstruct saved choices at their original timing. A new attempt
       // at the same puzzle gets the full menu like any other new game.
       if (puzzle.replay) this.timingVersion = puzzle.solutionVersion ?? 1
@@ -1827,6 +1829,10 @@ export class Match implements Game {
   get reviewProgramInstalls() {
     return alwaysReviewPrograms({ manualWindows: this.manualWindows.runner, stops: this.policies.runner })
   }
+  reviewPayments(side: Side) {
+    return (this.timingVersion >= 9 && this.manualWindows[side]) ||
+      timingMode({ stops: this.policies[side], manualFunding: this.manualFunding[side] }, 'payment') === 'always'
+  }
   private policy(side: Side, id: Stop) {
     return this.manualTiming(side) ? 'always' : this.policies[side][id] ?? 'smart'
   }
@@ -2344,6 +2350,12 @@ export class Match implements Game {
     if (!puzzle) return yield* this.opening(setup)
     this.installs.lastRemote = placePuzzle(this, 'position' in puzzle ? puzzle.position : puzzle)
     if ('position' in puzzle) puzzle.restore(this)
+    else {
+      openingFlags(this.flags, this.active)
+      // Earlier simultaneous trashes have batch IDs. Never reuse them.
+      this.trashSerial = Math.max(this.flags.firstInstalledCorpTrash ?? 0,
+        this.flags.firstFactionTrash ?? 0, this.flags.firstStackOrGripTrash ?? 0)
+    }
     this.check()
     return yield* this.startActions()
   }
@@ -2918,7 +2930,8 @@ export class Match implements Game {
     // Only an actual start-window pass may authorize a new one.
     if (forget) for (const seat of sides)
       for (const owner of forget[seat] ?? []) delete this.turnPasses?.[seat]?.[owner]
-    if (this.prepared?.side === side && (settings.holding !== undefined || settings.manualWindows !== undefined || settings.stops))
+    if (this.prepared?.side === side && (settings.holding !== undefined || settings.manualWindows !== undefined ||
+        (settings.stops && changesPriority(this.policies[side], settings.stops))))
       this.prepared = undefined
     if (settings.holding !== undefined) this.holds[side] = settings.holding
     if (side === 'runner' && settings.reviewPrograms !== undefined) {
@@ -2999,11 +3012,12 @@ export class Match implements Game {
     } else if (key === 'review-programs') {
       this.applyTiming({ side, settings: { reviewPrograms: !this.installs.reviewPrograms } })
     } else if (key === 'funding') {
-      this.manualFunding[side] = !this.manualFunding[side]
+      this.applyTiming({ side, settings: toggleFunding({ stops: this.policies[side], manualFunding: this.manualFunding[side] }) })
     } else if (key === 'hold') {
       this.holds[side] = !this.holds[side]
     } else if (policy) {
       this.policies[side][policy.name] = policy.mode
+      if (policy.name === 'payment') this.manualFunding[side] = false
     } else {
       const d = this.current
       const i = this.wireIndex(side, key)

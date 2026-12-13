@@ -1,8 +1,9 @@
+import { puzzlePause, puzzlePayment, replyOption, withoutCopyIds } from '../puzzles/recording.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { choose, type Memory } from '../ai.ts'
 import { Match } from '../engine.ts'
 import { msg, type Message } from '../engine/messages.ts'
-import { moveMessage, playedMove } from '../engine/playbackMove.ts'
+import { moveMessage } from '../engine/playbackMove.ts'
 import { isPreferenceKey } from '../engine/timing.ts'
 import { boardMoveKey, type BoardPlan } from '../protocol.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
@@ -13,7 +14,7 @@ import { decisionMessage } from '../decisionLabels.ts'
 import { stableJSON } from '../stableJSON.ts'
 import { gripBreakMoves } from './gripBreak.ts'
 import { privateBoard, withoutPreparation } from './model.ts'
-import { puzzleBreaks, puzzleChoice, puzzleMoment, puzzleOptions, puzzlePause, puzzlePlan, puzzleReply, replayPuzzleMove, withoutCopyIds } from './puzzleMoves.ts'
+import { puzzleBreaks, puzzleChoice, puzzleMoment, puzzleOptions, puzzlePlan, puzzleReply, replayPuzzleMove } from './puzzleMoves.ts'
 import { checkAuthoredSolution, validateDraft } from './puzzleValidation.ts'
 import type { Action, MovePlan, View } from '../types.ts'
 import { parseMove } from './boardMove.ts'
@@ -93,12 +94,12 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
       const next = memory.puzzle?.next ?? 0
       const picked = puzzleReply(v, plan, memory, () => game.project('omni'))
       const rule = replies?.length ? (picked ? next : undefined) : memory.puzzle?.used
-      const key = picked ?? choose(v, 'hard', memory, undefined, false)
+      const key = picked?.key ?? choose(v, 'hard', memory, undefined, false)
       if (rule !== undefined || v.actions.length > 1) {
         const actionTaken = v.actions.find(a => a.key === key)
         const when = rule === undefined ? undefined : decisions?.[rule]?.when
         const step: OpponentStep = {
-          after: validCount, at, rule, caption: actionTaken ? decisionMessage(v, actionTaken) : msg('Architect'),
+          after: validCount, at, rule, caption: picked?.move ? moveMessage(picked.move) : actionTaken ? decisionMessage(v, actionTaken) : msg('Architect'),
           state: before(v, actionTaken),
           ...(when && !matchesBoard(game.project('omni'), when) ? { mismatch: true } : {}),
         }
@@ -115,11 +116,16 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
           offer = { step, board: game.project('omni'), selected: key,
             options: options.filter(o => counts.get(stableJSON(o.move)) === 1)
               .map(({action, move}) => ({key: action.key, move, caption: decisionMessage(v, action)})) }
+          if (picked?.move) {
+            const recorded = replyOption(picked.move)
+            offer.selected = recorded.key
+            offer.options.unshift(recorded)
+          }
           return
         }
         steps.push(step)
       }
-      game.apply(v.side, key)
+      game.apply(v.side, key, picked?.plan)
     }
   }
   const lookup = (key: string) => game.playbackMode(side, key)
@@ -147,13 +153,9 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     if (!choice) throw Error('Choose a current board action.')
     let move = choice.move
     if (plan.fundingPlan) {
-      const accounts = v.funding?.sources.filter(s => s.assigned === undefined)
-      if (move.kind !== 'pay' || !accounts || accounts.length !== plan.fundingPlan.length ||
-          plan.fundingPlan[0]?.amount !== move.credits ||
-          plan.fundingPlan.some((s, i) => s.source !== (accounts[i].uid ?? accounts[i].kind) ||
-            !Number.isSafeInteger(s.amount) || s.amount < 0))
-        throw Error('Choose an amount from each available credit source.')
-      if (plan.fundingPlan.length > 1) move = withoutCopyIds(playedMove(v, key, plan))
+      const split = puzzlePayment(v, key, plan.fundingPlan)
+      if (!split) throw Error('Choose an amount from each available credit source.')
+      move = split.move
     }
     if (plan.breakPlan) {
       const { ice, subs } = plan.breakPlan

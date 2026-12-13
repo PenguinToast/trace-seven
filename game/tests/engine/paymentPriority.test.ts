@@ -113,13 +113,13 @@ test('one payment can earn separate bonuses from a companion and hardware', () =
   assert.equal(twin.counters.power, 1)
 })
 
-test('installing The Twinning can save the first installed spend for a later install', () => {
+test('installing The Twinning offers a choice without changing the usual payment order', () => {
   for (const amount of [0, 1]) {
     const g = fixture(), poemu = put(g, 'paladin_poemu'), twin = add(g, 'the_twinning')
     poemu.counters.credit = 2
     play(g.install(twin), d => {
-      assert.deepEqual(d.funding?.sources.map(s => s.suggested), [0, 3])
-      assert.equal(d.funding?.sources[0].forfeitsReward, twin.id)
+      assert.deepEqual(d.funding?.sources.map(s => s.suggested), [2, 1])
+      assert(!d.funding?.sources.some(s => s.rewards || 'forfeitsReward' in s))
       return spend(d, amount)
     })
     assert.equal(poemu.counters.credit, 2 - amount)
@@ -147,10 +147,35 @@ test('Keiko can preserve a companion bonus while paying with another installed s
   vernissage.counters.credit = 5
   g.runner.credits = 0
   play(g.install(add(g, 'keiko')), d => {
-    assert.deepEqual(d.funding?.sources.map(s => [s.suggested, s.forfeitsReward]), [[0, 'keiko'], [3, undefined]])
+    assert.deepEqual(d.funding?.sources.map(s => s.suggested), [1, 2])
+    assert(!d.funding?.sources.some(s => s.rewards || 'forfeitsReward' in s))
     return spend(d, 0)
   })
   assert.deepEqual([poemu.counters.credit, vernissage.counters.credit], [1, 2])
+})
+
+test('payment timing reviews flexible splits when requested and leaves forced payments alone', () => {
+  for (const setting of ['stop/payment/always', 'windows', 'funding']) {
+    const g = fixture(), poemu = put(g, 'paladin_poemu')
+    poemu.counters.credit = 2
+    g.apply('runner', setting)
+    assert(!g.reviewPayments('corp'))
+    assert(!g.project('corp').stops?.payment)
+    assert.throws(() => g.apply('runner', 'stop/payment/pass'))
+    const terms = { purpose: 'install', target: add(g, 'buzzsaw') } as const
+    let reviews = 0
+    play(g.fund('runner', 4, terms), d => {
+      reviews++
+      return spend(d, 1)
+    })
+    assert.equal(reviews, 1)
+    g.runner.credits = 3
+    play(g.fund('runner', 4, terms), automatic)
+    assert.equal(g.runner.credits, 0)
+    if (setting === 'windows') g.apply('runner', 'windows')
+    g.apply('runner', 'stop/payment/smart')
+    assert(!g.reviewPayments('runner'))
+  }
 })
 
 test('a suggested install payment leaves the last credit on Open Market unless the Runner spends it', () => {

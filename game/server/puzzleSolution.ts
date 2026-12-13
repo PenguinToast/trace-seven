@@ -156,12 +156,13 @@ function replayLine(p: PublishedPuzzle, line: number, output: Recording | Audit)
       tape?.steps.push({ move: { kind: 'private', actor: side }, message: msg(side === 'corp' ? 'corp decision' : 'runner decision') })
       if (game.publicQuestions) delete memory.legacyPriority
       const v = game.project(side)
-      const key = puzzleReply(v, plan, memory, () => game.project('omni'), id) ?? choose(v, 'hard', memory, undefined, false)
+      const reply = puzzleReply(v, plan, memory, () => game.project('omni'), id)
+      const key = reply?.key ?? choose(v, 'hard', memory, undefined, false)
       if (audit) {
-        const record = playedMove(v, key, {}, side, game.playbackMode(side, key))
+        const record = reply?.move ?? playedMove(v, key, {}, side, game.playbackMode(side, key))
         if (record.kind !== 'pass') audit.choices.push(record)
       }
-      game.apply(side, key)
+      game.apply(side, key, reply?.plan)
     }
     view = frame()
   }

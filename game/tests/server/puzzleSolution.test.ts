@@ -70,6 +70,7 @@ test('Bundled lines migrate from older catalogs including the automatic Arissana
     assert.deepEqual(await catalogSolution({ ...original, solutionVersion: 5 }), p, p.id)
     assert.deepEqual(await catalogSolution({ ...p, solutionVersion: 6 }), p, p.id)
     assert.deepEqual(await catalogSolution({ ...p, solutionVersion: 7 }), p, p.id)
+    assert.deepEqual(await catalogSolution({ ...p, solutionVersion: 8 }), p, p.id)
   }
 })
 
@@ -229,7 +230,7 @@ test('a recorded install keeps its automatic spend while a new line can preserve
     remaining: [{ account: 'pool', credits: 3 }],
   })
   const solution = puzzleSolution(checkPuzzle(current))
-  assert.equal(solution.views[1].funding?.sources[0].forfeitsReward, 'the_twinning')
+  assert.deepEqual(solution.views[1].funding?.sources.map(s => s.suggested), [1, 2])
   const replay = restorePlayback(playbackTape(solution))
   assert.equal(replay.moves?.[2].kind, 'pay')
   assert.equal(replay.views[2].runner.credits, 3)
@@ -345,7 +346,7 @@ test('A missing breaker permits the other plan, and a failed install cannot forc
     const memory = {}
     const view = g.project('runner')
     const board = () => g.project('omni')
-    const key = puzzleReply(view, plan, memory, board)
+    const key = puzzleReply(view, plan, memory, board)?.key
     if (hand.length) {
       assert.equal(view.actions.find(a => a.key === key)?.id, 'cleaver')
     } else {

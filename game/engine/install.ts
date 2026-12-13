@@ -5,7 +5,8 @@ import type { Decision, Flow, Option, Piece, Site } from './api.ts'
 import type { Match } from './match.ts'
 import { programInstallTotals } from '../programInstall.ts'
 import { affordableInstall, affordableHosts, conflicts, installFee, quoteInstallFee, canHostOnIce, InvalidInstall, programInstallQuote, programTrashChoices } from './installPlan.ts'
-import { def, installsFaceup, sub } from './pieces.ts'
+import { noteInstall } from './turnHistory.ts'
+import { def, installsFaceup } from './pieces.ts'
 import { hqVisible, isVisible } from './projection.ts'
 import { grantedAdjustment, recordPrice, type Price, type PricePart } from './priceDetails.ts'
 import { bag } from './state.ts'
@@ -177,7 +178,7 @@ function* prepareCost(data: AtSite): Flow {
   if (!g.servers.includes(site)) g.servers.push(site)
   p.marks.fullCost = installFee(g, p, 0, site.id)
   if (!split) return yield* fundCorpInstall(data, discount)
-  if (g.manualFunding.corp) return yield* divideDiscount(data)
+  if (g.reviewPayments('corp')) return yield* divideDiscount(data)
   return yield* fundCorpInstall(data, defaultDiscount(data))
 }
 
@@ -477,13 +478,7 @@ export function* swapCorpCard(g: Match, old: Piece, next: Piece, from?: 'hq'): F
 }
 
 function* finishInstall(g: Match, p: Piece, conflicts?: Piece[]): Flow {
-  if (p.server && p.card.type !== 'ice') {
-    const key = 'rootInstall:' + p.server
-    g.flags[key] = (g.flags[key] || 0) + 1
-  }
-  if (sub(p, 'companion')) g.flags.companion = (g.flags.companion || 0) + 1
-  p.installed = g.serial
-  g.flags['install:' + p.card.type] = (g.flags['install:' + p.card.type] || 0) + 1
+  noteInstall(g, p)
   // Commit to the ability that installed this copy before its reactions
   // can move it or independently install another card.
   publish({ kind: 'installed', card: p })

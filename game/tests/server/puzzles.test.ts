@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { puzzlePause, puzzlePayment } from '../../puzzles/recording.ts'
 import { puzzleChoice } from '../../server/puzzleMoves.ts'
 import type { PuzzleListing } from '../../puzzles/listing.ts'
 import { puzzleTurn, type PublishedPuzzle } from '../../puzzles/types.ts'
@@ -251,6 +252,64 @@ test('Either opponent can open a puzzle before the first solver turn, including 
     assert.deepEqual(restarted.view, first.view)
     assert.equal(restarted.undo, false)
   }
+})
+
+test('Opponent timing and whole payments survive authoring, bot play, restore and restart on different splits', async t => {
+  const { db, peer, restart } = await localServer(t)
+  const puzzle = sample('corp', s => s)
+  puzzle.active = 'runner'
+  puzzle.clicks = 1
+  puzzle.rig = ['paladin_poemu', 'urban_art_vernissage'].map(id => ({ id, counters: { credit: 2 } }))
+  puzzle.runner.hand = ['buzzsaw']
+  puzzle.timing = { corp: { stops: { payment: 'always' } }, runner: { stops: { initiation: 'always' } } }
+  const mode = 'record'
+  const capture = () => puzzleAuthorPlay({ mode, puzzle, capture: true })
+  let b = capture()
+  assert.equal(b.view.stops?.initiation, 'always')
+  puzzle.decisions = [{ at: b.offer!.step.at, move: puzzlePause(b.view, 'stop/payment/always')! }]
+  b = capture()
+  assert.equal(b.view.stops?.payment, 'always')
+  const install = b.offer!.options.find(o => o.move.kind === 'install')!
+  puzzle.decisions.push({ at: b.offer!.step.at, move: install.move })
+  b = capture()
+  const payment = b.view
+  const at = b.offer!.step.at
+  const [paladin, art] = payment.funding!.sources
+  const key = payment.actions.find(a => a.mode === 0)!.key
+  // These plans have the same menu key. Only the later contributions differ.
+  const split = (n: number) => puzzlePayment(payment, key, [
+    { source: paladin.uid!, amount: 0 }, { source: art.uid!, amount: n }, { source: 'pool', amount: 4 - n },
+  ])!.move
+  puzzle.decisions.push({ at, move: split(1) })
+  const { offer } = puzzleAuthorPlay({ mode, puzzle, stop: 2 })
+  assert.deepEqual(offer!.options.find(o => o.key === offer!.selected)?.move, split(1))
+  b = capture()
+  assert.equal(b.view.side, 'corp')
+  for (const kind of ['continue', 'advance', 'score']) {
+    const key = b.view.actions.find(a => a.kind === kind)!.key
+    b = puzzleAuthorPlay({ mode, puzzle, action: { key } })
+    puzzle.moves = b.moves
+  }
+  assert(b.verified)
+  puzzle.alternatives = [{ moves: puzzle.moves, decisions: [...puzzle.decisions.slice(0, -1), { at, move: split(0) }] }]
+  await importPuzzle(db, JSON.parse(JSON.stringify(puzzle)))
+
+  let player = await peer('a')
+  const match = await player.send('solo', { puzzle: puzzle.id })
+  const game = session(match)
+  const { ready, play } = solver(game, () => player)
+  const first = await ready()
+  assert.equal(first.view.stops?.payment, 'always')
+  const balance = first.view.runner.credits
+  assert.ok(balance === 1 || balance === 2)
+  await restart()
+  player = await peer('a')
+  assert.deepEqual((await ready()).view, first.view)
+  const solved = await play(puzzle.moves)
+  assert.equal(solved.view.winner, 'corp')
+  await player.send('rewind', { ...game.stamp(solved), to: 0, restart: true })
+  assert.equal((await ready()).view.runner.credits, 3 - balance)
+  assert.equal((await play(puzzle.moves)).view.winner, 'corp')
 })
 
 test('A three-turn goal keeps its count and deadline across opponent turns, recovery and rewind', async t => {

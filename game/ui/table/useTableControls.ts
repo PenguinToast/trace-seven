@@ -41,7 +41,7 @@ export type TableProps = {
   learnTip?: (id: GameTipId) => void
   seenTips?: readonly GameTipId[]
   openTips?: (id: GameTipId) => void
-  editor?: { position?: PositionEditor; panel?: ReactNode; finished?: ReactNode }
+  editor?: { position?: PositionEditor; panel?: ReactNode; finished?: ReactNode; actionsOnly?: boolean; recordedPayment?: number[] }
   boundary?: Boundary
   viewingControls?: (chatDock: HTMLDivElement | null) => ReactNode
   navigation?: { warning?: string; report?: () => void; afterAbandon?: () => void; render: (close: () => void, log: () => void) => ReactNode }
@@ -58,7 +58,7 @@ export type TableProps = {
 
 // Keep one selection, command guard and lesson filter across the board,
 // action list and discard dialogs. All three act on the same snapshot.
-export function useTableControls({ editor, snap, waiting, command, review, result, learnTip, seenTips }: TableProps) {
+export function useTableControls({ editor, puzzle, snap, waiting, command, review, result, learnTip, seenTips }: TableProps) {
   const { view, brief: b } = snap
   const side = view.side
   // A reconnect can replace the legal choices at this revision. A partial
@@ -244,7 +244,7 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
     // Clearing it here collapses New remote and the hand between frames.
     if (!a) cancel()
     inspect(undefined)
-    if (popup !== 'timing') open('')
+    if (popup !== 'timing' || editor && puzzle?.position.side !== v.side) open('')
     command(key, plan).finally(() => setPending(id => id === decisionId ? undefined : id))
   }
   const reviewPrograms = (a: Action) => {
@@ -279,11 +279,21 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
   }
   const onMove = !snap.spectator && v.decision === side
   const payment = v.funding
-  const paymentId = payment && JSON.stringify([decisionId, payment.sources])
-  const [funds, setFunds] = useState<{ id: string; split: Split; focus?: string }>()
-  const paymentDraft = paymentId && funds?.id === paymentId ? funds : undefined
+  const recorded = editor?.recordedPayment
+  const paymentId = payment && JSON.stringify([decisionId, payment.sources, recorded])
+  const [funds, setFunds] = useState<{ id: string; split?: Split; focus?: string }>()
+  // Editing starts from the saved amounts. Suggested can still clear that
+  // selection and return to the engine's normal payment order.
+  const paymentDraft = useMemo(() => {
+    if (!paymentId) return
+    if (funds?.id === paymentId) return funds
+    if (!recorded || !payment) return
+    let i = 0
+    const amounts = payment.sources.map(s => s.assigned ?? recorded[i++])
+    return { id: paymentId, split: { amounts, edited: [] }, focus: undefined }
+  }, [paymentId, funds])
   function editPayment(split?: Split, focus?: string) {
-    setFunds(paymentId && split ? { id: paymentId, split, focus } : undefined)
+    setFunds(paymentId ? { id: paymentId, split, focus } : undefined)
   }
   const payCards = new Map<string, { amount: number; full: boolean; add(): void }>()
   if (live && onMove && payment && !busy && !waiting && !snap.rewind) {

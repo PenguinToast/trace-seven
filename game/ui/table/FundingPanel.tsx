@@ -127,8 +127,6 @@ export function FundingPanel({ payment, board, actions, log }: {
           {input?.invalid && <span className="fundingRestriction" role="alert">{richText(min + '–' + max + '₡')}</span>}
           {s.rewards && <span className="fundingBonus">{t('Spending from this card can trigger {0}.',
             { 0: language.list(s.rewards.map(id => language.title({ id }))) })}</span>}
-          {s.forfeitsReward && <span className="fundingBonus">{t('Spending from this card now would prevent {0} from earning its bonus this turn.',
-            { 0: language.title({ id: s.forfeitsReward }) })}</span>}
         </div>
       })}
     </div>

@@ -187,7 +187,7 @@ export const resourceCards: Record<string, Definition> = {
   the_artist: {
     turnLimits: [
       turnLimit('Income'),
-      turnLimit('Discounted install', (g, p) => p.marks.equipped === g.serial),
+      turnLimit('Discounted install', 'equipped'),
     ],
     abilities: both(
       abilityMode(

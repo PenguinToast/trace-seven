@@ -1,4 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { parseStop, pauseSettings } from '../../engine/timing.ts'
+import { TimingOptions } from '../table/TimingOptions.tsx'
+import { Modal } from '../shared.tsx'
 import { Select } from '../Select.tsx'
 import { CardPicker } from './CardPicker.tsx'
 import { cards, type Card } from '../../catalog.ts'
@@ -14,6 +17,8 @@ import { selectionPiles } from '../../puzzles/zones.ts'
 import { Icon } from '../icons.tsx'
 import { idOf, installedZone, isId, setupSelection, setupZones, slots, siteNames, siteTitle } from '../../puzzles/editorZones.ts'
 import { counterNames, useZoneLabel, zoneLabel } from './zoneLabels.ts'
+import { changeOpening } from '../../puzzles/turnHistory.ts'
+import { TurnHistory } from './TurnHistory.tsx'
 import './settings.css'
 
 type Props = { puzzle: Puzzle; change: (p: Puzzle) => void }
@@ -47,7 +52,7 @@ export function Goal({ puzzle: p, change }: Props) {
   const language = useLanguage(),
     { t, translate } = language,
     art = useCardArt()
-  const update = (patch: Partial<Puzzle>) => change({ ...p, ...patch })
+  const update = (patch: Partial<Puzzle>) => change(changeOpening(p, { ...p, ...patch }))
   const objective = p.target
   const runner = p.side === 'runner'
   const changeSide = (side: Puzzle['side']) => {
@@ -71,6 +76,23 @@ export function Goal({ puzzle: p, change }: Props) {
       : c.type === 'agenda'
   const anyLabel = t(objective.kind === 'trash' ? 'Any installed opponent card' : 'Any agenda')
   const [picker, open] = useState<CardField>()
+  const [timingSide, openTiming] = useState<Puzzle['side']>()
+  const timingLabel = (side: Puzzle['side']) => t(side === 'runner' ? 'Runner' : 'Corp') + ' · ' + t('Starting timing')
+  function setTiming(side: Puzzle['side'], key: string) {
+    const timing = { ...p.timing }
+    const settings = { ...timing[side] }
+    if (key === pauseSettings.all.key) settings.manualWindows = !settings.manualWindows
+    else {
+      const stop = parseStop(key, side)
+      if (!stop) return
+      settings.stops = { ...settings.stops }
+      if (stop.mode === 'smart') delete settings.stops[stop.name]
+      else settings.stops[stop.name] = stop.mode
+    }
+    if (settings.manualWindows || Object.keys(settings.stops ?? {}).length) timing[side] = settings
+    else delete timing[side]
+    update({ timing: timing.corp || timing.runner ? timing : undefined })
+  }
   const origin = useRef<{ field: CardField; top: number } | null>(null)
   const controls = useRef<HTMLElement>(null)
   const prefix = useId()
@@ -128,7 +150,7 @@ export function Goal({ puzzle: p, change }: Props) {
     )
   }
   const turns = p.turns ?? 1
-  return (
+  return <>
     <section ref={controls} className={'pSettings ps-' + p.side}>
       <div className="ps-preview" role="status">
         <Icon name="flag" />
@@ -206,6 +228,14 @@ export function Goal({ puzzle: p, change }: Props) {
         )}
         {amount(t('Tags'), p.runner.tags ?? 0, 0, 99, tags => update({ runner: { ...p.runner, tags } }))}
       </div>
+      <TurnHistory puzzle={p} change={change} />
+      <h3>{t('Starting timing')}</h3>
+      <div className="ps-row ps-hints">
+        {(['corp', 'runner'] as const).map(side =>
+          <button key={side} aria-haspopup="dialog" aria-label={timingLabel(side)} onClick={() => openTiming(side)}>
+            {t(side === 'runner' ? 'Runner' : 'Corp')} <Icon name="chevron" />
+          </button>)}
+      </div>
       <h3>{t('Puzzle')}</h3>
       <div className="ps-row ps-entry">
         <label className="ps-art" htmlFor={key('Cover card')} data-preview={art(cards[p.art].art)}>
@@ -233,7 +263,11 @@ export function Goal({ puzzle: p, change }: Props) {
         {cardField('Cover card', cards[p.art])}
       </div>
     </section>
-  )
+    {timingSide && <Modal label={timingLabel(timingSide)} close={() => openTiming(undefined)}>
+      <h2>{timingLabel(timingSide)}</h2>
+      <TimingOptions view={{ side: timingSide, ...p.timing?.[timingSide] }} pressed={key => setTiming(timingSide, key)} />
+    </Modal>}
+  </>
 }
 
 function preview(p: Puzzle, entry: PuzzleIntel, { translate, t }: Language) {

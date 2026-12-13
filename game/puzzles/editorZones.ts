@@ -137,7 +137,7 @@ export function nextRemote(p: Puzzle) {
   return 'remote' + n
 }
 
-// Keep instance state when moving between installed zones. Piles store only IDs.
+// Private piles store IDs. Identities, installed and scored cards can carry instance state.
 export function replaceZone(p: Puzzle, z: string, next: Slot[]): Puzzle {
   const host = hostPosition(z)
   if (host) {
@@ -150,7 +150,7 @@ export function replaceZone(p: Puzzle, z: string, next: Slot[]): Puzzle {
     return replaceZone(p, host.zone, parent)
   }
   const side = owner(z)
-  if (isId(z)) return { ...p, [side]: { ...p[side], identity: idOf(next[0]) } }
+  if (isId(z)) return { ...p, [side]: { ...p[side], identity: next[0] } }
   if (z === 'rig') return { ...p, rig: next }
   const [kind, id] = z.split('.')
   if (id) {
@@ -160,7 +160,7 @@ export function replaceZone(p: Puzzle, z: string, next: Slot[]): Puzzle {
     if (!after.root?.length && !after.ice?.length) return { ...p, servers: servers.filter(s => s !== before) }
     return { ...p, servers: before ? servers.map(s => (s === before ? after : s)) : [...servers, after] }
   }
-  return { ...p, [side]: { ...p[side], [fields[z]]: next.map(idOf) } }
+  return { ...p, [side]: { ...p[side], [fields[z]]: z.endsWith('Scored') ? next : next.map(idOf) } }
 }
 // A move consumes no extra card and can preserve the installed count.
 export function hasRoom(p: Puzzle, z: string, from?: string) {

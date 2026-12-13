@@ -4,7 +4,7 @@ import { AccountStorage } from '../storage.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Readout } from './Readout.tsx'
 import { ChoiceInspector } from './ChoiceBadge.tsx'
-import { Select } from '../Select.tsx'
+import { TimingOptions } from './TimingOptions.tsx'
 import { ReportButton } from '../BugReport.tsx'
 import { Glyph } from '../icons.tsx'
 import { QueuedOrder } from './Reaction.tsx'
@@ -21,7 +21,6 @@ import { ChoiceAgenda, type Feedback } from './ChangeFeedback.tsx'
 import { DamageFeedback } from './DamageFeedback.tsx'
 import { DeckInspector } from './DeckInspector.tsx'
 import { MatchLog } from './matchLog.tsx'
-import { alwaysReviewPrograms, pauseSettings, stops, timingChoices, timingModes, type Stop, type TimingChoice } from '../../engine/timing.ts'
 import { BoardCard } from './BoardCard.tsx'
 import { earlyChoicePass } from './board.ts'
 import { capitalize } from './presentation.ts'
@@ -41,49 +40,6 @@ type Props = {
   controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'popup' | 'replace' | 'setReplace' | 'busy' | 'covered' | 'motion'>
 }
 
-const windows = Object.keys(stops) as Stop[]
-const runStart = windows.indexOf('initiation')
-const windowGroups = { Turn: windows.slice(0, runStart), Run: windows.slice(runStart) }
-
-const windowHelp = {
-  'start-window': 'Before turn-start abilities resolve.',
-  response: 'Before and after either player takes an action.',
-  'end-window': 'After discarding to hand size, before the turn ends.',
-  initiation: 'As the run starts, before the first approach.',
-  'approach-ice': 'When the Corp can rez the ice being approached.',
-  'encounter-ice': 'When the Runner can break subroutines.',
-  movement: 'Before the Runner decides whether to jack out.',
-  inward: 'After continuing, before approaching the next ice.',
-  'approach-server': 'Before reaching the attacked server.',
-} as const satisfies Record<Stop, string>
-
-function PreferenceToggle({ match, controls, setting, compact }: Props & { setting: 'funding' | 'all'; compact?: boolean }) {
-  const { t } = useLanguage()
-  const { v, pressed } = controls.board
-  if (setting === 'funding' && (!match.command || v.winner || controls.lesson.scripted ||
-    (match.editor && v.side !== match.puzzle?.position.side))) return null
-  const { label, key, field } = pauseSettings[setting]
-  const help = setting === 'all'
-    ? <>{t('Pause at every window and choose the order of simultaneous abilities.')}
-        {v.manualWindows && <span>{t('Turn this off to use your saved settings below.')}</span>}</>
-    : <>{v.side === 'runner'
-        ? t('If your deck needs Stealth credits, you choose when to spend them. Otherwise, automatic payments favor credits on cards over your pool.')
-        : t('Automatic payments favor recurring credits.')}
-        {' '}{t('The game asks when the source matters. Turn this on to choose every split.')}</>
-  const toggle = <label>
-    <input type="checkbox" checked={!!v[field]} disabled={controls.busy || match.waiting}
-      onChange={() => pressed(key)} />
-    {compact ? t(label) : <span>{t(label)}<br /><small>{help}</small></span>}
-  </label>
-  return compact ? <div className="timingAll">
-    {toggle}
-    <Readout className="bare timingHelp" data-timing-help={setting} label={label}
-      aria-label={t('{0} details', { 0: t(label) })} help={help}>
-      <Glyph name="info" />
-    </Readout>
-  </div> : toggle
-}
-
 function TimingDialog({ match, controls }: Props) {
   const { t } = useLanguage()
   const { waiting } = match
@@ -91,28 +47,6 @@ function TimingDialog({ match, controls }: Props) {
   const { v, open, pressed } = controls.board
   const saved = !!useContext(AccountStorage) && !match.editor && accountTimingMatch(match.snap.brief)
   const pass = earlyChoicePass(v)
-  const disabled = busy || waiting || v.manualWindows
-  function option(id: TimingChoice) {
-    const mode = v.stops?.[id] ?? 'smart'
-    const name = t(timingChoices[id])
-    const help = id === 'program-install'
-      ? <>{t('Smart asks only when you need memory or request a review. Always asks whenever you could trash a program.')}
-          <span>{alwaysReviewPrograms(v)
-            ? t('Timing already reviews every install where you can trash programs.')
-            : t('The memory meter’s “{0}” option applies once in this match.', { 0: t('Review next program install') })}</span></>
-      : <>{t(windowHelp[id])}
-          <span>{t('Smart pauses for likely plays. If able pauses for any legal play. Always pauses. Pass skips this window.')}</span></>
-    return <div key={id} className="timingOption" data-mode={mode}>
-      <Readout className="bare timingHelp" data-timing-help={id} label={name} localizedLabel
-        aria-label={t('{0} details', { 0: name })} help={help} preferAbove>
-        {name}
-      </Readout>
-      <Select aria-label={name} disabled={disabled} value={mode} onChange={e => pressed('stop/' + id + '/' + e.target.value)}>
-        {Object.entries(timingModes(id)).map(([policy, label]) =>
-          <option key={policy} value={policy}>{t(label)}</option>)}
-      </Select>
-    </div>
-  }
   return (
     <Modal label={t('Timing')} close={() => open('')}>
       <h2>
@@ -132,18 +66,7 @@ function TimingDialog({ match, controls }: Props) {
         onClick={() => { open(''); pressed(pass.key, false, { keepTurnPass: true }) }}>
         {t('Keep my pass')}
       </button>}
-      <PreferenceToggle setting="all" match={match} controls={controls} compact />
-      {match.editor && <PreferenceToggle setting="funding" match={match} controls={controls} compact />}
-      {v.side === 'runner' && <fieldset className="timingGroup">
-        <legend>{t('Program installs')}</legend>
-        {option('program-install')}
-      </fieldset>}
-      {Object.entries(windowGroups).map(([group, ids]) =>
-        <fieldset key={group} className="timingGroup">
-          <legend>{t(group === 'Turn' ? 'Turn windows' : 'Run windows')}</legend>
-          {ids.map(option)}
-        </fieldset>
-      )}
+      <TimingOptions view={v} disabled={busy || waiting} pressed={pressed} />
       <details>
         <summary>{t('How timing works')}</summary>
         <p>
@@ -241,7 +164,6 @@ function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: Table
           {t('While the lesson guides your moves, it also decides when to pause and how to pay. Choose Free play to make your own moves and change these settings.')}
         </p>
       )}
-      <PreferenceToggle setting="funding" match={match} controls={controls} />
       {command && !v.winner && !scripted && !v.stops && (
         <label>
           <input type="checkbox" checked={!!v.manualWindows} onChange={() => pressed('windows')} /> {t('Stop at all windows')}
