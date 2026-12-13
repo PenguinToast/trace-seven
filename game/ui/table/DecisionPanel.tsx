@@ -53,7 +53,7 @@ import { LessonContent, LessonText } from './LessonText.tsx'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { OpenHand } from './OpenHand.tsx'
 import { TurnJump } from './BoardJumps.tsx'
-import { ClickReadout } from './SeatResources.tsx'
+import { ClickReadout, DiscardShortcuts } from './SeatResources.tsx'
 import { BasicActions } from './BasicActions.tsx'
 import { basicOffers } from './basicOffers.ts'
 import { LessonReading } from './ReadingButton.tsx'
@@ -101,7 +101,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const { more, setMore, advice, requestHint } = controls.options
   const draft = controls.board.selection
   const { picks, showPicks } = controls.picker
-  const { priority, phase, stage, focus, attention, choosingSite, pointer, opportunity } = controls.decision
+  const { priority, phase, stage, focus, attention, choosingSite, pointer, pileCues, opportunity } = controls.decision
+  const hasCue = !!pointer || pileCues.length > 0
   const {
     v, responses, chosen, guide, taught, menu, preview, control,
     pressed, select, cancel, open, planning, togglePlan, nextAction, turnPasses,
@@ -278,7 +279,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             : option ? '' : a.kind === 'dynamic-ability' ||
               a.access === 'steal' ||
               ['keep', 'score', 'steal'].includes(a.kind) ||
-              (!offer && !pointer && !choosingSite && list.length === 1 && !a.emptyPurge && !(basicTurn && offers?.credit)) ||
+              (!offer && !hasCue && !choosingSite && list.length === 1 && !a.emptyPurge && !(basicTurn && offers?.credit)) ||
               (a.kind === 'continue' && (v.phase === 'movement' || liveSubs === 0))
             ? 'primary'
             : ''
@@ -607,10 +608,13 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             ))}
           </div>
         )}
-        {pointer && !offer && !rez && !source && !fullBreaks.length && !runAbilities.length && !windowTools && !v.pickProgress && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
-          <p className="boardCue" role="status">
-            <LessonContent references={references} source={english(pointer)}>{language.parts(pointer)}</LessonContent>
-          </p>
+        {hasCue && !offer && !rez && !source && !fullBreaks.length && !runAbilities.length && !windowTools && !v.pickProgress && !picker && !guide && !advice && !(tip && attention?.kind === 'rez') && (
+          <>
+            {pointer && !picks?.automatic && <p className="boardCue" role="status">
+              <LessonContent references={references} source={english(pointer)}>{language.parts(pointer)}</LessonContent>
+            </p>}
+            {!!pileCues.length && <DiscardShortcuts sides={pileCues} controls={controls.board} />}
+          </>
         )}
         {snap.botError && (
           <p>

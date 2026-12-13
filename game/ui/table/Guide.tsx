@@ -236,6 +236,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
           </tbody>
         </table>
         <p><LessonText>Draw from your deck into your hand, the cards along your edge of the table. Played one-use cards and trashed cards usually go to your discard pile. Open a pile from your player panel. On a small screen, tap the arrow beside either identity to show the piles.</LessonText></p>
+        <p><LessonText>When you can use a card in Archives or the heap, open that pile from the action panel. If only one card is available, the button shows its name.</LessonText></p>
         <p><LessonText>Cards you install stay on the board. The Runner’s installed cards form the rig. The Corp installs cards in and around servers. Each player also has an identity with a special ability. Select the portrait to read it.</LessonText></p>
         <p><LessonText>Select a points bar to open that player’s score area. Some agendas there have abilities. Ready means there’s a card you can use or select out of view.</LessonText></p>
       </details>

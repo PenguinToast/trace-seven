@@ -423,6 +423,13 @@
   font: 1rem/1.15 cond;
   text-transform: none;
 }
+.task .windowTools .pileCue {
+  justify-content: space-between;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pileCue svg { flex: none; }
 /* Keep the action and the price legible beside the name of the source. */
 .task .windowTools .runAbility {
   display: grid;
