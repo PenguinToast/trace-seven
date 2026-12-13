@@ -27,6 +27,9 @@ export type Seat = {
 }
 export type Room = {
   id: string
+  lastActiveAt?: number
+  // Start the expiry clock for undated rooms without inventing player activity.
+  graceStartedAt?: number
   title: string
   private: boolean
   openDecklists?: boolean
@@ -388,6 +391,10 @@ export function isViewer(r: Room, name: string) {
 
 export type RoomProfile = Pick<SeatInfo, 'portrait' | 'profileKey'>
 
+export function roomActivityMinute(r: Room) {
+  if (!r.match && r.lastActiveAt !== undefined) return Math.floor(r.lastActiveAt / 60_000) * 60_000
+}
+
 // Only supply an owner for a seat or a direct inspection with the real invitation.
 export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: string, viewers?: string[], profiles?: Map<string, RoomProfile>): RoomInfo {
   const status = r.match ? 'playing' : r.seats.corp && r.seats.runner ? 'preparing' : 'open'
@@ -399,6 +406,7 @@ export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: st
   const viewing = !r.spectators ? 'off' : !r.private || r.publicSpectators ? 'public' : 'invite'
   const info: RoomInfo = {
     id: masked ? privateRoomId(r.id) : r.id,
+    lastActiveAt: roomActivityMinute(r),
     title: r.title, format: r.format, private: r.private, status, identities, spectatorCount, seats: {},
     openDecklists: r.openDecklists,
     viewing, fullInfo: !!(r.spectators && r.fullInfo),

@@ -39,6 +39,7 @@ import { compressReplay } from './server/history.ts'
 import { linkChanged } from './server/replayLinks.ts'
 import { readReceipt, writeReceipt, sweepTransient } from './server/receipts.ts'
 import { sweepReplays } from './server/replayRetention.ts'
+import { sweepWaitingRooms } from './server/rooms.ts'
 import { saveTotals, type Backfill } from './server/scorecards.ts'
 import { clusterEvents } from './server/clusterEvents.ts'
 import { commandPolicy, handleCommand, type PlayerConnection } from './server/commands.ts'
@@ -483,6 +484,8 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
           (command.op === 'solo' || command.op === 'rematch'))
         await quota.guestStart(clientNetwork(req))
       const response = { id: p.id, value: reply.value ?? null }
+      // Repeated visits from tabs must not evict game receipts or wake other replicas.
+      if (command.op === 'roomActive' && !reply.rooms) return { reply, response }
       // Opening a puzzle a second time only returns the existing table ID.
       const board = reply.match ?? (!connection.user && command.op === 'solo' && typeof reply.value === 'string'
         ? await store.get('matches', reply.value) : undefined)
@@ -553,6 +556,7 @@ const cluster = await clusterEvents(db, change => {
     } else if (change.rooms) await roomsChanged(undefined, change.starting, change.roomChat, change.roomEvent)
     if (change.lobbyChat) await lobbyChatChanged()
     if (change.spectatorRoom) await spectatorRoomChanged(change.spectatorRoom, change.seatedOwner)
+    for (const id of change.expiredRooms ?? []) await spectatorRoomChanged(id)
     // Recheck subscriptions after any in-flight spectate request on this pod.
     if (change.match && [...connections.values()].some(c =>
       change.seats?.includes(c.owner) || (!change.privateTo &&
@@ -615,8 +619,20 @@ function sweepTemporary() {
     else if (telemetry.storage) telemetry.storage(await storageUsage(db))
   })
 }
-sweepTemporary()
-const transientCheck = setInterval(sweepTemporary, 5 * 60 * 1000).unref()
+function sweepLobby() {
+  sweepTemporary()
+  enqueue('maintenance', async () => {
+    const closed = await store.write(async () => {
+      const expiredRooms = await sweepWaitingRooms(db)
+      if (expiredRooms.length) await cluster.changed(db, { rooms: true, expiredRooms })
+      return expiredRooms
+    })
+    if (closed.length) await roomsChanged()
+    for (const id of closed) await spectatorRoomChanged(id)
+  })
+}
+sweepLobby()
+const transientCheck = setInterval(sweepLobby, 5 * 60 * 1000).unref()
 sweep()
 const replayCheck = setInterval(() => sweep(), 86400000).unref()
 

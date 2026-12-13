@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Multiplayer directory and waiting room activity · December 13, 2026
+
+- The room walkthrough and [lobby pagination](tests/audit/lobbyPages.mjs) each passed all 68 Chromium and WebKit layouts above. Checked rooms with zero, one and two selected identities, online and offline seats, spectator counts, filters, ordering after reconnect, settings, rotation, joining, readiness, leaving and closing. Opened spectator chat, watched a live game, resumed a match and reviewed a rematch offer. Checked Back and closure notices. Scrolled controls clear of the simulated safe areas.
+- Checked all 12 translations, long titles, undated rooms and private invitations at 320×568 and 568×320 in both browsers. Verified that a seated visit renews the room and that renewal stops in a hidden tab or after returning to the directory. The timer check used simulated visibility changes and a shortened interval. No physical devices or screen readers were tested.
+- [Database and socket checks](tests/server/roomActivity.test.ts) covered the 24-hour boundary, legacy grace period, spectator exclusion, locked rooms, live and finished matches, accepted rematches and closure across two replicas. Used disposable schemas and advanced the expiry clock.
+
 ## Profile motion · December 13, 2026
 
 The [player card](tests/audit/playerCard.mjs) and [artwork](tests/audit/playerArt.mjs) walkthroughs passed with motion enabled across all 68 emulated layouts. Checked record filters and totals, recent games, opponent links in both lists, sharing and revocation, artwork zoom, rotation and focus on return. A Chromium tap at 667×375 timed out and passed on retry. The rotating stats chevron’s box briefly extends into the padding on narrow Chromium screens, without page overflow. No physical devices or screen readers tested.

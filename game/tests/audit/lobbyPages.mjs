@@ -36,6 +36,10 @@ responsive('Multiplayer lobby pages', async ({ server, open, press, touch, t }) 
   await host.send('room', { ...setup, private: true, title: 'Reserved' })
   const newRoom = () => host.send('room', { ...setup, title: 'Open 21' })
   const last = await newRoom()
+  // The directory rounds activity to the minute. Give these rooms the
+  // same older timestamp so only the replacement moves to the first page.
+  await server.db.query(`UPDATE rooms SET data=(data::jsonb || jsonb_build_object('lastActiveAt', $2::bigint))::text
+    WHERE id=$1`, [last, Date.now() - 60_000])
   // Seed only the bulk listings. Open, close and re-create the last
   // room through its real seat so the directory must handle live pushes.
   await server.db.query(`INSERT INTO rooms(id,data)
@@ -93,8 +97,8 @@ responsive('Multiplayer lobby pages', async ({ server, open, press, touch, t }) 
   const replacement = await newRoom()
   await button(filters, 'Open seats 21').waitFor()
   assert.equal(await publicRows.count(), 20)
-  await turn(rooms, 'Next')
-  await press(publicRows.filter({ hasText: 'Open 21' }))
+  assert.equal(await publicRows.first().locator('strong').innerText(), 'Open 21')
+  await press(publicRows.first())
   await page.waitForURL(url => url.pathname === '/multiplayer/' + replacement)
   await page.getByRole('heading', { name: 'Open 21', exact: true }).waitFor()
 })

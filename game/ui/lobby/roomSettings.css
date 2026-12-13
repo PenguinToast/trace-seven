@@ -18,7 +18,7 @@
 .roomSettings dd { margin: 3px 0 0; }
 .roomSettings [data-full] :is(dt, dd) { color: #ffc49e; }
 .mpListing { position: relative; }
-.mpListing + .mpListing, .mpRow + .mpListing, .mpListing + .mpRow { margin-top: 7px; }
+:is(.mpListing, .mpRow) + :is(.mpListing, .mpRow) { margin-top: 10px; }
 .mpListing .mpInfo {
   position: absolute;
   top: 2px;
@@ -30,12 +30,6 @@
 }
 .mpInfo svg { width: 18px; height: 18px; }
 .mpListing .mpInfo:is(:hover, :focus-visible, :has(+ :popover-open)) { color: var(--mint); }
-.mpListing .mpRow strong { grid-column: 2 / -1; padding-right: 36px; }
-.mpListing .mpRow b { grid-row: 2 / -1; align-self: end; }
-.mpListing .mpRow { row-gap: 5px; }
-@media (max-width: 540px), (horizontal-viewport-segments: 2) {
-  .mpListing .mpRow b { grid-row: 2; align-self: center; }
-}
 .mpRoomTip {
   position: fixed;
   inset: auto;
