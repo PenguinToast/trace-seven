@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Multiplayer join banner · December 13, 2026
+
+- All 68 emulated Chromium and WebKit layouts passed. Checked private and public rooms, dismissal, return, departure and rejoining. An incoming join preserved a focused search and a pending solo decision. Checked rotation, Back and the absence of duplicate notices inside the room, on Ready and after reload.
+- On 320×568 and 568×320 in both browsers, checked all 12 translations, long titles, two pending joins, an open dialog with typed text and returning after the deal.
+- Verified the join chime by observing the two scheduled Web Audio tones with hardware output silenced. Checked mute, zero Effects and the background setting with simulated tab visibility. Physical devices, audible output, screen readers and OS background suspension were outside the checks.
+
 ## Multiplayer directory and waiting room activity · December 13, 2026
 
 - The room walkthrough and [lobby pagination](tests/audit/lobbyPages.mjs) each passed all 68 Chromium and WebKit layouts above. Checked rooms with zero, one and two selected identities, online and offline seats, spectator counts, filters, ordering after reconnect, settings, rotation, joining, readiness, leaving and closing. Opened spectator chat, watched a live game, resumed a match and reviewed a rematch offer. Checked Back and closure notices. Scrolled controls clear of the simulated safe areas.
