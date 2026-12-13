@@ -3,7 +3,26 @@ import { createHash } from 'node:crypto'
 import test from 'node:test'
 import pg from 'pg'
 import { clusterChannel, clusterEvents } from '../../server/clusterEvents.ts'
-import { testDB } from './testServer.ts'
+import { legacyGuestSeats } from './legacyGuest.ts'
+import { publicOrigin } from './publicServer.ts'
+import { localServer, peerSeat, testDB } from './testServer.ts'
+
+test('only signed-in room owners announce presence, even with an old guest seat', async t => {
+  const database = await testDB(t)
+  const { db, peer, browserGuest } = await localServer(t, { PUBLIC_ORIGIN: publicOrigin }, database)
+  const { cookie, owner } = await legacyGuestSeats(db, publicOrigin)
+  const observer = await clusterEvents(db, () => {}, database.url)
+  try {
+    const guest = await browserGuest(cookie)
+    const host = await peer('North')
+    // Both hellos must complete before checking the other replica's view.
+    for (const player of [guest, host]) await player.send('matchHistory', { query: '', page: 0, status: 0 })
+    const signed = peerSeat('North').owner
+    assert.deepEqual(await observer.present([signed, owner, 'guest:' + owner]), new Set(['AI', signed]))
+  } finally {
+    await observer.close()
+  }
+})
 
 test('many tabs share presence across pods until the last tab or listener leaves', async t => {
   const { db, url } = await testDB(t)
