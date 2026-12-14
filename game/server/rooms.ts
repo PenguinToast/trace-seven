@@ -59,7 +59,7 @@ export async function openRoom(db: Client, store: MatchStore, quota: Limits, pla
   await store.saveRoom(room)
   const defaults: RoomDefaults = {
     side, format: room.format, openDecklists: !!room.openDecklists, isPublic: !room.private,
-    audience: !spectators ? 'off' : room.publicSpectators ? 'public' : 'link',
+    audience: !room.private || room.publicSpectators ? 'public' : spectators ? 'link' : 'off',
     hidden: room.publicFullInfo ? 'public' : room.fullInfo ? 'link' : 'off',
     allowSpectatorChat: !!room.allowSpectatorChat,
   }

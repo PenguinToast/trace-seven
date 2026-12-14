@@ -916,5 +916,13 @@
     "changes": [
       "In the puzzle editor, choose whether each card in Archives starts faceup or facedown."
     ]
+  },
+  {
+    "id": "multiplayer-viewing-default",
+    "supersedes": "multiplayer-room-defaults",
+    "title": "Multiplayer room settings",
+    "changes": [
+      "In multiplayer, Create room defaults to public seats. Who can watch now defaults to Anyone even if you choose Invite only. Your saved room settings still apply."
+    ]
   }
 ]
