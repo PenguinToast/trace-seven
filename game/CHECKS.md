@@ -39,6 +39,19 @@ For an account without a password or a linked Google identity, the dialog offere
 
 Used disposable accounts, simulated Google and outgoing mail, and emulated displays. WebKit required an HTML navigation for the simulated provider redirect. Both full walkthroughs passed after that adjustment. Live providers, physical devices and screen readers were not tested.
 
+## Move authorization and reconnects · December 14, 2026
+
+Repeated the [paired comparison](#move-transactions-and-board-delivery--december-14-2026) against `27082ae8` with spectators enabled. Both seats’ full views matched after each decision. All 240 warm moves used 10 statements, down from 11. Combining authorization and retry lookup removed one sequential wait. Five groups take the move through commit and one checks the board and its local recipients.
+
+| PostgreSQL response delay | Previous acknowledgement, median / p95 | Revised acknowledgement, median / p95 |
+| --- | --- | --- |
+| None added | 8.43 / 22.03 ms | 8.53 / 23.73 ms |
+| 2 ms timer per response chunk | 26.95 / 39.07 ms | 24.29 / 41.90 ms |
+
+With the timer, the proxy saw seven groups on the previous build and six on the new one in 119 of 120 pairs. It counted an extra group on the new build once. Without the timer it counted an extra group nine times before and six times after. Replies sometimes arrived before the next pipelined statement reached the proxy. These local timings do not establish a production latency gain.
+
+[Replica checks](tests/server/replicas.test.ts) held a move on the match lock, dropped the original socket and retried on another replica before commit. The opponent received the new board and the retry confirmed the same revision. Expiry during a stalled receipt write rolled back both the position and the receipt even after disconnect. A revoked session waiting on the account lock was rejected without waiting for the receipt lock. Read-only recovery found 19 unchanged saves, 53 with refreshed choices and none blocked.
+
 ## Preparing both players’ boards · December 14, 2026
 
 Repeated the [two-server comparison](#move-transactions-and-board-delivery--december-14-2026) against `68b012f9` with spectators enabled. Both players’ views matched after every move. Across 120 warm decisions (52 Corp and 68 Runner), a separate count of engine projections found one acting-seat view before the move and four views afterward. Previously the engine built all four twice. Reopening revision 1 in a fresh store and playing the next decision took one read of the replay steps, down from two.

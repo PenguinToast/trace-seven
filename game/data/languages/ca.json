@@ -11224,5 +11224,7 @@
   "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "A l’editor de reptes, tria si cada carta dels Arxius comença boca amunt o boca avall.",
   "In multiplayer, Create room defaults to public seats. Who can watch now defaults to Anyone even if you choose Invite only. Your saved room settings still apply.": "En multijugador, «Crea una sala» permet jugar a tothom per defecte. A «Qui ho pot veure», l’opció per defecte ara és «Tothom» encara que triïs «Amb invitació». Es continuen aplicant les opcions de sala que hagis desat.",
   "Saved moves": "Jugades desades",
-  "If the board update fails after your move is saved, the game now retries the update without saying your move failed.": "Si el tauler no s’actualitza després de desar la teva jugada, el joc ara torna a intentar actualitzar-lo sense dir que la jugada ha fallat."
+  "If the board update fails after your move is saved, the game now retries the update without saying your move failed.": "Si el tauler no s’actualitza després de desar la teva jugada, el joc ara torna a intentar actualitzar-lo sense dir que la jugada ha fallat.",
+  "Connection drops": "Talls de connexió",
+  "Losing your connection no longer cancels a move the game has already accepted.": "Si perds la connexió, ja no s’anul·la una jugada que el joc ja ha acceptat."
 }

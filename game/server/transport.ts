@@ -52,9 +52,15 @@ function closeClass(code: number): CloseReason {
 // Only signed-in players have a session deadline. HTTP can renew it.
 const deadlines = new WeakMap<WebSocket, number>()
 
+// Closing the connection cancels its timer, but an accepted move still
+// needs the credential deadline until it submits COMMIT.
+export function sessionUnexpired(ws: WebSocket) {
+  return Date.now() < (deadlines.get(ws) ?? Infinity)
+}
+
 export function socketActive(ws: WebSocket) {
   if (ws.readyState !== WebSocket.OPEN) return false
-  if (Date.now() < (deadlines.get(ws) ?? Infinity)) return true
+  if (sessionUnexpired(ws)) return true
   ws.close(4001, 'Session expired')
   return false
 }

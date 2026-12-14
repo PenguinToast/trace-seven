@@ -11267,5 +11267,7 @@
   "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "В редакторе задач можно указать для каждой карты в Архивах, будет ли она в начале задачи лежать лицом вверх или вниз.",
   "In multiplayer, Create room defaults to public seats. Who can watch now defaults to Anyone even if you choose Invite only. Your saved room settings still apply.": "В сетевой игре окно «Создать комнату» по умолчанию разрешает играть всем. В разделе «Кто может смотреть» теперь по умолчанию выбрано «Все», даже если для игроков вы выбрали «По приглашению». Сохранённые настройки комнаты по-прежнему действуют.",
   "Saved moves": "Сохранённые действия",
-  "If the board update fails after your move is saved, the game now retries the update without saying your move failed.": "Если после сохранения вашего действия не удаётся обновить игровое поле, игра теперь повторяет попытку и не сообщает об ошибке выполнения действия."
+  "If the board update fails after your move is saved, the game now retries the update without saying your move failed.": "Если после сохранения вашего действия не удаётся обновить игровое поле, игра теперь повторяет попытку и не сообщает об ошибке выполнения действия.",
+  "Connection drops": "Обрывы связи",
+  "Losing your connection no longer cancels a move the game has already accepted.": "Если связь прервётся, действие, которое игра уже приняла, больше не отменяется."
 }

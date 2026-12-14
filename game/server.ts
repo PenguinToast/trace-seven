@@ -23,7 +23,7 @@ import { isAdmin } from './server/adminRole.ts'
 import { boardPublisher } from './server/boardPublisher.ts'
 import { digest } from './server/accounts/credentials.ts'
 import { clientNetwork, publicOrigin, publicOrigins } from './server/network.ts'
-import { budget, listen, send, sendEncoded } from './server/transport.ts'
+import { budget, listen, send, sendEncoded, sessionUnexpired, socketActive } from './server/transport.ts'
 import { archiveClient } from './server/archiveClient.ts'
 import type { ArchiveOperation } from './server/archiveCommands.ts'
 import { drainQueues, scheduleJob, type QueueJob } from './server/queues.ts'
@@ -36,7 +36,7 @@ import { chatLines, postLobbyChat, readLobbyChat } from './server/chat.ts'
 import { matchStore } from './server/matchStore.ts'
 import { compressReplay } from './server/history.ts'
 import { linkChanged } from './server/replayLinks.ts'
-import { readReceipt, writeReceipt, sweepTransient } from './server/receipts.ts'
+import { writeReceipt, sweepTransient } from './server/receipts.ts'
 import { pipeline } from './server/pipeline.ts'
 import { sweepReplays } from './server/replayRetention.ts'
 import { sweepWaitingRooms } from './server/rooms.ts'
@@ -413,9 +413,8 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
     // A reconnect can repeat the same wire request on a different worker
     // before the first transaction commits. Wait for its receipt under lock.
     const hash = digest(raw)
-    const result = await store.write(async () => {
+    const result = await store.write(async previous => {
       if (command.admin) check(await adminAccess(ws, connection), 'Admin access required.')
-      const previous = await traceStep('db.receipt', () => readReceipt(db, o, id))
       if (previous) {
         check(previous.hash === hash, 'Request ID already used')
         const { guestMatch, ...response } = JSON.parse(previous.result)
@@ -441,7 +440,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
       // reconnect is ambiguous, so fail closed even after time/volume eviction.
       check(p.connectionId === undefined || p.connectionId === connection.connectionId,
         'Could not confirm the previous request. Check the table before trying again.')
-      check(ws.readyState === WebSocket.OPEN, 'Seat disconnected')
+      check(socketActive(ws), 'Seat disconnected')
       check(!publicOrigin || !command.lobby || refreshes(o), 'Too many table changes. Please wait.')
       const reply = await traceStep('ws.dispatch', () => handleCommand(commands, command.op, p, connection))
       // Only new solo boards consume a guest slot. Retries have already
@@ -462,7 +461,12 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
       await pipeline(db, traceStep('db.receipt', () => writeReceipt(db, o, id, hash, receipt)),
         () => cluster.changed(db, reply))
       return { reply, response }
-    }, { ws, authorize: () => traceStep('ws.authorize', () => auth.authorize(ws, db)) })
+    }, {
+      authorize: () => traceStep('ws.authorize', () => auth.authorizeWrite(ws, db, id)),
+      // The account lock orders revocations. After dispatch a disconnect
+      // can lose the reply, but the player can retry using the receipt.
+      canCommit: () => command.op === 'move' ? sessionUnexpired(ws) : socketActive(ws),
+    })
     const { reply, response } = result
     if (reply && command.op === 'reportBug') reportMail?.wake()
     annotateCommand({ write_result: reply ? 'committed' : 'replayed' })

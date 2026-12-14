@@ -11258,5 +11258,7 @@
   "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "パズルエディターで、開始時にアーカイブのカードを表向きにするか裏向きにするかを1枚ずつ選べます。",
   "In multiplayer, Create room defaults to public seats. Who can watch now defaults to Anyone even if you choose Invite only. Your saved room settings still apply.": "マルチプレイの「ルーム作成」では、初期設定で誰でも対戦に参加できます。「招待のみ」を選んだ場合も、「観戦できる人」の初期設定が「誰でも」になりました。保存済みのルーム設定がある場合は引き続きそちらが使われます。",
   "Saved moves": "アクションの保存",
-  "If the board update fails after your move is saved, the game now retries the update without saying your move failed.": "アクションを保存した後に盤面の更新に失敗しても、アクションが失敗したとは表示せず、盤面の更新を再試行するようになりました。"
+  "If the board update fails after your move is saved, the game now retries the update without saying your move failed.": "アクションを保存した後に盤面の更新に失敗しても、アクションが失敗したとは表示せず、盤面の更新を再試行するようになりました。",
+  "Connection drops": "接続が切れたとき",
+  "Losing your connection no longer cancels a move the game has already accepted.": "接続が切れても、ゲームがすでに受け付けたアクションは取り消されなくなりました。"
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readReceipt, writeReceipt } from '../../server/receipts.ts'
+import { writeReceipt } from '../../server/receipts.ts'
 import { gameSchema } from '../../server/schema.ts'
 import { testDB } from './testServer.ts'
 
@@ -13,7 +13,6 @@ test('receipt eviction keeps the newest retries per owner and bounds cleanup of 
 
   async function append(id: string) {
     await db.query('BEGIN')
-    assert.equal(await readReceipt(db, 'player', id), undefined)
     await writeReceipt(db, 'player', id, 'hash', { id })
     await db.query('COMMIT')
   }

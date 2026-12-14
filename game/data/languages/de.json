@@ -11219,5 +11219,7 @@
   "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "Im Rätseleditor kannst du für jede Karte im Archiv festlegen, ob sie zu Beginn offen oder verdeckt liegt.",
   "In multiplayer, Create room defaults to public seats. Who can watch now defaults to Anyone even if you choose Invite only. Your saved room settings still apply.": "Im Mehrspielermodus kann bei „Raum erstellen“ standardmäßig jeder mitspielen. „Wer darf zusehen“ steht jetzt auch bei „Nur auf Einladung“ standardmäßig auf „Alle“. Deine gespeicherten Raumeinstellungen gelten weiterhin.",
   "Saved moves": "Gespeicherte Aktionen",
-  "If the board update fails after your move is saved, the game now retries the update without saying your move failed.": "Schlägt die Aktualisierung des Spielfelds nach dem Speichern deiner Aktion fehl, versucht das Spiel es jetzt erneut, ohne die Aktion als fehlgeschlagen zu melden."
+  "If the board update fails after your move is saved, the game now retries the update without saying your move failed.": "Schlägt die Aktualisierung des Spielfelds nach dem Speichern deiner Aktion fehl, versucht das Spiel es jetzt erneut, ohne die Aktion als fehlgeschlagen zu melden.",
+  "Connection drops": "Verbindungsabbrüche",
+  "Losing your connection no longer cancels a move the game has already accepted.": "Wenn deine Verbindung abbricht, wird eine Aktion, die das Spiel bereits angenommen hat, nicht mehr abgebrochen."
 }

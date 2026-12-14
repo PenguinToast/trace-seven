@@ -1,13 +1,20 @@
 import type { Client } from 'pg'
 import { pipeline } from './pipeline.ts'
+import { sessionPredicate, type SocketIdentity } from './session.ts'
 
-// A reconnect may land on another pod before the original transaction
-// commits. Serialize per owner so simultaneous tabs also share one bound.
-export async function readReceipt(db: Client, owner: string, id: string) {
-  const locked = db.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':receipts:' || $1,0))", [owner])
-  const { rows } = await pipeline(db, locked, () =>
-    db.query('SELECT hash,result FROM receipts WHERE owner=$1 AND id=$2', [owner, id]))
-  return rows[0]
+export type Receipt = { hash: string; result: string }
+export type AuthorizedWrite = { previous?: Receipt }
+
+// The caller holds the shared account lock. Only a valid session can
+// take the receipt lock. Keep the lookup in the next statement so a retry
+// waiting on another pod sees its commit. Discard the result on denial.
+export async function authorizeReceipt(db: Client, player: SocketIdentity, id: string): Promise<AuthorizedWrite | undefined> {
+  const { sql, values } = sessionPredicate(player)
+  const lock = db.query(`SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':receipts:' || $1,0))
+    WHERE ${sql}`, values)
+  const [locked, receipts] = await pipeline(db, lock, () =>
+    db.query<Receipt>('SELECT hash,result FROM receipts WHERE owner=$1 AND id=$2', [player.owner, id]))
+  if (locked.rowCount === 1) return { previous: receipts.rows[0] }
 }
 
 const receiptLimit = 512

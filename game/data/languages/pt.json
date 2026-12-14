@@ -11241,5 +11241,7 @@
   "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "No editor de desafios, escolha se cada carta dos Arquivos começa virada para cima ou para baixo.",
   "In multiplayer, Create room defaults to public seats. Who can watch now defaults to Anyone even if you choose Invite only. Your saved room settings still apply.": "No modo multijogador, “Criar sala” permite que qualquer pessoa jogue por padrão. Em “Quem pode assistir”, a opção padrão agora é “Todos”, mesmo se você escolher “Só por convite”. Suas configurações de sala salvas continuam valendo.",
   "Saved moves": "Jogadas salvas",
-  "If the board update fails after your move is saved, the game now retries the update without saying your move failed.": "Se o tabuleiro não for atualizado após salvar sua jogada, o jogo agora tenta atualizá-lo de novo sem dizer que a jogada falhou."
+  "If the board update fails after your move is saved, the game now retries the update without saying your move failed.": "Se o tabuleiro não for atualizado após salvar sua jogada, o jogo agora tenta atualizá-lo de novo sem dizer que a jogada falhou.",
+  "Connection drops": "Quedas de conexão",
+  "Losing your connection no longer cancels a move the game has already accepted.": "Uma queda de conexão não cancela mais uma jogada que o jogo já aceitou."
 }

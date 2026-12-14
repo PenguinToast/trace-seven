@@ -11243,5 +11243,7 @@
   "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "W edytorze zagadek możesz ustalić dla każdej karty w Archiwum, czy na początku zagadki będzie odkryta, czy zakryta.",
   "In multiplayer, Create room defaults to public seats. Who can watch now defaults to Anyone even if you choose Invite only. Your saved room settings still apply.": "W trybie wieloosobowym opcja „Utwórz pokój” domyślnie pozwala każdemu dołączyć do gry. Ustawienie „Kto może oglądać” ma teraz domyślną wartość „Każdy”, nawet gdy wybierzesz „Na zaproszenie”. Zapisane ustawienia pokoju nadal obowiązują.",
   "Saved moves": "Zapisane ruchy",
-  "If the board update fails after your move is saved, the game now retries the update without saying your move failed.": "Jeśli po zapisaniu twojego ruchu nie uda się odświeżyć planszy, gra ponowi próbę bez wyświetlania błędnego komunikatu, że ruch się nie powiódł."
+  "If the board update fails after your move is saved, the game now retries the update without saying your move failed.": "Jeśli po zapisaniu twojego ruchu nie uda się odświeżyć planszy, gra ponowi próbę bez wyświetlania błędnego komunikatu, że ruch się nie powiódł.",
+  "Connection drops": "Utrata połączenia",
+  "Losing your connection no longer cancels a move the game has already accepted.": "Utrata połączenia nie anuluje już ruchu zaakceptowanego przez grę."
 }

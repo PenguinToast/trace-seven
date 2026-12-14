@@ -790,14 +790,15 @@ Run `./with-bun npm run check:saves` to [check active games and playable rewind 
 
 [Match persistence](server/saveMatch.ts) stores a decision, its compressed step and the updated match in a single statement. The surrounding transaction also protects the retry receipt and notifies other pods on commit. [Receipt pruning](server/receipts.ts) checks for excess before ordering old entries, preserving the 512-entry limit per owner. Only signed-in players take multiplayer presence leases. The separate report mail pool keeps its one connection across quiet polls.
 
-The gameplay connection [pipelines ordered statements](server/pipeline.ts). A warm, single-decision player move waits for six groups through commit.
+The gameplay connection [pipelines ordered statements](server/pipeline.ts). A warm, single-decision player move waits for five groups through commit and one more to deliver both local boards.
 
-1. Begin at read committed, take the shared account lock and check the session.
-2. Take the owner's receipt lock and look up the request ID.
-3. Lock and load the match. Check the seat, branch and revision. Restore the engine once and validate the choice from the acting seat's view.
-4. Build the new frame for recording and delivery. Save the position and retain its row identity and serialized metadata with the frame. A compound move records each decision and keeps its final frame for delivery.
-5. Write the receipt and notify other replicas in the same transaction.
-6. Check the socket again and commit.
+1. Begin at read committed, take the shared account lock, take the owner's receipt lock only if the session is valid, and look up the request ID. Reject an invalid session before using the lookup. An authorized retry returns the saved result without applying another move.
+2. Lock and load the match. Check the seat, branch and revision. Restore the engine once and validate the choice from the acting seat's view.
+3. Build the new frame for recording and delivery. Save the position and retain its row identity and serialized metadata with the frame. A compound move records each decision and keeps its final frame for delivery.
+4. Write the receipt and notify other replicas in the same transaction.
+5. Check the session deadline in memory and commit.
+
+A move requires an active connection through authorization and the start of dispatch. After that, a network drop can lose the reply but does not cancel the move. A reconnect can confirm it using the receipt. The shared account lock orders the move against logout and guest-seat claims. If the session expires before the server submits the commit, both the position and receipt roll back. Other socket writes still require a live connection at commit. See the [reconnect tests and measurements](CHECKS.md#move-authorization-and-reconnects--december-14-2026).
 
 Each advisory lock and its protected read are separate statements. If a lock waits, the read sees the previous holder's commit. Drain every submitted statement before rollback or connection reuse.
 

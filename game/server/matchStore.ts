@@ -2,7 +2,6 @@ import type { Message } from '../engine/messages.ts'
 import { checkPlayable } from '../engine/interruption.ts'
 import { winLabels } from '../outcomes.ts'
 import type { Client } from 'pg'
-import type { WebSocket } from 'ws'
 import type { Match as Game } from '../engine.ts'
 import { parseStop, pauseForKey, pauseSettings, stops, timingMode, toggleFunding, type InitialTiming } from '../engine/timing.ts'
 import { readTiming, saveTiming } from './accounts/timing.ts'
@@ -38,6 +37,7 @@ import { guestLifetime, replayLifetime } from './replayRetention.ts'
 import { check, identifier, Invalid } from './validation.ts'
 import { saveMatch, type MatchRow } from './saveMatch.ts'
 import { pipeline } from './pipeline.ts'
+import type { AuthorizedWrite, Receipt } from './receipts.ts'
 import { initializeAdaptive, restoreCheckpoint, trackAdaptive } from './adaptive.ts'
 import type { GameplayTelemetry, RestoreOutcome } from './gameplayTelemetry.ts'
 import { annotateCommand, annotateStep, traceStep, traceSync, tracingActive } from './tracing.ts'
@@ -270,12 +270,14 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   }
   const commit = () => db.query('COMMIT')
   const rollback = () => db.query('ROLLBACK')
-  type Writer = { ws: WebSocket; authorize: () => Promise<boolean> }
-  function write<T>(apply: () => Promise<T>, writer?: Writer) {
+  type Writer = {
+    authorize: () => Promise<AuthorizedWrite | undefined>
+    canCommit: () => boolean
+  }
+  function write<T>(apply: (previous?: Receipt) => Promise<T>, writer?: Writer) {
     return traceStep('db.transaction', () => writeTransaction(apply, writer))
   }
-  async function writeTransaction<T>(apply: () => Promise<T>, writer?: Writer): Promise<T> {
-    const ws = writer?.ws
+  async function writeTransaction<T>(apply: (previous?: Receipt) => Promise<T>, writer?: Writer): Promise<T> {
     const begin = db.query('BEGIN ISOLATION LEVEL READ COMMITTED')
     writing = true
     let committing = false
@@ -283,13 +285,15 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     // commits. Only the writing replica counts them, never a replay or resync.
     observations = gameplay ? [] : undefined
     try {
-      // Only the read-only authorization preflight can be sent with BEGIN.
-      // Dispatch must wait until both have succeeded.
-      if (writer) check(await pipeline(db, begin, writer.authorize), 'Seat disconnected')
-      else await begin
-      const result = await apply()
-      // Logout or a claimed guest seat can invalidate a socket during a query.
-      check(!ws || ws.readyState === ws.OPEN, 'Seat disconnected')
+      // Authorize and check for a retry before dispatch or any writes.
+      let previous: Receipt | undefined
+      if (writer) {
+        const [, authorized] = await pipeline(db, begin, writer.authorize)
+        check(authorized, 'Seat disconnected')
+        previous = authorized.previous
+      } else await begin
+      const result = await apply(previous)
+      if (writer) check(writer.canCommit(), 'Seat disconnected')
       committing = true
       await traceStep('db.commit', commit)
       if (gameplay && observations) {
@@ -302,13 +306,13 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       return result
     } catch (error) {
       // A lost COMMIT acknowledgement leaves the actual outcome unknown.
-      if (ws) annotateCommand({ write_result: 'unknown' })
+      if (writer) annotateCommand({ write_result: 'unknown' })
       // Reads inside a failed write may have seen a revision that will
       // be reused for a different decision after rollback.
       clearHistory()
       heads = new WeakMap()
       await traceStep('db.rollback', rollback)
-      if (ws && !committing) annotateCommand({ write_result: 'rolled_back' })
+      if (writer && !committing) annotateCommand({ write_result: 'rolled_back' })
       if (changedEngine) release(changedEngine)
       throw error
     } finally {
