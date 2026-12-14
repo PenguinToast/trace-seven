@@ -881,5 +881,12 @@
     "changes": [
       "With Timestamps off, tap or hover over a diamond in the match log to see when a move happened. During live play, recent moves also show how long ago they happened."
     ]
+  },
+  {
+    "id": "match-log-clock-format",
+    "title": "12- or 24-hour clock",
+    "changes": [
+      "During play and in replays, the match log now uses your browser’s time format. In Settings, you can choose a 12- or 24-hour clock for both the log and its tooltips."
+    ]
   }
 ]

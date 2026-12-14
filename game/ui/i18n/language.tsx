@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { Select } from '../Select.tsx'
-import { local } from '../storage.ts'
+import { local, useStored } from '../storage.ts'
 import { languages, preferredLocale, type Locale } from './messages.ts'
 import { language, loadLanguage, type Language } from './translator.ts'
 import './language.css'
@@ -10,19 +10,25 @@ const read = () => {
   const value = local.get(key)
   return value && Object.hasOwn(languages, value) ? value as Locale : undefined
 }
+export type LogClockFormat = 'auto' | '12' | '24'
 type Settings = Language & {
   failed?: boolean
   retry?: () => void
   preference?: Locale
   setLocale: (locale?: Locale) => void
+  logClock: LogClockFormat
+  setLogClock: (format: LogClockFormat) => void
 }
-const LanguageContext = createContext<Settings>({ ...language('en'), setLocale: () => {} })
+const LanguageContext = createContext<Settings>({
+  ...language('en'), setLocale: () => {}, logClock: 'auto', setLogClock: () => {},
+})
 export const useLanguage = () => useContext(LanguageContext)
 
 // Device preference, including guests. Switching languages must not remount
 // the account, reconnect the socket or discard an in-progress deck or move.
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [preference, set] = useState(read)
+  const [logClock, setLogClock] = useStored<LogClockFormat>('logClock', 'auto')
   const [browser, detect] = useState(() => navigator.languages)
   const locale = preferredLocale(preference, browser)
   // Keep the old screen mounted while switching languages. Ignore a
@@ -41,11 +47,11 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     return () => { current = false }
   }, [locale, attempt])
   const value = useMemo(() => ({
-    ...strings, preference, failed, retry: () => retry(n => n + 1), setLocale(next?: Locale) {
+    ...strings, preference, failed, logClock, setLogClock, retry: () => retry(n => n + 1), setLocale(next?: Locale) {
       local.set(key, next ?? null)
       set(next)
     },
-  }), [strings, preference, failed])
+  }), [strings, preference, failed, logClock])
   useLayoutEffect(() => { document.documentElement.lang = strings.locale }, [strings.locale])
   useEffect(() => {
     const sync = (e: StorageEvent) => { if (!e.key || e.key === key) set(read()) }
@@ -60,8 +66,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
 }
 
-export function LanguagePicker() {
-  const { t, preference, setLocale, failed, retry } = useLanguage()
+export function LocaleSettings() {
+  const { t, preference, setLocale, failed, retry, logClock, setLogClock } = useLanguage()
   return <div className="languagePicker">
     <label htmlFor="language">{t('Language')}</label>
     <Select id="language" value={preference ?? ''} aria-describedby="language-note"
@@ -72,5 +78,11 @@ export function LanguagePicker() {
     <p id="language-note">{failed
       ? <button onClick={retry}>{t('Retry language download')}</button>
       : t('Story audio is in English. Subtitles and game text follow your language.')}</p>
+    <label htmlFor="log-clock">{t('Match log clock')}</label>
+    <Select id="log-clock" value={logClock} onChange={e => setLogClock(e.target.value as LogClockFormat)}>
+      <option value="auto">{t('Browser default')}</option>
+      <option value="12">{t('12-hour')}</option>
+      <option value="24">{t('24-hour')}</option>
+    </Select>
   </div>
 }

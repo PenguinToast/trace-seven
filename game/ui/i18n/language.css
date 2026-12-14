@@ -20,7 +20,7 @@
   margin: .35em 0;
 }
 .details :is(h2, h3, .englishTitle) { overflow-wrap: anywhere; }
-@media (max-width: 420px) {
+@media (max-width: 480px) {
   .languagePicker { grid-template-columns: minmax(0, 1fr); }
 }
 

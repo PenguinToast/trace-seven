@@ -1,4 +1,4 @@
-import { LanguagePicker, useLanguage } from './i18n/language.tsx'
+import { LocaleSettings, useLanguage } from './i18n/language.tsx'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cards, type Card } from '../catalog.ts'
 import { prettify } from './cards/labels.ts'
@@ -239,7 +239,7 @@ export function Settings({ audio, animation, guestBacks, profile, report }: {
   return (
     <>
       <header className="settingsHeading"><h2>{t('Settings')}</h2>{report}</header>
-      <LanguagePicker />
+      <LocaleSettings />
       {guestBacks && <>
         <CardBackSettings {...guestBacks} />
         <PlaymatSettings profile={profile} status={guestBacks.status} />
