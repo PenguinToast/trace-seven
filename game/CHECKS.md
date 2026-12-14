@@ -31,6 +31,11 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Full log only timestamps · December 13, 2026
+
+- Exercised all three timestamp choices across the 68 Chromium and WebKit layouts above. Checked the full log and board in live play and replay, both clock formats, repeated actions and individual draws. With **Full log only**, the board had no clock column and the diamond still opened the time tooltip. Checked that the selected mode survived reload and that existing on and off preferences kept their behavior.
+- On the 23 layouts with a live board log, checked reading position, expanded receipts and **Latest** after a turn change and switching timestamp modes. The same row moved less than 1 px across the turn and at most 2.3 px when hiding the clock column on the stacked fold with enlarged text. Checked the header and filters with each mode in English and all 12 translations. Tested selection with touch and keyboard, dismissal, rotation and the turn filter, search, **Highlights** and **Detailed log**. Physical devices were not tested.
+
 ## Match log clock format · December 13, 2026
 
 - Exercised **Browser default**, **12-hour** and **24-hour** in Settings across the 68 emulated layouts above. Checked individual and repeated actions in live and replay logs, hidden timestamps, pip and clock tooltips, expanded receipts and persistence after reload. Checked reading position through a turn change and return to **Latest** on the 23 layouts with a live board log.

@@ -11271,5 +11271,7 @@
   "Move times on demand": "随时查看操作时间",
   "With Timestamps off, tap or hover over a diamond in the match log to see when a move happened. During live play, recent moves also show how long ago they happened.": "在对局日志中，关闭“显示时间”时，点按菱形或将鼠标指针悬停在菱形上，即可查看该操作发生的时间。对局中还会显示最近的操作距今多久。",
   "12- or 24-hour clock": "12 小时制或 24 小时制",
-  "During play and in replays, the match log now uses your browser’s time format. In Settings, you can choose a 12- or 24-hour clock for both the log and its tooltips.": "在对局和回放中，对局日志现在默认采用浏览器的时间格式。你也可以在设置中选择 12 小时制或 24 小时制，日志及其提示框都会使用所选格式。"
+  "During play and in replays, the match log now uses your browser’s time format. In Settings, you can choose a 12- or 24-hour clock for both the log and its tooltips.": "在对局和回放中，对局日志现在默认采用浏览器的时间格式。你也可以在设置中选择 12 小时制或 24 小时制，日志及其提示框都会使用所选格式。",
+  "Timestamps in the full log only": "仅在完整日志中显示时间",
+  "In the match log, set Timestamps to Full log only to see move times when you open the log and save space on the board.": "在对局日志中将“显示时间”设为“仅完整日志”，即可在打开日志时查看操作时间，节省牌桌空间。"
 }

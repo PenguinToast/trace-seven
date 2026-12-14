@@ -28,6 +28,7 @@ import { IceCascade } from './Cascade.tsx'
 import { receiptFaces, receiptText } from './feedbackText.ts'
 import { describeChange, type ChangeStep } from './changeSummary.ts'
 import { breakCaptions, logRows } from './breakLog.ts'
+import type { LogTimeMode } from './useTableControls.ts'
 import { LogTime, logClock } from './LogTime.tsx'
 import { earlierReplaySteps, logTimes } from './logHistory.ts'
 import { english } from '../../engine/messages.ts'
@@ -448,12 +449,13 @@ export function RecentLog({ view, history, liveStep, heist, replay, solver, open
   )
 }
 
-export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.side : undefined, replay, close, detailed, setDetailed, timed, setTimed }: {
-  timed: boolean; setTimed: (value: boolean) => void
+export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.side : undefined, replay, close, detailed, setDetailed, timeMode, setTimeMode }: {
+  timeMode: LogTimeMode; setTimeMode: (value: LogTimeMode) => void
   detailed: boolean; setDetailed: (value: boolean) => void; snap: Snapshot; log: Feedback['log']; solver?: Side; replay?: Playback; close: () => void
 }) {
   const language = useLanguage()
   const { t, title, card } = language
+  const timed = timeMode !== 'off'
   const { history, failed, retry } = log
   const partial = !replay && log.partial
   const lines = useMemo(() => replay ? collectLog(replay.tape.views.slice(0, replay.index + 1), true) : log.lines,
@@ -539,15 +541,20 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
     <Modal close={close} wide>
       <section className="matchEvents">
         <header className="eventHeading">
-          <h2>{t('Match log')}</h2>
           <div className="eventModes">
-            <button className="bare eventTimeMode" aria-pressed={timed} onClick={() => setTimed(!timed)}>
-              <span aria-hidden="true" />{t('Timestamps')}
-            </button>
+            <h2>{t('Match log')}</h2>
             <button className="bare eventDetailMode" aria-pressed={detailed} onClick={() => setDetailed(!detailed)}>
               <span aria-hidden="true" />{t('Detailed log')}
             </button>
           </div>
+          <label className="eventTimePicker">
+            {t('Timestamps')}
+            <Select className="eventTimeMode" value={timeMode} onChange={e => setTimeMode(e.target.value as LogTimeMode)}>
+              <option value="off">{t('Off')}</option>
+              <option value="full">{t('Full log only')}</option>
+              <option value="both">{t('Board and full log')}</option>
+            </Select>
+          </label>
         </header>
         <div className="eventFilters">
           <input

@@ -327,9 +327,9 @@ While you follow the latest events on the live board, new **Match log** rows bri
 
 Hover, tap or focus a diamond in the **Match log** to see the date and local time down to the second, including the time zone. For repeated actions, the tooltip shows the last and first times when they differ. During live play it also shows how long ago the latest action happened for up to an hour.
 
-Turn on **Timestamps** in the full log to keep the latest time visible on each row, on the board and in replays. The time opens the same tooltip as the diamond. An em dash (—) means no time was recorded. Shared and downloaded replays retain recorded times even when you hide them.
+In the full log, set **Timestamps** to **Off**, **Full log only** or **Board and full log**. **Full log only** keeps the board compact and shows each row’s latest time when you open the log. The diamonds open time tooltips in all three modes, during play and in replays. An em dash (—) means no time was recorded. Shared and downloaded replays retain recorded times even when you hide them.
 
-Rows and tooltips use your browser’s 12- or 24-hour clock by default. Choose a format in **Settings → Match log clock** to override it. Your browser remembers the clock format and whether to show row timestamps, which start off.
+Rows and tooltips use your browser’s 12- or 24-hour clock by default. Choose a format in **Settings → Match log clock** to override it. Your browser remembers the clock format and where to show row timestamps. New players start with row timestamps off.
 
 Open **Match log** to see who spent clicks, gained or spent credits, took a tag or lost bad publicity. A click icon before an action means it cost one click. A number beside the icon shows a larger cost, such as **2** for a Double. A trailing **×2** means the action happened twice. Players and spectators see the cost even with details collapsed. A run surcharge or a click refund has its own entry. Older recordings only show the costs they recorded. Sure Gamble shows the **−5₡** cost and **+9₡** payout separately. A split payment lists what came from your pool, run credits and each paying card. Hover over a linked card for a preview or select it to read its rules.
 

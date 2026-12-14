@@ -11220,5 +11220,7 @@
   "Move times on demand": "Consulta l’ora di una mossa",
   "With Timestamps off, tap or hover over a diamond in the match log to see when a move happened. During live play, recent moves also show how long ago they happened.": "Con l’opzione «Orari» disattivata, tocca un rombo nel registro o passaci sopra il puntatore per vedere quando è stata fatta una mossa. Durante la partita puoi anche vedere quanto tempo è passato da ogni mossa recente.",
   "12- or 24-hour clock": "Formato a 12 o 24 ore",
-  "During play and in replays, the match log now uses your browser’s time format. In Settings, you can choose a 12- or 24-hour clock for both the log and its tooltips.": "Durante la partita e nei replay, il registro ora usa il formato orario del browser. In Impostazioni puoi scegliere il formato a 12 o 24 ore sia per il registro sia per i riquadri informativi."
+  "During play and in replays, the match log now uses your browser’s time format. In Settings, you can choose a 12- or 24-hour clock for both the log and its tooltips.": "Durante la partita e nei replay, il registro ora usa il formato orario del browser. In Impostazioni puoi scegliere il formato a 12 o 24 ore sia per il registro sia per i riquadri informativi.",
+  "Timestamps in the full log only": "Orari solo nel registro completo",
+  "In the match log, set Timestamps to Full log only to see move times when you open the log and save space on the board.": "Nel registro, imposta «Orari» su «Solo registro completo» per vedere l’ora delle mosse quando apri il registro e risparmiare spazio sul tavolo."
 }

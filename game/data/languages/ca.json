@@ -11218,5 +11218,7 @@
   "Move times on demand": "Consulta l’hora d’una jugada",
   "With Timestamps off, tap or hover over a diamond in the match log to see when a move happened. During live play, recent moves also show how long ago they happened.": "Si tens «Hora de les jugades» desactivada, toca un rombe del registre o passa-hi el cursor per veure quan s’ha fet una jugada. En directe, també veuràs quant de temps ha passat des de les jugades recents.",
   "12- or 24-hour clock": "Format de 12 o 24 hores",
-  "During play and in replays, the match log now uses your browser’s time format. In Settings, you can choose a 12- or 24-hour clock for both the log and its tooltips.": "Durant la partida i a les repeticions, el registre ara fa servir el format d’hora del navegador. A Configuració pots triar el format de 12 o 24 hores tant per al registre com per a la informació emergent."
+  "During play and in replays, the match log now uses your browser’s time format. In Settings, you can choose a 12- or 24-hour clock for both the log and its tooltips.": "Durant la partida i a les repeticions, el registre ara fa servir el format d’hora del navegador. A Configuració pots triar el format de 12 o 24 hores tant per al registre com per a la informació emergent.",
+  "Timestamps in the full log only": "Hora només al registre complet",
+  "In the match log, set Timestamps to Full log only to see move times when you open the log and save space on the board.": "Al registre, tria «Només registre complet» a «Hora de les jugades» per veure l’hora de cada jugada quan obris el registre i estalviar espai al tauler."
 }
