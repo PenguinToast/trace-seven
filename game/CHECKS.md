@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Discord account help · December 14, 2026
+
+On all 68 Chromium and WebKit configurations above, opened the shared Discord invite from both recovery forms and the blocked Google link screen. Each opened a new tab with no opener or referrer. Recovery inputs survived rotation, reloading the new tab, Back and Forward. Redeemed a recovery key on a disposable account.
+
+Used a signed Google test token and intercepted the Discord invite. WebKit passed after correcting the simulated page’s viewport and history navigation. Live services and physical devices were not tested.
+
 ## Automatic Gmail linking · December 14, 2026
 
 Both walkthroughs passed on all 68 Chromium and WebKit configurations above. A signed Google return opened an existing passwordless player account without prompting. Recovery signed out the other devices and cleared the link. Signing in with the same Gmail address linked the recovered account again. An admin still needed the game password and a wrong password was rejected.
