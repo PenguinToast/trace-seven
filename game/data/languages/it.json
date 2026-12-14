@@ -11218,5 +11218,7 @@
   "Match log timestamps": "Orari nel registro",
   "Turn on Timestamps in the match log to see the local time of newly recorded moves during play and in replays. Tap or hover over a time to see the date and seconds.": "Attiva «Orari» nel registro per vedere l’ora locale delle mosse registrate da ora in poi, sia durante la partita sia nei replay. Tocca un orario o passaci sopra il puntatore per vedere la data e i secondi.",
   "Move times on demand": "Consulta l’ora di una mossa",
-  "With Timestamps off, tap or hover over a diamond in the match log to see when a move happened. During live play, recent moves also show how long ago they happened.": "Con l’opzione «Orari» disattivata, tocca un rombo nel registro o passaci sopra il puntatore per vedere quando è stata fatta una mossa. Durante la partita puoi anche vedere quanto tempo è passato da ogni mossa recente."
+  "With Timestamps off, tap or hover over a diamond in the match log to see when a move happened. During live play, recent moves also show how long ago they happened.": "Con l’opzione «Orari» disattivata, tocca un rombo nel registro o passaci sopra il puntatore per vedere quando è stata fatta una mossa. Durante la partita puoi anche vedere quanto tempo è passato da ogni mossa recente.",
+  "12- or 24-hour clock": "Formato a 12 o 24 ore",
+  "During play and in replays, the match log now uses your browser’s time format. In Settings, you can choose a 12- or 24-hour clock for both the log and its tooltips.": "Durante la partita e nei replay, il registro ora usa il formato orario del browser. In Impostazioni puoi scegliere il formato a 12 o 24 ore sia per il registro sia per i riquadri informativi."
 }

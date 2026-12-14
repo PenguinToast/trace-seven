@@ -1,22 +1,26 @@
 import { memo, useEffect, useState } from 'react'
-import { useLanguage } from '../i18n/language.tsx'
+import { useLanguage, type LogClockFormat } from '../i18n/language.tsx'
 import { Readout } from './Readout.tsx'
 
-export function logClock(locale: string, timed: boolean, live: boolean) {
-  const device = new Intl.Locale(new Intl.DateTimeFormat().resolvedOptions().locale)
+export function logClock(locale: string, timed: boolean, live: boolean, format: LogClockFormat) {
+  const browser = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions()
+  const device = new Intl.Locale(browser.locale)
   const game = new Intl.Locale(locale)
   const local = device.language === game.language && device.maximize().script === game.maximize().script
     ? device.baseName : locale
-  const time = new Intl.DateTimeFormat(local, { timeStyle: 'long', hourCycle: 'h23' })
+  // Keep the player's clock even if the game language differs from the browser.
+  const hour12 = format === 'auto' ? browser.hour12 : format === '12'
+  const hourCycle = hour12 ? 'h12' : 'h23'
+  const time = new Intl.DateTimeFormat(local, { timeStyle: 'long', hourCycle })
   return {
-    timed, live,
+    timed, live, hour12,
     // Keep the compact clock the same width across regional variants.
-    short: new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
+    short: new Intl.DateTimeFormat(locale, { hour: hour12 ? 'numeric' : '2-digit', minute: '2-digit', hourCycle }),
     date: new Intl.DateTimeFormat(local, { dateStyle: 'medium' }),
     relative: new Intl.RelativeTimeFormat(local),
     // Some WebKit locales put a numeric UTC offset directly against the hour.
     time: (ms: number) => time.formatToParts(ms).map(({ type, value }, i, parts) =>
-      type === 'hour' && parts[i - 1]?.type === 'timeZoneName' ? ' ' + value : value
+      (type === 'hour' || type === 'dayPeriod') && parts[i - 1]?.type === 'timeZoneName' ? ' ' + value : value
     ).join(''),
   }
 }

@@ -259,8 +259,10 @@ button.eventCard:is(:hover, :focus-visible) {
   font-size: max(14px, 0.9rem);
   line-height: 1.32;
 }
+.eventGroup { --clock-width: 3em; }
+.eventGroup[data-hour12] { --clock-width: 4.8em; }
 .eventLine:has(> .eventTime) {
-  padding-left: calc(var(--caption-left) + 3em);
+  padding-left: calc(var(--caption-left) + var(--clock-width));
 }
 /* The diamond and optional clock share one target and one tab stop. */
 button.eventWhen {
@@ -281,7 +283,7 @@ button.eventWhen {
   white-space: nowrap;
 }
 button.eventWhen.eventTime {
-  width: calc(var(--caption-left) + 2.8em);
+  width: calc(var(--caption-left) + var(--clock-width) - 0.2em);
   padding-left: var(--caption-left);
 }
 button.eventWhen:hover:not(:disabled) { background: none; }

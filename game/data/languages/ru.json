@@ -11259,5 +11259,7 @@
   "Match log timestamps": "Время действий в журнале партии",
   "Turn on Timestamps in the match log to see the local time of newly recorded moves during play and in replays. Tap or hover over a time to see the date and seconds.": "Включите «Время действий» в журнале партии, чтобы видеть местное время новых действий во время игры и в повторах. Нажмите на время или наведите на него курсор, чтобы увидеть дату и время с точностью до секунды.",
   "Move times on demand": "Просмотр времени отдельного действия",
-  "With Timestamps off, tap or hover over a diamond in the match log to see when a move happened. During live play, recent moves also show how long ago they happened.": "Если опция «Время действий» отключена, нажмите на ромб в журнале партии или наведите на него курсор, чтобы узнать, когда произошло действие. Во время игры можно также увидеть, сколько времени прошло с момента каждого недавнего действия."
+  "With Timestamps off, tap or hover over a diamond in the match log to see when a move happened. During live play, recent moves also show how long ago they happened.": "Если опция «Время действий» отключена, нажмите на ромб в журнале партии или наведите на него курсор, чтобы узнать, когда произошло действие. Во время игры можно также увидеть, сколько времени прошло с момента каждого недавнего действия.",
+  "12- or 24-hour clock": "12- или 24-часовой формат",
+  "During play and in replays, the match log now uses your browser’s time format. In Settings, you can choose a 12- or 24-hour clock for both the log and its tooltips.": "Во время игры и в повторах журнал партии теперь использует формат времени браузера. В настройках можно выбрать 12- или 24-часовой формат для журнала и всплывающих подсказок."
 }

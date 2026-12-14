@@ -23,6 +23,10 @@ export const common = messages({
     '選擇簡體中文後，組牌工坊裡的每張牌都有中文牌面。搜尋卡牌和匯入牌表時仍可使用舊譯名。',
   ],
   Language: ['Idioma','Sprache','Idioma','Langue','Lingua','言語','언어','Język','Idioma','Язык','语言','語言'],
+  'Match log clock': ['Hora al registre','Zeitformat im Spielprotokoll','Hora en el registro','Heure du journal','Ora nel registro','対戦ログの時刻形式','대전 로그 시간 형식','Czas w dzienniku gry','Horário no registro','Время в журнале партии','对局日志时间格式','對局紀錄時間格式'],
+  'Browser default': ['Segons el navegador','Browserstandard','Según el navegador','Selon le navigateur','Come nel browser','ブラウザーの設定に従う','브라우저 기본값','Jak w przeglądarce','Padrão do navegador','Как в браузере','浏览器默认','瀏覽器預設'],
+  '12-hour': ['12 hores','12 Stunden','12 horas','12 heures','12 ore','12時間制','12시간제','12-godzinny','12 horas','12 часов','12 小时制','12 小時制'],
+  '24-hour': ['24 hores','24 Stunden','24 horas','24 heures','24 ore','24時間制','24시간제','24-godzinny','24 horas','24 часа','24 小时制','24 小時制'],
   'Use browser language': ['Idioma del navegador','Browsersprache','Idioma del navegador','Utiliser la langue du navigateur','Usa la lingua del browser','ブラウザーの言語を使う','브라우저 언어 사용','Język przeglądarki','Idioma do navegador','Язык браузера','使用浏览器语言','使用瀏覽器語言'],
   'Story audio is in English. Subtitles and game text follow your language.': [
     'L’àudio de la història és en anglès. Els subtítols i els textos del joc es mostren en el teu idioma.',

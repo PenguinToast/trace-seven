@@ -210,7 +210,7 @@ const Entries = memo(function Entries({
 }) {
   const language = useLanguage()
   const { title, t, locale } = language
-  const clock = useMemo(() => logClock(locale, timed, live), [locale, timed, live])
+  const clock = useMemo(() => logClock(locale, timed, live, language.logClock), [locale, timed, live, language.logClock])
   const art = useLogArt()
   function cardLink(p: LogPart, className: string, key?: string | number) {
     if (!p.id || !cards[p.id]) return <span key={key}>{p.text}</span>
@@ -241,7 +241,7 @@ const Entries = memo(function Entries({
   const captionLink = (part: LogPart) => cardLink(part, 'eventCard')
   const receiptLink: ReceiptLink = (part, key) => cardLink(part, 'card-mention', key)
   return groups.map(({ turn, side, entries }, group) => (
-    <section className="eventGroup" key={group}>
+    <section className="eventGroup" key={group} data-hour12={timed && clock.hour12 || undefined}>
       {turn !== undefined && (
         <h3 className={'eventTurn ' + (side || '')}>
           {side && <Icon name={side} />}

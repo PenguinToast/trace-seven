@@ -31,6 +31,11 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Match log clock format · December 13, 2026
+
+- Exercised **Browser default**, **12-hour** and **24-hour** in Settings across the 68 emulated layouts above. Checked individual and repeated actions in live and replay logs, hidden timestamps, pip and clock tooltips, expanded receipts and persistence after reload. Checked reading position through a turn change and return to **Latest** on the 23 layouts with a live board log.
+- Checked US and UK browser defaults with English and all 12 translations, including a game language different from the browser’s. Checked midnight, noon, repeated hours at the end of daylight saving time and missing timestamps. Measured both Settings selectors across 22 widths in Chromium and WebKit. Physical devices and OS clock preferences that the browser does not report were not tested.
+
 ## Match log diamond tooltips · December 13, 2026
 
 - Exercised both timestamp settings across the 68 emulated Chromium and WebKit layouts. Checked the diamond and clock hit areas, hover, keyboard focus, touch, Escape and scroll dismissal. Compared times for grouped gains and individual draws during play, after reload and while seeking in replay. Checked rotation with an expanded receipt and the reading position and **Latest** control on all 23 live log layouts.

@@ -11250,5 +11250,7 @@
   "Match log timestamps": "対戦ログに時刻を表示",
   "Turn on Timestamps in the match log to see the local time of newly recorded moves during play and in replays. Tap or hover over a time to see the date and seconds.": "対戦ログで「時刻を表示」をオンにすると、今後記録されるアクションの時刻を、対戦中もリプレイでも現地時間で確認できます。時刻をタップするかカーソルを合わせると、日付と秒まで表示されます。",
   "Move times on demand": "アクションの時刻を個別に確認",
-  "With Timestamps off, tap or hover over a diamond in the match log to see when a move happened. During live play, recent moves also show how long ago they happened.": "対戦ログで「時刻を表示」がオフのときは、ひし形をタップするかカーソルを合わせると、そのアクションの時刻を確認できます。対戦中は、最近のアクションからどのくらい時間が経ったかも表示されます。"
+  "With Timestamps off, tap or hover over a diamond in the match log to see when a move happened. During live play, recent moves also show how long ago they happened.": "対戦ログで「時刻を表示」がオフのときは、ひし形をタップするかカーソルを合わせると、そのアクションの時刻を確認できます。対戦中は、最近のアクションからどのくらい時間が経ったかも表示されます。",
+  "12- or 24-hour clock": "12時間制と24時間制",
+  "During play and in replays, the match log now uses your browser’s time format. In Settings, you can choose a 12- or 24-hour clock for both the log and its tooltips.": "対戦中もリプレイでも、対戦ログの時刻形式がブラウザーの設定に従うようになりました。「設定」で12時間制か24時間制を選ぶと、ログとツールチップの両方に適用されます。"
 }
