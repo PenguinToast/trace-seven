@@ -1,5 +1,5 @@
 import { MessageError } from './messageError.ts'
-import { isCardBack, maxReplayBytes, playbackVersion, replayFormatVersion, type PlaybackTape, type Tape } from '../protocol.ts'
+import { isCardBack, maxReplayBytes, playbackVersion, replayFormatVersion, validRecordedAt, type PlaybackTape, type Tape } from '../protocol.ts'
 import type { View } from '../types.ts'
 import { winLabels } from '../outcomes.ts'
 import { english, joinMessages, msg, type Message } from './messages.ts'
@@ -62,11 +62,15 @@ function writer({ version, perspective, branch, cardBacks }: Header, tooLarge: (
   // Leave space for the RPC envelope and optional report cursor.
   let bytes = 1024 + utf8.encode(JSON.stringify(tape)).byteLength
   let expanded = 0
-  function append(move: PlaybackMove, project: () => Board, reported = false) {
+  function append(move: PlaybackMove, project: () => Board, reported = false, recordedAt?: number) {
     if (!validPlaybackMove(move)) throw Error('Invalid recorded move')
     if (move.kind !== 'preference') {
       const board = project()
-      const entry = { move: visibleMove(move, perspective), board: boardDelta(previous, board) }
+      const visible = visibleMove(move, perspective)
+      const change = boardDelta(previous, board)
+      // Do not date an opponent's private decision with no visible effect.
+      const entry = { move: visible, board: change,
+        recordedAt: visible.kind === 'private' && !Object.keys(change).length ? undefined : recordedAt }
       bytes += utf8.encode(JSON.stringify(entry)).byteLength + 1
       expanded += size(board)
       if (bytes > maxReplayBytes || expanded > maxReplayBytes) throw tooLarge()
@@ -88,7 +92,7 @@ export function playbackTape(tape: Tape): PlaybackTape {
     throw Error('This replay is missing positions or decisions.')
   const writer = playbackWriter(tape)
   for (const [i, view] of views.entries())
-    writer.append(moves ? moves[i] : importedMove(tape, i), () => packBoard(view), reportedMove === i)
+    writer.append(moves ? moves[i] : importedMove(tape, i), () => packBoard(view), reportedMove === i, tape.recordedAt?.[i] ?? undefined)
   return writer.tape
 }
 
@@ -115,7 +119,8 @@ export function restorePlayback(file: PlaybackTape, validateBoard: (board: unkno
   let remaining = maxReplayBytes
   for (const [i, step] of steps.entries()) {
     if (!object(step)) throw Error('This replay is missing positions or decisions.')
-    const { board } = step
+    const { board, recordedAt } = step
+    if (!validRecordedAt(recordedAt)) throw invalidPosition(i)
     const move = readPlaybackMove(step.move)
     if ((i === 0) !== (move.kind === 'opening') || move.kind === 'preference' ||
         (move.kind !== 'private' && visibleMove(move, perspective) !== move))
@@ -148,6 +153,7 @@ export function restorePlayback(file: PlaybackTape, validateBoard: (board: unkno
       opponentClicks.basicDraw + opponentClicks.basicCredit >= steps.length))
     throw Error('This file is missing a valid replay header.')
   return { formatVersion: replayFormatVersion, version, perspective, branch,
+    ...(steps.some(step => step.recordedAt !== undefined) && { recordedAt: steps.map(step => step.recordedAt ?? null) }),
     ...(opponentClicks && { opponentClicks: { basicDraw: opponentClicks.basicDraw, basicCredit: opponentClicks.basicCredit } }),
     cardBacks: cardBacks && { corp: cardBacks.corp, runner: cardBacks.runner },
     ...(reportedMove !== undefined && { reportedMove }), moves, views, decisionMessages, decisions: decisionMessages.map(english) }

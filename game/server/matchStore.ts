@@ -172,8 +172,9 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     const cached = current?.base.rev === parent && current.game === game ? current : undefined
     if (game && !game.winner) checkPlayable(game)
     const previous = parent < 0 ? undefined : cached?.base ?? await readArchiveBase(db, m.id, parent)
+    const recordedAt = fact.kind === 'preference' ? undefined : Math.floor(Date.now() / 1000) * 1000
     const { bytes, base } = traceSync('game.encode', () =>
-      archiveStep({ frame: f, menu: game?.menu(), build: version, caption: decision?.caption }, fact, m.revision, previous, game))
+      archiveStep({ frame: f, recordedAt, menu: game?.menu(), build: version, caption: decision?.caption }, fact, m.revision, previous, game))
     const counts = countPosition(cached?.counts, f, fact)
     if (m.winner && counts) m.scorecards = scorecards(m.branch, counts)
     // Extend the window while the same seat acts without learning anything
@@ -184,7 +185,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (m.puzzle && side && m.seats[side].owner === 'AI' && parent === (m.puzzleOpeningThrough ?? 0))
       m.puzzleOpeningThrough = m.head
     await saveMatch(db, m, { parent, side, frame: bytes, decision })
-    heads.set(m, { rev: m.head, parent, side, frame: f, projected: true })
+    heads.set(m, { rev: m.head, parent, side, recordedAt, frame: f, projected: true })
     if (game && !m.winner) cache(m, { game, base, counts, link: { parent, side } })
     else release(m.id)
   }
@@ -223,8 +224,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     const rev = m.head
     if (!m.winner) {
       try {
-        const game = await restore({ ...m }, step)
-        const current = { rev, parent, side, frame: game.frame(!!m.room), projected: true }
+        const { game, base } = await restorePosition({ ...m }, step)
+        const current = { rev, parent, side, recordedAt: base.state.recordedAt, frame: game.frame(!!m.room), projected: true }
         heads.set(m, current)
         return current
       } catch (error) {
@@ -234,8 +235,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     }
     // Finished or incompatible games still have a board for inspection.
     // Recorded perspectives contain no controls.
-    const { frame } = (await readRecordings(db, m.id, [rev])).get(rev)!
-    const current = { rev, parent, side, frame, projected: false }
+    const { frame, recordedAt } = (await readRecordings(db, m.id, [rev])).get(rev)!
+    const current = { rev, parent, side, recordedAt, frame, projected: false }
     heads.set(m, current)
     return current
   }
@@ -328,7 +329,10 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (!!m.spectators !== cached.game.spectators) return
     return cached
   }
-  function restore(m: Match, head?: Step) {
+  async function restore(m: Match) {
+    return (await restorePosition(m)).game
+  }
+  function restorePosition(m: Match, head?: Step) {
     return traceStep('game.restore', () => restoreEngine(m, head))
   }
   async function restoreEngine(m: Match, head?: Step) {
@@ -368,7 +372,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     // Persist only when the move or accepted rewind commits.
     m.version = version
     cache(m, position)
-    return position.game
+    return position
   }
 
   async function create(seats: Record<Side, Seat>, title: string, extras: MatchOptions, puzzle?: Puzzle) {

@@ -5,18 +5,34 @@ import { restoreView } from '../../engine/recordedMessages.ts'
 import { logWindow, newLogMessages } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
 import { breakCaptions, groupBreakLog } from './breakLog.ts'
-import { hasDetails, summarizeChanges, type ChangeStep } from './changeSummary.ts'
+import { hasLogMetadata, summarizeChanges, type ChangeStep } from './changeSummary.ts'
 import { clickCaptions } from './logReceipts.ts'
+
+// Caption positions are local to the viewer. A silent receipt has no
+// caption position of its own, so use its decision instead.
+export function logTimes(history: ChangeStep[], first: number, end: number) {
+  const captions = new Map<number, number>(), steps = new Map<number, number>()
+  for (const { step, recordedAt, logCount, newLines } of history) {
+    if (recordedAt === undefined) continue
+    steps.set(step, recordedAt)
+    if (logCount === undefined) continue
+    const start = step ? logCount - (newLines ?? 0) : 0
+    for (let i = Math.max(start, first); i < Math.min(logCount, end); i++) captions.set(i, recordedAt)
+  }
+  return { captions, steps }
+}
 
 // Project an observed move once for both the board and the transcript.
 // Omniscient recordings can change which seat is nearest between frames.
-export function projectStep(previous: View | undefined, view: View, step: number, mode: ChangeStep['mode'], consecutive = true) {
+export function projectStep(previous: View | undefined, view: View, step: number, mode: ChangeStep['mode'], consecutive = true, recordedAt?: number) {
   if (mode !== 'live' && previous && previous.side !== view.side)
     previous = { ...previous, side: view.side }
   const { rows, targets, clickCosts } = summarizeChanges(previous, view)
   const lines = previous ? newLogMessages(previous, view) : []
   const batch: ChangeStep = {
     step, turn: view.turn, mode, logCount: view.logCount, newLines: lines.length, rows, clickCosts,
+    // At join or after a gap, fetch history before dating the older lines.
+    ...((!step || previous && consecutive) && recordedAt !== undefined && { recordedAt }),
     prices: view.boardReceipts?.filter(r => r.kind === 'price'),
     cascades: view.cascades?.filter(c => c.complete),
     breaks: previous && consecutive ? groupBreakLog(previous, view, lines, rows) : [],
@@ -46,7 +62,8 @@ function opponentPreview(previous: View, view: View, batch: ChangeStep, lines: S
 // Inspectable draw faces depend on the displayed seat. Key by that seat
 // within the authorized tape, including after an omniscient viewer flips.
 const cache = new WeakMap<readonly View[], Partial<Record<View['side'], Map<number, ChangeStep>>>>()
-export function earlierReplaySteps(views: readonly View[], index: number, count: number, near = views[index].side) {
+export function earlierReplaySteps(views: readonly View[], index: number, count: number, near = views[index].side,
+  times?: readonly (number | null)[]) {
   const earlier: ChangeStep[] = []
   const start = (views[index].logCount ?? 0) - count
   let seats = cache.get(views)
@@ -62,7 +79,9 @@ export function earlierReplaySteps(views: readonly View[], index: number, count:
       batch = projectStep(views[step - 1], shown, step, 'replay').batch
       steps.set(step, batch)
     }
-    if (hasDetails(batch)) earlier.push(batch)
+    const recordedAt = times?.[step]
+    if (recordedAt != null) batch = { ...batch, recordedAt }
+    if (hasLogMetadata(batch)) earlier.push(batch)
   }
   return earlier
 }
@@ -83,9 +102,9 @@ export function projectLogPage(page: LogPage, near?: View['side']) {
   for (const entry of page.steps) {
     board = applyBoard(board, entry.board)
     const view = restore(board)
-    const { batch, lines: added } = projectStep(previous, view, entry.step, 'history')
+    const { batch, lines: added } = projectStep(previous, view, entry.step, 'history', true, entry.recordedAt)
     lines.push(...(previous ? added : logWindow(view)))
-    if (hasDetails(batch)) history.push(batch)
+    if (hasLogMetadata(batch)) history.push(batch)
     previous = view
   }
   return { lines, history: history.reverse() }

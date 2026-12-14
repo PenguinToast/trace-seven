@@ -14,6 +14,7 @@ import { restoreView, stripViewMessages } from '../engine/recordedMessages.ts'
 import { jsonEncoder, stableJSON } from '../stableJSON.ts'
 import { positionEncoder } from './positionJSON.ts'
 import { winLabels } from '../outcomes.ts'
+import { validRecordedAt } from '../protocol.ts'
 import type { Frame, View } from '../types.ts'
 import type { Recording, Step } from './recording.ts'
 import { captureEngine, type EngineImage } from './engineState.ts'
@@ -28,7 +29,7 @@ type PackedBoard = Omit<ReturnType<typeof packBoard>, 'log'>
 type Boards = { corp: PackedBoard; runner: PackedBoard; omni?: PackedBoard; spectator?: PackedBoard }
 // Only nonterminal legacy boards without saved decisions may omit playable
 // state on a rewindable branch. They remain viewable after conversion.
-type Position = { facts: Facts; engine?: EngineImage; playbackOnly?: true }
+type Position = { facts: Facts; engine?: EngineImage; playbackOnly?: true; recordedAt?: number }
 export type ArchiveBase = { rev: number; boards: Boards; state: Position }
 export type Archived = {
   formatVersion: typeof storageVersion
@@ -132,14 +133,17 @@ export function archiveBase(frame: Frame, rev: number): ArchiveBase {
   return { rev, boards, state: { facts: captureFacts(boards) } }
 }
 
-export function archiveStep(record: { frame: Frame; menu?: string[]; build?: string; caption?: Message }, playback: PlaybackMove, rev: number, previous?: ArchiveBase, game?: Game, playbackOnly?: true) {
+export function archiveStep(record: { frame: Frame; menu?: string[]; build?: string; caption?: Message; recordedAt?: number }, playback: PlaybackMove, rev: number, previous?: ArchiveBase, game?: Game, playbackOnly?: true) {
   const { frame, menu, build, caption } = record
   // Only an imported file can lack move facts.
-  check(validPlaybackMove(playback) && playback.kind !== 'legacy' &&
+  check(validPlaybackMove(playback) && playback.kind !== 'legacy' && validRecordedAt(record.recordedAt) &&
     (caption === undefined || validMessageData(caption)), broken)
   check((rev === 0) === (playback.kind === 'opening') &&
     (rev === 0 ? !previous : previous && previous.rev < rev), broken)
   const base = archiveBase(frame, rev)
+  // State fields are covered by the existing position checksum, even on
+  // readers that predate this timestamp. Keep wall time out of the engine.
+  if (record.recordedAt !== undefined) base.state.recordedAt = record.recordedAt
   if (playbackOnly) {
     check(!game && !frame.corp.winner, broken)
     base.state.playbackOnly = true
@@ -160,7 +164,7 @@ export function expandArchive(saved: Archived, rev: number, previous?: ArchiveBa
   check(rev === 0 ? saved.base === undefined && !previous :
     previous && previous.rev === saved.base && previous.rev < rev, broken)
   const state = applyStateDelta<Position>(previous?.state, saved.delta)
-  check(state.facts && (!rev || !state.engine || previous?.state.engine), broken)
+  check(state.facts && validRecordedAt(state.recordedAt) && (!rev || !state.engine || previous?.state.engine), broken)
   // A seek or cold restore can cross many positions. Only project the
   // requested ones and never retain earlier bases in the lazy getter.
   check(state.playbackOnly === undefined || (state.playbackOnly === true && !state.engine), broken)
@@ -202,13 +206,13 @@ function restored(board: Board): View {
   return view
 }
 
-function recording(saved: Archived, { boards }: ArchiveBase): Recording {
+function recording(saved: Archived, { boards, state }: ArchiveBase): Recording {
   const { playback, caption, reversible } = saved
   // Recovery retains the compact boards. Only restore captions on copies.
   const frame: Frame = { reversible, corp: restored(structuredClone(boards.corp)), runner: restored(structuredClone(boards.runner)) }
   if (boards.omni) frame.omni = restored(structuredClone(boards.omni))
   if (boards.spectator) frame.spectator = restored(structuredClone(boards.spectator))
-  return { frame, playback: readPlaybackMove(playback), caption: caption && recordedMessage(caption) }
+  return { frame, recordedAt: state.recordedAt, playback: readPlaybackMove(playback), caption: caption && recordedMessage(caption) }
 }
 
 // Keep statement text, arguments and saved boards out of traces.

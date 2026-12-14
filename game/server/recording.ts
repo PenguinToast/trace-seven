@@ -12,7 +12,7 @@ import type { Match } from './model.ts'
 import { check, Invalid } from './validation.ts'
 
 export type Step = { rev: number; parent: number; side: Side; frame: Uint8Array }
-export type Recording = { caption?: import('../engine/messages.ts').Message; playback: PlaybackMove; frame: Frame }
+export type Recording = { recordedAt?: number; caption?: import('../engine/messages.ts').Message; playback: PlaybackMove; frame: Frame }
 
 export function deal(m: Match, puzzle?: Puzzle, timing?: InitialTiming) {
   check(m.puzzle === puzzle?.id, 'This puzzle is no longer available.')

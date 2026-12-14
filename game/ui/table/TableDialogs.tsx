@@ -211,7 +211,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
   const zoneTitle = !zone ? '' : zone.host ? t('Hosted on {0}', { 0: title(zone.host) })
     : typeof zone.title === 'string' ? t(zone.title) : translate(zone.title)
   const { picking, picks, decisionId, eligible, showPicks, grip, closeGrip } = controls.picker
-  const latest = changes.history[0]
+  const latest = changes.latest
   const revealed = picking && latest?.mode === 'live' && latest.step === (snap.step ?? b.revision)
     ? latest.rows.flatMap(r => r.revealed ?? []) : undefined
   // A host search can ask for a second, different title in the same grid.
@@ -341,6 +341,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
       )}
       {popup === 'log' && (
         <MatchLog key={b.branch} detailed={controls.options.detailedLog} setDetailed={controls.options.setDetailedLog}
+          timed={controls.options.logTimes} setTimed={controls.options.setLogTimes}
           log={changes.log} snap={snap} solver={match.puzzle?.position.side} replay={review?.playback} close={() => open('')} />
       )}
       {popup === 'abandon' && b.heist && match.navigation?.afterAbandon &&

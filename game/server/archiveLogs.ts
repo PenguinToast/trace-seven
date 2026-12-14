@@ -186,11 +186,12 @@ export function archiveLogs(db: Client) {
     let previous = cursor?.last.board
     const end = Math.min(path.length, start + 1024)
     let bytes = 0
-    function append(step: number, raw: LogBoard) {
+    function append(step: number, raw: LogBoard, recordedAt?: number) {
       const board = logBoard(raw, side)
       if (step === first.parent) page.previous = { step, board }
       else {
-        const entry = { step, board: boardDelta(previous, board) }
+        const change = boardDelta(previous, board)
+        const entry = { step, board: change, recordedAt: Object.keys(change).length ? recordedAt : undefined }
         if (!recent) bytes += Buffer.byteLength(JSON.stringify(entry)) + 1
         page.steps.push(entry)
       }
@@ -205,7 +206,7 @@ export function archiveLogs(db: Client) {
     while (recent && next < end) {
       const checked = picker.get(path[next], side)
       if (!checked) break
-      append(path[next].rev, checked.board)
+      append(path[next].rev, checked.board, checked.base.state.recordedAt)
       next++
       base = checked.base
     }
@@ -213,7 +214,7 @@ export function archiveLogs(db: Client) {
     while (next < end) {
       const stop = Math.min(Math.max(start, next) + recentSteps, end)
       const project = projectFor(read)
-      await read.scan(path, next, stop, ({ rev }, saved, base) => append(rev, project(saved, base).board), work)
+      await read.scan(path, next, stop, ({ rev }, saved, base) => append(rev, project(saved, base).board, base.state.recordedAt), work)
       next = stop
       if (bytes >= pageBytes) break
     }

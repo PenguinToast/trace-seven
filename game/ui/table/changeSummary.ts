@@ -43,6 +43,7 @@ export type ChangeRow = {
 }
 export type ChangeStep = {
   step: number
+  recordedAt?: number
   logCount?: number
   newLines?: number
   turn: number
@@ -72,10 +73,13 @@ export function hasDetails(batch: ChangeStep) {
   return batch.rows.length || batch.prices?.length || batch.clickCosts?.length || batch.cascades?.length || batch.breaks?.length
 }
 
-// Keep only receipts observed from this perspective. The transcript itself
-// can be loaded independently, including turns before we joined.
+export function hasLogMetadata(batch: ChangeStep) {
+  return hasDetails(batch) || batch.recordedAt !== undefined && (batch.newLines || !batch.step)
+}
+
+// Keep receipts and times from this perspective, including caption-only moves.
 export function changeHistory(history: ChangeStep[], batch: ChangeStep) {
-  const changed = hasDetails(batch)
+  const changed = hasLogMetadata(batch)
   if (batch.mode !== 'live') return changed ? [batch] : []
   if (!changed) return history
   // Keep the projected rows, never the full board snapshots. A seat,
