@@ -3,7 +3,6 @@ import { test } from 'node:test'
 import { arrangeZone, canMove, locate, moveSlot, slots } from '../../puzzles/editorZones.ts'
 import { abilityKind } from '../../engine/abilityIdentity.ts'
 import { blank } from '../../puzzles/starters.ts'
-import { validateDraft } from '../../server/puzzleValidation.ts'
 import { reopen } from '../engine/restore.ts'
 import { move, start } from './play.ts'
 
@@ -11,7 +10,7 @@ test('A facedown Archives copy stays hidden through edits and restore until the 
   const p = blank('runner', s => s)
   p.corp.discard = ['hedge_fund', { id: 'hedge_fund', faceup: false }]
   const edited = arrangeZone(p, 'archives', [1, 0, 'palisade'])
-  const g = start(validateDraft(JSON.parse(JSON.stringify(edited))), true)
+  const g = start({ ...p, ...edited }, true)
   for (const match of [g, reopen(g)]) {
     const [hidden, visible] = match.project('corp').corp.discard
     assert.equal(hidden.id, visible.id)

@@ -10,10 +10,11 @@ import { localServer } from './testServer.ts'
 const position = findPuzzle('pocket-change')!
 const address = (d: DraftSummary) => ({ draft: d.id, revision: d.revision })
 
-test('Importing a shared puzzle’s JSON preserves its seed and plans in an independent private draft', async t => {
+test('Importing a shared puzzle’s JSON preserves its seed, plans and facedown cards in an independent private draft', async t => {
   const { peer } = await localServer(t)
   const author = await peer('author')
-  const puzzle = findPuzzle('branch-office')!
+  const puzzle = structuredClone(findPuzzle('branch-office')!)
+  puzzle.corp.discard = [...(puzzle.corp.discard ?? []), 'hedge_fund', { id: 'hedge_fund', faceup: false }]
   const original = await author.send('savePuzzleDraft', { puzzle })
   const shared = await author.send('publishPuzzle', { ...address(original), visibility: 'public' })
   const exported = (await author.send('puzzleDraft', address(shared))).puzzle
