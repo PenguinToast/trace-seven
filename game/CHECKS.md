@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Match log timestamps · December 13, 2026
+
+- Checked all 68 emulated Chromium and WebKit layouts above. Enabled timestamps in the full log, compared repeated actions and separate draws with server times during play, after reload and in replay, and switched times off again. Opened and dismissed tips with touch, mouse and keyboard, expanded receipts and rotated touch layouts.
+- On the 23 layouts with a live board log, the first visible row stayed within 1 px across a turn change. An expanded receipt remained open after toggling timestamps and **Latest** showed new activity and returned to the newest row. Enlarged text on the stacked hinge to make the log scroll.
+- Checked the heading, switches and time ranges in English and all 12 translations at 15 widths in both browsers. Covered midnight, a repeated hour at the end of daylight saving time and missing times. A rapid second tap failed to dismiss one Chromium replay tip on the first run. The retry passed. All 33 narrow or rotated layouts passed again after adjusting the header, with 320 ms between taps. Physical devices were not tested.
+- [Recording](tests/server/playback.test.ts) and [log history](tests/ui/rejoinLog.test.ts) checks cover reconnects, rewinds, missing moves, export and invalid dates. Reran the full suite with six workers after hitting the local database connection limit. All 2,995 tests passed.
+
 ## Discord invitations · December 13, 2026
 
 - All 68 emulated Chromium and WebKit layouts passed. Opened **Join Discord** from the one-time Multiplayer tip, Field guide search, the bug report form and both sign-in prompts. Checked rotation with the tip and a draft open, dismissal, reload, Back and Forward. The tip stayed within the top pane on stacked displays. Empty and populated signed-in lobbies had no Discord button.

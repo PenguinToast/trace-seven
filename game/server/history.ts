@@ -156,7 +156,7 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
         if (perspective === 'omni') return { ...projected, side: s }
         const { actions, log, responses, ...board } = privateBoard({ ...projected, actions: [], log: [] }, perspective)
         return board
-      }, reported === d.rev)
+      }, reported === d.rev, base.state.recordedAt)
       if (bookmark && d === target) bookmark.step = writer.tape.steps.length - 1
     })
     if (clicks?.counts) writer.tape.opponentClicks = clicks.counts

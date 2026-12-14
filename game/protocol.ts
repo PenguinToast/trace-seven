@@ -46,6 +46,9 @@ export const compactReplayVersion = 2
 // Playback is a sequence of visible outcomes, independent of the live
 // command protocol. A position is always paired with its incoming move.
 export const playbackVersion = 3
+export function validRecordedAt(value: number | undefined) {
+  return value === undefined || (Number.isSafeInteger(value) && value >= 0 && Number.isFinite(new Date(value).getTime()))
+}
 export type PlaybackTape = {
   /** Finished seat stats response only. Never persisted or exported. */
   opponentClicks?: BasicClicks
@@ -55,11 +58,13 @@ export type PlaybackTape = {
   branch: number
   cardBacks?: TableBacks
   reportedMove?: number
-  steps: { board: unknown; move: PlaybackMove }[]
+  steps: { board: unknown; move: PlaybackMove; recordedAt?: number }[]
 }
 export type Tape = {
   // Populated in memory for v3 playback. Never sent to older clients.
   moves?: PlaybackMove[]
+  /** Epoch milliseconds by playback index. Older positions may be undated. */
+  recordedAt?: (number | null)[]
   opponentClicks?: BasicClicks
   /** Cursor on the saved branch when opened from an admin report. */
   reportedMove?: number
@@ -73,7 +78,7 @@ export type Tape = {
   branch: number
   cardBacks?: TableBacks
 }
-export type CompactTape = Omit<Tape, 'moves' | 'opponentClicks' | 'decisions' | 'formatVersion' | 'decisionMessages' | 'views'> & {
+export type CompactTape = Omit<Tape, 'moves' | 'recordedAt' | 'opponentClicks' | 'decisions' | 'formatVersion' | 'decisionMessages' | 'views'> & {
   formatVersion: typeof compactReplayVersion
   decisionMessages: import('./engine/messages.ts').Message[]
   views: unknown[]
@@ -247,7 +252,7 @@ export type WatchTarget = { match: string; perspective: Perspective; watchKey?: 
 // The context board is only for comparison. It contributes no entries.
 export type LogPage = {
   previous?: { step: number; board: import('./engine/playbackDelta.ts').Board }
-  steps: { step: number; board: import('./engine/playbackDelta.ts').Board }[]
+  steps: { step: number; board: import('./engine/playbackDelta.ts').Board; recordedAt?: number }[]
 }
 
 export type Snapshot = {
@@ -270,6 +275,8 @@ export type Snapshot = {
   // The decision that produced this board. A rewind vote can advance
   // the match revision without changing the board.
   step?: number
+  /** Server time of the displayed step in epoch milliseconds, when known. */
+  recordedAt?: number
   // Same seat as the latest history row, without its input or timing policy.
   lastDecisionBy?: Side
   instruction?: {

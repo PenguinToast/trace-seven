@@ -18,7 +18,7 @@ import { namedCard, type LogPart, type StructuredLog } from '../../engine/logMes
 import { richText } from '../shared.tsx'
 import { LogAmount, LogProse, LogText } from './LogTextParts.tsx'
 import { english } from '../../engine/messages.ts'
-import { cardPayouts, changeHistory, destinationName, runCreditChange, statusChange, subroutineReceipt, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
+import { cardPayouts, changeHistory, hasDetails, destinationName, runCreditChange, statusChange, subroutineReceipt, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardMessage } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
 import { showMark } from './ServerMark.tsx'
@@ -32,9 +32,9 @@ import type { TableControls } from './useTableControls.ts'
 import './changes.css'
 
 type Observed = { history: ChangeStep[]; incoming?: PricedLog[] }
-export type Feedback = Observed & { liveStep?: ChangeStep; log: ReturnType<typeof useLiveLog> }
+export type Feedback = Pick<Observed, 'incoming'> & { latest?: ChangeStep; liveStep?: ChangeStep; log: ReturnType<typeof useLiveLog> }
 
-type Position = { scope: string; tape?: Playback['tape']; step: number; view: View }
+type Position = { scope: string; tape?: Playback['tape']; step: number; view: View; recordedAt?: number }
 
 function stepChanges(position: Position, language: Language, before?: Position & Observed & { start?: LogStart; added: StructuredLog[] }) {
   const { scope, tape, step, view } = position
@@ -43,7 +43,7 @@ function stepChanges(position: Position, language: Language, before?: Position &
   const mode = tape ? 'replay' : advancing ? 'live' : 'history'
   const { batch, previous, targets, lines, incoming } = projectStep(
     tape ? tape.views[step - 1] : advancing ? before.view : undefined, view, step, mode,
-    !!tape || !!before && step === before.step + 1,
+    !!tape || !!before && step === before.step + 1, position.recordedAt,
   )
   const { rows } = batch
   const history = changeHistory(before?.history ?? [], batch)
@@ -76,11 +76,12 @@ export function useChangeFeedback(snap: Snapshot, { motion, popup, covered }: Ta
   const splices = useRef<(() => void)[]>([])
   const stopRelays = useRef<(() => void) | undefined>(undefined)
   const tape = replay?.tape
+  const recordedAt = tape ? tape.recordedAt?.[step] ?? undefined : snap.recordedAt
   // Commit receipts with the board. A vote or chat update at the same
   // step must neither replay a cue nor replace the previous position.
-  const [frame, setFrame] = useState(() => stepChanges({ scope, tape, step, view }, language))
+  const [frame, setFrame] = useState(() => stepChanges({ scope, tape, step, view, recordedAt }, language))
   if (frame.scope !== scope || frame.tape !== tape || frame.step !== step)
-    setFrame(stepChanges({ scope, tape, step, view }, language, frame))
+    setFrame(stepChanges({ scope, tape, step, view, recordedAt }, language, frame))
   useLayoutEffect(() => () => {
     stopMark.current?.()
     stopMark.current = undefined
@@ -144,7 +145,7 @@ export function useChangeFeedback(snap: Snapshot, { motion, popup, covered }: Ta
   // The result covers the live board. Final board resumes at this same
   // join point, while playback supplies its own history from the tape.
   const log = useLiveLog(snap, popup === 'log', covered ? undefined : frame.start, frame.added, frame.history)
-  return { history: frame.history, incoming: frame.incoming, liveStep: frame.liveStep, log }
+  return { latest: frame.history.find(hasDetails), incoming: frame.incoming, liveStep: frame.liveStep, log }
 }
 
 export type ReceiptLink = (part: LogPart, key?: string) => React.ReactNode
@@ -183,7 +184,7 @@ function causeCard({ labelMessage }: Pick<ChangeRow, 'labelMessage'>) {
 
 export function ChangeAnnouncement({ changes }: { changes: Feedback }) {
   const language = useLanguage()
-  const latest = changes.history[0]
+  const latest = changes.latest
   return <span className="changeAnnouncement" role="status">
     {latest?.mode === 'live' && <span key={latest.step}>{latest.rows.map(row =>
       language.t(row.side === 'corp' ? 'Corp' : 'Runner') + ' · ' + changeDescription(row, language)).join('. ')}</span>}
@@ -223,7 +224,7 @@ export function ChoiceAgenda({ snap, changes }: { snap: Snapshot; changes: Feedb
   const language = useLanguage()
   const { card: localize } = language
   const cardArt = useCardArt()
-  const batch = changes.history[0]
+  const batch = changes.latest
   const result = batch?.mode === 'live' && batch.step === (snap.step ?? snap.brief.revision)
     ? batch.rows.findLast(r => r.award || r.blockedSteal) : undefined
   if (snap.view.priorAccess && !result?.award) return <AccessReceipt result={snap.view.priorAccess} />

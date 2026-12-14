@@ -87,6 +87,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const [advice, setAdvice] = useState<ReturnType<typeof recommend>>()
   const [drag, setDrag] = useState('')
   const [quick, setQuick] = useStored('quickPlay', true)
+  const [logTimes, setLogTimes] = useStored('logTimes', false)
   const [detailedLog, setDetailedLog] = useStored('detailedLog', false)
   const [stackCopies, setStackCopies] = useStored('stackCopies', true)
   const scope = useContext(AccountStorage) ?? 'guest'
@@ -526,7 +527,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     decision,
     lesson: { tutorial, setTutorial, coaching, tip, instruction, scripted, practiceHint,
       toggleHint: () => setHintAt(practiceHint ? undefined : decisionId) },
-    options: { detailedLog, setDetailedLog, advice, setAdvice, requestHint, more, setMore, setQuick, setStackCopies, setGroupRig },
+    options: { detailedLog, setDetailedLog, logTimes, setLogTimes, advice, setAdvice, requestHint, more, setMore, setQuick, setStackCopies, setGroupRig },
     picker: {
       picks, picking, decisionId, eligible, showPicks,
       grip: canPickGrip && !snap.rewind && grip?.decision === decisionId ? grip : undefined,

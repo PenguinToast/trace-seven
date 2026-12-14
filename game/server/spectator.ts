@@ -54,6 +54,7 @@ export function observerSnapshot(m: Match, head: Head, view: View): Snapshot {
     spectator: { corp: name(m.seats.corp), runner: name(m.seats.runner) },
     cardBacks: matchBacks(m),
     step: head.rev,
+    recordedAt: head.recordedAt,
     view: readOnly(view),
     undo: false,
     brief: {

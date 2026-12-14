@@ -4,14 +4,14 @@ import { packBoard } from '../../engine/playback.ts'
 import { boardDelta } from '../../engine/playbackDelta.ts'
 import { newLogMessages } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
-import { earlierReplaySteps, projectLogPage, projectStep } from '../../ui/table/logHistory.ts'
+import { earlierReplaySteps, logTimes, projectLogPage, projectStep } from '../../ui/table/logHistory.ts'
 import { logReceipts } from '../../ui/table/logReceipts.ts'
 import { logRows } from '../../ui/table/breakLog.ts'
 import { fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 // Make the action under test the very first delta of a page. Real step
 // numbers can have gaps when a player rewound before taking this action.
-function rejoin(context: View, views: View[], near?: View['side']) {
+function rejoin(context: View, views: View[], near?: View['side'], times?: number[]) {
   let previous = packBoard(context)
   const page = {
     previous: { step: 2, board: previous },
@@ -19,11 +19,29 @@ function rejoin(context: View, views: View[], near?: View['side']) {
       const current = packBoard(view)
       const board = boardDelta(previous, current)
       previous = current
-      return { step: i + 7, board }
+      return { step: i + 7, board, recordedAt: times?.[i] }
     }),
   }
   return projectLogPage(JSON.parse(JSON.stringify(page)), near)
 }
+
+test('A missed move stays undated until the log supplies each repeated action’s own time', () => {
+  const g = fixture(true)
+  step(g, 'keep')
+  step(g, 'keep')
+  const before = g.project('corp')
+  step(g, 'credit')
+  const first = g.project('corp')
+  step(g, 'credit')
+  const last = g.project('corp')
+  const gap = projectStep(before, last, 8, 'live', false, 2000)
+  assert.equal(gap.batch.recordedAt, undefined)
+  const { history } = rejoin(before, [first, last], 'corp', [1000, 2000])
+  const { captions } = logTimes(history, 0, last.logCount!)
+  assert.equal(captions.get(before.logCount! - 1), undefined)
+  assert.equal(captions.get(first.logCount! - 1), 1000)
+  assert.equal(captions.get(last.logCount! - 1), 2000)
+})
 
 test('Rejoining after a later move restores campaign balances and only the visible draw faces', () => {
   const g = fixture(true)

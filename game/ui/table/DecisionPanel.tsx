@@ -151,7 +151,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   })
   const funding = !chosen && !guide ? v.funding : undefined
   const psi = !chosen && !guide ? v.psiBid : undefined
-  const batch = changes.history[0]
+  const batch = changes.latest
   const result = batch?.rows.findLast(r => r.psi)?.psi
   // Mark only the first appearance. Inspection and silent priority passes
   // can remount the panel without changing the revealed bids.
@@ -355,7 +355,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     </button>
   )
   const solver = match.puzzle?.position.side ?? (b.puzzle ? b.side : undefined)
-  const log = <RecentLog key={controls.board.timeline} solver={solver} unread={!!recap.lines} detailed={controls.options.detailedLog} history={changes.log.history}
+  const log = <RecentLog key={controls.board.timeline} solver={solver} unread={!!recap.lines} timed={controls.options.logTimes} detailed={controls.options.detailedLog} history={changes.log.history}
     liveStep={review ? undefined : changes.liveStep} view={v} heist={b.heist} open={() => open('log')} />
   return (
     <aside ref={desk} className="desk" inert={covered}>
@@ -715,7 +715,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
       {offers && <BasicActions board={controls.board} keyboard={keyboard} offers={offers} labels={labels} />}
       {discardOnly && coaching && <div className="task" role="status">{coaching}</div>}
       {review && <>
-        {review.playback && <RecentLog solver={solver} detailed={controls.options.detailedLog} history={changes.log.history} view={v} heist={b.heist} replay={review.playback} open={() => open('log')} />}
+        {review.playback && <RecentLog solver={solver} timed={controls.options.logTimes} detailed={controls.options.detailedLog} history={changes.log.history} view={v} heist={b.heist} replay={review.playback} open={() => open('log')} />}
         {snap.rewind && <TableTalk snap={snap} offline={waiting} />}
         <ReviewControls b={b} online={!waiting} review={review} log={() => open('log')} references={references} />
       </>}

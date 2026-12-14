@@ -39,8 +39,9 @@
 .eventLine {
   --ink: #8ca6b9;
   --rail: 20px;
+  --caption-left: calc(var(--rail) + 17px);
   position: relative;
-  padding: 6px 10px 6px calc(var(--rail) + 17px);
+  padding: 6px 10px 6px var(--caption-left);
   color: #cedce7;
   font: 1rem/1.42 bar;
   overflow-wrap: anywhere;
@@ -252,10 +253,33 @@ button.eventCard:is(:hover, :focus-visible) {
 }
 .recentStream .eventLine {
   --rail: 14px;
-  padding: 4px 8px 4px 26px;
+  --caption-left: 26px;
+  padding: 4px 8px 4px var(--caption-left);
   font-size: max(14px, 0.9rem);
   line-height: 1.32;
 }
+.eventLine:has(> .eventTime) {
+  padding-left: calc(var(--caption-left) + 3em);
+}
+button.eventTime {
+  position: absolute;
+  top: 0;
+  left: var(--caption-left);
+  width: 2.8em;
+  height: calc(12px + 1.42em);
+  min-height: 0;
+  justify-content: flex-start;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: #adc6d7;
+  font: inherit;
+  font-family: cond;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.recentStream .eventTime { height: calc(8px + 1.32em); }
+.eventTime + .statTip { width: max-content; }
 .recentStream .eventLine::after {
   top: calc(4px + 0.66em);
 }
@@ -309,14 +333,16 @@ dialog:has(.matchEvents) {
 }
 .eventHeading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 0 8px;
   padding: 6px 54px 6px 18px;
   min-height: 55px;
 }
 .eventHeading h2 { margin: 0; }
-button.bare.eventDetailMode {
+.eventModes { display: flex; gap: 8px; max-width: 100%; }
+.eventModes button.bare {
   display: inline-flex;
   gap: 7px;
   align-items: center;
@@ -326,14 +352,14 @@ button.bare.eventDetailMode {
   font: 1rem/1.05 cond;
   text-align: left;
 }
-.eventDetailMode > span {
+.eventModes button > span {
   flex: none;
   width: 29px;
   padding: 3px;
   background: #41586a;
   border-radius: 10px;
 }
-.eventDetailMode > span::after {
+.eventModes button > span::after {
   content: '';
   display: block;
   width: 11px;
@@ -341,8 +367,8 @@ button.bare.eventDetailMode {
   background: #ecf6fb;
   border-radius: 50%;
 }
-.eventDetailMode[aria-pressed=true] > span { background: var(--mint); }
-.eventDetailMode[aria-pressed=true] > span::after { margin-left: auto; background: #0b2332; }
+.eventModes button[aria-pressed=true] > span { background: var(--mint); }
+.eventModes button[aria-pressed=true] > span::after { margin-left: auto; background: #0b2332; }
 .eventCaption {
   position: relative;
   padding-right: 28px;
@@ -487,7 +513,15 @@ button.bare.eventExpand {
 }
 @media (max-width: 540px) {
   .eventHeading { padding-left: 12px; overflow-wrap: anywhere; }
-  .eventHeading h2 { font-size: 1.45rem; }
+  .eventHeading h2 {
+    font-size: 1.45rem;
+    flex-basis: 100%;
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+  }
+  dialog:has(.matchEvents) .exit { top: 2px; min-height: 40px; height: 40px; }
+  .eventModes { margin-right: -42px; max-width: calc(100% + 42px); }
   .eventFilters {
     padding-inline: 12px;
     grid-template-columns: 1fr 1fr;

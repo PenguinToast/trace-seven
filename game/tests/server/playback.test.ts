@@ -19,12 +19,12 @@ import {
 import { submitBugReport } from '../../server/bugReports.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { recoverTotals } from '../../server/scorecards.ts'
-import { seatView } from '../../server/model.ts'
+import { seatView, snapshot } from '../../server/model.ts'
 import { restorePosition, type Step } from '../../server/recording.ts'
 import { accountSchema, adminSchema, bugReportSchema, gameSchema } from '../../server/schema.ts'
 import { captureWorkerTrace } from '../../server/tracing.ts'
 import type { Frame } from '../../types.ts'
-import { originalPositionHash } from './savedPosition.ts'
+import { originalPositionHash, withSavedPosition } from './savedPosition.ts'
 import { trackStepWrites } from './stepWrites.ts'
 import { testDB } from './testServer.ts'
 
@@ -219,6 +219,42 @@ test('one opening plus one delta per move preserves every perspective across res
 
   await db.query('UPDATE steps SET frame=$1 WHERE id=$2 AND rev=1', [rows[2].frame, match])
   await assert.rejects(readRecordings(db, match, [1]), /incomplete/)
+})
+
+test('new decisions keep their original time through reconnect, rewind and replay of an undated match', async t => {
+  const { db, game } = await fixture(t)
+  const { rows: [opening] } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 AND rev=0', [game.id])
+  const old = withSavedPosition(opening, undefined, state => { delete state.recordedAt })
+  await db.query('UPDATE steps SET frame=$1 WHERE id=$2 AND rev=0', [old.bytes, game.id])
+  const store = matchStore(db)
+  assert.equal((await store.head(game)).recordedAt, undefined)
+  const start = Math.floor(Date.now() / 1000) * 1000
+  let now = start + 456
+  t.mock.method(Date, 'now', () => now)
+  const keep = (await store.head(game)).frame.corp.actions.find(a => a.kind === 'keep')!
+  await store.move(game, 'corp', keep.key)
+  const target = game.head
+  assert.equal(snapshot(game, 'corp', await store.head(game)).recordedAt, start)
+  now += 5000
+  await store.move(game, 'runner', 'hold')
+  assert.equal((await store.head(game)).recordedAt, undefined)
+  await store.move(game, 'runner', 'concede')
+  assert.equal((await matchStore(db).head(game)).recordedAt, start + 5000)
+  const first = await store.playback(game, 'corp', 'corp')
+  assert.deepEqual(restorePlayback(first).recordedAt, [null, start, start + 5000])
+  await store.write(() => store.requestRewind(game, 'corp', target))
+  assert.equal((await matchStore(db).head(game)).recordedAt, start)
+  now += 4000
+  await store.move(game, 'corp', 'concede')
+  const page = await store.logPage(game, 'corp', game.head)
+  assert.deepEqual(page.steps.map(s => s.recordedAt), [undefined, start, start + 9000])
+  const file = persisted(await store.playback(game, 'corp', 'runner'))
+  assert.deepEqual(file.steps[1].move, { kind: 'private', actor: 'corp' })
+  const decoded = restorePlayback(file)
+  assert.deepEqual(decoded.recordedAt, [null, start, start + 9000])
+  assert.deepEqual(persisted(playbackTape(decoded)), file)
+  file.steps[1].recordedAt = Number.MAX_SAFE_INTEGER
+  assert.throws(() => restorePlayback(file), /Invalid position/)
 })
 
 test('rewinding a reported live position preserves its original payload without rewriting it', async t => {

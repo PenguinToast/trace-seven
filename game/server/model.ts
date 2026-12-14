@@ -93,7 +93,7 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   lastRewind?: Snapshot['lastRewind']
   reopened?: true
 }
-export type Head = { rev: number; parent: number; side?: Side; frame: Frame }
+export type Head = { rev: number; parent: number; side?: Side; recordedAt?: number; frame: Frame }
 
 // Pending actions and rewind votes live outside the recording. Keep only
 // one representation of each caption on disk, including across reconnects.
@@ -540,6 +540,7 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
     watchKey: m.spectators ? m.watchKey : undefined,
     fullKey: m.spectators ? m.fullKey : undefined,
     step: prev.rev,
+    recordedAt: prev.recordedAt,
     lastDecisionBy: prev.side ?? undefined,
     view,
     instruction: lessonStep(m, view),
