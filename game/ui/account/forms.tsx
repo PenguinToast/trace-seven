@@ -1,4 +1,5 @@
 import { minPasswordLength, maxPasswordLength } from '../../protocol.ts'
+import { discordInvite } from '../DiscordLink.tsx'
 import type { Session } from '../profile.ts'
 import { tab } from '../storage.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -123,7 +124,6 @@ export function AccountForm({ form, options, busy, choose, submit, entry, addres
       <p>{t('Your remaining guest games, decks and campaign from this browser move to your new account.')}</p>}
     {email && <p>{googleChallenge ? t('We’ll send a verification link to') : t('Continue as')} <strong>{verifiedEmail}</strong>.</p>}
     {link === 'password' && <p>{t('Enter your Trace Seven password once to link this Google account. Next time you can sign in with either.')}</p>}
-    {linkBlocked && <p>{t('Use your recovery key to set a password, or contact the server operator.')}</p>}
     {form === 'password' && <p>{t('Other devices will be signed out. You’ll get a new recovery key.')}</p>}
     {!hasPassword && (form === 'password' || form === 'code') &&
       <p>{t('For security, do this within five minutes of signing in. If it’s been longer, sign out and sign back in.')}</p>}
@@ -132,10 +132,12 @@ export function AccountForm({ form, options, busy, choose, submit, entry, addres
     {dirty && (form === 'logout' || form === 'logout-all') &&
       <p>{t('Some changes haven’t synced. Sign back in on this tab to resume syncing.')}</p>}
     {form === 'switch' && <p>{t('You’re signed in as')} <strong>{user}</strong>{t('. Sign out to continue with this link.')}</p>}
-    {recover && <p>
-      {t('Recovery signs out other devices and unlinks Google. Signing in with the same Gmail address can link Google again without your game password.')}{' '}
-      <a href="/privacy#account-and-privacy-requests" target="_blank" rel="noreferrer">
-        {t('If you’ve lost access to that address, contact the server operator.')}
+    {(recover || linkBlocked) && <p>
+      {recover
+        ? t('Recovery signs out other devices and unlinks Google. Signing in with the same Gmail address can link Google again without your game password.')
+        : t('Use your recovery key to set a password, or contact the server operator.')}{' '}
+      <a href={discordInvite} target="_blank" rel="noopener noreferrer">
+        {recover ? t('If you’ve lost access to that address, contact the operator on Discord.') : t('Join Discord')}
       </a>
     </p>}
     {!linkBlocked && <form key={form} onSubmit={event => {
