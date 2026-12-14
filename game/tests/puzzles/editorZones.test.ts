@@ -3,7 +3,27 @@ import { test } from 'node:test'
 import { arrangeZone, canMove, locate, moveSlot, slots } from '../../puzzles/editorZones.ts'
 import { abilityKind } from '../../engine/abilityIdentity.ts'
 import { blank } from '../../puzzles/starters.ts'
-import { start } from './play.ts'
+import { validateDraft } from '../../server/puzzleValidation.ts'
+import { reopen } from '../engine/restore.ts'
+import { move, start } from './play.ts'
+
+test('A facedown Archives copy stays hidden through edits and restore until the Runner breaches', () => {
+  const p = blank('runner', s => s)
+  p.corp.discard = ['hedge_fund', { id: 'hedge_fund', faceup: false }]
+  const edited = arrangeZone(p, 'archives', [1, 0, 'palisade'])
+  const g = start(validateDraft(JSON.parse(JSON.stringify(edited))), true)
+  for (const match of [g, reopen(g)]) {
+    const [hidden, visible] = match.project('corp').corp.discard
+    assert.equal(hidden.id, visible.id)
+    assert.ok(hidden.facedown)
+    assert.deepEqual(match.project('runner').corp.discard.map(c => c.id), [undefined, 'hedge_fund', 'palisade'])
+  }
+  move(g, 'run', undefined, 'archives')
+  assert.equal(g.project('runner').corp.discard[0].id, undefined)
+  move(g, 'continue')
+  assert.equal(g.flags.archivesFlipped, 1)
+  assert.equal(g.project('runner').corp.discard[0].id, 'hedge_fund')
+})
 
 test('Earlier actions follow identical copies and their hosts through edits', () => {
   const p = blank('runner', s => s)

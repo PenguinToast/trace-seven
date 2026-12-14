@@ -31,7 +31,8 @@ export function puzzleDecks(p: Puzzle): Record<Side, Deck> {
   const inventory = (side: Side, extras: string[]): Deck => {
     const seat = p[side]
     const cards: Record<string, number> = {}
-    for (const id of [...(seat.hand ?? []), ...(seat.deck ?? []), ...(seat.discard ?? []), ...(seat.other?.map(idOf) ?? []), ...extras]) {
+    for (const slot of [...(seat.hand ?? []), ...(seat.deck ?? []), ...(seat.discard ?? []), ...(seat.other ?? []), ...extras]) {
+      const id = idOf(slot)
       cards[id] = (cards[id] ?? 0) + 1
     }
     return { side, identity: idOf(seat.identity), name: p.title, format: 'puzzle', cards }

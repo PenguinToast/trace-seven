@@ -30,24 +30,25 @@ export function puzzleTurn(view: Pick<View, 'turn' | 'active'>, side: Side) {
   return view.turn - puzzleStartTurn + (side === 'runner' && view.active === 'corp' ? 0 : 1)
 }
 
-export type Slot = string | {
-  id: string
+type OrientedCopy = { id: string; faceup?: boolean }
+export type Slot = string | OrientedCopy & {
   marks?: Record<string, number>
   installed?: number
   counters?: Record<string, number>
   rezzed?: boolean
   hosted?: Slot[]
-  faceup?: boolean
 }
 export const idOf = (slot: Slot) => typeof slot === 'string' ? slot : slot.id
+// Where either orientation is legal, a bare ID means faceup.
+export const startsFaceup = (slot: Slot) => typeof slot === 'string' || slot.faceup !== false
 export const hostedCards = (slot: Slot) => typeof slot === 'string' ? [] : slot.hosted ?? []
 export const removedCopy = (id: string) => ({ id, marks: { removed: 1 as const } })
-type Seat = {
+type Seat<Discard = string> = {
   identity: Slot
   credits: number
   hand?: string[]
   deck?: string[]
-  discard?: string[]
+  discard?: Discard[]
   scored?: Slot[]
   // The match also uses "other" for temporary cards. Only removed
   // copies belong here at an authored opening.
@@ -99,7 +100,7 @@ export type Puzzle = {
   clicks: number
   // Solver turns only. Defaults to one.
   turns?: number
-  corp: Seat
+  corp: Seat<string | OrientedCopy>
   runner: Seat
   rig?: Slot[]
   servers?: { id: string; ice?: Slot[]; root?: Slot[] }[]

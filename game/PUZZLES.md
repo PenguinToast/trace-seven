@@ -11,6 +11,8 @@ Choose **Puzzles** on the home screen. **Official** includes Daily Three and 54 
 5. **Record solution** opens the puzzle on the same table. If the opponent starts, a new recording pauses for you to choose their replies. Select **Let Architect finish** to leave those decisions to Architect. Play the solver’s side until you win. Step back to try a different move, or select a move in **Review moves** and choose **View board** to play from just before it. A different move replaces the remaining line. You can restore the previous line during that editing session. Editing the start rechecks the recording and shows where you need to replay it.
 6. Once every recorded line wins, choose **Publish puzzle**. Keep **Private link** selected and confirm to get a link, or choose **Public** to list the puzzle in Community.
 
+To start a card facedown in **Archives**, select that copy in the discard pile and uncheck **Faceup**. The Runner sees a card back until the card is revealed. In JSON, use `{ "id": "hedge_fund", "faceup": false }` in `corp.discard`. A bare ID such as `"hedge_fund"` starts faceup.
+
 In **Goal & setup → Turn history**, select **Add** in a section to search by action, card or location. Tap the information icon for help or to see an ability’s cost and other effects. Set remaining clicks and cards on the board separately.
 
 - Under **Earlier actions**, choose a basic action or an ability on a particular copy and set how many times it was used. Two copies of the same card count as different actions, as do two different abilities on one copy. You can choose an ability even if you can no longer pay for it. Moving a copy in the editor keeps its counts. Deleting it from the puzzle clears them.

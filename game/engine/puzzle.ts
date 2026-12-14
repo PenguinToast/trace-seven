@@ -3,7 +3,7 @@ import { recordAbilityUses } from './abilityIdentity.ts'
 import { positionCopies } from '../puzzles/locations.ts'
 import * as L from './logMessages.ts'
 import { attachInstalled, installsFaceup } from './pieces.ts'
-import { hostedCards, idOf, isCommunityPuzzle, openingClicks, openingSide, openingSerial, puzzleTurn, type Puzzle, type Slot } from '../puzzles/types.ts'
+import { hostedCards, idOf, isCommunityPuzzle, openingClicks, openingSide, openingSerial, puzzleTurn, startsFaceup, type Puzzle, type Slot } from '../puzzles/types.ts'
 import type { Side } from '../types.ts'
 import { registry, type Game, type Piece } from './api.ts'
 
@@ -36,9 +36,9 @@ export function placePuzzle(g: Game, p: Puzzle) {
     for (const zone of ['hand', 'deck', 'discard', 'scored', 'other'] as const)
       for (const slot of seat[zone] ?? []) {
         const f = take(zone === 'scored' ? 'corp' : side, idOf(slot))
-        if (typeof slot !== 'string') Object.assign(f.marks, slot.marks)
+        if (typeof slot !== 'string' && 'marks' in slot) Object.assign(f.marks, slot.marks)
         f.zone = zone
-        f.faceup = zone === 'discard' || zone === 'scored' || zone === 'other'
+        f.faceup = zone === 'discard' ? startsFaceup(slot) : zone === 'scored' || zone === 'other'
         pl[zone].push(f)
       }
   }
@@ -63,7 +63,7 @@ export function placePuzzle(g: Game, p: Puzzle) {
         const held = take(rule.side, idOf(child))
         held.zone = 'hosted'
         held.host = f
-        held.faceup = rule.face !== 'down' && (typeof child === 'string' || child.faceup !== false)
+        held.faceup = rule.face !== 'down' && startsFaceup(child)
         g[held.owner].other.push(held)
       }
     }

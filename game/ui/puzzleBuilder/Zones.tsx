@@ -3,7 +3,7 @@ import { Select } from '../Select.tsx'
 import { cards, type Card } from '../../catalog.ts'
 import { central } from '../../engine/state.ts'
 import { hostHasRoom, hostRule, isTrojan } from '../../puzzles/hosting.ts'
-import { hostedCards, puzzleCounters, type Puzzle, type Slot } from '../../puzzles/types.ts'
+import { hostedCards, puzzleCounters, startsFaceup, type Puzzle, type Slot } from '../../puzzles/types.ts'
 import {
   arrangeZone,
   canMove,
@@ -247,6 +247,7 @@ function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Prop
               {entries.map((s, i) => {
                 const c = cards[idOf(s)]
                 return visible.has(c) && <CardRow key={i} card={c} index={identity ? undefined : i}
+                  detail={zone === 'archives' ? t(startsFaceup(s) ? 'Faceup' : 'Facedown') : undefined}
                   selected={slot === i} pick={() => select(i)} />
               })}
               {!visible.size && <div className="ze-muted">{t('No matching cards')}</div>}
@@ -437,9 +438,9 @@ function CardDetails({
               {rule.face === 'down' && ' · ' + t('Facedown')}
             </div>
           )}
-          {rule?.face === 'either' && (
+          {(zone === 'archives' || rule?.face === 'either') && (
             <label className="ze-check">
-              <input type="checkbox" checked={info.faceup ?? true}
+              <input type="checkbox" checked={startsFaceup(active)}
                 onChange={e => update({ ...info, faceup: e.target.checked })} />
               {t('Faceup')}
             </label>
@@ -453,7 +454,7 @@ function CardDetails({
             const child = typeof s === 'string' ? { id: s } : s
             const counters = Object.entries(child.counters ?? {}).map(([k, n]) => counterName(k) + ' · ' + n)
             const detail = childrenRule.installed ? counters.join(' / ') || undefined
-              : t(childrenRule.face === 'down' || child.faceup === false ? 'Facedown' : 'Faceup')
+              : t(childrenRule.face === 'down' || !startsFaceup(s) ? 'Facedown' : 'Faceup')
             return <CardRow key={i} index={i} card={cards[child.id]} detail={detail} pick={() => showHosted(i)} />
           })}
           {hostHasRoom(active, childrenRule) && (
