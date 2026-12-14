@@ -211,7 +211,11 @@ To find an opponent on Discord, select **Multiplayer** on Home. A one-time invit
 
 **Lobby chat** is public to signed-in players. Ask for a game or agree on a format. The directory shows the last 32 messages from the past 24 hours. On smaller screens, tap the message preview to chat or catch up on unread messages.
 
-Choose **Create room**, your side and a format. Enter a **Room name** of up to 64 characters or leave it blank to use your display name. The name appears in the lobby and match history and stays with the room for rematches. Rooms default to Standard, invite-only seats and closed decklists. The directory lists waiting rooms and games in progress, including invite-only tables. Hover over a room or tap its info icon to check seat access, viewing, full information and in-game chat. The same settings appear in the waiting room and in the game’s top bar or **Menu**. Use **Open seats** to find an opponent or **Watch live** to find a game to follow. The lock means you need an invite to take a seat.
+Choose **Create room**, your side and a format. Enter a **Room name** of up to 64 characters or leave it blank to use your display name. The name appears in the lobby and match history and stays with the room for rematches. The first time you create a room, you start as Runner with Standard, **Public** seats and closed decklists.
+
+**Create room** remembers the side, format, decklists, seat access, viewing, hidden-card sharing and spectator chat from the last room you created on your account, even on another device. The name starts blank each time. Canceling or a failed creation leaves your saved settings alone.
+
+The directory lists waiting rooms and games in progress, including invite-only tables. Hover over a room or tap its info icon to check seat access, viewing, full information and in-game chat. The same settings appear in the waiting room and in the game’s top bar or **Menu**. Use **Open seats** to find an opponent or **Watch live** to find a game to follow. The lock means you need an invite to take a seat.
 
 Choose **Decklists → Open** to share starting lists. Check the badge in the lobby or room before you join. Both players agree when they select **Ready**. The lists become available at the deal, before either player takes a mulligan. Rematches keep the setting and use the newly selected decks. Spectator permissions are separate.
 
@@ -251,11 +255,11 @@ Seats and readiness survive disconnects. Return with the same account. During pl
 
 In **Multiplayer**, choose **Watch** on a live game to follow its public board and log. Both hands, facedown cards, private choices and draw order stay hidden. Choose **Watch room** to join the chat before play starts. Leave that chat open to follow the deal automatically. If a public seat is open, open the room first and choose **Watch room** to follow without taking the seat.
 
-**Who can join** controls seats. Public rooms let anyone in the lobby watch. For invite-only seats, choose **Who can watch** when creating the room.
+**Who can join** controls seats. Public rooms let anyone in the lobby watch. For invite-only seats, **Who can watch** starts at **By link**. Your account remembers your last invite-only viewer choice even if you create a public room in between.
 
 - **Off** closes ordinary spectator access. [Game administrators](#admin-dashboard) can still review the game.
 - **By link** lets people watch with an invite or a separate watch link. Copy the watch link from **Room settings** at the table to keep your room code private.
-- **Anyone** lets people watch directly from the lobby. They still need an invite to play.
+- **Anyone** lets people select **Watch room** in the lobby before the deal and **Watch** under **Watch live** during play. They still need an invite to take a seat.
 
 Under **Who can see hidden cards**, choose **No one** (the default), **By link** or **Anyone**. The last option requires public viewing and adds **Watch full** to the listing, even for invite-only seats. Both players must explicitly agree to full information before the deal. Either can copy a full-info link or revoke full access in **Room settings**. Revoking it disconnects full-info viewers and leaves public-card viewing available. Either player can close all viewing in an invite-only room.
 
@@ -980,6 +984,8 @@ The [database initializer](server/initialize.ts) applies online migration 9 for 
 Online migration 15 adds an optional `accounts.timing_defaults` column. Each Timing change updates just that setting for its side in the same transaction as the match. The opening position records both seats’ settings so restoring a match never requires a live account lookup. Older matches keep their recorded choices. New matches start on Smart until the player changes a setting.
 
 Online migration 16 adds `sessions.signed_in_at`. A valid 30-day login keeps its original sign-in time when it first renews. Before rolling back to a build that infers sign-in time from expiry, revoke sessions with a non-null `signed_in_at` after draining the newer replicas. Otherwise the older build can mistake a 90-day login for a fresh sign-in when 30 days remain.
+
+Online migration 20 adds `accounts.room_defaults`. Room creation saves the host’s choices in the same transaction. Existing accounts start without saved choices, and existing rooms keep their access settings.
 
 Use the default command for the game container. The production image contains no Node executable or npm `ws` package. Before upgrading from the dual-runtime image, change the **schema init container** on that existing image and confirm it starts successfully.
 

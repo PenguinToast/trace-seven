@@ -102,6 +102,16 @@ export function playerName(seat: Pick<SeatInfo, 'name' | 'account'>) {
 export const roomTitleLimit = 64
 export const roomVisitInterval = 5 * 60_000
 export const tableName = (name: string) => name + '’s table'
+export type RoomDefaults = {
+  side: Side
+  format: string
+  openDecklists: boolean
+  isPublic: boolean
+  /** Viewing choice for invite-only seats. Public seats always allow viewers. */
+  audience: 'off' | 'link' | 'public'
+  hidden: 'off' | 'link' | 'public'
+  allowSpectatorChat: boolean
+}
 export type RoomInfo = {
   /** A private directory entry has an opaque ID that cannot be used as an invitation. */
   id: string

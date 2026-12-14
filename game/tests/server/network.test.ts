@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
-import { localServer, optOutOfReplaySharing, session } from './testServer.ts'
+import { localServer, optOutOfReplaySharing, peerSeat, session } from './testServer.ts'
+import { accountNodes } from './publicServer.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { decks } from '../../catalog.ts'
 import { playbackBoard } from '../../engine/playback.ts'
@@ -10,6 +11,34 @@ import { library } from '../../lists.ts'
 import { compactReplayVersion, playbackVersion, rival, type Snapshot } from '../../protocol.ts'
 import { collectLog } from '../../logEvents.ts'
 import { openReplay } from '../../ui/table/replayFile.ts'
+
+test('room defaults follow the account across replicas and reflect only successful creations', async t => {
+  const { left, right } = await accountNodes(t)
+  const host = await left.peer('host'), tablet = await right.peer('host'), other = await right.peer('other')
+  assert.equal(await host.send('roomDefaults'), null)
+  const open = { side: 'corp', format: 'starter', private: false, title: 'One night only', fullInfo: true, publicFullInfo: true }
+  const first = await host.send('room', open, 'initial')
+  const publicDefaults = { side: 'corp', format: 'starter', isPublic: true, audience: 'link',
+    hidden: 'public', openDecklists: false, allowSpectatorChat: true }
+  assert.deepEqual(await tablet.send('roomDefaults'), publicDefaults)
+  await other.send('join', { room: first, side: 'runner' })
+  assert.equal(await other.send('roomDefaults', { owner: peerSeat(host.token).owner }), null)
+
+  await tablet.send('room', { side: 'runner', format: 'standard', private: true, spectators: true,
+    publicSpectators: true, fullInfo: true, openDecklists: true, allowSpectatorChat: false })
+  // Neither an invalid request nor an older command's retry can replace the last success.
+  await assert.rejects(host.send('room', { ...open, private: true, spectators: true }), /requires public spectators/)
+  assert.equal(await host.send('room', open, 'initial'), first)
+  assert.deepEqual(await host.send('roomDefaults'), { side: 'runner', format: 'standard', isPublic: false,
+    audience: 'public', hidden: 'link', openDecklists: true, allowSpectatorChat: false })
+  await host.send('room', open)
+  assert.deepEqual(await tablet.send('roomDefaults'), { ...publicDefaults, audience: 'public' })
+
+  // Missing flags from older clients still create a private room with viewing off.
+  const legacy = await tablet.send('room', { side: 'corp', format: 'starter' })
+  assert.equal((await host.send('inspect', { room: legacy })).viewing, 'off')
+  assert.deepEqual(await host.send('roomDefaults'), { ...publicDefaults, isPublic: false, audience: 'off', hidden: 'off' })
+})
 
 test('room identities track deck changes and departing seats without publishing private lists', async t => {
   const { peer } = await localServer(t)

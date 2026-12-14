@@ -13,7 +13,7 @@ import {
 } from './archiveCommands.ts'
 import type { MatchStore } from './matchStore.ts'
 import { allowsSpectatorChat, rewindRestriction, guidedLesson, roomActivityMinute, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type RoomProfile, type Seat } from './model.ts'
-import { changeRoom, openRoom, postRoomChat, voteRematch, type RoomUpdates } from './rooms.ts'
+import { changeRoom, openRoom, postRoomChat, readRoomDefaults, voteRematch, type RoomUpdates } from './rooms.ts'
 import { appendChat, chatLines, spectatorChatEnabled } from './chat.ts'
 import { replayLink, setReplayLink } from './replayLinks.ts'
 import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
@@ -50,7 +50,7 @@ const operations = {
   matchHistory: { ...read, cost: 3 }, chapterAttempt: { ...read, cost: 3 },
   solo: { ...write, cost: 20 }, abandonHeist: write,
   room: lobby, inspect: read, join: lobby, leave: lobby, deck: lobby, ready: lobby, switch: lobby,
-  roomActive: lobby,
+  roomActive: lobby, roomDefaults: read,
   followLobby: { ...read, cost: 5 }, lobbyChat: { ...write, cost: 5 }, roomChat: lobby,
   followSpectators: { ...read, cost: 5 }, spectatorChat: { ...write, cost: 5 },
   watch: read, replayLink: read, setReplayLink: write, puzzleSolution: { ...read, cost: 20 },
@@ -289,8 +289,10 @@ export async function handleCommand(
       await store.save(m)
       return { match: m }
     }
+    case 'roomDefaults':
+      return { value: await readRoomDefaults(context.db, owner) }
     case 'room':
-      return openRoom(store, quota, player, p)
+      return openRoom(context.db, store, quota, player, p)
     case 'followLobby':
       check(typeof p.watch === 'boolean')
       connection.inLobby = p.watch
