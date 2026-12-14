@@ -11272,5 +11272,7 @@
   "Losing your connection no longer cancels a move the game has already accepted.": "Если связь прервётся, действие, которое игра уже приняла, больше не отменяется.",
   "Gmail sign-in": "Вход с адресом Gmail",
   "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery.": "Если подтверждённый адрес @gmail.com совпадает с адресом вашей учётной записи Trace Seven, кнопка «Войти через Google» теперь автоматически связывает учётные записи. Пароль от игры не нужен даже после восстановления доступа.",
-  "In matches and replays, your opponent’s hand now appears above the board when there’s room. Hidden cards stay facedown.": "В партиях и повторах рука противника теперь видна вверху игрового поля, если хватает места. Скрытые карты остаются рубашкой вверх."
+  "In matches and replays, your opponent’s hand now appears above the board when there’s room. Hidden cards stay facedown.": "В партиях и повторах рука противника теперь видна вверху игрового поля, если хватает места. Скрытые карты остаются рубашкой вверх.",
+  "HQ access": "Доступ в HQ",
+  "When the Corp’s hand is faceup above the board, a pulse now shows which card the Runner accesses from HQ.": "Если рука Корпорации открыта вверху игрового поля, световой импульс теперь показывает, к какой карте из HQ Бегущий получает доступ."
 }

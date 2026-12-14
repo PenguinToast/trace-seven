@@ -66,7 +66,12 @@
 
 .table[data-hand-grid] .arena {
   position: relative;
-  padding-top: max(0px, var(--opponent-space) - var(--opponent-above));
+}
+/* Take space only inside the far row. Padding the grid itself would resize
+   the near hand every time the opposite fan opens, closes or changes size. */
+.table[data-hand-grid] .opponentHand + :is(.serverrow, .rig) {
+  align-self: end;
+  height: calc(100% - max(0px, var(--opponent-space) - var(--opponent-above)));
 }
 .table[data-hand-grid] .opponentHand {
   position: absolute;

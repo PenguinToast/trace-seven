@@ -11,7 +11,8 @@ import './opponentHand.css'
 type Fit = { height: number; width: number; left: number; above: number; slots: number; grid: boolean; tuckLog: boolean }
 
 function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: boolean, always: boolean): Fit | undefined {
-  const grid = getComputedStyle(arena).display === 'grid'
+  const layout = getComputedStyle(arena)
+  const grid = layout.display === 'grid'
   let width = arena.clientWidth, left = 0, above = 0
   let space = arena.clientHeight
   let tuckLog = false
@@ -32,9 +33,15 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
         above = Math.floor(mat.top - nav.getBoundingClientRect().top - parseFloat(getComputedStyle(nav).paddingTop))
       }
     }
-    // Desktop rows flex to fit. Protect the minimum for a two-tier rig.
-    const dense = arena.querySelector('.rig[data-dense]')
-    space = above + Math.max(0, Math.min(space * .16, space - (dense ? 600 : 480)))
+    // Use the full track, independent of the inset already applied to it.
+    // Without ice the sites have a natural height including the run tabs.
+    // With ice they scale to their container, so budget for a root, one
+    // layer and both tab clearances without measuring the fan's own effect.
+    const firstRow = parseFloat(layout.gridTemplateRows)
+    const reserve = arena.parentElement!.classList.contains('runner')
+      ? arena.querySelector<HTMLElement>('.sites:not(:has(.icebank > div))')?.offsetHeight ?? 236
+      : arena.querySelector('.rig[data-dense]') ? 222 : 120
+    space = above + Math.max(0, Math.min(space * .16, firstRow - reserve))
   } else {
     // Measure the other rows, excluding both the fan we're fitting and
     // space-evenly gaps. This budget stays the same after inserting the hand.
@@ -56,7 +63,9 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
   }
   // Leave room for the tilted corners and agenda badges. Keep 40px
   // exposed per card, replacing the last card with +N in long hands.
-  const min = open ? 62 : 44
+  // Always can fit a 40px-wide face into a short desktop header without
+  // covering the server tabs. Auto still waits for a little more room.
+  const min = open ? (grid && always ? 56 : 62) : 44
   const available = open ? (space - 8) / 1.12 : space
   if (!always && available < min) return
   const slots = open ? Math.max(1, Math.floor((width - 24) / 40)) : count
@@ -83,6 +92,7 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
       return
     }
     const gap = table.current?.closest('.tablePage')?.querySelector('nav > .grow') ?? null
+    // Refit on entering access before the pulse measures its destination.
     // Prompts replace the recent log in the same fixed-height desk. Watch
     // the strip itself so the fan can return even if the mat hasn't resized.
     const replay = arena.parentElement!.querySelectorAll('.desk > .scrub, .desk > .tape')
@@ -92,8 +102,8 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
       setFit(prev => next && prev && next.height === prev.height && next.width === prev.width &&
         next.left === prev.left && next.above === prev.above && next.slots === prev.slots &&
         next.grid === prev.grid && next.tuckLog === prev.tuckLog ? prev : next)
-    }, arena, ...rows, ...replay, ...(gap ? [gap] : []))
-  }, [table, count, open, mode, !!discard, !!lockdown, !!reading, v.side])
+    }, arena, ...rows, ...arena.querySelectorAll('.sites'), ...replay, ...(gap ? [gap] : []))
+  }, [table, count, open, mode, !!discard, !!lockdown, !!reading, v.side, v.phase === 'access'])
   if (!count || !fit) return
   return {
     kind: open ? 'open' : 'hidden',

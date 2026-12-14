@@ -11224,5 +11224,7 @@
   "Losing your connection no longer cancels a move the game has already accepted.": "Wenn deine Verbindung abbricht, wird eine Aktion, die das Spiel bereits angenommen hat, nicht mehr abgebrochen.",
   "Gmail sign-in": "Mit Gmail anmelden",
   "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery.": "Stimmt die bestätigte @gmail.com-Adresse mit der deines Trace Seven-Kontos überein, verknüpft „Mit Google fortfahren“ die Konten jetzt automatisch. Auch nach einer Kontowiederherstellung brauchst du dafür kein Spielpasswort.",
-  "In matches and replays, your opponent’s hand now appears above the board when there’s room. Hidden cards stay facedown.": "In Partien und Aufzeichnungen siehst du die gegnerische Hand jetzt oben auf dem Spielfeld, wenn genug Platz ist. Verdeckte Karten bleiben verdeckt."
+  "In matches and replays, your opponent’s hand now appears above the board when there’s room. Hidden cards stay facedown.": "In Partien und Aufzeichnungen siehst du die gegnerische Hand jetzt oben auf dem Spielfeld, wenn genug Platz ist. Verdeckte Karten bleiben verdeckt.",
+  "HQ access": "Zugriff im HQ",
+  "When the Corp’s hand is faceup above the board, a pulse now shows which card the Runner accesses from HQ.": "Wenn die Konzernhand oben auf dem Spielfeld offen liegt, zeigt ein Lichtimpuls jetzt, auf welche Karte im HQ der Runner zugreift."
 }

@@ -952,5 +952,12 @@
     "changes": [
       "In matches and replays, your opponent’s hand now appears above the board when there’s room. Hidden cards stay facedown."
     ]
+  },
+  {
+    "id": "hq-access-pulse",
+    "title": "HQ access",
+    "changes": [
+      "When the Corp’s hand is faceup above the board, a pulse now shows which card the Runner accesses from HQ."
+    ]
   }
 ]
