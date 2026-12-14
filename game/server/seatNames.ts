@@ -72,20 +72,22 @@ export async function refreshSeatNames(db: Client, tables: (Room | Match)[], pro
 // on each replica, even when nobody is currently connected.
 export function livePortraits(db: Client) {
   const cache = new Map<string, string>()
-  async function get(m: Match): Promise<Snapshot['portraits']> {
-    if (!m.room || m.winner) return
-    const accounts = sides.filter(side => m.seats[side].account)
-    if (!accounts.length) return
+  function lookup(m: Match) {
+    const accounts = m.room && !m.winner ? sides.filter(side => m.seats[side].account) : []
     const missing = accounts.map(side => m.seats[side].owner).filter(owner => !cache.has(owner))
-    if (missing.length) {
-      const { rows } = await db.query(
-        "SELECT owner, profile::json->>'portrait' AS portrait FROM accounts WHERE owner=ANY($1::text[])", [missing])
-      for (const row of rows) cache.set(row.owner, profileArt(row).portrait)
-    }
-    const result = Object.fromEntries(accounts.map(side => [side, cache.get(m.seats[side].owner)]))
+    const portraits: Snapshot['portraits'] = accounts.length
+      ? Object.fromEntries(accounts.map(side => [side, cache.get(m.seats[side].owner)])) : undefined
+    return { missing, portraits }
+  }
+  async function get(m: Match): Promise<Snapshot['portraits']> {
+    const { missing, portraits } = lookup(m)
+    if (!missing.length) return portraits
+    const { rows } = await db.query(
+      "SELECT owner, profile::json->>'portrait' AS portrait FROM accounts WHERE owner=ANY($1::text[])", [missing])
+    for (const row of rows) cache.set(row.owner, profileArt(row).portrait)
+    const result = lookup(m).portraits
     while (cache.size > 1024) cache.delete(cache.keys().next().value!)
     return result
   }
-  const cached = (m: Match) => !m.room || sides.every(s => !m.seats[s].account || cache.has(m.seats[s].owner))
-  return { get, cached, invalidate: (owner: string) => cache.delete(owner) }
+  return { get, lookup, invalidate: (owner: string) => cache.delete(owner) }
 }

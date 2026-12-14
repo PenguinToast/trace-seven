@@ -1,6 +1,6 @@
 import type { Client } from 'pg'
 import { guestExpired } from '../protocol.ts'
-import { restorePendingCaptions, type RoomProfile, type Match, type Room } from './model.ts'
+import { parseStoredMatch, type RoomProfile, type Match, type Room } from './model.ts'
 import { refreshSeatNames } from './seatNames.ts'
 import { traceStep } from './tracing.ts'
 import { check, roomUnavailable } from './validation.ts'
@@ -14,12 +14,14 @@ export function matchQueries(db: Client, writing = () => false) {
     const { rows } = await traceStep('db.get', () =>
       db.query('SELECT data FROM ' + table + ' WHERE id=$1' + (writing() ? ' FOR UPDATE' : ''), [key]))
     check(rows[0], table === 'rooms' ? roomUnavailable : 'Table unavailable')
-    const entry = JSON.parse(rows[0].data)
     if (table === 'matches') {
-      check(!guestExpired(entry), 'Table unavailable')
-      restorePendingCaptions(entry)
-    } else await refreshSeatNames(db, [entry], profiles)
-    return entry
+      const match = parseStoredMatch(rows[0].data)
+      check(!guestExpired(match), 'Table unavailable')
+      return match as Tables[T]
+    }
+    const room: Room = JSON.parse(rows[0].data)
+    await refreshSeatNames(db, [room], profiles)
+    return room as Tables[T]
   }
   function read<T>(apply: () => Promise<T>) {
     return traceStep('db.transaction', () => readTransaction(apply))

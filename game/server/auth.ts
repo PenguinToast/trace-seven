@@ -23,6 +23,8 @@ import type { MatchRow } from './saveMatch.ts'
 import { renameLiveSeats } from './seatNames.ts'
 import { claimGuestGames } from './replayRetention.ts'
 
+export type CheckedSockets = { allowed: ReadonlySet<WebSocket>; active(): Set<WebSocket> }
+
 const sessionSecs = 90 * 86400
 const renewWithinSecs = sessionSecs - 86400
 // Older sessions had a fixed lifetime of 30 × 24 hours, even across DST.
@@ -213,23 +215,30 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
   await db.query('LISTEN ' + channel)
   // Check sessions inside the read transaction or alongside the exact
   // match row that was just written. A stale row requires a fresh read.
-  function authorizedSockets(candidates: WebSocket[], client: pg.Client): Promise<Set<WebSocket>>
-  function authorizedSockets(candidates: WebSocket[], client: pg.Client, row: MatchRow): Promise<Set<WebSocket> | undefined>
-  async function authorizedSockets(candidates: WebSocket[], client: pg.Client, row?: MatchRow) {
+  function checkSockets(candidates: WebSocket[], client: pg.Client): Promise<CheckedSockets>
+  function checkSockets(candidates: WebSocket[], client: pg.Client, row: MatchRow): Promise<CheckedSockets | undefined>
+  async function checkSockets(candidates: WebSocket[], client: pg.Client, row?: MatchRow): Promise<CheckedSockets | undefined> {
     const devices = candidates.flatMap(ws => {
       const player = sockets.get(ws)
       return player && ws.readyState === WebSocket.OPEN ? [{ ws, player }] : []
     })
-    const allowed = new Set<WebSocket>()
-    if (!devices.length && !row) return allowed
-    const indices = await authorizedReaders(client, devices.map(d => d.player), row)
+    const indices = devices.length || row ? await authorizedReaders(client, devices.map(d => d.player), row) : []
     if (!indices) return
-    for (const index of indices) {
-      const { ws } = devices[index]
-      if (socketActive(ws)) allowed.add(ws)
+    const allowed = new Set(indices.map(i => devices[i].ws))
+    // Board delivery waits for the read to commit before acting on its
+    // results. Recheck the local socket deadline at that point as well.
+    function active() {
+      for (const { ws } of devices) {
+        if (!allowed.has(ws)) ws.close(4001, 'Session changed')
+        else if (!socketActive(ws)) allowed.delete(ws)
+      }
+      return allowed
     }
-    for (const { ws } of devices) if (!allowed.has(ws)) ws.close(4001, 'Session changed')
-    return allowed
+    return { allowed, active }
+  }
+  async function authorizedSockets(candidates: WebSocket[], client: pg.Client) {
+    const readers = await checkSockets(candidates, client)
+    return readers.active()
   }
   async function authorize(ws: WebSocket, client: pg.Client) {
     const p = sockets.get(ws)
@@ -716,7 +725,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
     }
   }
   return {
-    http, hello, authorize, authorizedSockets,
+    http, hello, authorize, authorizedSockets, checkSockets,
     socket: (ws: WebSocket) => socketActive(ws) ? sockets.get(ws) : undefined,
     close: () => ordered(() => db.end()),
   }

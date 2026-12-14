@@ -31,6 +31,18 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Preparing both players’ boards · December 14, 2026
+
+Repeated the [two-server comparison](#move-transactions-and-board-delivery--december-14-2026) against `68b012f9` with spectators enabled. Both players’ views matched after every move. Across 120 warm decisions (52 Corp and 68 Runner), a separate count of engine projections found one acting-seat view before the move and four views afterward. Previously the engine built all four twice. Reopening revision 1 in a fresh store and playing the next decision took one read of the replay steps, down from two.
+
+Both builds issued 11 statements in seven groups for all 120 moves with a 2 ms timer on PostgreSQL responses. Median WebSocket acknowledgement was 25.69 ms before and 25.40 ms after. Without the timer it was 6.35 and 6.43 ms. Neither run establishes a latency improvement.
+
+- [Move storage](tests/server/moveStorage.test.ts) checks that a pending or rolled-back frame cannot be published. Off-turn preferences preserve the saved build until the next decision.
+- [Admin access](tests/server/adminAccess.test.ts) checks that a late permission read failure withholds both players’ boards and still confirms the saved move. Separately injected a failure at the end of the read transaction. After retry each seat and the admin received exactly one update.
+- [Spectating](tests/server/spectating.test.ts) verifies identical player tabs, separate public and private spectator perspectives and no player controls or invitation keys in the spectator views.
+
+Read-only recovery found 19 unchanged saves, 53 with refreshed choices and none blocked on both builds. The browser controls and wire format are unchanged.
+
 ## Move transactions and board delivery · December 14, 2026
 
 Compared with `7b368187` using two local Bun servers and disposable PostgreSQL schemas. Each server hosted both signed-in seats. A temporary Unix socket proxy counted statements and outstanding requests on the gameplay connection. Used the [starter fixture](bench/archiveFixture.ts), alternating which server acted first. Matched the seat and action for each decision and checked delivery to both seats. Discarded 20 warmups and measured 120 pairs per condition.

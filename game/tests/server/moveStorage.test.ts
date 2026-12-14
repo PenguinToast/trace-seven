@@ -46,19 +46,49 @@ test('planning never holds a transaction and stale timers cannot advance the boa
   assert.deepEqual(await store.get('matches', id), saved)
 })
 
+test('off-turn preferences preserve an older build until a decision advances its recording', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  const store = matchStore(db)
+  const players = seats()
+  players.corp.owner = 'opponent'
+  const m = await store.create(players, 'Table', { room: 'table' })
+  const { id, version } = m
+  const opening = await store.head(m)
+  await store.move(m, 'corp', opening.frame.corp.actions.find(a => a.kind === 'keep')!.key)
+  const key = (await store.head(m)).frame.runner.actions.find(a => a.kind === 'keep')!.key
+  await store.save({ ...m, version: 'earlier' })
+  await store.write(async () => store.move(await store.get('matches', id), 'corp', 'hold'))
+  const waiting = await store.get('matches', id)
+  assert.equal(waiting.version, 'earlier')
+  assert.equal(waiting.head, 1)
+  assert.equal(waiting.pendingTiming?.settings.holding, true)
+
+  store.release(id)
+  await store.write(async () => store.move(await store.get('matches', id), 'runner', key))
+  const advanced = await store.get('matches', id)
+  assert.equal(advanced.version, version)
+  assert.equal(advanced.head, 2)
+  assert.equal(advanced.pendingTiming, undefined)
+  const recovered = await matchStore(db).head(advanced)
+  assert.deepEqual(recovered, await store.head(advanced))
+})
+
 test('a warm move and fresh publication reuse the committed link and roll back the entire position on failure', async t => {
   const { db } = await testDB(t)
   await db.query(gameSchema)
   const store = matchStore(db)
   const { id } = await store.create(seats(), 'Practice', { level: 1 })
   const queries = t.mock.method(db, 'query')
-  const move = () => store.write(async () => {
+  const committed = await store.write(async () => {
     const m = await store.get('matches', id)
     const key = (await store.head(m)).frame.corp.actions.find(a => a.kind === 'keep')!.key
     await store.move(m, 'corp', key)
+    assert.equal(store.publication(m), undefined)
+    return m
   })
-  await move()
   const published = await store.read(async () => store.head(await store.get('matches', id)))
+  assert.deepEqual(store.publication(committed)?.head, published)
   assert.equal(published.parent, 0)
   assert.equal(published.side, 'corp')
   assert.equal(published.rev, 1)
@@ -67,12 +97,16 @@ test('a warm move and fresh publication reuse the committed link and roll back t
   assert.equal(sql.filter(q => /INSERT INTO (steps|decisions|matches)/i.test(q)).length, 1)
   queries.mock.restore()
 
+  let failed: typeof committed | undefined
   await assert.rejects(store.write(async () => {
     const m = await store.get('matches', id)
     const key = (await store.head(m)).frame.runner.actions.find(a => a.kind === 'keep')!.key
     await store.move(m, 'runner', key)
+    failed = m
     throw Error('receipt failed')
   }), /receipt failed/)
+  assert.ok(failed)
+  assert.equal(store.publication(failed), undefined)
   const restored = await store.head(await store.get('matches', id))
   assert.deepEqual(restored, published)
   for (const table of ['steps', 'decisions']) {

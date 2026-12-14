@@ -514,8 +514,8 @@ const cluster = await clusterEvents(db, change => {
   })
 }, process.env.DATABASE_URL, databaseLost)
 const publish = boardPublisher({
-  db, store, connections, audience: cluster.audience, authorizedSockets: auth.authorizedSockets,
-  adminAccess, schedule, queueTotals, deliveryFailed, repair: run => { void enqueue('cluster', run) },
+  db, store, connections, audience: cluster.audience, checkSockets: auth.checkSockets,
+  schedule, queueTotals, deliveryFailed, repair: run => { void enqueue('cluster', run) },
 })
 // PostgreSQL releases the presence locks of a crashed pod, even though the
 // pod cannot send its departure notice. Refresh only rooms whose seats changed.
