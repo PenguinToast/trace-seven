@@ -11277,5 +11277,7 @@
   "Active multiplayer tables": "多人對戰中的活躍牌桌",
   "The multiplayer lobby now hides inactive waiting rooms and games by default. Turn on Show inactive to see them. Tables where you have a seat stay visible either way.": "多人對戰大廳現在預設隱藏不活躍的等候室和對局。開啟「顯示不活躍項目」即可查看。你已入座的牌桌一律會顯示。",
   "Multiplayer room settings": "多人對戰房間設定",
-  "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "在多人對戰中，「建立房間」現在預設允許任何人加入對戰，並會在下次建立房間時沿用上次的設定。如果選擇「僅限邀請」，觀眾預設需要憑連結觀戰。"
+  "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "在多人對戰中，「建立房間」現在預設允許任何人加入對戰，並會在下次建立房間時沿用上次的設定。如果選擇「僅限邀請」，觀眾預設需要憑連結觀戰。",
+  "Archives in puzzles": "謎題中的檔案庫",
+  "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "在謎題編輯器中，你可以逐張設定檔案庫裡的牌在謎題開始時是面朝上還是面朝下。"
 }

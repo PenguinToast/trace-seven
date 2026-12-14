@@ -186,7 +186,7 @@ export function changeOpening(p: Puzzle, next: Puzzle): Puzzle {
     ...(s.marks && { marks: Object.fromEntries(Object.keys(s.marks).map(k => [k, serial])) }),
     ...(s.hosted && { hosted: s.hosted.map(update) }),
   }
-  const seat = (s: Puzzle['corp']) => ({ ...s, identity: update(s.identity), scored: s.scored?.map(update) })
+  const seat = <T extends Puzzle[Side]>(s: T) => ({ ...s, identity: update(s.identity), scored: s.scored?.map(update) })
   return { ...next, corp: seat(next.corp), runner: seat(next.runner), rig: next.rig?.map(update),
     servers: next.servers?.map(s => ({ ...s, ice: s.ice?.map(update), root: s.root?.map(update) })) }
 }

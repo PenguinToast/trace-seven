@@ -328,7 +328,12 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
     require(integer(seat.credits, 0, 999), side + ' credits')
     if (seat.tags !== undefined) require(side === 'runner' && integer(seat.tags), 'tags')
     for (const field of ['hand', 'deck', 'discard']) {
-      for (const id of items(seat[field], field)) require(card(id, field, side).type !== 'identity', field + ' card')
+      for (const value of items(seat[field], field)) {
+        const slot = side === 'corp' && field === 'discard' && typeof value !== 'string'
+          ? object(value, field, 'id faceup') : { id: value }
+        if ('faceup' in slot) require(typeof slot.faceup === 'boolean', field + ' face')
+        require(card(slot.id, field, side).type !== 'identity', field + ' card')
+      }
     }
     for (const id of items(seat.scored, 'scored')) marked(id, 'scored', 'corp', 'agenda')
     for (const value of items(seat.other, 'other')) {

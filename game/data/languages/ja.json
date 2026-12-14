@@ -11258,5 +11258,7 @@
   "Active multiplayer tables": "マルチプレイのアクティブなテーブル",
   "The multiplayer lobby now hides inactive waiting rooms and games by default. Turn on Show inactive to see them. Tables where you have a seat stay visible either way.": "マルチプレイのロビーでは、しばらく利用されていない待機ルームや対戦が初期設定で非表示になりました。「非アクティブも表示」をオンにすると表示されます。自分が席に着いているテーブルは常に表示されます。",
   "Multiplayer room settings": "マルチプレイのルーム設定",
-  "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "マルチプレイの「ルーム作成」では、初期設定で誰でも対戦に参加できるようになりました。次回からは前回の設定が使われます。「招待のみ」を選ぶと、初期設定では観戦にリンクが必要です。"
+  "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "マルチプレイの「ルーム作成」では、初期設定で誰でも対戦に参加できるようになりました。次回からは前回の設定が使われます。「招待のみ」を選ぶと、初期設定では観戦にリンクが必要です。",
+  "Archives in puzzles": "パズルのアーカイブ",
+  "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "パズルエディターで、開始時にアーカイブのカードを表向きにするか裏向きにするかを1枚ずつ選べます。"
 }

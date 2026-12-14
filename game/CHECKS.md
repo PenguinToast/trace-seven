@@ -31,6 +31,11 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Archives in puzzle setup · December 14, 2026
+
+- On all 68 Chromium and WebKit layouts, added two copies of the same card to empty Archives, changed **Faceup** on one and checked both labels. Exercised touch, mouse and keyboard, rotation with the editor open, reordering, reloading the saved draft, moving a card through HQ and Undo.
+- Verified the Runner preview showed a card back for the facedown copy on all layouts. A separate desktop check confirmed the Corp could see both cards and distinguish the facedown copy. Used emulated displays. Physical devices and screen readers were not tested.
+
 ## Remembered room settings and private seats · December 13, 2026
 
 - Exercised **Create room** on all 68 Chromium and WebKit layouts above. Checked the initial public room, the **By link** default for invite-only seats, all viewing and hidden-card choices, chat, decklists, side and format. Confirmed that a private viewer choice survived creating a public room. Tested rotation, dismissal, reload, failed creation and retrying a failed settings lookup without exposing a public fallback.

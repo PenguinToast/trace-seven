@@ -11224,5 +11224,7 @@
   "Active multiplayer tables": "Taules multijugador actives",
   "The multiplayer lobby now hides inactive waiting rooms and games by default. Turn on Show inactive to see them. Tables where you have a seat stay visible either way.": "La llista de sales multijugador ara amaga per defecte les sales d’espera i les partides inactives. Activa «Mostra les inactives» per veure-les. Les taules on tens lloc sempre són visibles.",
   "Multiplayer room settings": "Opcions de les sales multijugador",
-  "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "En multijugador, «Crea una sala» ara permet jugar a tothom per defecte i recorda les teves opcions per a la propera vegada. Si tries «Amb invitació», per defecte cal un enllaç per assistir-hi com a espectador."
+  "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "En multijugador, «Crea una sala» ara permet jugar a tothom per defecte i recorda les teves opcions per a la propera vegada. Si tries «Amb invitació», per defecte cal un enllaç per assistir-hi com a espectador.",
+  "Archives in puzzles": "Els Arxius als reptes",
+  "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "A l’editor de reptes, tria si cada carta dels Arxius comença boca amunt o boca avall."
 }

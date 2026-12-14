@@ -151,7 +151,7 @@ export function nextRemote(p: Puzzle) {
   return 'remote' + n
 }
 
-// Private piles store IDs. Identities, installed and scored cards can carry instance state.
+// Hands, decks and the heap store IDs. Archives keeps each copy's orientation.
 export function replaceZone(p: Puzzle, z: string, next: Slot[]): Puzzle {
   const host = hostPosition(z)
   if (host) {
@@ -176,7 +176,7 @@ export function replaceZone(p: Puzzle, z: string, next: Slot[]): Puzzle {
   }
   const field = fields[z]
   const pile = field === 'other' ? next.map(slot => removedCopy(idOf(slot)))
-    : field === 'scored' ? next : next.map(idOf)
+    : field === 'scored' || z === 'archives' ? next : next.map(idOf)
   return { ...p, [side]: { ...p[side], [field]: pile } }
 }
 

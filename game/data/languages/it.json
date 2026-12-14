@@ -11226,5 +11226,7 @@
   "Active multiplayer tables": "Tavoli multigiocatore attivi",
   "The multiplayer lobby now hides inactive waiting rooms and games by default. Turn on Show inactive to see them. Tables where you have a seat stay visible either way.": "Ora l’elenco multigiocatore nasconde per impostazione predefinita le sale d’attesa e le partite inattive. Attiva «Mostra inattive» per vederle. I tavoli dove hai un posto restano sempre visibili.",
   "Multiplayer room settings": "Impostazioni delle stanze multigiocatore",
-  "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "In multigiocatore, «Crea stanza» ora consente a chiunque di partecipare per impostazione predefinita e ricorda le tue scelte per la prossima volta. Se scegli «Su invito», per impostazione predefinita gli spettatori hanno bisogno di un link."
+  "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "In multigiocatore, «Crea stanza» ora consente a chiunque di partecipare per impostazione predefinita e ricorda le tue scelte per la prossima volta. Se scegli «Su invito», per impostazione predefinita gli spettatori hanno bisogno di un link.",
+  "Archives in puzzles": "Gli Archivi nelle sfide",
+  "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "Nell’editor delle sfide puoi scegliere per ogni carta negli Archivi se sarà scoperta o coperta all’inizio della sfida."
 }

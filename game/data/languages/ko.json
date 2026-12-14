@@ -11276,5 +11276,7 @@
   "Active multiplayer tables": "활동 중인 멀티플레이 테이블",
   "The multiplayer lobby now hides inactive waiting rooms and games by default. Turn on Show inactive to see them. Tables where you have a seat stay visible either way.": "멀티플레이 로비에서 활동이 없는 대기실과 게임은 이제 기본적으로 숨겨집니다. 보려면 ‘비활성 항목 표시’를 켜세요. 내가 자리를 잡은 테이블은 항상 표시됩니다.",
   "Multiplayer room settings": "멀티플레이 방 설정",
-  "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "멀티플레이의 ‘방 만들기’에서 이제 기본적으로 누구나 참가할 수 있으며, 다음에 방을 만들 때 마지막 설정을 불러옵니다. ‘초대 전용’을 선택하면 기본적으로 관전에 링크가 필요합니다."
+  "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "멀티플레이의 ‘방 만들기’에서 이제 기본적으로 누구나 참가할 수 있으며, 다음에 방을 만들 때 마지막 설정을 불러옵니다. ‘초대 전용’을 선택하면 기본적으로 관전에 링크가 필요합니다.",
+  "Archives in puzzles": "퍼즐의 기록보관소",
+  "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "퍼즐 편집기에서 퍼즐을 시작할 때 기록보관소의 각 카드를 앞면으로 놓을지 뒷면으로 놓을지 정할 수 있습니다."
 }
