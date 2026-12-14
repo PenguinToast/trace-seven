@@ -5,11 +5,21 @@ export type SocketIdentity = { owner: string; user: string | null; session?: str
 
 // Check the identity captured at hello against the same snapshot as the
 // command. Notifications can arrive after a rename, logout or guest claim.
+export function sessionPredicate({ owner, user, session }: SocketIdentity) {
+  if (!session) return {
+    sql: '$2::text IS NULL AND NOT EXISTS (SELECT FROM accounts WHERE owner=$1)',
+    values: [owner, user],
+  }
+  return {
+    sql: `EXISTS (SELECT FROM sessions JOIN accounts USING(owner)
+      WHERE owner=$1 AND token=$2 AND username=$3 AND expires>now())`,
+    values: [owner, session, user],
+  }
+}
+
 export async function validSession(db: Client, player: SocketIdentity): Promise<boolean> {
-  const { owner, user, session } = player
-  if (!session) return user === null && !(await db.query('SELECT 1 FROM accounts WHERE owner=$1', [owner])).rowCount
-  return !!(await db.query(`SELECT 1 FROM sessions JOIN accounts USING(owner)
-    WHERE owner=$1 AND token=$2 AND username=$3 AND expires>now()`, [owner, session, user])).rowCount
+  const { sql, values } = sessionPredicate(player)
+  return !!(await db.query('SELECT 1 WHERE ' + sql, values)).rowCount
 }
 
 // An unchanged position and its readers must be visible at the same snapshot.

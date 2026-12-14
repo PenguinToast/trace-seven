@@ -17,7 +17,8 @@ import { clusterChannel } from './clusterEvents.ts'
 import { accountOrigin, clientNetwork, publicOrigin } from './network.ts'
 import { budget, expireSocket, extendSocket, send, socketActive } from './transport.ts'
 import { takeAttempt } from './limits.ts'
-import { authorizedReaders, validSession, type SocketIdentity } from './session.ts'
+import { authorizedReaders, type SocketIdentity } from './session.ts'
+import { authorizeReceipt } from './receipts.ts'
 import type { MatchRow } from './saveMatch.ts'
 import { renameLiveSeats } from './seatNames.ts'
 import { claimGuestGames } from './replayRetention.ts'
@@ -222,12 +223,13 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
     const readers = await checkSockets(candidates, client)
     return readers.active()
   }
-  async function authorize(ws: WebSocket, client: pg.Client) {
+  async function authorizeWrite(ws: WebSocket, client: pg.Client, id: string) {
     const p = sockets.get(ws)
-    if (!p || ws.readyState !== WebSocket.OPEN) return false
-    const valid = await pipeline(client, lockOwner(client, p.owner, true), () => validSession(client, p))
-    if (!valid) ws.close(4001, 'Session changed')
-    return !!valid && socketActive(ws)
+    if (!p || !socketActive(ws)) return
+    const [, authorized] = await pipeline(client, lockOwner(client, p.owner, true),
+      () => traceStep('db.receipt', () => authorizeReceipt(client, p, id)))
+    if (!authorized) ws.close(4001, 'Session changed')
+    else if (socketActive(ws)) return authorized
   }
   async function active(session?: string, full = true) {
     if (!session) return
@@ -676,7 +678,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
     }
   }
   return {
-    http, hello, authorize, authorizedSockets, checkSockets,
+    http, hello, authorizeWrite, authorizedSockets, checkSockets,
     socket: (ws: WebSocket) => socketActive(ws) ? sockets.get(ws) : undefined,
     close: () => ordered(() => db.end()),
   }
