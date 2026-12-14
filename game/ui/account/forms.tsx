@@ -132,7 +132,12 @@ export function AccountForm({ form, options, busy, choose, submit, entry, addres
     {dirty && (form === 'logout' || form === 'logout-all') &&
       <p>{t('Some changes haven’t synced. Sign back in on this tab to resume syncing.')}</p>}
     {form === 'switch' && <p>{t('You’re signed in as')} <strong>{user}</strong>{t('. Sign out to continue with this link.')}</p>}
-    {recover && <p>{t('Enter your recovery key and a new password. This signs out other devices and unlinks Google. You can link it again with your new password.')}</p>}
+    {recover && <p>
+      {t('Recovery signs out other devices and unlinks Google. Signing in with the same Gmail address can link Google again without your game password.')}{' '}
+      <a href="/privacy#account-and-privacy-requests" target="_blank" rel="noreferrer">
+        {t('If you’ve lost access to that address, contact the server operator.')}
+      </a>
+    </p>}
     {!linkBlocked && <form key={form} onSubmit={event => {
       event.preventDefault()
       const fields = new FormData(event.currentTarget)

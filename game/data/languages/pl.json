@@ -11245,5 +11245,7 @@
   "Saved moves": "Zapisane ruchy",
   "If the board update fails after your move is saved, the game now retries the update without saying your move failed.": "Jeśli po zapisaniu twojego ruchu nie uda się odświeżyć planszy, gra ponowi próbę bez wyświetlania błędnego komunikatu, że ruch się nie powiódł.",
   "Connection drops": "Utrata połączenia",
-  "Losing your connection no longer cancels a move the game has already accepted.": "Utrata połączenia nie anuluje już ruchu zaakceptowanego przez grę."
+  "Losing your connection no longer cancels a move the game has already accepted.": "Utrata połączenia nie anuluje już ruchu zaakceptowanego przez grę.",
+  "Gmail sign-in": "Logowanie przez Gmail",
+  "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery.": "Jeśli zweryfikowany adres @gmail.com jest taki sam jak na twoim koncie Trace Seven, opcja „Kontynuuj z Google” automatycznie łączy teraz oba konta. Hasło do gry nie jest potrzebne nawet po odzyskaniu konta."
 }

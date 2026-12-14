@@ -11243,5 +11243,7 @@
   "Saved moves": "Jogadas salvas",
   "If the board update fails after your move is saved, the game now retries the update without saying your move failed.": "Se o tabuleiro não for atualizado após salvar sua jogada, o jogo agora tenta atualizá-lo de novo sem dizer que a jogada falhou.",
   "Connection drops": "Quedas de conexão",
-  "Losing your connection no longer cancels a move the game has already accepted.": "Uma queda de conexão não cancela mais uma jogada que o jogo já aceitou."
+  "Losing your connection no longer cancels a move the game has already accepted.": "Uma queda de conexão não cancela mais uma jogada que o jogo já aceitou.",
+  "Gmail sign-in": "Entrar com o Gmail",
+  "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery.": "Agora, se o endereço @gmail.com verificado for o mesmo da sua conta do Trace Seven, “Continuar com o Google” vincula as contas automaticamente. Você não precisa da senha do jogo, mesmo depois de recuperar a conta."
 }

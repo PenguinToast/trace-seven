@@ -11226,5 +11226,7 @@
   "Saved moves": "Jugades desades",
   "If the board update fails after your move is saved, the game now retries the update without saying your move failed.": "Si el tauler no s’actualitza després de desar la teva jugada, el joc ara torna a intentar actualitzar-lo sense dir que la jugada ha fallat.",
   "Connection drops": "Talls de connexió",
-  "Losing your connection no longer cancels a move the game has already accepted.": "Si perds la connexió, ja no s’anul·la una jugada que el joc ja ha acceptat."
+  "Losing your connection no longer cancels a move the game has already accepted.": "Si perds la connexió, ja no s’anul·la una jugada que el joc ja ha acceptat.",
+  "Gmail sign-in": "Inici de sessió amb Gmail",
+  "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery.": "Ara, si l’adreça verificada de @gmail.com coincideix amb la del teu compte de Trace Seven, «Continua amb Google» vincula els comptes automàticament. No et cal cap contrasenya del joc, ni tan sols després de recuperar el compte."
 }

@@ -11279,5 +11279,7 @@
   "Saved moves": "已保存的操作",
   "If the board update fails after your move is saved, the game now retries the update without saying your move failed.": "如果你的操作已保存，但牌桌更新失败，游戏现在会重新尝试更新牌桌，不再误报操作失败。",
   "Connection drops": "连接中断",
-  "Losing your connection no longer cancels a move the game has already accepted.": "现在即使连接中断，游戏已经接受的操作也不会被取消。"
+  "Losing your connection no longer cancels a move the game has already accepted.": "现在即使连接中断，游戏已经接受的操作也不会被取消。",
+  "Gmail sign-in": "使用 Gmail 登录",
+  "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery.": "现在，如果已验证的 @gmail.com 地址与现有 Trace Seven 账号的地址一致，选择“通过 Google 继续”即可自动关联两个账号。即使在恢复账号后，也无需输入游戏密码。"
 }
