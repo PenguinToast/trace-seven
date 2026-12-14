@@ -1,6 +1,6 @@
-import type { Piece } from '../engine/api.ts'
-import { abilityKind, abilityPrefix as prefix, recordAbilityUses, type AbilityUse } from '../engine/abilityIdentity.ts'
-import type { ResourceSource } from '../engine/resources.ts'
+import type { Piece } from '../api.ts'
+import { abilityKind, abilityPrefix as prefix, recordAbilityUses, type AbilityUse } from '../abilityIdentity.ts'
+import type { ResourceSource } from '../resources.ts'
 import type { PositionLinks } from './positionLinks.ts'
 import { type Codec, type Wire, count, either, expect, flags, integer, list, literal, shape, string, textOr } from './positionSchema.ts'
 

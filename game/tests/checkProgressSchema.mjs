@@ -196,7 +196,7 @@ const rendered = '{\n' + Object.entries(sections).map(([name, section]) =>
   '  "' + name + '": {\n' + Object.entries(sort([...section])).map(([key, value]) =>
     '    ' + JSON.stringify(key) + ': ' + JSON.stringify(value)).join(',\n') + '\n  }').join(',\n') + '\n}\n'
 if (problems.length) throw Error(problems.join('\n'))
-const path = 'server/progressContracts.json'
+const path = 'engine/restore/progressContracts.json'
 if (process.argv.includes('--write')) writeFileSync(path, rendered)
 else if (readFileSync(path, 'utf8') !== rendered)
   throw Error('Saved position types changed. Review the diff after node --experimental-strip-types tests/checkProgressSchema.mjs --write')

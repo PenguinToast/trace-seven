@@ -1,7 +1,7 @@
 import { packBoard } from '../../engine/playback.ts'
-import { captureEngine, restoreEngine } from '../../server/engineState.ts'
+import { captureEngine, restoreEngine } from '../../engine/restore/engineState.ts'
 import type { Match } from '../../engine.ts'
-import type { Match as SavedMatch } from '../../server/model.ts'
+import type { RestoreContext } from '../../engine/restore/position.ts'
 
 // Fixtures create boards directly, outside the match store. Supply the
 // original deal metadata that the server would load alongside the position.
@@ -12,11 +12,8 @@ export function save(game: Match) {
     ...(frame.omni && { omni: packBoard(frame.omni) }),
     ...(frame.spectator && { spectator: packBoard(frame.spectator) }),
   }
-  const { seed, lists } = game as unknown as { seed: string; lists: Record<string, Record<string, number>> }
-  const metadata = {
-    seed, room: 'fixture', spectators: game.spectators,
-    seats: { corp: { deck: { cards: lists.corp } }, runner: { deck: { cards: lists.runner } } },
-  } as SavedMatch
+  const { seed, lists } = game as unknown as Pick<RestoreContext, 'seed' | 'lists'>
+  const metadata = { seed, lists, spectators: game.spectators }
   const saved = JSON.stringify({ image: captureEngine(game, boards), boards, metadata })
   return () => {
     const { image, boards, metadata } = JSON.parse(saved)

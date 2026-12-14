@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { puzzleChoice } from '../../server/puzzleMoves.ts'
+import { puzzleChoice } from '../../puzzles/moves.ts'
 import { puzzles } from '../../puzzles/index.ts'
 import { sample } from '../../puzzles/starters.ts'
 import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'

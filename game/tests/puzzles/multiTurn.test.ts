@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { findPuzzle } from '../../puzzles/index.ts'
-import { puzzleChoice } from '../../server/puzzleMoves.ts'
+import { puzzleChoice } from '../../puzzles/moves.ts'
 import { decline, move, start, yes } from './play.ts'
 
 test('After Hours punishes an exposed agenda and a missed rez', () => {

@@ -15,7 +15,7 @@ import type { View } from '../types.ts'
 import { version } from '../version.ts'
 import { check } from './validation.ts'
 import { privateBoard, withoutPlans } from './model.ts'
-import { puzzleChoice, puzzleLine, puzzlePlan, puzzleReply, replayPuzzleMove } from './puzzleMoves.ts'
+import { puzzleChoice, puzzleLine, puzzlePlan, puzzleReply, replayPuzzleMove } from '../puzzles/moves.ts'
 
 // An edited demonstration must invalidate the old tape. Bound the cache
 // independently of the size of the catalog, and never cache player attempts.

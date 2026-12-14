@@ -6,6 +6,7 @@ import { Match } from './engine.ts'
 import { choose, recommend, type Memory } from './ai.ts'
 import type { View, Action, Side, ResourceChange } from './types.ts'
 import { strict as assert } from 'node:assert'
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { playedMove, type PlaybackMove } from './engine/playbackMove.ts'
@@ -13,7 +14,7 @@ import { packBoard, playbackWriter, restorePlayback, visibleMove } from './engin
 import { sameJSON } from './engine/playbackDelta.ts'
 import { archiveBase, archiveStep, expandArchive, readStored, verifyPosition, type ArchiveBase } from './server/boardStorage.ts'
 import { restorePosition } from './server/recording.ts'
-import { captureEngine } from './server/engineState.ts'
+import { captureEngine } from './engine/restore/engineState.ts'
 import type { Match as SavedMatch } from './server/model.ts'
 
 // Optional differential check against a trusted local copy of game/.
@@ -24,9 +25,13 @@ const reference: typeof Match | undefined = process.env.REFERENCE_GAME
 if (process.env.REFERENCE_GAME && (!reference || reference === Match))
   throw Error('REFERENCE_GAME must contain a separate engine')
 
-const priorCapture: typeof captureEngine | undefined = process.env.REFERENCE_GAME
-  ? (await import(pathToFileURL(resolve(process.env.REFERENCE_GAME, 'server/engineState.ts')).href)).captureEngine
-  : undefined
+// Older comparison checkouts kept the same codec in the server directory.
+let priorCapture: typeof captureEngine | undefined
+if (process.env.REFERENCE_GAME) {
+  const codec = resolve(process.env.REFERENCE_GAME, 'engine/restore/engineState.ts')
+  const path = existsSync(codec) ? codec : resolve(process.env.REFERENCE_GAME, 'server/engineState.ts')
+  priorCapture = (await import(pathToFileURL(path).href)).captureEngine
+}
 
 // Both pilots get the same seat view and, on Hard, the same starting list.
 const bot = process.env.BOT

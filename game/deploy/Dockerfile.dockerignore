@@ -8,12 +8,16 @@
 !game/rulingChecks.mjs
 !game/deploy/stage-media.mjs
 !game/deploy/media-paths.mjs
+!game/deploy/Dockerfile
+!game/deploy/Dockerfile.dockerignore
+!game/deploy/check-packaging.mjs
+!game/deploy/stage-files.mjs
 !game/ai/**/*.ts
 !game/heist/**/*.ts
 !game/engine/**/*.ts
+!game/engine/restore/*.json
 !game/server/**/*.ts
 !game/server/overdriveGlyphs.json
-!game/server/progressContracts.json
 !game/server/releaseNotes.json
 !game/puzzles/**/*.ts
 !game/puzzles/*.json

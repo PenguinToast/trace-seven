@@ -34,7 +34,7 @@ function fresh(first, role, input) {
 }
 fresh('engine.ts')
 fresh('server/recording.ts')
-fresh('server/position.ts', 'read', fresh('server/positionLinks.ts', 'write'))
+fresh('engine/restore/position.ts', 'read', fresh('engine/restore/positionLinks.ts', 'write'))
 
 // Keep these outside the capture tool. A rule fix can update reviewed
 // outcomes without quietly replacing the old bytes under test.

@@ -12,7 +12,7 @@ import { currentSolutionVersion } from '../../puzzles/types.ts'
 import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
 import { checkPuzzle } from '../../server/puzzleValidation.ts'
 import { catalogSolution, migrateSolution, puzzleSolution } from '../../server/puzzleSolution.ts'
-import { puzzleChoice, puzzlePlan, puzzleReply } from '../../server/puzzleMoves.ts'
+import { puzzleChoice, puzzlePlan, puzzleReply } from '../../puzzles/moves.ts'
 
 test('A partial draft keeps an open Manegarm prompt even when both timings reach the same board', () => {
   const { solutionVersion: _, ...original } = puzzles.find(p => p.id === 'cover-charge')!

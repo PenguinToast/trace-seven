@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { sample } from '../../puzzles/starters.ts'
 import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
-import { puzzleOptions } from '../../server/puzzleMoves.ts'
+import { puzzleOptions } from '../../puzzles/moves.ts'
 import { responsive } from './responsive.mjs'
 
 const button = (root, name) => root.getByRole('button', { name, exact: true })

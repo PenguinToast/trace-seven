@@ -2,7 +2,7 @@ import { choose, type Memory } from '../../ai.ts'
 import { Match } from '../../engine.ts'
 import type { PublishedPuzzle, PuzzlePlans } from '../../puzzles/types.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
-import { puzzlePlan, puzzleReply } from '../../server/puzzleMoves.ts'
+import { puzzlePlan, puzzleReply } from '../../puzzles/moves.ts'
 import type { Action, Side, View } from '../../types.ts'
 
 const attempts = new WeakMap<Match, { player: Side; memory: Memory; plan?: PuzzlePlans }>()

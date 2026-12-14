@@ -10,7 +10,7 @@ import type { View } from '../../types.ts'
 import { Match } from '../../engine.ts'
 import { replayFormatVersion } from '../../protocol.ts'
 import { archiveStep, expandArchive, readStored } from '../../server/boardStorage.ts'
-import { PositionLinks } from '../../server/positionLinks.ts'
+import { PositionLinks } from '../../engine/restore/positionLinks.ts'
 import { importReplay } from '../../ui/table/importReplay.ts'
 import printIds from './printIds.json' with { type: 'json' }
 

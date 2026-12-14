@@ -17,7 +17,7 @@ import { winLabels } from '../outcomes.ts'
 import { validRecordedAt } from '../protocol.ts'
 import type { Frame, View } from '../types.ts'
 import type { Recording, Step } from './recording.ts'
-import { captureEngine, type EngineImage } from './engineState.ts'
+import { captureEngine, type EngineImage } from '../engine/restore/engineState.ts'
 import { check, isRecord } from './validation.ts'
 import { annotateStep, traceStep, traceSync, tracingActive, verificationTotals } from './tracing.ts'
 

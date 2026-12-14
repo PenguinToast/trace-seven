@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { puzzlePause, puzzlePayment } from '../../puzzles/recording.ts'
-import { puzzleChoice } from '../../server/puzzleMoves.ts'
+import { puzzleChoice } from '../../puzzles/moves.ts'
 import type { PuzzleListing } from '../../puzzles/listing.ts'
 import { puzzleTurn, type PublishedPuzzle } from '../../puzzles/types.ts'
 import { sample } from '../../puzzles/starters.ts'

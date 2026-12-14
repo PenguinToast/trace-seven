@@ -1,11 +1,10 @@
-import { Match as Game } from '../engine.ts'
-import { installsFaceup } from '../engine/pieces.ts'
-import { puzzleInstallSerial } from '../engine/puzzle.ts'
+import { Match as Game } from '../../engine.ts'
+import { installsFaceup } from '../pieces.ts'
+import { puzzleInstallSerial } from '../puzzle.ts'
 import { loadResolution, saveResolution, type ResolutionState } from './obligations.ts'
-import { loadPosition, savePosition, type Position, type Boards } from './position.ts'
+import { loadPosition, savePosition, type Position, type Boards, type RestoreContext } from './position.ts'
 import { PositionLinks, type SavedCard } from './positionLinks.ts'
 import { expect } from './positionSchema.ts'
-import type { Match } from './model.ts'
 
 // Private position at an accepted decision boundary. The observable board
 // owns seat-visible balances, pile order and audience-specific event streams.
@@ -31,7 +30,7 @@ export function captureEngine(game: Game, boards: Boards): EngineImage {
 }
 
 export function restoreBoard(
-  image: Omit<EngineImage, 'resolution'>, boards: Boards, match: Match, links: PositionLinks,
+  image: Omit<EngineImage, 'resolution'>, boards: Boards, context: RestoreContext, links: PositionLinks,
 ): Game {
   if (image.schema !== 2) throw Error('Unsupported rule state')
   // Allocate an empty board without invoking the opening deal, an RNG
@@ -39,29 +38,29 @@ export function restoreBoard(
   const game: Game = Object.create(Game.prototype)
   links.loadCards(image.pieces)
   links.index(image.root)
-  loadPosition(game, image.root, boards, links, match)
+  loadPosition(game, image.root, boards, links, context)
   Object.assign(game, {
-    seed: match.seed,
+    seed: context.seed,
     lists: {
-      corp: Object.freeze({ ...match.seats.corp.deck!.cards }),
-      runner: Object.freeze({ ...match.seats.runner.deck!.cards }),
+      corp: Object.freeze({ ...context.lists.corp }),
+      runner: Object.freeze({ ...context.lists.runner }),
     },
     transitions: 0, responsePlayed: false,
-    spectators: !!match.room && !!match.spectators,
+    spectators: !!context.spectators,
   })
   if (image.deal !== game.dealFingerprint()) throw Error('Saved deal does not match the position')
   if (!game.spectators) game.transcript.closeSpectators()
   return game
 }
 
-export function restoreEngine(image: EngineImage, boards: Boards, match: Match): Game {
+export function restoreEngine(image: EngineImage, boards: Boards, context: RestoreContext): Game {
   const links = new PositionLinks()
   links.index(image.resolution)
-  const game = restoreBoard(image, boards, match, links)
+  const game = restoreBoard(image, boards, context, links)
   // Older setups also marked rezzed cards faceup. Repair only live setup
   // pieces before rebuilding choices. Leave recorded boards untouched.
   const puzzle = image.root.objective
-  const setupSerial = puzzle ? puzzleInstallSerial(puzzle.side) : match.heist ? 0 : undefined
+  const setupSerial = puzzle ? puzzleInstallSerial(puzzle.side) : context.job ? 0 : undefined
   if (setupSerial !== undefined) for (const p of game.installed('corp')) {
     if (p.installed === setupSerial && p.faceup && p.card.type !== 'agenda' && !installsFaceup(p))
       p.faceup = false
