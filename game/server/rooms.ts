@@ -111,6 +111,8 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
 // internal to the replicas, independent of its display name.
 export type RoomUpdates = {
   rooms?: boolean; roomChat?: string[]; spectatorRoom?: string
+  // Preserve the deal notice if another replica has already finished the game.
+  starting?: string
   roomEvent?: ChatEvent; seatedOwner?: string
   expiredRooms?: string[]
 }
@@ -213,7 +215,7 @@ export async function changeRoom(
     await store.saveRoom(room)
   } else await store.deleteRoom(room.id)
   const refreshViewers = room.spectators && (match || op === 'leave' || op === 'switch' || op === 'join')
-  return { rooms: true, match, value: room.id, roomEvent, spectatorRoom: refreshViewers ? room.id : undefined,
+  return { rooms: true, match, starting: match?.room, value: room.id, roomEvent, spectatorRoom: refreshViewers ? room.id : undefined,
     seatedOwner: op === 'join' ? player.owner : undefined }
 }
 

@@ -11220,5 +11220,7 @@
   "12- or 24-hour clock": "Format 12 ou 24 heures",
   "During play and in replays, the match log now uses your browser’s time format. In Settings, you can choose a 12- or 24-hour clock for both the log and its tooltips.": "En cours de partie comme en replay, le journal utilise désormais le format horaire de votre navigateur. Dans les Paramètres, vous pouvez choisir le format 12 ou 24 heures pour le journal et ses infobulles.",
   "Timestamps in the full log only": "Horodatage réservé au journal complet",
-  "In the match log, set Timestamps to Full log only to see move times when you open the log and save space on the board.": "Dans le journal, réglez « Horodatage » sur « Journal uniquement » pour voir l’heure des actions en ouvrant le journal et gagner de la place sur le plateau."
+  "In the match log, set Timestamps to Full log only to see move times when you open the log and save space on the board.": "Dans le journal, réglez « Horodatage » sur « Journal uniquement » pour voir l’heure des actions en ouvrant le journal et gagner de la place sur le plateau.",
+  "Active multiplayer tables": "Tables multijoueurs actives",
+  "The multiplayer lobby now hides inactive waiting rooms and games by default. Turn on Show inactive to see them. Tables where you have a seat stay visible either way.": "La liste des salons multijoueurs masque désormais par défaut les salons d’attente et les parties sans activité. Activez « Afficher les inactifs » pour les voir. Les tables où vous avez une place restent toujours visibles."
 }

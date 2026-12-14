@@ -11254,5 +11254,7 @@
   "12- or 24-hour clock": "12時間制と24時間制",
   "During play and in replays, the match log now uses your browser’s time format. In Settings, you can choose a 12- or 24-hour clock for both the log and its tooltips.": "対戦中もリプレイでも、対戦ログの時刻形式がブラウザーの設定に従うようになりました。「設定」で12時間制か24時間制を選ぶと、ログとツールチップの両方に適用されます。",
   "Timestamps in the full log only": "全ログにのみ時刻を表示",
-  "In the match log, set Timestamps to Full log only to see move times when you open the log and save space on the board.": "対戦ログで「時刻を表示」を「全ログのみ」にすると、盤面のスペースを節約しつつ、ログを開いたときに各アクションの時刻を確認できます。"
+  "In the match log, set Timestamps to Full log only to see move times when you open the log and save space on the board.": "対戦ログで「時刻を表示」を「全ログのみ」にすると、盤面のスペースを節約しつつ、ログを開いたときに各アクションの時刻を確認できます。",
+  "Active multiplayer tables": "マルチプレイのアクティブなテーブル",
+  "The multiplayer lobby now hides inactive waiting rooms and games by default. Turn on Show inactive to see them. Tables where you have a seat stay visible either way.": "マルチプレイのロビーでは、しばらく利用されていない待機ルームや対戦が初期設定で非表示になりました。「非アクティブも表示」をオンにすると表示されます。自分が席に着いているテーブルは常に表示されます。"
 }

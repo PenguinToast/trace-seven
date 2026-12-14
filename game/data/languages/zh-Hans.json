@@ -11273,5 +11273,7 @@
   "12- or 24-hour clock": "12 小时制或 24 小时制",
   "During play and in replays, the match log now uses your browser’s time format. In Settings, you can choose a 12- or 24-hour clock for both the log and its tooltips.": "在对局和回放中，对局日志现在默认采用浏览器的时间格式。你也可以在设置中选择 12 小时制或 24 小时制，日志及其提示框都会使用所选格式。",
   "Timestamps in the full log only": "仅在完整日志中显示时间",
-  "In the match log, set Timestamps to Full log only to see move times when you open the log and save space on the board.": "在对局日志中将“显示时间”设为“仅完整日志”，即可在打开日志时查看操作时间，节省牌桌空间。"
+  "In the match log, set Timestamps to Full log only to see move times when you open the log and save space on the board.": "在对局日志中将“显示时间”设为“仅完整日志”，即可在打开日志时查看操作时间，节省牌桌空间。",
+  "Active multiplayer tables": "多人对战中的活跃牌桌",
+  "The multiplayer lobby now hides inactive waiting rooms and games by default. Turn on Show inactive to see them. Tables where you have a seat stay visible either way.": "多人对战大厅现在默认隐藏不活跃的等候室和对局。开启“显示不活跃项”即可查看。你已入座的牌桌始终可见。"
 }

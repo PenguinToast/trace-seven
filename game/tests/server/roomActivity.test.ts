@@ -66,7 +66,8 @@ test('cleanup skips a busy room, preserves the deal and gives an accepted rematc
   }
   await b.send('ready', ready)
   const { match, lastActiveAt } = await a.send('inspect', { room })
-  assert.equal(lastActiveAt, undefined)
+  assert.equal((await store.get('rooms', room)).lastActiveAt, undefined)
+  assert.ok(lastActiveAt > Date.now() - day)
   assert.deepEqual(await sweepWaitingRooms(db, Date.now() + day), [])
   const { move, watch, stamp } = session(match)
   await move(a, 'concede')
@@ -75,6 +76,51 @@ test('cleanup skips a busy room, preserves the deal and gives an accepted rematc
   assert.deepEqual(await sweepWaitingRooms(db), [])
   assert.deepEqual(await sweepWaitingRooms(db, Date.now() + day), [room])
   assert.ok((await watch(a)).brief.winner)
+})
+
+test('moves, player chat and accepted rewinds revive a private game across replicas without exposing its seats', { timeout: 30_000 }, async t => {
+  const { left, right, db } = await accountNodes(t)
+  const [corp, runner] = [await left.peer('corp'), await left.peer('runner')]
+  const room = await corp.send('room', { ...setup, private: true, spectators: true })
+  await runner.send('join', { room, side: 'runner' })
+  for (const player of [corp, runner]) await player.send('ready', { room, ready: true, spectators: true })
+  const { match } = await corp.send('inspect', { room })
+  const { move, watch, stamp } = session(match)
+  const store = matchStore(db)
+  const old = Math.floor((Date.now() - day) / 60_000) * 60_000
+  const age = async (legacy = false) => store.save({
+    ...await store.get('matches', match), at: old + 1234, lastActiveAt: legacy ? undefined : old,
+  })
+  await age(true)
+  const viewer = await right.peer('viewer')
+  const invite = await viewer.send('inspect', { room })
+  const [listing] = viewer.lobby().rooms
+  assert.equal(listing.lastActiveAt, old)
+  assert.equal(invite.lastActiveAt, old)
+  await viewer.send('spectate', { match, watchKey: invite.watchKey })
+  await viewer.send('spectatorChat', { match, text: 'Any news?' })
+  // Off-turn preferences are coalesced. On-turn preferences can have a frame.
+  for (const player of [runner, corp]) await move(player, 'funding')
+  assert.equal((await corp.send('inspect', { room })).lastActiveAt, old)
+
+  async function revives(play: () => Promise<unknown>) {
+    const pushed = nextPush(viewer.ws, e => e.rooms?.find(r => r.id === listing.id && r.lastActiveAt! > old))
+    await play()
+    const fresh = await pushed
+    assert.equal(fresh.lastActiveAt! % 60_000, 0)
+    assert.equal(fresh.match, undefined)
+    assert.deepEqual(fresh.seats, {})
+    assert.equal(fresh.lastActiveAt, (await corp.send('inspect', { room })).lastActiveAt)
+    assert.ok(!('lastActiveAt' in (await watch(corp)).brief))
+  }
+  await revives(() => move(corp, 'keep'))
+  await age()
+  await revives(() => runner.send('chat', { match, text: 'Here!' }))
+  await age()
+  await runner.send('rewind', { ...stamp(await watch(runner)), to: 0 })
+  assert.equal((await corp.send('inspect', { room })).lastActiveAt, old)
+  const offer = await watch(corp)
+  await revives(() => corp.send('answer', { ...stamp(offer), proposal: offer.rewind!.proposal, agree: true }))
 })
 
 test('expiry refreshes the directory and closes invite previews and spectator chat on another replica', { timeout: 30_000 }, async t => {

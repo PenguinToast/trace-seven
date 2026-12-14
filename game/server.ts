@@ -505,7 +505,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
     if (reply && command.op === 'reportBug') reportMail?.wake()
     annotateCommand({ write_result: reply ? 'committed' : 'replayed' })
     if (reply) await traceStep('ws.publish', async () => {
-      if (reply.rooms) await roomsChanged(undefined, reply.match?.winner ? undefined : reply.match?.room, reply.roomChat, reply.roomEvent)
+      if (reply.rooms) await roomsChanged(undefined, reply.starting, reply.roomChat, reply.roomEvent)
       if (reply.lobbyChat) await lobbyChatChanged()
       if (reply.spectatorRoom) await spectatorRoomChanged(reply.spectatorRoom, reply.seatedOwner)
       if (reply.match) await publish(reply.match.id, reply)

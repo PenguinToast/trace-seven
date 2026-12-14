@@ -191,7 +191,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
     <div className="mpContent">
       <aside className="mpViewing">
         <RoomSettings room={r} />
-        <span className="mpExpiry">{t('Waiting rooms close after 24 hours of inactivity. A seated player viewing the room keeps it open.')}</span>
+        <span className="mpExpiry">{t('Idle rooms are hidden by default after 15 minutes and close after 24 hours. A seated player viewing the room keeps it active.')}</span>
         {r.fullInfo && <span className="mpFullInfo">{fullInfoWarning(!!r.publicFullInfo, t)}</span>}
         {r.spectators && r.side && <div className="mpAudience">
           <span key={r.spectatorCount} role="status"><Glyph name="watch" /> {conn.online ? t('{count} watching', { count: r.spectatorCount ?? 0 }) : t('Reconnecting…')}</span>

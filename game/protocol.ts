@@ -108,7 +108,7 @@ export type RoomInfo = {
   title: string
   private: boolean
   status?: 'open' | 'preparing' | 'playing'
-  /** Last seated activity in a waiting room, to the minute. Older rooms may be undated. */
+  /** Last seated activity, to the minute. Undated games use the deal time. */
   lastActiveAt?: number
   /** Both seats share starting card counts at the deal. */
   openDecklists?: boolean

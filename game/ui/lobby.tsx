@@ -12,6 +12,7 @@ import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { clampPage, Pagination } from './Pagination.tsx'
 import { playerName, sideName } from './playerName.ts'
 import { parseLobbyLink, validRoom } from './lobby/invite.ts'
+import { activeListing, onlineSeats } from './lobby/activity.ts'
 import { CreateRoom } from './lobby/setup.tsx'
 import { WaitingRoom } from './lobby/room.tsx'
 import { DecklistBadge, RoomListing } from './lobby/RoomSettings.tsx'
@@ -40,12 +41,6 @@ function DirectoryClock({ online, children }: { online: boolean; children: React
   return <ActivityClock.Provider value={online ? { now, relative } : undefined}>{children}</ActivityClock.Provider>
 }
 
-// An invite-only listing hides its seats. Missing presence is different from offline.
-function onlineSeats(room: RoomInfo) {
-  const { corp, runner } = room.seats
-  return corp || runner ? Number(!!corp?.online) + Number(!!runner?.online) : undefined
-}
-
 function RoomActivity({ room }: { room: RoomInfo }) {
   const { t } = useLanguage()
   const clock = useContext(ActivityClock)
@@ -55,7 +50,9 @@ function RoomActivity({ room }: { room: RoomInfo }) {
   const { now, relative } = clock
   const minutes = at === undefined ? 0 : Math.floor((now - at) / 60_000)
   const time = minutes < 1 ? relative.format(0, 'second')
-    : minutes < 60 ? relative.format(-minutes, 'minute') : relative.format(-Math.floor(minutes / 60), 'hour')
+    : minutes < 60 ? relative.format(-minutes, 'minute')
+    : minutes < 1440 ? relative.format(-Math.floor(minutes / 60), 'hour')
+    : relative.format(-Math.floor(minutes / 1440), 'day')
   return <>
     {count !== undefined && <span className="mpOnline" data-count={count}>
       {count ? t('{count} online', { count }) : t('Offline')}
@@ -90,7 +87,7 @@ function RoomRow({ table, side, detail, action, open }: {
     </span>
     <span className="mpBar">
       <span className="mpSignals">
-        {room && !isLive(room) && <RoomActivity room={room} />}
+        {room && <RoomActivity room={room} />}
         {count > 0 && room?.viewing && room.viewing !== 'off' &&
           <span className="mpCount" key={count} role="img" aria-label={t('{count} watching', { count })}>
             <Glyph name="watch" />{count}
@@ -109,9 +106,10 @@ function isLive(r: RoomInfo) {
 }
 
 function hasSeat(r: RoomInfo) {
-  return !r.private && (!r.seats.corp || !r.seats.runner)
+  return !isLive(r) && !r.private && (!r.seats.corp || !r.seats.runner)
 }
 
+const canWatch = (r: RoomInfo) => !!r.match && !!r.spectators
 const newest = (a: Brief, b: Brief) => b.at - a.at || a.id.localeCompare(b.id)
 const pageSize = 20
 
@@ -195,8 +193,12 @@ function Listing({ room: r, nav, watch }: { room: RoomInfo; nav: Navigation; wat
     action={t(isLive(r) ? 'Viewing off' : 'Preparing')} />
 }
 
-function Directory({ conn, nav, error, report }: Props & { error: string; report: (text: string) => void }) {
+function Directory({ conn, nav, error, report, showInactive, includeInactive }: Props & {
+  error: string; report: (text: string) => void
+  showInactive: boolean; includeInactive: (show: boolean) => void
+}) {
   const { t, locale } = useLanguage()
+  const now = useContext(ActivityClock)?.now ?? Date.now()
   const byTitle = useMemo(() => new Intl.Collator(locale, { numeric: true }), [locale])
   const roomOrder = (a: RoomInfo, b: RoomInfo) => byTitle.compare(a.title, b.title) || a.id.localeCompare(b.id)
   const recent = (a: RoomInfo, b: RoomInfo) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0) || roomOrder(a, b)
@@ -210,14 +212,18 @@ function Directory({ conn, nav, error, report }: Props & { error: string; report
   const playing = nav.games.filter(b => b.room && !b.winner)
   const offers = nav.games.filter(b => b.room && b.winner && !replayExpired(b) && !b.rematched && (b.rematch || b.opponent?.rematch))
   const mine = [...playing.sort(newest), ...waiting.sort(recent), ...offers.sort(newest)]
-  const others = rooms.filter(r => !r.side)
-  const live = others.filter(isLive).sort((a, b) => Number(!!b.match) - Number(!!a.match) || roomOrder(a, b))
+  const directory = rooms.filter(r => !r.side)
+  const inactive = new Set(directory.filter(r => !activeListing(r, now)))
+  const others = showInactive ? directory : directory.filter(r => !inactive.has(r))
+  const activeFirst = (a: RoomInfo, b: RoomInfo) => Number(inactive.has(a)) - Number(inactive.has(b))
+  const live = others.filter(isLive).sort((a, b) => activeFirst(a, b) || Number(!!b.match) - Number(!!a.match) || roomOrder(a, b))
   const forming = others.filter(r => !isLive(r)).sort((a, b) =>
-    Number(hasSeat(b)) - Number(hasSeat(a)) ||
+    activeFirst(a, b) || Number(hasSeat(b)) - Number(hasSeat(a)) ||
     Number(!!onlineSeats(b)) - Number(!!onlineSeats(a)) || recent(a, b))
   const joinable = forming.filter(hasSeat)
-  const watchable = live.filter(r => r.match && r.spectators)
+  const watchable = live.filter(canWatch)
   const hits = filter === 'all' ? [...forming, ...live] : filter === 'join' ? joinable : watchable
+  const inactiveCount = filter === 'all' ? inactive.size : [...inactive].filter(filter === 'join' ? hasSeat : canWatch).length
   return (
     <main className="mp sheet">
       <div className="mpLead">
@@ -253,12 +259,18 @@ function Directory({ conn, nav, error, report }: Props & { error: string; report
             {rows => <div>{rows.map(table => <MyTable key={table.id} table={table} rooms={rooms} nav={nav} />)}</div>}
           </RoomPages>
         </section>}
-        {(!!others.length || filter !== 'all') && <ChoiceGroup className="mpFilters" role="group" aria-label={t('Browse rooms')} value={filter}>
-          <button aria-pressed={filter === 'all'} onClick={() => select('all')}>{t('All')} <b>{others.length}</b></button>
-          <button aria-pressed={filter === 'join'} onClick={() => select('join')}>{t('Open seats')} <b>{joinable.length}</b></button>
-          <button aria-pressed={filter === 'watch'} onClick={() => select('watch')}>{t('Watch live')} <b>{watchable.length}</b></button>
-        </ChoiceGroup>}
-        {!!hits.length && <RoomPages key={filter} items={hits} label={t('Room pages')}>
+        {(!!directory.length || filter !== 'all' || showInactive) && <div className="mpBrowse">
+          <ChoiceGroup className="mpFilters" role="group" aria-label={t('Browse rooms')} value={filter}>
+            <button aria-pressed={filter === 'all'} onClick={() => select('all')}>{t('All')} <b>{others.length}</b></button>
+            <button aria-pressed={filter === 'join'} onClick={() => select('join')}>{t('Open seats')} <b>{joinable.length}</b></button>
+            <button aria-pressed={filter === 'watch'} onClick={() => select('watch')}>{t('Watch live')} <b>{watchable.length}</b></button>
+          </ChoiceGroup>
+          {(!!inactive.size || showInactive) && <label className="mpInactive">
+            <input type="checkbox" checked={showInactive} onChange={e => includeInactive(e.target.checked)} />
+            {t('Show inactive')} <b>{inactiveCount}</b>
+          </label>}
+        </div>}
+        {!!hits.length && <RoomPages key={filter + showInactive} items={hits} label={t('Room pages')}>
           {rows => {
             const groups = filter === 'all' ? [rows.filter(r => !isLive(r)), rows.filter(isLive)] : [rows]
             return groups.map((list, i) => !!list.length && <section className="mpListings" key={i}>
@@ -269,7 +281,8 @@ function Directory({ conn, nav, error, report }: Props & { error: string; report
         </RoomPages>}
         {conn.online && conn.lobbyReady && !hits.length && <div className="mpEmpty">
           <Icon name={filter === 'watch' ? 'watch' : 'lobby'} />
-          {filter === 'all' ? <span><strong>{t('No other rooms yet')}</strong>{t('Create a room or open an invite to play.')}</span>
+          {inactiveCount ? <span>{t(filter === 'all' ? 'No active rooms or games' : filter === 'join' ? 'No active open seats' : 'No active games to watch')}</span>
+            : filter === 'all' ? <span><strong>{t('No other rooms yet')}</strong>{t('Create a room or open an invite to play.')}</span>
             : <span>{t(filter === 'join' ? 'No open seats right now.' : 'No live games to watch right now.')}</span>}
         </div>}
       </div>
@@ -284,6 +297,7 @@ export function Lobby(props: Props) {
   const { t } = useLanguage()
   const { target, conn, nav } = props
   const [error, report] = useState('')
+  const [showInactive, includeInactive] = useState(false)
   const [preview, setPreview] = useState<RoomInfo>()
   const [retry, refresh] = useState(0)
   // Seats and public games already receive a complete live view. A visitor
@@ -322,7 +336,7 @@ export function Lobby(props: Props) {
       nav.spectate({ match: room.match, perspective: room.publicFullInfo ? 'omni' : 'public', watchKey: room.watchKey })
   }, [room?.id, room?.match, room?.side])
   if (target === undefined) return <DirectoryClock online={conn.online}>
-    <Directory {...props} error={error} report={report} />
+    <Directory {...props} error={error} report={report} showInactive={showInactive} includeInactive={includeInactive} />
   </DirectoryClock>
   if (!room || room.match || room.status === 'playing') return (
     <main className="mp sheet">

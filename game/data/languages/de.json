@@ -11215,5 +11215,7 @@
   "12- or 24-hour clock": "12- oder 24-Stunden-Format",
   "During play and in replays, the match log now uses your browser’s time format. In Settings, you can choose a 12- or 24-hour clock for both the log and its tooltips.": "Im Spiel und in Aufzeichnungen verwendet das Spielprotokoll jetzt das Zeitformat deines Browsers. In den Einstellungen kannst du für das Protokoll und seine Tooltips das 12- oder 24-Stunden-Format wählen.",
   "Timestamps in the full log only": "Zeitstempel nur im Gesamtprotokoll",
-  "In the match log, set Timestamps to Full log only to see move times when you open the log and save space on the board.": "Wähle im Spielprotokoll unter „Zeitstempel“ die Option „Nur Gesamtprotokoll“. So siehst du die Uhrzeiten der Aktionen beim Öffnen des Protokolls und sparst Platz auf dem Spielbrett."
+  "In the match log, set Timestamps to Full log only to see move times when you open the log and save space on the board.": "Wähle im Spielprotokoll unter „Zeitstempel“ die Option „Nur Gesamtprotokoll“. So siehst du die Uhrzeiten der Aktionen beim Öffnen des Protokolls und sparst Platz auf dem Spielbrett.",
+  "Active multiplayer tables": "Aktive Mehrspielertische",
+  "The multiplayer lobby now hides inactive waiting rooms and games by default. Turn on Show inactive to see them. Tables where you have a seat stay visible either way.": "Die Mehrspieler-Lobby blendet inaktive Warteräume und Partien jetzt standardmäßig aus. Aktiviere „Inaktive anzeigen“, um sie zu sehen. Tische, an denen du einen Platz hast, bleiben immer sichtbar."
 }
