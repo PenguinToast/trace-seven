@@ -376,8 +376,21 @@ dialog:has(.matchEvents) {
   padding: 6px 54px 6px 18px;
   min-height: 55px;
 }
-.eventHeading h2 { margin: 0; }
-.eventModes { display: flex; gap: 8px; max-width: 100%; }
+.eventHeading h2 { margin: 0 auto 0 0; }
+.eventModes { display: flex; align-items: center; flex: 1 auto; gap: 8px; }
+label.eventTimePicker {
+  display: flex;
+  margin: 0;
+  color: #c1d2de;
+  font: 1rem/1.05 cond;
+}
+.eventTimeMode {
+  width: 11em;
+  flex: none;
+  min-height: 36px;
+  padding: 5px 8px;
+  font-size: 16px;
+}
 .eventModes button.bare {
   display: inline-flex;
   gap: 7px;
@@ -547,17 +560,16 @@ button.bare.eventExpand {
     font-size: 16px;
   }
 }
+@media (max-width: 740px) {
+  .eventHeading { padding-left: 12px; }
+  .eventHeading h2 { font-size: 1.45rem; }
+}
 @media (max-width: 540px) {
-  .eventHeading { padding-left: 12px; overflow-wrap: anywhere; }
-  .eventHeading h2 {
-    font-size: 1.45rem;
-    flex-basis: 100%;
-    min-height: 36px;
-    display: flex;
-    align-items: center;
-  }
-  dialog:has(.matchEvents) .exit { top: 2px; min-height: 40px; height: 40px; }
-  .eventModes { margin-right: -42px; max-width: calc(100% + 42px); }
+  .eventHeading { padding-right: 12px; gap: 4px; overflow-wrap: anywhere; }
+  .eventModes { flex-basis: 100%; padding-right: 42px; }
+  dialog:has(.matchEvents) .exit { top: 6px; min-height: 40px; height: 40px; }
+  .eventTimePicker { flex: 1; }
+  .eventTimeMode { flex-grow: 1; }
   .eventFilters {
     padding-inline: 12px;
     grid-template-columns: 1fr 1fr;

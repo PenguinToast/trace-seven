@@ -888,5 +888,12 @@
     "changes": [
       "During play and in replays, the match log now uses your browser’s time format. In Settings, you can choose a 12- or 24-hour clock for both the log and its tooltips."
     ]
+  },
+  {
+    "id": "match-log-timestamp-visibility",
+    "title": "Timestamps in the full log only",
+    "changes": [
+      "In the match log, set Timestamps to Full log only to see move times when you open the log and save space on the board."
+    ]
   }
 ]

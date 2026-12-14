@@ -341,7 +341,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
       )}
       {popup === 'log' && (
         <MatchLog key={b.branch} detailed={controls.options.detailedLog} setDetailed={controls.options.setDetailedLog}
-          timed={controls.options.logTimes} setTimed={controls.options.setLogTimes}
+          timeMode={controls.options.timeMode} setTimeMode={controls.options.setTimeMode}
           log={changes.log} snap={snap} solver={match.puzzle?.position.side} replay={review?.playback} close={() => open('')} />
       )}
       {popup === 'abandon' && b.heist && match.navigation?.afterAbandon &&
