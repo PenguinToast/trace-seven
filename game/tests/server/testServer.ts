@@ -81,7 +81,7 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
     await p
   }
   const origin = () => server.url.replace(/^ws/, 'http')
-  async function connect(token: string, user: string | undefined, cookie: string, assertion?: string, address = '192.0.2.1') {
+  async function connect(token: string, user: string | undefined, cookie: string, address = '192.0.2.1') {
     const ws = new WebSocket(server.url, {
       origin: env.PUBLIC_ORIGIN || origin(),
       headers: {
@@ -91,7 +91,6 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
           'x-real-ip': address,
         }),
         ...(cookie && { cookie }),
-        ...(assertion && { 'cf-access-jwt-assertion': assertion }),
       },
     })
     await once(ws, 'open')
@@ -134,8 +133,7 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
       await db.query("INSERT INTO sessions VALUES ($1,$2,now() + interval '1 hour')", [hash, owner])
       return connect(key, user, (env.PUBLIC_ORIGIN ? '__Host-netrunner=' : 'netrunner=') + token)
     },
-    gateway: (assertion: string, cookie: string, user?: string) => connect('', user, cookie, assertion),
-    browserGuest: (cookie: string, token = '', address?: string) => connect(token, undefined, cookie, undefined, address),
+    browserGuest: (cookie: string, token = '', address?: string) => connect(token, undefined, cookie, address),
     signed: (user: string, cookie: string) => connect('', user, cookie),
     db,
     url: origin,

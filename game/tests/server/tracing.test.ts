@@ -175,7 +175,7 @@ test('an aborted HTTP request freezes its own work while another account request
     throw Error('private failure')
   })))
   const other = telemetry.startHttp!('GET', '/api/private-path', performance.now())
-  await other.run(() => traceStep('auth.gateway', async () => {}))
+  await other.run(() => traceStep('auth.google', async () => {}))
   telemetry.http('POST', 'api', 0, 10, aborted)
   telemetry.http('GET', 'api', 503, 8, other)
   release()
@@ -185,13 +185,13 @@ test('an aborted HTTP request freezes its own work while another account request
   type Span = { name: string; traceId: string; spanId: string; parentSpanId?: string; endTimeUnixNano: string
     attributes: { key: string; value: { stringValue?: string; intValue?: string } }[] }
   const spans: Span[] = JSON.parse(body).resourceSpans[0].scopeSpans[0].spans
-  const [login, transaction, lock, unknown, gateway] = spans
+  const [login, transaction, lock, unknown, google] = spans
   const fields = (s: Span) => Object.fromEntries(s.attributes.map(a => [a.key, a.value.stringValue ?? a.value.intValue]))
-  assert.deepEqual(spans.map(s => s.name), ['http.request', 'db.transaction', 'db.lock', 'http.request', 'auth.gateway'])
+  assert.deepEqual(spans.map(s => s.name), ['http.request', 'db.transaction', 'db.lock', 'http.request', 'auth.google'])
   assert.deepEqual(fields(login), { method: 'POST', route: 'api', operation: 'login', status_class: 'aborted' })
   assert.equal(fields(unknown).operation, 'other')
   assert.notEqual(login.traceId, unknown.traceId)
-  assert.equal(gateway.parentSpanId, unknown.spanId)
+  assert.equal(google.parentSpanId, unknown.spanId)
   assert.equal(transaction.parentSpanId, login.spanId)
   assert.equal(lock.parentSpanId, transaction.spanId)
   for (const step of [transaction, lock]) {

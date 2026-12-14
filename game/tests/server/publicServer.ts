@@ -14,7 +14,7 @@ export async function accountNodes(t: TestContext, config: Record<string, string
   return { db: database.db, a: proxy(left.url), b: proxy(right.url), left, right }
 }
 
-export function proxy(url: () => string, assertion?: string, origin = publicOrigin) {
+export function proxy(url: () => string, origin = publicOrigin) {
   return async (op: string, data?: object, cookie = '', address = '192.0.2.1') => {
     const req = request(url() + '/api/' + op, {
       method: data ? 'POST' : 'GET',
@@ -24,7 +24,6 @@ export function proxy(url: () => string, assertion?: string, origin = publicOrig
         'X-Forwarded-Proto': 'https',
         'X-Real-IP': address,
         'Content-Type': 'application/json',
-        ...(assertion && { 'Cf-Access-Jwt-Assertion': assertion }),
         Cookie: cookie,
       },
     })

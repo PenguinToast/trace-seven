@@ -28,7 +28,7 @@ test('mailbox verification, Google and renaming preserve account ownership', { t
     GOOGLE_CLIENT_ID: config.clientId, GOOGLE_CLIENT_SECRET: config.clientSecret, GOOGLE_COOKIE_SECRET: config.cookieSecret,
   }, undefined, './tests/server/fixtures/captureMail.ts')
   const call = proxy(url)
-  const aliasCall = proxy(url, undefined, alias)
+  const aliasCall = proxy(url, alias)
   function lastToken(kind: string, email: string, origin = publicOrigin) {
     assert.deepEqual(messages.at(-1)!.to, [email])
     const link = messages.at(-1)!.text.split('\n').find(line => line.startsWith(origin + '/#' + kind + '='))!
@@ -134,6 +134,24 @@ test('mailbox verification, Google and renaming preserve account ownership', { t
   assert.equal((await call('email', {}, former)).status, 401)
   assert.equal((await call('email', { password }, former)).status, 401)
   assert.equal((await call('email', { password: newPassword }, former)).value.accountId, signup.value.accountId)
+})
+
+test('an unlinked passwordless account requires recovery before Google can claim it', async t => {
+  const config = googleTestConfig(publicOrigin)
+  const { db, url } = await localServer(t, { PUBLIC_ORIGIN: publicOrigin,
+    GOOGLE_CLIENT_ID: config.clientId, GOOGLE_CLIENT_SECRET: config.clientSecret, GOOGLE_COOKIE_SECRET: config.cookieSecret })
+  const call = proxy(url)
+  const email = 'legacy@gmail.com'
+  const code = 'saved recovery key'
+  await db.query(`INSERT INTO accounts(owner, username, recovery, profile, email)
+    VALUES ($1,'Legacy',$2,'{}',$3)`, [digest('legacy'), digest(code), email])
+  const proof = await googleTestProof(publicOrigin, 'legacy-google', email)
+  assert.equal((await call('account', undefined, proof)).value.needsGoogleLink, 'unavailable')
+  assert.equal((await call('email', {}, proof)).status, 403)
+  const password = 'Night in the station'
+  const recovered = await call('recover', { email, code, newPassword: password })
+  assert.equal(recovered.value.user, 'Legacy')
+  assert.equal((await call('email', { password }, proof)).value.accountId, recovered.value.accountId)
 })
 
 test('public email and Google signups remain open after the first 500 accounts', async t => {

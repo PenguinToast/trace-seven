@@ -13,7 +13,7 @@ type Step = 'ws.authorize' | 'ws.dispatch' | 'ws.publish' | 'ws.compress' | 'db.
   'db.transaction' | 'db.commit' | 'db.rollback' | 'db.archive_read' | 'db.timeline' | 'db.get' | 'db.save' |
   'game.apply' | 'game.encode' | 'ws.encode' | 'ws.reply' |
   'game.reconstruct' | 'game.restore' | 'game.recover' | 'game.expand' |
-  'http.read_body' | 'http.encode' | 'auth.queue_wait' | 'auth.gateway' | 'auth.google' | 'auth.rate_limit' |
+  'http.read_body' | 'http.encode' | 'auth.queue_wait' | 'auth.google' | 'auth.rate_limit' |
   'auth.lookup' | 'auth.verify_password' | 'auth.hash_password' | 'auth.send_email' | 'auth.profile' |
   'auth.google_exchange' | 'auth.google_verify' | 'db.issue_session' | 'db.claim_games' |
   'db.attempt' | 'db.session' | 'db.guest' | 'db.email_proof' | 'db.lock' | 'db.notify' | 'db.refresh'

@@ -1,9 +1,7 @@
-import test, { type TestContext } from 'node:test'
+import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { createHash, generateKeyPairSync, sign } from 'node:crypto'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { createHash } from 'node:crypto'
 import { localServer, verifiedSignup } from './testServer.ts'
 import { accountNodes, proxy, publicOrigin } from './publicServer.ts'
 import { googleTestConfig, googleTestProof } from './googleFixture.ts'
@@ -40,111 +38,6 @@ test('a Google-only player can sign out every device across replicas without los
   const returning = await b('email', {}, await proof())
   const resumed = await right.signed(username, returning.cookie)
   assert.equal((await resumed.send('inspect', { room })).side, 'corp')
-})
-
-async function emailServer(t: TestContext) {
-  const issuer = 'https://test-team.cloudflareaccess.com'
-  const audience = 'a'.repeat(64)
-  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
-  const kid = 'test-key'
-  const jwks = { keys: [{ ...publicKey.export({ format: 'jwk' }), kid, alg: 'RS256', use: 'sig' }] }
-  const relay = createServer((_req, res) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(jwks)))
-  relay.listen(0, '127.0.0.1')
-  await once(relay, 'listening')
-  t.after(() => relay.close())
-  const { url, db, gateway } = await localServer(t, {
-    PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1',
-    CLOUDFLARE_ACCESS_ORIGIN: 'https://gateway.example.org',
-    CLOUDFLARE_ACCESS_ISSUER: issuer, CLOUDFLARE_ACCESS_AUDIENCE: audience,
-    CLOUDFLARE_ACCESS_JWKS_URL: `http://127.0.0.1:${(relay.address() as AddressInfo).port}/jwks.json`,
-  })
-  const header = { alg: 'RS256', kid, typ: 'JWT' }
-  function assertion(email: string, seconds = 300) {
-    const now = Math.floor(Date.now() / 1000)
-    const claims = { iss: issuer, aud: [audience], sub: email, email, type: 'app', iat: now, nbf: now - 5, exp: now + seconds }
-    const signingInput = [header, claims].map(value => Buffer.from(JSON.stringify(value)).toString('base64url')).join('.')
-    return signingInput + '.' + sign('RSA-SHA256', Buffer.from(signingInput), privateKey).toString('base64url')
-  }
-  const gatewayClient = (email: string) => proxy(url, assertion(email))
-  return { gatewayClient, tailnet: proxy(url), db, assertion, gateway, url }
-}
-
-test('Access expiry disconnects guests and signed players even after login renewal', { timeout }, async t => {
-  const { assertion, gateway, gatewayClient, url, db } = await emailServer(t)
-  const call = gatewayClient(email)
-  const account = await call('email', { username })
-  const guestCookie = (await call('account')).guestCookie
-  await db.query("UPDATE sessions SET expires=expires-interval '48 hours', signed_in_at=signed_in_at-interval '48 hours'")
-  const short = assertion(email, 3)
-  const guest = await gateway(short, guestCookie)
-  const guestClosed = once(guest.ws, 'close')
-  await guest.send('playSpeed', {})
-  const player = await gateway(short, account.cookie, username)
-  const closed = once(player.ws, 'close')
-  const room = await player.send('room', { side: 'corp', format: 'starter' })
-  assert.equal((await call('account', undefined, account.cookie)).cookie, account.cookie)
-  const [code, reason] = await closed
-  assert.equal(code, 4001)
-  assert.equal(reason.toString(), 'Session expired')
-  assert.equal((await guestClosed)[0], 4001)
-  assert.equal((await proxy(url, short)('account', undefined, account.cookie)).status, 401)
-  const fresh = await gateway(assertion(email), account.cookie, username)
-  assert.equal((await fresh.send('inspect', { room })).side, 'corp')
-})
-
-test('password signup and Google sign-in share one verified email and one player', { timeout }, async (t) => {
-  const { gatewayClient, tailnet, db } = await emailServer(t)
-  const email = 'first@example.org'
-  const gateway = gatewayClient('First@Example.org')
-  assert.equal((await tailnet('account')).value.emailSignupOrigin, 'https://gateway.example.org')
-  const unverified = await tailnet('register', { username: 'claimed', password, email })
-  assert.ok(unverified.status >= 400 && unverified.status < 500)
-  const registered = await gateway('register', { username: 'first', password, email })
-  assert.equal(registered.status, 200)
-  assert.equal(registered.value.email, email)
-  assert.equal((await gateway('profile', { user: 'first', version: 1, data }, registered.cookie)).status, 200)
-  assert.equal((await gateway('logout', { user: 'first' }, registered.cookie)).status, 200)
-  assert.equal((await gateway('account')).value.emailRegistered, true)
-  const signed = await gateway('email', {})
-  assert.equal(signed.value.user, 'first')
-  assert.deepEqual(signed.value.data, data)
-  assert.equal((await gateway('password', { user: 'first', newPassword: 'new station lights' }, signed.cookie)).status, 401)
-  assert.equal((await gateway('code', { user: 'first' }, signed.cookie)).status, 401)
-  assert.equal((await gateway('code', { user: 'first', password }, signed.cookie)).status, 200)
-  assert.equal((await gateway('register', { username: 'second', password, email })).status, 409)
-  assert.equal((await gateway('email', { username: 'third' })).status, 409)
-  assert.equal((await db.query('SELECT count(*)::int AS total FROM accounts')).rows[0].total, 1)
-})
-
-test('verified email creates a player without a password and can set one for tailnet sign-in', { timeout }, async (t) => {
-  const { gatewayClient, tailnet, db } = await emailServer(t)
-  const email = 'pilot@example.org'
-  const gateway = gatewayClient(email)
-  const otherGateway = gatewayClient('second@example.org')
-  assert.equal((await tailnet('register', { ...await verifiedSignup(db, 'existing'), password })).status, 200)
-  await db.query("UPDATE accounts SET email=NULL WHERE username='existing'")
-  assert.equal((await gateway('account')).value.emailRegistered, false)
-  assert.equal((await gateway('email', { username: 'existing' })).status, 409)
-  const created = await gateway('email', { username: 'pilot' })
-  assert.equal(created.status, 200)
-  assert.equal(created.value.user, 'pilot')
-  assert.equal(created.value.email, email)
-  assert.equal(created.value.hasPassword, false)
-  assert.equal((await tailnet('account', undefined, created.cookie)).value.user, null)
-  assert.equal((await otherGateway('account', undefined, created.cookie)).value.user, null)
-  assert.equal((await db.query('SELECT password FROM accounts WHERE username=$1', ['pilot'])).rows[0].password, null)
-  assert.equal((await gateway('logout', { user: 'pilot' }, created.cookie)).status, 200)
-  assert.equal((await gateway('account')).value.emailRegistered, true)
-  const returning = await gateway('email', {})
-  assert.equal(returning.status, 200)
-  assert.equal(returning.value.user, 'pilot')
-  const updated = await gateway('password', { user: 'pilot', newPassword: password }, returning.cookie)
-  assert.equal(updated.status, 200)
-  assert.equal((await tailnet('login', { email: 'pilot@example.org', password })).status, 200)
-  assert.equal((await gateway('login', { username: 'existing', password })).status, 401)
-  assert.equal((await otherGateway('recover', { username: 'existing', code: 'unused' })).status, 401)
-  assert.equal((await otherGateway('link-email', { user: 'existing', password })).status, 404)
-  assert.equal((await db.query('SELECT count(*)::int AS total FROM accounts')).rows[0].total, 2)
 })
 
 test('only a recent Google sign-in on this device can add credentials to a passwordless account', { timeout }, async t => {

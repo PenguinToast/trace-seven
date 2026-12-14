@@ -20,7 +20,6 @@ function accountEntry(): Entry | undefined {
   }
   const kind = url.searchParams.get('signin')
   if (kind === 'google' || kind === 'google-error' || kind === 'google-cancelled') return { kind }
-  if (url.searchParams.get('signup') === 'password') return { kind: 'password-signup' }
 }
 
 const day = 24 * 60 * 60 * 1000
@@ -37,7 +36,6 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
   const dismissEntry = () => {
     const url = new URL(location.href)
     if (entry && 'token' in entry) url.hash = ''
-    if (url.searchParams.get('signup') === 'password') url.searchParams.delete('signup')
     if (url.searchParams.get('signin')?.startsWith('google')) url.searchParams.delete('signin')
     const pending = tab.get('onlineDestination')
     tab.set('onlineDestination', null)
@@ -83,6 +81,8 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
     return () => listeners.abort()
   }, [session])
   useEffect(() => {
+    // Older clients saved the player's email at sign-out.
+    local.set('emailSignedOut', null)
     const changed = (e: StorageEvent) => {
       if (e.key === 'accountChange' || (e.key === 'seatToken' && e.oldValue)) check()
     }
@@ -116,9 +116,6 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
         if (!alive) return
         if (visit) nextVisit.current = Date.now() + day
         const googleReturn = entry?.kind === 'google' && value.googleLogin
-        // A gateway assertion can outlive a revoked game session. Require
-        // an explicit sign-in and remove any email saved by the old flow.
-        local.set('emailSignedOut', null)
         if (googleReturn && value.user === null && value.verifiedEmail && value.emailRegistered &&
             !value.needsGoogleEmailVerification && !value.needsGoogleLink) {
           try {
@@ -133,7 +130,7 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
           }
         }
         if (alive) {
-          if (value.user && (googleReturn || entry?.kind === 'password-signup')) dismissEntry()
+          if (value.user && googleReturn) dismissEntry()
           activate(value)
         }
       },
@@ -205,10 +202,6 @@ export function AccountButton({
     if (entry?.kind === 'verify') return user ? 'switch' : 'register'
     if (entry?.kind === 'google-email') return !user && verifiedEmail ? 'email' : user ? 'switch' : 'login'
     if (entry?.kind === 'google' && verifiedEmail && (registration || emailRegistered)) return 'email'
-    if (entry?.kind === 'password-signup' && registration && !emailRegistered) {
-      if (verifiedEmail && !options.googleLogin) return 'register'
-      if (options.emailVerification) return 'request-verification'
-    }
     if (entry) return 'login'
   })
   const [busy, send] = useState(false)
