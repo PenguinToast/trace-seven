@@ -8,7 +8,7 @@ import { accountOperation } from './accounts/operations.ts'
 import { digest, hashNewPassword, secret, verifyPassword, verifyRecoveryCode } from './accounts/credentials.ts'
 import { AccountError as Invalid, readBody, tokenOK, username } from './accounts/input.ts'
 import { createEmailProof, emailAddress, emailVerification, readEmailProof, sendVerification } from './accounts/email.ts'
-import { googleProviders } from './accounts/google.ts'
+import { googleProviders, type GoogleIdentity } from './accounts/google.ts'
 import { claimProfileTip, replayPreference, serializeProfile } from './accounts/profile.ts'
 import { identifier, isRecord } from './validation.ts'
 import { accountSchema, adminSchema, attemptSchema, emailSchema, replaySharingSchema, roomDefaultsSchema, sessionSignInSchema, timingDefaultsSchema } from './schema.ts'
@@ -75,6 +75,16 @@ type Account = {
   google_subject: string | null
   legacy_storage_name: string | null
 }
+
+// Gmail addresses aren't reassigned. Workspace and other domains can
+// change hands, even when Google verifies the current mailbox owner.
+function googleLinkChallenge(account: Account & { admin?: boolean }, google: GoogleIdentity) {
+  if (account.google_subject) return
+  if (account.admin === false && google.authoritative && google.email.endsWith('@gmail.com') &&
+      google.email === account.email) return
+  return account.password ? 'password' : 'unavailable'
+}
+
 const storageId = (owner: string) => digest('storage\0' + owner)
 function accountIdentity(account: Pick<Account, 'owner' | 'username'>) {
   return { user: account.username, accountId: storageId(account.owner) }
@@ -308,9 +318,14 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
     }
     const google = googleOAuth ? await traceStep('auth.google', () => googleOAuth.identity(req)) : undefined
     const session = credential(req, host)
-    const googleAccount = async () => {
-      const bySubject = (await db.query<Account>('SELECT * FROM accounts WHERE google_subject=$1', [google!.subject])).rows[0]
-      return bySubject ?? (await db.query<Account>('SELECT * FROM accounts WHERE email=$1', [google!.email])).rows[0]
+    const googleAccount = async ({ subject, email }: GoogleIdentity) => {
+      // A linked Google ID takes precedence even if its email changes to
+      // another player's. Only an email match can need a first link.
+      const { rows } = await db.query<Account & { admin: boolean }>(`
+        SELECT a.*, EXISTS (SELECT FROM admin_accounts WHERE owner=a.owner) AS admin
+        FROM accounts a WHERE google_subject=$1 OR email=$2
+        ORDER BY (google_subject=$1) DESC NULLS LAST LIMIT 1`, [subject, email])
+      return rows[0]
     }
     const signedOutState = async (clearGoogle = false) => {
       if (publicOrigin) {
@@ -322,9 +337,9 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
         setCookie(res, guestCookie, current && !claimed ? current : secret(), guestSeconds)
       }
       if (clearGoogle || !google) return signedOut
-      const account = await traceStep('auth.lookup', googleAccount)
+      const account = await traceStep('auth.lookup', () => googleAccount(google))
       return { ...signedOut, verifiedEmail: google.email, emailRegistered: !!account,
-        ...(account && !account.google_subject && { needsGoogleLink: account.password ? 'password' : 'unavailable' }),
+        needsGoogleLink: account && googleLinkChallenge(account, google),
         ...(!google.authoritative && account?.google_subject !== google.subject && { needsGoogleEmailVerification: true }) }
     }
     if (operation === 'account') {
@@ -515,16 +530,14 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
       if (await active(session, false)) throw new Invalid(409, 'Sign out before switching accounts.')
       if (register)
         return (await db.query<Account>('SELECT * FROM accounts WHERE lower(username)=lower($1)', [displayName])).rows[0]
-      if (googleSignIn) return googleAccount()
+      if (googleSignIn) return googleAccount(googleSignIn)
       return (await db.query<Account>('SELECT * FROM accounts WHERE email=$1', [login])).rows[0]
     }
     const old = await ordered(() => traceStep('auth.lookup', lookup))
     const name = register ? displayName : change || renew ? old.username : googleSignIn?.email ?? login
     const denied = new Invalid(401, reset ? 'Account or recovery key is incorrect.' : 'Account or password is incorrect.')
-    // Only a first Google link checks a password. A provider that already
-    // proved the identity must not inherit an anonymous password lockout.
-    const needsPassword = (passwordIdentity && !reset) ||
-      !!(googleSignIn && !register && old && !old.google_subject && old.password)
+    const link = googleSignIn && !register && old ? googleLinkChallenge(old, googleSignIn) : undefined
+    const needsPassword = (passwordIdentity && !reset) || link === 'password'
     let guestOwner: string | undefined
     const googleProof = googleSignIn && !googleSignIn.authoritative && (register || old?.google_subject !== googleSignIn.subject)
     async function mailbox(consume = false) {
@@ -555,13 +568,8 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
       if (!old || !verifyRecoveryCode(p.code, old.recovery)) throw denied
     } else if (googleSignIn) {
       if (!old) throw new Invalid(404, 'Choose a display name to create your account.')
-      // Email locates a candidate, but mailboxes can be reassigned. A
-      // first link needs independent proof of ownership of the game account.
-      // The locked lookup below rechecks both credentials before linking.
-      if (!old.google_subject) {
-        if (!old.password) throw new Invalid(403, 'Use your recovery key to set a password, or contact the server operator.')
-        if (!(await traceStep('auth.verify_password', () => verifyPassword(p.password, old.password)))) throw denied
-      }
+      if (link === 'unavailable') throw new Invalid(403, 'Use your recovery key to set a password, or contact the server operator.')
+      if (link === 'password' && !(await traceStep('auth.verify_password', () => verifyPassword(p.password, old.password)))) throw denied
     } else if (!((change || renew) && !old.password)) {
       if (!(await traceStep('auth.verify_password', () => verifyPassword(p.password, old?.password)))) throw denied
     }
@@ -577,6 +585,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
         let account = await traceStep('auth.lookup', lookup)
         if (!register && (!account || account.owner !== owner || account.password !== old.password ||
             account.recovery !== old.recovery || account.email !== old.email || account.google_subject !== old.google_subject)) throw denied
+        if (googleSignIn && !register && googleLinkChallenge(account, googleSignIn) !== link) throw denied
         await mailbox(true)
         if (renew) {
           await db.query('UPDATE accounts SET recovery=$1 WHERE owner=$2', [digest(code!), owner])
@@ -611,8 +620,8 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
           }
         }
         if (change || reset) {
-          // Recovery must also close a lost or incorrectly linked Google
-          // login. Relinking requires the newly chosen password.
+          // Recovery removes the pinned ID. The next Google sign-in must
+          // qualify for a first link against the current account email.
           await db.query(`UPDATE accounts SET password=$1, recovery=$2,
             google_subject=CASE WHEN $4 THEN NULL ELSE google_subject END WHERE owner=$3`,
             [password, digest(code!), account.owner, reset])

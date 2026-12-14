@@ -49,11 +49,13 @@ test('mailbox verification, Google and renaming preserve account ownership', { t
   assert.equal((await call('request-verification', { email })).status, 200)
   const token = lastToken('verify', email)
   assert.deepEqual((await call('verification-details', { emailToken: token, purpose: 'verify' })).value, { email })
-  const signup = await call('register', { emailToken: token, username: 'Player', password })
+  const originalSeat = await legacyGuestSeats(db, publicOrigin)
+  const signup = await call('register', { emailToken: token, username: 'Player', password }, originalSeat.cookie)
   assert.equal(signup.status, 200)
   assert.equal(signup.value.user, 'Player')
   assert.equal((await call('register', { emailToken: token, username: 'another', password })).status, 400)
-  const [before] = (await db.query('SELECT owner, password FROM accounts')).rows
+  const [before] = (await db.query('SELECT owner, password, recovery FROM accounts')).rows
+  assert.equal(before.owner, originalSeat.owner)
   assert.equal((await call('login', { username: 'Player', password })).status, 401)
   assert.equal((await call('login', { email: 'Player@gmail.com', password })).value.accountId, signup.value.accountId)
   const aliasSession = await aliasCall('login', { email, password })
@@ -67,12 +69,16 @@ test('mailbox verification, Google and renaming preserve account ownership', { t
   assert.match(messages.at(-1)!.text, /already belongs to a Trace Seven account/)
   assert.ok(messages.at(-1)!.text.includes(alias + '/'))
   assert.doesNotMatch(messages.at(-1)!.text, /#verify=/)
-  const google = await googleTestProof(publicOrigin, 'player-identity', email)
-  assert.equal((await call('account', undefined, google)).value.needsGoogleLink, 'password')
-  assert.equal((await call('email', {}, google)).status, 401)
-  assert.equal((await call('email', { password: 'wrong' }, google)).status, 401)
+  for (const alias of ['pla.yer@gmail.com', 'player+game@gmail.com']) {
+    const other = await googleTestProof(publicOrigin, 'player-identity', alias)
+    assert.equal((await call('account', undefined, other)).value.emailRegistered, false)
+    assert.equal((await call('email', {}, other)).status, 404)
+  }
   assert.equal((await db.query('SELECT google_subject FROM accounts')).rows[0].google_subject, null)
-  const signIn = await call('email', { password }, google)
+  const google = await googleTestProof(publicOrigin, 'player-identity', 'Player@Gmail.com')
+  const { cookie: guestCookie, room: guestRoom } = await legacyGuestSeats(db, publicOrigin)
+  assert.equal((await call('account', undefined, google)).value.needsGoogleLink, undefined)
+  const signIn = await call('email', {}, google + '; ' + guestCookie)
   assert.equal(signIn.status, 200)
   assert.equal(signIn.value.accountId, signup.value.accountId)
   const aliasGoogle = await googleTestProof(alias, 'player-identity', email)
@@ -83,7 +89,8 @@ test('mailbox verification, Google and renaming preserve account ownership', { t
   // A pinned subject can sign in even after its Google mailbox changes.
   const samePlayer = await googleTestProof(publicOrigin, 'player-identity', 'newaddress@gmail.com')
   assert.equal((await call('email', {}, samePlayer)).value.accountId, signup.value.accountId)
-  assert.deepEqual((await db.query('SELECT owner,password FROM accounts')).rows, [before])
+  assert.deepEqual((await db.query('SELECT owner,password,recovery,google_subject FROM accounts')).rows,
+    [{ ...before, google_subject: 'player-identity' }])
   const seat = await signed('Player', signup.cookie)
   const room = await seat.send('room', { side: 'corp', format: 'starter', private: true })
   const disconnected = once(seat.ws, 'close')
@@ -94,9 +101,9 @@ test('mailbox verification, Google and renaming preserve account ownership', { t
   assert.equal((await disconnected)[0], 4001)
   const resumed = await signed('Seventh', signIn.cookie)
   assert.equal((await resumed.send('inspect', { room })).side, 'corp')
+  assert.equal((await resumed.send('inspect', { room: originalSeat.room })).side, 'runner')
   assert.equal((await call('account', undefined, signIn.cookie)).value.user, 'Seventh')
 
-  const { cookie: guestCookie, room: guestRoom } = await legacyGuestSeats(db, publicOrigin)
   const another = await googleTestProof(publicOrigin, 'third-identity', 'third@gmail.com') + '; ' + guestCookie
   assert.equal((await call('email', { username: 'seventh' }, another, '192.0.2.2')).status, 409)
   const cardStyles = { unlocked: ['overdrive_switchboard'], equipped: [] }
@@ -111,6 +118,8 @@ test('mailbox verification, Google and renaming preserve account ownership', { t
   const set = await call('password', { user: 'Third', newPassword: password }, third.cookie)
   assert.equal(set.status, 200)
   assert.equal((await call('login', { email: 'third@gmail.com', password })).value.accountId, third.value.accountId)
+  const conflictingEmail = await googleTestProof(publicOrigin, 'player-identity', 'third@gmail.com')
+  assert.equal((await call('email', {}, conflictingEmail)).value.accountId, signup.value.accountId)
 
   const linkedEmail = 'player@example.org'
   const mailboxAccount = await call('register', { ...await verifiedSignup(db, 'Mailbox', linkedEmail), password })
@@ -125,33 +134,68 @@ test('mailbox verification, Google and renaming preserve account ownership', { t
   assert.equal((await call('email', { emailToken: googleToken }, outsideGoogle)).status, 401)
   assert.equal((await call('email', { emailToken: googleToken, password }, outsideGoogle)).value.accountId, mailboxAccount.value.accountId)
 
-  // Recovery must close both the password and Google routes to the old seat.
+  // Recovery revokes sessions and the pin. Only a matching Gmail proof
+  // can establish a new link without the replacement password.
   const newPassword = 'The waters of Europa'
   const reset = await call('recover', { email, newPassword, code: signup.value.code })
   assert.equal(reset.value.accountId, signup.value.accountId)
   assert.equal((await call('account', undefined, signIn.cookie)).value.user, null)
-  const former = await googleTestProof(publicOrigin, 'player-identity', email)
-  assert.equal((await call('email', {}, former)).status, 401)
-  assert.equal((await call('email', { password }, former)).status, 401)
-  assert.equal((await call('email', { password: newPassword }, former)).value.accountId, signup.value.accountId)
+  const former = await googleTestProof(publicOrigin, 'player-identity', 'newaddress@gmail.com')
+  assert.equal((await call('email', {}, former)).status, 404)
+  assert.equal((await call('login', { email, password })).status, 401)
+  const matching = await googleTestProof(publicOrigin, 'player-identity', email)
+  assert.equal((await call('email', {}, matching)).value.accountId, signup.value.accountId)
+  assert.equal((await call('login', { email, password: newPassword })).value.accountId, signup.value.accountId)
+  assert.equal((await db.query('SELECT recovery FROM accounts WHERE email=$1', [email])).rows[0].recovery, digest(reset.value.code))
 })
 
-test('an unlinked passwordless account requires recovery before Google can claim it', async t => {
+test('a passwordless Gmail seat can link directly, while Workspace requires recovery and a password', async t => {
   const config = googleTestConfig(publicOrigin)
   const { db, url } = await localServer(t, { PUBLIC_ORIGIN: publicOrigin,
     GOOGLE_CLIENT_ID: config.clientId, GOOGLE_CLIENT_SECRET: config.clientSecret, GOOGLE_COOKIE_SECRET: config.cookieSecret })
   const call = proxy(url)
-  const email = 'legacy@gmail.com'
+  const email = 'legacy@example.org'
   const code = 'saved recovery key'
   await db.query(`INSERT INTO accounts(owner, username, recovery, profile, email)
+    VALUES ($1,'Original',$2,'{}','legacy@gmail.com')`, [digest('original'), digest(code)])
+  const gmail = await googleTestProof(publicOrigin, 'gmail-player', 'legacy@gmail.com')
+  assert.equal((await call('account', undefined, gmail)).value.needsGoogleLink, undefined)
+  const linked = await call('email', {}, gmail)
+  assert.equal(linked.value.user, 'Original')
+  assert.equal(linked.value.hasPassword, false)
+  assert.deepEqual((await db.query('SELECT owner, recovery, google_subject FROM accounts')).rows,
+    [{ owner: digest('original'), recovery: digest(code), google_subject: 'gmail-player' }])
+
+  await db.query(`INSERT INTO accounts(owner, username, recovery, profile, email)
     VALUES ($1,'Legacy',$2,'{}',$3)`, [digest('legacy'), digest(code), email])
-  const proof = await googleTestProof(publicOrigin, 'legacy-google', email)
+  const proof = await googleTestProof(publicOrigin, 'legacy-google', email, 'example.org')
   assert.equal((await call('account', undefined, proof)).value.needsGoogleLink, 'unavailable')
   assert.equal((await call('email', {}, proof)).status, 403)
   const password = 'Night in the station'
   const recovered = await call('recover', { email, code, newPassword: password })
   assert.equal(recovered.value.user, 'Legacy')
+  assert.equal((await call('account', undefined, proof)).value.needsGoogleLink, 'password')
+  assert.equal((await call('email', {}, proof)).status, 401)
+  assert.equal((await call('email', { password: 'wrong' }, proof)).status, 401)
   assert.equal((await call('email', { password }, proof)).value.accountId, recovered.value.accountId)
+})
+
+test('granting admin access before the first Gmail link requires the game password', async t => {
+  const config = googleTestConfig(publicOrigin)
+  const { db, url } = await localServer(t, { PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1',
+    GOOGLE_CLIENT_ID: config.clientId, GOOGLE_CLIENT_SECRET: config.clientSecret, GOOGLE_COOKIE_SECRET: config.cookieSecret })
+  const call = proxy(url)
+  const email = 'operator@gmail.com'
+  const password = 'North station lights'
+  const signup = await call('register', { ...await verifiedSignup(db, 'Operator', email), password })
+  assert.equal(signup.status, 200)
+  const proof = await googleTestProof(publicOrigin, 'admin-player', email)
+  assert.equal((await call('account', undefined, proof)).value.needsGoogleLink, undefined)
+  await db.query('INSERT INTO admin_accounts SELECT owner FROM accounts WHERE email=$1', [email])
+  assert.equal((await call('email', {}, proof)).status, 401)
+  assert.equal((await call('account', undefined, proof)).value.needsGoogleLink, 'password')
+  assert.equal((await call('email', { password: 'wrong' }, proof)).status, 401)
+  assert.equal((await call('email', { password }, proof)).value.accountId, signup.value.accountId)
 })
 
 test('public email and Google signups remain open after the first 500 accounts', async t => {

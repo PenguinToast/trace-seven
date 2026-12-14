@@ -938,5 +938,12 @@
     "changes": [
       "Losing your connection no longer cancels a move the game has already accepted."
     ]
+  },
+  {
+    "id": "automatic-gmail-linking",
+    "title": "Gmail sign-in",
+    "changes": [
+      "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery."
+    ]
   }
 ]

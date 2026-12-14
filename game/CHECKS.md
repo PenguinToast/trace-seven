@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Automatic Gmail linking · December 14, 2026
+
+Both walkthroughs passed on all 68 Chromium and WebKit configurations above. A signed Google return opened an existing passwordless player account without prompting. Recovery signed out the other devices and cleared the link. Signing in with the same Gmail address linked the recovered account again. An admin still needed the game password and a wrong password was rejected.
+
+Opened the operator contact link from the recovery form in a new tab. Verified the address was visible after reload, Back and Forward and the entered recovery key remained on the original tab. Eight WebKit runs initially interrupted a background account check when switching test cookies. Those cases passed after waiting for the check before switching.
+
+[Server checks](tests/server/emailAccount.test.ts) cover password and recovery-key preservation on first link, separate guest seats, conflicting Google identities, address changes, Gmail aliases, Workspace and third-party mailboxes. Used disposable accounts and locally signed Google tokens. Fold and safe-area overrides applied to the game tab. The separate contact page used the browser’s default display settings. Live Google sign-in, physical devices and screen readers were not tested.
+
 ## Sign-in and recovery without Cloudflare Access · December 14, 2026
 
 Two walkthroughs passed on all 68 Chromium and WebKit configurations above. Opened an old signup link as a guest, dismissed sign-in, requested and changed the verification address, redeemed an email token and acknowledged the recovery key. Checked the Google display-name form, password linking and rejection, and returning to guest play.
