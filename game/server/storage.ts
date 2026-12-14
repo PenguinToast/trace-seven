@@ -7,8 +7,8 @@ import { seedPuzzles, verifyRuntimeSchema } from './initialize.ts'
 // A standalone game takes the exclusive schema lock. Active game replicas
 // hold it in shared mode on their game connection.
 // Loss of that session requires a restart and fresh in-memory state.
-async function connect(connectionString = process.env.DATABASE_URL, waitMs?: number) {
-  const db = await connectPrimary(connectionString, waitMs)
+async function connect(role: 'game' | 'archive', connectionString = process.env.DATABASE_URL) {
+  const db = await connectPrimary(connectionString, role === 'archive' ? 5000 : undefined, role === 'game')
   try {
     let initialized = false
     if (publicOrigin) {
@@ -39,7 +39,7 @@ const schemaLock = "hashtext('netrunner'), hashtext(current_schema())"
 export async function openArchive() {
   // Check revocations against the primary before making the session
   // read-only. Leave time for the archive worker's own startup deadline.
-  const { db } = await connect(process.env.DATABASE_URL, 5000)
+  const { db } = await connect('archive')
   try {
     await db.query("SET default_transaction_read_only = on; SET application_name = 'trace7-archive'")
     return db
@@ -51,7 +51,7 @@ export async function openArchive() {
 
 export async function openReplica() {
   if (!publicOrigin) throw Error('A replicated game requires PUBLIC_ORIGIN')
-  const { db } = await connect()
+  const { db } = await connect('game')
   try {
     const { rows } = await db.query('SELECT pg_try_advisory_lock_shared(' + schemaLock + ') AS acquired')
     if (!rows[0].acquired) throw Error('An exclusive Netrunner writer or migration is still active')
@@ -64,7 +64,7 @@ export async function openReplica() {
 }
 
 export async function openStorage(connectionString = process.env.DATABASE_URL) {
-  const { db, initialized } = await connect(connectionString)
+  const { db, initialized } = await connect('game', connectionString)
   try {
     const { rows } = await db.query('SELECT pg_try_advisory_lock(' + schemaLock + ') AS acquired')
     if (!rows[0].acquired) throw Error('Another Netrunner writer holds the PostgreSQL lock')

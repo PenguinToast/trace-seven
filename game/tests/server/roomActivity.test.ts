@@ -113,7 +113,14 @@ test('moves, player chat and accepted rewinds revive a private game across repli
     assert.equal(fresh.lastActiveAt, (await corp.send('inspect', { room })).lastActiveAt)
     assert.ok(!('lastActiveAt' in (await watch(corp)).brief))
   }
+  const before = (await watch(corp)).brief.revision
+  // On each pod a move reaches the table before its activity-only listing.
+  const firstUpdates = [corp, viewer].map(player => nextPush(player.ws, ({ snapshot, rooms }) => {
+    if (snapshot && snapshot.brief.id === match && snapshot.brief.revision > before) return 'board'
+    if (rooms?.some(r => r.lastActiveAt! > old)) return 'directory'
+  }))
   await revives(() => move(corp, 'keep'))
+  assert.deepEqual(await Promise.all(firstUpdates), ['board', 'board'])
   await age()
   await revives(() => runner.send('chat', { match, text: 'Here!' }))
   await age()

@@ -1,10 +1,12 @@
 import type { Client } from 'pg'
+import { pipeline } from './pipeline.ts'
 
 // A reconnect may land on another pod before the original transaction
 // commits. Serialize per owner so simultaneous tabs also share one bound.
 export async function readReceipt(db: Client, owner: string, id: string) {
-  await db.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':receipts:' || $1,0))", [owner])
-  const { rows } = await db.query('SELECT hash,result FROM receipts WHERE owner=$1 AND id=$2', [owner, id])
+  const locked = db.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':receipts:' || $1,0))", [owner])
+  const { rows } = await pipeline(db, locked, () =>
+    db.query('SELECT hash,result FROM receipts WHERE owner=$1 AND id=$2', [owner, id]))
   return rows[0]
 }
 

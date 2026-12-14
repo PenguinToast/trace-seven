@@ -19,7 +19,7 @@ import { lessons } from '../story/lessons.ts'
 import type { Action, Frame, Side, View } from '../types.ts'
 import { version } from '../version.ts'
 import {
-  canRewindFree, canRewindTo, rewindRestriction, id, guidedLesson, isSolo, lessonStep, liveTiming, privateBoard, rewindContext,
+  canRewindFree, canRewindTo, rewindRestriction, id, guidedLesson, isSolo, lessonStep, liveTiming, privateBoard, restorePendingCaptions, rewindContext,
   type RoomProfile, type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, IncompatibleHeist, restoreGame, type Step } from './recording.ts'
@@ -36,7 +36,8 @@ import { getPuzzle } from './puzzleCatalog.ts'
 import { matchArchive } from './matchArchive.ts'
 import { guestLifetime, replayLifetime } from './replayRetention.ts'
 import { check, identifier, Invalid } from './validation.ts'
-import { saveMatch } from './saveMatch.ts'
+import { saveMatch, type MatchRow } from './saveMatch.ts'
+import { pipeline } from './pipeline.ts'
 import { initializeAdaptive, restoreCheckpoint, trackAdaptive } from './adaptive.ts'
 import type { GameplayTelemetry, RestoreOutcome } from './gameplayTelemetry.ts'
 import { annotateCommand, annotateStep, traceStep, traceSync, tracingActive } from './tracing.ts'
@@ -115,8 +116,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       : await db.query('SELECT data FROM rooms WHERE id=$1', [key])
     return rows[0] && JSON.parse(rows[0].data)
   }
-  function save(m: Match) {
-    return saveMatch(db, m)
+  async function save(m: Match) {
+    await saveMatch(db, m)
   }
   async function saveRoom(r: Room) {
     await db.query('INSERT INTO rooms VALUES ($1,$2) ON CONFLICT (id) DO UPDATE SET data=excluded.data', [
@@ -127,6 +128,16 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   // A Match object belongs to one queued request. Reuse its frame for
   // validation, broadcasts to both seats and the AI, without another read.
   const heads = new WeakMap<Match, Head & { projected?: boolean }>()
+  const savedPositions = new WeakMap<Match, { row: MatchRow; data: string; head: Head }>()
+  function publication(m: Match) {
+    const saved = savedPositions.get(m)
+    if (!saved || m.winner) return
+    // Use exactly what was written. Among other things, the AI compares
+    // its scheduled offer to a fresh JSON read before acting on it.
+    const match: Match = JSON.parse(saved.data)
+    restorePendingCaptions(match)
+    return { row: saved.row, match, head: saved.head }
+  }
   function summarize(m: Match, game: Game | View) {
     if (m.guestExpiresAt !== undefined) m.guestExpiresAt = Date.now() + guestLifetime
     // Only a new game outcome or accepted rewind sets this clock. A
@@ -187,8 +198,10 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     m.head = m.revision
     if (m.puzzle && side && m.seats[side].owner === 'AI' && parent === (m.puzzleOpeningThrough ?? 0))
       m.puzzleOpeningThrough = m.head
-    await saveMatch(db, m, { parent, side, frame: bytes, decision })
-    heads.set(m, { rev: m.head, parent, side, recordedAt, frame: f, projected: true })
+    const saved = await saveMatch(db, m, { parent, side, frame: bytes, decision })
+    const head = { rev: m.head, parent, side, recordedAt, frame: f, projected: true }
+    heads.set(m, head)
+    if (saved?.row && !m.winner) savedPositions.set(m, { ...saved, head })
     if (game && !m.winner) cache(m, { game, base, counts, link: { parent, side } })
     else release(m.id)
   }
@@ -257,17 +270,23 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   }
   const commit = () => db.query('COMMIT')
   const rollback = () => db.query('ROLLBACK')
-  function write<T>(apply: () => Promise<T>, ws?: WebSocket) {
-    return traceStep('db.transaction', () => writeTransaction(apply, ws))
+  type Writer = { ws: WebSocket; authorize: () => Promise<boolean> }
+  function write<T>(apply: () => Promise<T>, writer?: Writer) {
+    return traceStep('db.transaction', () => writeTransaction(apply, writer))
   }
-  async function writeTransaction<T>(apply: () => Promise<T>, ws?: WebSocket): Promise<T> {
-    await db.query('BEGIN')
+  async function writeTransaction<T>(apply: () => Promise<T>, writer?: Writer): Promise<T> {
+    const ws = writer?.ws
+    const begin = db.query('BEGIN ISOLATION LEVEL READ COMMITTED')
     writing = true
     let committing = false
     // A command can advance several decisions, then fail before its receipt
     // commits. Only the writing replica counts them, never a replay or resync.
     observations = gameplay ? [] : undefined
     try {
+      // Only the read-only authorization preflight can be sent with BEGIN.
+      // Dispatch must wait until both have succeeded.
+      if (writer) check(await pipeline(db, begin, writer.authorize), 'Seat disconnected')
+      else await begin
       const result = await apply()
       // Logout or a claimed guest seat can invalidate a socket during a query.
       check(!ws || ws.readyState === ws.OPEN, 'Seat disconnected')
@@ -732,7 +751,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     readEdition: (owner: string, id: string, key: unknown) => readEdition(db, owner, id, key, true),
     recordEdition: (match: string, edition: Edition) => recordEdition(db, match, edition),
     getPuzzle: (id: string) => getPuzzle(db, id), puzzleAttempt,
-    head, read, write, create, move, release,
+    head, publication, read, write, create, move, release,
     matchLog, logPage, history, replay, playback, requestRewind, answerRewind, botErrors,
   }
 }

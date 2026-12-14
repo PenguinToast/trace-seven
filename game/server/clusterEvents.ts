@@ -11,9 +11,15 @@ export function clusterChannel(schema: string, topic: 'account' | 'game') {
   return 'netrunner_' + topic + '_' + createHash('sha256').update(schema).digest('hex').slice(0, 40)
 }
 
-type Change = RoomUpdates & {
-  privateTo?: string; renamed?: boolean; reopened?: boolean; match?: string; seats?: string[]
-  lobbyChat?: boolean; presenceOnly?: boolean; portraitOwner?: string
+export type GameUpdates = RoomUpdates & {
+  privateTo?: string; reopened?: boolean; match?: Match; lobbyChat?: boolean
+}
+
+// Replicas receive routing hints only. They read private state and check
+// permissions themselves. Never put a command result or board in NOTIFY.
+export type Change = Omit<GameUpdates, 'match'> & {
+  renamed?: boolean; match?: string; seats?: string[]
+  presenceOnly?: boolean; portraitOwner?: string
   audienceEvent?: ChatEvent; sync?: boolean
 }
 
@@ -92,9 +98,9 @@ export async function clusterEvents(game: pg.Client, onChange: (change: Change) 
     },
     // Call inside the command transaction. PostgreSQL delivers this only
     // after commit, even if the originating pod dies before sending a reply.
-    changed(db: pg.Client, { match, rooms, starting, reopened, privateTo, lobbyChat, roomChat, spectatorRoom, roomEvent, seatedOwner, expiredRooms }:
-      RoomUpdates & Pick<Change, 'reopened' | 'privateTo' | 'lobbyChat'> & { match?: Match }) {
-      return notify(db, { privateTo, reopened, rooms, starting, lobbyChat, roomChat, spectatorRoom, roomEvent, seatedOwner, expiredRooms,
+    changed(db: pg.Client, { match, rooms, activityOnly, starting, reopened, privateTo, lobbyChat, roomChat, spectatorRoom, roomEvent, seatedOwner, expiredRooms }:
+      GameUpdates) {
+      return notify(db, { privateTo, reopened, rooms, activityOnly, starting, lobbyChat, roomChat, spectatorRoom, roomEvent, seatedOwner, expiredRooms,
         match: match?.id, seats: privateTo ? [privateTo] : match && [match.seats.corp.owner, match.seats.runner.owner] })
     },
     async close() {

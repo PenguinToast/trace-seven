@@ -924,5 +924,12 @@
     "changes": [
       "In multiplayer, Create room defaults to public seats. Who can watch now defaults to Anyone even if you choose Invite only. Your saved room settings still apply."
     ]
+  },
+  {
+    "id": "saved-move-board-refresh",
+    "title": "Saved moves",
+    "changes": [
+      "If the board update fails after your move is saved, the game now retries the update without saying your move failed."
+    ]
   }
 ]

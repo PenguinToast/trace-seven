@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import pg from 'pg'
 import { connectPrimary } from './primary.ts'
+import { pipeline } from './pipeline.ts'
 import { WebSocket } from 'ws'
 import { annotateStep, authQueueWait, traceStep, traceSync } from './tracing.ts'
 import { accountOperation } from './accounts/operations.ts'
@@ -17,7 +18,8 @@ import { verifiedAccess } from './accessIdentity.ts'
 import { accountOrigin, clientNetwork, publicOrigin } from './network.ts'
 import { budget, expireSocket, extendSocket, send, socketActive } from './transport.ts'
 import { takeAttempt } from './limits.ts'
-import { validSession, type SocketIdentity } from './session.ts'
+import { authorizedReaders, validSession, type SocketIdentity } from './session.ts'
+import type { MatchRow } from './saveMatch.ts'
 import { renameLiveSeats } from './seatNames.ts'
 import { claimGuestGames } from './replayRetention.ts'
 
@@ -209,23 +211,21 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
     })
   })
   await db.query('LISTEN ' + channel)
-  // Reads and fanout use their existing repeatable-read snapshot so the
-  // session decision and private game state refer to the same commit.
-  async function authorizedSockets(candidates: WebSocket[], client: pg.Client) {
+  // Check sessions inside the read transaction or alongside the exact
+  // match row that was just written. A stale row requires a fresh read.
+  function authorizedSockets(candidates: WebSocket[], client: pg.Client): Promise<Set<WebSocket>>
+  function authorizedSockets(candidates: WebSocket[], client: pg.Client, row: MatchRow): Promise<Set<WebSocket> | undefined>
+  async function authorizedSockets(candidates: WebSocket[], client: pg.Client, row?: MatchRow) {
     const devices = candidates.flatMap(ws => {
       const player = sockets.get(ws)
       return player && ws.readyState === WebSocket.OPEN ? [{ ws, player }] : []
     })
     const allowed = new Set<WebSocket>()
-    if (!devices.length) return allowed
-    const { rows } = await client.query<{ index: number }>(`
-      SELECT (p.ordinality - 1)::integer AS index
-      FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS p(owner,token,ordinality)
-      WHERE (p.token IS NULL AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.owner=p.owner))
-         OR EXISTS (SELECT 1 FROM sessions s WHERE s.owner=p.owner AND s.token=p.token AND s.expires>now())`,
-      [devices.map(d => d.player.owner), devices.map(d => d.player.session ?? null)])
-    for (const row of rows) {
-      const { ws } = devices[row.index]
+    if (!devices.length && !row) return allowed
+    const indices = await authorizedReaders(client, devices.map(d => d.player), row)
+    if (!indices) return
+    for (const index of indices) {
+      const { ws } = devices[index]
       if (socketActive(ws)) allowed.add(ws)
     }
     for (const { ws } of devices) if (!allowed.has(ws)) ws.close(4001, 'Session changed')
@@ -234,8 +234,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
   async function authorize(ws: WebSocket, client: pg.Client) {
     const p = sockets.get(ws)
     if (!p || ws.readyState !== WebSocket.OPEN) return false
-    await lockOwner(client, p.owner, true)
-    const valid = await validSession(client, p)
+    const valid = await pipeline(client, lockOwner(client, p.owner, true), () => validSession(client, p))
     if (!valid) ws.close(4001, 'Session changed')
     return !!valid && socketActive(ws)
   }

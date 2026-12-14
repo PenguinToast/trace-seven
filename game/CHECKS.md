@@ -31,6 +31,19 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Move transactions and board delivery · December 14, 2026
+
+Compared with `7b368187` using two local Bun servers and disposable PostgreSQL schemas. Each server hosted both signed-in seats. A temporary Unix socket proxy counted statements and outstanding requests on the gameplay connection. Used the [starter fixture](bench/archiveFixture.ts), alternating which server acted first. Matched the seat and action for each decision and checked delivery to both seats. Discarded 20 warmups and measured 120 pairs per condition.
+
+| PostgreSQL response delay | Previous acknowledgement, median / p95 | Revised acknowledgement, median / p95 |
+| --- | --- | --- |
+| None added | 5.92 / 10.18 ms | 5.49 / 8.84 ms |
+| 5 ms timer per response chunk | 103.98 / 124.80 ms | 54.77 / 73.24 ms |
+
+The warm path went from 14 statements to 11. With the delay the proxy saw 14 sequential waits before and 7 after in every pair. Without delay it saw 8 groups in three revised samples because replies could arrive before the next statement reached the proxy. The timer can overshoot. These timings exclude cold recovery, lobby activity changes and production load.
+
+[Replica checks](tests/server/replicas.test.ts) cover a revocation while waiting on the account lock, replaying a receipt on another pod and reconnecting only the affected table after repeated delivery failures. A separate one-time failure after commit confirmed the move, delivered revision 1 to the opponent and returned the same revision on retry. [Spectator checks](tests/server/spectating.test.ts) cover a revoked session and an invitation removed in a second write within the same transaction. [Room activity checks](tests/server/roomActivity.test.ts) verify board delivery before the directory update on both pods. No UI controls or layouts changed.
+
 ## Lobby viewing with invite-only seats · December 14, 2026
 
 - On the 68 Chromium and WebKit layouts above, switched to **Invite only** with a fresh account and after creating a public room. **Who can watch** stayed on **Anyone**. A second account used **Watch room** and followed the deal. It could neither take a seat through the listing nor see the players’ hands.
