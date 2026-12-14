@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
 import { applyBoard, type Board } from '../../engine/playbackDelta.ts'
 import type { RoomInfo, Snapshot, LogPage } from '../../protocol.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { accountNodes } from './publicServer.ts'
-import { localServer, nextRevision, session, viewingClosed, type Peer } from './testServer.ts'
+import { localServer, nextRevision, peerSeat, session, viewingClosed, type Peer } from './testServer.ts'
 
 type Policy = { private: boolean; spectators?: boolean; publicSpectators?: boolean; fullInfo?: boolean; publicFullInfo?: boolean }
 const identities = { corp: decks['starter-corp'].identity, runner: decks['starter-runner'].identity }
@@ -20,6 +21,42 @@ async function ready(corp: Peer, runner: Peer, room: string, policy: Policy): Pr
   assert.ok(match)
   return match
 }
+
+test('local publication checks sessions and a changed invitation before sending private hands', { timeout: 30000 }, async t => {
+  const { db, peer } = await localServer(t)
+  const [corp, runner, coach, viewer] = [await peer('a'), await peer('b'), await peer('c'), await peer('d')]
+  const policy = { private: true, spectators: true, fullInfo: true }
+  const match = await ready(corp, runner, await create(corp, runner, policy), policy)
+  const { watch, move } = session(match)
+  const { fullKey } = await watch(corp)
+  for (const p of [coach, viewer]) await p.send('spectate', { match, fullKey, perspective: 'omni' })
+  const received: number[] = []
+  for (const p of [coach, viewer]) p.ws.on('message', raw => {
+    const { snapshot } = JSON.parse(raw.toString())
+    if (snapshot?.brief.revision) received.push(snapshot.brief.revision)
+  })
+
+  // Revoke without an account notification. Only the other viewer gets the move.
+  await db.query('DELETE FROM sessions WHERE owner=$1', [peerSeat('c').owner])
+  const closed = once(coach.ws, 'close'), first = nextRevision(viewer.ws, match, 1)
+  await move(corp, 'keep')
+  assert.equal((await closed)[0], 4001)
+  await first
+
+  // Change the invitation after the position write, with identical revision
+  // and transaction ID. Publication must reload the policy and close the feed.
+  await db.query(`CREATE FUNCTION revoke_invitation() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      UPDATE matches SET data=(data::jsonb - 'fullKey')::text;
+      RETURN NEW;
+    END $$;
+    CREATE TRIGGER revoke_invitation AFTER INSERT ON receipts
+    FOR EACH ROW EXECUTE FUNCTION revoke_invitation()`)
+  const revoked = viewingClosed(viewer, match)
+  await move(runner, 'keep')
+  await revoked
+  assert.deepEqual(received, [1])
+})
 
 test('Each player locks in a public back at ready. Swapping sides changes only the new deal.', async t => {
   const { peer } = await localServer(t)

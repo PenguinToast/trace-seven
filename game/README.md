@@ -741,7 +741,7 @@ Passwords use salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Pas
 | Smart pauses | [Priority](engine/priority.ts) applies private preferences and public board stops. Card definitions advise Smart when to pause. [Breaker logic](engine/breakers.ts) ranks legal plays. |
 | Hidden information | [Board projection](engine/projection.ts) controls card visibility. [Server projections](server/model.ts) control access to seats and match history. |
 | AI and hints | [AI entry point](ai.ts) and [strategy guide](AI.md) |
-| Server requests | [Server](server.ts) authorizes sockets and manages receipts and broadcasts. [Commands](server/commands.ts) assigns request budgets, checks seats and validates move plans. [Rooms](server/rooms.ts) and [solo setup](server/solo.ts) handle their respective game modes. |
+| Server requests | [Server](server.ts) coordinates authorization, receipts and post-commit updates. [Commands](server/commands.ts) assigns request budgets, checks seats and validates move plans. [Rooms](server/rooms.ts) and [solo setup](server/solo.ts) handle their respective game modes. [Board publication](server/boardPublisher.ts) sends each authorized socket its perspective. |
 | Recovery and accounts | [Match storage](server/matchStore.ts) owns transactions and live engines. One [archive worker](server/archiveWorker.ts) serves logs, rewind pickers and replays on a separate read-only connection. Applying a rewind stays on the gameplay connection. [Accounts](server/auth.ts) owns sessions and transactions. [Account helpers](server/accounts) validate inputs, verify credentials and serialize profiles. |
 | Archive reads | [Command policy](server/archiveCommands.ts) defines access and routing. The [reader](server/archiveReader.ts) checks grants in the read transaction. The [timeline](server/timeline.ts) resolves parent links, the [branch cursor](server/archiveBranch.ts) streams deltas and [board storage](server/boardStorage.ts) verifies positions. [History](server/history.ts) builds rewind and replay responses. [Archive logs](server/archiveLogs.ts) owns the per-viewer events, checked positions and page cursors. |
 | Game outcomes | The engine records a [win condition](outcomes.ts) separately from the caption. Use the condition for progression, AI evaluation, stats and match controls. Older journals and replays are decoded by the same helper. |
@@ -789,6 +789,19 @@ Card art uses the [shared catalog](cardStyles.ts). Register a stable style ID, a
 Run `./with-bun npm run check:saves` to [check active games and playable rewind targets](REPLAY.md#checking-an-update) before changing builds. It reports aggregate counts and leaves the saves untouched.
 
 [Match persistence](server/saveMatch.ts) stores a decision, its compressed step and the updated match in a single statement. The surrounding transaction also protects the retry receipt and notifies other pods on commit. [Receipt pruning](server/receipts.ts) checks for excess before ordering old entries, preserving the 512-entry limit per owner. Only signed-in players take multiplayer presence leases. The separate report mail pool keeps its one connection across quiet polls.
+
+The gameplay connection [pipelines ordered statements](server/pipeline.ts). A warm, single-decision player move waits for six groups through commit.
+
+1. Begin at read committed, take the shared account lock and check the session.
+2. Take the owner's receipt lock and look up the request ID.
+3. Lock and load the match. Check the seat, branch and revision before applying the move.
+4. Save the position and retain the written row's identity alongside the projected board.
+5. Write the receipt and notify other replicas in the same transaction.
+6. Check the socket again and commit.
+
+Each advisory lock and its protected read are separate statements. If a lock waits, the read sees the previous holder's commit. Drain every submitted statement before rollback or connection reuse.
+
+After commit, [one read](server/session.ts) checks the local recipients and the exact match row (`id`, `xmin`, `ctid`) at the same snapshot. The row identity is only for immediate publication. A private setting or invitation can change without advancing the board revision. When the row matches, the publisher uses the serialized match metadata and the frame already produced by the engine. A changed row, cold portraits, an admin feed or a remote notification uses a fresh repeatable-read transaction. Activity-only lobby refreshes share a queued job after board delivery. If delivery fails, confirm the saved request and retry the board read. A second failure asks affected sockets to reconnect. [Measurements and failure checks](CHECKS.md#move-transactions-and-board-delivery--december-14-2026).
 
 [Bot turns](server/botTurn.ts) plan from the scheduled offer using a copy of the bot's memory, before opening the write transaction. The gameplay queue still serializes the work. Once the match is locked, the server checks the human is online and compares the saved match with that offer. A changed match gets a fresh turn. Only a current decision can commit memory and a move together.
 

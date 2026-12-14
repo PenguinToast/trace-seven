@@ -11239,5 +11239,7 @@
   "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "En multijugador, «Crear sala» ahora permite que cualquiera se una por defecto y recuerda tus ajustes para la próxima vez. Si eliges «Con invitación», los espectadores necesitan un enlace por defecto.",
   "Archives in puzzles": "Los Archivos en los retos",
   "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "En el editor de retos, elige si cada carta de los Archivos empieza boca arriba o boca abajo.",
-  "In multiplayer, Create room defaults to public seats. Who can watch now defaults to Anyone even if you choose Invite only. Your saved room settings still apply.": "En multijugador, «Crear sala» permite que cualquiera juegue por defecto. En «Quién puede mirar», la opción predeterminada ahora es «Todos» aunque elijas «Con invitación». Los ajustes de sala que hayas guardado siguen vigentes."
+  "In multiplayer, Create room defaults to public seats. Who can watch now defaults to Anyone even if you choose Invite only. Your saved room settings still apply.": "En multijugador, «Crear sala» permite que cualquiera juegue por defecto. En «Quién puede mirar», la opción predeterminada ahora es «Todos» aunque elijas «Con invitación». Los ajustes de sala que hayas guardado siguen vigentes.",
+  "Saved moves": "Jugadas guardadas",
+  "If the board update fails after your move is saved, the game now retries the update without saying your move failed.": "Si el tablero no se actualiza después de guardar tu jugada, el juego ahora vuelve a intentar actualizarlo sin decir que la jugada ha fallado."
 }

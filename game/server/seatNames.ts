@@ -86,5 +86,6 @@ export function livePortraits(db: Client) {
     while (cache.size > 1024) cache.delete(cache.keys().next().value!)
     return result
   }
-  return { get, invalidate: (owner: string) => cache.delete(owner) }
+  const cached = (m: Match) => !m.room || sides.every(s => !m.seats[s].account || cache.has(m.seats[s].owner))
+  return { get, cached, invalidate: (owner: string) => cache.delete(owner) }
 }

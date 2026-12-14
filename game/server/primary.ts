@@ -26,13 +26,13 @@ function unavailable(error: unknown) {
 
 // Retry only the connection and a read-only probe. Never rerun a migration,
 // lock acquisition, transaction or command on another session.
-export async function connectPrimary(connectionString = process.env.DATABASE_URL, waitMs = 90_000) {
+export async function connectPrimary(connectionString = process.env.DATABASE_URL, waitMs = 90_000, pipeline = false) {
   if (!connectionString) throw Error('Set DATABASE_URL to a PostgreSQL connection URL')
   const deadline = performance.now() + waitMs
   let backoff = 250
   for (;;) {
     const remaining = () => Math.max(1, Math.min(3000, Math.ceil(deadline - performance.now())))
-    const db = new pg.Client({ connectionString, connectionTimeoutMillis: remaining() })
+    const db = new pg.Client({ connectionString, connectionTimeoutMillis: remaining(), pipeline })
     let failure: Error | undefined
     const failed = (error: Error) => { failure = error }
     db.on('error', failed)

@@ -11,6 +11,10 @@ type Position = {
   decision?: Pick<View, 'turn' | 'phase'>
 }
 
+// Valid only for the immediate post-commit publication. Another transaction
+// changes xmin. A second write in the same transaction changes ctid.
+export type MatchRow = { id: string; xmin: string; ctid: string }
+
 const upsert = `INSERT INTO matches(id,c,r,data) VALUES ($1,$2,$3,$4)
   ON CONFLICT (id) DO UPDATE SET data=excluded.data`
 const step = `recorded AS (
@@ -30,13 +34,16 @@ const decision = `indexed AS (
 // The three writes touch different tables. All consume the same revision,
 // never each other's uncommitted output. An opening has no decision.
 export async function saveMatch(db: Client, m: Match, position?: Position) {
-  const values: unknown[] = [m.id, m.seats.corp.owner, m.seats.runner.owner, JSON.stringify(storedMatch(m))]
+  const data = JSON.stringify(storedMatch(m))
+  const values: unknown[] = [m.id, m.seats.corp.owner, m.seats.runner.owner, data]
   let sql = upsert
   if (position) {
     values.push(m.head, position.parent, position.side ?? null, position.frame)
     const move = position.decision
     if (move) values.push(move.turn, move.phase, checkpoint(m))
     sql = move ? `WITH ${step}, ${decision} ${upsert}` : `WITH ${step} ${upsert}`
+    sql += ' RETURNING id, xmin::text, ctid::text'
   }
-  await traceStep('db.save', () => db.query(sql, values))
+  const { rows } = await traceStep('db.save', () => db.query<MatchRow>(sql, values))
+  if (position) return { row: rows[0], data }
 }

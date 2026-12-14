@@ -13,7 +13,8 @@ import {
 } from './archiveCommands.ts'
 import type { MatchStore } from './matchStore.ts'
 import { allowsSpectatorChat, rewindRestriction, guidedLesson, roomActivityMinute, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type RoomProfile, type Seat } from './model.ts'
-import { changeRoom, openRoom, postRoomChat, readRoomDefaults, voteRematch, type RoomUpdates } from './rooms.ts'
+import { changeRoom, openRoom, postRoomChat, readRoomDefaults, voteRematch } from './rooms.ts'
+import type { GameUpdates } from './clusterEvents.ts'
 import { appendChat, chatLines, spectatorChatEnabled } from './chat.ts'
 import { replayLink, setReplayLink } from './replayLinks.ts'
 import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
@@ -163,13 +164,12 @@ async function decide(
   }
   if (op === 'move' && m.revision === p.revision && p.key !== 'free-play')
     return { match: m, value: m.revision, privateTo: m.seats[side].owner }
-  const listingChanged = !!m.room && (finished !== !!m.winner || previousActivity !== roomActivityMinute(m))
-  return { match: m, value: m.revision, rooms: listingChanged, reopened: finished && !m.winner }
+  const statusChanged = !!m.room && finished !== !!m.winner
+  const rooms = statusChanged || (!!m.room && previousActivity !== roomActivityMinute(m))
+  return { match: m, value: m.revision, rooms, activityOnly: rooms && !statusChanged, reopened: finished && !m.winner }
 }
 
-type Reply = RoomUpdates & ArchiveReply & {
-  privateTo?: string; reopened?: boolean; match?: Match; lobbyChat?: boolean
-}
+type Reply = GameUpdates & ArchiveReply
 
 export type PlayerConnection = {
   connectionId?: string
@@ -372,7 +372,8 @@ export async function handleCommand(
     const previousActivity = roomActivityMinute(m)
     if (side && !m.winner) m.lastActiveAt = Date.now()
     await store.save(m)
-    return { match: m, value, rooms: previousActivity !== roomActivityMinute(m) }
+    const rooms = previousActivity !== roomActivityMinute(m)
+    return { match: m, value, rooms, activityOnly: rooms }
   }
   if (op === 'spectate') {
     checkSpectator(m, side)

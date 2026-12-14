@@ -131,6 +131,8 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
 // internal to the replicas, independent of its display name.
 export type RoomUpdates = {
   rooms?: boolean; roomChat?: string[]; spectatorRoom?: string
+  // Keep rooms=true so older replicas also refresh a changed activity minute.
+  activityOnly?: boolean
   // Preserve the deal notice if another replica has already finished the game.
   starting?: string
   roomEvent?: ChatEvent; seatedOwner?: string

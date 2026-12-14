@@ -2,7 +2,7 @@ import type { IncomingMessage } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { DatabaseError } from 'pg'
 import { lostSession } from './server/primary.ts'
-import { annotateCommand, traceStep, traceSync } from './server/tracing.ts'
+import { annotateCommand, annotateStep, traceStep, traceSync } from './server/tracing.ts'
 import { WebSocket } from 'ws'
 import { servingRelease } from './server/releases.ts'
 import { heistEdition } from './heist/model.ts'
@@ -11,9 +11,8 @@ import { InvalidInstall } from './engine.ts'
 import { InvalidPick } from './engine/groupPick.ts'
 import { InvalidDiscard } from './engine/turnDiscard.ts'
 import { InvalidBreak } from './engine/breakers.ts'
-import { replayExpired, rival, type Brief, type ReleaseInfo } from './protocol.ts'
+import { replayExpired, rival, type ReleaseInfo } from './protocol.ts'
 import { playSpeed } from './playSpeed.ts'
-import type { Side } from './types.ts'
 import { playBotTurn, type BotTurn } from './server/botTurn.ts'
 import type { DraftSummary } from './puzzles/author.ts'
 import { confirmedDraft } from './server/puzzleDrafts.ts'
@@ -21,7 +20,7 @@ import { storageUsage } from './server/storageUsage.ts'
 import { openReplica, openStorage } from './server/storage.ts'
 import { accounts } from './server/auth.ts'
 import { isAdmin } from './server/adminRole.ts'
-import { adminSnapshot } from './server/adminPlayback.ts'
+import { boardPublisher } from './server/boardPublisher.ts'
 import { digest } from './server/accounts/credentials.ts'
 import { clientNetwork, publicOrigin, publicOrigins } from './server/network.ts'
 import { budget, listen, send, sendEncoded } from './server/transport.ts'
@@ -33,20 +32,20 @@ import { limits } from './server/limits.ts'
 import { submitBugReport } from './server/bugReports.ts'
 import { startReportMail } from './server/bugReportMail.ts'
 import { bugReportEmailEnabled, sendBugReport } from './server/accounts/email.ts'
-import { chatLines, postLobbyChat, readLobbyChat, spectatorChatEnabled } from './server/chat.ts'
+import { chatLines, postLobbyChat, readLobbyChat } from './server/chat.ts'
 import { matchStore } from './server/matchStore.ts'
 import { compressReplay } from './server/history.ts'
 import { linkChanged } from './server/replayLinks.ts'
 import { readReceipt, writeReceipt, sweepTransient } from './server/receipts.ts'
+import { pipeline } from './server/pipeline.ts'
 import { sweepReplays } from './server/replayRetention.ts'
 import { sweepWaitingRooms } from './server/rooms.ts'
 import { saveTotals, type Backfill } from './server/scorecards.ts'
-import { clusterEvents } from './server/clusterEvents.ts'
+import { clusterEvents, type Change, type GameUpdates } from './server/clusterEvents.ts'
 import { commandPolicy, handleCommand, type PlayerConnection } from './server/commands.ts'
-import { permitsViewing, viewingSnapshot } from './server/spectator.ts'
-import type { ChatEvent, Perspective, Snapshot, SpectatorRoom } from './protocol.ts'
+import type { ChatEvent, SpectatorRoom } from './protocol.ts'
 import { opponentDelay } from './server/opponentDelay.ts'
-import { allowsSpectatorChat, isSolo, isViewer, publicFullViewing, savedScorecards, seat, seatOwners, roomInfo, snapshot, type RoomProfile, type Match, type Head } from './server/model.ts'
+import { allowsSpectatorChat, isSolo, isViewer, publicFullViewing, seat, seatOwners, roomInfo, type RoomProfile, type Match, type Head } from './server/model.ts'
 import { check, identifier, Invalid, isRecord, report } from './server/validation.ts'
 
 if (!process.versions.bun) throw Error('The game server requires Bun. Start it with ./play or npm start.')
@@ -96,77 +95,6 @@ function online(owner: string) {
   }
   return latest
 }
-async function publish(matchId: string, { reopened, renamed, rooms, privateTo, audienceEvent }: {
-  reopened?: boolean; renamed?: boolean; rooms?: boolean; privateTo?: string; audienceEvent?: ChatEvent
-} = {}) {
-  let revoked = false
-  await store.read(async () => {
-    const m = await store.get('matches', matchId)
-    if (replayExpired(m)) return
-    if (m.winner && !savedScorecards(m)) queueTotals(m.id)
-    const interested = [...connections].filter(([, c]) => privateTo ? c.owner === privateTo : c.user
-      ? seat(m, c.owner) || c.following?.match === m.id || c.adminWatch?.match === m.id
-      : isSolo(m) && seat(m, c.owner))
-    const recipients = await auth.authorizedSockets(interested.map(([ws]) => ws), db)
-    if (recipients.size) {
-      const prev = await store.head(m)
-      const portraits = await store.portraits.get(m)
-      const boards = new Map<Perspective, Snapshot>()
-      let adminBoard: Snapshot | undefined
-      const viewers = cluster.audience.names(m.id)
-      const chatNumber = spectatorChatEnabled(m) ? m.messages?.at(-1)?.n : undefined
-      // Reopening a result can reveal earlier wins or lesson completions
-      // omitted from the compact lobby. Refresh once per affected seat.
-      const progress = reopened ? new Map<Side, Brief[]>() : undefined
-      for (const ws of recipients) {
-        const c = connections.get(ws)
-        if (!c) continue
-        const s = seat(m, c.owner)
-        if (s) {
-          if (progress && !progress.has(s)) progress.set(s, await store.archive.lobbyGames(c.owner, !c.user))
-          const board = snapshot(m, s, prev, store.botErrors.get(m.id), viewers)
-          board.portraits = portraits
-          send(ws, { snapshot: board, games: progress?.get(s) })
-          if (audienceEvent) send(ws, { spectatorEvent: audienceEvent })
-        }
-        const watch = c.adminWatch
-        if (watch?.match === m.id && (renamed || watch.revision !== m.revision) && await adminAccess(ws, c)) {
-          if (prev.frame.omni) {
-            adminBoard ??= adminSnapshot(m, prev)
-            send(ws, { adminBoard })
-            watch.revision = m.revision
-          } else {
-            delete c.adminWatch
-            send(ws, { adminClosed: m.id })
-          }
-        }
-        if (c.following?.match !== m.id) continue
-        if (!permitsViewing(m, c.following) || !prev.frame.spectator || s) {
-          delete c.following
-          revoked = true
-          send(ws, { viewingClosed: m.id })
-          continue
-        }
-        if (audienceEvent && spectatorChatEnabled(m) && c.user !== audienceEvent.name)
-          send(ws, { spectatorEvent: audienceEvent })
-        // A viewing policy change refreshes the directory and may remove
-        // the perspective switcher without advancing the board.
-        if (rooms || renamed || c.following.revision !== m.revision || c.following.chatNumber !== chatNumber) {
-          const { perspective } = c.following
-          if (!boards.has(perspective)) boards.set(perspective, viewingSnapshot(m, prev, c.following))
-          const board = boards.get(perspective)!
-          board.portraits = portraits
-          send(ws, { snapshot: board.allowSpectatorChat ? { ...board, chat: chatLines(m, c.owner) } : board })
-          c.following.revision = m.revision
-          c.following.chatNumber = chatNumber
-        }
-      }
-      if (!m.winner) schedule(m, prev)
-    }
-    if (m.winner) store.release(m.id)
-  })
-  if (revoked) await cluster.audience.update(connections.values())
-}
 // Match snapshots update the two players' game lists. Only a newly
 // connected client needs the recent and resumable games and progress.
 let trackedRoomOwners: string[] = []
@@ -176,6 +104,17 @@ function presenceChanged(current: Set<string>) {
 }
 async function refreshPresence() {
   if (trackedRoomOwners.length && presenceChanged(await cluster.present(trackedRoomOwners))) await roomsChanged()
+}
+// A minute change only needs the latest directory. Let queued boards and
+// replies through first, and share one read across their activity notices.
+let activityQueued = false
+function scheduleRoomActivity() {
+  if (activityQueued || stopping) return
+  activityQueued = true
+  void enqueue('presence', async () => {
+    activityQueued = false
+    await roomsChanged()
+  })
 }
 async function roomsChanged(initial?: WebSocket, starting?: string, roomChat?: string[], event?: ChatEvent) {
   const players = [...connections].filter(([, c]) => c.user && (!roomChat || roomChat.includes(c.owner))).map(([ws]) => ws)
@@ -283,6 +222,34 @@ function enqueue(work: QueueJob, fn: () => Promise<void>) {
   if (stopping) return Promise.resolve()
   return scheduleJob(work, telemetry.queued(work, fn))
 }
+
+// A delivery error cannot change a committed receipt. Recover from fresh
+// reads in the game queue, without replaying the command or chat events.
+function deliveryFailed(error: unknown) {
+  if (lostSession(error)) databaseLost()
+  annotateStep({ error_type: error instanceof DatabaseError ? 'database' : 'internal' })
+  report(error)
+}
+
+async function publishDirectory(update: GameUpdates | Change, resync = false) {
+  if (update.rooms && !update.activityOnly)
+    await roomsChanged(undefined, update.starting, update.roomChat, resync ? undefined : update.roomEvent)
+  if (update.lobbyChat) await lobbyChatChanged()
+  if (update.spectatorRoom) await spectatorRoomChanged(update.spectatorRoom, update.seatedOwner)
+  for (const id of update.expiredRooms ?? []) await spectatorRoomChanged(id)
+}
+
+async function publishCommitted(update: GameUpdates | Change) {
+  try {
+    await publishDirectory(update)
+  } catch (error) {
+    deliveryFailed(error)
+    enqueue('cluster', () => publishDirectory(update, true))
+  }
+  if (update.match) await publish(update.match, update)
+  if (update.activityOnly) scheduleRoomActivity()
+}
+
 function schedule(m: Match, prev: Head) {
   if (m.room || m.winner || timers.has(m.id) || store.botErrors.has(m.id)) return
   const s = seat(m, 'AI')!
@@ -314,7 +281,7 @@ async function playBot(turn: BotTurn) {
     return
   }
   if (result?.retry) schedule(result.retry.match, result.retry.head)
-  if (result?.moved) await publish(result.moved.id)
+  if (result?.moved) await publishCommitted({ match: result.moved })
 }
 
 const requests = budget(120, 10)
@@ -447,7 +414,6 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
     // before the first transaction commits. Wait for its receipt under lock.
     const hash = digest(raw)
     const result = await store.write(async () => {
-      if (!await traceStep('ws.authorize', () => auth.authorize(ws, db))) return
       if (command.admin) check(await adminAccess(ws, connection), 'Admin access required.')
       const previous = await traceStep('db.receipt', () => readReceipt(db, o, id))
       if (previous) {
@@ -493,23 +459,14 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
       const saved = draft ? { id, value: { id: draft.id, revision: draft.revision } }
         : command.op === 'setReplayLink' ? { id, value: digest(JSON.stringify(response.value)) } : response
       const receipt = board?.guestExpiresAt ? { ...saved, guestMatch: board.id } : saved
-      await traceStep('db.receipt', () => writeReceipt(db, o, id, hash, receipt))
-      await cluster.changed(db, reply)
+      await pipeline(db, traceStep('db.receipt', () => writeReceipt(db, o, id, hash, receipt)),
+        () => cluster.changed(db, reply))
       return { reply, response }
-    }, ws)
-    if (!result) {
-      outcome = 'rejected'
-      return
-    }
+    }, { ws, authorize: () => traceStep('ws.authorize', () => auth.authorize(ws, db)) })
     const { reply, response } = result
     if (reply && command.op === 'reportBug') reportMail?.wake()
     annotateCommand({ write_result: reply ? 'committed' : 'replayed' })
-    if (reply) await traceStep('ws.publish', async () => {
-      if (reply.rooms) await roomsChanged(undefined, reply.starting, reply.roomChat, reply.roomEvent)
-      if (reply.lobbyChat) await lobbyChatChanged()
-      if (reply.spectatorRoom) await spectatorRoomChanged(reply.spectatorRoom, reply.seatedOwner)
-      if (reply.match) await publish(reply.match.id, reply)
-    })
+    if (reply) await traceStep('ws.publish', () => publishCommitted(reply))
     traceSync('ws.reply', () => send(ws, response))
     outcome = 'ok'
   } catch (e) {
@@ -553,17 +510,13 @@ const cluster = await clusterEvents(db, change => {
         for (const r of rooms ?? []) if (r.match && seat(r, change.portraitOwner))
           await publish(r.match, { rooms: true })
       }
-    } else if (change.rooms) await roomsChanged(undefined, change.starting, change.roomChat, change.roomEvent)
-    if (change.lobbyChat) await lobbyChatChanged()
-    if (change.spectatorRoom) await spectatorRoomChanged(change.spectatorRoom, change.seatedOwner)
-    for (const id of change.expiredRooms ?? []) await spectatorRoomChanged(id)
-    // Recheck subscriptions after any in-flight spectate request on this pod.
-    if (change.match && [...connections.values()].some(c =>
-      change.seats?.includes(c.owner) || (!change.privateTo &&
-        (c.following?.match === change.match || c.adminWatch?.match === change.match))))
-      await publish(change.match, change)
+    } else await publishCommitted(change)
   })
 }, process.env.DATABASE_URL, databaseLost)
+const publish = boardPublisher({
+  db, store, connections, audience: cluster.audience, authorizedSockets: auth.authorizedSockets,
+  adminAccess, schedule, queueTotals, deliveryFailed, repair: run => { void enqueue('cluster', run) },
+})
 // PostgreSQL releases the presence locks of a crashed pod, even though the
 // pod cannot send its departure notice. Refresh only rooms whose seats changed.
 const presenceCheck = setInterval(() => {

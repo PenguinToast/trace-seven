@@ -2,9 +2,73 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import test from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { decks } from '../../catalog.ts'
-import { nextRevision, session } from './testServer.ts'
+import { localServer, nextRevision, peerSeat, session } from './testServer.ts'
 import { accountNodes } from './publicServer.ts'
+
+test('failed board delivery confirms the saved move and reconnects only the affected table', { timeout: 15000 }, async t => {
+  const game = await localServer(t, { AI_DELAY: '60000' })
+  const pilot = await game.peer('pilot'), unrelated = await game.peer('unrelated')
+  const match = await pilot.send('solo', {
+    side: 'corp', level: 1, deck: decks['starter-corp'], enemy: decks['starter-runner'],
+  })
+  const { watch, stamp } = session(match)
+  const opening = await watch(pilot)
+  const move = { ...stamp(opening), key: opening.view.actions.find(a => a.kind === 'keep')!.key }
+  // Authorization succeeds for the move. Once its receipt exists, fail
+  // both the initial broadcast and the fresh read used to repair it.
+  await game.db.query(`ALTER TABLE sessions RENAME TO saved_sessions;
+    CREATE FUNCTION check_delivery() RETURNS boolean LANGUAGE plpgsql AS $$
+      BEGIN
+        IF EXISTS (SELECT FROM receipts WHERE id='keep') THEN RAISE EXCEPTION 'delivery unavailable'; END IF;
+        RETURN TRUE;
+      END $$;
+    CREATE VIEW sessions AS SELECT * FROM saved_sessions WHERE check_delivery()`)
+  const closed = once(pilot.ws, 'close')
+  assert.equal(await pilot.send('move', move, 'keep'), 1)
+  assert.equal((await closed)[0], 1012)
+  await game.db.query('DROP VIEW sessions; ALTER TABLE saved_sessions RENAME TO sessions')
+  const resumed = await game.signed('pilot', pilot.cookie)
+  assert.equal(await resumed.send('move', move, 'keep'), 1)
+  assert.equal((await watch(resumed)).brief.revision, 1)
+  assert.equal(unrelated.ws.readyState, unrelated.ws.OPEN)
+})
+
+test('a move waiting on a credential change sees the revocation even without a socket notification', {
+  timeout: 15000,
+}, async t => {
+  const { db, peer } = await localServer(t, { AI_DELAY: '60000' })
+  const player = await peer('pilot')
+  const match = await player.send('solo', {
+    side: 'corp', level: 1, deck: decks['starter-corp'], enemy: decks['starter-runner'],
+  })
+  const { watch, stamp } = session(match)
+  const opening = await watch(player)
+  const key = opening.view.actions.find(a => a.kind === 'keep')!.key
+  const { owner } = peerSeat('pilot')
+  const closed = once(player.ws, 'close')
+  await db.query('BEGIN')
+  try {
+    await db.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':account:' || $1, 0))", [owner])
+    await db.query('DELETE FROM sessions WHERE owner=$1', [owner])
+    player.ws.send(JSON.stringify({ op: 'move', ...stamp(opening), key, id: 'revoked' }))
+    const until = Date.now() + 4000
+    while (!(await db.query(`SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted
+      AND pg_backend_pid()=ANY(pg_blocking_pids(pid))`)).rowCount) {
+      assert.ok(Date.now() < until, 'The move did not wait for the credential change')
+      await delay(10)
+    }
+    await db.query('COMMIT')
+  } catch (error) {
+    await db.query('ROLLBACK')
+    throw error
+  }
+  assert.equal((await closed)[0], 4001)
+  const renewed = await peer('pilot')
+  assert.deepEqual(stamp(await watch(renewed)), stamp(opening))
+  assert.equal((await db.query("SELECT 1 FROM receipts WHERE id='revoked'")).rowCount, 0)
+})
 
 test('private seats on active replicas receive moves and resume the same command receipt after reconnect', { timeout: 45000 }, async t => {
   const { left, right, a, b } = await accountNodes(t)

@@ -11280,5 +11280,7 @@
   "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "在多人對戰中，「建立房間」現在預設允許任何人加入對戰，並會在下次建立房間時沿用上次的設定。如果選擇「僅限邀請」，觀眾預設需要憑連結觀戰。",
   "Archives in puzzles": "謎題中的檔案庫",
   "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "在謎題編輯器中，你可以逐張設定檔案庫裡的牌在謎題開始時是面朝上還是面朝下。",
-  "In multiplayer, Create room defaults to public seats. Who can watch now defaults to Anyone even if you choose Invite only. Your saved room settings still apply.": "在多人對戰中，「建立房間」預設允許任何人加入對戰。現在即使選擇「僅限邀請」，「誰能觀戰」也預設為「所有人」。你已儲存的房間設定仍然有效。"
+  "In multiplayer, Create room defaults to public seats. Who can watch now defaults to Anyone even if you choose Invite only. Your saved room settings still apply.": "在多人對戰中，「建立房間」預設允許任何人加入對戰。現在即使選擇「僅限邀請」，「誰能觀戰」也預設為「所有人」。你已儲存的房間設定仍然有效。",
+  "Saved moves": "已儲存的操作",
+  "If the board update fails after your move is saved, the game now retries the update without saying your move failed.": "如果你的操作已儲存，但牌桌更新失敗，遊戲現在會重新嘗試更新牌桌，不再誤報操作失敗。"
 }

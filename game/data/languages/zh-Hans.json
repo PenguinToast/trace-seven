@@ -11280,5 +11280,7 @@
   "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "在多人对战中，“创建房间”现在默认允许任何人加入对战，并会在下次创建房间时沿用上次的设置。如果选择“仅限邀请”，观众默认需要凭链接观战。",
   "Archives in puzzles": "谜题中的档案库",
   "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "在谜题编辑器中，你可以逐张设置档案库里的牌在谜题开始时是面朝上还是面朝下。",
-  "In multiplayer, Create room defaults to public seats. Who can watch now defaults to Anyone even if you choose Invite only. Your saved room settings still apply.": "在多人对战中，“创建房间”默认允许任何人加入对战。现在即使选择“仅限邀请”，“谁能观战”也默认为“所有人”。你已保存的房间设置仍然有效。"
+  "In multiplayer, Create room defaults to public seats. Who can watch now defaults to Anyone even if you choose Invite only. Your saved room settings still apply.": "在多人对战中，“创建房间”默认允许任何人加入对战。现在即使选择“仅限邀请”，“谁能观战”也默认为“所有人”。你已保存的房间设置仍然有效。",
+  "Saved moves": "已保存的操作",
+  "If the board update fails after your move is saved, the game now retries the update without saying your move failed.": "如果你的操作已保存，但牌桌更新失败，游戏现在会重新尝试更新牌桌，不再误报操作失败。"
 }
