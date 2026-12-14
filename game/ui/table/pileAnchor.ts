@@ -28,7 +28,7 @@ function settledBox(el: Element, box: DOMRect) {
 
 const fanKey = (side: Side) => 'opponent-hand/' + side
 export function rememberHands(table: Element, view: View, positions: Map<string, DOMRect>) {
-  // Fitting the upper fan can resize and recenter the lower hand too.
+  // A scrolling mat can recenter the lower hand as rows enter and leave.
   for (const card of table.querySelectorAll<HTMLElement>('.hand [data-uid]'))
     positions.set(card.dataset.uid!, settledBox(card, card.getBoundingClientRect()))
 

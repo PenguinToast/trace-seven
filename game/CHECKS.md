@@ -31,6 +31,18 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Hand size and HQ access · December 14, 2026
+
+Compared the near cards with Auto, Always and Off on all 68 emulated layouts. During live HQ access and full-information spectating from both seats, the maximum change in card width or height was 0px. Emptied and refilled HQ and Grip. With the same replay open at 1440×900, the near cards went from 120×168 to 145×203, matching Off. The 390×844 replay kept its 65×90 cards.
+
+The Running tab initially clipped at 1440×900. Rechecked 20 heights from 600 to 1440 in Chromium and WebKit with empty servers, a root card, and a root with one ice. Auto kept the tab visible in all 120 checks. With Always and one ice it cleared the edge in all 40 checks, by 1px at 1280×651. At that size a lockdown required scrolling in both Off and Always. Opening the choice reader reduced near-card height equally in both modes.
+
+Ran HQ access on all 68 layouts in both full-information spectating and forward replay. The accessed slot pulsed in 49 live views and 63 replays. The rest had scrolled out of view. All 63 visible replay pulses stopped on rewind. Checked seeks, private views and reduced motion. At 669×902 the replay prompt initially resized the target after the pulse started. After refitting on access, the slot stayed the same size throughout.
+
+In both browsers at 390×844 and 1440×900, accessed the fourth card twice with another copy in the first slot. Only the fourth pulsed. Off suppressed the effect. Hiding the HQ icon synthetically left the card highlight without a connecting line.
+
+Repeated the hand controls, previews, rotation, two draws and replay seat changes on all 68 layouts, comparing near-card dimensions through each fan setting. Chromium at 390×844 and WebKit at 951×620 and 385×571 timed out under load or during the rebuild and passed on retry. On the final build, repeated draws and plays for HQ and Grip and a Corp install at 390×844, 1280×720 and 1440×900 in both browsers. WebKit holds used simulated pointer events. No physical devices were tested.
+
 ## Opponent’s hand · December 14, 2026
 
 Passed the hand walkthrough on all 68 emulated layouts above, including every Duo window, short landscape phones, safe areas, hinges and both mixed inputs. Played from each seat, drew twice and checked private views, both single-seat replays, Both sides and flipping the board. Verified Auto, Always and Off through rotation and reload. Checked the HQ and Grip counts, hidden sleeves, upright faces and previews, card details, +N, keyboard focus return, full log, Back and Forward. Six runs timed out during parallel checks or a rebuild and passed individually on the stable build.

@@ -11,7 +11,8 @@ import { duration } from '../animationSpeed.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../richText.tsx'
 import { boardFlash, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
-import { prepareFlight, clearFlight } from './motionLifecycle.ts'
+import { afterBoardScroll, prepareFlight, clearFlight } from './motionLifecycle.ts'
+import { pulseHQ } from './hqPulse.ts'
 import { useFaceArt, spec } from './presentation.ts'
 import { bridgeArrival } from './runBridge.ts'
 import { rigCopies, sourceDetails } from './choiceLabels.ts'
@@ -129,7 +130,18 @@ export function useAccessScan({ view }: Snapshot, timeline: string, shown: boole
     const card = notice ? document.querySelector<HTMLElement>('.task [data-access-notice]') ??
       (access.from && document.querySelector<HTMLElement>('.table[data-playback]:not([data-seek]) [data-site="' + CSS.escape(access.from) + '"] .sitename'))
       : document.querySelector<HTMLElement>('.task .accessCard, .task .lessonReading .readingPreview')
-    if (card) return prepareFlight(card, () => scan(card, view.focus?.uid, access.from, direct, bridge))
+    const uid = view.focus?.uid
+    const inHQ = access.from === 'hq' && view.side === 'runner' && uid &&
+      view.corp.hand.some(f => f.uid === uid && f.id === access.id)
+    const table = document.querySelector<HTMLElement>('.table:not([data-seek])')
+    const start = () => {
+      const pulse = inHQ && table ? pulseHQ(table, uid, bridge ? bridgeArrival : 0) : undefined
+      // Keep the decision sweep, with just one outgoing trace from HQ.
+      const sweep = card ? scan(card, uid, pulse ? undefined : access.from, direct, bridge) : undefined
+      return () => { pulse?.(); sweep?.() }
+    }
+    if (card) return prepareFlight(card, start)
+    if (inHQ && table) return afterBoardScroll(table, start)
   }, [access?.at, timeline, shown, notice, target])
   return access
 }
