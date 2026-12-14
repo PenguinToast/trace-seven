@@ -4,7 +4,7 @@ import { cards } from '../../catalog.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { duration } from '../animationSpeed.ts'
 import { cardLocations } from './choiceLabels.ts'
-import { cardFlight, handLanding, pose, type CardFlight, type Landing } from './cardFlight.ts'
+import { cardFlight, handLanding, handSlot, pose, type CardFlight, type Landing } from './cardFlight.ts'
 import { boardFlash, midX, midY, previousFace, visibleBox } from './motionElements.ts'
 import { prepareFlight, clearFlight } from './motionLifecycle.ts'
 import { pileCaption, pileDestination } from './pileAnchor.ts'
@@ -50,7 +50,7 @@ function fly({ layer, fx }: CardFlight, box: DOMRect, end: Landing, event: ZoneM
   fx(piece, recallPath(box, end, width, fromPile), flight, delay)
 
   // Fold a departing face into the player's sleeve. In the other direction,
-  // reveal only the exact copy already present in this viewer's own hand.
+  // reveal only the exact copy already visible in a hand on the mat.
   const reveal = fromPile && end.slot
   const hide = !fromPile && !end.slot && (event.destination === 'hand' || event.destination === 'deck' ||
     event.destination === 'discard' && side === 'corp')
@@ -92,14 +92,13 @@ export function animateZoneMoves(events: ZoneMove[], reveals: RevealedCard[], be
     for (const e of events) {
       // The copy can have a new handle or have left hand again already.
       // Never substitute another copy with the same title.
-      const card = e.destination === 'hand' && e.side === before.side && e.handUid
-        ? arena.querySelector<HTMLElement>('.hand [data-uid="' + CSS.escape(e.handUid) + '"]') : null
+      const card = e.destination === 'hand' && e.handUid ? handSlot(arena, e.handUid) : null
       const end: Landing = (card && handLanding(card)) ?? getPile(e.side, e.destination)
       // A follow-up install choice may pan down to the hand. Keep the
       // launch point on the rig, moving it with that same pan.
       const start = e.uid && positions.get(e.uid)
       const prior = start && shift ? new DOMRect(start.x, start.y + shift, start.width, start.height) : start
-      const slot = prior && visibleBox(arena, prior)
+      const slot = prior && visibleBox(e.from === 'hand' && e.side !== before.side ? table : arena, prior)
       const source = !slot && e.from !== 'board' ? getPile(e.side, e.from) : undefined
       const box = slot || (source && Math.hypot(source.x - end.x, source.y - end.y) > 28
         ? new DOMRect(source.x - size / 2, source.y - size * .7, size, size * 1.4) : undefined)
@@ -124,7 +123,7 @@ export function animateZoneMoves(events: ZoneMove[], reveals: RevealedCard[], be
         arrival = delay + flight
       }
       if (card) {
-        if (arrival) moves.push(card.parentElement!.animate([{ opacity: 0, zIndex: 0 }, { opacity: 1 }],
+        if (arrival) moves.push((card.closest('.cardWrap') ?? card).animate([{ opacity: 0, zIndex: 0 }, { opacity: 1 }],
           { fill: 'backwards', duration: duration(48), delay: duration(arrival - 48) }))
         moves.push(boardFlash(card, { color, style: 'rim', ms: 305, delay: Math.max(0, arrival - 24), peak: .18 }))
       } else {

@@ -8,6 +8,7 @@ import { MatchOpening } from './MatchOpening.tsx'
 import { reframeBoard } from './focus.ts'
 import { useChoiceEcho } from './choiceEcho.ts'
 import { Arena } from './Arena.tsx'
+import { useOpponentHand } from './OpponentHand.tsx'
 import { ChoiceReader } from './ChoiceReader.tsx'
 import { DecisionPanel } from './DecisionPanel.tsx'
 import { Players } from './Players.tsx'
@@ -39,6 +40,7 @@ export function Table(match: TableProps) {
   const { v, guide, cancel } = board
   useChoiceEcho(board, motion.table)
   const lessonBoard = review ? undefined : match.snap.lessonBoard
+  const opponent = useOpponentHand(motion.table, board, !lessonBoard && !match.editor)
   const side = v.side
   const changes = useChangeFeedback(match.snap, controls, review?.playback)
   useLayoutEffect(() => motion.plays.fit(), [motion.plays, v])
@@ -52,6 +54,7 @@ export function Table(match: TableProps) {
     <div
       ref={motion.table}
       style={{
+        ...opponent?.style,
         '--host-here': JSON.stringify(t('Host here')),
         '--read-card': JSON.stringify(t('Read') + ' '),
         '--goal-prefix': JSON.stringify(t('Goal') + ' & '),
@@ -64,6 +67,9 @@ export function Table(match: TableProps) {
       data-independent={match.snap.independent && !review && !v.winner || undefined}
       data-topic={!guide?.back ? controls.lesson.instruction?.topic : undefined}
       data-intro-board={lessonBoard?.join(" ")}
+      data-opponent-hand={opponent?.kind}
+      data-hand-grid={opponent?.grid || undefined}
+      data-hand-tucks-log={opponent?.tuckLog || undefined}
       data-revision={b.revision}
       data-playback={!!review?.playback || undefined}
       data-seek={review && !review.playback?.forward || undefined}
@@ -86,7 +92,7 @@ export function Table(match: TableProps) {
       <ChangeAnnouncement changes={changes} />
       <Players controls={board} match={match} hitRevision={impact?.revision} covered={covered} />
       {board.reading && <ChoiceReader key={board.reading.uid} face={board.reading} board={board} close={controls.back} />}
-      <Arena intro={lessonBoard} controls={board} stage={decision.stage} covered={covered} />
+      <Arena intro={lessonBoard} controls={board} stage={decision.stage} covered={covered} opponentHand={opponent?.hand} />
       {match.editor?.panel ?? <DecisionPanel keyboard={keyboard} match={match} controls={controls} changes={changes} />}
       {controls.popup === 'shortcuts' && <ShortcutDialog keyboard={keyboard} close={() => board.open('')} />}
       <TableDialogs changes={changes} match={match} controls={controls} keyboard={keyboard} />

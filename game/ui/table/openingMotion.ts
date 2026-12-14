@@ -48,6 +48,11 @@ export function startOpeningMotion(table: HTMLElement, root: HTMLElement, snap: 
     if (!end.width || midX(end) < row.left || midX(end) > row.right) return []
     return [{ el, pic, end, width: pic.offsetWidth, angle: el.style.getPropertyValue('--angle') || '0deg' }]
   })
+  const fan = mat.querySelector('.opponentFan')
+  const stack = visibleBox(fan)
+  const sleeves = fan && stack ? [...fan.querySelectorAll(':scope > span')].map(el => ({
+    el, dx: midX(stack) - midX(el.getBoundingClientRect()),
+  })) : []
 
   for (const { el, rect, side } of seats) {
     if (!cut) play(el, [{ opacity: .42, translate: '-8px 0' }, { opacity: 1, translate: '0 0' }], 0, .26)
@@ -78,10 +83,22 @@ export function startOpeningMotion(table: HTMLElement, root: HTMLElement, snap: 
     { boxShadow: '0 0 0 transparent' },
   ], cut ? .59 : .36, .37)
 
+  // Spread the anonymous sleeves from a stack just beyond the upper edge.
+  // Keep each sleeve's resting transform and the fan's clipping intact.
+  const start = cut ? .54 : .26
+  for (const [i, { el, dx }] of sleeves.entries()) {
+    const at = start + .12 * i / Math.max(1, sleeves.length - 1)
+    play(el, [
+      { translate: `${dx}px -64%`, opacity: 0 },
+      { opacity: 1, offset: .4 },
+      { translate: '0 0', opacity: 1 },
+    ], at, .26, 'backwards')
+  }
+
   // The hand's scroll container would clip a real card anywhere outside its
   // row. Fly a noninteractive copy of the visible face, then give the real
   // card its slot back. Pointer input cancels both sides of this handoff.
-  const start = cut ? .54 : .26, stagger = .19 / Math.max(1, slots.length - 1)
+  const stagger = .19 / Math.max(1, slots.length - 1)
   for (const [i, { el, pic, end, width, angle }] of slots.entries()) {
     const copy = document.createElement('img')
     copy.src = pic.currentSrc || pic.src

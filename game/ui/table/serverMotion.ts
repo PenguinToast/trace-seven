@@ -112,7 +112,10 @@ function settle(row: HTMLElement, old: Mat, next: Mat, corp: boolean) {
     const prior = old.rows.get(el)
     // CardRows handles sideways movement within a row of unchanged width.
     // When the lesson splits into columns, move the whole fan instead.
-    if (prior) part.glide = glide(el, prior.glide, prior.width === part.width ? 0 : prior.x - part.x, prior.y - part.y + shift, time, 1, 1,
+    // The upper hand fits the navigation gap independently of game moves.
+    if (!prior) continue
+    const dx = prior.width === part.width || el.matches('.opponentHand') ? 0 : prior.x - part.x
+    part.glide = glide(el, prior.glide, dx, prior.y - part.y + shift, time, 1, 1,
       reveal ? 'cubic-bezier(.32,0,.28,1)' : undefined)
   }
   for (const [, site] of gone)

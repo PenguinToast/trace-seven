@@ -3,10 +3,10 @@ import type { Face, Side, View } from '../../types.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { copyChoiceTile } from '../cards/pickMotion.ts'
 import { cardFlight, pose } from './cardFlight.ts'
-import { handAngle } from './drawFeedback.ts'
+import { handAngle, opponentAngle } from './drawFeedback.ts'
 import { boardFlash, midX, midY, previousFace, visibleBox } from './motionElements.ts'
 import { clearFlight } from './motionLifecycle.ts'
-import { pileCaption, pileDestination } from './pileAnchor.ts'
+import { handOrigin, pileCaption, pileDestination } from './pileAnchor.ts'
 import { discardName } from './piles.ts'
 import type { ZoneMove } from './zoneMoves.ts'
 import './discardMotion.css'
@@ -161,14 +161,17 @@ export function animateDiscards(events: ZoneMove[], before: View, positions: Map
       const face = move.uid ? cards.find(f => f.uid === move.uid) : undefined
       const cell = face && grid?.cells.get(face.uid)
       const origin = face && !grid ? positions.get(face.uid) : undefined
-      const old = origin && visibleBox(arena, origin)
+      const far = side !== before.side
+      const old = origin && visibleBox(far ? table : arena, origin)
       // Hidden hands supply a count and sleeves only. If both compact
       // pile anchors coincide, just pulse the destination.
+      const fan = far && handOrigin(positions, side)
       const source = face && grid
-        ? { x: midX(grid.bounds), y: Math.min(midY(grid.bounds), grid.mat.bottom - 30) } : hand
+        ? { x: midX(grid.bounds), y: Math.min(midY(grid.bounds), grid.mat.bottom - 30) }
+        : fan ? { x: midX(fan), y: midY(fan) } : hand
       if (!cell && !old && (i >= 4 || Math.hypot(source.x - pile.x, source.y - pile.y) < 28)) continue
       const box = cell?.box ?? old ?? new DOMRect(source.x - 21, source.y - 29, 42, 58)
-      const angle = old && face ? handAngle(cards.indexOf(face), cards.length) : 0
+      const angle = old && face ? (far ? opponentAngle : handAngle)(cards.indexOf(face), cards.length) : 0
       const { frames, trail } = slip(box, angle, pile)
       const streak = document.createElement('i')
       streak.className = 'slipTrail ' + side

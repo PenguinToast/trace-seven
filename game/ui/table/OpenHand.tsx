@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import { cards } from '../../catalog.ts'
 import { rival } from '../../protocol.ts'
@@ -5,6 +6,7 @@ import type { Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { joinMessages, msg } from '../../engine/messages.ts'
 import { useFaceArt } from './presentation.ts'
+import { opponentAngle } from './drawFeedback.ts'
 import type { BoardControls } from './useTableControls.ts'
 
 const isAgenda = (f: Face) => f.id && cards[f.id].type === 'agenda'
@@ -13,7 +15,7 @@ export function AgendaValue({ face }: { face: Face }) {
   return isAgenda(face) && <span className="openHandValue"><Glyph name="points" />{cards[face.id!].points}</span>
 }
 
-export function OpenHand({ controls, compact }: { controls: BoardControls; compact?: boolean }) {
+export function OpenHand({ controls, compact, slots }: { controls: BoardControls; compact?: boolean; slots?: number }) {
   const { title, t, translate } = useLanguage()
   const faceArt = useFaceArt()
   const { v, inspect } = controls
@@ -35,20 +37,29 @@ export function OpenHand({ controls, compact }: { controls: BoardControls; compa
     </button>
   )
   if (compact) return button
-  const shown = faces.length <= 6 ? faces : faces.slice(0, 5)
+  const capacity = slots ?? 6
+  const shown = faces.length <= capacity ? faces : faces.slice(0, capacity - 1)
+  function pose(index: number) {
+    if (!slots) return
+    const angle = opponentAngle(index, Math.min(faces.length, slots))
+    return { '--angle': angle + 'deg', '--rise': (faces.length === 1 ? 0 : 4 - angle ** 2 * .32) + '%' } as CSSProperties
+  }
+  const row = <>
+    {shown.map((f, i) => (
+      <button key={f.uid} className="bare" data-uid={slots ? undefined : f.uid}
+        data-opponent-uid={slots ? f.uid : undefined} data-preview={faceArt(f)} style={pose(i)}
+        aria-haspopup="dialog" aria-label={t('Inspect') + ' ' + title(f) + (isAgenda(f) ? ', ' + t('agenda') : '')}
+        onClick={() => peek(f)}>
+        <img src={faceArt(f)} alt="" />
+        <AgendaValue face={f} />
+      </button>
+    ))}
+    {faces.length > shown.length && <button className="bare" aria-label={t('View all {0} cards', { 0: faces.length })}
+      aria-haspopup="dialog" style={pose(shown.length)} onClick={() => peek()}>+{faces.length - shown.length}</button>}
+  </>
+  if (slots) return <div role="group" aria-label={heading} className="opponentHand" data-side={opponent} data-hand="open">{row}</div>
   return <section className="openHand" aria-label={t('Open hand')}>
     {button}
-    <div>
-      {shown.map(f => (
-        <button key={f.uid} className="bare" data-uid={f.uid} data-preview={faceArt(f)}
-          aria-haspopup="dialog" aria-label={t('Inspect') + ' ' + title(f) + (isAgenda(f) ? ', ' + t('agenda') : '')}
-          onClick={() => peek(f)}>
-          <img src={faceArt(f)} alt="" />
-          <AgendaValue face={f} />
-        </button>
-      ))}
-      {faces.length > shown.length && <button className="bare" aria-label={t('View all {0} cards', { 0: faces.length })}
-        aria-haspopup="dialog" onClick={() => peek()}>+{faces.length - shown.length}</button>}
-    </div>
+    <div>{row}</div>
   </section>
 }

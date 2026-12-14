@@ -68,7 +68,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
 export function LocaleSettings() {
   const { t, preference, setLocale, failed, retry, logClock, setLogClock } = useLanguage()
-  return <div className="languagePicker">
+  return <>
     <label htmlFor="language">{t('Language')}</label>
     <Select id="language" value={preference ?? ''} aria-describedby="language-note"
       onChange={e => setLocale(e.target.value ? e.target.value as Locale : undefined)}>
@@ -84,5 +84,5 @@ export function LocaleSettings() {
       <option value="12">{t('12-hour')}</option>
       <option value="24">{t('24-hour')}</option>
     </Select>
-  </div>
+  </>
 }

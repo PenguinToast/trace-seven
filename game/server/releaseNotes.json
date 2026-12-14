@@ -945,5 +945,12 @@
     "changes": [
       "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery."
     ]
+  },
+  {
+    "id": "opponent-hand",
+    "title": "Opponent’s hand",
+    "changes": [
+      "In matches and replays, your opponent’s hand now appears above the board when there’s room. Hidden cards stay facedown."
+    ]
   }
 ]

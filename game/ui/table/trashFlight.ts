@@ -21,14 +21,20 @@ type Pile = ReturnType<typeof pileDestination>
 function sabotageSites(table: Element, mat: DOMRect, end: Pile) {
   const hq = pileDestination(table, 'corp', mat, 'hand')
   const rd = pileDestination(table, 'corp', mat, 'deck')
-  const anchors = [hq, rd, end]
-  const xs = anchors.map(p => p.x).sort((a, b) => a - b)
-  const room = Math.min(xs[1] - xs[0], xs[2] - xs[1], xs[0] * 2, (innerWidth - xs[2]) * 2)
-  if (room >= 74 && anchors.every(p => p.el?.closest('.site'))) {
+  // The top hand often sits directly above R&D. Separation on either
+  // axis leaves room for its own cut without moving the other two piles.
+  const fan = hq.el?.closest('.opponentHand')
+  const space = (a: Pile, b: Pile) => Math.min(
+    Math.abs(a.x - b.x),
+    ...[hq, a, b].map(p => 2 * Math.min(p.x, innerWidth - p.x)),
+    ...[a, b].map(p => Math.max(Math.abs(hq.x - p.x), fan ? Math.abs(hq.y - p.y) : 0)),
+  )
+  const room = space(rd, end)
+  if (room >= 74 && (fan || hq.el?.closest('.site')) && rd.el?.closest('.site') && end.el?.closest('.site')) {
     // A server icon can be visible while part of the fan is clipped.
     const pad = Math.min(56, room * .42, mat.height / 3)
     const fit = (p: Pile) => ({ ...p, y: Math.max(mat.top + pad, Math.min(mat.bottom - pad, p.y)) })
-    return { hq: fit(hq), rd: fit(rd), end: fit(end), room }
+    return { hq: fan ? hq : fit(hq), rd: fit(rd), end: fit(end), room }
   }
   const pitch = Math.min(138, (mat.width - 10) / 3)
   const slot = (i: number) => {
@@ -36,12 +42,20 @@ function sabotageSites(table: Element, mat: DOMRect, end: Pile) {
     const y = mat.top + mat.height / 2 - 18
     return { x, y, top: y, el: undefined }
   }
-  return { hq: slot(-1), rd: slot(0), end: slot(1), room: pitch }
+  const deck = slot(0), archives = slot(1)
+  const available = fan ? space(deck, archives) : 0
+  if (available >= 74) return { hq, rd: deck, end: archives, room: available }
+  return { hq: slot(-1), rd: deck, end: archives, room: pitch }
 }
 
 // Put the loss in the open space facing the Runner, away from the server
 // title. Temporarily replace "No ice" where it's close to the root.
 function labelY(pile: Pile, room: number, mat: DOMRect, { fx }: CardFlight) {
+  if (pile.el?.closest('.opponentHand')) {
+    // Keep the label on the lower edge of the fan, clear of R&D below.
+    const bottom = pile.y + (pile.y - pile.top)
+    return Math.max(mat.top + 16, bottom - 10)
+  }
   const site = pile.el?.closest('.site')
   const gap = Math.min(66, room * .57)
   const toward = site?.closest('.table.corp') ? -1 : 1

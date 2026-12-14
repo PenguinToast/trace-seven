@@ -8,6 +8,7 @@ import { sparring } from '../../lists.ts'
 import { boardEvents } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
 import { drawBatches } from '../../ui/table/drawFeedback.ts'
+import { zoneMoves } from '../../ui/table/zoneMoves.ts'
 import { add, exercise, fixture, start } from '../rulings/corpRulingsHelpers.ts'
 
 function redraw(g: Match) {
@@ -33,8 +34,15 @@ test('Two redraws and the mandatory draw stay distinct even when both hands arri
     assert.deepEqual(draws.flatMap(draw => [...draw.cards.values()]), after[side][side].hand.slice(5))
     const full = batches({ ...before.omni!, side }, { ...after.omni!, side })
     assert.deepEqual(full, { redraws, draws })
+    const both = drawBatches(boardEvents(before.omni!, after.omni!), { ...before.omni!, side }, { ...after.omni!, side }, true)
+    for (const redraw of both.redraws) {
+      assert.deepEqual(redraw.returned, before.omni![redraw.side].hand)
+      assert.deepEqual([...redraw.cards.values()], after.omni![redraw.side].hand.slice(0, 5))
+    }
+    assert.deepEqual(both.draws.flatMap(d => [...d.cards.values()]), after.omni!.corp.hand.slice(5))
     const legacy = boardEvents(before.omni!, after.omni!).map(e => e.kind === 'draw' ? { ...e, uids: undefined } : e)
     assert.deepEqual(drawBatches(legacy, { ...before.omni!, side }, { ...after.omni!, side }), full)
+    assert.deepEqual(drawBatches(legacy, { ...before.omni!, side }, { ...after.omni!, side }, true), both)
   }
   const publicView = batches(before.spectator!, after.spectator!)
   assert.deepEqual(publicView.redraws.map(r => [r.count, r.returned.length, r.cards.size]), [[5, 0, 0], [5, 0, 0]])
@@ -85,6 +93,15 @@ test('A damage follow-up only deals surviving draws after the hit, never the sam
   const drawn = g.runner.hand.at(-1)!
   g.move(copy, 'hand')
   const after = g.frame()
+  const far = { ...after.omni!, side: 'corp' as const }
+  const prior = { ...before.omni!, side: 'corp' as const }
+  const events = boardEvents(prior, far)
+  assert.deepEqual(drawBatches(events, prior, far, true).draws.flatMap(d => [...d.cards.keys()]), [drawn.uid])
+  assert.equal(zoneMoves(events, prior, far, true).transfers.find(e => e.from === 'discard')?.handUid, copy.uid)
+  // A display preference alone cannot grant either identity to a private view.
+  const privateEvents = boardEvents(before.corp, after.corp)
+  assert.equal(drawBatches(privateEvents, before.corp, after.corp, true).draws[0].cards.size, 0)
+  assert.equal(zoneMoves(privateEvents, before.corp, after.corp, true).transfers[0].handUid, undefined)
   for (const seat of ['runner', 'omni'] as const) {
     const { draws } = batches({ ...before[seat]!, side: 'runner' }, { ...after[seat]!, side: 'runner' })
     assert.deepEqual(draws.map(d => [d.count, ...d.cards.keys()]), [[1, drawn.uid]])

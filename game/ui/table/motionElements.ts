@@ -70,6 +70,9 @@ export function visibleBox(el: Element | null | undefined, box = el?.getBounding
   if (!box.width || !inside(new DOMRect(0, 0, innerWidth, innerHeight))) return
   for (const selector of ['.rig, .serverrow, .task, .recapScroll, .panel, .pilot', '.arena, .desk, .players']) {
     const parent = el.closest(selector)
+    // A desktop fan can occupy the gap in the navigation bar, beyond
+    // the mat's top edge. On scrolling mats keep the usual clip test.
+    if (parent?.matches('.arena') && el.closest('.table[data-hand-grid] .opponentHand')) continue
     if (parent && !inside(parent.getBoundingClientRect())) return
   }
   return box

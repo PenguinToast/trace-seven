@@ -11,7 +11,11 @@ function interrupt(event: Event) {
   for (const [stop, anchors] of watching) {
     // Preparing flights have no screen coordinates to invalidate yet.
     if (!anchors && (event.type === 'resize' || event.type === 'scroll')) continue
-    if (event.type === 'scroll' && anchors?.length && el instanceof Element && !anchors.some(a => el.contains(a))) continue
+    if (event.type === 'scroll' && el instanceof Element) {
+      // Auto-scrolling recent events can arrive a frame after a draw in
+      // WebKit. Only interrupt a flight actually anchored inside that log.
+      if (anchors?.length ? !anchors.some(a => el.contains(a)) : el.matches('.recentStream')) continue
+    }
     stop()
   }
 }

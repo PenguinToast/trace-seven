@@ -2,7 +2,7 @@ import { msg } from '../../engine/messages.ts'
 import { titleMessage } from '../cards/names.ts'
 import { motionText } from './motionText.ts'
 import { duration } from '../animationSpeed.ts'
-import { cardFlight, handLanding } from './cardFlight.ts'
+import { cardFlight, handLanding, handSlot } from './cardFlight.ts'
 import { spreadLayout, spreadShade } from './cardSpread.ts'
 import { handInset } from './focus.ts'
 import type { Draw } from './drawFeedback.ts'
@@ -15,6 +15,8 @@ import { spec } from './presentation.ts'
 import './drawMotion.css'
 
 export function markHandArrivals(cards: ReadonlySet<string>, keepScroll = false) {
+  for (const el of document.querySelectorAll<HTMLElement>('[data-opponent-uid]'))
+    el.toggleAttribute('data-arrived', cards.has(el.dataset.opponentUid!))
   for (const el of document.querySelectorAll<HTMLElement>('.hand .cardWrap[data-arrived]')) delete el.dataset.arrived
   if (!cards.size) return
   const marked = [...document.querySelectorAll<HTMLElement>('.hand [data-uid]')]
@@ -68,7 +70,8 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
   // A last-click draw can open the discard picker immediately. A floating
   // preview would put different art over its live buttons. Settle the art
   // inside the slots that already light up for the newly drawn cards.
-  const tray = draw.cards.size && table.querySelector('.discardHand')
+  const far = !table.classList.contains(draw.side)
+  const tray = !far && draw.cards.size && table.querySelector('.discardHand')
   if (tray) {
     const moves = [...tray.querySelectorAll<HTMLElement>('.discardSlot')]
       .filter(slot => draw.cards.has(slot.dataset.uid!))
@@ -80,14 +83,14 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
   const arena = table.querySelector('.arena')!.getBoundingClientRect()
   const src = from ?? pileDestination(table, draw.side, arena, 'deck')
   const count = pileDestination(table, draw.side, arena, 'hand')
-  const own = draw.cards.size > 0
+  const own = !far && draw.cards.size > 0
   const spread = draw.count > 1
-  const n = Math.min(own ? draw.cards.size : draw.count, 6)
+  const n = Math.min(draw.cards.size || draw.count, 6)
   const faces = [...draw.cards.values()]
   const targets = Array.from({ length: n }, (_, i) => {
-    const face = faces[i]
-    const el = face && table.querySelector<HTMLElement>('.hand [data-uid="' + CSS.escape(face.uid) + '"]')
-    return { face, el, end: el && handLanding(el) }
+    const el = faces[i] && handSlot(table, faces[i].uid)
+    const end = el && handLanding(el)
+    return { face: far && !end ? undefined : faces[i], el, end }
   })
   const hand = targets.find(t => t.end)?.end
   // Keep the preview on the mat even when the hand is scrolled away.
@@ -151,7 +154,7 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
         fx(foil, [{ translate: '-95%' }, { opacity: .72, offset: .38 }, { translate: '95%', opacity: 0 }],
           185, edge + i * 18)
       }
-      if (el) fx(el.parentElement!, [{ opacity: 0, zIndex: 0 }, { opacity: 1 }], 55, time - 55)
+      if (el) fx(el.closest('.cardWrap') ?? el, [{ opacity: 0, zIndex: 0 }, { opacity: 1 }], 55, time - 55)
     }
     const angle = end?.slot.angle ?? 0
     const size = end ? end.slot.width / width : .2
