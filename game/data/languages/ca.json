@@ -11214,5 +11214,7 @@
   "Trace Seven on Discord": "Trace Seven a Discord",
   "Join the Trace Seven Discord from the bug report form or the Field guide’s Tips section to find opponents and share feedback.": "Des del formulari d’errors o l’apartat Consells de la Guia de joc pots entrar al Discord de Trace Seven per trobar rivals i donar la teva opinió.",
   "Match log timestamps": "Hora de les jugades al registre",
-  "Turn on Timestamps in the match log to see the local time of newly recorded moves during play and in replays. Tap or hover over a time to see the date and seconds.": "Activa «Hora de les jugades» al registre per veure l’hora local de les jugades que s’enregistrin a partir d’ara, tant en directe com a les repeticions. Toca una hora o passa-hi el cursor per veure la data i els segons."
+  "Turn on Timestamps in the match log to see the local time of newly recorded moves during play and in replays. Tap or hover over a time to see the date and seconds.": "Activa «Hora de les jugades» al registre per veure l’hora local de les jugades que s’enregistrin a partir d’ara, tant en directe com a les repeticions. Toca una hora o passa-hi el cursor per veure la data i els segons.",
+  "Move times on demand": "Consulta l’hora d’una jugada",
+  "With Timestamps off, tap or hover over a diamond in the match log to see when a move happened. During live play, recent moves also show how long ago they happened.": "Si tens «Hora de les jugades» desactivada, toca un rombe del registre o passa-hi el cursor per veure quan s’ha fet una jugada. En directe, també veuràs quant de temps ha passat des de les jugades recents."
 }

@@ -11248,5 +11248,7 @@
   "Trace Seven on Discord": "Trace Seven の Discord",
   "Join the Trace Seven Discord from the bug report form or the Field guide’s Tips section to find opponents and share feedback.": "不具合報告フォームや「ガイド」の「ヒント」から Trace Seven の Discord に参加して、対戦相手を探したり、意見や感想を共有したりできます。",
   "Match log timestamps": "対戦ログに時刻を表示",
-  "Turn on Timestamps in the match log to see the local time of newly recorded moves during play and in replays. Tap or hover over a time to see the date and seconds.": "対戦ログで「時刻を表示」をオンにすると、今後記録されるアクションの時刻を、対戦中もリプレイでも現地時間で確認できます。時刻をタップするかカーソルを合わせると、日付と秒まで表示されます。"
+  "Turn on Timestamps in the match log to see the local time of newly recorded moves during play and in replays. Tap or hover over a time to see the date and seconds.": "対戦ログで「時刻を表示」をオンにすると、今後記録されるアクションの時刻を、対戦中もリプレイでも現地時間で確認できます。時刻をタップするかカーソルを合わせると、日付と秒まで表示されます。",
+  "Move times on demand": "アクションの時刻を個別に確認",
+  "With Timestamps off, tap or hover over a diamond in the match log to see when a move happened. During live play, recent moves also show how long ago they happened.": "対戦ログで「時刻を表示」がオフのときは、ひし形をタップするかカーソルを合わせると、そのアクションの時刻を確認できます。対戦中は、最近のアクションからどのくらい時間が経ったかも表示されます。"
 }

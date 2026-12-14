@@ -11267,5 +11267,7 @@
   "Trace Seven on Discord": "Trace Seven 的 Discord 伺服器",
   "Join the Trace Seven Discord from the bug report form or the Field guide’s Tips section to find opponents and share feedback.": "你可以從問題回報表單或「遊戲指南」的「技巧」區加入 Trace Seven 的 Discord 伺服器，尋找對手並分享意見。",
   "Match log timestamps": "對局紀錄顯示時間",
-  "Turn on Timestamps in the match log to see the local time of newly recorded moves during play and in replays. Tap or hover over a time to see the date and seconds.": "在對局紀錄中開啟「顯示時間」後，無論是在對局中還是在重播中，都能看到此後記錄的操作發生時的當地時間。點選時間或將滑鼠游標移到時間上，即可查看日期和精確到秒的時間。"
+  "Turn on Timestamps in the match log to see the local time of newly recorded moves during play and in replays. Tap or hover over a time to see the date and seconds.": "在對局紀錄中開啟「顯示時間」後，無論是在對局中還是在重播中，都能看到此後記錄的操作發生時的當地時間。點選時間或將滑鼠游標移到時間上，即可查看日期和精確到秒的時間。",
+  "Move times on demand": "隨時查看操作時間",
+  "With Timestamps off, tap or hover over a diamond in the match log to see when a move happened. During live play, recent moves also show how long ago they happened.": "在對局紀錄中，關閉「顯示時間」時，點選菱形或將滑鼠游標移到菱形上，即可查看該操作發生的時間。對局中還會顯示最近的操作距今多久。"
 }

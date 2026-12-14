@@ -10,6 +10,7 @@ type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-pre
   localizedLabel?: boolean
   heading?: ReactNode
   help: ReactNode
+  onTipChange?: (visible: boolean) => void
   open?: () => void
   passive?: boolean
   preferAbove?: boolean
@@ -96,7 +97,7 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
 // click or Enter. A stationary hold reads it without opening the pile.
 // Inside an action, a passive span supports hover and hold. A sibling
 // help button offers the same definitions by keyboard or a single tap.
-export function Readout({ icon, label, localizedLabel, heading, help, open, passive, preferAbove, children, ...button }: Props) {
+export function Readout({ icon, label, localizedLabel, heading, help, onTipChange, open, passive, preferAbove, children, ...button }: Props) {
   const { t } = useLanguage()
   const caption = localizedLabel ? label : t(label)
   const id = useId()
@@ -190,6 +191,7 @@ export function Readout({ icon, label, localizedLabel, heading, help, open, pass
           e.currentTarget.previousElementSibling?.contains(e.relatedTarget))) hide()
       }}
       onBeforeToggle={e => {
+        onTipChange?.(e.newState === 'open')
         tracking.current?.abort()
         if (e.newState !== 'open') return
         // A popover under a stationary mouse can receive pointerleave

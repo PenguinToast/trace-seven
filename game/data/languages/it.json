@@ -11216,5 +11216,7 @@
   "Trace Seven on Discord": "Trace Seven su Discord",
   "Join the Trace Seven Discord from the bug report form or the Field guide’s Tips section to find opponents and share feedback.": "Entra nel server Discord di Trace Seven dal modulo di segnalazione degli errori o dalla sezione Consigli della Guida di gioco per trovare avversari e dire la tua.",
   "Match log timestamps": "Orari nel registro",
-  "Turn on Timestamps in the match log to see the local time of newly recorded moves during play and in replays. Tap or hover over a time to see the date and seconds.": "Attiva «Orari» nel registro per vedere l’ora locale delle mosse registrate da ora in poi, sia durante la partita sia nei replay. Tocca un orario o passaci sopra il puntatore per vedere la data e i secondi."
+  "Turn on Timestamps in the match log to see the local time of newly recorded moves during play and in replays. Tap or hover over a time to see the date and seconds.": "Attiva «Orari» nel registro per vedere l’ora locale delle mosse registrate da ora in poi, sia durante la partita sia nei replay. Tocca un orario o passaci sopra il puntatore per vedere la data e i secondi.",
+  "Move times on demand": "Consulta l’ora di una mossa",
+  "With Timestamps off, tap or hover over a diamond in the match log to see when a move happened. During live play, recent moves also show how long ago they happened.": "Con l’opzione «Orari» disattivata, tocca un rombo nel registro o passaci sopra il puntatore per vedere quando è stata fatta una mossa. Durante la partita puoi anche vedere quanto tempo è passato da ogni mossa recente."
 }

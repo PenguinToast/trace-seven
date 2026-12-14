@@ -61,6 +61,7 @@
   bottom: calc(100% - 6px - 0.71em);
 }
 .eventLine::after {
+  pointer-events: none;
   top: calc(6px + 0.71em);
   width: 5px;
   height: 5px;
@@ -261,11 +262,12 @@ button.eventCard:is(:hover, :focus-visible) {
 .eventLine:has(> .eventTime) {
   padding-left: calc(var(--caption-left) + 3em);
 }
-button.eventTime {
+/* The diamond and optional clock share one target and one tab stop. */
+button.eventWhen {
   position: absolute;
   top: 0;
-  left: var(--caption-left);
-  width: 2.8em;
+  left: 0;
+  width: var(--caption-left);
   height: calc(12px + 1.42em);
   min-height: 0;
   justify-content: flex-start;
@@ -278,8 +280,40 @@ button.eventTime {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.recentStream .eventTime { height: calc(8px + 1.32em); }
-.eventTime + .statTip { width: max-content; }
+button.eventWhen.eventTime {
+  width: calc(var(--caption-left) + 2.8em);
+  padding-left: var(--caption-left);
+}
+button.eventWhen:hover:not(:disabled) { background: none; }
+button.eventWhen:focus-visible { outline-offset: -3px; }
+.recentStream .eventWhen { height: calc(8px + 1.32em); }
+.eventLine:has(> .eventWhen:is(:hover, :focus-visible), > .eventWhen + :popover-open)::after {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ink) 28%, transparent);
+}
+.eventWhen + .statTip {
+  width: max-content;
+  min-width: 144px;
+  padding: 9px 12px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.eventWhen + .statTip strong {
+  color: #adc6d7;
+  font: 14px/1.3 bar;
+}
+.eventTimes {
+  display: grid;
+  align-items: baseline;
+  color: #adc6d7;
+  font-size: 14px;
+}
+.eventTimes:has(.eventFirst) { grid-template-columns: auto 1fr; }
+.eventTimes > span:nth-child(2).eventLast,
+.eventTimes > .eventFirst:last-child { padding-left: 14px; text-align: right; }
+.eventLast { font: 18px/1.25 cond; color: #f0f7fb; }
+.eventAge { grid-column: 1 / -1; color: var(--mint); }
+.eventTimes:has(.eventFirst) .eventAge { text-align: right; }
+.eventFirst { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 5px; }
+.eventDate { display: block; }
 .recentStream .eventLine::after {
   top: calc(4px + 0.66em);
 }

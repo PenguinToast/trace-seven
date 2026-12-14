@@ -11233,5 +11233,7 @@
   "Trace Seven on Discord": "Trace Seven na Discordzie",
   "Join the Trace Seven Discord from the bug report form or the Field guide’s Tips section to find opponents and share feedback.": "Z formularza zgłoszenia błędu lub sekcji „Wskazówki” w Poradniku możesz dołączyć do Discorda Trace Seven, by znaleźć przeciwników i podzielić się opinią.",
   "Match log timestamps": "Godziny ruchów w dzienniku gry",
-  "Turn on Timestamps in the match log to see the local time of newly recorded moves during play and in replays. Tap or hover over a time to see the date and seconds.": "Włącz „Godziny ruchów” w dzienniku gry, aby podczas gry i w powtórkach sprawdzać czas lokalny ruchów zapisywanych od teraz. Dotknij godziny lub najedź na nią kursorem, aby zobaczyć datę i czas z dokładnością do sekundy."
+  "Turn on Timestamps in the match log to see the local time of newly recorded moves during play and in replays. Tap or hover over a time to see the date and seconds.": "Włącz „Godziny ruchów” w dzienniku gry, aby podczas gry i w powtórkach sprawdzać czas lokalny ruchów zapisywanych od teraz. Dotknij godziny lub najedź na nią kursorem, aby zobaczyć datę i czas z dokładnością do sekundy.",
+  "Move times on demand": "Sprawdź godzinę ruchu",
+  "With Timestamps off, tap or hover over a diamond in the match log to see when a move happened. During live play, recent moves also show how long ago they happened.": "Gdy opcja „Godziny ruchów” jest wyłączona, dotknij rombu w dzienniku gry lub najedź na niego kursorem, aby sprawdzić, kiedy wykonano ruch. Podczas gry zobaczysz też, ile czasu upłynęło od każdego z ostatnich ruchów."
 }

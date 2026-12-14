@@ -11266,5 +11266,7 @@
   "Trace Seven on Discord": "Trace Seven Discord",
   "Join the Trace Seven Discord from the bug report form or the Field guide’s Tips section to find opponents and share feedback.": "버그 신고 양식이나 게임 가이드의 팁 항목에서 Trace Seven Discord에 참여해 대전 상대를 찾고 의견을 나눌 수 있습니다.",
   "Match log timestamps": "대전 로그에 시각 표시",
-  "Turn on Timestamps in the match log to see the local time of newly recorded moves during play and in replays. Tap or hover over a time to see the date and seconds.": "대전 로그에서 ‘시각 표시’를 켜면 앞으로 기록되는 행동의 시각을 대전 중이나 리플레이에서 현지 시간으로 확인할 수 있습니다. 시각을 탭하거나 마우스 포인터를 올리면 날짜와 초까지 표시됩니다."
+  "Turn on Timestamps in the match log to see the local time of newly recorded moves during play and in replays. Tap or hover over a time to see the date and seconds.": "대전 로그에서 ‘시각 표시’를 켜면 앞으로 기록되는 행동의 시각을 대전 중이나 리플레이에서 현지 시간으로 확인할 수 있습니다. 시각을 탭하거나 마우스 포인터를 올리면 날짜와 초까지 표시됩니다.",
+  "Move times on demand": "행동 시각 개별 확인",
+  "With Timestamps off, tap or hover over a diamond in the match log to see when a move happened. During live play, recent moves also show how long ago they happened.": "대전 로그에서 ‘시각 표시’를 껐을 때는 마름모를 탭하거나 마우스 포인터를 올리면 해당 행동이 일어난 시각을 볼 수 있습니다. 대전 중에는 최근 행동 이후 얼마나 지났는지도 표시됩니다."
 }

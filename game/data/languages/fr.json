@@ -11214,5 +11214,7 @@
   "Trace Seven on Discord": "Trace Seven sur Discord",
   "Join the Trace Seven Discord from the bug report form or the Field guide’s Tips section to find opponents and share feedback.": "Depuis le formulaire de signalement de bug ou la rubrique Conseils du Guide de jeu, rejoignez le Discord de Trace Seven pour trouver des adversaires et donner votre avis.",
   "Match log timestamps": "Horodatage du journal",
-  "Turn on Timestamps in the match log to see the local time of newly recorded moves during play and in replays. Tap or hover over a time to see the date and seconds.": "Activez « Horodatage » dans le journal pour voir l’heure locale des actions enregistrées à partir de maintenant, en cours de partie comme en replay. Touchez une heure ou survolez-la pour voir la date et les secondes."
+  "Turn on Timestamps in the match log to see the local time of newly recorded moves during play and in replays. Tap or hover over a time to see the date and seconds.": "Activez « Horodatage » dans le journal pour voir l’heure locale des actions enregistrées à partir de maintenant, en cours de partie comme en replay. Touchez une heure ou survolez-la pour voir la date et les secondes.",
+  "Move times on demand": "Consulter l’heure d’une action",
+  "With Timestamps off, tap or hover over a diamond in the match log to see when a move happened. During live play, recent moves also show how long ago they happened.": "Si l’horodatage est désactivé, touchez un losange du journal ou survolez-le pour voir l’heure de l’action. En cours de partie, vous verrez aussi le temps écoulé depuis chaque action récente."
 }
