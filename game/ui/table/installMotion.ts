@@ -13,7 +13,8 @@ type Origin = { x: number; y: number; width?: number }
 function origin(table: Element, event: InstallEvent, hand?: DOMRect): Origin | undefined {
   const mat = table.querySelector('.arena')!.getBoundingClientRect()
   if (hand?.width && midX(hand) >= mat.left && midX(hand) <= mat.right &&
-      midY(hand) >= mat.top && midY(hand) < Math.min(mat.bottom, innerHeight))
+      (midY(hand) >= mat.top || !table.classList.contains(event.side) && event.zone === 'hand') &&
+      midY(hand) < Math.min(mat.bottom, innerHeight))
     return { x: midX(hand), y: midY(hand), width: hand.width }
   if (event.zone === 'hand' || event.zone === 'deck' || event.zone === 'discard')
     return pileDestination(table, event.side, mat, event.zone)

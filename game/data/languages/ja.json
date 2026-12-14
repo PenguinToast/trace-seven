@@ -11262,5 +11262,6 @@
   "Connection drops": "接続が切れたとき",
   "Losing your connection no longer cancels a move the game has already accepted.": "接続が切れても、ゲームがすでに受け付けたアクションは取り消されなくなりました。",
   "Gmail sign-in": "Gmail でログイン",
-  "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery.": "「Google で続行」を選ぶと、確認済みの @gmail.com アドレスが既存の Trace Seven アカウントのアドレスと一致すれば、自動で連携されるようになりました。アカウントを復旧した後も、ゲームのパスワードは不要です。"
+  "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery.": "「Google で続行」を選ぶと、確認済みの @gmail.com アドレスが既存の Trace Seven アカウントのアドレスと一致すれば、自動で連携されるようになりました。アカウントを復旧した後も、ゲームのパスワードは不要です。",
+  "In matches and replays, your opponent’s hand now appears above the board when there’s room. Hidden cards stay facedown.": "対戦中やリプレイ再生中に、スペースがあれば盤面の上部に相手の手札が表示されるようになりました。非公開のカードは裏向きのままです。"
 }

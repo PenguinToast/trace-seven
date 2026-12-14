@@ -91,7 +91,8 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
   // A public card from Archives stays faceup.
   const opponent = before.side !== play.side
   const archived = play.zone === 'discard' && play.uid && before[play.side].discard.find(f => f.uid === play.uid)
-  const hidden = opponent && (play.zone === 'hand' || play.zone === 'deck' || (archived && !archived.id))
+  const shown = play.zone === 'hand' && before[play.side].hand.some(f => f.uid === play.uid && f.id === play.id)
+  const hidden = opponent && ((play.zone === 'hand' && !shown) || play.zone === 'deck' || (archived && !archived.id))
   const dx = from ? midX(from) - tile.offsetLeft : 0
   const dy = from ? midY(from) - tile.offsetTop : 38
   const scale = hidden ? .22 : .8

@@ -31,6 +31,18 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Opponent’s hand · December 14, 2026
+
+Passed the hand walkthrough on all 68 emulated layouts above, including every Duo window, short landscape phones, safe areas, hinges and both mixed inputs. Played from each seat, drew twice and checked private views, both single-seat replays, Both sides and flipping the board. Verified Auto, Always and Off through rotation and reload. Checked the HQ and Grip counts, hidden sleeves, upright faces and previews, card details, +N, keyboard focus return, full log, Back and Forward. Six runs timed out during parallel checks or a rebuild and passed individually on the stable build.
+
+Checked guest settings in all 12 translations at 320×568 and 568×320 in both browsers. Checked public and full-information spectators, switching seats and revoking full access with a card open at 390×844 and 1440×900. Scrubbed 94 replay positions in Chromium at 390×844, 669×902, 768×1024 and 1440×900. Prompts kept their space, the fan returned when it fit and the playback controls stayed in place.
+
+With motion enabled, checked draws, plays and installs across the 68 layouts. Checked the opening deal, both mulligans, multi-card draws, damage and discards in seeded matches and replays on desktop and phone. In 568×320 landscape an install into a scrolled-away rig skipped its flight. On captured boards in both browsers at 1440×900, 390×844 and 568×320, exercised synthetic trash, sabotage, recovery, reveal, recycling and return events.
+
+In WebKit at 1280×720, scrolling the recent log on the second animation frame interrupted four draws before the fix. All 12 live and replay draws finished across three repeats after the fix. Scrolling the board still stopped flights and restored the controls in both browsers. At 1366×768 under load, WebKit reported a completed draw with no sampled frames. All three isolated repeats passed.
+
+Chromium holds used native touch events. WebKit holds used simulated pointer events with real taps for other controls. No physical devices were tested.
+
 ## Discord account help · December 14, 2026
 
 On all 68 Chromium and WebKit configurations above, opened the shared Discord invite from both recovery forms and the blocked Google link screen. Each opened a new tab with no opener or referrer. Recovery inputs survived rotation, reloading the new tab, Back and Forward. Redeemed a recovery key on a disposable account.

@@ -92,7 +92,11 @@ export function MatchOpening(context: Props) {
   useLayoutEffect(() => {
     const el = root.current!
     const table = el.closest<HTMLElement>('.table')!
-    const stop = startOpeningMotion(table, el, snap, style, ms)
+    // The table fits the far hand in its own layout effect. Measure both
+    // hands together after that render, before the first frame of the deal.
+    let settle: (() => void) | undefined
+    const frame = requestAnimationFrame(() => { settle = startOpeningMotion(table, el, snap, style, ms) })
+    const stop = () => { cancelAnimationFrame(frame); settle?.() }
     const cancel = (e: Event) => {
       // The splash owns its own taps. An early action on the exposed board
       // still goes through on the same pointer/keyboard event.

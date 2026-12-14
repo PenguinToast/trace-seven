@@ -1,0 +1,90 @@
+/* Keep the rail's agenda summary and inspect action without repeating
+   the thumbnails when the fan is visible. */
+.table[data-opponent-hand=open] .openHand { padding-bottom: 5px; }
+.table[data-opponent-hand=open] .openHand > div { display: none; }
+.opponentHand {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: var(--opponent-space);
+  width: var(--opponent-width);
+  align-self: center;
+}
+.opponentHand[data-hand=open] {
+  --card-width: calc(.715 * var(--opponent-height));
+}
+.opponentHand[data-hand=open] > button.bare {
+  position: relative;
+  height: var(--opponent-height);
+  width: var(--card-width);
+  flex: none;
+  /* CardRows moves the slots. Keep the angle and rise measurable immediately. */
+  transition: none;
+  transform: translateY(var(--rise)) rotate(var(--angle));
+  padding: 0;
+  border-radius: 5%;
+  box-shadow: 0 4px 10px #02081299;
+  background: #091829;
+  color: #cfecff;
+  font: 1.35rem cond;
+}
+.opponentHand[data-hand=open] > button + button {
+  margin-left: max(calc(-.17 * var(--card-width)), 40px - var(--card-width));
+}
+.opponentHand .openHandValue { bottom: -3px; }
+.opponentHand img { width: 100%; height: 100%; border-radius: inherit; }
+.opponentHand[data-hand=open] > button.bare:is(:hover, :focus-visible) {
+  outline: 2px solid var(--mint);
+  outline-offset: 1px;
+  z-index: 1;
+}
+.opponentFan.bare {
+  --sleeve-width: calc(1.08 * var(--opponent-height));
+  --step: min(.78 * var(--sleeve-width), (var(--opponent-width) - var(--sleeve-width) - 26px) / var(--intervals));
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  overflow: clip;
+  height: 100%;
+  padding: 0 13px 2px;
+  gap: 0;
+  border-radius: 0;
+}
+.opponentFan.bare > span {
+  flex: none;
+  width: var(--sleeve-width);
+  aspect-ratio: .715;
+  transform-origin: bottom;
+  border-radius: 6%;
+  box-shadow: 0 1px 6px #020812aa;
+}
+.opponentFan.bare > span + span { margin-left: calc(var(--step) - var(--sleeve-width)); }
+.opponentFan .cardback { transform: rotate(180deg); }
+.opponentFan .cardback > svg { transform: translateY(-60%); }
+.opponentFan.bare:is(:hover, :focus-visible) { filter: brightness(1.25); background: none; }
+.opponentFan.bare:focus-visible { outline-offset: -2px; }
+
+.table[data-hand-grid] .arena {
+  position: relative;
+  padding-top: max(0px, var(--opponent-space) - var(--opponent-above));
+}
+.table[data-hand-grid] .opponentHand {
+  position: absolute;
+  top: calc(-1 * var(--opponent-above));
+  left: var(--opponent-left);
+}
+.tablePage:has(.table[data-hand-grid]) > nav {
+  background: transparent;
+  pointer-events: none;
+  > :not(.grow) { pointer-events: auto; }
+}
+@media (max-width: 1600px) {
+  .tablePage:has(.table[data-hand-grid][data-opponent-hand=open]) > nav {
+    > .context { display: none; }
+    .signal:not(.off) { font-size: 0; }
+  }
+}
+.tablePage .table[data-hand-tucks-log] .desk:not(:has(.task:not([hidden]))) {
+  height: auto;
+  .tape { display: none; }
+}

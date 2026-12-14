@@ -2,6 +2,7 @@ import { LanguageProvider, useLanguage } from './ui/i18n/language.tsx'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useMemo, useState } from 'react'
 import { MotionPreferences, useMotionPreferences } from './ui/motionPreferences.tsx'
+import { OpponentHandProvider } from './ui/opponentHandPreference.tsx'
 import { artworkFor, ArtworkContext } from './ui/cards/artwork.ts'
 import { grantStyles } from './cardStyles.ts'
 import { pastOverdrive } from './heist/overdrive.ts'
@@ -166,7 +167,9 @@ void document.fonts.load('1em credit', '₡').catch(() => {})
 createRoot(document.querySelector('#root')!).render(
   <LanguageProvider>
     <MotionPreferences>
-      <Accounts>{(account) => <App account={account} />}</Accounts>
+      <OpponentHandProvider>
+        <Accounts>{(account) => <App account={account} />}</Accounts>
+      </OpponentHandProvider>
     </MotionPreferences>
   </LanguageProvider>,
 )

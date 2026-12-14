@@ -12,6 +12,7 @@ import type { Face } from '../types.ts'
 import { playSpeeds } from '../playSpeed.ts'
 import type { useAnimationSpeed } from './animationSpeed.ts'
 import { useMotionPreferences } from './motionPreferences.tsx'
+import { OpponentHandSettings } from './opponentHandPreference.tsx'
 import { AudioSettings } from './audio/Settings.tsx'
 import { CardBackSettings, type BackChoice } from './cards/CardBackSettings.tsx'
 import { PlaymatSettings } from './account/Personalize.tsx'
@@ -239,7 +240,10 @@ export function Settings({ audio, animation, guestBacks, profile, report }: {
   return (
     <>
       <header className="settingsHeading"><h2>{t('Settings')}</h2>{report}</header>
-      <LocaleSettings />
+      <div className="settingsPicker">
+        <LocaleSettings />
+        <OpponentHandSettings />
+      </div>
       {guestBacks && <>
         <CardBackSettings {...guestBacks} />
         <PlaymatSettings profile={profile} status={guestBacks.status} />

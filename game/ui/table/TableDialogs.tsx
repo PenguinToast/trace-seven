@@ -294,11 +294,12 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
           ) : (
             <div className="pile">{zone.faces.map(card)}</div>
           )}
-          {zone.detail && (
-            <Modal close={() => inspect({ ...zone, detail: undefined })} wide>
-              <Details card={cards[zone.detail.id || '']} face={zone.detail} />
-            </Modal>
-          )}
+        </Modal>
+      )}
+      {/* Open after the pile even when a shortcut mounts both at once. */}
+      {zone?.detail && (
+        <Modal close={() => inspect({ ...zone, detail: undefined })} wide>
+          <Details card={cards[zone.detail.id || '']} face={zone.detail} />
         </Modal>
       )}
       {replace?.serverInstall && actions.includes(replace) && (

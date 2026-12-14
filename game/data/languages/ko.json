@@ -11280,5 +11280,6 @@
   "Connection drops": "연결이 끊겼을 때",
   "Losing your connection no longer cancels a move the game has already accepted.": "이제 연결이 끊겨도 게임에서 이미 받아들인 행동은 취소되지 않습니다.",
   "Gmail sign-in": "Gmail로 로그인",
-  "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery.": "이제 ‘Google로 계속하기’를 선택하면 인증된 @gmail.com 주소가 기존 Trace Seven 계정의 주소와 일치할 때 두 계정이 자동으로 연결됩니다. 계정을 복구한 뒤에도 게임 비밀번호가 필요하지 않습니다."
+  "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery.": "이제 ‘Google로 계속하기’를 선택하면 인증된 @gmail.com 주소가 기존 Trace Seven 계정의 주소와 일치할 때 두 계정이 자동으로 연결됩니다. 계정을 복구한 뒤에도 게임 비밀번호가 필요하지 않습니다.",
+  "In matches and replays, your opponent’s hand now appears above the board when there’s room. Hidden cards stay facedown.": "대전과 리플레이에서 공간이 충분하면 이제 보드 상단에 상대 손패가 표시됩니다. 비공개 카드는 뒷면만 보입니다."
 }

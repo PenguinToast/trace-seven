@@ -24,10 +24,16 @@ export const pose = (x: number, y: number, angle: number, scale: number, opacity
 
 // Capture the entire landing before starting any animation. The rotated
 // bounding box gives the center, but the printed card needs its flat width.
+export function handSlot(table: Element, uid: string) {
+  const id = CSS.escape(uid)
+  return table.querySelector<HTMLElement>('.hand [data-uid="' + id + '"], .opponentHand [data-opponent-uid="' + id + '"]')
+}
+
 export function handLanding(el: HTMLElement) {
   const box = visibleBox(el)
   if (!box) return
-  const angle = parseFloat(el.parentElement!.style.getPropertyValue('--angle')) || 0
+  const wrap = el.closest<HTMLElement>('.cardWrap') ?? el
+  const angle = parseFloat(wrap.style.getPropertyValue('--angle')) || 0
   return { ...settledCenter(el, box), slot: { el, angle, width: el.offsetWidth } }
 }
 

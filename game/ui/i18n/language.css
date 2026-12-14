@@ -1,13 +1,13 @@
-.languagePicker {
+.settingsPicker {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 6px 16px;
   align-items: center;
   margin: 14px 0 18px;
 }
-.languagePicker label { margin: 0; }
-.languagePicker select { width: 100%; min-height: 42px; }
-.languagePicker p {
+.settingsPicker label { margin: 0; }
+.settingsPicker select { width: 100%; min-height: 42px; }
+.settingsPicker p {
   grid-column: 1 / -1;
   color: var(--dim);
   font-size: .9rem;
@@ -21,7 +21,7 @@
 }
 .details :is(h2, h3, .englishTitle) { overflow-wrap: anywhere; }
 @media (max-width: 480px) {
-  .languagePicker { grid-template-columns: minmax(0, 1fr); }
+  .settingsPicker { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* A translated printing may be the only available copy of the rules in

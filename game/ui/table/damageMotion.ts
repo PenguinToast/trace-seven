@@ -6,19 +6,18 @@ import { cardFlight } from './cardFlight.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { installedSelector, midX, midY, previousFace, visibleBox } from './motionElements.ts'
 import { afterBoardScroll, clearFlight } from './motionLifecycle.ts'
-import { pileDestination } from './pileAnchor.ts'
+import { handOrigin, pileDestination } from './pileAnchor.ts'
 import { runnerBox } from './runLight.ts'
 
 type Point = { x: number; y: number }
 type Loss = { face: Face; box: DOMRect; hit: DamageHit; index: number }
 const center = (box: DOMRect): Point => ({ x: midX(box), y: midY(box) })
 
-// The Corp sees which cards were lost, but never the old grip slots.
+// A private Corp view sees which cards were lost, but never their slots.
 // A second copy, a redraw, or a card drawn during this resolution may
 // share a title. Only animate a matching handle on the previous board.
 function visibleLosses(hits: DamageHit[], previous: View, positions: Map<string, DOMRect>, mat: DOMRect) {
   const losses: Loss[] = []
-  if (previous.side !== 'runner') return losses
   for (const hit of hits) for (const { uid, id } of hit.lost) {
     const box = uid && positions.get(uid)
     // The next prompt can shorten the mat. A hand with only its title
@@ -107,7 +106,7 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
     }
 
     if (!losses.length) {
-      const grip = visibleBox(table.querySelector('.pilot.runner .seatHand')) ??
+      const grip = handOrigin(positions, 'runner') ?? visibleBox(table.querySelector('.pilot.runner .seatHand')) ??
         visibleBox(table.querySelector('.pilot.runner [data-pile=hand]')) ?? runnerBox(table)
       if (!grip) return
       strike(last, center(grip), 0)

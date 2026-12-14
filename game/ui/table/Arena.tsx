@@ -1,7 +1,7 @@
 import { msg, serverName, type Message } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { ChoiceBadge } from './ChoiceBadge.tsx'
-import { useMemo, type CSSProperties, type PointerEvent } from 'react'
+import { useMemo, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { bonusTargets } from './raidGoals.ts'
 import { isHoverMove } from '../device.ts'
 import { Glyph } from '../icons.tsx'
@@ -237,7 +237,7 @@ function releaseHandLift({ currentTarget: mat }: PointerEvent<HTMLElement>) {
   })
 }
 
-export function Arena({ controls: live, intro, covered, stage }: Props) {
+export function Arena({ controls: live, intro, covered, stage, opponentHand }: Props & { opponentHand?: ReactNode }) {
   const { t } = useLanguage()
   const { v, drag, actions, taught } = live
   // Only the mat previews a drag. Opening the card panel mid-gesture
@@ -313,6 +313,7 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
       onPointerCancelCapture={releaseHandLift}
       onFocusCapture={e => { if (e.target.matches(':focus-visible')) e.currentTarget.dataset.lift = 'focus' }}
     >
+      {opponentHand}
       {side === 'runner' ? corp : rig}
       {side === 'runner' && warning}
       <TurnRibbon controls={controls} stage={stage} handOnly={!!intro && !intro.includes('hq')} />

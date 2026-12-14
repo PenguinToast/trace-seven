@@ -2,7 +2,7 @@ import { msg } from '../../engine/messages.ts'
 import type { View } from '../../types.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { cardFlight, pose } from './cardFlight.ts'
-import { handAngle, type Redraw } from './drawFeedback.ts'
+import { handAngle, opponentAngle, type Redraw } from './drawFeedback.ts'
 import { animateDraw } from './drawMotion.ts'
 import { midX, midY, previousFace, svgNS, trace } from './motionElements.ts'
 import { clearFlight } from './motionLifecycle.ts'
@@ -22,9 +22,10 @@ export function animateRedraw(draw: Redraw, before: View, positions: Map<string,
   const slots = returned.map(f => positions.get(f.uid))
   const visible = slots.filter((r): r is DOMRect => !!r && r.width > 0 &&
     midX(r) >= mat.left && midX(r) < mat.right && r.bottom > mat.top && r.top < mat.bottom)
-  const size = visible.length ? table.querySelector<HTMLElement>('.hand .face')?.offsetWidth || 80 : 46
+  const far = side !== before.side
+  const size = visible.length ? table.querySelector<HTMLElement>(far ? '[data-opponent-uid]' : '.hand .face')?.offsetWidth || 80 : 46
   const x = visible.length ? (midX(visible[0]) + midX(visible.at(-1)!)) / 2 : hand.x
-  const y = visible.length ? Math.min(midY(visible[0]) - size * .42, mat.bottom - size * .85)
+  const y = visible.length ? Math.min(midY(visible[0]) + size * (far ? .42 : -.42), mat.bottom - size * .85)
     : hand.y + (hand.y < innerHeight / 2 ? 1 : -1) * size * .75
   const { layer, moves, fx } = cardFlight('foldFlight ' + side)
   layer.style.setProperty('--fold-size', size + 'px')
@@ -53,7 +54,8 @@ export function animateRedraw(draw: Redraw, before: View, positions: Map<string,
       fx(sleeve, [{ opacity: 0 }, { opacity: 1 }], 41, 116)
     }
     piece.append(sleeve)
-    const origin = shown ? pose(midX(start), midY(start), handAngle(cards.indexOf(face), cards.length), 1)
+    const angle = (far ? opponentAngle : handAngle)(cards.indexOf(face), cards.length)
+    const origin = shown ? pose(midX(start), midY(start), angle, 1)
       : pose(visible.length ? x : hand.x, visible.length ? y : hand.y, rank * 4, .28, 0)
     const gather = pose(x + rank * size * .095, y + rank * rank * 1.6, rank * 8, .91)
     const end = pose(deck.x, deck.y, -6, Math.min(.46, 27 / size), 0)

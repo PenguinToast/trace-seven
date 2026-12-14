@@ -38,7 +38,7 @@ function scoreMoves(events: BoardEvent[], before: View, after: View, moves: Zone
 // The engine reports ordinary pile transfers separately from draws, trash,
 // installs, plays and shuffles. Never pair a disappearing card with a new
 // one by title or pile size. A recovery can leave the discard count unchanged.
-export function zoneMoves(events: BoardEvent[], before: View, after: View) {
+export function zoneMoves(events: BoardEvent[], before: View, after: View, openFan = false) {
   const moves: ZoneMove[] = [], discards: ZoneMove[] = [], reveals: RevealedCard[] = []
   for (const [index, e] of events.entries()) {
     if (e.kind === 'reveal' && e.ids) {
@@ -56,8 +56,8 @@ export function zoneMoves(events: BoardEvent[], before: View, after: View) {
       const from = e.kind === 'recover' ? 'discard' : e.from
       const destination = e.kind === 'recover' ? 'hand' : e.destination
       const move: ZoneMove = { side, from, destination,
-        uid: from === 'hand' && side === before.side ? handUid : undefined,
-        handUid: destination === 'hand' && side === after.side ? handUid : undefined }
+        uid: from === 'hand' && (side === before.side || openFan) ? handUid : undefined,
+        handUid: destination === 'hand' && (side === after.side || openFan) ? handUid : undefined }
       // Magdalene can pause for an install before the discard count
       // reaches the log. Follow the actual moves once, in selection order.
       if (from === 'hand' && destination === 'discard') {

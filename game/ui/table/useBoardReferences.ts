@@ -13,7 +13,7 @@ function targets(table: HTMLElement, refs: References, anchor: HTMLElement) {
   if (ref.server) return [find('[data-site="' + CSS.escape(ref.server) + '"]')]
   return ref.copies.map(({ uid, score }) => {
     const id = '[data-uid="' + CSS.escape(uid) + '"]'
-    const card = find(':is(.arena, .pilot, .openHand) ' + id)
+    const card = find('[data-opponent-uid="' + CSS.escape(uid) + '"]') ?? find(':is(.arena, .pilot, .openHand) ' + id)
     if (card?.closest('.openHand') && !card.offsetWidth) return find('.peekHand')
     return card ?? (score ? find('.pilot.' + score + ' .track') : find('.accessCard' + id))
   })

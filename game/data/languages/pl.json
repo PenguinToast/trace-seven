@@ -11247,5 +11247,6 @@
   "Connection drops": "Utrata połączenia",
   "Losing your connection no longer cancels a move the game has already accepted.": "Utrata połączenia nie anuluje już ruchu zaakceptowanego przez grę.",
   "Gmail sign-in": "Logowanie przez Gmail",
-  "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery.": "Jeśli zweryfikowany adres @gmail.com jest taki sam jak na twoim koncie Trace Seven, opcja „Kontynuuj z Google” automatycznie łączy teraz oba konta. Hasło do gry nie jest potrzebne nawet po odzyskaniu konta."
+  "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery.": "Jeśli zweryfikowany adres @gmail.com jest taki sam jak na twoim koncie Trace Seven, opcja „Kontynuuj z Google” automatycznie łączy teraz oba konta. Hasło do gry nie jest potrzebne nawet po odzyskaniu konta.",
+  "In matches and replays, your opponent’s hand now appears above the board when there’s room. Hidden cards stay facedown.": "W partiach i powtórkach ręka przeciwnika pojawia się teraz u góry planszy, jeśli jest miejsce. Ukryte karty pozostają zakryte."
 }

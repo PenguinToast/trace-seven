@@ -11240,5 +11240,6 @@
   "Connection drops": "Cortes de conexión",
   "Losing your connection no longer cancels a move the game has already accepted.": "Si se corta tu conexión, ya no se cancela una jugada que el juego haya aceptado.",
   "Gmail sign-in": "Inicio de sesión con Gmail",
-  "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery.": "Ahora, si la dirección verificada de @gmail.com coincide con la de tu cuenta de Trace Seven, «Continuar con Google» vincula las cuentas automáticamente. No necesitas la contraseña del juego, ni siquiera después de recuperar la cuenta."
+  "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery.": "Ahora, si la dirección verificada de @gmail.com coincide con la de tu cuenta de Trace Seven, «Continuar con Google» vincula las cuentas automáticamente. No necesitas la contraseña del juego, ni siquiera después de recuperar la cuenta.",
+  "In matches and replays, your opponent’s hand now appears above the board when there’s room. Hidden cards stay facedown.": "En las partidas y repeticiones, la mano del oponente ahora aparece en la parte superior del tablero si hay espacio. Las cartas ocultas siguen boca abajo."
 }

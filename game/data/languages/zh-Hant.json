@@ -11281,5 +11281,6 @@
   "Connection drops": "連線中斷",
   "Losing your connection no longer cancels a move the game has already accepted.": "現在即使連線中斷，遊戲已經接受的操作也不會被取消。",
   "Gmail sign-in": "使用 Gmail 登入",
-  "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery.": "現在，如果已驗證的 @gmail.com 地址與現有 Trace Seven 帳號的地址相同，選擇「使用 Google 繼續」即可自動連結兩個帳號。即使在復原帳號後，也不需要輸入遊戲密碼。"
+  "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery.": "現在，如果已驗證的 @gmail.com 地址與現有 Trace Seven 帳號的地址相同，選擇「使用 Google 繼續」即可自動連結兩個帳號。即使在復原帳號後，也不需要輸入遊戲密碼。",
+  "In matches and replays, your opponent’s hand now appears above the board when there’s room. Hidden cards stay facedown.": "現在對局和重播中，空間足夠時會在牌桌上方顯示對手的手牌。隱藏的牌仍然只顯示卡背。"
 }

@@ -1,6 +1,7 @@
 import { type Message } from '../../engine/messages.ts'
 import { motionText } from './motionText.ts'
-import type { Side } from '../../types.ts'
+import type { Side, View } from '../../types.ts'
+import { rival } from '../../protocol.ts'
 import { settledCenter } from './glide.ts'
 import { midX, midY, visibleBox } from './motionElements.ts'
 import type { PileZone } from './piles.ts'
@@ -11,7 +12,52 @@ function centralFor(zone?: string) {
   return zone === 'discard' ? 'archives' : zone === 'hand' ? 'hq' : zone === 'deck' ? 'rd' : undefined
 }
 
+export function opponentAnchor(table: Element, side: Side) {
+  const fan = table.querySelector('.opponentHand[data-side="' + side + '"]')
+  const el = fan?.querySelector('.opponentFan') ?? fan
+  const box = visibleBox(el)
+  if (el && box) return { el, box }
+}
+
+// A row and its surviving cards may both be gliding. Save the destination
+// of each slot for the next move, not the first frame of either animation.
+function settledBox(el: Element, box: DOMRect) {
+  const { x, y } = settledCenter(el, box)
+  return new DOMRect(x - box.width / 2, y - box.height / 2, box.width, box.height)
+}
+
+const fanKey = (side: Side) => 'opponent-hand/' + side
+export function rememberHands(table: Element, view: View, positions: Map<string, DOMRect>) {
+  // Fitting the upper fan can resize and recenter the lower hand too.
+  for (const card of table.querySelectorAll<HTMLElement>('.hand [data-uid]'))
+    positions.set(card.dataset.uid!, settledBox(card, card.getBoundingClientRect()))
+
+  // Only a projected, visible face gets an individual origin. Preserve a
+  // single anonymous origin even when the final sleeve leaves the board.
+  const side = rival(view.side)
+  positions.delete(fanKey(side))
+  for (const face of view[side].hand) if (face.id) positions.delete(face.uid)
+  const fan = opponentAnchor(table, side)
+  if (!fan) return
+  positions.set(fanKey(side), settledBox(fan.el, fan.box))
+  for (const button of fan.el.querySelectorAll<HTMLElement>('[data-opponent-uid]')) {
+    const box = visibleBox(button)
+    if (box) positions.set(button.dataset.opponentUid!, settledBox(button, box))
+  }
+}
+
+export function handOrigin(positions: Map<string, DOMRect>, side: Side, uid?: string) {
+  const card = uid && positions.get(uid)
+  if (card) return card
+  const fan = positions.get(fanKey(side))
+  if (fan) return smallCard(fan)
+}
+
 export function pileAnchor(table: Element, side: Side, zone?: string, from?: string) {
+  if (zone === 'hand' && !from) {
+    const hand = opponentAnchor(table, side)
+    if (hand) return hand
+  }
   const seat = table.querySelector('.pilot.' + side)!
   const central = centralFor(zone)
   const site = from ? table.querySelector('[data-site="' + CSS.escape(from) + '"]')
@@ -77,9 +123,11 @@ export function smallCard(box: DOMRect) {
 }
 
 export function departureBox(table: Element, viewer: Side, e: Source, positions: Map<string, DOMRect>, mat: DOMRect) {
-  // Only the hand's owner knows the card's former slot.
-  const ownSlot = e.zone !== 'hand' || viewer === e.side
-  const old = ownSlot && e.uid && positions.get(e.uid)
+  if (e.zone === 'hand' && viewer !== e.side) {
+    const hand = handOrigin(positions, e.side, e.uid)
+    if (hand) return hand
+  }
+  const old = e.uid && positions.get(e.uid)
   if (old && midX(old) >= mat.left && midX(old) < mat.right && midY(old) >= mat.top && midY(old) < mat.bottom)
     return old
   const origin = pileAnchor(table, e.side, e.zone, e.from)
