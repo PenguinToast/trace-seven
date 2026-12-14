@@ -227,7 +227,7 @@ test(
     assert.equal(restored.match, match)
     assert.equal(restored.side, 'runner')
     assert.equal(restored.seats.corp.deck, undefined)
-    assert.deepEqual(stranger.lobby().rooms, [{ ...listing, status: 'playing' }])
+    assert.deepEqual(stranger.lobby().rooms, [{ ...listing, lastActiveAt: restored.lastActiveAt, status: 'playing' }])
     const saved = b.lobby().games.find((g: { id: string }) => g.id === match)
     assert.deepEqual(saved.identities, { corp: first.corp.identity.id, runner: first.runner.identity.id })
     assert.deepEqual(saved.score, { turn: before.view.turn, corp: before.view.corp.points, runner: before.view.runner.points })

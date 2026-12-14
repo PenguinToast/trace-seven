@@ -156,7 +156,8 @@ test('invite-only seats can publish a redacted board by consent, renew it and re
   assert.ok(seat.fullKey)
   await corp.send('chat', { match, text: 'Welcome to the table' })
   await assert.rejects(viewer.send('inspect', { room: entry.id }))
-  assert.deepEqual(viewer.lobby().rooms, [{ ...listed, status: 'playing', match }])
+  const activity = async () => (await corp.send('inspect', { room })).lastActiveAt
+  assert.deepEqual(viewer.lobby().rooms, [{ ...listed, status: 'playing', match, lastActiveAt: await activity() }])
   const board: Snapshot = await viewer.send('spectate', { match })
   assert.equal(board.perspective, 'public')
   for (const side of ['corp', 'runner'] as const) assert.ok(board.view[side].hand.every(f => !f.id))
@@ -188,11 +189,11 @@ test('invite-only seats can publish a redacted board by consent, renew it and re
   await corp.send('closeViewing', { match: next, scope: 'all' })
   await ended
   await assert.rejects(viewer.send('spectate', { match: next }))
-  assert.deepEqual(viewer.lobby().rooms, [{ ...entry, status: 'playing' }])
+  assert.deepEqual(viewer.lobby().rooms, [{ ...entry, status: 'playing', lastActiveAt: await activity() }])
   await rematch(next)
   const last = await ready(corp, runner, room, { private: true })
   await assert.rejects(viewer.send('spectate', { match: last }))
-  assert.deepEqual(viewer.lobby().rooms, [{ ...entry, status: 'playing' }])
+  assert.deepEqual(viewer.lobby().rooms, [{ ...entry, status: 'playing', lastActiveAt: await activity() }])
 })
 
 test('public full information requires both seats and can be revoked without interrupting redacted viewers',
@@ -326,6 +327,7 @@ test('a private full-information link authorizes each perspective of one match o
   const listing = viewer.lobby().rooms[0]
   assert.deepEqual(listing, {
     id: listing.id, title: inspect.title, format: 'starter', private: true, status: 'playing', seats: {}, identities,
+    lastActiveAt: inspect.lastActiveAt,
     viewing: 'invite', fullInfo: true, publicFullInfo: false, allowSpectatorChat: true,
   })
   for (const key of [undefined, room, match, watchKey])

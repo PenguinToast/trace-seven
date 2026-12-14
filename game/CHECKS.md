@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Inactive multiplayer listings · December 13, 2026
+
+- Checked **Show inactive**, counts and empty states in **All**, **Open seats** and **Watch live** on all 68 Chromium and WebKit layouts above. Tested touch, mouse, keyboard, rotation, joining by invite, returning to a personal game and keeping the filter selected during a waiting-room visit. The lobby pagination walkthrough also passed on all 68 layouts.
+- Watched public tables leave and reappear as seated players disconnected or returned. An old game reappeared on the next move. Private listings kept presence hidden, and undated rooms remained accessible. Advanced the browser clock to check the 15-minute cutoff and a shrinking last page. Checked all 12 translations of the controls and waiting-room notice at 320×568 and 568×320 in both browsers.
+- Used disposable accounts and emulated displays. Physical devices and screen readers were not tested.
+
 ## Timestamp defaults by log width · December 13, 2026
 
 - On the 68 emulated Chromium and WebKit layouts above, opened the log without a saved preference. Checked that rotation kept the choice in place until the log reopened and that neither opening nor resizing wrote a preference. Checked saved choices after reload and in replay, both clock formats, board pips, repeated actions and expanded receipts. The default was **Off** at 479 CSS pixels of event width and **Full log only** at 480 and 481, both with and without a card preview. Filtering out the preview left the choice unchanged. Physical devices were not tested.

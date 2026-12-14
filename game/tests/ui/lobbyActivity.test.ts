@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import type { RoomInfo } from '../../protocol.ts'
+import { activeListing } from '../../ui/lobby/activity.ts'
+
+const now = Date.now()
+const online = { name: 'Host', online: true, ready: false }
+const offline = { name: 'Away', online: false, ready: true }
+const room: RoomInfo = { id: 'table', title: 'Practice', format: 'standard', private: false,
+  seats: { corp: online }, lastActiveAt: now }
+
+test('public seats and games need both a connected player and recent activity at this table', () => {
+  assert.ok(activeListing(room, now + 14 * 60_000))
+  assert.ok(!activeListing(room, now + 15 * 60_000))
+  assert.ok(!activeListing({ ...room, seats: { runner: offline }, spectatorCount: 5 }, now))
+  const match = { ...room, match: 'game', seats: { corp: offline, runner: online } }
+  assert.ok(activeListing(match, now))
+  assert.ok(!activeListing(match, now + 15 * 60_000))
+  assert.ok(!activeListing({ ...room, lastActiveAt: undefined }, now))
+})
+
+test('a private listing uses room activity alone, even with public viewing enabled', () => {
+  const masked = { ...room, private: true, seats: {}, match: 'game', spectators: true }
+  assert.ok(activeListing(masked, now))
+  assert.ok(!activeListing(masked, now + 15 * 60_000))
+  assert.ok(!activeListing({ ...masked, lastActiveAt: undefined }, now))
+})

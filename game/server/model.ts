@@ -50,6 +50,8 @@ export type Scorecards = { branch: number } & Record<Side, MatchTotals>
 type RecordedPoint = HistoryPoint & { labelMessage: Message }
 export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 'share' | 'shared' | 'totals' | 'totalsPending'> & {
   seats: Record<Side, Seat>
+  // Multiplayer activity is independent of the current branch and its recording.
+  lastActiveAt?: number
   scorecards?: Scorecards
   head: number
   // Invalidate cached delta bases after an in-place recording migration.
@@ -391,8 +393,9 @@ export function isViewer(r: Room, name: string) {
 
 export type RoomProfile = Pick<SeatInfo, 'portrait' | 'profileKey'>
 
-export function roomActivityMinute(r: Room) {
-  if (!r.match && r.lastActiveAt !== undefined) return Math.floor(r.lastActiveAt / 60_000) * 60_000
+export function roomActivityMinute(r: Room | Match) {
+  const at = r.lastActiveAt ?? ('at' in r ? r.at : undefined)
+  if (at !== undefined) return Math.floor(at / 60_000) * 60_000
 }
 
 // Only supply an owner for a seat or a direct inspection with the real invitation.

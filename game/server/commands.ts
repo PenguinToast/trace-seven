@@ -12,7 +12,7 @@ import {
   type ArchiveOperation, type ArchiveReply,
 } from './archiveCommands.ts'
 import type { MatchStore } from './matchStore.ts'
-import { allowsSpectatorChat, rewindRestriction, guidedLesson, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type RoomProfile, type Seat } from './model.ts'
+import { allowsSpectatorChat, rewindRestriction, guidedLesson, roomActivityMinute, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type RoomProfile, type Seat } from './model.ts'
 import { changeRoom, openRoom, postRoomChat, voteRematch, type RoomUpdates } from './rooms.ts'
 import { appendChat, chatLines, spectatorChatEnabled } from './chat.ts'
 import { replayLink, setReplayLink } from './replayLinks.ts'
@@ -127,6 +127,7 @@ async function decide(
 ) {
   checkBoard(m, p)
   const finished = !!m.winner
+  const previousActivity = roomActivityMinute(m)
   if (m.winner) {
     check(op !== 'move' || (m.puzzle && p.key === 'undo'), 'The match is over')
     if (op !== 'answer' || p.agree === true) {
@@ -162,7 +163,7 @@ async function decide(
   }
   if (op === 'move' && m.revision === p.revision && p.key !== 'free-play')
     return { match: m, value: m.revision, privateTo: m.seats[side].owner }
-  const listingChanged = !!m.room && finished !== !!m.winner
+  const listingChanged = !!m.room && (finished !== !!m.winner || previousActivity !== roomActivityMinute(m))
   return { match: m, value: m.revision, rooms: listingChanged, reopened: finished && !m.winner }
 }
 
@@ -337,10 +338,14 @@ export async function handleCommand(
         const value = roomInfo(room, who => online.has(who), owner, context.spectatorNames(room.match ?? room.id), profiles)
         // A room invitation also permits public-card viewing. Never put a
         // private viewing key in the directory or disclose the full key.
-        if (room.private && room.spectators && room.match && !value.side) {
+        if (room.match) {
           const match = await store.get('matches', room.match)
-          check(match.room === room.id && match.spectators && !replayExpired(match), roomUnavailable)
-          value.watchKey = match.watchKey
+          check(match.room === room.id, roomUnavailable)
+          value.lastActiveAt = roomActivityMinute(match)
+          if (room.private && room.spectators && !value.side) {
+            check(match.spectators && !replayExpired(match), roomUnavailable)
+            value.watchKey = match.watchKey
+          }
         }
         if (p.watch === true) connection.inspectedRoom = !room.match && !value.side ? room.id : undefined
         return { value }
@@ -362,8 +367,10 @@ export async function handleCommand(
       'Spectator chat is unavailable.')
     check(m.room && m.votes.length < 2, 'Table chat closes when you both agree to a rematch.')
     const value = appendChat(m, player, side, p.text)
+    const previousActivity = roomActivityMinute(m)
+    if (side && !m.winner) m.lastActiveAt = Date.now()
     await store.save(m)
-    return { match: m, value }
+    return { match: m, value, rooms: previousActivity !== roomActivityMinute(m) }
   }
   if (op === 'spectate') {
     checkSpectator(m, side)
