@@ -11275,5 +11275,7 @@
   "Timestamps in the full log only": "仅在完整日志中显示时间",
   "In the match log, set Timestamps to Full log only to see move times when you open the log and save space on the board.": "在对局日志中将“显示时间”设为“仅完整日志”，即可在打开日志时查看操作时间，节省牌桌空间。",
   "Active multiplayer tables": "多人对战中的活跃牌桌",
-  "The multiplayer lobby now hides inactive waiting rooms and games by default. Turn on Show inactive to see them. Tables where you have a seat stay visible either way.": "多人对战大厅现在默认隐藏不活跃的等候室和对局。开启“显示不活跃项”即可查看。你已入座的牌桌始终可见。"
+  "The multiplayer lobby now hides inactive waiting rooms and games by default. Turn on Show inactive to see them. Tables where you have a seat stay visible either way.": "多人对战大厅现在默认隐藏不活跃的等候室和对局。开启“显示不活跃项”即可查看。你已入座的牌桌始终可见。",
+  "Multiplayer room settings": "多人对战房间设置",
+  "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "在多人对战中，“创建房间”现在默认允许任何人加入对战，并会在下次创建房间时沿用上次的设置。如果选择“仅限邀请”，观众默认需要凭链接观战。"
 }

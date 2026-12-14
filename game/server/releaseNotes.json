@@ -902,5 +902,12 @@
     "changes": [
       "The multiplayer lobby now hides inactive waiting rooms and games by default. Turn on Show inactive to see them. Tables where you have a seat stay visible either way."
     ]
+  },
+  {
+    "id": "multiplayer-room-defaults",
+    "title": "Multiplayer room settings",
+    "changes": [
+      "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default."
+    ]
   }
 ]

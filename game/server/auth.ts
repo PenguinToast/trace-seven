@@ -10,7 +10,7 @@ import { createEmailProof, emailAddress, emailVerification, readEmailProof, send
 import { googleProviders } from './accounts/google.ts'
 import { claimProfileTip, replayPreference, serializeProfile } from './accounts/profile.ts'
 import { identifier, isRecord } from './validation.ts'
-import { accountSchema, adminSchema, attemptSchema, emailSchema, replaySharingSchema, sessionSignInSchema, timingDefaultsSchema } from './schema.ts'
+import { accountSchema, adminSchema, attemptSchema, emailSchema, replaySharingSchema, roomDefaultsSchema, sessionSignInSchema, timingDefaultsSchema } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 import { clusterChannel } from './clusterEvents.ts'
 import { verifiedAccess } from './accessIdentity.ts'
@@ -130,6 +130,9 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
   if (!verifiedSchema && !(await game.query(
     "SELECT 1 FROM pg_attribute WHERE attrelid='accounts'::regclass AND attname='timing_defaults' AND NOT attisdropped",
   )).rowCount) await game.query(timingDefaultsSchema)
+  if (!verifiedSchema && !(await game.query(
+    "SELECT 1 FROM pg_attribute WHERE attrelid='accounts'::regclass AND attname='room_defaults' AND NOT attisdropped",
+  )).rowCount) await game.query(roomDefaultsSchema)
   if (!verifiedSchema && !(await game.query(
     "SELECT 1 FROM pg_attribute WHERE attrelid='sessions'::regclass AND attname='signed_in_at' AND NOT attisdropped",
   )).rowCount) await game.query(sessionSignInSchema)

@@ -11224,5 +11224,7 @@
   "Timestamps in the full log only": "Orari solo nel registro completo",
   "In the match log, set Timestamps to Full log only to see move times when you open the log and save space on the board.": "Nel registro, imposta «Orari» su «Solo registro completo» per vedere l’ora delle mosse quando apri il registro e risparmiare spazio sul tavolo.",
   "Active multiplayer tables": "Tavoli multigiocatore attivi",
-  "The multiplayer lobby now hides inactive waiting rooms and games by default. Turn on Show inactive to see them. Tables where you have a seat stay visible either way.": "Ora l’elenco multigiocatore nasconde per impostazione predefinita le sale d’attesa e le partite inattive. Attiva «Mostra inattive» per vederle. I tavoli dove hai un posto restano sempre visibili."
+  "The multiplayer lobby now hides inactive waiting rooms and games by default. Turn on Show inactive to see them. Tables where you have a seat stay visible either way.": "Ora l’elenco multigiocatore nasconde per impostazione predefinita le sale d’attesa e le partite inattive. Attiva «Mostra inattive» per vederle. I tavoli dove hai un posto restano sempre visibili.",
+  "Multiplayer room settings": "Impostazioni delle stanze multigiocatore",
+  "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "In multigiocatore, «Crea stanza» ora consente a chiunque di partecipare per impostazione predefinita e ricorda le tue scelte per la prossima volta. Se scegli «Su invito», per impostazione predefinita gli spettatori hanno bisogno di un link."
 }

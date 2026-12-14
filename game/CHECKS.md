@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Remembered room settings and private seats · December 13, 2026
+
+- Exercised **Create room** on all 68 Chromium and WebKit layouts above. Checked the initial public room, the **By link** default for invite-only seats, all viewing and hidden-card choices, chat, decklists, side and format. Confirmed that a private viewer choice survived creating a public room. Tested rotation, dismissal, reload, failed creation and retrying a failed settings lookup without exposing a public fallback.
+- Verified that the last successful setup followed the account into another browser session, that a second account started fresh and that custom titles stayed with their rooms. Checked all 12 translations on 320×568 and 568×320 in both engines.
+- With invite-only seats and **Anyone** watching, used **Watch room** before the deal and **Watch** from **Watch live** during play. The lobby viewer could follow the deal without seeing either hand or taking a seat. A player with the invite could join. Checked that **Off** and **By link** kept lobby viewing locked.
+- Used isolated test accounts and emulated displays. Physical devices and screen readers were not tested.
+
 ## Inactive multiplayer listings · December 13, 2026
 
 - Checked **Show inactive**, counts and empty states in **All**, **Open seats** and **Watch live** on all 68 Chromium and WebKit layouts above. Tested touch, mouse, keyboard, rotation, joining by invite, returning to a personal game and keeping the filter selected during a waiting-room visit. The lobby pagination walkthrough also passed on all 68 layouts.

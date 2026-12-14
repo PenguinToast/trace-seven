@@ -1,7 +1,7 @@
 import type { Client } from 'pg'
 import { msg } from '../engine/messages.ts'
 import { decks, fixedList, formats, validate } from '../catalog.ts'
-import { rival, roomTitleLimit, roomVisitInterval, tableName, type ChatEvent } from '../protocol.ts'
+import { rival, roomTitleLimit, roomVisitInterval, tableName, type ChatEvent, type RoomDefaults } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
@@ -14,7 +14,13 @@ function newSeat(player: Seat, side: Side, format: string): Seat {
   return { ...player, ready: false, deck }
 }
 
-export async function openRoom(store: MatchStore, quota: Limits, player: Seat, p: Fields) {
+export async function readRoomDefaults(db: Client, owner: string) {
+  const { rows } = await db.query<{ room_defaults: RoomDefaults | null }>(
+    'SELECT room_defaults FROM accounts WHERE owner=$1', [owner])
+  return rows[0]?.room_defaults ?? null
+}
+
+export async function openRoom(db: Client, store: MatchStore, quota: Limits, player: Seat, p: Fields) {
   check(typeof p.format === 'string' && Object.hasOwn(formats, p.format))
   check(p.title === undefined || plain(p.title, roomTitleLimit),
     msg('Use up to {0} characters for the room name, without control characters.', roomTitleLimit))
@@ -51,6 +57,20 @@ export async function openRoom(store: MatchStore, quota: Limits, player: Seat, p
     publicFullInfo: p.publicFullInfo === true,
   }
   await store.saveRoom(room)
+  const defaults: RoomDefaults = {
+    side, format: room.format, openDecklists: !!room.openDecklists, isPublic: !room.private,
+    audience: !spectators ? 'off' : room.publicSpectators ? 'public' : 'link',
+    hidden: room.publicFullInfo ? 'public' : room.fullInfo ? 'link' : 'off',
+    allowSpectatorChat: !!room.allowSpectatorChat,
+  }
+  // Public rooms have no viewer choice. Preserve the last private choice
+  // under the account row lock, even across concurrent tabs and replicas.
+  await db.query(`
+    UPDATE accounts SET room_defaults = CASE
+      WHEN $3 AND room_defaults->>'audience' IN ('off','link','public')
+        THEN jsonb_set($2::jsonb, '{audience}', room_defaults->'audience')
+      ELSE $2::jsonb END
+    WHERE owner=$1`, [player.owner, JSON.stringify(defaults), defaults.isPublic])
   return { value: room.id, rooms: true }
 }
 

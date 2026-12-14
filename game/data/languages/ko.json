@@ -11274,5 +11274,7 @@
   "Timestamps in the full log only": "전체 로그에만 시각 표시",
   "In the match log, set Timestamps to Full log only to see move times when you open the log and save space on the board.": "대전 로그에서 ‘시각 표시’를 ‘전체 로그만’으로 설정하면 게임판 공간을 절약하면서 로그를 열 때 각 행동의 시각을 확인할 수 있습니다.",
   "Active multiplayer tables": "활동 중인 멀티플레이 테이블",
-  "The multiplayer lobby now hides inactive waiting rooms and games by default. Turn on Show inactive to see them. Tables where you have a seat stay visible either way.": "멀티플레이 로비에서 활동이 없는 대기실과 게임은 이제 기본적으로 숨겨집니다. 보려면 ‘비활성 항목 표시’를 켜세요. 내가 자리를 잡은 테이블은 항상 표시됩니다."
+  "The multiplayer lobby now hides inactive waiting rooms and games by default. Turn on Show inactive to see them. Tables where you have a seat stay visible either way.": "멀티플레이 로비에서 활동이 없는 대기실과 게임은 이제 기본적으로 숨겨집니다. 보려면 ‘비활성 항목 표시’를 켜세요. 내가 자리를 잡은 테이블은 항상 표시됩니다.",
+  "Multiplayer room settings": "멀티플레이 방 설정",
+  "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "멀티플레이의 ‘방 만들기’에서 이제 기본적으로 누구나 참가할 수 있으며, 다음에 방을 만들 때 마지막 설정을 불러옵니다. ‘초대 전용’을 선택하면 기본적으로 관전에 링크가 필요합니다."
 }

@@ -11265,5 +11265,7 @@
   "Timestamps in the full log only": "Время только в полном журнале",
   "In the match log, set Timestamps to Full log only to see move times when you open the log and save space on the board.": "В журнале партии выберите «Только журнал» в настройке «Время действий». Так вы увидите время действий, открыв журнал, и сэкономите место на игровом поле.",
   "Active multiplayer tables": "Активные столы в сетевой игре",
-  "The multiplayer lobby now hides inactive waiting rooms and games by default. Turn on Show inactive to see them. Tables where you have a seat stay visible either way.": "В лобби сетевой игры неактивные комнаты ожидания и партии теперь скрыты по умолчанию. Чтобы увидеть их, включите «Показать неактивные». Столы, за которыми вы заняли место, видны всегда."
+  "The multiplayer lobby now hides inactive waiting rooms and games by default. Turn on Show inactive to see them. Tables where you have a seat stay visible either way.": "В лобби сетевой игры неактивные комнаты ожидания и партии теперь скрыты по умолчанию. Чтобы увидеть их, включите «Показать неактивные». Столы, за которыми вы заняли место, видны всегда.",
+  "Multiplayer room settings": "Настройки комнат сетевой игры",
+  "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "В сетевой игре окно «Создать комнату» теперь по умолчанию разрешает играть всем и запоминает ваши настройки на следующий раз. Если выбрать «По приглашению», зрителям по умолчанию нужна ссылка."
 }
