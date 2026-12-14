@@ -31,6 +31,11 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Timestamp defaults by log width · December 13, 2026
+
+- On the 68 emulated Chromium and WebKit layouts above, opened the log without a saved preference. Checked that rotation kept the choice in place until the log reopened and that neither opening nor resizing wrote a preference. Checked saved choices after reload and in replay, both clock formats, board pips, repeated actions and expanded receipts. The default was **Off** at 479 CSS pixels of event width and **Full log only** at 480 and 481, both with and without a card preview. Filtering out the preview left the choice unchanged. Physical devices were not tested.
+- Compared 781 event rows from four simulated matches in English and all 12 translations, with timestamps off and with both clocks. At 480 px and 16 px type, 12-hour times increased mean row height by 3–4% across languages. Multiline rows rose from 3.2% to 14.2% in French and from 5.8% to 18.4% in Russian in WebKit. At 17 px type and the same width, 26.6% of Russian rows wrapped in WebKit. No horizontal overflow. Also measured widths of 479, 481 and 520 px.
+
 ## Full log only timestamps · December 13, 2026
 
 - Exercised all three timestamp choices across the 68 Chromium and WebKit layouts above. Checked the full log and board in live play and replay, both clock formats, repeated actions and individual draws. With **Full log only**, the board had no clock column and the diamond still opened the time tooltip. Checked that the selected mode survived reload and that existing on and off preferences kept their behavior.

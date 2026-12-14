@@ -329,7 +329,9 @@ Hover, tap or focus a diamond in the **Match log** to see the date and local tim
 
 In the full log, set **Timestamps** to **Off**, **Full log only** or **Board and full log**. **Full log only** keeps the board compact and shows each row’s latest time when you open the log. The diamonds open time tooltips in all three modes, during play and in replays. An em dash (—) means no time was recorded. Shared and downloaded replays retain recorded times even when you hide them.
 
-Rows and tooltips use your browser’s 12- or 24-hour clock by default. Choose a format in **Settings → Match log clock** to override it. Your browser remembers the clock format and where to show row timestamps. New players start with row timestamps off.
+Until you change **Timestamps**, opening the log selects **Full log only** if the event column is at least 480 pixels wide, or **Off** if it’s narrower. Rotating or resizing leaves that choice in place until you reopen the log. Your browser remembers any setting you choose, and saved preferences always apply.
+
+Rows and tooltips use your browser’s 12- or 24-hour clock by default. Choose a format in **Settings → Match log clock** to override it.
 
 Open **Match log** to see who spent clicks, gained or spent credits, took a tag or lost bad publicity. A click icon before an action means it cost one click. A number beside the icon shows a larger cost, such as **2** for a Double. A trailing **×2** means the action happened twice. Players and spectators see the cost even with details collapsed. A run surcharge or a click refund has its own entry. Older recordings only show the costs they recorded. Sure Gamble shows the **−5₡** cost and **+9₡** payout separately. A split payment lists what came from your pool, run credits and each paying card. Hover over a linked card for a preview or select it to read its rules.
 

@@ -450,12 +450,14 @@ export function RecentLog({ view, history, liveStep, heist, replay, solver, open
 }
 
 export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.side : undefined, replay, close, detailed, setDetailed, timeMode, setTimeMode }: {
-  timeMode: LogTimeMode; setTimeMode: (value: LogTimeMode) => void
+  timeMode?: LogTimeMode; setTimeMode: (value: LogTimeMode) => void
   detailed: boolean; setDetailed: (value: boolean) => void; snap: Snapshot; log: Feedback['log']; solver?: Side; replay?: Playback; close: () => void
 }) {
   const language = useLanguage()
   const { t, title, card } = language
-  const timed = timeMode !== 'off'
+  const [defaultMode, setDefaultMode] = useState<LogTimeMode>('off')
+  const mode = timeMode ?? defaultMode
+  const timed = mode !== 'off'
   const { history, failed, retry } = log
   const partial = !replay && log.partial
   const lines = useMemo(() => replay ? collectLog(replay.tape.views.slice(0, replay.index + 1), true) : log.lines,
@@ -527,7 +529,11 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
     el.scrollTop = el.scrollHeight
     preview(undefined)
   }
-  // Native dialogs get their first layout after Modal calls showModal.
+  // Modal has opened by the time this layout effect runs. Measure the
+  // events alone and keep this choice through rotation and preview changes.
+  useLayoutEffect(() => {
+    if (timeMode === undefined && stream.current!.clientWidth >= 480) setDefaultMode('full')
+  }, [])
   useEffect(bottom, [])
   useLayoutEffect(() => {
     preview(undefined)
@@ -549,7 +555,7 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
           </div>
           <label className="eventTimePicker">
             {t('Timestamps')}
-            <Select className="eventTimeMode" value={timeMode} onChange={e => setTimeMode(e.target.value as LogTimeMode)}>
+            <Select className="eventTimeMode" value={mode} onChange={e => setTimeMode(e.target.value as LogTimeMode)}>
               <option value="off">{t('Off')}</option>
               <option value="full">{t('Full log only')}</option>
               <option value="both">{t('Board and full log')}</option>
