@@ -21,7 +21,7 @@ type Profile = { user: string; version: number; data: Data }
 export type SessionIdentity = { user: string; accountId: string } | { user: null }
 export type Session = (
   | (Profile & { accountId?: string; legacyStorageName?: string; email?: string; hasPassword?: boolean })
-  | { user: null; registration?: boolean; emailRegistered?: boolean; emailSignupOrigin?: string; needsGoogleLink?: 'password' | 'gateway' }
+  | { user: null; registration?: boolean; emailRegistered?: boolean; needsGoogleLink?: 'password' | 'unavailable' }
 ) & { verifiedEmail?: string; emailVerification?: boolean; googleLogin?: boolean; needsGoogleEmailVerification?: boolean }
 export type Result = Session & { code?: string }
 type Changes = { base: Profile; data: Data }

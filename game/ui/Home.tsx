@@ -198,7 +198,7 @@ export function Home({ frame, heist, selected, selectMode }: {
   const { account: { session }, profile, conn, nav } = frame
   const guest = session.user === null
   const canRegister = guest && session.registration !== false &&
-    !!(session.googleLogin || session.emailVerification || session.verifiedEmail || session.emailSignupOrigin)
+    !!(session.googleLogin || session.emailVerification)
   const scope = useContext(AccountStorage) ?? 'guest'
   const [saved, star] = useStored<HomeMode | null>(scope + '.homeFavorite', null)
   const [skip, skipIntro] = useStored(scope + '.skipIntro', false)

@@ -698,7 +698,7 @@ To take your guest progress to another browser, create an account in the browser
 
 To create an account, enter your email and open the verification message within 30 minutes. Confirm the address in the game, then choose a password and display name. Sign in with your email and password afterward. Display names are visible to other players, unique across the server without regard to case, and editable in **Player profile → Account**. Renaming preserves your matches and saves.
 
-You can also choose **Continue with Google**. A new player chooses a display name and can set a password later in **Player profile → Account**. To link Google to an existing account for the first time, enter the current Trace Seven password. If you used a private gateway, sign in there and set a password first. Google accounts using a third-party mailbox outside Google Workspace also need a fresh email verification on first use.
+You can also choose **Continue with Google**. A new player chooses a display name and can set a password later in **Player profile → Account**. To link Google to an existing account for the first time, enter the current Trace Seven password. Google accounts using a third-party mailbox outside Google Workspace also need a fresh email verification on first use.
 
 Both public addresses share player profiles, saved puzzle drafts, synced decks, tables and game history. Sign in separately on each address with your usual email and password or Google account. You can paste an invite or spectator link from either address into the Multiplayer lobby on the one you use. Guest sessions, unfinished deck drafts and pending edits stay in the browser under the address where you made them.
 

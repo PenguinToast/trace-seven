@@ -14,7 +14,6 @@ import { identifier, isRecord } from './validation.ts'
 import { accountSchema, adminSchema, attemptSchema, emailSchema, replaySharingSchema, roomDefaultsSchema, sessionSignInSchema, timingDefaultsSchema } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 import { clusterChannel } from './clusterEvents.ts'
-import { verifiedAccess } from './accessIdentity.ts'
 import { accountOrigin, clientNetwork, publicOrigin } from './network.ts'
 import { budget, expireSocket, extendSocket, send, socketActive } from './transport.ts'
 import { takeAttempt } from './limits.ts'
@@ -32,22 +31,15 @@ const signedInAt = "coalesce(signed_in_at, expires - interval '720 hours')"
 
 const sessionLimit = 8
 const registration = !publicOrigin || process.env.PUBLIC_REGISTRATION === '1'
-const emailSignupOrigin = process.env.CLOUDFLARE_ACCESS_ORIGIN || undefined
-if (emailSignupOrigin) {
-  const url = new URL(emailSignupOrigin)
-  if (url.protocol !== 'https:' || url.origin !== emailSignupOrigin)
-    throw Error('CLOUDFLARE_ACCESS_ORIGIN must be a canonical HTTPS origin without a trailing slash.')
-}
 const methods = { ...(emailVerification && { emailVerification: true }), ...(googleProviders && { googleLogin: true }) }
 const signedOut = { user: null, ...(publicOrigin && { registration }), ...methods }
 const cookie = publicOrigin ? '__Host-netrunner' : 'netrunner'
 const guestCookie = '__Host-trace7-guest'
 const guestSeconds = 365 * 86400
 const acceptsProfile = (url: string) => url === '/api/profile' || url === '/api/register' || url === '/api/email'
-// A session issued through Access also requires the same verified identity on
-// HTTP and WebSocket requests. Existing local and tailnet tokens retain their format.
-const sessionId = (value: string, origin: string, email?: string) =>
-  digest((publicOrigin ? origin + '\0' : '') + (email ? email + '\0' : '') + value)
+// Public sessions are bound to the origin that issued the cookie.
+const sessionId = (value: string, origin: string) =>
+  digest((publicOrigin ? origin + '\0' : '') + value)
 function readCookie(req: IncomingMessage, name: string) {
   const parts = req.headers.cookie
     ?.split(';')
@@ -57,9 +49,9 @@ function readCookie(req: IncomingMessage, name: string) {
   const value = parts[0].slice(name.length + 1)
   if (/^[\w-]{43}$/.test(value)) return value
 }
-function credential(req: IncomingMessage, origin: string, email?: string) {
+function credential(req: IncomingMessage, origin: string) {
   const value = readCookie(req, cookie)
-  return value && sessionId(value, origin, email)
+  return value && sessionId(value, origin)
 }
 function setCookie(res: ServerResponse, name: string, value: string, seconds: number) {
   const existing = res.getHeader('Set-Cookie') ?? []
@@ -68,15 +60,6 @@ function setCookie(res: ServerResponse, name: string, value: string, seconds: nu
 }
 function publicGuestOwner(token: string, origin: string) {
   return digest('guest\0' + origin + '\0' + token)
-}
-
-async function gatewayIdentity(req: IncomingMessage) {
-  if (!publicOrigin) return undefined
-  try {
-    return await traceStep('auth.gateway', () => verifiedAccess(req))
-  } catch {
-    throw new Invalid(401, 'Your gateway sign-in could not be verified. Sign in again.')
-  }
 }
 
 type Account = {
@@ -95,14 +78,13 @@ const storageId = (owner: string) => digest('storage\0' + owner)
 function accountIdentity(account: Pick<Account, 'owner' | 'username'>) {
   return { user: account.username, accountId: storageId(account.owner) }
 }
-function present(account: Account, identity?: string) {
+function present(account: Account) {
   const data = JSON.parse(account.profile)
   if (account.auto_share_replay != null) data.autoShareReplay = account.auto_share_replay
   return {
     ...accountIdentity(account), data, version: account.version,
     ...(account.legacy_storage_name && { legacyStorageName: account.legacy_storage_name }),
     hasPassword: !!account.password, ...(account.email && { email: account.email }), ...methods,
-    ...(identity && { verifiedEmail: identity }),
   }
 }
 
@@ -268,14 +250,8 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
     const origin = accountOrigin(req)
     if (!origin || req.headers.origin !== origin)
       return reject('changed', 'Invalid account connection.')
-    let identity
-    try {
-      identity = await gatewayIdentity(req)
-    } catch {
-      return reject('changed', 'Your gateway sign-in could not be verified.')
-    }
     return ordered(async () => {
-      const session = credential(req, origin, identity?.email)
+      const session = credential(req, origin)
       const signed = await active(session, false)
       if ((signed?.username ?? null) !== (p.user ?? null) || (p.accountId !== undefined && (!signed || p.accountId !== storageId(signed.owner))))
         return reject('changed', 'Session changed. Reconnect to continue.')
@@ -295,7 +271,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
         player = { owner, user: null }
       }
       if (ws.readyState !== WebSocket.OPEN) return
-      expireSocket(ws, signed?.expires.getTime(), identity?.expiresAt)
+      if (signed) expireSocket(ws, signed.expires.getTime())
       if (!socketActive(ws)) return
       sockets.set(ws, player)
       ws.once('close', () => sockets.delete(ws))
@@ -328,15 +304,8 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
       await limit('oauth:' + clientNetwork(req), 40)
       return traceStep('auth.google', () => googleOAuth.start(req, res))
     }
-    const access = await gatewayIdentity(req)
-    const gateway = access?.email
-    function checkAccess() {
-      if (access && Date.now() >= access.expiresAt)
-        throw new Invalid(401, 'Your gateway sign-in expired. Sign in again.')
-    }
-    const google = !gateway && googleOAuth ? await traceStep('auth.google', () => googleOAuth.identity(req)) : undefined
-    const session = credential(req, host, gateway)
-    const identity = gateway ?? google?.email
+    const google = googleOAuth ? await traceStep('auth.google', () => googleOAuth.identity(req)) : undefined
+    const session = credential(req, host)
     const googleAccount = async () => {
       const bySubject = (await db.query<Account>('SELECT * FROM accounts WHERE google_subject=$1', [google!.subject])).rows[0]
       return bySubject ?? (await db.query<Account>('SELECT * FROM accounts WHERE email=$1', [google!.email])).rows[0]
@@ -350,15 +319,11 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
           db.query('SELECT 1 FROM accounts WHERE owner=$1', [publicGuestOwner(current, host)]))).rowCount
         setCookie(res, guestCookie, current && !claimed ? current : secret(), guestSeconds)
       }
-      if (clearGoogle || !identity) return publicOrigin && emailSignupOrigin ? { ...signedOut, emailSignupOrigin } : signedOut
-      if (google) {
-        const account = await traceStep('auth.lookup', googleAccount)
-        return { ...signedOut, verifiedEmail: identity, emailRegistered: !!account,
-          ...(account && !account.google_subject && { needsGoogleLink: account.password ? 'password' : 'gateway' }),
-          ...(!google.authoritative && account?.google_subject !== google.subject && { needsGoogleEmailVerification: true }) }
-      }
-      const linked = await traceStep('auth.lookup', () => db.query('SELECT 1 FROM accounts WHERE email=$1', [identity]))
-      return { ...signedOut, verifiedEmail: identity, emailRegistered: !!linked.rowCount }
+      if (clearGoogle || !google) return signedOut
+      const account = await traceStep('auth.lookup', googleAccount)
+      return { ...signedOut, verifiedEmail: google.email, emailRegistered: !!account,
+        ...(account && !account.google_subject && { needsGoogleLink: account.password ? 'password' : 'unavailable' }),
+        ...(!google.authoritative && account?.google_subject !== google.subject && { needsGoogleEmailVerification: true }) }
     }
     if (operation === 'account') {
       const params = new URLSearchParams(req.url!.split('?')[1])
@@ -369,14 +334,12 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
           const owner = signed.owner
           const renewed = await transaction(async () => {
             await traceStep('db.lock', () => lockOwner(db, owner))
-            checkAccess()
             // A concurrent visit, logout or expiry may have won the lock.
             const result = await db.query(`
               UPDATE sessions SET signed_in_at=${signedInAt}, expires=statement_timestamp() + $2 * interval '1 second'
               WHERE token=$1 AND expires>clock_timestamp() AND expires<=statement_timestamp() + $3 * interval '1 second'`,
               [session, sessionSecs, renewWithinSecs])
             if (result.rowCount) await notify('sessions', owner)
-            checkAccess()
             return !!result.rowCount
           })
           if (renewed) {
@@ -384,25 +347,22 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
             await refresh(owner, false)
           } else signed = await active(session, !identityOnly)
         }
-        checkAccess()
         if (identityOnly) return signed ? accountIdentity(signed) : { user: null }
-        return signed ? present(signed, gateway) : signedOutState()
+        return signed ? present(signed) : signedOutState()
       })
     }
     if (req.method !== 'POST' || operation === 'other') throw new Invalid(404, 'Unknown operation.')
     if (req.headers.origin !== host)
       throw new Invalid(403, 'Accounts require a local connection or the configured HTTPS origin.')
-    const emailSignIn = url === '/api/email'
-    if (emailSignIn && !identity) throw new Invalid(401, 'Sign in with Google first.')
+    const googleSignIn = url === '/api/email' ? google : undefined
+    if (url === '/api/email' && !googleSignIn) throw new Invalid(401, 'Sign in with Google first.')
     if (!session && ['/api/profile', '/api/logout', '/api/logout-all', '/api/password', '/api/code', '/api/display-name'].includes(url))
       throw new Invalid(401, 'Your session changed. Sign in again.')
     const p = await traceStep('http.read_body', () => readBody(req, acceptsProfile(url)))
-    checkAccess()
-    const register = url === '/api/register' || (emailSignIn && p.username !== undefined)
+    const register = url === '/api/register' || (!!googleSignIn && p.username !== undefined)
     if (register && !registration) throw new Invalid(403, 'Account creation is closed on this server.')
     async function requireAccount() {
       const signed = await active(session)
-      checkAccess()
       if (!signed || signed.username !== p.user || (p.accountId !== undefined && p.accountId !== storageId(signed.owner)))
         throw new Invalid(401, 'Your session changed. Sign in again.')
       return signed
@@ -468,7 +428,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
           }
         })
         await refresh(account.owner, false)
-        return present(account, gateway)
+        return present(account)
       })
     }
     if (url === '/api/profile')
@@ -479,7 +439,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
           const claim = p.claimTip !== undefined
           if (!claim && p.version !== signed.version) {
             res.statusCode = 409
-            return { error: 'Your save changed on another device.', ...present(signed, identity) }
+            return { error: 'Your save changed on another device.', ...present(signed) }
           }
           let data: string
           if (claim) {
@@ -531,26 +491,20 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
     const reset = url === '/api/recover'
     const change = url === '/api/password'
     const renew = url === '/api/code'
-    await limit((emailSignIn ? 'provider-ip:' : 'ip:') + address, 60)
+    await limit((googleSignIn ? 'provider-ip:' : 'ip:') + address, 60)
     if (register && publicOrigin) await limit('register:' + address, 5)
-    const passwordSignup = register && !emailSignIn
+    const passwordSignup = register && !googleSignIn
     const displayName = register ? username(p.username) : ''
-    const passwordIdentity = !register && !change && !renew && !emailSignIn
+    const passwordIdentity = !register && !change && !renew && !googleSignIn
     if (passwordIdentity && p.email === undefined) throw new Invalid(401, 'Enter your account email.')
     const login = passwordIdentity ? emailAddress(p.email) : ''
-    if (emailSignIn && !register && session) {
-      const signed = await ordered(() => active(session))
-      checkAccess()
-      if (signed && gateway && signed.email === gateway) return present(signed, gateway)
-    }
     const lookup = async () => {
-      checkAccess()
       if (change || renew) {
         const signed = await requireAccount()
         // Only a recent provider sign-in can add credentials. Recheck the
         // original sign-in time under the owner lock, even after renewal.
         if (!signed.password) {
-          const provider = signed.email && (gateway ? signed.email === gateway : googleOAuth && signed.google_subject)
+          const provider = signed.email && googleOAuth && signed.google_subject
           if (!provider || !signed.recent)
             throw new Invalid(403, 'Sign out, sign back in with the same account, then try again within five minutes.')
         }
@@ -559,29 +513,27 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
       if (await active(session, false)) throw new Invalid(409, 'Sign out before switching accounts.')
       if (register)
         return (await db.query<Account>('SELECT * FROM accounts WHERE lower(username)=lower($1)', [displayName])).rows[0]
-      if (emailSignIn && google) return googleAccount()
-      return (await db.query<Account>('SELECT * FROM accounts WHERE email=$1', [emailSignIn ? identity : login])).rows[0]
+      if (googleSignIn) return googleAccount()
+      return (await db.query<Account>('SELECT * FROM accounts WHERE email=$1', [login])).rows[0]
     }
     const old = await ordered(() => traceStep('auth.lookup', lookup))
-    const name = register ? displayName : change || renew ? old.username : login || identity!
+    const name = register ? displayName : change || renew ? old.username : googleSignIn?.email ?? login
     const denied = new Invalid(401, reset ? 'Account or recovery key is incorrect.' : 'Account or password is incorrect.')
     // Only a first Google link checks a password. A provider that already
     // proved the identity must not inherit an anonymous password lockout.
     const needsPassword = (passwordIdentity && !reset) ||
-      !!(emailSignIn && !register && google && old && !old.google_subject && old.password)
+      !!(googleSignIn && !register && old && !old.google_subject && old.password)
     let guestOwner: string | undefined
-    const signupProof = passwordSignup && (!gateway || p.emailToken !== undefined)
-    const googleProof = emailSignIn && google && !google.authoritative && (register || old?.google_subject !== google.subject)
+    const googleProof = googleSignIn && !googleSignIn.authoritative && (register || old?.google_subject !== googleSignIn.subject)
     async function mailbox(consume = false) {
-      if (!signupProof && !googleProof) return undefined
+      if (!passwordSignup && !googleProof) return undefined
       const proof = await traceStep('db.email_proof', () =>
-        readEmailProof(db, p.emailToken, signupProof ? 'verify' : 'google-email', consume))
-      if ((gateway && proof.email !== gateway) ||
-          (googleProof && (proof.google_subject !== google!.subject || proof.email !== identity)))
+        readEmailProof(db, p.emailToken, passwordSignup ? 'verify' : 'google-email', consume))
+      if (googleProof && (proof.google_subject !== googleSignIn.subject || proof.email !== googleSignIn.email))
         throw new Invalid(403, 'This verification link belongs to another account.')
       return proof.email
     }
-    const verified = await ordered(() => mailbox()) ?? (emailSignIn || passwordSignup ? identity : undefined)
+    const verified = await ordered(() => mailbox()) ?? googleSignIn?.email
     if (needsPassword && (typeof p.password !== 'string' || !p.password || p.password.length > 1024)) throw denied
     const attempt = reset ? 'recovery:' + login : change || renew ? 'settings:' + old.owner
       : 'login:' + address + ':' + name.toLowerCase()
@@ -592,20 +544,20 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
       if (publicOrigin) {
         const token = readCookie(req, guestCookie)
         if (token) guestOwner = publicGuestOwner(token, host)
-      } else if (!emailSignIn || p.token !== undefined) {
+      } else if (!googleSignIn || p.token !== undefined) {
         if (!tokenOK(p.token)) throw new Invalid(400, 'Missing guest seat.')
         guestOwner = digest(p.token)
       }
       if (old) throw new Invalid(409, 'That display name is taken.')
     } else if (reset) {
       if (!old || !verifyRecoveryCode(p.code, old.recovery)) throw denied
-    } else if (emailSignIn) {
+    } else if (googleSignIn) {
       if (!old) throw new Invalid(404, 'Choose a display name to create your account.')
       // Email locates a candidate, but mailboxes can be reassigned. A
       // first link needs independent proof of ownership of the game account.
       // The locked lookup below rechecks both credentials before linking.
-      if (google && !old.google_subject) {
-        if (!old.password) throw new Invalid(403, 'Use your original sign-in to set a password, or contact the server operator.')
+      if (!old.google_subject) {
+        if (!old.password) throw new Invalid(403, 'Use your recovery key to set a password, or contact the server operator.')
         if (!(await traceStep('auth.verify_password', () => verifyPassword(p.password, old.password)))) throw denied
       }
     } else if (!((change || renew) && !old.password)) {
@@ -627,16 +579,16 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
         if (renew) {
           await db.query('UPDATE accounts SET recovery=$1 WHERE owner=$2', [digest(code!), owner])
           await clearAttempts(attempt, 'recovery:' + (account.email ?? name).toLowerCase())
-          return { ...present(account, gateway), code }
+          return { ...present(account), code }
         }
-        if (emailSignIn && google) {
+        if (googleSignIn) {
           if (!(await traceStep('auth.google', () => googleOAuth!.identity(req)))) throw new Invalid(401, 'Sign in with Google again.')
           // Proof cookies expire after five minutes. Share redemptions between
           // replicas and roll back consumption if name selection/registration fails.
           const used = await db.query(`INSERT INTO account_attempts(bucket,expires,attempts)
-            VALUES ($1,now()+interval '10 minutes',1) ON CONFLICT DO NOTHING RETURNING 1`, [digest('oauth-proof:' + google.proofId)])
+            VALUES ($1,now()+interval '10 minutes',1) ON CONFLICT DO NOTHING RETURNING 1`, [digest('oauth-proof:' + googleSignIn.proofId)])
           if (!used.rowCount) throw new Invalid(401, 'Sign in with Google again.')
-          if (!register && account.google_subject && account.google_subject !== google.subject)
+          if (!register && account.google_subject && account.google_subject !== googleSignIn.subject)
             throw new Invalid(409, 'This email belongs to a different Google identity.')
         }
         if (register) {
@@ -644,13 +596,13 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
             INSERT INTO accounts(owner,username,password,recovery,profile,email,google_subject,auto_share_replay)
             VALUES($1,$2,$3,$4,$5,$6,$7,$8)
             ON CONFLICT DO NOTHING RETURNING *`,
-            [owner, displayName, password, digest(code!), data, verified, emailSignIn ? google?.subject ?? null : null, replayPreference(p.data)])
+            [owner, displayName, password, digest(code!), data, verified, googleSignIn?.subject ?? null, replayPreference(p.data)])
           if (!created.rowCount) throw new Invalid(409, 'Email, display name or guest seat already in use.')
           account = created.rows[0]
           if (guestOwner) await traceStep('db.claim_games', () => claimGuestGames(db, owner, account.username))
-        } else if (emailSignIn && google && !account.google_subject) {
+        } else if (googleSignIn && !account.google_subject) {
           try {
-            await db.query('UPDATE accounts SET google_subject=$1 WHERE owner=$2', [google.subject, account.owner])
+            await db.query('UPDATE accounts SET google_subject=$1 WHERE owner=$2', [googleSignIn.subject, account.owner])
           } catch (error) {
             if ((error as pg.DatabaseError).code === '23505') throw new Invalid(409, 'This Google identity is already linked.')
             throw error
@@ -670,16 +622,15 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
           await db.query(`DELETE FROM sessions WHERE token IN
             (SELECT token FROM sessions WHERE owner=$1 ORDER BY expires DESC, token OFFSET $2)`, [account.owner, sessionLimit - 1])
         }
-        checkAccess()
         await traceStep('db.issue_session', () => db.query(`
           INSERT INTO sessions(token,owner,expires,signed_in_at) VALUES($1,$2,now()+$3*interval '1 second',now())`,
-          [sessionId(token, host, gateway), account.owner, sessionSecs]))
+          [sessionId(token, host), account.owner, sessionSecs]))
         await notify('sessions', owner)
         const identifier = (account.email ?? account.username).toLowerCase()
         if (register || change || reset)
           await clearAttempts('login:' + address + ':' + identifier, 'recovery:' + identifier, 'settings:' + account.owner)
         else if (needsPassword) await clearAttempts(attempt)
-        return { ...present(account, gateway), code: emailSignIn ? undefined : code }
+        return { ...present(account), code: googleSignIn ? undefined : code }
       })
       if (!renew) {
         setCookie(res, cookie, token, sessionSecs)

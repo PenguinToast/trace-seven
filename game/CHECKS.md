@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Sign-in and recovery without Cloudflare Access · December 14, 2026
+
+Two walkthroughs passed on all 68 Chromium and WebKit configurations above. Opened an old signup link as a guest, dismissed sign-in, requested and changed the verification address, redeemed an email token and acknowledged the recovery key. Checked the Google display-name form, password linking and rejection, and returning to guest play.
+
+For an account without a password or a linked Google identity, the dialog offered recovery even when Google also requested mailbox verification. It rejected an invalid key, retained input through rotation and recovered the original account with its saved key. Checked that opening the game cleared the email address stored by older clients. [Server checks](tests/server/emailAccount.test.ts) also verify that a matching email cannot claim the account.
+
+Used disposable accounts, simulated Google and outgoing mail, and emulated displays. WebKit required an HTML navigation for the simulated provider redirect. Both full walkthroughs passed after that adjustment. Live providers, physical devices and screen readers were not tested.
+
 ## Preparing both players’ boards · December 14, 2026
 
 Repeated the [two-server comparison](#move-transactions-and-board-delivery--december-14-2026) against `68b012f9` with spectators enabled. Both players’ views matched after every move. Across 120 warm decisions (52 Corp and 68 Runner), a separate count of engine projections found one acting-seat view before the move and four views afterward. Previously the engine built all four twice. Reopening revision 1 in a fresh store and playing the next decision took one read of the replay steps, down from two.

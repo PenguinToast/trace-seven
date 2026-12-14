@@ -44,7 +44,7 @@ async function call(url: string, headers: Record<string, string>) {
 
 test('established players can share a network and a game pod without filling handshake slots', { timeout: 30000 }, async t => {
   const { url } = await localServer(t, { PUBLIC_ORIGIN: origin })
-  const account = accountClient(url, undefined, origin)
+  const account = accountClient(url, origin)
   const players: WebSocket[] = []
   try {
     // Six groups of seventeen represent players behind shared addresses.
