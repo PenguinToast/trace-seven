@@ -57,9 +57,9 @@ function systemNames(heist?: Heist) {
   return names
 }
 
-function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, history: ChangeStep[], view: View, timed: boolean, heist?: Heist, replay?: Playback, solver?: Side): Group[] {
+function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, history: ChangeStep[], view: View, heist?: Heist, replay?: Playback, solver?: Side): Group[] {
   const { logCount } = view
-  if (replay) history = [...history, ...earlierReplaySteps(replay.tape.views, replay.index, lines.length, view.side, timed ? replay.tape.recordedAt : undefined)]
+  if (replay) history = [...history, ...earlierReplaySteps(replay.tape.views, replay.index, lines.length, view.side, replay.tape.recordedAt)]
   else if (partial && logCount !== undefined) {
     const start = logCount - lines.length
     const past = history.findIndex(batch => batch.logCount !== undefined && batch.logCount < start)
@@ -115,13 +115,11 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
     addReceipts(index + 1)
   }
   if (group.entries.length || group.side) groups.push(group)
-  if (timed) {
-    const end = logCount ?? lines.length
-    const { captions, steps } = logTimes(history, end - lines.length, end)
-    for (const { entries } of groups) for (const entry of entries) {
-      entry.firstTime = entry.at === undefined ? steps.get(entry.receipt!.step) : captions.get(entry.at)
-      entry.lastTime = entry.repeatedAt === undefined ? entry.firstTime : captions.get(entry.repeatedAt)
-    }
+  const end = logCount ?? lines.length
+  const times = logTimes(history, end - lines.length, end)
+  for (const { entries } of groups) for (const entry of entries) {
+    entry.firstTime = entry.at === undefined ? times.steps.get(entry.receipt!.step) : times.captions.get(entry.at)
+    entry.lastTime = entry.repeatedAt === undefined ? entry.firstTime : times.captions.get(entry.repeatedAt)
   }
   return groups
 }
@@ -145,7 +143,7 @@ function Inspect({ part, close }: { part: LogPart; close: () => void }) {
 // Keep the disclosure and card links separate so a tap on a title
 // always inspects the card, including when it is the entire caption.
 function EventLine({ entry, expanded, link, clock, children }: {
-  clock?: ReturnType<typeof logClock>
+  clock: ReturnType<typeof logClock>
   entry: Entry
   expanded: boolean
   link: ReceiptLink
@@ -169,7 +167,7 @@ function EventLine({ entry, expanded, link, clock, children }: {
     })
   }
   return <li className={'eventLine ' + (event.side ?? '')} data-log-at={entry.at} data-kind={event.kind} data-tags={event.tagChange}>
-    {clock && <LogTime clock={clock} first={entry.firstTime} last={entry.lastTime} />}
+    <LogTime clock={clock} first={entry.firstTime} last={entry.lastTime} />
     {expandable ? <div className="eventCaption" ref={caption} onClick={e => {
       if (!(e.target as Element).closest('button')) toggle()
     }}>
@@ -192,6 +190,7 @@ function EventLine({ entry, expanded, link, clock, children }: {
 const Entries = memo(function Entries({
   groups,
   timed,
+  live,
   detailed,
   preview,
   inspect,
@@ -201,6 +200,7 @@ const Entries = memo(function Entries({
 }: {
   groups: Group[]
   timed: boolean
+  live: boolean
   detailed: boolean
   preview: (part?: LogPart) => void
   inspect: (part: LogPart) => void
@@ -210,7 +210,7 @@ const Entries = memo(function Entries({
 }) {
   const language = useLanguage()
   const { title, t, locale } = language
-  const clock = useMemo(() => timed ? logClock(locale) : undefined, [timed, locale])
+  const clock = useMemo(() => logClock(locale, timed, live), [locale, timed, live])
   const art = useLogArt()
   function cardLink(p: LogPart, className: string, key?: string | number) {
     if (!p.id || !cards[p.id]) return <span key={key}>{p.text}</span>
@@ -341,10 +341,10 @@ export function RecentLog({ view, history, liveStep, heist, replay, solver, open
     return window.slice(-liveRows)
   }, [held, count, view.log, view.logMessages, !!replay])
   const { groups, more } = useMemo(() => {
-    if (!replay) return { groups: groupsOf(language, lines!, true, history, view, timed, heist, undefined, solver), more: false }
+    if (!replay) return { groups: groupsOf(language, lines!, true, history, view, heist, undefined, solver), more: false }
     const tail = replayLogTail(replay.tape.views, replay.index, rows, true)
-    return { groups: groupsOf(language, tail.lines, true, history, view, timed, heist, replay, solver), more: tail.more }
-  }, [lines, view.logCount, view.side, timed, history, replay?.tape.views, replay?.index, rows, heist, solver, language])
+    return { groups: groupsOf(language, tail.lines, true, history, view, heist, replay, solver), more: tail.more }
+  }, [lines, view.logCount, view.side, history, replay?.tape.views, replay?.index, rows, heist, solver, language])
 
   function latest() {
     position.current = undefined
@@ -405,7 +405,7 @@ export function RecentLog({ view, history, liveStep, heist, replay, solver, open
       if (liveStep) tintChanges(el, groups, liveStep, view.side)
       else clearTint(el)
     }
-  }, [liveStep, groups, lines, count, held, detailed, view.side])
+  }, [liveStep, groups, lines, count, held, detailed, timed, view.side])
   // Zero is the newest end of this column-reverse scrollport.
   useLayoutEffect(() => {
     if (!replay) return
@@ -438,7 +438,7 @@ export function RecentLog({ view, history, liveStep, heist, replay, solver, open
       <div className="recentStream" ref={stream} onScroll={replay ? undefined : scrolled}>
         <div>
           {more && <span ref={earlier} className="earlierEvents" aria-hidden="true" />}
-          <Entries timed={timed} detailed={detailed} groups={groups} preview={preview} inspect={inspect} compact puzzle={!!solver} />
+          <Entries live={!replay && !view.winner} timed={timed} detailed={detailed} groups={groups} preview={preview} inspect={inspect} compact puzzle={!!solver} />
         </div>
         {!groups.length && <p>{t('Waiting for opening hands.')}</p>}
       </div>
@@ -466,8 +466,8 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
   const [detail, inspect] = useState<LogPart>()
   const [away, setAway] = useState(false)
   const stream = useRef<HTMLDivElement>(null)
-  const groups = useMemo(() => groupsOf(language, lines, partial, history, snap.view, timed, snap.brief.heist, replay, solver),
-    [language, lines, partial, history, timed, solver, snap.view.logCount, snap.view.side, snap.brief.heist, replay?.tape.views, replay?.index])
+  const groups = useMemo(() => groupsOf(language, lines, partial, history, snap.view, snap.brief.heist, replay, solver),
+    [language, lines, partial, history, solver, snap.view.logCount, snap.view.side, snap.brief.heist, replay?.tape.views, replay?.index])
   const turns = [...new Set(groups.map((g) => g.turn).filter((t) => t !== undefined))]
   // A partial log can also contain events from an unidentified earlier turn.
   const canFilter = turns.length > 1 || (turns.length === 1 && groups[0].turn === undefined)
@@ -599,6 +599,7 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
               }
             >
               <Entries
+                live={!replay && !snap.view.winner}
                 timed={timed}
                 detailed={detailed || !!term}
                 groups={filtered}

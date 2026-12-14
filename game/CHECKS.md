@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Match log diamond tooltips · December 13, 2026
+
+- Exercised both timestamp settings across the 68 emulated Chromium and WebKit layouts. Checked the diamond and clock hit areas, hover, keyboard focus, touch, Escape and scroll dismissal. Compared times for grouped gains and individual draws during play, after reload and while seeking in replay. Checked rotation with an expanded receipt and the reading position and **Latest** control on all 23 live log layouts.
+- In both browsers, checked English and all 12 translations at 15 dialog sizes and two narrow board widths. Checked UK English, Canadian French and European Portuguese date and time formats. Verified spacing between the time zone and the hour in Simplified Chinese.
+- With a controlled clock, checked that an open tip updates after five seconds, at one minute and at one hour. Covered missing, identical and future times, repeats across midnight and daylight saving time, and the absence of relative times after a match and in replay. No physical devices or screen readers were tested.
+
 ## Match log timestamps · December 13, 2026
 
 - Checked all 68 emulated Chromium and WebKit layouts above. Enabled timestamps in the full log, compared repeated actions and separate draws with server times during play, after reload and in replay, and switched times off again. Opened and dismissed tips with touch, mouse and keyboard, expanded receipts and rotated touch layouts.

@@ -1,26 +1,62 @@
+import { memo, useEffect, useState } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import { Readout } from './Readout.tsx'
 
-export function logClock(locale: string) {
+export function logClock(locale: string, timed: boolean, live: boolean) {
+  const device = new Intl.Locale(new Intl.DateTimeFormat().resolvedOptions().locale)
+  const game = new Intl.Locale(locale)
+  const local = device.language === game.language && device.maximize().script === game.maximize().script
+    ? device.baseName : locale
+  const time = new Intl.DateTimeFormat(local, { timeStyle: 'long', hourCycle: 'h23' })
   return {
+    timed, live,
+    // Keep the compact clock the same width across regional variants.
     short: new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
-    date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }),
-    time: new Intl.DateTimeFormat(locale, { timeStyle: 'long', hourCycle: 'h23' }),
+    date: new Intl.DateTimeFormat(local, { dateStyle: 'medium' }),
+    relative: new Intl.RelativeTimeFormat(local),
+    // Some WebKit locales put a numeric UTC offset directly against the hour.
+    time: (ms: number) => time.formatToParts(ms).map(({ type, value }, i, parts) =>
+      type === 'hour' && parts[i - 1]?.type === 'timeZoneName' ? ' ' + value : value
+    ).join(''),
   }
 }
 
-export function LogTime({ clock, first, last }: { clock: ReturnType<typeof logClock>; first?: number; last?: number }) {
+export const LogTime = memo(function LogTime({ clock, first, last }: { clock: ReturnType<typeof logClock>; first?: number; last?: number }) {
   const { t } = useLanguage()
+  const [visible, show] = useState(false)
+  const [, tick] = useState(0)
+  // Only an open tip ticks. Replays and finished games keep their original clock.
+  const elapsed = visible && clock.live && last !== undefined ? Date.now() - last : -1
+  const recent = elapsed >= 0 && elapsed < 3_600_000
+  const unit = elapsed < 60_000 ? 1000 : 60_000
+  const n = Math.floor(elapsed / unit)
+  useEffect(() => {
+    if (!recent) return
+    const delay = elapsed < 5000 ? 5000 - elapsed : unit - elapsed % unit
+    const timer = setTimeout(() => tick(value => value + 1), delay)
+    return () => clearTimeout(timer)
+  }, [recent, last, elapsed, unit])
+  const age = recent && (elapsed < 5000 ? t('Just now') : clock.relative.format(-n, unit === 1000 ? 'second' : 'minute'))
+  const range = first !== last
   const date = last === undefined ? undefined : clock.date.format(last)
   const short = last === undefined ? '—' : clock.short.format(last)
-  const range = first !== last
-  const sameDate = !range || first !== undefined && clock.date.format(first) === date
-  const heading = date && sameDate ? date : t('Timestamps')
-  const precise = (ms?: number) => ms === undefined ? t('Time not recorded')
-    : (sameDate ? '' : clock.date.format(ms) + ' · ') + clock.time.format(ms)
-  return <Readout className="eventTime" label={heading} localizedLabel icon="clock" preferAbove
-    aria-label={date ? date + ' · ' + short : heading}
-    help={<>{range && <>{precise(first)}<br />→ </>}{precise(last)}</>}>
-    {last === undefined ? short : <time dateTime={new Date(last).toISOString()}>{short}</time>}
+  const precise = (ms?: number) => ms === undefined ? t('Time not recorded') : clock.time(ms)
+  const firstDate = visible && range && first !== undefined ? clock.date.format(first) : undefined
+  return <Readout className={clock.timed ? 'eventWhen eventTime' : 'eventWhen'} preferAbove
+    onTipChange={show} icon={visible ? 'clock' : undefined}
+    localizedLabel label={date ? date + ' · ' + short : t('Time not recorded')}
+    heading={visible && (date ?? t('Timestamps'))}
+    help={visible && <span className="eventTimes">
+      {range && <span>{t('Last')}</span>}
+      <span className="eventLast">{precise(last)}</span>
+      {age && <span className="eventAge">{age}</span>}
+      {range && <>
+        <span className="eventFirst">{t('First')}</span>
+        <span className="eventFirst">{precise(first)}
+          {firstDate && firstDate !== date && <span className="eventDate">{firstDate}</span>}
+        </span>
+      </>}
+    </span>}>
+    {clock.timed && (last === undefined ? short : <time dateTime={new Date(last).toISOString()}>{short}</time>)}
   </Readout>
-}
+})
