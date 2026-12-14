@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto'
-import { puzzlePlan } from './puzzleMoves.ts'
+import { puzzlePlan } from '../puzzles/moves.ts'
 import { availableRunners, signaturesFor } from '../heist/roster.ts'
 import { equipmentFor, runnerFor, validGear, validSideboard } from '../heist/kits.ts'
 import { chooseLender, isContact } from '../heist/contacts.ts'

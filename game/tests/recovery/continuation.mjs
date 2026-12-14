@@ -9,10 +9,10 @@ import { semanticIds } from '../../engine/choices.ts'
 import { selectionKey } from '../../engine/decisionIdentity.ts'
 import { projectFacts } from '../../engine/observables.ts'
 import { archiveStep, expandArchive, readStored, verifyPosition } from '../../server/boardStorage.ts'
-import { restoreBoard } from '../../server/engineState.ts'
-import { validateBoundary } from '../../server/obligations.ts'
-import { PositionLinks } from '../../server/positionLinks.ts'
-import { validateProgress } from '../../server/progressSchema.ts'
+import { restoreBoard } from '../../engine/restore/engineState.ts'
+import { validateBoundary } from '../../engine/restore/obligations.ts'
+import { PositionLinks } from '../../engine/restore/positionLinks.ts'
+import { validateProgress } from '../../engine/restore/progressSchema.ts'
 import { restoreOffer, restorePosition } from '../../server/recording.ts'
 
 // Part of the frozen observation, independent of how rules execute.
@@ -51,7 +51,7 @@ function settlement(item) {
   const { owner, progress, image, facts } = item.settlement
   const links = new PositionLinks()
   links.index(progress)
-  const g = facts && restoreBoard(image, projectFacts(facts), match(item.match), links)
+  const g = facts && restoreBoard(image, projectFacts(facts), item.match, links)
   if (!facts) links.loadCards(image.pieces)
   const state = links.read(progress)
   validateProgress(owner, state)

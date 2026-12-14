@@ -17,7 +17,7 @@ if (role) {
 }
 await import('../../engine.ts')
 const { registry } = await import('../../registry.ts')
-const { PositionLinks } = await import('../../server/positionLinks.ts')
+const { PositionLinks } = await import('../../engine/restore/positionLinks.ts')
 const { instruction } = new PositionLinks()
 const { subroutines, discardEvents, damageOperations } = ruleIndex()
 const rules = Object.values(registry)

@@ -17,11 +17,11 @@ registerHooks({ load(url, context, next) {
 } })
 
 const { archiveBase, archiveStep } = await import('../../server/boardStorage.ts')
-const { savePosition } = await import('../../server/position.ts')
-const { PositionLinks } = await import('../../server/positionLinks.ts')
+const { savePosition } = await import('../../engine/restore/position.ts')
+const { PositionLinks } = await import('../../engine/restore/positionLinks.ts')
 const { selectionKey } = await import('../../engine/decisionIdentity.ts')
 const { Match } = await import('../../engine.ts')
-const { validateProgress } = await import('../../server/progressSchema.ts')
+const { validateProgress } = await import('../../engine/restore/progressSchema.ts')
 
 const file = join(process.env.RECOVERY_DIR, basename(process.argv[1]) + '.jsonl')
 const seen = new Set()

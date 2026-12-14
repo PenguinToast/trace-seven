@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { responsive } from './responsive.mjs'
-import { puzzleOptions } from '../../server/puzzleMoves.ts'
+import { puzzleOptions } from '../../puzzles/moves.ts'
 import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
 responsive('Record a Runner solution', async ({ server, open, press, viewport, touch, feature, t, mixedPrimary }) => {
   const u = await server.peer('Author')

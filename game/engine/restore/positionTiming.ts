@@ -1,4 +1,4 @@
-import { stops } from '../engine/timing.ts'
+import { stops } from '../timing.ts'
 import {
   type Codec, type Wire, type Data, bool, count, either, expect, integer, list, literal, shape, side, string, textOr,
 } from './positionSchema.ts'

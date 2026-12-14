@@ -7,7 +7,7 @@ import type { GameplayTelemetry } from './gameplayTelemetry.ts'
 import { checkRevision } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
 import { lessonStep, seatView, type Head, type Match } from './model.ts'
-import { puzzleReply } from './puzzleMoves.ts'
+import { puzzleReply } from '../puzzles/moves.ts'
 import { practiceOpponentList, skirmishBot } from './solo.ts'
 
 export type BotTurn = { match: Match; head: Head; side: Side }

@@ -12,7 +12,7 @@ if (!process.env.NODE_V8_COVERAGE) enableCompileCache()
 if (/[/\\]tests[/\\](?:engine|heist|rulings)[/\\]/.test(process.argv[1])) {
   const { Match } = await import('../engine.ts')
   const { checkPaymentClaims } = await import('./audit/paymentAudit.ts')
-  const { validateBoundary } = await import('../server/obligations.ts')
+  const { validateBoundary } = await import('../engine/restore/obligations.ts')
   // Exercise real argument shapes too. TypeScript permits surplus fields
   // when a caller passes an existing object into a narrower rule.
   const apply = Match.prototype.apply

@@ -6,7 +6,7 @@ import { findPuzzle } from '../../puzzles/index.ts'
 import { blank, sample } from '../../puzzles/starters.ts'
 import { currentSolutionVersion } from '../../puzzles/types.ts'
 import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
-import { puzzleChoice, puzzleOptions } from '../../server/puzzleMoves.ts'
+import { puzzleChoice, puzzleOptions } from '../../puzzles/moves.ts'
 import { migrateSolution, puzzleSolution } from '../../server/puzzleSolution.ts'
 import { checkPuzzle, validateDraft } from '../../server/puzzleValidation.ts'
 

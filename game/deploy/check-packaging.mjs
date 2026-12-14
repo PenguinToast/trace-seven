@@ -1,0 +1,93 @@
+import { readFileSync, readdirSync } from 'node:fs'
+import { posix as path } from 'node:path'
+import ts from 'typescript'
+import { rulesAudit, rulesSuite } from '../rulingChecks.mjs'
+import { stageFiles } from './stage-files.mjs'
+
+const read = file => readFileSync(file, 'utf8')
+function* sources(dir = '.') {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const file = path.join(dir, entry.name)
+    if (entry.name.startsWith('.') || entry.name === 'node_modules' || file === 'public') continue
+    if (entry.isDirectory()) yield* sources(file)
+    else if (entry.isFile()) yield file
+  }
+}
+
+// The game uses explicit relative paths. Type-only declarations don't
+// load a module, but side effects and re-exports do. JSON and CSS are leaves.
+const imports = new Map()
+function dependencies(file) {
+  if (imports.has(file)) return imports.get(file)
+  const edges = new Set()
+  function add(spec, dynamic = false) {
+    if (!spec || !ts.isStringLiteralLike(spec) || !spec.text.startsWith('.')) return
+    // Only local, unstaged builds render media. Neither the R2 server
+    // nor the packed integration server renders original paintings.
+    if (dynamic && file === 'build.mjs' && spec.text === './deploy/stage-media.mjs') return
+    if (dynamic && file === 'server/files.ts' && spec.text === './systemArt.ts') return
+    edges.add(path.join(path.dirname(file), spec.text))
+  }
+  function visit(node) {
+    if (ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly) add(node.moduleSpecifier)
+    else if (ts.isExportDeclaration(node) && !node.isTypeOnly) add(node.moduleSpecifier)
+    else if (ts.isCallExpression(node)) {
+      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) add(node.arguments[0], true)
+      else if (ts.isIdentifier(node.expression) && node.expression.text === 'require') add(node.arguments[0])
+    }
+    ts.forEachChild(node, visit)
+  }
+  if (/\.[cm]?[jt]sx?$/.test(file)) visit(ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest))
+  imports.set(file, edges)
+  return edges
+}
+
+const files = [...sources()]
+const recipe = 'deploy/Dockerfile'
+const ignore = recipe + '.dockerignore'
+const { stages, context } = stageFiles(files, read(recipe), read(ignore))
+const { scripts } = JSON.parse(read('package.json'))
+const programPaths = command => command.split(/\s+/).filter(arg => /\.(mjs|tsx?)$/.test(arg))
+
+// Keep checkpoints at the RUN, even when later COPY instructions add files
+// to the same stage. In particular, audit:log doesn't have the full server.
+function at(stage, command) {
+  const matches = stages.get(stage).runs.filter(run => run.command.includes(command))
+  if (matches.length !== 1) throw Error('Expected one ' + command + ' in ' + stage)
+  return matches[0]
+}
+
+function check(label, { files: available }, roots) {
+  if (!roots.length) throw Error('No entry points for ' + label)
+  // Map iteration visits new entries in insertion order, giving the shortest
+  // chain to each missing file even in graphs with shared helpers and cycles.
+  const parents = new Map(roots.map(root => [path.normalize(root), null]))
+  for (const [file] of parents) {
+    if (!available.has(file)) {
+      const chain = []
+      for (let p = file; p; p = parents.get(p)) chain.unshift(p)
+      const reason = context.has(file) ? 'missing from stage'
+        : files.includes(file) ? 'excluded by Dockerfile.dockerignore' : 'missing source file'
+      console.error(label + ' → ' + chain.join(' → ') + ' (' + reason + ')')
+      process.exitCode = 1
+      continue
+    }
+    for (const dep of dependencies(file)) if (!parents.has(dep)) parents.set(dep, file)
+  }
+}
+
+const media = at('media', 'node ')
+check('Media export', media, programPaths(media.command))
+check('Log audit', at('checked', 'npm run audit:log'), programPaths(scripts['audit:log']))
+check('Source checks', at('checked', 'npm run check'), [
+  ...programPaths(scripts.check), recipe, ignore, 'tsconfig.json', 'tests/recovery/installation.mjs',
+])
+check('Browser build', at('build', 'npm run build'), [
+  ...programPaths(scripts.build), 'main.tsx', rulesAudit, ...rulesSuite(files),
+])
+const runtime = stages.get('runtime')
+check('Production', runtime, [...programPaths(runtime.cmd.join(' ')), 'server/initDatabase.ts'])
+const bun = at('integration', 'bun test ')
+check('Bun integration tests', bun, programPaths(bun.command))
+check('Server integration tests', stages.get('integration'), files.filter(f => /^tests\/server\/[^/]+\.test\.ts$/.test(f)))
+if (!process.exitCode) console.log('Verified Docker source imports for ' + imports.size + ' files.')

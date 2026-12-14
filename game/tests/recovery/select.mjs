@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { brotliCompressSync, constants } from 'node:zlib'
 import { complete, coverage, inputId, inventory, observe, openBoundary, position } from './continuation.mjs'
-import contracts from '../../server/progressContracts.json' with { type: 'json' }
+import contracts from '../../engine/restore/progressContracts.json' with { type: 'json' }
 
 // Start at the captured Match.apply boundary and play without any further
 // saves. Freeze the actual input identities and uninterrupted outcomes.

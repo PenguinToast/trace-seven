@@ -33,8 +33,6 @@ RUN --mount=type=bind,source=game/public,target=/srv/netrunner/game/public \
 FROM dependencies AS source
 COPY --link --exclude=public --exclude=deploy --exclude=server --exclude=server.ts \
     --exclude=tests/recovery --exclude=tests/server game/ ./
-# The audit and the browser build's rules tests both play puzzles.
-COPY --link game/server/puzzleMoves.ts ./server/
 
 # These checks and the browser build can run in parallel. Editing a server
 # route does not invalidate the browser bundle or its in-process rules tests.
@@ -44,14 +42,16 @@ COPY --link game/server.ts ./
 COPY --link game/server/ ./server/
 COPY --link game/tests/server/ ./tests/server/
 COPY --link game/tests/recovery/ ./tests/recovery/
+# Check the same stage inputs locally and in CI without invalidating the
+# media export or browser build when the packaging check changes.
+COPY --link game/deploy/ ./deploy/
 # The voice check reads the recorded clips. Other static files are runtime inputs.
 RUN --mount=type=bind,source=game/public/voice,target=/srv/netrunner/game/public/voice \
     npm run check
 
 FROM source AS build
 COPY --link --from=media /export/media-manifest.json /tmp/trace7-media-manifest.json
-COPY --link game/server/mediaManifest.ts game/server/engineState.ts game/server/obligations.ts game/server/position*.ts \
-    game/server/progressSchema.ts game/server/progressContracts.json ./server/
+COPY --link game/server/mediaManifest.ts ./server/
 COPY --link game/public/trace-seven.webmanifest ./public/
 COPY --link game/deploy/media-paths.mjs ./deploy/
 COPY --link library/raw/netrunnerdb-cards.json library/raw/netrunnerdb-rulings.json ../library/raw/

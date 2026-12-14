@@ -10,9 +10,9 @@ import { withSavedPosition } from './savedPosition.ts'
 import { deal, restoreGame, restoreOffer, restorePosition } from '../../server/recording.ts'
 import type { Match } from '../../server/model.ts'
 import type { Action } from '../../types.ts'
-import { validateProgress, validateSelection } from '../../server/progressSchema.ts'
-import { PositionLinks } from '../../server/positionLinks.ts'
-import { currentAction, turnFlags } from '../../server/positionActions.ts'
+import { validateProgress, validateSelection } from '../../engine/restore/progressSchema.ts'
+import { PositionLinks } from '../../engine/restore/positionLinks.ts'
+import { currentAction, turnFlags } from '../../engine/restore/positionActions.ts'
 
 const match: Match = {
   id: 'ownership', title: 'Ownership', seed: 'ownership', version: 'test', at: 0,

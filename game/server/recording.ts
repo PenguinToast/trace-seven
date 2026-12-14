@@ -1,6 +1,6 @@
 import { Match as Game } from '../engine.ts'
 import { checkPlayable } from '../engine/interruption.ts'
-import { restoreEngine } from './engineState.ts'
+import { restoreEngine } from '../engine/restore/engineState.ts'
 import { expandArchive, offerFingerprint, readStored, type Archived, type ArchiveBase } from './boardStorage.ts'
 import type { PlaybackMove } from '../engine/playbackMove.ts'
 import type { InitialTiming } from '../engine/timing.ts'
@@ -32,7 +32,13 @@ export class IncompatibleHeist extends Invalid {
 
 export function restorePosition(base: ArchiveBase, m: Match): Game {
   if (!base.state.engine) throw Error('Missing playable state')
-  return restoreEngine(base.state.engine, base.boards, m)
+  return restoreEngine(base.state.engine, base.boards, {
+    seed: m.seed,
+    lists: { corp: m.seats.corp.deck!.cards, runner: m.seats.runner.deck!.cards },
+    spectators: !!m.room && m.spectators,
+    job: m.heist?.job,
+    intel: m.setup?.heistIntel,
+  })
 }
 
 // Rewind targets and the live head must both project a complete legal

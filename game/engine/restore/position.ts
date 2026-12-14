@@ -1,22 +1,22 @@
-import type { Match as Game } from '../engine.ts'
-import { choiceValue, registry, type Piece, type PlayerState } from '../engine/api.ts'
-import { legacyEvent } from '../engine/earlyChoice.ts'
-import { validMessageData } from '../engine/messages.ts'
-import type { Board } from '../engine/playbackDelta.ts'
-import type { Viewer } from '../engine/projection.ts'
-import type { Side, View } from '../types.ts'
-import type { Match } from './model.ts'
-import { sides, serverLabel } from '../engine/state.ts'
-import { restoreView } from '../engine/recordedMessages.ts'
-import { Cascades, LiveCascadeRow } from '../engine/cascades.ts'
-import { Resources } from '../engine/resources.ts'
-import { Payments } from '../engine/payments.ts'
-import { Transcript, type History } from '../engine/transcript.ts'
-import { currentTimingVersion, nextEvents } from '../engine/timing.ts'
-import { Mission } from '../engine/mission.ts'
-import { Objective } from '../engine/puzzle.ts'
-import { HeistRules } from '../heist/rules.ts'
-import { Effects } from '../heist/effects.ts'
+import type { Match as Game } from '../../engine.ts'
+import { choiceValue, registry, type Piece, type PlayerState } from '../api.ts'
+import { legacyEvent } from '../earlyChoice.ts'
+import { validMessageData } from '../messages.ts'
+import type { Board } from '../playbackDelta.ts'
+import type { Viewer } from '../projection.ts'
+import type { MissionSetup, Side, View } from '../../types.ts'
+import type { Deck } from '../../catalog.ts'
+import { sides, serverLabel } from '../state.ts'
+import { restoreView } from '../recordedMessages.ts'
+import { Cascades, LiveCascadeRow } from '../cascades.ts'
+import { Resources } from '../resources.ts'
+import { Payments } from '../payments.ts'
+import { Transcript, type History } from '../transcript.ts'
+import { currentTimingVersion, nextEvents } from '../timing.ts'
+import { Mission } from '../mission.ts'
+import { Objective } from '../puzzle.ts'
+import { HeistRules } from '../../heist/rules.ts'
+import { Effects } from '../../heist/effects.ts'
 import { PositionLinks } from './positionLinks.ts'
 import { prepared, responsePass, responseRequest } from './positionTiming.ts'
 import { currentAction, turnFlags } from './positionActions.ts'
@@ -26,6 +26,14 @@ import {
 } from './positionSchema.ts'
 
 export type Boards = Partial<Record<Viewer, Board>>
+// The deal and current spectator permission are stored outside the reversible position.
+export type RestoreContext = {
+  seed: string
+  lists: Record<Side, Deck['cards']>
+  spectators?: boolean
+  job?: HeistRules['job']
+  intel?: MissionSetup['heistIntel']
+}
 const timingVersion = single((v): v is number => Number.isSafeInteger(v) && Number(v) >= 0 && Number(v) <= currentTimingVersion, 'timing version')
 const seat = literal('corp', 'runner', 'omni')
 const yes = literal(true)
@@ -48,7 +56,7 @@ const puzzle = component(shape({ id: string, side, count, target: shape({
 // A frozen job can outlive a change in the player's campaign briefing.
 // Restore the purchased systems, their exact copies (including those that
 // moved to another zone), and revealed reports without reapplying setup.
-function job(game: Game, links: PositionLinks, match?: Match) {
+function job(game: Game, links: PositionLinks, context?: RestoreContext) {
   const scout = textOr(literal(null))
   const systems = component(shape({
     acquired: both(list(string)), shorterRace: bool,
@@ -71,10 +79,10 @@ function job(game: Game, links: PositionLinks, match?: Match) {
     payload: literal('sell', 'publish'), scouted: orderedSet(central),
   })
   return component(data, fields => {
-    expect(match?.heist?.job === fields.job, 'heist job')
+    expect(context?.job === fields.job, 'heist job')
     const effects = fields.effects
     if (effects?.pieces) effects.bind(effects.pieces, game)
-    return Object.assign(Object.create(HeistRules.prototype), { setup: match?.setup?.heistIntel })
+    return Object.assign(Object.create(HeistRules.prototype), { setup: context?.intel })
   })
 }
 
@@ -201,7 +209,7 @@ const pass = shape({}, { corp: string, runner: string })
 
 // Match-only fields such as the transient answer, wire order, current
 // controlling ability and live projections are never selected here.
-function position(game: Game, boards: Boards, links: PositionLinks, match?: Match) {
+function position(game: Game, boards: Boards, links: PositionLinks, context?: RestoreContext) {
   const { resources } = receipts(game, links)
   const { piece, site, marks } = links
   const plan = shape({ incoming: string, site, replacing: list(piece) })
@@ -237,7 +245,7 @@ function position(game: Game, boards: Boards, links: PositionLinks, match?: Matc
         amount: count, interruptedBy: piece, prompt: single(validMessageData, 'question') })),
     turnPasses: shape({}, { corp: pass, runner: pass }),
     accessing: shape({ piece, access }, { audience: literal('runner') }), accessedRoot: string,
-    mission, heist: job(game, links, match), objective: puzzle, turnOrders: byName(list(links.orderSource)),
+    mission, heist: job(game, links, context), objective: puzzle, turnOrders: byName(list(links.orderSource)),
     agendaWin: shape({ source: string, previous: integer }, { from: string }),
     incoming: shape({ type: damage, amount: count }, { id: string, audience: literal('corp', 'runner', 'omni', 'spectator') }),
     failedDraw: count,
@@ -290,7 +298,7 @@ export function savePosition(game: Game, boards: Boards, links: PositionLinks) {
 }
 export type Position = ReturnType<typeof savePosition>
 
-export function loadPosition(game: Game, root: Position, boards: Boards, links: PositionLinks, match: Match) {
+export function loadPosition(game: Game, root: Position, boards: Boards, links: PositionLinks, context: RestoreContext) {
   record(root)
   const { servers, run: active, cascades: events, flags, abilitiesUsed, ...fields } = root
   if (fields.timingVersion === undefined) readTimingFlags(fields)
@@ -300,7 +308,7 @@ export function loadPosition(game: Game, root: Position, boards: Boards, links: 
     site.label = serverLabel(site.id)
     links.bind('$server', site.id, site)
   }
-  Object.assign(game, position(game, boards, links, match).read(fields))
+  Object.assign(game, position(game, boards, links, context).read(fields))
   const intent = game.priorityIntent
   if (intent && intent.window !== 'movement') {
     // A resumed old game keeps its timing version, but subsequent saves
