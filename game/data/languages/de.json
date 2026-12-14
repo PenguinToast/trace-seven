@@ -11221,5 +11221,6 @@
   "Multiplayer room settings": "Einstellungen für Mehrspielerräume",
   "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "Im Mehrspielermodus kann bei „Raum erstellen“ jetzt standardmäßig jeder mitspielen. Deine Einstellungen werden fürs nächste Mal gespeichert. Wählst du „Nur auf Einladung“, brauchen Zuschauer standardmäßig einen Link.",
   "Archives in puzzles": "Das Archiv in Rätseln",
-  "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "Im Rätseleditor kannst du für jede Karte im Archiv festlegen, ob sie zu Beginn offen oder verdeckt liegt."
+  "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "Im Rätseleditor kannst du für jede Karte im Archiv festlegen, ob sie zu Beginn offen oder verdeckt liegt.",
+  "In multiplayer, Create room defaults to public seats. Who can watch now defaults to Anyone even if you choose Invite only. Your saved room settings still apply.": "Im Mehrspielermodus kann bei „Raum erstellen“ standardmäßig jeder mitspielen. „Wer darf zusehen“ steht jetzt auch bei „Nur auf Einladung“ standardmäßig auf „Alle“. Deine gespeicherten Raumeinstellungen gelten weiterhin."
 }

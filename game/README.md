@@ -255,7 +255,7 @@ Seats and readiness survive disconnects. Return with the same account. During pl
 
 In **Multiplayer**, choose **Watch** on a live game to follow its public board and log. Both hands, facedown cards, private choices and draw order stay hidden. Choose **Watch room** to join the chat before play starts. Leave that chat open to follow the deal automatically. If a public seat is open, open the room first and choose **Watch room** to follow without taking the seat.
 
-**Who can join** controls seats. Public rooms let anyone in the lobby watch. For invite-only seats, **Who can watch** starts at **By link**. Your account remembers your last invite-only viewer choice even if you create a public room in between.
+**Who can watch** starts at **Anyone**. Choosing **Invite only** under **Who can join** reserves the seats. You can also restrict viewing for invite-only rooms. Your account remembers that choice even if you create a public room in between. Public rooms always let anyone in the lobby watch.
 
 - **Off** closes ordinary spectator access. [Game administrators](#admin-dashboard) can still review the game.
 - **By link** lets people watch with an invite or a separate watch link. Copy the watch link from **Room settings** at the table to keep your room code private.

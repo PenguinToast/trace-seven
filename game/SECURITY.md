@@ -177,8 +177,8 @@ The creation form starts with public seats. A successful creation saves the host
 The host chooses a viewing policy for ordinary spectators when creating a room. [Admin viewing](#admin-access) is independent of this policy. Both seats must accept it when they ready up. Watching requires the same server access as playing. Viewers cannot act, vote, inspect rewind requests or open seat replays.
 
 - **Off** disables the spectator feed for invite-only rooms.
-- **By link** is the initial choice for invite-only seats. It requires the room invitation or a separate watch link for public-card viewing. Copy the public cards link from **Room settings** to keep the room code private.
-- **Anyone** lets signed-in players watch from the directory. This is automatic for public rooms and optional for invite-only seats. A public spectator listing grants no access to the seat invitation.
+- **By link** requires the room invitation or a separate watch link for public-card viewing. Copy the public cards link from **Room settings** to keep the room code private.
+- **Anyone** lets signed-in players watch from the directory. This is required for public rooms and the initial choice for invite-only seats. The listing keeps the seat invitation private. Previously saved viewing choices still apply.
 
 The server records a public view and log with their own event numbering. Both hands, decklists, draw order, unrevealed cards and private choices stay hidden. Public reveals and access titles known to both players can appear in the log.
 

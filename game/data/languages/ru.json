@@ -11269,5 +11269,6 @@
   "Multiplayer room settings": "Настройки комнат сетевой игры",
   "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "В сетевой игре окно «Создать комнату» теперь по умолчанию разрешает играть всем и запоминает ваши настройки на следующий раз. Если выбрать «По приглашению», зрителям по умолчанию нужна ссылка.",
   "Archives in puzzles": "Архивы в задачах",
-  "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "В редакторе задач можно указать для каждой карты в Архивах, будет ли она в начале задачи лежать лицом вверх или вниз."
+  "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "В редакторе задач можно указать для каждой карты в Архивах, будет ли она в начале задачи лежать лицом вверх или вниз.",
+  "In multiplayer, Create room defaults to public seats. Who can watch now defaults to Anyone even if you choose Invite only. Your saved room settings still apply.": "В сетевой игре окно «Создать комнату» по умолчанию разрешает играть всем. В разделе «Кто может смотреть» теперь по умолчанию выбрано «Все», даже если для игроков вы выбрали «По приглашению». Сохранённые настройки комнаты по-прежнему действуют."
 }

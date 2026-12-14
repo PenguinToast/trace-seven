@@ -11243,5 +11243,6 @@
   "Multiplayer room settings": "Configurações das salas multijogador",
   "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "No modo multijogador, “Criar sala” agora permite que qualquer pessoa entre por padrão e lembra suas configurações para a próxima vez. Se você escolher “Só por convite”, os espectadores precisam de um link por padrão.",
   "Archives in puzzles": "Os Arquivos nos desafios",
-  "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "No editor de desafios, escolha se cada carta dos Arquivos começa virada para cima ou para baixo."
+  "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "No editor de desafios, escolha se cada carta dos Arquivos começa virada para cima ou para baixo.",
+  "In multiplayer, Create room defaults to public seats. Who can watch now defaults to Anyone even if you choose Invite only. Your saved room settings still apply.": "No modo multijogador, “Criar sala” permite que qualquer pessoa jogue por padrão. Em “Quem pode assistir”, a opção padrão agora é “Todos”, mesmo se você escolher “Só por convite”. Suas configurações de sala salvas continuam valendo."
 }

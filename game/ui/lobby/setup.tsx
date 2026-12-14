@@ -73,7 +73,7 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
   const closedLabel = locale === 'en' ? 'Closed' : t('Closed decklists')
   const openLabel = locale === 'en' ? 'Open' : t('Open decklists')
   const [isPublic, setPublic] = useState(defaults?.isPublic ?? true)
-  const [audience, allow] = useState<RoomDefaults['audience']>(defaults?.audience ?? 'link')
+  const [audience, allow] = useState<RoomDefaults['audience']>(defaults?.audience ?? 'public')
   const viewers = isPublic ? 'public' : audience
   const [allowSpectatorChat, setSpectatorChat] = useState(defaults?.allowSpectatorChat ?? true)
   const [hidden, share] = useState<RoomDefaults['hidden']>(defaults?.hidden ?? 'off')

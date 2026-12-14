@@ -11226,5 +11226,6 @@
   "Multiplayer room settings": "Paramètres des salons multijoueurs",
   "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "En multijoueur, « Créer un salon » permet désormais à tout le monde de jouer par défaut et conserve vos réglages pour la prochaine fois. Si vous choisissez « Sur invitation », les spectateurs ont besoin d’un lien par défaut.",
   "Archives in puzzles": "Les Archives dans les défis",
-  "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "Dans l’éditeur de défis, choisissez pour chaque carte des Archives si elle est face visible ou face cachée au début du défi."
+  "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "Dans l’éditeur de défis, choisissez pour chaque carte des Archives si elle est face visible ou face cachée au début du défi.",
+  "In multiplayer, Create room defaults to public seats. Who can watch now defaults to Anyone even if you choose Invite only. Your saved room settings still apply.": "En multijoueur, « Créer un salon » permet à tout le monde de jouer par défaut. « Qui peut regarder » est désormais réglé par défaut sur « Tous », même si vous choisissez « Sur invitation ». Vos réglages de salon enregistrés restent en vigueur."
 }

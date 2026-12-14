@@ -31,6 +31,11 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Lobby viewing with invite-only seats · December 14, 2026
+
+- On the 68 Chromium and WebKit layouts above, switched to **Invite only** with a fresh account and after creating a public room. **Who can watch** stayed on **Anyone**. A second account used **Watch room** and followed the deal. It could neither take a seat through the listing nor see the players’ hands.
+- Checked saved **By link** and **Off** choices, hidden-card permissions, cancellation, failed creation, reload and rotation. Checked all 12 translations on 320×568 and 568×320 in both browsers. Used emulated displays and disposable accounts. Physical devices and screen readers were not tested.
+
 ## Archives in puzzle setup · December 14, 2026
 
 - On all 68 Chromium and WebKit layouts, added two copies of the same card to empty Archives, changed **Faceup** on one and checked both labels. Exercised touch, mouse and keyboard, rotation with the editor open, reordering, reloading the saved draft, moving a card through HQ and Undo.

@@ -11245,5 +11245,6 @@
   "Multiplayer room settings": "Ustawienia pokoju wieloosobowego",
   "In multiplayer, Create room now lets anyone join by default and remembers your settings for next time. If you choose Invite only, spectators need a link by default.": "W trybie wieloosobowym opcja „Utwórz pokój” domyślnie pozwala teraz dołączyć każdemu i zapamiętuje twoje ustawienia na kolejny raz. Jeśli wybierzesz „Na zaproszenie”, widzowie domyślnie potrzebują linku.",
   "Archives in puzzles": "Archiwum w zagadkach",
-  "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "W edytorze zagadek możesz ustalić dla każdej karty w Archiwum, czy na początku zagadki będzie odkryta, czy zakryta."
+  "In the puzzle editor, choose whether each card in Archives starts faceup or facedown.": "W edytorze zagadek możesz ustalić dla każdej karty w Archiwum, czy na początku zagadki będzie odkryta, czy zakryta.",
+  "In multiplayer, Create room defaults to public seats. Who can watch now defaults to Anyone even if you choose Invite only. Your saved room settings still apply.": "W trybie wieloosobowym opcja „Utwórz pokój” domyślnie pozwala każdemu dołączyć do gry. Ustawienie „Kto może oglądać” ma teraz domyślną wartość „Każdy”, nawet gdy wybierzesz „Na zaproszenie”. Zapisane ustawienia pokoju nadal obowiązują."
 }

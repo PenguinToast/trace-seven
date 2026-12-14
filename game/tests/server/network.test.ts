@@ -18,21 +18,21 @@ test('room defaults follow the account across replicas and reflect only successf
   assert.equal(await host.send('roomDefaults'), null)
   const open = { side: 'corp', format: 'starter', private: false, title: 'One night only', fullInfo: true, publicFullInfo: true }
   const first = await host.send('room', open, 'initial')
-  const publicDefaults = { side: 'corp', format: 'starter', isPublic: true, audience: 'link',
+  const publicDefaults = { side: 'corp', format: 'starter', isPublic: true, audience: 'public',
     hidden: 'public', openDecklists: false, allowSpectatorChat: true }
   assert.deepEqual(await tablet.send('roomDefaults'), publicDefaults)
   await other.send('join', { room: first, side: 'runner' })
   assert.equal(await other.send('roomDefaults', { owner: peerSeat(host.token).owner }), null)
 
   await tablet.send('room', { side: 'runner', format: 'standard', private: true, spectators: true,
-    publicSpectators: true, fullInfo: true, openDecklists: true, allowSpectatorChat: false })
+    fullInfo: true, openDecklists: true, allowSpectatorChat: false })
   // Neither an invalid request nor an older command's retry can replace the last success.
   await assert.rejects(host.send('room', { ...open, private: true, spectators: true }), /requires public spectators/)
   assert.equal(await host.send('room', open, 'initial'), first)
   assert.deepEqual(await host.send('roomDefaults'), { side: 'runner', format: 'standard', isPublic: false,
-    audience: 'public', hidden: 'link', openDecklists: true, allowSpectatorChat: false })
+    audience: 'link', hidden: 'link', openDecklists: true, allowSpectatorChat: false })
   await host.send('room', open)
-  assert.deepEqual(await tablet.send('roomDefaults'), { ...publicDefaults, audience: 'public' })
+  assert.deepEqual(await tablet.send('roomDefaults'), { ...publicDefaults, audience: 'link' })
 
   // Missing flags from older clients still create a private room with viewing off.
   const legacy = await tablet.send('room', { side: 'corp', format: 'starter' })
