@@ -17,7 +17,7 @@ import type { Boundary } from './matchBoundary.ts'
 import { recommend } from '../../ai.ts'
 import { titleMessage } from '../cards/names.ts'
 import { coach, lessonHint } from '../../story/coach.ts'
-import { AccountStorage, stored, tab, useStored } from '../storage.ts'
+import { AccountStorage, local, stored, tab, useStored } from '../storage.ts'
 import type { RigOrder } from './rigOrder.ts'
 import type { Review } from './Review.tsx'
 import { centrals, describeBoard, discardName, guidePoint, pileOf, type GuidePoint } from './presentation.ts'
@@ -89,10 +89,17 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const [advice, setAdvice] = useState<ReturnType<typeof recommend>>()
   const [drag, setDrag] = useState('')
   const [quick, setQuick] = useStored('quickPlay', true)
-  // Keep the original toggle's stored values for Off and Board and full log.
-  const [logTimes, setLogTimes] = useStored<boolean | 'full'>('logTimes', false)
-  const timeMode: LogTimeMode = logTimes === 'full' ? 'full' : logTimes ? 'both' : 'off'
-  const setTimeMode = (mode: LogTimeMode) => setLogTimes(mode === 'full' ? 'full' : mode === 'both')
+  // Only persist a player's choice. An unset mode follows the full log's
+  // width each time it opens. Preserve the original toggle's true/false.
+  const [timeMode, showTimes] = useState<LogTimeMode | undefined>(() => {
+    const saved = stored<unknown>('logTimes', undefined)
+    if (typeof saved === 'boolean') return saved ? 'both' : 'off'
+    if (saved === 'full') return saved
+  })
+  function setTimeMode(mode: LogTimeMode) {
+    local.set('logTimes', JSON.stringify(mode === 'full' ? 'full' : mode === 'both'))
+    showTimes(mode)
+  }
   const [detailedLog, setDetailedLog] = useStored('detailedLog', false)
   const [stackCopies, setStackCopies] = useStored('stackCopies', true)
   const scope = useContext(AccountStorage) ?? 'guest'
