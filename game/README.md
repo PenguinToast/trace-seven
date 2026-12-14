@@ -794,14 +794,16 @@ The gameplay connection [pipelines ordered statements](server/pipeline.ts). A wa
 
 1. Begin at read committed, take the shared account lock and check the session.
 2. Take the owner's receipt lock and look up the request ID.
-3. Lock and load the match. Check the seat, branch and revision before applying the move.
-4. Save the position and retain the written row's identity alongside the projected board.
+3. Lock and load the match. Check the seat, branch and revision. Restore the engine once and validate the choice from the acting seat's view.
+4. Build the new frame for recording and delivery. Save the position and retain its row identity and serialized metadata with the frame. A compound move records each decision and keeps its final frame for delivery.
 5. Write the receipt and notify other replicas in the same transaction.
 6. Check the socket again and commit.
 
 Each advisory lock and its protected read are separate statements. If a lock waits, the read sees the previous holder's commit. Drain every submitted statement before rollback or connection reuse.
 
-After commit, [one read](server/session.ts) checks the local recipients and the exact match row (`id`, `xmin`, `ctid`) at the same snapshot. The row identity is only for immediate publication. A private setting or invitation can change without advancing the board revision. When the row matches, the publisher uses the serialized match metadata and the frame already produced by the engine. A changed row, cold portraits, an admin feed or a remote notification uses a fresh repeatable-read transaction. Activity-only lobby refreshes share a queued job after board delivery. If delivery fails, confirm the saved request and retry the board read. A second failure asks affected sockets to reconnect. [Measurements and failure checks](CHECKS.md#move-transactions-and-board-delivery--december-14-2026).
+Only a successful commit makes the saved frame available to the [board publisher](server/boardPublisher.ts). [One read](server/session.ts) checks the local recipients and the exact match row (`id`, `xmin`, `ctid`) at the same snapshot. The row identity is only for immediate publication. A private setting or invitation can change without advancing the board revision. A changed row, cold portraits, an admin feed, a reopened result or a remote notification uses a fresh repeatable-read transaction.
+
+Both paths finish reading before sending any boards. The sender rechecks socket deadlines and encodes one private update per seat for that player's tabs. Spectators receive only their authorized perspective. Activity-only lobby refreshes share a queued job after board delivery. The acknowledgement confirms the original move even if the board has since advanced. A delivery failure queues a fresh read of the latest board. A second failure asks affected sockets to reconnect. [Measurements and failure checks](CHECKS.md#move-transactions-and-board-delivery--december-14-2026).
 
 [Bot turns](server/botTurn.ts) plan from the scheduled offer using a copy of the bot's memory, before opening the write transaction. The gameplay queue still serializes the work. Once the match is locked, the server checks the human is online and compares the saved match with that offer. A changed match gets a fresh turn. Only a current decision can commit memory and a move together.
 

@@ -113,7 +113,9 @@ export function storedMatch(m: Match) {
   }
 }
 
-export function restorePendingCaptions({ nextAction, rewind }: Match) {
+export function parseStoredMatch(data: string): Match {
+  const match: Match = JSON.parse(data)
+  const { nextAction, rewind } = match
   if (nextAction) nextAction.action = restoreAction(nextAction.action)
   if (rewind) {
     rewind.point.labelMessage = recordedMessage(rewind.point.labelMessage)
@@ -123,6 +125,7 @@ export function restorePendingCaptions({ nextAction, rewind }: Match) {
     rewind.contextMessages = { distance, board }
     rewind.context = english(joinMessages([distance, board]))
   }
+  return match
 }
 
 // The caller checks ancestry. Revisions along a branch increase, but

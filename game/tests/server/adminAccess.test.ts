@@ -134,6 +134,24 @@ test('ordinary invite viewers stay visible and redacted alongside a silent admin
     assert.equal((await watch(runner)).spectatorNames, undefined)
   })
 
+test('a failed admin check during publication never sends a partial set of boards', { timeout: 30000 }, async t => {
+  const { db, peer } = await localServer(t)
+  const corp = await peer('Host'), runner = await peer('Player'), admin = await peer('Staff')
+  const { match, move } = await deal(corp, runner)
+  await db.query("INSERT INTO admin_accounts SELECT owner FROM accounts WHERE username='Staff'")
+  fullBoard(await admin.send('adminSpectate', { match }))
+
+  // Both seats precede the admin. Fail the last permission read and its
+  // retry. Neither seat should see an update from either aborted read.
+  const peers = [corp, runner, admin]
+  const feeds = peers.map(observe)
+  await db.query('ALTER TABLE admin_accounts RENAME TO unavailable_roles')
+  const closed = peers.map(p => once(p.ws, 'close'))
+  assert.equal(await move(corp, 'keep'), 1)
+  for (const [code] of await Promise.all(closed)) assert.equal(code, 1012)
+  for (const feed of feeds) assert.equal(feed.ordinary.length + feed.boards.length, 0)
+})
+
 test('an elevated observer follows a guest solo game through the result without acquiring it', { timeout: 30000 }, async t => {
   const { db, peer, browserGuest } = await localServer(t)
   const player = await browserGuest('', 'a'), admin = await peer('Observer')

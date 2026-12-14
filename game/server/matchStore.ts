@@ -19,7 +19,7 @@ import { lessons } from '../story/lessons.ts'
 import type { Action, Frame, Side, View } from '../types.ts'
 import { version } from '../version.ts'
 import {
-  canRewindFree, canRewindTo, rewindRestriction, id, guidedLesson, isSolo, lessonStep, liveTiming, privateBoard, restorePendingCaptions, rewindContext,
+  canRewindFree, canRewindTo, rewindRestriction, id, guidedLesson, isSolo, lessonStep, liveTiming, parseStoredMatch, privateBoard, rewindContext,
   type RoomProfile, type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, IncompatibleHeist, restoreGame, type Step } from './recording.ts'
@@ -118,6 +118,9 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   }
   async function save(m: Match) {
     await saveMatch(db, m)
+    // A metadata-only update replaces the row without appending a frame.
+    const current = heads.get(m)
+    if (current) delete current.saved
   }
   async function saveRoom(r: Room) {
     await db.query('INSERT INTO rooms VALUES ($1,$2) ON CONFLICT (id) DO UPDATE SET data=excluded.data', [
@@ -125,18 +128,16 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       JSON.stringify(r),
     ])
   }
-  // A Match object belongs to one queued request. Reuse its frame for
-  // validation, broadcasts to both seats and the AI, without another read.
-  const heads = new WeakMap<Match, Head & { projected?: boolean }>()
-  const savedPositions = new WeakMap<Match, { row: MatchRow; data: string; head: Head }>()
+  // Keep the private saved row beside its frame, never on a returned Head.
+  // Each append replaces the entry, even in a multi-decision command.
+  type Position = { head: Head & { projected: boolean }; saved?: { row: MatchRow; data: string } }
+  let heads = new WeakMap<Match, Position>()
   function publication(m: Match) {
-    const saved = savedPositions.get(m)
-    if (!saved || m.winner) return
+    const current = heads.get(m)
+    if (writing || !current?.saved || current.head.rev !== m.head || m.winner) return
     // Use exactly what was written. Among other things, the AI compares
     // its scheduled offer to a fresh JSON read before acting on it.
-    const match: Match = JSON.parse(saved.data)
-    restorePendingCaptions(match)
-    return { row: saved.row, match, head: saved.head }
+    return { row: current.saved.row, match: parseStoredMatch(current.saved.data), head: current.head }
   }
   function summarize(m: Match, game: Game | View) {
     if (m.guestExpiresAt !== undefined) m.guestExpiresAt = Date.now() + guestLifetime
@@ -200,8 +201,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       m.puzzleOpeningThrough = m.head
     const saved = await saveMatch(db, m, { parent, side, frame: bytes, decision })
     const head = { rev: m.head, parent, side, recordedAt, frame: f, projected: true }
-    heads.set(m, head)
-    if (saved?.row && !m.winner) savedPositions.set(m, { ...saved, head })
+    heads.set(m, { head, saved: writing && !m.winner ? saved : undefined })
     if (game && !m.winner) cache(m, { game, base, counts, link: { parent, side } })
     else release(m.id)
   }
@@ -226,7 +226,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     observations?.push(metrics => metrics.moved(m, frame.runner, finished.runner, false))
   }
   async function head(m: Match) {
-    const cached = heads.get(m)
+    const cached = heads.get(m)?.head
     if (cached?.rev === m.head) return cached
     // A newly read match still has to pass every engine identity check.
     // Only reuse the link at the exact head. Project the board afresh.
@@ -240,9 +240,9 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     const rev = m.head
     if (!m.winner) {
       try {
-        const { game, base } = await restorePosition({ ...m }, step)
+        const { game, base } = await restorePosition(m, step)
         const current = { rev, parent, side, recordedAt: base.state.recordedAt, frame: game.frame(!!m.room), projected: true }
-        heads.set(m, current)
+        heads.set(m, { head: current })
         return current
       } catch (error) {
         if (error instanceof IncompatibleHeist) botErrors.set(m.id, error.message)
@@ -253,7 +253,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     // Recorded perspectives contain no controls.
     const { frame, recordedAt } = (await readRecordings(db, m.id, [rev])).get(rev)!
     const current = { rev, parent, side, recordedAt, frame, projected: false }
-    heads.set(m, current)
+    heads.set(m, { head: current })
     return current
   }
   function release(key: string) {
@@ -306,6 +306,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       // Reads inside a failed write may have seen a revision that will
       // be reused for a different decision after rollback.
       clearHistory()
+      heads = new WeakMap()
       await traceStep('db.rollback', rollback)
       if (ws && !committing) annotateCommand({ write_result: 'rolled_back' })
       if (changedEngine) release(changedEngine)
@@ -347,7 +348,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (!cached || cached.branch !== m.branch || cached.recordingEpoch !== m.recordingEpoch || cached.base.rev > m.head) return
     // Reopen a position from another build once under the installed rules.
     // A projection in this request already verified the exact head.
-    if (m.version !== version && !(cached.base.rev === m.head && heads.get(m)?.projected)) return
+    if (m.version !== version && !(cached.base.rev === m.head && heads.get(m)?.head.projected)) return
     if (!!m.spectators !== cached.game.spectators) return
     return cached
   }
@@ -391,8 +392,6 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     }
     gameplay?.restored(outcome, performance.now() - started)
     if (tracingActive()) annotateStep({ outcome })
-    // Persist only when the move or accepted rewind commits.
-    m.version = version
     cache(m, position)
     return position
   }
@@ -457,7 +456,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     const target = { ...m, head: to, revision: m.revision + 1, branch: m.branch + 1 }
     release(m.id)
     const game = await restore(target)
-    Object.assign(m, target)
+    Object.assign(m, target, { version })
     if (m.puzzle) {
       if (to < (m.puzzleOpeningThrough ?? 0)) m.puzzleOpeningThrough = to
       if (restart && to === 0) {
@@ -575,14 +574,25 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       check(canRewindFree(m, s, prev.parent), 'Undo locked')
       await rewind(m, prev.parent, s)
     } else {
-      const parent = await head(m)
-      const v = parent.frame[s]
       if (key === 'next/cancel') {
         check(m.nextAction?.side === s && !Object.keys(plan).length, 'No action is waiting.')
         delete m.nextAction
         await save(m)
         return
       }
+      let game: Game
+      try {
+        game = await restore(m)
+      } catch (error) {
+        if (error instanceof IncompatibleHeist && key === 'concede' && s === 'runner' &&
+            !m.winner && !m.room && m.seats.corp.owner === 'AI') return concedeIncompatible(m)
+        throw error
+      }
+      // A shortcut or bot may already have the live controls for this head.
+      // Otherwise only the acting seat needs a projection before the move.
+      const parent = heads.get(m)?.head
+      const before = parent?.rev === m.head && parent.projected
+        ? parent.frame[s] : game.project(s, false, !!m.room)
       const forget = forgetTurn(key)
       if (forget) check(!Object.keys(plan).length, 'Invalid turn pass')
       const pause = pauseForKey(key)
@@ -593,19 +603,17 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       if (persistent) check(!Object.keys(plan).length, 'That action is unavailable')
       const owner = persistent && timingOwner(m, s)
       const preparing = key.startsWith('prepare/')
-      const waiting = m.room && v.decision !== s
+      const waiting = m.room && before.decision !== s
       if (preparing) check(waiting && !Object.keys(plan).length, 'That response is unavailable.')
       const cancelPlan = m.nextAction?.side === s && (key === 'hold' || key === 'windows' || stop?.name === 'response')
-      if (forget || waiting && (setting || preparing || (stop && v.stops))) {
+      if (forget || waiting && (setting || preparing || (stop && before.stops))) {
         // Coalesce private off-turn settings. They cannot invalidate the
         // other seat's menu, reset undo, or exhaust the recording limit.
-        // A rewind or update can leave us on a frame with an older offer.
-        const board = !parent.projected ? (await restore(m)).project(s, false) : v
-        const live = liveTiming(m, board)
+        const live = liveTiming(m, before)
         if (preparing) check(key === 'prepare/cancel' ? live.prepared :
           live.prepare?.actions.some(a => a.key === key), 'That response is unavailable.')
         if (stop) check(timingMode(live, stop.name) !== stop.mode, 'That timing policy is already selected.')
-        const timing = m.pendingTiming ??= { side: rival(v.decision), settings: {} }
+        const timing = m.pendingTiming ??= { side: rival(before.decision), settings: {} }
         const { settings } = timing
         if (forget) {
           check(live.turnPasses && live.turnPasses.includes(forget), 'No saved turn pass.')
@@ -617,7 +625,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
         if (cancelPlan) delete m.nextAction
         if (preparing) settings.prepared = key
         else if ((setting === 'holding' || setting === 'manualWindows' || (stop && Object.hasOwn(stops, stop.name))) &&
-            (settings.prepared || board.prepared))
+            (settings.prepared || before.prepared))
           settings.prepared = 'prepare/cancel'
         if (stop) {
           settings.stops = { ...live.stops, [stop.name]: stop.mode }
@@ -628,17 +636,6 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
         if (owner) await saveTiming(db, owner, s, stop ?? { manualWindows: !!settings.manualWindows })
         return
       }
-      const refresh = !parent.projected || plan.orderKeys || plan.pickKeys || plan.breakPlan || plan.fundingPlan || plan.discards ||
-        (plan.trashInstalled && !v.actions.some((a) => a.key === key && a.serverInstall))
-      let game: Game
-      try {
-        game = await restore(m)
-      } catch (error) {
-        if (error instanceof IncompatibleHeist && key === 'concede' && s === 'runner' &&
-            !m.winner && !m.room && m.seats.corp.owner === 'AI') return concedeIncompatible(m)
-        throw error
-      }
-      const before = refresh ? game.project(s, false) : v
       // A plan sends an ordinary pass. The private intent is neither an
       // engine decision nor a replay move. Only a subsequent play is recorded.
       if (key.startsWith('next/')) {
@@ -695,9 +692,11 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
           (m.lessonRepeats ??= []).push(m.revision + 1)
         else m.lessonPos = pos + 1
       }
+      // Off-turn metadata and inspection must keep the original build.
+      m.version = version
       m.revision++
       const frame = await add(m, game, playbackMove, {
-        turn: v.turn, phase: v.phase,
+        turn: before.turn, phase: before.phase,
         caption: result === 'deferred' ? undefined : extraCaption(playbackMove, before, key, plan),
       })
       if (owner) await saveTiming(db, owner, s, stop ?? { manualWindows: game.manualWindows[s] })

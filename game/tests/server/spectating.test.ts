@@ -22,6 +22,34 @@ async function ready(corp: Peer, runner: Peer, room: string, policy: Policy): Pr
   return match
 }
 
+test('a move reaches both tabs of a seat and respects each spectator tab’s perspective', { timeout: 30000 }, async t => {
+  const { peer, signed } = await localServer(t)
+  const corp = await peer('corp'), runner = await peer('runner'), viewer = await peer('viewer')
+  const secondSeat = await signed('runner', runner.cookie)
+  const secondView = await signed('viewer', viewer.cookie)
+  const policy = { private: true, spectators: true, fullInfo: true }
+  const match = await ready(corp, runner, await create(corp, runner, policy), policy)
+  const { watch, move } = session(match)
+  const { watchKey, fullKey } = await watch(corp)
+  await viewer.send('spectate', { match, watchKey })
+  await secondView.send('spectate', { match, fullKey, perspective: 'runner' })
+  const pushes = [runner, secondSeat, viewer, secondView].map(p => nextRevision(p.ws, match, 1))
+  await move(corp, 'keep')
+  const [seat, tab, publicBoard, coach] = await Promise.all(pushes)
+  assert.deepEqual(tab, seat)
+  assert.ok(seat.view.actions.some(a => a.kind === 'keep'))
+  assert.equal(publicBoard.perspective, 'public')
+  assert.ok(publicBoard.view.runner.hand.every(card => !card.id))
+  assert.equal(coach.perspective, 'runner')
+  assert.ok(coach.view.runner.hand.every(card => card.id))
+  for (const board of [publicBoard, coach]) {
+    assert.ok(board.view.corp.hand.every(card => !card.id))
+    assert.deepEqual(board.view.actions, [])
+    assert.equal(board.fullKey, undefined)
+    assert.equal(board.watchKey, undefined)
+  }
+})
+
 test('local publication checks sessions and a changed invitation before sending private hands', { timeout: 30000 }, async t => {
   const { db, peer } = await localServer(t)
   const [corp, runner, coach, viewer] = [await peer('a'), await peer('b'), await peer('c'), await peer('d')]
