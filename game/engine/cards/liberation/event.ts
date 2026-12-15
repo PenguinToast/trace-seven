@@ -268,7 +268,7 @@ export const eventCards: Record<string, Definition> = {
     ai: { access: { server: 'rd', when: 'source', cards: 1 } },
     accessBonus: (_g, p, { success }) => success === 'rd' && !p.marks.again ? 1 : 0,
     creditFor: duringRun,
-    play: runAt('rd', function (g, p) { g.store(p, 4, 'play') }),
+    play: runAt('rd', { before(g, p) { g.store(p, 4, 'play') } }),
     when: {
       runEnd: (g, p) => g.run?.source === p && !p.marks.again && g.servers.some(remote),
       success: (g, p) => !p.marks.again && g.run?.server === 'rd',

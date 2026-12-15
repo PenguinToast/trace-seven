@@ -110,7 +110,7 @@ export const programCards: Record<string, Definition> = {
     abilities: click(
       { effect: msg('Run R&D'), cue: 'run', detail: programRunEffects.stargate },
       msg('Run R&D'),
-      runAt('rd', function (g, p) { p.marks.used = g.serial }),
+      runAt('rd', { oncePerTurn: true }),
       needUnused,
     ),
     when: { replaceBreach: (g, p) => g.run?.source === p && at('rd')(g) },

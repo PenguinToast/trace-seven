@@ -1,12 +1,16 @@
 import type { BoardDetail } from '../../../types.ts'
-import type { CardContext } from '../../api.ts'
+import type { CardContext, RunEventCost } from '../../api.ts'
 import { reply, ask, resolved, type cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg, serverName, type Message } from '../../messages.ts'
 import { orderAs, type Effect, type Flow, type Game, type Piece, type Site } from '../../api.ts'
+import { runFunds } from '../../payments.ts'
+import { def } from '../../pieces.ts'
 import { publicCard } from '../../projection.ts'
-import { canPayRun, runCosts, unaffordableRun } from '../../run.ts'
+import { runCosts, runShortfall } from '../../run.ts'
+import { clickAmount, combinedCost } from '../../actionTerms.ts'
 import { central } from '../../state.ts'
+import { firstRunEvent } from '../../turnLimits.ts'
 
 // An access bonus can be limited or replaced before the breach.
 export function grantAccess(g: Game, n = 1) {
@@ -48,34 +52,54 @@ export function replaceBreach(g: Game, p: Piece, target?: string, cost?: L.Messa
 
 // Only account for public costs. makeRun still offers each payment.
 function quoteSites(
-  g: Game, filter: Filter, clicks = 0, credits = 0, available?: number, blanksIdentities = false,
+  g: Game, filter: Filter, clicks = 0, play?: RunEventCost, available?: number,
 ) {
   const corp = g.activeCards('corp')
-  const sources = blanksIdentities ? corp.filter(p => p !== g.corp.identity) : corp
+  const sources = play?.blanksIdentities ? corp.filter(p => p !== g.corp.identity) : corp
   const eligible = g.servers.filter(site => filter(site, g))
-  const funds = () => available ??= g.money('runner') - credits
-  let warning: Message | undefined
+  const remainingClicks = g.runner.clicks - clicks
+  const funds = () => available ??= runFunds(g, play)
+  const missing: Message[] = []
+  let restriction: Message | undefined
   const sites = eligible.filter(site => {
-    const cost = runCosts(g, site.id, sources)
-    if (canPayRun(cost, g.runner.clicks - clicks, funds)) return true
-    if (eligible.length === 1) warning = cost.restriction ?? unaffordableRun(site, cost.fee, cost.clicks)
+    const short = runShortfall(runCosts(g, site.id, sources), remainingClicks, funds)
+    if (!short) return true
+    if (short.restriction) restriction = short.restriction
+    else missing.push(msg('You’ll be {0} short to run {1}.', amount(short.clicks, short.credits), serverName(site.label)))
     return false
   })
-  return { sites, warning }
+  if (restriction) missing.push(restriction)
+  return { sites, missing }
 }
 
-function routes(filter: Filter, refund = 0, budget?: number): Effect['runQuote'] {
-  return (g, clicks, credits, blanksIdentities) => {
-    const { sites, warning } = quoteSites(g, filter, clicks - refund, credits, budget, blanksIdentities)
-    return {
-      runTargets: sites.map(site => site.id),
-      ...(!sites.length && { playWarningMessage: warning ?? msg('No affordable server for this run') }),
-    }
+function amount(clicks: number, credits = 0) {
+  const money = msg('{0}₡', credits)
+  if (!clicks) return money
+  return credits ? combinedCost(clickAmount(clicks), money) : clickAmount(clicks)
+}
+
+function routes(filter: Filter, choice: RunChoice): Effect['runQuote'] {
+  return (g, clicks, play) => {
+    const playRefund = firstRunEvent(play?.event.card, (g.flags.playedRunEvent || 0) + 1)
+      ? g.activeCards('runner').reduce((n, p) => n + (def(p).firstRunEventRefund ?? 0), 0) : 0
+    const refund = (choice.refund ?? 0) + playRefund
+    const { sites, missing } = quoteSites(g, filter, clicks - refund, play, choice.budget)
+    const runTargets = sites.map(site => site.id)
+    if (sites.length) return { runTargets }
+    if (!missing.length) missing.push(choice.empty ?? msg('No affordable server for this run'))
+    const spend = amount(clicks, play?.cost)
+    const paid = refund ? msg('You’ll spend {0} and regain {1}.', spend, clickAmount(refund))
+      : msg('You’ll still spend {0}.', spend)
+    if (choice.oncePerTurn) missing.push(joinMessages([paid, msg('You can’t use this ability again this turn.')], ' '))
+    else missing.push(paid)
+    return { runTargets, playWarningMessage: joinMessages(missing, '\n') }
   }
 }
 
 type RunChoice = {
   prompt?: Message
+  empty?: Message
+  oncePerTurn?: boolean
   before?: (g: Game, p: Piece) => undefined
   refund?: number
   budget?: number
@@ -87,6 +111,12 @@ type RunChoice = {
 }
 
 type RunSource = CardContext
+
+function prepareRun(g: Game, p: Piece, choice: RunChoice) {
+  if (choice.oncePerTurn) p.marks.used = g.serial
+  choice.before?.(g, p)
+  if (choice.refund) g.changeClicks('runner', choice.refund, p)
+}
 
 // Register the card's route and consequences once. A paused run only needs
 // its source. In particular, opening the server menu never repeats a refund.
@@ -105,8 +135,7 @@ function chooseRun(id: string, targets: (g: Game) => Site[], choice: RunChoice =
     g.choose('runner', choice.prompt ?? msg('Choose a server'),
       targets(g).map(s => ({ value: s.id, ...labeled(serverName(s.label)) })), p, 'run'), launch)
   return function* (g, p) {
-    choice.before?.(g, p)
-    if (choice.refund) g.changeClicks('runner', choice.refund, p)
+    prepareRun(g, p, choice)
     if (targets(g).length) return yield* destination({ g, p })
     if (choice.runEnd) return yield* choice.runEnd.resolve({ g, p }, resolved())
   }
@@ -141,19 +170,19 @@ export const secondRemoteRun = orderAs(
 // If playing a card reveals information first, use run() in its effect.
 export function runOn(id: string, filter: Filter = any, choice: RunChoice = {}): Effect {
   const effect = chooseRun(id, g => g.servers.filter(s => filter(s, g)), choice)
-  effect.runQuote = routes(filter, choice.refund, choice.budget)
+  effect.runQuote = routes(filter, choice)
   return effect
 }
 
 export const freeRun = runOn('any-server')
 export const run = freeRun
 
-export function runAt(id: string, before?: RunChoice['before'], flags?: Record<string, number>): Effect {
+export function runAt(id: string, choice: Pick<RunChoice, 'before' | 'oncePerTurn'> = {}, flags?: Record<string, number>): Effect {
   const effect: Effect = function* (g, p) {
-    before?.(g, p)
+    prepareRun(g, p, choice)
     return yield* g.makeRun(id, p, flags ? { flags: { ...flags } } : undefined)
   }
-  effect.runQuote = routes(s => s.id === id)
+  effect.runQuote = routes(s => s.id === id, choice)
   return effect
 }
 

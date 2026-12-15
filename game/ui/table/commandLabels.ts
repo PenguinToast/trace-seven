@@ -5,7 +5,7 @@ import { clickAmount, termsOffer } from '../../engine/actionTerms.ts'
 import { cardName, english, joinMessages, cardMention, msg, named, type Message } from '../../engine/messages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { identityName, title, titleMessage } from '../cards/names.ts'
-import { cardMenu, identityOffers, isCardPick } from './board.ts'
+import { cardMenu, identityOffers, isCardPick, runWarning } from './board.ts'
 import { choiceLabels, pickCompletion, pickVerbMessage, priorityCardOption } from './choiceLabels.ts'
 import { actionCaption, type ActionCaption } from './actionCaptions.ts'
 import { installIntent } from './installIntent.ts'
@@ -114,7 +114,7 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
       const review = a.programInstall && installIntent(v, a, editInstall)
       const caption = actionCaption(a, v) ?? { verb: move, cost: review && a.installCost != null ? price(a.installCost) : undefined }
       const option = optionText(review ? { ...caption, verb: msg('Install & trash programs…') } : caption, render, detail)
-      if (a.playWarning) {
+      if (a.playWarning && !runWarning(a)) {
         option.warning = a.playWarningMessage ? render(a.playWarningMessage) : a.playWarning
         if (a.kind === 'play' && option.cost) {
           option.verb += ' ' + render(msg('anyway ·')) + ' ' + option.cost

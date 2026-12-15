@@ -11313,5 +11313,17 @@
   "Ability costs and privacy": "能力のコストと非公開情報",
   "Run abilities now warn you before you spend a click if you can’t pay the server’s extra costs.": "ランを行う能力でサーバーの追加コストを支払えない場合、クリックを消費する前に警告が表示されます。",
   "In puzzles, you can no longer spend a power counter from a card that has none.": "パズルで、パワーカウンターのないカードからパワーカウンターを消費できなくなりました。",
-  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "対戦中に予約した能力の解決順は、完全情報で観戦している人にも表示されなくなりました。"
+  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "対戦中に予約した能力の解決順は、完全情報で観戦している人にも表示されなくなりました。",
+  "Run warning": "ランの警告",
+  "Use anyway": "それでも使用",
+  "No server has ice.": "アイスのあるサーバーはありません。",
+  "You’ll be {0} short to run {1}.": "{1}へのランには{0}足りません。",
+  "Confirm before spending": "支払う前に確認",
+  "If a run event or ability can’t start a run, you can now review the cost and cancel before spending anything.": "ランイベントや能力でランを開始できない場合、コストを確認し、何も消費せずにキャンセルできるようになりました。",
+  "Run event warnings now account for clicks you regain and hosted credits you can spend to play the event.": "ランイベントの警告では、取り戻せるクリックとイベントのプレイに使えるホストされたクレジットも考慮されるようになりました。",
+  "Play anyway": "それでもプレイ",
+  "You’ll still spend {0}.": "それでも{0}を消費します。",
+  "You’ll spend {0} and regain {1}.": "{0}を消費し、{1}を取り戻します。",
+  "No run will start": "ランは開始されません",
+  "You can’t use this ability again this turn.": "このターンはこの能力を再び使用できなくなります。"
 }

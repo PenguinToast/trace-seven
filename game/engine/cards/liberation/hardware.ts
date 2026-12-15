@@ -78,7 +78,7 @@ const scoreJeitinho = publicQuestion({ card: 'jeitinho', choose: 'score-as-agend
 })
 
 const runHQ = publicQuestion({ card: 'alarm_clock', choose: 'run-hq' }, {
-  optionalWhen: g => canPayRun(runCosts(g, 'hq'), g.runner.clicks, () => g.money('runner')),
+  optionalWhen: g => canPayRun(runCosts(g, 'hq'), g.runner.clicks, () => g.money('runner', 'run')),
   amount: g => g.runFee('hq'),
   offer: ({ g, p }) => g.yes('runner', msg('Run HQ?'), p, 'run'),
   resolve: function* ({ g, p }, answer): Flow {

@@ -37,13 +37,17 @@ export const { rezBluffs, discardEvents } = installRules()
 export { registry }
 // A replacement can show or trash cards without letting the Runner steal
 // from that pile. Keep the engine's position-dependent callbacks private.
-type PublicHints = CardHints & { skipsCentralAccess?: boolean }
+type PublicHints = CardHints & Pick<Definition, 'firstRunEventRefund'> & { skipsCentralAccess?: boolean }
 export const cardHints: Partial<Record<string, PublicHints>> = Object.fromEntries(
   Object.entries(registry).flatMap(([id, d]) => {
     const route = d.breachPreview
-    if (route && !route.breach && route.single !== 'rd')
-      return [[id, { ...d.ai, skipsCentralAccess: true }]]
-    return d.ai ? [[id, d.ai]] : []
+    const skipsCentralAccess = route && !route.breach && route.single !== 'rd'
+    if (!d.ai && !skipsCentralAccess && !d.firstRunEventRefund) return []
+    return [[id, {
+      ...d.ai,
+      ...(skipsCentralAccess && { skipsCentralAccess }),
+      ...(d.firstRunEventRefund && { firstRunEventRefund: d.firstRunEventRefund }),
+    }]]
   }),
 )
 export const { icePreview, breakerRates } = encounterData(cards, registry)

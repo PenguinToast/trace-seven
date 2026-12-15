@@ -1,6 +1,7 @@
 import { duringRun, registry, type Game, type Piece } from './api.ts'
 import { sides } from './state.ts'
 import { sub } from './pieces.ts'
+import { isRunEvent } from './turnLimits.ts'
 
 export function noteInstall(g: Game, p: Piece) {
   if (p.server && p.card.type !== 'ice') {
@@ -31,7 +32,7 @@ export function noteOccurrence(g: Game, event: string, target?: Piece) {
         f.installedRoot = (f.installedRoot || 0) + 1
       break
     case 'played':
-      if (target?.card.type === 'event' && target.card.subtypes.includes('run'))
+      if (isRunEvent(target?.card))
         f.playedRunEvent = (f.playedRunEvent || 0) + 1
       break
     case 'trash':

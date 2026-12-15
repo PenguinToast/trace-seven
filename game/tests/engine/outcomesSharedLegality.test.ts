@@ -18,7 +18,7 @@ test('No target does not prohibit a play or waive its costs after the Elevation 
     const a = basics(g, side, []).find(o => o.kind === 'play' && o.card === p.uid)
     assert.ok(a?.secondary, id)
     if (id === 'bravado' || id === 'kompromat')
-      assert.equal(a.playWarning, 'No server with ice', id)
+      assert.match(a.playWarning!, /No server has ice.*still spend/s, id)
     play(a.exec!())
     assert.equal(g[side].credits, 30 - p.card.cost!, id)
     assert.equal(g[side].clicks, id === 'mitosis' ? 2 : 3, id)

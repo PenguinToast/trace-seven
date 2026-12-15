@@ -11291,5 +11291,17 @@
   "Ability costs and privacy": "Costes de las habilidades y privacidad",
   "Run abilities now warn you before you spend a click if you can’t pay the server’s extra costs.": "Las habilidades de incursión ahora te avisan antes de que gastes un clic si no puedes pagar los costes adicionales del servidor.",
   "In puzzles, you can no longer spend a power counter from a card that has none.": "En los retos, ya no puedes gastar un contador de poder de una carta que no tenga ninguno.",
-  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "En las partidas en directo, ni siquiera los espectadores con información completa pueden ver el orden que has programado para resolver las habilidades."
+  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "En las partidas en directo, ni siquiera los espectadores con información completa pueden ver el orden que has programado para resolver las habilidades.",
+  "Run warning": "Aviso de incursión",
+  "Use anyway": "Usar de todos modos",
+  "No server has ice.": "Ningún servidor tiene hielo.",
+  "You’ll be {0} short to run {1}.": "Necesitarás {0} más para hacer una incursión en {1}.",
+  "Confirm before spending": "Confirma antes de gastar",
+  "If a run event or ability can’t start a run, you can now review the cost and cancel before spending anything.": "Si un evento o una habilidad de incursión no puede iniciar una incursión, ahora puedes revisar el coste y cancelar antes de gastar nada.",
+  "Run event warnings now account for clicks you regain and hosted credits you can spend to play the event.": "Los avisos de los eventos de incursión ahora tienen en cuenta los clics que recuperas y los créditos alojados que puedes gastar para jugar el evento.",
+  "Play anyway": "Jugar de todos modos",
+  "You’ll still spend {0}.": "Gastarás {0} de todos modos.",
+  "You’ll spend {0} and regain {1}.": "Gastarás {0} y recuperarás {1}.",
+  "No run will start": "No se iniciará la incursión",
+  "You can’t use this ability again this turn.": "No podrás volver a usar la habilidad este turno."
 }

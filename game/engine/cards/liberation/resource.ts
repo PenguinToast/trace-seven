@@ -128,7 +128,7 @@ export const resourceCards: Record<string, Definition> = {
           runOn('hannah_wheels_pilintra', s => remote(s.id), {
             prompt: msg('Run a remote'),
             refund: hannah.runClicks,
-            before(g, p) { used(g, p) },
+            oncePerTurn: true,
           }),
           hannah.runClicks,
           (g, p) => needUnused(g, p) ?? needRemote(g),

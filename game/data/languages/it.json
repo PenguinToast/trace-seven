@@ -11281,5 +11281,17 @@
   "Ability costs and privacy": "Costi delle capacità e privacy",
   "Run abilities now warn you before you spend a click if you can’t pay the server’s extra costs.": "Le capacità di incursione ora ti avvisano prima di spendere un clic se non puoi pagare i costi aggiuntivi del server.",
   "In puzzles, you can no longer spend a power counter from a card that has none.": "Nelle sfide non puoi più spendere un segnalino potere da una carta che ne è priva.",
-  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "Nelle partite in diretta, nemmeno gli spettatori con informazioni complete possono vedere l’ordine che hai impostato per risolvere le capacità."
+  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "Nelle partite in diretta, nemmeno gli spettatori con informazioni complete possono vedere l’ordine che hai impostato per risolvere le capacità.",
+  "Run warning": "Avviso di incursione",
+  "Use anyway": "Usa comunque",
+  "No server has ice.": "Nessun server è protetto da ICE.",
+  "You’ll be {0} short to run {1}.": "Per un’incursione su {1} ti servirà ancora {0}.",
+  "Confirm before spending": "Conferma prima di spendere",
+  "If a run event or ability can’t start a run, you can now review the cost and cancel before spending anything.": "Se un evento o una capacità di incursione non può avviare un’incursione, ora puoi controllare il costo e annullare prima di spendere qualsiasi cosa.",
+  "Run event warnings now account for clicks you regain and hosted credits you can spend to play the event.": "Gli avvisi degli eventi incursione ora tengono conto dei clic recuperati e dei crediti ospitati che puoi spendere per giocare l’evento.",
+  "Play anyway": "Gioca comunque",
+  "You’ll still spend {0}.": "Spenderai comunque {0}.",
+  "You’ll spend {0} and regain {1}.": "Spenderai {0} e recupererai {1}.",
+  "No run will start": "L’incursione non inizierà",
+  "You can’t use this ability again this turn.": "Non potrai riutilizzare la capacità in questo turno."
 }

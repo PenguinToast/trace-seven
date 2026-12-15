@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Unaffordable runs · December 15, 2026
+
+- Stargate against Cold Site Server and Burner against Reduced Service passed all 68 emulated layouts above. The card inspector and shortcut menu retained the regular command labels. Spending a click changed Stargate’s affordable run into a warning. The warning icon stayed inside the button and clear of its text and symbols.
+- Hovered, tapped and focused the warning icon. The tooltip and confirmation gave the same shortfall and cost. Opening them, pressing Escape or choosing **Cancel** left the game unchanged. Confirmed Stargate in the inspector and Burner from the shortcut menu. Both spent their normal costs without starting a run. Stargate used its once-per-turn ability and Burner went to the heap.
+- Rotated phones with the confirmation open. Checked pane boundaries, safe areas and keyboard navigation. At 390 × 844 in Chromium, tapping the confirmation immediately after opening the dialog spent nothing.
+- In both browsers, checked both cards in all 12 translations at 320 × 568, 568 × 320 and 1440 × 900. At 390 × 844, 568 × 320 and 1440 × 900, a move submitted directly to the server closed the stale confirmation. Opening it again showed the new shortfall. Physical devices and screen readers remain untested.
+
 ## Unavailable card actions · December 15, 2026
 
 - Both the puzzle and multiplayer walkthroughs passed the 68 emulated layouts above in Chromium and WebKit, including all ten iPhone Duo sizes, short landscape phones, hinges, safe areas and mixed inputs. Reran interrupted Chromium cases in a fresh browser, including two hosted-card timeouts.

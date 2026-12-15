@@ -11332,5 +11332,17 @@
   "Ability costs and privacy": "能力費用與隱私",
   "Run abilities now warn you before you spend a click if you can’t pay the server’s extra costs.": "使用潛襲能力時，如果你無法支付伺服器的額外費用，遊戲會在你花費時點前提醒你。",
   "In puzzles, you can no longer spend a power counter from a card that has none.": "在謎題中，你無法再從沒有能量指示物的卡牌上花費能量指示物。",
-  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "在即時對局中，即使觀眾有權查看完整資訊，也無法看到你預先安排的能力結算順序。"
+  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "在即時對局中，即使觀眾有權查看完整資訊，也無法看到你預先安排的能力結算順序。",
+  "Run warning": "潛襲提醒",
+  "Use anyway": "仍要使用",
+  "No server has ice.": "所有伺服器都沒有防火牆。",
+  "You’ll be {0} short to run {1}.": "潛襲{1}還差{0}。",
+  "Confirm before spending": "支付前確認",
+  "If a run event or ability can’t start a run, you can now review the cost and cancel before spending anything.": "當潛襲事件或能力無法發起潛襲時，你現在可以先查看費用，取消則無需支付。",
+  "Run event warnings now account for clicks you regain and hosted credits you can spend to play the event.": "潛襲事件的提醒現在會計入你能取回的時點，以及可用於打出該事件的附載信用點。",
+  "Play anyway": "仍要打出",
+  "You’ll still spend {0}.": "你仍會花費{0}。",
+  "You’ll spend {0} and regain {1}.": "你將花費{0}並取回{1}。",
+  "No run will start": "不會發起潛襲",
+  "You can’t use this ability again this turn.": "本回合你將無法再次使用此能力。"
 }

@@ -11322,5 +11322,17 @@
   "Ability costs and privacy": "Стоимость способностей и приватность",
   "Run abilities now warn you before you spend a click if you can’t pay the server’s extra costs.": "Если вы не можете оплатить дополнительные расходы на забег на сервер, способность забега предупредит вас об этом до того, как вы потратите клик.",
   "In puzzles, you can no longer spend a power counter from a card that has none.": "В головоломках больше нельзя потратить жетон энергии с карты, на которой нет таких жетонов.",
-  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "В прямом эфире даже зрители с полной информацией больше не видят заданную вами очередь разрешения способностей."
+  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "В прямом эфире даже зрители с полной информацией больше не видят заданную вами очередь разрешения способностей.",
+  "Run warning": "Предупреждение о забеге",
+  "Use anyway": "Всё равно использовать",
+  "No server has ice.": "Ни один сервер не защищён льдом.",
+  "You’ll be {0} short to run {1}.": "Для забега на {1} вам не хватит {0}.",
+  "Confirm before spending": "Подтверждение перед оплатой",
+  "If a run event or ability can’t start a run, you can now review the cost and cancel before spending anything.": "Если событие или способность забега не позволяет начать забег, теперь можно проверить стоимость и отменить действие, ничего не потратив.",
+  "Run event warnings now account for clicks you regain and hosted credits you can spend to play the event.": "Предупреждения для событий забега теперь учитывают возвращаемые клики и размещённые на картах кредиты, которыми можно оплатить розыгрыш события.",
+  "Play anyway": "Всё равно разыграть",
+  "You’ll still spend {0}.": "Вы всё равно потратите {0}.",
+  "You’ll spend {0} and regain {1}.": "Вы потратите {0} и вернёте {1}.",
+  "No run will start": "Забег не начнётся",
+  "You can’t use this ability again this turn.": "В этот ход вы больше не сможете использовать эту способность."
 }

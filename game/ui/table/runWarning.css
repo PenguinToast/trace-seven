@@ -1,0 +1,83 @@
+.warnedRun, dialog[open]:has(.confirmRun) {
+  --run-amber: #ffcb83;
+  --run-edge: #ac8050;
+  --run-tint: #ffbf6514;
+}
+
+.warnedRun {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+:is(.table .commands, .cardQuickMenu) .warnedRun > button:first-child {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--run-edge);
+  background: linear-gradient(90deg, var(--run-tint), transparent), #162530;
+  box-shadow: inset 3px 0 var(--run-amber);
+}
+:is(.table .commands, .cardQuickMenu) .warnedRun > button:first-child:is(:hover, :focus-visible) {
+  border-color: var(--run-amber);
+  background-color: #2a3235;
+}
+.warnedRun .cardOption strong { padding-inline-end: 34px; }
+.table .commands .warnedRun > button:first-child:not(:has(.cardOption)),
+.cardQuickMenu .warnedRun > button.quickMove { padding-inline-end: 44px; }
+.warnedRun > button.runWarningTip {
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: 40px;
+  height: 40px;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-content: center;
+  cursor: help;
+}
+.warnedRun > button.runWarningTip:focus-visible { outline-offset: -4px; }
+.warnedRun :is(.runWarningTip svg, .statTip strong, .quickMove > svg, .cardOption > svg),
+.runWarningText .rulesSymbol { color: var(--run-amber); }
+.warnedRun .statTip { border-color: var(--run-edge); }
+.runWarningTip svg, .confirmRun strong svg { width: 19px; height: 19px; flex: none; }
+.runWarningText { display: grid; gap: .38em; line-height: 1.35; text-wrap: pretty; }
+.runWarningText > span:last-child { color: #bfd0dc; }
+
+dialog[open]:has(> div > .confirmRun) {
+  width: min(94%, 408px);
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid #536274;
+  border-top: 3px solid var(--run-amber);
+  background: #102230;
+}
+dialog[open]:has(.confirmRun)::after { content: none; }
+.confirmRun { --pad: clamp(14px, 3vw, 22px); overflow-wrap: anywhere; }
+.confirmRun header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 42px 14px var(--pad);
+  background: linear-gradient(110deg, var(--run-tint), transparent);
+  border-bottom: 1px solid #ffcb8333;
+}
+.confirmRun header img { width: 43px; border-radius: 4px; }
+.confirmRun h2 { margin: 0 0 4px; font: 16px/1.16 bar, sans-serif; color: #d3dee6; }
+.confirmRun header strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--run-amber);
+  font: 22px/1.12 cond, sans-serif;
+}
+.confirmRun .runWarningText { padding: 16px var(--pad) 18px; font-size: 17px; }
+.confirmRun footer { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 var(--pad) var(--pad); }
+.confirmRun footer button { min-width: 0; min-height: 44px; padding: 7px; border-radius: 4px; text-wrap: balance; }
+.confirmRun button.warn { color: var(--run-amber); border-color: var(--run-edge); background: var(--run-tint); }
+.confirmRun button.warn:is(:hover, :focus-visible) { background: var(--run-amber); color: #162530; }
+@media (max-height: 400px) {
+  .confirmRun { --pad: 12px; }
+  .confirmRun header { padding-block: 9px; }
+  .confirmRun header img { width: 34px; }
+  .confirmRun .runWarningText { padding-block: 10px; }
+}

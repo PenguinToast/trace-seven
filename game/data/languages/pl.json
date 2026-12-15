@@ -11298,5 +11298,17 @@
   "Ability costs and privacy": "Koszty zdolności i prywatność",
   "Run abilities now warn you before you spend a click if you can’t pay the server’s extra costs.": "Zdolności rozpoczynające włam ostrzegają teraz przed wydaniem klika, jeśli nie możesz pokryć dodatkowych kosztów serwera.",
   "In puzzles, you can no longer spend a power counter from a card that has none.": "W zagadkach nie możesz już wydać znacznika reakcji z karty, na której nie ma ani jednego.",
-  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "W grach na żywo nawet widzowie z pełnym dostępem do informacji nie zobaczą zaplanowanej przez ciebie kolejności rozpatrywania zdolności."
+  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "W grach na żywo nawet widzowie z pełnym dostępem do informacji nie zobaczą zaplanowanej przez ciebie kolejności rozpatrywania zdolności.",
+  "Run warning": "Ostrzeżenie o włamie",
+  "Use anyway": "Użyj mimo to",
+  "No server has ice.": "Żaden serwer nie jest chroniony lodem.",
+  "You’ll be {0} short to run {1}.": "Do włamu na {1} zabraknie ci {0}.",
+  "Confirm before spending": "Potwierdź przed zapłatą",
+  "If a run event or ability can’t start a run, you can now review the cost and cancel before spending anything.": "Jeśli wydarzenie lub zdolność włamu nie może rozpocząć włamu, możesz teraz sprawdzić koszt i anulować akcję bez ponoszenia kosztów.",
+  "Run event warnings now account for clicks you regain and hosted credits you can spend to play the event.": "Ostrzeżenia przy wydarzeniach włamu uwzględniają teraz odzyskiwane kliki i kredyty na kartach, które możesz wydać na zagranie wydarzenia.",
+  "Play anyway": "Zagraj mimo to",
+  "You’ll still spend {0}.": "Mimo to wydasz {0}.",
+  "You’ll spend {0} and regain {1}.": "Wydasz {0} i odzyskasz {1}.",
+  "No run will start": "Włam się nie rozpocznie",
+  "You can’t use this ability again this turn.": "Nie użyjesz tej zdolności ponownie w tej turze."
 }

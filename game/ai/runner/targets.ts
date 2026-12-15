@@ -2,6 +2,7 @@ import { publicRunCredits } from '../runEconomy.ts'
 import { corpTraits } from '../traits.ts'
 import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
+import { firstRunEvent } from '../../engine/turnLimits.ts'
 import type { Face, Server, View } from '../../types.ts'
 import { perimeterCredits } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
@@ -36,15 +37,18 @@ export function suitable(x: Context, id: string, s: Server) {
   return true
 }
 
-function swiftRefund(v: View, via: string) {
-  return v.phase === 'action' && !v.runner.playedRunEvent &&
-    !!cards[via]?.subtypes.includes('run') && has(v.rig, 'swift')
+function eventRefund(v: View, via: string) {
+  if (v.phase !== 'action' || !firstRunEvent(cards[via], v.runner.playedRunEvent ? 2 : 1)) return 0
+  let refund = 0
+  for (const p of v.rig)
+    if (p.id && !p.facedown && !p.suppressed) refund += cardHints[p.id]?.firstRunEventRefund ?? 0
+  return refund
 }
 
-// By the target choice both the play cost and Swift's refund have resolved.
+// By the target choice any refunds have resolved.
 export function runClicks(v: View, via: string) {
-  if (v.phase !== 'action' || swiftRefund(v, via)) return v.runner.clicks
-  return v.runner.clicks - (cardHints[via]?.alternateAccess?.clicks ?? 1)
+  if (v.phase !== 'action') return v.runner.clicks
+  return v.runner.clicks - (cardHints[via]?.alternateAccess?.clicks ?? 1) + eventRefund(v, via)
 }
 
 export function bypassCount(v: View, via: string) {
@@ -177,7 +181,7 @@ export function runBonus(x: Context, s: Server, id: string) {
     case 'pinhole_threading':
       return -5 // Pinhole cannot steal the accessed agenda.
     default:
-      return Number(swiftRefund(v, id))
+      return eventRefund(v, id)
   }
 }
 
