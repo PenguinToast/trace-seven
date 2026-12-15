@@ -5,7 +5,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash, randomBytes } from 'node:crypto'
 import { movePrefix } from '../protocol.ts'
 import { accountOperation } from './accounts/operations.ts'
-import { errorDetails, stackKeys } from './errorDetails.ts'
+import { errorDetails, messageKeys, stackKeys } from './errorDetails.ts'
 import type { FrameRoute } from './commands.ts'
 import type { Fields, Rejection } from './validation.ts'
 import type { Match } from './model.ts'
@@ -323,6 +323,41 @@ function encode(spans: Span[]) {
   }))
 }
 
+// The two collectors each allow 32 attributes per span. Keep the database
+// keys and outcome, then the message and as much of the stack as will fit.
+function fitDiagnostics(batch: Span[][]) {
+  const roots = batch.map(([root]) => root.fields).filter(fields => fields[messageKeys[0]] || fields[stackKeys[0]])
+  const groups = [[messageKeys, 'message_incomplete'], [stackKeys, 'stack_incomplete']] as const
+  for (const fields of roots) {
+    let count = Object.keys(fields).length
+    if (count <= 32) continue
+    for (const [keys, flag] of [groups[1], groups[0]]) {
+      for (let i = keys.length - 1; count > 32 && i >= 0; i--) {
+        if (!(keys[i] in fields)) continue
+        delete fields[keys[i]]
+        if (fields[flag]) count--
+        fields[flag] = 1
+      }
+    }
+  }
+  // Budget UTF-8 JSON bytes across the batch. Give shorter errors a chance
+  // to keep their first part before any one failure gets its continuation.
+  let remaining = 192 * 1024
+  for (const [keys, flag] of groups) {
+    for (const [i, key] of keys.entries()) {
+      for (const fields of roots) {
+        if (!(key in fields)) continue
+        const bytes = Buffer.byteLength(JSON.stringify(fields[key]))
+        if (bytes <= remaining && (!i || keys[i - 1] in fields)) remaining -= bytes
+        else {
+          delete fields[key]
+          fields[flag] = 1
+        }
+      }
+    }
+  }
+}
+
 // OTLP success responses are tiny. Never buffer a large collector response.
 async function accepted(response: Response) {
   if (response.status !== 200 || !response.body) {
@@ -384,33 +419,9 @@ export function createTracing(env: NodeJS.ProcessEnv, countExports: (outcome: Ex
 
   async function send(batch: Span[][]) {
     try {
-      // Keep IDs and outcomes even during a burst of deep exceptions.
-      // Leave room for the mandatory fields and mark any omitted suffix.
-      let remaining = 192 * 1024
-      for (const [root] of batch) {
-        if (!root.fields[stackKeys[0]]) continue
-        // Both independent filters enforce at most 32 attributes per span.
-        const parts = stackKeys.filter(key => root.fields[key])
-        const available = 32 - Object.keys(root.fields).length + parts.length
-        const limit = available >= parts.length ? parts.length : available - (root.fields.stack_incomplete ? 0 : 1)
-        let used = 0
-        for (const key of stackKeys) {
-          const stack = root.fields[key]
-          if (typeof stack !== 'string') break
-          const bytes = JSON.stringify(stack).length
-          if (bytes <= remaining && used < limit) {
-            remaining -= bytes
-            used++
-          }
-          else {
-            delete root.fields[key]
-            root.fields.stack_incomplete = 1
-            used = limit
-          }
-        }
-      }
+      fitDiagnostics(batch)
       const body = JSON.stringify({ resourceSpans: [{ resource, scopeSpans: [{ spans: batch.flatMap(encode) }] }] })
-      if (body.length > 512 * 1024) return countExports('dropped', batch.length)
+      if (Buffer.byteLength(body) > 512 * 1024) return countExports('dropped', batch.length)
       const response = await fetch(endpoint, {
         method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json' },
         body, signal: AbortSignal.timeout(1800),

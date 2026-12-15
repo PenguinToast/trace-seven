@@ -90,10 +90,11 @@ test('public HTTP and guest commands export reproduction keys only on failures a
   await session(match).move(player, 'keep')
   await botMove
   await assert.rejects(player.send('move', { ...session(match).stamp(opening), key: privateInput }), /board changed/)
-  // Fail after dispatch, while storing the receipt. PG details and the
-  // private key must stay out of both the reply and the trace.
+  // Fail after dispatch with a diagnostic the game has never seen. Only
+  // the trace gets the message, without the password or PostgreSQL detail.
   await game.db.query(`CREATE FUNCTION fail_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
-    BEGIN RAISE EXCEPTION 'private-metric-test-input'; END $$;
+    BEGIN RAISE EXCEPTION 'Receipt diverged at revision 37 password=private-metric-test-input'
+      USING DETAIL = 'unrelated-row-data'; END $$;
     CREATE TRIGGER fail_receipt BEFORE INSERT ON receipts FOR EACH ROW EXECUTE FUNCTION fail_receipt()`)
   await assert.rejects(session(match).move(player, 'concede'), /Could not apply this decision/)
   await game.db.query('DROP TRIGGER fail_receipt ON receipts')
@@ -111,6 +112,7 @@ test('public HTTP and guest commands export reproduction keys only on failures a
   // tests cover the numeric values. This checks the full game-to-collector path.
   const exported = Buffer.concat(exports)
   assert.ok(!exported.includes(owner) && !exported.includes(match))
+  assert.ok(!exported.includes('Receipt diverged'))
   for (const field of ['trace7_http_request_duration_seconds', 'api', '2xx', 'trace7_websocket_connections',
     'trace7_websocket_queue_wait_seconds', 'trace7_websocket_command_duration_seconds',
     'trace7_websocket_operation_duration_seconds', 'playSpeed', 'rewind', 'move',
@@ -122,6 +124,7 @@ test('public HTTP and guest commands export reproduction keys only on failures a
   }
   for (const body of [exported, ...traces]) {
     assert.equal(body.includes(privateInput), false)
+    assert.equal(body.includes('unrelated-row-data'), false)
     assert.equal(body.includes('/api/verification-details'), false)
     assert.equal(body.includes(proof.emailToken), false)
     assert.equal(body.includes(proof.email), false)
@@ -178,7 +181,7 @@ test('public HTTP and guest commands export reproduction keys only on failures a
   assert.equal(failure.error_type, 'database')
   assert.equal(failure.write_result, 'rolled_back')
   assert.equal(failure['exception.code'], 'P0001')
-  assert.equal(failure['exception.message'], undefined)
+  assert.equal(failure['exception.message'], 'Receipt diverged at revision 37 password=[REDACTED]')
   assert.equal(failure.user_id, owner)
   assert.equal(failure.match_id, match)
   assert.equal(failure.match_revision, failure.requested_revision)

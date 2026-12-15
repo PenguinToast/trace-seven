@@ -56,7 +56,7 @@ test('post-commit delivery, pre-dispatch disconnects and bot failures retain ind
     for (let i = 0; i < 35; i++) await traceStep('db.get', async () => {})
     await traceStep('ws.publish', async () => {
       traceMatch({ ...match, revision: 21 })
-      traceException(new TypeError('private message'))
+      traceException(new TypeError('Unexpected publish state for seat 2, token=hidden-value'))
       annotateCommand({ delivery_failure: 1 })
     })
     tracing.command(commandPolicy('move', true), 'ok')
@@ -71,7 +71,7 @@ test('post-commit delivery, pre-dispatch disconnects and bot failures retain ind
     traceException(Error('Missing playable state'))
   })()
   await tracing.shutdown()
-  assert.doesNotMatch(body, /private message|SSSSSSSS/)
+  assert.doesNotMatch(body, /hidden-value|SSSSSSSS/)
   type Span = { name: string; parentSpanId?: string; attributes: { key: string; value: { stringValue?: string; intValue?: string } }[] }
   const spans: Span[] = JSON.parse(body).resourceSpans[0].scopeSpans[0].spans
   const roots = spans.filter(s => !s.parentSpanId)
@@ -82,6 +82,7 @@ test('post-commit delivery, pre-dispatch disconnects and bot failures retain ind
   assert.equal(delivery.write_result, 'committed')
   assert.equal(delivery.delivery_failure, '1')
   assert.equal(delivery['exception.type'], 'TypeError')
+  assert.equal(delivery['exception.message'], 'Unexpected publish state for seat 2, token=[REDACTED]')
   assert.equal(delivery.move_action, '2.3')
   assert.equal(delivery.match_revision, '20')
   assert.equal(dropped.outcome, 'disconnected')
@@ -101,14 +102,39 @@ test('a burst of deep exceptions preserves failure records and marks omitted sta
     return Response.json({})
   })
   const tracing = createTracing(env, () => {})!
-  const error = Error('private')
-  error.stack = 'Error: private' + '\n    at dispatch (/srv/netrunner/game/server.ts:123:45)'.repeat(110)
+  const error = Error('Unexpected decision 42')
+  error.stack = 'Error: ' + error.message + '\n    at dispatch (/srv/netrunner/game/server.ts:123:45)'.repeat(110)
   for (let i = 0; i < 140; i++) await tracing.queued('bot', async () => traceException(error))()
   await tracing.shutdown()
-  assert.ok(body.length < 524288 && !body.includes('private'))
+  assert.ok(Buffer.byteLength(body) < 524288)
   assert.equal(JSON.parse(body).resourceSpans[0].scopeSpans[0].spans.length, 140)
-  assert.match(body, /exception\.stacktrace\.3/)
+  assert.equal(body.match(/Unexpected decision 42/g)?.length, 140)
+  assert.match(body, /exception\.stacktrace/)
   assert.match(body, /stack_incomplete/)
+})
+
+test('a burst of multi-byte messages retains a contiguous prefix per error within the wire budget', async t => {
+  let body = ''
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    body = String(init.body)
+    return Response.json({})
+  })
+  const tracing = createTracing(env, () => {})!
+  const message = 'Unexpected archive result: ' + '位置 🎲 '.repeat(540)
+  for (let i = 0; i < 72; i++) await tracing.queued('bot', async () => traceException(Error(message)))()
+  await tracing.shutdown()
+  assert.ok(Buffer.byteLength(body) < 524288)
+  type Span = { attributes: { key: string; value: { stringValue?: string; intValue?: string } }[] }
+  const spans: Span[] = JSON.parse(body).resourceSpans[0].scopeSpans[0].spans
+  assert.equal(spans.length, 72)
+  for (const { attributes } of spans) {
+    const fields = Object.fromEntries(attributes.map(a => [a.key, a.value.stringValue ?? a.value.intValue]))
+    const kept = ['exception.message', 'exception.message.2', 'exception.message.3', 'exception.message.4']
+      .map(key => fields[key]).join('')
+    assert.ok(kept && message.startsWith(kept))
+    assert.equal(fields.message_incomplete, '1')
+    assert.ok(!fields['exception.message.3'] && !fields['exception.message.4'])
+  }
 })
 
 test('queue attribution and parentage survive long reads, backlog and overflow without metrics', async t => {
@@ -139,7 +165,7 @@ test('queue attribution and parentage survive long reads, backlog and overflow w
   telemetry.http('private-trace-value', 'private-trace-value' as HttpRoute, 500, 12)
   for (let i = 0; i < 300; i++) telemetry.http('GET', 'asset', 200, 300)
   await assert.rejects(telemetry.queued('command', async () => {
-    throw Error('private-trace-value')
+    throw Error('Exception during dispatch password=private-trace-value')
   })(), /private-trace-value/)
   assert.equal(body, '')
   await telemetry.shutdown()

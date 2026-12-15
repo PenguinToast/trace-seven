@@ -6,8 +6,8 @@ import { supported } from '../registry.ts'
 import type { Side } from '../types.ts'
 import { publicOrigin } from './network.ts'
 
-// Only fixed categories may reach telemetry. Validation messages can contain
-// private details about the board or the submitted request.
+// Keep rejection categories fixed. Failure traces handle message redaction
+// separately, so never interpolate credentials or raw request data here.
 export type Rejection = 'stale_board' | 'match_over' | 'unavailable_action' | 'session' | 'missing_receipt' | 'open_limit'
   | 'rate_limit' | 'receipt_conflict' | 'table_unavailable' | 'expired' | 'heist_changed' | 'heist_ended' | 'stale_log'
 
