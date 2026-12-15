@@ -218,6 +218,23 @@
 .table.corp .arena {
   grid-template-rows: 0.91fr auto 1.7fr 1.22fr;
 }
+/* Give replay fans more even starting sizes on a desktop mat. Only the
+   viewport and seat choose these tracks, so draws and reveals cannot
+   resize the other hand. Dense rigs and lockdowns have their own rows. */
+:where(.table[data-playback]) .arena {
+  grid-template-rows: 1.82fr auto .91fr 1.1fr;
+}
+.table.corp:where([data-playback]) .arena {
+  grid-template-rows: 1.03fr auto 1.7fr 1.1fr;
+}
+@media (max-height: 820px) {
+  :where(.table[data-playback]) .arena {
+    grid-template-rows: 1.94fr auto .91fr .98fr;
+  }
+  .table.corp:where([data-playback]) .arena {
+    grid-template-rows: 1.15fr auto 1.7fr .98fr;
+  }
+}
 .serverrow,
 .rig,
 .hand {

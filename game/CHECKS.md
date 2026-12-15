@@ -31,6 +31,18 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Centered hands and Settings help · December 14, 2026
+
+Checked all 68 emulated layouts in Chromium and WebKit, including short landscape phones, every iPhone Duo size, both hinge directions, safe areas and mixed input. In 2,448 replay states, the upper fan stayed within 0.02px of the board center and cleared the header controls. Drew cards, emptied and refilled each hand, flipped seats, switched perspectives and tried Auto, Always and Off. Card sizes in the opposite hand stayed within 0.02px. Checked private backs, previews, inspection by count and card, +N and rotation.
+
+In Chromium at 1280×720 with ice installed, the upper and lower replay cards went from 73 and 156px tall to 106 and 124px. Flipped to put a five-card Grip at the top of another replay and it went from 67 to 100px. Tried long match and account names together at five desktop sizes from 1180×820 to 1920×1080. Titles wrapped to two lines and the fans stayed centered. Opened and dismissed Room settings from live and spectator headers at 1280×720 and 1440×900.
+
+In live play and full-information spectating, changing the fan setting left the near card dimensions unchanged in 340 comparisons. Followed 1,360 moves across the 68 layouts, including emptying and refilling both hands. Chromium at 385×571 failed during card inspection and timed out capturing the error. At 720×540 the walkthrough timed out. Both passed in a fresh browser.
+
+Exercised all five help buttons as a guest and signed-in player. Verified tap, hover, keyboard focus, Escape, rotation, saved preferences, motion overrides and mute. At 320×568 and 568×320, checked 240 translated tips across both engines and all 12 language packs. Four simulated download failures recovered through Retry. Chromium exposed the descriptions to the accessibility tree with the tips closed. A second tap on artwork help at 720×540 timed out once in Chromium and passed in a fresh session.
+
+Rechecked live and replay HQ and Grip draws, plays, a Corp install, HQ access, rewind and reduced motion in both browsers at 390×844, 1280×720 and 1440×900. The pulse tracked the visible card and hidden cards stayed private. Two WebKit runs interrupted an account request on reload and passed after waiting for the first load. WebKit holds used simulated pointer events. No physical devices or screen readers were tested.
+
 ## Hand size and HQ access · December 14, 2026
 
 Compared the near cards with Auto, Always and Off on all 68 emulated layouts. During live HQ access and full-information spectating from both seats, the maximum change in card width or height was 0px. Emptied and refilled HQ and Grip. With the same replay open at 1440×900, the near cards went from 120×168 to 145×203, matching Off. The 390×844 replay kept its 65×90 cards.

@@ -184,7 +184,7 @@ export function Frame({
         {page === 'home' && conn.release
           ? <BuildBadge info={conn.release} online={conn.online} />
           : room ? <RoomTitle title={title} snap={room} offline={!conn.online} />
-          : <small key={page} className="context">{page === 'table' ? title : t(title)}</small>}
+          : <small key={page} className="context" title={page === 'table' ? title : undefined}>{page === 'table' ? title : t(title)}</small>}
         {shown && <BoardJumps side={shown.side} />}
         <span className="grow" />
         <Signal warning={connectionWarning(conn.online, opponentOffline)} />

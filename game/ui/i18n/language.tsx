@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { Select } from '../Select.tsx'
+import { SettingsHelp } from '../SettingsHelp.tsx'
 import { local, useStored } from '../storage.ts'
 import { languages, preferredLocale, type Locale } from './messages.ts'
 import { language, loadLanguage, type Language } from './translator.ts'
@@ -69,15 +70,17 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 export function LocaleSettings() {
   const { t, preference, setLocale, failed, retry, logClock, setLogClock } = useLanguage()
   return <>
-    <label htmlFor="language">{t('Language')}</label>
+    <span className="settingName">
+      <label htmlFor="language">{t('Language')}</label>
+      <SettingsHelp id="language" label={t('Language')}
+        help={t('Story audio is in English. Subtitles and game text follow your language.')} />
+    </span>
     <Select id="language" value={preference ?? ''} aria-describedby="language-note"
       onChange={e => setLocale(e.target.value ? e.target.value as Locale : undefined)}>
       <option value="">{t('Use browser language')}</option>
       {Object.entries(languages).map(([tag, name]) => <option lang={tag} key={tag} value={tag}>{name}</option>)}
     </Select>
-    <p id="language-note">{failed
-      ? <button onClick={retry}>{t('Retry language download')}</button>
-      : t('Story audio is in English. Subtitles and game text follow your language.')}</p>
+    {failed && <button onClick={retry}>{t('Retry language download')}</button>}
     <label htmlFor="log-clock">{t('Match log clock')}</label>
     <Select id="log-clock" value={logClock} onChange={e => setLogClock(e.target.value as LogClockFormat)}>
       <option value="auto">{t('Browser default')}</option>

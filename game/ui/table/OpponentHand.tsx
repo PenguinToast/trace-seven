@@ -8,12 +8,12 @@ import { OpenHand } from './OpenHand.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './opponentHand.css'
 
-type Fit = { height: number; width: number; left: number; above: number; slots: number; grid: boolean; tuckLog: boolean }
+type Fit = { height: number; width: number; above: number; slots: number; grid: boolean; tuckLog: boolean }
 
 function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: boolean, always: boolean): Fit | undefined {
   const layout = getComputedStyle(arena)
   const grid = layout.display === 'grid'
-  let width = arena.clientWidth, left = 0, above = 0
+  let width = arena.clientWidth, above = 0
   let space = arena.clientHeight
   let tuckLog = false
   if (grid) {
@@ -23,13 +23,10 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
     const mat = arena.getBoundingClientRect()
     if (nav && gap && mat.top - nav.getBoundingClientRect().bottom < 32) {
       const free = gap.getBoundingClientRect()
-      const start = Math.max(mat.left, free.left)
-      const end = Math.min(mat.right, free.right)
-      if (end - start >= Math.min(width, 250)) {
-        const center = mat.left + mat.width / 2
-        const centered = 2 * Math.min(center - start, end - center)
-        width = Math.floor(!open && centered >= 280 ? centered : end - start)
-        left = Math.round(Math.max(start - mat.left, Math.min((mat.width - width) / 2, end - mat.left - width)))
+      const center = mat.left + mat.width / 2
+      const centered = 2 * Math.min(center - free.left, free.right - center)
+      if (centered >= Math.min(width, 224)) {
+        width = Math.min(width, Math.floor(centered))
         above = Math.floor(mat.top - nav.getBoundingClientRect().top - parseFloat(getComputedStyle(nav).paddingTop))
       }
     }
@@ -73,7 +70,7 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
   const size = open ? Math.min(244, (width - 10) / (.715 * (1.16 + .83 * (shown - 1))))
     : above || 78
   const height = Math.floor(Math.max(min, Math.min(size, available)))
-  return { height, width, left, above, slots, grid, tuckLog }
+  return { height, width, above, slots, grid, tuckLog }
 }
 
 export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: BoardControls, enabled: boolean) {
@@ -100,7 +97,7 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
     return observeLayout(() => {
       const next = fitHand(arena, gap, count, open, mode === 'always')
       setFit(prev => next && prev && next.height === prev.height && next.width === prev.width &&
-        next.left === prev.left && next.above === prev.above && next.slots === prev.slots &&
+        next.above === prev.above && next.slots === prev.slots &&
         next.grid === prev.grid && next.tuckLog === prev.tuckLog ? prev : next)
     }, arena, ...rows, ...arena.querySelectorAll('.sites'), ...replay, ...(gap ? [gap] : []))
   }, [table, count, open, mode, !!discard, !!lockdown, !!reading, v.side, v.phase === 'access'])
@@ -113,7 +110,6 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
       '--opponent-height': fit.height + 'px',
       '--opponent-space': (open ? Math.ceil(fit.height * 1.12 + 8) : fit.height) + 'px',
       '--opponent-width': fit.width + 'px',
-      '--opponent-left': fit.left + 'px',
       '--opponent-above': fit.above + 'px',
     },
     hand: open ? <OpenHand controls={controls} slots={fit.slots} />
