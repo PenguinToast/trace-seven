@@ -1,4 +1,4 @@
-import { needClicks, needCredits } from './requirements.ts'
+import { needClicks, needCredits, sourcedReason } from './requirements.ts'
 import { reply, ask, mechanic } from './effects.ts'
 import { appendLabel, cardName, english, msg, named, serverName } from './messages.ts'
 import * as L from './logMessages.ts'
@@ -12,7 +12,9 @@ import { offerInstalls } from './installPlan.ts'
 import type { Match } from './match.ts'
 import { priorityPhase, type Stop } from './timing.ts'
 import { action, def, priced, printed, warn } from './pieces.ts'
-import { rezCandidate, rezFee, rezReason } from './rez.ts'
+import { rezCandidate, rezQuote, rezReason } from './rez.ts'
+import { addedCost, menuPrice } from './priceDetails.ts'
+import { trashFromHQ, trashResourceCredits } from './actionTerms.ts'
 import { scoreCandidate, scoreReason } from './agenda.ts'
 import { advanceCost, poolAfter } from './payments.ts'
 import { purge } from './purge.ts'
@@ -79,8 +81,25 @@ export const advanceCandidate = (p: Piece) => p.card.type === 'agenda' || def(p)
 export const advanceReason = (g: Match, p: Piece) =>
   needClicks(1, g.corp.clicks) ?? needCredits(advanceCost, g.money('corp', 'advance', p))
 
+export function trashResourceTargets(g: Match) {
+  if (!g.runner.tags || g.corp.clicks <= 0 || g.corp.credits < trashResourceCredits) return []
+  return g.rig.filter(p => printed(p)?.type === 'resource')
+}
+
+export function trashResourceQuote(g: Match, p: Piece) {
+  const { cost, added, sources } = menuPrice(p, observe => g.mod('trashResource', p, undefined, observe))
+  const reason = g.corp.hand.length < cost
+    ? sourcedReason(g, msg('Not enough cards in HQ.'), sources ?? [], p) : undefined
+  const explanation = added && !reason
+    ? sourcedReason(g, msg('Additional cost · {0}', trashFromHQ(added)), sources!, p) : undefined
+  return { cost, reason, explanation }
+}
+
 export function repeatRestriction(g: Match, kind: string) {
-  if (g.distinctAction && g.flags['action:' + kind]) return msg('Requires a different action this turn.')
+  if (g.distinctAction && g.flags['action:' + kind]) {
+    const reason = msg('Requires a different action this turn.')
+    return g.distinctAction.source ? sourcedReason(g, reason, g.distinctAction.source) : reason
+  }
 }
 
 export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
@@ -154,6 +173,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
     if (quote) {
       const { cost, clicks, price } = quote
       const play = priced(action('play', msg('Play {0}', cardName(p)), p, () => g.operation(p)), price)
+      if (quote.credits.added || quote.time.added) play.costExplanation = addedCost(g, quote.credits, quote.time)
       if (d.play?.runQuote) Object.assign(play, d.play.runQuote(g, clicks, { event: p, cost, blanksIdentities: d.blanksIdentities }))
       if (play.playWarningMessage) warn(play, play.playWarningMessage)
       addPlay(play, clicks)
@@ -194,16 +214,16 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
             return yield* basicCost.resolve({ g, p, kind: 'advance' }, g.payments.advance(g, p))
           }), advanceCost),
         )
-    if (g.runner.tags > 0 && pl.credits >= 2)
-      for (const p of g.rig.filter((t) => printed(t)?.type === 'resource')) {
-        const trashFromHQ = g.mod('trashResource', p)
-        if (pl.hand.length < trashFromHQ) continue
-        const trash = action('trash-resource', msg('Trash {0}', cardName(p)), p, function* () {
-          return yield* basicCost.resolve({ g, p, kind: 'trash-resource' }, g.fund(side, 2, { receipt: 'included' }))
-        })
-        if (trashFromHQ) trash.trashFromHQ = trashFromHQ
-        add(priced(trash, 2))
-      }
+    for (const p of trashResourceTargets(g)) {
+      const { cost, reason, explanation } = trashResourceQuote(g, p)
+      if (reason) continue
+      const trash = action('trash-resource', msg('Trash {0}', cardName(p)), p, function* () {
+        return yield* basicCost.resolve({ g, p, kind: 'trash-resource' }, g.fund(side, trashResourceCredits, { receipt: 'included' }))
+      })
+      if (cost) trash.trashFromHQ = cost
+      if (explanation) trash.costExplanation = explanation
+      add(priced(trash, trashResourceCredits))
+    }
     add(action('purge', msg('Purge virus counters · 3 clicks'), undefined, () => purge(g)), 3)
   }
   return options
@@ -231,14 +251,14 @@ const basicCost = mechanic('basic-action', function* (data: BasicCost): Flow {
   }
   if (data.remaining !== undefined) return yield* payTrashCost({ g, p, remaining: data.remaining })
   const entry = g.log(L.line('corp', 'economy', L.text('Corp spends {clicks} and {credits} to trash a resource',
-    { clicks: L.clicks(1), credits: L.credits(2) }), ...g.resources.attribution(p)))
+    { clicks: L.clicks(1), credits: L.credits(trashResourceCredits) }), ...g.resources.attribution(p)))
   g.transcript.detail(entry, { kind: 'clicks', side: 'corp', amount: -1 })
   g.claimPayment(entry)
   return yield* payTrashCost({ g, p, remaining: g.mod('trashResource', p) })
 }, (child, state) =>
   state.kind === 'advance' ? child.pays('corp', state.p, 1, 'advance') :
   state.kind === 'remove-tag' ? child.pays('runner', undefined, 2) :
-  state.remaining !== undefined ? child.trash : child.pays('corp', undefined, 2), undefined, (data, event) => {
+  state.remaining !== undefined ? child.trash : child.pays('corp', undefined, trashResourceCredits), undefined, (data, event) => {
   if (data.kind === 'advance' && event.kind === 'advance-payer') data.payer = event.payer
 })
 
@@ -256,11 +276,13 @@ const selectedTrash = reply(function* (data: TrashCost, card?: Piece): Flow {
 const chooseTrash = ask({ choose: 'trash-from-hq' },
   ({ g, p }: TrashCost) => g.pick('corp', msg('Trash from HQ'), g.corp.hand, false, p, { purpose: 'trash' }), selectedTrash)
 
-export function windowRezReason(g: Match, p: Piece, { phase, rez }: CardWindow) {
+export function windowRez(g: Match, p: Piece, { phase, rez }: CardWindow) {
   if (p.card.type === 'ice' && !def(p).rezAsNonIce?.(g, p) &&
       !(phase === 'approach-ice' && g.run?.ice === p))
-    return msg('Only when the Runner approaches this ice.')
-  return rez ? rezReason(g, p) : msg('Requires a rez window.')
+    return { reason: msg('Only when the Runner approaches this ice.') }
+  if (!rez) return { reason: msg('Requires a rez window.') }
+  const quote = rezQuote(g, p)
+  return { quote, reason: rezReason(g, p, 0, quote) }
 }
 
 export const windowScoreReason = (g: Match, p: Piece, { score }: CardWindow) =>
@@ -271,10 +293,14 @@ export function cardAbilities(g: Match, side: Side, window: CardWindow): Option[
   const all: Option[] = []
   if (side === 'corp' && (window.rez || window.score))
     for (const p of g.installed('corp')) {
-      if (rezCandidate(p) && !windowRezReason(g, p, window)) {
-        const rez = priced(action('rez', msg('Rez {0}', cardName(p)), p, () => g.rez(p)), rezFee(g, p))
-        rez[sourcePiece] = p
-        all.push(rez)
+      if (rezCandidate(p)) {
+        const { quote, reason } = windowRez(g, p, window)
+        if (quote && !reason) {
+          const rez = priced(action('rez', msg('Rez {0}', cardName(p)), p, () => g.rez(p)), quote.cost)
+          if (quote.added) rez.costExplanation = addedCost(g, quote)
+          rez[sourcePiece] = p
+          all.push(rez)
+        }
       }
       if (scoreCandidate(p) && !windowScoreReason(g, p, window))
         all.push(action('score', msg('Score {0}', cardName(p)), p, () => g.agenda(p, 'corp')))

@@ -4,6 +4,8 @@ import { cards } from '../../catalog.ts'
 import { canRez } from '../../engine/rez.ts'
 import { registry } from '../../registry.ts'
 import { breakers } from '../../engine/breakers.ts'
+import { needStrength } from '../../engine/breakRequirements.ts'
+import { cardMention, cardName } from '../../engine/messages.ts'
 import { add, fixture, label, next, play, put, rez, run } from '../rulings/rigCases.ts'
 
 const thunderbolt = 'thunderbolt_armaments_peace_through_power'
@@ -45,6 +47,11 @@ test('Tributary and ezaM strengthen the existing ice even after both sources lea
   play(g.trashMany([a, b]))
   const after = rez(g, 'palisade', 'rd')
   assert.equal(g.strength(before), g.strength(after) + 3)
+  const tool = put(g, 'cleaver')
+  const reason = needStrength(g, tool)
+  for (const source of [a, b]) assert.deepEqual(cardMention(reason, source.card), cardName(source))
+  g.run!.ice = after
+  assert.equal(cardMention(needStrength(g, tool), a.card), undefined)
   g.run = undefined
   assert.equal(g.strength(before), g.strength(after))
 })

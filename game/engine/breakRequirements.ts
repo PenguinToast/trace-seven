@@ -2,9 +2,10 @@ import { registry, type Definition, type Game, type Piece, type Value } from './
 import { joinMessages, msg, type Message } from './messages.ts'
 import { clickAmount, type ActionTerms } from './actionTerms.ts'
 import { def, hasPrintedType } from './pieces.ts'
-import { iceBreakRestriction, needClicks, needCredits, paidTiming } from './requirements.ts'
+import { declarationReason } from './persistentChoices.ts'
+import { iceBreakRestriction, needClicks, needPayment, paidTiming, sourcedReason } from './requirements.ts'
 
-export const noBreak = () => msg('Breaking is prevented.')
+const noBreak = () => msg('Breaking is prevented.')
 export const needHostIce = (g: Game, p: Piece) =>
   g.run?.ice === p.host ? undefined : msg('Only on the ice hosting this card.')
 
@@ -17,18 +18,42 @@ export function needIceType(g: Game, type: string, ice = g.run!.ice!) {
   if (type && type !== 'all' && !g.subtype(ice, type)) return msg('Wrong ice subtype.')
 }
 
-export function needStrength(g: Game, p: Piece) {
-  const required = g.strength(g.run!.ice!)
-  if (required > g.strength(p)) return msg('Requires strength {0}.', required)
+// A card can specify a fixed ceiling instead of matching its own strength.
+// Quote the actual check and name only external effects widening the gap.
+export function needStrength(g: Game, p: Piece, ceiling?: number) {
+  const ice = g.run!.ice!
+  const sources: Piece[] = []
+  const required = g.strength(ice, (source, amount) => {
+    if (source !== ice && amount > 0) sources.push(source)
+  })
+  const available = ceiling ?? g.strength(p, (source, amount) => {
+    if (source !== p && amount < 0) sources.push(source)
+  })
+  if (required <= available) return
+  const gap = ceiling === undefined ? msg('Requires strength {0}.', required) : msg('Requires ice with strength {0} or less.', ceiling)
+  const reason = sourcedReason(g, gap, sources, p)
+  return declarationReason(g, 'strengthen', ice, reason, p) ?? reason
 }
+
+function breakModifier(g: Game, key: 'nonBreaker' | 'preventBreak', target: Piece, p: Piece) {
+  const sources: Piece[] = []
+  if (!g.mod(key, target, undefined, (source, amount) => { if (amount > 0) sources.push(source) })) return
+  const reason = key === 'nonBreaker' ? msg('Only icebreakers can break subroutines.') : msg('Runner cards can’t break subroutines on this ice.')
+  return sourcedReason(g, reason, sources, p)
+}
+
+const printedLimit = msg('This card can’t break the remaining printed subroutines.')
 
 // Common to a manual interface, a planned break and non-breaker tools.
 // The encounter menu already knows the remaining count and per-copy limit.
 export function breakRestriction(g: Game, p: Piece, left?: number, max?: number) {
   const { ice, subs, flags } = g.run!
   if (!(left ?? subs.some(s => !s.broken && !s.fired))) return msg('No subroutines left to break.')
-  if (flags['noBreak' + p.uid] || g.mod('preventBreak', ice!) || (max ?? g.breakLimit(ice!, p)) <= 0)
-    return noBreak()
+  if (flags['noBreak' + p.uid]) return declarationReason(g, 'breakLock', p) ?? noBreak()
+  const prevented = p.owner === 'runner' && breakModifier(g, 'preventBreak', ice!, p)
+  if (prevented) return prevented
+  if ((max ?? g.breakLimit(ice!, p)) <= 0) return sourcedReason(g, printedLimit, ice!, p)
+  if (!hasPrintedType(p, 'icebreaker')) return breakModifier(g, 'nonBreaker', p, p)
 }
 
 type Breaker = NonNullable<Definition['breaker']>
@@ -68,7 +93,7 @@ export function printedBreak(g: Game, p: Piece, b: Breaker, phase: string) {
   const count = b.breaks
   const price = ice || typeof b.breakCost === 'number' ? Math.max(0, breakerValue(g, p, ice, b.breakCost)) : undefined
   const targetReason = needIce(g, phase) ?? breakRestriction(g, p) ?? interfaceReason(g, p, ice!, b)
-  const reason = targetReason ?? needStrength(g, p) ?? needCredits(price!, g.money('runner', 'ability', p))
+  const reason = targetReason ?? needStrength(g, p) ?? needPayment(g, 'runner', price!, 'ability', p)
   const terms = interfaceTerms(p, b.type, breakLabel(count), price === undefined ? undefined : msg('{0}₡', price))
   return { count, price, terms, reason, targetReason }
 }
@@ -78,11 +103,12 @@ export function printedBreak(g: Game, p: Piece, b: Breaker, phase: string) {
 export function iceBreakReason(g: Game, ice: Piece, cost: number) {
   if (g.run!.ice !== ice) return msg('Only while encountering this ice.')
   if (!g.run!.subs.some(s => !s.broken && !s.fired)) return msg('No subroutines left to break.')
-  for (const type of g.blockedIceSubtypes ?? []) if (g.subtype(ice, type)) return noBreak()
+  for (const type of g.blockedIceSubtypes ?? []) if (g.subtype(ice, type))
+    return type === 'bioroid' ? declarationReason(g, 'bioroidLock', undefined, undefined, ice) ?? noBreak() : noBreak()
   const restriction = iceBreakRestriction(g, def(ice).iceBreakRestriction)
   if (restriction) return restriction
-  if (g.mod('nonBreaker', ice) || g.breakLimit(ice, ice) <= 0) return noBreak()
-  return cost >= 0 ? needCredits(cost, g.money('runner')) : needClicks(-cost, g.runner.clicks)
+  return breakRestriction(g, ice, 1)
+    ?? (cost >= 0 ? needPayment(g, 'runner', cost) : needClicks(-cost, g.runner.clicks))
 }
 
 export function printedIceBreak(g: Game, p: Piece, d: Definition, phase: string) {
@@ -114,7 +140,7 @@ export function printedPump(g: Game, p: Piece, b: Breaker, phase: string, durati
   const amount = breakerValue(g, p, ice, b.pump)
   if (amount <= 0) return
   const price = Math.max(0, breakerValue(g, p, ice, b.pumpCost))
-  const reason = paidTiming(phase) ?? needCredits(price, g.money('runner', 'ability', p))
+  const reason = paidTiming(phase) ?? needPayment(g, 'runner', price, 'ability', p)
   const offer = { effect: msg('+{0} strength', amount), cost: msg('{0}₡', price) }
   const terms = duration ? withDuration(offer, duration) : pumpTerms(offer)(g, p, phase)
   return { amount, price, terms, reason }

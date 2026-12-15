@@ -9,7 +9,7 @@ import type { CardContext, Definition, Effect, Flow, Game, Piece, Site } from '.
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { runChoice } from '../../persistentChoices.ts'
+import { strengthen } from '../shared/ice.ts'
 import { orderAs } from '../../api.ts'
 import { encounterRez } from '../shared/corpTiming.ts'
 import { needThreat, psi } from '../shared/events.ts'
@@ -91,6 +91,7 @@ export const upgradeCards: Record<string, Definition> = {
     on: { score: installRez, steal: installRez },
   },
   brasilia_government_grid: {
+    strengthenReminder: msg('This ice gets +3 strength for the rest of the run.'),
     turnLimits: [turnLimit('Ice boost')],
     when: { rez: (g, p, t) => !!t && ice(t) && attacks(g, p) && once(g, p) },
     on: {
@@ -198,9 +199,7 @@ const liberationUpgradeInstallRezTarget = ask({ card: 'tucana', choose: 'install
   })
 
 const brasiliaGovernmentGridRule = cardRule('brasilia_government_grid', function* ({ g, p, t }: { g: Game; p: Piece; t: Piece }): Flow {
-    const key = 'strength:' + t.uid
-    g.run!.flags[key] = (g.run!.flags[key] ?? 0) + 3
-    runChoice(g, p, { card: t, rule: 'strengthen' })
+    strengthen(g, p, t, 3)
     if (publicCard(t)) g.log(L.line('corp', 'ice', L.text('{card} gains {n} strength this run',
       { card: L.card(t), n: 3 }), publicCard(p) && L.card(p)))
   }, child => child.event === 'derez')

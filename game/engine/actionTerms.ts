@@ -26,6 +26,13 @@ export function basicTerms(kind: keyof typeof basicEffects, creditCost?: number 
   return { effect: basicEffects[kind], cost: clicks && credits ? joinMessages([clicks, credits], ' + ') : clicks ?? credits }
 }
 
+export const trashResourceCredits = 2
+export const trashFromHQ = (count: number) => msg('Trash {0} from HQ', count)
+export function trashResourceTerms(hq = 0, credits: number | null = trashResourceCredits, clicks = 1): ActionTerms {
+  const cost = combinedCost(clickAmount(clicks), msg('{0}₡', credits ?? 'X'))
+  return { effect: msg('Trash'), cost: hq ? combinedCost(trashFromHQ(hq), cost) : cost }
+}
+
 export const chooseInstallDestination = msg('Choose where to install')
 
 export function installTerms(price?: number | null, chooseHost = false, clicks = 1): ActionTerms {

@@ -1,6 +1,7 @@
 import { needUntagged } from '../shared/events.ts'
-import { needCredits } from '../../requirements.ts'
+import { needPayment } from '../../requirements.ts'
 import { needUnused, needEncounter } from '../../activated.ts'
+import { needStrength } from '../../breakRequirements.ts'
 import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { abilityLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -234,8 +235,7 @@ export const resourceCards: Record<string, Definition> = {
             return yield* arruaceirasCrewRule.resolve({ cost: 'credits', g, p, t }, g.fund(R, crewCost))
           },
           0,
-          g => needEncounter(g) ?? (g.strength(g.run!.ice!) > crewThreshold
-            ? msg('Requires ice with strength {0} or less.', crewThreshold) : needCredits(crewCost, g.money(R))),
+          (g, p) => needEncounter(g) ?? needStrength(g, p, crewThreshold) ?? needPayment(g, R, crewCost),
         ),
       ),
     ),

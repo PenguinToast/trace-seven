@@ -1,5 +1,5 @@
 import { previewTerms } from '../shared/abilityDisplay.ts'
-import { needCredits } from '../../requirements.ts'
+import { needPayment } from '../../requirements.ts'
 import { needUnused, needEncounter, needHosted } from '../../activated.ts'
 import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { addCounters } from '../shared/counters.ts'
@@ -290,7 +290,7 @@ export const resourceCards: Record<string, Definition> = {
             return yield* paulesCafeRule.resolve({ g, p, discount }, g.fund(R, cafeActivation))
           },
           0,
-          (g, p) => needCredits(cafeActivation, g.money(R)) ?? needHosted(g, p),
+          (g, p) => needPayment(g, R, cafeActivation) ?? needHosted(g, p),
         ),
       ),
     ),

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { add, fixture, label, next, play, put, rez, run, use } from '../rulings/rigCases.ts'
 import type { Decision } from '../../engine/api.ts'
+import { cardMention, cardName } from '../../engine/messages.ts'
+import { needPayment } from '../../engine/requirements.ts'
 
 const automatic = () => assert.fail('Unexpected payment choice')
 const spend = (d: Decision, amount: number) => d.options.findIndex(a => a.mode === amount)
@@ -56,9 +58,14 @@ test('Aircheck keeps the pool locked and spends its expiring stealth before the 
   const g = fixture(), toolkit = put(g, 'penumbral_toolkit')
   const asset = add(g, 'regolith_mining_license')
   const pool = g.runner.credits
-  play(g.play(add(g, 'aircheck')), d => {
+  const aircheck = add(g, 'aircheck')
+  play(g.play(aircheck), d => {
     if (d.phase !== 'access') return next(d)
     assert.equal(g.money('runner', 'trash', asset), 8)
+    const short = needPayment(g, 'runner', 9, 'trash', asset)!
+    assert.deepEqual(cardMention(short, aircheck.card), cardName(aircheck))
+    const stealth = needPayment(g, 'runner', 9, 'stealth')!
+    assert(!cardMention(stealth, aircheck.card))
     return label(d, /Trash/)
   })
   assert.equal(asset.zone, 'discard')

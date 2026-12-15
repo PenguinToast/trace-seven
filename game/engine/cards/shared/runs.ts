@@ -8,6 +8,7 @@ import { runFunds } from '../../payments.ts'
 import { def, warn } from '../../pieces.ts'
 import { publicCard } from '../../projection.ts'
 import { runCosts, runShortfall, runSources } from '../../run.ts'
+import { namedReason } from '../../requirements.ts'
 import { clickAmount, combinedCost } from '../../actionTerms.ts'
 import { central } from '../../state.ts'
 import { firstRunEvent } from '../../turnLimits.ts'
@@ -65,10 +66,8 @@ function quoteSites(
     const short = runShortfall(cost, remainingClicks, funds)
     if (!short) return true
     const reason = short.restriction ?? msg('You’ll be {0} short to run {1}.', amount(short.clicks, short.credits), serverName(site.label))
-    const names = runSources(g, cost, short)
-    const explanation = names.length ? joinMessages([joinMessages(names, ' + '), reason], '\n') : reason
     const reasons = short.restriction ? prohibited : warnings
-    reasons.set(site.id, explanation)
+    reasons.set(site.id, namedReason(reason, runSources(g, cost, short)))
     return false
   })
   return { sites, warnings, prohibited }

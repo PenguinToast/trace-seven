@@ -5,7 +5,7 @@ import { msg } from '../../messages.ts'
 import type { OfferLabel } from '../../actionTerms.ts'
 export { centralIds as central } from '../../state.ts'
 import { activated, needUnused, type Requirement } from '../../activated.ts'
-import { needCredits } from '../../requirements.ts'
+import { needPayment } from '../../requirements.ts'
 import { registry } from '../../api.ts'
 import { abilityDisplay } from './abilityDisplay.ts'
 import type { CardContext, AbilityLimit, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -72,7 +72,7 @@ export function identityAbility(
     abilities: activated({
       ...display.action, printed: (_g, p) => printed(p),
       need: (g, p, s, phase) => (oncePerTurn ? needUnused(g, p) : undefined)
-        ?? (creditCost ? needCredits(creditCost, g.money(s)) : undefined)
+        ?? (creditCost ? needPayment(g, s, creditCost) : undefined)
         ?? need?.(g, p, s, phase),
     }, (g, p, s) => {
       return [{

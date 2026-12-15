@@ -1,6 +1,6 @@
 import { cards } from '../../catalog.ts'
-import { basicTerms, clickAmount, installTerms, type ActionTerms } from '../../engine/actionTerms.ts'
-import { joinMessages, msg, serverName, type Message } from '../../engine/messages.ts'
+import { basicTerms, installTerms, trashResourceTerms, type ActionTerms } from '../../engine/actionTerms.ts'
+import { serverName, type Message } from '../../engine/messages.ts'
 import type { Action, UnavailableAction, View } from '../../types.ts'
 import type { IconName } from '../icons.tsx'
 
@@ -24,10 +24,8 @@ export function actionCaption(a: Action, v: View): ActionCaption | undefined {
   if (a.creditCost === undefined) return
   if (a.kind === 'rez' || a.kind === 'advance')
     return termsCaption(basicTerms(a.kind, a.creditCost, a.clickCost), a.kind)
-  if (a.kind === 'trash-resource') {
-    const cost = joinMessages([clickAmount(a.clickCost ?? 1), msg('{0}₡', a.creditCost ?? 'X')], ' + ')
-    return { verb: msg('Trash'), cost: a.trashFromHQ ? joinMessages([msg('Trash {0} from HQ +', a.trashFromHQ), cost], ' ') : cost }
-  }
+  if (a.kind === 'trash-resource')
+    return termsCaption(trashResourceTerms(a.trashFromHQ, a.creditCost, a.clickCost))
   if (a.kind === 'play' && a.id) {
     const type = cards[a.id].type
     if (type === 'event' || type === 'operation') return termsCaption(basicTerms('play', a.creditCost, a.clickCost))

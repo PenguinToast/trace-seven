@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { derez } from '../../engine/cards/shared/extras.ts'
+import { blockedBreaks } from '../../engine/breakers.ts'
+import { cardMention, cardName, english } from '../../engine/messages.ts'
+import { def } from '../../engine/pieces.ts'
 import { add, fixture, next, play, put, rez, run } from '../rulings/rigCases.ts'
 import { fixture as table, identity, pick } from '../rulings/corpRulingsHelpers.ts'
 
@@ -53,11 +56,41 @@ test('Hafrún outlives its source. Reinstalling the target from the heap ends th
   play(g.breakSubs(tool, 1, true))
   assert.equal(r.subs[0].broken, false)
   assert.equal(g.project('runner').choices?.[0].card, tool.uid)
+  const lock = () => blockedBreaks(g, tool, 'encounter-ice').find(o => o.kind === 'break')?.reason
+  assert.deepEqual(cardMention(lock(), ice.card), cardName(ice))
   play(g.trash(tool))
   play(g.install(tool))
   assert.equal(g.project('corp').choices, undefined)
+  assert.equal(cardMention(lock(), ice.card), undefined)
   play(g.breakSubs(tool, 1, true))
   assert.equal(r.subs[0].broken, true)
+})
+
+test('Trieste and NEXT block different break abilities. The break tooltip follows the active restriction', () => {
+  const g = fixture()
+  const ice = rez(g, 'ansel_1_0'), blade = put(g, 'carmen'), tool = put(g, 'boomerang')
+  const trieste = rez(g, 'trieste_model_bioroids', 'new')
+  const next = add(g, 'next_activation_command')
+  play(g.play(next))
+  const phase = 'encounter-ice'
+  run(g, ice).phase = phase
+  const toolReason = () => def(tool).abilities!.unavailable(g, tool, 'runner', phase)[0].reason
+  const bladeReason = () => blockedBreaks(g, blade, phase).find(o => o.kind === 'break')?.reason
+  assert.deepEqual(cardMention(toolReason(), trieste.card), cardName(trieste))
+  assert.deepEqual(cardMention(bladeReason(), trieste.card), cardName(trieste))
+  // Trieste affects Runner cards only. NEXT also blocks the ice's own ability.
+  const self = blockedBreaks(g, ice, phase)[0].reason
+  assert.deepEqual(cardMention(self, next.card), cardName(next))
+  assert.equal(cardMention(self, trieste.card), undefined)
+
+  play(derez(g, trieste))
+  assert.deepEqual(toolReason(), self)
+  const strength = bladeReason()!
+  assert.deepEqual(cardMention(strength, next.card), cardName(next))
+  assert.equal(cardMention(strength, ice.card), undefined)
+  assert.match(english(strength), /Requires strength 6/)
+  g.boost(blade, g.strength(ice) - g.strength(blade))
+  assert.equal(bladeReason(), undefined, 'NEXT still allows an icebreaker at matching strength')
 })
 
 test('Bankhar’s declaration belongs to that installation, even with a same-turn heap install', () => {

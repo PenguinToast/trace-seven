@@ -1,6 +1,6 @@
 import { publicQuote } from '../shared/abilityDisplay.ts'
 import { needTag } from '../shared/events.ts'
-import { needCredits } from '../../requirements.ts'
+import { needPayment } from '../../requirements.ts'
 import { needUnused, needOwnTurn, needCards } from '../../activated.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
@@ -229,7 +229,7 @@ export const hardwareCards: Record<string, Definition> = {
         p.marks.used = g.serial
         return yield* prognosticQLoopRule.resolve({ g }, pay(g, p, qLoopCost))
       },
-      (g, p) => needUnused(g, p) ?? needCredits(qLoopCost, money(g, p)) ?? needCards(g.runner.deck, msg('Stack')),
+      (g, p) => needUnused(g, p) ?? needPayment(g, 'runner', qLoopCost, 'ability', p) ?? needCards(g.runner.deck, msg('Stack')),
       'Reveal 1₡',
     ),
   },

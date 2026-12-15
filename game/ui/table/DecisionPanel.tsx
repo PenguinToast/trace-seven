@@ -1,4 +1,5 @@
 import { UnavailableButton, UnavailableDetails, unavailableKey, useUnavailable } from '../cards/Unavailable.tsx'
+import { sameJSON } from '../../engine/playbackDelta.ts'
 import { english, msg } from '../../engine/messages.ts'
 import { isDeclineRestMode } from '../../engine/gameplayMessages.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -13,8 +14,8 @@ import { AccessCard, AccessCommands, AccessReceipt, AccessTicks, accessCommand, 
 import { BreakOffers, IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
 import { quotedPayment, splitPrice } from './breakPayment.ts'
 import { SplitPrice, TotalPrice } from './BreakPayment.tsx'
-import { ambushAsset, board, cardMenu, cardRows, earlyChoicePass, isMovementDecision, isCardPick, panelActions, runWarning, targetSite } from './board.ts'
-import { runWarningDescription, WarnedRun } from './RunWarning.tsx'
+import { ambushAsset, board, cardMenu, cardRows, earlyChoicePass, isMovementDecision, isCardPick, panelActions, targetSite } from './board.ts'
+import { actionHelp, ActionWithTip } from './ActionReason.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats, readingFace, seenStatus } from '../cards/cardStats.ts'
@@ -212,6 +213,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const layout = !guide && !instruction && !ordering && (chosen || (!picker && !offer && !picks))
     ? cardMenu(v, shown, chosen) : undefined
   const unavailable = useUnavailable(chosen)
+  const duplicateHint = v.pickHintMessage && unavailable.some(a => sameJSON(a.reason, v.pickHintMessage))
   const commandsShown = draft?.keys.length ? list.filter(a => a.mode !== 'decline') : ordering ? list : shown
   // Keep explanations reachable outside a disabled fieldset.
   const separate = disabled || selecting
@@ -278,8 +280,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
       : a.access && a.poolAfter !== undefined ? t('Pool after payment, before other effects.')
       : effectHint(row, language)
     const fires = a.kind === 'continue' && priority?.fires
-    const reason = runWarning(a)
-    const caution = !!a.playWarning && !reason
+    const help = actionHelp(language, a)
+    const caution = !!a.playWarning && !help?.warning
     const button = (
       <button
         className={
@@ -302,8 +304,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         data-caution={caution || undefined}
         data-empty-purge={a.emptyPurge}
         title={hint}
-        aria-description={reason ? runWarningDescription(language, reason) : description ? text(description) : hint}
-        aria-haspopup={reason ? 'dialog' : undefined}
+        aria-description={help?.description ?? (description ? text(description) : hint)}
+        aria-haspopup={help?.warning ? 'dialog' : undefined}
         data-access={a.access}
         data-access-tool={!!tool || undefined}
         data-preview={tool ? cardArt(tool.art) : a.id ? faceArt(actionFace(a)) : undefined}
@@ -330,7 +332,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         ) : caption}
       </button>
     )
-    return reason ? <WarnedRun key={a.key} reason={reason}>{button}</WarnedRun> : button
+    return help ? <ActionWithTip key={a.key} help={help}>{button}</ActionWithTip> : button
   }
   const puzzle = match.puzzle && !review && (
     <PuzzleDesk puzzle={match.puzzle} snap={snap} press={pressed} log={() => open('log')} disabled={!!waiting || busy || (!!opponentMove && !snap.botError)} />
@@ -572,7 +574,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                 <Glyph name="arrow" /> <span>{translate(guide.hint)}</span>
               </button>
           )}
-          {v.pickHint && <div className="pickHint"><LessonContent references={references} source={v.pickHint}>{language.parts(v.pickHintMessage ?? msg('@legacy', v.pickHint))}</LessonContent></div>}
+          {v.pickHint && !duplicateHint && <div className="pickHint"><LessonContent references={references} source={v.pickHint}>{language.parts(v.pickHintMessage ?? msg('@legacy', v.pickHint))}</LessonContent></div>}
           {!chosen && encountered?.id && (
             <small className="iceStats">{focus && focus.uid !== encountered.uid && <b>{title(encountered)} · </b>}<IceStats ice={encountered} /></small>
           )}

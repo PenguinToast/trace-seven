@@ -1,0 +1,35 @@
+.actionReason {
+  display: block;
+  line-height: 1.4;
+  white-space: pre-line;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  color: #c7d7e3;
+}
+.actionReason b { color: #f0f7fc; }
+
+.actionWithTip {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.actionWithTip .cardOption strong { padding-inline-end: 34px; }
+.table .commands .actionWithTip > button:first-child:not(:has(.cardOption)),
+.cardQuickMenu .actionWithTip > button.quickMove { padding-inline-end: 44px; }
+.actionWithTip > button[popovertarget] {
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: 40px;
+  height: min(40px, 100%);
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-content: center;
+  cursor: help;
+}
+.actionWithTip > button[popovertarget]:focus-visible { outline-offset: -4px; }
+/* The shortcut reserves a full column. Keep a wrapped price above the tip. */
+.cardQuickMenu .actionWithTip > button.actionCostTip { height: 100%; }
+.actionCostTip svg { width: 17px; height: 17px; color: #b1c9d9; }
+.actionCostTip:is(:hover, :focus-visible) svg { color: white; }

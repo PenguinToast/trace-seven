@@ -1051,5 +1051,13 @@
       "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.",
       "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card."
     ]
+  },
+  {
+    "id": "action-restrictions-and-costs",
+    "title": "Restrictions and extra costs",
+    "changes": [
+      "Tooltips for blocked actions, abilities and runs now name the cards responsible when they’re public.",
+      "On available play, install and rez actions, the info icon shows which cards raise the cost and by how much."
+    ]
   }
 ]

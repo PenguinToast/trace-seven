@@ -146,7 +146,7 @@ export const identityCards: Record<string, Definition> = {
   thunderbolt_armaments_peace_through_power: trigger(
     'rez',
     function* (g, p, t) {
-      strengthen(g, t!, 1)
+      strengthen(g, p, t!, 1)
       grantSub(g, t!, thunderbolt)
       g.log(L.source(p, L.card(t!), L.msg('+{0} strength', 1), L.msg('Extra subroutine')))
     },

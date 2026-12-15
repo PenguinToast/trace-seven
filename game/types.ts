@@ -208,6 +208,7 @@ export type Action = {
   // Price and capacity of the offered activation. A selective break
   // (possibly several activations) has its own breakQuote.
   creditCost?: number | null // null means X, chosen when paid
+  costExplanation?: Message // Live surcharge tooltip. Never part of an action identity.
   poolAfter?: number // guaranteed pool balance immediately after this payment
   trashFromHQ?: number // additional cards the Corp must trash to remove this resource
   breakCount?: number
@@ -567,7 +568,7 @@ export type PersistentChoice = {
 }
 // Display only. These controls have no key, targets or executable choice.
 export type UnavailableAction = {
-  kind?: 'play' | 'install' | 'advance' | 'rez' | 'score' | 'break' | 'pump' | 'expend'
+  kind?: 'play' | 'install' | 'advance' | 'rez' | 'score' | 'trash-resource' | 'break' | 'pump' | 'expend'
   abilityMode?: string
   abilityOrder?: number
   terms: import('./engine/actionTerms.ts').ActionTerms

@@ -7,8 +7,8 @@ import { UnavailableButton, unavailableKey, useUnavailable } from '../cards/Unav
 import { paneBounds } from '../paneBounds.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../richText.tsx'
-import { ambushAsset, cardRows, runWarning } from './board.ts'
-import { runWarningDescription, WarnedRun } from './RunWarning.tsx'
+import { ambushAsset, cardRows } from './board.ts'
+import { actionHelp, ActionWithTip } from './ActionReason.tsx'
 import { commandLabels, type OptionText } from './commandLabels.ts'
 import { InstallReviewButton } from './InstallPick.tsx'
 import { CardOption } from './CardOption.tsx'
@@ -100,12 +100,12 @@ export function CardQuickMenu({ controls, point, name, inspect, close }: {
     onKeyDown={e => {
       if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
       e.preventDefault()
-      const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('.quickInspect, .quickMove, .runWarningTip'))
+      const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('.quickInspect, .quickMove, .actionWithTip > button'))
       const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
       buttons[e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1
         : (index + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length].focus()
     }}>
-    <button className="quickInspect" aria-label={t('Inspect') + ' ' + name} title={t('Double right-click to inspect')}
+    <button className="quickInspect" aria-label={t('Inspect {0}', { 0: name })} title={t('Double right-click to inspect')}
       onClick={() => choose(inspect)}>
       <strong>{name}</strong><span><Glyph name="info" /> {t('Inspect')}</span>
     </button>
@@ -121,11 +121,11 @@ export function CardQuickMenu({ controls, point, name, inspect, close }: {
       }
       const { spoken, option, label: caption } = label(a)
       const reveals = a.kind === 'rez' && ambushAsset(face.id)
-      const reason = runWarning(a)
+      const help = actionHelp(language, a)
       const button = (
         <button className="quickMove" data-kind={a.kind} data-caution={!!option?.warning || reveals || undefined}
-          aria-description={reason && runWarningDescription(language, reason)}
-          aria-haspopup={reason ? 'dialog' : undefined}
+          aria-description={help?.description}
+          aria-haspopup={help?.warning ? 'dialog' : undefined}
           aria-label={reveals ? undefined : text(spoken)} onClick={() => choose(() => controls.pressed(a.key))}>
           <Glyph name={moveIcon(option, a.kind)} />
           {option?.warning ? <CardOption option={option} /> :
@@ -134,7 +134,7 @@ export function CardQuickMenu({ controls, point, name, inspect, close }: {
         </button>
       )
       return <div key={a.key}>
-        {reason ? <WarnedRun reason={reason}>{button}</WarnedRun> : button}
+        {help ? <ActionWithTip help={help}>{button}</ActionWithTip> : button}
         <InstallReviewButton board={controls} action={a} choose={choose} quick />
       </div>
     })}

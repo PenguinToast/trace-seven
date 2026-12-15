@@ -6,6 +6,8 @@ import * as L from '../../logMessages.ts'
 import { trashFromHand } from '../shared/selection.ts'
 import { cards } from '../../../catalog.ts'
 import { prevented, printed } from '../../pieces.ts'
+import { sourcedReason } from '../../requirements.ts'
+import { preventScoring } from '../../agenda.ts'
 import { choosePrint, orderAs } from '../../api.ts'
 import type { CardContext, Decision, Definition, Flow, Game, Piece } from '../../api.ts'
 import {
@@ -33,8 +35,10 @@ import {
 } from '../shared/events.ts'
 
 const archiveInstall = { from: 'archives', counters: 2, trashFromHQ: true } as const
-const lockdown = (g: Game) => g.activeCards(C).some(c => c.card.subtypes.includes('lockdown'))
-  ? msg('A lockdown is already active.') : undefined
+const lockdown = (g: Game) => {
+  const active = g.activeCards(C).find(c => c.card.subtypes.includes('lockdown'))
+  if (active) return sourcedReason(g, msg('A lockdown is already active.'), active)
+}
 const completeImageRestriction = (g: Game) => needLastSuccess(g)
   ?? (g.runner.points >= 3 ? undefined : msg('The Runner needs at least 3 agenda points.'))
 
@@ -186,8 +190,8 @@ export const operationCards: Record<string, Definition> = {
       if (g.serial <= 1) return msg('The Runner has not taken a turn yet.')
       if (g.flags.lastHQ) return msg('Play only if the Runner did not make a successful run on HQ during their last turn.')
     },
-    play: function* (g) {
-      g.flags.noScore = 1
+    play: function* (g, p) {
+      preventScoring(g, p)
       return yield* digitalRightsManagementRule.resolve({ g }, searchAgenda({ g }))
     },
   },
