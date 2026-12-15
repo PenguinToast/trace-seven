@@ -14,6 +14,7 @@ import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import type { View } from '../types.ts'
 import { version } from '../version.ts'
 import { check } from './validation.ts'
+import { boardMoves } from '../boardMoves.ts'
 import { privateBoard, withoutPlans } from './model.ts'
 import { puzzleChoice, puzzleLine, puzzlePlan, puzzleReply, replayPuzzleMove } from '../puzzles/moves.ts'
 
@@ -162,8 +163,6 @@ function replayLine(p: PublishedPuzzle, line: number, output?: Recording | Audit
         } else tape.steps.push(answer)
       }
     } else {
-      if (frames > moves.length + 100) throw Error('Opponent stalled in ' + id)
-      tape?.steps.push({ move: { kind: 'private', actor: side }, message: msg(side === 'corp' ? 'corp decision' : 'runner decision') })
       if (game.publicQuestions) delete memory.legacyPriority
       const v = game.project(side)
       // The author may be paused at any opponent prompt after the last
@@ -172,12 +171,19 @@ function replayLine(p: PublishedPuzzle, line: number, output?: Recording | Audit
         audit.offers.push(createHash('sha256').update(JSON.stringify(v)).digest('hex'))
       const reply = puzzleReply(v, plan, memory, () => game.project('omni'), id)
       const key = reply?.key ?? choose(v, 'hard', memory, undefined, false)
-      if (audit) {
-        const record = reply?.record ?? playedMove(v, key, {}, side, game.playbackMode(side, key))
-        if (record.kind !== 'pass') audit.choices.push(record)
-      }
       if (reply?.resumeTiming) game.resumeTiming(reply.resumeTiming)
-      game.apply(side, key, reply?.plan)
+      for (const step of boardMoves(game, key, reply?.plan)) {
+        if (frames > moves.length + 100) throw Error('Opponent stalled in ' + id)
+        tape?.steps.push({ move: { kind: 'private', actor: side }, message: msg(side === 'corp' ? 'corp decision' : 'runner decision') })
+        if (audit) {
+          const record = step.key === key && reply?.record ||
+            playedMove(step.key === key ? v : game.project(side), step.key, step.plan, side, game.playbackMode(side, step.key))
+          if (record.kind !== 'pass') audit.choices.push(record)
+        }
+        game.apply(side, step.key, step.plan)
+        view = frame()
+      }
+      continue
     }
     view = frame()
   }

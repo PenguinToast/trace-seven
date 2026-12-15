@@ -3,6 +3,7 @@ import { Match } from '../../engine.ts'
 import type { PublishedPuzzle, PuzzlePlans } from '../../puzzles/types.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 import { puzzlePlan, puzzleReply } from '../../puzzles/moves.ts'
+import { boardMoves } from '../../boardMoves.ts'
 import type { Action, Side, View } from '../../types.ts'
 
 const attempts = new WeakMap<Match, { player: Side; memory: Memory; plan?: PuzzlePlans }>()
@@ -12,7 +13,8 @@ function respond(g: Match) {
     if (n > 50) throw Error('Opponent stalled')
     const view = g.project(g.actingSeat)
     const reply = puzzleReply(view, plan, memory, () => g.project('omni'))
-    g.apply(g.actingSeat, reply?.key ?? choose(view, 'hard', memory, undefined, false), reply?.plan)
+    const key = reply?.key ?? choose(view, 'hard', memory, undefined, false)
+    for (const step of boardMoves(g, key, reply?.plan)) g.apply(view.side, step.key, step.plan)
   }
 }
 export function start(p: PublishedPuzzle, spectators = false, tieBreak = 0) {

@@ -38,7 +38,9 @@ For example, run a remote with unrezzed ice. Record the Corp rezzing it and comp
 
 Conditions can use hidden cards. Give solvers the clues they need in **Intel & Hints**. Only the opponent follows the script. The solver can win with any opening. When no legal reply applies, Architect decides.
 
-Use **View board** to record a selection of several cards, discards, install replacements, subroutines to break or an ability order as one reply. A queued order can resume after a question or be canceled, just as in a match. When directing the opponent, play a card and choose its run destination or host separately. For a breaker powered by cards in the grip, record each payment and break separately. Imported action plans only offer replies between turns.
+Use **View board** to record a selection of several cards, discards, install replacements, subroutines to break or an ability order as one reply. A queued order can resume after a question or be canceled, just as in a match. Imported action plans only offer replies between turns.
+
+On the Runner opponent’s board, drag a card onto the server you want to run or onto the ice or installed card that will host it. For a breaker powered by the grip, choose the subroutines to break and the cards to trash, or trash one card for strength alone. Confirm the whole selection with **Record reply**. If another payment or reaction interrupts the shortcut, answer it separately. The Runner stops there and leaves any remaining grip cards unspent. Choose again if you still want to finish the play.
 
 ### Respond to a mistake
 
@@ -267,6 +269,8 @@ If a choice reveals multiple copies without a board location, `top.3` means the 
 Each object must match exactly one legal decision. The game regenerates localized captions and plays the opponent’s turns. If even copy locations leave several choices with the same replay description, the editor adds a `variant` from the acting player’s menu. Keep it with the move. It survives a change of seed or display order. If the engine changes the underlying choices or their distinguishing details, you may need to record that step again.
 
 An optional `bundle` preserves the selection made with a button. It can include an ordered list of portable choices or card references such as `{ "slot": "rig.2", "id": "unity" }`. Both seats use the ordinary game rules to validate and apply the selection. Older recordings with separate steps still play.
+
+A Runner opponent’s reply can bundle a `runServer`, `rigHost`, `iceHost` or `gripBreak`. Hosts use one-based card slots. Unrezzed ice uses the slot alone, such as `{ "slot": "hq.ice.2" }`. A `gripBreak` lists `cards` in payment order, the encountered `ice` and zero-based subroutine indices in `subs`. For strength alone, omit `ice` and use `subs: []`. If the selection is no longer legal, the game skips the reply before spending anything and checks other replies or lets Architect choose. The [same move sequence](boardMoves.ts) drives live play, recording and playback. The solver’s shortcuts are saved as individual decisions so you can step back through them.
 
 If the same ability triggers for several public cards at once, an `ability` move records the `source` and the chosen `target`. For example, when Ob trashes several rezzed cards with Mutually Assured Destruction, select the card whose rez cost you want to use first.
 

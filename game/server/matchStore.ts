@@ -6,7 +6,7 @@ import type { Match as Game } from '../engine.ts'
 import { parseStop, pauseForKey, pauseSettings, stops, timingMode, toggleFunding, type InitialTiming } from '../engine/timing.ts'
 import { readTiming, saveTiming } from './accounts/timing.ts'
 import { forgetTurn } from '../engine/turnPass.ts'
-import { checkTargetCard, targetFollowUp } from './boardMove.ts'
+import { boardMoves, checkTargetCard, runnerShortcut } from '../boardMoves.ts'
 import { countPosition, scorecards, type Counts } from './scorecards.ts'
 import { concede } from '../engine/logMessages.ts'
 import { canRecord, checkRevision } from './limits.ts'
@@ -25,7 +25,6 @@ import { deal, IncompatibleHeist, restoreGame, type Step } from './recording.ts'
 import { archiveStep, queryArchive, readArchiveBase, readRecordings, type ArchiveBase } from './boardStorage.ts'
 import { extraCaption, preserveDecisionCaptions } from './decisionCaptions.ts'
 import { playedMove, resolvedMove, type PlaybackMove } from '../engine/playbackMove.ts'
-import { gripBreakMoves } from './gripBreak.ts'
 import { historyPoint, matchHistory } from './history.ts'
 import { livePortraits, refreshSeatNames } from './seatNames.ts'
 import { matchQueries } from './matchQueries.ts'
@@ -529,29 +528,20 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   // Stop shortcuts at an unexpected payment, reaction or lesson prompt.
   // Never retain an intent to answer a later question.
   async function move(m: Match, s: Side, key: string, plan: BoardPlan = {}): Promise<void> {
+    if (key.startsWith('next/') || !runnerShortcut(plan)) return moveOne(m, s, key, plan)
+    check(s === 'runner')
+    await head(m)
+    const game = await restore(m)
+    const guided = guidedLesson(m)
     if (plan.gripBreak) {
-      check(s === 'runner' && !guidedLesson(m))
-      await head(m)
-      const game = await restore(m)
+      check(!guided)
       const { cards, subs } = plan.gripBreak
       checkRevision(m.revision + 2 * cards.length + (subs.length ? 1 : 0) - 1)
-      for (const step of gripBreakMoves(game, key, plan.gripBreak))
-        await moveOne(m, s, step.key, step.plan)
-      return
     }
-    const { runServer, iceHost, rigHost } = plan
-    if (key.startsWith('next/') || !(runServer || iceHost || rigHost)) return moveOne(m, s, key, plan)
-    check(s === 'runner')
-    const before = (await head(m)).frame.runner
-    const play = before.actions.find(a => a.key === key)
-    checkTargetCard(play, plan)
-    const guided = guidedLesson(m)
-    await moveOne(m, 'runner', key)
-    const next = (await head(m)).frame.runner
-    const follow = !guided && targetFollowUp(before, next, play, plan)
-    if (!follow) return
-    checkRevision(m.revision)
-    await moveOne(m, 'runner', follow)
+    for (const step of boardMoves(game, key, plan, !!guided)) {
+      checkRevision(m.revision)
+      await moveOne(m, s, step.key, step.plan)
+    }
   }
 
   async function moveOne(m: Match, s: Side, key: string, plan: BoardPlan = {}): Promise<void> {
