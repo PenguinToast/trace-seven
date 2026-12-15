@@ -6,7 +6,8 @@ import { cardName, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
 import { promptFields, choiceValue, type Flow, type Game, type Piece, type Run, type Site, type Subroutine, type Option } from './api.ts'
 import type { Match } from './match.ts'
-import { def, encounterAbility, sub } from './pieces.ts'
+import { def, encounterAbility } from './pieces.ts'
+import { breakRestriction } from './breakRequirements.ts'
 import { passIce } from './run.ts'
 import { bag, offRun } from './state.ts'
 import { describeSub, EncounterRow, iceSubs, refreshSubs, replacementSub, settleSub } from './encounterSubs.ts'
@@ -43,12 +44,12 @@ export function breakLimit(g: Game, ice: Piece, source: Piece) {
   return left + g.run!.subs.filter((s) => !s.native && !s.broken && !s.fired).length
 }
 export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['subs'], creditsPaid = 0): Flow {
-  if (g.run?.flags['noBreak' + p.uid] || (!sub(p, 'icebreaker') && g.mod('nonBreaker', p))) return
   const r = g.run!,
     ice = r.ice!
   const remaining = (Array.isArray(auto) ? auto : r.subs).filter((s) => !s.broken && !s.fired)
-  n = Math.min(n, remaining.length, g.breakLimit(ice, p))
-  if (!n || (p.owner === 'runner' && g.mod('preventBreak', ice))) return
+  const max = g.breakLimit(ice, p)
+  if (!n || breakRestriction(g, p, remaining.length, max)) return
+  n = Math.min(n, remaining.length, max)
   return yield* chooseBreak({ g, r, p, n, creditsPaid, indices: [] }, auto ? remaining : undefined)
 }
 

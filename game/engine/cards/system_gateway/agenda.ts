@@ -1,5 +1,6 @@
 import { ask, cardRule } from '../../effects.ts'
 import { msg } from '../../messages.ts'
+import { preventScoring } from '../../agenda.ts'
 import { shuffleIntoRD, trashFromHand } from '../shared/selection.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game } from '../../api.ts'
@@ -19,7 +20,7 @@ export const agendaCards: Record<string, Definition> = {
   luminal_transubstantiation: {
     score: orderAs('fixed', function* (g, p) {
       g.changeClicks('corp', 3, p)
-      g.flags.noScore = 1
+      preventScoring(g, p)
     }),
   },
   longevity_serum: {

@@ -11315,5 +11315,11 @@
   "Additional cost · {0}": "Dodatkowy koszt · {0}",
   "Choosing where to run": "Wybór serwera do włamu",
   "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.": "Gdy karta pozwala wybrać cel włamu, serwery, na które nie wolno się włamać, są nieaktywne. Ostrzeżenia podają liczbę brakujących klików lub kredytów.",
-  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "Jeśli karta nie może rozpocząć włamu, zobaczysz teraz ostrzeżenie, zanim przyjmiesz znacznik namiaru, otrzymasz obrażenia rdzenia lub skasujesz kartę."
+  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "Jeśli karta nie może rozpocząć włamu, zobaczysz teraz ostrzeżenie, zanim przyjmiesz znacznik namiaru, otrzymasz obrażenia rdzenia lub skasujesz kartę.",
+  "The Corp can’t score agendas this turn.": "Korpo nie może w tej turze zapunktować żadnego projektu.",
+  "Restrictions and extra costs": "Ograniczenia i dodatkowe koszty",
+  "Tooltips for blocked actions, abilities and runs now name the cards responsible when they’re public.": "Gdy inna karta blokuje akcję, zdolność lub włam, podpowiedź pokazuje teraz jej nazwę, o ile karta jest jawna.",
+  "On available play, install and rez actions, the info icon shows which cards raise the cost and by how much.": "Jeśli możesz zagrać, zainstalować lub aktywować kartę, ikona informacji pokazuje, które karty zwiększają koszt i o ile.",
+  "Not enough cards in HQ.": "Za mało kart w KG.",
+  "Trash {0} from HQ": "Skasuj {0} z KG"
 }

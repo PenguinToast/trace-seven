@@ -11348,5 +11348,11 @@
   "Additional cost · {0}": "추가 비용 · {0}",
   "Choosing where to run": "런을 수행할 서버 선택",
   "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.": "카드 효과로 런을 수행할 서버를 고를 때 런이 금지된 서버는 선택할 수 없습니다. 클릭이나 크레딧이 부족하면 얼마나 더 필요한지 경고에 표시됩니다.",
-  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "카드로 런을 시작할 수 없다면 태그나 코어 피해를 받거나 해당 카드를 폐기하기 전에 경고가 표시됩니다."
+  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "카드로 런을 시작할 수 없다면 태그나 코어 피해를 받거나 해당 카드를 폐기하기 전에 경고가 표시됩니다.",
+  "The Corp can’t score agendas this turn.": "이번 차례 동안 기업은 아젠다를 득점할 수 없습니다.",
+  "Restrictions and extra costs": "제한과 추가 비용",
+  "Tooltips for blocked actions, abilities and runs now name the cards responsible when they’re public.": "행동이나 능력, 런을 막는 카드가 공개되어 있다면 이제 툴팁에 해당 카드의 이름이 표시됩니다.",
+  "On available play, install and rez actions, the info icon shows which cards raise the cost and by how much.": "카드를 플레이, 설치 또는 레즈할 수 있을 때 정보 아이콘에서 어떤 카드가 비용을 얼마나 높이는지 확인할 수 있습니다.",
+  "Not enough cards in HQ.": "HQ의 카드가 부족합니다.",
+  "Trash {0} from HQ": "HQ에서 {0}장 폐기"
 }

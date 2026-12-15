@@ -226,6 +226,7 @@ export function runView(g: Game, r: Run): View['run'] {
 export function publicAction(g: Game, option: Option, key: string): Action {
   const { exec, breakSelected, [sourcePiece]: _source, [choiceValue]: _value, ...action } = option
   if (action.terms) action.terms = structuredClone(action.terms)
+  if (action.costExplanation) action.costExplanation = structuredClone(action.costExplanation)
   if (action.pickVerb) action.pickVerbMessage ??= msg(action.pickVerb)
   if (action.message) action.message = action.message.kind === 'iceTypes'
     ? { ...action.message, types: action.message.types.slice() }

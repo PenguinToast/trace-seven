@@ -1,4 +1,4 @@
-import { needCredits } from './requirements.ts'
+import { needPayment, sourcedReason } from './requirements.ts'
 import { InvalidInstall } from './errors.ts'
 import { chooseInstallDestination, describe, installTerms } from './actionTerms.ts'
 import { offer, type Offer } from './effects.ts'
@@ -9,7 +9,7 @@ import type { Match } from './match.ts'
 import type { ProgramInstall } from '../programInstall.ts'
 import { action, def, priced, printed, sub, title } from './pieces.ts'
 import { central } from './state.ts'
-import { collectPrice, grantedAdjustment, quotePrice, type PricePart } from './priceDetails.ts'
+import { addedCost, collectPrice, grantedAdjustment, menuPrice, quotePrice, type PricePart } from './priceDetails.ts'
 import { creditSources, poolAfter } from './payments.ts'
 
 export { InvalidInstall }
@@ -46,13 +46,16 @@ function installAdjustment(g: Game, p: Piece, observe?: ModifierObserver) {
 }
 
 // Program review needs the unfloored amount when it removes a discount.
-function installPrice(g: Game, p: Piece, discount: number, server?: string) {
-  return printedInstallCost(g, p, server) + installAdjustment(g, p) - discount
+function installPrice(g: Game, p: Piece, discount: number, server?: string, observe?: ModifierObserver) {
+  return printedInstallCost(g, p, server) + installAdjustment(g, p, observe) - discount
 }
 
-export function installFee(g: Game, p: Piece, discount = 0, server?: string) {
-  return Math.max(0, installPrice(g, p, discount, server))
+export function installFee(g: Game, p: Piece, discount = 0, server?: string, observe?: ModifierObserver) {
+  return Math.max(0, installPrice(g, p, discount, server, observe))
 }
+
+const installQuote = (g: Game, p: Piece, discount = 0, server?: string) =>
+  menuPrice(p, observe => installFee(g, p, discount, server, observe))
 
 export function quoteInstallFee(g: Match, p: Piece, discount: number, server?: string, host?: PricePart) {
   const base = printedInstallCost(g, p, server)
@@ -94,8 +97,8 @@ export function affordableInstall(g: Game, p: Piece, discount: number, removed?:
 }
 
 function installFundingReason(g: Game, p: Piece, discount: number, removed?: Piece[]) {
-  const money = g.money(p.owner, 'install', p)
-  const price = needCredits(installFee(g, p, discount), money)
+  const quote = installQuote(g, p, discount)
+  const price = needPayment(g, p.owner, quote.cost, 'install', p, quote.sources)
   if (price) return price
   if (p.card.type !== 'program' || discount === Infinity) return
   const available = g.maxMemory() - (p.card.memory ?? 0) - (p.host?.card.memory ?? 0)
@@ -105,7 +108,7 @@ function installFundingReason(g: Game, p: Piece, discount: number, removed?: Pie
   // Trashed programs do not contribute stored credits (Cezve) or
   // install discounts (Principia). Find the most funding we can retain
   // within the remaining memory, without changing the live rig.
-  let needed = printedInstallCost(g, p) + installModifiers(g, p) - money - discount
+  let needed = printedInstallCost(g, p) + installModifiers(g, p) - g.money(p.owner, 'install', p) - discount
   const sources = g.flags.noSpend ? [] : creditSources(g, 'runner', 'install', p)
   const best = new Array<number>(available + 1).fill(0)
   for (const q of g.rig) {
@@ -344,15 +347,16 @@ export function canInstall(g: Match, p: Piece, discount = 0) {
 
 export function installReason(g: Game, p: Piece, discount = 0) {
   if (['event', 'operation', 'identity'].includes(p.card.type)) return msg('This card cannot be installed.')
-  if (def(p).hostIce && !g.servers.some((s) => s.ice.some(canHostOnIce))) return msg('No eligible ice')
+  if (def(p).hostIce && !g.servers.some((s) => s.ice.some(canHostOnIce)))
+    return sourcedReason(g, msg('No eligible ice'), g.servers.flatMap(s => s.ice))
   if ((p.card.memory ?? 0) > g.maxMemory()) return msg('Exceeds your memory limit.')
   if (p.owner === 'corp' && !g.destinations(p).length) return msg('No eligible server.')
   return def(p).playRestriction?.(g, p) ?? installFundingReason(g, p, discount + hostDiscount(g, p))
 }
 
 function runnerPrice(g: Game, p: Piece, hosts = installHosts(g, p)) {
-  const fee = installFee(g, p)
-  return { fee, chooseHost: !!fee && hosts.length > 0 }
+  const quote = installQuote(g, p)
+  return { quote, fee: quote.cost, chooseHost: !!quote.cost && hosts.length > 0 }
 }
 
 // Affordability can use the best discount. Until a destination is
@@ -368,7 +372,8 @@ export function offerInstalls(g: Match, side: Side, p: Piece, add: (a: Option) =
     const a = action('play', msg('Install {0}', cardName(p)), p, () => g.install(p))
     programReview(g, a, p, 0)
     const hosts = affordableHosts(g, p)
-    const { fee, chooseHost } = runnerPrice(g, p, hosts)
+    const { fee, chooseHost, quote } = runnerPrice(g, p, hosts)
+    if (quote.added) a.costExplanation = addedCost(g, quote)
     if (chooseHost) {
       a.creditCost = fee
       a.pickVerb = 'Install'
@@ -384,8 +389,10 @@ export function offerInstalls(g: Match, side: Side, p: Piece, add: (a: Option) =
     return
   }
   for (const s of g.destinations(p)) {
-    const fee = installFee(g, p, 0, s.id)
+    const quote = installQuote(g, p, 0, s.id)
+    const fee = quote.cost
     const a = priced(action('play', joinMessages([msg('Install {0}', cardName(p)), serverName(s.label)], ' → '), p, () => g.install(p, s.id), s.id), fee)
+    if (quote.added) a.costExplanation = addedCost(g, quote)
     quoteServerInstall(g, a, p, s.id, fee)
     add(a)
   }

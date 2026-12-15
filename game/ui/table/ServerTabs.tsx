@@ -3,11 +3,11 @@ import type { Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import type { Action, View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
+import { ActionReason, RunWarningTip } from './ActionReason.tsx'
 import { installFollowup, runDestination } from './board.ts'
 import type { installIntent } from './installIntent.ts'
 import { priceLabel } from './presentation.ts'
 import { Readout } from './Readout.tsx'
-import { RunReason, RunWarningTip } from './RunWarning.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './serverTabs.css'
 
@@ -88,7 +88,7 @@ export function ServerTabs({ controls, name, dest, install, pile, status, compac
   </div>
   if (prohibited) return <div className="siteEdge" onClick={e => e.stopPropagation()}>
     <Readout className="siteVerb unavailableAction" aria-disabled="true" localizedLabel label={translate(msg('Run {0}', serverName(name)))}
-      heading={false} help={<RunReason reason={prohibited} />}>
+      heading={false} help={<ActionReason reason={prohibited} />}>
       <span><Glyph name="up" /> {t('Run')}</span>
     </Readout>
   </div>

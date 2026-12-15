@@ -1,5 +1,6 @@
 import { activated, needCounter } from '../../activated.ts'
-import { needCredits } from '../../requirements.ts'
+import { needPayment } from '../../requirements.ts'
+import { runChoice } from '../../persistentChoices.ts'
 import { breakLabel, breakRestriction, interfaceTerms, needIce, needIceType, needStrength, pumpTerms } from '../../breakRequirements.ts'
 import { publicCondition } from '../../publicQuestion.ts'
 import { payCredits, spendClicks, termsOffer } from '../../actionTerms.ts'
@@ -330,11 +331,12 @@ function* expelHosted(data: Expel): Flow {
 
 // CR 9.10.1. A run-long effect survives derezzing or blanking its
 // source. Store bonuses on the affected copies, never on the source.
-export function strengthen(g: Game, ice: Piece, n: number) {
+export function strengthen(g: Game, source: Piece, ice: Piece, n: number) {
   if (!duringRun(g)) return
   const flags = g.run!.flags
   const key = 'strength:' + ice.uid
   flags[key] = (flags[key] ?? 0) + n
+  runChoice(g, source, { card: ice, rule: 'strengthen' })
 }
 
 export function grantSub(g: Game, ice: Piece, gained: typeof eSub) {
@@ -348,8 +350,8 @@ export function grantSub(g: Game, ice: Piece, gained: typeof eSub) {
 }
 
 export const upAll = (n: number): Effect =>
-  function* (g) {
-    for (const q of defenses(g)) strengthen(g, q, n)
+  function* (g, p) {
+    for (const q of defenses(g)) strengthen(g, p, q, n)
   }
 
 export const switchPump = (type: string, cost: number, n: number) => breaker(type, 0, 0, cost, n)
@@ -369,7 +371,7 @@ export function customBreak(
     side: 'runner', kind: 'break', publicTerms: (_g, p) => terms(p),
     need: (g, p, _side, phase) => needIce(g, phase) ?? needIceType(g, type) ?? breakRestriction(g, p)
       ?? need(g, p) ?? needStrength(g, p)
-      ?? (perSub ? needCredits(1, g.money('runner', 'ability', p)) : undefined),
+      ?? (perSub ? needPayment(g, 'runner', 1, 'ability', p) : undefined),
   }, (g, p) => {
     const r = g.run!, t = r.ice!
     const max = Math.min(

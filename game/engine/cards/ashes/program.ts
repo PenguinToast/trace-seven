@@ -1,4 +1,4 @@
-import { needCredits } from '../../requirements.ts'
+import { needPayment } from '../../requirements.ts'
 import { needUnused, needEncounter, needCounter, needCards } from '../../activated.ts'
 import { addCounters } from '../shared/counters.ts'
 import { combinedCost } from '../../actionTerms.ts'
@@ -64,7 +64,7 @@ const installedNow = (g: Game, p: Piece) => currentTurn(g, p) ? undefined : msg(
 
 function repeatableBreak(type: string, cost: number, need: (g: Game, p: Piece) => Message | undefined, mode?: string) {
   const enabled = (g: Game, p: Piece) => !need(g, p)
-  const manual = customBreak(type, 1, (g, p) => need(g, p) ?? needCredits(cost, money(g, p)), cost,
+  const manual = customBreak(type, 1, (g, p) => need(g, p) ?? needPayment(g, 'runner', cost, 'ability', p), cost,
     function* (g, p) {
       if (cost) yield* g.fund('runner', cost, { purpose: 'ability', target: p })
     })
@@ -235,7 +235,7 @@ export const programCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* selfModifyingCodeRule.resolve({ cost: 'credits', g, p }, pay(g, p, stackSearchCost))
       },
-      (g, p) => needCredits(stackSearchCost, money(g, p)) ?? needCards(g.runner.deck, msg('Stack')),
+      (g, p) => needPayment(g, 'runner', stackSearchCost, 'ability', p) ?? needCards(g.runner.deck, msg('Stack')),
       'Find program',
     ),
   },

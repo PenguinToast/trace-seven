@@ -11291,5 +11291,11 @@
   "Additional cost · {0}": "Zusatzkosten · {0}",
   "Choosing where to run": "Ein System für den Run wählen",
   "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.": "Wenn du bei einem Karteneffekt das Ziel eines Runs wählst, sind Systeme, die du nicht angreifen darfst, deaktiviert. Warnungen zeigen dir, wie viele Klicks oder Credits dir fehlen.",
-  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "Kann eine Karte keinen Run starten, wirst du jetzt gewarnt, bevor du eine Markierung nimmst, Substanzschaden erleidest oder die Karte zerstörst."
+  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "Kann eine Karte keinen Run starten, wirst du jetzt gewarnt, bevor du eine Markierung nimmst, Substanzschaden erleidest oder die Karte zerstörst.",
+  "The Corp can’t score agendas this turn.": "Der Konzern kann in diesem Zug keine Agenden werten.",
+  "Restrictions and extra costs": "Einschränkungen und Zusatzkosten",
+  "Tooltips for blocked actions, abilities and runs now name the cards responsible when they’re public.": "Ist eine Aktion, eine Fähigkeit oder ein Run blockiert, nennt der Tooltip jetzt die dafür verantwortlichen Karten, sofern sie für alle sichtbar sind.",
+  "On available play, install and rez actions, the info icon shows which cards raise the cost and by how much.": "Wenn du eine Karte spielen, installieren oder laden kannst, zeigt das Infosymbol, welche Karten die Kosten erhöhen und um wie viel.",
+  "Not enough cards in HQ.": "Nicht genug Karten im HQ.",
+  "Trash {0} from HQ": "{0} aus dem HQ zerstören"
 }

@@ -336,7 +336,7 @@ const vasilisaRule = cardRule('vasilisa', function* ({ g, p, target }: { g: Game
 }, child => child.pays('corp', undefined, 1))
 
 const stavkaRule = cardRule('stavka', function* ({ g, p }: CardContext): Flow {
-    strengthen(g, p, 5)
+    strengthen(g, p, p, 5)
     if (duringRun(g)) g.log(L.line('corp', 'ice', L.text('{card} gains {n} strength this run', { card: L.card(p), n: 5 })))
   }, { owns: child => child.trash })
 

@@ -227,6 +227,7 @@ export class Match implements Game {
   get effectController() { return this.effectSide }
   effectSource?: Piece
   private firingIce?: Piece
+  spendingBlocker?: Piece
   private transitions = 0
   // One-input receipt for the server. Even an automatically prepared play
   // that returns to the action menu invalidates a pending click.
@@ -721,10 +722,10 @@ export class Match implements Game {
   maxMemory(contribute?: ModifierObserver) {
     return 4 + this.mod('mu', undefined, 'runner', contribute)
   }
-  advancement(p: Piece) {
+  advancement(p: Piece, observe?: ModifierObserver) {
     return Math.max(
       0,
-      (p.card.advancement ?? 0) + (this.abilitiesOf(p).requirement?.(this, p) ?? 0) + this.mod('advancement', p),
+      (p.card.advancement ?? 0) + (this.abilitiesOf(p).requirement?.(this, p) ?? 0) + this.mod('advancement', p, undefined, observe),
     )
   }
   finish(winner: Side, condition: WinCondition, detail?: L.Message): never {
@@ -983,13 +984,19 @@ export class Match implements Game {
     if (side) {
       // A nested reaction has its own effects, even if it fires on this ice.
       this.cascades.current = subroutine?.row
-      if (subroutine?.blocksSpend) this.flags.noSpend = 1
+      if (subroutine?.blocksSpend) {
+        this.flags.noSpend = 1
+        this.spendingBlocker = this.resources.publicOrigin()
+      }
       this.effectSide = side
       this.effectSource = typeof source === 'object' ? source.card : undefined
       this.firingIce = subroutine ? this.effectSource : undefined
     }
     return () => {
-      if (subroutine?.blocksSpend) delete this.flags.noSpend
+      if (subroutine?.blocksSpend) {
+        delete this.flags.noSpend
+        this.spendingBlocker = undefined
+      }
       if (subroutine?.boosts) subroutine.boosts.addedSub = +!!subroutine.outerAdded
       this.resources.current = receipt
       this.effectSide = effectSide
@@ -1608,11 +1615,11 @@ export class Match implements Game {
     if (intrinsic) observe?.(p, intrinsic)
     return intrinsic + this.mod('playCost', p, undefined, observe)
   }
-  playCost(p: Piece): number {
-    return Math.max(0, (p.card.cost ?? 0) + this.playAdjustment(p))
+  playCost(p: Piece, observe?: ModifierObserver): number {
+    return Math.max(0, (p.card.cost ?? 0) + this.playAdjustment(p, observe))
   }
-  extraClicks(p: Piece) {
-    return Math.max(0, (sub(p, 'double') ? 1 : sub(p, 'triple') ? 2 : 0) + this.mod('playClicks', p))
+  extraClicks(p: Piece, observe?: ModifierObserver) {
+    return Math.max(0, (sub(p, 'double') ? 1 : sub(p, 'triple') ? 2 : 0) + this.mod('playClicks', p, undefined, observe))
   }
   canPlay(p: Piece) {
     return isEventOrOperation(p) && !playReason(this, p)

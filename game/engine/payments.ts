@@ -9,6 +9,7 @@ import { duringRun, type CostReason, type Decision, type Flow, type FundingOptio
 import type { Match } from './match.ts'
 import { def, modifierSources, sub } from './pieces.ts'
 import { attribution } from './resources.ts'
+import { poolRestriction } from './requirements.ts'
 import type { ReactionWindow } from './reactions.ts'
 import type { Occurrence } from './state.ts'
 
@@ -33,7 +34,7 @@ export function canSpendOutsidePool(g: Game) {
 }
 
 function poolCredits(g: Game, side: Side, purpose: string) {
-  return purpose === 'stealth' || (side === 'runner' && g.flags.freezePool) ? 0 : g[side].credits
+  return poolRestriction(g, side, purpose) ? 0 : g[side].credits
 }
 
 function runCredits(g: Game, side: Side, purpose: string) {
@@ -270,7 +271,7 @@ function funding(g: Match, payment: Payment, accounts: Account[], at: number, ow
     cost: amount,
     warning,
     reason: L.english(reasonMessage), reasonMessage,
-    restriction: purpose === 'stealth' ? 'stealth' : side === 'runner' && g.flags.freezePool ? 'locked' : undefined,
+    restriction: poolRestriction(g, side, purpose),
     sources: accounts.map((account, i) => {
       const { source, total, used } = account
       const share = i < at ? { assigned: used } : { suggested: split.get(account) ?? 0 }

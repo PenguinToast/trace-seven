@@ -11308,5 +11308,11 @@
   "Additional cost · {0}": "Coste adicional · {0}",
   "Choosing where to run": "Dónde hacer la incursión",
   "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.": "Cuando una carta te pide que elijas dónde hacer una incursión, los servidores que las reglas te impiden atacar aparecen desactivados. Los avisos indican cuántos clics o créditos te faltan.",
-  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "Si una carta no puede iniciar una incursión, ahora se te avisa antes de que recibas una marca, sufras daño vital o destruyas la carta."
+  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "Si una carta no puede iniciar una incursión, ahora se te avisa antes de que recibas una marca, sufras daño vital o destruyas la carta.",
+  "The Corp can’t score agendas this turn.": "La Corp no puede puntuar ningún plan este turno.",
+  "Restrictions and extra costs": "Restricciones y costes adicionales",
+  "Tooltips for blocked actions, abilities and runs now name the cards responsible when they’re public.": "Si una acción, una habilidad o una incursión está bloqueada, el texto de ayuda ahora indica qué cartas la bloquean si son visibles para todos.",
+  "On available play, install and rez actions, the info icon shows which cards raise the cost and by how much.": "Si puedes jugar, instalar o ejecutar una carta, el icono de información indica qué cartas aumentan el coste y en cuánto.",
+  "Not enough cards in HQ.": "No hay suficientes cartas en la SC.",
+  "Trash {0} from HQ": "Destruir {0} de la SC"
 }

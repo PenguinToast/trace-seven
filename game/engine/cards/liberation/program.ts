@@ -1,6 +1,6 @@
 import { needHostIce, needIce, needIceType, needStrength, pumpTerms } from '../../breakRequirements.ts'
 import { needThreat } from '../shared/events.ts'
-import { needCredits } from '../../requirements.ts'
+import { needPayment } from '../../requirements.ts'
 import { activated, needCounter, needOwnTurn, needCards } from '../../activated.ts'
 import { addCounters } from '../shared/counters.ts'
 import { describe, termsOffer } from '../../actionTerms.ts'
@@ -11,7 +11,7 @@ import { cardName, joinMessages, labeled, msg, named } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { runLimit, usedThisRun } from '../../runLimits.ts'
-import { runChoice } from '../../persistentChoices.ts'
+import { declarationReason, runChoice } from '../../persistentChoices.ts'
 import { publicCard } from '../../projection.ts'
 import { bypass } from '../shared/runs.ts'
 import { abilityMode, optionalWhen, orderAs } from '../../api.ts'
@@ -94,8 +94,8 @@ export const programCards: Record<string, Definition> = {
     abilities: activated({
       terms: bannerOffer.terms,
       need: (g, p, s, phase) => needIce(g, phase) ?? needIceType(g, 'barrier')
-        ?? (g.run!.flags.noEtr ? msg('Already active.') : undefined)
-        ?? needCredits(bannerCost, g.money(s, 'ability', p)) ?? needStrength(g, p),
+        ?? (g.run!.flags.noEtr ? declarationReason(g, 'noEnd', g.run!.ice, undefined, p) ?? msg('Already active.') : undefined)
+        ?? needPayment(g, s, bannerCost, 'ability', p) ?? needStrength(g, p),
     }, (g, p, s) => [
       {
         kind: 'ability',
@@ -178,7 +178,7 @@ export const programCards: Record<string, Definition> = {
       '',
       1,
       (g, p) => needHostIce(g, p)
-        ?? (g.run?.boosts['used:' + p.uid] ? msg('Already used this encounter.') : needCredits(1, g.money('runner', 'ability', p))),
+        ?? (g.run?.boosts['used:' + p.uid] ? msg('Already used this encounter.') : needPayment(g, 'runner', 1, 'ability', p)),
       1,
       function* (g, p) {
         g.run!.boosts['used:' + p.uid] = 1
@@ -342,7 +342,7 @@ export const programCards: Record<string, Definition> = {
       need: (g, p, side) => {
         if (!g.run) return msg('Only during a run.')
         if (usedThisRun(g, p)) return msg('Already used this run.')
-        return needThreat(g, spikeBoost.threat) ?? needCredits(spikeBoost.cost, g.money(side, 'ability', p))
+        return needThreat(g, spikeBoost.threat) ?? needPayment(g, side, spikeBoost.cost, 'ability', p)
       },
     }, (g, p, side, phase) => phase !== 'encounter-ice' && phase !== 'outside-pump' ? [] : [
       {

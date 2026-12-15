@@ -11296,5 +11296,11 @@
   "Additional cost · {0}": "Coût supplémentaire · {0}",
   "Choosing where to run": "Choisir le serveur à pirater",
   "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.": "Lorsqu’une carte vous demande quel serveur pirater, les serveurs que vous n’avez pas le droit de pirater sont grisés. Les avertissements indiquent combien de clics ou de crédits il vous manque.",
-  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "Si une carte ne peut pas lancer de piratage, un avertissement s’affiche désormais avant que vous ne preniez un tag, ne subissiez des dégâts sévères ou n’effaciez la carte."
+  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "Si une carte ne peut pas lancer de piratage, un avertissement s’affiche désormais avant que vous ne preniez un tag, ne subissiez des dégâts sévères ou n’effaciez la carte.",
+  "The Corp can’t score agendas this turn.": "La Corpo ne peut finaliser aucun projet ce tour-ci.",
+  "Restrictions and extra costs": "Restrictions et coûts supplémentaires",
+  "Tooltips for blocked actions, abilities and runs now name the cards responsible when they’re public.": "Lorsqu’une action, une capacité ou un piratage est bloqué, l’infobulle indique désormais quelles cartes en sont responsables si elles sont visibles de tous.",
+  "On available play, install and rez actions, the info icon shows which cards raise the cost and by how much.": "Si vous pouvez jouer, installer ou activer une carte, l’icône d’information indique quelles cartes augmentent le coût et de combien.",
+  "Not enough cards in HQ.": "Pas assez de cartes au QG.",
+  "Trash {0} from HQ": "Effacer {0} du QG"
 }

@@ -11349,5 +11349,11 @@
   "Additional cost · {0}": "额外费用 · {0}",
   "Choosing where to run": "选择潜袭目标",
   "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.": "按卡牌效果选择潜袭目标时，禁止潜袭的服务器会显示为不可选。如果时点或信用点不足，警告会显示还差多少。",
-  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "如果一张牌无法发起潜袭，游戏现在会在你拿取锁定标记、受到核心伤害或销毁这张牌之前提醒你。"
+  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "如果一张牌无法发起潜袭，游戏现在会在你拿取锁定标记、受到核心伤害或销毁这张牌之前提醒你。",
+  "The Corp can’t score agendas this turn.": "本回合公司不能将任何议案计分。",
+  "Restrictions and extra costs": "限制与额外费用",
+  "Tooltips for blocked actions, abilities and runs now name the cards responsible when they’re public.": "当其他卡牌阻止你执行行动、使用能力或发起潜袭时，提示中现在会列出其中已公开的卡牌名称。",
+  "On available play, install and rez actions, the info icon shows which cards raise the cost and by how much.": "当你可以打出、安装或激活一张卡牌时，信息图标会显示哪些卡牌提高了费用，以及费用增加了多少。",
+  "Not enough cards in HQ.": "总部的卡牌不足。",
+  "Trash {0} from HQ": "从总部销毁{0}张"
 }

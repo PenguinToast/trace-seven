@@ -11330,5 +11330,11 @@
   "Additional cost · {0}": "追加コスト · {0}",
   "Choosing where to run": "ラン先の選択",
   "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.": "カードの効果でラン先を選ぶとき、ランが禁止されているサーバーは選べなくなりました。クリックやクレジットが足りない場合は、不足分が警告に表示されます。",
-  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "カードでランを開始できない場合、タグやコアダメージを受けたり、そのカードをトラッシュしたりする前に警告が表示されます。"
+  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "カードでランを開始できない場合、タグやコアダメージを受けたり、そのカードをトラッシュしたりする前に警告が表示されます。",
+  "The Corp can’t score agendas this turn.": "このターン中、コーポは計画書を得点化できません。",
+  "Restrictions and extra costs": "制限と追加コスト",
+  "Tooltips for blocked actions, abilities and runs now name the cards responsible when they’re public.": "カードの効果でアクションや能力が使えない場合やランができない場合、原因となるカードが公開されていれば、ツールチップにその名前が表示されます。",
+  "On available play, install and rez actions, the info icon shows which cards raise the cost and by how much.": "カードをプレイ、インストール、レゾできる場合、情報アイコンでコストを増やすカードと増加分を確認できます。",
+  "Not enough cards in HQ.": "HQのカードが足りません。",
+  "Trash {0} from HQ": "HQから{0}枚トラッシュ"
 }

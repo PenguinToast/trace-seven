@@ -1,7 +1,9 @@
 import { cards, printedFace, type Card } from '../catalog.ts'
 import type { ModifierPart } from '../types.ts'
-import type { ModifierObserver, Piece } from './api.ts'
+import type { Game, ModifierObserver, Piece } from './api.ts'
 import type { Match } from './match.ts'
+import { clickAmount, combinedCost } from './actionTerms.ts'
+import { sourcedReason } from './requirements.ts'
 import type { LogRef } from './transcript.ts'
 import { cardName, cardReference, msg, type Message } from './messages.ts'
 
@@ -11,6 +13,32 @@ type Print = { print: Card; face?: number }
 const priceCard = (p: Piece): Print => ({ print: p.card, face: p.marks.face })
 export type PricePart = { source: Print | string | null; amount: number }
 export type Price = { base: number; paid: number; parts: PricePart[] }
+
+// Observe the same adjustments as the receipt while computing a menu
+// price. Only an external increase explains a shortfall.
+export function menuPrice(target: Piece, evaluate: (observe: ModifierObserver) => number) {
+  let added = 0
+  let sources: Piece[] | undefined
+  const cost = evaluate((p, amount) => {
+    if (p === target || amount <= 0) return
+    added += amount
+    sources ??= []
+    sources.push(p)
+  })
+  return { cost, added: Math.min(added, cost), sources }
+}
+
+type MenuPrice = ReturnType<typeof menuPrice>
+export function addedCost(g: Game, credits: MenuPrice, clicks?: MenuPrice) {
+  if (!credits.added && !clicks?.added) return
+  const time = clicks?.added ? clickAmount(clicks.added) : undefined
+  const money = msg('{0}₡', credits.added)
+  const cost = !time ? money : credits.added ? combinedCost(time, money) : time
+  return sourcedReason(g, msg('Additional cost · {0}', cost), [
+    ...(credits.added ? credits.sources! : []),
+    ...(clicks?.added ? clicks.sources! : []),
+  ])
+}
 
 export function grantedAdjustment(source: Piece | undefined, amount: number): PricePart {
   return { source: source ? priceCard(source) : null, amount }

@@ -2,6 +2,22 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const breakerRestrictions = messages({
+  'Only icebreakers can break subroutines.': [
+    'Només els trencagels poden trencar subrutines.', 'Nur ICE-Brecher können Subroutinen ausschalten.',
+    'Solo los rompehielos pueden romper subrutinas.', 'Seuls les brise-glaces peuvent neutraliser les routines.',
+    'Solo gli icebreaker possono infrangere le subroutine.', 'サブルーチンをブレイクできるのはアイスブレイカーだけです。',
+    '아이스브레이커로만 서브루틴을 깰 수 있습니다.', 'Tylko lodołamacze mogą łamać polecenia.',
+    'Só quebra-gelos podem quebrar sub-rotinas.', 'Ломать подпрограммы могут только ледорубы.',
+    '只有破解器能破解子进程。', '只有破解器能破解子進程。',
+  ],
+  'This card can’t break the remaining printed subroutines.': [
+    'Aquesta carta no pot trencar les subrutines impreses restants.', 'Diese Karte kann die übrigen aufgedruckten Subroutinen nicht ausschalten.',
+    'Esta carta no puede romper las subrutinas impresas restantes.', 'Cette carte ne peut pas neutraliser les routines imprimées restantes.',
+    'Questa carta non può infrangere le restanti subroutine stampate.', 'このカードでは、アイスに印刷された残りのサブルーチンをブレイクできません。',
+    '이 카드로는 아이스에 인쇄된 나머지 서브루틴을 깰 수 없습니다.', 'Ta karta nie może złamać pozostałych wydrukowanych poleceń.',
+    'Esta carta não pode quebrar as sub-rotinas impressas restantes.', 'Этой картой нельзя сломать оставшиеся напечатанные подпрограммы.',
+    '此卡牌无法破解防火墙牌面上剩余的子进程。', '此卡牌無法破解防火牆牌面上剩餘的子進程。',
+  ],
   'Breaking is prevented.': [
     'No es poden trencar subrutines.', 'Du kannst keine Subroutinen ausschalten.', 'No se pueden romper subrutinas.',
     'Impossible de neutraliser les routines.', 'Non puoi infrangere le subroutine.', 'サブルーチンをブレイクできません。',

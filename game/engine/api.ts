@@ -630,6 +630,9 @@ export type Definition = {
   // The current declaration of an active card. Effects that survive losing
   // the source use runChoice or turnChoice at resolution instead.
   choice?: (g: Game, p: Piece) => ChoiceTarget | undefined
+  // Only a chosen ice needs a board reminder. Automatic run-long
+  // strength gains still retain their public source for break checks.
+  strengthenReminder?: Message
   // Optional concise consequences for the deciding seat's order menu.
   orderText?: Record<string, Message | ((g: Game, p: Piece) => Message)>
   // Only consulted for legal plays. A false result never removes the play.
@@ -851,6 +854,7 @@ export interface Game {
   runner: PlayerState
   /** The card responsible for the currently resolving ability, including copied effects. */
   readonly effectSource?: Piece
+  readonly spendingBlocker?: Piece
   active: Side
   turn: number
   serial: number
@@ -959,8 +963,8 @@ export interface Game {
   fireSub(ice: Piece, sub: Subroutine): Flow
   play(p: Piece, removeAfter?: boolean): Flow
   canPlay(p: Piece): boolean
-  extraClicks(p: Piece): number
-  playCost(p: Piece): number
+  extraClicks(p: Piece, observe?: ModifierObserver): number
+  playCost(p: Piece, observe?: ModifierObserver): number
   subs(ice: Piece): Subroutine[]
   makeRun(server: string, source?: Piece, props?: Partial<Run>): Flow
   jackOut(): Flow

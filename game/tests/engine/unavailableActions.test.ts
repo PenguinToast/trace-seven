@@ -2,12 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
 import { breakers, blockedBreaks } from '../../engine/breakers.ts'
-import { english } from '../../engine/messages.ts'
+import { cardMention, cardName, english } from '../../engine/messages.ts'
+import { cardAbilities, windowRez } from '../../engine/actions.ts'
 import { packBoard } from '../../engine/playback.ts'
 import { needCredits, needPriority } from '../../engine/requirements.ts'
 import { sample } from '../../puzzles/starters.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
-import { add, fixture, identity, install, live, run, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, agenda, fixture, identity, install, live, run, start, step } from '../rulings/corpRulingsHelpers.ts'
 import { reopen } from './restore.ts'
 
 test('Petty Cash explains its actual price and first-action restriction privately, in HQ and Archives after restore', () => {
@@ -47,6 +48,31 @@ test('Petty Cash explains its actual price and first-action restriction privatel
   for (const { uid } of [ready.corp.hand[0], ready.corp.discard[0]]) {
     assert(ready.actions.some(a => a.card === uid))
     assert(!ready.unavailable?.[uid])
+  }
+})
+
+test('HQ trash costs stack but only Sebastião’s share is an external surcharge', () => {
+  const p = sample('corp', x => x)
+  p.clicks = 3
+  p.corp.scored = ['send_a_message']
+  p.runner.identity = 'sebastiao_souza_pessoa_activist_organizer'
+  p.runner.tags = 1
+  p.rig = ['manuel_lattes_de_moura']
+  const { corp, runner } = puzzleDecks(p)
+  const game = new Match(puzzleSeed(p), corp, runner, undefined, p)
+  for (const g of [game, reopen(game)]) {
+    const resource = g.rig[0], id = g.runner.identity
+    const v = g.project('corp')
+    assert(!v.actions.some(a => a.kind === 'trash-resource'))
+    const blocked = v.unavailable![resource.uid].find(a => a.kind === 'trash-resource')!
+    assert.deepEqual(cardMention(blocked.reason, id.card), cardName(id))
+    assert.match(english(blocked.terms.cost!), /Trash 2 from HQ/)
+    step(g, 'draw')
+    const trash = g.project('corp').actions.find(a => a.kind === 'trash-resource')!
+    assert.equal(trash.trashFromHQ, 2)
+    assert.deepEqual(cardMention(trash.costExplanation, id.card), cardName(id))
+    assert.equal(cardMention(trash.costExplanation, resource.card), undefined)
+    assert.match(english(trash.costExplanation!), /Trash 1 from HQ/)
   }
 })
 
@@ -203,9 +229,49 @@ test('MirrorMorph disables only the mode on the copy used earlier this turn, inc
     const [blocked] = v.unavailable![first.uid]
     assert.equal(blocked.abilityMode, 'gain')
     assert.deepEqual(blocked.terms, gain.terms)
-    assert.equal(blocked.reason.key, 'Requires a different action this turn.')
+    assert.deepEqual(cardMention(blocked.reason, match.corp.identity.card), cardName(match.corp.identity))
+    assert.match(english(blocked.reason), /Requires a different action this turn/)
     assert(!v.unavailable![second.uid])
     blocked.terms.cost = undefined
     assert.deepEqual(match.project('corp').unavailable![first.uid][0].terms, gain.terms)
   }
+})
+
+test('A lasting score lock names the scored agenda and survives restore without exposing the target', () => {
+  const g = fixture()
+  const luminal = agenda(g, 'luminal_transubstantiation')
+  const target = agenda(g, 'offworld_office')
+  start(g)
+  step(g, 'score', luminal)
+  for (const match of [g, reopen(g)]) {
+    const v = match.project('corp')
+    assert(!v.actions.some(a => a.card === target.uid && a.kind === 'score'))
+    const score = v.unavailable![target.uid].find(a => a.kind === 'score')!
+    assert.deepEqual(cardMention(score.reason, luminal.card), cardName(luminal))
+    assert(!match.project('runner').unavailable?.[target.uid])
+    assert(!JSON.stringify(match.project('runner').choices).includes(target.uid))
+  }
+})
+
+test('The same external rez increase explains an available action and a failed credit check', () => {
+  const g = fixture()
+  const ward = install(g, 'fransofia_ward')
+  const ice = install(g, 'palisade', 'rd')
+  const r = run(g)
+  r.ice = ice
+  r.phase = 'approach-ice'
+  const window = { phase: r.phase, rez: true }
+  const offer = () => cardAbilities(g, 'corp', window).find(o => o.kind === 'rez' && o.card === ice.uid)
+  g.corp.credits = 4
+  const ready = offer()!
+  assert.equal(ready.creditCost, 4)
+  assert.deepEqual(cardMention(ready.costExplanation, ward.card), cardName(ward))
+  assert.match(english(ready.costExplanation!), /1₡/)
+  g.corp.credits = 3
+  assert.equal(offer(), undefined)
+  const { reason } = windowRez(g, ice, window)
+  assert.deepEqual(cardMention(reason, ward.card), cardName(ward))
+  assert.match(english(reason!), /1₡ short/)
+  g.move(ward, 'discard')
+  assert.equal(offer()!.costExplanation, undefined)
 })

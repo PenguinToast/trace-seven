@@ -11339,5 +11339,11 @@
   "Additional cost · {0}": "Дополнительная стоимость · {0}",
   "Choosing where to run": "Выбор сервера для забега",
   "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.": "Когда карта предлагает выбрать цель забега, серверы, на которые запрещено совершать забег, недоступны для выбора. Предупреждения показывают, сколько кликов или кредитов вам не хватает.",
-  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "Если карта не может начать забег, теперь вы увидите предупреждение до того, как получите метку или урон ядру либо снесёте карту."
+  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "Если карта не может начать забег, теперь вы увидите предупреждение до того, как получите метку или урон ядру либо снесёте карту.",
+  "The Corp can’t score agendas this turn.": "В этом ходу Корп не может засчитать ни одного проекта.",
+  "Restrictions and extra costs": "Ограничения и дополнительные затраты",
+  "Tooltips for blocked actions, abilities and runs now name the cards responsible when they’re public.": "Теперь в подсказках к недоступным действиям, способностям и забегам указаны названия блокирующих их карт, если они видны всем.",
+  "On available play, install and rez actions, the info icon shows which cards raise the cost and by how much.": "Если вы можете сыграть, установить или развернуть карту, значок информации показывает, какие карты повышают стоимость и на сколько.",
+  "Not enough cards in HQ.": "В HQ недостаточно карт.",
+  "Trash {0} from HQ": "Снести {0} из HQ"
 }

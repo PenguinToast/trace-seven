@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
 import { InvalidBreak } from '../../engine/breakers.ts'
 import { moveMessage, playedMove, validPlaybackMove } from '../../engine/playbackMove.ts'
-import { english } from '../../engine/messages.ts'
+import { cardMention, cardName, english } from '../../engine/messages.ts'
 import { breakCost } from '../../engine/breakPlan.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
 import { puzzleDecks } from '../../puzzles/setup.ts'
@@ -184,7 +184,13 @@ test('Afshar on HQ allows one printed subroutine and one granted by Stick and Po
   select(g, [0, 2])
   assert.deepEqual(g.run!.subs.map((s) => s.broken), [true, false, true])
   assert.equal(g.runner.credits, 8)
-  assert.ok(!g.project('runner').actions.some((a) => a.breakQuote))
+  for (const match of [g, reopen(g)]) {
+    const v = match.project('runner')
+    assert.ok(!v.actions.some(a => a.breakQuote))
+    const reason = v.unavailable![match.rig[0].uid].find(a => a.kind === 'break')!.reason
+    const ice = match.run!.ice!
+    assert.deepEqual(cardMention(reason, ice.card), cardName(ice))
+  }
 })
 
 test('Týr costs a click and grants the Corp a click for every selected subroutine', () => {

@@ -3,7 +3,9 @@ import { forfeit } from './agenda.ts'
 import { msg } from './messages.ts'
 import * as L from './logMessages.ts'
 import { registry, waiveRezCredits, type Flow, type ModifierObserver, type Piece, type RezPayment } from './api.ts'
-import { collectPrice, grantedAdjustment, quotePrice, recordPrice, type PricePart } from './priceDetails.ts'
+import { collectPrice, grantedAdjustment, menuPrice, quotePrice, recordPrice, type PricePart } from './priceDetails.ts'
+import { sourcedReason } from './requirements.ts'
+import { declarationReason } from './persistentChoices.ts'
 import type { Match } from './match.ts'
 import type { Occurrence } from './state.ts'
 
@@ -13,29 +15,28 @@ function rezAdjustment(g: Match, p: Piece, contribute?: ModifierObserver) {
   return intrinsic + g.mod('rezCost', p, undefined, contribute)
 }
 
-export function rezFee(g: Match, p: Piece) {
-  return Math.max(0, (p.card.cost ?? 0) + rezAdjustment(g, p))
+export function rezFee(g: Match, p: Piece, observe?: ModifierObserver) {
+  return Math.max(0, (p.card.cost ?? 0) + rezAdjustment(g, p, observe))
 }
 
-function minimumRez(g: Match, p: Piece, discount = 0) {
-  return Math.max(0, rezFee(g, p) - discount - (g.abilitiesOf(p).rezDiscount?.(g, p) ?? 0))
-}
+export const rezQuote = (g: Match, p: Piece) => menuPrice(p, observe => rezFee(g, p, observe))
 
-export function rezShortfallHint(g: Match, p: Piece, discount = 0) {
-  const cost = minimumRez(g, p, discount)
+export function rezShortfallHint(g: Match, p: Piece, discount = 0, quote = rezQuote(g, p)) {
+  const cost = Math.max(0, quote.cost - discount - (g.abilitiesOf(p).rezDiscount?.(g, p) ?? 0))
   const short = cost - g.money('corp', 'rez', p)
   if (short <= 0) return
-  return g.abilitiesOf(p).rezDiscount
+  const reason = g.abilitiesOf(p).rezDiscount
     ? msg('Rezzing costs at least {0}₡. You’re {1}₡ short.', cost, short)
     : msg('Rezzing costs {0}₡. You’re {1}₡ short.', cost, short)
+  return quote.sources ? sourcedReason(g, reason, quote.sources) : reason
 }
 
 export const rezCandidate = (p: Piece) =>
   p.zone === 'installed' && !p.rezzed && !p.faceup && p.card.type !== 'agenda'
 
-export function rezReason(g: Match, p: Piece, discount = 0) {
-  if (p.marks.noScoreRez === g.serial) return msg('Prevented this turn.')
-  return g.abilitiesOf(p).rezRestriction?.(g, p, discount) ?? rezShortfallHint(g, p, discount)
+export function rezReason(g: Match, p: Piece, discount = 0, quote?: ReturnType<typeof rezQuote>) {
+  if (p.marks.noScoreRez === g.serial) return declarationReason(g, 'scoreRezLock', p) ?? msg('Prevented this turn.')
+  return g.abilitiesOf(p).rezRestriction?.(g, p, discount) ?? rezShortfallHint(g, p, discount, quote)
 }
 
 export function canRez(g: Match, p: Piece, discount = 0) {

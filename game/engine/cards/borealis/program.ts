@@ -1,4 +1,4 @@
-import { needCredits } from '../../requirements.ts'
+import { needPayment } from '../../requirements.ts'
 import { activated, needCounter } from '../../activated.ts'
 import { attachInstalled } from '../../pieces.ts'
 import { abilityLabels } from '../modeLabels.ts'
@@ -94,7 +94,7 @@ export const programCards: Record<string, Definition> = {
     strength: (g, p) => p.counters.power ?? 0,
     abilities: activated({
       kind: 'pump', terms: hyperbaricOffer.terms,
-      need: (g, p, side) => needCredits(hyperbaricCost, g.money(side, 'ability', p)),
+      need: (g, p, side) => needPayment(g, side, hyperbaricCost, 'ability', p),
     }, (g, p, side, phase) => phase === 'outside-pump' ? [] : [
       {
         kind: 'ability',

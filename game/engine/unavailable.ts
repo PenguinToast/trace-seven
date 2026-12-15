@@ -1,10 +1,13 @@
 import type { UnavailableAction, View } from '../types.ts'
 import type { Match } from './match.ts'
 import { registry, type Abilities, type CardWindow, type Decision, type ModeRestriction, type Piece } from './api.ts'
-import { actionKind, advanceCandidate, advanceReason, clickWindow, playableHand, printedActionKind, repeatRestriction, responseWindow, windowRezReason, windowScoreReason } from './actions.ts'
+import {
+  actionKind, advanceCandidate, advanceReason, clickWindow, playableHand, printedActionKind,
+  repeatRestriction, responseWindow, trashResourceQuote, trashResourceTargets, windowRez, windowScoreReason,
+} from './actions.ts'
 import { scoreCandidate } from './agenda.ts'
 import { blockedBreaks } from './breakers.ts'
-import { basicTerms } from './actionTerms.ts'
+import { basicTerms, trashResourceTerms } from './actionTerms.ts'
 import { pendingInstallTerms } from './installPlan.ts'
 import { msg, type Message } from './messages.ts'
 import { advanceCost } from './payments.ts'
@@ -83,12 +86,19 @@ function unavailableActions(
   for (const p of g[side].discard)
     if (!offered.get(p.uid)?.has('select')) ability(p, def(p).discardAbilities)
 
+  if (side === 'corp' && !clickTiming && !waiting) for (const p of trashResourceTargets(g)) {
+    if (offered.get(p.uid)?.has('trash-resource')) continue
+    const { cost, reason } = trashResourceQuote(g, p)
+    if (reason) add(p, { kind: 'trash-resource', terms: trashResourceTerms(cost), reason })
+  }
+
   if (side === 'corp') for (const p of g.installed('corp')) {
     const legal = offered.get(p.uid)
     if (rezCandidate(p)) {
       if (!legal?.has('rez') && !legal?.has('select')) {
-        const reason = windowRezReason(g, p, window) ?? waiting
-        if (reason) add(p, { kind: 'rez', terms: basicTerms('rez', rezFee(g, p)), reason })
+        const rez = windowRez(g, p, window)
+        const reason = rez.reason ?? waiting
+        if (reason) add(p, { kind: 'rez', terms: basicTerms('rez', rez.quote?.cost ?? rezFee(g, p)), reason })
       }
       if (!g.activeCorpInstall(p))
         for (const blocked of g.abilitiesOf(p).abilities?.unavailable(g, p, side, 'closed') ?? [])

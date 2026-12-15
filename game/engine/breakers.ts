@@ -12,7 +12,7 @@ import type { Definition, Effect, Flow, Game, Option, Piece, Run } from './api.t
 import { choiceValue } from './api.ts'
 import { activated, needEncounter } from './activated.ts'
 import {
-  breakRestriction, iceBreakReason, interfaceReason, needIce, needIceType, noBreak,
+  breakRestriction, iceBreakReason, interfaceReason, needIce, needIceType,
   outsideBoost, printedBreak, printedIceBreak, printedPump, withDuration,
 } from './breakRequirements.ts'
 import { action, def, priced } from './pieces.ts'
@@ -253,8 +253,7 @@ export function toolBreak(
   const offer = abilityOffer(label, 0)
   return activated({
     side: 'runner', kind: 'break', terms: offer.terms ?? { effect: offer.labelMessage },
-    need: (g, p, _side, phase) => needIce(g, phase) ?? needEncounter(g) ?? breakRestriction(g, p)
-      ?? (g.mod('nonBreaker', p) ? noBreak() : need(g, p)),
+    need: (g, p, _side, phase) => needIce(g, phase) ?? needEncounter(g) ?? breakRestriction(g, p) ?? need(g, p),
   }, (g, p) => [{ kind: 'ability', ...offer, ...singleBreak(g, p, per, msg(cost), pay) }])
 }
 

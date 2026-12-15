@@ -1,10 +1,37 @@
-import type { Definition } from './api.ts'
-import { msg } from './messages.ts'
+import type { Definition, Game, Piece } from './api.ts'
+import type { Side } from '../types.ts'
+import { joinMessages, msg, type Message } from './messages.ts'
+
+// Names are public log references, including the printing in effect
+// when a lasting restriction was created. Keep the rule text separate.
+export function namedReason(reason: Message, names: Message[]) {
+  return names.length ? joinMessages([joinMessages(names, ' + '), reason], '\n') : reason
+}
+
+export function sourcedReason(g: Game, reason: Message, sources: Piece | Piece[], target?: Piece) {
+  return namedReason(reason, g.attribution(target, sources))
+}
 
 // A failed requirement doubles as the private, translatable explanation.
 // Callers pass the spendable amount for the actual purpose and target.
 export function needCredits(cost: number, available: number) {
   if (cost > available) return msg('Requires {0}. You have {1} available.', msg('{0}₡', cost), msg('{0}₡', available))
+}
+
+export function poolRestriction(g: Game, side: Side, purpose: string) {
+  if (purpose === 'stealth') return 'stealth'
+  if (side === 'runner' && g.flags.freezePool) return 'locked'
+}
+
+// Explain unavailable funds only after the actual payment check fails.
+export function needPayment(g: Game, side: Side, cost: number, purpose = '', target?: Piece, increases?: Piece[]) {
+  const reason = needCredits(cost, g.money(side, purpose, target))
+  if (!reason) return
+  if (side === 'runner' && g.spendingBlocker)
+    return sourcedReason(g, reason, [g.spendingBlocker, ...(increases ?? [])], target)
+  if (poolRestriction(g, side, purpose) === 'locked' && g.runner.credits && g.run?.source)
+    return sourcedReason(g, joinMessages([msg('Credit pool locked'), reason], '\n'), [g.run.source, ...(increases ?? [])], target)
+  return increases ? sourcedReason(g, reason, increases, target) : reason
 }
 
 export function needClicks(cost: number, available: number) {

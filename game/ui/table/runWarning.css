@@ -4,12 +4,6 @@
   --run-tint: #ffbf6514;
 }
 
-.warnedRun {
-  position: relative;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
 :is(.table .commands, .cardQuickMenu) .warnedRun > button:first-child {
   width: 100%;
   min-height: 44px;
@@ -21,35 +15,11 @@
   border-color: var(--run-amber);
   background-color: #2a3235;
 }
-.warnedRun .cardOption strong { padding-inline-end: 34px; }
-.table .commands .warnedRun > button:first-child:not(:has(.cardOption)),
-.cardQuickMenu .warnedRun > button.quickMove { padding-inline-end: 44px; }
-.warnedRun > button.runWarningTip {
-  position: absolute;
-  inset: 0 0 auto auto;
-  width: 40px;
-  height: 40px;
-  min-height: 0;
-  padding: 0;
-  display: grid;
-  place-content: center;
-  cursor: help;
-}
-.warnedRun > button.runWarningTip:focus-visible { outline-offset: -4px; }
 .warnedRun :is(.quickMove > svg, .cardOption > svg),
 .runWarningTip svg, .runWarningTip + .statTip strong,
-.runWarningText .rulesSymbol { color: var(--run-amber); }
+:is(.runWarningTip + .statTip, .confirmRun) .rulesSymbol { color: var(--run-amber); }
 .runWarningTip + .statTip { border-color: var(--run-edge); }
 .runWarningTip svg, .confirmRun strong svg { width: 19px; height: 19px; flex: none; }
-.runWarningText {
-  display: block;
-  line-height: 1.4;
-  white-space: pre-line;
-  text-wrap: pretty;
-  overflow-wrap: anywhere;
-  color: #c7d7e3;
-}
-.runWarningText b { color: #f0f7fc; }
 
 dialog[open]:has(> div > .confirmRun) {
   width: min(94%, 408px);
@@ -78,7 +48,7 @@ dialog[open]:has(.confirmRun)::after { content: none; }
   color: var(--run-amber);
   font: 22px/1.12 cond, sans-serif;
 }
-.confirmRun .runWarningText { padding: 16px var(--pad) 18px; font-size: 17px; }
+.confirmRun .actionReason { padding: 16px var(--pad) 18px; font-size: 17px; }
 .confirmRun footer { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 var(--pad) var(--pad); }
 .confirmRun footer button { min-width: 0; min-height: 44px; padding: 7px; border-radius: 4px; text-wrap: balance; }
 .confirmRun button.warn { color: var(--run-amber); border-color: var(--run-edge); background: var(--run-tint); }
@@ -87,5 +57,5 @@ dialog[open]:has(.confirmRun)::after { content: none; }
   .confirmRun { --pad: 12px; }
   .confirmRun header { padding-block: 9px; }
   .confirmRun header img { width: 34px; }
-  .confirmRun .runWarningText { padding-block: 10px; }
+  .confirmRun .actionReason { padding-block: 10px; }
 }

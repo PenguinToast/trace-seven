@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import type { Face, UnavailableAction, View } from '../../types.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import { richText } from '../richText.tsx'
+import { ActionReason } from '../table/ActionReason.tsx'
 import { termsCaption } from '../table/actionCaptions.ts'
 import { cardRows } from '../table/board.ts'
 import { optionLabel, optionText, type OptionText } from '../table/commandLabels.ts'
@@ -36,7 +36,7 @@ export function UnavailableButton({ action, className = '', label, children }: {
   const option = optionText(termsCaption(action.terms, action.kind), translate)
   return <Readout className={'unavailableAction ' + className} aria-disabled="true"
     localizedLabel label={label ?? text(optionLabel(option))}
-    heading={false} help={<>{richText(translate(action.reason))}</>}>
+    heading={false} help={<ActionReason reason={action.reason} />}>
     {children ? children(option) : <CardOption option={option} />}
   </Readout>
 }

@@ -11313,5 +11313,11 @@
   "Additional cost · {0}": "Custo adicional · {0}",
   "Choosing where to run": "Onde fazer o corre",
   "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.": "Quando uma carta pede que você escolha onde fazer o corre, os servidores que as regras impedem você de atacar ficam desativados. Os avisos mostram quantos cliques ou créditos faltam.",
-  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "Se uma carta não puder iniciar um corre, o jogo agora avisa antes de você receber uma marca, sofrer dano letal ou excluir a carta."
+  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "Se uma carta não puder iniciar um corre, o jogo agora avisa antes de você receber uma marca, sofrer dano letal ou excluir a carta.",
+  "The Corp can’t score agendas this turn.": "A Corp não pode pontuar nenhuma agenda neste turno.",
+  "Restrictions and extra costs": "Restrições e custos adicionais",
+  "Tooltips for blocked actions, abilities and runs now name the cards responsible when they’re public.": "Quando uma ação, uma habilidade ou um corre é bloqueado, a dica agora indica quais cartas causam o bloqueio, se forem visíveis para todos.",
+  "On available play, install and rez actions, the info icon shows which cards raise the cost and by how much.": "Se você pode jogar, instalar ou acionar uma carta, o ícone de informação mostra quais cartas aumentam o custo e em quanto.",
+  "Not enough cards in HQ.": "Não há cartas suficientes no QG.",
+  "Trash {0} from HQ": "Excluir {0} do QG"
 }
