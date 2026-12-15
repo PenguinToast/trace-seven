@@ -47,7 +47,7 @@ export const agendaCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* lotusUpgrade({ g, p })
       },
-      (g) => grids(g).length > 0,
+      g => grids(g).length ? undefined : msg('No rezzed upgrade can move.'),
     ),
   },
   witch_hunt: {

@@ -1,3 +1,5 @@
+import { needCredits } from '../../requirements.ts'
+import { needUnused, needHosted } from '../../activated.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { programRunEffects } from '../../gameplayMessages.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
@@ -10,7 +12,7 @@ import { turnLimit } from '../../turnLimits.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { breaker, stealthPump, swapIce } from '../shared/ice.ts'
-import { once, at, click, earn, ice, money, paid, pay, place, turn } from '../shared/rig.ts'
+import { at, click, earn, ice, money, paid, pay, place, turn } from '../shared/rig.ts'
 import { runAt } from '../shared/runs.ts'
 import { redirectRun } from '../../run.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
@@ -62,7 +64,7 @@ export const programCards: Record<string, Definition> = {
       { effect: msg('Run Archives'), cue: 'run', detail: programRunEffects.baker },
       msg('Run Archives'),
       runAt('archives', function (g, p) { p.marks.used = g.serial }, { useSource: 1 }),
-      (g, p) => once(g, p) && g.money('runner') >= g.runFee('archives'),
+      (g, p) => needUnused(g, p) ?? needCredits(g.runFee('archives'), g.money('runner')),
     ),
     when: { beforeApproach: publicCondition((g, p) => g.run?.source === p && at('archives')(g) && money(g, p, true) > 0) },
     on: {
@@ -94,7 +96,7 @@ export const programCards: Record<string, Definition> = {
         }
         return yield* readWriteShareRule.resolve({ g, p, hostedCards }, trashSelf.pay(g, p))
       },
-      (g, p) => g.hosted(p).length > 0,
+      (g, p) => needHosted(g, p),
     ),
   },
   sipa: {

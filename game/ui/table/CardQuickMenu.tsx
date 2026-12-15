@@ -4,17 +4,31 @@ import type { Action, Face, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { inspectMenu } from '../cards/inspectMenu.ts'
+import { UnavailableButton, useUnavailable } from '../cards/Unavailable.tsx'
 import { paneBounds } from '../paneBounds.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../richText.tsx'
 import { ambushAsset } from './board.ts'
-import { commandLabels } from './commandLabels.ts'
+import { commandLabels, type OptionText } from './commandLabels.ts'
 import { InstallReviewButton } from './InstallPick.tsx'
 import { WarnedPlay } from './EffectChoices.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './cardQuickMenu.css'
 
 export type MenuPoint = { anchor: HTMLElement; view: View; face: Face; x: number; y: number }
+
+function moveIcon(option?: OptionText, kind?: string) {
+  return option?.icon ?? (kind === 'play' || kind === 'install' ? 'download' : 'arrow')
+}
+
+function QuickTerms({ option, warning }: { option: OptionText; warning?: string }) {
+  return <span className="quickTerms">
+    <span>{richText(option.verb)}{option.gain && <> · {richText(option.gain)}</>}</span>
+    {option.cost && <span className="quickCost">{richText(option.cost)}</span>}
+    {option.detail && <small>{richText(option.detail)}</small>}
+    {warning && <small>{warning}</small>}
+  </span>
+}
 
 // Keep the pointer outside the actions, even when opening upwards.
 // The native backdrop catches the second right-click without a delay
@@ -47,10 +61,12 @@ export function CardQuickMenu({ controls, point, name, inspect, close }: {
   const { t, text } = language
   const { face, view, anchor } = point
   const plays = controls.actions.filter(a => a.card === face.uid)
+  const unavailable = useUnavailable(face)
   const label = commandLabels(view, plays, face, controls.editInstall, language, true)
   // The destination still belongs on the board, including its replacement
   // and cost controls. All legal servers share a single entry here.
   const server = (a: Action) => a.kind === 'play' && !!a.server
+  const install = <><Glyph name="download" />{t('Install')}…</>
   function choose(action: () => void) {
     close()
     action()
@@ -82,7 +98,7 @@ export function CardQuickMenu({ controls, point, name, inspect, close }: {
     onKeyDown={e => {
       if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
       e.preventDefault()
-      const buttons = Array.from(e.currentTarget.querySelectorAll('button'))
+      const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('.quickInspect, .quickMove'))
       const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
       buttons[e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1
         : (index + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length].focus()
@@ -92,7 +108,7 @@ export function CardQuickMenu({ controls, point, name, inspect, close }: {
       <strong>{name}</strong><span><Glyph name="info" /> {t('Inspect')}</span>
     </button>
     {plays.some(server) && <button className="quickMove" onClick={() => choose(() => controls.select(face))}>
-      <Glyph name="download" />{t('Install')}…</button>}
+      {install}</button>}
     {plays.filter(a => !server(a)).map(a => {
       const { spoken, option, label: caption } = label(a)
       const reveals = a.kind === 'rez' && ambushAsset(face.id)
@@ -100,17 +116,17 @@ export function CardQuickMenu({ controls, point, name, inspect, close }: {
       return <div key={a.key}>
         <button className="quickMove" data-kind={a.kind} data-caution={!!warning || undefined}
           aria-label={warning ? undefined : text(spoken)} onClick={() => choose(() => controls.pressed(a.key))}>
-          <Glyph name={option?.icon ?? (a.kind === 'play' ? 'download' : 'arrow')} />
+          <Glyph name={moveIcon(option, a.kind)} />
           {a.playWarning && face.id ? <WarnedPlay action={a} install={!['event', 'operation'].includes(cards[face.id].type)} /> :
-            <span className="quickTerms">
-              <span>{richText(option?.verb ?? caption)}{option?.gain && <> · {richText(option.gain)}</>}</span>
-              {option?.cost && <span className="quickCost">{richText(option.cost)}</span>}
-              {option?.detail && <small>{richText(option.detail)}</small>}
-              {reveals && <small>{t('This ambush works while facedown. Rezzing reveals it to the Runner.')}</small>}
-            </span>}
+            <QuickTerms option={option ?? { verb: caption }}
+              warning={reveals ? t('This ambush works while facedown. Rezzing reveals it to the Runner.') : undefined} />}
         </button>
         <InstallReviewButton board={controls} action={a} choose={choose} quick />
       </div>
     })}
+    {unavailable.map((action, i) => <UnavailableButton key={i} action={action} className="quickMove">
+      {option => view.side === 'corp' && action.kind === 'install' ? install :
+        <><Glyph name={moveIcon(option, action.kind)} /><QuickTerms option={option} /></>}
+    </UnavailableButton>)}
   </dialog>, document.body)
 }

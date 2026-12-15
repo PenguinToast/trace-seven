@@ -1,3 +1,6 @@
+import { activated, needCounter } from '../../activated.ts'
+import { needCredits } from '../../requirements.ts'
+import { breakRestriction, needIce, needIceType, needStrength } from '../../breakRequirements.ts'
 import { publicCondition } from '../../publicQuestion.ts'
 import { payCredits, spendClicks, termsOffer } from '../../actionTerms.ts'
 import { EncounterRow, namedSub } from '../../encounterSubs.ts'
@@ -9,7 +12,7 @@ import { hasPrintedType as is } from '../../pieces.ts'
 import { combined, conditional, risk } from '../../encounterData.ts'
 import { choiceValue, combineAbilities, duringRun, orderAs, registry, wrapEffect } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
-import { boostWithCounter, singleBreak, type PerSubCost } from '../../breakers.ts'
+import { boostWithCounter, breakLabel, singleBreak, type PerSubCost } from '../../breakers.ts'
 import { turnLimit } from '../../turnLimits.ts'
 
 export { is }
@@ -287,25 +290,29 @@ export const firstFullBreak = (label: string, fx: Effect): Definition => {
   }
 }
 
+const counterPumpTerms = (type: PumpCounter) => ({ effect: msg('+{0} strength', counterStrength), cost: L.counter(1, type) })
+
 export const tokenPump = (type: PumpCounter, n: number): Definition => ({
   install: orderAs('fixed', function* (g, p) {
     counter(p, type, n)
   }),
-  abilities: (g, p, side, phase) =>
-    side === 'runner' && (phase === 'encounter-ice' || phase === 'outside-pump') && p.counters[type] > 0
+  abilities: activated({
+    side: 'runner', kind: 'pump', terms: counterPumpTerms(type), need: (_g, p) => needCounter(p, type),
+  }, (g, p, _side, phase) =>
+    phase === 'encounter-ice' || phase === 'outside-pump'
       ? [
           {
             kind: 'ability',
             card: p.uid,
             ...choiceLabel({ kind: 'counterPump', type }),
-            ...(phase === 'outside-pump' && { terms: { effect: msg('+{0} strength', counterStrength), cost: L.counter(1, type) } }),
+            ...(phase === 'outside-pump' && { terms: counterPumpTerms(type) }),
             dynamic: 'pump',
             exec: function* () {
               boostWithCounter(g, p, type)
             },
           },
         ]
-      : [],
+      : []),
 })
 
 export const expel: Effect = function* (g, p) {
@@ -352,26 +359,21 @@ export const customBreak =
   (
     type: string,
     n: number,
-    enabled: (g: Game, p: Piece) => boolean,
+    need: (g: Game, p: Piece) => Message | undefined,
     cost: number | string | Message,
     pay: Effect | PerSubCost,
   ): NonNullable<Definition['abilities']> =>
-  (g, p, side, phase) => {
+  activated({
+    side: 'runner', kind: 'break', terms: {
+      effect: breakLabel(n),
+      cost: typeof pay === 'string' ? msg('{0}₡ + {1}', 'X', breakCostLabel(cost)) : breakCostLabel(cost),
+    },
+    need: (g, p, _side, phase) => needIce(g, phase) ?? needIceType(g, type) ?? breakRestriction(g, p)
+      ?? need(g, p) ?? needStrength(g, p)
+      ?? (typeof pay === 'string' ? needCredits(1, g.money('runner', 'ability', p)) : undefined),
+  }, (g, p) => {
     const perSub = typeof pay === 'string'
-    const r = g.run,
-      t = r?.ice
-    if (
-      side !== 'runner' ||
-      phase !== 'encounter-ice' ||
-      !r ||
-      !t ||
-      (type && !g.subtype(t, type)) ||
-      g.mod('preventBreak', t) ||
-      g.run?.flags['noBreak' + p.uid] ||
-      !enabled(g, p) ||
-      g.strength(t) > g.strength(p)
-    )
-      return []
+    const r = g.run!, t = r.ice!
     const max = Math.min(
       n,
       g.breakLimit(t, p),
@@ -380,7 +382,7 @@ export const customBreak =
     )
     if (!max) return []
     const options = perSub ? Array.from({ length: max }, (_, i) => i + 1) : [max]
-    const otherCost = typeof cost === 'number' ? msg('{0}₡', cost) : typeof cost === 'string' ? msg(cost) : cost
+    const otherCost = breakCostLabel(cost)
     return options.map((count) => ({
       kind: 'ability',
       [choiceValue]: 'custom-break/' + count,
@@ -392,7 +394,11 @@ export const customBreak =
       creditCost: perSub ? count : typeof cost === 'number' ? cost : undefined,
       ...singleBreak(g, p, count, otherCost, pay),
     }))
-  }
+  })
+
+function breakCostLabel(cost: number | string | Message) {
+  return typeof cost === 'number' ? msg('{0}₡', cost) : typeof cost === 'string' ? msg(cost) : cost
+}
 
 export { combineAbilities as alternatives }
 
@@ -402,21 +408,22 @@ export const weakenIceOffer = (amount: number, cost: Message) =>
   termsOffer({ effect: msg('This ice gets −{0} strength this encounter', amount), cue: 'weaken', cost })
 
 export function stealthPump(type: string, change: StealthChange, extra?: Definition['abilities']) {
-  const pump: NonNullable<Definition['abilities']> = (g, p, side, phase) => {
+  const cost = creditMessage(1, 'stealth')
+  const weaken = change < 0 ? weakenIceOffer(-change, cost) : undefined
+  const terms = weaken?.terms ?? { effect: msg('+{0} strength', change), cost }
+  const pump = activated({
+    side: 'runner', kind: 'pump', terms,
+    need: (g, p, _side, phase) => (change < 0 ? needIce(g, phase) ?? needIceType(g, type) : undefined)
+      ?? (extraBreak(g, p, 1, 'stealth') ? undefined : msg('Requires a stealth credit.')),
+  }, (g, p, _side, phase) => {
+    if (phase !== 'encounter-ice' && phase !== 'outside-pump') return []
     const t = g.run?.ice
-    if (
-      side !== 'runner' ||
-      (phase !== 'encounter-ice' && phase !== 'outside-pump') ||
-      !extraBreak(g, p, 1, 'stealth')
-    )
-      return []
-    if (change < 0 && (phase !== 'encounter-ice' || !t || !g.subtype(t, type))) return []
     return [
       {
         kind: 'ability',
         ...choiceLabel({ kind: 'stealth', change }),
-        ...(change < 0 && weakenIceOffer(-change, creditMessage(1, 'stealth'))),
-        ...(phase === 'outside-pump' && { terms: { effect: msg('+{0} strength', change), cost: creditMessage(1, 'stealth') } }),
+        ...weaken,
+        ...(phase === 'outside-pump' && { terms }),
         dynamic: 'pump',
         creditCost: 1,
         [choiceValue]: 'stealth',
@@ -426,7 +433,7 @@ export function stealthPump(type: string, change: StealthChange, extra?: Definit
         },
       },
     ]
-  }
+  })
   return { stealthCost: true, abilities: extra ? combineAbilities(pump, extra) : pump } as const
 }
 

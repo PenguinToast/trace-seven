@@ -212,14 +212,14 @@ export const isCardPick = (a: Action) => a.kind === 'select' || !!a.cardPick
 // the board aren't several abilities, and a priority pass isn't an answer.
 export type CardMenu = 'priority' | 'actions' | 'effects'
 export function cardMenu(v: View, shown: Action[], chosen?: Face): CardMenu | undefined {
-  // A lone ability reads like the other card actions. Keep basic commands compact.
-  if (shown.length < 2 && !(chosen && (shown[0]?.kind === 'ability' || shown[0]?.terms))) return
   if (chosen) {
+    if (!shown.length && !v.unavailable?.[chosen.uid]?.length) return
     if (shown.some(a => a.earlyAnswer && isCardPick(a)) && shown.some(a => !a.earlyAnswer)) return 'priority'
     if (shown.every(a => a.card === chosen.uid && !a.breakQuote && !a.gripBreak &&
         a.dynamic !== 'auto-pump-and-break' && !a.trigger && !a.access && !isCardPick(a))) return 'actions'
     return
   }
+  if (shown.length < 2) return
   const early = earlyChoicePass(v)
   if ((!early && v.phase !== 'choice') || v.traceBid || v.psiBid || v.incomingDamage || v.funding ||
       v.pickGroup || v.pickProgress || v.reaction?.ordering || (v.effectChoices && v.effectChoices.limit !== 1)) return

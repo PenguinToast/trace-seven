@@ -1,3 +1,4 @@
+import { UnavailableDetails } from '../cards/Unavailable.tsx'
 import { english, msg } from '../../engine/messages.ts'
 import { isDeclineRestMode } from '../../engine/gameplayMessages.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -696,7 +697,9 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
               {t(more ? 'Fewer options' : 'More options')}
             </button>
           )}
+          {chosen && !disabled && !selecting && <UnavailableDetails face={chosen} inline />}
         </fieldset>
+        {chosen && (disabled || selecting) && <UnavailableDetails face={chosen} />}
         {!chosen && v.priorAccess && <AccessReceipt result={v.priorAccess} />}
         {v.pickSteps && !chosen && <PickSteps steps={v.pickSteps} />}
         {v.pickProgress && !chosen && <PickProgress view={v} draft={draft} disabled={disabled} />}
@@ -707,7 +710,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           ? <details className="traceSubs"><summary>{t('Subroutines')}</summary>{resolution}</details>
           : resolution)}
         {(picker || access) && coach}
-        {chosen && print && !layout && !advice && (!guide || guide.back) && (!print.id || spec(print)?.text) && (
+        {chosen && print && (!layout || (layout === 'actions' && shown.length <= 1)) &&
+          !advice && (!guide || guide.back) && (!print.id || spec(print)?.text) && (
           <div className="rulesText printedRules">
             {print.id ? <PrintedRules id={print.id} face={print.face} rules={spec(print)!.text} /> : t('Facedown')}
           </div>

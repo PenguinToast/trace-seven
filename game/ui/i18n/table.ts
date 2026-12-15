@@ -1,3 +1,7 @@
+import { abilityRestrictions } from './abilityRestrictions.ts'
+import { breakerRestrictions } from './breakerRestrictions.ts'
+import { playRestrictions } from './playRestrictions.ts'
+import { requirements } from './requirements.ts'
 import { abilityTerms } from './abilityTerms.ts'
 import { messages } from './messages.ts'
 
@@ -9,6 +13,10 @@ const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
   ...abilityTerms,
+  ...abilityRestrictions,
+  ...playRestrictions,
+  ...breakerRestrictions,
+  ...requirements,
   '{0}[click]': sameOrder('{0}[click]'),
   '{0} requires {1} or {2}₡ to pass. You can’t pay either cost.': [
     '{0} requereix {1} o {2}₡ per passar. No pots pagar cap dels dos costos.',

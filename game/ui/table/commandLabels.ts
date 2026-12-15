@@ -37,6 +37,14 @@ export type OptionText = {
   creditGain?: boolean
 }
 
+export function optionText(caption: ActionCaption, render: (m: Message) => string, detail?: string): OptionText {
+  return {
+    verb: render(caption.verb), icon: caption.icon, creditGain: caption.creditGain,
+    cost: caption.cost && render(caption.cost),
+    detail: [caption.detail && render(caption.detail), detail].filter(Boolean).join(' · '),
+  }
+}
+
 export function commandLabels(v: View, list: Action[], chosen?: Face, editInstall = false, language?: Language,
   useRows = !!cardMenu(v, list, chosen)) {
   const render = language?.translate ?? english
@@ -96,12 +104,7 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
     if (useRows && (chosen || a.kind === 'choice') && !a.playWarning) {
       const review = a.programInstall && installIntent(v, a, editInstall)
       const caption = actionCaption(a, v) ?? { verb: move, cost: review && a.installCost != null ? price(a.installCost) : undefined }
-      const option: OptionText = {
-        verb: render(review ? msg('Install & trash programs…') : caption.verb),
-        icon: caption.icon, cost: caption.cost && render(caption.cost),
-        creditGain: caption.creditGain,
-        detail: [caption.detail && render(caption.detail), detail].filter(Boolean).join(' · '),
-      }
+      const option = optionText(review ? { ...caption, verb: msg('Install & trash programs…') } : caption, render, detail)
       const label = [option.verb, option.cost, option.detail].filter(Boolean).join(' · ')
       return { label, spoken: label, option }
     }

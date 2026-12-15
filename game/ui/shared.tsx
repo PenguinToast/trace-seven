@@ -1,3 +1,4 @@
+import { UnavailableDetails } from './cards/Unavailable.tsx'
 import { LocaleSettings, useLanguage } from './i18n/language.tsx'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cards, type Card } from '../catalog.ts'
@@ -207,6 +208,7 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
         {actions}
         {face && <TokenSummary face={face} stats={cardStats(face, { strength: true, hosted: true, language })} />}
         {face && <AbilityLimitDetails face={face} />}
+        {face && <UnavailableDetails face={face} />}
         {!multiple && c && (c.text || original?.title !== localized?.title) && (
           <div className="rulesText printedRules">
             {!system && localized?.gameTranslation && <small>{t('Trace Seven translation')}</small>}

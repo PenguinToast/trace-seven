@@ -1,3 +1,4 @@
+import { needCredits } from './requirements.ts'
 import { InvalidInstall } from './errors.ts'
 import { describe } from './actionTerms.ts'
 import { offer, type Offer } from './effects.ts'
@@ -79,18 +80,27 @@ function installHosts(g: Game, p: Piece) {
   return g.rig.filter((h) => h.faceup && h !== p && (def(h).hostDiscount?.(g, h, p) ?? 0) > 0)
 }
 
+export function hostDiscount(g: Game, p: Piece) {
+  return p.owner === 'runner' ? Math.max(0, ...installHosts(g, p).map(h => def(h).hostDiscount!(g, h, p))) : 0
+}
+
 // The drag quote and the actual choice use the same affordable hosts.
 export function affordableHosts(g: Match, p: Piece, discount = 0) {
   return installHosts(g, p).filter(h => affordableInstall(g, p, discount + def(h).hostDiscount!(g, h, p)))
 }
 
 export function affordableInstall(g: Game, p: Piece, discount: number, removed?: Piece[]) {
+  return !installFundingReason(g, p, discount, removed)
+}
+
+function installFundingReason(g: Game, p: Piece, discount: number, removed?: Piece[]) {
   const money = g.money(p.owner, 'install', p)
-  if (money < installFee(g, p, discount)) return false
-  if (p.card.type !== 'program' || discount === Infinity) return true
+  const price = needCredits(installFee(g, p, discount), money)
+  if (price) return price
+  if (p.card.type !== 'program' || discount === Infinity) return
   const available = g.maxMemory() - (p.card.memory ?? 0) - (p.host?.card.memory ?? 0)
-  if (available < 0) return false
-  if (!removed && g.memory() <= available) return true
+  if (available < 0) return msg('Exceeds your memory limit.')
+  if (!removed && g.memory() <= available) return
 
   // Trashed programs do not contribute stored credits (Cezve) or
   // install discounts (Principia). Find the most funding we can retain
@@ -107,7 +117,7 @@ export function affordableInstall(g: Game, p: Piece, discount: number, removed?:
     const size = q.card.memory ?? 0
     for (let n = available; n >= size; n--) best[n] = Math.max(best[n], best[n - size] + value)
   }
-  return best[available] >= needed
+  if (best[available] < needed) return msg('You cannot afford the install after freeing memory.')
 }
 
 // Starting from an affordable install, trashing a program can only make it
@@ -122,7 +132,7 @@ export function programTrashChoices(g: Game, p: Piece, discount: number, replaci
 // uses the chosen host and the effective discount, and rechecks every target.
 function programReview(g: Game, a: Option, p: Piece, discount: number) {
   if (p.card.type !== 'program') return
-  const bestDiscount = discount + Math.max(0, ...installHosts(g, p).map(h => def(h).hostDiscount!(g, h, p)))
+  const bestDiscount = discount + hostDiscount(g, p)
   const targets = programTrashChoices(g, p, bestDiscount)
   if (g.memory() + (p.card.memory ?? 0) > g.maxMemory()) a.programInstall = 'required'
   else if (targets.length) a.programInstall = 'optional'
@@ -208,6 +218,13 @@ export function hostedInstallChoices(g: Game, host: Piece, discount: number, act
   })
 }
 
+export function hostedInstallTerms(activation = 0, card?: Piece, price?: number) {
+  const effect = card ? msg('Install {0}', cardName(card)) : msg('Install a hosted card')
+  const install = price === undefined ? msg('install cost') : msg('{0}₡', price)
+  const cost = activation ? msg('{0}₡ + {1}', activation, install) : install
+  return { effect, cost, cue: 'install' as const }
+}
+
 // A single eligible card can install without opening the picker. Give
 // the player its name and the quoted cost before they use the host.
 export function hostedInstallOffer(g: Game, host: Piece, discount: number,
@@ -232,13 +249,11 @@ export function hostedInstallOffer(g: Game, host: Piece, discount: number,
     quoteInstall(g, option, card, discount)
     price = option.installCost
   }
-  const effect = card ? msg('Install {0}', cardName(card)) : msg('Install a hosted card')
-  const install = price === undefined ? msg('install cost') : msg('{0}₡', price)
-  const cost = activation ? msg('{0}₡ + {1}', activation, install) : install
+  const { effect, cost, cue } = hostedInstallTerms(activation, card, price)
   const detail = oncePerTurn ? [msg('Once per turn')] : []
   if (activation && price !== undefined) detail.push(msg('{0}₡ to use the ability + {1}₡ to install.', activation, price))
   return describe(label(effect, cost), {
-    effect, cue: 'install', cost: activation && price !== undefined ? msg('Pay {0}₡ total', activation + price) : cost,
+    effect, cue, cost: activation && price !== undefined ? msg('Pay {0}₡ total', activation + price) : cost,
     ...(detail.length && { detail: joinMessages(detail) }),
   })
 }
@@ -324,15 +339,15 @@ export function installDestination(
 }
 
 export function canInstall(g: Match, p: Piece, discount = 0) {
-  if (['event', 'operation', 'identity'].includes(p.card.type)) return false
-  if (def(p).hostIce && !g.servers.some((s) => s.ice.some(canHostOnIce))) return false
-  if ((p.card.memory ?? 0) > g.maxMemory()) return false
-  if (p.owner === 'corp' && !g.destinations(p).length) return false
-  const hosted =
-    p.owner === 'runner'
-      ? Math.max(0, ...installHosts(g, p).map((h) => def(h).hostDiscount!(g, h, p)))
-      : 0
-  return affordableInstall(g, p, discount + hosted) && (def(p).canPlay?.(g, p) ?? true)
+  return !installReason(g, p, discount)
+}
+
+export function installReason(g: Game, p: Piece, discount = 0) {
+  if (['event', 'operation', 'identity'].includes(p.card.type)) return msg('This card cannot be installed.')
+  if (def(p).hostIce && !g.servers.some((s) => s.ice.some(canHostOnIce))) return msg('No eligible ice')
+  if ((p.card.memory ?? 0) > g.maxMemory()) return msg('Exceeds your memory limit.')
+  if (p.owner === 'corp' && !g.destinations(p).length) return msg('No eligible server.')
+  return def(p).playRestriction?.(g, p) ?? installFundingReason(g, p, discount + hostDiscount(g, p))
 }
 
 export function offerInstalls(g: Match, side: Side, p: Piece, add: (a: Option) => void) {

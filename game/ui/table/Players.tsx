@@ -1,3 +1,4 @@
+import { useUnavailable, UnavailableButton } from '../cards/Unavailable.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import { puzzleTurn } from '../../puzzles/types.ts'
@@ -35,6 +36,7 @@ function IdentityAbility({ controls, player }: { controls: BoardControls; player
   const faceArt = useFaceArt()
   const { v, actions, chosen, breaks, disabled, quick, control, pressed, select } = controls
   const { identity, identityAbility: ability } = player
+  const unavailable = useUnavailable(identity)
   if (!ability) return null
   // Never fold a target selection, priority pass, or simultaneous trigger
   // into this control. Check the unfiltered menu too, even in a guided game.
@@ -45,6 +47,18 @@ function IdentityAbility({ controls, player }: { controls: BoardControls; player
   const direct = quick && offers.length === 1 && available ? eligible[0] : undefined
   const review = available && !direct
   const message = ability.used ? 'Used this turn' : review ? 'Review ability' : ability.caption
+  const caption = <>
+    <span>{richText(t(message))}</span>
+    {ability.used ? <Glyph name="check" /> : review ? <Glyph name="launch" /> :
+      (ability.clickCost > 0 || !!ability.creditCost) && (
+        <span className="identityCost">
+          {ability.clickCost > 0 && <>{ability.clickCost > 1 && ability.clickCost}<Glyph name="click" /></>}
+          {!!ability.creditCost && <span>{ability.creditCost}₡</span>}
+        </span>
+      )}
+  </>
+  if (!available && unavailable.length)
+    return <UnavailableButton action={unavailable[0]} className="identityAbility">{() => caption}</UnavailableButton>
   const hint = identity.suppressed ? t(suppressionNote(identity.suppressed)) : ability.used ? t(message) : review ? t('Review identity abilities') :
     identityMove(ability, direct, translate) + (available ? '' : ' ' + t('· Unavailable now'))
   const tooltip = text(hint)
@@ -63,14 +77,7 @@ function IdentityAbility({ controls, player }: { controls: BoardControls; player
         else select(identity)
       }}
     >
-      <span>{richText(t(message))}</span>
-      {ability.used ? <Glyph name="check" /> : review ? <Glyph name="launch" /> :
-        (ability.clickCost > 0 || !!ability.creditCost) && (
-          <span className="identityCost">
-            {ability.clickCost > 0 && <>{ability.clickCost > 1 && ability.clickCost}<Glyph name="click" /></>}
-            {!!ability.creditCost && <span>{ability.creditCost}₡</span>}
-          </span>
-        )}
+      {caption}
     </button>
   )
 }

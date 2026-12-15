@@ -1,6 +1,8 @@
 import { publicCondition } from '../../publicQuestion.ts'
 import { addCounters } from './counters.ts'
 import { ask } from '../../effects.ts'
+import { activated, type Requirement } from '../../activated.ts'
+import { printedAction } from './click.ts'
 import { labeled, msg } from '../../messages.ts'
 import { abilityOffer, type OfferLabel } from '../../actionTerms.ts'
 import * as L from '../../logMessages.ts'
@@ -90,11 +92,9 @@ export const hostedIce = (g: Game, p: Piece, t?: Piece) => p.host === t
 export { click } from './click.ts'
 
 export const paid =
-  (label: OfferLabel | ((g: Game, p: Piece) => OfferLabel), fx: Effect, ok = (g: Game, p: Piece) => true, pickVerb?: string): NonNullable<Definition['abilities']> =>
-  (g, p, s) =>
-    s === 'runner' && ok(g, p)
-      ? [{ kind: 'ability', ...abilityOffer(typeof label === 'function' ? label(g, p) : label, 0), pickVerb, exec: () => fx(g, p) }]
-      : []
+  (label: OfferLabel | ((g: Game, p: Piece) => OfferLabel), fx: Effect, need?: Requirement, pickVerb?: string): NonNullable<Definition['abilities']> =>
+  activated({ ...printedAction(label, 0), side: 'runner', need }, (g, p) =>
+    [{ kind: 'ability', ...abilityOffer(typeof label === 'function' ? label(g, p) : label, 0), pickVerb, exec: () => fx(g, p) }])
 
 export { combineAbilities as both } from '../../api.ts'
 

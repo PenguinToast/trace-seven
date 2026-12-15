@@ -3,6 +3,7 @@ import type { CardContext, Flow, Game, Piece } from '../../api.ts'
 import { gainCredits, termsOffer, type ActionTerms } from '../../actionTerms.ts'
 import { counter } from '../../logMessages.ts'
 import { msg } from '../../messages.ts'
+import { needCounter } from '../../activated.ts'
 import { addCounters } from './counters.ts'
 
 // A fixed menu keeps each printed value with its effect. The registered
@@ -48,7 +49,7 @@ export const removeSelf = {
 export function spendCounters(type: 'power' | 'advancement', amount: number) {
   return {
     cost: counter(amount, type),
-    available: (p: Piece) => p.counters[type] >= amount,
+    need: (p: Piece) => needCounter(p, type, amount),
     pay(g: Game, p: Piece) {
       if (type === 'power') addCounters(g, p, type, -amount)
       else p.counters[type] -= amount

@@ -27,13 +27,16 @@ import {
   reveal,
   defineSearch,
   site,
-  stolen,
+  needLastSteal,
+  needLastSuccess,
   types,
 } from '../shared/events.ts'
 
 const archiveInstall = { from: 'archives', counters: 2, trashFromHQ: true } as const
-const lockdown = (g: Game) => !g.activeCards(C).some((c) => c.card.subtypes.includes('lockdown'))
-const canPlayCompleteImage = (g: Game) => g.runner.points >= 3 && !!g.flags.lastSuccess
+const lockdown = (g: Game) => g.activeCards(C).some(c => c.card.subtypes.includes('lockdown'))
+  ? msg('A lockdown is already active.') : undefined
+const completeImageRestriction = (g: Game) => needLastSuccess(g)
+  ?? (g.runner.points >= 3 ? undefined : msg('The Runner needs at least 3 agenda points.'))
 
 const fullyOperationalModes = defineModes('fully_operational', 'play', (g, p) => ({
   'gain-2-credits': incomeMode(C, 2),
@@ -82,20 +85,20 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   complete_image: {
-    canPlay: canPlayCompleteImage,
-    damageThreat: { applies: canPlayCompleteImage },
+    playRestriction: completeImageRestriction,
+    damageThreat: { applies: g => !completeImageRestriction(g) },
     play: function* (g, p) {
       return yield* nameRunnerCard(g, p)
     },
   },
   focus_group: {
-    canPlay: (g) => !!g.flags.lastSuccess,
+    playRestriction: needLastSuccess,
     play: function* (g, p) {
       return yield* focusGroupChooseAmountChoice({ g, p })
     },
   },
   game_over: {
-    canPlay: stolen,
+    playRestriction: needLastSteal,
     play: function* (g, p) {
       return yield* gameOverChooseTargetsChoice({ g, p })
     },
@@ -106,7 +109,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   next_activation_command: {
-    canPlay: lockdown,
+    playRestriction: lockdown,
     lockdown: {
       scope: 'protected', trigger: msg('All ice'),
       warning: msg('+2 strength · Only icebreakers can break subroutines'),
@@ -114,7 +117,7 @@ export const operationCards: Record<string, Definition> = {
     mod: { strength: (_g, _p, t) => (t && ice(t) ? 2 : 0), nonBreaker: () => 1 },
   },
   scapenet: {
-    canPlay: (g) => !!g.flags.lastSuccess,
+    playRestriction: needLastSuccess,
     traces: { play: { consequenceMessage: msg('Remove 1 installed chip or virtual card from the game'), success: scapenetChooseTarget } },
     play: resolveTrace({ print: 'scapenet' }, 7),
   },
@@ -129,7 +132,7 @@ export const operationCards: Record<string, Definition> = {
       const site = g.servers.find(s => p.marks[s.id])
       if (site) return { server: site.id, effect: msg('On success here, play a psi game. Different bids end the run.') }
     },
-    canPlay: lockdown,
+    playRestriction: lockdown,
     play: function* (g, p) {
       return yield* manifoldMarkServerChoice({ g, p })
     },
@@ -150,7 +153,7 @@ export const operationCards: Record<string, Definition> = {
       warning: msg('Pay 4₡ or take 1 tag'),
     },
     ai: { optional: { kind: 'avoidTag', credits: 4 } },
-    canPlay: lockdown,
+    playRestriction: lockdown,
     on: {
       runStart: function* (g, p) {
         if (g.money(R) < 4) return yield* g.tag(1)
@@ -159,7 +162,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   argus_crackdown: {
-    canPlay: lockdown,
+    playRestriction: lockdown,
     lockdown: {
       scope: 'protected', trigger: msg('Server with ice'),
       warning: msg('On success, take 2 meat damage'),
@@ -171,7 +174,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   napd_cordon: {
-    canPlay: lockdown,
+    playRestriction: lockdown,
     lockdown: {
       scope: 'none', trigger: msg('Steal cost'),
       warning: msg('Extra 4₡ + 2₡ per advancement counter'),
@@ -179,7 +182,10 @@ export const operationCards: Record<string, Definition> = {
     mod: { stealCost: (_g, _p, t) => 4 + 2 * (t?.counters.advancement ?? 0) },
   },
   digital_rights_management: {
-    canPlay: (g) => g.serial > 1 && !g.flags.lastHQ,
+    playRestriction: g => {
+      if (g.serial <= 1) return msg('The Runner has not taken a turn yet.')
+      if (g.flags.lastHQ) return msg('Play only if the Runner did not make a successful run on HQ during their last turn.')
+    },
     play: function* (g) {
       g.flags.noScore = 1
       return yield* digitalRightsManagementRule.resolve({ g }, searchAgenda({ g }))

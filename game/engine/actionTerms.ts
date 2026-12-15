@@ -1,5 +1,5 @@
 import { clicks } from './logMessages.ts'
-import { creditMessage, labeled, msg, named, type Message } from './messages.ts'
+import { creditMessage, joinMessages, labeled, msg, named, type Message } from './messages.ts'
 
 // Only information visible before accepting the offer belongs here. The
 // canonical label and private choice value remain independent of these terms.
@@ -14,6 +14,17 @@ export type ActionTerms = {
 export const combinedCost = (first: Message, second: Message) => named('{first} + {second}', { first, second })
 export const clickAmount = (n: number) => msg('{0}[click]', n)
 export const gainCredits = (amount: number): ActionTerms => ({ effect: msg('Gain {0}₡', amount), creditGain: true })
+
+const basicEffects = {
+  play: msg('Play'), install: msg('Install'), advance: msg('Advance'), rez: msg('Rez'), score: msg('Score'),
+}
+
+// Both actionable and disabled controls use the same verb and price format.
+export function basicTerms(kind: keyof typeof basicEffects, creditCost?: number | null, clickCost = 1): ActionTerms {
+  const credits = creditCost === undefined ? undefined : msg('{0}₡', creditCost ?? 'X')
+  const clicks = kind === 'rez' || kind === 'score' ? undefined : clickAmount(clickCost)
+  return { effect: basicEffects[kind], cost: clicks && credits ? joinMessages([clicks, credits], ' + ') : clicks ?? credits }
+}
 
 export function describe(label: string | Message, terms: ActionTerms) {
   return { ...labeled(typeof label === 'string' ? msg(label) : label), terms }

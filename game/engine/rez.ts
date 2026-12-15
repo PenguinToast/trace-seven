@@ -21,8 +21,8 @@ function minimumRez(g: Match, p: Piece, discount = 0) {
   return Math.max(0, rezFee(g, p) - discount - (g.abilitiesOf(p).rezDiscount?.(g, p) ?? 0))
 }
 
-export function rezShortfallHint(g: Match, p: Piece) {
-  const cost = minimumRez(g, p)
+export function rezShortfallHint(g: Match, p: Piece, discount = 0) {
+  const cost = minimumRez(g, p, discount)
   const short = cost - g.money('corp', 'rez', p)
   if (short <= 0) return
   return g.abilitiesOf(p).rezDiscount
@@ -30,15 +30,16 @@ export function rezShortfallHint(g: Match, p: Piece) {
     : msg('Rezzing costs {0}₡. You’re {1}₡ short.', cost, short)
 }
 
+export const rezCandidate = (p: Piece) =>
+  p.zone === 'installed' && !p.rezzed && !p.faceup && p.card.type !== 'agenda'
+
+export function rezReason(g: Match, p: Piece, discount = 0) {
+  if (p.marks.noScoreRez === g.serial) return msg('Prevented this turn.')
+  return g.abilitiesOf(p).rezRestriction?.(g, p, discount) ?? rezShortfallHint(g, p, discount)
+}
+
 export function canRez(g: Match, p: Piece, discount = 0) {
-  if (p.marks.noScoreRez === g.serial) return false
-  return (
-    p.zone === 'installed' &&
-    !p.rezzed && !p.faceup &&
-    p.card.type !== 'agenda' &&
-    (g.abilitiesOf(p).canRez?.(g, p, discount) ?? true) &&
-    minimumRez(g, p, discount) <= g.money('corp', 'rez', p)
-  )
+  return rezCandidate(p) && !rezReason(g, p, discount)
 }
 
 export function* rezFreeGroup(g: Match, group: Piece[]): Flow {

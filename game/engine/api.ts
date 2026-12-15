@@ -7,7 +7,7 @@ import { cardName, english, labeled, msg, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Card } from '../catalog.ts'
 import type { WinCondition } from '../outcomes.ts'
-import type { BoardDetail, Side, Action, BreachReplacement, CascadeRow, DamageFormula, DamageType, SubEffect, PlayEvent, View } from '../types.ts'
+import type { BoardDetail, Side, Action, BreachReplacement, CascadeRow, DamageFormula, DamageType, SubEffect, PlayEvent, UnavailableAction, View } from '../types.ts'
 import type { ChoiceWindow, NextEvent, Stop } from './timing.ts'
 import type { TurnOrder } from './turnOrder.ts'
 import type { Viewer } from './projection.ts'
@@ -199,6 +199,8 @@ export type Decision = ({ prompt: string; promptMessage: Message } | { prompt?: 
   earlyChoice?: NextEvent
   // Once the other seat has passed, another pass will close this window.
   priority?: 'first' | 'last'
+  // An action menu can include paid plays even after the other seat's final pass.
+  paidActionWindow?: boolean
   // Only sibling order prompts share this plan.
   turnOrder?: TurnOrder
   // Private to the order picker. A source responding to itself may be distinct.
@@ -245,24 +247,24 @@ export type Option = Omit<Action, 'key'> & {
 // A completed click action can matter even after the same offer disappears.
 // Keep its printed mode with the rule, independent of targets or eligibility.
 export type TurnAction = { side: Side; mode?: string | number; label?: Message; help?: Message[] }
-type PrintedAction = Omit<TurnAction, 'side'> & { side?: Side | 'both' }
-type ActionOffers = { turnActions?: PrintedAction[] }
-type Abilities = ((g: Game, p: Piece, side: Side, phase: string) => Option[]) & ActionOffers
-
-export function actionAbility<T extends Abilities>(offer: T, { clicks = 1, ...action }: PrintedAction & { clicks?: number } = {}) {
-  if (clicks) offer.turnActions = [action]
-  return offer
+export type PrintedAction = Omit<TurnAction, 'side'> & { side?: Side | 'both' }
+export type OfferAbility = (g: Game, p: Piece, side: Side, phase: string) => Option[]
+export type Abilities = OfferAbility & {
+  turnActions?: PrintedAction[]
+  unavailable: (g: Game, p: Piece, side: Side, phase: string) => UnavailableAction[]
 }
 
 export function combineAbilities(...offers: Abilities[]): Abilities {
-  const combined: Abilities = (...args) => offers.flatMap(offer => offer(...args))
-  combined.turnActions = offers.flatMap(offer => offer.turnActions ?? [])
-  return combined
+  const combined: OfferAbility = (...args) => offers.flatMap(offer => offer(...args))
+  const unavailable: Abilities['unavailable'] = (g, p, side, phase) =>
+    offers.flatMap(offer => offer.unavailable(g, p, side, phase))
+  const turnActions = offers.flatMap(offer => offer.turnActions ?? [])
+  return Object.assign(combined, { unavailable, turnActions })
 }
 
 export function abilityMode(mode: string, offer: Abilities): Abilities {
   const key = (part?: string | number) => part === undefined ? mode : mode + '/' + part
-  const named: Abilities = (...args) =>
+  const named: OfferAbility = (...args) =>
     offer(...args).map((a) => ({
       ...a,
       // Only the static mode is visible. A nested choice may contain
@@ -271,8 +273,8 @@ export function abilityMode(mode: string, offer: Abilities): Abilities {
       singleClick: undefined,
       [choiceValue]: key(a[choiceValue]),
     }))
-  named.turnActions = offer.turnActions?.map(a => ({ ...a, mode: key(a.mode) }))
-  return named
+  const turnActions = offer.turnActions?.map(a => ({ ...a, mode: key(a.mode) }))
+  return Object.assign(named, { unavailable: offer.unavailable, turnActions })
 }
 export type SmartContext = {
   game: Game
@@ -740,7 +742,7 @@ export type Definition = {
   creditReward?: (g: Game, p: Piece, source: Piece) => boolean
   empty?: Effect
   play?: Effect
-  canPlay?: (g: Game, p: Piece) => boolean
+  playRestriction?: (g: Game, p: Piece) => Message | undefined
   // The card remains legal if its effect currently lacks a useful target.
   playWarning?: (g: Game, p: Piece) => Message | undefined
   install?: Effect
@@ -757,7 +759,7 @@ export type Definition = {
   stealFee?: Value
   stealLabel?: string
   canSteal?: (g: Game, p: Piece) => boolean
-  canScore?: (g: Game, p: Piece) => boolean
+  scoreRestriction?: (g: Game, p: Piece) => Message | undefined
   beforeSteal?: Effect
   beforeScore?: Effect
   addedToScore?: (g: Game, p: Piece, side: Side, origin: string) => void
@@ -794,12 +796,13 @@ export type Definition = {
     pump: number | Value
     breakCost: number | Value
     breaks: number | Value
+    zeroBreaks?: Message
     onBreak?: Effect
   }
   rezDiscount?: Value
   payRez?: (g: Game, p: Piece, normalCost: number) => Flow<number>
   additionalRezCost?: (g: Game, p: Piece) => Flow<RezPayment>
-  canRez?: (g: Game, p: Piece, discount?: number) => boolean
+  rezRestriction?: (g: Game, p: Piece, discount: number) => Message | undefined
   when?: Record<string, (g: Game, p: Piece, target?: Piece) => boolean>
   // Smart-order prediction only. False guarantees no nested reaction to a
   // future occurrence, before its ordinal has been counted by the engine.
@@ -816,9 +819,9 @@ export type Definition = {
   recordsAccess?: boolean
   oncePerTrash?: boolean
   accessAbilities?: (g: Game, p: Piece, target: Piece) => Option[]
-  discardAbilities?: ((g: Game, p: Piece) => Option[]) & ActionOffers
+  discardAbilities?: Abilities
   expend?: Effect
-  handAbilities?: (g: Game, p: Piece, side: Side, phase: string) => Option[]
+  handAbilities?: Abilities
   identityAbility?: (g: Game, p: Piece) => View['corp']['identityAbility']
   quickAbility?: Action['quickAbility'] & { mode?: string; badge?: Message }
   abilities?: Abilities
@@ -940,6 +943,7 @@ export interface Game {
   fireSub(ice: Piece, sub: Subroutine): Flow
   play(p: Piece, removeAfter?: boolean): Flow
   canPlay(p: Piece): boolean
+  extraClicks(p: Piece): number
   playCost(p: Piece): number
   subs(ice: Piece): Subroutine[]
   makeRun(server: string, source?: Piece, props?: Partial<Run>): Flow
@@ -956,17 +960,3 @@ export const registry: Record<string, RegisteredDefinition> = Object.create(null
 // Off-run breaches and end-of-run reactions retain run context for reference,
 // but costs and conditions restricted to "during a run" no longer apply.
 export const duringRun = (g: Game) => !!g.run && !g.run.flags.offRun && g.run.phase !== 'run-end'
-
-// Shared by tools which break without an icebreaker's interface ability.
-export function canBreak(g: Game, p: Piece) {
-  const r = g.run
-  return (
-    r?.phase === 'encounter-ice' &&
-    !!r.ice &&
-    r.subs.some((s) => !s.broken && !s.fired) &&
-    !g.mod('nonBreaker', p) &&
-    !g.mod('preventBreak', r.ice) &&
-    !g.run?.flags['noBreak' + p.uid] &&
-    g.breakLimit(r.ice, p) > 0
-  )
-}

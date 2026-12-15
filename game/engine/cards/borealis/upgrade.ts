@@ -1,3 +1,4 @@
+import { needUnused, needCounter } from '../../activated.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { describe } from '../../actionTerms.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
@@ -98,10 +99,8 @@ export const upgradeCards: Record<string, Definition> = {
         return yield* vladisibirskMoveCountersTarget({ g, p })
       },
       0,
-      (g, p) =>
-        once(g, p) &&
-        p.counters.advancement >= vladisibirskCounters &&
-        !!server(g, p)?.root.some((q) => q !== p && advanceable(q)),
+      (g, p) => needUnused(g, p) ?? needCounter(p, 'advancement', vladisibirskCounters)
+        ?? (server(g, p)?.root.some(q => q !== p && advanceable(q)) ? undefined : msg('No eligible card to advance in this server’s root.')),
     ),
   },
   djupstad_grid: {

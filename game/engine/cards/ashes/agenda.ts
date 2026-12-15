@@ -1,3 +1,4 @@
+import { activated, needUnused, needRun } from '../../activated.ts'
 import { clickAmount, termsOffer } from '../../actionTerms.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -35,6 +36,12 @@ const bellonaFee = 5
 
 const sandbox = { firstGain: 4 }
 
+const lostClicks = 2
+const falseLeadOffer = termsOffer({
+  cost: msg('Forfeit this agenda'),
+  effect: msg('The Runner loses {0} if they have at least {1} left', clickAmount(lostClicks), lostClicks),
+})
+
 export const agendaCards: Record<string, Definition> = {
   architect_deployment_test: {
     interrupted: (_, child) => !child.install,
@@ -62,7 +69,7 @@ export const agendaCards: Record<string, Definition> = {
         const site = g.servers.find(s => s.id === g.run!.server)!
         return yield* yagiChooseReplacementTarget({ g, p, site })
       },
-      (g) => duringRun(g) && swappable(g).length > 0,
+      g => needRun(g) ?? (swappable(g).length ? undefined : msg('No legal swap with HQ.')),
     ),
   },
   sting: {
@@ -87,7 +94,7 @@ export const agendaCards: Record<string, Definition> = {
     },
 
     score: count(1),
-    abilities: paid({ effect: msg('Place 1 advancement counter on an installed card') }, msg('Place {0}', 1), advance(1), (g) => !!all(g).length),
+    abilities: paid({ effect: msg('Place 1 advancement counter on an installed card') }, msg('Place {0}', 1), advance(1), g => all(g).length ? undefined : msg('No eligible installed card')),
   },
   divested_trust: {
     declineRest: { timing: 'steal' },
@@ -110,7 +117,7 @@ export const agendaCards: Record<string, Definition> = {
       return yield* sdsTrashProgramTarget({ g, p })
     }),
   },
-  vulnerability_audit: { canScore: (g, p) => p.installed !== g.serial },
+  vulnerability_audit: { scoreRestriction: (g, p) => p.installed === g.serial ? msg('Installed this turn.') : undefined },
   project_vacheron: {
     ai: { stolenPoints: { delayedOutsideArchives: true } },
     stolenActive: true,
@@ -145,7 +152,7 @@ export const agendaCards: Record<string, Definition> = {
         if (g.corp.deck.length) g.revealCards('corp', [g.corp.deck[0]])
         return yield* flowerSermonRule.resolve({ g, p }, g.draw('corp', 2))
       },
-      once,
+      needUnused,
     ),
   },
   bellona: { ai: { stealCost: { credits: bellonaFee } }, score: gain(5), stealFee: () => bellonaFee },
@@ -161,7 +168,7 @@ export const agendaCards: Record<string, Definition> = {
       function* (g) {
         g.run!.flags.noSuccess = 1
       },
-      (g, p) => duringRun(g) && once(g, p),
+      (g, p) => needRun(g) ?? needUnused(g, p),
     ),
   },
   cyberdex_sandbox: {
@@ -197,22 +204,16 @@ export const agendaCards: Record<string, Definition> = {
         !!d.demandsRunnerClicks?.(g, ice)
     },
 
-    abilities: (g, p, s) =>
-      s === 'corp'
-        ? [
-            {
-              kind: 'ability',
-              ...termsOffer({
-                cost: msg('Forfeit this agenda'),
-                effect: msg('The Runner loses {0} if they have at least {1} left', clickAmount(lostClicks), lostClicks),
-              }),
-              pickVerb: 'Forfeit',
-              exec: function* () {
-                return yield* falseLeadRule.resolve({ g, p }, forfeit(g, p))
-              },
-            },
-          ]
-        : [],
+    abilities: activated({ terms: falseLeadOffer.terms, side: 'corp' }, (g, p) => [
+      {
+        kind: 'ability',
+        ...falseLeadOffer,
+        pickVerb: 'Forfeit',
+        exec: function* () {
+          return yield* falseLeadRule.resolve({ g, p }, forfeit(g, p))
+        },
+      },
+    ]),
   },
   megaprix_qualifier: {
     score: orderAs((g, p) => otherQualifier(g, p) ? undefined : 'noTargets', function* (g, p) {
@@ -263,7 +264,6 @@ const cyberdexPurgeConfirm = ask({ card: 'cyberdex_sandbox', choose: 'purge-viru
     if (answer) yield* purge(g, p)
   })
 
-const lostClicks = 2
 const falseLeadRule = cardRule('false_lead', function* ({ g, p }: CardContext): Flow {
     if (g.runner.clicks >= lostClicks) g.changeClicks('runner', -lostClicks, p)
   }, child => child.event === 'forfeit')

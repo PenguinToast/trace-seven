@@ -1,3 +1,4 @@
+import { Unavailable } from '../cards/Unavailable.tsx'
 import { useInsertionEffect, useLayoutEffect, type CSSProperties } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import { bindMotionText } from './motionText.ts'
@@ -50,7 +51,7 @@ export function Table(match: TableProps) {
     window.addEventListener('resize', reframeBoard)
     return () => window.removeEventListener('resize', reframeBoard)
   }, [b.id])
-  return (
+  return <Unavailable.Provider value={!review && !board.editor ? v.unavailable : undefined}>
     <div
       ref={motion.table}
       style={{
@@ -102,5 +103,5 @@ export function Table(match: TableProps) {
       )}
       {!review && result}
     </div>
-  )
+  </Unavailable.Provider>
 }

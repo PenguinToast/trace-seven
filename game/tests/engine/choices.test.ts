@@ -179,12 +179,11 @@ test('Wage Workers counts the same mining action as its displayed balance change
   live(g, 'wage_workers')
   const mine = live(g, 'regolith_mining_license')
   const original = registry[mine.id]
-  registry[mine.id] = {
-    ...original,
-    abilities: (...args) => original.abilities!(...args).map(a => ({
-      ...a, ...labeled(joinMessages([a.labelMessage, msg('{0} remaining', mine.counters.credit)])),
-    })),
-  }
+  const offers = original.abilities!
+  const quote = (...args: Parameters<typeof offers>) => offers(...args).map(a => ({
+    ...a, ...labeled(joinMessages([a.labelMessage, msg('{0} remaining', mine.counters.credit)])),
+  }))
+  registry[mine.id] = { ...original, abilities: Object.assign(quote, offers) }
   t.after(() => { registry[mine.id] = original })
   start(g)
   for (let i = 0; i < 3; i++) step(g, 'ability', mine)

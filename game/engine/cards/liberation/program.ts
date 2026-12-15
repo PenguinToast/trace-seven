@@ -1,3 +1,7 @@
+import { needHostIce } from '../../breakRequirements.ts'
+import { needThreat } from '../shared/events.ts'
+import { needCredits } from '../../requirements.ts'
+import { activated, needCounter, needOwnTurn, needCards } from '../../activated.ts'
 import { addCounters } from '../shared/counters.ts'
 import { termsOffer } from '../../actionTerms.ts'
 import { choiceLabels } from '../modeLabels.ts'
@@ -20,7 +24,7 @@ import {
   is as iceIs,
   threat,
 } from '../shared/ice.ts'
-import { accessBonus, once, earn, hostedIce, is, money, own, paid, pay, program, remove, place, spendPower } from '../shared/rig.ts'
+import { accessBonus, once, earn, hostedIce, is, money, paid, pay, program, remove, place, spendPower } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 import { poolAfter } from '../../payments.ts'
 
@@ -31,11 +35,15 @@ const heliamphora = { trashHQ: 2 }
 const canSpendOnMalandragem = (g: Game, p: Piece, ice?: Piece) =>
   !!ice && once(g, p) && p.counters.power > 0 && g.strength(ice) <= bypassIce.powerLimit
 const audrey = { kind: 'break', amount: 2, counter: 'virus', gripPump: 3 } as const
+const audreyPump = msg('Trash 1 grip card for +3 strength')
 const bannerCost = 2
 const bannerEffect = msg('This ice’s subroutines can’t end the run this encounter')
 const spikeBoost = { strength: 9, cost: 2 }
 const cupellationAccess = { cards: 2, cost: 1 }
 const powerIncome = { initial: 2, gain: 2 }
+
+const spikeTerms = { effect: msg('+{0} strength', spikeBoost.strength), cost: msg('{0}₡', spikeBoost.cost) }
+const bannerOffer = termsOffer({ effect: bannerEffect, cost: msg('Pay {0}₡', bannerCost) })
 
 export const programCards: Record<string, Definition> = {
   audrey_v2: {
@@ -54,52 +62,52 @@ export const programCards: Record<string, Definition> = {
       customBreak(
         '',
         audrey.amount,
-        (g, p) => p.counters.virus > 0,
+        (_g, p) => needCounter(p, 'virus'),
         named('{n} virus counter', { n: 1 }),
         function* (g, p) {
           g.spendBreakCounter(p, 'virus')
         },
       ),
-      (g, p, side, phase) =>
-        side === 'runner' && g.runner.hand.length
-          ? [
-              {
-                kind: 'ability',
-                card: p.uid,
-                ...labeled(joinMessages([msg('Trash 1 grip card for +3 strength'), ...(phase === 'encounter-ice' ? [] : [msg('expires immediately')])])),
-                dynamic: 'pump',
-                gripPump: audrey.gripPump,
-                exec: function* () {
-                  return yield* audreyV2AbilitiesExecTarget({ g, p })
-                },
-              },
-            ]
-          : [],
+      activated({
+        kind: 'pump', terms: { effect: audreyPump }, need: g => needCards(g.runner.hand, msg('Grip')),
+      }, (g, p, _side, phase) => [
+        {
+          kind: 'ability',
+          card: p.uid,
+          ...labeled(joinMessages([audreyPump, ...(phase === 'encounter-ice' ? [] : [msg('expires immediately')])])),
+          dynamic: 'pump',
+          gripPump: audrey.gripPump,
+          exec: function* () {
+            return yield* audreyV2AbilitiesExecTarget({ g, p })
+          },
+        },
+      ]),
     ),
   },
   banner: {
     quickAbility: { badge: joinMessages([msg('Prevent'), msg('{0}₡', bannerCost)]) },
     smartStop: ({ game }) => !!game.run?.subs.some((s) => !s.broken && !s.fired),
 
-    abilities: (g, p, s, phase) =>
-      s === 'runner' &&
-      phase === 'encounter-ice' &&
-      !!g.run?.ice &&
-      g.subtype(g.run.ice, 'barrier') &&
-      !g.run!.flags.noEtr &&
-      g.money(s, 'ability', p) >= bannerCost &&
-      g.strength(p) >= g.strength(g.run!.ice!)
-        ? [
-            {
-              kind: 'ability',
-              card: p.uid,
-              ...termsOffer({ effect: bannerEffect, cost: msg('Pay {0}₡', bannerCost) }),
-              exec: function* () {
-                return yield* bannerRule.resolve({ g, p }, g.fund(s, bannerCost, { purpose: 'ability', target: p, receipt: 'included' }))
-              },
-            },
-          ]
-        : [],
+    abilities: activated({
+      terms: bannerOffer.terms,
+      need: (g, p, s, phase) => {
+        if (phase !== 'encounter-ice' || !g.run?.ice) return msg('Only while encountering ice.')
+        if (!g.subtype(g.run.ice, 'barrier')) return msg('Wrong ice subtype.')
+        if (g.run.flags.noEtr) return msg('Already active.')
+        const required = g.strength(g.run.ice)
+        return needCredits(bannerCost, g.money(s, 'ability', p))
+          ?? (g.strength(p) < required ? msg('Requires strength {0}.', required) : undefined)
+      },
+    }, (g, p, s) => [
+      {
+        kind: 'ability',
+        card: p.uid,
+        ...bannerOffer,
+        exec: function* () {
+          return yield* bannerRule.resolve({ g, p }, g.fund(s, bannerCost, { purpose: 'ability', target: p, receipt: 'included' }))
+        },
+      },
+    ]),
   },
   monkeywrench: {
     hostIce: true,
@@ -145,7 +153,11 @@ export const programCards: Record<string, Definition> = {
   },
   shibboleth: { ...breaker('code gate', 1, 1, 2, 2), strength: (g) => (threat(g) >= 4 ? -2 : 0) },
   living_mural: {
-    ...breaker('sentry', 1, (g, p) => (p.host?.server && g.run?.ice?.server === p.host.server ? 1 : 0), 1, 2),
+    breaker: {
+      type: 'sentry', breakCost: 1, pumpCost: 1, pump: 2,
+      breaks: (g, p) => p.host?.server && g.run?.ice?.server === p.host.server ? 1 : 0,
+      zeroBreaks: msg('Only on ice protecting the same server as the host.'),
+    },
     hostIce: true,
     install: orderAs(g => threat(g) < 4 ? 'noTargets' : undefined, function* (g, p) {
       if (threat(g) >= 4) p.marks.pumped = g.serial
@@ -168,8 +180,8 @@ export const programCards: Record<string, Definition> = {
     abilities: customBreak(
       '',
       1,
-      (g, p) =>
-        g.run?.ice === p.host && !g.run?.boosts['used:' + p.uid] && g.money('runner', 'ability', p) >= 1,
+      (g, p) => needHostIce(g, p)
+        ?? (g.run?.boosts['used:' + p.uid] ? msg('Already used this encounter.') : needCredits(1, g.money('runner', 'ability', p))),
       1,
       function* (g, p) {
         g.run!.boosts['used:' + p.uid] = 1
@@ -181,6 +193,7 @@ export const programCards: Record<string, Definition> = {
     breaker: {
       type: 'code gate',
       breakCost: 2,
+      zeroBreaks: msg('Requires a trojan on this ice.'),
       breaks: (g, p, t) => (g.rig.some((q) => iceIs(q, 'trojan') && q.host === t) ? 3 : 0),
       pump: 0,
       pumpCost: 0,
@@ -298,7 +311,7 @@ export const programCards: Record<string, Definition> = {
         spendPower(g, p, 1, 'gainCredits')
         g.gain('runner', powerIncome.gain)
       },
-      (g, p) => own(g) && p.counters.power > 0,
+      (g, p) => needOwnTurn(g, p) ?? needCounter(p, 'power'),
       'Gain 2₡',
     ),
   },
@@ -313,7 +326,7 @@ export const programCards: Record<string, Definition> = {
     abilities: customBreak(
       'barrier',
       999,
-      (g, p) => p.counters.power > 0,
+      (_g, p) => needCounter(p, 'power'),
       named('{n} power counter', { n: 1 }),
       'power',
     ),
@@ -328,29 +341,26 @@ export const programCards: Record<string, Definition> = {
   pressure_spike: {
     runLimits: [runLimit('+9 strength', undefined, g => threat(g) >= 4)],
     ...breaker('barrier', 1, 1, 2, 3),
-    abilities: abilityMode('threat-pump', (g, p, side, phase) =>
-      side === 'runner' &&
-      (phase === 'encounter-ice' || phase === 'outside-pump') &&
-      g.run &&
-      !usedThisRun(g, p) &&
-      g.money(side, 'ability', p) >= spikeBoost.cost &&
-      threat(g) >= 4
-        ? [
-            {
-              kind: 'ability',
-              card: p.uid,
-              ...labeled(msg('Pay 2 credits for +9 strength')),
-              ...(phase === 'outside-pump' && { terms: {
-                effect: msg('+{0} strength', spikeBoost.strength), cost: msg('{0}₡', spikeBoost.cost),
-              } }),
-              dynamic: 'pump',
-              creditCost: spikeBoost.cost,
-              exec: function* () {
-                return yield* pressureSpikeRule.resolve({ g, p }, g.fund(side, spikeBoost.cost, { purpose: 'ability', target: p }))
-              },
-            },
-          ]
-        : [],
+    abilities: abilityMode('threat-pump', activated({
+      kind: 'pump', terms: spikeTerms,
+      need: (g, p, side) => {
+        if (!g.run) return msg('Only during a run.')
+        if (usedThisRun(g, p)) return msg('Already used this run.')
+        return needThreat(g, 4) ?? needCredits(spikeBoost.cost, g.money(side, 'ability', p))
+      },
+    }, (g, p, side, phase) => phase !== 'encounter-ice' && phase !== 'outside-pump' ? [] : [
+      {
+        kind: 'ability',
+        card: p.uid,
+        ...labeled(msg('Pay 2 credits for +9 strength')),
+        ...(phase === 'outside-pump' && { terms: spikeTerms }),
+        dynamic: 'pump',
+        creditCost: spikeBoost.cost,
+        exec: function* () {
+          return yield* pressureSpikeRule.resolve({ g, p }, g.fund(side, spikeBoost.cost, { purpose: 'ability', target: p }))
+        },
+      },
+    ]),
     ),
   },
 }

@@ -6,7 +6,7 @@ import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
 import { derez } from '../shared/extras.ts'
 import { selectCards } from '../shared/selection.ts'
-import { C, R, actionChange, advance, defineRDOrder, defended, hasTag, ice, defineInstall, cultivateSteps } from '../shared/events.ts'
+import { C, R, actionChange, advance, defineRDOrder, defended, needTag, ice, defineInstall, cultivateSteps } from '../shared/events.ts'
 
 export const operationCards: Record<string, Definition> = {
   caveat_emptor: {
@@ -35,7 +35,7 @@ export const operationCards: Record<string, Definition> = {
   },
   unleash: {
     ai: { tagTarget: 'ice' },
-    canPlay: hasTag,
+    playRestriction: needTag,
     payExtra: function* (g, p) {
       yield* g.removeTags(1, p)
     },
@@ -56,7 +56,8 @@ export const operationCards: Record<string, Definition> = {
   },
   myoshu: {
     ai: { scoreAsAgenda: 2 },
-    canPlay: (g) => !!g.flags.scoredOlder,
+    playRestriction: g => g.flags.scoredOlder ? undefined
+      : msg('Play only if you scored an agenda this turn that you did not install this turn.'),
     play: function* (g, p) {
       g.addToScore(p)
     },

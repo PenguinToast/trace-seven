@@ -1,3 +1,4 @@
+import { activated } from '../../activated.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { cardRule } from '../../effects.ts'
@@ -56,20 +57,17 @@ export const assetCards: Record<string, Definition> = {
     rez: function* (g) {
       yield* g.draw('corp', recycleArchives.drawOnRez)
     },
-    abilities: (g, p, side) =>
-      side === 'corp'
-        ? [
-            {
-              kind: 'ability',
-              ...recycleOffer,
-              pickVerb: 'Remove',
-              exec: function* () {
-                removeSelf.pay(g, p)
-                yield* spinRecycle({ g, p })
-              },
-            },
-          ]
-        : [],
+    abilities: activated({ side: 'corp', terms: recycleOffer.terms }, (g, p) => [
+      {
+        kind: 'ability',
+        ...recycleOffer,
+        pickVerb: 'Remove',
+        exec: function* () {
+          removeSelf.pay(g, p)
+          yield* spinRecycle({ g, p })
+        },
+      },
+    ]),
   },
   clearinghouse: {
     threatensTurnStartDamage: (g, p) => clearinghouseDamage(g, p) > 0,

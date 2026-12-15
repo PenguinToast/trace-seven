@@ -4,7 +4,8 @@ import { abilityOffer, combinedCost, type ActionTerms, type OfferLabel } from '.
 import type { CardContext } from '../../api.ts'
 import { reply, ask, mechanic } from '../../effects.ts'
 import { cardName, creditMessage, english, msg, type Message } from '../../messages.ts'
-import { actionAbility, registry, orderAs, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
+import { activated, type Requirement } from '../../activated.ts'
+import { registry, orderAs, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { addCounters } from './counters.ts'
 import { printedAction, previewTerms } from './click.ts'
 
@@ -58,30 +59,27 @@ export const ability =
     badge: Message,
     n: number,
     fx: Effect,
-    test: (g: Game, p: Piece) => boolean = () => true,
+    need?: Requirement,
   ): NonNullable<Definition['abilities']> =>
-  actionAbility((g, p, s, phase) =>
-    s === C && (!n || (phase === 'action' && g.corp.clicks >= n)) && test(g, p)
-      ? [
-          {
-            kind: 'ability',
-            ...abilityOffer(typeof label === 'function' ? label(g, p) : label, n),
-            pickVerb: english(badge), pickVerbMessage: badge,
-            exec: function* () {
-              g.spendClicks('corp', n, p)
-              p.marks.used = g.serial
-              yield* fx(g, p)
-            },
-          },
-        ]
-      : [], printedAction(label, n))
+  activated({ ...printedAction(label, n), side: C, need }, (g, p) => [
+    {
+      kind: 'ability',
+      ...abilityOffer(typeof label === 'function' ? label(g, p) : label, n),
+      pickVerb: english(badge), pickVerbMessage: badge,
+      exec: function* () {
+        g.spendClicks('corp', n, p)
+        p.marks.used = g.serial
+        yield* fx(g, p)
+      },
+    },
+  ])
 
 // Counter payments finish synchronously. An effect that can suspend is
 // always last, so its registered continuation owns the rest of the action.
 export function counterAbility(
   payment: ReturnType<typeof spendCounters>,
   effect: { terms: ActionTerms; detail?: (g: Game) => Message; apply: Effect },
-  badge: Message, clicks = 0, when?: (g: Game, p: Piece) => boolean,
+  badge: Message, clicks = 0, need?: Requirement,
 ) {
   const cost = effect.terms.cost ? combinedCost(effect.terms.cost, payment.cost)
     : clicks ? payment.cost : msg('Spend {0}', payment.cost)
@@ -91,7 +89,7 @@ export function counterAbility(
   return ability(label, badge, clicks, function* (g, p) {
     payment.pay(g, p)
     return yield* effect.apply(g, p)
-  }, (g, p) => payment.available(p) && (!when || when(g, p)))
+  }, (g, p, side, phase) => payment.need(p) ?? need?.(g, p, side, phase))
 }
 
 export function* install(

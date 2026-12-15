@@ -9,7 +9,7 @@ import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../a
 import {
   C,
   R,
-  allCentrals,
+  needAllCentrals,
   chargeOne,
   draw,
   freeRun,
@@ -111,7 +111,7 @@ export const eventCards: Record<string, Definition> = {
   deep_dive: {
     interrupted: (_, child) => !child.access,
     ai: { allCentrals: 'access' },
-    canPlay: allCentrals,
+    playRestriction: needAllCentrals,
     play: function* (g, p) {
       yield* setAsideAccess(g, 8, p)
     },
@@ -179,7 +179,7 @@ export const eventCards: Record<string, Definition> = {
   },
   reprise: {
     ai: { optionalRun: 'any' },
-    canPlay: (g) => !!g.flags.steal,
+    playRestriction: g => g.flags.steal ? undefined : msg('Play only if you stole an agenda this turn.'),
     play: function* (g, p) {
       return yield* repriseUninstallTarget({ g, p })
     },

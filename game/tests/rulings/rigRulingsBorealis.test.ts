@@ -341,7 +341,7 @@ test('NRDB 776 777 779 · World Tree sees success, resolves the trash before sea
         },
       }),
     )
-    const replacement = add(m, mock('gauss', { canPlay: (g) => !!g.flags['success:hq'] }), 'deck')
+    const replacement = add(m, mock('gauss', { playRestriction: g => g.flags['success:hq'] ? undefined : { key: 'Requires HQ' } }), 'deck')
     const top = add(m, 'gauss', 'deck')
     old.faceup = !facedown
     play(m.makeRun('hq'))

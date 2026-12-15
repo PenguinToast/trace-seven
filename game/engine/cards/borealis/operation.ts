@@ -9,10 +9,10 @@ import {
   R,
   actionChange,
   advanceable,
-  hasTag,
+  needTag,
   defineInstall,
   remove,
-  stolen,
+  needLastSteal,
 } from '../shared/events.ts'
 
 const splitInstall = { from: 'hq', counters: 2, newRemotes: 2, delayed: true } as const
@@ -38,7 +38,7 @@ export const operationCards: Record<string, Definition> = {
   },
   backroom_machinations: {
     ai: { scoreAsAgenda: 1 },
-    canPlay: hasTag,
+    playRestriction: needTag,
     payExtra: function* (g, p) {
       yield* g.removeTags(1, p)
     },
@@ -60,20 +60,20 @@ export const operationCards: Record<string, Definition> = {
   trust_operation: {
     interrupted: (_, child) => !child.install,
     ai: { tagTarget: 'resource' },
-    canPlay: hasTag,
+    playRestriction: needTag,
     play: function* (g) {
       return yield* trustTrashCardTarget({ g })
     },
   },
   distributed_tracing: {
-    canPlay: stolen,
+    playRestriction: needLastSteal,
     play: function* (g) {
       yield* g.tag(1)
     },
   },
   hypoxia: {
     ai: { tagDamage: { max: hypoxiaDamage } },
-    canPlay: hasTag,
+    playRestriction: needTag,
     damageThreat: { requiresTag: true, applies: g => g.runner.hand.length < hypoxiaDamage },
     play: function* (g, p) {
       return yield* hypoxiaRule.resolve({ g, p }, g.damage(hypoxiaDamage, 'core', p))
@@ -92,14 +92,14 @@ export const operationCards: Record<string, Definition> = {
   },
   shipment_from_vladisibirsk: {
     ai: { tagTarget: 'advanceAgenda' },
-    canPlay: (g) => g.runner.tags >= 2,
+    playRestriction: g => g.runner.tags >= 2 ? undefined : msg('Play only if the Runner has at least 2 tags.'),
     play: function* (g, p) {
       return yield* shipAdvancements({ g, p, remaining: 4 })
     },
   },
   end_of_the_line: {
     ai: { tagDamage: { max: endOfLineDamage, spendsTag: true } },
-    canPlay: hasTag,
+    playRestriction: needTag,
     damageThreat: { requiresTag: true, applies: g => g.runner.hand.length < endOfLineDamage },
     payExtra: function* (g, p) {
       yield* g.removeTags(1, p)

@@ -1,3 +1,4 @@
+import { activated } from '../../activated.ts'
 import { clickAmount, describe, termsOffer } from '../../actionTerms.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
@@ -86,6 +87,12 @@ const returnDescent = publicQuestion({ card: 'descent', choose: 'return-to-hq' }
   },
 })
 
+const micToll = 1
+const micOffer = termsOffer({
+  effect: msg('End the run'), cost: trashSelf.cost,
+  detail: msg('The Runner may spend {0} to continue.', clickAmount(micToll)),
+})
+
 export const iceCards: Record<string, Definition> = {
   ablative_barrier: {
     rez: when(
@@ -111,22 +118,19 @@ export const iceCards: Record<string, Definition> = {
       )
     },
 
-    abilities: (g, p, side) =>
-      side === 'corp' && attacked(g, p)
-        ? [
-            {
-              kind: 'ability',
-              card: p.uid,
-              ...termsOffer({
-                effect: msg('End the run'), cost: trashSelf.cost,
-                detail: msg('The Runner may spend {0} to continue.', clickAmount(micToll)),
-              }),
-              exec: function* () {
-                return yield* mICRule.resolve({ g, p }, trashSelf.pay(g, p))
-              },
-            },
-          ]
-        : [],
+    abilities: activated({
+      terms: micOffer.terms,
+      need: (g, p) => attacked(g, p) ? undefined : msg('Only during a run on this server.'),
+    }, (g, p) => [
+      {
+        kind: 'ability',
+        card: p.uid,
+        ...micOffer,
+        exec: function* () {
+          return yield* mICRule.resolve({ g, p }, trashSelf.pay(g, p))
+        },
+      },
+    ]),
     subs: [click, click, end],
   },
   attini: { blocksSubSpending: g => threat(g) >= 3, subs: [attini(1), attini(2), attini(3)] },
@@ -296,7 +300,6 @@ const ablativeBarrierRezTarget = ask({ card: 'ablative_barrier', choose: 'instal
     if (sites.length) return yield* installElsewhereServer({ g, p, q })
   })
 
-const micToll = 1
 const demandClick = spendOr('m_i_c', 'end', micToll)
 const mICRule = cardRule('m_i_c', function* ({ g, p }: CardContext): Flow {
     yield* demandClick(g, p)

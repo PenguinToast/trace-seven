@@ -1,12 +1,14 @@
+import { previewTerms } from '../shared/click.ts'
+import { activated, needUnused, needHosted } from '../../activated.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, msg } from '../../messages.ts'
 import { abilityOffer, describe } from '../../actionTerms.ts'
 import { selectCards } from '../shared/selection.ts'
-import { hostedInstallChoices, hostedInstallOffer } from '../../installPlan.ts'
+import { hostedInstallChoices, hostedInstallOffer, hostedInstallTerms } from '../../installPlan.ts'
 import { printed } from '../../pieces.ts'
-import { once, turnLimit } from '../../turnLimits.ts'
-import { actionAbility, abilityMode, optionalWhen, orderAs } from '../../api.ts'
+import { turnLimit } from '../../turnLimits.ts'
+import { abilityMode, optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { at, both, click, derez, firstHQ, is, mu, own, paid } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
@@ -30,6 +32,8 @@ const hostBreaker = publicQuestion({ card: 'gamedragon_pro', choose: 'icebreaker
     if (q) p.host = q
   },
 })
+
+const detenteOffer = abilityOffer({ cost: returnToHQ, effect: msg('Runner may access 1 random card from HQ') }, detenteClicks)
 
 export const hardwareCards: Record<string, Definition> = {
   bling: {
@@ -59,20 +63,20 @@ export const hardwareCards: Record<string, Definition> = {
         return yield* detenteHostCardConfirm({ g, p })
       }),
     },
-    abilities: actionAbility((g, p, side, phase) =>
-      phase === 'action' && g[side].clicks >= detenteClicks && g.hosted(p).length >= detenteReturn
-        ? [
-            {
-              kind: 'ability',
-              ...abilityOffer({ cost: returnToHQ, effect: msg('Runner may access 1 random card from HQ') }, detenteClicks),
-              pickVerb: 'Return',
-              exec: function* () {
-                g.spendClicks(side, detenteClicks, p)
-                return yield* detenteCards({ g, p, side })
-              },
-            },
-          ]
-        : [], { side: 'both' }),
+    abilities: activated({
+      terms: detenteOffer.terms!,
+      side: 'both', clicks: detenteClicks, need: (g, p) => needHosted(g, p, detenteReturn),
+    }, (g, p, side) => [
+      {
+        kind: 'ability',
+        ...detenteOffer,
+        pickVerb: 'Return',
+        exec: function* () {
+          g.spendClicks(side, detenteClicks, p)
+          return yield* detenteCards({ g, p, side })
+        },
+      },
+    ]),
   },
   maglectric_rapid_748_mod: {
     when: { success: at('hq') },
@@ -122,18 +126,19 @@ export const hardwareCards: Record<string, Definition> = {
           function* (g, p) {
             return yield* hostOnMadani(g, p, [])
           },
-          (g) => g.runner.hand.some((t) => is(t, 'program')),
+          g => g.runner.hand.some(t => is(t, 'program')) ? undefined : msg('No eligible program'),
         ),
       ),
       abilityMode(
         'install',
         paid(
-          (g, p) => hostedInstallOffer(g, p, 0, { oncePerTurn: true }),
+          previewTerms(hostedInstallTerms(), (g, p) => hostedInstallOffer(g, p, 0, { oncePerTurn: true })),
           function* (g, p) {
             p.marks.used = g.serial
             return yield* madaniInstallTarget({ g, p })
           },
-          (g, p) => once(g, p) && g.hosted(p).some((t) => g.canInstall(t)),
+          (g, p) => needUnused(g, p) ?? needHosted(g, p)
+            ?? (g.hosted(p).some(t => g.canInstall(t)) ? undefined : msg('No card can be installed now')),
         ),
       ),
     ),

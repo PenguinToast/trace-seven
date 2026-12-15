@@ -17,11 +17,11 @@
 @media (min-width: 1081px) and (min-height: 651px) and (orientation: landscape) {
   .task[data-card-options] .focusCard h3 { font-size: 20px; }
 }
-.table .task[data-card-options] .commands {
+.table .task[data-card-options] .commands, .commands.unavailableActions {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 186px), 1fr));
   gap: 8px;
 }
-.table .commands button:has(.cardOption) {
+.table .commands button:has(.cardOption), .commands.unavailableActions button:has(.cardOption) {
   display: flex;
   justify-content: flex-start;
   align-items: flex-start;
@@ -60,11 +60,11 @@
   .table .task[data-card-options] > .row { margin-bottom: 5px; }
   .table .task[data-card-options] .row .focusCard { gap: 7px; }
   .table .task[data-card-options] .focusCard img { height: 48px; }
-  .table .task[data-card-options] .commands {
+  .table .task[data-card-options] .commands, .commands.unavailableActions {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
     gap: 5px;
   }
-  .table .commands button:has(.cardOption) { padding: 7px 8px; }
+  .table .commands button:has(.cardOption), .commands.unavailableActions button:has(.cardOption) { padding: 7px 8px; }
   .cardOption { gap: 4px 5px; }
   .commands .cardOption > svg { width: 16px; height: 17px; }
   .cardOption strong { font-size: 17px; }

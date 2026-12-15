@@ -1,3 +1,6 @@
+import { previewTerms } from '../shared/click.ts'
+import { needCredits } from '../../requirements.ts'
+import { needUnused, needEncounter, needHosted } from '../../activated.ts'
 import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { addCounters } from '../shared/counters.ts'
 import { placeOnDeck } from '../shared/deck.ts'
@@ -11,7 +14,7 @@ import { turnLimit } from '../../turnLimits.ts'
 import { encountersThisRun, runLimit } from '../../runLimits.ts'
 import { cards } from '../../../catalog.ts'
 import type { Card } from '../../../catalog.ts'
-import { hostedInstallChoices, hostedInstallOffer } from '../../installPlan.ts'
+import { hostedInstallChoices, hostedInstallOffer, hostedInstallTerms } from '../../installPlan.ts'
 import { abilityMode, choosePrint, duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Decision, Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
 import { publicCard } from '../../projection.ts'
@@ -161,7 +164,7 @@ export const resourceCards: Record<string, Definition> = {
         return yield* bochkinSpendPowerChoice({ g, p, total, strength, t })
       },
       0,
-      (g, p) => g.run?.phase === 'encounter-ice' && !!g.run.ice,
+      g => needEncounter(g) ?? (g.run?.ice ? undefined : msg('No eligible ice')),
     ),
   },
   the_class_act: {
@@ -199,7 +202,7 @@ export const resourceCards: Record<string, Definition> = {
             artistIncome.apply(g)
           },
           1,
-          once,
+          needUnused,
         ),
       ),
       abilityMode(
@@ -211,7 +214,10 @@ export const resourceCards: Record<string, Definition> = {
             return yield* artistInstallTarget({ g, p })
           },
           1,
-          (g, p) => p.marks.equipped !== g.serial && g.runner.hand.some(artistEquipment(g)),
+          (g, p) => {
+            if (p.marks.equipped === g.serial) return msg('Already used this turn.')
+            if (!g.runner.hand.some(artistEquipment(g))) return msg('No eligible hardware or program in your grip.')
+          },
         ),
       ),
     ),
@@ -272,19 +278,19 @@ export const resourceCards: Record<string, Definition> = {
             return yield* cafeHostTarget({ g, p })
           },
           1,
-          (g) => g.runner.hand.some(equipment),
+          g => g.runner.hand.some(equipment) ? undefined : msg('No eligible hardware or program in your grip.'),
         ),
       ),
       abilityMode(
         'install',
         ability(
-          (g, p) => hostedInstallOffer(g, p, cafeDiscount(g, p), { activation: cafeActivation }),
+          previewTerms(hostedInstallTerms(cafeActivation), (g, p) => hostedInstallOffer(g, p, cafeDiscount(g, p), { activation: cafeActivation })),
           function* (g, p) {
             const discount = cafeDiscount(g, p)
             return yield* paulesCafeRule.resolve({ g, p, discount }, g.fund(R, cafeActivation))
           },
           0,
-          (g, p) => g.money(R) >= cafeActivation && g.hosted(p).length > 0,
+          (g, p) => needCredits(cafeActivation, g.money(R)) ?? needHosted(g, p),
         ),
       ),
     ),

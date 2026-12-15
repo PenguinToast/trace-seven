@@ -4,7 +4,9 @@ import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { prevented, priced } from '../../pieces.ts'
-import { actionAbility, choosePrints } from '../../api.ts'
+import { activated } from '../../activated.ts'
+import { playActionReason } from '../../playPlan.ts'
+import { choosePrints } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import {
   C,
@@ -14,19 +16,21 @@ import {
   amounts,
   drawWarning,
   incomeMode,
-  hasTag,
+  needTag,
+  needFirstAction,
+  needLastSuccess,
   ice,
   defineInstall,
   installHQ,
   installRemote,
   defineModes,
   reveal,
-  threat,
+  needThreat,
   types,
 } from '../shared/events.ts'
 
 const successDamage = { threat: 4, damage: 4, preventCost: 8 }
-const canPlayMeasuredResponse = (g: Game) => threat(g) >= successDamage.threat && !!g.flags.lastSuccess
+const measuredResponseRestriction = (g: Game) => needLastSuccess(g) ?? needThreat(g, successDamage.threat)
 const preventionCost = successDamage.preventCost
 
 const keyPerformanceIndicatorsModes = defineModes('key_performance_indicators', 'play', (g, p) => ({
@@ -72,7 +76,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   bigger_picture: {
-    canPlay: hasTag,
+    playRestriction: needTag,
     play: function* (g, p) {
       return yield* biggerPictureResolveModeChoice({ g, p })
     },
@@ -104,9 +108,9 @@ export const operationCards: Record<string, Definition> = {
   },
   measured_response: {
     ai: { successDamage },
-    canPlay: canPlayMeasuredResponse,
+    playRestriction: measuredResponseRestriction,
     damageThreat: {
-      applies: g => canPlayMeasuredResponse(g) && g.runner.hand.length < successDamage.damage,
+      applies: g => !measuredResponseRestriction(g) && g.runner.hand.length < successDamage.damage,
       preventCost: preventionCost,
     },
     play: function* (g, p) {
@@ -116,12 +120,13 @@ export const operationCards: Record<string, Definition> = {
   },
   petty_cash: {
     ai: { firstAction: true },
-    canPlay: (g) => !g.flags.acted,
+    playRestriction: needFirstAction,
     play: function* (g, p) {
       return yield* pettyCashRule.resolve({ g, p }, g.gainFrom(p, cash))
     },
-    discardAbilities: actionAbility((g, p) => {
-      if (!g.canPlay(p) || g.corp.clicks < 1) return []
+    discardAbilities: activated({
+      kind: 'play', clicks: 1, terms: (g, p) => cashFromArchives(g.playCost(p)), need: playActionReason,
+    }, (g, p) => {
       const price = g.playCost(p)
       return [priced({
         kind: 'play',
@@ -129,10 +134,7 @@ export const operationCards: Record<string, Definition> = {
         id: p.id,
         dynamic: 'discard-action',
         ...labeled(msg('Play Petty Cash from Archives')),
-        terms: abilityOffer({
-          ...gainCredits(cash), regainClicks: true,
-          detail: msg('Remove this operation from the game.'),
-        }, 1, msg('Pay {0}₡', price)).terms,
+        terms: cashFromArchives(price),
         exec: function* () {
           g.spendClicks('corp', 1, p)
           yield* g.play(p, true)
@@ -230,6 +232,10 @@ const keyPerformanceIndicatorsRule = cardRule('key_performance_indicators', func
   }, child => child.draw)
 
 const cash = 5
+const cashFromArchives = (price: number) => abilityOffer({
+  ...gainCredits(cash), regainClicks: true,
+  detail: msg('Remove this operation from the game.'),
+}, 1, msg('Pay {0}₡', price)).terms!
 const pettyCashRule = cardRule('petty_cash', function* ({ g, p }: CardContext): Flow {
     if (p.marks.replay) g.changeClicks('corp', 1, p)
   }, { owns: child => child.event === 'agendaOpCredit' })

@@ -1,3 +1,4 @@
+import { needUnused } from '../../activated.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
@@ -21,7 +22,6 @@ import {
   ice,
   install,
   mayDraw,
-  once,
   own,
   paidTrap,
   power,
@@ -64,14 +64,14 @@ export const assetCards: Record<string, Definition> = {
   calvin_b4l3y: {
     ai: { optionalDraw: calvinDraw.amount, clickDraw: calvinDraw.amount },
     turnLimits: [turnLimit('Draw 2')],
-    abilities: click(calvinDraw.terms, msg('Draw {0}', calvinDraw.amount), calvinDraw.apply, once),
+    abilities: click(calvinDraw.terms, msg('Draw {0}', calvinDraw.amount), calvinDraw.apply, needUnused),
     trash: runnerTrash(function* (g, p) {
       return yield* calvinDrawConfirm({ g, p })
     }),
   },
   nanoetching_matrix: {
     turnLimits: [turnLimit('Gain 2 credits')],
-    abilities: click(nanoetching.terms, nanoetching.terms.effect, gain(nanoetching.amount), once),
+    abilities: click(nanoetching.terms, nanoetching.terms.effect, gain(nanoetching.amount), needUnused),
     trash: runnerTrash(function* (g, p) {
       return yield* nanoetchingGainCreditsConfirm({ g, p })
     }),
@@ -100,7 +100,7 @@ export const assetCards: Record<string, Definition> = {
     }, msg('Net damage'), 1),
   },
   daily_quest: {
-    canRez: (g) => own(g) && !!g.flags.actionPhase,
+    rezRestriction: g => own(g) && g.flags.actionPhase ? undefined : msg('Only during your action phase.'),
     when: {
       success: (g, p) => g.run!.server === p.server,
       turnStart: (g, p) => own(g) && !g.flags['lastSuccess:' + p.server],
@@ -154,7 +154,7 @@ export const assetCards: Record<string, Definition> = {
       function* (g, p) {
         yield* install(g, p, Infinity, false, false)
       },
-      (g, p) => once(g, p) && g.corp.hand.some((t) => g.canInstall(t, Infinity)),
+      (g, p) => needUnused(g, p) ?? (g.corp.hand.some(t => g.canInstall(t, Infinity)) ? undefined : msg('No card can be installed now')),
     ),
     trash: runnerTrash(function* (g, p) {
       return yield* vaporframeChooseServerTarget({ g, p })

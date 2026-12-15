@@ -1,9 +1,10 @@
+import { needUnused } from '../../activated.ts'
 import { addCounters } from '../shared/counters.ts'
 import { ask } from '../../effects.ts'
 import { cardName, joinMessages, msg } from '../../messages.ts'
 import { optionalWhen, type Definition, type Game, type Site, type Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { central, click, load, once, ownerTurn, source, take, takeByClick } from '../shared/gateway.ts'
+import { central, click, load, ownerTurn, source, take, takeByClick } from '../shared/gateway.ts'
 import { runEvent } from '../shared/runs.ts'
 
 const freshCentral = (s: Site, g: Game) => central(s.id) && !g.flags['ran:' + s.id]
@@ -33,13 +34,13 @@ export const resourceCards: Record<string, Definition> = {
       }),
       msg('Run'),
       runEvent('red_team', freshCentral),
-      g => g.servers.some(s => freshCentral(s, g)),
+      g => g.servers.some(s => freshCentral(s, g)) ? undefined : msg('You have run every central server this turn.'),
     ),
   },
   telework_contract: {
     turnLimits: [turnLimit('Payout')],
     install: load(9, 'install'),
-    abilities: takeByClick(3, once),
+    abilities: takeByClick(3, needUnused),
   },
   smartware_distributor: {
     abilities: click(

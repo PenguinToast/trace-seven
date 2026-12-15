@@ -17,6 +17,7 @@ import {
   drawMode,
   incomeMode,
   hwProg,
+  needFirstAction,
   iced,
   defineInstall,
   defineModes,
@@ -70,7 +71,7 @@ export const eventCards: Record<string, Definition> = {
   in_the_groove: {
     ai: { firstAction: true },
     modes: inTheGrooveModes,
-    canPlay: (g) => !g.flags.acted,
+    playRestriction: needFirstAction,
     play: function* (g, p) {
       p.marks.untilEndOfTurn = 1
     },
@@ -106,7 +107,7 @@ export const eventCards: Record<string, Definition> = {
   },
   rejig: {
     interrupted: (_, child) => child.choice !== 'free-memory',
-    canPlay: (g) => g.rig.some(hwProg),
+    playRestriction: g => g.rig.some(hwProg) ? undefined : msg('Requires an installed program or piece of hardware.'),
     payExtra: function* (g, p) {
       return yield* rejigReturnCardTarget({ g, p })
     },
@@ -115,7 +116,8 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   moshing: {
-    canPlay: (g, p) => g.runner.hand.length >= 3 + Number(p.zone === 'hand'),
+    playRestriction: (g, p) => g.runner.hand.length >= 3 + Number(p.zone === 'hand')
+      ? undefined : msg('Requires 3 other cards in your grip.'),
     payExtra: function* (g, p) {
       yield* moshingTrash({ g, p })
     },

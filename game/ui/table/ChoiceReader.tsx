@@ -1,3 +1,4 @@
+import { UnavailableDetails } from '../cards/Unavailable.tsx'
 import { useLayoutEffect, useRef } from 'react'
 import { cards } from '../../catalog.ts'
 import type { Face } from '../../types.ts'
@@ -50,6 +51,7 @@ export function ChoiceReader({ face, board, close }: { face: Face; board: BoardC
       <div className="readerRules" tabIndex={0}>
         <TokenSummary stats={stats.filter(s => !badges.includes(s))} />
         <AbilityLimitDetails face={face} />
+        <UnavailableDetails face={face} />
         {face.hostedState && <small>{hostedStatus(face, t)}</small>}
         {!!face.hosted?.length && <HostButton face={face} controls={board} inline />}
         {print.id && card?.text && <div className="printedRules"><PrintedRules id={print.id} face={print.face} rules={card.text} /></div>}

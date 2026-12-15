@@ -8,6 +8,7 @@ export { central } from '../../state.ts'
 import { duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, OrderHint, Piece } from '../../api.ts'
 import { agendaGainOrder } from './extras.ts'
+import type { Requirement } from '../../activated.ts'
 import { click as clickAction, previewTerms, type ClickLabel } from './click.ts'
 
 const gainOrder = (g: Game, p: Piece) =>
@@ -55,8 +56,8 @@ export const add = (p: Piece, key: string, n = 1) => (p.counters[key] = (p.count
 export { once } from '../../turnLimits.ts'
 
 export const click = (
-  label: ClickLabel, badge: Message | undefined, fx: Effect, allowed?: (g: Game, p: Piece) => boolean, cost?: { additionalCost: true },
-) => clickAction(label, badge, fx, allowed, { markUsed: true, ...cost })
+  label: ClickLabel, badge: Message | undefined, fx: Effect, need?: Requirement, cost?: { additionalCost: true },
+) => clickAction(label, badge, fx, need, { markUsed: true, ...cost })
 
 export const take = (n: number, empty = false): Effect =>
   orderAs((g, p) => empty && (p.counters.credit || 0) <= n ? undefined : gainOrder(g, p), function* (g, p) {
@@ -64,12 +65,12 @@ export const take = (n: number, empty = false): Effect =>
     if (empty && !left) return yield* g.trash(p)
   })
 
-export function takeByClick(n: number, allowed?: (g: Game, p: Piece) => boolean) {
+export function takeByClick(n: number, need?: Requirement) {
   const payout = (amount: number): ActionTerms => ({
     effect: msg('Take {0}₡', amount), detail: msg('Trashed when empty'), creditGain: true,
   })
-  const quote = previewTerms(payout(n), (_g, p) => payout(Math.min(n, p.counters.credit || 0)))
-  return click(quote, undefined, take(n, true), allowed)
+  const quote = previewTerms(payout(n), (_g, p) => payout(Math.min(n, p.counters.credit || 0)), { publicQuote: true })
+  return click(quote, undefined, take(n, true), need)
 }
 
 export const load = (n: number, action?: 'install' | 'rez' | 'click'): Effect =>
