@@ -45,6 +45,16 @@ The [recorder checks](tests/audit/puzzleParity.ts) run during the rules suite. T
 
 Physical devices and screen readers were not tested.
 
+## Settling behind servers after HQ access · December 14, 2026
+
+Compared the same access at 1280 × 720 in WebKit on `71ae1b57` and `6c3b5bfc`, stepping through 60 intervals from the peak of the pulse to cleanup. On the earlier build the overlap changed most on the last frame. On the new build the server header returned gradually and the card stayed opaque in the gap beside it. The last frame and the resting card looked the same. Recorded two consecutive live accesses and the closing shuffle at normal speed in Chromium.
+
+- **Live play** · Checked Auto, Always and Off through double and full HQ access on all 68 emulated layouts. In 4,058 return frames across 386 pulses, the foreground lost opacity smoothly and the card stayed opaque. Scrolling took 44 titles out of view and skipped those lifts. All 860 flips, 172 shuffles, previews and 136 server inspections passed. Hand, rig, ice and server sizes and scroll ranges matched the earlier build. The last 53 layouts used an isolated server from `4ad9ef2b` while unrelated server edits were underway.
+- **Replays** · Across 68 layouts, all 952 comparisons preserved board geometry and visibility. Sampled all 167 visible returns, repeating fast playbacks at normal speed where needed. The foreground and the opaque card stayed within 0.18px. One title scrolled out of view at 667 × 320 with safe insets and correctly skipped the lift. Checked reduced motion, Off, both perspectives and 48 rotations. Seeking or switching seats mid-pulse cleared the effect and restored the correct card faces or backs.
+- **Agendas and early choices** · At 390 × 844, 568 × 320, 1280 × 720 and 1920 × 1080 in both engines, the card and point badge stayed aligned within 0.03px through the lift and return. All 16 steals and paid trashes during the return took effect immediately. Early input still ends the pulse and starts the next move from the resting slot. Checked Leave during both pulses at 1280 × 720 and 1440 × 900, including mixed input. All sleeves returned without lingering glow or exposed faces.
+
+WebKit holds used simulated pointer events. Physical devices and screen readers were not tested.
+
 ## Full-size HQ reveals behind servers · December 14, 2026
 
 Compared `6e9f6b63` to `b94731be` on all 68 emulated layouts above. The follow-up build `7af12ade` kept agenda points clear of the next revealed card and prevented an offscreen pulse from covering player stats.

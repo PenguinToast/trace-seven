@@ -47,9 +47,10 @@ export function pulseHQ(table: Element, uid: string, delay: number) {
   if (!fan || !card) return
   const landing = handLanding(card)
   if (!landing) return
-  const { x, y, slot: { width, angle } } = landing
+  const { x, y, slot: { angle } } = landing
   const surface = card.querySelector<HTMLElement>('.hqFace')
-  const height = card.offsetHeight
+  const style = getComputedStyle(surface ?? card)
+  const width = parseFloat(style.width), height = parseFloat(style.height)
   // A run can pan the title off the top while leaving the center of a
   // full sleeve visible. Keep the flip in the mat and scan from HQ then.
   if (surface && !table.hasAttribute('data-hand-grid') && y - height / 2 < fan.parentElement!.getBoundingClientRect().top) return
@@ -68,28 +69,32 @@ export function pulseHQ(table: Element, uid: string, delay: number) {
   face.dataset.accessUid = uid
   Object.assign(face.style, {
     left: x - width / 2 + 'px', top: y - height / 2 + 'px',
-    width: width + 'px', height: height + 'px', rotate: angle + 'deg',
+    width: width + 'px', height: height + 'px', rotate: angle + 'deg', borderRadius: style.borderRadius,
   })
   for (const child of (surface ?? card).children) face.append(child.cloneNode(true))
   layer.append(face)
-  // Leave a turning card in place until the pulse starts to lift it.
-  if (fan.querySelector('.hqFlip')) {
-    fx(card, [{ opacity: 1 }, { opacity: 1, offset: turned }, { opacity: 0, offset: turned }, { opacity: 0 }], ms)
-    fx(face, [{ opacity: 0 }, { opacity: 0, offset: turned }, { opacity: 1, offset: turned }, { opacity: 1 }], ms)
-  } else fx(card, [{ opacity: 0 }, { opacity: 0 }], ms)
-  // Lift the sleeve in front of the servers, then tuck it back into place.
-  const rest = { translate: '0 0', scale: 1, boxShadow: '0 4px 10px #02081299' }
-  const raised = { translate: surface ? '0 6%' : '0 14%', scale: surface ? 1 : 1.095,
-    boxShadow: '0 5px 11px #010610a8, 0 0 0 3px #73f5d7, 0 0 20px #73f5d7b3' }
   function lift(el: Element, from: Keyframe, to: Keyframe) {
     fx(el, [from, { ...from, offset: turned, easing: 'ease-out' }, { ...to, offset: hqLift / ms },
       { ...to, offset: arrived, easing: 'ease-in-out' }, from], ms)
   }
-  lift(face, rest, raised)
-  const points = surface?.querySelector('.openHandValue')
-  if (points) {
-    const { left, bottom } = getComputedStyle(points)
-    lift(face.querySelector('.openHandValue')!, { left, bottom }, { left: '50%', bottom: '-3px' })
+  const glow = '0 5px 11px #010610a8, 0 0 0 3px #73f5d7, 0 0 20px #73f5d7b3'
+  if (surface) {
+    // Move the opaque art behind the servers and its foreground image
+    // along the same tilted axis. Blending the foreground changes only
+    // the overlap, so the exposed face never fades or jumps at cleanup.
+    const rest = { transform: 'translateY(0)' }, raised = { transform: 'translateY(6%)' }
+    lift(surface, rest, raised)
+    lift(face, { ...rest, opacity: 0, boxShadow: 'none' }, { ...raised, opacity: 1, boxShadow: glow })
+    const points = surface.querySelector('.openHandValue')
+    if (points) {
+      const { left, bottom } = getComputedStyle(points)
+      for (const badge of [points, face.querySelector('.openHandValue')!])
+        lift(badge, { left, bottom }, { left: '50%', bottom: '-3px' })
+    }
+  } else {
+    fx(card, [{ opacity: 0 }, { opacity: 0 }], ms)
+    lift(face, { translate: '0 0', scale: 1, boxShadow: '0 4px 10px #02081299' },
+      { translate: '0 14%', scale: 1.095, boxShadow: glow })
   }
   // The next access can interrupt the pulse. Keep every sleeve in place.
   for (const neighbor of fan.querySelectorAll(':scope > button')) {
