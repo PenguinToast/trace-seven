@@ -172,7 +172,9 @@ If you reach the limit, choose **Close games** in the notice. All solo games sta
 
 If a board changes during review or a connection drops, check the updated list before trying again. Games already conceded stay finished. Once you have room, retry the action that hit the limit. If the notice says your opponent has 16 open matches, ask them to free a slot.
 
-Unfinished **lessons, puzzles and campaign matches** expire after **7 days** without a move. **Skirmish and multiplayer matches** expire after **30 days**. The deal starts the clock. A move or an accepted rewind resets it. Watching or chatting leaves it unchanged. Expiry frees the slot without recording a loss. If you solve a puzzle and step back, you keep credit for the solve even when that attempt expires. An active Heist has no deadline for signed-in players. [Guest saves](#saving-and-privacy) have a separate 30-day limit.
+Unfinished **lessons, puzzles and campaign matches** expire after **7 days** without a move. **Skirmish, multiplayer and Heist matches** expire after **30 days**. The deal starts the clock. A move or an accepted rewind resets it. Watching or chatting leaves it unchanged. Expiry frees the slot without recording a loss. [Guest saves](#saving-and-privacy) have a separate 30-day limit.
+
+If you solve a puzzle and step back, you keep credit for the solve even when that attempt expires. If an unfinished Heist raid expires, the attempt ends and you can plan a new heist. You keep completed raid results and previously banked unlocks. Unbanked loot and intel from the expired attempt do not carry over.
 
 ### Player profile
 

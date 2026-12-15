@@ -66,9 +66,9 @@ test('legacy games get one full window and cached lists and attempts expire befo
   for (const m of [lesson, practice, attempt]) assert.equal(m.openExpiresAt, initial + 7 * day)
   assert.equal(attempt.guestExpiresAt, initial + guestLifetime)
   assert.equal(game.openExpiresAt, initial + 30 * day)
-  assert.equal(heist.openExpiresAt, undefined)
+  assert.equal(heist.openExpiresAt, initial + 30 * day)
 
-  for (const m of [lesson, game]) {
+  for (const m of [lesson, game, heist]) {
     delete m.openExpiresAt
     m.at = initial - 100 * day
     await store.save(m)
@@ -78,7 +78,7 @@ test('legacy games get one full window and cached lists and attempts expire befo
   await store.write(() => sweepReplays(db))
   assert.equal((await store.get('matches', lesson.id)).openExpiresAt, initial + 7 * day)
   assert.equal((await store.get('matches', game.id)).openExpiresAt, initial + 30 * day)
-  assert.equal((await store.get('matches', heist.id)).openExpiresAt, undefined)
+  assert.equal((await store.get('matches', heist.id)).openExpiresAt, initial + 30 * day)
 
   const active = async () => (await store.archive.page(player.owner, '', 1, 0, false)).games
   const lobby = () => store.archive.lobbyGames(player.owner)
@@ -96,7 +96,8 @@ test('legacy games get one full window and cached lists and attempts expire befo
     await assert.rejects(store.get('matches', m.id), { message: 'Table unavailable' })
   assert.notEqual((await start(puzzle, guest)).id, attempt.id)
   now = initial + 30 * day
-  assert.deepEqual((await active()).map(g => g.id), [heist.id])
+  assert.deepEqual(await active(), [])
+  assert.ok((await lobby()).find(g => g.id === heist.id)?.heistAbandoned)
 })
 
 test('the 16-game cap identifies the full player and one expired table frees both seats before cleanup', async t => {

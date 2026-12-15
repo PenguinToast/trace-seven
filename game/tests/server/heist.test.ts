@@ -7,13 +7,14 @@ import { mastery } from '../../heist/roster.ts'
 import { heistDeck } from '../../heist/rules.ts'
 import { report } from '../../heist/setup.ts'
 import { restorePlayback } from '../../engine/playback.ts'
-import { playbackVersion } from '../../protocol.ts'
+import { currentGames, matchErrors, playbackVersion } from '../../protocol.ts'
 import { matchStats } from '../../ui/table/matchStats.ts'
 import { serializeProfile } from '../../server/accounts/profile.ts'
 import { readStored, archiveStep, readArchiveBase } from '../../server/boardStorage.ts'
 import { limits } from '../../server/limits.ts'
 import { matchStore, type MatchStore } from '../../server/matchStore.ts'
 import { brief, type Match } from '../../server/model.ts'
+import { sweepReplays } from '../../server/replayRetention.ts'
 import { startSolo } from '../../server/solo.ts'
 import { openStorage } from '../../server/storage.ts'
 import { localServer, session, testDB } from './testServer.ts'
@@ -408,6 +409,77 @@ test('Abandon retires only the current heist and allows a fresh deal at the same
   assert.equal(fresh.heistAbandoned, undefined)
   await assert.rejects(owner.send('abandonHeist', live), /current heist/)
   assert.equal((await store.get('matches', retry)).winner, undefined)
+})
+
+test('Expiring a later Heist raid retires the attempt without reopening its completed prep or awarding a loss', async t => {
+  const { db, peer } = await localServer(t)
+  const owner = await peer('a')
+  const plan = { edition: heistEdition, signature: 'docklands_pass', security: 1, job: 'warehouse', attempt: 1 }
+  const store = matchStore(db)
+  const first = await store.get('matches', await owner.send('solo', { heist: plan }))
+  await clearCentralRaid(store, first)
+  const player = first.seats.runner.owner
+  const raid = { previous: first.id, reward: offers(first.heist!)[0], job: 'lab' }
+  const start = Date.now()
+  const lab = await store.get('matches', await owner.send('solo', { heist: raid }))
+  const lifetime = 30 * 86400000
+  assert.ok(lab.openExpiresAt! >= start + lifetime && lab.openExpiresAt! <= Date.now() + lifetime)
+  const game = session(lab.id)
+  const stamp = game.stamp(await game.watch(owner))
+  assert.equal((await store.archive.lobbyGames(player))[0].id, lab.id)
+  await store.save({ ...lab, openExpiresAt: Date.now() })
+
+  // A stale tab and the Safehouse must agree before and after recording cleanup.
+  async function retired() {
+    const latest = (await store.archive.lobbyGames(player)).find(g => g.heist)!
+    assert.equal(latest.id, lab.id)
+    assert.equal(latest.heistAbandoned, true)
+    assert.equal(latest.winner, undefined)
+    assert.equal(bank(emptyCollection, latest, raid.reward), emptyCollection)
+    assert.deepEqual(await owner.send('openMatches'), [])
+    const history = await store.archive.page(player, '', 0, 0, false)
+    assert.deepEqual(history.games.map(g => g.id), [first.id])
+    assert.equal(history.games[0].winner, 'runner')
+    assert.equal(history.games[0].heistAbandoned, undefined)
+    // Reviewing the win prepends it to the browser cache. Its older deal
+    // must not displace the marker for the expired second raid.
+    assert.deepEqual(currentGames([history.games[0], latest]), [history.games[0], latest])
+    assert.equal((await session(first.id).watch(owner)).view.winner, 'runner')
+    await assert.rejects(game.watch(owner), { message: matchErrors.expired })
+    await assert.rejects(owner.send('move', { ...stamp, key: 'concede' }), { message: matchErrors.expired })
+    await assert.rejects(owner.send('abandonHeist', stamp), /expired|unavailable/)
+    await assert.rejects(owner.send('solo', { heist: raid }), /latest job/)
+  }
+  await retired()
+  await store.write(() => sweepReplays(db))
+  await retired()
+  const saved: Match = JSON.parse((await db.query('SELECT data FROM matches WHERE id=$1', [lab.id])).rows[0].data)
+  assert.equal(saved.heistSeed, undefined)
+  assert.equal(saved.winner, undefined)
+  assert.equal((await db.query('SELECT id FROM steps WHERE id=$1', [lab.id])).rowCount, 0)
+  const retry = await store.get('matches', await owner.send('solo', { heist: plan }))
+  assert.notEqual(retry.heistSeed, first.heistSeed)
+  assert.equal(retry.heist!.attempt, 1)
+  assert.equal(retry.heist!.stage, 1)
+  assert.deepEqual(retry.heist!.loot, [])
+  assert.deepEqual(retry.heist!.intel, [])
+})
+
+test('A completed Heist prep can still advance after its replay expires', async t => {
+  const { db, peer } = await localServer(t)
+  const owner = await peer('a')
+  const store = matchStore(db)
+  const plan = { edition: heistEdition, signature: 'docklands_pass', security: 1, job: 'warehouse', attempt: 1 }
+  const first = await store.get('matches', await owner.send('solo', { heist: plan }))
+  await clearCentralRaid(store, first)
+  assert.equal(first.openExpiresAt, undefined)
+  await store.write(() => sweepReplays(db, '', first.replayExpiresAt!))
+  assert.equal((await store.get('matches', first.id)).replayExpired, true)
+  const raid = { previous: first.id, reward: offers(first.heist!)[0], job: 'lab' }
+  const lab = await store.get('matches', await owner.send('solo', { heist: raid }))
+  assert.equal(lab.heistSeed, first.heistSeed)
+  assert.deepEqual(lab.heist!.loot, [raid.reward])
+  assert.equal(lab.heist!.stage, 2)
 })
 
 test('Abandon between jobs preserves the completed raid and blocks late continuation', async t => {

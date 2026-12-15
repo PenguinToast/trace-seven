@@ -1005,5 +1005,12 @@
       "At the 16-match limit, choose which games to concede right from the notice. Multiplayer matches start unchecked.",
       "In multiplayer, you can concede even when your opponent is taking their turn."
     ]
+  },
+  {
+    "id": "open-heist-expiry",
+    "title": "Heist expiry",
+    "changes": [
+      "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games."
+    ]
   }
 ]

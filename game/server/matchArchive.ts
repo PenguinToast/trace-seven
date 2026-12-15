@@ -1,6 +1,6 @@
 import type { Client } from 'pg'
 import { matchSearchText } from '../matchSearch.ts'
-import { campaignId, guestExpired, matchPageSize, openExpired, replayExpired, rival, type Brief, type MatchHistoryPage } from '../protocol.ts'
+import { campaignId, currentGames, guestExpired, matchPageSize, openExpired, replayExpired, rival, type Brief, type MatchHistoryPage } from '../protocol.ts'
 import { normalize } from '../searchText.ts'
 import { lobbyGames } from './lobbyGames.ts'
 import { brief, isSolo, savedScorecards, seat, type Match } from './model.ts'
@@ -37,14 +37,15 @@ export function opponentLinks(db: Client) {
 // cleanup that don't advance the board revision. Cache only seat briefs.
 export function matchArchive(db: Client) {
   const cache = new Map<string, Entry>()
-  async function index(owner: string, soloOnly: boolean) {
+  async function index(owner: string, soloOnly: boolean, lobby = false) {
     const { rows } = await db.query<Stamp>('SELECT id, xmin::text FROM matches WHERE c=$1 OR r=$1', [owner])
     const entries: Entry[] = []
     const missing: string[] = []
     const now = Date.now()
     // Even an unchanged cache entry can cross its deadline. A solved
     // puzzle still supplies credit after its resumed attempt expires.
-    const hidden = (game: Brief) => guestExpired(game, now) || (openExpired(game, now) && !(game.puzzle && game.solved))
+    const hidden = (game: Brief) => guestExpired(game, now) ||
+      (openExpired(game, now) && !(game.puzzle && game.solved) && !(lobby && game.heist))
     for (const { id, xmin } of rows) {
       const key = owner + '/' + id
       const hit = cache.get(key)
@@ -118,7 +119,8 @@ export function matchArchive(db: Client) {
   return {
     page,
     playerGames: (owner: string): Promise<CardGame[]> => index(owner, false),
-    lobbyGames: async (owner: string, soloOnly = false) => lobbyGames((await index(owner, soloOnly)).map(entry => entry.game)),
+    lobbyGames: async (owner: string, soloOnly = false) =>
+      lobbyGames(currentGames((await index(owner, soloOnly, true)).map(entry => entry.game))),
     chapterAttempt: async (owner: string, runId: string, chapter: number) => (await index(owner, true))
       .find(({ game }) => game.campaign === campaignId && game.runId === runId && game.chapter === chapter)?.game,
   }
