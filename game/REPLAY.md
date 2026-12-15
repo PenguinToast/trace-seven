@@ -24,6 +24,8 @@ Payment and the action’s optional `price` receipt share a [price quote](engine
 
 The receipt carries the starting cost, the amount paid, the applied modifiers and any additional rez cost. Corp installs start from the public installation fee. A hidden rez cost is linked only when the rez succeeds. Funding accounts stay in the resource ledger. Replay displays the recorded receipt without recalculating prices from the current board.
 
+On every change to stored credits, `bankUid` identifies the public copy holding them at the time. This includes loads, recurring refills, withdrawals, payments and expiry. The account can differ from the card that caused the change. Private accounts omit the handle. Earlier records may lack it even for a visible card.
+
 The browser decides which entries to combine, how to label subtotals and which details to expand. These choices stay out of recordings. Older downloaded files remain readable. The log omits unlinked legacy resource details and shows unlinked ice instructions separately. The [match log audit](CHECKS.md#match-log-ownership-checks) checks attribution in new games.
 
 A play can have a result that becomes known on a later move. Fully Operational records its repeat count after the first effect resolves. The note’s optional `playAt` points to the play in that viewer’s transcript. The [match log](ui/table/logReceipts.ts) adds the note to the play’s caption when both entries are visible. Earlier replay steps still show the original play. Without a matching play or link, the note stands alone.

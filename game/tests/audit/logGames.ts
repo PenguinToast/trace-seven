@@ -163,6 +163,7 @@ function game(c: string, r: string, index: number) {
         }
         for (const d of view.resources ?? []) {
           resources.add(d.kind)
+          if (d.bankUid) checkHandle(d.bankUid)
           checkSource(d.cause)
         }
         for (const e of boardEvents(before, view)) {

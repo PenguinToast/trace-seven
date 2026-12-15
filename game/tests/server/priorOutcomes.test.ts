@@ -79,6 +79,9 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
       delete change.owner
       delete change.fundingAt
       delete change.activation
+      // Only payments and run-event balances had an account handle.
+      if (change.reason !== 'paid' && (!change.sourceId || cards[change.sourceId]?.type !== 'event'))
+        delete change.bankUid
     }
     for (const cascade of restored.cascades ?? []) delete cascade.owner
     const board = packBoard(restored)

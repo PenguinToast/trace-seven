@@ -340,7 +340,7 @@ test('The last Telework Contract withdrawal survives the card leaving the rig', 
   const view = g.project('corp')
   const payout = at(view, 'runner gains 3 credits · Telework Contract')
   assert.deepEqual(view.resources, [
-    { owner: payout, side: 'runner', kind: 'storedCredits', amount: -3, source: p.card.title, sourceMessage: cardName(p), sourceId: p.id, bank: p.card.title, bankMessage: cardName(p), sourceUid },
+    { owner: payout, side: 'runner', kind: 'storedCredits', amount: -3, source: p.card.title, sourceMessage: cardName(p), sourceId: p.id, bank: p.card.title, bankMessage: cardName(p), bankUid: sourceUid, sourceUid },
     { owner: payout, side: 'runner', kind: 'credits', amount: 3, source: p.card.title, sourceMessage: cardName(p), sourceId: p.id, sourceUid },
   ])
 })
