@@ -11260,7 +11260,7 @@
   "When a puzzle ends, the Timing and Concede dialogs now close so you can see the result.": "Ao fim de um desafio, as janelas “Pausas” e “Conceder” agora se fecham para que você veja o resultado.",
   "Open match limit": "Limite de partidas abertas",
   "Match expired": "Partida expirada",
-  "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish and multiplayer matches expire after 30 days.": "As lições, os desafios e as partidas da campanha expiram após 7 dias sem jogadas. As partidas nos modos Confronto e Multijogador expiram após 30 dias.",
+  "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish, multiplayer and Heist matches expire after 30 days.": "As lições, os desafios e as partidas da campanha expiram após 7 dias sem jogadas. As partidas nos modos Confronto, Multijogador e Assalto expiram após 30 dias.",
   "Guest results expire 30 days after the last move.": "Os resultados de convidado expiram 30 dias após a última jogada.",
   "Unfinished guest lessons, puzzles and campaign matches expire after 7 days without a move. Other guest games expire after 30 days.": "Se você joga como convidado, as lições, os desafios e as partidas da campanha em andamento expiram após 7 dias sem jogadas. As demais partidas de convidado expiram após 30 dias.",
   "Unfinished guest puzzles expire after 7 days without a move. Completed attempts and solves expire from your library after 30 days. They still count in public stats.": "Se você joga como convidado, os desafios em andamento expiram após 7 dias sem jogadas. As tentativas concluídas e os desafios resolvidos saem da sua biblioteca após 30 dias. Eles continuam contando nas estatísticas públicas.",
@@ -11283,5 +11283,7 @@
   "Conceded {n} of {total}": "Você concedeu {n} de {total} partidas",
   "Some games changed or could not be closed. Review the remaining games and try again.": "Algumas partidas mudaram ou não puderam ser fechadas. Confira as partidas restantes e tente de novo.",
   "No open games left. Try starting a game again.": "Você não tem mais partidas abertas. Tente iniciar uma partida de novo.",
-  "You can start another game now.": "Agora você pode iniciar outra partida."
+  "You can start another game now.": "Agora você pode iniciar outra partida.",
+  "Heist expiry": "Prazo do Assalto",
+  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Agora as partidas em andamento no modo Assalto expiram após 30 dias sem jogadas, assim como as dos modos Confronto e Multijogador."
 }

@@ -210,6 +210,20 @@ export function openExpired(b: Pick<Brief, 'winner' | 'openExpiresAt'>, now = Da
   return !b.winner && b.openExpiresAt !== undefined && b.openExpiresAt <= now
 }
 
+// The latest Heist defines the current attempt even after expiry. Opening
+// a result puts it first in the client cache, so compare deal times.
+export function currentGames(games: Brief[], now = Date.now()) {
+  let latest: Brief | undefined
+  for (const g of games) {
+    if (g.heist && !guestExpired(g, now) && (!latest || g.at > latest.at)) latest = g
+  }
+  return games.flatMap(g => {
+    if (guestExpired(g, now)) return []
+    if (!openExpired(g, now) || (g.puzzle && g.solved)) return [g]
+    return g === latest ? [{ ...g, heistAbandoned: true as const }] : []
+  })
+}
+
 export const matchErrors = {
   full: 'You have 16 open matches. Finish or concede one to free a slot.',
   opponentFull: 'Your opponent has 16 open matches. Ask them to finish or concede one, then try again.',

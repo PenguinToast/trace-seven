@@ -11296,7 +11296,7 @@
   "When a puzzle ends, the Timing and Concede dialogs now close so you can see the result.": "現在，謎題結束時，「時機」和「認輸」對話框會自動關閉，讓你立即看到結果。",
   "Open match limit": "進行中的對局數量上限",
   "Match expired": "對局已到期",
-  "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish and multiplayer matches expire after 30 days.": "課程、謎題和戰役對局連續 7 天沒有行動就會到期。人機對戰和多人對戰的期限為 30 天。",
+  "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish, multiplayer and Heist matches expire after 30 days.": "課程、謎題和戰役對局連續 7 天沒有行動就會到期。人機對戰、多人對戰和劫案的期限為 30 天。",
   "Guest results expire 30 days after the last move.": "訪客的對局結果會在最後一次行動後 30 天到期。",
   "Unfinished guest lessons, puzzles and campaign matches expire after 7 days without a move. Other guest games expire after 30 days.": "以訪客身分遊玩時，未完成的課程、謎題和戰役對局連續 7 天沒有行動就會到期。其他訪客對局的期限為 30 天。",
   "Unfinished guest puzzles expire after 7 days without a move. Completed attempts and solves expire from your library after 30 days. They still count in public stats.": "以訪客身分遊玩時，未完成的謎題連續 7 天沒有行動就會到期。已結束的嘗試和解題成功紀錄會在 30 天後從你的謎題庫中移除，但仍計入公開統計。",
@@ -11319,5 +11319,7 @@
   "Conceded {n} of {total}": "已在 {n} 場對局中認輸，共 {total} 場",
   "Some games changed or could not be closed. Review the remaining games and try again.": "部分對局的狀態已變更，或無法關閉。請檢查剩餘對局後再試一次。",
   "No open games left. Try starting a game again.": "沒有進行中的對局了。請重新嘗試開始新對局。",
-  "You can start another game now.": "現在可以開始新對局了。"
+  "You can start another game now.": "現在可以開始新對局了。",
+  "Heist expiry": "劫案有效期限",
+  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "現在，未完成的劫案和人機對戰、多人對戰一樣，連續 30 天沒有行動就會到期。"
 }

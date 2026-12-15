@@ -258,7 +258,7 @@ export function MatchHistory({ nav, online, guest, onImport }: {
   return <main className="matchArchive" ref={main}>
     <header className="archiveHeading">
       <h1>{t('Match history')}</h1>
-      <p>{t('Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish and multiplayer matches expire after 30 days.')} {t(guest ? 'Guest results expire 30 days after the last move.'
+      <p>{t('Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish, multiplayer and Heist matches expire after 30 days.')} {t(guest ? 'Guest results expire 30 days after the last move.'
         : 'Replays expire 90 days after a match ends. Results stay in your history.')} {t('Imported files open locally.')}</p>
       <ImportButton open={file => onImport(file, position())} />
     </header>

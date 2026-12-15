@@ -11262,7 +11262,7 @@
   "When a puzzle ends, the Timing and Concede dialogs now close so you can see the result.": "Po zakończeniu zagadki okna „Okna akcji” i „Poddaj się” zamykają się teraz automatycznie, odsłaniając wynik.",
   "Open match limit": "Limit otwartych partii",
   "Match expired": "Partia wygasła",
-  "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish and multiplayer matches expire after 30 days.": "Lekcje, zagadki i partie w kampanii wygasają po 7 dniach bez ruchu. Partie w trybach Potyczka i Gra online wygasają po 30 dniach.",
+  "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish, multiplayer and Heist matches expire after 30 days.": "Lekcje, zagadki i partie w kampanii wygasają po 7 dniach bez ruchu. Partie w trybach Potyczka, Gra online i Napad wygasają po 30 dniach.",
   "Guest results expire 30 days after the last move.": "Wyniki gościa wygasają 30 dni po ostatnim ruchu.",
   "Unfinished guest lessons, puzzles and campaign matches expire after 7 days without a move. Other guest games expire after 30 days.": "Jeśli grasz jako gość, niedokończone lekcje, zagadki i partie w kampanii wygasają po 7 dniach bez ruchu. Pozostałe partie gościa wygasają po 30 dniach.",
   "Unfinished guest puzzles expire after 7 days without a move. Completed attempts and solves expire from your library after 30 days. They still count in public stats.": "Jeśli grasz jako gość, niedokończone zagadki wygasają po 7 dniach bez ruchu. Zakończone próby i rozwiązane zagadki znikają z biblioteki po 30 dniach. Nadal wliczają się do publicznych statystyk.",
@@ -11285,5 +11285,7 @@
   "Conceded {n} of {total}": "Poddano {n} z {total}",
   "Some games changed or could not be closed. Review the remaining games and try again.": "Niektóre partie uległy zmianie lub nie udało się ich zamknąć. Sprawdź pozostałe partie i spróbuj ponownie.",
   "No open games left. Try starting a game again.": "Nie masz już otwartych partii. Spróbuj ponownie rozpocząć partię.",
-  "You can start another game now.": "Możesz już rozpocząć kolejną partię."
+  "You can start another game now.": "Możesz już rozpocząć kolejną partię.",
+  "Heist expiry": "Wygaśnięcie napadu",
+  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Niedokończone partie w trybie Napad wygasają teraz po 30 dniach bez ruchu, tak jak w trybach Potyczka i Gra online."
 }

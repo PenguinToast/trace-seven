@@ -11286,7 +11286,7 @@
   "When a puzzle ends, the Timing and Concede dialogs now close so you can see the result.": "Когда задача завершается, окна «Паузы» и «Сдаться» теперь закрываются автоматически, чтобы вы сразу увидели результат.",
   "Open match limit": "Лимит открытых партий",
   "Match expired": "Срок партии истёк",
-  "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish and multiplayer matches expire after 30 days.": "Уроки, задачи и партии кампании хранятся 7 дней после последнего хода. Для режимов «Схватка» и «Сетевая игра» срок составляет 30 дней.",
+  "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish, multiplayer and Heist matches expire after 30 days.": "Уроки, задачи и партии кампании хранятся 7 дней после последнего хода. Для режимов «Схватка», «Сетевая игра» и «Ограбление» срок составляет 30 дней.",
   "Guest results expire 30 days after the last move.": "Результаты гостевых партий хранятся 30 дней после последнего хода.",
   "Unfinished guest lessons, puzzles and campaign matches expire after 7 days without a move. Other guest games expire after 30 days.": "Если вы играете как гость, незавершённые уроки, задачи и партии кампании хранятся 7 дней после последнего хода. Остальные гостевые партии хранятся 30 дней.",
   "Unfinished guest puzzles expire after 7 days without a move. Completed attempts and solves expire from your library after 30 days. They still count in public stats.": "Если вы играете как гость, незавершённые задачи хранятся 7 дней после последнего хода. Завершённые попытки и решения исчезают из вашей библиотеки через 30 дней. Они по-прежнему учитываются в общей статистике.",
@@ -11309,5 +11309,7 @@
   "Conceded {n} of {total}": "Вы сдались в {n} из {total} партий",
   "Some games changed or could not be closed. Review the remaining games and try again.": "Состояние некоторых партий изменилось или их не удалось закрыть. Проверьте оставшиеся партии и повторите попытку.",
   "No open games left. Try starting a game again.": "Открытых партий больше нет. Попробуйте снова начать партию.",
-  "You can start another game now.": "Теперь можно начать новую партию."
+  "You can start another game now.": "Теперь можно начать новую партию.",
+  "Heist expiry": "Срок хранения ограблений",
+  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Незавершённые партии в режиме «Ограбление» теперь хранятся 30 дней после последнего хода, как и в режимах «Схватка» и «Сетевая игра»."
 }

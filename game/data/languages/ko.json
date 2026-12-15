@@ -11295,7 +11295,7 @@
   "When a puzzle ends, the Timing and Concede dialogs now close so you can see the result.": "이제 퍼즐이 끝나면 ‘타이밍’과 ‘항복’ 대화 상자가 자동으로 닫혀 결과를 바로 확인할 수 있습니다.",
   "Open match limit": "진행 중인 대전 수 제한",
   "Match expired": "대전 만료",
-  "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish and multiplayer matches expire after 30 days.": "레슨, 퍼즐, 캠페인 대전은 마지막 수를 둔 뒤 7일이 지나면 만료됩니다. AI 대전과 멀티플레이 대전은 30일 후에 만료됩니다.",
+  "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish, multiplayer and Heist matches expire after 30 days.": "레슨, 퍼즐, 캠페인 대전은 마지막 수를 둔 뒤 7일이 지나면 만료됩니다. AI 대전, 멀티플레이 대전, 강탈은 30일 후에 만료됩니다.",
   "Guest results expire 30 days after the last move.": "게스트 대전 결과는 마지막 수를 둔 뒤 30일이 지나면 만료됩니다.",
   "Unfinished guest lessons, puzzles and campaign matches expire after 7 days without a move. Other guest games expire after 30 days.": "게스트로 진행 중인 레슨, 퍼즐, 캠페인 대전은 마지막 수를 둔 뒤 7일이 지나면 만료됩니다. 나머지 게스트 대전은 30일 후에 만료됩니다.",
   "Unfinished guest puzzles expire after 7 days without a move. Completed attempts and solves expire from your library after 30 days. They still count in public stats.": "게스트로 풀고 있는 퍼즐은 마지막 수를 둔 뒤 7일이 지나면 만료됩니다. 완료한 시도와 해결 기록은 30일 후에 라이브러리에서 사라지지만 공개 통계에는 계속 반영됩니다.",
@@ -11318,5 +11318,7 @@
   "Conceded {n} of {total}": "{total}개 중 {n}개 대전에서 항복했습니다",
   "Some games changed or could not be closed. Review the remaining games and try again.": "일부 대전의 상태가 바뀌었거나 종료할 수 없었습니다. 남은 대전을 확인한 뒤 다시 시도하세요.",
   "No open games left. Try starting a game again.": "진행 중인 대전이 없습니다. 대전 시작을 다시 시도하세요.",
-  "You can start another game now.": "이제 새 대전을 시작할 수 있습니다."
+  "You can start another game now.": "이제 새 대전을 시작할 수 있습니다.",
+  "Heist expiry": "강탈 만료",
+  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "이제 진행 중인 강탈도 AI 대전 및 멀티플레이 대전과 마찬가지로 마지막 수를 둔 뒤 30일이 지나면 만료됩니다."
 }

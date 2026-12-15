@@ -11255,7 +11255,7 @@
   "When a puzzle ends, the Timing and Concede dialogs now close so you can see the result.": "Al terminar un reto, ahora se cierran los cuadros de diálogo «Pausas» y «Rendirse» para que puedas ver el resultado.",
   "Open match limit": "Límite de partidas abiertas",
   "Match expired": "Partida caducada",
-  "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish and multiplayer matches expire after 30 days.": "Las lecciones, los retos y las partidas de campaña caducan tras 7 días sin jugadas. Las partidas de Escaramuza y Multijugador caducan tras 30 días.",
+  "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish, multiplayer and Heist matches expire after 30 days.": "Las lecciones, los retos y las partidas de campaña caducan tras 7 días sin jugadas. Las partidas de Escaramuza, Multijugador y Golpe caducan tras 30 días.",
   "Guest results expire 30 days after the last move.": "Los resultados de invitado caducan 30 días después de la última jugada.",
   "Unfinished guest lessons, puzzles and campaign matches expire after 7 days without a move. Other guest games expire after 30 days.": "Si juegas como invitado, las lecciones, los retos y las partidas de campaña que dejes a medias caducan tras 7 días sin jugadas. Las demás partidas de invitado caducan tras 30 días.",
   "Unfinished guest puzzles expire after 7 days without a move. Completed attempts and solves expire from your library after 30 days. They still count in public stats.": "Si juegas como invitado, los retos que dejes a medias caducan tras 7 días sin jugadas. Los intentos terminados y los retos resueltos desaparecen de tu biblioteca tras 30 días. Siguen contando para las estadísticas públicas.",
@@ -11278,5 +11278,7 @@
   "Conceded {n} of {total}": "Te has rendido en {n} de {total} partidas",
   "Some games changed or could not be closed. Review the remaining games and try again.": "Algunas partidas han cambiado o no se han podido cerrar. Revisa las que quedan y vuelve a intentarlo.",
   "No open games left. Try starting a game again.": "No te quedan partidas abiertas. Vuelve a intentar iniciar una partida.",
-  "You can start another game now.": "Ya puedes iniciar otra partida."
+  "You can start another game now.": "Ya puedes iniciar otra partida.",
+  "Heist expiry": "Caducidad de los golpes",
+  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Las partidas de Golpe que dejes a medias ahora caducan tras 30 días sin jugadas, igual que las de Escaramuza y Multijugador."
 }

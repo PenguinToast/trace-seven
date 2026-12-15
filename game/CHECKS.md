@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Heist expiry · December 15, 2026
+
+- Both walkthroughs passed all 68 emulated layouts above (136 cases). Chromium covered 39 configurations and WebKit covered 29, including the ten iPhone Duo sizes and short landscape phones. The Chromium runs included folds, safe areas and mixed inputs. Physical devices were not tested.
+- Completed a Warehouse raid, started Lab and let the 30-day deadline pass in a disposable database. The open slot freed immediately, the earlier win stayed in Match history and the expired raid gave no reward or loss. Tested a stale move and attempts to continue the old job before and after cleanup. A fresh attempt started with a new deal. Separately, a completed preparation could still advance after its replay expired.
+- Opening the previous result used to put that raid first in the browser cache and show a stale continuation action. After the fix, the latest deal determined which attempt was current. Tested signed-in and guest expiry from Home, the deadline and Resume in Match history, rotation, reloading, cleanup and starting over from the Safehouse.
+
 ## Open matches and concessions · December 15, 2026
 
 - All seven walkthroughs passed the 68 emulated layouts above (476 cases), including all ten iPhone Duo sizes, short landscape phones, both hinge orientations, safe areas and mixed inputs. Checked touch, pointer, keyboard, focus, rotation, scrolling and return paths. Physical phones and foldables were not tested.

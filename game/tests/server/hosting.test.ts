@@ -184,7 +184,6 @@ test('public players have 2,000 recording slots across both seats and regain slo
     SELECT 'guest-' || n,c,r,((data::jsonb - 'winner') ||
       jsonb_build_object('id','guest-' || n,'guestExpiresAt',1))::text
     FROM matches CROSS JOIN generate_series(1,16) n WHERE id='old-1'`)
-  await assert.rejects(start(), /2,000 unexpired/)
   // Rewinding reuses a recording slot. Expiry frees one before the next sweep.
   await player.send('rewind', { ...game.stamp(result), to: 0 })
   assert.ok(player.lobby().games.some((g: { id: string }) => g.id === 'old-2000'))

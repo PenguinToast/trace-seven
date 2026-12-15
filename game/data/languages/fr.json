@@ -11243,7 +11243,7 @@
   "When a puzzle ends, the Timing and Concede dialogs now close so you can see the result.": "À la fin d’un défi, les fenêtres « Pauses » et « Abandonner » se ferment désormais pour vous laisser voir le résultat.",
   "Open match limit": "Limite de parties en cours",
   "Match expired": "Partie expirée",
-  "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish and multiplayer matches expire after 30 days.": "Les leçons, les défis et les parties de campagne expirent après 7 jours sans qu’aucun coup ne soit joué. Les parties en mode Escarmouche et Multijoueur expirent après 30 jours.",
+  "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish, multiplayer and Heist matches expire after 30 days.": "Les leçons, les défis et les parties de campagne expirent après 7 jours sans qu’aucun coup ne soit joué. Les parties en mode Escarmouche, Multijoueur et Casse expirent après 30 jours.",
   "Guest results expire 30 days after the last move.": "En mode invité, les résultats expirent 30 jours après le dernier coup.",
   "Unfinished guest lessons, puzzles and campaign matches expire after 7 days without a move. Other guest games expire after 30 days.": "En mode invité, les leçons, les défis et les parties de campagne en cours expirent après 7 jours sans qu’aucun coup ne soit joué. Les autres parties expirent après 30 jours.",
   "Unfinished guest puzzles expire after 7 days without a move. Completed attempts and solves expire from your library after 30 days. They still count in public stats.": "En mode invité, les défis en cours expirent après 7 jours sans qu’aucun coup ne soit joué. Les tentatives terminées et les défis réussis disparaissent de votre bibliothèque après 30 jours. Ils comptent toujours dans les statistiques publiques.",
@@ -11266,5 +11266,7 @@
   "Conceded {n} of {total}": "Abandon de {n} parties sur {total}",
   "Some games changed or could not be closed. Review the remaining games and try again.": "Certaines parties ont changé ou n’ont pas pu être fermées. Vérifiez les parties restantes et réessayez.",
   "No open games left. Try starting a game again.": "Vous n’avez plus de partie en cours. Réessayez de lancer une partie.",
-  "You can start another game now.": "Vous pouvez maintenant lancer une autre partie."
+  "You can start another game now.": "Vous pouvez maintenant lancer une autre partie.",
+  "Heist expiry": "Expiration des casses",
+  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Les parties en cours en mode Casse expirent désormais après 30 jours sans qu’aucun coup ne soit joué, comme en mode Escarmouche et Multijoueur."
 }

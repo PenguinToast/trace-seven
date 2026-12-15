@@ -11277,7 +11277,7 @@
   "When a puzzle ends, the Timing and Concede dialogs now close so you can see the result.": "パズルが終了すると「タイミング」と「投了する」のダイアログが自動で閉じ、すぐに結果を確認できるようになりました。",
   "Open match limit": "進行中の対戦数の上限",
   "Match expired": "対戦の期限切れ",
-  "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish and multiplayer matches expire after 30 days.": "レッスン、パズル、キャンペーンの対戦は、最後の行動から7日で期限切れになります。対AI戦とオンライン対戦は30日で期限切れになります。",
+  "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish, multiplayer and Heist matches expire after 30 days.": "レッスン、パズル、キャンペーンの対戦は、最後の行動から7日で期限切れになります。対AI戦、オンライン対戦、強奪は30日で期限切れになります。",
   "Guest results expire 30 days after the last move.": "ゲストの対戦結果は最後の行動から30日で期限切れになります。",
   "Unfinished guest lessons, puzzles and campaign matches expire after 7 days without a move. Other guest games expire after 30 days.": "ゲストでプレイする場合、進行中のレッスン、パズル、キャンペーンの対戦は最後の行動から7日で期限切れになります。その他のゲストの対戦は30日で期限切れになります。",
   "Unfinished guest puzzles expire after 7 days without a move. Completed attempts and solves expire from your library after 30 days. They still count in public stats.": "ゲストでプレイ中のパズルは最後の行動から7日で期限切れになります。終了した挑戦とクリアの記録は30日後にライブラリから消えますが、公開統計には残ります。",
@@ -11300,5 +11300,7 @@
   "Conceded {n} of {total}": "{total}件中{n}件で投了しました",
   "Some games changed or could not be closed. Review the remaining games and try again.": "一部の対戦は状況が変わったか、終了できませんでした。残りの対戦を確認して、もう一度お試しください。",
   "No open games left. Try starting a game again.": "進行中の対戦はありません。もう一度対戦を開始してください。",
-  "You can start another game now.": "新しい対戦を開始できます。"
+  "You can start another game now.": "新しい対戦を開始できます。",
+  "Heist expiry": "強奪の有効期限",
+  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "進行中の強奪は、対AI戦やオンライン対戦と同じく、最後の行動から30日で期限切れになるようになりました。"
 }

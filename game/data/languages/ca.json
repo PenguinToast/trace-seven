@@ -11243,7 +11243,7 @@
   "When a puzzle ends, the Timing and Concede dialogs now close so you can see the result.": "Quan s’acaba un repte, ara es tanquen els diàlegs «Pauses» i «Rendeix-te» perquè puguis veure el resultat.",
   "Open match limit": "Límit de partides obertes",
   "Match expired": "Partida caducada",
-  "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish and multiplayer matches expire after 30 days.": "Les lliçons, els reptes i les partides de campanya caduquen al cap de 7 dies sense cap jugada. Les partides d’Escaramussa i les multijugador caduquen al cap de 30 dies.",
+  "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish, multiplayer and Heist matches expire after 30 days.": "Les lliçons, els reptes i les partides de campanya caduquen al cap de 7 dies sense cap jugada. Les partides d’Escaramussa, Multijugador i Cop caduquen al cap de 30 dies.",
   "Guest results expire 30 days after the last move.": "Els resultats de convidat caduquen 30 dies després de l’última jugada.",
   "Unfinished guest lessons, puzzles and campaign matches expire after 7 days without a move. Other guest games expire after 30 days.": "Si jugues com a convidat, les lliçons, els reptes i les partides de campanya que deixis a mitges caduquen al cap de 7 dies sense cap jugada. La resta de partides de convidat caduquen al cap de 30 dies.",
   "Unfinished guest puzzles expire after 7 days without a move. Completed attempts and solves expire from your library after 30 days. They still count in public stats.": "Si jugues com a convidat, els reptes que deixis a mitges caduquen al cap de 7 dies sense cap jugada. Els intents acabats i els reptes resolts desapareixen de la biblioteca al cap de 30 dies. Continuen comptant per a les estadístiques públiques.",
@@ -11266,5 +11266,7 @@
   "Conceded {n} of {total}": "T’has rendit en {n} de {total} partides",
   "Some games changed or could not be closed. Review the remaining games and try again.": "Algunes partides han canviat o no s’han pogut tancar. Revisa les que queden i torna-ho a provar.",
   "No open games left. Try starting a game again.": "No et queden partides obertes. Torna a provar de començar una partida.",
-  "You can start another game now.": "Ara pots començar una altra partida."
+  "You can start another game now.": "Ara pots començar una altra partida.",
+  "Heist expiry": "Caducitat del Cop",
+  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Ara les partides de Cop que deixis a mitges caduquen al cap de 30 dies sense cap jugada, igual que les d’Escaramussa i les multijugador."
 }

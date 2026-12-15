@@ -10,7 +10,7 @@ import { receiveBoard } from './seatBoards.ts'
 import { guestToken, local, uid } from './storage.ts'
 import type { SessionControl } from './profile.ts'
 import {
-  guestExpired, matchErrors, openExpired,
+  currentGames, matchErrors,
   type Brief, type Lobby, type ReleaseInfo, type RoomInfo, type Snapshot, type SpectatorRoom, type WatchTarget,
 } from '../protocol.ts'
 
@@ -46,8 +46,7 @@ function useCurrentGames(games: Brief[]) {
     const timer = setTimeout(() => refresh(n => n + 1), Math.min(next - Date.now(), 2_147_483_647))
     return () => clearTimeout(timer)
   }, [games, now])
-  return useMemo(() => games.filter(g => !guestExpired(g, now) &&
-    (!openExpired(g, now) || (g.puzzle && g.solved))), [games, now])
+  return useMemo(() => currentGames(games, now), [games, now])
 }
 
 // A caller handling its own retries also owns its error UI. In particular,

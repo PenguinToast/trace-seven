@@ -7,11 +7,9 @@ import { readRecordings } from './boardStorage.ts'
 export const replayLifetime = 90 * 86400000
 export const guestLifetime = 30 * 86400000
 
-// Heist has its own progression and abandonment rules. A guest's separate
-// lifetime still applies to Heist, completed games and personal solve credit.
+// Guests also have a separate lifetime for results and personal solve credit.
 export function openDeadline(m: Match, now: number) {
-  if (m.heist) return
-  const short = !m.room && (m.puzzle || m.lesson || m.chapter || m.campaign || m.runId)
+  const short = !m.room && !m.heist && (m.puzzle || m.lesson || m.chapter || m.campaign || m.runId)
   return now + (short ? 7 : 30) * 86400000
 }
 
@@ -66,7 +64,7 @@ function resultOnly(m: Match): Match {
   return {
     // A registered player may still advance a completed prep after its
     // recording expires. Keep the private package seed for the next job.
-    ...(m.heist && m.heist.job !== 'hq' && { heistSeed: m.heistSeed }),
+    ...(m.heist && m.winner && m.heist.job !== 'hq' && { heistSeed: m.heistSeed }),
     ...result, replayExpired: true, version: m.version,
     puzzleRewinds: m.puzzleRewinds, puzzleRestarts: m.puzzleRestarts,
     scorecards: savedScorecards(m),
@@ -83,13 +81,13 @@ function resultOnly(m: Match): Match {
 export async function sweepReplays(db: Client, after = '', now = Date.now(), queueTotals?: (id: string) => void,
   expiredRooms: string[] = []) {
   const page = await db.query<{ id: string; due: boolean; missing: boolean }>(`
-    SELECT id, g."guestExpiresAt" <= $2 OR (g.winner IS NULL AND g.heist IS NULL
+    SELECT id, g."guestExpiresAt" <= $2 OR (g.winner IS NULL
        AND g."replayExpired" IS NOT TRUE AND coalesce(g."openExpiresAt", 0) <= $2) OR (g.winner IS NOT NULL
        AND g."replayExpired" IS NOT TRUE AND coalesce(g."replayExpiresAt", 0) <= $2) AS due,
        g.winner IS NOT NULL AND g."replayExpired" IS NOT TRUE
        AND (g.scorecards IS NULL OR g.scorecards->>'branch' IS DISTINCT FROM g.branch::text) AS missing
     FROM matches CROSS JOIN LATERAL json_to_record(data::json) AS g(
-      winner text, heist json, "openExpiresAt" bigint, "guestExpiresAt" bigint, "replayExpiresAt" bigint,
+      winner text, "openExpiresAt" bigint, "guestExpiresAt" bigint, "replayExpiresAt" bigint,
       "replayExpired" boolean, scorecards json, branch int)
     WHERE id > $1 ORDER BY id LIMIT 128`, [after, now])
   let changed = 0
@@ -110,6 +108,9 @@ export async function sweepReplays(db: Client, after = '', now = Date.now(), que
       // A player may step back after solving a puzzle. Keep the earned
       // credit separately from the expired attempt, until guest expiry.
       if (!guestDue && m.puzzle && m.solved) m = resultOnly(m)
+      // Keep the attempt boundary so an earlier completed raid cannot
+      // become the current job again. No loss, reward or deal seed.
+      else if (!guestDue && m.heist) m = { ...resultOnly(m), heistAbandoned: true }
       else {
         await db.query('DELETE FROM matches WHERE id=$1', [id])
         if (++changed === 4) return id
@@ -119,7 +120,7 @@ export async function sweepReplays(db: Client, after = '', now = Date.now(), que
     else if (!m.winner) {
       // Old boards have a start date but no reliable last move. Give
       // them a full window and never extend it on a later sweep.
-      if (m.openExpiresAt !== undefined || m.heist) continue
+      if (m.openExpiresAt !== undefined) continue
       m.openExpiresAt = openDeadline(m, now)
     } else if (m.replayExpiresAt === undefined) {
       // Old saves have only a start date. Allow a full export window

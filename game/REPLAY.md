@@ -233,8 +233,7 @@ The [match store](server/matchStore.ts) sets `openExpiresAt` on the deal and ren
 | Unfinished game | Time since the last move |
 | --- | --- |
 | Learn to play, campaign including practice, official and community puzzles | 7 days |
-| Skirmish and multiplayer | 30 days |
-| Heist | No open-match deadline. Guest retention still applies. |
+| Skirmish, multiplayer and Heist | 30 days |
 
 Finishing clears the open deadline and sets `replayExpiresAt` 90 days ahead. Reopening an eligible result starts a new open period and clears the replay deadline. Finishing again starts a fresh 90 days. Viewing and sharing never extend a recording.
 
@@ -244,7 +243,9 @@ Older saves may have only a start date. The first [cleanup pass](server/replayRe
 
 At expiry the server closes access to the board, log, replay, rewind and watch links. Expired open games disappear from resumable lists without awarding a win or loss. If someone solved a puzzle and then stepped back, the [library](puzzles/progress.ts) keeps the solve even after the reopened attempt expires. The next play starts a fresh attempt. Guest solve credit lasts only until guest expiry unless claimed at signup.
 
-Cleanup runs at startup and daily. It rechecks each match under a row lock and removes steps and decisions on **all branches**, private decks, the deal seed, chat, community puzzle snapshots and any room still attached to that match. A reused room is left alone. Cleanup deletes expired unfinished matches except for the saved puzzle credit above. A later pass can retry a locked record. Physical deletion may lag the deadline. Backups and downloaded files have their own lifetimes. No database migration or operator-managed cron job is required.
+The newest Heist raid marks the current attempt. When an open raid expires, the lobby treats that attempt as abandoned. This prevents an earlier completed raid from becoming current again. The expired raid gives no result or reward. A new attempt can reuse its number with a fresh deal. Finished raids retain their results, and a completed preparation that has yet to advance keeps its seed even after replay expiry.
+
+Cleanup runs at startup and daily. It rechecks each match under a row lock and removes steps and decisions on **all branches**, private decks, the deal seed, chat, community puzzle snapshots and any room still attached to that match. A reused room is left alone. Cleanup deletes expired unfinished matches except for saved puzzle credit and the closed Heist attempt record. A later pass can retry a locked record. Physical deletion may lag the deadline. Backups and downloaded files have their own lifetimes. No database migration or operator-managed cron job is required.
 
 For a registered player, a finished match keeps its seats, identities, start date, mode, winner, reason, turn, score, cosmetics and progression metadata, including lesson and puzzle completion and Adaptive difficulty. Expired results with saved totals open a summary in Match history. Each seat receives only its own scorecard. Discarded recordings cannot supply missing totals. Agenda flags, credit timelines and the board expire with the recording.
 
