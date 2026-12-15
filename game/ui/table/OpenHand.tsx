@@ -61,7 +61,7 @@ export function OpenHand({ controls, compact, slots, access, fan }: Props) {
   function pose(index: number) {
     if (!slots) return
     const angle = opponentAngle(index, count)
-    const rise = count === 1 ? 0 : access ? -(angle ** 2) * .12 : 4 - angle ** 2 * .32
+    const rise = count === 1 ? 0 : access ? -(angle ** 2) * .08 : 4 - angle ** 2 * .32
     return { '--angle': angle + 'deg', '--rise': rise + '%' } as CSSProperties
   }
   const row = <>

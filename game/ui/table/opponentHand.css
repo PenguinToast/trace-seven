@@ -5,27 +5,32 @@
 .opponentHand {
   position: relative;
   --edge-height: calc(var(--opponent-space) + var(--opponent-extra));
+  --fan-height: var(--edge-height);
   --sleeve-width: calc(1.08 * var(--opponent-space));
+  --sleeve-height: calc(var(--sleeve-width) / .715);
   --step: min(.78 * var(--sleeve-width), (var(--opponent-width) - var(--sleeve-width) - 26px) / var(--intervals));
   --card-width: calc(.715 * var(--opponent-height));
   display: flex;
   justify-content: center;
   align-items: center;
-  height: var(--edge-height);
+  height: var(--fan-height);
   width: var(--opponent-width);
   align-self: center;
 }
 /* Extend into the gap without changing any of the mat's row positions.
    On a grid the fan is already absolute, above the far row's scrollport. */
-.table:not([data-hand-grid]) .opponentHand { margin-bottom: calc(-1 * var(--opponent-extra)); }
+.table:not([data-hand-grid]) .opponentHand { margin-bottom: calc(var(--opponent-space) - var(--fan-height)); }
 .table[data-hand-grid] .opponentHand:is([data-hand=hidden], [data-private-hq]) { z-index: 1; }
 .opponentHand[data-private-hq] {
   isolation: isolate;
-  /* Both sides of a card keep the sleeve's dimensions. The edge shows
-     the bottom of the back and the title and artwork of the front. */
   --card-width: var(--sleeve-width);
   --step: min(.65 * var(--sleeve-width), (var(--opponent-width) - var(--sleeve-width) - 26px) / var(--intervals));
   overflow: clip;
+}
+/* A revealed card needs its whole outline, including while turning back.
+   Keep the neighboring backs anchored to the original edge. */
+.opponentHand:is([data-hq-access], :has(> .hqFlip > .hqFlipFace)) {
+  --fan-height: var(--hq-depth);
 }
 /* Keep the concealed portion out of WebKit's scroll height. Leave
    paint room for the lower corners to glide back as the gap closes. */
@@ -58,7 +63,9 @@
 .opponentHand[data-hq-access] > button.bare[data-opponent-uid] {
   background: none;
   box-shadow: none;
-  height: calc(100% - 4px);
+  height: var(--sleeve-height);
+  scale: var(--hq-scale);
+  border-radius: 6%;
 }
 .hqFace, .hqFlip > .hqFlipFace {
   position: absolute;
@@ -66,13 +73,14 @@
   left: 0;
   display: block;
   width: var(--sleeve-width);
-  height: calc(var(--sleeve-width) / .715);
+  height: var(--sleeve-height);
   border-radius: 6%;
   background: #091829;
   box-shadow: 0 4px 10px #02081299;
 }
 .opponentHand[data-hq-access] > button.bare.hqSleeve {
-  height: 100%;
+  align-self: start;
+  height: var(--edge-height);
   background: none;
   box-shadow: none;
   transform: none;
@@ -81,7 +89,7 @@
 }
 .hqSleeve > .fanBack, .hqFlip > .fanBack {
   position: absolute;
-  bottom: 2px;
+  top: calc(var(--edge-height) - var(--sleeve-height) - 2px);
   left: calc(50% - var(--sleeve-width) / 2);
 }
 .hqFlip {
@@ -92,15 +100,10 @@
 }
 .hqFlip:has(.hqFlipFace) { z-index: calc(var(--intervals) + 3); }
 .hqFlip > .hqFlipFace {
-  top: 2px;
-  transform-origin: center calc(var(--edge-height) * .5 - 2px);
+  top: calc((var(--hq-depth) - var(--sleeve-height)) / 2);
+  scale: var(--hq-scale);
 }
 .opponentHand .openHandValue { bottom: -3px; }
-.opponentHand[data-private-hq] .openHandValue {
-  top: calc(var(--edge-height) - 6px);
-  transform: translate(-50%, -100%);
-  bottom: auto;
-}
 .opponentHand img { width: 100%; height: 100%; border-radius: inherit; }
 .opponentHand:is([data-hand=open], [data-hand=mixed]) > button.bare:is(:hover, :focus-visible) {
   outline: 2px solid var(--mint);
@@ -109,11 +112,12 @@
 }
 .opponentFan.bare {
   position: relative;
+  align-self: start;
   display: flex;
   align-items: end;
   justify-content: center;
   clip-path: inset(0 -100% -100%);
-  height: 100%;
+  height: var(--edge-height);
   padding: 0 13px 2px;
   gap: 0;
   border-radius: 0;
@@ -125,7 +129,7 @@
 .fanBack {
   flex: none;
   width: var(--sleeve-width);
-  height: calc(var(--sleeve-width) / .715);
+  height: var(--sleeve-height);
   transform-origin: bottom;
   border-radius: 6%;
   box-shadow: 0 1px 6px #020812aa;

@@ -152,7 +152,7 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
     }))
   }
   const { width, height } = front.getBoundingClientRect()
-  if (pickup && layer.classList.contains('arcCompact')) {
+  if ((pickup || hand) && layer.classList.contains('arcCompact')) {
     // Start with a full printing even when the score caption has to
     // crop the art to fit a short mat.
     const full = width / .715 + 'px'
