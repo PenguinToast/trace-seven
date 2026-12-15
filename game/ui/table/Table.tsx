@@ -40,7 +40,7 @@ export function Table(match: TableProps) {
   const { v, guide, cancel } = board
   useChoiceEcho(board, motion.table)
   const lessonBoard = review ? undefined : match.snap.lessonBoard
-  const opponent = useOpponentHand(motion.table, board, !lessonBoard && !match.editor)
+  const opponent = useOpponentHand(motion.table, board, !lessonBoard && !match.editor, match.snap.perspective === 'omni')
   const side = v.side
   const changes = useChangeFeedback(match.snap, controls, review?.playback)
   useLayoutEffect(() => motion.plays.fit(), [motion.plays, v])

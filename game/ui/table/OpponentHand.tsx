@@ -1,10 +1,11 @@
-import { useLayoutEffect, useState, type CSSProperties, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { rival } from '../../protocol.ts'
-import { Sleeve } from '../cards/Sleeve.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { useOpponentHandPreference } from '../opponentHandPreference.tsx'
 import { observeLayout } from './observeLayout.ts'
-import { OpenHand } from './OpenHand.tsx'
+import { FanBack, OpenHand } from './OpenHand.tsx'
+import { hqOrder } from './hqOrder.ts'
+import { flipHQ, hqFan, type Fan } from './hqFlip.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './opponentHand.css'
 
@@ -14,7 +15,7 @@ type Fit = { height: number; footprint: number; width: number; above: number; sl
 const fanScale = 1.12
 const fanPadding = 8
 
-function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: boolean, always: boolean): Fit | undefined {
+function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: boolean, always: boolean, privateHQ: boolean): Fit | undefined {
   const table = arena.parentElement!
   const playback = table.hasAttribute('data-playback')
   const layout = getComputedStyle(arena)
@@ -83,15 +84,17 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
       }
     }
   }
-  // Access can reveal the only card in HQ. Keep the back's footprint
-  // through the reveal and return. An untilted card needs just 6px for
-  // its agenda badge, leaving a 40px-wide target in a 62px header.
-  const loneHQ = count === 1 && table.classList.contains('runner') && table.dataset.viewing !== 'omni'
-  if (loneHQ && (grid || !playback)) {
+  // Budget the same strip for the whole breach, whether zero, some or
+  // all of HQ has turned faceup. Leave 6px inside it for agenda badges.
+  if (privateHQ) {
     const minSpace = grid ? 62 : 68
-    const footprint = Math.max(always ? minSpace : 0, Math.floor(Math.min(above || 78, space)))
-    if (footprint < (open ? minSpace : 44)) return
-    return { height: open ? footprint - 6 : footprint, footprint, width, above, slots: 1, grid, tuckLog }
+    // The run banner and decision panel can change the spare height by
+    // a few pixels. Size the fan from the viewport, then cap live Auto.
+    const preferred = grid ? above || minSpace : Math.min(78, Math.max(minSpace, Math.floor(innerHeight * .08)))
+    const footprint = always ? Math.max(minSpace, preferred) : Math.min(preferred, Math.floor(space))
+    if (footprint < 44) return
+    const slots = footprint < minSpace ? 0 : 1 + Math.max(0, Math.floor((width - 26 - 1.08 * footprint) / 40))
+    return { height: footprint - 6, footprint, width, above, slots, grid, tuckLog }
   }
   // Keep 40px exposed per card, replacing the last card with +N in long hands.
   // Always can fit a 40px-wide face into a short desktop header without
@@ -110,13 +113,12 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
   return { height, footprint, width, above, slots, grid, tuckLog }
 }
 
-export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: BoardControls, enabled: boolean) {
+export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: BoardControls, enabled: boolean, omni: boolean) {
   const mode = useOpponentHandPreference()
   const { v, discard, lockdown, reading } = controls
   const faces = v[rival(v.side)].hand
   const count = enabled && mode !== 'off' ? faces.length : 0
-  // A single HQ access can reveal one face in an otherwise private hand.
-  // Only lay out faces when the whole projected hand is known to this viewer.
+  const privateHQ = v.side === 'runner' && !omni
   const open = faces.every(f => !!f.id)
   const hosted = v.side === 'corp' && v.rig.some(f => f.hosted?.length)
   const [fit, setFit] = useState<Fit>()
@@ -133,15 +135,17 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
     const replay = arena.parentElement!.querySelectorAll('.desk > .scrub, .desk > .tape')
     const rows = [...arena.children].filter(row => !row.classList.contains('opponentHand'))
     return observeLayout(() => {
-      const next = fitHand(arena, gap, count, open, mode === 'always')
+      const next = fitHand(arena, gap, count, open && !privateHQ, mode === 'always', privateHQ)
       setFit(prev => next && prev && next.height === prev.height && next.footprint === prev.footprint && next.width === prev.width &&
         next.above === prev.above && next.slots === prev.slots &&
         next.grid === prev.grid && next.tuckLog === prev.tuckLog ? prev : next)
     }, arena, ...rows, ...arena.querySelectorAll('.sites'), ...replay, ...(gap ? [gap] : []))
-  }, [table, count, open, mode, hosted, !!v.rig.length, !!discard, !!lockdown, !!reading, controls.timeline, v.phase === 'access'])
+  }, [table, count, open, privateHQ, mode, hosted, !!v.rig.length, !!discard, !!lockdown, !!reading, controls.timeline, v.phase === 'access'])
   if (!count || !fit) return
+  const access = privateHQ && fit.slots > 0
+  const visible = access ? faces.some(f => f.id) : open && !privateHQ
   return {
-    kind: open ? 'open' : 'hidden',
+    kind: visible ? open ? 'open' : 'mixed' : 'hidden',
     grid: fit.grid,
     tuckLog: fit.tuckLog,
     style: {
@@ -150,28 +154,42 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
       '--opponent-width': fit.width + 'px',
       '--opponent-above': fit.above + 'px',
     },
-    hand: open ? <OpenHand controls={controls} slots={fit.slots} />
+    hand: access ? <RunnerHQ key={controls.timeline} controls={controls} slots={fit.slots} />
+      : visible ? <OpenHand controls={controls} slots={fit.slots} />
       : <HiddenHand controls={controls} />,
   }
 }
 
-function HiddenHand({ controls }: { controls: BoardControls }) {
+function RunnerHQ({ controls, slots }: { controls: BoardControls; slots: number }) {
+  const { v } = controls
+  const fan = useRef<HTMLDivElement>(null)
+  const previous = useRef<Fan>(undefined)
+  const faces = hqOrder(v.corp.hand, v.events, v.focus?.uid)
+  useLayoutEffect(() => {
+    const root = fan.current!
+    const before = previous.current
+    previous.current = hqFan(root, faces, v.focus?.uid)
+    if (before) return flipHQ(root, before, previous.current)
+  }, [v, slots])
+  return faces[0]?.id ? <OpenHand controls={controls} slots={slots} access={faces} fan={fan} />
+    : <HiddenHand controls={controls} fan={fan} capacity={slots} />
+}
+
+function HiddenHand({ controls, fan, capacity }: {
+  controls: BoardControls; fan?: RefObject<HTMLDivElement | null>; capacity?: number
+}) {
   const { t, quantity } = useLanguage()
   const side = rival(controls.v.side)
   const faces = controls.v[side].hand
-  const slots = faces.length
+  const slots = Math.min(capacity ?? faces.length, faces.length)
+  const shown = slots < faces.length ? slots - 1 : slots
   const title = side === 'corp' ? 'HQ' : 'Grip'
-  return <div className="opponentHand" data-side={side} data-hand="hidden">
+  return <div className="opponentHand" data-side={side} data-hand="hidden" ref={fan} data-private-hq={fan && true}
+    style={{ '--intervals': Math.max(1, slots - 1) } as CSSProperties}>
     <button className="bare opponentFan" aria-label={t(title) + ' · ' + quantity(faces.length, 'card')}
-      aria-haspopup="dialog" onClick={() => controls.inspect({ title, faces, side })}
-      style={{ '--intervals': Math.max(1, slots - 1) } as CSSProperties}>
-      {Array.from({ length: slots }, (_, i) => {
-        const offset = i - (slots - 1) / 2
-        const angle = offset * Math.min(4, 16 / Math.max(1, slots - 1))
-        return <span key={i} style={{ transform: `translateY(${-(angle ** 2) / 8}%) rotate(${-angle}deg)` }}>
-          <Sleeve side={side} back={controls.cardBacks?.[side]} />
-        </span>
-      })}
+      aria-haspopup="dialog" onClick={() => controls.inspect({ title, faces, side })}>
+      {Array.from({ length: shown }, (_, i) => <FanBack key={i} index={i} count={slots} controls={controls} />)}
+      {shown < faces.length && <span className="fanExtra"><span>+{faces.length - shown}</span></span>}
     </button>
   </div>
 }

@@ -17,7 +17,8 @@ import './drawMotion.css'
 export function markHandArrivals(cards: ReadonlySet<string>, keepScroll = false) {
   for (const el of document.querySelectorAll<HTMLElement>('[data-opponent-uid]'))
     el.toggleAttribute('data-arrived', cards.has(el.dataset.opponentUid!))
-  for (const el of document.querySelectorAll<HTMLElement>('.hand .cardWrap[data-arrived]')) delete el.dataset.arrived
+  for (const el of document.querySelectorAll<HTMLElement>('.hand .cardWrap[data-arrived], .opponentFan > span[data-arrived]'))
+    delete el.dataset.arrived
   if (!cards.size) return
   const marked = [...document.querySelectorAll<HTMLElement>('.hand [data-uid]')]
     .filter(el => cards.has(el.dataset.uid!)).map(el => el.parentElement!)
@@ -121,6 +122,8 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
   }
   const land = preview ? 675 : 485
   const time = spread ? land + 180 : 328
+  if (far) for (const sleeve of table.querySelectorAll('.opponentFan > span[data-arrived]'))
+    fx(sleeve, [{ opacity: 0 }, { opacity: 1 }], 90, time - 90)
   if (preview) {
     const shade = spreadShade(layer, arena, preview)
     fx(shade, [{ opacity: 0 }, { opacity: 1, offset: .24 }, { opacity: 1, offset: .77 }, { opacity: 0 }], time)

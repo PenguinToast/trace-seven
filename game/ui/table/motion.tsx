@@ -33,6 +33,7 @@ import { followPlay, followReplay, runTarget, stopPan } from './focus.ts'
 import type { Review } from './Review.tsx'
 import { animateDepartures } from './changeMotion.ts'
 import { CardRows } from './cardRows.ts'
+import { useOpponentMotion } from './opponentMotion.ts'
 import { flightTile, installedSelector, visibleBox } from './motionElements.ts'
 import { holdGlides } from './glide.ts'
 import { handOrigin, rememberHands } from './pileAnchor.ts'
@@ -229,8 +230,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const m = new Map(elements.map((el) => [el.dataset.uid!, flightTile(el).getBoundingClientRect()] as const))
     hostedPositions(m)
     if (v.corp.other.length) rememberLockdown(table.current!, m)
-    const fan = table.current!.querySelectorAll<HTMLElement>('[data-opponent-uid]')
-    const handled = rows.update([...elements, ...fan], !rewound)
+    const handled = rows.update(elements, !rewound)
     if (rewound) {
       positions.current = m
       return
@@ -341,6 +341,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       landings.forEach(stop => stop())
     }
   }, [v, timeline, stackCopies, groupRig, rigOrder])
+
+  useOpponentMotion(table, timeline, v)
 
   // Auto can mount, resize or collapse the fan between game revisions.
   // Snapshot it after layout, and drop origins as the player scrolls away.

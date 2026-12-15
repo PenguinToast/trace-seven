@@ -22,10 +22,10 @@ function traceHQ(flight: CardFlight, hq: Element, box: DOMRect, lane: number, x:
   flight.moves.push(...light.moves)
 }
 
-// Only a rendered, fully revealed HQ slot can be a target. Never infer a
+// Only a rendered, revealed HQ slot can be a target. Never infer a
 // position from the title, a public notice, or the remaining card backs.
 export function pulseHQ(table: Element, uid: string, delay: number) {
-  const fan = table.querySelector('.opponentHand[data-side=corp][data-hand=open]')
+  const fan = table.querySelector('.opponentHand[data-side=corp]')
   const card = fan?.querySelector<HTMLElement>('[data-opponent-uid="' + CSS.escape(uid) + '"]')
   if (!fan || !card) return
   const landing = handLanding(card)
@@ -48,12 +48,16 @@ export function pulseHQ(table: Element, uid: string, delay: number) {
   })
   for (const child of card.children) face.append(child.cloneNode(true))
   layer.append(face)
-  fx(card, [{ opacity: 0 }, { opacity: 0 }], ms)
+  // Leave a turning card in place until the pulse starts to lift it.
+  if (fan.querySelector('.hqFlip')) {
+    fx(card, [{ opacity: 1 }, { opacity: 1, offset: .2 }, { opacity: 0, offset: .2 }, { opacity: 0 }], ms)
+    fx(face, [{ opacity: 0 }, { opacity: 0, offset: .2 }, { opacity: 1, offset: .2 }, { opacity: 1 }], ms)
+  } else fx(card, [{ opacity: 0 }, { opacity: 0 }], ms)
   const rest = { translate: '0 0', scale: 1, boxShadow: '0 4px 10px #02081299' }
   const raised = { translate: '0 22.5%', scale: 1.095, boxShadow: '0 5px 11px #010610a8, 0 0 0 3px #73f5d7, 0 0 20px #73f5d7b3' }
   fx(face, [rest, { ...rest, offset: .2, easing: 'ease-out' }, { ...raised, offset: .325 },
     { ...raised, offset: .79, easing: 'ease-in-out' }, rest], ms)
-  const slots = [...fan.children]
+  const slots = [...fan.querySelectorAll(':scope > button')]
   const index = slots.indexOf(card)
   for (const [i, neighbor] of slots.entries()) {
     if (i === index) continue

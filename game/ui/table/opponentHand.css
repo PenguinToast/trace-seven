@@ -3,6 +3,10 @@
 .table[data-opponent-hand=open] .openHand { padding-bottom: 5px; }
 .table[data-opponent-hand=open] .openHand > div { display: none; }
 .opponentHand {
+  position: relative;
+  --sleeve-width: calc(1.08 * var(--opponent-space));
+  --step: min(.78 * var(--sleeve-width), (var(--opponent-width) - var(--sleeve-width) - 26px) / var(--intervals));
+  --card-width: calc(.715 * var(--opponent-height));
   display: flex;
   justify-content: center;
   align-items: center;
@@ -10,15 +14,18 @@
   width: var(--opponent-width);
   align-self: center;
 }
-.opponentHand[data-hand=open] {
-  --card-width: calc(.715 * var(--opponent-height));
+.opponentHand[data-private-hq] {
+  /* The Runner's anonymous backs and revealed faces share slot centers. */
+  --step: min(.65 * var(--sleeve-width), (var(--opponent-width) - var(--sleeve-width) - 26px) / var(--intervals));
 }
-.opponentHand[data-hand=open] > button.bare {
+/* The card art and its moving copy share the same outer dimensions. */
+.opponentHand > button.bare { border: 0; }
+.opponentHand:is([data-hand=open], [data-hand=mixed]) > button.bare, .hqFlipFace {
   position: relative;
   height: var(--opponent-height);
   width: var(--card-width);
   flex: none;
-  /* CardRows moves the slots. Keep the angle and rise measurable immediately. */
+  /* Measure the settled angle and rise before animating a change in count. */
   transition: none;
   transform: translateY(var(--rise)) rotate(var(--angle));
   padding: 0;
@@ -31,26 +38,62 @@
 .opponentHand[data-hand=open] > button + button {
   margin-left: max(calc(-.17 * var(--card-width)), 40px - var(--card-width));
 }
+.opponentHand[data-hq-access] > button + button { margin-left: calc(var(--step) - var(--card-width)); }
+.opponentHand[data-hq-access] > button:not(.hqSleeve) { z-index: 2; }
+.opponentHand[data-hq-access] > button.bare[data-opponent-uid] { background: none; box-shadow: none; }
+.hqFace {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: #091829;
+  box-shadow: 0 4px 10px #02081299;
+}
+.opponentHand[data-hq-access] > button.bare.hqSleeve {
+  z-index: 1;
+  height: 100%;
+  background: none;
+  box-shadow: none;
+  transform: none;
+  /* Clip the top of the sleeve while allowing overlap with its neighbors. */
+  clip-path: inset(0 -100% 0);
+}
+.hqSleeve > .fanBack, .hqFlip > .fanBack {
+  position: absolute;
+  bottom: 2px;
+  left: calc(50% - var(--sleeve-width) / 2);
+}
+.hqFlip {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+.hqFlip:has(.hqFlipFace) { z-index: 3; }
+.hqFlip > .hqFlipFace {
+  position: absolute;
+  top: calc((var(--opponent-space) - var(--opponent-height)) / 2);
+}
 .opponentHand .openHandValue { bottom: -3px; }
 .opponentHand img { width: 100%; height: 100%; border-radius: inherit; }
-.opponentHand[data-hand=open] > button.bare:is(:hover, :focus-visible) {
+.opponentHand:is([data-hand=open], [data-hand=mixed]) > button.bare:is(:hover, :focus-visible) {
   outline: 2px solid var(--mint);
   outline-offset: 1px;
-  z-index: 1;
+  z-index: 3;
 }
 .opponentFan.bare {
-  --sleeve-width: calc(1.08 * var(--opponent-height));
-  --step: min(.78 * var(--sleeve-width), (var(--opponent-width) - var(--sleeve-width) - 26px) / var(--intervals));
+  position: relative;
   display: flex;
   align-items: end;
   justify-content: center;
-  overflow: clip;
+  clip-path: inset(0 -100% 0);
   height: 100%;
   padding: 0 13px 2px;
   gap: 0;
   border-radius: 0;
 }
-.opponentFan.bare > span {
+.fanBack {
   flex: none;
   width: var(--sleeve-width);
   aspect-ratio: .715;
@@ -58,9 +101,27 @@
   border-radius: 6%;
   box-shadow: 0 1px 6px #020812aa;
 }
+.fanExtra {
+  display: grid;
+  place-items: center;
+  width: var(--sleeve-width);
+  height: calc(100% - 2px);
+  flex: none;
+  position: relative;
+}
+.fanExtra > span {
+  display: grid;
+  place-items: center;
+  width: var(--card-width);
+  height: var(--opponent-height);
+  border-radius: 5%;
+  background: #091829;
+  color: #cfecff;
+  font: 1.35rem cond;
+}
 .opponentFan.bare > span + span { margin-left: calc(var(--step) - var(--sleeve-width)); }
-.opponentFan .cardback { transform: rotate(180deg); }
-.opponentFan .cardback > svg { transform: translateY(-60%); }
+.fanBack .cardback { transform: rotate(180deg); }
+.fanBack .cardback > svg { transform: translateY(-60%); }
 .opponentFan.bare:is(:hover, :focus-visible) { filter: brightness(1.25); background: none; }
 .opponentFan.bare:focus-visible { outline-offset: -2px; }
 
