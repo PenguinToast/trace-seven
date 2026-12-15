@@ -1,22 +1,50 @@
 import { joinMessages, msg } from '../../engine/messages.ts'
-import type { ShuffleEvent } from '../../types.ts'
+import type { ShuffleEvent, View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { cardFlight, pose, type CardFlight } from './cardFlight.ts'
-import { boardFlash, previousFace } from './motionElements.ts'
+import { departingArt, holdHand, liftHand } from './handPickup.ts'
+import { boardFlash, midX, midY, previousFace } from './motionElements.ts'
 import { afterBoardScroll, clearFlight } from './motionLifecycle.ts'
-import { pileCaption, pileDestination } from './pileAnchor.ts'
+import { pileCaption, pileDestination, takeHandSlot, type HandSlot } from './pileAnchor.ts'
 import { pileName } from './piles.ts'
 import type { ZoneMove } from './zoneMoves.ts'
 import './shuffleMotion.css'
 
+// A hand shuffle names the pile and count, never the chosen copies.
+// Use visible handles only if this one shuffle explains every departure.
+function shuffledHand(event: ShuffleEvent, before: View, after: View, positions: Map<string, DOMRect>) {
+  const { side, from, count } = event
+  if (from !== 'hand' || !count) return []
+  const gone = before[side].hand.filter(f => f.id && !after[side].hand.some(c => c.uid === f.uid))
+  if (gone.length && gone.length !== count) return []
+  return Array.from({ length: Math.min(3, count) }, (_, i) => takeHandSlot(positions, side, gone[i]?.uid))
+    .filter((slot): slot is HandSlot => !!slot)
+}
+
+function riffleCard(batch: CardFlight, slot: HandSlot, event: ShuffleEvent, delay: number) {
+  const card = document.createElement('div')
+  card.className = 'riffleCard ' + event.side
+  liftHand(batch, slot, delay).append(card)
+  const image = departingArt(slot)
+  card.append(image)
+  if (!slot.back) {
+    const back = previousFace(event.side)
+    card.append(back)
+    batch.fx(image, [{ rotate: 'y 0deg' }, { rotate: 'y 90deg' }], 76, delay + 65, 'ease-in')
+    batch.fx(back, [{ rotate: 'y -90deg' }, { rotate: 'y 0deg' }], 76, delay + 141, 'ease-out')
+  }
+  return card
+}
+
 // Keep the two halves in alternating paint order. Only the incoming half
 // leaves the source. A search or a private origin cuts the deck in place.
-function riffle({ layer, moves, fx }: CardFlight, table: Element, mat: DOMRect, event: ShuffleEvent, transfers: ZoneMove[]) {
+function riffle(batch: CardFlight, table: Element, mat: DOMRect, event: ShuffleEvent, transfers: ZoneMove[], slots: HandSlot[]) {
+  const { layer, moves, fx } = batch
   const { side, from, count } = event
   const delay = transfers.some(e => e.destination === 'deck') ? 360 : 0
   const deck = pileDestination(table, side, mat, 'deck')
   const pile = from && count ? pileDestination(table, side, mat, from) : undefined
-  const incoming = pile?.el && Math.hypot(pile.x - deck.x, pile.y - deck.y) > 36 ? pile : undefined
+  const incoming = slots.length || pile?.el && Math.hypot(pile.x - deck.x, pile.y - deck.y) > 36 ? pile : undefined
   const central = deck.el?.matches('.node span') ? deck.el : undefined
   const size = central ? Math.min(54, central.getBoundingClientRect().width * .94) : 32
   const x = Math.max(size, Math.min(innerWidth - size, deck.x)), y = deck.y
@@ -27,28 +55,32 @@ function riffle({ layer, moves, fx }: CardFlight, table: Element, mat: DOMRect, 
   const span = incoming ? 624 : 454
   const n = incoming ? Math.min(3, count!) : 2
   for (let k = 0; k < 2 * n + 1; k++) {
-    const back = previousFace(side)
-    back.style.width = size + 'px'
-    layer.append(back)
     const half = k % 2 ? -1 : 1
     const rank = (k - n) * 2 / n
     const shift = half * dir
-    const fan = pose(x + rank * dir * size * .12, y + rise * .67 + rank * 2, rank * dir * 6, .98)
-    const square = pose(x, y + rise * .23, 0, .91)
-    const settle = pose(deck.x, y, 0, .4, 0)
+    const slot = half < 0 ? slots[(k - 1) / 2] : undefined
+    // Keep the original print and border at their native size on pickup.
+    const width = slot?.width ?? size
+    const target = size / width
+    const fan = pose(x + rank * dir * size * .12, y + rise * .67 + rank * 2, rank * dir * 6, .98 * target)
+    const square = pose(x, y + rise * .23, 0, .91 * target)
+    const settle = pose(deck.x, y, 0, .4 * target, 0)
     let wait = 0
     let frames: Keyframe[]
     if (incoming && half < 0) {
       const j = (k - 1) / 2
       wait = j * 65
-      const dx = x - incoming.x + shift * size * (.23 + .14 * j)
-      const dy = y + rise * .76 - incoming.y
-      const arc = rise * (.89 + .18 * j)
+      const sx = slot ? midX(slot.box) : incoming.x, sy = slot ? midY(slot.box) : incoming.y
+      const dx = x - sx + shift * size * (.23 + .14 * j)
+      const dy = y + rise * .76 - sy
+      const arc = (slot ? sy < innerHeight / 2 ? size : -size : rise) * (.89 + .18 * j)
+      const scale = slot ? 1 : .29
       frames = Array.from({ length: 25 }, (_, i) => {
         const t = i / 24, s = t * t * (3 - 2 * t), bow = 4 * t * (1 - t)
         return {
-          ...pose(incoming.x + dx * s, incoming.y + dy * s + arc * bow,
-            shift * ((16 - 6 * j) * s + (14 - 6 * j) * bow), .29 + .64 * s + .31 * bow, Math.min(1, t * 5)),
+          ...pose(sx + dx * s, sy + dy * s + arc * bow,
+            (slot?.angle ?? 0) * (1 - s) + shift * ((16 - 6 * j) * s + (14 - 6 * j) * bow),
+            scale * (1 - s) + .93 * target * s + (slot ? .05 : .31) * bow, slot ? 1 : Math.min(1, t * 5)),
           offset: .62 * t,
         }
       })
@@ -62,7 +94,10 @@ function riffle({ layer, moves, fx }: CardFlight, table: Element, mat: DOMRect, 
         { ...fan, offset: .73 }, { ...square, offset: .89 }, settle,
       ]
     }
-    fx(back, frames, span - wait, delay + wait, incoming && half < 0 ? 'linear' : 'ease-in-out')
+    const card = slot ? riffleCard(batch, slot, event, delay + wait) : previousFace(side)
+    if (!slot) layer.append(card)
+    card.style.width = width + 'px'
+    fx(card, frames, span - wait, delay + wait, incoming && half < 0 ? 'linear' : 'ease-in-out')
   }
   const arrival = delay + span - 98
   if (deck.el) moves.push(boardFlash(deck.el, { color: '#a6e8ff', style: 'halo', ms: 295, delay: arrival, peak: .3 }))
@@ -76,17 +111,21 @@ function riffle({ layer, moves, fx }: CardFlight, table: Element, mat: DOMRect, 
   }
 }
 
-export function animateShuffle(events: ShuffleEvent[], transfers: ZoneMove[]) {
+export function animateShuffle(events: ShuffleEvent[], transfers: ZoneMove[], before: View, after: View,
+  positions: Map<string, DOMRect>) {
   const table = document.querySelector<HTMLElement>('.table')!
   const arena = table.querySelector<HTMLElement>('.arena')!
-  return afterBoardScroll(arena, () => {
+  // One shuffle per deck even when a replay advances several steps.
+  const shuffles = [...new Map(events.map(e => [e.side, e])).values()].map(event => ({
+    event, slots: events.some(e => e !== event && e.side === event.side) ? [] : shuffledHand(event, before, after, positions),
+  }))
+  return afterBoardScroll(table, () => {
     const mat = arena.getBoundingClientRect()
     const flight = cardFlight('riffle')
     table.append(flight.layer)
-    // One shuffle per deck even when a replay advances several steps.
-    for (const event of new Map(events.map(e => [e.side, e])).values()) {
-      riffle(flight, table, mat, event, transfers.filter(e => e.side === event.side))
+    for (const { event, slots } of shuffles) {
+      riffle(flight, table, mat, event, transfers.filter(e => e.side === event.side), slots)
     }
     return clearFlight(flight.layer, flight.moves)
-  })
+  }, { hold: holdHand(shuffles.flatMap(item => item.slots)) })
 }

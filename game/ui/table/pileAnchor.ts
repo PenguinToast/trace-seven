@@ -4,6 +4,7 @@ import type { Side, View } from '../../types.ts'
 import { rival } from '../../protocol.ts'
 import { settledCenter } from './glide.ts'
 import { midX, midY, visibleBox } from './motionElements.ts'
+import { planSleeves } from './sleeveMotion.ts'
 import type { PileZone } from './piles.ts'
 
 type Source = { side: Side; uid?: string; zone?: string; from?: string }
@@ -29,9 +30,9 @@ function settledBox(el: Element, box: DOMRect) {
 const fanKey = (side: Side) => 'opponent-hand/' + side
 // A bounding box includes rotation and only the clickable part of an
 // edge card. Keep the printed width and tilt with that frame's position.
-export type HandSlot = ReturnType<typeof handPose> & { box: DOMRect; surface: HTMLElement; clip: string }
+export type HandSlot = ReturnType<typeof handPose> & { box: DOMRect; surface: HTMLElement; clip: string; back: boolean; fullFace?: DOMRect }
 const fanPose = new WeakMap<DOMRect, HandSlot>()
-const sleeves = new WeakMap<DOMRect, { count: number; backs: HandSlot[] }>()
+const sleeves = new WeakMap<DOMRect, HandSlot[]>()
 
 // Hover, focus and selection can level a card partway through a tilt.
 // Read the painted angle instead of the fan's resting angle.
@@ -50,20 +51,38 @@ export function previousHandSlot(positions: Map<string, DOMRect>, uid: string) {
   return box && fanPose.get(box)
 }
 
-// The hidden fan keeps its outer sleeves as it closes (opponentMotion).
-// Take only the vacated middle slots, without consulting any card handles.
-export function departingSleeves(positions: Map<string, DOMRect>, side: Side, remaining: number, lost: number) {
+// Reserve each departing back once. The old rectangle belongs to this
+// revision only, so simultaneous plays, costs and draws share one plan.
+export function prepareSleeves(positions: Map<string, DOMRect>, side: Side,
+  before: number, after: number, draws: number, returns: number, key: string) {
   const fan = positions.get(fanKey(side))
-  const row = fan && sleeves.get(fan)
-  if (!row || lost <= 0 || remaining >= row.count) return []
-  const start = Math.floor(remaining / 2)
-  return row.backs.slice(start, start + Math.min(row.count - remaining, lost, 5))
+  const backs = fan && sleeves.get(fan)
+  const plan = planSleeves(backs?.length ?? 0, before, after, draws, returns, key)
+  if (fan && backs) sleeves.set(fan, plan.leaving.map(i => backs[i]))
+  return plan
+}
+
+export function takeHandSlot(positions: Map<string, DOMRect>, side: Side, uid?: string) {
+  const fan = positions.get(fanKey(side))
+  const backs = fan && sleeves.get(fan)
+  return backs ? backs.shift() : uid ? previousHandSlot(positions, uid) : undefined
+}
+
+export function departingSleeves(positions: Map<string, DOMRect>, side: Side, lost: number) {
+  const fan = positions.get(fanKey(side))
+  return (fan && sleeves.get(fan)?.splice(0, Math.min(5, lost))) ?? []
+}
+
+export function arrivingBacks(table: Element, side: Side, kind: 'draw' | 'transfer' = 'transfer') {
+  const fan = opponentAnchor(table, side)
+  return fan ? [...fan.el.querySelectorAll<HTMLElement>('.fanBack[data-arrived="' + kind + '"]')] : []
 }
 
 function rememberSlot(card: HTMLElement, box: DOMRect, top: number, bottom: number): HandSlot {
   const surface = card.querySelector<HTMLElement>('img, .cardback')!
   const clip = `inset(${Math.max(0, top)}px 0 ${Math.max(0, innerHeight - bottom)}px)`
-  return { box, surface, clip, ...handPose(card) }
+  const fullFace = surface.closest('.hqFace') ? settledBox(card, surface.getBoundingClientRect()) : undefined
+  return { box, surface, clip, fullFace, back: surface.matches('.cardback'), ...handPose(card) }
 }
 
 export function rememberHands(table: Element, view: View, positions: Map<string, DOMRect>) {
@@ -93,7 +112,7 @@ export function rememberHands(table: Element, view: View, positions: Map<string,
     const backs = [...fan.el.querySelectorAll<HTMLElement>(':scope > .fanBack')].map(back =>
       rememberSlot(back, settledBox(back, back.getBoundingClientRect()),
         Math.max(top, origin.top), Math.min(mat.bottom, origin.bottom)))
-    sleeves.set(origin, { count: fan.el.childElementCount, backs })
+    sleeves.set(origin, backs)
     return
   }
   for (const button of fan.el.querySelectorAll<HTMLElement>('[data-opponent-uid]')) {
@@ -101,7 +120,9 @@ export function rememberHands(table: Element, view: View, positions: Map<string,
     if (!box) continue
     const slot = settledBox(button, box)
     positions.set(button.dataset.opponentUid!, slot)
-    fanPose.set(slot, rememberSlot(button, slot, top, mat.bottom))
+    const access = fan.el.hasAttribute('data-hq-access')
+    fanPose.set(slot, rememberSlot(button, slot, access ? Math.max(top, origin.top) : top,
+      access ? Math.min(mat.bottom, origin.bottom) : mat.bottom))
   }
 }
 

@@ -7,7 +7,8 @@ import { installedSelector, midX, midY, visibleBox } from './motionElements.ts'
 import { afterBoardScroll, clearFlight } from './motionLifecycle.ts'
 import { departingSleeves, handOrigin, pileDestination, previousHandSlot, type HandSlot } from './pileAnchor.ts'
 import { runnerBox } from './runLight.ts'
-import { departingArt, holdHand, sever, shred } from './trashCut.ts'
+import { departingArt, holdHand } from './handPickup.ts'
+import { sever, shred } from './trashCut.ts'
 
 type Point = { x: number; y: number }
 type Loss = { face: Face; slot: HandSlot; hit: DamageHit; index: number }
@@ -73,7 +74,7 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
   const table = document.querySelector<HTMLElement>('.table')!
   const { losses, count } = heapLosses(hits, previous, view, positions)
   const hidden = Math.min(5, count) - losses.length
-  const sleeves = departingSleeves(positions, 'runner', view.runner.hand.length, hidden)
+  const sleeves = departingSleeves(positions, 'runner', hidden)
   return afterBoardScroll(table, () => {
     if (table.matches('[data-seek]') || document.querySelector('dialog[open], .pickImpact')) return
     const mat = table.querySelector('.arena')!.getBoundingClientRect()

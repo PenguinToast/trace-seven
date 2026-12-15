@@ -5,7 +5,9 @@ import { cardFlight } from './cardFlight.ts'
 import { hostedRows } from './HostedCards.tsx'
 import { midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
 import { prepareFlight, clearFlight } from './motionLifecycle.ts'
-import { smallCard } from './pileAnchor.ts'
+import { smallCard, type HandSlot } from './pileAnchor.ts'
+import { holdHand } from './handPickup.ts'
+import { exitHand, installPrint } from './installMotion.ts'
 import { settledCenter } from './glide.ts'
 
 // A nested card has no separate slot on the mat. Its install or
@@ -21,7 +23,7 @@ function parents(v: View) {
   return [...v.rig, ...v.servers.flatMap(s => [...s.root, ...s.ice])].filter(f => f.hosted?.length)
 }
 
-export function hostArrivals(before: View, after: View, cardArt: Artwork, from: (uid: string) => DOMRect | undefined) {
+export function hostArrivals(before: View, after: View, cardArt: Artwork, from: (uid: string) => { box?: DOMRect; slot?: HandSlot }) {
   const next = parents(after)
   if (!next.length) return []
   const previous = new Map(parents(before).flatMap(root =>
@@ -34,15 +36,15 @@ export function hostArrivals(before: View, after: View, cardArt: Artwork, from: 
     if (!row) continue
     const tab = document.querySelector<HTMLElement>('.arena .face[data-uid="' + CSS.escape(root.uid) + '"] ~ .hostTab')
     if (!tab) continue
-    const origin = from(row.face.uid)
+    const { box, slot } = from(row.face.uid)
     const side = row.face.id ? cards[row.face.id].side : 'runner'
-    const stop = prepareFlight(tab, () => dock(tab, row.face, side, cardArt, origin))
+    const stop = prepareFlight(tab, () => dock(tab, row.face, side, cardArt, box, slot), undefined, slot && holdHand([slot]))
     if (stop) stops.push(stop)
   }
   return stops
 }
 
-function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, origin?: DOMRect) {
+function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, origin?: DOMRect, slot?: HandSlot) {
   const tuck = tab.dataset.kind === 'tuck'
   const rig = tuck && tab.closest<HTMLElement>('.rig')
   const wrap = tab.parentElement!
@@ -61,21 +63,22 @@ function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, origin
     end.x = center.x - end.width / 2
     end.y = center.y - end.height / 2
   }
-  if (!visibleBox(tab, end)) return
+  const destination = () => previousFace(side, face, cardArt)
+  if (!visibleBox(tab, end)) return exitHand(tab, end, side, destination, slot)
   const table = tab.closest('.table')!
-  const { layer, moves, fx: animate } = cardFlight('installFlight hostFlight ' + side, { fill: 'backwards', easing: 'ease-out' })
-  const tile = previousFace(side, face, cardArt)
+  const batch = cardFlight('installFlight hostFlight ' + side, { fill: 'backwards', easing: 'ease-out' })
+  const { layer, moves, fx: animate } = batch
   const x = midX(end), y = midY(end)
   const width = tuck ? end.width : Math.min(106, end.width * 2.4)
   const height = width / .715
-  Object.assign(tile.style, { width: width + 'px', height: height + 'px' })
-  layer.append(tile)
+  const tile = installPrint(batch, destination, width, height, slot)
   const pose = (a: number, b: number, scale = 1, degrees = 0) =>
     `translate(${a}px, ${b}px) translate(-50%, -50%) rotate(${degrees}deg) scale(${scale})`
   // A concealed hand slot can change handles. Only fly in from a
   // known source, otherwise reveal the seat-visible tile locally.
-  const start = origin && visibleBox(table, origin)
-  const takeoff = start ? { transform: pose(midX(start), midY(start), Math.min(2.2, start.width / width), 5), opacity: 1 }
+  const start = slot?.box ?? (origin && visibleBox(table, origin))
+  const scale = slot ? slot.width / width : start ? Math.min(2.2, start.width / width) : .8
+  const takeoff = start ? { transform: pose(midX(start), midY(start), scale, slot?.angle ?? 5), opacity: 1 }
     : { transform: pose(x, y - 16, .8), opacity: 0 }
   if (tuck) {
     // Slide the bottom of the incoming card behind the lip of the host.

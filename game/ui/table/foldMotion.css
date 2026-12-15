@@ -20,8 +20,6 @@
   perspective: 620px;
   border-radius: 6%;
 }
-:is(.foldFlight, .drawFlight)[data-backs] .cardback { transform: rotate(180deg); }
-:is(.foldFlight, .drawFlight)[data-backs] .cardback > svg { transform: translateY(-60%); }
 .foldCard > :is(.cardback, .cardart) {
   position: absolute;
   inset: 0;

@@ -7,7 +7,7 @@
   --light: #a6e8ff;
 }
 .still .riffle { display: none; }
-.riffle > .cardback {
+.riffle > .cardback, .riffleCard {
   position: absolute;
   top: 0;
   left: 0;
@@ -15,6 +15,14 @@
   aspect-ratio: 5 / 7;
   height: auto;
   border-radius: 6%;
-  box-shadow: 0 0 0 1px currentColor, 0 5px 10px #010818b3;
 }
+.riffleCard { perspective: 620px; }
+.riffleCard > :is(.cardart, .cardback) {
+  position: absolute;
+  inset: 0;
+  animation: none;
+  border-radius: inherit;
+  backface-visibility: hidden;
+}
+.riffle :is(.cardart, .cardback) { box-shadow: 0 0 0 1px currentColor, 0 5px 10px #010818b3; }
 .riffle > .cardback::before { border-width: 1px; }

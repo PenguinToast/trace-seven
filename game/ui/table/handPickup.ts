@@ -1,0 +1,48 @@
+import type { CardFlight } from './cardFlight.ts'
+import { midX, midY } from './motionElements.ts'
+import type { HandSlot } from './pileAnchor.ts'
+import './handPickup.css'
+
+export function part(layer: Element, name: string, x: number, y: number) {
+  const el = document.createElement('div')
+  el.className = name
+  el.style.left = x + 'px'
+  el.style.top = y + 'px'
+  layer.append(el)
+  return el
+}
+
+// Reuse the departing artwork. A keyed sleeve can still be in React's
+// live fan, so copy just its public back in that case, never its button.
+export function departingArt(slot: HandSlot) {
+  const art = slot.surface.isConnected ? slot.surface.cloneNode(true) as HTMLElement : slot.surface
+  if (slot.back) art.classList.add('departingBack')
+  else if (art.matches('img')) art.classList.add('cardart')
+  return art
+}
+
+// Keep the outgoing surfaces painted while a prompt pans the board.
+// The cut takes over these same positions in the frame the hold ends.
+export function holdHand(slots: HandSlot[]) {
+  if (!slots.length) return
+  const layer = document.createElement('div')
+  layer.className = 'handPickup'
+  layer.setAttribute('aria-hidden', 'true')
+  for (const slot of slots) {
+    const mask = part(layer, 'trashLift', 0, 0)
+    mask.style.clipPath = slot.clip
+    const card = part(mask, 'pickupCard', midX(slot.box), midY(slot.box))
+    card.style.width = slot.width + 'px'
+    card.style.height = slot.strip + 'px'
+    card.style.rotate = slot.angle + 'deg'
+    card.append(departingArt(slot))
+  }
+  return layer
+}
+
+// Preserve the old scrollport's crop until the card lifts clear.
+export function liftHand(batch: CardFlight, slot: HandSlot, delay: number, ms = 120) {
+  const mask = part(batch.layer, 'trashLift', 0, 0)
+  batch.fx(mask, [{ clipPath: slot.clip }, { clipPath: 'inset(0px)' }], ms, delay)
+  return mask
+}

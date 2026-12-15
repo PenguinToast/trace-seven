@@ -1,52 +1,17 @@
 import type { Side } from '../../types.ts'
 import { pose, type CardFlight } from './cardFlight.ts'
 import { midX, midY, previousFace } from './motionElements.ts'
+import { departingArt, liftHand, part } from './handPickup.ts'
 import type { HandSlot } from './pileAnchor.ts'
 
 type Spot = { x: number; y: number }
-
-export function part(layer: Element, name: string, x: number, y: number) {
-  const el = document.createElement('div')
-  el.className = name
-  el.style.left = x + 'px'
-  el.style.top = y + 'px'
-  layer.append(el)
-  return el
-}
 
 // Cut along a fixed fraction of the card so the light, sparks and both
 // edges stay aligned on sideways ice as well as portrait cards.
 const slope = -.59
 const cutDelay = 72, splitTime = 94, flight = 330
-type Lift = { slot?: HandSlot; ms: number }
+type Lift = { slot?: HandSlot; ms: number; reveal?: HTMLElement }
 type Fan = Lift & { offset: number; roll: number; arc: number; origin?: Spot }
-
-// Reuse the departing artwork. A keyed sleeve can still be in React's
-// live fan, so copy just its public back in that case, never its button.
-export function departingArt(slot: HandSlot) {
-  const art = slot.surface.isConnected ? slot.surface.cloneNode(true) as HTMLElement : slot.surface
-  art.classList.add(art.matches('img') ? 'cardart' : 'departingBack')
-  return art
-}
-
-// Keep the outgoing surfaces painted while a prompt pans the board.
-// The cut takes over these same positions in the frame the hold ends.
-export function holdHand(slots: HandSlot[]) {
-  if (!slots.length) return
-  const layer = document.createElement('div')
-  layer.className = 'handPickup'
-  layer.setAttribute('aria-hidden', 'true')
-  for (const slot of slots) {
-    const mask = part(layer, 'trashLift', 0, 0)
-    mask.style.clipPath = slot.clip
-    const card = part(mask, 'pickupCard', midX(slot.box), midY(slot.box))
-    card.style.width = slot.width + 'px'
-    card.style.height = slot.strip + 'px'
-    card.style.rotate = slot.angle + 'deg'
-    card.append(departingArt(slot))
-  }
-  return layer
-}
 
 function cut({ layer, fx }: CardFlight, box: DOMRect, angle: number, length: number, delay: number, multiple: boolean) {
   const origin = part(layer, 'trashCut', midX(box), midY(box))
@@ -96,8 +61,7 @@ export function sever(
     Object.assign(image.style, { width: box.height + 'px', height: box.width + 'px', rotate: '90deg' })
   }
 
-  const mask = slot ? part(layer, 'trashLift', 0, 0) : layer
-  if (slot) fx(mask, [{ clipPath: slot.clip }, { clipPath: 'inset(0px)' }], approach, delay)
+  const mask = slot ? liftHand(batch, slot, delay, approach) : layer
   for (const sign of [-1, 1]) {
     const half = part(mask, 'trashHalf ' + side, box.left, box.top)
     half.style.width = box.width + 'px'
@@ -106,7 +70,16 @@ export function sever(
     const edge = 50 - sign * .14
     const seam = `100% ${edge + slope * 50}%, 0 ${edge - slope * 50}%`
     half.style.clipPath = sign < 0 ? `polygon(0 0, 100% 0, ${seam})` : `polygon(${seam}, 0 100%, 100% 100%)`
-    half.append(sign < 0 ? image : image.cloneNode(true))
+    const surface = sign < 0 ? image : image.cloneNode(true) as HTMLElement
+    half.append(surface)
+    // A grip payment becomes public in the Heap. Turn the sleeve over
+    // as it lifts, keeping both halves together until the cut.
+    if (motion?.reveal) {
+      const face = sign < 0 ? motion.reveal : motion.reveal.cloneNode(true) as HTMLElement
+      half.append(face)
+      fx(surface, [{ rotate: 'y 0deg' }, { rotate: 'y 90deg' }], approach / 2, delay, 'ease-in')
+      fx(face, [{ rotate: 'y -90deg' }, { rotate: 'y 0deg' }], approach / 2, delay + approach / 2, 'ease-out')
+    }
     const rim = part(half, 'trashRim', box.width / 2, box.height / 2)
     rim.style.width = length + 3 + 'px'
     rim.style.rotate = angle + 'rad'

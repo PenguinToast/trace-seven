@@ -4,12 +4,14 @@ import type { Artwork } from '../cards/artwork.ts'
 import type { handPicks } from '../cards/pickMotion.ts'
 import type { SabotageEvent, TrashEvent, View } from '../../types.ts'
 import { cardFlight, type CardFlight } from './cardFlight.ts'
-import { departingArt, holdHand, part, sever, shred } from './trashCut.ts'
+import { departingArt, holdHand, part } from './handPickup.ts'
+import { departingHQ } from './agendaFeedback.ts'
+import { sever, shred } from './trashCut.ts'
 import { boardFlash, midX, midY, previousFace } from './motionElements.ts'
 import { afterBoardScroll, clearFlight } from './motionLifecycle.ts'
 import { settledCenter } from './glide.ts'
 import { discardName } from './presentation.ts'
-import { departingSleeves, departureBox, pileDestination, previousHandSlot, type HandSlot } from './pileAnchor.ts'
+import { departingSleeves, departureBox, pileDestination, previousHandSlot, takeHandSlot, type HandSlot } from './pileAnchor.ts'
 import { sabotagedHQ } from './zoneMoves.ts'
 import './trashFlight.css'
 
@@ -96,6 +98,31 @@ function hqCuts(slots: HandSlot[], before: View, mat: DOMRect,
   })
 }
 
+// A grip payment can stop early. Only confirmed losses can lift a
+// choice. The Runner can also see the focused HQ face under a temporary
+// handle which will be reassigned as soon as the next access starts.
+function handLoss(e: TrashEvent, before: View, positions: Map<string, DOMRect>, payment?: ReturnType<typeof handPicks>) {
+  const pick = e.side === before.side && e.uid && e.id ? payment?.get(e.uid) : undefined
+  if (pick) {
+    const { box, tile } = pick
+    return { box, surface: tile, width: box.width, strip: box.height, clip: 'inset(0px)', angle: 0, back: false }
+  }
+  const accessed = departingHQ(e, before.corp.hand, before.accessing?.from === 'hq' ? before.focus : undefined)
+  const slot = takeHandSlot(positions, e.side, accessed?.uid ?? e.uid)
+  // The access button covers only the strip. Keep the printed artwork
+  // under that same crop until it clears the top of the board.
+  return slot?.fullFace ? { ...slot, box: slot.fullFace, strip: slot.width / .715 } : slot
+}
+
+function raisedCard(slot: HandSlot, mat: DOMRect, far: boolean) {
+  const height = Math.min(slot.width / .715, mat.height)
+  const width = .715 * height
+  const x = Math.max(mat.left, Math.min(mat.right - width, midX(slot.box) - width / 2))
+  const y = midY(slot.box) + (far ? .2 : -.2) * height
+  const top = Math.max(mat.top, Math.min(mat.bottom - height, y - height / 2))
+  return new DOMRect(x, top, width, height)
+}
+
 export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: View, after: View, positions: Map<string, DOMRect>,
   cardArt: Artwork, payment?: ReturnType<typeof handPicks>) {
   const table = document.querySelector<HTMLElement>('.table')!
@@ -103,7 +130,12 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
   const chosen = sabotagedHQ(events, before.corp.hand, after.corp.hand)
     .flatMap(face => previousHandSlot(positions, face.uid) ?? []).slice(0, 5)
   const lostHQ = events.reduce((n, e) => n + (e.kind === 'sabotage' ? e.hq : 0), 0)
-  const sleeves = departingSleeves(positions, 'corp', after.corp.hand.length, lostHQ - chosen.length)
+  const sleeves = departingSleeves(positions, 'corp', lostHQ - chosen.length)
+  const departing = new Map<TrashEvent, HandSlot>()
+  for (const e of events) if (e.kind === 'trash' && e.zone === 'hand') {
+    const slot = handLoss(e, before, positions, payment)
+    if (slot) departing.set(e, slot)
+  }
   const start = () => {
     const mat = arena.getBoundingClientRect()
     const overlay = cardFlight('trashFlight')
@@ -158,20 +190,24 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
         }
       }
       for (const e of batch) {
-        // A grip payment can stop early. Only a recorded trash event
-        // for the viewer's own copy can take a tile out of the chooser.
-        const pick = side === before.side && e.zone === 'hand' && e.uid && e.id ? payment?.get(e.uid) : undefined
-        if (shown.size >= 3 && !pick) continue
-        const box = pick?.box ?? departureBox(table, before.side, e, positions, mat)
+        const slot = departing.get(e)
+        const lift = slot && !slot.surface.matches('.choiceTile')
+        const box = lift ? raisedCard(slot, mat, side !== before.side) :
+          slot?.box ?? departureBox(table, before.side, e, positions, mat)
         if (!box) continue
-        const slot = box.left + ',' + box.top
-        if (shown.has(slot)) continue
-        shown.add(slot)
+        if (e.zone !== 'hand') {
+          const key = box.left + ',' + box.top
+          if (shown.size >= 3 || shown.has(key)) continue
+          shown.add(key)
+        }
         const prior = old.find(f => f.uid === e.uid)
         // A facedown replacement has no ID for the Runner. A paid trash
         // during access, by contrast, can reveal the face to both players.
         const face = e.id && prior?.id === e.id ? prior : { id: e.id, uid: e.uid ?? '' }
-        arrival = Math.max(arrival, sever(overlay, box, end, pick?.tile ?? previousFace(side, face, cardArt), side, count * stagger, batch.length > 1))
+        const image = slot ? departingArt(slot) : previousFace(side, face, cardArt)
+        const reveal = slot?.back && e.id ? previousFace(side, face, cardArt) : undefined
+        arrival = Math.max(arrival, sever(overlay, box, end, image, side, count * stagger, batch.length > 1,
+          lift ? { slot, ms: reveal ? 175 : 140, reveal } : undefined))
         count++
         // The centrals may fill the vacated slot when a remote vanishes.
         const gone = e.from && !after.servers.some(s => s.id === e.from)
@@ -212,7 +248,7 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
   }
   // A fixed mat needs no pan. Replace the chosen cards before the first
   // paint, while their neighbors start closing the gaps.
-  const slots = [...chosen, ...sleeves]
+  const slots = [...chosen, ...sleeves, ...departing.values()]
   return slots.length && getComputedStyle(arena).display === 'grid' ? start() :
     afterBoardScroll(table, start, { hold: holdHand(slots) })
 }

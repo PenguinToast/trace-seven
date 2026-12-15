@@ -5,6 +5,7 @@ import { duration } from '../animationSpeed.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import type { CardFlight, Landing } from './cardFlight.ts'
 import { spreadLayout, spreadShade } from './cardSpread.ts'
+import { settledCenter } from './glide.ts'
 import { midX, previousFace } from './motionElements.ts'
 import { pileDestination } from './pileAnchor.ts'
 import type { RevealedCard, ZoneMove } from './zoneMoves.ts'
@@ -35,10 +36,26 @@ function layout(mat: DOMRect, n: number) {
   return spread
 }
 
+// Hide precisely the portion the receiving fan clips as the back settles.
+export function arrivalLayer(batch: CardFlight, parent: Element, end: Landing | undefined, arrival: number) {
+  const fan = end?.slot?.el.closest('.opponentFan')
+  if (!fan) return parent
+  const box = fan.getBoundingClientRect()
+  const { y } = settledCenter(fan, box)
+  const top = y - box.height / 2, bottom = y + box.height / 2
+  const mask = document.createElement('div')
+  mask.className = 'recallMask'
+  parent.append(mask)
+  batch.fx(mask, [{ clipPath: 'inset(0px)' },
+    { clipPath: `inset(${Math.max(0, top)}px 0 ${Math.max(0, innerHeight - bottom)}px)` }], 126, arrival - 126)
+  return mask
+}
+
 export function flashReveals(
-  { layer, moves, fx }: CardFlight, table: Element, mat: DOMRect, reveals: RevealedCard[],
+  batch: CardFlight, table: Element, mat: DOMRect, reveals: RevealedCard[],
   landings: Map<ZoneMove, Landing>, art: Artwork,
 ) {
+  const { layer, moves, fx } = batch
   const arrivals = new Map<ZoneMove, number>()
   if (!reveals.length) return arrivals
   // A modal is above every board layer. Turn the cards in place there,
@@ -95,9 +112,11 @@ export function flashReveals(
     const face = previousFace(side, { id, uid: '' }, art)
     sheet.append(back, face)
     piece.append(sheet)
-    stage.append(piece)
+    arrivalLayer(batch, stage, end, leave + exit).append(piece)
 
     const slot = end?.slot
+    const hiddenSlot = slot?.el.matches('.fanBack')
+    if (hiddenSlot) back.classList.add('departingBack')
     const tilt = slot?.angle ?? 0
     // Only an explicitly linked move continues to a hand. Other reveals
     // close where they were shown, leaving any later choice ambiguous.
@@ -116,7 +135,7 @@ export function flashReveals(
     const sleeve = { transform: 'rotateY(0deg)' }, faceup = { transform: 'rotateY(-180deg)' }
     const flip: Keyframe[] = [sleeve, { ...sleeve, offset: 63 / span, easing: 'ease-in-out' },
       { ...faceup, offset: 234 / span }]
-    if (end && !slot) flip.push({ ...faceup, offset: (leave - start + 40) / span, easing: 'ease-in-out' },
+    if (end && (!slot || hiddenSlot)) flip.push({ ...faceup, offset: (leave - start + 40) / span, easing: 'ease-in-out' },
       { ...sleeve, offset: (leave - start + 200) / span }, sleeve)
     else flip.push(faceup)
     fx(sheet, flip, span, start)

@@ -1,3 +1,11 @@
+.playLift {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+.playLift .playFace { perspective: 620px; }
+.playCarry { position: absolute; top: 0; left: 0; }
 .flash {
   position: fixed;
   left: 49%;
@@ -103,4 +111,4 @@
   clip-path: var(--clip);
   opacity: 0;
 }
-.still :is(.flash, .playLanding) { display: none; }
+.still :is(.flash, .playLift, .playLanding) { display: none; }

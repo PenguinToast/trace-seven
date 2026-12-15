@@ -35,8 +35,8 @@ type Start = () => Stop | undefined
 
 // Hide only the destinations that a moving copy will replace. Most
 // effects just need a stable anchor and shouldn't restyle the whole mat.
-export function prepareFlight(target: Target, start: Start, ready?: () => boolean) {
-  return afterBoardScroll(target, start, { prepare: true, ready })
+export function prepareFlight(target: Target, start: Start, ready?: () => boolean, hold?: HTMLElement) {
+  return afterBoardScroll(target, start, { prepare: true, ready, hold })
 }
 
 // A new decision can shrink the mat or scroll a guided target into view.
@@ -49,7 +49,7 @@ export function afterBoardScroll(target: Target, start: Start, options: {
   const { prepare, ready, hold } = options
   const elements = Array.isArray(target) ? target : [target]
   if (prepare) for (const el of elements) el.dataset.preparing = ''
-  if (hold) elements[0].append(hold)
+  if (hold) elements[0].closest('.table')?.append(hold)
   let clear: (() => void) | undefined
   const stopWaiting = watch(stop)
   function release() {

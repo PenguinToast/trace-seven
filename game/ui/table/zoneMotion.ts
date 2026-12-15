@@ -1,15 +1,18 @@
 import { joinMessages, msg } from '../../engine/messages.ts'
 import type { Face, Side, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
+import { rival } from '../../protocol.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { duration } from '../animationSpeed.ts'
 import { cardLocations } from './choiceLabels.ts'
 import { cardFlight, handLanding, handSlot, pose, type CardFlight, type Landing } from './cardFlight.ts'
+import { sleeveLanding } from './drawMotion.ts'
+import { departingArt, holdHand, liftHand } from './handPickup.ts'
 import { boardFlash, midX, midY, previousFace, visibleBox } from './motionElements.ts'
 import { prepareFlight, clearFlight } from './motionLifecycle.ts'
-import { pileCaption, pileDestination } from './pileAnchor.ts'
+import { arrivingBacks, pileCaption, pileDestination, takeHandSlot, type HandSlot } from './pileAnchor.ts'
 import { pileName, type PileZone } from './piles.ts'
-import { flashReveals } from './revealMotion.ts'
+import { arrivalLayer, flashReveals } from './revealMotion.ts'
 import type { RevealedCard, ZoneMove } from './zoneMoves.ts'
 import './zoneMotion.css'
 
@@ -18,13 +21,13 @@ type Pile = ReturnType<typeof pileDestination>
 
 // Lift free of the row, turn sideways ice upright, then settle at the
 // receiving card's actual angle. Keep the same curve at every play speed.
-function recallPath(box: DOMRect, end: Landing, width: number, fromPile: boolean) {
+function recallPath(box: DOMRect, end: Landing, width: number, fromPile: boolean, hand?: HandSlot) {
   const x = midX(box), y = midY(box), dx = end.x - x, dy = end.y - y
-  const tilt = box.width > box.height ? 90 : 0
+  const tilt = hand?.angle ?? (box.width > box.height ? 90 : 0)
   const angle = end.slot?.angle ?? 0
   const size = end.slot ? end.slot.width / width : Math.min(.32, 23 / width)
   const bend = Math.max(-52, Math.min(52, dx * .23))
-  const lift = Math.max(15, Math.min(60, Math.abs(dy) * .14))
+  const lift = hand && y < innerHeight / 2 ? -Math.min(78, hand.strip * .52) : Math.max(15, Math.min(60, Math.abs(dy) * .14))
   return Array.from({ length: 33 }, (_, i) => {
     const t = i / 32, u = t * t * (3 - 2 * t), bow = 16 * t * t * (1 - t) * (1 - t)
     const turn = (dx < 0 ? 1 : -1) * 5.6 * Math.sin(2 * Math.PI * t) * Math.sin(Math.PI * t)
@@ -37,29 +40,35 @@ function recallPath(box: DOMRect, end: Landing, width: number, fromPile: boolean
   })
 }
 
-function fly({ layer, fx }: CardFlight, box: DOMRect, end: Landing, event: ZoneMove,
-  face: Face | undefined, art: Artwork, delay: number, fromPile: boolean) {
+function fly(batch: CardFlight, box: DOMRect, end: Landing, event: ZoneMove,
+  face: Face | undefined, art: Artwork, delay: number, fromPile: boolean, hand?: HandSlot) {
+  const { layer, fx } = batch
   const side: Side = event.face?.id ? cards[event.face.id].side : event.side
-  const width = Math.min(box.width, box.height)
+  const width = hand?.width ?? Math.min(box.width, box.height)
   const piece = document.createElement('div')
   piece.className = 'recallCard ' + side
   piece.style.width = width + 'px'
-  const image = previousFace(side, face, art)
+  const image = hand ? departingArt(hand) : previousFace(side, face, art)
   piece.append(image)
-  layer.append(piece)
-  fx(piece, recallPath(box, end, width, fromPile), flight, delay)
+  const root = hand ? liftHand(batch, hand, delay) : layer
+  arrivalLayer(batch, root, end, delay + flight).append(piece)
+  fx(piece, recallPath(box, end, width, fromPile, hand), flight, delay)
 
   // Fold a departing face into the player's sleeve. In the other direction,
   // reveal only the exact copy already visible in a hand on the mat.
-  const reveal = fromPile && end.slot
-  const hide = !fromPile && !end.slot && (event.destination === 'hand' || event.destination === 'deck' ||
+  const hidden = end.slot?.el.matches('.fanBack')
+  const reveal = fromPile && end.slot && !hidden
+  const hide = !fromPile && (!end.slot || hidden) && (event.destination === 'hand' || event.destination === 'deck' ||
     event.destination === 'discard' && side === 'corp')
-  if (face?.id && (hide || reveal)) {
+  if (image.matches('img') && (hide || reveal)) {
     const back = previousFace(side)
+    if (hidden) back.classList.add('departingBack')
     piece.append(back)
     const [first, last] = reveal ? [back, image] : [image, back]
-    fx(first, [{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(90deg)' }], 91, delay + 179, 'ease-in')
-    fx(last, [{ transform: 'rotateY(-90deg)' }, { transform: 'rotateY(0deg)' }], 91, delay + 270, 'ease-out')
+    fx(first, [{ rotate: 'y 0deg' }, { rotate: 'y 90deg' }], 91, delay + 179, 'ease-in')
+    fx(last, [{ rotate: 'y -90deg' }, { rotate: 'y 0deg' }], 91, delay + 270, 'ease-out')
+  } else if (hidden) {
+    image.classList.add('departingBack')
   } else if (!face?.id && box.width > box.height) {
     const logo = image.querySelector('svg')
     if (logo) fx(logo, [{ rotate: '-90deg' }, { rotate: '0deg' }], flight, delay, 'ease-in-out')
@@ -69,9 +78,19 @@ function fly({ layer, fx }: CardFlight, box: DOMRect, end: Landing, event: ZoneM
 export function animateZoneMoves(events: ZoneMove[], reveals: RevealedCard[], before: View, after: View,
   positions: Map<string, DOMRect>, art: Artwork) {
   const arena = document.querySelector<HTMLElement>('.table .arena')!
-  const table = arena.closest('.table')!
+  const table = arena.closest<HTMLElement>('.table')!
   const scrollTop = arena.scrollTop
-  return prepareFlight(arena, () => {
+  const outgoing = new Map<ZoneMove, HandSlot>()
+  for (const move of events) if (move.from === 'hand') {
+    const slot = takeHandSlot(positions, move.side, move.uid)
+    if (slot) outgoing.set(move, slot)
+  }
+  // A reveal can begin a run in the same frame. On a stacked mat the
+  // new run controls resize the receiving fan while its row is gliding.
+  const linked = reveals.some(r => r.move && r.move.side !== after.side)
+  const ready = linked ? () => !table.querySelector('.opponentFan')?.parentElement
+    ?.getAnimations({ subtree: true }).some(a => a.id === 'boardMotion' && a.playState === 'running') : undefined
+  return prepareFlight(table, () => {
     const mat = arena.getBoundingClientRect()
     const shift = scrollTop - arena.scrollTop
     const old = events.some(e => e.uid) ? cardLocations(before) : undefined
@@ -89,16 +108,18 @@ export function animateZoneMoves(events: ZoneMove[], reveals: RevealedCard[], be
     }
     const size = innerWidth < 600 ? 46 : 58
     const paths = new Map<ZoneMove, Landing & { box?: DOMRect; fromPile: boolean }>()
+    const backs = arrivingBacks(table, rival(after.side))
     for (const e of events) {
       // The copy can have a new handle or have left hand again already.
       // Never substitute another copy with the same title.
-      const card = e.destination === 'hand' && e.handUid ? handSlot(arena, e.handUid) : null
-      const end: Landing = (card && handLanding(card)) ?? getPile(e.side, e.destination)
+      const back = e.destination === 'hand' && e.side !== after.side && backs.shift()
+      const card = e.destination === 'hand' && e.handUid ? handSlot(table, e.handUid) : null
+      const end: Landing = (back ? sleeveLanding(back) : card && handLanding(card)) ?? getPile(e.side, e.destination)
       // A follow-up install choice may pan down to the hand. Keep the
       // launch point on the rig, moving it with that same pan.
-      const start = e.uid && positions.get(e.uid)
+      const start = e.from !== 'hand' && e.uid && positions.get(e.uid)
       const prior = start && shift ? new DOMRect(start.x, start.y + shift, start.width, start.height) : start
-      const slot = prior && visibleBox(e.from === 'hand' && e.side !== before.side ? table : arena, prior)
+      const slot = outgoing.get(e)?.box ?? (prior && visibleBox(arena, prior))
       const source = !slot && e.from !== 'board' ? getPile(e.side, e.from) : undefined
       const box = slot || (source && Math.hypot(source.x - end.x, source.y - end.y) > 28
         ? new DOMRect(source.x - size / 2, source.y - size * .7, size, size * 1.4) : undefined)
@@ -117,9 +138,10 @@ export function animateZoneMoves(events: ZoneMove[], reveals: RevealedCard[], be
         (card ? after[e.side].hand.find(f => f.uid === e.handUid) : e.face)
       const color = e.side === 'corp' ? '#ffb879' : '#73f5d7'
       let arrival = flashed.get(e) ?? 0
-      if (!arrival && box && count < 4) {
-        const delay = count++ * 48
-        fly(batch, box, end, e, face, art, delay, fromPile)
+      const hand = outgoing.get(e)
+      if (!arrival && box && (count < 4 || hand || card)) {
+        const delay = Math.min(count++, 5) * 48
+        fly(batch, box, end, e, face, art, delay, fromPile, hand)
         arrival = delay + flight
       }
       if (card) {
@@ -144,5 +166,5 @@ export function animateZoneMoves(events: ZoneMove[], reveals: RevealedCard[], be
     }
     if (moves.length) return clearFlight(layer, moves)
     layer.remove()
-  })
+  }, ready, holdHand([...outgoing.values()]))
 }

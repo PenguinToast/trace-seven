@@ -107,6 +107,10 @@
   gap: 0;
   border-radius: 0;
 }
+/* Turn the entire chosen back toward the other seat. The fan edge
+   clips the same artwork that travels to and from the board. */
+.fanBack .cardback, .departingBack,
+:is(.foldFlight, .drawFlight)[data-backs] .cardback { transform: rotate(180deg); }
 .fanBack {
   flex: none;
   width: var(--sleeve-width);
@@ -134,8 +138,6 @@
   font: 1.35rem cond;
 }
 .opponentFan.bare > span + span { margin-left: calc(var(--step) - var(--sleeve-width)); }
-.fanBack .cardback { transform: rotate(180deg); }
-.fanBack .cardback > svg { transform: translateY(-60%); }
 .opponentFan.bare:is(:hover, :focus-visible) { filter: brightness(1.25); background: none; }
 .opponentFan.bare:focus-visible { outline-offset: -2px; }
 

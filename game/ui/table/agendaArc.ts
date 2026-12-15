@@ -3,11 +3,12 @@ import { type Artwork } from '../cards/artwork.ts'
 import type { BoardEvent, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { duration } from '../animationSpeed.ts'
-import { awardMessage, stolenFromHQ, type Award } from './agendaFeedback.ts'
+import { awardMessage, departingHQ, type Award } from './agendaFeedback.ts'
 import { arcTally } from './counterCircuit.ts'
 import { boardFlash, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
 import { clearFlight } from './motionLifecycle.ts'
-import { departureBox, previousHandSlot } from './pileAnchor.ts'
+import { departingArt } from './handPickup.ts'
+import { departureBox, previousHandSlot, takeHandSlot } from './pileAnchor.ts'
 import './agendaArc.css'
 
 // The face starts edge-on. Effects leaving it use its revealed position.
@@ -94,10 +95,11 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
   const prior = installed && positions.get(installed.uid)
   // A rendered agenda can fly directly from HQ. A collapsed or scrolled
   // hand has no visible origin and retains the central server animation.
-  const stolen = installed ? undefined : stolenFromHQ(award, previous.corp.hand, previous.focus)
-  const hand = stolen && previousHandSlot(positions, stolen.uid)
+  const stolen = installed ? undefined : departingHQ(award, previous.corp.hand, previous.focus)
+  const pickup = play?.zone === 'hand' ? takeHandSlot(positions, play.side, play.uid) : undefined
+  const hand = stolen ? previousHandSlot(positions, stolen.uid) : pickup?.back ? undefined : pickup
   const playBox = play && departureBox(table, previous.side, play, positions, mat)
-  const origin = hand?.box ?? playBox ?? (prior && visibleBox(table.querySelector('.arena'), prior)) ??
+  const origin = hand?.box ?? pickup?.box ?? playBox ?? (prior && visibleBox(table.querySelector('.arena'), prior)) ??
     visibleBox(server?.querySelector('.roots')) ?? visibleBox(server?.querySelector('.sitename'))
   const start = origin ?? mat
 
@@ -123,8 +125,12 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
   const owner = cards[award.id].side
   const played = play?.zone === 'hand' && previous.side === owner ? previous[owner].hand :
     play?.zone === 'discard' ? previous[owner].discard : undefined
-  const back = hand ? undefined : previousFace(owner, installed ?? played?.find(f => f.uid === award.uid), cardArt)
+  const back = hand ? undefined : pickup ? document.createElement('div') :
+    previousFace(owner, installed ?? played?.find(f => f.uid === award.uid), cardArt)
   back?.classList.add('arcBack')
+  // Rotate the flight around the tilted sleeve. Its artwork already
+  // faces the other seat and must keep that orientation through the lift.
+  if (pickup?.back && back) back.append(departingArt(pickup))
   const front = document.createElement('div')
   front.className = 'arcCard'
   front.style.backgroundImage = 'url(' + cardArt(cards[award.id].art) + ')'
@@ -146,6 +152,13 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
     }))
   }
   const { width, height } = front.getBoundingClientRect()
+  if (pickup && layer.classList.contains('arcCompact')) {
+    // Start with a full printing even when the score caption has to
+    // crop the art to fit a short mat.
+    const full = width / .715 + 'px'
+    if (back) back.style.height = full
+    else fx(front, [{ height: full }, { height: height + 'px' }], 180)
+  }
   const x = midX(start), y = midY(start)
   const tx = midX(dest.box), ty = midY(dest.box)
   const clamp = (x: number, margin: number, bound: number) => Math.max(margin, Math.min(x, bound - margin))
@@ -167,12 +180,13 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
       hy = Math.max(top + height * .56, result.top - height * .54)
     }
   }
-  const size = origin ? Math.min(1, Math.max(.48, origin.width / width)) : .68
+  const size = pickup ? pickup.width / width : origin ? Math.min(1, Math.max(.48, origin.width / width)) : .68
   const turn = (x: number, y: number, size: number, roll: number, angle = 0) =>
     `translate(${x}px,${y}px) translate(-50%,-50%) perspective(640px) scale(${size}) rotate(${roll}deg) rotateY(${angle}deg)`
   const halfway = (angle: number) => turn((x + hx) / 2, (y + hy) / 2, .95, -4, angle)
+  if (pickup) fx(layer, [{ clipPath: pickup.clip }, { clipPath: 'inset(0px)' }], 108)
   if (back) fx(back, [
-    { opacity: 1, transform: turn(x, y, size, 0) }, { opacity: 1, transform: halfway(-90) },
+    { opacity: 1, transform: turn(x, y, size, pickup?.angle ?? 0) }, { opacity: 1, transform: halfway(-90) },
   ], 70, 0, 'ease-in')
 
   // A short hold at the top of the flip, then one curved flight.
