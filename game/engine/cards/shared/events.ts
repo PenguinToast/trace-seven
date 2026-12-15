@@ -50,7 +50,7 @@ export const needThreat = (g: Game, n: number) => threat(g) >= n ? undefined : m
 
 export const hasTag = (g: Game) => g.runner.tags > 0
 export const needTag = (g: Game) => hasTag(g) ? undefined : msg('The Runner must be tagged.')
-export const needUntagged = (g: Game) => hasTag(g) ? msg('The Runner must be untagged.') : undefined
+export { needUntagged } from '../../requirements.ts'
 
 export const defended = (g: Game) => g.servers.filter((s) => remote(s) && iced(s) && s.root.length).length
 

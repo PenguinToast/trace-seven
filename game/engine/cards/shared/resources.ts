@@ -76,8 +76,8 @@ export function ability(
       card: p.uid,
       id: p.id,
       ...(clicks && p.owner === R ? { dynamic: 'resource-action' } : {}),
-      ...(fx.runTargets && { runTargets: fx.runTargets(g, clicks) }),
-      ...(fx.runTargets && clicks > 1 ? { clickCost: clicks } : {}),
+      ...fx.runQuote?.(g, clicks),
+      ...(fx.runQuote && clicks > 1 ? { clickCost: clicks } : {}),
       exec: function* () {
         g.spendClicks(p.owner, clicks, p)
         yield* fx(g, p)

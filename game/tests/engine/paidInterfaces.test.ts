@@ -4,7 +4,7 @@ import { cards } from '../../catalog.ts'
 import { cardAbilities } from '../../engine/actions.ts'
 import { blockedBreaks, outsidePumps } from '../../engine/breakers.ts'
 import { english } from '../../engine/messages.ts'
-import { def } from '../../engine/pieces.ts'
+import { attachInstalled, def } from '../../engine/pieces.ts'
 import { needClicks } from '../../engine/requirements.ts'
 import { add, fixture, mock, next, play, put, rez, run } from '../rulings/rigCases.ts'
 
@@ -81,6 +81,10 @@ test('Penrose spends stealth for strength and a run credit to break a barrier on
   g.runner.credits = 0
   r.credits = 1
   const menu = () => cardAbilities(g, 'runner', { phase: r.phase }).filter(o => o.card === p.uid)
+  const barrier = def(p).abilities!.unavailable(g, p, 'runner', r.phase).find(a => a.kind === 'break')!
+  assert.equal(english(barrier.terms.detail!), 'barrier')
+  const [decoder] = blockedBreaks(g, p, r.phase)
+  assert.equal(english(decoder.terms.detail!), 'code gate')
   const boost = menu().find(o => o.dynamic === 'pump')
   assert.ok(boost)
   play(boost.exec!())
@@ -90,6 +94,7 @@ test('Penrose spends stealth for strength and a run credit to break a barrier on
   assert.ok(!menu().some(o => o.dynamic === 'pump'))
   const sub = menu().find(o => o.breakCount)
   assert.ok(sub)
+  assert.deepEqual(sub.terms, barrier.terms)
   play(sub.exec!())
   assert.ok(r.subs[0].broken)
   assert.equal(r.credits, 0)
@@ -143,4 +148,42 @@ test('An ice ability’s price and printed batch independently govern eligibilit
     assert.equal(g.runner.clicks, 0)
     assert.equal(r.subs.filter(s => s.broken).length, count)
   }
+})
+
+test('A restricted interface keeps its printed batch and price when its target changes', () => {
+  for (const [id, target, count] of [['tunnel_vision', 'diviner', 2], ['umbrella', 'diviner', 3], ['living_mural', 'tithe', 1]] as const) {
+    const g = fixture()
+    // Install the Mural on ice guarding a different server.
+    if (id === 'living_mural') rez(g, 'ping', 'rd')
+    const p = put(g, id), ice = rez(g, target)
+    const r = run(g, ice)
+    r.phase = 'encounter-ice'
+    g.boost(p, 10)
+    const menu = () => cardAbilities(g, 'runner', { phase: r.phase }).filter(o => o.card === p.uid)
+    const [blocked] = blockedBreaks(g, p, r.phase)
+    assert.equal(blocked.kind, 'break')
+    assert(!menu().some(o => o.breakCount || o.breakQuote || o.dynamic === 'auto-pump-and-break'))
+    if (id === 'tunnel_vision') g.flags['mark:hq'] = 1
+    else if (id === 'umbrella') put(g, 'botulus')
+    else attachInstalled(p, ice)
+    const legal = menu().find(o => o.breakCount)!
+    assert.equal(legal.breakCount, count)
+    assert.deepEqual(blocked.terms, legal.terms)
+  }
+})
+
+test('F2P checks for tags at resolution only when the ice supplies the ability', () => {
+  const g = fixture(), ice = rez(g, 'f2p'), p = put(g, 'num')
+  const r = run(g, ice)
+  r.phase = 'encounter-ice'
+  g.boost(p, 10)
+  const menu = () => cardAbilities(g, 'runner', { phase: r.phase })
+  assert(menu().some(a => a.card === ice.uid && a.breakCount))
+  g.runner.tags = 1
+  assert.match(english(blockedBreaks(g, ice, r.phase)[0].reason), /untagged/)
+  // The target could have been selected before a payment reaction gave a tag.
+  play(g.breakSubs(ice, 1, [r.subs[0]]))
+  assert(!r.subs[0].broken)
+  play(menu().find(a => a.card === p.uid && a.breakSelected)!.breakSelected!([0]))
+  assert(r.subs[0].broken)
 })

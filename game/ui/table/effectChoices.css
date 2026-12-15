@@ -2,7 +2,7 @@
   display: block;
   text-wrap: pretty;
 }
-.commands [data-caution] .modeLabel { display: grid; gap: 3px; }
+:is(.commands, .cardQuickMenu) [data-caution] .modeLabel { display: grid; gap: 3px; min-width: 0; }
 .commands [data-caution] strong { color: var(--gold); font: 1.13rem cond; }
 .commands [data-caution] .modeLabel > span + span { color: var(--dim); font-size: .93em; }
 .modeWarning {

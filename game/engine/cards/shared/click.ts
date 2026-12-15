@@ -23,7 +23,7 @@ export function click(
       pickVerb: english(verb), pickVerbMessage: verb,
       ...(!additionalCost && { singleClick: true as const }),
       ...(dynamic && { dynamic }),
-      ...(effect.runTargets && { runTargets: effect.runTargets(g, 1) }),
+      ...effect.runQuote?.(g, 1),
       exec: function* () {
         g.spendClicks(side, 1, p)
         if (markUsed) p.marks.used = g.serial

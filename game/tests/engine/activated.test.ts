@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { english } from '../../engine/messages.ts'
 import { registry } from '../../registry.ts'
-import { add, fixture, put } from '../rulings/rigCases.ts'
+import { add, fixture, next, play, put } from '../rulings/rigCases.ts'
 
 test('A blocked mode explains its own requirement while the other mode stays legal', () => {
   const g = fixture()
@@ -75,4 +75,28 @@ test('A public payout uses the current balance in both states without changing t
   assert.deepEqual(blocked.terms, offer.terms)
   assert.equal(english(blocked.terms.effect), 'Take 1₡')
   assert.equal(english(ability.turnActions![0].label!), 'Take 3₡')
+})
+
+test('Empty Cataloguer and Nga cannot spend power or replace a breach', () => {
+  const g = fixture()
+  const cataloguer = put(g, 'cataloguer')
+  const nga = put(g, 'nga')
+  cataloguer.counters.power = 0
+  delete nga.counters.power
+  play(g.makeRun('rd'), d => {
+    assert.notEqual(d.focus, cataloguer)
+    assert.notEqual(d.focus, nga)
+    return next(d)
+  })
+  assert.equal(g.flags['breach:rd'], 1)
+  const ability = registry[cataloguer.id].abilities!
+  assert.deepEqual(ability(g, cataloguer, 'runner', 'action'), [])
+  const [blocked] = ability.unavailable(g, cataloguer, 'runner', 'action')
+  assert.match(english(blocked.reason), /1 power counter/)
+  cataloguer.counters.power = 1
+  const [offer] = ability(g, cataloguer, 'runner', 'action')
+  assert.deepEqual(offer.terms, blocked.terms)
+  play(offer.exec!())
+  assert.equal(cataloguer.zone, 'discard')
+  assert.equal(g.flags['breach:rd'], 2)
 })

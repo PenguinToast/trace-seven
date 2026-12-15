@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { decks } from '../../catalog.ts'
 import { movePrefix } from '../../protocol.ts'
 import { matchStore } from '../../server/matchStore.ts'
+import { observerSnapshot } from '../../server/spectator.ts'
 import { localServer, peerSeat, session } from './testServer.ts'
 
 test('A queued turn survives a server restart and rewinds to the original order decision', async t => {
@@ -24,8 +25,16 @@ test('A queued turn survives a server restart and rewinds to the original order 
   }
   const game = session(match.id)
   const watch = () => game.watch(player)
+  const coach = async () => {
+    const current = await store.get('matches', match.id)
+    const head = await store.head(current)
+    return observerSnapshot(current, head, head.frame.corp).view
+  }
   const start = await watch()
   assert.ok(start.view.reaction?.order)
+  const ordering = await coach()
+  assert.ok(ordering.reaction?.ordering)
+  assert.equal(ordering.reaction?.order, undefined)
   const orderKeys = ['csr_campaign', 'public_health_portal'].map(id => start.view.actions.find(a => a.id === id)!.key)
   const plan = { ...game.stamp(start), key: movePrefix.order + orderKeys[0], orderKeys }
   await assert.rejects(player.send('move', { ...plan, key: orderKeys[0] }))
@@ -33,6 +42,10 @@ test('A queued turn survives a server restart and rewinds to the original order 
   await player.send('move', plan)
   const question = (await watch()).view
   assert.equal(question.reaction?.queued?.[0].id, 'public_health_portal')
+  const resolving = await coach()
+  assert.equal(resolving.reaction?.source, question.reaction?.source)
+  assert.equal(resolving.prompt, question.prompt)
+  assert.equal(resolving.reaction?.queued, undefined)
   await restart()
   player = await peer('a')
   await game.move(player, 'cancel-order')

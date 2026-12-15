@@ -10,6 +10,7 @@ import { def, encounterAbility, sub } from './pieces.ts'
 import { passIce } from './run.ts'
 import { bag, offRun } from './state.ts'
 import { describeSub, EncounterRow, iceSubs, refreshSubs, replacementSub, settleSub } from './encounterSubs.ts'
+import { iceBreakRestriction } from './requirements.ts'
 import { printedCap } from './encounterData.ts'
 import { isVisible } from './projection.ts'
 import type { LiveCascadeRow, Resolution } from './cascades.ts'
@@ -35,10 +36,11 @@ export function printedLeft(g: Game, ice: Piece, source: Piece) {
     : Math.max(0, limit - g.run!.subs.filter((s) => s.native && s.broken).length)
 }
 export function breakLimit(g: Game, ice: Piece, source: Piece) {
+  // Recheck the ice's own ability after payments and any reactions.
+  if (source === ice && iceBreakRestriction(g, def(ice).iceBreakRestriction)) return 0
   const left = g.printedLeft(ice, source)
-  const max = def(ice).maxBreak?.(g, ice, source) ?? Infinity
-  if (left === Infinity) return max
-  return Math.min(max, left + g.run!.subs.filter((s) => !s.native && !s.broken && !s.fired).length)
+  if (left === Infinity) return left
+  return left + g.run!.subs.filter((s) => !s.native && !s.broken && !s.fired).length
 }
 export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['subs'], creditsPaid = 0): Flow {
   if (g.run?.flags['noBreak' + p.uid] || (!sub(p, 'icebreaker') && g.mod('nonBreaker', p))) return

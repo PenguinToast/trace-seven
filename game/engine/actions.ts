@@ -1,6 +1,6 @@
 import { needClicks, needCredits } from './requirements.ts'
 import { reply, ask, mechanic } from './effects.ts'
-import { appendLabel, cardName, english, msg, named, serverName } from './messages.ts'
+import { type Message, appendLabel, cardName, english, msg, named, serverName } from './messages.ts'
 import * as L from './logMessages.ts'
 import { cards } from '../catalog.ts'
 import type { Side } from '../types.ts'
@@ -16,7 +16,7 @@ import { rezCandidate, rezFee, rezReason } from './rez.ts'
 import { scoreCandidate, scoreReason } from './agenda.ts'
 import { advanceCost, poolAfter } from './payments.ts'
 import { purge } from './purge.ts'
-import { runCosts } from './run.ts'
+import { canPayRun, runCosts } from './run.ts'
 import { abilityKind } from './abilityIdentity.ts'
 
 // Printed plays from discard are abilities of that copy. Expend is
@@ -83,6 +83,12 @@ export function repeatRestriction(g: Match, kind: string) {
   if (g.distinctAction && g.flags['action:' + kind]) return msg('Requires a different action this turn.')
 }
 
+function warn(o: Option, warning: Message) {
+  o.secondary = true
+  o.playWarningMessage = warning
+  o.playWarning = english(warning)
+}
+
 export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
   const pl = g[side]
   if (pl.clicks <= 0) {
@@ -137,12 +143,10 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
     const d = def(p)
     options.push(...(d.handAbilities?.(g, p, side, clickWindow.phase) ?? []))
     const { playWarning } = d
-    const addPlay = playWarning || d.play?.runTargets ? (o: Option, cost = 1) => {
-      const warning = playWarning?.(g, p) ?? (o.runTargets?.length === 0 ? msg('No affordable server for this run') : undefined)
+    const addPlay = playWarning || d.play?.runQuote ? (o: Option, cost = 1) => {
+      const warning = playWarning?.(g, p) ?? o.playWarningMessage
       if (warning) {
-        o.secondary = true
-        o.playWarningMessage = warning
-        o.playWarning = english(warning)
+        warn(o, warning)
         if (typeof o.creditCost === 'number' && !d.payExtra) {
           const purpose = isEventOrOperation(p) ? 'play' : 'install'
           o.poolAfter = poolAfter(g, side, o.creditCost, g.money(side, purpose, p), purpose)
@@ -156,7 +160,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
     if (quote) {
       const { cost, clicks, price } = quote
       const play = priced(action('play', msg('Play {0}', cardName(p)), p, () => g.operation(p)), price)
-      if (d.play?.runTargets) play.runTargets = d.play.runTargets(g, clicks, cost, d.blanksIdentities)
+      if (d.play?.runQuote) Object.assign(play, d.play.runQuote(g, clicks, cost, d.blanksIdentities))
       addPlay(play, clicks)
     } else {
       offerInstalls(g, side, p, addPlay)
@@ -165,9 +169,12 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
   for (const p of pl.discard) options.push(...(def(p).discardAbilities?.(g, p, side, clickWindow.phase) ?? []))
   if (side === 'runner') {
     const corp = g.activeCards('corp')
+    let available: number | undefined
+    const credits = () => available ??= g.money('runner')
     for (const s of g.servers) {
-      const { fee, clicks } = runCosts(g, s.id, corp)
-      if (fee <= g.money('runner') && clicks < pl.clicks) {
+      const cost = runCosts(g, s.id, corp)
+      if (canPayRun(cost, pl.clicks - 1, credits)) {
+        const { fee, clicks } = cost
         const run = action('run', msg('Run {0}', serverName(s.label)), undefined, () => g.makeRun(s.id), s.id)
         if (fee) priced(run, fee)
         if (clicks) {
@@ -281,6 +288,7 @@ export function cardAbilities(g: Match, side: Side, window: CardWindow): Option[
     const d = def(p)
     for (const a of d.abilities?.(g, p, side, phase) ?? []) {
       const option = { id: p.id, card: p.uid, ...a, [sourcePiece]: p }
+      if (option.playWarningMessage) warn(option, option.playWarningMessage)
       if (d.quickAbility && d.quickAbility.mode === a.abilityMode) {
         const { mode, badge, ...quick } = d.quickAbility
         option.quickAbility = quick

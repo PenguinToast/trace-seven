@@ -33,8 +33,8 @@ export function printedCap(rule: PrintedCap, server?: string, advancement = 0) {
   return rule.limit
 }
 
-type IcePreview = { subs: SubEffect[]; clicks?: number; credits?: number; batch?: number; onRez?: true; printedCap?: PrintedCap; encounterLoss?: number }
-type Rates = { cost?: number; batch?: number; boost?: number; fee?: number }
+type IcePreview = { subs: SubEffect[]; clicks?: number; credits?: number; batch?: number; restriction?: Definition['iceBreakRestriction']; onRez?: true; printedCap?: PrintedCap; encounterLoss?: number }
+type Rates = { target?: NonNullable<Definition['breaker']>['target']; cost?: number; batch?: number; boost?: number; fee?: number }
 
 const fixed = (rate: number | Value) => typeof rate === 'number' ? rate : undefined
 
@@ -52,13 +52,13 @@ export function encounterData(cards: Record<string, Card>, definitions: Record<s
         printedCap: typeof d.maxPrintedBreak === 'object' ? d.maxPrintedBreak : undefined,
         encounterLoss: d.encounter?.subEffect?.creditLoss,
         ...(d.rez && { onRez: true }),
-        batch: d.iceBreakCount,
+        batch: d.iceBreakCount, restriction: d.iceBreakRestriction,
         clicks: d.iceBreakCost && d.iceBreakCost < 0 ? -d.iceBreakCost : undefined,
         credits: d.iceBreakCost !== undefined && d.iceBreakCost >= 0 ? d.iceBreakCost : undefined,
       }
     }
     const b = d.breaker
-    if (b) breakerRates[id] = { cost: fixed(b.breakCost), batch: fixed(b.breaks), boost: fixed(b.pump), fee: fixed(b.pumpCost) }
+    if (b) breakerRates[id] = { cost: fixed(b.breakCost), batch: b.breaks, target: b.target, boost: fixed(b.pump), fee: fixed(b.pumpCost) }
   }
   return { icePreview, breakerRates }
 }

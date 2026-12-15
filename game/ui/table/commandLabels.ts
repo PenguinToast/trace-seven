@@ -35,10 +35,11 @@ function abbreviated(message: Message, verb: Message): Message {
 export type OptionText = {
   verb: string; gain?: string; cost?: string; detail?: string; icon?: ActionCaption['icon']; immediate?: boolean
   creditGain?: boolean
+  warning?: string
 }
 
-export function optionLabel({ verb, gain, cost, detail }: OptionText) {
-  return [verb, gain, cost, detail].filter(Boolean).join(' · ')
+export function optionLabel({ warning, verb, gain, cost, detail }: OptionText) {
+  return [warning, verb, gain, cost, detail].filter(Boolean).join(' · ')
 }
 
 export function optionText(caption: ActionCaption, render: (m: Message) => string, detail?: string): OptionText {
@@ -105,10 +106,23 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
     const move = a.dynamic === 'auto-pump-and-break'
       ? line(msg('Break all'), fullBreakPrice(a)) : short ?? decisionMessage(v, a)
     const detail = notes.get(a)
-    if (useRows && (chosen || a.kind === 'choice') && !a.playWarning) {
+    // Break all and other specialized pickers keep their own layout. Each
+    // neighboring printed action still owns its effect, price and details.
+    const printed = chosen && a.card === chosen.uid && (a.terms || a.playWarning) &&
+      !isCardPick(a) && !a.trigger && !a.access && a.dynamic !== 'auto-pump-and-break'
+    if (printed || (useRows && (chosen || a.kind === 'choice'))) {
       const review = a.programInstall && installIntent(v, a, editInstall)
       const caption = actionCaption(a, v) ?? { verb: move, cost: review && a.installCost != null ? price(a.installCost) : undefined }
       const option = optionText(review ? { ...caption, verb: msg('Install & trash programs…') } : caption, render, detail)
+      if (a.playWarning) {
+        option.warning = a.playWarningMessage ? render(a.playWarningMessage) : a.playWarning
+        if (a.kind === 'play' && option.cost) {
+          option.verb += ' ' + render(msg('anyway ·')) + ' ' + option.cost
+          option.cost = undefined
+        }
+        if (a.poolAfter !== undefined)
+          option.detail = [option.detail, render(msg('{0}₡ after payment', a.poolAfter))].filter(Boolean).join(' · ')
+      }
       const label = optionLabel(option)
       return { label, spoken: label, option }
     }

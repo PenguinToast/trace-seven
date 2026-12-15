@@ -46,11 +46,19 @@ export const removeSelf = {
   pay: (g: Game, p: Piece) => g.removeFromGame(p),
 }
 
-export function spendCounters(type: 'power' | 'advancement', amount: number) {
+export function counterCost(type: 'power' | 'advancement', amount: number) {
   return {
-    cost: counter(amount, type),
+    amount, cost: counter(amount, type),
     need: (p: Piece) => needCounter(p, type, amount),
+  }
+}
+
+export function spendCounters(type: 'power' | 'advancement', amount: number) {
+  const price = counterCost(type, amount)
+  return {
+    ...price,
     pay(g: Game, p: Piece) {
+      if (price.need(p)) throw Error('Insufficient hosted counters')
       if (type === 'power') addCounters(g, p, type, -amount)
       else p.counters[type] -= amount
     },

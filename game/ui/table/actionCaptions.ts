@@ -21,7 +21,7 @@ export function termsCaption({ effect, cost, detail, cue, creditGain }: ActionTe
 export function actionCaption(a: Action, v: View): ActionCaption | undefined {
   if (a.terms) return termsCaption(a.terms)
   if (a.kind === 'score') return termsCaption(basicTerms('score'), 'score')
-  if (a.creditCost === undefined || a.playWarning) return
+  if (a.creditCost === undefined) return
   if (a.kind === 'rez' || a.kind === 'advance')
     return termsCaption(basicTerms(a.kind, a.creditCost, a.clickCost), a.kind)
   if (a.kind === 'trash-resource') {

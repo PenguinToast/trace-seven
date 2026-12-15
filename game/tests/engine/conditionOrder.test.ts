@@ -46,6 +46,23 @@ test('Alarm Clock waits for Rezeki to pay the HQ fee and still asks whether to r
   assert.equal(g.run, undefined)
 })
 
+test('Alarm Clock needs the HQ click toll but charges no activation click', () => {
+  const g = rig()
+  const clock = put(g, 'alarm_clock')
+  live(g, 'cold_site_server', 'hq').counters.power = 3
+  g.runner.credits = 3
+  g.runner.clicks = 2
+  exercise(g.emit('turnStart'), () => assert.fail('Cannot afford the HQ click toll'))
+  g.runner.clicks = 3
+  let offered = false
+  exercise(g.emit('turnStart'), d => {
+    assert.equal(d.focus, clock)
+    offered = true
+    return idx(d, 'No')
+  })
+  assert(offered)
+})
+
 test('The first advancement from La Costa turns on Charlotte within the same window', () => {
   const g = fixture()
   const charlotte = live(g, 'charlotte_cacador')

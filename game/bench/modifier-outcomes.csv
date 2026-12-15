@@ -111,7 +111,7 @@ esca,revealFromRD,tests/engine/outcomesSharedValues.test.ts,"Accessing a card fr
 euler,breaker,tests/engine/outcomesShared.test.ts,"Alternate interfaces and counter breakers keep their ordinary boost and break prices",asserted
 eye_for_an_eye,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Tag requirements apply at play time and distinguish one tag, two tags and zero tags",asserted
 f2p,iceBreakCost,tests/engine/outcomesShared.test.ts,"The Runner can break ice with its printed click or credit cost, except F2P while tagged",asserted
-f2p,maxBreak,tests/engine/outcomesShared.test.ts,"The Runner can break ice with its printed click or credit cost, except F2P while tagged",asserted
+f2p,iceBreakRestriction,tests/engine/outcomesShared.test.ts,"The Runner can break ice with its printed click or credit cost, except F2P while tagged",asserted
 fencer_fueno,creditFor,tests/engine/coreAudit.test.ts,"CR 1.16, 10.3.4 · spending from two companions for one install rewards Keiko once",asserted
 flagship,location,tests/engine/outcomesSharedLegality.test.ts,"Restricted upgrades can target only their printed servers",asserted
 flagship,mod.noSuccess,tests/engine/expanded.test.ts,"NRDB 1371 1372 1373 1374 · Flagship limits additional accesses after payment or trash but stops on capture",asserted

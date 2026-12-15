@@ -3,6 +3,7 @@ import type { Face, UnavailableAction, View } from '../../types.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { richText } from '../richText.tsx'
 import { termsCaption } from '../table/actionCaptions.ts'
+import { cardRows } from '../table/board.ts'
 import { optionLabel, optionText, type OptionText } from '../table/commandLabels.ts'
 import { CardOption } from '../table/CardOption.tsx'
 import { Readout } from '../table/Readout.tsx'
@@ -19,7 +20,8 @@ export function useUnavailable(face?: Face) {
 
 // Never transfer an open tooltip to another copy or printed mode.
 export function unavailableKey(face: Face, action: UnavailableAction, index: number) {
-  return `unavailable:${face.uid}:${action.abilityMode ?? (action.kind ?? '') + ':' + index}`
+  const mode = action.abilityMode ?? action.abilityOrder ?? (action.kind ?? '') + ':' + index
+  return `unavailable:${face.uid}:${mode}`
 }
 
 // Keep a disabled action focusable for its explanation. It has no command,
@@ -43,6 +45,6 @@ export function UnavailableDetails({ face }: { face: Face }) {
   const actions = useUnavailable(face)
   if (!actions.length) return null
   return <div className="commands unavailableActions">
-    {actions.map((action, i) => <UnavailableButton key={unavailableKey(face, action, i)} action={action} />)}
+    {cardRows([], actions).map((action, i) => <UnavailableButton key={unavailableKey(face, action, i)} action={action} />)}
   </div>
 }

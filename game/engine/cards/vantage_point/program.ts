@@ -1,4 +1,3 @@
-import { needCredits } from '../../requirements.ts'
 import { needUnused, needHosted } from '../../activated.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { programRunEffects } from '../../gameplayMessages.ts'
@@ -64,7 +63,7 @@ export const programCards: Record<string, Definition> = {
       { effect: msg('Run Archives'), cue: 'run', detail: programRunEffects.baker },
       msg('Run Archives'),
       runAt('archives', function (g, p) { p.marks.used = g.serial }, { useSource: 1 }),
-      (g, p) => needUnused(g, p) ?? needCredits(g.runFee('archives'), g.money('runner')),
+      needUnused,
     ),
     when: { beforeApproach: publicCondition((g, p) => g.run?.source === p && at('archives')(g) && money(g, p, true) > 0) },
     on: {

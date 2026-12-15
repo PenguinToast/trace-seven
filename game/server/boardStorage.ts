@@ -119,7 +119,7 @@ export function encodePosition(header: Header, rev: number, state: Position, pre
 // The grip shortcut previews later decisions. Its pump still has the same
 // identity, payment and card picker in recordings made before the preview.
 const encodeOffer = jsonEncoder(key => key === 'message' || key.endsWith('Message') || key === 'defaultDecline' ||
-  key === 'boostCredits' || key === 'gripPump' || key === 'gripBreak')
+  key === 'boostCredits' || key === 'gripPump' || key === 'gripBreak' || key === 'abilityOrder')
 export function offerFingerprint(view: View, menu: string[]) {
   const offer = encodeOffer([view.decision, menu, view.prompt, view.actions])
   return createHash('sha256').update(offer).digest().subarray(0, 16).toString('base64url')

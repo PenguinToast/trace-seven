@@ -212,6 +212,8 @@ export type Action = {
   trashFromHQ?: number // additional cards the Corp must trash to remove this resource
   breakCount?: number
   abilityMode?: string
+  // Live presentation order within a copy. Never identifies a choice.
+  abilityOrder?: number
   clickCost?: number
   // A single, simple click ability eligible for direct activation on its card.
   singleClick?: true

@@ -1,7 +1,8 @@
 import { timingSafeEqual } from 'node:crypto'
+import { playbackBoard } from '../engine/playbackBoard.ts'
 import { playerName, type Snapshot, type WatchTarget } from '../protocol.ts'
 import type { View } from '../types.ts'
-import { matchBacks, matchViewing, publicFullViewing, seatView, withoutPlans, type Head, type Match, type Seat } from './model.ts'
+import { matchBacks, matchViewing, publicFullViewing, seatView, type Head, type Match, type Seat } from './model.ts'
 import { spectatorChatEnabled } from './chat.ts'
 import { check, identifier, type Fields } from './validation.ts'
 
@@ -33,19 +34,27 @@ export function subscribe(m: Match, p: Fields): Subscription {
 
 // Never fall back to a seat, even on a finished table with a shared replay.
 // The public recording has its own transcript and no actionable decisions.
-export function spectatorSnapshot(m: Match, head: Head): Snapshot {
+function publicBoard(m: Match, head: Head) {
   const view = head.frame.spectator
   check(m.room && m.spectators && view && !view.actions.length &&
     !view.decklist && !view.focus && !view.prompt && !view.stops &&
     !view.corp.deckOrder && !view.runner.deckOrder, 'Spectating unavailable')
-  return { ...observerSnapshot(m, head, view), ...matchViewing(m) }
+  return view
 }
 
-// The caller supplies the authorized perspective. A read-only board has
-// no play controls, pending seat preferences, room keys or chat grants.
+export function spectatorSnapshot(m: Match, head: Head): Snapshot {
+  return { ...observerSnapshot(m, head, publicBoard(m, head)), ...matchViewing(m) }
+}
+
+// Start with the same board facts as playback. Only add the live context
+// for the authorized perspective. Saved orders and queued answers stay private.
 function readOnly(view: View): View {
-  const { holding, reviewPrograms, programInstall, manualFunding, manualWindows, stops, responses, unavailable, ...board } = withoutPlans(view)
-  return { ...board, actions: [] }
+  const { log, reason, window, prompt, promptMessage, responding } = view
+  const { ordering, source, parent } = view.reaction ?? {}
+  return {
+    ...playbackBoard(view), log, reason, window, prompt, promptMessage, responding, actions: [],
+    reaction: ordering || source || parent ? { ordering, source, parent } : undefined,
+  }
 }
 
 export function observerSnapshot(m: Match, head: Head, view: View): Snapshot {
@@ -67,15 +76,13 @@ export function observerSnapshot(m: Match, head: Head, view: View): Snapshot {
 
 export function viewingSnapshot(m: Match, head: Head, s: Subscription): Snapshot {
   check(permitsViewing(m, s), 'This watch link is unavailable.')
-  const snap = spectatorSnapshot(m, head)
+  const publicView = publicBoard(m, head)
   const { perspective } = s
-  snap.perspective = perspective
-  if (perspective !== 'public') {
-    const view = perspective === 'omni' ? head.frame.omni : seatView(head.frame, perspective)
-    check(view, 'Perspective unavailable')
-    snap.view = readOnly(view)
-    snap.brief.side = view.side
-    if (perspective !== 'omni') snap.decklist = m.seats[perspective].deck?.cards
+  const view = perspective === 'public' ? publicView :
+    perspective === 'omni' ? head.frame.omni : seatView(head.frame, perspective)
+  check(view, 'Perspective unavailable')
+  return {
+    ...observerSnapshot(m, head, view), ...matchViewing(m), perspective,
+    ...(perspective !== 'public' && perspective !== 'omni' && { decklist: m.seats[perspective].deck?.cards }),
   }
-  return snap
 }

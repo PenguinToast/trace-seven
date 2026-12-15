@@ -1,6 +1,6 @@
 import { activated, needCounter } from '../../activated.ts'
 import { needCredits } from '../../requirements.ts'
-import { breakLabel, breakRestriction, needIce, needIceType, needStrength, pumpTerms } from '../../breakRequirements.ts'
+import { breakLabel, breakRestriction, interfaceTerms, needIce, needIceType, needStrength, pumpTerms } from '../../breakRequirements.ts'
 import { publicCondition } from '../../publicQuestion.ts'
 import { payCredits, spendClicks, termsOffer } from '../../actionTerms.ts'
 import { EncounterRow, namedSub } from '../../encounterSubs.ts'
@@ -270,7 +270,7 @@ export function trashHandFor(print: TrashCost['print'], prompt: Message): Effect
 export function breaker(
   type: string,
   breakCost: number | Value,
-  breaks: number | Value,
+  breaks: number,
   pumpCost: number | Value,
   pump: number,
 ): Definition {
@@ -361,12 +361,12 @@ export function customBreak(
 ): NonNullable<Definition['abilities']> {
   const perSub = typeof pay === 'string'
   const otherCost = breakCostLabel(cost)
-  const terms = (count?: number) => ({
-    effect: perSub && count ? msg('Break {0}', count) : breakLabel(count ?? n),
-    cost: perSub ? msg('{0}₡ + {1}', count ?? 'X', otherCost) : otherCost,
-  })
+  const terms = (p: Piece, count?: number) => interfaceTerms(p, type,
+    perSub && count ? msg('Break {0}', count) : breakLabel(count ?? n),
+    perSub ? msg('{0}₡ + {1}', count ?? 'X', otherCost) : otherCost,
+  )
   return activated({
-    side: 'runner', kind: 'break', terms: terms(),
+    side: 'runner', kind: 'break', publicTerms: (_g, p) => terms(p),
     need: (g, p, _side, phase) => needIce(g, phase) ?? needIceType(g, type) ?? breakRestriction(g, p)
       ?? need(g, p) ?? needStrength(g, p)
       ?? (perSub ? needCredits(1, g.money('runner', 'ability', p)) : undefined),
@@ -381,12 +381,12 @@ export function customBreak(
     if (!max) return []
     const options = perSub ? Array.from({ length: max }, (_, i) => i + 1) : [max]
     return options.map((count) => {
-      const offer = terms(count)
+      const offer = terms(p, count)
       return {
         kind: 'ability',
         [choiceValue]: 'custom-break/' + count,
         card: p.uid,
-        ...labeled(joinMessages([offer.effect, offer.cost])),
+        ...labeled(joinMessages([offer.effect, offer.cost!])),
         terms: offer,
         creditCost: perSub ? count : typeof cost === 'number' ? cost : undefined,
         ...singleBreak(g, p, count, otherCost, pay),

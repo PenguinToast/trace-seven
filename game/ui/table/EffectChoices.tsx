@@ -51,17 +51,6 @@ export function EffectLabel({ row, children }: { row: Row; children: React.React
   </span>
 }
 
-export function WarnedPlay({ action, install }: { action: Action; install: boolean }) {
-  const clicks = action.clickCost ?? 1
-  const { t, translate } = useLanguage()
-  const price = (action.creditCost ?? 'X') + '₡ · ' + t(clicks === 1 ? '{n} click' : '{n} clicks', { n: clicks })
-  return <span className="modeLabel">
-    <strong>{action.playWarningMessage ? translate(action.playWarningMessage) : action.playWarning}</strong>
-    <span>{install ? t('Install') : t('Play')} {t('anyway ·')} {richText(price)}</span>
-    {action.poolAfter !== undefined && <span>{richText(t('{0}₡ after payment', { 0: action.poolAfter }))}</span>}
-  </span>
-}
-
 export function ResolvedEffect({ row }: { row: Row }) {
   const { t, text, label } = useLanguage()
   return <button type="button" className="modeResolved" disabled aria-label={text(label(row)) + ' · ' + t('Resolved')}>

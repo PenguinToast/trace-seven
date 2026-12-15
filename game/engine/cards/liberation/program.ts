@@ -21,7 +21,6 @@ import {
   breaker,
   counter,
   customBreak,
-  is as iceIs,
   threat,
 } from '../shared/ice.ts'
 import { accessBonus, once, earn, hostedIce, is, money, paid, pay, program, remove, place, spendPower } from '../shared/rig.ts'
@@ -154,8 +153,7 @@ export const programCards: Record<string, Definition> = {
   living_mural: {
     breaker: {
       type: 'sentry', breakCost: 1, pumpCost: 1, pump: 2,
-      breaks: (g, p) => p.host?.server && g.run?.ice?.server === p.host.server ? 1 : 0,
-      zeroBreaks: msg('Only on ice protecting the same server as the host.'),
+      breaks: 1, target: 'hostServer',
     },
     hostIce: true,
     install: orderAs(g => threat(g) < 4 ? 'noTargets' : undefined, function* (g, p) {
@@ -192,8 +190,7 @@ export const programCards: Record<string, Definition> = {
     breaker: {
       type: 'code gate',
       breakCost: 2,
-      zeroBreaks: msg('Requires a trojan on this ice.'),
-      breaks: (g, p, t) => (g.rig.some((q) => iceIs(q, 'trojan') && q.host === t) ? 3 : 0),
+      breaks: 3, target: 'trojan',
       pump: 0,
       pumpCost: 0,
       onBreak: function* (g, p) {

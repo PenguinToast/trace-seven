@@ -12,7 +12,7 @@ import type { Definition, Effect, Flow, Game, Option, Piece, Run } from './api.t
 import { choiceValue } from './api.ts'
 import { activated, needEncounter } from './activated.ts'
 import {
-  breakerValue, breakRestriction, iceBreakReason, interfaceReason, needIce, needIceType, noBreak,
+  breakRestriction, iceBreakReason, interfaceReason, needIce, needIceType, noBreak,
   outsideBoost, printedBreak, printedIceBreak, printedPump, withDuration,
 } from './breakRequirements.ts'
 import { action, def, priced } from './pieces.ts'
@@ -35,8 +35,7 @@ export function canPumpToBreak(g: Game, p: Piece) {
   const d = def(p)
   if (d.pumpTarget) return d.pumpTarget(g, p, ice)
   const b = alternateInterface(g, p, ice, d) ?? d.breaker
-  // A fixed zero is a pump paired with a custom manual interface.
-  return !!b && !interfaceReason(g, b, b.breaks === 0 ? 1 : breakerValue(g, p, ice, b.breaks))
+  return !!b && !interfaceReason(g, p, ice, b)
 }
 
 export function boostWithCounter(g: Game, p: Piece, type: PumpCounter) {
@@ -316,7 +315,7 @@ function usable({ g, p, ice, pending, id, alternate }: PlannedBreak) {
   const d = def(p)
   const b = alternate ? alternateInterface(g, p, ice, d) : d.breaker
   if (b && p.id === id && p.zone === 'installed' && p.faceup && available(g, p, ice, pending) &&
-      !needIceType(g, b.type) && !breakRestriction(g, p))
+      !interfaceReason(g, p, ice, b) && !breakRestriction(g, p))
     return b
 }
 

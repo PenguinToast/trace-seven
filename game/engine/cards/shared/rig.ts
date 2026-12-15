@@ -1,7 +1,8 @@
 import { publicCondition } from '../../publicQuestion.ts'
 import { addCounters } from './counters.ts'
 import { ask } from '../../effects.ts'
-import { activated, type Requirement } from '../../activated.ts'
+import { counterCost } from './abilityRules.ts'
+import { activated, needCounter, type Requirement } from '../../activated.ts'
 import { abilityDisplay, type AbilityLabel } from './abilityDisplay.ts'
 import { labeled, msg } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
@@ -60,6 +61,8 @@ export function accessBonus(g: Game, n: number, credits?: L.Message) {
 
 type PowerEffect = { draw: number } | { sabotage: number } | 'gainCredits' | 'removeTag' | 'breachRD' | 'access'
 export function spendPower(g: Game, p: Piece, n: number, purpose?: PowerEffect) {
+  if (!n) return
+  if (needCounter(p, 'power', n)) throw Error('Insufficient hosted counters')
   p.counters.power -= n
   if (!purpose) return
   const counter = L.counter(n, 'power')
@@ -117,9 +120,13 @@ export const sabotage = (n: number): Effect =>
     yield* doSabotage(g, n)
   }
 
-export function* expend(g: Game, p: Piece, purpose?: PowerEffect) {
-  spendPower(g, p, 1, purpose)
-  if (!p.counters.power) yield* g.trash(p)
+// The last counter pays for the effect, even though its source is trashed.
+export const depletePower = {
+  ...counterCost('power', 1),
+  *pay(g: Game, p: Piece, purpose?: PowerEffect): Flow {
+    spendPower(g, p, depletePower.amount, purpose)
+    if (!p.counters.power) yield* g.trash(p)
+  },
 }
 
 export const ice = (g: Game) => g.servers.flatMap((s) => s.ice)
