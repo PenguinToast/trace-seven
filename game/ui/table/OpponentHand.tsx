@@ -11,14 +11,12 @@ import './opponentHand.css'
 
 type Fit = {
   height: number; footprint: number; extra: number; width: number; above: number; slots: number
-  grid: boolean; tuckLog: boolean; hqDepth?: number
+  grid: boolean; tuckLog: boolean; hqClearance?: number
 }
 
 // Clearance for the tilted corners and agenda badges of a faceup fan.
 const fanScale = 1.12
 const fanPadding = 8
-// The printed sleeve plus clearance for the corners, focus ring and badge.
-const hqDepthRatio = 1.08 / .715 * 1.11
 
 function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: boolean, always: boolean, privateHQ: boolean): Fit | undefined {
   const table = arena.parentElement!
@@ -102,8 +100,8 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
     return Math.max(0, Math.floor(free))
   }
   const extraEdge = (footprint: number, free: number) => Math.max(0, Math.min(Math.floor(footprint / 3), free - 12))
-  // Keep the same slots for the whole breach. Faces can use the rest of
-  // the gap without changing the strip, the backs or the board below.
+  // Keep the same slots for the whole breach. The space above the servers
+  // determines where to show points and the access signal, never card size.
   if (privateHQ) {
     const minSpace = grid ? 62 : 68
     // The run banner and decision panel can change the spare height by
@@ -113,8 +111,8 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
     if (footprint < 44) return
     const slots = footprint < minSpace ? 0 : 1 + Math.max(0, Math.floor((width - 26 - 1.08 * footprint) / 40))
     const free = clearance(footprint)
-    const hqDepth = Math.min(footprint + free, Math.ceil(footprint * hqDepthRatio))
-    return { height: footprint - 6, footprint, extra: extraEdge(footprint, free), width, above, slots, grid, tuckLog, hqDepth }
+    return { height: footprint - 6, footprint, extra: extraEdge(footprint, free), width, above, slots, grid, tuckLog,
+      hqClearance: footprint + free }
   }
   // Keep 40px exposed per card, replacing the last card with +N in long hands.
   // Always can fit a 40px-wide face into a short desktop header without
@@ -158,7 +156,7 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
     return observeLayout(() => {
       const next = fitHand(arena, gap, count, open && !privateHQ, mode === 'always', privateHQ)
       setFit(prev => next && prev && next.height === prev.height && next.footprint === prev.footprint && next.width === prev.width &&
-        next.above === prev.above && next.slots === prev.slots && next.extra === prev.extra && next.hqDepth === prev.hqDepth &&
+        next.above === prev.above && next.slots === prev.slots && next.extra === prev.extra && next.hqClearance === prev.hqClearance &&
         next.grid === prev.grid && next.tuckLog === prev.tuckLog ? prev : next)
     }, arena, ...rows, ...arena.querySelectorAll('.sites, .rigGroups, .rig > small'), ...replay, ...(gap ? [gap] : []))
   }, [table, count, open, privateHQ, mode, hosted, !!v.rig.length, !!discard, !!lockdown, !!reading, controls.timeline, v.phase === 'access'])
@@ -173,8 +171,7 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
       '--opponent-height': fit.height + 'px',
       '--opponent-space': fit.footprint + 'px',
       '--opponent-extra': fit.extra + 'px',
-      '--hq-depth': fit.hqDepth && fit.hqDepth + 'px',
-      '--hq-scale': fit.hqDepth && Math.min(1, fit.hqDepth / (fit.footprint * hqDepthRatio)),
+      '--hq-clearance': fit.hqClearance && fit.hqClearance + 'px',
       '--opponent-width': fit.width + 'px',
       '--opponent-above': fit.above + 'px',
     },

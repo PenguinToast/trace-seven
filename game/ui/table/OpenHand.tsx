@@ -62,7 +62,12 @@ export function OpenHand({ controls, compact, slots, access, fan }: Props) {
     if (!slots) return
     const angle = opponentAngle(index, count)
     const rise = count === 1 ? 0 : access ? -(angle ** 2) * .08 : 4 - angle ** 2 * .32
-    return { '--angle': angle + 'deg', '--rise': rise + '%' } as CSSProperties
+    // Reserve the visible part of the slot for points, even when the
+    // next sleeve turns faceup. The closing flip inherits the same pose.
+    return {
+      '--angle': angle + 'deg', '--rise': rise + '%',
+      '--points-x': access && index < count - 1 ? 'calc(var(--step) / 2)' : undefined,
+    } as CSSProperties
   }
   const row = <>
     {shown.map((f, i) => {

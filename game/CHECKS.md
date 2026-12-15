@@ -31,6 +31,18 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Full-size HQ reveals behind servers · December 14, 2026
+
+Compared `6e9f6b63` to `b94731be` on all 68 emulated layouts above. The follow-up build `7af12ade` kept agenda points clear of the next revealed card and prevented an offscreen pulse from covering player stats.
+
+- **Live play** · Checked two accesses and a full three-card breach with Always, Auto and Off. All 774 revealed faces matched their backs. Compared hand, rig, ice and server dimensions and scroll ranges. Auto matched Off. All 946 sampled overlaps reached the server controls. Checked horizontal scrolling from the labels in 14 Chromium touch layouts and 12 WebKit windows with a wheel at matching sizes. Mobile WebKit automation lacks wheel input.
+- **Replays** · All 952 comparisons preserved neighboring components, scroll ranges and full-information views. Checked 456 faces with normal and reduced motion. At 58 overlaps, clicking or tapping opened the intended server. Checked preview, inspection, rotation, rewind and both orientations. Repeated Runner access on the final build in all 68 layouts. The 84 visible double accesses each mixed once. The 52 collapsed views skipped the fan effects. Of 168 reveals, 167 pulsed at sleeve size. In the 667 × 320 replay with safe insets and Always, the first title had scrolled out of view. The flip stayed in the mat and the signal came from HQ. The next card pulsed normally.
+- **Early decisions** · Selected Leave during both pulses at 1280 × 720 and 1440 × 900 in both engines and with both mixed inputs. All five backs returned with no stale artwork or glow.
+- **Scrolling** · Rechecked 21 live layouts on the final build. All 105 accesses opened the right panel. Of those, 71 pulsed and 34 skipped the lift with the title above the board. On 375 × 667 and 390 × 844, tapping the exposed part of Archives opened the right server in both browsers.
+- **Steals and paid trashes** · Checked 544 departures in live games and Runner replays on the final build. All 272 visible faces matched their backs and started moving within a pixel of the original position and size. All 136 agenda badges cleared the next card and stayed at least 5.5px above the servers. All 356 sampled overlaps reached the server headers. The 272 departures with Off started at HQ.
+
+Retried two database connection failures and two Chromium timeouts at lower concurrency. Repeated three missed WebKit pulse samples and waited for the art to decode at 320 × 568. All passed. WebKit holds used simulated pointer events. Physical devices and screen readers were not tested.
+
 ## Whole cards during HQ access · December 14, 2026
 
 Checked browser build `b94731be` across all 68 emulated layouts above, including short landscape phones, every iPhone Duo size, folds, safe areas and both mixed inputs.
