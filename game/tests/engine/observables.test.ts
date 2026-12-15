@@ -47,6 +47,21 @@ test('private R&D access advances only the authorized logs and preserves indepen
   assert.equal(next.bytes.split('Run ends').length, 2)
 })
 
+test('shared captions preserve independent causes without revealing another seat’s print or ordinal', () => {
+  const seat = (at: number, cause: object) => ({ logCount: at + 1, logMessages: [
+    { kind: 'other', message: { key: 'Paid ability' }, cause },
+    { kind: 'other', message: { key: 'Draw a card' }, cause: { kind: 'entry', at } },
+  ] })
+  const source = { kind: 'card', id: 'karuna', uid: 'private-copy' }
+  const { bytes, facts } = save(undefined, {
+    corp: seat(5, source), runner: seat(4, { kind: 'hidden' }),
+    omni: seat(6, source), spectator: seat(3, { kind: 'hidden' }),
+  })
+  assert.equal(bytes.split('Draw a card').length, 2)
+  assert.equal(bytes.split('Paid ability').length, 2)
+  assert.doesNotMatch(JSON.stringify(projectFacts(facts, 'runner')), /karuna|private-copy/)
+})
+
 test('a visibility table cannot overlap, add an absent seat or be smuggled in through a message', () => {
   const invalid = (table: unknown[]) => ({ audience: 3, board: { focus: { $v: table } } })
   for (const table of [[3, 'open', 1, 'secret'], [4, 'secret'], [2], []])

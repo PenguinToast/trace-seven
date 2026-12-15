@@ -17,10 +17,11 @@ export function addCounters(g: Game, target: Piece, type: Counter, amount = 1, s
   if (target !== source && publicCard(source) && total > before) {
     const card = L.card(target)
     g.logBoard(detail, L.source(source, L.text(source.owner === 'runner'
-      ? 'Runner places {counter} on {card}' : 'Corp places {counter} on {card}', { counter, card })))
+      ? 'Runner places {counter} on {card}' : 'Corp places {counter} on {card}', { counter, card })), source)
   } else {
     const change = L.msg(total > before ? '+{0}' : '−{0}', counter)
-    g.logBoard(detail, L.source(target, L.text('{counter} ({n} total)', { counter: change, n: total })))
+    g.logBoard(detail, L.source(target, L.text('{counter} ({n} total)', { counter: change, n: total })),
+      source !== target ? source : g.effectSource ?? target)
   }
   return total
 }

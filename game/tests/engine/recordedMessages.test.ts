@@ -4,6 +4,9 @@ import { compactAction, compactView, restoreAction, restoreView } from '../../en
 import { promoteView } from '../../engine/promoteReplay.ts'
 import { cardAlias, english, msg } from '../../engine/messages.ts'
 import { compactLog, concede, event, restoreLog, turn } from '../../engine/logMessages.ts'
+import { packBoard } from '../../engine/playback.ts'
+import { checkStoredBoard, positionBudget, view } from '../../engine/replayBoard.ts'
+import { playbackVersion } from '../../protocol.ts'
 import { fixture, live } from '../rulings/corpRulingsHelpers.ts'
 
 test('stored positions drop captions without changing live views or exposing another seat’s log', () => {
@@ -55,6 +58,50 @@ test('compact logs reproduce historical spelling and reject invalid or competing
   }
   assert.throws(() => restoreLog({ ...compactLog(known[0]), turn: 9 }))
   assert.throws(() => restoreLog({ ...compactLog(known[0]), message: { key: '{missing}' } }))
+})
+
+test('recorded causes can precede the log window but cannot disclose hidden prints or point forward', () => {
+  const entry = (at: number) => ({ kind: 'entry' as const, at })
+  const caption = { ...event(msg('Draw a card')), cause: entry(4) }
+  const movement = { kind: 'transfer', side: 'corp', from: 'deck', destination: 'hand',
+    at: 40, offset: 1, cause: entry(40) } as const
+  const board = { ...packBoard({
+    ...fixture().frame().corp, logCount: 40, log: [caption.raw], logMessages: [caption], events: [movement],
+    resources: [{ side: 'corp', kind: 'credits', amount: 1, source: 'Gain credit', sourceMessage: msg('Gain credit'),
+      owner: 'unannounced', cause: { kind: 'rule', rule: 'credit' } }],
+  }), actions: [] }
+  checkStoredBoard(board)
+  assert.ok(view(board, positionBudget(playbackVersion)))
+  const restored = restoreView(structuredClone(board))
+  assert.deepEqual(restored.logMessages, [caption])
+  assert.deepEqual(restored.events, [movement])
+  assert.equal(restored.resources![0].cause?.kind, 'rule')
+
+  const resource = board.resources![0]
+  for (const patch of [
+    { logMessages: [{ ...compactLog(caption), cause: entry(40) }] },
+    { logMessages: [{ ...compactLog(caption), cause: { kind: 'hidden', id: 'karuna' } }] },
+    { events: [{ ...movement, offset: undefined }] },
+    { events: [{ ...movement, at: 39 }] },
+    { resources: [{ ...resource, cause: entry(41) }] },
+    { resources: [{ ...resource, owner: 40 }] },
+  ]) {
+    const invalid = { ...board, ...patch }
+    assert.throws(() => checkStoredBoard(invalid))
+    assert.equal(view(invalid, positionBudget(playbackVersion)), false)
+  }
+})
+
+test('a joint cost discloses individual public copies but at most one anonymous source', () => {
+  const known = { kind: 'card', id: 'fransofia_ward', uid: 'copy1' } as const
+  const hidden = { kind: 'hidden' } as const
+  const cause = { kind: 'sources' as const, sources: [known, hidden] }
+  const saved = compactLog({ ...event(msg('Cost')), cause })
+  assert.deepEqual(restoreLog(saved).cause, cause)
+  for (const sources of [
+    [known, hidden, hidden], [known, { ...hidden, uid: 'secret' }],
+    [known, { ...known, face: 99 }], [known, cause], [known],
+  ]) assert.throws(() => restoreLog({ ...saved, cause: { ...cause, sources } }))
 })
 
 test('queued choices keep their identity and price while regenerating display text on read', () => {

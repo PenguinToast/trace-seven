@@ -2,6 +2,7 @@ import { describe } from '../engine/actionTerms.ts'
 import { raidChoices } from './playback.ts'
 import { reply, mechanic, ask } from '../engine/effects.ts'
 import * as L from '../engine/logMessages.ts'
+import { ruleOrigin } from '../engine/logOrigin.ts'
 import { cardName, labeled, msg, serverName as serverMessage, type Message } from '../engine/messages.ts'
 import { heistCardIds, prizeId, prizeLane } from './physical.ts'
 import type { MissionSetup, Side } from '../types.ts'
@@ -470,22 +471,22 @@ export class HeistRules {
     contribute?.(target, -2, msg(rules.subsidy.title))
     return 2
   }
-  *endTurn(g: Game): Flow {
+  *endTurn(g: Match): Flow {
     this.effects?.endTurn(g)
     if (this.job === 'evidence') return yield* HeistRules.extraction.resolve({ g, raid: this }, this.offerExit(g))
     this.finishTurn(g)
   }
-  private static readonly extraction = mechanic('extraction', function* ({ g, raid }: RaidChoice): Flow {
+  private static readonly extraction = mechanic('extraction', function* ({ g, raid }: { g: Match; raid: HeistRules }): Flow {
     raid.finishTurn(g)
   }, (child, state) => child.exit && state.raid === child.game.raid)
-  private finishTurn(g: Game) {
+  private finishTurn(g: Match) {
     if (this.job === 'relay' && this.progress === 1) {
       this.progress = 0
       this.firstBreach = undefined
     }
     if (this.rule === 'surveillance' && !g.flags.success) {
-      const entry = g.log(L.event(L.msg('Surveillance'), L.gain('corp', 2)))
-      g.gain('corp', 2, 'Surveillance', entry)
+      const entry = g.transcript.from(L.event(L.msg('Surveillance'), L.gain('corp', 2)), ruleOrigin('heist-surveillance'))
+      g.gain('corp', 2, 'Surveillance', { at: entry, activation: 'system' })
     }
     const due = deadline({ job: this.job, edition: this.edition, pushDeadline: this.pushDeadline })
     if (due !== undefined && g.turn >= due) g.finish('corp', 'lockdown')

@@ -1,3 +1,4 @@
+import { ruleOrigin } from './logOrigin.ts'
 import { clearIceIntent, clearIntent, commitIntent } from './earlyChoice.ts'
 import type { LogRef } from './transcript.ts'
 import { reply, ask, domainQuestion, mechanic } from './effects.ts'
@@ -46,7 +47,8 @@ export function reportRunStop(g: Match, r: Run, cause?: Piece | 'jack') {
     const site = g.servers.find(s => s.id === r.server)
     text = L.run(site ? L.text('Runner jacks out of {server}', { server: L.server(site) }) : L.msg('Runner jacks out'))
   } else if (source) text = L.line(source.owner, 'run', L.text('{card} ends the run', { card: L.card(source) }))
-  const entry = g.report({ kind: 'run', side: 'runner', outcome }, text)
+  const origin = cause === 'jack' ? ruleOrigin('jack-out') : g.resources.originOf(cause)
+  const entry = g.transcript.append(text, undefined, { kind: 'run', side: 'runner', outcome }, origin)
   ending(g, r, entry)
   r.flags.reportedStop = 1
 }
@@ -107,15 +109,20 @@ export function runCostExplanation(g: Game, charges: RunCharge[]) {
 
 // Use the payment log's public prints and deduplication. A shortfall
 // names only contributors to the resource(s) the Runner lacks.
-export function runSources(g: Game, price: ReturnType<typeof runCosts> | Toll,
+function runChargeSources(price: ReturnType<typeof runCosts> | Toll,
   short?: { clicks: number; credits: number }) {
-  if ('blocker' in price && price.blocker) return g.attribution(undefined, price.blocker)
+  if ('blocker' in price && price.blocker) return [price.blocker]
   const fees = 'fees' in price ? price.fees : price.charges && runFees(price.charges)
   if (!fees) return []
-  return g.attribution(undefined, [
+  return [...new Set([
     ...(!short || short.credits ? fees.credits : []),
     ...(!short || short.clicks ? fees.clicks : []),
-  ])
+  ])]
+}
+
+export function runSources(g: Game, price: ReturnType<typeof runCosts> | Toll,
+  short?: { clicks: number; credits: number }) {
+  return g.attribution(undefined, runChargeSources(price, short))
 }
 
 // Only look up funding sources when a toll actually requires credits.
@@ -143,8 +150,9 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
   if (!restriction && !cost && !clicks) return yield* beginRun(attempt)
   if (!canPayRun(price, g.runner.clicks, () => g.money('runner', 'run'))) {
     if (!source) return
-    const sources = runSources(g, price)
-    g.logSelection('runner', restriction ? L.run(L.server(site), restriction, ...sources) : runRefused(true, site, cost, clicks, sources))
+    const charges = runChargeSources(price)
+    const sources = g.attribution(undefined, charges)
+    g.logSelection('runner', restriction ? L.run(L.server(site), restriction, ...sources) : runRefused(true, site, cost, clicks, sources), charges)
     return yield* denyRun({ g, site, source, cost, clicks, restricted: !!restriction })
   }
   const toll = { ...attempt, cost, clicks, fees: runFees(price.charges!) }
@@ -161,7 +169,8 @@ const runDenied = reply(function* (): Flow {})
 const confirmToll = reply(function* (toll: Toll, accepted: boolean): Flow {
   if (accepted) return yield* payToll(toll)
   const { g, site, cost, clicks } = toll
-  g.logSelection('runner', runRefused(false, site, cost, clicks, runSources(g, toll)))
+  const charges = runChargeSources(toll)
+  g.logSelection('runner', runRefused(false, site, cost, clicks, g.attribution(undefined, charges)), charges)
 })
 
 const offerToll = ask({ choose: 'pay-run-toll' }, (toll: Toll) => {

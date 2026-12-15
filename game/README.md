@@ -257,7 +257,7 @@ During play, the latest incoming messages appear briefly on the board. Choose **
 
 Scroll up to read earlier messages. Incoming messages leave your place alone. Tap the **new** count to catch up and follow the conversation again.
 
-In **Match log**, tap a card name to inspect what caused a free rez, swap, extra access or other effect. Expand a play, install or rez to see the starting and final credit costs when a card changes the price. The table lists the public source and amount of each discount or increase. If you spend hosted or temporary credits, the payment lists where those credits came from. Older recordings show the details available when you played.
+In **Match log**, tap a card name to inspect what caused a free rez, swap, extra access or other effect. Expand a play, install or rez to see the starting and final credit costs when a card changes the price. The table lists the public source and amount of each discount or increase. If you spend hosted or temporary credits, the payment lists where those credits came from. Each entry keeps the information you could see at the time, even if a hidden card became public later. Older recordings show the details available when you played.
 
 When the Corp trashes a tagged Runner’s resource, the completed action and its cost share one entry. If the Corp also had to trash cards from HQ, expand the entry to see how many each source required. The Corp can inspect the trashed cards in a separate private list. Triggered effects and cards lost with a host keep their own entries. Payments still in progress and older recordings without a link to the action show the individual trashes.
 

@@ -13,7 +13,7 @@ export function save(game: Match) {
     ...(frame.spectator && { spectator: packBoard(frame.spectator) }),
   }
   const { seed, lists } = game as unknown as Pick<RestoreContext, 'seed' | 'lists'>
-  const metadata = { seed, lists, spectators: game.spectators }
+  const metadata = { seed, lists, spectators: game.spectators, job: game.raid?.job }
   const saved = JSON.stringify({ image: captureEngine(game, boards), boards, metadata })
   return () => {
     const { image, boards, metadata } = JSON.parse(saved)

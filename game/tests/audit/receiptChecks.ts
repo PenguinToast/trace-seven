@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { checkPool } from './creditAudit.ts'
+import { validEffectCause } from '../../engine/effectCause.ts'
 import { gain, type Message } from '../../engine/logMessages.ts'
 import type { Viewer } from '../../engine/projection.ts'
 import { boardEvents, newLogMessages } from '../../logEvents.ts'
-import type { ResourceChange, View } from '../../types.ts'
+import type { EffectCause, ResourceChange, View } from '../../types.ts'
 import type { ChangeRow } from '../../ui/table/changeSummary.ts'
 
 // Group like debits only. Equal prices on different actions, two copies
@@ -13,10 +14,59 @@ export function ledger(changes: ResourceChange[], grouped?: Map<number, number>)
   for (const d of changes) {
     const owner = typeof d.owner === 'number' ? grouped?.get(d.owner) ?? d.owner : d.owner
     const account = [owner, d.side, d.kind, d.reason, d.activation, Math.sign(d.amount),
-      d.sourceUid, d.sourceId, d.source, d.bankUid ?? d.bank].join('|')
+      d.sourceUid, d.sourceId, d.source, d.bankUid ?? d.bank, d.cause && JSON.stringify(d.cause)].join('|')
     totals.set(account, (totals.get(account) ?? 0) + d.amount)
   }
   return totals
+}
+
+// An effect from a subroutine points to its instruction. Earlier entries
+// may have scrolled out or predate causes. Never infer a source for them.
+function rootCause(view: View, cause?: EffectCause) {
+  let latest = view.logCount!
+  const start = latest - view.log.length
+  while (cause?.kind === 'entry') {
+    assert.ok(cause.at <= latest, 'Forward cause in parent chain')
+    latest = cause.at - 1
+    cause = view.logMessages![latest - start]?.cause
+  }
+  return cause
+}
+
+// Every new root declares one cause. Captions are dense and viewer-local,
+// so strictly backward links cannot dangle or form a cycle, even after
+// their parent has scrolled out. A silent event can follow its anchor.
+export function checkCauses(view: View, previous?: View) {
+  const count = view.logCount!
+  const check = (cause: unknown, latest: number, label: string) => {
+    assert.ok(validEffectCause(cause), 'Missing or invalid cause on ' + label)
+    if (cause.kind === 'entry') assert.ok(cause.at <= latest, 'Forward cause on ' + label)
+  }
+  const added = newLogMessages(previous, view)
+  for (const [i, line] of added.entries()) check(line.cause, count - added.length + i, line.raw)
+  const events = previous ? boardEvents(previous, view) : view.events ?? []
+  for (const event of events) {
+    assert.ok(Number.isSafeInteger(event.at) && event.at >= 0 && event.at <= count, 'Invalid event ordinal')
+    let cause = event.cause
+    if (event.offset) check(cause, event.at, event.kind)
+    else {
+      assert.equal(cause, undefined, 'Duplicate cause on ' + event.kind)
+      const line = view.logMessages![event.at - count + view.log.length - 1]
+      assert.ok(line, 'No caption for ' + event.kind)
+      cause = line.cause
+    }
+    if ('role' in event) assert.deepEqual(cause, { kind: 'entry', at: event.owner }, 'Wrong action cause on ' + event.kind)
+    if ('source' in event && event.source) {
+      const source = rootCause(view, cause)
+      if (!source) continue
+      assert.ok(source.kind === 'card' && source.id === event.source, 'Wrong source on ' + event.kind)
+      if ('sourceUid' in event && event.sourceUid) assert.equal(source.uid, event.sourceUid, 'Wrong source copy on ' + event.kind)
+    }
+  }
+  for (const change of view.resources ?? []) {
+    if (typeof change.owner === 'number') assert.equal(change.cause, undefined, 'Duplicate resource cause')
+    else check(change.cause, count, change.source)
+  }
 }
 
 // Compare in emission order so equal changes cannot be swapped or
@@ -99,6 +149,7 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[], previ
   }
   for (const fact of view.boardReceipts ?? []) {
     const line = parent(fact.at)
+    assert.ok(!('cause' in fact), 'Duplicate board detail cause')
     if (line && fact.kind === 'subtype') assert.equal(line.kind, 'ice', 'Subtype attached to ' + line.raw)
   }
   const payments = new Map<number, number>()
@@ -133,8 +184,14 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[], previ
   for (const [at, remainder] of payments) assert.equal(remainder, 0, 'Incorrect funding for ' + parent(at)?.raw)
   for (const cascade of view.cascades ?? []) {
     assert.ok(typeof cascade.owner === 'number', 'Missing ice instruction owner for ' + cascade.ice.id)
+    assert.ok(!('cause' in cascade), 'Duplicate ice instruction cause')
     const line = parent(cascade.owner)
     if (line) assert.equal(line.kind, 'ice', 'Instruction attached to ' + line.raw)
+    const source = rootCause(view, line?.cause)
+    if (source && source.kind !== 'hidden') {
+      assert.ok(source.kind === 'card' && source.id === cascade.ice.id, 'Wrong ice instruction source')
+      if (source.uid) assert.equal(source.uid, cascade.ice.uid, 'Wrong ice instruction copy')
+    }
   }
   for (const row of rows) {
     const at = row.logAt ?? row.drawAt
@@ -158,11 +215,12 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[], previ
           assert.deepEqual(line.message.args?.[0], gain(delta.side, delta.amount), 'Wrong refund amount')
           assert.deepEqual(line.message.args?.[1], delta.sourceMessage, 'Wrong refund source')
           assert.ok(delta.sourceUid && delta.activation === 'refund', 'Hidden gain without its full break')
-        }
+        } else assert.ok(delta.activation === 'credit' || delta.activation === 'system', 'Hidden gain without an explicit caption')
       }
       assert.equal(at ?? row.standalone, delta.owner, 'Misplaced resource change ' + row.label)
     }
   }
   assert.deepEqual(ledger(rows.flatMap(r => r.inferred ? [] : r.deltas)), ledger(view.resources ?? []),
     'Summary changed the ledger')
+  checkCauses(view, previous)
 }

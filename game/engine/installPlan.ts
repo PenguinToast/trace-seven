@@ -59,7 +59,7 @@ const installQuote = (g: Game, p: Piece, discount = 0, server?: string) =>
 
 export function quoteInstallFee(g: Match, p: Piece, discount: number, server?: string, host?: PricePart) {
   const base = printedInstallCost(g, p, server)
-  const cause = g.resources.publicOrigin()
+  const cause = g.resources.grantedBy(p)
   if (discount === Infinity) return quotePrice(base, [grantedAdjustment(cause, -base)])
   const { parts } = collectPrice(g, p.owner === 'runner' ? p : undefined, observe => installAdjustment(g, p, observe))
   if (host) parts.push(host)

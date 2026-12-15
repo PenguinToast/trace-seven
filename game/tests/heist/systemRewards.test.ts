@@ -7,7 +7,8 @@ import { Match } from '../../engine.ts'
 import { planHeist, type Heist } from '../../heist/model.ts'
 import { heistDeal } from '../../heist/setup.ts'
 import { slipstreamCredits, slipstreamPayout, workbenchCredits, type System } from '../../heist/systems.ts'
-import { add, exercise, install, pass, pick, start } from '../rulings/corpRulingsHelpers.ts'
+import { reopen } from '../engine/restore.ts'
+import { add, exercise, install, pass, pick, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 const systems = (g: Match) => g.project('runner').heist!.systems!
 
@@ -97,6 +98,54 @@ test('Workbench ignores non-programs and pays after the first program is install
   install(g, 'unity')
   assert.equal(g.runner.credits, workbenchCredits)
   assert.equal(g.runner.hand.length, hand + 1)
+})
+
+test('Defending against Backup preserves the source of the hit across a restore', () => {
+  const game = finale('lost', 'backup')
+  install(game, 'airbladex_jsrf_ed')
+  add(game, 'offworld_office', 'deck')
+  game.apply('runner', game.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  step(game, 'continue')
+  game.apply('runner', game.project('runner').actions.find(a => a.label === 'Next card from R&D')!.key)
+  step(game, 'choice')
+  for (const g of [game, reopen(game)]) {
+    g.apply('runner', g.project('runner').actions.find(a => a.label === 'Prevent 1')!.key)
+    for (const side of ['corp', 'runner'] as const) {
+      const { servers, logMessages, logCount } = g.project(side)
+      const backup = servers.flatMap(s => s.root).find(f => f.id === 'heist_upgrade_backup')!
+      const hit = logMessages!.findLast(line => line.raw === 'Runner suffers 0 net damage')!
+      assert.ok(hit.cause?.kind === 'entry')
+      assert.deepEqual(logMessages!.at(hit.cause.at - logCount! - 1)!.cause,
+        { kind: 'card', id: backup.id, uid: backup.uid })
+    }
+  }
+})
+
+test('Workbench owns its delayed draw across a private Class Act selection and a restore', () => {
+  const game = finale('stolen')
+  install(game, 'the_class_act')
+  game.move(add(game, 'jailbreak'), 'deck')
+  const program = add(game, 'makler')
+  game.runner.credits = program.card.cost!
+  step(game, 'credit')
+  step(game, 'play', program)
+  for (const g of [game, reopen(game)]) {
+    const pending = g.frame()
+    step(g, 'select')
+    for (const side of ['corp', 'runner'] as const) {
+      const { resources, rig, logMessages, logCount } = pending[side]
+      const workbench = rig.find(f => f.id === 'heist_hardware_workbench')!
+      const reward = resources!.find(d => d.activation === 'system')!
+      assert.equal(reward.amount, workbenchCredits)
+      assert.ok(typeof reward.owner === 'number')
+      assert.deepEqual(logMessages!.at(reward.owner - logCount! - 1)!.cause,
+        { kind: 'card', id: workbench.id, uid: workbench.uid })
+      const view = g.project(side)
+      assert.equal(view.log.at(-1), 'runner draws 1 card')
+      assert.deepEqual(view.logMessages!.at(-1)!.cause, { kind: 'entry', at: reward.owner })
+      assert.equal(view.log.some(line => line.includes('Jailbreak')), side === 'runner')
+    }
+  }
 })
 
 test('Corp Workbench charges on any Runner install, while a successful run cancels Tailwind’s end payment', () => {

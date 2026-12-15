@@ -4,7 +4,7 @@ import { cardName, joinMessages, msg, named, type Message } from '../../engine/m
 import { moveMessage, type PlaybackMove } from '../../engine/playbackMove.ts'
 import { boardEvents } from '../../logEvents.ts'
 import type { CounterCost, View } from '../../types.ts'
-import { splitPrice, totalPrice, type BreakPayment } from './breakPayment.ts'
+import { boostOwner, splitPrice, totalPrice, type BreakPayment } from './breakPayment.ts'
 import { runSourceFace } from './runReminder.ts'
 
 type Break = Extract<PlaybackMove, { kind: 'break' }>
@@ -40,7 +40,8 @@ export function replayBreak(move: Break, before: View, after: View):
     if (e.kind !== 'run') continue
     if (e.boost) {
       if (e.boost.source !== breaker.uid || e.boost.ice !== ice.uid || breaks.size) return fallback()
-      boosts.add(e.boost.paymentAt ?? e.at)
+      const owner = boostOwner(e)
+      if (owner) boosts.add(owner)
       pumps++
     }
     if (e.break) {

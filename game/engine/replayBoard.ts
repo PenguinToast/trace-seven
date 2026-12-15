@@ -6,6 +6,7 @@ import type { HeistView } from '../heist/rules.ts'
 import { systemIds } from '../heist/systems.ts'
 import { corpPlans } from '../heist/plans.ts'
 import { cards } from '../catalog.ts'
+import { recordedToken as token, validEffectCause } from './effectCause.ts'
 import { english, readMessageData, validMessageData } from './messages.ts'
 import { playbackVersion, replayFormatVersion, type Tape } from '../protocol.ts'
 import type { Action, BoardEvent, BoardReceipt, Face, Player, ResourceChange, View } from '../types.ts'
@@ -25,7 +26,6 @@ export const text = (v: unknown) => typeof v === 'string' && v.length <= 8192
 const expanded = (rule: Rule): Rule => (v, budget) => budget.format === replayFormatVersion ? rule(v, budget) : v === undefined
 const legacyControl = (rule: Rule): Rule => (v, budget) => v === undefined || (budget.format !== playbackVersion && rule(v, budget))
 const caption = expanded(text)
-const token = (v: unknown) => typeof v === 'string' && /^[a-zA-Z0-9_.-]{1,128}$/.test(v) && !(v in Object.prototype)
 const card = (v: unknown, budget?: Budget) => typeof v === 'string' && (!!budget?.stored || Object.hasOwn(cards, v))
 const integer = (v: unknown) => Number.isSafeInteger(v) && Math.abs(v as number) <= 1_000_000
 const count = (v: unknown) => integer(v) && (v as number) >= 0
@@ -140,7 +140,7 @@ const piece = shape({ id: card, uid: token })
 const replacement = opt(shape({ server: token, source: piece, target: opt(token), total: opt(count) }))
 const movement = { side, id: opt(card), uid: opt(token), zone: opt(token) }
 const clickCost = (v: unknown) => pips(v) && Number(v) > 0
-const event = (fields: Record<string, Rule>) => shape({ kind: token, at: count, offset: opt(count), ...fields })
+const event = (fields: Record<string, Rule>) => shape({ kind: token, at: count, offset: opt(count), cause: opt(validEffectCause), ...fields })
 const award = event({ side, id: card, uid: opt(token), from: opt(token), points: opt(integer) })
 const simple = event({ side })
 const psiBid = (n: unknown) => n === 0 || n === 1 || n === 2
@@ -281,6 +281,7 @@ const viewShape = shape({
   receipts: opt(v => v === true), boardReceipts: opt(list(boardReceipt)),
   resources: opt(list(shape({
     owner: opt(v => ordinal(v) || (typeof v === 'string' && Object.hasOwn(resourceReasons, v))),
+    cause: opt(validEffectCause),
     activation: opt(oneOf('boost', 'break', 'refund', 'credit', 'system')), fundingAt: opt(ordinal),
     side, kind: oneOf('credits', 'runCredits', 'storedCredits', 'tags', 'badPub'), amount: integer, source: caption,
     sourceId: opt(card), sourceUid: opt(token), bank: opt(text), sourceMessage: opt(object), bankMessage: opt(object),
@@ -296,10 +297,23 @@ const viewShape = shape({
   })),
 } satisfies Fields<Omit<View, 'unavailable' | 'nextUnavailable' | 'prohibitedRuns' | 'programInstall' | 'reviewPrograms' | 'prepare' | 'prepared' | 'turnPasses' | 'nextActions' | 'nextAction' | 'movementChoice' | 'earlyChoice' | 'interchangeable'>>)
 
+// Captioned events and owned resource changes borrow their caption's cause.
+// Silent events follow their ordinal and may refer to that same line.
+function validCauses({ logMessages, logCount, events, resources }: View) {
+  const end = logCount ?? 0
+  const start = end - (logMessages?.length ?? 0)
+  return !logMessages?.some(({ cause }, i) => cause !== undefined &&
+      (!validEffectCause(cause) || (cause.kind === 'entry' && cause.at > start + i))) &&
+    !events?.some(({ cause, offset, at }) => cause &&
+      (!offset || at > end || (cause.kind === 'entry' && cause.at > at))) &&
+    !resources?.some(({ cause, owner }) => cause &&
+      (typeof owner === 'number' || (cause.kind === 'entry' && cause.at > end)))
+}
+
 // A resumed instruction may belong to a line before the rolling window.
 // Reject future lines, and missing owners on boards declaring full receipts.
 export const view: Rule = (value, budget) => {
-  if (!viewShape(value, budget)) return false
+  if (!viewShape(value, budget) || !validCauses(value as View)) return false
   const { receipts, logCount, resources, cascades, boardReceipts, events } = value as View
   const visible = (at: number) => logCount !== undefined && at <= logCount
   const owned = ({ owner }: { owner?: string | number }) =>
@@ -336,6 +350,7 @@ export function storedBoardReader() {
 }
 
 function checkPosition(board: unknown, checked?: Checked) {
-  if (!viewShape(board, { depth: 0, remaining: Infinity, format: playbackVersion, stored: true, checked }))
+  if (!viewShape(board, { depth: 0, remaining: Infinity, format: playbackVersion, stored: true, checked }) ||
+      !validCauses(board as View))
     throw Error('Invalid stored board')
 }

@@ -6,7 +6,7 @@ import { corp, msg } from '../../engine/logMessages.ts'
 import { firstHeist } from '../../heist/model.ts'
 import type { Frame, ResourceChange } from '../../types.ts'
 import { summarizeChanges } from '../../ui/table/changeSummary.ts'
-import { checkOwners } from '../audit/receiptChecks.ts'
+import { checkCauses, checkOwners } from '../audit/receiptChecks.ts'
 import { add, exercise, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 // Rebuild the summary from each damaged ledger. Agreement between the
@@ -41,6 +41,28 @@ test('Hedge Fund needs one gain on its own caption, separate from the play and i
     for (const patch of [{ amount: 4 }, { amount: -9 }, { sourceId: 'sure_gamble' }, { source: 'Sure Gamble' }])
       assert.throws(() => check([cost, { ...gain, ...patch }]), /Incorrect pool change/)
   })
+})
+
+test('A play needs a cause on each new caption and silent resolution, without rewriting older entries', () => {
+  const g = fixture(true)
+  const hedge = add(g, 'hedge_fund')
+  start(g)
+  const before = g.project('spectator')
+  step(g, 'play', hedge)
+  const view = g.project('spectator')
+  const lines = view.logMessages!
+  const events = view.events!
+  const check = (logMessages = lines, changes = events) =>
+    checkCauses({ ...view, logMessages, events: changes }, before)
+  check(lines.with(0, { ...lines[0], cause: undefined }))
+  const gain = lines.at(-1)!
+  assert.throws(() => check(lines.with(-1, { ...gain, cause: undefined })), /Missing or invalid cause/)
+  const leak = { kind: 'hidden' as const, uid: hedge.uid }
+  assert.throws(() => check(lines.with(-1, { ...gain, cause: leak })), /Missing or invalid cause/)
+  const self = { kind: 'entry' as const, at: view.logCount! }
+  assert.throws(() => check(lines.with(-1, { ...gain, cause: self })), /Forward cause/)
+  assert.equal(events.at(-1)!.kind, 'resolve')
+  assert.throws(() => check(lines, events.with(-1, { ...events.at(-1)!, cause: undefined })), /Missing or invalid cause/)
 })
 
 test('A loss and a gain from different cards retain their order across private log lines', () => {

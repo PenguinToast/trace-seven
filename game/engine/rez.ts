@@ -68,10 +68,7 @@ export function* rez(g: Match, p: Piece, discount = 0, batch?: Occurrence[]): Fl
   const d = g.abilitiesOf(p)
   const free = discount === Infinity
   const waived = free || discount === waiveRezCredits
-  // Ordinary paid windows scope the action to the incoming card. A
-  // different public source granted this rez, even at full price.
-  const grant = g.resources.publicOrigin()
-  const source = grant !== p ? grant : undefined
+  const source = g.resources.grantedBy(p)
   const base = p.card.cost ?? 0
   const modifiers = waived ? [] : collectPrice(g, p, observe => rezAdjustment(g, p, observe)).parts
   if (discount) modifiers.push(grantedAdjustment(source, waived ? -base : -discount))

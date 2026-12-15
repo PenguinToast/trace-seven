@@ -152,7 +152,8 @@ function* emitBreak({ g, r, p, full }: { g: Match; r: Run; p: Piece; full: boole
 export function* fireSub(g: Match, ice: Piece, s: Subroutine, encounter?: Encounter, instruction: Subroutine = replacementSub(g) ?? s): Flow {
   const r = g.run
   const { labelMessage } = describeSub(instruction, r?.ice === ice ? r.flags.noEtr : undefined)
-  const entry = g.report({ kind: 'run', side: 'corp' }, L.source(ice, labelMessage))
+  const entry = g.transcript.append(L.source(ice, labelMessage), undefined,
+    { kind: 'run', side: 'corp' }, g.resources.logOrigin(g.resources.card(ice)))
   const standalone = encounter ? undefined : g.cascades.begin(ice, true)
   const resolution = encounter?.cascade ?? standalone
   const row = resolution?.resolve(s, instruction, entry, r?.ice === ice ? r.flags.noEtr : undefined)

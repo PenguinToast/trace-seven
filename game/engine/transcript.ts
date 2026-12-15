@@ -1,3 +1,5 @@
+import type { Match } from './match.ts'
+import { cardOrigin, projectOrigin, ruleOrigin, type LogOrigin } from './logOrigin.ts'
 import * as L from './logMessages.ts'
 import type { ActionLink, BoardDetail, BoardReceipt, BoardEvent, BreakerBoost, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, ReturnEvent, RevealEvent, SabotageEvent, SeatEvent, Side, TransferEvent, TrashEvent, View } from '../types.ts'
 import type { Piece, ReturnContext, RevealOptions, ShuffleBatch } from './api.ts'
@@ -7,7 +9,7 @@ import { isVisible, type Viewer } from './projection.ts'
 // A reference is local to this transcript. Only its viewer's ordinal is
 // projected into a recorded board. Payment code never reads a moving cursor.
 export type LogRef = Readonly<Record<Viewer, number>>
-export type GainReceipt = LogRef | 'refund'
+export type GainReceipt = { at: LogRef; activation?: 'credit' | 'system' } | 'refund'
 export type TrashReceipt = ActionLink<LogRef>
 
 type Origin = { id: string; title: string; audience?: Side | 'omni'; slot?: string }
@@ -21,7 +23,9 @@ function sourceName(source?: Piece) {
 // no gap in the other player's sequence.
 export class History {
   readonly viewer: Viewer
-  constructor(viewer: Viewer) {
+  private origin: () => LogOrigin
+  constructor(viewer: Viewer, origin: () => LogOrigin) {
+    this.origin = origin
     this.viewer = viewer
   }
   logMessages: L.StructuredLog[] = []
@@ -36,15 +40,18 @@ export class History {
     return this.viewer === side || this.viewer === 'omni'
   }
 
-  push(text: L.StructuredLog, event?: SeatEvent) {
-    this.logMessages.push(text)
+  push(text: L.StructuredLog, event?: SeatEvent, origin = this.origin()) {
+    const cause = projectOrigin(origin, this.viewer)
+    if (cause.kind === 'entry' && cause.at > this.count) throw Error('Invalid cause reference')
+    this.logMessages.push({ ...text, cause })
     this.offset = 0
     const at = ++this.count
     if (event) this.events.push(Object.freeze({ ...event, at }))
   }
 
-  silent(event: SeatEvent) {
-    this.events.push(Object.freeze({ ...event, at: this.count, offset: ++this.offset }))
+  silent(event: SeatEvent, origin = this.origin()) {
+    const cause = projectOrigin(origin, this.viewer)
+    this.events.push(Object.freeze({ ...event, cause, at: this.count, offset: ++this.offset }))
   }
 
   endStep() {
@@ -87,19 +94,26 @@ function shuffleMessage(side: Side, { count: n, from }: ShuffleBatch, card?: L.M
 export class Transcript {
   // A resumed frame retains the capabilities of the recording that made it.
   hasReceipts = true
-  private seats = { corp: new History('corp'), runner: new History('runner'), omni: new History('omni') }
+  private game: Match
+  private seats: Record<Side | 'omni', History>
+  private origin: () => LogOrigin
   private publicHistory?: History
-  private histories = Object.values(this.seats)
-  private placements: TransferEvent[] = []
+  private histories: History[]
+  private placements: { move: TransferEvent; origin: LogOrigin }[] = []
   private resolutions?: Map<string, LogRef>
   basicCost?: { side: Side; amount: number; kind: 'purge' | 'run' | 'draw' }
   breakCost?: Extract<BoardDetail, { kind: 'counter' }>
   private searched?: Set<Piece>
   private singleReveal?: { card: Piece; event: BoardEvent; at: LogRef }
 
-  constructor(spectators = false) {
+  constructor(game: Match, spectators: boolean) {
+    this.game = game
+    this.origin = () => game.resources.logOrigin()
+    const history = (viewer: Viewer) => new History(viewer, this.origin)
+    this.seats = { corp: history('corp'), runner: history('runner'), omni: history('omni') }
+    this.histories = Object.values(this.seats)
     if (spectators) {
-      this.publicHistory = new History('spectator')
+      this.publicHistory = history('spectator')
       this.histories.push(this.publicHistory)
     }
   }
@@ -118,19 +132,20 @@ export class Transcript {
     delete this.publicHistory
   }
 
-  append(text: L.StructuredLog, audience?: undefined, event?: PlayEvent): LogRef
-  append(text: L.StructuredLog, audience?: Side, event?: PlayEvent): LogRef | undefined
-  append(text: L.StructuredLog, audience?: Side, event?: PlayEvent) {
+  append(text: L.StructuredLog, audience?: undefined, event?: PlayEvent, origin?: LogOrigin): LogRef
+  append(text: L.StructuredLog, audience?: Side, event?: PlayEvent, origin?: LogOrigin): LogRef | undefined
+  append(text: L.StructuredLog, audience?: Side, event?: PlayEvent, origin?: LogOrigin) {
+    origin ??= this.eventOrigin(event)
     const cost = this.basicCost
     if (!audience && event?.kind === 'purge' && cost?.kind === 'purge' && event.side === cost.side) {
       event = { ...event, clickCost: cost.amount }
       this.basicCost = undefined
     }
-    if (audience !== 'runner') this.seats.corp.push(text, event)
-    if (audience !== 'corp') this.seats.runner.push(text, event)
-    this.seats.omni.push(text, event)
+    if (audience !== 'runner') this.seats.corp.push(text, event, origin)
+    if (audience !== 'corp') this.seats.runner.push(text, event, origin)
+    this.seats.omni.push(text, event, origin)
     if (audience) return
-    this.publicHistory?.push(text, event)
+    this.publicHistory?.push(text, event, origin)
     const entry = this.mark()
     if (event?.kind === 'run' && event.start && !event.start.sourceId) this.claimBasic(entry, 'run', event.side)
     if (event?.kind === 'run' && event.break && this.breakCost?.uid === event.break.source.uid) {
@@ -138,6 +153,34 @@ export class Transcript {
       this.breakCost = undefined
     }
     return entry
+  }
+
+  private eventOrigin(event?: PlayEvent): LogOrigin {
+    switch (event?.kind) {
+      case 'play':
+      case 'score':
+        return this.game.resources.actionOrigin(event.kind, event.uid)
+      case 'successfulRun':
+        return ruleOrigin('run')
+      case 'steal':
+        return ruleOrigin('steal')
+      case 'prevent':
+      case 'psi':
+      case 'trace':
+        return cardOrigin(event, undefined, event.uid)
+      case 'run': {
+        if (event.start) return event.start.sourceId
+          ? cardOrigin({ id: event.start.sourceId }, undefined, event.start.sourceUid) : ruleOrigin('run')
+        const source = event.break?.source ?? event.replacement?.source
+        if (source) return cardOrigin(source, undefined, source.uid)
+        break
+      }
+    }
+    return this.origin()
+  }
+
+  from(text: L.StructuredLog, origin: LogOrigin) {
+    return this.append(text, undefined, undefined, origin)
   }
 
   private claimBasic(entry: LogRef, kind: 'draw' | 'run', side: Side) {
@@ -182,9 +225,9 @@ export class Transcript {
 
   // A payment is public even when an interrupt happens before the card
   // leaves R&D. Only the Runner knows which access option they chose.
-  accessPayment(publicText: L.StructuredLog, runnerText: L.StructuredLog) {
+  accessPayment(publicText: L.StructuredLog, runnerText: L.StructuredLog, origin: LogOrigin) {
     for (const history of this.histories)
-      history.push(history.hasSeatView('runner') ? runnerText : publicText)
+      history.push(history.hasSeatView('runner') ? runnerText : publicText, undefined, origin)
     return this.mark()
   }
 
@@ -200,7 +243,7 @@ export class Transcript {
       // Immediate cleanup shares the play. Paused plays may have a more
       // recent effect of their own, even with intervening nested triggers.
       const owner = play && play.at > history.previous ? undefined : this.resolutions?.get(event.uid)?.[history.viewer] ?? play?.at
-      history.silent(owner ? { ...event, owner } : event)
+      history.silent(owner ? { ...event, owner } : event, cardOrigin({ id: event.id }, undefined, event.uid))
     }
   }
 
@@ -209,11 +252,11 @@ export class Transcript {
     for (const history of this.histories) {
       const paymentAt = payment?.[history.viewer]
       history.silent({ kind: 'run', side: 'runner', boost: paymentAt && paymentAt !== history.count
-        ? Object.freeze({ ...boost, paymentAt }) : boost })
+        ? Object.freeze({ ...boost, paymentAt }) : boost }, payment && { entry: payment })
     }
   }
 
-  draw(side: Side, uids: string[], source?: Piece) {
+  draw(side: Side, uids: string[], source?: Piece, owner?: LogRef) {
     const count = uids.length
     const text = L.lower(L.line(side, 'other', L.text(side === 'corp'
       ? count === 1 ? 'Corp draws {n} card' : 'Corp draws {n} cards'
@@ -221,15 +264,15 @@ export class Transcript {
     const event: DrawEvent = { kind: 'draw', side, count, ...(source && { source: source.id }) }
     const visible = { ...event, uids: Object.freeze(uids) }
     for (const history of this.histories)
-      history.push(text, history.hasSeatView(side) ? visible : event)
+      history.push(text, history.hasSeatView(side) ? visible : event, owner && { entry: owner })
     const entry = this.mark()
-    if (!source) this.claimBasic(entry, 'draw', side)
+    if (!owner && !source) this.claimBasic(entry, 'draw', side)
     return entry
   }
 
   // A search may park the chosen card outside the deck just long enough
   // to shuffle. It has no visible set-aside position until a decision.
-  private origin(card: Piece) {
+  private zoneOf(card: Piece) {
     return card.zone === 'other' ? (this.searched?.has(card) ? 'deck' : 'aside') : card.zone
   }
 
@@ -237,9 +280,9 @@ export class Transcript {
     const ids = Object.freeze(pieces.map(p => p.id))
     const event: RevealEvent = { kind: 'reveal', side, ids }
     if (source) event.source = source.id
-    const from = this.origin(pieces[0])
+    const from = this.zoneOf(pieces[0])
     if (!hideOrigin && (from === 'hand' || from === 'deck' || from === 'discard' || from === 'installed' || from === 'aside')
-        && pieces.every(p => this.origin(p) === from)) event.from = from
+        && pieces.every(p => this.zoneOf(p) === from)) event.from = from
     const list = L.list(pieces)
     const shown = by ? L.line(side, 'other', L.text('{card} reveals {card2}', { card: L.card(by), card2: list }))
       : L.line(side, 'other', L.text(side === 'corp' ? 'Corp reveals {card}' : 'Runner reveals {card}', { card: list }),
@@ -250,12 +293,12 @@ export class Transcript {
     this.singleReveal = pieces.length === 1 ? { card: pieces[0], event: this.seats.omni.events.at(-1)!, at: entry } : undefined
   }
 
-  private transfer(move: TransferEvent, reveal?: LogRef) {
+  private transfer(move: TransferEvent, reveal?: LogRef, origin = this.origin()) {
     const { handUid, ...publicMove } = move
     for (const history of this.histories) {
       const event = history.hasSeatView(move.side) && handUid ? move : publicMove
       const revealAt = reveal?.[history.viewer]
-      history.silent(revealAt && revealAt !== history.count ? { ...event, revealAt } : event)
+      history.silent(revealAt && revealAt !== history.count ? { ...event, revealAt } : event, origin)
     }
   }
 
@@ -292,7 +335,7 @@ export class Transcript {
         : L.text('{card} returned to the grip', { card: name })))
       return
     }
-    const from = destination === 'hand' ? this.origin(card) : zone
+    const from = destination === 'hand' ? this.zoneOf(card) : zone
     if (from !== 'hand' && from !== 'discard' && from !== 'deck' && from !== 'aside') return
     const move: TransferEvent = { kind: 'transfer', side, from, destination }
     if (from === 'hand') move.handUid = card.uid
@@ -305,12 +348,12 @@ export class Transcript {
     if (source) move.source = source.id
     // A shuffle owns all cards put back as part of the same instruction.
     // Do not publish individual origins before we know that choice is public.
-    if (move.destination === 'deck') this.placements.push(move)
+    if (move.destination === 'deck') this.placements.push({ move, origin: this.origin() })
     else this.transfer(move, move.revealed ? reveal?.at : undefined)
   }
 
   shuffle(side: Side, source?: Piece, batch?: ShuffleBatch | 'opening') {
-    if (this.placements.length) this.placements = this.placements.filter(m => m.side !== side)
+    if (this.placements.length) this.placements = this.placements.filter(m => m.move.side !== side)
     if (batch === 'opening') return
     const event = { kind: 'shuffle' as const, side, ...(source && { source: source.id }) }
     // Searches, returns from play and mixed/private origins only announce
@@ -327,6 +370,7 @@ export class Transcript {
     const { uid, owner: side } = card
     // A swap can leave both pile sizes unchanged. Don't associate the
     // new slot with a private choice or a particular card in Archives.
+    const cause = this.game.resources.actionOrigin('install', uid)
     const publicZone = !swap && ['hand', 'deck', 'discard', 'hosted'].includes(origin.zone)
     for (const history of this.histories) {
       const { viewer } = history
@@ -335,7 +379,7 @@ export class Transcript {
       if (isVisible(viewer, card)) event.id = card.id
       if (publicZone || history.hasSeatView(side)) event.zone = origin.zone
       if (history.hasSeatView(side) && origin.handUid) event.handUid = origin.handUid
-      history.push(text, event)
+      history.push(text, event, cause)
     }
     const entry = this.mark()
     if (origin.clickCost) this.detail(entry, { kind: 'clickCost', side, amount: -origin.clickCost })
@@ -386,7 +430,7 @@ export class Transcript {
       history.push(text, history.hasSeatView('corp') ? { ...event, ids } : event)
   }
 
-  trash(text: L.StructuredLog, before: Piece, after: Piece, receipt?: TrashReceipt) {
+  trash(text: L.StructuredLog, before: Piece, after: Piece, receipt?: TrashReceipt, cause?: LogOrigin) {
     const { zone, owner: side } = before
     const from = side === 'corp' ? accessOrigin(before) : undefined
     for (const history of this.histories) {
@@ -401,15 +445,17 @@ export class Transcript {
       if (isVisible(viewer, after)) event.id = before.id
       if (zone === 'installed' || zone === 'hosted' || (zone === 'hand' && history.hasSeatView(side)))
         event.uid = before.uid
-      history.push(text, event)
+      history.push(text, event, receipt ? { entry: receipt.owner } : cause)
     }
     return this.mark()
   }
 
-  damage(amount: number, type: DamageType, cards: Piece[], origin?: Origin, fatal?: { grip: number; tags: number }, formula?: DamageFormula) {
+  damage(amount: number, type: DamageType, cards: Piece[], from?: Origin | { entry: LogRef }, fatal?: { grip: number; tags: number }, formula?: DamageFormula) {
+    const origin = from && 'id' in from ? from : undefined
     const text = L.line('runner', 'damage', L.text('Runner suffers {damage}', { damage: L.damage(amount, type) }),
       origin && !origin.audience && L.card(origin))
-    if (!amount) return this.append(text)
+    const cause = from && 'entry' in from ? from : origin ? cardOrigin(origin, origin.audience, origin.slot) : this.origin()
+    if (!amount) return this.from(text, cause)
     const losses = Object.freeze(cards.map(({ id, uid }) => Object.freeze({ id, uid })))
     const publicLosses = Object.freeze(cards.map(({ id }) => Object.freeze({ id })))
     for (const history of this.histories) {
@@ -422,9 +468,10 @@ export class Transcript {
         ...(attribution.source && origin?.slot && { sourceUid: origin.slot }),
         ...(formula && attribution.source && { formula }),
         lost: history.hasSeatView('runner') ? losses : publicLosses,
-      })
+      }, cause)
       if (fatal) history.fatal = { kind: 'damage', ...attribution, amount, type, ...fatal }
     }
+    return this.mark()
   }
 
   handSizeFlatline(limit: number) {
@@ -435,15 +482,15 @@ export class Transcript {
     // A replacement draw or interrupted run might not have a caption.
     // Record the basic spend before the next decision resets the details.
     if (this.basicCost) {
-      const { side, amount } = this.basicCost
+      const { side, amount, kind } = this.basicCost
       this.basicCost = undefined
-      const entry = this.append(L.line(side, 'economy', L.text(side === 'corp' ? 'Corp spends {clicks}' : 'Runner spends {clicks}',
-        { clicks: L.clicks(amount) })))
+      const entry = this.from(L.line(side, 'economy', L.text(side === 'corp' ? 'Corp spends {clicks}' : 'Runner spends {clicks}',
+        { clicks: L.clicks(amount) })), ruleOrigin(kind))
       this.detail(entry, { kind: 'clicks', side, amount: -amount })
     }
     this.singleReveal = undefined
     this.searched = undefined
-    for (const move of this.placements) this.transfer(move)
+    for (const { move, origin } of this.placements) this.transfer(move, undefined, origin)
     this.placements.length = 0
     for (const history of this.histories) history.endStep()
   }

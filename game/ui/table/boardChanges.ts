@@ -1,3 +1,4 @@
+import { boostOwner } from './breakPayment.ts'
 import { appendLabel, cardAlias, cardMention, cardName, english, joinMessages as join, labeled, msg, named, serverName, serverSlot, type Message } from '../../engine/messages.ts'
 import * as L from '../../engine/logMessages.ts'
 import { agendaPointMessage, type Award } from './agendaFeedback.ts'
@@ -262,12 +263,11 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
           ? changes.findLast(c => c.break?.full && c.break.source.uid === uid) : undefined
         const pump = face.strength > a.strength && events.findLast(e => e.kind === 'run' && e.boost?.source === uid)
         // Free boosts can share an ordinal with an unrelated prior entry.
-        const payment = pump && pump.kind === 'run' && (pump.boost?.paymentAt ?? pump.at)
+        const payment = pump && pump.kind === 'run' && boostOwner(pump)
         const boost = payment && current.resources?.some(d => d.owner === payment && d.reason === 'paid' && d.sourceId === face.id)
           ? payment : face.strength > a.strength ? slot('boost') : undefined
-        const counter = facts?.filter(r => r.kind === 'counter' && r.uid === uid)
-        const owner = boost ?? finish?.logAt ?? (counter?.length === 1 ? counter[0].at : undefined)
-        detail(msg('{0} strength', signed(face.strength - a.strength)), 'strength modifier', owner)
+        // A counter and a modifier on this copy can have independent causes.
+        detail(msg('{0} strength', signed(face.strength - a.strength)), 'strength modifier', boost ?? finish?.logAt)
         // A breaker activation has its own step-by-step roll. Expiring
         // temporary modifiers as we pass the ice isn't another activation.
         if (!host && !leavingEncounter && uid !== boosted && a.id && a.id === face.id &&
@@ -314,10 +314,8 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
     if (edit) {
       const source = a?.hosted?.find(f => f.suppressesHost) ?? face.hosted?.find(f => f.suppressesHost)
       const suppression = source && events.find(e => (e.kind === 'install' || e.kind === 'trash') && e.uid === source.uid)
-      const removed = facts?.filter(r => r.kind === 'counter' && r.uid === uid && r.amount === -edit.removed.length)
-      const at = suppression?.at ?? (removed?.length === 1 ? removed[0].at : undefined)
-      detail(edit.captionMessage, 'subroutine changes', at)
-      if (edit.repeatedMessage) detail(edit.repeatedMessage, 'subroutine changes', at)
+      detail(edit.captionMessage, 'subroutine changes', suppression?.at)
+      if (edit.repeatedMessage) detail(edit.repeatedMessage, 'subroutine changes', suppression?.at)
     }
     const suppressionChanged = !moved && !host && !!a?.suppressed !== !!face.suppressed
     if (moved || details.length || subsChanged || counters.length || suppressionChanged) {

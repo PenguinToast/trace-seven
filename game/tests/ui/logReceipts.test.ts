@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { checkOwners } from '../audit/receiptChecks.ts'
+import { reopen } from '../engine/restore.ts'
 import { logWindow, newLogMessages } from '../../logEvents.ts'
 import { cardAlias, msg } from '../../engine/messages.ts'
 import { card, corp, gain, line } from '../../engine/logMessages.ts'
@@ -421,6 +422,10 @@ test('Identical instructions on different ice own distinct receipts after a priv
     const view = g.project(seat)
     const start = before[i].logCount! + (seat === 'corp' || seat === 'omni' ? 1 : 0)
     assert.deepEqual(view.cascades?.map(c => c.owner), [start + 1, start + 3])
+    assert.deepEqual(view.logMessages!.slice(-4).map(line => line.cause), copies.flatMap((ice, j) => [
+      { kind: 'card', id: ice.id, uid: ice.uid },
+      { kind: 'entry', at: start + 2 * j + 1 },
+    ]))
     assert.ok(view.cascades?.every(c => !('owners' in c)))
     for (const mode of ['live', 'history', 'replay'] as const) {
       const all = receipts(view, mode === 'history' ? undefined : before[i], mode)
@@ -502,6 +507,18 @@ test('A silent break cannot reuse a prior boost on join. The final manual break 
   assert.equal(all.get(view.log.length), undefined)
 })
 
+test('A hidden source keeps the amount in the receipt without disclosing its identity', () => {
+  const g = fixture(true)
+  const hidden = install(g, 'regolith_mining_license', 'new')
+  const at = g.log(corp(msg('Card ability')))
+  g.gain('corp', 2, hidden, { at })
+  const view = g.project('runner')
+  const receipt = receipts(view).get(view.log.length)
+  assert.deepEqual(receipt?.[0].rows.flatMap(r => r.deltas.map(d => d.amount)), [2])
+  assert.ok(!JSON.stringify(receipt).includes(hidden.card.title))
+  assert.equal(view.resources?.at(-1)?.sourceId, undefined)
+})
+
 test('An identical gain by the same breaker keeps its detail after the refund, even in a clipped window', () => {
   const g = fixture(true)
   g.active = 'runner'
@@ -511,6 +528,9 @@ test('An identical gain by the same breaker keeps its detail after the refund, e
   g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
   const before = g.project('runner')
   g.apply('runner', before.actions.find(a => a.dynamic === 'auto-pump-and-break')!.key)
+  const restored = reopen(g).project('runner')
+  assert.equal(restored.resources?.at(-1)?.activation, 'refund')
+  assert.equal(receipts(restored).get(restored.log.length), undefined)
   g.gain('runner', 2, breaker)
   const view = g.project('runner')
   const end = view.logCount!

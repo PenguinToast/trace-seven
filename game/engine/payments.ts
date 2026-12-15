@@ -83,10 +83,10 @@ export function poolAfter(g: Game, side: Side, cost: number, available: number, 
 function reportPoolChange(g: Match, side: Side, amount: number, source?: Piece | string, receipt?: GainReceipt) {
   const change = g.resources.poolChange(side, amount, source)
   if (!change) return
-  if (typeof receipt === 'object') return change.announce(receipt)
+  if (typeof receipt === 'object') return change.announce(receipt.at, receipt.activation)
   const { name } = change
   if (name) {
-    const entry = g.log(L.lower(L.line(side, 'economy', L.gain(side, amount), L.card(name))))
+    const entry = g.transcript.from(L.lower(L.line(side, 'economy', L.gain(side, amount), L.card(name))), change.origin)
     g.transcript.resolving(entry, g.resources.publicOrigin(typeof source === 'object' ? source : undefined))
     return change.announce(entry, receipt)
   }
@@ -490,9 +490,10 @@ export class Payments {
       const entry = (paid: L.Message, viewer?: Side) =>
         L.lower(L.line(side, 'economy', paid, ...attribution(cause, viewer), ...funds))
       const paid = paymentMessage(side, reason, credits, 'clicks' in payment ? payment.clicks : undefined)
+      const origin = g.resources.logOrigin(cause)
       const owner = (payment.purpose === 'steal' || purpose === 'trash') && g.privateAccess
-        ? g.transcript.accessPayment(entry(L.text('Runner pays {credits} on access', { credits })), entry(paid, 'runner'))
-        : g.log(entry(paid))
+        ? g.transcript.accessPayment(entry(L.text('Runner pays {credits} on access', { credits })), entry(paid, 'runner'), origin)
+        : g.transcript.from(entry(paid), origin)
       charge.announce(owner, typeof reason === 'object')
       if ('clicks' in payment && payment.clicks) g.transcript.detail(owner, { kind: 'clicks', side, amount: -payment.clicks })
     } else {

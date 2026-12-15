@@ -4,6 +4,7 @@ import { blockedBreaks } from '../../engine/breakers.ts'
 import { cardMention, cardName, english } from '../../engine/messages.ts'
 import assert from 'node:assert/strict'
 import { add, agenda, exercise, fixture, identity, install, live, run, pass, pick, scored, start, step, use } from '../rulings/corpRulingsHelpers.ts'
+import { reopen } from './restore.ts'
 
 test('A transaction played by Plutus owns its draw, while only the Corp sees the drawn copies', () => {
   const g = fixture(true)
@@ -20,6 +21,33 @@ test('A transaction played by Plutus owns its draw, while only the Corp sees the
     assert.equal(event.source, op.id)
     assert.equal(event.count, 3)
     assert.deepEqual(event.uids, side === 'corp' ? drawn.map(p => p.uid) : undefined)
+  }
+})
+
+test('An operation played by Sudden Commandment owns its install and advancement across a restore', () => {
+  const game = fixture(true)
+  const handUid = add(game, 'urtica_cipher').uid
+  const grant = add(game, 'sudden_commandment'), op = add(game, 'mitosis')
+  start(game)
+  step(game, 'play', grant)
+  step(game, 'select', op)
+  const outer = { kind: 'card', id: grant.id, uid: grant.uid }
+  const inner = { kind: 'card', id: op.id, uid: op.uid }
+  for (const g of [game, reopen(game)]) {
+    step(g, 'select', g.corp.hand.find(p => p.uid === handUid)!)
+    g.apply('corp', g.project('corp').actions.find(a => a.mode === 'decline')!.key)
+    for (const seat of ['corp', 'runner', 'omni', 'spectator'] as const) {
+      const view = g.project(seat)
+      const installed = view.events!.findLast(e => e.kind === 'install')!
+      assert.equal(installed.source, op.id)
+      assert.equal(installed.id, seat === 'corp' || seat === 'omni' ? 'urtica_cipher' : undefined)
+      assert.deepEqual(view.logMessages!.slice(-3).map(line => line.cause), [outer, inner, inner])
+      assert.deepEqual(view.log.slice(-3), [
+        'corp plays Mitosis · Sudden Commandment',
+        'Corp installs a card in Server 1 · Mitosis',
+        'Corp places 2 advancement counters on a facedown card · Mitosis',
+      ])
+    }
   }
 })
 

@@ -92,7 +92,7 @@ export function markDerezzed(g: Game, target: Piece, source?: Piece) {
   const via = g.attribution(target, source)
   g.logBoard({ kind: 'derez', uid: target.uid }, (source ?? g.effectSource)?.owner === 'runner'
     ? L.runner(L.text('{card} derezzed', { card }), ...via)
-    : L.corp(L.text('Corp derezzes {card}', { card }), ...via))
+    : L.corp(L.text('Corp derezzes {card}', { card }), ...via), source)
 }
 
 export function* derez(g: Game, target: Piece, source?: Piece) {
