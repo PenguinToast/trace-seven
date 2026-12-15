@@ -5,7 +5,7 @@ import { canRez } from '../../engine/rez.ts'
 import { registry } from '../../registry.ts'
 import { breakers } from '../../engine/breakers.ts'
 import { needStrength } from '../../engine/breakRequirements.ts'
-import { cardMention, cardName } from '../../engine/messages.ts'
+import { cardMention, cardName, english } from '../../engine/messages.ts'
 import { add, fixture, label, next, play, put, rez, run } from '../rulings/rigCases.ts'
 
 const thunderbolt = 'thunderbolt_armaments_peace_through_power'
@@ -54,6 +54,19 @@ test('Tributary and ezaM strengthen the existing ice even after both sources lea
   assert.equal(cardMention(needStrength(g, tool), a.card), undefined)
   g.run = undefined
   assert.equal(g.strength(before), g.strength(after))
+})
+
+test('Run-long strength and live modifiers share one source list even when the same ability resolves twice', () => {
+  const g = fixture()
+  const ice = rez(g, 'palisade', 'hq'), grant = rez(g, 'tributary', 'hq'), rime = rez(g, 'rime', 'hq')
+  const tool = put(g, 'cleaver')
+  run(g, ice)
+  for (let i = 0; i < 2; i++) play(g.fireSub(grant, g.subs(grant)[1]))
+  play(g.trash(grant))
+  assert.equal(english(needStrength(g, tool)!), 'Tributary + Rime\nRequires strength 7.')
+  assert.equal(g.project('runner').choices, undefined, 'automatic boosts do not create board reminders')
+  play(g.trash(rime))
+  assert.equal(english(needStrength(g, tool)!), 'Tributary\nRequires strength 6.')
 })
 
 test('Unsmiling Tsarevna permits a Thunderbolt break in addition to one printed break', () => {

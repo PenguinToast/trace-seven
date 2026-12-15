@@ -1,23 +1,37 @@
-import type { Game, Piece } from './api.ts'
+import type { Game, ModifierObserver, Piece } from './api.ts'
 import { installReason } from './installPlan.ts'
-import { def } from './pieces.ts'
-import { needClicks, needPayment, sourcedReason } from './requirements.ts'
-import { menuPrice } from './priceDetails.ts'
+import { def, sub } from './pieces.ts'
+import { needClicks, needPayment } from './requirements.ts'
+import { addedCost, menuPrice } from './priceDetails.ts'
 
 export const isEventOrOperation = (p: Piece) => p.card.type === 'operation' || p.card.type === 'event'
+
+export function playAdjustment(g: Game, p: Piece, observe?: ModifierObserver) {
+  const intrinsic = def(p).cost?.(g, p) ?? 0
+  if (intrinsic) observe?.(p, intrinsic)
+  return intrinsic + g.mod('playCost', p, undefined, observe)
+}
+
+export function extraClickPrice(g: Game, p: Piece) {
+  const base = sub(p, 'double') ? 1 : sub(p, 'triple') ? 2 : 0
+  return menuPrice(g, p, base, observe => g.mod('playClicks', p, undefined, observe))
+}
 
 // A card effect can grant the play itself. Additional click costs apply
 // even then, but the basic action's click only applies to direct plays.
 export function playQuote(g: Game, p: Piece, baseClicks = 1) {
-  const credits = menuPrice(p, observe => g.playCost(p, observe))
-  const time = menuPrice(p, observe => g.extraClicks(p, observe))
+  const credits = menuPrice(g, p, p.card.cost ?? 0, observe => playAdjustment(g, p, observe))
+  const time = extraClickPrice(g, p)
   return { clicks: baseClicks + time.cost, cost: credits.cost, price: def(p).variableCost ? null : credits.cost, credits, time }
 }
 
 export function playReason(g: Game, p: Piece, quote = playQuote(g, p, 0)) {
   const short = needClicks(quote.clicks, g[p.owner].clicks)
-  if (short) return quote.time.added ? sourcedReason(g, short, quote.time.sources!) : short
-  return def(p).playRestriction?.(g, p) ?? needPayment(g, p.owner, quote.cost, 'play', p, quote.credits.sources)
+  if (short) return addedCost(undefined, quote.time.parts, short)
+  const restriction = def(p).playRestriction?.(g, p)
+  if (restriction) return restriction
+  const payment = needPayment(g, p.owner, quote.cost, 'play', p)
+  if (payment) return addedCost(quote.credits.parts, undefined, payment)
 }
 
 export const playActionReason = (g: Game, p: Piece) => playReason(g, p, playQuote(g, p))

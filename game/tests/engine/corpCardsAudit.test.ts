@@ -1,7 +1,7 @@
 import test from 'node:test'
 import { choiceValue } from '../../engine/api.ts'
 import { blockedBreaks } from '../../engine/breakers.ts'
-import { cardMention, cardName } from '../../engine/messages.ts'
+import { cardMention, cardName, english } from '../../engine/messages.ts'
 import assert from 'node:assert/strict'
 import { add, agenda, exercise, fixture, identity, install, live, run, pass, pick, scored, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 
@@ -380,6 +380,10 @@ test('Hákarl blocks F2P’s printed break only while Pelangi gives it the bioro
       if (offered.length === 1) return pick(d, pelangi)
       const reason = blockedBreaks(g, ice, 'encounter-ice')[0].reason
       assert.deepEqual(cardMention(reason, hakarl.card), cardName(hakarl))
+      const { choices, log } = g.project('runner')
+      const lock = choices!.find(c => c.source === hakarl.uid)!
+      assert.equal(english(reason), hakarl.card.title + '\n' + lock.effect)
+      assert.ok(log.some(line => line.includes(lock.effect)))
     }
     return pass(d)
   })

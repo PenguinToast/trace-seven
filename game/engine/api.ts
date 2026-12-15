@@ -5,7 +5,7 @@ import type { RegisteredDefinition } from './publicQuestion.ts'
 import type { AccessHint } from './accessHints.ts'
 import { cardName, english, labeled, msg, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
-import type { Card } from '../catalog.ts'
+import type { Card, CardTitle } from '../catalog.ts'
 import type { WinCondition } from '../outcomes.ts'
 import type { BoardDetail, Side, Action, BreachReplacement, CascadeRow, DamageFormula, DamageType, SubEffect, PlayEvent, UnavailableAction, View } from '../types.ts'
 import type { ChoiceWindow, NextEvent, Stop } from './timing.ts'
@@ -633,6 +633,8 @@ export type Definition = {
   // Only a chosen ice needs a board reminder. Automatic run-long
   // strength gains still retain their public source for break checks.
   strengthenReminder?: Message
+  // The subtype and public reminder of a lasting lock on ice abilities.
+  iceAbilityLock?: { subtype: string; effect: Message; label: Message }
   // Optional concise consequences for the deciding seat's order menu.
   orderText?: Record<string, Message | ((g: Game, p: Piece) => Message)>
   // Only consulted for legal plays. A false result never removes the play.
@@ -916,7 +918,7 @@ export interface Game {
   // private observation must still close the free rewind window.
   disclose(): void
   revealCards(side: Side, pieces: Piece[], options?: RevealOptions): void
-  attribution(target?: Piece, source?: Piece | Piece[]): L.Message[]
+  attribution(target?: Piece, source?: Piece | Piece[], publicPrints?: CardTitle[]): L.Message[]
   hiddenMessage(p: Piece): L.Message
   log(text: L.StructuredLog): LogRef
   log(text: L.StructuredLog, audience?: Side): void
@@ -963,8 +965,7 @@ export interface Game {
   fireSub(ice: Piece, sub: Subroutine): Flow
   play(p: Piece, removeAfter?: boolean): Flow
   canPlay(p: Piece): boolean
-  extraClicks(p: Piece, observe?: ModifierObserver): number
-  playCost(p: Piece, observe?: ModifierObserver): number
+  playCost(p: Piece): number
   subs(ice: Piece): Subroutine[]
   makeRun(server: string, source?: Piece, props?: Partial<Run>): Flow
   jackOut(): Flow

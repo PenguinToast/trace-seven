@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cardMention, cardName } from '../../engine/messages.ts'
+import { cardMention, cardName, english } from '../../engine/messages.ts'
+import { basics } from '../../engine/actions.ts'
 import { fixture } from '../rulings/corpRulingsHelpers.ts'
 import { add, next, play, put, rez } from '../rulings/rigCases.ts'
 
@@ -19,9 +20,17 @@ test('Stacked click tolls have one receipt, and a declined run pays neither toll
   cold.counters.power = 1
   rez(g, 'cold_site_server').counters.power = 2
   rez(g, 'cold_site_server', 'rd').counters.power = 4
+  const run = basics(g, 'runner', []).find(o => o.kind === 'run' && o.server === 'hq')!
+  const extra = run.costExplanation!
+  assert.deepEqual(cardMention(extra, cold.card), cardName(cold))
+  assert.match(english(extra), /3\[click\] \+ 3₡/)
   const event = add(g, 'overclock')
   play(g.play(event), d => {
-    if (d.options[0].pickPurpose === 'run') return d.options.findIndex(o => o.mode === 'hq')
+    if (d.options[0].pickPurpose === 'run') {
+      const i = d.options.findIndex(o => o.mode === 'hq')
+      assert.deepEqual(d.options[i].costExplanation, extra)
+      return i
+    }
     assert.deepEqual(cardMention(d.promptMessage, cold.card), cardName(cold))
     return d.options.findIndex(o => o.answer === false)
   })

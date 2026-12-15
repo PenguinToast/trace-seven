@@ -24,14 +24,14 @@ export function poolRestriction(g: Game, side: Side, purpose: string) {
 }
 
 // Explain unavailable funds only after the actual payment check fails.
-export function needPayment(g: Game, side: Side, cost: number, purpose = '', target?: Piece, increases?: Piece[]) {
+export function needPayment(g: Game, side: Side, cost: number, purpose = '', target?: Piece) {
   const reason = needCredits(cost, g.money(side, purpose, target))
   if (!reason) return
   if (side === 'runner' && g.spendingBlocker)
-    return sourcedReason(g, reason, [g.spendingBlocker, ...(increases ?? [])], target)
+    return sourcedReason(g, reason, g.spendingBlocker, target)
   if (poolRestriction(g, side, purpose) === 'locked' && g.runner.credits && g.run?.source)
-    return sourcedReason(g, joinMessages([msg('Credit pool locked'), reason], '\n'), [g.run.source, ...(increases ?? [])], target)
-  return increases ? sourcedReason(g, reason, increases, target) : reason
+    return sourcedReason(g, joinMessages([msg('Credit pool locked'), reason], '\n'), g.run.source, target)
+  return reason
 }
 
 export function needClicks(cost: number, available: number) {

@@ -1,4 +1,4 @@
-import { scoreCandidate, scoreReason } from './agenda.ts'
+import { advancementAdjustment, scoreCandidate, scoreReason } from './agenda.ts'
 import { explainCardActions } from './unavailable.ts'
 import { cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
@@ -8,7 +8,7 @@ import { collectPrice, quotePrice, recordPrice, type Price, type PricePart } fro
 import { createHash, createHmac } from 'node:crypto'
 import { stableJSON } from '../stableJSON.ts'
 import { winLabels, winMessage, type WinCondition } from '../outcomes.ts'
-import { activePrint, cards, deckCopies, type Deck } from '../catalog.ts'
+import { activePrint, cards, deckCopies, type CardTitle, type Deck } from '../catalog.ts'
 import { Piece, registry, amounts, promptFields, hintFields, duringRun, choiceValue, sourcePiece, type PriorityIntent, type RuleChoice, type TrashActor } from './api.ts'
 import type { Puzzle } from '../puzzles/types.ts'
 import { Objective, placePuzzle } from './puzzle.ts'
@@ -73,7 +73,7 @@ import {
 } from './installPlan.ts'
 import { enforceMemory } from './memory.ts'
 import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
-import { isEventOrOperation, playReason } from './playPlan.ts'
+import { extraClickPrice, isEventOrOperation, playAdjustment, playReason } from './playPlan.ts'
 import { accessAudience, boardView, decisionView, isVisible, publicAction, runSource, runView, type Viewer } from './projection.ts'
 import { interchangeableSources } from './interchangeable.ts'
 import { accessOrigin, prevented, def, printed, sub, action, modifierSources } from './pieces.ts'
@@ -434,10 +434,10 @@ export class Match implements Game {
   }
   // Use visibility at the start of the ability, even if its source has
   // since left play. Avoid repeating a card already named as the target.
-  attribution(target?: Piece, source?: Piece | Piece[]) {
+  attribution(target?: Piece, source?: Piece | Piece[], publicPrints?: CardTitle[]) {
     if (target && Array.isArray(source)) source = source.filter(p => p !== target)
-    else if (target && (source ?? this.resources.publicOrigin()) === target) return []
-    return this.resources.attribution(source)
+    else if (target && (source ?? this.resources.publicOrigin()) === target) source = []
+    return this.resources.attribution(source, publicPrints)
   }
   log(text: L.StructuredLog, audience?: undefined, event?: PlayEvent): LogRef
   log(text: L.StructuredLog, audience?: Side, event?: PlayEvent): LogRef | undefined
@@ -722,11 +722,8 @@ export class Match implements Game {
   maxMemory(contribute?: ModifierObserver) {
     return 4 + this.mod('mu', undefined, 'runner', contribute)
   }
-  advancement(p: Piece, observe?: ModifierObserver) {
-    return Math.max(
-      0,
-      (p.card.advancement ?? 0) + (this.abilitiesOf(p).requirement?.(this, p) ?? 0) + this.mod('advancement', p, undefined, observe),
-    )
+  advancement(p: Piece) {
+    return Math.max(0, (p.card.advancement ?? 0) + advancementAdjustment(this, p))
   }
   finish(winner: Side, condition: WinCondition, detail?: L.Message): never {
     if (winner === this.objective?.side && !this.objective.accepts(condition)) {
@@ -1610,16 +1607,8 @@ export class Match implements Game {
   *score(p: Piece): Flow {
     if (this.canScore(p)) return yield* this.agenda(p, 'corp')
   }
-  private playAdjustment(p: Piece, observe?: ModifierObserver) {
-    const intrinsic = def(p).cost?.(this, p) ?? 0
-    if (intrinsic) observe?.(p, intrinsic)
-    return intrinsic + this.mod('playCost', p, undefined, observe)
-  }
-  playCost(p: Piece, observe?: ModifierObserver): number {
-    return Math.max(0, (p.card.cost ?? 0) + this.playAdjustment(p, observe))
-  }
-  extraClicks(p: Piece, observe?: ModifierObserver) {
-    return Math.max(0, (sub(p, 'double') ? 1 : sub(p, 'triple') ? 2 : 0) + this.mod('playClicks', p, undefined, observe))
+  playCost(p: Piece): number {
+    return Math.max(0, (p.card.cost ?? 0) + playAdjustment(this, p))
   }
   canPlay(p: Piece) {
     return isEventOrOperation(p) && !playReason(this, p)
@@ -1637,7 +1626,7 @@ export class Match implements Game {
   }
   *play(p: Piece, removeAfter = false): Flow {
     if (!this.canPlay(p)) return
-    const extra = this.extraClicks(p)
+    const extra = extraClickPrice(this, p).cost
     this.changeClicks(p.owner, -extra, p, 'included')
     if (extra) this.recordCardClicks(p.uid, extra)
     return yield* this.operation(p, undefined, removeAfter)
@@ -1647,7 +1636,7 @@ export class Match implements Game {
     const d = def(p)
     if (fixedCost !== undefined && !d.variableCost)
       return yield* this.payOperation(data, quotePrice(fixedCost, []))
-    const { adjustment, parts } = collectPrice(this, p, observe => this.playAdjustment(p, observe))
+    const { adjustment, parts } = collectPrice(this, p, observe => playAdjustment(this, p, observe))
     if (d.variableCost) {
       if (d.variableCost(this, p, adjustment).max <= 0) return yield* this.payOperation(data, quotePrice(0, parts), 0)
       return yield* Match.chooseVariableCost({ ...data, adjustment, parts })

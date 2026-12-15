@@ -2,8 +2,8 @@ import { registry, type Definition, type Game, type Piece, type Value } from './
 import { joinMessages, msg, type Message } from './messages.ts'
 import { clickAmount, type ActionTerms } from './actionTerms.ts'
 import { def, hasPrintedType } from './pieces.ts'
-import { declarationReason } from './persistentChoices.ts'
-import { iceBreakRestriction, needClicks, needPayment, paidTiming, sourcedReason } from './requirements.ts'
+import { declarationPrints, declarationReason, iceAbilityLock } from './persistentChoices.ts'
+import { iceBreakRestriction, namedReason, needClicks, needPayment, paidTiming, sourcedReason } from './requirements.ts'
 
 const noBreak = () => msg('Breaking is prevented.')
 export const needHostIce = (g: Game, p: Piece) =>
@@ -31,8 +31,8 @@ export function needStrength(g: Game, p: Piece, ceiling?: number) {
   })
   if (required <= available) return
   const gap = ceiling === undefined ? msg('Requires strength {0}.', required) : msg('Requires ice with strength {0} or less.', ceiling)
-  const reason = sourcedReason(g, gap, sources, p)
-  return declarationReason(g, 'strengthen', ice, reason, p) ?? reason
+  const lasting = declarationPrints(g, 'strengthen', ice, p)
+  return namedReason(gap, g.attribution(p, sources, lasting))
 }
 
 function breakModifier(g: Game, key: 'nonBreaker' | 'preventBreak', target: Piece, p: Piece) {
@@ -44,25 +44,36 @@ function breakModifier(g: Game, key: 'nonBreaker' | 'preventBreak', target: Piec
 
 const printedLimit = msg('This card can’t break the remaining printed subroutines.')
 
-// Common to a manual interface, a planned break and non-breaker tools.
-// The encounter menu already knows the remaining count and per-copy limit.
-export function breakRestriction(g: Game, p: Piece, left?: number, max?: number) {
-  const { ice, subs, flags } = g.run!
-  if (!(left ?? subs.some(s => !s.broken && !s.fired))) return msg('No subroutines left to break.')
-  if (flags['noBreak' + p.uid]) return declarationReason(g, 'breakLock', p) ?? noBreak()
-  const prevented = p.owner === 'runner' && breakModifier(g, 'preventBreak', ice!, p)
-  if (prevented) return prevented
-  if ((max ?? g.breakLimit(ice!, p)) <= 0) return sourcedReason(g, printedLimit, ice!, p)
+// Target protection and source restrictions exist outside encounters too,
+// for example when inspecting a tool linked to a piece of ice.
+export function iceProtection(g: Game, p: Piece, ice: Piece) {
+  if (p.owner === 'runner') return breakModifier(g, 'preventBreak', ice, p)
+}
+
+export function cardBreakLock(g: Game, p: Piece) {
+  if (g.run?.flags['noBreak' + p.uid]) return declarationReason(g, 'breakLock', p) ?? noBreak()
   if (!hasPrintedType(p, 'icebreaker')) return breakModifier(g, 'nonBreaker', p, p)
 }
 
+// Common to a manual interface, a planned break and non-breaker tools.
+// The encounter menu already knows the remaining count and per-copy limit.
+export function breakRestriction(g: Game, p: Piece, left?: number, max?: number) {
+  const { ice, subs } = g.run!
+  if (!(left ?? subs.some(s => !s.broken && !s.fired))) return msg('No subroutines left to break.')
+  const prevented = iceProtection(g, p, ice!) ?? cardBreakLock(g, p)
+  if (prevented) return prevented
+  if ((max ?? g.breakLimit(ice!, p)) <= 0) return sourcedReason(g, printedLimit, ice!, p)
+}
+
 type Breaker = NonNullable<Definition['breaker']>
+type Interface = Pick<Breaker, 'type' | 'target'>
+export type BreakCheck = (g: Game, p: Piece) => Message | undefined
 
 export const breakerValue = (g: Game, p: Piece, ice: Piece | undefined, v: number | Value) =>
   typeof v === 'number' ? v : v(g, p, ice)
 
 // Can also inspect a public candidate before the encounter (e.g. Rime).
-export function interfaceReason(g: Game, p: Piece, ice: Piece, b: Breaker) {
+export function interfaceReason(g: Game, p: Piece, ice: Piece, b: Interface) {
   const subtype = needIceType(g, b.type, ice)
   if (subtype) return subtype
   if (b.target === 'marked' && !g.flags['mark:' + ice.server])
@@ -71,6 +82,14 @@ export function interfaceReason(g: Game, p: Piece, ice: Piece, b: Breaker) {
     return msg('Only on ice protecting the same server as the host.')
   if (b.target === 'trojan' && !g.rig.some(q => q.host === ice && hasPrintedType(q, 'trojan')))
     return msg('Requires a trojan on this ice.')
+}
+
+// Check the card's own target before blaming an external lock. Strength
+// and payment are separate so a plan can still quote the required boosts.
+export function breakTargetReason(g: Game, p: Piece, target: Interface | BreakCheck, phase = 'encounter-ice') {
+  return needIce(g, phase)
+    ?? (typeof target === 'function' ? target(g, p) : interfaceReason(g, p, g.run!.ice!, target))
+    ?? breakRestriction(g, p)
 }
 
 // Use the printed interfaces even while a card is blank. Keep the replay
@@ -92,7 +111,7 @@ export function printedBreak(g: Game, p: Piece, b: Breaker, phase: string) {
   // A dynamic price can depend on ice the Runner hasn't seen.
   const count = b.breaks
   const price = ice || typeof b.breakCost === 'number' ? Math.max(0, breakerValue(g, p, ice, b.breakCost)) : undefined
-  const targetReason = needIce(g, phase) ?? breakRestriction(g, p) ?? interfaceReason(g, p, ice!, b)
+  const targetReason = breakTargetReason(g, p, b, phase)
   const reason = targetReason ?? needStrength(g, p) ?? needPayment(g, 'runner', price!, 'ability', p)
   const terms = interfaceTerms(p, b.type, breakLabel(count), price === undefined ? undefined : msg('{0}₡', price))
   return { count, price, terms, reason, targetReason }
@@ -103,9 +122,7 @@ export function printedBreak(g: Game, p: Piece, b: Breaker, phase: string) {
 export function iceBreakReason(g: Game, ice: Piece, cost: number) {
   if (g.run!.ice !== ice) return msg('Only while encountering this ice.')
   if (!g.run!.subs.some(s => !s.broken && !s.fired)) return msg('No subroutines left to break.')
-  for (const type of g.blockedIceSubtypes ?? []) if (g.subtype(ice, type))
-    return type === 'bioroid' ? declarationReason(g, 'bioroidLock', undefined, undefined, ice) ?? noBreak() : noBreak()
-  const restriction = iceBreakRestriction(g, def(ice).iceBreakRestriction)
+  const restriction = iceAbilityLock(g, ice) ?? iceBreakRestriction(g, def(ice).iceBreakRestriction)
   if (restriction) return restriction
   return breakRestriction(g, ice, 1)
     ?? (cost >= 0 ? needPayment(g, 'runner', cost) : needClicks(-cost, g.runner.clicks))

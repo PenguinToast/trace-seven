@@ -12,7 +12,7 @@ import type { Definition, Effect, Flow, Game, Option, Piece, Run } from './api.t
 import { choiceValue } from './api.ts'
 import { activated, needEncounter } from './activated.ts'
 import {
-  breakRestriction, iceBreakReason, interfaceReason, needIce, needIceType,
+  breakRestriction, breakTargetReason, iceBreakReason, type BreakCheck,
   outsideBoost, printedBreak, printedIceBreak, printedPump, withDuration,
 } from './breakRequirements.ts'
 import { action, def, priced } from './pieces.ts'
@@ -31,11 +31,10 @@ export function rankPumps(g: Game, all: Option[], encounter: boolean) {
 
 export function canPumpToBreak(g: Game, p: Piece) {
   const ice = g.run!.ice!
-  if (breakRestriction(g, p)) return false
   const d = def(p)
-  if (d.pumpTarget) return d.pumpTarget(g, p, ice)
+  if (d.pumpTarget) return d.pumpTarget(g, p, ice) && !breakRestriction(g, p)
   const b = alternateInterface(g, p, ice, d) ?? d.breaker
-  return !!b && !interfaceReason(g, p, ice, b)
+  return !!b && !breakTargetReason(g, p, b)
 }
 
 export function boostWithCounter(g: Game, p: Piece, type: PumpCounter) {
@@ -248,12 +247,13 @@ export function singleBreak(
 }
 
 export function toolBreak(
-  label: OfferLabel, per: number, cost: string, pay: Effect, need: (g: Game, p: Piece) => Message | undefined,
+  label: OfferLabel, per: number, cost: string, pay: Effect, checks: { target?: BreakCheck; cost?: BreakCheck },
 ): NonNullable<Definition['abilities']> {
   const offer = abilityOffer(label, 0)
+  const target: BreakCheck = (g, p) => needEncounter(g) ?? checks.target?.(g, p)
   return activated({
     side: 'runner', kind: 'break', terms: offer.terms ?? { effect: offer.labelMessage },
-    need: (g, p, _side, phase) => needIce(g, phase) ?? needEncounter(g) ?? breakRestriction(g, p) ?? need(g, p),
+    need: (g, p, _side, phase) => breakTargetReason(g, p, target, phase) ?? checks.cost?.(g, p),
   }, (g, p) => [{ kind: 'ability', ...offer, ...singleBreak(g, p, per, msg(cost), pay) }])
 }
 
@@ -314,7 +314,7 @@ function usable({ g, p, ice, pending, id, alternate }: PlannedBreak) {
   const d = def(p)
   const b = alternate ? alternateInterface(g, p, ice, d) : d.breaker
   if (b && p.id === id && p.zone === 'installed' && p.faceup && available(g, p, ice, pending) &&
-      !interfaceReason(g, p, ice, b) && !breakRestriction(g, p))
+      !breakTargetReason(g, p, b))
     return b
 }
 
@@ -411,7 +411,7 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
     const times = diff <= 0 || counterBoost ? 0 : pump <= 0 ? Infinity : Math.ceil(diff / pump)
     const max = g.breakLimit(ice, p)
     const canTarget = rule
-      ? !breakRestriction(g, p, left, max) && breaks > 0 && (!!manual || (diff > 0 && b && !needIceType(g, b.type)))
+      ? breaks > 0 && (!!manual || (diff > 0 && b && !breakTargetReason(g, p, b)))
       : preferred && !preferred.targetReason
     const valid = canTarget && charges > 0 && (!counterBoost || p.counters[counterBoost.type] >= counterBoost.count)
     let selective: Pick<Option, 'breakQuote' | 'breakSelected'> | undefined

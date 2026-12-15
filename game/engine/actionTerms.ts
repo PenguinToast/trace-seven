@@ -13,6 +13,13 @@ export type ActionTerms = {
 
 export const combinedCost = (first: Message, second: Message) => named('{first} + {second}', { first, second })
 export const clickAmount = (n: number) => msg('{0}[click]', n)
+export const additionalCost = (amount: Message) => msg('Additional cost · {0}', amount)
+export const signedCost = (label: Message, amount: Message, sign: string) => joinMessages([label, amount], ' ' + sign)
+export function paymentAmount(clicks: number, credits = 0) {
+  const money = msg('{0}₡', credits)
+  if (!clicks) return money
+  return credits ? combinedCost(clickAmount(clicks), money) : clickAmount(clicks)
+}
 export const gainCredits = (amount: number): ActionTerms => ({ effect: msg('Gain {0}₡', amount), creditGain: true })
 
 const basicEffects = {

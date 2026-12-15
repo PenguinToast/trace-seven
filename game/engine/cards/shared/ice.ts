@@ -1,7 +1,7 @@
 import { activated, needCounter } from '../../activated.ts'
 import { needPayment } from '../../requirements.ts'
 import { runChoice } from '../../persistentChoices.ts'
-import { breakLabel, breakRestriction, interfaceTerms, needIce, needIceType, needStrength, pumpTerms } from '../../breakRequirements.ts'
+import { breakLabel, breakTargetReason, interfaceTerms, needIce, needIceType, needStrength, pumpTerms, type BreakCheck } from '../../breakRequirements.ts'
 import { publicCondition } from '../../publicQuestion.ts'
 import { payCredits, spendClicks, termsOffer } from '../../actionTerms.ts'
 import { EncounterRow, namedSub } from '../../encounterSubs.ts'
@@ -358,18 +358,20 @@ export const switchPump = (type: string, cost: number, n: number) => breaker(typ
 
 // Non-credit and mixed costs are deliberately paid one activation at a time.
 export function customBreak(
-  type: string, n: number, need: (g: Game, p: Piece) => Message | undefined,
+  ice: string | BreakCheck, n: number, need: BreakCheck,
   cost: number | string | Message, pay: Effect | PerSubCost,
 ): NonNullable<Definition['abilities']> {
   const perSub = typeof pay === 'string'
   const otherCost = breakCostLabel(cost)
+  const type = typeof ice === 'string' ? ice : ''
+  const target = typeof ice === 'string' ? { type } : ice
   const terms = (p: Piece, count?: number) => interfaceTerms(p, type,
     perSub && count ? msg('Break {0}', count) : breakLabel(count ?? n),
     perSub ? msg('{0}₡ + {1}', count ?? 'X', otherCost) : otherCost,
   )
   return activated({
     side: 'runner', kind: 'break', publicTerms: (_g, p) => terms(p),
-    need: (g, p, _side, phase) => needIce(g, phase) ?? needIceType(g, type) ?? breakRestriction(g, p)
+    need: (g, p, _side, phase) => breakTargetReason(g, p, target, phase)
       ?? need(g, p) ?? needStrength(g, p)
       ?? (perSub ? needPayment(g, 'runner', 1, 'ability', p) : undefined),
   }, (g, p) => {

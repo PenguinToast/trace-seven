@@ -18,6 +18,7 @@ import { installFee } from '../../installPlan.ts'
 import { optionalWhen, orderAs, registry } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
+import { cardBreakLock, iceProtection } from '../../breakRequirements.ts'
 import { firstRunEvent, turnLimit } from '../../turnLimits.ts'
 import {
   accessBonus,
@@ -165,9 +166,9 @@ export const hardwareCards: Record<string, Definition> = {
     choice: (g, p) => {
       const card = ice(g).find(t => p.marks[t.uid])
       if (!card) return
-      if (g.mod('preventBreak', card))
+      if (iceProtection(g, p, card))
         return { card, effect: msg('Still linked. {0} can’t break this ice while it’s protected from Runner cards.', cardName(p)) }
-      if (g.run?.flags['noBreak' + p.uid] || g.mod('nonBreaker', p))
+      if (cardBreakLock(g, p))
         return { card, effect: msg('Still linked. {0} can’t break subroutines right now.', cardName(p)) }
       return { card, effect: msg('Trash to break up to 2 subroutines on this ice.') }
     },
@@ -183,7 +184,7 @@ export const hardwareCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* boomerangRule.resolve({ g, p }, trashSelf.pay(g, p))
       },
-      (g, p) => !p.marks.chosen || p.marks[g.run!.ice!.uid] ? undefined : msg('Only on the chosen ice.'),
+      { target: (g, p) => !p.marks.chosen || p.marks[g.run!.ice!.uid] ? undefined : msg('Only on the chosen ice.') },
     ),
     when: { runEnd: (g, p) => !!g.run?.successful && !!p.marks.returnCopy },
     on: {

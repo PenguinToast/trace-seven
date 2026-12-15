@@ -38,6 +38,10 @@ import {
 const envelopmentTrash = namedSub(['envelopment', 'trash-self'], { ...labeled(msg('Trash this ice.')), effect: selfTrash })
 
 const harmonic = (g: Game) => defenses(g).filter((q) => q.rezzed && g.subtype(q, 'harmonic'))
+const bioroidLock = {
+  subtype: 'bioroid', label: msg('Bioroid'),
+  effect: msg('The Runner can’t use paid abilities printed on bioroid ice this turn.'),
+}
 
 export const iceCards: Record<string, Definition> = {
   echo: {
@@ -53,6 +57,7 @@ export const iceCards: Record<string, Definition> = {
   },
   hakarl_1_0: {
     iceBreakCost: -1,
+    iceAbilityLock: bioroidLock,
     rez: when(attacked, function* (g, p) {
       return yield* hakarlDerezTarget({ g, p })
     }),
@@ -186,10 +191,9 @@ const hakarlDerezTarget = ask({ card: 'hakarl_1_0', choose: 'card-to-derez-for-b
     if (q) {
       q.rezzed = false
       const blocked = g.blockedIceSubtypes ??= new Set()
-      blocked.add('bioroid')
-      const effect = 'The Runner can’t use paid abilities printed on bioroid ice this turn.'
+      blocked.add(bioroidLock.subtype)
       turnChoice(g, p, { rule: 'bioroidLock' })
-      g.logBoard({ kind: 'derez', uid: q.uid }, L.corp(L.text('Corp derezzes {card}', { card: L.card(q) }), L.card(p), L.msg(effect)))
+      g.logBoard({ kind: 'derez', uid: q.uid }, L.corp(L.text('Corp derezzes {card}', { card: L.card(q) }), L.card(p), bioroidLock.effect))
       yield* g.emit('derez', q)
     }
   })

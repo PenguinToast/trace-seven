@@ -56,7 +56,7 @@ export const programCards: Record<string, Definition> = {
       function* (g, p) {
         g.spendBreakCounter(p, botulus.counter, botulus.cost)
       },
-      (g, p) => needHostIce(g, p) ?? needCounter(p, 'virus', botulus.cost),
+      { target: needHostIce, cost: (_g, p) => needCounter(p, 'virus', botulus.cost) },
     ),
   },
   buzzsaw: breaker('code gate', 3, 1, 1, 2),

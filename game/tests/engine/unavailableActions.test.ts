@@ -55,13 +55,17 @@ test('HQ trash costs stack but only Sebastião’s share is an external surcharg
   const p = sample('corp', x => x)
   p.clicks = 3
   p.corp.scored = ['send_a_message']
+  p.corp.credits = 1
   p.runner.identity = 'sebastiao_souza_pessoa_activist_organizer'
   p.runner.tags = 1
   p.rig = ['manuel_lattes_de_moura']
   const { corp, runner } = puzzleDecks(p)
-  const game = new Match(puzzleSeed(p), corp, runner, undefined, p)
+  const game = new Match(puzzleSeed(p), corp, runner, undefined, p, true)
   for (const g of [game, reopen(game)]) {
     const resource = g.rig[0], id = g.runner.identity
+    const poor = g.project('corp').unavailable![resource.uid].find(a => a.kind === 'trash-resource')!
+    assert.deepEqual(poor.reason, needCredits(2, 1))
+    step(g, 'credit')
     const v = g.project('corp')
     assert(!v.actions.some(a => a.kind === 'trash-resource'))
     const blocked = v.unavailable![resource.uid].find(a => a.kind === 'trash-resource')!
@@ -73,6 +77,20 @@ test('HQ trash costs stack but only Sebastião’s share is an external surcharg
     assert.deepEqual(cardMention(trash.costExplanation, id.card), cardName(id))
     assert.equal(cardMention(trash.costExplanation, resource.card), undefined)
     assert.match(english(trash.costExplanation!), /Trash 1 from HQ/)
+    step(g, 'trash-resource', resource)
+    step(g, 'select')
+    step(g, 'select')
+    assert.equal(g.corp.credits, 0)
+    assert.equal(g.corp.hand.length, 0)
+    for (const seat of ['runner', 'spectator'] as const) {
+      const { events, logMessages } = g.project(seat)
+      const row = logMessages!.find(entry => entry.raw.includes('Trash 2 from HQ'))!
+      assert.deepEqual(cardMention(row.message, id.card), cardMention(trash.costExplanation, id.card))
+      assert.deepEqual(cardMention(row.message, resource.card), cardName(resource))
+      const hidden = events!.filter(e => e.kind === 'trash').filter(e => e.from === 'hq')
+      assert.equal(hidden.length, 2)
+      assert(hidden.every(e => !e.id && !e.uid))
+    }
   }
 })
 
