@@ -912,7 +912,7 @@ export interface Game {
   // private observation must still close the free rewind window.
   disclose(): void
   revealCards(side: Side, pieces: Piece[], options?: RevealOptions): void
-  attribution(target?: Piece, source?: Piece): L.Message[]
+  attribution(target?: Piece, source?: Piece | Piece[]): L.Message[]
   hiddenMessage(p: Piece): L.Message
   log(text: L.StructuredLog): LogRef
   log(text: L.StructuredLog, audience?: Side): void

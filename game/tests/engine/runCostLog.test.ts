@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { cardMention, cardName } from '../../engine/messages.ts'
 import { fixture } from '../rulings/corpRulingsHelpers.ts'
 import { add, next, play, put, rez } from '../rulings/rigCases.ts'
 
@@ -14,16 +15,25 @@ function position() {
 
 test('Stacked click tolls have one receipt, and a declined run pays neither toll', () => {
   const g = position()
-  for (const count of [1, 2]) rez(g, 'cold_site_server').counters.power = count
+  const cold = rez(g, 'cold_site_server')
+  cold.counters.power = 1
+  rez(g, 'cold_site_server').counters.power = 2
   rez(g, 'cold_site_server', 'rd').counters.power = 4
   const event = add(g, 'overclock')
-  play(g.play(event), d => d.options.findIndex(o => o.mode === 'hq' || o.answer === false))
-  assert.ok(g.project('runner').log.includes('Runner declines to pay 3 credits and 3 clicks to run HQ'))
+  play(g.play(event), d => {
+    if (d.options[0].pickPurpose === 'run') return d.options.findIndex(o => o.mode === 'hq')
+    assert.deepEqual(cardMention(d.promptMessage, cold.card), cardName(cold))
+    return d.options.findIndex(o => o.answer === false)
+  })
+  const decline = 'Runner declines to pay 3 credits and 3 clicks to run HQ · Cold Site Server'
+  const receipt = g.project('runner').logMessages?.find(e => e.raw === decline)
+  assert.deepEqual(cardMention(receipt?.message, cold.card), cardName(cold))
   assert.equal(g.flags.runs, undefined)
   play(g.makeRun('hq'))
   for (const seat of ['corp', 'runner', 'spectator'] as const) {
     const { log } = g.project(seat)
     assert.deepEqual(log.filter(line => line.includes(' · Cold Site Server')), [
+      ...(seat === 'runner' ? [decline] : []),
       'runner pays 3 credits to run · Cold Site Server',
       'runner spends 3 clicks · Cold Site Server',
     ])

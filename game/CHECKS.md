@@ -45,6 +45,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Checked the server controls, both explanations, the run reminder and **Choose anyway** in all 12 translations at 320 × 568, 568 × 320 and 1440 × 900 in both browsers. Inspected Server 1 without making a choice. At 1440 × 900, checked the Chromium accessibility tree in English and all 12 translations for the disabled run, site inspection, both tooltips, the warning on the Cold Site Server card and HQ, the confirmation and the spoken click cost. Physical devices and screen readers remain untested.
 - On all 68 layouts, moved keyboard focus through the servers using Tab in Chromium and Option-Tab in WebKit. Both explanations stayed visible when focus scrolled their buttons into view. At 568 × 320, scrolling the board again dismissed the HQ warning. The server choice and resources stayed unchanged.
 
+### Naming the cards that affect a run
+
+- Repeated the Bahia Bands, Light the Fire!, Finality and Eru Ayase-Pessoa walkthroughs across all 68 emulated layouts. The prohibited server named Front Company. The shortfall tooltips, confirmations and notices after choosing to proceed named Cold Site Server. Canceling left the decision and resources unchanged. Chromium at 382 × 618 passed on retry after the browser timed out.
+- At 320 × 568, 568 × 320 and 1440 × 900 in both browsers, compared the source names in the picker and all three pre-payment warnings with the localized titles on the board. Checked all 12 translations.
+- At 390 × 844 and 1440 × 900 in Chromium, put both Cold Site Server and Reduced Service in HQ. A click shortfall named only Cold Site Server. A shortfall in clicks and credits named both cards once. The payable toll named both.
+- Keyboard navigation passed all 68 layouts. Both tooltips showed a bold source name above the explanation. At 1440 × 900 in Chromium, checked the accessibility tree in English and all 12 translations. The server name, card, warning icon and **Choose anyway** described the source and shortfall with the spoken click unit. Physical devices and screen readers remain untested.
+
 ## Unavailable card actions · December 15, 2026
 
 - Both the puzzle and multiplayer walkthroughs passed the 68 emulated layouts above in Chromium and WebKit, including all ten iPhone Duo sizes, short landscape phones, hinges, safe areas and mixed inputs. Reran interrupted Chromium cases in a fresh browser, including two hosted-card timeouts.

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { english } from '../../engine/messages.ts'
+import { cardMention, cardName, english } from '../../engine/messages.ts'
 import { basics, cardAbilities, clickWindow } from '../../engine/actions.ts'
 import { add, fixture, next, options, play, put, rez } from '../rulings/rigCases.ts'
 
@@ -54,9 +54,12 @@ test('A prohibited sole server has no executable run choice and the event can fi
   const action = basics(g, 'runner', []).find(o => o.card === event.uid)!
   assert.deepEqual(action.runTargets, [])
   assert.match(action.playWarning!, /first run.*remote server/)
+  assert.deepEqual(cardMention(action.playWarningMessage, front.card), cardName(front))
   let stopped = false
   play(action.exec!(), d => {
-    assert.match(english(d.prohibitedRuns![front.server!]), /first run.*remote server/)
+    const reason = d.prohibitedRuns![front.server!]
+    assert.match(english(reason), /first run.*remote server/)
+    assert.deepEqual(cardMention(reason, front.card), cardName(front))
     assert.equal(d.options.length, 1)
     assert.equal(d.options[0].label, 'Continue without running')
     stopped = true
@@ -65,6 +68,66 @@ test('A prohibited sole server has no executable run choice and the event can fi
   assert.ok(stopped)
   assert.ok(!g.flags.runs)
   assert.equal(event.zone, 'discard')
+})
+
+test('A run warning names only the public tolls contributing to the shortfall', () => {
+  const g = fixture('earth_station_sea_headquarters')
+  const hq = g.corp.identity
+  const cold = rez(g, 'cold_site_server', 'hq')
+  cold.counters.power = 1
+  rez(g, 'cold_site_server', 'hq').counters.power = 1
+  const hidden = put(g, 'reduced_service', 'hq')
+  hidden.counters.power = 2
+  const event = add(g, 'chastushka')
+  const offer = () => basics(g, 'runner', []).find(o => o.card === event.uid)!
+  // The event costs 3 credits and a click. HQ costs 3 credits and 2 clicks.
+  g.runner.credits = 6
+  g.runner.clicks = 2
+  const clicks = offer()
+  assert.match(clicks.playWarning!, /1\[click\] short/)
+  assert.deepEqual(cardMention(clicks.playWarningMessage, cold.card), cardName(cold))
+  assert.equal(cardMention(clicks.playWarningMessage, hq.card), undefined, 'Earth Station only charges credits')
+
+  g.runner.credits = 4
+  const both = offer()
+  assert.match(both.playWarning!, /1\[click\] \+ 2₡ short/)
+  assert.deepEqual(cardMention(both.playWarningMessage, hq.card), cardName(hq))
+  assert.deepEqual(cardMention(both.playWarningMessage, cold.card), cardName(cold))
+  assert.equal(both.playWarning!.split(cold.card.title).length, 2, 'Two copies taxing both currencies name one title')
+  assert.equal(cardMention(both.playWarningMessage, hidden.card), undefined)
+  assert.ok(!both.playWarning!.includes(hidden.card.title))
+  assert.ok(!JSON.stringify(both.playWarningMessage).includes(hidden.uid))
+})
+
+test('The picker warns about a missing click and the refusal names both tolls with the active identity face', () => {
+  const g = fixture('earth_station_sea_headquarters')
+  const earth = g.corp.identity
+  earth.marks.face = 1
+  const cold = rez(g, 'cold_site_server', 'new')
+  cold.counters.power = 1
+  const event = add(g, 'overclock')
+  g.runner.clicks = 1
+  g.runner.credits = 8
+  const offer = basics(g, 'runner', []).find(o => o.card === event.uid)!
+  assert.ok(!offer.runTargets!.includes(cold.server!))
+  let checked = false
+  play(offer.exec!(), d => {
+    if (d.options[0].pickPurpose === 'run') {
+      const i = d.options.findIndex(o => o.mode === cold.server)
+      const warning = d.options[i].playWarningMessage!
+      assert.deepEqual(cardMention(warning, cold.card), cardName(cold))
+      assert.equal(cardMention(warning, earth.card), undefined, 'Only short a click')
+      return i
+    }
+    assert.deepEqual(cardMention(d.promptMessage, earth.card), cardName(earth))
+    assert.deepEqual(cardMention(d.promptMessage, cold.card), cardName(cold))
+    checked = true
+    return next(d)
+  })
+  assert.ok(checked)
+  const refusal = g.project('runner').logMessages!.find(e => e.raw.includes('can’t pay'))
+  assert.deepEqual(cardMention(refusal?.message, earth.card), cardName(earth))
+  assert.deepEqual(cardMention(refusal?.message, cold.card), cardName(cold))
 })
 
 test('Choosing pool credits over an event-only source changes the server quote after payment', () => {
