@@ -194,7 +194,7 @@ export function Frame({
   return (
     <div className={'screen ' + page + 'Page'} data-location-mat={locationMat || undefined} style={mat && playmatStyle(mat)}>
       {animateArt && rain && page !== 'home' && page !== 'camp' && <div className="rain" />}
-      {conn.release && <UpdateNotice info={conn.release} online={conn.online} localReplay={route.page === 'file'} />}
+      <UpdateNotice localReplay={route.page === 'file'} />
       <nav>
         {page !== 'home' && (
           <button className="navBack bare" aria-label={t('Back')} onClick={back}>

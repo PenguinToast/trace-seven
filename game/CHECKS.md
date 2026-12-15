@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Replay recovery after a browser update · December 15, 2026
+
+- On the previous build in both browsers at 568 × 320, a failed replay dropped the bookmark and the dismissed update notice stayed hidden. Tested browser build `65c76a8b` with real accounts, matches and replay links. Simulated different server builds and unreadable replies at the socket boundary. The build, release history, 12 language packs, 45 replay and route tests and 80 related integration tests passed.
+- All 68 Chromium and WebKit emulations kept personal and admin bookmarks, a changed perspective and the shared link key through an automatic reload. Compatible recordings opened without a reload. Checked a second failed load, a denied perspective, an unreadable move on the current build, malformed and unsupported imports, and the Refresh button in Economy, Export and Watch solution. Tried the previous-move bookmark on 13 layouts and rotated the 320 × 568 phone.
+- At 568 × 320 and 1440 × 900 in both browsers, blocking session storage or opening a dialog with a draft prevented automatic reload. Manual refresh recovered the bookmark. Four Chromium Duo checks timed out in Match history and one WebKit translation run logged an interrupted account request during reload. All passed on retry.
+- Checked all 12 translations of the manual fallback at 320 × 568 and 568 × 320 in Chromium and WebKit. Physical devices, native screen readers and a live production rollout remain untested.
+
 ## Shared effect links and uninterrupted sabotage · December 15, 2026
 
 - Read 3,851 positions across 86 local game histories, including branches. Repacked and restored 11,553 viewer boards. Their log messages, events, resources, stat changes, clicks and placements were unchanged. All 73 resumable local games passed recovery checks. The strict log audit passed for 176 games and all four views of 44,128 decisions. The build, 528 server tests, 12 language packs and release history passed.

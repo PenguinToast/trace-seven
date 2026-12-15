@@ -99,8 +99,13 @@ export function readRoute(url: URL, state?: ReturnContext | null): Route {
   if (path.page === 'table') {
     const view = url.searchParams.get('view')
     const perspective = view === 'corp' || view === 'runner' || view === 'omni' ? view : undefined
+    const replay: ReplayStart | undefined = path.replay ? { ...cursor, perspective } : undefined
+    // The result screen can bookmark the final moves before the tape arrives.
+    // Playback replaces this relative step with the resolved step number.
+    const step = url.searchParams.get('step')
+    if (replay && (step === 'last' || step === 'last-1')) replay.fromEnd = step === 'last' ? 0 : 1
     return { page: 'table', match: path.match, fromBriefing: !!state?.fromBriefing, fromHistory: state?.fromHistory, fromProfile: state?.fromProfile,
-      archive, puzzles: state?.puzzles, replay: path.replay ? { ...cursor, perspective } : undefined }
+      archive, puzzles: state?.puzzles, replay }
   }
   if (path.page === 'puzzles' && state?.puzzles) return { ...path, puzzles: state.puzzles }
   const room = hash.get('room')
@@ -126,7 +131,8 @@ export function routeUrl(route: Route): string {
     if (viewing) return watchPath({ match, ...viewing })
     const path = pagePath({ page: 'table', match, replay: !!replay })
     const query = new URLSearchParams()
-    if (replay?.move) query.set(replay.legacy ? 'move' : 'step', String(replay.move))
+    if (replay?.fromEnd !== undefined) query.set('step', replay.fromEnd ? 'last-1' : 'last')
+    else if (replay?.move) query.set(replay.legacy ? 'move' : 'step', String(replay.move))
     if (replay?.perspective) query.set('view', replay.perspective)
     return path + (query.size ? '?' + query : '')
   }

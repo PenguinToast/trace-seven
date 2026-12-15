@@ -8,6 +8,7 @@ import { choiceAsMessage, declineRestMessage, iceKinds, isDeclineRestMode, pumpC
 import { cardName, english, joinMessages, msg, named, recordedMessage, serverSlot, validMessageData, type Message } from './messages.ts'
 import { isPreferenceKey, parseStop, pauses, pauseSettings, timingChoices, timingPolicies, type Policy, type TimingChoice } from './timing.ts'
 import { serverZones } from './state.ts'
+import { ReplayReadError } from './messageError.ts'
 
 // The format describes the chosen play. All identifiers come from the
 // acting seat's projection, never from a recovery option or its wire key.
@@ -158,7 +159,7 @@ export function readPlaybackMove(value: unknown): PlaybackMove {
     }
     if (validPlaybackMove(move)) return move
   }
-  throw Error('This replay is missing positions or decisions.')
+  throw new ReplayReadError(msg('This replay is missing positions or decisions.'))
 }
 
 function visible(view: View, key?: string, id?: string): CardRef {

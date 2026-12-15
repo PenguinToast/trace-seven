@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cardAlias, english, joinMessages, msg } from '../../engine/messages.ts'
+import { ReplayReadError } from '../../engine/messageError.ts'
 import type { PlaybackMove } from '../../engine/playbackMove.ts'
 import { compactTape } from '../../engine/recordedMessages.ts'
 import { gzipSync } from 'node:zlib'
@@ -640,9 +641,10 @@ test('An install preview preserves the printed name of the card being replaced',
 
 test('Reject unsupported versions, mislabeled perspectives and invalid board data before playback', async () => {
   const tape = flatline('corp')
-  await assert.rejects(importReplay(json({ ...tape, formatVersion: playbackVersion + 1 })), /version/)
+  await assert.rejects(importReplay(json({ ...tape, formatVersion: playbackVersion + 1 })), ReplayReadError)
   await assert.rejects(importReplay(json({ ...tape, decisions: [] })), /positions or decisions/)
-  await assert.rejects(importReplay(json({ ...tape, perspective: 'runner' })), /perspective/)
+  await assert.rejects(importReplay(json({ ...tape, perspective: 'runner' })),
+    e => e instanceof Error && !(e instanceof ReplayReadError) && /perspective/.test(e.message))
   tape.views[1].runner.deckOrder = []
   await assert.rejects(importReplay(json(tape)), /perspective/)
   delete tape.views[1].runner.deckOrder
@@ -650,7 +652,7 @@ test('Reject unsupported versions, mislabeled perspectives and invalid board dat
   await assert.rejects(importReplay(json(tape)), /move 1/)
   tape.views[1].runner.clicks = 0
   tape.views[1].corp.identity.id = 'unknown-card'
-  await assert.rejects(importReplay(json(tape)), /unavailable card/)
+  await assert.rejects(importReplay(json(tape)), e => e instanceof ReplayReadError && /unavailable card/.test(e.message))
 })
 
 test('Bound both file size and expanded gzip size before parsing boards', async () => {

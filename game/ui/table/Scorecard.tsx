@@ -11,6 +11,7 @@ import { identityName } from '../cards/names.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
+import { ReplayProblem } from '../ReleaseNotes.tsx'
 import { Details, Modal } from '../shared.tsx'
 import { identityArt } from './boundaryArt.ts'
 import { CreditTimeline } from './CreditTimeline.tsx'
@@ -176,7 +177,7 @@ export function Scorecard({ view, review, lesson, puzzle, explain, available, ca
   const detail = <ResultMove {...{ view, review, explain, lesson, puzzle, canPlay, replay }} />
   function status({ error, load }: MatchReview['recording'], loading = pending) {
     return <div className="statNotice" role="status">
-      {error ? <>{t(error)} <button onClick={load} disabled={!online}>{t('Retry')}</button></> :
+      {error ? <ReplayProblem error={error} retry={<button onClick={load} disabled={!online}>{t('Retry')}</button>} /> :
         t(loading ? 'Loading…' : !online ? 'Reconnecting…' : 'Stats unavailable for this recording.')}
     </div>
   }

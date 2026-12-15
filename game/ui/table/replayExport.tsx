@@ -2,6 +2,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { useEffect, useState } from 'react'
 import { canViewReplay, rival, type Brief, type ReplayResponse, type Tape } from '../../protocol.ts'
 import { rpc } from '../client.ts'
+import { ReplayProblem } from '../ReleaseNotes.tsx'
 import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { Modal } from '../shared.tsx'
@@ -35,12 +36,12 @@ export function ReplayDownloads({ tape, gzip }: ReplayFile) {
 export function ExportReplay({ game, close }: { game: Brief; close: () => void }) {
   const { t: tr, locale } = useLanguage()
   const [view, choose] = useState<Tape['perspective']>(game.side)
-  const [result, ready] = useState<ReplayFile | string>()
+  const [result, ready] = useState<ReplayFile | Error>()
   useEffect(() => {
     let current = true
     fetchReplay(game, view).then(
       file => { if (current) ready(file) },
-      error => { if (current) ready(error.message) },
+      error => { if (current) ready(error) },
     )
     return () => { current = false }
   }, [view, game.id, game.branch])
@@ -55,7 +56,7 @@ export function ExportReplay({ game, close }: { game: Brief; close: () => void }
         ? tr('Prep replays keep the Corp’s defenses hidden.') : tr('Your opponent hasn’t shared their view.')}</span>}
     <div className="archiveDownloads">
       {!result ? <p role="status">{tr('Preparing replay…')}</p>
-        : typeof result === 'string' ? <p role="alert">{tr(result)}</p>
+        : result instanceof Error ? <p role="alert"><ReplayProblem error={result} /></p>
         : <ReplayDownloads {...result} />}
     </div>
   </Modal>

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { canViewReplay, rival, type Brief, type Tape } from '../../protocol.ts'
 import type { MatchTotals } from '../../engine/matchStats.ts'
 import { rpc } from '../client.ts'
+import { useReplayRefresh } from '../ReleaseNotes.tsx'
 import { boardEvents } from '../../logEvents.ts'
 import { duration, usePlaybackRate } from '../animationSpeed.ts'
 import { playingBoardMotion } from './motionLifecycle.ts'
@@ -23,20 +24,20 @@ import './review.css'
 
 // Only consecutive steps share a motion timeline. Scrubs, even one notch
 // forward, restore a position and cancel flights from the abandoned one.
-export type Playback = ReplayFile & { index: number; segment: number; forward: boolean; solution?: boolean }
+export type Playback = ReplayFile & { index: number; segment: number; forward: boolean; solution?: boolean; retryView?: Tape['perspective'] }
 type Selection = 'live' | 'final' | Playback
 type ReturnSpot = { scroll: number; action: 'move' | 'board' | 'replay' }
 
 // Totals and Economy can arrive in either order. Clearing either read on
 // rewind or puzzle dismissal also invalidates its outstanding reply.
 function useResultRead<T>(fetch: () => Promise<T>) {
-  const [result, set] = useState<{ value?: T; error?: string; pending?: Promise<T> }>()
+  const [result, set] = useState<{ value?: T; error?: Error; pending?: Promise<T> }>()
   function load() {
     const pending = fetch()
     set({ pending })
     pending.then(
       value => set(current => current?.pending === pending ? { value } : current),
-      error => set(current => current?.pending === pending ? { error: error.message } : current),
+      error => set(current => current?.pending === pending ? { error } : current),
     )
   }
   return { value: result?.value, pending: result?.pending, set, status: { idle: !result, error: result?.error, load } }
@@ -50,7 +51,7 @@ function usePlayback(b: Brief, initial: Selection) {
     select(current => {
       if (typeof current !== 'object' || !current.tape.views[index]) return current
       const forward = advance && index === current.index + 1
-      return { ...current, index, forward, segment: forward ? current.segment : current.segment + 1 }
+      return { ...current, retryView: undefined, index, forward, segment: forward ? current.segment : current.segment + 1 }
     })
   }
   const playback = typeof selection === 'object' && selection.tape.branch === b.branch ? selection : undefined
@@ -76,6 +77,7 @@ export function useReview(b: Brief, markReviewed: () => void, start: ReplayStart
   const { player, selection, select } = usePlayback(b, 'live')
   const [loading, load] = useState(!!start && !!b.winner)
   const request = useRef(0)
+  const offerRefresh = useReplayRefresh()
   const recording = useResultRead(() => fetchReplay(b, b.side, { stats: true }))
   const counts = useResultRead(() => rpc<MatchTotals>('matchTotals', { match: b.id, branch: b.branch }))
   const [puzzleStats, showPuzzleStats] = useState(false)
@@ -156,6 +158,11 @@ export function useReview(b: Brief, markReviewed: () => void, start: ReplayStart
       })
     } catch (error) {
       if (serial !== request.current) return
+      // Keep the requested bookmark so Refresh opens it with the new reader.
+      if (offerRefresh(error)) {
+        if (!entry) select(current => typeof current === 'object' ? { ...current, retryView: perspective } : current)
+        return
+      }
       report((error as Error).message)
       if (entry) navigate(undefined, true)
     } finally {

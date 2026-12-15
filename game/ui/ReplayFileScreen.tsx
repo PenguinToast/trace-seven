@@ -8,6 +8,7 @@ import { Table } from './table/Table.tsx'
 import { openReplay, replayOptions, type ReplayFile } from './table/replayFile.ts'
 import { rpc } from './client.ts'
 import { useReplayAddress } from './useReplayAddress.ts'
+import { useReplayRefresh } from './ReleaseNotes.tsx'
 
 type Props = { frame: SessionFrame; file: ReplayFile }
 
@@ -16,6 +17,7 @@ export function SharedReplayScreen({ frame, match, accessKey }: { frame: Session
   const [file, ready] = useState<ReplayFile>()
   const [error, report] = useState('')
   const [retry, again] = useState(0)
+  const offerRefresh = useReplayRefresh()
   const { online } = frame.conn
   const { route } = frame.nav
   const legacyMove = route.page === 'shared' && route.legacy ? route.move : undefined
@@ -26,7 +28,7 @@ export function SharedReplayScreen({ frame, match, accessKey }: { frame: Session
     report('')
     rpc<ReplayResponse>('linkedReplay', { match, key: accessKey, legacyMove, ...replayOptions }).then(openReplay).then(
       result => { if (active) ready(result) },
-      e => { if (active) report(e.message) },
+      e => { if (active) report(offerRefresh(e) ?? e.message) },
     )
     return () => { active = false }
   }, [online, file, match, accessKey, legacyMove, retry])

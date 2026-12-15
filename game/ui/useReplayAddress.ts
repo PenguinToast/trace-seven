@@ -8,7 +8,8 @@ import type { Playback } from './table/Review.tsx'
 export function useReplayAddress(route: Route, playback?: Playback) {
   const nextWrite = useRef(0)
   const move = playback?.index
-  const perspective = playback?.tape.perspective
+  const retry = playback?.retryView
+  const perspective = retry ?? playback?.tape.perspective
   const legacy = !playback?.tape.moves
   useEffect(() => {
     if (move === undefined) return
@@ -17,6 +18,10 @@ export function useReplayAddress(route: Route, playback?: Playback) {
         ? routeUrl({ ...route, adminTable: { ...route.adminTable, move, legacy } })
       : route.page === 'table' && route.replay ? routeUrl({ ...route, replay: { move, perspective, legacy } }) : undefined
     if (!path || path === location.pathname + location.search + location.hash) return
+    if (retry) {
+      history.replaceState(history.state, '', path)
+      return
+    }
     const original = location.href
     const timer = window.setTimeout(() => {
       if (location.href !== original) return
@@ -24,5 +29,5 @@ export function useReplayAddress(route: Route, playback?: Playback) {
       nextWrite.current = performance.now() + 400
     }, Math.max(0, nextWrite.current - performance.now()))
     return () => clearTimeout(timer)
-  }, [route, move, perspective, legacy])
+  }, [route, move, perspective, legacy, retry])
 }

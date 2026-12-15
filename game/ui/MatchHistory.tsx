@@ -17,6 +17,7 @@ import { Modal } from './shared.tsx'
 import { Totals } from './table/Scorecard.tsx'
 import { ShareReplay } from './table/ShareReplay.tsx'
 import { ExportReplay } from './table/replayExport.tsx'
+import { useReplayRefresh } from './ReleaseNotes.tsx'
 import { rpc } from './client.ts'
 import './matchHistory.css'
 
@@ -40,6 +41,7 @@ function Seat({ g, side, name }: { g: Brief; side: Side; name: string }) {
 }
 
 function ImportButton({ open }: { open: (file: File) => Promise<void> }) {
+  const offerRefresh = useReplayRefresh()
   const { t, diagnostic } = useLanguage()
   const picker = useRef<HTMLInputElement>(null)
   const [busy, load] = useState(false)
@@ -56,7 +58,9 @@ function ImportButton({ open }: { open: (file: File) => Promise<void> }) {
         report('')
         load(true)
         try { await open(file) }
-        catch (error) { report(errorMessage(error)) }
+        catch (error) {
+          if (picker.current) report(offerRefresh(error) ?? errorMessage(error))
+        }
         finally { load(false) }
       }} />
     {error && <p role="alert">{diagnostic(error)}</p>}

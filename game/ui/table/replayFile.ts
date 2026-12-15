@@ -1,4 +1,6 @@
 import { playbackTape, restorePlayback } from '../../engine/playback.ts'
+import { ReplayReadError } from '../../engine/messageError.ts'
+import { msg } from '../../engine/messages.ts'
 import {
   compactReplayVersion, maxReplayBytes, playbackVersion, replayFormatVersion,
   type CompactTape, type PlaybackTape, type ReplayResponse, type Tape,
@@ -13,7 +15,7 @@ export const replayOptions = {
 export function checkReplayVersion(version: unknown) {
   // Unversioned exports already used the v1 snapshot layout.
   if (version !== undefined && version !== replayFormatVersion && version !== compactReplayVersion && version !== playbackVersion)
-    throw Error('This replay format version is unsupported. Try a newer version of Trace Seven.')
+    throw new ReplayReadError(msg('This replay format version is unsupported. Try a newer version of Trace Seven.'))
 }
 
 export async function expandReplay(gzip: Blob): Promise<string> {

@@ -40,6 +40,18 @@ test('seat bookmarks recover a replay position without carrying history filters 
   assert.equal(routeUrl(open('/match/deal-A/replay?move=5&view=other')), '/match/deal-A/replay?move=5')
 })
 
+test('refreshing before the result replay loads keeps the requested final or previous move', () => {
+  for (const fromEnd of [0, 1] as const) {
+    const replay = { fromEnd, move: 0, perspective: 'corp' } as const
+    const restored = open(routeUrl({ page: 'table', match: 'deal-A', fromBriefing: false, replay }))
+    assert(restored.page === 'table')
+    assert.deepEqual(restored.replay, replay)
+    const move = 21 - fromEnd
+    assert.equal(routeUrl({ ...restored, replay: { move, perspective: replay.perspective } }),
+      '/match/deal-A/replay?step=' + move + '&view=corp')
+  }
+})
+
 test('legacy bookmarks retain their original cursor until the server resolves it', () => {
   const paths = ['/replay/deal-A?move=4#key=private_key', '/match/deal-A/replay?move=4&view=runner',
     '/admin#replay=deal-A&report=issue&move=4']
