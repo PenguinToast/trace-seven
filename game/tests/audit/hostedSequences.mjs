@@ -39,7 +39,9 @@ async function nest(width) {
       assert.equal((await seat.sent()).length, 0)
     }
     await close(corp)
-    await runner.press(tray(runner).locator(face(doctor)))
+    // On a phone the center of this row can land on the host tab's
+    // previous tap. Tap the artwork to make a separate selection.
+    await runner.press(tray(runner).locator(face(doctor) + ' .cardart'))
     assert.match(await runner.p.locator('.task').innerText(), /on Hackerspace/i)
     await use(runner, doctor)
     assert.equal(doctor.counters.power, 1)
@@ -113,8 +115,10 @@ async function duplicates(width) {
     assert.equal(one.counters.virus, 1)
     await runner.pick(a => a.kind === 'choice')
     await runner.press(tab(ice))
-    const remaining = tray(runner).locator('.hostAction')
+    // With only one copy left, the card itself offers the full break.
+    const remaining = tray(runner).locator(face(one))
     assert.match(await remaining.innerText(), /Botulus #1/)
+    assert.match(await remaining.innerText(), /Break all/i)
     assert.equal(await tray(runner).locator(face(two) + ' [data-stat="virus"]').innerText(), '0')
     await runner.click(remaining)
     assert.equal(one.counters.virus, 0)

@@ -679,6 +679,18 @@ button[data-aimed] {
   background: linear-gradient(90deg, transparent, var(--c) 72%, white);
   filter: drop-shadow(0 0 4px var(--c));
 }
+/* Fixed clearance for labels, counters and hover, plus the number of
+   card heights to fit. The Grip above the rig uses the same budget. */
+.rig {
+  --rig-rows: 1;
+  --rig-clearance: 44px;
+  --rig-min: 76px;
+}
+.rig[data-dense] {
+  --rig-rows: 2;
+  --rig-clearance: 74px;
+  --rig-min: 74px;
+}
 .rig > small {
   margin: auto;
   color: #d3eafaac;
@@ -717,8 +729,14 @@ button[data-aimed] {
 .rigStack { display: flex; gap: var(--rig-gap); }
 .rigStack:has(.rigCopy) { padding-top: 9px; }
 @container rig (height > 0px) {
-  .rigGroups { --h: clamp(76px, 100cqh - 44px, var(--normal-height)); }
-  .rig[data-dense] .rigGroups { --h: clamp(73px, 50cqh - 36px, var(--normal-height)); }
+  .rigGroups {
+    --h: clamp(var(--rig-min), (100cqh - var(--rig-clearance)) / var(--rig-rows), var(--rig-max, var(--normal-height)));
+  }
+  .rig:not([data-dense]) .rigGroups {
+    /* Keep up to six cards on one line even on a nearly square mat.
+       Allow for two 6px insets, five 8px gaps and three wider group gaps. */
+    --rig-max: min(var(--normal-height), (100cqw - 76px) / (.715 * var(--rig-count)));
+  }
   .rig[data-dense] .rigGroup { max-width: min(100%, calc(5.1 * var(--h) + 52px)); }
   .rig[data-dense] .rigGroup[data-type=program] { margin-inline: 15%; }
 

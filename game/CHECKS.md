@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Grip and installed cards · December 14, 2026
+
+Replayed a Server 1 breach from both seats at 12 sizes in Chromium and WebKit. At 1512×861 in Chromium, the three revealed Grip cards and two installed programs went from 127 and 76px tall to 103px each. The lower hand stayed at 173px. At 1280×720 the Grip and rig went from 100 and 76px to 88 and 90px. Tried six installed cards and a host at 11 desktop sizes, including 1081×1080. Both fit without scrolling. On nearly square boards, six cards can be slightly smaller than the Grip to keep the rig on one line.
+
+Checked all 68 emulated layouts, including short landscape phones, every iPhone Duo size, folds, hinges, safe areas and mixed input. In 1,632 replay states, including 272 with hosted cards, the rig fit without scrolling or covering labels. Flipped seats, switched perspectives, sought backward and forward, hosted and removed cards, rotated, checked previews and opened card details. On the smallest mats, Always kept revealed cards at least 62px tall, up to 2px taller than installed cards.
+
+In live play and full-information spectating, followed 1,360 moves across the same layouts. Switching between Auto, Always and Off left the near hand unchanged in all 340 comparisons. Rechecked HQ and Grip draws, plays, installs, the HQ pulse, rewind and reduced motion at 390×844, 1280×720 and 1440×900 in both browsers. WebKit holds used simulated pointer events. No physical devices or screen readers were tested.
+
+Updated the hosted-card walkthrough to tap the card art separately from its host tab and check **Break all** on the remaining copy. At 568×320, one attempt missed a tap to run HQ and another timed out selecting a card. A fresh Chromium run passed all 24 scenarios across 1440×900, 390×844 and 568×320.
+
 ## Centered hands and Settings help · December 14, 2026
 
 Checked all 68 emulated layouts in Chromium and WebKit, including short landscape phones, every iPhone Duo size, both hinge directions, safe areas and mixed input. In 2,448 replay states, the upper fan stayed within 0.02px of the board center and cleared the header controls. Drew cards, emptied and refilled each hand, flipped seats, switched perspectives and tried Auto, Always and Off. Card sizes in the opposite hand stayed within 0.02px. Checked private backs, previews, inspection by count and card, +N and rotation.

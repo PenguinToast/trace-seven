@@ -261,7 +261,7 @@ export function Arena({ controls: live, intro, covered, stage, opponentHand }: P
     <div className="rig" data-dense={!intro && v.rig.length > 6 || undefined}>
       {side === 'runner' && play && <PlayTarget action={play} />}
       {v.rig.length ? (
-        <div className="rigGroups">
+        <div className="rigGroups" style={{ '--rig-count': v.rig.length } as CSSProperties}>
           {rigSections(v.rig, controls.groupRig, controls.rigOrder).map(([type, faces]) => {
             const label = type === 'all' ? t('Runner rig') : type === 'facedown' ? t('Facedown')
               : type === 'program' ? t('Programs') : type === 'resource' ? t('Resources') : typeLabel(type, t)
