@@ -109,14 +109,23 @@
   border-color: var(--run-edge);
 }
 .table .site[data-run-warning] .siteVerb {
-  display: flex;
-  padding: 0 0 0 6px;
   color: var(--run-amber);
   border-color: var(--run-edge);
   background: #2a2930;
+}
+.table .site .siteWithTip {
+  display: flex;
+  padding: 0 0 0 6px;
   overflow-wrap: anywhere;
 }
-.siteVerb button.runWarningTip {
+.sitePrice { white-space: nowrap; }
+/* Leave a separate tap target even when the verb is short. */
+.siteWithTip > [aria-hidden] {
+  min-width: 32px;
+  min-height: 24px;
+  align-content: center;
+}
+.siteWithTip button[popovertarget] {
   display: grid;
   place-items: center;
   padding: 0;
@@ -124,7 +133,9 @@
   min-height: 24px;
   cursor: help;
 }
-.siteVerb .runWarningTip svg { width: 16px; height: 16px; }
+.siteWithTip button[popovertarget] svg { width: 16px; height: 16px; }
+/* The tab reverses its colors when the server is targeted. */
+.siteWithTip button.bare.actionCostTip, .siteWithTip button.actionCostTip svg { color: inherit; }
 .siteVerb.unavailableAction { overflow-wrap: anywhere; }
 /* Keep both choices in reach even when a long stack scrolls. */
 .table.corp .siteEdge.installActions {

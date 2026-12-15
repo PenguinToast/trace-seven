@@ -46,16 +46,16 @@ function installAdjustment(g: Game, p: Piece, observe?: ModifierObserver) {
 }
 
 // Program review needs the unfloored amount when it removes a discount.
-function installPrice(g: Game, p: Piece, discount: number, server?: string, observe?: ModifierObserver) {
-  return printedInstallCost(g, p, server) + installAdjustment(g, p, observe) - discount
+function installPrice(g: Game, p: Piece, discount: number, server?: string) {
+  return printedInstallCost(g, p, server) + installAdjustment(g, p) - discount
 }
 
-export function installFee(g: Game, p: Piece, discount = 0, server?: string, observe?: ModifierObserver) {
-  return Math.max(0, installPrice(g, p, discount, server, observe))
+export function installFee(g: Game, p: Piece, discount = 0, server?: string) {
+  return Math.max(0, installPrice(g, p, discount, server))
 }
 
 const installQuote = (g: Game, p: Piece, discount = 0, server?: string) =>
-  menuPrice(p, observe => installFee(g, p, discount, server, observe))
+  menuPrice(g, p, printedInstallCost(g, p, server), observe => installAdjustment(g, p, observe), discount)
 
 export function quoteInstallFee(g: Match, p: Piece, discount: number, server?: string, host?: PricePart) {
   const base = printedInstallCost(g, p, server)
@@ -98,8 +98,8 @@ export function affordableInstall(g: Game, p: Piece, discount: number, removed?:
 
 function installFundingReason(g: Game, p: Piece, discount: number, removed?: Piece[]) {
   const quote = installQuote(g, p, discount)
-  const price = needPayment(g, p.owner, quote.cost, 'install', p, quote.sources)
-  if (price) return price
+  const short = needPayment(g, p.owner, quote.cost, 'install', p)
+  if (short) return addedCost(quote.parts, undefined, short)
   if (p.card.type !== 'program' || discount === Infinity) return
   const available = g.maxMemory() - (p.card.memory ?? 0) - (p.host?.card.memory ?? 0)
   if (available < 0) return msg('Exceeds your memory limit.')
@@ -373,7 +373,7 @@ export function offerInstalls(g: Match, side: Side, p: Piece, add: (a: Option) =
     programReview(g, a, p, 0)
     const hosts = affordableHosts(g, p)
     const { fee, chooseHost, quote } = runnerPrice(g, p, hosts)
-    if (quote.added) a.costExplanation = addedCost(g, quote)
+    if (quote.added) a.costExplanation = addedCost(quote.parts)
     if (chooseHost) {
       a.creditCost = fee
       a.pickVerb = 'Install'
@@ -392,7 +392,7 @@ export function offerInstalls(g: Match, side: Side, p: Piece, add: (a: Option) =
     const quote = installQuote(g, p, 0, s.id)
     const fee = quote.cost
     const a = priced(action('play', joinMessages([msg('Install {0}', cardName(p)), serverName(s.label)], ' → '), p, () => g.install(p, s.id), s.id), fee)
-    if (quote.added) a.costExplanation = addedCost(g, quote)
+    if (quote.added) a.costExplanation = addedCost(quote.parts)
     quoteServerInstall(g, a, p, s.id, fee)
     add(a)
   }

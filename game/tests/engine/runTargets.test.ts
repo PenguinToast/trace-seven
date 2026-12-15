@@ -80,6 +80,9 @@ test('A run warning names only the public tolls contributing to the shortfall', 
   hidden.counters.power = 2
   const event = add(g, 'chastushka')
   const offer = () => basics(g, 'runner', []).find(o => o.card === event.uid)!
+  const hqRun = basics(g, 'runner', []).find(o => o.kind === 'run' && o.server === 'hq')!
+  const tolls = english(hqRun.costExplanation!).split('\n')
+  assert.deepEqual(tolls.sort(), [hq.card.title + ' +1₡', cold.card.title + ' +2[click] + 2₡'].sort())
   // The event costs 3 credits and a click. HQ costs 3 credits and 2 clicks.
   g.runner.credits = 6
   g.runner.clicks = 2

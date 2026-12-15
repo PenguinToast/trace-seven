@@ -3,7 +3,7 @@ import type { Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import type { Action, View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
-import { ActionReason, RunWarningTip } from './ActionReason.tsx'
+import { ActionReason, ActionTip, type ActionHelp } from './ActionReason.tsx'
 import { installFollowup, runDestination } from './board.ts'
 import type { installIntent } from './installIntent.ts'
 import { priceLabel } from './presentation.ts'
@@ -20,11 +20,15 @@ export function destinationLabel(a: Action, t: Translate, compact?: boolean) {
   // A free install fits on one line even in the narrowest ice lane.
   const freeInstall = compact && verb === 'Install' && (a.installCost ?? a.creditCost) === 0
   const price = freeInstall ? '' : priceLabel(a)
-  const clicks = run && a.clickCost
+  const clicks = run && a.clickCost && (a.kind === 'run' || a.clickCost > 1)
+    ? <>{a.clickCost}<Glyph name="click" /></> : undefined
+  if (run && a.costExplanation) return <span>
+    {t(verb)}{(price || clicks) && <> <span className="sitePrice">{price}{price && clicks && ' '}{clicks}</span></>}
+  </span>
   return <span>
     {run && <><Glyph name="up" /> </>}{t(verb)}
     {price && ' · ' + price}
-    {!!clicks && (a.kind === 'run' || clicks > 1) && <> · {clicks}<Glyph name="click" /></>}
+    {clicks && <> · {clicks}</>}
   </span>
 }
 
@@ -45,7 +49,7 @@ type Props = {
   controls: BoardControls
   name: string
   dest?: Action
-  warning?: Message
+  help?: ActionHelp
   prohibited?: Message
   install: ReturnType<typeof installIntent>
   pile: boolean
@@ -55,7 +59,7 @@ type Props = {
 
 // The section handles primary clicks and drops. Its name button provides
 // the same action to keyboard users. Tooltip taps never select the site.
-export function ServerTabs({ controls, name, dest, install, pile, status, compact, warning, prohibited }: Props) {
+export function ServerTabs({ controls, name, dest, install, pile, status, compact, help, prohibited }: Props) {
   const { t, translate } = useLanguage()
   const { chooseInstall, zone, v } = controls
   if (dest && install) {
@@ -80,17 +84,17 @@ export function ServerTabs({ controls, name, dest, install, pile, status, compac
       )}
     </div>
   }
-  if (warning) return <div className="siteEdge">
-    <span className="siteVerb">
-      <span aria-hidden="true">{t('Run')}</span>
-      <span onClick={e => e.stopPropagation()}><RunWarningTip reason={warning} /></span>
-    </span>
-  </div>
   if (prohibited) return <div className="siteEdge" onClick={e => e.stopPropagation()}>
     <Readout className="siteVerb unavailableAction" aria-disabled="true" localizedLabel label={translate(msg('Run {0}', serverName(name)))}
       heading={false} help={<ActionReason reason={prohibited} />}>
       <span><Glyph name="up" /> {t('Run')}</span>
     </Readout>
+  </div>
+  if (dest && help) return <div className="siteEdge">
+    <span className="siteVerb siteWithTip">
+      <span aria-hidden="true">{help.warning ? t('Run') : destinationLabel(dest, t, compact)}</span>
+      <span onClick={e => e.stopPropagation()}><ActionTip help={help} /></span>
+    </span>
   </div>
   if (!dest && !pile && !status) return null
   // A decision on the attacked server takes precedence over its status.

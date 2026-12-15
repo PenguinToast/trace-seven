@@ -94,7 +94,7 @@ export const hardwareCards: Record<string, Definition> = {
       function* (g, p) {
         g.spendBreakCounter(p, 'power', endurance.cost)
       },
-      (_g, p) => needCounter(p, 'power', endurance.cost),
+      { cost: (_g, p) => needCounter(p, 'power', endurance.cost) },
     ),
   },
   time_bomb: {
@@ -116,8 +116,10 @@ export const hardwareCards: Record<string, Definition> = {
         g.spendBreakCounter(p, 'power')
         if (!p.counters.power) yield* g.trash(p)
       },
-      (g, p) => needCounter(p, 'power', poisonVial.cost)
-        ?? (g.run!.subs.some(q => q.broken) ? undefined : msg('Requires a broken subroutine on this ice.')),
+      {
+        target: g => g.run!.subs.some(q => q.broken) ? undefined : msg('Requires a broken subroutine on this ice.'),
+        cost: (_g, p) => needCounter(p, 'power', poisonVial.cost),
+      },
     ),
   },
   wake_implant_v2a_jrj: {

@@ -66,7 +66,10 @@ function description(choice: SavedChoice): [Message, Message?] | undefined {
     case 'iceType': return [msg('This ice gains {0} for this encounter.', msg(choice.subtype)), msg(choice.subtype)]
     case 'mute': return [msg('This resource has no abilities through the end of Corp turn {0}.', choice.turn)]
     case 'mainAccess': return [msg('Access 2 extra cards on the next breach of either server this turn.'), msg('HQ or R&D')]
-    case 'bioroidLock': return [msg('The Runner can’t use paid abilities printed on bioroid ice this turn.'), msg('Bioroid')]
+    case 'bioroidLock': {
+      const lock = registry[choice.id]?.iceAbilityLock
+      return lock && [lock.effect, lock.label]
+    }
     case 'protectCopies': return [msg('Copies of this card can’t be stolen or trashed this run.'), cardName(cards[choice.print])]
     case 'freeSteal': return [msg('Steal the next copy accessed this run, ignoring all costs.'), cardName(cards[choice.print])]
   }
@@ -115,19 +118,35 @@ function declarations(g: Game) {
 const targets = ({ choice, installation }: Linked, target?: Piece) =>
   choice.card === target?.uid && installation === target?.marks
 
-// Lasting effects use the public print recorded when they resolved. Never
-// look a source up again in a hidden zone, or link a reinstalled target.
-export function declarationReason(g: Game, rule: SavedChoice['rule'], target?: Piece, reason?: Message, self?: Piece) {
-  if (!g.turnChoices && !g.run?.declarations) return
-  const prints = new Set<string>()
-  let explanation: Message | undefined
-  for (const held of declarations(g)) {
-    const { choice } = held
-    if (choice.rule !== rule || !targets(held, target)) continue
-    explanation ??= reason ?? description(choice)?.[0]
-    if (choice.source !== self?.uid) prints.add(choice.id)
+function applicable(g: Game, rule: SavedChoice['rule'], target?: Piece) {
+  return declarations(g).filter(held => held.choice.rule === rule && targets(held, target))
+}
+
+// Lasting effects retain the public print at resolution even if the
+// source moves to a hidden zone. Use the log's identity and face rules
+// when combining these prints with current modifiers.
+const prints = (held: Linked[], self?: Piece) =>
+  held.filter(h => h.choice.source !== self?.uid).map(h => cards[h.choice.id])
+
+export function declarationPrints(g: Game, rule: SavedChoice['rule'], target: Piece, self?: Piece) {
+  if (g.turnChoices || g.run?.declarations) return prints(applicable(g, rule, target), self)
+}
+
+function reminder(g: Game, held: Linked[], self?: Piece) {
+  const reason = held.length && description(held[0].choice)?.[0]
+  if (reason) return namedReason(reason, g.attribution(self, [], prints(held, self)))
+}
+
+export function declarationReason(g: Game, rule: SavedChoice['rule'], target?: Piece, self?: Piece) {
+  return reminder(g, applicable(g, rule, target), self)
+}
+
+export function iceAbilityLock(g: Game, ice: Piece) {
+  if (g.blockedIceSubtypes) for (const type of g.blockedIceSubtypes) {
+    if (!g.subtype(ice, type)) continue
+    const locks = applicable(g, 'bioroidLock').filter(h => registry[h.choice.id]?.iceAbilityLock?.subtype === type)
+    return reminder(g, locks, ice) ?? msg('Breaking is prevented.')
   }
-  if (explanation) return namedReason(explanation, Array.from(prints, id => cardName(cards[id])))
 }
 
 export function choiceView(g: Game, viewer: Viewer, active: readonly Piece[]) {
@@ -139,12 +158,13 @@ export function choiceView(g: Game, viewer: Viewer, active: readonly Piece[]) {
     if (choice) result.push(choice)
   }
   for (const held of declarations(g)) {
+    const choice = describeChoice(held.choice)
+    if (!choice) continue
     if (held.choice.card) {
       const matches = (p: Piece) => targets(held, p)
       if (!g.rig.some(matches) && !g.servers.some(s => s.ice.some(matches) || s.root.some(matches))) continue
     }
-    const choice = describeChoice(held.choice)
-    if (choice) result.push(choice)
+    result.push(choice)
   }
   return result.length ? result : undefined
 }

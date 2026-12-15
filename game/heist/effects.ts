@@ -102,7 +102,8 @@ export class Effects {
       return total
     }
     if (key === 'trashCost' && this.trashDiscount) return -salvageDiscount
-    if (key === 'advancement' && target?.server === 'remote1' && corp.includes('express')) return -1
+    if (key === 'advancement' && target?.server === 'remote1' && corp.includes('express'))
+      return this.bonus(target, 'express', 'upgrade', -1, contribute)
     return 0
   }
 

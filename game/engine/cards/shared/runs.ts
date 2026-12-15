@@ -7,9 +7,9 @@ import { orderAs, wrapEffect, type Effect, type Flow, type Game, type Piece, typ
 import { runFunds } from '../../payments.ts'
 import { def, warn } from '../../pieces.ts'
 import { publicCard } from '../../projection.ts'
-import { runCosts, runShortfall, runSources } from '../../run.ts'
+import { runCostExplanation, runCosts, runShortfall, runSources, type RunCharge } from '../../run.ts'
 import { namedReason } from '../../requirements.ts'
-import { clickAmount, combinedCost } from '../../actionTerms.ts'
+import { additionalCost, clickAmount, paymentAmount } from '../../actionTerms.ts'
 import { central } from '../../state.ts'
 import { firstRunEvent } from '../../turnLimits.ts'
 
@@ -61,22 +61,20 @@ function quoteSites(
   const funds = () => available ??= runFunds(g, play)
   const warnings = new Map<string, Message>()
   const prohibited = new Map<string, Message>()
+  let tolls: Map<string, RunCharge[]> | undefined
   const sites = eligible.filter(site => {
     const cost = runCosts(g, site.id, sources)
     const short = runShortfall(cost, remainingClicks, funds)
-    if (!short) return true
-    const reason = short.restriction ?? msg('You’ll be {0} short to run {1}.', amount(short.clicks, short.credits), serverName(site.label))
+    if (!short) {
+      if (cost.charges) (tolls ??= new Map()).set(site.id, cost.charges)
+      return true
+    }
+    const reason = short.restriction ?? msg('You’ll be {0} short to run {1}.', paymentAmount(short.clicks, short.credits), serverName(site.label))
     const reasons = short.restriction ? prohibited : warnings
     reasons.set(site.id, namedReason(reason, runSources(g, cost, short)))
     return false
   })
-  return { sites, warnings, prohibited }
-}
-
-function amount(clicks: number, credits = 0) {
-  const money = msg('{0}₡', credits)
-  if (!clicks) return money
-  return credits ? combinedCost(clickAmount(clicks), money) : clickAmount(clicks)
+  return { sites, warnings, prohibited, tolls }
 }
 
 function routes(filter: Filter, choice: RunChoice): Effect['runQuote'] {
@@ -90,12 +88,12 @@ function routes(filter: Filter, choice: RunChoice): Effect['runQuote'] {
     const missing = [...warnings.values()]
     if (prohibited.size) missing.push(prohibited.values().next().value!)
     if (!missing.length) missing.push(choice.empty ?? msg('No affordable server for this run'))
-    const spend = amount(clicks, play?.cost)
+    const spend = paymentAmount(clicks, play?.cost)
     const paid = refund ? msg('You’ll spend {0} and regain {1}.', spend, clickAmount(refund))
       : msg('You’ll still spend {0}.', spend)
     if (choice.oncePerTurn) missing.push(joinMessages([paid, msg('You can’t use this ability again this turn.')], ' '))
     else missing.push(paid)
-    if (choice.additionalCost) missing.push(msg('Additional cost · {0}', choice.additionalCost))
+    if (choice.additionalCost) missing.push(additionalCost(choice.additionalCost))
     return { runTargets: [], playWarningMessage: joinMessages(missing, '\n') }
   }
 }
@@ -140,7 +138,7 @@ function prepareRun(g: Game, p: Piece, choice: RunChoice) {
 // Quote again after paying the activation costs. Prohibitions have no
 // executable key. A toll can still be declined, so keep its server selectable.
 export function chooseRunServer(g: Game, eligible: Site[], question: Message, focus?: Piece) {
-  const { warnings, prohibited } = quoteSites(g, eligible)
+  const { warnings, prohibited, tolls } = quoteSites(g, eligible)
   const allowed = eligible.filter(site => !prohibited.has(site.id))
   const pick = allowed.length
     ? g.choose('runner', question, allowed.map(s => ({ value: s.id, ...labeled(serverName(s.label)) })), focus, 'run')
@@ -150,8 +148,11 @@ export function chooseRunServer(g: Game, eligible: Site[], question: Message, fo
     const decision = pick.open()
     if (prohibited.size) decision.prohibitedRuns = Object.fromEntries(prohibited)
     for (const option of decision.options) {
-      const warning = warnings.get(String(option.mode))
+      const id = String(option.mode)
+      const warning = warnings.get(id)
       if (warning) warn(option, warning)
+      const toll = tolls?.get(id)
+      if (toll) option.costExplanation = runCostExplanation(g, toll)
     }
     return decision
   }, (i, decision) => allowed[pick.take(i, decision)], () => {

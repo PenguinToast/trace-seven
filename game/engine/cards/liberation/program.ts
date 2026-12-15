@@ -94,7 +94,7 @@ export const programCards: Record<string, Definition> = {
     abilities: activated({
       terms: bannerOffer.terms,
       need: (g, p, s, phase) => needIce(g, phase) ?? needIceType(g, 'barrier')
-        ?? (g.run!.flags.noEtr ? declarationReason(g, 'noEnd', g.run!.ice, undefined, p) ?? msg('Already active.') : undefined)
+        ?? (g.run!.flags.noEtr ? declarationReason(g, 'noEnd', g.run!.ice, p) ?? msg('Already active.') : undefined)
         ?? needPayment(g, s, bannerCost, 'ability', p) ?? needStrength(g, p),
     }, (g, p, s) => [
       {
@@ -175,10 +175,9 @@ export const programCards: Record<string, Definition> = {
   slap_vandal: {
     hostIce: true,
     abilities: customBreak(
-      '',
+      needHostIce,
       1,
-      (g, p) => needHostIce(g, p)
-        ?? (g.run?.boosts['used:' + p.uid] ? msg('Already used this encounter.') : needPayment(g, 'runner', 1, 'ability', p)),
+      (g, p) => g.run?.boosts['used:' + p.uid] ? msg('Already used this encounter.') : needPayment(g, 'runner', 1, 'ability', p),
       1,
       function* (g, p) {
         g.run!.boosts['used:' + p.uid] = 1

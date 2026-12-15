@@ -54,12 +54,13 @@ function snapshot(name: Name): Name {
 
 // Mask before deduplicating. A payer may know a fee without learning
 // how many hidden cards caused it. Distinct public designs can share a title.
-function causeParts(source: Cause, viewer: Viewer) {
+function causeParts(source: Cause, viewer: Viewer, publicPrints?: CardTitle[]) {
   const visible = new Map<string, L.Message>()
+  const add = (print: CardTitle) => visible.set('card:' + print.id + ':' + (print.face ?? 0), L.card(print))
+  if (publicPrints) for (const print of publicPrints) add(print)
   for (const name of Array.isArray(source) ? source : [source]) {
     if (typeof name === 'object' && disclosed(name, viewer)) {
-      const print = name.print ?? activePrint(name.card)
-      visible.set('card:' + print.id + ':' + (print.face ?? 0), L.card(print))
+      add(name.print ?? activePrint(name.card))
     } else {
       const text = typeof name === 'string' ? name : name.cost ? costs[name.cost] : 'Card ability'
       visible.set(text, L.msg(text))
@@ -72,8 +73,8 @@ function causeMessage(source: Cause, viewer: Viewer) {
   return L.join(causeParts(source, viewer), ' + ')
 }
 
-export function attribution(cause?: Cause, viewer: Viewer = 'spectator') {
-  return cause ? causeParts(cause, viewer).filter(m => m.key === '@card') : []
+export function attribution(cause?: Cause, viewer: Viewer = 'spectator', publicPrints?: CardTitle[]) {
+  return cause || publicPrints ? causeParts(cause ?? [], viewer, publicPrints).filter(m => m.key === '@card') : []
 }
 
 function singleCard(cause?: Cause) {
@@ -192,8 +193,9 @@ export class Resources {
     return typeof this.current === 'object' && this.current.card === p ? this.current : this.card(p)
   }
 
-  attribution(source?: Piece | Piece[]) {
-    return attribution(Array.isArray(source) ? source.map(p => this.cause(p)) : source ? this.cause(source) : this.current)
+  attribution(source?: Piece | Piece[], publicPrints?: CardTitle[]) {
+    const cause = Array.isArray(source) ? source.map(p => this.cause(p)) : source ? this.cause(source) : this.current
+    return attribution(cause, 'spectator', publicPrints)
   }
 
   // Costs can resolve before the card becomes public. Disclose only

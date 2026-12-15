@@ -88,8 +88,9 @@ function unavailableActions(
 
   if (side === 'corp' && !clickTiming && !waiting) for (const p of trashResourceTargets(g)) {
     if (offered.get(p.uid)?.has('trash-resource')) continue
-    const { cost, reason } = trashResourceQuote(g, p)
-    if (reason) add(p, { kind: 'trash-resource', terms: trashResourceTerms(cost), reason })
+    const quote = trashResourceQuote(g, p)
+    const reason = repeatRestriction(g, 'trash-resource') ?? quote.reason
+    if (reason) add(p, { kind: 'trash-resource', terms: trashResourceTerms(quote.cost), reason })
   }
 
   if (side === 'corp') for (const p of g.installed('corp')) {

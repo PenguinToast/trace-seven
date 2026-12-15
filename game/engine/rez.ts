@@ -3,8 +3,7 @@ import { forfeit } from './agenda.ts'
 import { msg } from './messages.ts'
 import * as L from './logMessages.ts'
 import { registry, waiveRezCredits, type Flow, type ModifierObserver, type Piece, type RezPayment } from './api.ts'
-import { collectPrice, grantedAdjustment, menuPrice, quotePrice, recordPrice, type PricePart } from './priceDetails.ts'
-import { sourcedReason } from './requirements.ts'
+import { addedCost, collectPrice, grantedAdjustment, menuPrice, quotePrice, recordPrice, type PricePart } from './priceDetails.ts'
 import { declarationReason } from './persistentChoices.ts'
 import type { Match } from './match.ts'
 import type { Occurrence } from './state.ts'
@@ -15,11 +14,11 @@ function rezAdjustment(g: Match, p: Piece, contribute?: ModifierObserver) {
   return intrinsic + g.mod('rezCost', p, undefined, contribute)
 }
 
-export function rezFee(g: Match, p: Piece, observe?: ModifierObserver) {
-  return Math.max(0, (p.card.cost ?? 0) + rezAdjustment(g, p, observe))
+export function rezFee(g: Match, p: Piece) {
+  return Math.max(0, (p.card.cost ?? 0) + rezAdjustment(g, p))
 }
 
-export const rezQuote = (g: Match, p: Piece) => menuPrice(p, observe => rezFee(g, p, observe))
+export const rezQuote = (g: Match, p: Piece) => menuPrice(g, p, p.card.cost ?? 0, observe => rezAdjustment(g, p, observe))
 
 export function rezShortfallHint(g: Match, p: Piece, discount = 0, quote = rezQuote(g, p)) {
   const cost = Math.max(0, quote.cost - discount - (g.abilitiesOf(p).rezDiscount?.(g, p) ?? 0))
@@ -28,7 +27,7 @@ export function rezShortfallHint(g: Match, p: Piece, discount = 0, quote = rezQu
   const reason = g.abilitiesOf(p).rezDiscount
     ? msg('Rezzing costs at least {0}₡. You’re {1}₡ short.', cost, short)
     : msg('Rezzing costs {0}₡. You’re {1}₡ short.', cost, short)
-  return quote.sources ? sourcedReason(g, reason, quote.sources) : reason
+  return addedCost(quote.parts, undefined, reason)
 }
 
 export const rezCandidate = (p: Piece) =>

@@ -66,6 +66,34 @@ test('Hafrún outlives its source. Reinstalling the target from the heap ends th
   assert.equal(r.subs[0].broken, true)
 })
 
+test('Printed and counter-funded breaks check the ice subtype before citing an external lock', () => {
+  const g = fixture()
+  const ice = rez(g, 'bran_1_0'), carmen = put(g, 'carmen'), revolver = put(g, 'revolver')
+  rez(g, 'trieste_model_bioroids', 'new')
+  const phase = 'encounter-ice'
+  run(g, ice).phase = phase
+  const breaks = [
+    ...blockedBreaks(g, carmen, phase),
+    ...def(revolver).abilities!.unavailable(g, revolver, 'runner', phase),
+  ].filter(o => o.kind === 'break')
+  assert.equal(breaks.length, 3)
+  for (const action of breaks) assert.equal(english(action.reason), 'Wrong ice subtype.')
+})
+
+test('A break linked to another ice reports the link before a general ban on non-icebreakers', () => {
+  const g = fixture()
+  rez(g, 'palisade')
+  const tools = ['boomerang', 'botulus', 'slap_vandal'].map(id => put(g, id))
+  const other = rez(g, 'palisade', 'rd')
+  play(g.play(add(g, 'next_activation_command')))
+  const phase = 'encounter-ice'
+  run(g, other).phase = phase
+  for (const p of tools) {
+    const reason = def(p).abilities!.unavailable(g, p, 'runner', phase)[0].reason
+    assert.equal(english(reason), p.host ? 'Only on the ice hosting this card.' : 'Only on the chosen ice.')
+  }
+})
+
 test('Trieste and NEXT block different break abilities. The break tooltip follows the active restriction', () => {
   const g = fixture()
   const ice = rez(g, 'ansel_1_0'), blade = put(g, 'carmen'), tool = put(g, 'boomerang')

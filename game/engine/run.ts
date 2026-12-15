@@ -6,7 +6,8 @@ import * as L from './logMessages.ts'
 import type { Flow, Game, Piece, Run, Site } from './api.ts'
 import type { Match } from './match.ts'
 import type { IceOffer } from './priority.ts'
-import type { RunOutcome } from '../types.ts'
+import type { ModifierPart, RunOutcome } from '../types.ts'
+import { addedCost } from './priceDetails.ts'
 import { action, def } from './pieces.ts'
 import { publicCard, runTraversal } from './projection.ts'
 import { bag, central, createRun } from './state.ts'
@@ -60,12 +61,13 @@ function runRefused(unaffordable: boolean, site: Site, cost: number, clicks: num
 }
 
 type RunFees = { credits: Piece[]; clicks: Piece[] }
+export type RunCharge = { source: Piece; credits: number; clicks: number }
 
 // Menu quotes reuse the active cards across servers. Execution always
 // recalculates both costs after the event or ability has been paid for.
 export function runCosts(g: Game, server: string, sources = g.activeCards('corp')) {
   let total = 0, clicks = 0
-  let fees: RunFees | undefined
+  let charges: RunCharge[] | undefined
   for (const p of sources) {
     const rule = def(p)
     const restriction = rule.runRestriction?.(g, p, server)
@@ -75,20 +77,40 @@ export function runCosts(g: Game, server: string, sources = g.activeCards('corp'
     const cost = rule.runCost?.(g, p, server) ?? 0
     const toll = rule.runClicks?.(g, p, server) ?? 0
     if (!cost && !toll) continue
-    fees ??= { credits: [], clicks: [] }
-    if (cost) fees.credits.push(p)
-    if (toll) fees.clicks.push(p)
+    charges ??= []
+    charges.push({ source: p, credits: cost, clicks: toll })
     total += cost
     clicks += toll
   }
-  return { fee: Math.max(0, total), clicks, fees }
+  return { fee: Math.max(0, total), clicks, charges }
+}
+
+// Pending payments retain their existing resource-specific source lists.
+function runFees(charges: RunCharge[]): RunFees {
+  const fees: RunFees = { credits: [], clicks: [] }
+  for (const { source, credits, clicks } of charges) {
+    if (credits) fees.credits.push(source)
+    if (clicks) fees.clicks.push(source)
+  }
+  return fees
+}
+
+export function runCostExplanation(g: Game, charges: RunCharge[]) {
+  const money: ModifierPart[] = [], time: ModifierPart[] = []
+  for (const charge of charges) {
+    const label = g.attribution(undefined, charge.source)[0] ?? msg('Card ability')
+    if (charge.credits) money.push({ label, amount: charge.credits })
+    if (charge.clicks) time.push({ label, amount: charge.clicks })
+  }
+  return addedCost(money, time)
 }
 
 // Use the payment log's public prints and deduplication. A shortfall
 // names only contributors to the resource(s) the Runner lacks.
-export function runSources(g: Game, { blocker, fees }: { blocker?: Piece; fees?: RunFees },
+export function runSources(g: Game, price: ReturnType<typeof runCosts> | Toll,
   short?: { clicks: number; credits: number }) {
-  if (blocker) return g.attribution(undefined, blocker)
+  if ('blocker' in price && price.blocker) return g.attribution(undefined, price.blocker)
+  const fees = 'fees' in price ? price.fees : price.charges && runFees(price.charges)
   if (!fees) return []
   return g.attribution(undefined, [
     ...(!short || short.credits ? fees.credits : []),
@@ -125,7 +147,7 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
     g.logSelection('runner', restriction ? L.run(L.server(site), restriction, ...sources) : runRefused(true, site, cost, clicks, sources))
     return yield* denyRun({ g, site, source, cost, clicks, restricted: !!restriction })
   }
-  const toll = { ...attempt, cost, clicks, fees: price.fees! }
+  const toll = { ...attempt, cost, clicks, fees: runFees(price.charges!) }
   if (!source) return yield* payToll(toll)
   return yield* offerToll(toll)
 }

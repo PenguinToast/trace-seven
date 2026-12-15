@@ -2,10 +2,10 @@ import { cards, printedFace, type Card } from '../catalog.ts'
 import type { ModifierPart } from '../types.ts'
 import type { Game, ModifierObserver, Piece } from './api.ts'
 import type { Match } from './match.ts'
-import { clickAmount, combinedCost } from './actionTerms.ts'
-import { sourcedReason } from './requirements.ts'
+import { additionalCost, paymentAmount, signedCost } from './actionTerms.ts'
+import { namedReason } from './requirements.ts'
 import type { LogRef } from './transcript.ts'
-import { cardName, cardReference, msg, type Message } from './messages.ts'
+import { cardName, cardReference, joinMessages, msg, type Message } from './messages.ts'
 
 // Save only the public printing as it was when the price was quoted.
 // A null source represents an observed adjustment with no public name.
@@ -14,52 +14,73 @@ const priceCard = (p: Piece): Print => ({ print: p.card, face: p.marks.face })
 export type PricePart = { source: Print | string | null; amount: number }
 export type Price = { base: number; paid: number; parts: PricePart[] }
 
-// Observe the same adjustments as the receipt while computing a menu
-// price. Only an external increase explains a shortfall.
-export function menuPrice(target: Piece, evaluate: (observe: ModifierObserver) => number) {
+export type MenuPrice = { cost: number; added: number; parts?: ModifierPart[] }
+
+// Use the receipt's applied adjustments whenever an external charge
+// needs explaining. Discounts alone leave the control uncluttered.
+export function menuPrice(g: Game, target: Piece, base: number, evaluate: (observe: ModifierObserver) => number, discount = 0): MenuPrice {
+  if (discount === Infinity) return { cost: 0, added: 0 }
+  const { adjustment, parts, intrinsic } = collectPrice(g, target, evaluate)
+  if (!parts.some(p => p.source !== intrinsic && p.amount > 0) && discount >= 0)
+    return { cost: Math.max(0, base + adjustment - discount), added: 0 }
+  if (discount) parts.push(grantedAdjustment(undefined, -discount))
+  const price = quotePrice(base, parts)
   let added = 0
-  let sources: Piece[] | undefined
-  const cost = evaluate((p, amount) => {
-    if (p === target || amount <= 0) return
-    added += amount
-    sources ??= []
-    sources.push(p)
-  })
-  return { cost, added: Math.min(added, cost), sources }
+  for (const part of price.parts)
+    if (part.source !== intrinsic && part.amount > 0) added += part.amount
+  if (!added) return { cost: price.paid, added }
+  return { cost: price.paid, added, parts: price.parts.filter(p => p.source !== intrinsic || p.amount < 0).map(publicPart) }
 }
 
-type MenuPrice = ReturnType<typeof menuPrice>
-export function addedCost(g: Game, credits: MenuPrice, clicks?: MenuPrice) {
-  if (!credits.added && !clicks?.added) return
-  const time = clicks?.added ? clickAmount(clicks.added) : undefined
-  const money = msg('{0}₡', credits.added)
-  const cost = !time ? money : credits.added ? combinedCost(time, money) : time
-  return sourcedReason(g, msg('Additional cost · {0}', cost), [
-    ...(credits.added ? credits.sources! : []),
-    ...(clicks?.added ? clicks.sources! : []),
-  ])
+// Keep a single source compact. When several adjustments apply, show
+// each with its own signed amount, grouping copies of the same printing.
+export function addedCost(credits?: ModifierPart[], clicks?: ModifierPart[], shortfall?: Message) {
+  if (!credits?.length && !clicks?.length) return shortfall
+  type Row = { label: Message; credits: number; clicks: number; sign: string }
+  const rows = new Map<string, Row>()
+  function add(parts: ModifierPart[] | undefined, unit: 'credits' | 'clicks') {
+    for (const { label, amount } of parts ?? []) {
+      const sign = amount < 0 ? '−' : '+'
+      const key = sign + JSON.stringify(label)
+      let row = rows.get(key)
+      if (!row) rows.set(key, row = { label, credits: 0, clicks: 0, sign })
+      row[unit] += Math.abs(amount)
+    }
+  }
+  add(credits, 'credits')
+  add(clicks, 'clicks')
+  const lines: Message[] = []
+  for (const { label, clicks, credits, sign } of rows.values()) {
+    const amount = paymentAmount(clicks, credits)
+    if (rows.size === 1) return namedReason(shortfall ?? additionalCost(amount), [label])
+    lines.push(signedCost(label, amount, sign))
+  }
+  if (shortfall) lines.push(shortfall)
+  return joinMessages(lines, '\n')
 }
 
 export function grantedAdjustment(source: Piece | undefined, amount: number): PricePart {
   return { source: source ? priceCard(source) : null, amount }
 }
 
-// Menus can use the numeric rule alone. On execution the same calculation
-// must account for every adjustment, even if the price will floor to zero.
-export function collectPrice(g: Match, disclosed: Piece | undefined, evaluate: (observe: ModifierObserver) => number) {
+// Keep the incoming copy distinct from an external modifier with the
+// same printed name. Only the public parts enter receipts and saves.
+export function collectPrice(g: Game, disclosed: Piece | undefined, evaluate: (observe: ModifierObserver) => number) {
   const parts: PricePart[] = []
+  let intrinsic: Print | undefined
   const adjustment = evaluate((p, amount, label) => {
     if (!amount) return
     // Heist rules can name a system that has no physical card.
     const ref = label && cardReference(label)
     const source = ref ? { print: cards[ref.id], face: ref.face }
       : label && !label.args ? label.key
-      : p === disclosed || g.resources.publicOrigin(p) ? priceCard(p) : null
+      : p === disclosed ? (intrinsic ??= priceCard(p))
+      : g.attribution(undefined, p).length ? priceCard(p) : null
     parts.push({ source, amount })
   })
   if (parts.reduce((sum, p) => sum + p.amount, 0) !== adjustment)
     throw Error('Price modifiers do not match the rule adjustment')
-  return { adjustment, parts }
+  return { adjustment, parts, intrinsic }
 }
 
 // Apply increases before reductions. Combine private contributions before
@@ -83,14 +104,16 @@ export function quotePrice(base: number, parts: PricePart[]): Price {
   return { base, paid, parts: applied }
 }
 
+function publicPart({ source, amount }: PricePart): ModifierPart {
+  const label = source === null ? msg('Card ability')
+    : typeof source === 'string' ? msg(source) : cardName(printedFace(source.print, source.face))
+  return { label, amount }
+}
+
 // The action has paid this quote. Only translate its facts here. The
 // resource ledger records which accounts supplied the credits.
 export function recordPrice(g: Match, entry: LogRef, { base, paid, parts }: Price, extra?: Message, exchange?: ModifierPart) {
-  const modifiers = parts.map(({ source, amount }) => ({
-    label: source === null ? msg('Card ability')
-      : typeof source === 'string' ? msg(source) : cardName(printedFace(source.print, source.face)),
-    amount,
-  }))
+  const modifiers = parts.map(publicPart)
   if (exchange) modifiers.push(exchange)
   if (modifiers.reduce((sum, p) => sum + p.amount, base) !== paid)
     throw Error('Price receipt does not match the payment')

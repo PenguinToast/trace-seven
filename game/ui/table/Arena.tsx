@@ -6,8 +6,8 @@ import { bonusTargets } from './raidGoals.ts'
 import { isHoverMove } from '../device.ts'
 import { Glyph } from '../icons.tsx'
 import { Icon, richText } from '../shared.tsx'
-import { board, hostDrop, installFollowup, playDrop, runConfirmation, runWarning } from './board.ts'
-import { runWarningDescription } from './ActionReason.tsx'
+import { board, hostDrop, installFollowup, playDrop, runConfirmation, runDestination } from './board.ts'
+import { actionHelp } from './ActionReason.tsx'
 import { useCardDrag } from './useCardDrag.ts'
 import { centrals, drawOrder, here, priceLabel } from './presentation.ts'
 import { TurnRibbon } from './TurnRibbon.tsx'
@@ -64,9 +64,8 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
         {sites.map(({ item: s, index, size }) => {
           const missionTarget = v.mission?.targets.includes(s.id) || goals?.includes(s.id)
           const dest = menu.targets.get(s.id)
-          const warning = dest && runWarning(dest)
+          const help = dest && runDestination(dest) ? actionHelp(language, dest) : undefined
           const prohibited = !dest ? v.prohibitedRuns?.[s.id] : undefined
-          const caution = warning && runWarningDescription(language, warning)
           const confirm = !!dest && !!runConfirmation(dest, controls.actions.length)
           const install = installIntent(v, dest)
           const installHint = install && translate(install.hintMessage)
@@ -74,7 +73,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
           const name = translate(siteName)
           const runHint = dest?.runTargets || dest?.pickPurpose === 'run'
             ? translate(msg('Run {0}', siteName)) + (dest.runTargets?.length ? ' · ' + text(actionLabel(dest)) : '') : undefined
-          const destination = dest && { action: dest, site: s.id, runHint, caution, confirm }
+          const destination = dest && { action: dest, site: s.id, runHint, description: help?.description, confirm }
           const archives = s.id === 'archives'
           const available = archives && !dest && menu.piles.corp.size > 0
           const central = centrals[s.id]
@@ -113,7 +112,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
             <section
               key={s.id}
               data-site={s.id}
-              data-run-warning={!!warning || undefined}
+              data-run-warning={help?.warning || undefined}
               data-run-prohibited={!!prohibited || undefined}
               data-lockdown={affected || undefined}
               data-choice-end={group?.key}
@@ -155,7 +154,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                     ? translate(msg('Open Archives, {0} available', menu.piles.corp.size))
                     : editor ? t('Edit') + ' ' + name : t('Inspect {0}', { 0: name })
                 }
-                aria-description={[caution, installHint, group?.note, status && translate(status.label), contents,
+                aria-description={[help?.description, installHint, group?.note, status && translate(status.label), contents,
                   t('{n} ice', { n: s.ice.length }), s.marked && t('Runner mark'), missionTarget && t('Part of your goal')].filter(Boolean).join(' · ')}
               >
                 {missionTarget && <i className="objectivePin" aria-hidden="true" />}
@@ -197,7 +196,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
               </div>
               {progress && <RunTracer progress={progress} count={ice.length} fromTop={side === 'corp'} />}
               <ServerTabs controls={controls} name={s.label} dest={dest} install={install} compact={size > 1}
-                pile={available} status={status} warning={warning} prohibited={prohibited} />
+                pile={available} status={status} help={help} prohibited={prohibited} />
               {affected && <i className="lockdownPin" aria-hidden />}
               <span className="siteFrame" aria-hidden="true" />
               {central && <span className="siteRim" aria-hidden="true" />}

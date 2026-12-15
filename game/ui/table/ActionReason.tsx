@@ -17,13 +17,13 @@ export function ActionReason({ reason }: { reason: Message }) {
     : <Fragment key={i}>{richText(part.text)}</Fragment>)}</span>
 }
 
-export function runWarningDescription({ t, text, translate }: Language, reason: Message) {
+function runWarningDescription({ t, text, translate }: Language, reason: Message) {
   return t('No run will start') + ' · ' + text(translate(reason))
 }
 
 // Keep the tooltip a sibling of the command so a tap on the icon
 // explains the warning without activating anything.
-export function RunWarningTip({ reason }: { reason: Message }) {
+function RunWarningTip({ reason }: { reason: Message }) {
   const { t } = useLanguage()
   const heading = useId()
   return <Readout className="bare runWarningTip" label="Run warning" aria-describedby={heading}
@@ -39,12 +39,18 @@ export function actionHelp(language: Language, action: Action) {
   if (cost) return { warning: false, reason: cost, description: language.text(language.translate(cost)) }
 }
 
-export function ActionWithTip({ help, children }: { help: NonNullable<ReturnType<typeof actionHelp>>; children: ReactNode }) {
+export type ActionHelp = NonNullable<ReturnType<typeof actionHelp>>
+
+export function ActionTip({ help }: { help: ActionHelp }) {
+  if (help.warning) return <RunWarningTip reason={help.reason} />
+  return <Readout className="bare actionCostTip" label="Cost" heading={false} help={<ActionReason reason={help.reason} />}>
+    <Glyph name="info" />
+  </Readout>
+}
+
+export function ActionWithTip({ help, children }: { help: ActionHelp; children: ReactNode }) {
   return <div className={help.warning ? 'actionWithTip warnedRun' : 'actionWithTip'}>
     {children}
-    {help.warning ? <RunWarningTip reason={help.reason} /> :
-      <Readout className="bare actionCostTip" label="Cost" heading={false} help={<ActionReason reason={help.reason} />}>
-        <Glyph name="info" />
-      </Readout>}
+    <ActionTip help={help} />
   </div>
 }

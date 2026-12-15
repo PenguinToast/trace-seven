@@ -6,6 +6,7 @@ import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { def, printed } from '../../pieces.ts'
+import { iceAbilityLock } from '../../persistentChoices.ts'
 import { approachServers } from '../../approach.ts'
 import { purge } from '../../purge.ts'
 import { duringRun, orderAs } from '../../api.ts'
@@ -200,7 +201,7 @@ export const agendaCards: Record<string, Definition> = {
       const ice = g.run?.ice
       if (window !== 'approach-ice' || !ice?.rezzed) return false
       const d = def(ice)
-      return ((d.iceBreakCost ?? 0) < 0 && !g.blockedIceSubtypes?.has('bioroid')) ||
+      return ((d.iceBreakCost ?? 0) < 0 && !iceAbilityLock(g, ice)) ||
         !!d.demandsRunnerClicks?.(g, ice)
     },
 
