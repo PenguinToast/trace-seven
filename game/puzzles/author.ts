@@ -1,4 +1,5 @@
 import type { Message } from '../engine/messages.ts'
+import type { StructuredLog } from '../engine/logMessages.ts'
 import type { BoardPlan } from '../protocol.ts'
 import { stableJSON } from '../stableJSON.ts'
 import type { Side, View } from '../types.ts'
@@ -12,6 +13,8 @@ export type AuthorInput = {
   mode: 'edit' | 'preview' | 'record'
   moves?: PuzzleMove[]
   line?: number
+  // Only the interactive board needs the transcript, not background line checks.
+  includeLog?: boolean
   // Stop before this opponent choice, counting from the start of the replay.
   stop?: number
   // Pause for the next unscripted choice after playing the solver action.
@@ -45,6 +48,7 @@ export type ReplyOffer = {
 }
 export type AuthorResult = {
   view: View
+  log?: StructuredLog[]
   solutionVersion?: Puzzle['solutionVersion']
   moves: PuzzleMove[]
   validCount: number

@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Match logs in puzzle recordings · December 14, 2026
+
+- Reproduced a rejected match log request after seeking in a draft. Retry repeated the same request. On a long recording, checked that all 37 captions returned, including the 19 preceding the recent window. No draft requested a saved match log after the fix.
+- Both walkthroughs passed all 68 emulated Chromium and WebKit configurations above, including short landscape phones, every iPhone Duo viewport, folds, safe areas and mixed inputs. Resumed a recording, stepped back and forward, selected an earlier move, finished the line and edited an opponent reply. Opened the log, searched, rotated and returned, dismissed it and reopened it. Checked touch, keyboard, mouse, focus return and control reachability. With a simulated older server response, the log identified recent events without offering Retry.
+- Repeated the matrix after waiting for account startup before navigating. Some earlier WebKit runs had interrupted that request. Physical devices were not tested.
+- All 146 targeted tests, all 54 official puzzles, the build, release history and language checks passed. Ran `npm run check` in an isolated copy with repository line endings after the Windows checkout's CRLF conversion failed the saved-position text comparison. Verified the restarted server on port 4310 against the built files.
+
 ## HQ flips, decision panels and counter feedback · December 14, 2026
 
 Walked through live games and replays across the 68 emulated Chromium and WebKit configurations above. Used real inputs and confirmed actions, with controlled animation times for the frame comparisons.

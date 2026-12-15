@@ -11255,5 +11255,7 @@
   "HQ access": "Dostęp w KG",
   "When the Corp’s hand is faceup above the board, a pulse now shows which card the Runner accesses from HQ.": "Gdy karty na ręce Korpo są odkryte u góry planszy, impuls świetlny wskazuje teraz, do której karty z KG Runner uzyskuje dostęp.",
   "In-game chat timestamps": "Godziny wysłania wiadomości na czacie",
-  "Tap or hover over the sender’s name in match chat to see when a message was sent. Chat and the match log use the same clock format.": "Na czacie w grze dotknij nazwy nadawcy lub najedź na nią kursorem, aby sprawdzić, kiedy wysłano wiadomość. Czat i dziennik gry używają tego samego formatu czasu."
+  "Tap or hover over the sender’s name in match chat to see when a message was sent. Chat and the match log use the same clock format.": "Na czacie w grze dotknij nazwy nadawcy lub najedź na nią kursorem, aby sprawdzić, kiedy wysłano wiadomość. Czat i dziennik gry używają tego samego formatu czasu.",
+  "Puzzle recording log": "Dziennik nagrywania rozwiązania",
+  "In the puzzle builder, the match log now shows earlier events when you resume a recording or step back.": "W edytorze zagadek dziennik gry pokazuje teraz wcześniejsze zdarzenia, gdy wznawiasz nagrywanie lub cofasz się o jeden ruch."
 }

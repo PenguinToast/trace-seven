@@ -1,6 +1,7 @@
 import { adjustSplit, paymentRanges, type Split } from './fundingSplit.ts'
 import { useState, useEffect, useContext, useRef, useMemo, useLayoutEffect, useCallback, type ReactNode } from 'react'
 import { msg, type Message } from '../../engine/messages.ts'
+import type { StructuredLog } from '../../engine/logMessages.ts'
 import { canBreak } from '../../engine/breakPlan.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { choiceLinks } from './choiceLinks.ts'
@@ -43,7 +44,7 @@ export type TableProps = {
   learnTip?: (id: GameTipId) => void
   seenTips?: readonly GameTipId[]
   openTips?: (id: GameTipId) => void
-  editor?: { position?: PositionEditor; panel?: ReactNode; finished?: ReactNode; actionsOnly?: boolean; recordedPayment?: number[] }
+  editor?: { log: StructuredLog[]; position?: PositionEditor; panel?: ReactNode; finished?: ReactNode; actionsOnly?: boolean; recordedPayment?: number[] }
   boundary?: Boundary
   viewingControls?: (chatDock: HTMLDivElement | null) => ReactNode
   navigation?: { warning?: string; report?: () => void; afterAbandon?: () => void; render: (close: () => void, log: () => void) => ReactNode }

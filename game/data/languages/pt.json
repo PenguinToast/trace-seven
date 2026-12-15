@@ -11253,5 +11253,7 @@
   "HQ access": "Acesso ao QG",
   "When the Corp’s hand is faceup above the board, a pulse now shows which card the Runner accesses from HQ.": "Quando a mão da Corp aparece com as cartas viradas para cima no alto do tabuleiro, um pulso de luz agora indica qual carta do QG o Runner acessa.",
   "In-game chat timestamps": "Horário das mensagens no chat",
-  "Tap or hover over the sender’s name in match chat to see when a message was sent. Chat and the match log use the same clock format.": "No chat da partida, toque no nome de quem enviou a mensagem ou passe o cursor sobre ele para ver quando ela foi enviada. O chat e o registro da partida usam o mesmo formato de hora."
+  "Tap or hover over the sender’s name in match chat to see when a message was sent. Chat and the match log use the same clock format.": "No chat da partida, toque no nome de quem enviou a mensagem ou passe o cursor sobre ele para ver quando ela foi enviada. O chat e o registro da partida usam o mesmo formato de hora.",
+  "Puzzle recording log": "Registro no editor de desafios",
+  "In the puzzle builder, the match log now shows earlier events when you resume a recording or step back.": "No editor de desafios, o registro da partida agora mostra os eventos anteriores quando você retoma a gravação ou volta um passo."
 }

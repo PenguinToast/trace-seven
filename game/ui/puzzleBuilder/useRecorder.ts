@@ -122,7 +122,7 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
       // the author direct the opponent before Architect takes the first move.
       const newLine = seek.lines ? chosen >= lines.length : mode !== 'record'
       const captureOpening = newLine && !moves.length && openingSide(draft) !== draft.side && seek.stop === undefined
-      const r = await simulate({ puzzle, mode: 'record', line: chosen, action,
+      const r = await simulate({ puzzle, mode: 'record', line: chosen, action, includeLog: true,
         stop: seek.stop, capture: seek.capture ?? (captureOpening || (!!action && capture)) })
       if (!current()) return
       if (captureOpening && seek.capture === undefined) setCapture(true)

@@ -28,7 +28,7 @@ import { showHandLimit } from './handLimitMotion.ts'
 import { showSplice } from './subroutineMotion.ts'
 import { identityCues } from './identityFeedback.ts'
 import { showEffectRelays } from './effectRelay.ts'
-import type { TableControls } from './useTableControls.ts'
+import type { TableControls, TableProps } from './useTableControls.ts'
 import './changes.css'
 
 type Observed = { history: ChangeStep[]; incoming?: PricedLog[] }
@@ -62,7 +62,8 @@ function stepChanges(position: Position, language: Language, before?: Position &
   return { ...position, start, added, liveStep, incoming, advancing, targets, rows, cues, tags, badPub, pass, history }
 }
 
-export function useChangeFeedback(snap: Snapshot, { motion, popup, covered }: TableControls, replay?: Playback): Feedback {
+export function useChangeFeedback({ snap, review, editor }: TableProps, { motion, popup, covered }: TableControls): Feedback {
+  const replay = review?.playback
   const language = useLanguage()
   const { counters, timeline: scope, origins } = motion
   const cardArt = useCardArt()
@@ -144,7 +145,7 @@ export function useChangeFeedback(snap: Snapshot, { motion, popup, covered }: Ta
   }, [frame])
   // The result covers the live board. Final board resumes at this same
   // join point, while playback supplies its own history from the tape.
-  const log = useLiveLog(snap, popup === 'log', covered ? undefined : frame.start, frame.added, frame.history)
+  const log = useLiveLog(snap, popup === 'log', covered ? undefined : frame.start, frame.added, frame.history, editor?.log)
   return { latest: frame.history.find(hasDetails), incoming: frame.incoming, liveStep: frame.liveStep, log }
 }
 

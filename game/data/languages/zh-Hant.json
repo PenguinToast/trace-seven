@@ -11289,5 +11289,7 @@
   "HQ access": "讀取總部",
   "When the Corp’s hand is faceup above the board, a pulse now shows which card the Runner accesses from HQ.": "當公司的手牌正面朝上顯示在牌桌上方時，潛襲者從總部讀取的牌現在會閃亮一下。",
   "In-game chat timestamps": "對局聊天訊息的傳送時間",
-  "Tap or hover over the sender’s name in match chat to see when a message was sent. Chat and the match log use the same clock format.": "在對局聊天中，點選傳送者的名字或將滑鼠游標移到名字上，即可查看訊息的傳送時間。聊天與對局紀錄使用相同的時間格式。"
+  "Tap or hover over the sender’s name in match chat to see when a message was sent. Chat and the match log use the same clock format.": "在對局聊天中，點選傳送者的名字或將滑鼠游標移到名字上，即可查看訊息的傳送時間。聊天與對局紀錄使用相同的時間格式。",
+  "Puzzle recording log": "謎題錄製時的對局紀錄",
+  "In the puzzle builder, the match log now shows earlier events when you resume a recording or step back.": "在謎題編輯器中繼續錄製或後退一步時，現在也能在對局紀錄中查看先前發生的事件。"
 }

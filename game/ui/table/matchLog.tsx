@@ -590,9 +590,9 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
         </div>
         {partial && (
           <div className="eventStatus" role="status">
-            {failed ? (
+            {failed || !retry ? (
               <>
-                {t('Recent events only.')} <button onClick={retry}>{t('Retry')}</button>
+                {t('Recent events only.')} {retry && <button onClick={retry}>{t('Retry')}</button>}
               </>
             ) : (
               t('Loading earlier turns…')
