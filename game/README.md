@@ -313,7 +313,7 @@ Both identities, agenda points, credits, clicks, tags, memory and bad publicity 
 
 **Opponent’s hand.** In **Settings**, **Auto** shows a fan at the far end of the board when there’s room. **Always** keeps the fan on the mat, which may require scrolling. **Off** hides the fan. You can always tap the opponent’s **HQ** or **Grip** count to inspect the hand. Private cards stay facedown.
 
-Both fans line up with the center of the board. Desktop replays use smaller cards in the near hand to give the far hand more room. In games and replays, each hand fits its cards independently as the card counts change. Revealing or hiding the far hand leaves the near cards at the same size.
+Both fans line up with the center of the board. Desktop replays use smaller cards in the near hand to give the far hand more room. When the revealed Grip sits above the rig, the two rows share the space to keep installed cards easy to read. In games and replays, each hand fits its cards independently as the card counts change. Revealing or hiding the far hand leaves the near cards at the same size.
 
 In **Both sides** replays and full-information viewing, revealed cards stay upright. When the Runner accesses a card visible in the Corp’s faceup fan, a pulse from HQ briefly highlights that card. Hover or press and hold a card to enlarge it. Tap a card or press Enter for details. Select **+N** to open the whole hand. On a phone, the fan can take the place of the recent log preview. **Match log** still opens the full history.
 
