@@ -104,7 +104,7 @@ export function quotePrice(base: number, parts: PricePart[]): Price {
   return { base, paid, parts: applied }
 }
 
-function publicPart({ source, amount }: PricePart): ModifierPart {
+export function publicPart({ source, amount }: PricePart): ModifierPart {
   const label = source === null ? msg('Card ability')
     : typeof source === 'string' ? msg(source) : cardName(printedFace(source.print, source.face))
   return { label, amount }

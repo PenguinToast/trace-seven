@@ -21,7 +21,8 @@ export type ChangeRow = {
   logMessage?: BoardChange['logMessage']
   compactMessage?: BoardChange['compactMessage']
   deltas: ResourceChange[]
-  price?: true
+  price?: import('./logPrice.ts').LogPrice
+  privateCost?: true
   inferred?: boolean
   standalone?: string
   break?: SubroutineBreak

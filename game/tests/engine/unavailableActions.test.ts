@@ -78,15 +78,29 @@ test('HQ trash costs stack but only Sebastião’s share is an external surcharg
     assert.equal(cardMention(trash.costExplanation, resource.card), undefined)
     assert.match(english(trash.costExplanation!), /Trash 1 from HQ/)
     step(g, 'trash-resource', resource)
+    const restored = reopen(g)
+    for (const seat of ['corp', 'runner', 'spectator'] as const) {
+      const paid = g.project(seat)
+      const row = paid.logMessages!.at(-1)!
+      const price = paid.boardReceipts!.find(r => r.kind === 'price')!
+      assert.equal(price.at, paid.logCount)
+      assert.match(row.raw, /Trash 2 from HQ/)
+      assert.deepEqual(cardMention(row.message, resource.card), cardName(resource))
+      assert.equal(cardMention(row.message, id.card), undefined)
+      assert.equal(price.paid, 2)
+      assert.deepEqual(price.parts, [], 'HQ cards do not change the credit price')
+      assert.equal(english(price.extra!).match(/1 from HQ/g)?.length, 2)
+      assert.deepEqual(cardMention(price.extra, id.card), cardMention(trash.costExplanation, id.card))
+      assert.deepEqual(cardMention(price.extra, resource.card), cardName(resource))
+      for (const card of g.corp.hand) assert.equal(cardMention(price.extra, card.card), undefined)
+      assert.deepEqual(restored.project(seat).boardReceipts, paid.boardReceipts)
+    }
     step(g, 'select')
     step(g, 'select')
     assert.equal(g.corp.credits, 0)
     assert.equal(g.corp.hand.length, 0)
     for (const seat of ['runner', 'spectator'] as const) {
-      const { events, logMessages } = g.project(seat)
-      const row = logMessages!.find(entry => entry.raw.includes('Trash 2 from HQ'))!
-      assert.deepEqual(cardMention(row.message, id.card), cardMention(trash.costExplanation, id.card))
-      assert.deepEqual(cardMention(row.message, resource.card), cardName(resource))
+      const { events } = g.project(seat)
       const hidden = events!.filter(e => e.kind === 'trash').filter(e => e.from === 'hq')
       assert.equal(hidden.length, 2)
       assert(hidden.every(e => !e.id && !e.uid))

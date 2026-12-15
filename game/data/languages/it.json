@@ -11304,5 +11304,13 @@
   "Tooltips for blocked actions, abilities and runs now name the cards responsible when they’re public.": "Se un’azione, una capacità o un’incursione è bloccata, la descrizione ora indica quali carte la bloccano, purché siano visibili a tutti.",
   "On available play, install and rez actions, the info icon shows which cards raise the cost and by how much.": "Se puoi giocare, installare o materializzare una carta, l’icona delle informazioni indica quali carte aumentano il costo e di quanto.",
   "Not enough cards in HQ.": "Non ci sono abbastanza carte nel QG.",
-  "Trash {0} from HQ": "Elimina {0} dal QG"
+  "Trash {0} from HQ": "Elimina {0} dal QG",
+  "Corp pays to trash {card}": "La Corp paga per eliminare {card}",
+  "Required by": "Richiesto da",
+  "HQ cards": "Carte del QG",
+  "Trashed from HQ": "Carte eliminate dal QG",
+  "Trash {0} card from HQ": "Elimina {0} carta dal QG",
+  "{n} from HQ required by {source}": "Carte dal QG richieste da {source} — {n}",
+  "Adjusted by": "Modificato da",
+  "Additional cost": "Costo aggiuntivo"
 }

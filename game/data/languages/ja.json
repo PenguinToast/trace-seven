@@ -11336,5 +11336,13 @@
   "Tooltips for blocked actions, abilities and runs now name the cards responsible when they’re public.": "カードの効果でアクションや能力が使えない場合やランができない場合、原因となるカードが公開されていれば、ツールチップにその名前が表示されます。",
   "On available play, install and rez actions, the info icon shows which cards raise the cost and by how much.": "カードをプレイ、インストール、レゾできる場合、情報アイコンでコストを増やすカードと増加分を確認できます。",
   "Not enough cards in HQ.": "HQのカードが足りません。",
-  "Trash {0} from HQ": "HQから{0}枚トラッシュ"
+  "Trash {0} from HQ": "HQから{0}枚トラッシュ",
+  "Corp pays to trash {card}": "コーポが{card}をトラッシュするコストを支払う",
+  "Required by": "コストの発生源",
+  "HQ cards": "HQの枚数",
+  "Trashed from HQ": "HQからトラッシュしたカード",
+  "Trash {0} card from HQ": "HQからカードを{0}枚トラッシュ",
+  "{n} from HQ required by {source}": "{source}によりHQから{n}枚トラッシュする必要があります",
+  "Adjusted by": "コストの変更元",
+  "Additional cost": "追加コスト"
 }

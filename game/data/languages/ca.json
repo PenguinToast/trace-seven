@@ -11302,5 +11302,13 @@
   "Tooltips for blocked actions, abilities and runs now name the cards responsible when they’re public.": "Quan una acció, una capacitat o una incursió està bloquejada, el text d’ajuda ara indica quines cartes la bloquegen si són visibles per a tothom.",
   "On available play, install and rez actions, the info icon shows which cards raise the cost and by how much.": "Si pots jugar, instal·lar o executar una carta, la icona d’informació indica quines cartes n’augmenten el cost i quant més hauràs de pagar.",
   "Not enough cards in HQ.": "No hi ha prou cartes a la SC.",
-  "Trash {0} from HQ": "Destrueix {0} de la SC"
+  "Trash {0} from HQ": "Destrueix {0} de la SC",
+  "Corp pays to trash {card}": "La Corp paga per destruir {card}",
+  "Required by": "Ho exigeix",
+  "HQ cards": "Cartes (SC)",
+  "Trashed from HQ": "Cartes destruïdes de la SC",
+  "Trash {0} card from HQ": "Destrueix {0} carta de la SC",
+  "{n} from HQ required by {source}": "Cartes de la SC que exigeix {source} — {n}",
+  "Adjusted by": "Ajustat per",
+  "Additional cost": "Cost addicional"
 }

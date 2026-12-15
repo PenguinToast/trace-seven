@@ -11321,5 +11321,13 @@
   "Tooltips for blocked actions, abilities and runs now name the cards responsible when they’re public.": "Gdy inna karta blokuje akcję, zdolność lub włam, podpowiedź pokazuje teraz jej nazwę, o ile karta jest jawna.",
   "On available play, install and rez actions, the info icon shows which cards raise the cost and by how much.": "Jeśli możesz zagrać, zainstalować lub aktywować kartę, ikona informacji pokazuje, które karty zwiększają koszt i o ile.",
   "Not enough cards in HQ.": "Za mało kart w KG.",
-  "Trash {0} from HQ": "Skasuj {0} z KG"
+  "Trash {0} from HQ": "Skasuj {0} z KG",
+  "Corp pays to trash {card}": "Korpo płaci, by skasować {card}",
+  "Required by": "Źródło kosztu",
+  "HQ cards": "Karty z KG",
+  "Trashed from HQ": "Karty skasowane z KG",
+  "Trash {0} card from HQ": "Skasuj {0} kartę z KG",
+  "{n} from HQ required by {source}": "Liczba kart z KG wymaganych przez {source} — {n}",
+  "Adjusted by": "Źródło zmiany",
+  "Additional cost": "Dodatkowy koszt"
 }

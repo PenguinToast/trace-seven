@@ -11354,5 +11354,13 @@
   "Tooltips for blocked actions, abilities and runs now name the cards responsible when they’re public.": "행동이나 능력, 런을 막는 카드가 공개되어 있다면 이제 툴팁에 해당 카드의 이름이 표시됩니다.",
   "On available play, install and rez actions, the info icon shows which cards raise the cost and by how much.": "카드를 플레이, 설치 또는 레즈할 수 있을 때 정보 아이콘에서 어떤 카드가 비용을 얼마나 높이는지 확인할 수 있습니다.",
   "Not enough cards in HQ.": "HQ의 카드가 부족합니다.",
-  "Trash {0} from HQ": "HQ에서 {0}장 폐기"
+  "Trash {0} from HQ": "HQ에서 {0}장 폐기",
+  "Corp pays to trash {card}": "기업이 {card} 폐기 비용을 지불합니다",
+  "Required by": "비용 출처",
+  "HQ cards": "HQ 카드",
+  "Trashed from HQ": "HQ에서 폐기한 카드",
+  "Trash {0} card from HQ": "HQ에서 카드 {0}장 폐기",
+  "{n} from HQ required by {source}": "{source} 효과로 HQ에서 카드 {n}장을 폐기해야 합니다",
+  "Adjusted by": "비용 조정 출처",
+  "Additional cost": "추가 비용"
 }

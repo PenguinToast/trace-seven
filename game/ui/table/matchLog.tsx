@@ -31,12 +31,15 @@ import { breakCaptions, logRows } from './breakLog.ts'
 import type { LogTimeMode } from './useTableControls.ts'
 import { LogTime, useLogClock, type LogClock } from './LogTime.tsx'
 import { earlierReplaySteps, logTimes } from './logHistory.ts'
-import { english } from '../../engine/messages.ts'
+import { english, type Message } from '../../engine/messages.ts'
+import { resourceTrashLog } from './resourceTrashLog.ts'
+import { pricedReceipt } from './logPrice.ts'
+import { LogCost } from './LogCost.tsx'
 import { LogClickCost } from './LogClickCost.tsx'
 import { clickCaptions, clickCostLabel, logReceipts, playCaptions, type Receipt } from './logReceipts.ts'
 import './matchLog.css'
 
-type Entry = { firstTime?: number; lastTime?: number; at?: number; repeatedAt?: number; notedAt?: number; clickCost?: number; original?: StructuredLog[]; raw: string; event: LogEvent; display: MessagePart[]; count: number; receipt?: Receipt }
+type Entry = { firstTime?: number; lastTime?: number; at?: number; repeatedAt?: number; notedAt?: number; clickCost?: number; cost?: Message; original?: StructuredLog[]; raw: string; event: LogEvent; display: MessagePart[]; count: number; receipt?: Receipt }
 type Group = { turn?: number; side?: Side; entries: Entry[] }
 const highlights = new Set(['score', 'damage', 'tags', 'result'])
 const fold = (term: string) => term.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -77,7 +80,7 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
   function addReceipts(at: number) {
     for (const receipt of receipts.get(at) ?? []) {
       const prev = group.entries.at(-1)
-      if (at && !receipt.standalone && prev && !prev.receipt) prev.receipt = receipt
+      if (at && !receipt.standalone && prev && !prev.receipt) prev.receipt = pricedReceipt(receipt, lines[at - 1].message)
       else group.entries.push({
         raw: '', display: [], count: 1, receipt,
         event: { kind: 'other', parts: [] },
@@ -85,8 +88,20 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
     }
   }
   addReceipts(0)
-  for (const [index, line] of lines.entries()) {
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index]
     const ordinal = (logCount ?? lines.length) - lines.length + index + 1
+    const trash = resourceTrashLog(lines, index, receipts)
+    if (trash) {
+      const { action, cost, through, receipt } = trash
+      const display = language.parts(action, systems)
+      const last = ordinal - 1 + through - index
+      group.entries.push({ at: ordinal - 1, notedAt: last, repeatedAt: last, count: 1,
+        event: { kind: line.kind, side: line.side, parts: display }, display, raw: english(action),
+        cost, original: lines.slice(index, through + 1), receipt })
+      index = through
+      continue
+    }
     const summary = captions.get(ordinal)
     if (summary && ordinal !== summary.last) continue
     const play = plays.get(ordinal)
@@ -103,7 +118,7 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
       group = { turn: solver && side ? puzzleTurn({ turn, active: side }, solver) : turn, side, entries: [] }
     } else {
       const prev = group.entries.at(-1)
-      if (prev?.raw === raw && prev.clickCost === clickCost && !prev.receipt && !receipts.has(index + 1)) {
+      if (prev?.raw === raw && !prev.cost && prev.clickCost === clickCost && !prev.receipt && !receipts.has(index + 1)) {
         prev.count++
         prev.repeatedAt = ordinal - 1
       } else {
@@ -182,7 +197,7 @@ function EventLine({ entry, expanded, link, clock, children }: {
       {receipt.cascades?.map(c => <IceCascade key={c.seq} cascade={c} />)}
       {receipt.rows.map((row, j) => (
         <FullChange key={j} row={row} link={link} inline
-          mentioned={event.side === row.side ? display : undefined} />
+          mentioned={event.side === row.side && !(row.destination && receipt.rows.some(r => r.price)) ? display : undefined} />
       ))}
     </div>}
   </li>
@@ -262,6 +277,7 @@ const Entries = memo(function Entries({
             entry={entry} clock={clock} expanded={detailed} link={receiptLink}>
             {entry.clickCost && <LogClickCost cost={entry.clickCost} />}
             <LogText parts={entry.display} source={entry.raw} link={captionLink} />
+            {entry.cost && <LogCost cost={entry.cost} />}
             {entry.count > 1 && (
               <span className="eventRepeat" aria-label={language.translate({ key: '{0} times', args: { 0: entry.count } })}>
                 ×{entry.count}
@@ -485,11 +501,12 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
       .map((g) => ({
         ...g,
         entries: g.entries.filter(
-          ({ raw, original, clickCost, event, display, receipt }) =>
+          ({ raw, original, clickCost, cost, event, display, receipt }) =>
             (!only || highlights.has(event.kind)) &&
             (!term || fold(text(raw)).includes(term) ||
               (clickCost && (fold(english(clickCostLabel(clickCost))).includes(term) ||
                 fold(language.translate(clickCostLabel(clickCost))).includes(localTerm))) ||
+              (cost && (fold(english(cost)).includes(term) || fold(language.translate(cost)).includes(localTerm))) ||
               fold(language.text(display.map(p => p.text).join(''))).includes(localTerm) ||
               original?.some(line => fold(text(line.raw)).includes(term) ||
                 fold(language.text(language.translate(line.message))).includes(localTerm)) ||

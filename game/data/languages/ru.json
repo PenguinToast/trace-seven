@@ -11345,5 +11345,13 @@
   "Tooltips for blocked actions, abilities and runs now name the cards responsible when they’re public.": "Теперь в подсказках к недоступным действиям, способностям и забегам указаны названия блокирующих их карт, если они видны всем.",
   "On available play, install and rez actions, the info icon shows which cards raise the cost and by how much.": "Если вы можете сыграть, установить или развернуть карту, значок информации показывает, какие карты повышают стоимость и на сколько.",
   "Not enough cards in HQ.": "В HQ недостаточно карт.",
-  "Trash {0} from HQ": "Снести {0} из HQ"
+  "Trash {0} from HQ": "Снести {0} из HQ",
+  "Corp pays to trash {card}": "Корп платит, чтобы снести {card}",
+  "Required by": "Источник",
+  "HQ cards": "Карты HQ",
+  "Trashed from HQ": "Карты, снесённые из HQ",
+  "Trash {0} card from HQ": "Снести {0} карту из HQ",
+  "{n} from HQ required by {source}": "Число карт из HQ по требованию «{source}» — {n}",
+  "Adjusted by": "Источник изменения",
+  "Additional cost": "Дополнительная стоимость"
 }

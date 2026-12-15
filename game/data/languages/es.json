@@ -11314,5 +11314,13 @@
   "Tooltips for blocked actions, abilities and runs now name the cards responsible when they’re public.": "Si una acción, una habilidad o una incursión está bloqueada, el texto de ayuda ahora indica qué cartas la bloquean si son visibles para todos.",
   "On available play, install and rez actions, the info icon shows which cards raise the cost and by how much.": "Si puedes jugar, instalar o ejecutar una carta, el icono de información indica qué cartas aumentan el coste y en cuánto.",
   "Not enough cards in HQ.": "No hay suficientes cartas en la SC.",
-  "Trash {0} from HQ": "Destruir {0} de la SC"
+  "Trash {0} from HQ": "Destruir {0} de la SC",
+  "Corp pays to trash {card}": "La Corp paga para destruir {card}",
+  "Required by": "Lo exige",
+  "HQ cards": "Cartas (SC)",
+  "Trashed from HQ": "Cartas destruidas de la SC",
+  "Trash {0} card from HQ": "Destruir {0} carta de la SC",
+  "{n} from HQ required by {source}": "Cartas de la SC que exige {source} — {n}",
+  "Adjusted by": "Ajustado por",
+  "Additional cost": "Coste adicional"
 }

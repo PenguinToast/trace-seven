@@ -31,6 +31,24 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Expanding the cost of trashing a resource · December 15, 2026
+
+- In multiplayer, trashed Manuel Lattes de Moura at threat 3 and checked both seats on all 68 emulated layouts. Included the recent log on all 23 layouts where it was visible. The completed action appeared once. Its cost was 1 click, 2 credits and 2 cards from HQ. Expanded the table and inspected both sources. Sebastião Souza Pessoa and Manuel each required 1 card. Only the Corp could inspect Hedge Fund and Petty Cash in the private section. Closing a card kept the receipt open. Tested collapsing, Detailed log and search. Both players could search by Sebastião. Only the Corp found this action by searching for Hedge Fund.
+- In all 12 translations, checked the headings, amounts and links in both browsers at 320 × 568, 568 × 320 and 1440 × 900. Included the desktop recent log. With timestamps on at 320 × 568, the headings wrapped, the Corp could scroll to the payment cards and the entry stayed expanded after rotating and returning to portrait.
+- In Chromium at 390 × 844, checked the Runner’s view before and between HQ selections. The log showed an unfinished payment and then one anonymous trash until the second selection completed the action. Tapped the credit tooltip without collapsing the receipt. With no HQ charge, both seats saw the single action, click and credit price, and working card link with no empty disclosure. Checked this case at 320 × 568, 568 × 320 and 1440 × 900 in both browsers.
+- Rezzed Piranhas and inspected its card link and additional cost on all 68 layouts. After removing the duplicate pool debit, repeated the checks in all 12 translations in both browsers at 390 × 844, 568 × 320 and 1440 × 900. The caption retained the 5-credit price and the receipt showed the 1 bad publicity.
+
+Physical devices and native screen readers remain untested.
+
+## Credit adjustments in the match log · December 15, 2026
+
+These checks use the emulated layouts above. Physical devices and native screen readers remain untested.
+
+- Scored Send a Message and rezzed Ansel 1.0 in multiplayer. Opened and collapsed the rez entry in the full log on all 68 layouts and the recent log on the 23 layouts where it was visible. The price went from 6 credits to 0 with one linked −6 adjustment for Send a Message. Inspected that card and hovered or tapped all three credit amounts. Escape dismissed each definition or card without collapsing the entry. WebKit at 320 × 568 and 669 × 902 timed out opening the log and passed on retry after waiting for the board to load.
+- In Chromium and WebKit at 320 × 568 and 568 × 320, checked the expanded rez cost, translated table headings and source link in all 12 translations. At 390 × 844 and 1440 × 900 in both browsers, inspected both cards from the caption and opened the credit definition from the caption amount and table heading.
+- Played Sure Gamble for 4 credits instead of 5 with Ghosttongue, then installed The Artist for 2 instead of 4 with Az McCaffrey and Hackerspace. Expanded and collapsed both receipts on all 68 layouts in the full log and all 23 with the recent log visible. Inspected each source, opened the credit definitions, toggled Detailed log and searched for Hackerspace. Each source showed −1 without a second debit for the total. The heap and host movements remained visible.
+- After separating the movements from the price table and adjusting title wrapping, checked all 12 translations at 320 × 568 and 568 × 320 in both browsers and both logs at 1280 × 600 in Chromium. Verified the signed credit labels, source names and headings. At 320 × 568, enabled timestamps and rotated to landscape and back with each receipt open. Chromium taps at 667 × 375 in English and 568 × 320 in Japanese timed out on the first attempt and passed on retry.
+
 ## Comparing action costs and restrictions with the log · December 15, 2026
 
 These checks use the emulated layouts above. Physical devices and native screen readers remain untested.

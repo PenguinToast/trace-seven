@@ -11355,5 +11355,13 @@
   "Tooltips for blocked actions, abilities and runs now name the cards responsible when they’re public.": "當其他卡牌阻止你執行行動、使用能力或發起潛襲時，提示中現在會列出其中已公開的卡牌名稱。",
   "On available play, install and rez actions, the info icon shows which cards raise the cost and by how much.": "當你可以打出、安裝或啟動一張卡牌時，資訊圖示會顯示哪些卡牌提高了費用，以及費用增加了多少。",
   "Not enough cards in HQ.": "總部的卡牌不足。",
-  "Trash {0} from HQ": "從總部銷毀{0}張"
+  "Trash {0} from HQ": "從總部銷毀{0}張",
+  "Corp pays to trash {card}": "公司支付銷毀{card}的費用",
+  "Required by": "費用來源",
+  "HQ cards": "總部牌數",
+  "Trashed from HQ": "從總部銷毀的牌",
+  "Trash {0} card from HQ": "從總部銷毀{0}張牌",
+  "{n} from HQ required by {source}": "{source}要求從總部銷毀{n}張牌",
+  "Adjusted by": "調整來源",
+  "Additional cost": "額外費用"
 }
