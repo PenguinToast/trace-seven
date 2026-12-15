@@ -88,7 +88,7 @@ function job(game: Game, links: PositionLinks, context?: RestoreContext) {
 
 // Only the ongoing event ordinal is absent from the board. Read every
 // audience's own event stream, including earlier private reveals.
-function transcript(boards: Boards): Codec<Wire<typeof history>> {
+function transcript(game: Game, boards: Boards): Codec<Wire<typeof history>> {
   return {
     write(t) {
       const offsets: Data = {}
@@ -97,7 +97,7 @@ function transcript(boards: Boards): Codec<Wire<typeof history>> {
     },
     read(input) {
       const offsets = history.read(input)
-      const result = new Transcript(offsets.spectator !== undefined)
+      const result = new Transcript(game, offsets.spectator !== undefined)
       result.hasReceipts = boards.corp?.receipts === true
       for (const h of Reflect.get(result, 'histories') as History[]) {
         const source = boards[h.viewer]
@@ -224,7 +224,7 @@ function position(game: Game, boards: Boards, links: PositionLinks, context?: Re
     }),
     delayed: list(piece), reversible: bool, goal: count, active: side, turn: count, serial: count,
     corp: player(links, boards, 'corp'), runner: player(links, boards, 'runner'), rig: list(piece),
-    resources, payments: payment(links), transcript: transcript(boards), firstEncounters: list(piece),
+    resources, payments: payment(links), transcript: transcript(game, boards), firstEncounters: list(piece),
   }, {
     publicFormat: string, declinedDuringBreak: orderedSet(string), blockedIceSubtypes: orderedSet(string),
     turnChoices: list(shape({ through: integer, choice: declaration }, {

@@ -1,7 +1,15 @@
 import { breakCost } from '../../engine/breakPlan.ts'
 import { counter } from '../../engine/logMessages.ts'
 import { joinMessages, msg } from '../../engine/messages.ts'
-import type { Action, CounterCost } from '../../types.ts'
+import type { Action, BoardEvent, CounterCost } from '../../types.ts'
+
+// A silent boost shares a cursor with the preceding caption. New
+// recordings identify the actual payment, including after a reaction.
+export function boostOwner(event: Extract<BoardEvent, { kind: 'run' }>) {
+  if (event.boost?.paymentAt) return event.boost.paymentAt
+  if (event.cause?.kind === 'entry') return event.cause.at
+  if (!event.cause) return event.at // earlier recordings used the paid activation's ordinal
+}
 
 // Numbers are credits, regardless of which bank funds the ability.
 export type BreakAmount = number | CounterCost | { type: 'grip'; count: number; gain: number }

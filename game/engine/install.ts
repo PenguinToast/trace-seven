@@ -12,7 +12,7 @@ import { grantedAdjustment, recordPrice, type Price, type PricePart } from './pr
 import { bag } from './state.ts'
 
 const installOrigin = (g: Match, p: Piece) => ({
-  zone: p.zone, handUid: p.zone === 'hand' ? p.uid : undefined, source: g.resources.identitySource,
+  zone: p.zone, handUid: p.zone === 'hand' ? p.uid : undefined, source: g.resources.grantedBy(p)?.id,
 })
 
 type Install = { g: Match; p: Piece }

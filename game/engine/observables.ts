@@ -45,7 +45,10 @@ function fieldsOf(rows: Sample[]) {
 function windowFacts(rows: Sample[], audience: number, events: boolean) {
   const streams = rows.map(({ bit, value }) => {
     const items = value as Board[]
-    const keys = items.map(item => events ? item?.kind : JSON.stringify(item))
+    // The same caption can point at different ordinals or reveal its
+    // source to only one seat. Share the text and collect each cause below.
+    const keys = items.map(item => events ? item?.kind :
+      JSON.stringify(item?.cause ? { ...item, cause: undefined } : item))
     return { bit, items, keys, i: items.length }
   })
   const result = []

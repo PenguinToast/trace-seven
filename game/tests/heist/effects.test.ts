@@ -248,6 +248,12 @@ test('Crosslink refunds one Archives breach, while Corp Echo Loop counts even fa
     assert.equal(g.runner.clicks, clicks + 1)
   }
   assert.deepEqual(used(g), ['crosslink', 'afterimage'])
+  const view = g.project('runner')
+  const rewards = view.resources!.filter(d => d.activation === 'system')
+  assert.deepEqual(rewards.map(d => {
+    assert.ok(typeof d.owner === 'number')
+    return view.logMessages!.at(d.owner - view.logCount! - 1)!.cause
+  }), [{ kind: 'rule', rule: 'heist-afterimage' }, { kind: 'rule', rule: 'heist-crosslink' }])
 })
 
 test('Haven checks the final grip. Its upgrade and Crosslink expose independent prevention windows', () => {
@@ -502,6 +508,11 @@ test('Corp Backup deals preventable net damage on the first steal, never on a tr
   }
   assert.equal(g.runner.discard[0].marks.byCorp, 1)
   assert.deepEqual(used(g), ['backup'])
+  const view = g.project('runner')
+  const hit = view.logMessages!.findLast(line => line.kind === 'damage')!
+  assert.ok(hit.cause?.kind === 'entry')
+  assert.deepEqual(view.logMessages!.at(hit.cause.at - view.logCount! - 1)!.cause,
+    { kind: 'rule', rule: 'heist-backup' })
   endTurn(g)
   endTurn(g)
   const shield = install(g, 'airbladex_jsrf_ed')

@@ -141,7 +141,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
     action('credit', msg('Gain 1 credit'), undefined, function* () {
       const entry = g.log(L.lower(L.line(side, 'economy', L.gain(side, 1))))
       g.transcript.detail(entry, { kind: 'clickCost', side, amount: -1 })
-      g.gain(side, 1, undefined, entry)
+      g.gain(side, 1, undefined, { at: entry, activation: 'credit' })
       return yield* g.emit('basicCredit', pl.identity)
     }),
   )

@@ -1,6 +1,7 @@
 import type { Interruption } from '../engine/interruption.ts'
 import { mechanic } from '../engine/effects.ts'
 import * as L from '../engine/logMessages.ts'
+import { ruleOrigin } from '../engine/logOrigin.ts'
 import { central } from '../engine/state.ts'
 import { cardName, joinMessages, msg } from '../engine/messages.ts'
 import type { Side } from '../types.ts'
@@ -125,22 +126,30 @@ export class Effects {
     if (active || timing === 'ordinal') g.flags['system:' + key] = 1
     return active
   }
-  private trigger(g: Game, key: System, timing: Timing, message: L.Message) {
-    if (!this.claim(g, 'runner', key, timing)) return false
-    return g.log(L.source(cards[systemId(key, 'hardware')], message))
+  private announce(g: Match, side: Side, key: System, message: L.Message) {
+    const id = systemId(key, side === 'runner' ? 'hardware' : 'upgrade')
+    const piece = this.pieces?.get(id)
+    const cause = piece ? g.resources.originOf(piece) : ruleOrigin('heist-' + key)
+    return g.transcript.from(L.source(cards[id], message), cause)
   }
-  private reward(g: Game, key: System, timing: Timing, credits: number, message = L.gain('runner', credits)) {
+  private rewardCorp(g: Match, key: System, credits: number) {
+    const at = this.announce(g, 'corp', key, L.gain('corp', credits))
+    g.gain('corp', credits, systems[key].name, { at, activation: 'system' })
+  }
+  private trigger(g: Match, key: System, timing: Timing, message: L.Message) {
+    if (!this.claim(g, 'runner', key, timing)) return false
+    return this.announce(g, 'runner', key, message)
+  }
+  private reward(g: Match, key: System, timing: Timing, credits: number, message = L.gain('runner', credits)) {
     const entry = this.trigger(g, key, timing, message)
     if (!entry) return false
-    g.gain('runner', credits, systems[key].name, entry)
-    return true
+    g.gain('runner', credits, systems[key].name, { at: entry, activation: 'system' })
+    return entry
   }
   runStart(g: Match) {
     const r = g.run!
-    if (g.flags.runs === 2 && this.claim(g, 'corp', 'afterimage', 'ordinal')) {
-      const entry = g.log(L.source(cards[systemId('afterimage', 'upgrade')], L.gain('corp', 3)))
-      g.gain('corp', 3, systems.afterimage.name, entry)
-    }
+    if (g.flags.runs === 2 && this.claim(g, 'corp', 'afterimage', 'ordinal'))
+      this.rewardCorp(g, 'afterimage', 3)
     // Check the pool before any on-run rewards. Hosted and run-only credits
     // (including Overclock and bad publicity) never switch Reserve Cell off.
     const capacitor = g.runner.credits <= capacitorLimit &&
@@ -159,13 +168,10 @@ export class Effects {
     g.resources.record(perimeter, 'runner', 'runCredits', credits, systems.perimeter.name)
   }
   *runnerInstall(g: Match, p: Piece): Flow {
-    if (p.card.type === 'program' &&
-        this.reward(g, 'workbench', 'ordinal', workbenchCredits, L.text('Runner gains {credits} and draws {n} card', { credits: L.credits(workbenchCredits), n: 1 }))) {
-      return yield* g.draw('runner', 1)
-    } else if (this.claim(g, 'corp', 'workbench', 'ordinal')) {
-      const entry = g.log(L.source(cards[systemId('workbench', 'upgrade')], L.gain('corp', workbenchCredits)))
-      g.gain('corp', workbenchCredits, systems.workbench.name, entry)
-    }
+    const entry = p.card.type === 'program' && this.reward(g, 'workbench', 'ordinal', workbenchCredits,
+      L.text('Runner gains {credits} and draws {n} card', { credits: L.credits(workbenchCredits), n: 1 }))
+    if (entry) return yield* g.draw('runner', 1, entry)
+    if (this.claim(g, 'corp', 'workbench', 'ordinal')) this.rewardCorp(g, 'workbench', workbenchCredits)
   }
   private patched(g: Match) {
     return g.rig.some(p => p.id === this.host && p.faceup)
@@ -177,15 +183,13 @@ export class Effects {
   iceRezzed(g: Match) {
     if (!g.run || g.run.flags.offRun || g.run.phase === 'run-end' || g.flags['system:probe']) return
     if (this.host && this.active.runner.includes('probe')) g.run.flags.probe = 1
-    if (this.claim(g, 'corp', 'probe', 'ordinal')) {
-      const entry = g.log(L.source(cards[systemId('probe', 'upgrade')], L.gain('corp', probeRefund)))
-      g.gain('corp', probeRefund, systems.probe.name, entry)
-    }
+    if (this.claim(g, 'corp', 'probe', 'ordinal')) this.rewardCorp(g, 'probe', probeRefund)
   }
   *runEnd(g: Match): Flow {
-    if (!this.probing(g) ||
-        !this.patched(g) || !this.reward(g, 'probe', 'once', probeCredits, L.text('Runner gains {credits} and draws {n} card', { credits: L.credits(probeCredits), n: 1 }))) return
-    return yield* g.draw('runner', 1)
+    if (!this.probing(g) || !this.patched(g)) return
+    const entry = this.reward(g, 'probe', 'once', probeCredits,
+      L.text('Runner gains {credits} and draws {n} card', { credits: L.credits(probeCredits), n: 1 }))
+    if (entry) return yield* g.draw('runner', 1, entry)
   }
   // Estimate before the breach ordinal increments, without consuming a system.
   extraAccess(g: Game, server: string) {
@@ -194,7 +198,7 @@ export class Effects {
     return Number(ready(server === 'hq' ? 'switchboard' : 'index')) +
       (g.flags['breach:' + server] === 1 && ready('afterimage') ? afterimageAccess : 0)
   }
-  breach(g: Game, server: string) {
+  breach(g: Match, server: string) {
     if (server === 'archives' && this.reward(g, 'crosslink', 'ordinal', 1, L.text('Runner gains {clicks} and {credits}', { clicks: L.clicks(1), credits: L.credits(1) }))) {
       g.changeClicks('runner', 1, this.pieces?.get(systemId('crosslink', 'hardware')))
     }
@@ -217,8 +221,8 @@ export class Effects {
   }
   *collected(g: Match, steal = false): Flow {
     if (steal && this.active.corp.includes('backup') && g.flags.steal === 1) {
-      g.log(L.source(cards[systemId('backup', 'upgrade')], L.text('Corp does {damage}', { damage: L.damage(1, 'net') })))
-      const damage = g.controlled('corp', function* () { yield* g.damage(1, 'net') }, 'backup')
+      const entry = this.announce(g, 'corp', 'backup', L.text('Corp does {damage}', { damage: L.damage(1, 'net') }))
+      const damage = g.controlled('corp', () => g.damage(1, 'net', { entry }), 'backup')
       return yield* Effects.backup.resolve({ g, effects: this }, damage)
     }
     return yield* this.collectBackup(g)
@@ -227,17 +231,15 @@ export class Effects {
     return yield* effects.collectBackup(g)
   }, child => child.damage && child.parent.control?.side === 'corp' && child.parent.control.source === 'backup')
   private *collectBackup(g: Match): Flow {
-    if (this.trigger(g, 'backup', 'ordinal', L.text('Runner draws {n} cards', { n: backupCards }))) return yield* g.draw('runner', backupCards)
+    const entry = this.trigger(g, 'backup', 'ordinal', L.text('Runner draws {n} cards', { n: backupCards }))
+    if (entry) return yield* g.draw('runner', backupCards, entry)
   }
-  endTurn(g: Game) {
+  endTurn(g: Match) {
     if (g.runner.hand.length >= havenCards)
       this.reward(g, 'haven', 'once', havenCredits)
     for (const key of this.active.corp) {
       const credits = payout(g, key)
-      if (credits) {
-        const entry = g.log(L.source(cards[systemId(key, 'upgrade')], L.gain('corp', credits)))
-        g.gain('corp', credits, systems[key].name, entry)
-      }
+      if (credits) this.rewardCorp(g, key, credits)
     }
   }
   view(g: Match): SystemView {

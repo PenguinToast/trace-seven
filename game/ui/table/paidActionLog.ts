@@ -8,7 +8,7 @@ import type { Receipt } from './logReceipts.ts'
 
 // Only the public action wording and unit depend on the kind of payment.
 // Its later movements are attached by the ledger, never by title or order.
-function resourceTrash(header: L.StructuredLog) {
+export function paidActionTerms(header: L.StructuredLog) {
   if (header.kind !== 'economy' || header.side !== 'corp' || header.message.key !== '@join') return
   const { 0: spend, 1: card, 2: extra, 3: other } = header.message.args ?? {}
   if (typeof spend !== 'object' || spend.key !== trashResourcePayment.key ||
@@ -21,6 +21,7 @@ function resourceTrash(header: L.StructuredLog) {
   const charges = [L.amount('clicks', clicks), L.amount('credits', credits)]
   if (count) charges.push(L.msg(count === 1 ? 'Trash {0} card from HQ' : 'Trash {0} cards from HQ', count))
   return {
+    costZone: 'hand', target: card, targetSide: 'runner',
     side: header.side, basic: basicSources['trash-resource'], paid: credits.args.n, count,
     pending: L.text('Corp pays to trash {card}', { card }), complete: L.text('Corp trashes {card}', { card }),
     cost: L.join(charges, ' + '), privateLabel: L.msg('Trashed from HQ'),
@@ -30,7 +31,7 @@ function resourceTrash(header: L.StructuredLog) {
 // Take only this action's direct costs and result. If the window is
 // incomplete or a child owns further effects, keep its original receipt.
 export function paidActionLog(header: L.StructuredLog, index: number, receipts: Map<number, Receipt[]>) {
-  const plan = resourceTrash(header)
+  const plan = paidActionTerms(header)
   if (!plan) return
   const payments = receipts.get(index + 1) ?? []
   if (payments.length > 1 || payments[0]?.standalone || payments[0]?.cascades?.length) return

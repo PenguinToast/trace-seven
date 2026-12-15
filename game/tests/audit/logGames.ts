@@ -9,14 +9,14 @@ import { boardEvents, logWindow } from '../../logEvents.ts'
 import { policyRoll } from '../../policyRoll.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
 import { move, start as startPuzzle } from '../puzzles/play.ts'
-import type { BoardDetail, BoardReceipt, BoardEvent, ResourceChange, TrashEvent, View } from '../../types.ts'
+import type { BoardDetail, BoardReceipt, BoardEvent, EffectCause, ResourceChange, View } from '../../types.ts'
 import { logRows } from '../../ui/table/breakLog.ts'
 import { earlierReplaySteps, projectStep } from '../../ui/table/logHistory.ts'
 import { hasDetails, type ChangeRow, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { logReceipts } from '../../ui/table/logReceipts.ts'
 import { checkBoardDetails } from './boardAudit.ts'
-import { checkPaymentClaims, checkPayments, checkTrashClaims } from './paymentAudit.ts'
-import { checkOwners, ledger } from './receiptChecks.ts'
+import { checkPaymentClaims, checkPayments, checkActionLinks } from './paymentAudit.ts'
+import { checkCauses, checkOwners, ledger } from './receiptChecks.ts'
 
 const decks = { ...library, ...worlds2026().decks }
 const corp = Object.keys(decks).filter(id => decks[id].side === 'corp')
@@ -95,7 +95,11 @@ function game(c: string, r: string, index: number) {
   const memory: Record<'corp' | 'runner', Memory> = { corp: {}, runner: {} }
   let previous = g.frame()
   const lines = new Map(viewers.map(v => [v, logWindow(previous[v]!).slice()]))
-  const trashes = new Map(viewers.map(v => [v, [] as TrashEvent[]]))
+  const links = new Map(viewers.map(v => {
+    const opening = previous[v]!
+    checkCauses(opening)
+    return [v, (opening.events ?? []).filter(e => 'role' in e)] as const
+  }))
   const tape = [previous.omni!], summaries: ChangeStep[] = []
   const near: View['side'] = index % 2 ? 'corp' : 'runner'
   for (let step = 1; !g.winner; step++) {
@@ -136,21 +140,32 @@ function game(c: string, r: string, index: number) {
         checkDisplay(view, batch, all)
         details += rows.length
         const { events, resources, facts } = coverage.get(viewer)!
-        for (const d of view.resources ?? []) resources.add(d.kind)
+        // The spectator's projected hand contains placeholders. Compare
+        // new public handles against the actual private hands and decks.
+        const checkHandle = (uid: string) => {
+          for (const side of ['corp', 'runner'] as const) {
+            assert.ok(!g[side].deck.some(p => p.uid === uid), 'Exposed a deck handle')
+            if (viewer !== 'omni' && viewer !== side)
+              assert.ok(!g[side].hand.some(p => p.uid === uid), 'Exposed an opposing hand handle')
+          }
+        }
+        const checkSource = (cause?: EffectCause) => {
+          if (cause?.kind === 'card' && cause.uid) checkHandle(cause.uid)
+          else if (cause?.kind === 'sources') cause.sources.forEach(checkSource)
+        }
+        for (const line of added) checkSource(line.cause)
+        for (const d of view.resources ?? []) {
+          resources.add(d.kind)
+          checkSource(d.cause)
+        }
         for (const e of boardEvents(before, view)) {
           events.add(e.kind)
-          if (e.kind === 'trash' && e.owner !== undefined) trashes.get(viewer)!.push(e)
+          checkSource(e.cause)
+          if ('role' in e) links.get(viewer)!.push(e)
         }
         for (const fact of view.boardReceipts ?? []) {
           facts.add(fact.kind)
-          if (!('uid' in fact)) continue
-          // Compare against real private handles. A spectator's projected
-          // hand has placeholders and cannot catch an accidental leak.
-          for (const side of ['corp', 'runner'] as const) {
-            assert.ok(!g[side].deck.some(p => p.uid === fact.uid), 'Detail exposed a deck handle')
-            if (viewer !== 'omni' && viewer !== side)
-              assert.ok(!g[side].hand.some(p => p.uid === fact.uid), 'Detail exposed an opposing hand handle')
-          }
+          if ('uid' in fact) checkHandle(fact.uid)
         }
         if (viewer === 'omni') {
           tape.push(recorded)
@@ -165,7 +180,7 @@ function game(c: string, r: string, index: number) {
     decisions++
     previous = frame
   }
-  for (const viewer of viewers) checkTrashClaims(lines.get(viewer)!, trashes.get(viewer)!)
+  for (const viewer of viewers) checkActionLinks(lines.get(viewer)!, links.get(viewer)!)
   // Seek backwards from the final position so cached summaries also see
   // the original viewer changes, clipped windows and multiple encounters.
   for (const index of [tape.length - 1, Math.floor(tape.length / 2)]) {

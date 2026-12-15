@@ -248,6 +248,22 @@ test('Advancing Pharos can change both its strength and its counters, but only w
   }
 })
 
+test('An unrelated counter on the same copy cannot own a strength change or an equal change in subroutines', () => {
+  const g = fixture()
+  const ice = live(g, 'pharos', 'rd')
+  ice.counters.virus = 1
+  const before = g.project('runner')
+  addCounters(g, ice, 'virus', -1)
+  const after = structuredClone(g.project('runner'))
+  const face = after.servers.flatMap(s => s.ice).find(f => f.uid === ice.uid)!
+  face.strength = face.strength! + 1
+  face.subs!.pop()
+  const rows = summarizeChanges(before, after).rows
+  assert.ok(rows.some(r => r.logAt === after.logCount))
+  for (const reason of ['strength modifier', 'subroutine changes'])
+    assert.ok(rows.some(r => r.standalone === reason && r.logAt === undefined))
+})
+
 test('Returns explain each pile gain once, with the previous ice face private to the Corp', () => {
   const g = fixture()
   const ice = install(g, 'karuna', 'rd')

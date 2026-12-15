@@ -129,6 +129,11 @@
   white-space: nowrap;
 }
 .eventLine [data-type='counter'] {
+  display: inline-flex;
+  align-items: baseline;
+  column-gap: .2em;
+  max-width: 100%;
+  white-space: normal;
   color: #bfacff;
 }
 .eventLine [data-type='server'] {

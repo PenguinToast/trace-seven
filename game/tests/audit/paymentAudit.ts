@@ -1,11 +1,12 @@
+import { cardMention } from '../../engine/messages.ts'
 import assert from 'node:assert/strict'
 import { cards, cardReference } from '../../catalog.ts'
-import { trashResourcePayment, trashFromHQ } from '../../engine/actionTerms.ts'
-import { cardMention } from '../../engine/messages.ts'
+import { trashResourcePayment } from '../../engine/actionTerms.ts'
+import { paidActionTerms } from '../../ui/table/paidActionLog.ts'
 import { namedCard, type StructuredLog, type Message } from '../../engine/logMessages.ts'
 import { boardEvents, newLogMessages } from '../../logEvents.ts'
 import type { Match } from '../../engine/match.ts'
-import type { Action, ResourceChange, Side, TrashEvent, View } from '../../types.ts'
+import type { Action, ResourceChange, Side, BoardEvent, View } from '../../types.ts'
 
 // Catch a rule that pays and finishes without identifying the result,
 // even if its new wording is unknown to the transcript checks below.
@@ -21,22 +22,30 @@ function parts(message: Message) {
     : [message]
 }
 
-// A complete fresh transcript must account for each required movement.
-// A single decision can still be waiting for another HQ selection.
-export function checkTrashClaims(lines: StructuredLog[], events: TrashEvent[]) {
-  for (const [index, line] of lines.entries()) {
-    const [payment, target, cost] = parts(line.message)
-    if (payment?.key !== trashResourcePayment.key) continue
-    const moves = events.filter(e => e.owner === index + 1)
-    if (cost) assert.equal(cost.key, trashFromHQ(1).key)
-    const count = cost ? cost.args?.[0] : 0
-    assert.ok(typeof count === 'number' && moves.length === count + 1, 'Missing or duplicate trash link on ' + line.raw)
-    for (const e of moves.slice(0, -1))
-      assert.ok(e.role === 'cost' && e.side === 'corp' && e.zone === 'hand', 'Wrong HQ cost on ' + line.raw)
-    const result = moves.at(-1)!
-    assert.ok(result.role === 'result' && result.side === 'runner' && result.id &&
-      cardMention(target, cards[result.id]), 'Wrong trash result on ' + line.raw)
+// Any action presented as one result and its declared costs must own
+// exactly those events, across decisions, in each viewer's transcript.
+export function checkActionLinks(lines: StructuredLog[], events: BoardEvent[]) {
+  const links = new Map<number, Extract<BoardEvent, { role?: string }>[]>()
+  for (const e of events) if ('role' in e && e.role) {
+    assert.ok(e.owner && e.owner < e.at, 'Invalid action owner')
+    const moves = links.get(e.owner) ?? []
+    moves.push(e)
+    links.set(e.owner, moves)
   }
+  for (const [index, line] of lines.entries()) {
+    const plan = paidActionTerms(line)
+    if (!plan) continue
+    const moves = links.get(index + 1) ?? []
+    links.delete(index + 1)
+    const result = moves.at(-1)
+    const costs = moves.slice(0, -1)
+    assert.ok(moves.length === plan.count + 1 && result?.role === 'result' &&
+      costs.every(e => e.role === 'cost'), 'Missing or duplicate action link on ' + line.raw)
+    assert.ok(costs.every(e => e.side === plan.side && e.zone === plan.costZone), 'Wrong cost on ' + line.raw)
+    assert.ok(result.side === plan.targetSide && result.id && cardMention(plan.target, cards[result.id]),
+      'Wrong result on ' + line.raw)
+  }
+  assert.equal(links.size, 0, 'Unclaimed action links')
 }
 
 function price(message?: Message) {

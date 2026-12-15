@@ -38,7 +38,7 @@ export function playCaptions(lines: StructuredLog[], logCount: number | undefine
     if (!play.side || note.side !== play.side || note.message.key !== '@join' ||
         typeof card !== 'object' || card.key !== '@card' || typeof suffix !== 'object' || extra !== undefined) continue
     const previous = captions.get(at) ?? play
-    captions.set(at, line(play.side, play.kind, previous.message, suffix))
+    captions.set(at, { ...previous, ...line(play.side, play.kind, previous.message, suffix) })
     captions.set(first + i, null)
   }
   return captions

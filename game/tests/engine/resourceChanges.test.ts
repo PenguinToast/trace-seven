@@ -3,13 +3,13 @@ import * as L from '../../engine/logMessages.ts'
 import { Match } from '../../engine.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 import { sample } from '../../puzzles/starters.ts'
-import { checkTrashClaims } from '../audit/paymentAudit.ts'
+import { checkActionLinks } from '../audit/paymentAudit.ts'
 import { reopen } from './restore.ts'
 import type { View } from '../../types.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  add, exercise, fixture, identity, idx, install, live, pass, run, standIn, start, step,
+  add, exercise, fixture, identity, idx, install, live, pass, standIn, start, step,
 } from '../rulings/corpRulingsHelpers.ts'
 
 // Match an expected public or seat-private caption, including when two
@@ -43,8 +43,10 @@ test('HQ costs and the direct result retain the seat-local payment across AU Co.
       const owner = paid[seat]!.logCount!
       const view = g.project(seat)
       const trash = view.events!.filter(e => e.kind === 'trash')
-      checkTrashClaims(view.logMessages!, trash)
-      assert.throws(() => checkTrashClaims(view.logMessages!, trash.slice(1)), /Missing or duplicate trash link/)
+      checkActionLinks(view.logMessages!, trash)
+      assert.throws(() => checkActionLinks(view.logMessages!, trash.slice(1)), /Missing or duplicate action link/)
+      assert.throws(() => checkActionLinks(view.logMessages!, trash.map(e =>
+        e.role === 'result' ? { ...e, id: 'petty_cash' } : e)), /Wrong result/)
       assert.deepEqual(trash.map(e => [e.owner, e.role]), [[owner, 'cost'], [owner, 'cost'], [owner, 'result']])
       assert.ok(trash[1].at > trash[0].at + 1, 'AU Co. resolved between the two selections')
       if (seat === 'corp' || seat === 'omni') assert.deepEqual(trash.slice(0, 2).map(e => e.id), p.corp.hand)
@@ -69,6 +71,7 @@ test('Trashing a host claims the target resource only, even when its hosted card
   assert.equal(child.id, 'the_artist')
   assert.equal(child.role, undefined)
   assert.equal(child.owner, undefined)
+  assert.deepEqual(view.logMessages!.at(-1)?.cause, { kind: 'entry', at: host.at })
 })
 
 test('Manegarm charges only the selected cost and names the outcome before the breach for every viewer', () => {
@@ -211,8 +214,9 @@ test('Hedge Fund reports both the cost and payout to both seats, once', () => {
   step(g, 'credit')
   const credit = g.project('runner')
   assert.deepEqual(credit.resources, [
-    { owner: at(credit, 'corp gains 1 credit'), side: 'corp', kind: 'credits', amount: 1, source: 'Gain credit', sourceMessage: msg('Gain credit') },
+    { owner: at(credit, 'corp gains 1 credit'), activation: 'credit', side: 'corp', kind: 'credits', amount: 1, source: 'Gain credit', sourceMessage: msg('Gain credit') },
   ])
+  assert.deepEqual(reopen(g).project('runner').resources, credit.resources)
   assert.equal(payout.resources.length, 2)
 })
 
@@ -379,45 +383,68 @@ test('The install fee for a second ice does not identify it, even when it came f
   ])
 })
 
+function choose(g: Match, matches: (a: View['actions'][number]) => boolean) {
+  const view = g.project(g.project('corp').decision)
+  const action = view.actions.find(matches)
+  assert.ok(action, view.prompt)
+  g.apply(view.side, action.key)
+}
+
 test('A Synapse interrupt before rez hides the ice paying the tag and credit costs from the Runner', () => {
-  const g = fixture()
-  const id = identity(g, 'synapse_global_faster_than_thought')
-  const ice = install(g, 'piranhas', 'rd')
-  add(g, 'offworld_office')
-  g.runner.tags = 1
-  let interrupted = false
-  exercise(g.rez(ice), d => {
-    if (d.focus === ice) return idx(d, 'Remove 1 tag')
-    assert.equal(d.focus, id)
+  const p = sample('runner', x => x)
+  p.corp.identity = 'synapse_global_faster_than_thought'
+  p.corp.hand = ['offworld_office']
+  p.servers = [{ id: 'rd', ice: [{ id: 'piranhas', rezzed: false }] }]
+  p.runner.tags = 1
+  const { corp, runner } = puzzleDecks(p)
+  const game = new Match(puzzleSeed(p), corp, runner, undefined, p, true)
+  choose(game, a => a.kind === 'run' && a.server === 'rd')
+  step(game, 'rez')
+  choose(game, a => a.label === 'Remove 1 tag')
+  for (const g of [game, reopen(game)]) {
+    const ice = g.servers.find(s => s.id === 'rd')!.ice[0]
     assert.equal(ice.rezzed, false)
     const view = g.project('corp')
+    assert.equal(view.focus!.id, p.corp.identity)
     const own = view.resources!
+    const card = { kind: 'card', id: ice.id }
     assert.deepEqual(own, [
-      { owner: 'payment', side: 'corp', kind: 'credits', reason: 'paid', amount: -5, source: ice.card.title, sourceMessage: cardName(ice), sourceId: ice.id },
+      { owner: 'payment', side: 'corp', kind: 'credits', reason: 'paid', amount: -5, cause: card, source: ice.card.title, sourceMessage: cardName(ice), sourceId: ice.id },
       { owner: at(view, 'Corp removes 1 tag to rez ice'), side: 'runner', kind: 'tags', amount: -1, source: ice.card.title, sourceMessage: cardName(ice), sourceId: ice.id },
     ])
-    assert.deepEqual(g.project('runner').resources, own.map(({ sourceId, ...e }) => ({ ...e, source: 'Rez', sourceMessage: msg('Rez') })))
-    interrupted = true
-    return pass(d)
-  })
-  assert.ok(interrupted && ice.rezzed)
+    assert.deepEqual(view.logMessages!.at(-1)!.cause, card)
+    const hidden = { kind: 'hidden' }
+    for (const seat of ['runner', 'spectator'] as const) {
+      const before = g.project(seat)
+      assert.deepEqual(before.logMessages!.at(-1)!.cause, hidden)
+      assert.deepEqual(before.resources, own.map(({ sourceId, cause, ...e }) =>
+        ({ ...e, source: 'Rez', sourceMessage: msg('Rez'), ...(cause && { cause: hidden }) })))
+    }
+    choose(g, a => a.mode === 'decline')
+    assert.ok(ice.rezzed)
+    for (const seat of ['runner', 'spectator'] as const)
+      assert.deepEqual(g.project(seat).logMessages!.find(m => m.tagChange === 'loss')!.cause, hidden)
+  }
 })
 
 test('Paying a steal cost before a Shackleton interrupt keeps the R&D access private from the Corp', () => {
-  const g = fixture(true)
-  const grid = live(g, 'shackleton_grid', 'rd')
-  const agenda = add(g, 'bellona', 'deck')
-  g.active = 'runner'
-  run(g).credits = 1
-  let interrupted = false
-  exercise(g.access(agenda), d => {
-    if (d.funding) {
-      assert.equal(d.funding.warning, grid.id)
-      assert.equal(d.funding.sources[0].suggested, 0)
-      return d.options.findIndex(o => o.mode === 1)
-    }
-    if (d.side === 'runner') return idx(d, /^Steal/)
-    assert.equal(d.focus, grid)
+  const p = sample('runner', x => x)
+  p.corp.deck = ['bellona', 'hedge_fund']
+  p.servers = [{ id: 'rd', root: [{ id: 'shackleton_grid', rezzed: true }] }]
+  const { corp, runner } = puzzleDecks(p)
+  const game = new Match(puzzleSeed(p), corp, runner, undefined, p, true)
+  game.corp.badPub = 1
+  choose(game, a => a.kind === 'run' && a.server === 'rd')
+  step(game, 'continue')
+  choose(game, a => a.label === 'Next card from R&D')
+  choose(game, a => a.access === 'steal')
+  const { funding } = game.project('runner')
+  assert.equal(funding!.warning, 'shackleton_grid')
+  assert.equal(funding!.sources[0].suggested, 0)
+  choose(game, a => a.mode === 1)
+  for (const g of [game, reopen(game)]) {
+    const agenda = g.corp.deck[0]
+    assert.equal(g.project('corp').focus!.id, 'shackleton_grid')
     assert.equal(agenda.zone, 'deck')
     const view = g.project('runner')
     const paid = at(view, 'runner pays 5 credits to steal · Bellona · 1 from run credits · 4 from pool')
@@ -432,17 +459,20 @@ test('Paying a steal cost before a Shackleton interrupt keeps the R&D access pri
     assert.deepEqual(corp.resources, own.map(({ sourceId, ...e }) => ({
       ...e, owner: publicCost, source: 'Access', sourceMessage: msg('Access'),
     })))
-    for (const seat of ['runner', 'corp', 'spectator', 'omni'] as const) {
+    const seats = ['runner', 'corp', 'spectator', 'omni'] as const
+    for (const seat of seats) {
       const detail = seat === 'runner' || seat === 'omni' ? 'to steal · Bellona' : 'on access'
-      const log = g.project(seat).log
+      const { log, logMessages } = g.project(seat)
       assert.ok(log.includes('runner pays 5 credits ' + detail + ' · 1 from run credits · 4 from pool'))
-      if (detail === 'on access') assert.ok(!log.some(s => /Bellona|steal/.test(s)))
+      if (detail === 'on access') assert.doesNotMatch(JSON.stringify(logMessages), /bellona|steal/i)
+      assert.deepEqual(logMessages!.at(-1)!.cause, detail === 'on access'
+        ? { kind: 'hidden' } : { kind: 'card', id: agenda.id })
     }
-    interrupted = true
-    return pass(d)
-  })
-  assert.ok(interrupted)
-  assert.equal(agenda.zone, 'scored')
+    choose(g, a => a.answer === false)
+    assert.equal(agenda.zone, 'scored')
+    for (const seat of ['corp', 'spectator'] as const)
+      assert.deepEqual(g.project(seat).logMessages!.find(m => m.raw.includes('on access'))!.cause, { kind: 'hidden' })
+  }
 })
 
 test('An advance records the account the Corp actually chose, without naming the target', t => {

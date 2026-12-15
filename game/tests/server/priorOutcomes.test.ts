@@ -63,7 +63,8 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
     delete restored.receipts
     delete restored.boardReceipts
     delete restored.runner.memorySources
-    restored.events = restored.events?.map(event => {
+    restored.logMessages = restored.logMessages?.map(({ cause, ...caption }) => caption)
+    restored.events = restored.events?.map(({ cause, ...event }) => {
       if (event.kind === 'play' || event.kind === 'purge') return { ...event, clickCost: undefined }
       if (event.kind === 'resolve') return { ...event, owner: undefined }
       if (event.kind === 'transfer') return { ...event, revealAt: undefined }
@@ -71,6 +72,7 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
       return event
     })
     for (const change of restored.resources ?? []) {
+      delete change.cause
       delete change.owner
       delete change.fundingAt
       delete change.activation

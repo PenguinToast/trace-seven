@@ -16,6 +16,7 @@ import {
   use,
   identity,
 } from './actionCases.ts'
+import { standIn } from './corpRulingsHelpers.ts'
 
 test('NRDB 360 405 · Isolation pays from a resource still available for its simultaneous trash cost (Dadiana fixture)', () => {
   const g = fixture(),
@@ -207,12 +208,12 @@ test('NRDB 381 · Whistleblower steals before any access trigger and ignores add
   advance(g.makeRun('hq'), choose('Bellona'))
   assert.ok(g.runner.scored.includes(t))
 })
-test('NRDB 386 · Fully Operational counts defended occupied remotes after the first choice, then locks the count (install-on-draw fixture)', () => {
+test('NRDB 386 · Fully Operational counts defended occupied remotes after the first choice, then locks the count (install-on-draw fixture)', t => {
   const g = fixture('corp')
   const remotes = [installed(g, 'nico_campaign', 'new'), installed(g, 'nico_campaign', 'new')]
   pile(g, 'hedge_fund', 6)
   let n = 0
-  proxy(g, 'corp', {
+  standIn(t, g.corp.identity, {
     on: {
       beforeDraw: function* () {
         const remote = remotes[n++]

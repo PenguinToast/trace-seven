@@ -1,3 +1,4 @@
+import { boostOwner } from './breakPayment.ts'
 import type { BoardEvent, BoardReceipt, BreakerBoost, Face, ResourceChange, RunOutcome, Side, SubroutineBreak, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { boardEvents } from '../../logEvents.ts'
@@ -97,8 +98,8 @@ function captionedGain(view: View, { logAt, deltas }: ChangeRow) {
   const [d] = deltas
   if (d.kind !== 'credits' || d.amount <= 0 || d.reason) return false
   // Basic credit actions and system rewards include the gain in their text.
-  if (!d.sourceId) return !d.sourceUid
-  if (d.activation !== 'refund' || !d.sourceUid || view.logCount === undefined || !view.logMessages) return false
+  if (d.activation === 'credit' || d.activation === 'system') return true
+  if (d.activation !== 'refund' || !d.sourceId || !d.sourceUid || view.logCount === undefined || !view.logMessages) return false
   const line = view.logMessages[logAt - view.logCount + view.logMessages.length - 1]
   return line?.side === d.side && line.kind === 'economy' &&
     sameJSON(line.message, joinMessages([gain(d.side, d.amount), d.sourceMessage ?? cardAlias(d.source)]))
@@ -186,7 +187,8 @@ function activationRows(rows: ChangeRow[], events: BoardEvent[], targets: BoardC
     const { boost, break: broken } = event
     if (boost ? boost.source !== hit.source.uid || boost.ice !== hit.ice.uid :
         broken?.source.uid !== hit.source.uid || broken.ice.uid !== hit.ice.uid) return
-    const at = boost?.paymentAt ?? event.at
+    const at = boost ? boostOwner(event) : event.at
+    if (!at) return
     const row = payments.get(at)
     if (!row || matched.has(row)) return
     matched.set(row, { at, cost: row.deltas.reduce((n, d) => n - d.amount, 0), boost })

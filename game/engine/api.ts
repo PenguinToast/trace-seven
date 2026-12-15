@@ -924,7 +924,7 @@ export interface Game {
   log(text: L.StructuredLog, audience?: Side): void
   logPlayNote(p: Piece, note: Message): void
   claimPayment(entry: LogRef): void
-  logBoard(detail: BoardDetail | BoardDetail[], text: L.StructuredLog): LogRef
+  logBoard(detail: BoardDetail | BoardDetail[], text: L.StructuredLog, source?: Piece | Piece[]): LogRef
   logSelection(side: Side, text: L.StructuredLog): void
   report(event: PlayEvent, text: L.StructuredLog, audience?: undefined, detail?: BoardDetail): LogRef
   report(event: PlayEvent, text: L.StructuredLog, audience?: Side, detail?: BoardDetail): void

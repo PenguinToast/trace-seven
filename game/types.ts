@@ -480,7 +480,16 @@ export type PlayEvent =
 export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | SabotageEvent | InstallEvent | ReturnEvent
 // Ordinals count only this viewer's log entries. An offset orders silent
 // movements after that line. They have no caption, even across decisions.
-export type BoardEvent = Readonly<SeatEvent & { at: number; offset?: number }>
+// Captions and silent effects carry their immediate cause. An attached
+// receipt inherits the cause at its ordinal. Old recordings may lack it.
+export type CardCause =
+  | { kind: 'card'; id: string; uid?: string; face?: number }
+  | { kind: 'hidden' }
+export type EffectCause = CardCause
+  | { kind: 'sources'; sources: CardCause[] }
+  | { kind: 'rule'; rule: string }
+  | { kind: 'entry'; at: number }
+export type BoardEvent = Readonly<SeatEvent & { at: number; offset?: number; cause?: EffectCause }>
 export type ModifierPart = { label: Message; amount: number }
 
 // Public board facts that share a caption with an action. Use public slots
@@ -499,9 +508,10 @@ type LegacyBoardDetail =
 export type BoardReceipt = Readonly<(BoardDetail | LegacyBoardDetail) & { at: number }>
 
 export type ResourceChange = {
+  cause?: EffectCause
   // Numeric owners are visible transcript ordinals. Earlier tapes have no owner.
   owner?: number | 'unannounced' | 'bank' | 'movement' | 'payment' | 'legacy'
-  // Full-break rewards are explicit. Earlier tapes also classified payments.
+  // Gains already described by their caption. Earlier tapes also classified payments.
   activation?: 'boost' | 'break' | 'refund' | 'credit' | 'system'
   fundingAt?: number
   side: Side
