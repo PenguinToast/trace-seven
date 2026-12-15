@@ -321,7 +321,7 @@ When you access a card in HQ as the Runner, a random card back in the fan flips 
 
 The positions are independent of the Corp’s hand order. Cards stay faceup until they leave HQ or the breach ends. At the end, the remaining cards turn facedown and the backs briefly mix. Only the Runner sees the mix. The Corp’s hand stays in order.
 
-In **Both sides** replays and full-information viewing, the cards are already faceup. In either view, a pulse highlights the accessed card. When the access panel opens, a light travels from the card to its artwork in the panel. You can choose an action while the animation plays.
+In **Both sides** replays and full-information viewing, the cards are already faceup. In either view, a pulse highlights the accessed card. When the access panel opens, a light travels from the card to its artwork in the panel. You can act during the pulse. If you steal or trash the card, it leaves from wherever it is when the move resolves.
 
 Hover or press and hold a faceup card to enlarge it. Tap a card or press Enter for details. Select **+N** to open the whole hand. On a phone, the replay fan can take the place of the recent log preview. **Match log** still opens the full history.
 

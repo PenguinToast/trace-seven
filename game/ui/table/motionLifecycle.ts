@@ -2,7 +2,7 @@ import { boardPanning } from './focus.ts'
 
 // A single decision can launch several independent flights. Keep one set
 // of listeners for the active batch, including the wait for a board pan.
-type Stop = () => void
+type Stop = (event?: Event) => void
 const watching = new Map<Stop, readonly Element[] | undefined>()
 const inputs = ['pointerdown', 'keydown', 'resize', 'scroll']
 
@@ -16,7 +16,7 @@ function interrupt(event: Event) {
       // WebKit. Only interrupt a flight actually anchored inside that log.
       if (anchors?.length ? !anchors.some(a => el.contains(a)) : el.matches('.recentStream')) continue
     }
-    stop()
+    stop(event)
   }
 }
 
@@ -89,7 +89,8 @@ export function clearFlight(layer: Element | Element[], moves: Animation[], ...a
 
 // Some sequences have a designated end cue (e.g. the face of a run
 // event docking). Otherwise wait for the longest staggered animation.
-export function trackFlight(moves: Animation[], remove: Stop, anchors: Element[], end?: Animation) {
+export function trackFlight(moves: Animation[], remove: Stop, anchors: Element[], end?: Animation,
+  keepInput?: (event: Event) => boolean) {
   let last = end
   let longest = -1
   for (const move of moves) {
@@ -105,15 +106,21 @@ export function trackFlight(moves: Animation[], remove: Stop, anchors: Element[]
     remove()
     return () => {}
   }
-  return clearOnInteraction(last, () => {
+  return watchFlight(last, () => {
     for (const move of moves) move.cancel()
     remove()
-  }, ...anchors)
+  }, anchors, keepInput)
 }
 
 // Screen coordinates expire as soon as the layout or decision changes.
 export function clearOnInteraction(last: Animation, remove: () => void, ...anchors: Element[]) {
-  const unwatch = watch(clear, anchors)
+  return watchFlight(last, remove, anchors)
+}
+
+function watchFlight(last: Animation, remove: Stop, anchors: Element[], keepInput?: (event: Event) => boolean) {
+  const unwatch = watch(event => {
+    if (!event || !keepInput?.(event)) clear()
+  }, anchors)
   function clear() {
     if (!unwatch()) return
     last.removeEventListener('finish', clear)

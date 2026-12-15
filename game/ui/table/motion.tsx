@@ -11,7 +11,8 @@ import { handPicks } from '../cards/pickMotion.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { PlayMotion } from './playMotion.ts'
 import { rememberLockdown } from './lockdownMotion.ts'
-import { isAward } from './agendaFeedback.ts'
+import { departingHQ, isAward } from './agendaFeedback.ts'
+import { holdHand } from './handPickup.ts'
 import { animateAgendas, animatePointChange } from './agendaArc.ts'
 import { CounterMotion } from './counterCircuit.ts'
 import { animateDamage } from './damageMotion.ts'
@@ -38,7 +39,7 @@ import { useOpponentMotion } from './opponentMotion.ts'
 import { flightTile, installedSelector, visibleBox } from './motionElements.ts'
 import { holdGlides } from './glide.ts'
 import type { SleevePlan } from './sleeveMotion.ts'
-import { handOrigin, prepareSleeves, previousHandSlot, rememberHands, takeHandSlot, type HandSlot } from './pileAnchor.ts'
+import { departingPulse, handOrigin, prepareSleeves, previousHandSlot, rememberHands, takeHandSlot, type HandSlot } from './pileAnchor.ts'
 
 // A click and its resulting frame arrive separately. Preserve the originating
 // card rectangle across both steps so installs can fly from their actual seat.
@@ -164,15 +165,22 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       prev.current = v
     } else if (p !== v) {
       if (awards.length || hits.length || v.winner || events.some(e => e.kind === 'play')) stopArc.current?.()
+      const focus = p.side === 'runner' && p.phase === 'access' && p.focus
+      const loss = focus && events.find(e => (e.kind === 'steal' || e.kind === 'trash') &&
+        departingHQ(e, p.corp.hand, focus)?.uid === focus.uid)
+      const lifted = loss && departingPulse(positions.current, focus.uid)
       // Let the rail allocate space for newly scored cards before measuring.
       if (awards.length && !hits.length) {
         const origins = positions.current
         const award = awards.at(-1)!
         const advance = award.kind === 'score' ? counters.recentAdvance(award.uid) : undefined
+        const hold = lifted && loss.kind === 'steal' ? holdHand([lifted]) : undefined
+        if (hold) table.current!.append(hold)
         const id = requestAnimationFrame(() => {
+          hold?.remove()
           stopArc.current = animateAgendas(awards, p, events, origins, cardArt, advance)
         })
-        stopArc.current = () => cancelAnimationFrame(id)
+        stopArc.current = () => { cancelAnimationFrame(id); hold?.remove() }
       }
       if (hits.length) {
         damage.show(playback?.index ?? b.revision, hits)

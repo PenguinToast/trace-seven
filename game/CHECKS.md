@@ -56,6 +56,15 @@ The [recorder checks](tests/audit/puzzleParity.ts) run during the rules suite. T
 
 Physical devices and screen readers were not tested.
 
+## Stealing or trashing during the HQ pulse · December 14, 2026
+
+At 1280 × 720 on `7dba2c8f`, a paid trash in live play jumped about 6px back into HQ. Stepping forward in a Both sides replay could shift the card about 15px and change its size before it left. On `6c2852dc`, compared the card at confirmation to the first frame of the score or trash animation. Both retained the visible position, size and tilt.
+
+- **Live play** · Exercised Steal and paid Trash with Always and Off on all 68 layouts. Checked Auto during lift and return at 1280 × 720, 1920 × 1080 and 568 × 320 in both browsers. Repeated six late decisions. Across 76 steals and 55 trashes mid-pulse the card stayed visible, starting within half a pixel of the moving face. Scrolling took 21 titles out of view. Those accesses, eight collapsed fans and all 136 actions with the fan off used the usual fallback. Canceled four presses and confirmed that the pulse finished without submitting. Eight reduced-motion decisions resolved without flights.
+- **Replays** · Used Next move and the right arrow key in Runner and Both sides views on all 68 layouts. All 270 visible departures matched within 0.35px, with no blank frame. Two accesses scrolled out of view. Those and all 136 actions with the fan off used the usual fallback. Repeated both actions during the lift and return in both views at 568 × 320 and 1280 × 720. Checked Auto and reduced motion on six layouts and rewind and perspective changes on ten. No card, badge or private handle lingered after the move.
+
+Used Chromium and WebKit emulation, including short landscape phones, all ten iPhone Duo sizes, safe areas, hinges, folds and mixed inputs. Physical devices and screen readers were not tested.
+
 ## Settling behind servers after HQ access · December 14, 2026
 
 Compared the same access at 1280 × 720 in WebKit on `71ae1b57` and `6c3b5bfc`, stepping through 60 intervals from the peak of the pulse to cleanup. On the earlier build the overlap changed most on the last frame. On the new build the server header returned gradually and the card stayed opaque in the gap beside it. The last frame and the resting card looked the same. Recorded two consecutive live accesses and the closing shuffle at normal speed in Chromium.
