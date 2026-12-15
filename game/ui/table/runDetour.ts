@@ -48,8 +48,16 @@ export function animateDetour(rail: HTMLElement, uid: string, delay = 0) {
     { opacity: 0, scale: .85 }, { opacity: 1, scale: 1.06, offset: .15 }, { scale: 1, offset: .31 },
     { opacity: 1, scale: 1, offset: .78 }, { opacity: 0, scale: .97 },
   ], { delay: duration(delay + 97), duration: duration(590) }))
-  return finish(() => {
+  const stop = finish(() => {
     label.remove()
     rail.style.removeProperty('--detour-arrival')
   })
+  return () => {
+    if (!svg.isConnected || !marker.isConnected || rail.closest('.still, [data-seek]')) return stop()
+    // The Runner can approach the server mid-bypass. Ease the same
+    // marker from its painted position to the rail's new stop.
+    const { transform } = getComputedStyle(marker)
+    stop()
+    marker.animate([{ transform }, {}], { duration: duration(195), easing: 'ease-out', id: 'boardMotion' })
+  }
 }

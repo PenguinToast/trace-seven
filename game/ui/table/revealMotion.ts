@@ -56,7 +56,7 @@ export function flashReveals(
   landings: Map<ZoneMove, Landing>, art: Artwork,
 ) {
   const { layer, moves, fx } = batch
-  const arrivals = new Map<ZoneMove, number>()
+  const arrivals = new Map<ZoneMove, { piece: HTMLElement; time: number }>()
   if (!reveals.length) return arrivals
   // A modal is above every board layer. Turn the cards in place there,
   // leaving their action labels visible and usable throughout the flip.
@@ -147,7 +147,7 @@ export function flashReveals(
       fx(name, [{ opacity: 0 }, { opacity: 1, offset: .1 }, { opacity: 1, offset: .89 }, { opacity: 0 }],
         leave - start - 158, start + 166)
     }
-    if (move && end) arrivals.set(move, leave + exit)
+    if (move && end) arrivals.set(move, { piece, time: leave + exit })
   })
   return arrivals
 }

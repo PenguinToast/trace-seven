@@ -5,8 +5,9 @@ import { cardFlight, pose } from './cardFlight.ts'
 import type { Redraw } from './drawFeedback.ts'
 import { animateDraw, redrawBacks, sleeveSlot } from './drawMotion.ts'
 import { midX, midY, previousFace, svgNS, trace } from './motionElements.ts'
-import { clearFlight } from './motionLifecycle.ts'
-import { handOrigin, pileCaption, pileDestination, previousHandSlot } from './pileAnchor.ts'
+import { finishDeparture, groupFlights } from './motionLifecycle.ts'
+import { handOrigin, previousHandSlot } from './handOrigins.ts'
+import { pileCaption, pileDestination } from './pileAnchor.ts'
 import { pileName } from './piles.ts'
 import './foldMotion.css'
 
@@ -106,7 +107,7 @@ export function animateRedraw(draw: Redraw, before: View, positions: Map<string,
   }
   // Dismissing the decision panel clamps the hand scroll on compact
   // boards. The old hand is already flying in screen coordinates.
-  const stopFold = clearFlight(layer, moves, table)
+  const stopFold = finishDeparture(layer, moves, table)
   const stopDeal = animateDraw(draw, art, dealAt, { ...deck, width, stagger, kept })
-  return () => { stopFold(); stopDeal?.() }
+  return groupFlights([stopFold, stopDeal])
 }

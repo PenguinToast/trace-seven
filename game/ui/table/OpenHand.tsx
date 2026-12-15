@@ -8,6 +8,7 @@ import { Glyph } from '../icons.tsx'
 import { joinMessages, msg } from '../../engine/messages.ts'
 import { useFaceArt } from './presentation.ts'
 import { opponentAngle } from './drawFeedback.ts'
+import { trackSleeve } from './opponentMotion.ts'
 import type { BoardControls } from './useTableControls.ts'
 
 const isAgenda = (f: Face) => f.id && cards[f.id].type === 'agenda'
@@ -19,7 +20,7 @@ export function AgendaValue({ face }: { face: Face }) {
 export function FanBack({ index, count, controls }: { index: number; count: number; controls: BoardControls }) {
   const side = rival(controls.v.side)
   const angle = ((count - 1) / 2 - index) * Math.min(4, 16 / Math.max(1, count - 1))
-  return <span className="fanBack" style={{ transform: `translateY(${-(angle ** 2) / 8}%) rotate(${angle}deg)` }}>
+  return <span ref={trackSleeve} className="fanBack" style={{ transform: `translateY(${-(angle ** 2) / 8}%) rotate(${angle}deg)` }}>
     <Sleeve side={side} back={controls.cardBacks?.[side]} />
   </span>
 }

@@ -8,10 +8,11 @@ import { departingArt, holdHand, part } from './handPickup.ts'
 import { departingHQ } from './agendaFeedback.ts'
 import { sever, shred } from './trashCut.ts'
 import { boardFlash, midX, midY, previousFace } from './motionElements.ts'
-import { afterBoardScroll, clearFlight } from './motionLifecycle.ts'
+import { afterBoardScroll, finishDeparture } from './motionLifecycle.ts'
 import { settledCenter } from './glide.ts'
 import { discardName } from './presentation.ts'
-import { departingSleeves, departureBox, pileDestination, previousHandSlot, takeHandSlot, type HandSlot } from './pileAnchor.ts'
+import { departingSleeves, previousHandSlot, takeHandSlot, type HandSlot } from './handOrigins.ts'
+import { departureBox, pileDestination } from './pileAnchor.ts'
 import { sabotagedHQ } from './zoneMoves.ts'
 import './trashFlight.css'
 
@@ -241,7 +242,7 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
     }
     if (!moves.length) return
     table.append(layer)
-    return clearFlight(layer, moves, ...anchors)
+    return finishDeparture(layer, moves, ...anchors)
   }
   // A fixed mat needs no pan. Replace the chosen cards before the first
   // paint, while their neighbors start closing the gaps.

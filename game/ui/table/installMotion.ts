@@ -3,7 +3,8 @@ import type { InstallEvent, Side } from '../../types.ts'
 import { cardFlight, type CardFlight } from './cardFlight.ts'
 import { boardFlash, cancelCardFlip, flightTile, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import { prepareFlight, trackFlight } from './motionLifecycle.ts'
-import { pileDestination, type HandSlot } from './pileAnchor.ts'
+import { pileDestination } from './pileAnchor.ts'
+import { type HandSlot } from './handOrigins.ts'
 import { departingArt, holdHand, liftHand } from './handPickup.ts'
 import './installMotion.css'
 
@@ -93,7 +94,7 @@ export function exitHand(target: HTMLElement, end: DOMRect, side: Side, destinat
     { opacity: 1, transform: pose(x, y, 0, 0) },
   ], 340, 0, 'ease-in-out')
   table.append(batch.layer)
-  return trackFlight(batch.moves, () => batch.layer.remove(), [target])
+  return trackFlight(batch.moves, () => batch.layer.remove(), [target], { input: 'finish' })
 }
 
 function land(card: HTMLElement, art: HTMLElement, event: InstallEvent, end: DOMRect, start?: Origin, slot?: HandSlot) {
@@ -187,5 +188,5 @@ function land(card: HTMLElement, art: HTMLElement, event: InstallEvent, end: DOM
     delete card.dataset.installing
     layer.remove()
     wire?.remove()
-  }, [card], glow)
+  }, [card], { end: glow, input: 'finish' })
 }

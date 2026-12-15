@@ -49,7 +49,9 @@ export function useIceMotion(view: View, timeline: string) {
     const events = groupBreaks(boardEvents(p, view))
     const hits = events.flatMap(e => e.kind === 'run' && e.break ? [{ hit: e.break, boosts: e.boosts }] : [])
     const boosts = events.findLast(e => e.boosts)?.boosts
-    if (changed || hits.length || p.turn !== view.turn) cancel(rez)
+    // Let a newly rezzed piece of ice finish turning or unlocking
+    // underneath the signal for an immediate subroutine break.
+    if (changed || p.turn !== view.turn) cancel(rez)
     if (events.length || ice !== p.run?.ice || changed) {
       cancel(signal)
       stopSignal.current?.()

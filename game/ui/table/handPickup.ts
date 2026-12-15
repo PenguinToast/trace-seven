@@ -1,6 +1,6 @@
 import type { CardFlight } from './cardFlight.ts'
 import { midX, midY } from './motionElements.ts'
-import type { HandSlot } from './pileAnchor.ts'
+import type { HandSlot } from './handOrigins.ts'
 import './handPickup.css'
 
 export function part(layer: Element, name: string, x: number, y: number) {

@@ -56,6 +56,19 @@ The [recorder checks](tests/audit/puzzleParity.ts) run during the rules suite. T
 
 Physical devices and screen readers were not tested.
 
+## Continuing interrupted board animations · December 14, 2026
+
+Exercised the board in Chromium and WebKit across the 68 emulated configurations above, including all iPhone Duo sizes, short landscape phones, hinges, safe areas and mixed inputs. Compared the moving card with the first frame of the next effect.
+
+- **Leaving cards in HQ** · In live double access on `55a72ca7`, left two copies of the same title, including a repeated temporary handle. All 94 visible returns matched the card's pose and opacity. Across 2,143 frames the foreground and underlying art stayed within 0.04px. In 21 layouts the titles were offscreen. All 68 finished and shuffled without lingering previews. Eight rapid finishes during the next flip also passed.
+- **Replay controls** · Stepped through both accesses in Runner and Both sides views on all layouts. Checked the peak on `55a72ca7`, then the lift and return on `69f40cb5`. The latter also scales the returning art to the newly available space at 669 × 867 and 669 × 902. The 265 mid-pulse returns in that pass matched within 0.22px at launch and the surfaces stayed within 1px. The titles were offscreen at 667 × 320 with safe areas. Repeated three late presses at the peak. Checked manual tap and keyboard input, rapid turns, seeking and changing seats. All 24 visible steals and paid trashes in a three-size regression check matched within 0.11px. Disabled fans and reduced motion passed at 382 × 580, 568 × 320, 669 × 902 and 1280 × 720 in both browsers.
+- **Other hand movements** · On `07f08e12`, drew and immediately installed the same card in all 68 layouts. Caught 48 while still moving, within 0.26px of the draw's center. Checked damage and sabotage from both seats, including the fan-off fallback, at 568 × 320 and 1280 × 720. Repeated the draw after refactoring and exercised mulligans, searches into installs, played cards landing, hosting and deck shuffles on `a1cbb127`. On `69f40cb5`, repeated four immediate installs and interrupted 29 confirmed discards, including all ten Duo sizes in both browsers. Discards finished without changing which copy left or exposing controls on the moving card.
+- **Rapid installs and runs** · Advanced real replays with controlled timing and simulated presses on all 68 layouts. Across 1,224 rapid installs, surviving cards and server titles stayed within 1.4px per axis. Both seats passed 136 breaks during rez, 272 presses during bypass or redirect and 136 advances during bypass. The run marker's largest jump on advance fell from 91px to 0.22px.
+
+On the local game build `2d63b34b`, repeated Runner and Both sides double access at 1280 × 720 and 669 × 902 in both browsers. All 16 returns matched within 0.03px at launch.
+
+Panel resizing and counter feedback received code review. The walkthroughs do not cover every pair of effects or every point in a 3D turn. Physical devices and screen readers were not tested. See the [board animation guide](ui/table/MOTION.md) for the interruption and cleanup rules.
+
 ## Stealing or trashing during the HQ pulse · December 14, 2026
 
 At 1280 × 720 on `7dba2c8f`, a paid trash in live play jumped about 6px back into HQ. Stepping forward in a Both sides replay could shift the card about 15px and change its size before it left. On `6c2852dc`, compared the card at confirmation to the first frame of the score or trash animation. Both retained the visible position, size and tilt.

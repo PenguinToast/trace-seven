@@ -109,7 +109,11 @@ export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDe
     return trackFlight(moves, () => {
       svg.remove()
       cleanup?.()
-    }, table ? [table] : [])
+    }, table ? [table] : [], {
+      // These routes carry the marker itself. A press can hurry it
+      // along the path while the server and traversal are still valid.
+      input: name === 'runDetour' || name === 'runSwitchback' ? 'finish' : undefined,
+    })
   }
   return { svg, moves, path, ring, streak, finish }
 }

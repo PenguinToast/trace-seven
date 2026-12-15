@@ -152,8 +152,8 @@ export function useAccessScan({ view }: Snapshot, timeline: string, shown: boole
       const sweep = card ? scan(card, uid, pulse ? undefined : access.from, direct, bridge, pulse?.face) : undefined
       return () => {
         // The table measures a confirmed departure in its layout effect,
-        // after this cleanup. Retire the overlay before the next paint.
-        if (pulse) queueMicrotask(pulse.clear)
+        // after this cleanup. If the card remained in HQ, let it settle.
+        if (pulse) queueMicrotask(pulse.finish)
         sweep?.()
       }
     }

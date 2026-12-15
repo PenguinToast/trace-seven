@@ -1,0 +1,32 @@
+# Animating the game board
+
+The confirmed game state owns the card and its controls. An animation illustrates a change already in that state. Players can act again while it runs. Every effect needs a way to finish, a way to stop, and a decision about what happens if the same card moves again.
+
+## Choose the lifetime
+
+Use [motionLifecycle.ts](motionLifecycle.ts) for Web Animations on the board. Return the cleanup function to the effect or group that started the animation. Calling it always clears the effect. A normal advance on the same timeline can instead call `advanceFlight`. A seek, seat change, unmount or switch to reduced motion must clear it.
+
+| What moves | Helper | On the next press |
+| --- | --- | --- |
+| A beam, caption or transient highlight | `clearFlight` | Clears immediately |
+| A card already on its way to a pile or score area | `finishDeparture` | Speeds up from its current frame |
+| A card landing in a hand | `trackArrivals` in [handOrigins.ts](handOrigins.ts) | Speeds up while preserving a possible departure |
+| A card waiting for a decision | `trackFlight` with `input: 'keep'` | Keeps moving until confirmation or natural completion |
+| Two surfaces turning inside the same fan | `trackLocalMotion` | Continues through input and scrolling |
+
+For viewport effects, pass the elements whose scrolling would invalidate the coordinates. Use `afterBoardScroll` to wait for a pan and `prepareFlight` when the destination must stay hidden until takeoff. A pending flight can be canceled before it has painted. A local effect must move with its container.
+
+`trackFlight` owns all animations in the batch. It cleans up on completion or cancellation of the longest animation, or an explicit `end`. Use `startTogether` when two surfaces have to match frame for frame. `input: 'finish'` accelerates a running batch without seeking it. Supply `advance` only if you can check that the destination remains valid. Use `groupFlights` to keep ownership of effects still finishing across revisions.
+
+## Move the same card twice
+
+1. Identify the departure from a confirmed event and the previous viewer's board. A press can be canceled. Two consecutive copies can have the same title or reuse a temporary handle.
+2. Sample the current carrier **before** clearing its animation. [cardPose.ts](cardPose.ts) reads the viewport center, printed size and tilt outside any 3D flip. [handOrigins.ts](handOrigins.ts) keeps those values with the old slot, surface and clip. For the destination, use the settled center from [glide.ts](glide.ts).
+3. Keep paint onscreen while measuring. [handPickup.ts](handPickup.ts) can hold a card across a layout frame. [cardFlight.ts](cardFlight.ts) builds an inert overlay and applies the player's animation speed and replay rate once. Give the overlay `pointer-events: none`.
+4. For a hand arrival, register the rendered slot and its carrier with `trackArrivals`. [motion.tsx](motion.tsx) captures moving origins before advancing the old group. Anonymous sleeves stay anonymous. When there is no visible slot, use [pileAnchor.ts](pileAnchor.ts).
+
+[HQ returns](hqReturn.ts) illustrate a choice between two destinations. A confirmed steal or trash consumes the raised face. A Leave returns it to the same slot or to the paint-only face in the [closing flip](hqFlip.ts). The next access can start immediately. The closing shuffle waits for the face to turn down.
+
+## Check interruptions
+
+Follow the [responsive checks](../../CHECKS.md#responsive-ui-checks). Interrupt during takeoff, at the peak and during landing. Compare the final visible pose with the first frame of the next animation. Check successive identical cards, the last card, both seats, manual replay steps, canceled presses, scrolling, reduced motion and rewinds. Hidden hands must leave no card identifiers or preview controls in an overlay.
