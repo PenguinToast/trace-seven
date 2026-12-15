@@ -1,4 +1,4 @@
-import { guestExpired, replayExpired, type Brief } from '../protocol.ts'
+import { guestExpired, openExpired, replayExpired, type Brief } from '../protocol.ts'
 import type { Puzzle } from './types.ts'
 
 export const dayMs = 86400000
@@ -25,7 +25,7 @@ export function puzzleProgress(games: Brief[], day: number) {
     if (!g.puzzle || guestExpired(g)) continue
     if (g.solved) done.add(g.puzzle)
     if (g.puzzleSolvedAt && utcDay(g.puzzleSolvedAt) === day) today.add(g.puzzle)
-    if (!replayExpired(g) && !attempts.has(g.puzzle)) attempts.set(g.puzzle, g)
+    if (!openExpired(g) && !replayExpired(g) && !attempts.has(g.puzzle)) attempts.set(g.puzzle, g)
   }
   function status(p: Pick<Puzzle, 'id'>) {
     if (done.has(p.id)) return 'solved'

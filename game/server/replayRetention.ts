@@ -1,11 +1,19 @@
 import type { Client } from 'pg'
 import { isCommunityPuzzle } from '../puzzles/author.ts'
-import { guestExpired, replayExpired } from '../protocol.ts'
+import { guestExpired, openExpired, replayExpired } from '../protocol.ts'
 import { brief, isSolo, savedScorecards, seat, type Match, type Seat } from './model.ts'
 import { readRecordings } from './boardStorage.ts'
 
 export const replayLifetime = 90 * 86400000
 export const guestLifetime = 30 * 86400000
+
+// Heist has its own progression and abandonment rules. A guest's separate
+// lifetime still applies to Heist, completed games and personal solve credit.
+export function openDeadline(m: Match, now: number) {
+  if (m.heist) return
+  const short = !m.room && (m.puzzle || m.lesson || m.chapter || m.campaign || m.runId)
+  return now + (short ? 7 : 30) * 86400000
+}
 
 // Signup holds the exclusive owner lock. Lock matches too so a pending bot
 // move cannot restore a guest deadline.
@@ -21,6 +29,7 @@ export async function claimGuestGames(db: Client, owner: string, name: string) {
       const m: Match = JSON.parse(row.data)
       const side = seat(m, owner)
       if (!side || !isSolo(m) || guestExpired(m, now)) continue
+      if (openExpired(m, now) && !m.solved) continue
       delete m.guestExpiresAt
       m.seats[side].account = true
       m.seats[side].name = name
@@ -35,9 +44,15 @@ export async function claimGuestGames(db: Client, owner: string, name: string) {
   }
 }
 
-async function removeRecording(db: Client, id: string) {
+async function removeRecording(db: Client, m: Match, expiredRooms: string[]) {
+  const { id } = m
   await db.query('DELETE FROM steps WHERE id=$1', [id])
   await db.query('DELETE FROM decisions WHERE id=$1', [id])
+  if (m.puzzle && isCommunityPuzzle(m.puzzle))
+    await db.query('DELETE FROM puzzle_snapshots WHERE match_id=$1', [id])
+  // A reused room belongs to its new occupants.
+  if (m.room && (await db.query("DELETE FROM rooms WHERE id=$1 AND data::json->>'match'=$2", [m.room, id])).rowCount)
+    expiredRooms.push(m.room)
 }
 
 function player({ owner, name, account, cardBack }: Seat): Seat {
@@ -65,14 +80,17 @@ function resultOnly(m: Match): Match {
 // Run in the game writer's transaction. Traverse the primary key in small
 // pages, yielding to players between pages and after at most four changes.
 // Recheck the locked row: another replica may have reopened or pruned it.
-export async function sweepReplays(db: Client, after = '', now = Date.now(), queueTotals?: (id: string) => void) {
+export async function sweepReplays(db: Client, after = '', now = Date.now(), queueTotals?: (id: string) => void,
+  expiredRooms: string[] = []) {
   const page = await db.query<{ id: string; due: boolean; missing: boolean }>(`
-    SELECT id, g."guestExpiresAt" <= $2 OR (g.winner IS NOT NULL
+    SELECT id, g."guestExpiresAt" <= $2 OR (g.winner IS NULL AND g.heist IS NULL
+       AND g."replayExpired" IS NOT TRUE AND coalesce(g."openExpiresAt", 0) <= $2) OR (g.winner IS NOT NULL
        AND g."replayExpired" IS NOT TRUE AND coalesce(g."replayExpiresAt", 0) <= $2) AS due,
        g.winner IS NOT NULL AND g."replayExpired" IS NOT TRUE
        AND (g.scorecards IS NULL OR g.scorecards->>'branch' IS DISTINCT FROM g.branch::text) AS missing
     FROM matches CROSS JOIN LATERAL json_to_record(data::json) AS g(
-      winner text, "guestExpiresAt" bigint, "replayExpiresAt" bigint, "replayExpired" boolean, scorecards json, branch int)
+      winner text, heist json, "openExpiresAt" bigint, "guestExpiresAt" bigint, "replayExpiresAt" bigint,
+      "replayExpired" boolean, scorecards json, branch int)
     WHERE id > $1 ORDER BY id LIMIT 128`, [after, now])
   let changed = 0
   for (const { id, due, missing } of page.rows) {
@@ -81,17 +99,29 @@ export async function sweepReplays(db: Client, after = '', now = Date.now(), que
     const { rows } = await db.query('SELECT data FROM matches WHERE id=$1 FOR UPDATE SKIP LOCKED', [id])
     if (!rows.length) continue
     let m: Match = JSON.parse(rows[0].data)
-    if (guestExpired(m, now) && isSolo(m)) {
-      const human = m.seats.corp.owner === 'AI' ? m.seats.runner : m.seats.corp
-      if (human.account) continue
-      await removeRecording(db, id)
-      await db.query("DELETE FROM receipts WHERE owner=$1 AND result::json->>'guestMatch'=$2", [human.owner, id])
-      await db.query('DELETE FROM matches WHERE id=$1', [id])
-      if (++changed === 4) return id
-      continue
-    }
-    if (!m.winner || m.replayExpired) continue
-    if (m.replayExpiresAt === undefined) {
+    const guestDue = guestExpired(m, now)
+    if (guestDue || (openExpired(m, now) && !m.replayExpired)) {
+      if (m.guestExpiresAt !== undefined) {
+        const human = m.seats.corp.owner === 'AI' ? m.seats.runner : m.seats.corp
+        if (!isSolo(m) || human.account) continue
+        await db.query("DELETE FROM receipts WHERE owner=$1 AND result::json->>'guestMatch'=$2", [human.owner, id])
+      }
+      await removeRecording(db, m, expiredRooms)
+      // A player may step back after solving a puzzle. Keep the earned
+      // credit separately from the expired attempt, until guest expiry.
+      if (!guestDue && m.puzzle && m.solved) m = resultOnly(m)
+      else {
+        await db.query('DELETE FROM matches WHERE id=$1', [id])
+        if (++changed === 4) return id
+        continue
+      }
+    } else if (m.replayExpired) continue
+    else if (!m.winner) {
+      // Old boards have a start date but no reliable last move. Give
+      // them a full window and never extend it on a later sweep.
+      if (m.openExpiresAt !== undefined || m.heist) continue
+      m.openExpiresAt = openDeadline(m, now)
+    } else if (m.replayExpiresAt === undefined) {
       // Old saves have only a start date. Allow a full export window
       // from the first sweep.
       m.replayExpiresAt = now + replayLifetime
@@ -107,12 +137,7 @@ export async function sweepReplays(db: Client, after = '', now = Date.now(), que
           console.warn('Could not recover the score of an expired recording.')
         }
       }
-      // Delete abandoned branches too. A room reused for a rematch belongs
-      // to its new occupants, even while they are still choosing decks.
-      await removeRecording(db, id)
-      if (m.room) await db.query("DELETE FROM rooms WHERE id=$1 AND data::json->>'match'=$2", [m.room, id])
-      if (m.puzzle && isCommunityPuzzle(m.puzzle))
-        await db.query('DELETE FROM puzzle_snapshots WHERE match_id=$1', [id])
+      await removeRecording(db, m, expiredRooms)
       m = resultOnly(m)
     } else continue
     await db.query('UPDATE matches SET data=$2 WHERE id=$1', [id, JSON.stringify(m)])

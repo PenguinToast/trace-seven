@@ -222,7 +222,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     setReplace({ action })
   }
   const pressed = (key: string, confirmed = false, plan: BoardPlan = {}, drop?: DOMRect) => {
-    if (!command || busy || waiting || snap.rewind) return
+    if (!command || busy || waiting || (snap.rewind && key !== 'concede')) return
     const a = allActions.find((a) => a.key === key)
     if (canPickGrip && a?.gripPump && !plan.gripBreak) return startGrip(a, [])
     if (a && selection && isCardPick(a) && !plan.pickKeys && !plan.trashInstalled) {

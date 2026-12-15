@@ -2,7 +2,7 @@ import { msg } from '../engine/messages.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import type { Client } from 'pg'
 import { readStored } from './boardStorage.ts'
-import { bugTextLimit, canViewReplay, guestExpired, playbackVersion, replayExpired, reportPages, type BugReport } from '../protocol.ts'
+import { bugTextLimit, canViewReplay, guestExpired, openExpired, playbackVersion, replayExpired, reportPages, type BugReport } from '../protocol.ts'
 import { releaseNumber, version } from '../version.ts'
 import { branchPath } from './timeline.ts'
 import { brief, seat, type Match } from './model.ts'
@@ -46,7 +46,7 @@ async function boardReference(db: Client, owner: string, page: BugReport['page']
   check(rows.length, unavailable)
   const m: Match = JSON.parse(rows[0].data)
   const side = seat(m, owner)
-  check(side && !guestExpired(m) && !replayExpired(m) && branch <= m.branch && step <= m.revision, unavailable)
+  check(side && !guestExpired(m) && !openExpired(m) && !replayExpired(m) && branch <= m.branch && step <= m.revision, unavailable)
   check(perspective === side || (page === 'replay' && canViewReplay(brief(m, side), perspective)), unavailable)
 
   // The player may have opened the form before a rewind. Follow the

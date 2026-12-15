@@ -1,6 +1,6 @@
 import type { Client } from 'pg'
 import { adminPageSize, type AdminGame, type AdminPage, type AdminReport, type AdminUser } from '../admin.ts'
-import { guestExpired, matchQueryLimit, replayExpired } from '../protocol.ts'
+import { guestExpired, matchQueryLimit, openExpired, replayExpired } from '../protocol.ts'
 import { digest } from './accounts/credentials.ts'
 import { isSolo, type Match } from './model.ts'
 import { check, identifier, plain, type Fields } from './validation.ts'
@@ -47,7 +47,8 @@ async function users(db: Client, { query, page, asOf, now }: Filter) {
     ) ${pagination}
     SELECT b.page, b.total, a.owner, a.username, a.created, admins.owner IS NOT NULL AS admin,
       (SELECT count(*)::int FROM matches m CROSS JOIN LATERAL json_to_record(m.data::json)
-        AS g(at bigint, "guestExpiresAt" bigint) WHERE (m.c=a.owner OR m.r=a.owner)
+        AS g(at bigint, "guestExpiresAt" bigint, "openExpiresAt" bigint, winner text) WHERE (m.c=a.owner OR m.r=a.owner)
+        AND (g.winner IS NOT NULL OR g."openExpiresAt" IS NULL OR g."openExpiresAt">$5)
         AND g.at<=$4 AND (g."guestExpiresAt" IS NULL OR g."guestExpiresAt">$5)) AS games
     FROM chosen p JOIN accounts a ON a.owner=p.id LEFT JOIN admin_accounts admins ON admins.owner=a.owner
     CROSS JOIN bounds b ORDER BY p.at DESC, p.id DESC`, [page, query, new Date(asOf + 1), asOf, now])
@@ -81,7 +82,7 @@ async function reports(db: Client, { query, page, asOf, now }: Filter, closed: b
     const { context } = row
     if (context.position) {
       const m: Match | null = row.data ? JSON.parse(row.data) : null
-      const expired = !m || guestExpired(m, now) || replayExpired(m, now)
+      const expired = !m || guestExpired(m, now) || openExpired(m, now) || replayExpired(m, now)
       context.position.status = expired ? 'expired' : m.winner ? 'finished' : 'live'
       // A rewind before submission may have already discarded the line.
       context.position.recorded = !expired && row.recorded
@@ -110,9 +111,10 @@ async function games(db: Client, { query, page, asOf, now }: Filter, live: boole
         AND ($4='' OR strpos(lower(concat_ws(' ', m.id, g.title,
           '@' || (g.seats#>>'{corp,name}'), '@' || (g.seats#>>'{runner,name}'))),lower($4))>0) AS hit
       FROM matches m CROSS JOIN LATERAL json_to_record(m.data::json) AS g(
-        at bigint, title text, seats json, winner text, "guestExpiresAt" bigint, "replayExpiresAt" bigint, "replayExpired" boolean)
+        at bigint, title text, seats json, winner text, "guestExpiresAt" bigint, "openExpiresAt" bigint, "replayExpiresAt" bigint, "replayExpired" boolean)
       WHERE ($2 IS NULL OR m.c=(SELECT owner FROM player) OR m.r=(SELECT owner FROM player))
         AND g.at<=$5 AND (g."guestExpiresAt" IS NULL OR g."guestExpiresAt">$6)
+        AND (g.winner IS NOT NULL OR g."openExpiresAt" IS NULL OR g."openExpiresAt">$6)
         AND ($2 IS NOT NULL OR g.winner IS NULL OR
           (g."replayExpired" IS NOT TRUE AND (g."replayExpiresAt" IS NULL OR g."replayExpiresAt">$6)))
     ) ${pagination}

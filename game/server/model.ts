@@ -7,7 +7,7 @@ import type { Memory } from '../ai.ts'
 import type { Adaptation, Skill } from '../ai/adaptive.ts'
 import type { Action, Side, Face, Frame, MissionSetup, View } from '../types.ts'
 import { canPrepare } from '../engine/timing.ts'
-import { defaultCardBack, isCardBack, rival, sides, retiredChapter, guestExpired, replayExpired, rewindBlock } from '../protocol.ts'
+import { defaultCardBack, isCardBack, rival, sides, retiredChapter, guestExpired, openExpired, replayExpired, rewindBlock } from '../protocol.ts'
 import type { BoardPlan, Brief, CardBack, RoomInfo, SeatInfo, HistoryPoint, ReplayLink, Rewind, Snapshot, TableBacks } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
 import { lessons } from '../story/lessons.ts'
@@ -137,7 +137,7 @@ export function canRewindFree(m: Match, side: Side, to: number) {
 // These restrictions survive a restart. A room's current occupants, quotas
 // and consent are checked separately when an actual rewind is requested.
 export function rewindRestriction(m: Match) {
-  if (guestExpired(m)) return 'Table unavailable'
+  if (guestExpired(m) || openExpired(m)) return 'Table unavailable'
   if (m.replayExpired) return 'The recording expired. The result is still in Match history.'
   if (m.heistAbandoned) return 'Completed Heist raids are final.'
   if (m.winner) return rewindBlock(brief(m, 'corp'))
@@ -347,6 +347,7 @@ export function brief(m: Match, s: Side): Brief {
     } : m.identities,
     score: m.score,
     guestExpiresAt: m.guestExpiresAt,
+    openExpiresAt: m.openExpiresAt,
     replayExpiresAt: winner ? m.guestExpiresAt ?? m.replayExpiresAt : undefined,
     replayExpired: expired || undefined,
     heist: m.heist,

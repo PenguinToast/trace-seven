@@ -120,6 +120,30 @@ test('A player can revisit a solved puzzle, change the line and retain the solve
   assert.deepEqual(await counts(), { players: 1, solvers: 1, rewinds: 2, restarts: 1 })
 })
 
+test('expiry after undo frees the puzzle slot and retains the earned solve', async t => {
+  const { db, peer } = await localServer(t)
+  const player = await peer('Solver'), puzzle = 'pocket-change'
+  const id = await player.send('solo', { puzzle })
+  const game = session(id)
+  await solver(game, () => player).play((await getPuzzle(db, puzzle))!.moves)
+  await game.move(player, 'undo')
+  const store = matchStore(db)
+  const m = await store.get('matches', id)
+  assert.ok(m.solved && !m.winner && m.puzzleSolvedAt)
+  const owner = m.seats.corp.owner === 'AI' ? m.seats.runner.owner : m.seats.corp.owner
+  m.openExpiresAt = Date.now()
+  await store.save(m)
+  await store.write(() => sweepReplays(db))
+  assert.equal((await db.query('SELECT id FROM steps WHERE id=$1', [id])).rowCount, 0)
+  assert.equal(await store.puzzleAttempt(owner, puzzle), undefined)
+  assert.deepEqual(await player.send('openMatches'), [])
+  const kept = (await store.archive.lobbyGames(owner)).find(g => g.id === id)
+  assert.ok(kept?.solved)
+  assert.equal(kept.puzzleSolvedAt, m.puzzleSolvedAt)
+  assert.notEqual(await player.send('solo', { puzzle }), id)
+  assert.equal((await getPuzzleStats(db, [puzzle]))[puzzle].solvers, 1)
+})
+
 test('Puzzle undo returns to the last player decision even across a bot rez or defeat', async (t) => {
   const { peer } = await localServer(t)
   const player = await peer('a')

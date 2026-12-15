@@ -47,7 +47,9 @@ test('guest games renew on play; signup keeps live games and recordings without 
   assert.deepEqual((await player.send('matchHistory', page)).counts, [2, 1, 1])
 
   assert.equal((await db.query("SELECT id FROM receipts WHERE result::json->>'guestMatch'=$1", [expired])).rowCount, 2)
-  await store.write(() => sweepReplays(db, '', Date.now() + guestLifetime))
+  // The unclaimed guest result is already due. The claimed Skirmish is
+  // still inside its independent 30-day window.
+  await store.write(() => sweepReplays(db))
   for (const table of ['matches', 'steps', 'decisions'])
     assert.equal((await db.query('SELECT id FROM ' + table + ' WHERE id=$1', [expired])).rowCount, 0)
   assert.equal((await db.query("SELECT id FROM receipts WHERE result::json->>'guestMatch'=$1", [expired])).rowCount, 0)

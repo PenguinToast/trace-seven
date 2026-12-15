@@ -1,0 +1,43 @@
+dialog:has(.closeGames) {
+  overflow-wrap: anywhere;
+}
+dialog:has(.closeGames[aria-busy=true]) .exit {
+  visibility: hidden;
+}
+.closeGames {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.closeGames p { margin: 0; }
+.closeGames button { max-width: 100%; }
+.closeGames > button { justify-self: end; }
+.closeGames strong { font-size: 1.12rem; color: var(--mint); }
+.closeGames p strong,
+.closeGames p[role=alert] { color: var(--ember); }
+.closeGameList {
+  max-height: clamp(100px, calc(var(--dialog-height) - 320px), 420px);
+  overflow: auto;
+  border-block: 1px solid var(--line);
+}
+.closeGame {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 8px 12px;
+  gap: 12px;
+}
+.closeGame + .closeGame { border-top: 1px solid var(--line); }
+.closeGame input { flex: none; margin: 0; }
+.closeGame strong { color: #f0f6f3; }
+.closeGame small { display: block; color: var(--dim); }
+label.closeGame { cursor: pointer; }
+label.closeGame:is(:hover, :focus-within) { background: #17303b; }
+label.closeGame:has(:checked) { background: #73f5d70d; }
+label.closeGame:has(:checked) strong { color: var(--mint); }
+
+@media (max-height: 500px) {
+  .closeGames { gap: 6px; }
+  .closeGames .row button { min-height: 36px; padding: 6px 12px; }
+  .closeGame { padding-block: 5px; }
+}

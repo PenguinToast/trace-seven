@@ -1,6 +1,6 @@
 import type { Client } from 'pg'
 import type { AdminReport } from '../admin.ts'
-import { guestExpired, replayExpired, type Snapshot, type Tape, type PlaybackTape } from '../protocol.ts'
+import { guestExpired, openExpired, replayExpired, type Snapshot, type Tape, type PlaybackTape } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { matchHistory, type LegacyBookmark } from './history.ts'
 import type { Head, Match } from './model.ts'
@@ -10,7 +10,7 @@ import { check, identifier, type Fields } from './validation.ts'
 // The caller checks the account's current role before each read or push.
 // Even with viewing disabled, games record both hands and deck orders.
 export function adminSnapshot(m: Match, head: Head): Snapshot {
-  check(!guestExpired(m) && !replayExpired(m), 'This recording expired.')
+  check(!guestExpired(m) && !openExpired(m) && !replayExpired(m), 'This recording expired.')
   check(head.frame.omni, 'This recording lacks a full-information view.')
   return { ...observerSnapshot(m, head, head.frame.omni), perspective: 'omni', admin: true }
 }
@@ -22,7 +22,7 @@ export async function adminReplay(db: Client, { match, report }: Fields, current
   const { rows } = await db.query<{ data: string }>('SELECT data FROM matches WHERE id=$1', [match])
   check(rows.length, 'This recording is unavailable.')
   const m: Match = JSON.parse(rows[0].data)
-  check(!guestExpired(m) && !replayExpired(m), 'This recording expired.')
+  check(!guestExpired(m) && !openExpired(m) && !replayExpired(m), 'This recording expired.')
   let revision: number | undefined
   let near: Side = m.seats.runner.owner === 'AI' ? 'corp' : 'runner'
   if (report !== undefined) {

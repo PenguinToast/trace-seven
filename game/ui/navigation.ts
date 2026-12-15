@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PuzzleVisit } from './puzzleLibrary.ts'
 import type { Deck } from '../catalog.ts'
 import type { Side } from '../types.ts'
-import type { Brief, CardBack, MatchHistoryPage, WatchTarget } from '../protocol.ts'
+import { matchErrors, type Brief, type CardBack, type MatchHistoryPage, type WatchTarget } from '../protocol.ts'
 import type { Flags } from '../story/index.ts'
 import type { Collection, Heist, heistEdition, Prep, Security } from '../heist/model.ts'
 import { pendingLesson, type Exercise } from '../story/course.ts'
@@ -87,6 +87,7 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     const method = replace || (!pageTurn && address() === path) ? 'replaceState' : 'pushState'
     history[method](context(next), '', path)
     open(undefined)
+    conn.showMatchIssue(undefined)
     current.current = next
     setRoute(next)
   }
@@ -169,7 +170,7 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
   }
   function browseArchive(archive: ArchivePosition, previous?: ArchivePosition) {
     if (previous) history.replaceState({ archive: previous }, '')
-    navigate({ page: 'archive', archive }, !previous)
+    navigate({ page: 'archive', archive }, !previous && route.page === 'archive')
   }
   function historyMatch(match: string, target: 'board' | 'replay', archive: ArchivePosition) {
     history.replaceState({ archive }, '')
@@ -232,9 +233,10 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
       if (!active) return
       // A guest can own a solo game. Try that seat first, then preserve
       // the bookmark for signing in on another browser.
-      if (!conn.user && e.message.startsWith('Table unavailable')) return signIn(seat)
-      conn.report(e.message)
+      if (!conn.user && !Object.hasOwn(conn.snaps, seat) && e.message.startsWith('Table unavailable')) return signIn(seat)
       go(route.fromProfile ? 'profile' : route.page === 'table' && route.fromHistory ? 'archive' : 'home', true)
+      if (e.message === matchErrors.expired || e.message === 'Table unavailable') conn.showMatchIssue(e.message)
+      else conn.report(e.message)
     })
     return () => { active = false }
   }, [seat, conn.online, conn.user])

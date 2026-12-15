@@ -1,6 +1,6 @@
 import type { Client } from 'pg'
-import { guestExpired } from '../protocol.ts'
-import { parseStoredMatch, type RoomProfile, type Match, type Room } from './model.ts'
+import { guestExpired, matchErrors, openExpired } from '../protocol.ts'
+import { parseStoredMatch, seat, type RoomProfile, type Match, type Room } from './model.ts'
 import { refreshSeatNames } from './seatNames.ts'
 import { traceStep } from './tracing.ts'
 import { check, roomUnavailable } from './validation.ts'
@@ -9,13 +9,14 @@ import { check, roomUnavailable } from './validation.ts'
 // acquires row locks. Session and perspective checks share the read snapshot.
 export function matchQueries(db: Client, writing = () => false) {
   type Tables = { matches: Match; rooms: Room }
-  async function get<T extends keyof Tables>(table: T, key: string, profiles?: Map<string, RoomProfile>): Promise<Tables[T]> {
+  async function get<T extends keyof Tables>(table: T, key: string, profiles?: Map<string, RoomProfile>, viewer?: string): Promise<Tables[T]> {
     check(typeof key === 'string')
     const { rows } = await traceStep('db.get', () =>
       db.query('SELECT data FROM ' + table + ' WHERE id=$1' + (writing() ? ' FOR UPDATE' : ''), [key]))
     check(rows[0], table === 'rooms' ? roomUnavailable : 'Table unavailable')
     if (table === 'matches') {
       const match = parseStoredMatch(rows[0].data)
+      check(!openExpired(match), viewer && seat(match, viewer) ? matchErrors.expired : 'Table unavailable')
       check(!guestExpired(match), 'Table unavailable')
       return match as Tables[T]
     }

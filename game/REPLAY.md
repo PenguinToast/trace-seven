@@ -228,17 +228,33 @@ Keep the original inputs when correcting an unresolved effect. Review the specif
 
 ## Retention
 
-New guest solo games expire 30 days after the last move, including the initial deal or a rewind. Viewing does not extend the deadline. The server hides expired games immediately and the cleanup sweep deletes their summaries, decisions, all recording branches and linked receipts. Registration on the same site and browser claims unexpired matches in the account transaction. Their original finish times still determine replay expiry. Games predating the guest policy retain their previous deadlines.
+The [match store](server/matchStore.ts) sets `openExpiresAt` on the deal and renews it on each move or applied rewind. Both players share one deadline. Viewing, chat and rewind proposals leave it unchanged. A day is 24 hours.
 
-For a registered player, a recording expires 90 days (90 × 24 hours) after the match ends. Unfinished games have no deadline. Rewinding to an unfinished position clears the deadline. Finishing again starts a fresh 90 days. Viewing, sharing and chatting never extend it. Old finished saves only had a start date. Their first cleanup pass sets a deadline 90 days ahead, allowing time to export them.
+| Unfinished game | Time since the last move |
+| --- | --- |
+| Learn to play, campaign including practice, official and community puzzles | 7 days |
+| Skirmish and multiplayer | 30 days |
+| Heist | No open-match deadline. Guest retention still applies. |
 
-The server closes access to the recording at the deadline, including replay, log, final board, rewind and watch links. The [cleanup job](server/replayRetention.ts) runs at startup and daily. It rechecks the match under a row lock and deletes the steps and decisions on **all branches**, private decks, seed, chat and any room still attached to that match. A reused room is left alone. An unavailable or locked record can be retried on a later pass. Physical deletion may lag the deadline. Backups and downloaded files have their own lifetimes.
+Finishing clears the open deadline and sets `replayExpiresAt` 90 days ahead. Reopening an eligible result starts a new open period and clears the replay deadline. Finishing again starts a fresh 90 days. Viewing and sharing never extend a recording.
 
-The match row keeps the seats, identities, start date, mode, winner, reason, turn, score, cosmetics and progression metadata, including lesson and puzzle completion and Adaptive difficulty. Expired results with saved totals open a summary in Match history. Each seat receives only its own scorecard. Discarded recordings cannot supply missing totals. Agenda flags, credit timelines and the board expire with the recording. No change to the database schema or operator-managed cron job is required.
+Guest games also have a 30-day `guestExpiresAt` deadline, renewed by the deal, moves and applied rewinds. The earlier deadline controls access to the board. Guest expiry removes the result, personal credit and linked guest receipts. Public puzzle totals remain. Registration on the same site and browser claims unexpired guest games and any remaining puzzle solve credit in the account transaction. Signup removes the guest deadline and preserves the open or replay deadline.
+
+Older saves may have only a start date. The first [cleanup pass](server/replayRetention.ts) that locks an eligible undated game gives it the full 7 or 30 days from that pass, or 90 days for an undated finished recording. Later sweeps leave that deadline alone. An existing guest deadline can still arrive sooner. Games predating guest retention get no retroactive guest deadline.
+
+At expiry the server closes access to the board, log, replay, rewind and watch links. Expired open games disappear from resumable lists without awarding a win or loss. If someone solved a puzzle and then stepped back, the [library](puzzles/progress.ts) keeps the solve even after the reopened attempt expires. The next play starts a fresh attempt. Guest solve credit lasts only until guest expiry unless claimed at signup.
+
+Cleanup runs at startup and daily. It rechecks each match under a row lock and removes steps and decisions on **all branches**, private decks, the deal seed, chat, community puzzle snapshots and any room still attached to that match. A reused room is left alone. Cleanup deletes expired unfinished matches except for the saved puzzle credit above. A later pass can retry a locked record. Physical deletion may lag the deadline. Backups and downloaded files have their own lifetimes. No database migration or operator-managed cron job is required.
+
+For a registered player, a finished match keeps its seats, identities, start date, mode, winner, reason, turn, score, cosmetics and progression metadata, including lesson and puzzle completion and Adaptive difficulty. Expired results with saved totals open a summary in Match history. Each seat receives only its own scorecard. Discarded recordings cannot supply missing totals. Agenda flags, credit timelines and the board expire with the recording.
 
 ## Match limits and history
 
-On public servers, each player has 2,000 recording slots, including up to 16 unfinished matches. Each multiplayer game counts once for each participant. Solo games, puzzles and lessons also use slots. An expired result takes no slot even if the cleanup job hasn't run. Reopening a finished match uses its existing slot and requires room under the unfinished-match limit.
+On public servers, each player has 2,000 recording slots, including up to 16 unfinished matches. Each multiplayer game counts once for each participant. Solo games, puzzles and lessons also use slots. Expired games and recordings stop counting at their deadlines, even before cleanup. Reopening a finished match uses its existing recording slot and requires room under the unfinished-match limit for each player.
+
+If either player has used all 2,000 slots, a new game must wait for a recording to expire. The server checks that limit first because a concession still leaves a recording.
+
+The [Close games dialog](ui/CloseGames.tsx) fetches the player's current open games, including puzzles. It preselects only solo games. After review and confirmation, it sends a separate concession for each selected board with the revision and branch the player reviewed. A stale request fails independently. The dialog reports acknowledged concessions and reloads the list after a partial failure. It leaves new games unchecked and requires fresh confirmation before retrying. An interrupted request may already have committed.
 
 Match history shows 30 results per page, newest start first, with the match ID breaking ties. Search and status counts apply across the entire history. Puzzles have their own library. Signing in loads recent games, open tables, rematch offers and the results needed for progression. Reopening a match refreshes progress, and a campaign briefing can look up an earlier story run separately.
 

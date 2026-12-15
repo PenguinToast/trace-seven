@@ -189,7 +189,7 @@ function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: Table
       )}
       {command && !v.winner && (
         <div className="row matchExit">
-          <button disabled={!!snap.rewind} onClick={() => open('exit')}>
+          <button disabled={controls.busy || match.waiting} onClick={() => open('exit')}>
             {t(b.heist ? 'Concede heist' : 'Concede')}
           </button>
           {b.heist && match.navigation?.afterAbandon &&

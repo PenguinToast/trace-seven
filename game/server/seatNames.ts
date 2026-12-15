@@ -27,7 +27,8 @@ export async function renameLiveSeats(db: Client, schema: string, owner: string,
   }
   for (const row of waiting.rows) await updateRoom(JSON.parse(row.data))
   const active = await db.query(`SELECT data FROM matches WHERE (c=$1 OR r=$1)
-    AND data::json->>'winner' IS NULL AND data::json->>'room' IS NOT NULL ORDER BY id FOR UPDATE`, [owner])
+    AND data::json->>'winner' IS NULL AND data::json->>'room' IS NOT NULL
+    AND coalesce((data::json->>'openExpiresAt')::bigint > $2, true) ORDER BY id FOR UPDATE`, [owner, Date.now()])
   for (const row of active.rows) {
     const m: Match = JSON.parse(row.data)
     rename(m, owner, name)
