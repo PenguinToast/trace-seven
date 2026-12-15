@@ -198,7 +198,10 @@ test('A run ability checks the toll after its trigger cost and warns without pre
     g.runner.clicks = clicks
     const tooFewClicks = action()!
     assert.deepEqual(tooFewClicks.runTargets, [])
-    assert.match(tooFewClicks.playWarning!, /can’t pay 1 credit and 1 click to run/)
+    assert.match(tooFewClicks.playWarning!, /1\[click\] short/)
+    assert.ok(tooFewClicks.playWarning!.includes(`spend ${clicks}[click]`))
+    const limited = id === 'baker' || id === 'stargate'
+    assert.equal(tooFewClicks.playWarning!.includes('again this turn'), limited)
     assert.equal(tooFewClicks.secondary, true)
     g.runner.clicks++
     const affordable = action()!
@@ -207,17 +210,77 @@ test('A run ability checks the toll after its trigger cost and warns without pre
     g.runner.credits = 0
     const tooFewCredits = action()!
     assert.deepEqual(tooFewCredits.runTargets, [])
-    assert.equal(tooFewCredits.playWarning, tooFewClicks.playWarning)
+    assert.match(tooFewCredits.playWarning!, /1₡ short/)
+    assert.equal(tooFewCredits.label, affordable.label)
     assert.deepEqual(tooFewCredits.terms, affordable.terms)
     let warned = false
     play(tooFewCredits.exec!(), d => {
-      assert.equal(d.prompt, tooFewCredits.playWarning)
+      assert.match(d.prompt!, /can’t pay 1 credit and 1 click to run/)
       warned = true
       return 0
     })
     assert.ok(warned)
     assert.equal(g.runner.clicks, 1)
     assert.ok(!g.flags.runs)
-    if (id === 'baker' || id === 'stargate') assert.equal(action(), undefined, 'Triggering uses the turn limit')
+    if (limited) assert.equal(action(), undefined, 'Triggering uses the turn limit')
   }
+})
+
+test('Swift can refund the last click before a run toll, only on the first Run event', () => {
+  const g = fixture()
+  put(g, 'swift')
+  const event = add(g, 'chastushka')
+  rez(g, 'cold_site_server', 'hq').counters.power = 1
+  g.runner.credits = 4
+  g.runner.clicks = 1
+  const offer = () => basics(g, 'runner', []).find(o => o.card === event.uid)!
+  g.flags.playedRunEvent = 1
+  assert.deepEqual(offer().runTargets, [])
+  g.flags.playedRunEvent = 0
+  const action = offer()
+  assert.deepEqual(action.runTargets, ['hq'])
+  assert.equal(action.playWarning, undefined)
+  play(action.exec!())
+  assert.equal(g.flags['ran:hq'], 1)
+  assert.equal(g.runner.clicks, 0)
+  assert.equal(g.runner.credits, 0)
+})
+
+test('Event-only credits can preserve pool credits for a toll, but cannot pay the toll themselves', () => {
+  const g = fixture()
+  const maemi = put(g, 'mystic_maemi')
+  const event = add(g, 'chastushka')
+  rez(g, 'cold_site_server', 'hq').counters.power = 1
+  const offer = () => basics(g, 'runner', []).find(o => o.card === event.uid)!
+  g.runner.clicks = 2
+  g.runner.credits = 0
+  maemi.counters.credit = 4
+  assert.deepEqual(offer().runTargets, [])
+  maemi.counters.credit = 1
+  g.runner.credits = 3
+  const action = offer()
+  assert.deepEqual(action.runTargets, ['hq'])
+  assert.equal(action.playWarning, undefined)
+  play(action.exec!())
+  assert.equal(g.flags['ran:hq'], 1)
+  assert.equal(maemi.counters.credit, 0)
+  assert.equal(g.runner.credits, 0)
+})
+
+test('Keiko can fund a run toll with the first Companion payment for an event', () => {
+  const g = fixture()
+  put(g, 'mystic_maemi').counters.credit = 3
+  put(g, 'keiko')
+  const event = add(g, 'chastushka')
+  rez(g, 'cold_site_server', 'hq').counters.power = 1
+  g.runner.credits = 0
+  g.runner.clicks = 2
+  const offer = () => basics(g, 'runner', []).find(o => o.card === event.uid)!
+  assert.deepEqual(offer().runTargets, [], 'Installing the Companion already counted this turn')
+  g.flags.companion = 0
+  const action = offer()
+  assert.deepEqual(action.runTargets, ['hq'])
+  play(action.exec!())
+  assert.equal(g.flags['ran:hq'], 1)
+  assert.equal(g.runner.credits, 0)
 })

@@ -81,8 +81,15 @@ export function runCosts(g: Game, server: string, sources = g.activeCards('corp'
   return { fee: Math.max(0, total), clicks }
 }
 // Only look up funding sources when a toll actually requires credits.
+export function runShortfall(cost: ReturnType<typeof runCosts>, clicks: number, credits: () => number) {
+  if (cost.restriction) return { restriction: cost.restriction, clicks: 0, credits: 0 }
+  const time = Math.max(0, cost.clicks - clicks)
+  const money = cost.fee ? Math.max(0, cost.fee - credits()) : 0
+  if (time || money) return { clicks: time, credits: money }
+}
+
 export function canPayRun(cost: ReturnType<typeof runCosts>, clicks: number, credits: () => number) {
-  return !cost.restriction && cost.clicks <= clicks && (!cost.fee || cost.fee <= credits())
+  return !runShortfall(cost, clicks, credits)
 }
 
 type RunAttempt = { g: Match; site: Site; source?: Piece; props?: Partial<Run> }
@@ -97,7 +104,7 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
   const price = runCosts(g, server, undefined, fees)
   const { fee: cost, clicks, restriction } = price
   if (!restriction && !cost && !clicks) return yield* beginRun(attempt)
-  if (!canPayRun(price, g.runner.clicks, () => g.money('runner'))) {
+  if (!canPayRun(price, g.runner.clicks, () => g.money('runner', 'run'))) {
     if (!source) return
     g.logSelection('runner', restriction ? L.run(L.server(site), restriction) : runRefused(true, site, cost, clicks))
     return yield* denyRun({ g, site, source, cost, clicks, restricted: !!restriction })
@@ -122,7 +129,7 @@ const confirmToll = reply(function* (toll: Toll, accepted: boolean): Flow {
 const offerToll = ask({ choose: 'pay-run-toll' }, ({ g, site, source, cost, clicks }: Toll) =>
   g.yes('runner', msg('Pay {0} to run {1}?', runPrice(cost, clicks), serverName(site.label)), source), confirmToll)
 
-export const unaffordableRun = (site: Site, cost: number, clicks: number) =>
+const unaffordableRun = (site: Site, cost: number, clicks: number) =>
   msg('You can’t pay {0} to run {1}.', runPrice(cost, clicks), serverName(site.label))
 
 type Denied = { g: Match; site: Site; source: Piece; cost: number; clicks: number; restricted: boolean }

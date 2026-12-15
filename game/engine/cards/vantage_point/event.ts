@@ -45,8 +45,8 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   kompromat: {
-    playWarning: g => g.servers.some(iced) ? undefined : msg('No server with ice'),
     play: runOn('kompromat', iced, {
+      empty: msg('No server has ice.'),
       runEnd: cardRule('kompromat', function* ({ g, p }: CardContext): Flow { remove(g, p) }, { owns: child => child.running }),
     }),
     on: {

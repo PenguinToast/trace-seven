@@ -8,7 +8,7 @@ import { choiceLinks } from './choiceLinks.ts'
 import { activeLockdown } from './lockdown.ts'
 import { pickDraft } from '../cards/pickDraft.ts'
 import { identityChoice } from './choiceLabels.ts'
-import { board, canKeepAll, cardChoices, discardPrompt, isCardPick, nextActionView } from './board.ts'
+import { board, canKeepAll, cardChoices, discardPrompt, isCardPick, nextActionView, runWarning } from './board.ts'
 import { useActionPreview } from './actionPreview.ts'
 import { useBreakSelection } from './Subroutines.tsx'
 import type { Action, Face, Side } from '../../types.ts'
@@ -114,6 +114,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     arrange({ key: rigKey, order })
   }
   const [replace, setReplace] = useState<{ action: Action; plan?: BoardPlan }>()
+  const [warned, setWarned] = useState<{ decision: string; action: Action; reason: Message; plan: BoardPlan }>()
   const keyboardMove = useRef(false)
   const focusAfter = useRef<{ revision: number; basic?: HTMLButtonElement } | undefined>(undefined)
   // The first play from either seat claims the combined menu. Route
@@ -244,6 +245,15 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
       return
     }
     setReplace(undefined)
+    const reason = a && runWarning(a)
+    if (reason) {
+      setWarned({ decision: decisionId, action: a, reason, plan })
+      return
+    }
+    send(key, a, plan, drop)
+  }
+  const send = (key: string, a: Action | undefined, plan: BoardPlan, drop?: DOMRect) => {
+    if (!command) return
     if (a && keyboardMove.current) {
       const origin = document.activeElement
       const basic = origin instanceof HTMLButtonElement && origin.matches('.basicCell') && origin.dataset.action === key
@@ -261,6 +271,18 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     if (popup !== 'timing' || editor && puzzle?.position.side !== v.side) open('')
     command(key, plan).finally(() => setPending(id => id === decisionId ? undefined : id))
   }
+  // Confirm only this exact live offer. Reconnects and priority changes
+  // can replace a quote even when the action key is unchanged.
+  const runPrompt = warned && warned.decision === decisionId && allActions.includes(warned.action) &&
+    !busy && !waiting && !snap.rewind && !v.winner ? {
+      action: warned.action, reason: warned.reason,
+      close: () => setWarned(undefined),
+      confirm: () => {
+        setWarned(undefined)
+        send(warned.action.key, warned.action, warned.plan)
+      },
+    } : undefined
+  if (warned && !runPrompt) setWarned(undefined)
   const reviewPrograms = (a: Action) => {
     if (actions.includes(a) && canReviewPrograms(a)) pressed(a.key, false, { reviewPrograms: true })
   }
@@ -549,10 +571,10 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
       grip: canPickGrip && !snap.rewind && grip?.decision === decisionId ? grip : undefined,
       closeGrip: () => setGrip(undefined),
     },
-    popup, replace, setReplace, covered, keyboardMove, motion, busy, onMove, back,
+    popup, replace, setReplace, runPrompt, covered, keyboardMove, motion, busy, onMove, back,
     tips: {
       used: usedTips,
-      ready: tipsEnabled && !busy && !waiting && !popup && !zone && !replace && !drag,
+      ready: tipsEnabled && !busy && !waiting && !popup && !zone && !replace && !runPrompt && !drag,
       program: (chosen ? menu.primary : actions).some(canReviewPrograms),
       menu: inspected.current.distinct,
       inspected: inspected.current.last,

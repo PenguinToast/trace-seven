@@ -5,7 +5,7 @@ import { cardName, creditMessage, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
 import { validFundingPlan } from './fundingPlan.ts'
 import type { Funding, FundingPlan, Side } from '../types.ts'
-import { duringRun, type CostReason, type Decision, type Flow, type FundingOptions, type Game, type Piece } from './api.ts'
+import { duringRun, type CostReason, type Decision, type Flow, type FundingOptions, type Game, type Piece, type RunEventCost } from './api.ts'
 import type { Match } from './match.ts'
 import { def, modifierSources, sub } from './pieces.ts'
 import { attribution } from './resources.ts'
@@ -47,6 +47,28 @@ export function money(g: Game, side: Side, purpose: string, target?: Piece) {
   let n = poolCredits(g, side, purpose) + runCredits(g, side, purpose)
   for (const p of creditSources(g, side, purpose, target)) n += p.counters.credit
   return n
+}
+
+// An event can use credits that cannot pay a server toll. Quote whether
+// at least one allocation leaves enough for the run, without choosing it.
+export function runFunds(g: Game, play?: RunEventCost) {
+  const available = g.money('runner', 'run')
+  if (!play?.cost) return available
+  const playOnly = creditSources(g, 'runner', 'play', play.event)
+    .filter(p => !def(p).creditFor?.(g, p, 'run'))
+  let shared = play.cost
+  for (const p of playOnly) shared -= p.counters.credit
+  let remaining = available - Math.max(0, shared)
+  // Installed-credit reactions resolve before the event. Count each
+  // guaranteed pool reward once, even if several sources qualify.
+  if (playOnly.length && !g.flags.freezePool) {
+    for (const p of g.activeCards('runner')) {
+      const rule = def(p)
+      if (rule.creditRewardIncome && playOnly.some(s => s.zone === 'installed' && rule.creditReward?.(g, p, s)))
+        remaining += rule.creditRewardIncome
+    }
+  }
+  return remaining
 }
 
 // Only quote the balance at payment when all available credits are in

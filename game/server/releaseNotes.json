@@ -1035,5 +1035,13 @@
       "In puzzles, you can no longer spend a power counter from a card that has none.",
       "In live games, the order you’ve queued for abilities stays private even from spectators with full information."
     ]
+  },
+  {
+    "id": "confirm-run-costs",
+    "title": "Confirm before spending",
+    "changes": [
+      "If a run event or ability can’t start a run, you can now review the cost and cancel before spending anything.",
+      "Run event warnings now account for clicks you regain and hosted credits you can spend to play the event."
+    ]
   }
 ]

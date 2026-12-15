@@ -18,7 +18,7 @@ import { installFee } from '../../installPlan.ts'
 import { optionalWhen, orderAs, registry } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
-import { turnLimit } from '../../turnLimits.ts'
+import { firstRunEvent, turnLimit } from '../../turnLimits.ts'
 import {
   accessBonus,
   once,
@@ -40,12 +40,15 @@ import {
 } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
+const swiftClicks = 1
+
 // Flip Switch is a paid interrupt. Choosing the copy pays the trash cost.
 const switches = (g: Game) =>
   g.activeCards('runner').filter(q => q.id === 'flip_switch' && def(q).on?.beforeTrace)
 
+const companionIncome = 1
 const keiko: Effect = orderAs('fixed', function* (g, p) {
-  g.gain('runner', 1)
+  g.gain('runner', companionIncome)
   p.marks.used = g.serial
 })
 
@@ -147,6 +150,7 @@ export const hardwareCards: Record<string, Definition> = {
     ),
   },
   keiko: {
+    creditRewardIncome: companionIncome,
     creditReward: (g, p, source) => !g.flags.companion && once(g, p) && is(source, 'companion'),
     turnLimits: [turnLimit('Companion credit', g => g.flags.companion)],
     mod: { mu: () => 2 },
@@ -287,12 +291,14 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   swift: {
+    firstRunEventRefund: swiftClicks,
     turnLimits: [turnLimit('Click refund', g => g.flags.playedRunEvent)],
     mod: { mu },
-    when: { played: (g, p, t) => is(t, 'event') && is(t, 'run') && g.flags.playedRunEvent === 1 },
+    // By the played window, this event has already been counted.
+    when: { played: (g, _p, t) => firstRunEvent(t?.card, g.flags.playedRunEvent) },
     on: {
       played: orderAs('fixed', function* (g, p) {
-        g.changeClicks('runner', 1, p)
+        g.changeClicks('runner', swiftClicks, p)
       }),
     },
   },

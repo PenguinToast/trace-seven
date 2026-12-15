@@ -374,6 +374,7 @@ export type OrderClass =
   | 'mark' | 'runnerDraw' | 'optionalCorpDraw' | 'finalPayout' | 'assignment' | 'moveGrid'
   | 'revealRD' | 'corpDraw'
 export type OrderHint = OrderClass | ((g: Game, p: Piece, target?: Piece) => OrderClass | undefined)
+export type RunEventCost = { event: Piece; cost: number; blanksIdentities?: boolean }
 export type Effect = {
   (g: Game, p: Piece, target?: Piece): Flow
   order?: OrderHint
@@ -382,7 +383,7 @@ export type Effect = {
   during?: (child: Interruption, ice: Piece) => boolean
   // Initial run destinations at the quoted play/ability cost. The effect
   // still rechecks the server and pays any run fees during resolution.
-  runQuote?: (g: Game, clicks: number, credits?: number, blanksIdentities?: boolean) =>
+  runQuote?: (g: Game, clicks: number, play?: RunEventCost) =>
     { runTargets: string[]; playWarningMessage?: Message }
 }
 // A wrapper changes execution while preserving the effect's printed
@@ -745,9 +746,13 @@ export type Definition = {
   stealthCost?: true
   /** Holding this many credits at turn end incurs a penalty. */
   creditUpkeep?: number
+  /** Clicks gained on playing the first Run event each turn, before it resolves. */
+  firstRunEventRefund?: number
   /** Would spending from this installed source consume the card's first-use bonus
    * this turn? Checked both when active and when paying to install the card. */
   creditReward?: (g: Game, p: Piece, source: Piece) => boolean
+  /** Pool credits guaranteed by a qualifying spend from an installed card. */
+  creditRewardIncome?: number
   empty?: Effect
   play?: Effect
   playRestriction?: (g: Game, p: Piece) => Message | undefined

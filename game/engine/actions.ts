@@ -143,8 +143,8 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
     const d = def(p)
     options.push(...(d.handAbilities?.(g, p, side, clickWindow.phase) ?? []))
     const { playWarning } = d
-    const addPlay = playWarning || d.play?.runQuote ? (o: Option, cost = 1) => {
-      const warning = playWarning?.(g, p) ?? o.playWarningMessage
+    const addPlay = playWarning ? (o: Option, cost = 1) => {
+      const warning = playWarning(g, p)
       if (warning) {
         warn(o, warning)
         if (typeof o.creditCost === 'number' && !d.payExtra) {
@@ -160,7 +160,8 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
     if (quote) {
       const { cost, clicks, price } = quote
       const play = priced(action('play', msg('Play {0}', cardName(p)), p, () => g.operation(p)), price)
-      if (d.play?.runQuote) Object.assign(play, d.play.runQuote(g, clicks, cost, d.blanksIdentities))
+      if (d.play?.runQuote) Object.assign(play, d.play.runQuote(g, clicks, { event: p, cost, blanksIdentities: d.blanksIdentities }))
+      if (play.playWarningMessage) warn(play, play.playWarningMessage)
       addPlay(play, clicks)
     } else {
       offerInstalls(g, side, p, addPlay)
@@ -170,7 +171,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
   if (side === 'runner') {
     const corp = g.activeCards('corp')
     let available: number | undefined
-    const credits = () => available ??= g.money('runner')
+    const credits = () => available ??= g.money('runner', 'run')
     for (const s of g.servers) {
       const cost = runCosts(g, s.id, corp)
       if (canPayRun(cost, pl.clicks - 1, credits)) {

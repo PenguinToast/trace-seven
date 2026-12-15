@@ -62,7 +62,7 @@ export const programCards: Record<string, Definition> = {
     abilities: click(
       { effect: msg('Run Archives'), cue: 'run', detail: programRunEffects.baker },
       msg('Run Archives'),
-      runAt('archives', function (g, p) { p.marks.used = g.serial }, { useSource: 1 }),
+      runAt('archives', { oncePerTurn: true }, { useSource: 1 }),
       needUnused,
     ),
     when: { beforeApproach: publicCondition((g, p) => g.run?.source === p && at('archives')(g) && money(g, p, true) > 0) },

@@ -26,6 +26,7 @@ import { earlyChoicePass } from './board.ts'
 import { capitalize } from './presentation.ts'
 import { HostInspector } from './HostInspector.tsx'
 import { ServerInstall } from './ServerInstall.tsx'
+import { ConfirmRun } from './RunWarning.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
 import { InstallPickActions } from './InstallPick.tsx'
 import { MemoryDialog } from './ProgramInstall.tsx'
@@ -37,7 +38,7 @@ import { commandLabels } from './commandLabels.ts'
 
 type Props = {
   match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'review' | 'waiting' | 'navigation' | 'editor' | 'puzzle'>
-  controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'popup' | 'replace' | 'setReplace' | 'busy' | 'covered' | 'motion'>
+  controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'popup' | 'replace' | 'setReplace' | 'runPrompt' | 'busy' | 'covered' | 'motion'>
 }
 
 function TimingDialog({ match, controls }: Props) {
@@ -302,6 +303,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
           <Details card={cards[zone.detail.id || '']} face={zone.detail} />
         </Modal>
       )}
+      {controls.runPrompt && <ConfirmRun prompt={controls.runPrompt} />}
       {replace?.serverInstall && actions.includes(replace) && (
         <ServerInstall
           key={decisionId + '/' + replace.key}

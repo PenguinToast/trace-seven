@@ -13,7 +13,8 @@ import { AccessCard, AccessCommands, AccessReceipt, AccessTicks, accessCommand, 
 import { BreakOffers, IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
 import { quotedPayment, splitPrice } from './breakPayment.ts'
 import { SplitPrice, TotalPrice } from './BreakPayment.tsx'
-import { ambushAsset, board, cardMenu, cardRows, earlyChoicePass, isMovementDecision, isCardPick, panelActions, targetSite } from './board.ts'
+import { ambushAsset, board, cardMenu, cardRows, earlyChoicePass, isMovementDecision, isCardPick, panelActions, runWarning, targetSite } from './board.ts'
+import { WarnedRun } from './RunWarning.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats, readingFace, seenStatus } from '../cards/cardStats.ts'
@@ -277,10 +278,12 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
       : a.access && a.poolAfter !== undefined ? t('Pool after payment, before other effects.')
       : effectHint(row, language)
     const fires = a.kind === 'continue' && priority?.fires
-    return (
+    const reason = runWarning(a)
+    const caution = !!a.playWarning && !reason
+    const button = (
       <button
         className={
-          fires || a.playWarning || a.kind === 'jack-out'
+          fires || caution || a.kind === 'jack-out'
             ? 'warn'
             : option ? '' : a.kind === 'dynamic-ability' ||
               a.access === 'steal' ||
@@ -296,10 +299,11 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         data-kind={a.kind}
         data-gain={plainAnswers && option?.creditGain || undefined}
         data-skip={isDeclineRestMode(a.mode) || undefined}
-        data-caution={!!a.playWarning || undefined}
+        data-caution={caution || undefined}
         data-empty-purge={a.emptyPurge}
         title={hint}
-        aria-description={description ? text(description) : hint}
+        aria-description={reason ? text(translate(reason)) : description ? text(description) : hint}
+        aria-haspopup={reason ? 'dialog' : undefined}
         data-access={a.access}
         data-access-tool={!!tool || undefined}
         data-preview={tool ? cardArt(tool.art) : a.id ? faceArt(actionFace(a)) : undefined}
@@ -326,6 +330,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         ) : caption}
       </button>
     )
+    return reason ? <WarnedRun key={a.key} reason={reason}>{button}</WarnedRun> : button
   }
   const puzzle = match.puzzle && !review && (
     <PuzzleDesk puzzle={match.puzzle} snap={snap} press={pressed} log={() => open('log')} disabled={!!waiting || busy || (!!opponentMove && !snap.botError)} />

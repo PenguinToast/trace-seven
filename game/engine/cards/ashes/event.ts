@@ -128,8 +128,7 @@ export const eventCards: Record<string, Definition> = {
   },
   bravado: {
     ai: { runIncome: bravado },
-    playWarning: g => g.servers.some(iced) ? undefined : msg('No server with ice'),
-    play: runOn('bravado', iced),
+    play: runOn('bravado', iced, { empty: msg('No server has ice.') }),
     on: {
       runEnd: orderAs('fixed', function* (g) {
         g.gain(R, bravado.after + bravado.perIce * Object.keys(g.run!.flags).filter((key) => key.startsWith('passed:')).length)
