@@ -199,8 +199,9 @@ export type Decision = ({ prompt: string; promptMessage: Message } | { prompt?: 
   earlyChoice?: NextEvent
   // Once the other seat has passed, another pass will close this window.
   priority?: 'first' | 'last'
-  // An action menu can include paid plays even after the other seat's final pass.
-  paidActionWindow?: boolean
+  // Effective timing for card rules. The recorded window can stay open
+  // after displacement or contain both a click and paid abilities.
+  cardWindow?: CardWindow
   // Only sibling order prompts share this plan.
   turnOrder?: TurnOrder
   // Private to the order picker. A source responding to itself may be distinct.
@@ -249,15 +250,18 @@ export type Option = Omit<Action, 'key'> & {
 export type TurnAction = { side: Side; mode?: string | number; label?: Message; help?: Message[] }
 export type PrintedAction = Omit<TurnAction, 'side'> & { side?: Side | 'both' }
 export type OfferAbility = (g: Game, p: Piece, side: Side, phase: string) => Option[]
+export type CardWindow = { phase: string; rez?: boolean; score?: boolean }
+export type ModeRestriction = (mode?: string | number, kind?: UnavailableAction['kind']) => Message | undefined
 export type Abilities = OfferAbility & {
   turnActions?: PrintedAction[]
-  unavailable: (g: Game, p: Piece, side: Side, phase: string) => UnavailableAction[]
+  unavailable: (g: Game, p: Piece, side: Side, phase: string, restrict?: ModeRestriction) => UnavailableAction[]
 }
 
 export function combineAbilities(...offers: Abilities[]): Abilities {
   const combined: OfferAbility = (...args) => offers.flatMap(offer => offer(...args))
-  const unavailable: Abilities['unavailable'] = (g, p, side, phase) =>
-    offers.flatMap(offer => offer.unavailable(g, p, side, phase))
+  const unavailable: Abilities['unavailable'] = (...args) =>
+    offers.flatMap((offer, abilityOrder) => offer.unavailable(...args)
+      .map(row => row.abilityMode ? { ...row, abilityOrder } : row))
   const turnActions = offers.flatMap(offer => offer.turnActions ?? [])
   return Object.assign(combined, { unavailable, turnActions })
 }
@@ -274,7 +278,10 @@ export function abilityMode(mode: string, offer: Abilities): Abilities {
       [choiceValue]: key(a[choiceValue]),
     }))
   const turnActions = offer.turnActions?.map(a => ({ ...a, mode: key(a.mode) }))
-  return Object.assign(named, { unavailable: offer.unavailable, turnActions })
+  const unavailable: Abilities['unavailable'] = (g, p, side, phase, restrict) =>
+    offer.unavailable(g, p, side, phase, restrict && ((part, kind) => restrict(key(part), kind)))
+      .map(row => ({ ...row, abilityMode: mode }))
+  return Object.assign(named, { unavailable, turnActions })
 }
 export type SmartContext = {
   game: Game
@@ -783,7 +790,9 @@ export type Definition = {
   hostIce?: boolean
   maxPrintedBreak?: Value | { limit: number; server?: string; advancement?: number }
   maxBreak?: Value
+  // Positive prices cost credits, negative prices cost clicks. Default batch size is one.
   iceBreakCost?: number
+  iceBreakCount?: number
   // A repeatable interface paid only with this card's counters. The
   // matching manual ability still owns targeting, restrictions and payment.
   counterBreak?: { counter: 'power' | 'virus'; cost: number; amount: number; mode?: string }

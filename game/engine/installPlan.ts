@@ -1,6 +1,6 @@
 import { needCredits } from './requirements.ts'
 import { InvalidInstall } from './errors.ts'
-import { describe } from './actionTerms.ts'
+import { chooseInstallDestination, describe, installTerms } from './actionTerms.ts'
 import { offer, type Offer } from './effects.ts'
 import { appendLabel, cardName, joinMessages, msg, serverName, type Message } from './messages.ts'
 import type { Side } from '../types.ts'
@@ -80,7 +80,7 @@ function installHosts(g: Game, p: Piece) {
   return g.rig.filter((h) => h.faceup && h !== p && (def(h).hostDiscount?.(g, h, p) ?? 0) > 0)
 }
 
-export function hostDiscount(g: Game, p: Piece) {
+function hostDiscount(g: Game, p: Piece) {
   return p.owner === 'runner' ? Math.max(0, ...installHosts(g, p).map(h => def(h).hostDiscount!(g, h, p))) : 0
 }
 
@@ -350,16 +350,29 @@ export function installReason(g: Game, p: Piece, discount = 0) {
   return def(p).playRestriction?.(g, p) ?? installFundingReason(g, p, discount + hostDiscount(g, p))
 }
 
+function runnerPrice(g: Game, p: Piece, hosts = installHosts(g, p)) {
+  const fee = installFee(g, p)
+  return { fee, chooseHost: !!fee && hosts.length > 0 }
+}
+
+// Affordability can use the best discount. Until a destination is
+// chosen, the caption must not promise a host- or server-specific price.
+export function pendingInstallTerms(g: Game, p: Piece) {
+  if (p.owner === 'corp') return installTerms(p.card.type === 'ice' ? undefined : installFee(g, p))
+  const { fee, chooseHost } = runnerPrice(g, p)
+  return installTerms(fee, chooseHost)
+}
+
 export function offerInstalls(g: Match, side: Side, p: Piece, add: (a: Option) => void) {
   if (side === 'runner') {
     const a = action('play', msg('Install {0}', cardName(p)), p, () => g.install(p))
     programReview(g, a, p, 0)
     const hosts = affordableHosts(g, p)
-    const fee = installFee(g, p)
-    if (hosts.length && fee) {
+    const { fee, chooseHost } = runnerPrice(g, p, hosts)
+    if (chooseHost) {
       a.creditCost = fee
       a.pickVerb = 'Install'
-      appendLabel(a, msg('Choose where to install'))
+      appendLabel(a, chooseInstallDestination)
     } else priced(a, fee)
     const replacing = conflicts(g, p)
     if (replacing.length) a.replaces = replacing.map(title)

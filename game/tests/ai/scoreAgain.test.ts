@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { cardAbilities } from '../../engine/actions.ts'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
 import { hardPilot } from './pilot.ts'
 
@@ -9,7 +10,7 @@ function table(list: Record<string, number> = { sure_gamble: 3 }, corp?: string)
   g.corp.clicks = 3
   const pilot = hardPilot(g, 'corp', list)
   function pick() {
-    const options = [...g['basics']('corp'), ...g['paid']('corp', 'action', true, true)]
+    const options = [...g['basics']('corp'), ...cardAbilities(g, 'corp', { phase: 'action', rez: true, score: true })]
     return options[pilot({ phase: 'action', side: 'corp', options })]
   }
   function act() {

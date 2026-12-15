@@ -32,6 +32,11 @@ import {
 const successDamage = { threat: 4, damage: 4, preventCost: 8 }
 const measuredResponseRestriction = (g: Game) => needLastSuccess(g) ?? needThreat(g, successDamage.threat)
 const preventionCost = successDamage.preventCost
+const cash = 5, cashClicks = 1
+const cashFromArchives = (price: number) => abilityOffer({
+  ...gainCredits(cash), regainClicks: true,
+  detail: msg('Remove this operation from the game.'),
+}, cashClicks, msg('Pay {0}₡', price)).terms!
 
 const keyPerformanceIndicatorsModes = defineModes('key_performance_indicators', 'play', (g, p) => ({
   'draw-and-shuffle': {
@@ -125,7 +130,8 @@ export const operationCards: Record<string, Definition> = {
       return yield* pettyCashRule.resolve({ g, p }, g.gainFrom(p, cash))
     },
     discardAbilities: activated({
-      kind: 'play', clicks: 1, terms: (g, p) => cashFromArchives(g.playCost(p)), need: playActionReason,
+      kind: 'play', clicks: cashClicks, need: playActionReason,
+      publicTerms: (g, p) => cashFromArchives(g.playCost(p)),
     }, (g, p) => {
       const price = g.playCost(p)
       return [priced({
@@ -136,7 +142,7 @@ export const operationCards: Record<string, Definition> = {
         ...labeled(msg('Play Petty Cash from Archives')),
         terms: cashFromArchives(price),
         exec: function* () {
-          g.spendClicks('corp', 1, p)
+          g.spendClicks('corp', cashClicks, p)
           yield* g.play(p, true)
         },
       }, price)]
@@ -231,13 +237,8 @@ const keyPerformanceIndicatorsRule = cardRule('key_performance_indicators', func
     return yield* kpiShuffleBackTarget({ g })
   }, child => child.draw)
 
-const cash = 5
-const cashFromArchives = (price: number) => abilityOffer({
-  ...gainCredits(cash), regainClicks: true,
-  detail: msg('Remove this operation from the game.'),
-}, 1, msg('Pay {0}₡', price)).terms!
 const pettyCashRule = cardRule('petty_cash', function* ({ g, p }: CardContext): Flow {
-    if (p.marks.replay) g.changeClicks('corp', 1, p)
+    if (p.marks.replay) g.changeClicks('corp', cashClicks, p)
   }, { owns: child => child.event === 'agendaOpCredit' })
 
 const peerReviewRule = cardRule('peer_review', function* ({ g }: { g: Game }): Flow {

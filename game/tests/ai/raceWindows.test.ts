@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { cardAbilities } from '../../engine/actions.ts'
 import { decide, type Memory } from '../../ai.ts'
 import { observeDecision } from '../../ai/memory.ts'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
@@ -134,7 +135,7 @@ test('A light asset package keeps spare ice for scoring once the advancement pay
 
 function runner(g: Game, opponent: Record<string, number>, memory: Memory = {}) {
   const choose = hardPilot(g, 'runner', opponent, memory)
-  const options = [...g['basics']('runner'), ...g['paid']('runner', 'action', false, false)]
+  const options = [...g['basics']('runner'), ...cardAbilities(g, 'runner', { phase: 'action' })]
   const action = options[choose({ side: 'runner', phase: 'action', options })]
   return { action, choose }
 }

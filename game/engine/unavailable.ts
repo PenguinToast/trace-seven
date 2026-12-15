@@ -1,44 +1,47 @@
 import type { UnavailableAction, View } from '../types.ts'
 import type { Match } from './match.ts'
-import { registry, type Abilities, type Decision, type Piece } from './api.ts'
-import { actionKind, advanceCandidate, advanceFundingReason, iceRezTiming, playableHand, repeatRestriction, rezWindow, scoreWindow } from './actions.ts'
-import { scoreCandidate, scoreReason } from './agenda.ts'
+import { registry, type Abilities, type CardWindow, type Decision, type ModeRestriction, type Piece } from './api.ts'
+import { actionKind, advanceCandidate, advanceReason, clickWindow, playableHand, printedActionKind, repeatRestriction, responseWindow, windowRezReason, windowScoreReason } from './actions.ts'
+import { scoreCandidate } from './agenda.ts'
 import { blockedBreaks } from './breakers.ts'
 import { basicTerms } from './actionTerms.ts'
-import { hostDiscount, installFee } from './installPlan.ts'
+import { pendingInstallTerms } from './installPlan.ts'
 import { msg, type Message } from './messages.ts'
+import { advanceCost } from './payments.ts'
 import { def } from './pieces.ts'
-import { handReason, isEventOrOperation } from './playPlan.ts'
+import { handReason, isEventOrOperation, playQuote } from './playPlan.ts'
 import { isVisible } from './projection.ts'
-import { actionTiming, needClicks } from './requirements.ts'
-import { rezCandidate, rezFee, rezReason } from './rez.ts'
-import { priorityPhase } from './timing.ts'
+import { actionTiming, paidTiming } from './requirements.ts'
+import { rezCandidate, rezFee } from './rez.ts'
+import { abilityKind } from './abilityIdentity.ts'
 
-function liveWindow(d: Decision, v: View) {
-  if (v.side !== v.decision) return v.responses ? 'response' : undefined
-  if (v.phase === 'action') return d.paidActionWindow ? 'response' : undefined
-  return v.window
+const closed: CardWindow = { phase: 'closed' }
+
+// A plan previews a different menu. Never union it with the current
+// offers or let one preparable mode hide the other modes of its copy.
+export function explainCardActions(
+  g: Match, view: View, decision: Decision, active: Piece[], suppressed: Map<Piece, Message>,
+) {
+  const deciding = view.side === view.decision
+  const window = deciding ? decision.cardWindow ?? closed : view.responses ? responseWindow : closed
+  const waiting = !deciding && decision.priority ? decision.cardWindow : undefined
+  view.unavailable = unavailableActions(g, view.side, window, view.responses ?? view.actions, active, suppressed, waiting)
+  if (view.nextActions)
+    view.nextUnavailable = unavailableActions(g, view.side, clickWindow, view.nextActions, active, suppressed)
 }
 
 // Explain direct actions and printed modes only. A trigger or another
 // card's choice may grant special permission; it isn't a standing offer.
-export function unavailableActions(
-  g: Match, view: View, decision: Decision, active: Piece[], suppressed: Map<Piece, Message>,
+function unavailableActions(
+  g: Match, side: View['side'], window: CardWindow, menu: View['actions'],
+  active: Piece[], suppressed: Map<Piece, Message>, waiting?: CardWindow,
 ): View['unavailable'] {
-  const { side } = view
-  const window = liveWindow(decision, view)
-  const deciding = side === view.decision
-  const action = deciding && (view.phase === 'action' || !!view.nextActions)
-  const phase = action ? (window ? 'action' : 'action-only')
-    : window ? priorityPhase(window) : deciding && view.phase === 'movement' ? 'movement' : 'closed'
-
+  const { phase } = window
   const offered = new Map<string, Set<string>>()
-  for (const menu of [view.actions, view.responses, view.nextActions, view.prepare?.actions]) {
-    for (const { card, kind } of menu ?? []) {
-      if (!card) continue
-      if (!offered.has(card)) offered.set(card, new Set())
-      offered.get(card)!.add(kind)
-    }
+  for (const { card, kind, abilityMode } of menu) {
+    if (!card) continue
+    if (!offered.has(card)) offered.set(card, new Set())
+    offered.get(card)!.add(kind === 'ability' ? abilityKind(card, abilityMode) : kind)
   }
 
   const out: NonNullable<View['unavailable']> = {}
@@ -48,14 +51,16 @@ export function unavailableActions(
   }
   function ability(p: Piece, rule?: Abilities) {
     if (!rule) return
-    for (const blocked of rule.unavailable(g, p, side, phase)) add(p, blocked)
-    // An extra action that must differ from earlier actions uses exactly
-    // the same copy and mode identity as the action menu and saved history.
-    if (action && g.distinctAction && rule.turnActions?.length) {
-      for (const a of rule(g, p, side, 'action-only')) {
-        const reason = repeatRestriction(g, actionKind({ card: p.uid, ...a }))
-        if (reason) add(p, { terms: a.terms ?? { effect: a.labelMessage }, reason })
-      }
+    // While the other seat holds priority, check printed requirements in
+    // this window. A mode that otherwise qualifies still needs priority.
+    // Distinct click actions use the same copy/mode tuple as turn history.
+    const restriction: ModeRestriction | undefined = waiting ? () => paidTiming('closed')
+      : g.distinctAction && phase === 'action-only'
+        ? (mode, kind) => repeatRestriction(g, printedActionKind(p.uid, mode, kind))
+        : undefined
+    for (const row of rule.unavailable(g, p, side, waiting?.phase ?? phase, restriction)) {
+      if (phase === 'closed' && offered.get(p.uid)?.has(abilityKind(p.uid, row.abilityMode))) continue
+      add(p, row)
     }
   }
 
@@ -64,13 +69,11 @@ export function unavailableActions(
     const d = def(p)
     const legal = offered.get(p.uid)
     if (!legal?.has('play') && !legal?.has('select')) {
-      const play = isEventOrOperation(p)
-      const reason = clickTiming ?? repeatRestriction(g, play ? p.card.type : 'install') ?? handReason(g, p)
+      const quote = isEventOrOperation(p) ? playQuote(g, p) : undefined
+      const reason = clickTiming ?? repeatRestriction(g, actionKind({ kind: 'play', id: p.id })) ?? handReason(g, p, quote)
       if (reason) {
-        const kind = play ? 'play' : 'install'
-        const terms = play
-          ? basicTerms('play', d.variableCost ? null : g.playCost(p), 1 + g.extraClicks(p))
-          : basicTerms('install', p.card.type === 'ice' ? undefined : installFee(g, p, hostDiscount(g, p)))
+        const kind = quote ? 'play' : 'install'
+        const terms = quote ? basicTerms('play', quote.price, quote.clicks) : pendingInstallTerms(g, p)
         add(p, { kind, terms, reason })
       }
     }
@@ -83,8 +86,7 @@ export function unavailableActions(
     const legal = offered.get(p.uid)
     if (rezCandidate(p)) {
       if (!legal?.has('rez') && !legal?.has('select')) {
-        const reason = iceRezTiming(g, p, phase) ?? (!window || !rezWindow(window)
-          ? msg('Requires a rez window.') : rezReason(g, p))
+        const reason = windowRezReason(g, p, window)
         if (reason) add(p, { kind: 'rez', terms: basicTerms('rez', rezFee(g, p)), reason })
       }
       if (!g.activeCorpInstall(p))
@@ -92,12 +94,12 @@ export function unavailableActions(
           add(p, { ...blocked, reason: msg('Abilities require this card to be rezzed.') })
     }
     if (scoreCandidate(p) && !legal?.has('score')) {
-      const reason = !window || !scoreWindow(g, window) ? msg('Requires a scoring window.') : scoreReason(g, p)
+      const reason = windowScoreReason(g, p, window)
       if (reason) add(p, { kind: 'score', terms: basicTerms('score'), reason })
     }
     if (advanceCandidate(p) && !legal?.has('advance')) {
-      const reason = clickTiming ?? needClicks(1, g.corp.clicks) ?? repeatRestriction(g, 'advance') ?? advanceFundingReason(g, p)
-      if (reason) add(p, { kind: 'advance', terms: basicTerms('advance', 1), reason })
+      const reason = clickTiming ?? repeatRestriction(g, 'advance') ?? advanceReason(g, p)
+      if (reason) add(p, { kind: 'advance', terms: basicTerms('advance', advanceCost), reason })
     }
   }
   // Only use suppression sources already visible to this seat. The
@@ -112,10 +114,10 @@ export function unavailableActions(
   for (const p of active) {
     if (!isVisible(side, p) || suppressed.has(p)) continue
     const d = def(p)
-    if (phase === 'closed' && offered.get(p.uid)?.has('ability')) continue
     ability(p, d.abilities)
     if (side === 'runner' && (d.breaker || d.iceBreakCost !== undefined))
-      for (const blocked of blockedBreaks(g, p, phase)) add(p, blocked)
+      for (const blocked of blockedBreaks(g, p, waiting?.phase ?? phase, d, waiting && paidTiming('closed'))) add(p, blocked)
   }
-  return Object.keys(out).length ? out : undefined
+  // Like publicAction, detach the view from terms shared by printed rules.
+  return Object.keys(out).length ? structuredClone(out) : undefined
 }

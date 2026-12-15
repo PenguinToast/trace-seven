@@ -1,13 +1,13 @@
 import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import type { spendCounters } from './abilityRules.ts'
-import { abilityOffer, combinedCost, type ActionTerms, type OfferLabel } from '../../actionTerms.ts'
+import { combinedCost, type ActionTerms } from '../../actionTerms.ts'
 import type { CardContext } from '../../api.ts'
 import { reply, ask, mechanic } from '../../effects.ts'
 import { cardName, creditMessage, english, msg, type Message } from '../../messages.ts'
 import { activated, type Requirement } from '../../activated.ts'
 import { registry, orderAs, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { addCounters } from './counters.ts'
-import { printedAction, previewTerms } from './click.ts'
+import { abilityDisplay, previewTerms, type AbilityLabel } from './abilityDisplay.ts'
 
 export const C = 'corp'
 
@@ -53,18 +53,14 @@ export const runnerTrash = (fx: Effect): Effect =>
     if (p.marks.runnerTrash && p.marks.wasRezzed) yield* fx(g, p)
   })
 
-export const ability =
-  (
-    label: OfferLabel | ((g: Game, p: Piece) => OfferLabel),
-    badge: Message,
-    n: number,
-    fx: Effect,
-    need?: Requirement,
-  ): NonNullable<Definition['abilities']> =>
-  activated({ ...printedAction(label, n), side: C, need }, (g, p) => [
+export function ability(
+  label: AbilityLabel, badge: Message, n: number, fx: Effect, need?: Requirement,
+): NonNullable<Definition['abilities']> {
+  const display = abilityDisplay(label, n)
+  return activated({ ...display.action, side: C, need }, (g, p) => [
     {
       kind: 'ability',
-      ...abilityOffer(typeof label === 'function' ? label(g, p) : label, n),
+      ...display.offer(g, p),
       pickVerb: english(badge), pickVerbMessage: badge,
       exec: function* () {
         g.spendClicks('corp', n, p)
@@ -73,6 +69,7 @@ export const ability =
       },
     },
   ])
+}
 
 // Counter payments finish synchronously. An effect that can suspend is
 // always last, so its registered continuation owns the rest of the action.

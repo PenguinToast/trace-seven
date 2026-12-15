@@ -2,12 +2,12 @@ import { publicCondition } from '../../publicQuestion.ts'
 import { reply, ask, mechanic } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { msg } from '../../messages.ts'
-import { abilityOffer, type OfferLabel } from '../../actionTerms.ts'
+import type { OfferLabel } from '../../actionTerms.ts'
 export { centralIds as central } from '../../state.ts'
 import { activated, needUnused, type Requirement } from '../../activated.ts'
 import { needCredits } from '../../requirements.ts'
 import { registry } from '../../api.ts'
-import { printedAction } from './click.ts'
+import { abilityDisplay } from './abilityDisplay.ts'
 import type { CardContext, AbilityLimit, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { once, turnLimit } from '../../turnLimits.ts'
 
@@ -62,6 +62,7 @@ export function identityAbility(
   const { oncePerTurn, face = 0, ...profile } = terms
   const { clickCost, creditCost } = profile
   const payment = creditCost ? msg('Pay {0}₡', creditCost) : undefined
+  const display = abilityDisplay(label, clickCost, payment)
   // Absent on another face is different from visible but unaffordable.
   const printed = (p: Piece) => (p.marks.face ?? 0) === face
   const used = (g: Game, p: Piece) => !!oncePerTurn && !once(g, p)
@@ -69,14 +70,14 @@ export function identityAbility(
     ...(oncePerTurn && { turnLimits: [turnLimit('Once per turn', undefined, (_g, p) => printed(p))] }),
     identityAbility: (g, p) => printed(p) ? { ...profile, ...(used(g, p) && { used: true }) } : undefined,
     abilities: activated({
-      ...printedAction(label, clickCost, payment), printed: (_g, p) => printed(p),
+      ...display.action, printed: (_g, p) => printed(p),
       need: (g, p, s, phase) => (oncePerTurn ? needUnused(g, p) : undefined)
         ?? (creditCost ? needCredits(creditCost, g.money(s)) : undefined)
         ?? need?.(g, p, s, phase),
     }, (g, p, s) => {
       return [{
         kind: 'ability',
-        ...abilityOffer(label, clickCost, payment),
+        ...display.offer(g, p),
         exec: function* () {
           stamp(g, p)
           if (creditCost) return yield* activation.resolve({ g, p, print: id, face },

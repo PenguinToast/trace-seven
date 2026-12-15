@@ -2,7 +2,7 @@ import { english, msg, type Message } from '../../engine/messages.ts'
 import { cardLocations } from './choiceLabels.ts'
 import { isTraceSpend } from './traceBids.ts'
 import { cards } from '../../catalog.ts'
-import type { Action, Face, Player, Side, View } from '../../types.ts'
+import type { Action, Face, Player, Side, UnavailableAction, View } from '../../types.ts'
 
 export function ambushAsset(id?: string) {
   const card = id && cards[id]
@@ -82,6 +82,7 @@ export function nextActionView(v: View): View | undefined {
   if (v.winner || v.run || v.phase !== 'response' || v.active !== v.side ||
       v.decision !== v.side || !v.nextActions?.length) return
   return { ...v, phase: 'action', actions: v.nextActions, nextActions: undefined,
+    unavailable: v.nextUnavailable, nextUnavailable: undefined,
     window: undefined, pause: undefined, prompt: undefined, promptMessage: undefined, focus: undefined }
 }
 
@@ -207,6 +208,24 @@ export function board(v: View, actions: Action[], chosen?: Face, guided = false)
 }
 
 export const isCardPick = (a: Action) => a.kind === 'select' || !!a.cardPick
+
+// Keep printed modes in place as their availability changes. A single
+// mode can have several offers. Other commands keep their menu order.
+export function cardRows(actions: Action[], unavailable: UnavailableAction[]) {
+  const rows: (Action | UnavailableAction)[] = [...actions]
+  for (const blocked of unavailable) {
+    const seen = new Set<string>()
+    const before = !blocked.abilityMode || blocked.abilityOrder === undefined ? -1 :
+      rows.findIndex(({ abilityMode }) => {
+        if (!abilityMode || seen.has(abilityMode)) return false
+        seen.add(abilityMode)
+        return seen.size - 1 === blocked.abilityOrder
+      })
+    if (before < 0) rows.push(blocked)
+    else rows.splice(before, 0, blocked)
+  }
+  return rows
+}
 
 // Classify the buttons the player actually sees. Several install sites on
 // the board aren't several abilities, and a priority pass isn't an answer.

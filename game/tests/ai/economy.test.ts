@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { cardAbilities } from '../../engine/actions.ts'
 import { choose } from '../../ai.ts'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
 import { decisionView } from './pilot.ts'
@@ -8,7 +9,7 @@ import { decisionView } from './pilot.ts'
 // corresponding legal effect and check the actual payment and outcome.
 function activate(g: ReturnType<typeof fixture>, id: string) {
   const side = g.active
-  const options = g['paid'](side, 'action', true, true).filter(a => a.id === id)
+  const options = cardAbilities(g, side, { phase: 'action', rez: true, score: true }).filter(a => a.id === id)
   assert.equal(options.length, 2)
   const view = decisionView(g, { side, phase: 'action', options })
   delete view.decklist

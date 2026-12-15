@@ -1,5 +1,5 @@
 import { scoreCandidate, scoreReason } from './agenda.ts'
-import { unavailableActions } from './unavailable.ts'
+import { explainCardActions } from './unavailable.ts'
 import { cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import { collectPrice, quotePrice, recordPrice, type Price, type PricePart } from './priceDetails.ts'
@@ -45,7 +45,8 @@ import {
   domainQuestion, publish, isolatedPhase, isolatedSeat, offer, positionAt, reply,
 } from './effects.ts'
 import {
-  actionKind, repeatRestriction, addExpiringPumps, basics, paidAbilities, sameAbility, windowAbilities, checkActivation,
+  actionKind, repeatRestriction, addExpiringPumps, basics, cardAbilities, clickWindow, priorityCardWindow, responseWindow,
+  windowAbilities, checkActivation,
   paidOrigin, priorityOrigin, type PriorityOrigin, type PaidOrigin,
 } from './actions.ts'
 import { approachPass } from './approachPass.ts'
@@ -1742,10 +1743,8 @@ export class Match implements Game {
   private basics(side: Side) {
     return basics(this, side, this.delayed)
   }
-  private clickActions(side: Side, paid: Option[]) {
-    const clicksOnly = this[side].clicks
-      ? this.paid(side, 'action', false, false).filter(a => !paid.some(b => sameAbility(a, b)))
-      : []
+  private clickActions(side: Side) {
+    const clicksOnly = this[side].clicks ? cardAbilities(this, side, clickWindow) : []
     return [...this.basics(side), ...clicksOnly].filter(
       o => !this.distinctAction || !repeatRestriction(this, actionKind(o)),
     )
@@ -1756,7 +1755,7 @@ export class Match implements Game {
     const d = this.current
     if (this.winner || this.run || this.distinctAction || this.responseRequest ||
         side !== this.active || d.side !== side || d.window !== 'response' || d.priority !== 'first') return
-    return this.clickActions(side, this.paid(side, 'response', false, false))
+    return this.clickActions(side)
   }
   private clickQuote(side: Side, o: Option, stringify = stableJSON) {
     // The check includes the install quote, available hosts, targets and
@@ -1800,16 +1799,13 @@ export class Match implements Game {
     const index = d.options.indexOf(matches[0])
     return this.wireKey(index)
   }
-  private paid(side: Side, phase: string, allowRez: boolean, allowScore: boolean) {
-    return paidAbilities(this, side, phase, allowRez, allowScore)
-  }
   // A combined menu is the offer of a click after two prospective passes.
   // A separate action-only menu means both passes have already happened.
   private responseOptions(side: Side) {
     const d = this.current
     if (this.winner || this.run || this.distinctAction || this.responseRequest ||
         side === this.active || d.side !== this.active || d.phase !== 'action' || d.window !== 'response') return
-    const options = this.paid(side, 'response', true, false)
+    const options = cardAbilities(this, side, responseWindow)
     addExpiringPumps(this, side, options)
     return options
   }
@@ -1882,7 +1878,7 @@ export class Match implements Game {
     this.responsePass = typeof this.responsePass === 'string' ? this.responsePass : this.responsePass.key
     if (this.current?.side === side && privateTiming(this, opponent, mode, 'response')) this.disclose()
     const options = mode === 'smart'
-      ? this.paid(opponent, 'response', !this[side].clicks || beforeVirusCashOut(this), false) : undefined
+      ? cardAbilities(this, opponent, { ...responseWindow, rez: !this[side].clicks || beforeVirusCashOut(this) }) : undefined
     const inactive = options ? responseKey(this, opponent, options) : ''
     if (side === 'runner' && samePurge(this, this.responsePass, inactive)) this.responsePass = inactive
     if (inactive !== this.responsePass || (!!inactive && !!options && (
@@ -2144,10 +2140,11 @@ export class Match implements Game {
     const { state: { side, window, passes }, displaced, allPumps, pause } = context
     const r = this.run
     const phase = priorityPhase(window)
+    const cardWindow = priorityCardWindow(this, window, displaced)
     const options = existing ?? windowAbilities(this, side, window, !!allPumps, !!displaced)
     if (!allPumps && (displaced || window !== 'encounter-ice')) addExpiringPumps(this, side, options)
     if (context.movement)
-      return { side, phase, options: [...movementOptions(this), ...options] }
+      return { side, phase, cardWindow, options: [...movementOptions(this), ...options] }
     options.push(
       action(
         'continue',
@@ -2165,7 +2162,7 @@ export class Match implements Game {
     const ice = !displaced && window === 'approach-ice' && side === 'corp' ? r?.ice : undefined
     const pickHint = ice && !ice.rezzed && !options.some(a => a.kind === 'rez' && a.card === ice.uid)
       ? rezShortfallHint(this, ice) : undefined
-    const decision: Decision = { side, phase, options, window, priority: passes ? 'last' : 'first', ...hintFields(pickHint) }
+    const decision: Decision = { side, phase, cardWindow, options, window, priority: passes ? 'last' : 'first', ...hintFields(pickHint) }
     if (pause) decision.pause = {
       reason: pause.reason,
       option: pause.ability && options.find(a => samePaidAbility(pause.ability!, a)),
@@ -2370,15 +2367,17 @@ export class Match implements Game {
   private actionMenu(side: Side, combine: boolean, explicit: boolean): Decision {
     // Only combine windows while the other seat has preauthorized a pass.
     // Taking a paid option retains priority and rechecks the other seat.
-    const paid = this.paid(side, 'response', combine, combine && side === 'corp')
-    const options = this.clickActions(side, paid)
+    const options = this.clickActions(side)
     const paidActionWindow = combine && !this.distinctAction
+    const priority = priorityCardWindow(this, 'response')
     if (paidActionWindow) {
+      const paid = cardAbilities(this, side, priority)
       addExpiringPumps(this, side, paid)
       for (const option of paid) paidOptions.add(option)
       options.push(...paid)
     }
-    const decision: Decision = { side, phase: 'action', options, paidActionWindow, window: explicit ? undefined : 'response' }
+    const cardWindow = paidActionWindow ? { ...priority, phase: 'action' } : clickWindow
+    const decision: Decision = { side, phase: 'action', options, cardWindow, window: explicit ? undefined : 'response' }
     // Both passes are already authorized here. An answer can finish the
     // action phase in the same step, before discards are calculated.
     if (this.turnWindowOptions && paidActionWindow && this[side].clicks === 0) {
@@ -3234,7 +3233,7 @@ export class Match implements Game {
       ...decision,
     }
     if (viewer === side && !this.winner && this.serial)
-      view.unavailable = unavailableActions(this, view, d, active, suppressed)
+      explainCardActions(this, view, d, active, suppressed)
     if (d.side === viewer && !view.reaction?.queued) {
       const groups = interchangeableSources(this, d, face, choices, view.actions)
       if (groups) view.interchangeable = groups

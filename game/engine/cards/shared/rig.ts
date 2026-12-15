@@ -2,9 +2,8 @@ import { publicCondition } from '../../publicQuestion.ts'
 import { addCounters } from './counters.ts'
 import { ask } from '../../effects.ts'
 import { activated, type Requirement } from '../../activated.ts'
-import { printedAction } from './click.ts'
+import { abilityDisplay, type AbilityLabel } from './abilityDisplay.ts'
 import { labeled, msg } from '../../messages.ts'
-import { abilityOffer, type OfferLabel } from '../../actionTerms.ts'
 import * as L from '../../logMessages.ts'
 import { hasPrintedType as is } from '../../pieces.ts'
 import { publicCard } from '../../projection.ts'
@@ -91,10 +90,13 @@ export const hostedIce = (g: Game, p: Piece, t?: Piece) => p.host === t
 
 export { click } from './click.ts'
 
-export const paid =
-  (label: OfferLabel | ((g: Game, p: Piece) => OfferLabel), fx: Effect, need?: Requirement, pickVerb?: string): NonNullable<Definition['abilities']> =>
-  activated({ ...printedAction(label, 0), side: 'runner', need }, (g, p) =>
-    [{ kind: 'ability', ...abilityOffer(typeof label === 'function' ? label(g, p) : label, 0), pickVerb, exec: () => fx(g, p) }])
+export function paid(
+  label: AbilityLabel, fx: Effect, need?: Requirement, pickVerb?: string,
+): NonNullable<Definition['abilities']> {
+  const display = abilityDisplay(label, 0)
+  return activated({ ...display.action, side: 'runner', need }, (g, p) =>
+    [{ kind: 'ability', ...display.offer(g, p), pickVerb, exec: () => fx(g, p) }])
+}
 
 export { combineAbilities as both } from '../../api.ts'
 

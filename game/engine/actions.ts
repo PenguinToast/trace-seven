@@ -1,28 +1,34 @@
-import { needCredits } from './requirements.ts'
+import { needClicks, needCredits } from './requirements.ts'
 import { reply, ask, mechanic } from './effects.ts'
 import { appendLabel, cardName, english, msg, named, serverName } from './messages.ts'
 import * as L from './logMessages.ts'
 import { cards } from '../catalog.ts'
 import type { Side } from '../types.ts'
-import { choiceValue, sourcePiece, type Flow, type Piece, type Option } from './api.ts'
+import { choiceValue, sourcePiece, type CardWindow, type Flow, type Piece, type Option } from './api.ts'
 import type { Interruption } from './interruption.ts'
 import { breakers, outsidePumps, rankPumps, checkBreakerActivation } from './breakers.ts'
-import { handReason, isEventOrOperation } from './playPlan.ts'
+import { handReason, isEventOrOperation, playQuote } from './playPlan.ts'
 import { offerInstalls } from './installPlan.ts'
 import type { Match } from './match.ts'
 import { priorityPhase, type Stop } from './timing.ts'
 import { action, def, priced, printed } from './pieces.ts'
-import { canRez, rezFee } from './rez.ts'
-import { poolAfter } from './payments.ts'
+import { rezCandidate, rezFee, rezReason } from './rez.ts'
+import { scoreCandidate, scoreReason } from './agenda.ts'
+import { advanceCost, poolAfter } from './payments.ts'
 import { purge } from './purge.ts'
 import { runCosts } from './run.ts'
 import { abilityKind } from './abilityIdentity.ts'
 
+// Printed plays from discard are abilities of that copy. Expend is
+// the same action regardless of which card pays its cost.
+export const printedActionKind = (copy: string, mode?: string | number, kind?: string) =>
+  kind === 'expend' ? kind : abilityKind(copy, mode)
+
 // A basic action is the same regardless of its target. An ability belongs
 // to a specific copy and mode. Neither depends on the button's wording.
-export function actionKind(o: Option) {
-  if (o.dynamic === 'discard-action' || o.kind === 'ability')
-    return abilityKind(o.card!, o[choiceValue])
+export function actionKind(o: Pick<Option, 'kind' | 'card' | 'id' | 'dynamic' | typeof choiceValue>) {
+  if (o.dynamic === 'discard-action' || o.kind === 'ability' || o.kind === 'expend')
+    return printedActionKind(o.card!, o[choiceValue], o.kind)
   if (o.kind === 'play') {
     const type = o.id && cards[o.id].type
     return type === 'operation' || type === 'event' ? type : 'install'
@@ -64,20 +70,14 @@ export function checkActivation(child: Interruption, side: Side, origin: Priorit
   }
 }
 
-// Some cards offer the same paid ability during both the paid window and
-// the action phase. It must never charge a click or count as an action.
-export function sameAbility(a: Option, b: Option) {
-  return a.card === b.card && a.kind === b.kind && a[choiceValue] === b[choiceValue] &&
-    a.dynamic === b.dynamic && a.target === b.target && a.server === b.server
-}
-
 export function playableHand(g: Match, side: Side) {
   const pl = g[side]
   return [...pl.hand, ...pl.other.filter(t => t.host && def(t.host).mod?.hostedAsHand?.(g, t.host, t))]
 }
 
 export const advanceCandidate = (p: Piece) => p.card.type === 'agenda' || def(p).advanceable
-export const advanceFundingReason = (g: Match, p: Piece) => needCredits(1, g.money('corp', 'advance', p))
+export const advanceReason = (g: Match, p: Piece) =>
+  needClicks(1, g.corp.clicks) ?? needCredits(advanceCost, g.money('corp', 'advance', p))
 
 export function repeatRestriction(g: Match, kind: string) {
   if (g.distinctAction && g.flags['action:' + kind]) return msg('Requires a different action this turn.')
@@ -135,7 +135,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
     )
   for (const p of playableHand(g, side)) {
     const d = def(p)
-    options.push(...(d.handAbilities?.(g, p, side, 'action') ?? []))
+    options.push(...(d.handAbilities?.(g, p, side, clickWindow.phase) ?? []))
     const { playWarning } = d
     const addPlay = playWarning || d.play?.runTargets ? (o: Option, cost = 1) => {
       const warning = playWarning?.(g, p) ?? (o.runTargets?.length === 0 ? msg('No affordable server for this run') : undefined)
@@ -144,25 +144,25 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
         o.playWarningMessage = warning
         o.playWarning = english(warning)
         if (typeof o.creditCost === 'number' && !d.payExtra) {
-          const purpose = p.card.type === 'event' || p.card.type === 'operation' ? 'play' : 'install'
+          const purpose = isEventOrOperation(p) ? 'play' : 'install'
           o.poolAfter = poolAfter(g, side, o.creditCost, g.money(side, purpose, p), purpose)
         }
         appendLabel(o, warning)
       }
       add(o, cost)
     } : add
-    if (handReason(g, p)) continue
-    if (isEventOrOperation(p)) {
-      const cost = g.playCost(p)
-      const clicks = 1 + g.extraClicks(p)
-      const play = priced(action('play', msg('Play {0}', cardName(p)), p, () => g.operation(p)), d.variableCost ? null : cost)
+    const quote = isEventOrOperation(p) ? playQuote(g, p) : undefined
+    if (handReason(g, p, quote)) continue
+    if (quote) {
+      const { cost, clicks, price } = quote
+      const play = priced(action('play', msg('Play {0}', cardName(p)), p, () => g.operation(p)), price)
       if (d.play?.runTargets) play.runTargets = d.play.runTargets(g, clicks, cost, d.blanksIdentities)
       addPlay(play, clicks)
     } else {
       offerInstalls(g, side, p, addPlay)
     }
   }
-  for (const p of pl.discard) options.push(...(def(p).discardAbilities?.(g, p, side, 'action') ?? []))
+  for (const p of pl.discard) options.push(...(def(p).discardAbilities?.(g, p, side, clickWindow.phase) ?? []))
   if (side === 'runner') {
     const corp = g.activeCards('corp')
     for (const s of g.servers) {
@@ -186,11 +186,11 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
       )
   } else {
     for (const p of g.installed(side))
-      if (advanceCandidate(p) && !advanceFundingReason(g, p))
+      if (advanceCandidate(p) && !advanceReason(g, p))
         add(
           priced(action('advance', msg('Advance {0}', cardName(p)), p, function* () {
             return yield* basicCost.resolve({ g, p, kind: 'advance' }, g.payments.advance(g, p))
-          }), 1),
+          }), advanceCost),
         )
     if (g.runner.tags > 0 && pl.credits >= 2)
       for (const p of g.rig.filter((t) => printed(t)?.type === 'resource')) {
@@ -254,22 +254,27 @@ const selectedTrash = reply(function* (data: TrashCost, card?: Piece): Flow {
 const chooseTrash = ask({ choose: 'trash-from-hq' },
   ({ g, p }: TrashCost) => g.pick('corp', msg('Trash from HQ'), g.corp.hand, false, p, { purpose: 'trash' }), selectedTrash)
 
-export function iceRezTiming(g: Match, p: Piece, phase: string) {
+export function windowRezReason(g: Match, p: Piece, { phase, rez }: CardWindow) {
   if (p.card.type === 'ice' && !def(p).rezAsNonIce?.(g, p) &&
       !(phase === 'approach-ice' && g.run?.ice === p))
     return msg('Only when the Runner approaches this ice.')
+  return rez ? rezReason(g, p) : msg('Requires a rez window.')
 }
 
-export function paidAbilities(g: Match, side: Side, phase: string, allowRez: boolean, allowScore: boolean): Option[] {
+export const windowScoreReason = (g: Match, p: Piece, { score }: CardWindow) =>
+  score ? scoreReason(g, p) : msg('Requires a scoring window.')
+
+export function cardAbilities(g: Match, side: Side, window: CardWindow): Option[] {
+  const { phase } = window
   const all: Option[] = []
-  if (side === 'corp')
+  if (side === 'corp' && (window.rez || window.score))
     for (const p of g.installed('corp')) {
-      if (allowRez && !iceRezTiming(g, p, phase) && canRez(g, p)) {
+      if (rezCandidate(p) && !windowRezReason(g, p, window)) {
         const rez = priced(action('rez', msg('Rez {0}', cardName(p)), p, () => g.rez(p)), rezFee(g, p))
         rez[sourcePiece] = p
         all.push(rez)
       }
-      if (allowScore && g.canScore(p))
+      if (scoreCandidate(p) && !windowScoreReason(g, p, window))
         all.push(action('score', msg('Score {0}', cardName(p)), p, () => g.agenda(p, 'corp')))
     }
   for (const p of g.activeCards()) {
@@ -295,18 +300,25 @@ export function paidAbilities(g: Match, side: Side, phase: string, allowRez: boo
   return all
 }
 
-export const rezWindow = (window: Stop) => window !== 'movement' && window !== 'encounter-ice'
-export const scoreWindow = (g: Match, window: Stop) =>
-  g.active === 'corp' && (window === 'response' || window === 'start-window')
+export const clickWindow: CardWindow = { phase: 'action-only' }
+export const responseWindow: CardWindow = { phase: 'response', rez: true }
+
+export function priorityCardWindow(g: Match, window: Stop, displaced = false): CardWindow {
+  return {
+    phase: displaced ? 'movement' : priorityPhase(window),
+    rez: window !== 'movement' && window !== 'encounter-ice',
+    score: g.active === 'corp' && (window === 'response' || window === 'start-window'),
+  }
+}
 
 // The shortcut preview and the real priority decision must include the
 // same pumps, including boosts GameDragon Pro retains for the whole run.
 export function windowAbilities(
   g: Match, side: Side, window: Stop, allPumps = false, displaced = false,
 ) {
-  const phase = displaced ? 'movement' : priorityPhase(window)
-  const options = paidAbilities(g, side, phase, rezWindow(window), scoreWindow(g, window))
-  if (side === 'runner' && phase !== 'encounter-ice' &&
+  const timing = priorityCardWindow(g, window, displaced)
+  const options = cardAbilities(g, side, timing)
+  if (side === 'runner' && timing.phase !== 'encounter-ice' &&
       (allPumps || (g.run && g.rig.some(p => def(p).mod?.retainBoost))))
     options.push(...outsidePumps(g, allPumps ? 'all' : 'retained'))
   return options

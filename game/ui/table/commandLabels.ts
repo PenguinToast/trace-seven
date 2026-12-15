@@ -1,4 +1,4 @@
-import type { Action, Face, Player, View } from '../../types.ts'
+import type { Action, Face, Player, UnavailableAction, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { decisionMessage } from '../../decisionLabels.ts'
 import { clickAmount, termsOffer } from '../../engine/actionTerms.ts'
@@ -17,10 +17,10 @@ const line = (...parts: (Message | undefined | false)[]) => joinMessages(parts.f
 const full = (a: Action) => a.labelMessage ?? msg('@legacy', a.label)
 
 // The rail already names a credit-priced ability, so show its payment once.
-export function identityMove(ability: NonNullable<Player['identityAbility']>, action?: Action, render = english) {
+export function identityMove(ability: NonNullable<Player['identityAbility']>, action?: Action | UnavailableAction, render = english) {
   if (action?.terms) return render(termsOffer(action.terms).labelMessage)
   const { caption, clickCost, creditCost } = ability
-  const effect = creditCost || !action ? msg(caption) : full(action)
+  const effect = !creditCost && action && 'key' in action ? full(action) : msg(caption)
   return render(line(effect, !!clickCost && clickAmount(clickCost), !!creditCost && price(creditCost)))
 }
 
@@ -35,6 +35,10 @@ function abbreviated(message: Message, verb: Message): Message {
 export type OptionText = {
   verb: string; gain?: string; cost?: string; detail?: string; icon?: ActionCaption['icon']; immediate?: boolean
   creditGain?: boolean
+}
+
+export function optionLabel({ verb, gain, cost, detail }: OptionText) {
+  return [verb, gain, cost, detail].filter(Boolean).join(' · ')
 }
 
 export function optionText(caption: ActionCaption, render: (m: Message) => string, detail?: string): OptionText {
@@ -105,7 +109,7 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
       const review = a.programInstall && installIntent(v, a, editInstall)
       const caption = actionCaption(a, v) ?? { verb: move, cost: review && a.installCost != null ? price(a.installCost) : undefined }
       const option = optionText(review ? { ...caption, verb: msg('Install & trash programs…') } : caption, render, detail)
-      const label = [option.verb, option.cost, option.detail].filter(Boolean).join(' · ')
+      const label = optionLabel(option)
       return { label, spoken: label, option }
     }
     const cost = a.kind === 'play' && a.clickCost && a.clickCost > 1 ? clicks(a.clickCost) : undefined

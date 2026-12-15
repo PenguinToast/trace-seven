@@ -1,4 +1,4 @@
-import { previewTerms } from '../shared/click.ts'
+import { previewTerms } from '../shared/abilityDisplay.ts'
 import { activated, needUnused, needHosted } from '../../activated.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'

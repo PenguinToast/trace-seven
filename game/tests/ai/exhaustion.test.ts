@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { cardAbilities } from '../../engine/actions.ts'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
 import { start } from '../rulings/corpRulingsHelpers.ts'
 import { decide } from '../../ai.ts'
@@ -12,7 +13,7 @@ function lateTurn(deck: number) {
   g.corp.deck.length = deck
   const pilot = hardPilot(g, 'corp', { sure_gamble: 3 })
   const pick = () => {
-    const options = [...g['basics']('corp'), ...g['paid']('corp', 'action', true, true)]
+    const options = [...g['basics']('corp'), ...cardAbilities(g, 'corp', { phase: 'action', rez: true, score: true })]
     return options[pilot({ side: 'corp', phase: 'action', options })]
   }
   return { g, pilot, pick }

@@ -26,6 +26,14 @@ export function basicTerms(kind: keyof typeof basicEffects, creditCost?: number 
   return { effect: basicEffects[kind], cost: clicks && credits ? joinMessages([clicks, credits], ' + ') : clicks ?? credits }
 }
 
+export const chooseInstallDestination = msg('Choose where to install')
+
+export function installTerms(price?: number | null, chooseHost = false, clicks = 1): ActionTerms {
+  return chooseHost
+    ? { ...basicTerms('install', undefined, clicks), detail: chooseInstallDestination }
+    : basicTerms('install', price, clicks)
+}
+
 export function describe(label: string | Message, terms: ActionTerms) {
   return { ...labeled(typeof label === 'string' ? msg(label) : label), terms }
 }

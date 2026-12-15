@@ -1,3 +1,4 @@
+import { publicQuote } from '../shared/abilityDisplay.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { prototypePayouts, prototypeReward } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -159,7 +160,7 @@ export const assetCards: Record<string, Definition> = {
       }),
     },
     abilities: ability(
-      (_g, p) => ({ ...harvesterIncome(p).terms, cost: trashSelf.cost }),
+      publicQuote((_g, p) => ({ ...harvesterIncome(p).terms, cost: trashSelf.cost })),
       msg('Cash out'), 0, function* (g, p) {
         const { amount } = harvesterIncome(p)
         return yield* cybersandHarvesterRule.resolve({ g, amount }, trashSelf.pay(g, p))
@@ -222,10 +223,10 @@ export const assetCards: Record<string, Definition> = {
     ...atStart(orderAs('fixed', function* (g, p) {
       g.store(p, 3)
     })),
-    abilities: ability((_g, p) => ({
+    abilities: ability(publicQuote((_g, p) => ({
       effect: msg('Take {0}₡', credit(p)), creditGain: true, cue: 'credits',
       cost: msg('Return this card to HQ'), detail: msg('You may install 1 card from HQ.'),
-    }), msg('Return'), 1, function* (g, p) {
+    })), msg('Return'), 1, function* (g, p) {
       g.withdraw(p, credit(p), 'poolFirst')
       g.move(p, 'hand')
       yield* install(g, p)

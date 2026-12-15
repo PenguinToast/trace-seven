@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { cardAbilities } from '../../engine/actions.ts'
 import { decide } from '../../ai.ts'
 import { context } from '../../ai/context.ts'
 import { responseRisk } from '../../ai/runner/targets.ts'
@@ -23,7 +24,7 @@ function pilot(g: Game, side: 'runner' | 'corp', opponent: Record<string, number
 
 function action(g: Game, opponent: Record<string, number> = kill) {
   const side = 'runner'
-  const options = [...g['basics'](side), ...g['paid'](side, 'action', false, false)]
+  const options = [...g['basics'](side), ...cardAbilities(g, side, { phase: 'action' })]
   g['current'] = { side, phase: 'action', options }
   return decide(g.project(side), 'hard', {}, opponent).action
 }
@@ -209,7 +210,7 @@ test('A fifth click funds two Deep Dive accesses through a breaker waiting on Ma
   const own = { deep_dive: 1, gauss: 1, madani: 1, dr_nuka_vrolyck: 1, pinhole_threading: 1 }
   const choose = pilot(g, 'runner', { palisade: 1, hedge_fund: 3, offworld_office: 1, superconducting_hub: 1 }, own)
   const pick = () => {
-    const options = [...g['basics']('runner'), ...g['paid']('runner', 'action', false, false)]
+    const options = [...g['basics']('runner'), ...cardAbilities(g, 'runner', { phase: 'action' })]
     return options[choose({ side: 'runner', phase: 'action', options })]
   }
   g.runner.clicks = 5

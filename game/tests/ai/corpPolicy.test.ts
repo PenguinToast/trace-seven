@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { cardAbilities } from '../../engine/actions.ts'
 import { fixture, add, next, rez, play, put, run } from '../rulings/rigCases.ts'
 import type { Match } from '../../engine.ts'
 import type { Decision } from '../../engine/api.ts'
@@ -20,7 +21,7 @@ function pilot(m: Match, decklist: Record<string, number>, memory: Memory = {}, 
     return v.actions.findIndex(a => a.key === key)
   }
   return (execute = true) => {
-    const options = [...m['basics']('corp'), ...m['paid']('corp', 'action', true, true)]
+    const options = [...m['basics']('corp'), ...cardAbilities(m, 'corp', { phase: 'action', rez: true, score: true })]
     const a = options[decide({ side: 'corp', phase: 'action', options })]
     if (execute && a.exec) play(a.exec(), decide)
     return a

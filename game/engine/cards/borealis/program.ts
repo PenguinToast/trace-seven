@@ -3,7 +3,8 @@ import { activated, needCounter } from '../../activated.ts'
 import { attachInstalled } from '../../pieces.ts'
 import { abilityLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
+import { describe } from '../../actionTerms.ts'
+import { cardName, joinMessages, msg } from '../../messages.ts'
 import { abilityMode, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -41,6 +42,9 @@ const hush: Effect = function* (g, p) {
 const begemotCore = 1
 const gripCopy = (g: Game, p: Piece) => g.runner.hand.find(t => t.id === p.id)
 const hyperbaricCost = 2
+const hyperbaricOffer = describe('Pay 2 credits to place 1 power counter', {
+  effect: msg('Add 1 power counter'), cost: msg('{0}₡', hyperbaricCost), cue: 'charge',
+})
 
 export const programCards: Record<string, Definition> = {
   begemot: {
@@ -79,7 +83,7 @@ export const programCards: Record<string, Definition> = {
     ),
   },
   hyperbaric: {
-    quickAbility: { badge: joinMessages([msg('+1 power'), msg('{0}₡', 2)]), repeat: true },
+    quickAbility: { badge: joinMessages([msg('+1 power'), hyperbaricOffer.terms.cost!]), repeat: true },
     smartStop: ({ game, window }) => window === 'response' && game.active === 'runner',
     pumpBenefit: (g, p, ice) => !ice,
 
@@ -89,13 +93,13 @@ export const programCards: Record<string, Definition> = {
     }),
     strength: (g, p) => p.counters.power ?? 0,
     abilities: activated({
-      kind: 'pump', terms: { effect: msg('Add 1 power counter'), cost: msg('{0}₡', hyperbaricCost), cue: 'charge' },
+      kind: 'pump', terms: hyperbaricOffer.terms,
       need: (g, p, side) => needCredits(hyperbaricCost, g.money(side, 'ability', p)),
     }, (g, p, side, phase) => phase === 'outside-pump' ? [] : [
       {
         kind: 'ability',
         card: p.uid,
-        ...labeled(msg('Pay 2 credits to place 1 power counter')),
+        ...hyperbaricOffer,
         dynamic: 'pump',
         creditCost: hyperbaricCost,
         exec: function* () {
@@ -211,7 +215,7 @@ export const programCards: Record<string, Definition> = {
 
 const hyperbaricRule = cardRule('hyperbaric', function* ({ g, p }: CardContext): Flow {
     g.boost(p, () => counter(p, 'power', 1))
-  }, (child, state) => child.pays(state.p.owner, state.p, 2, 'ability'))
+  }, (child, state) => child.pays(state.p.owner, state.p, hyperbaricCost, 'ability'))
 
 const abaasyTrashCardTarget = ask({ card: 'abaasy', choose: 'card-to-trash-for-draw' },
   ({ g, p }: CardContext) => g.pick('runner', msg('Trash a card to draw 1'), g.runner.hand, true, p, { purpose: 'trash' }),

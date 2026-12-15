@@ -1,6 +1,6 @@
 import { activated, needCounter } from '../../activated.ts'
 import { needCredits } from '../../requirements.ts'
-import { breakRestriction, needIce, needIceType, needStrength } from '../../breakRequirements.ts'
+import { breakLabel, breakRestriction, needIce, needIceType, needStrength, pumpTerms } from '../../breakRequirements.ts'
 import { publicCondition } from '../../publicQuestion.ts'
 import { payCredits, spendClicks, termsOffer } from '../../actionTerms.ts'
 import { EncounterRow, namedSub } from '../../encounterSubs.ts'
@@ -12,7 +12,7 @@ import { hasPrintedType as is } from '../../pieces.ts'
 import { combined, conditional, risk } from '../../encounterData.ts'
 import { choiceValue, combineAbilities, duringRun, orderAs, registry, wrapEffect } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
-import { boostWithCounter, breakLabel, singleBreak, type PerSubCost } from '../../breakers.ts'
+import { boostWithCounter, singleBreak, type PerSubCost } from '../../breakers.ts'
 import { turnLimit } from '../../turnLimits.ts'
 
 export { is }
@@ -297,7 +297,7 @@ export const tokenPump = (type: PumpCounter, n: number): Definition => ({
     counter(p, type, n)
   }),
   abilities: activated({
-    side: 'runner', kind: 'pump', terms: counterPumpTerms(type), need: (_g, p) => needCounter(p, type),
+    side: 'runner', kind: 'pump', publicTerms: pumpTerms(counterPumpTerms(type)), need: (_g, p) => needCounter(p, type),
   }, (g, p, _side, phase) =>
     phase === 'encounter-ice' || phase === 'outside-pump'
       ? [
@@ -305,7 +305,7 @@ export const tokenPump = (type: PumpCounter, n: number): Definition => ({
             kind: 'ability',
             card: p.uid,
             ...choiceLabel({ kind: 'counterPump', type }),
-            ...(phase === 'outside-pump' && { terms: counterPumpTerms(type) }),
+            terms: counterPumpTerms(type),
             dynamic: 'pump',
             exec: function* () {
               boostWithCounter(g, p, type)
@@ -355,24 +355,22 @@ export const upAll = (n: number): Effect =>
 export const switchPump = (type: string, cost: number, n: number) => breaker(type, 0, 0, cost, n)
 
 // Non-credit and mixed costs are deliberately paid one activation at a time.
-export const customBreak =
-  (
-    type: string,
-    n: number,
-    need: (g: Game, p: Piece) => Message | undefined,
-    cost: number | string | Message,
-    pay: Effect | PerSubCost,
-  ): NonNullable<Definition['abilities']> =>
-  activated({
-    side: 'runner', kind: 'break', terms: {
-      effect: breakLabel(n),
-      cost: typeof pay === 'string' ? msg('{0}₡ + {1}', 'X', breakCostLabel(cost)) : breakCostLabel(cost),
-    },
+export function customBreak(
+  type: string, n: number, need: (g: Game, p: Piece) => Message | undefined,
+  cost: number | string | Message, pay: Effect | PerSubCost,
+): NonNullable<Definition['abilities']> {
+  const perSub = typeof pay === 'string'
+  const otherCost = breakCostLabel(cost)
+  const terms = (count?: number) => ({
+    effect: perSub && count ? msg('Break {0}', count) : breakLabel(count ?? n),
+    cost: perSub ? msg('{0}₡ + {1}', count ?? 'X', otherCost) : otherCost,
+  })
+  return activated({
+    side: 'runner', kind: 'break', terms: terms(),
     need: (g, p, _side, phase) => needIce(g, phase) ?? needIceType(g, type) ?? breakRestriction(g, p)
       ?? need(g, p) ?? needStrength(g, p)
-      ?? (typeof pay === 'string' ? needCredits(1, g.money('runner', 'ability', p)) : undefined),
+      ?? (perSub ? needCredits(1, g.money('runner', 'ability', p)) : undefined),
   }, (g, p) => {
-    const perSub = typeof pay === 'string'
     const r = g.run!, t = r.ice!
     const max = Math.min(
       n,
@@ -382,19 +380,20 @@ export const customBreak =
     )
     if (!max) return []
     const options = perSub ? Array.from({ length: max }, (_, i) => i + 1) : [max]
-    const otherCost = breakCostLabel(cost)
-    return options.map((count) => ({
-      kind: 'ability',
-      [choiceValue]: 'custom-break/' + count,
-      card: p.uid,
-      ...labeled(joinMessages([
-        !perSub && count > 1 ? msg('Break up to {0}', count) : msg('Break {0}', count),
-        perSub ? msg('{0}₡ + {1}', count, otherCost) : otherCost,
-      ])),
-      creditCost: perSub ? count : typeof cost === 'number' ? cost : undefined,
-      ...singleBreak(g, p, count, otherCost, pay),
-    }))
+    return options.map((count) => {
+      const offer = terms(count)
+      return {
+        kind: 'ability',
+        [choiceValue]: 'custom-break/' + count,
+        card: p.uid,
+        ...labeled(joinMessages([offer.effect, offer.cost])),
+        terms: offer,
+        creditCost: perSub ? count : typeof cost === 'number' ? cost : undefined,
+        ...singleBreak(g, p, count, otherCost, pay),
+      }
+    })
   })
+}
 
 function breakCostLabel(cost: number | string | Message) {
   return typeof cost === 'number' ? msg('{0}₡', cost) : typeof cost === 'string' ? msg(cost) : cost
@@ -412,7 +411,7 @@ export function stealthPump(type: string, change: StealthChange, extra?: Definit
   const weaken = change < 0 ? weakenIceOffer(-change, cost) : undefined
   const terms = weaken?.terms ?? { effect: msg('+{0} strength', change), cost }
   const pump = activated({
-    side: 'runner', kind: 'pump', terms,
+    side: 'runner', kind: 'pump', publicTerms: weaken ? () => terms : pumpTerms(terms),
     need: (g, p, _side, phase) => (change < 0 ? needIce(g, phase) ?? needIceType(g, type) : undefined)
       ?? (extraBreak(g, p, 1, 'stealth') ? undefined : msg('Requires a stealth credit.')),
   }, (g, p, _side, phase) => {
@@ -423,7 +422,7 @@ export function stealthPump(type: string, change: StealthChange, extra?: Definit
         kind: 'ability',
         ...choiceLabel({ kind: 'stealth', change }),
         ...weaken,
-        ...(phase === 'outside-pump' && { terms }),
+        terms,
         dynamic: 'pump',
         creditCost: 1,
         [choiceValue]: 'stealth',

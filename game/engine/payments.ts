@@ -12,6 +12,8 @@ import { attribution } from './resources.ts'
 import type { ReactionWindow } from './reactions.ts'
 import type { Occurrence } from './state.ts'
 
+export const advanceCost = 1
+
 export function creditSources(g: Game, side: Side, purpose: string, target?: Piece) {
   return g.activeCards(side).filter(p =>
     p.counters.credit > 0 &&
@@ -523,7 +525,7 @@ export class Payments {
   }
 
   *advance(g: Match, target: Piece): Flow {
-    const payment: Payment = { side: 'corp', amount: 1, purpose: 'advance', target }
+    const payment: Payment = { side: 'corp', amount: advanceCost, purpose: 'advance', target }
     return yield* Payments.allocate({ g, payment })
   }
 

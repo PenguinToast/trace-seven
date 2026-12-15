@@ -1,3 +1,4 @@
+import { publicQuote } from '../shared/abilityDisplay.ts'
 import { needUnused } from '../../activated.ts'
 import { addCounters } from '../shared/counters.ts'
 import { ask } from '../../effects.ts'
@@ -28,10 +29,10 @@ export const resourceCards: Record<string, Definition> = {
     when: { success: (g, p) => source(g, p) && !!g.run!.flags['eligible:' + g.run!.server] },
     on: { success: take(redPayout, true) },
     abilities: click(
-      (_g, p) => ({
+      publicQuote((_g, p) => ({
         effect: msg('Run a central you haven’t run this turn'), cue: 'run',
         detail: joinMessages([msg('Take {0}₡ on success', Math.min(redPayout, p.counters.credit || 0)), msg('Trashed when empty')]),
-      }),
+      })),
       msg('Run'),
       runEvent('red_team', freshCentral),
       g => g.servers.some(s => freshCentral(s, g)) ? undefined : msg('You have run every central server this turn.'),

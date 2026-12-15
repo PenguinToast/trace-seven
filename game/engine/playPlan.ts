@@ -7,16 +7,21 @@ export const isEventOrOperation = (p: Piece) => p.card.type === 'operation' || p
 
 // A card effect can grant the play itself. Additional click costs apply
 // even then, but the basic action's click only applies to direct plays.
-export function playReason(g: Game, p: Piece, baseClicks = 0) {
-  return needClicks(baseClicks + g.extraClicks(p), g[p.owner].clicks)
-    ?? def(p).playRestriction?.(g, p)
-    ?? needCredits(g.playCost(p), g.money(p.owner, 'play', p))
+export function playQuote(g: Game, p: Piece, baseClicks = 1) {
+  const cost = g.playCost(p)
+  return { clicks: baseClicks + g.extraClicks(p), cost, price: def(p).variableCost ? null : cost }
 }
 
-export const playActionReason = (g: Game, p: Piece) => playReason(g, p, 1)
+export function playReason(g: Game, p: Piece, quote = playQuote(g, p, 0)) {
+  return needClicks(quote.clicks, g[p.owner].clicks)
+    ?? def(p).playRestriction?.(g, p)
+    ?? needCredits(quote.cost, g.money(p.owner, 'play', p))
+}
 
-export function handReason(g: Game, p: Piece) {
+export const playActionReason = (g: Game, p: Piece) => playReason(g, p, playQuote(g, p))
+
+export function handReason(g: Game, p: Piece, quote?: ReturnType<typeof playQuote>) {
   return isEventOrOperation(p)
-    ? playActionReason(g, p)
+    ? playReason(g, p, quote ?? playQuote(g, p))
     : needClicks(1, g[p.owner].clicks) ?? installReason(g, p)
 }

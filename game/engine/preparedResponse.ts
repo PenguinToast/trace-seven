@@ -41,6 +41,9 @@ function target(g: Match, d: Decision, side: Side, pending?: Prepared): Target |
     if (game) return { game, when: 'continue', window: position ? 'approach-ice' : 'approach-server' }
   }
   if (!d.priority || !d.window) return
+  // Priority at the old ice may finish after the Runner has moved.
+  // The engine cannot honor a prepared answer for the displaced window.
+  if (d.cardWindow && d.cardWindow.phase !== priorityPhase(d.window)) return
   // An opposing play already cancels the queued answer and returns priority.
   if (g.priorityIntent?.side === side && g.priorityIntent.state === 'queued') return
   if (r && d.window === 'inward' && (side === 'runner' && d.priority === 'last' || pending?.window === 'approach-ice')) {

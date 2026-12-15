@@ -566,6 +566,8 @@ export type PersistentChoice = {
 // Display only. These controls have no key, targets or executable choice.
 export type UnavailableAction = {
   kind?: 'play' | 'install' | 'advance' | 'rez' | 'score' | 'break' | 'pump' | 'expend'
+  abilityMode?: string
+  abilityOrder?: number
   terms: import('./engine/actionTerms.ts').ActionTerms
   reason: Message
 }
@@ -617,6 +619,7 @@ export type View = {
   responding?: Side
   // Live seat controls. A planned click is private until it is actually played.
   nextActions?: Action[]
+  nextUnavailable?: View['unavailable']
   nextAction?: Action
   turnPasses?: Side[]
   // Private, one-shot choices while the other seat decides. The selected

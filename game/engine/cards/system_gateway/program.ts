@@ -1,4 +1,5 @@
-import { needHostIce } from '../../breakRequirements.ts'
+import { publicQuote } from '../shared/abilityDisplay.ts'
+import { needHostIce, needIce } from '../../breakRequirements.ts'
 import { activated, needCounter } from '../../activated.ts'
 import { addCounters } from '../shared/counters.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
@@ -66,7 +67,7 @@ export const programCards: Record<string, Definition> = {
     orderText: { turnStart: msg('Place 1 virus counter here.') },
     ...virusCard(),
     abilities: click(
-      (_g, p) => ({ ...gainCredits(fermenterPayout(p)), cost: trashSelf.cost }),
+      publicQuote((_g, p) => ({ ...gainCredits(fermenterPayout(p)), cost: trashSelf.cost })),
       msg('Cash out'),
       function* (g, p) {
         return yield* fermenterRule.resolve({ g, amount: fermenterPayout(p) }, trashSelf.pay(g, p))
@@ -83,7 +84,7 @@ export const programCards: Record<string, Definition> = {
     on: { success: virus },
     abilities: activated({
       terms: leechOffer.terms,
-      need: (_g, p, _s, phase) => phase === 'encounter-ice' ? needCounter(p, 'virus', leech.cost) : msg('Only while encountering ice.'),
+      need: (g, p, _s, phase) => needIce(g, phase) ?? needCounter(p, 'virus', leech.cost),
     }, (g, p) => [
       {
         kind: 'ability',

@@ -1,10 +1,10 @@
 import { ask } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { english, msg, type Message } from '../../messages.ts'
-import { abilityOffer, type ActionTerms } from '../../actionTerms.ts'
+import type { ActionTerms } from '../../actionTerms.ts'
 import { activated, needCounter, type Requirement } from '../../activated.ts'
 import { orderAs, registry } from '../../api.ts'
-import { printedAction } from './click.ts'
+import { abilityDisplay } from './abilityDisplay.ts'
 import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnChoice } from '../../persistentChoices.ts'
 import { turnLimit, usedThisTurn } from '../../turnLimits.ts'
@@ -51,21 +51,17 @@ export const isCorp = (g: Game, p: Piece) => g.corp.scored.includes(p)
 
 const agendaCost = 1
 const counter = L.counter(agendaCost, 'agenda')
-export const paid =
-  (
-    terms: ActionTerms,
-    badge: Message,
-    fn: Effect,
-    need?: Requirement,
-    click = false,
-  ): Definition['abilities'] =>
-  activated({
-    ...printedAction(terms, Number(click), counter), side: 'corp',
+export function paid(
+  terms: ActionTerms, badge: Message, fn: Effect, need?: Requirement, click = false,
+): NonNullable<Definition['abilities']> {
+  const display = abilityDisplay(terms, Number(click), counter)
+  return activated({
+    ...display.action, side: 'corp',
     need: (g, p, side, phase) => needCounter(p, 'agenda', agendaCost) ?? need?.(g, p, side, phase),
   }, (g, p) => [
     {
       kind: 'ability',
-      ...abilityOffer(terms, click ? 1 : 0, counter),
+      ...display.offer(g, p),
       pickVerb: english(badge), pickVerbMessage: badge,
       exec: function* () {
         p.counters.agenda -= agendaCost
@@ -78,6 +74,7 @@ export const paid =
       },
     },
   ])
+}
 
 export const both = (effect: Effect): Definition => ({ score: effect, steal: effect })
 
