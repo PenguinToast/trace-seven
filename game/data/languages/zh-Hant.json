@@ -11287,5 +11287,7 @@
   "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery.": "現在，如果已驗證的 @gmail.com 地址與現有 Trace Seven 帳號的地址相同，選擇「使用 Google 繼續」即可自動連結兩個帳號。即使在復原帳號後，也不需要輸入遊戲密碼。",
   "In matches and replays, your opponent’s hand now appears above the board when there’s room. Hidden cards stay facedown.": "現在對局和重播中，空間足夠時會在牌桌上方顯示對手的手牌。隱藏的牌仍然只顯示卡背。",
   "HQ access": "讀取總部",
-  "When the Corp’s hand is faceup above the board, a pulse now shows which card the Runner accesses from HQ.": "當公司的手牌正面朝上顯示在牌桌上方時，潛襲者從總部讀取的牌現在會閃亮一下。"
+  "When the Corp’s hand is faceup above the board, a pulse now shows which card the Runner accesses from HQ.": "當公司的手牌正面朝上顯示在牌桌上方時，潛襲者從總部讀取的牌現在會閃亮一下。",
+  "In-game chat timestamps": "對局聊天訊息的傳送時間",
+  "Tap or hover over the sender’s name in match chat to see when a message was sent. Chat and the match log use the same clock format.": "在對局聊天中，點選傳送者的名字或將滑鼠游標移到名字上，即可查看訊息的傳送時間。聊天與對局紀錄使用相同的時間格式。"
 }

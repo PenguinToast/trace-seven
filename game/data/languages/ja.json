@@ -11268,5 +11268,7 @@
   "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery.": "「Google で続行」を選ぶと、確認済みの @gmail.com アドレスが既存の Trace Seven アカウントのアドレスと一致すれば、自動で連携されるようになりました。アカウントを復旧した後も、ゲームのパスワードは不要です。",
   "In matches and replays, your opponent’s hand now appears above the board when there’s room. Hidden cards stay facedown.": "対戦中やリプレイ再生中に、スペースがあれば盤面の上部に相手の手札が表示されるようになりました。非公開のカードは裏向きのままです。",
   "HQ access": "HQへのアクセス",
-  "When the Corp’s hand is faceup above the board, a pulse now shows which card the Runner accesses from HQ.": "盤面の上部にコーポの手札が表向きで表示されているとき、ランナーがHQからアクセスしたカードが光るようになりました。"
+  "When the Corp’s hand is faceup above the board, a pulse now shows which card the Runner accesses from HQ.": "盤面の上部にコーポの手札が表向きで表示されているとき、ランナーがHQからアクセスしたカードが光るようになりました。",
+  "In-game chat timestamps": "対戦チャットの送信時刻",
+  "Tap or hover over the sender’s name in match chat to see when a message was sent. Chat and the match log use the same clock format.": "対戦チャットで送信者の名前をタップするかカーソルを合わせると、メッセージの送信時刻を確認できます。チャットと対戦ログには同じ時刻形式が適用されます。"
 }

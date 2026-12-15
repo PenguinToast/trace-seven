@@ -1,8 +1,9 @@
-import { memo, useEffect, useState } from 'react'
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLanguage, type LogClockFormat } from '../i18n/language.tsx'
 import { Readout } from './Readout.tsx'
+import './logTime.css'
 
-export function logClock(locale: string, timed: boolean, live: boolean, format: LogClockFormat) {
+function logClock(locale: string, timed: boolean, live: boolean, format: LogClockFormat) {
   const browser = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions()
   const device = new Intl.Locale(browser.locale)
   const game = new Intl.Locale(locale)
@@ -25,7 +26,23 @@ export function logClock(locale: string, timed: boolean, live: boolean, format: 
   }
 }
 
-export const LogTime = memo(function LogTime({ clock, first, last }: { clock: ReturnType<typeof logClock>; first?: number; last?: number }) {
+export function useLogClock(timed: boolean, live: boolean) {
+  const { locale, logClock: format } = useLanguage()
+  return useMemo(() => logClock(locale, timed, live, format), [locale, timed, live, format])
+}
+
+export type LogClock = ReturnType<typeof logClock>
+
+type Props = {
+  clock: LogClock
+  first?: number
+  last?: number
+  className?: string
+  label?: string
+  children?: ReactNode
+}
+
+export const LogTime = memo(function LogTime({ clock, first, last, className, label, children }: Props) {
   const { t } = useLanguage()
   const [visible, show] = useState(false)
   const [, tick] = useState(0)
@@ -46,9 +63,11 @@ export const LogTime = memo(function LogTime({ clock, first, last }: { clock: Re
   const short = last === undefined ? '—' : clock.short.format(last)
   const precise = (ms?: number) => ms === undefined ? t('Time not recorded') : clock.time(ms)
   const firstDate = visible && range && first !== undefined ? clock.date.format(first) : undefined
-  return <Readout className={clock.timed ? 'eventWhen eventTime' : 'eventWhen'} preferAbove
+  const when = date ? date + ' · ' + short : t('Time not recorded')
+  const trigger = className ?? (clock.timed ? 'eventWhen eventTime' : 'eventWhen')
+  return <Readout className={'timeReadout ' + trigger} preferAbove
     onTipChange={show} icon={visible ? 'clock' : undefined}
-    localizedLabel label={date ? date + ' · ' + short : t('Time not recorded')}
+    localizedLabel label={label ? label + ' · ' + when : when}
     heading={visible && (date ?? t('Timestamps'))}
     help={visible && <span className="eventTimes">
       {range && <span>{t('Last')}</span>}
@@ -61,6 +80,6 @@ export const LogTime = memo(function LogTime({ clock, first, last }: { clock: Re
         </span>
       </>}
     </span>}>
-    {clock.timed && (last === undefined ? short : <time dateTime={new Date(last).toISOString()}>{short}</time>)}
+    {children ?? (clock.timed && (last === undefined ? short : <time dateTime={new Date(last).toISOString()}>{short}</time>))}
   </Readout>
 })

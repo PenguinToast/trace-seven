@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## In-game chat timestamps · December 14, 2026
+
+The 68 emulated layouts above passed across Chromium and WebKit, including 11 docked chats and 57 dialogs. Three Chromium layouts (382×580, 594×368 and 385×609) passed on retry after waiting for the popover to settle before checking its bounds. No physical devices or screen readers were tested.
+
+- Opened chat from an incoming preview. Checked hover, tap, keyboard focus, dismissal, unread navigation, repeated messages, drafts across rotation and the saved clock after reload. Escape dismissed the tooltip without closing chat. A new message left keyboard focus and the reading position on an older message.
+- Checked all 13 languages with long names, both clock formats, the date, seconds, time zone and the one-hour cutoff for relative time. All 312 localized tooltip samples passed after fonts loaded. One early WebKit sample closed during initial layout. Checked translated settings from 320 to 1,280 pixels, including 480 and 481 pixels.
+- Verified original spectator message times from the waiting room and live match with log timestamps off. Neither message appeared in the replay. Rechecked Match log diamonds and repeated actions in live play and replay on 320×568 and 1366×768 in both browsers and on both mixed inputs.
+
 ## Runner shortcuts in recorded opponent replies · December 14, 2026
 
 Both walkthroughs passed in Chromium and WebKit across the 68 emulated configurations above on browser build `713a5cdc`. This included the ten iPhone Duo windows, short landscape phones, hinge and safe-area overrides, and both mixed inputs.

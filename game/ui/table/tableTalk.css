@@ -454,8 +454,17 @@ dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
 }
 .chatLine:first-child { margin-top: auto; }
 .chatLine[data-own] { margin-left: auto; }
-.chatLine .chatByline { margin: 4px 0; }
-.chatLine[data-own] .chatByline { justify-content: end; }
+button.chatByline {
+  max-width: 100%;
+  min-height: 24px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+}
+button.chatByline:hover:not(:disabled) { background: none; }
+button.chatByline svg { flex: none; align-self: center; width: .84em; height: .84em; color: var(--dim); }
+button.chatByline:is(:hover, :focus-visible, :has(+ :popover-open)) svg { color: var(--c); }
+.chatLine[data-own] .chatByline { margin-left: auto; }
 .chatLine p {
   font: 1rem/1.32 bar;
   color: #f0f6f3;

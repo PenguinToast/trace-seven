@@ -1,8 +1,10 @@
+import { memo } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import { ChatEventLine, ChatLog, useChatTimeline } from '../ChatLog.tsx'
 import { rival, type ChatLine, type Snapshot } from '../../protocol.ts'
 import { Glyph, Icon } from '../icons.tsx'
 import { playerName, sideName } from '../playerName.ts'
+import { LogTime, useLogClock, type LogClock } from './LogTime.tsx'
 
 type ConversationProps = {
   snap: Snapshot
@@ -13,18 +15,25 @@ type ConversationProps = {
   read: (last: number) => void
 }
 
-export function ChatByline({ line, audience }: { line: ChatLine; audience?: string }) {
+export function ChatByline({ line, audience, clock }: { line: ChatLine; audience?: string; clock?: LogClock }) {
   const { t } = useLanguage()
-  return <div className={'chatByline ' + (line.side ?? 'audience')}>
-    <bdi>{line.mine ? t('You') : '@' + line.name}</bdi>
-    <span>{t(line.side ? sideName(line.side) : 'Spectator')}</span>
+  const name = line.mine ? t('You') : '@' + line.name
+  const role = t(line.side ? sideName(line.side) : 'Spectator')
+  const sender = <><bdi>{name}</bdi><span>{role}</span></>
+  const className = 'chatByline ' + (line.side ?? 'audience')
+  if (clock) return <LogTime clock={clock} first={line.at} last={line.at} className={className} label={name + ' · ' + role}>
+    {sender}<Icon name="clock" />
+  </LogTime>
+  return <div className={className}>
+    {sender}
     {audience && <span className="chatAudience">{t(audience)}</span>}
   </div>
 }
 
-export function Conversation({ snap, offline, opponentOnline, docked, unread, read }: ConversationProps) {
+export const Conversation = memo(function Conversation({ snap, offline, opponentOnline, docked, unread, read }: ConversationProps) {
   const { t } = useLanguage()
   const { brief, chat = [], rewind } = snap
+  const clock = useLogClock(false, !brief.winner)
   const { entries, activity } = useChatTimeline(brief.id, chat)
   const seat = rival(brief.side)
   const name = brief.opponent ? playerName(brief.opponent) : t(sideName(seat))
@@ -40,7 +49,7 @@ export function Conversation({ snap, offline, opponentOnline, docked, unread, re
         <ChatLog label={t('Table messages')} latest={last?.n} activity={activity} own={last?.mine} unread={unread} read={read}>
           {entries.map(m => 'joined' in m ? <ChatEventLine key={m.key} event={m} /> : (
             <div className={'chatLine ' + (m.side ?? 'audience')} key={m.n} data-own={m.mine || undefined}>
-              <ChatByline line={m} />
+              <ChatByline line={m} clock={clock} />
               <p dir="auto">{m.text}</p>
             </div>
           ))}
@@ -48,4 +57,4 @@ export function Conversation({ snap, offline, opponentOnline, docked, unread, re
       ) : !rewind && <p className="chatEmpty">{t('Say hello or discuss a move.')}</p>}
     </>
   )
-}
+})

@@ -11246,5 +11246,7 @@
   "Continue with Google now links your existing Trace Seven account automatically if the verified @gmail.com address matches. You don’t need a game password, even after account recovery.": "Ahora, si la dirección verificada de @gmail.com coincide con la de tu cuenta de Trace Seven, «Continuar con Google» vincula las cuentas automáticamente. No necesitas la contraseña del juego, ni siquiera después de recuperar la cuenta.",
   "In matches and replays, your opponent’s hand now appears above the board when there’s room. Hidden cards stay facedown.": "En las partidas y repeticiones, la mano del oponente ahora aparece en la parte superior del tablero si hay espacio. Las cartas ocultas siguen boca abajo.",
   "HQ access": "Acceso a la SC",
-  "When the Corp’s hand is faceup above the board, a pulse now shows which card the Runner accesses from HQ.": "Cuando la mano de la Corp se muestra boca arriba en la parte superior del tablero, un pulso de luz indica ahora a qué carta de la SC accede el Runner."
+  "When the Corp’s hand is faceup above the board, a pulse now shows which card the Runner accesses from HQ.": "Cuando la mano de la Corp se muestra boca arriba en la parte superior del tablero, un pulso de luz indica ahora a qué carta de la SC accede el Runner.",
+  "In-game chat timestamps": "Hora de los mensajes del chat",
+  "Tap or hover over the sender’s name in match chat to see when a message was sent. Chat and the match log use the same clock format.": "En el chat de la partida, toca el nombre del remitente o pasa el cursor por encima para ver cuándo se envió el mensaje. El chat y el registro usan el mismo formato de hora."
 }
