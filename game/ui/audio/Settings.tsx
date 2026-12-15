@@ -1,6 +1,7 @@
 import { useLanguage } from '../i18n/language.tsx'
 import { cue, type useAudioSettings } from '../audio.ts'
 import { Icon } from '../icons.tsx'
+import { SettingsHelp } from '../SettingsHelp.tsx'
 
 function Volume({ name, level, set, preview }: {
   name: string; level: number; set: (level: number) => void; preview?: () => void
@@ -24,9 +25,13 @@ export function AudioSettings({ audio }: { audio: ReturnType<typeof useAudioSett
   const { t } = useLanguage()
   const { muted, mute, buttons, setButtons } = audio
   return (
-    <section className="audioSettings" aria-label={t('Audio')}>
+    <section className="audioSettings" aria-label={t('Audio')} aria-describedby="audio-note">
       <div className="row">
-        <h3>{t('Audio')}</h3>
+        <div className="settingName">
+          <h3>{t('Audio')}</h3>
+          <SettingsHelp id="audio" label={t('Audio')}
+            help={t(muted ? 'All audio is muted. Your levels are saved.' : 'Music and effects soften during dialogue.')} />
+        </div>
         <button className="bare" onClick={() => mute(!muted)}>
           <Icon name={muted ? 'mute' : 'sound'} />{t(muted ? 'Unmute all' : 'Mute all')}
         </button>
@@ -42,7 +47,7 @@ export function AudioSettings({ audio }: { audio: ReturnType<typeof useAudioSett
         <input type="checkbox" checked={audio.alerts} onChange={e => audio.setAlerts(e.target.checked)} />
         {t('Multiplayer alerts in background')}
       </label>
-      <p>{t(muted ? 'All audio is muted. Your levels are saved.' : 'Music and effects soften during dialogue.')} {t('Campaign voices are AI-generated.')}</p>
+      <p>{t('Campaign voices are AI-generated.')}</p>
     </section>
   )
 }

@@ -154,10 +154,23 @@ dialog[open] .installPicker {
 }
 dialog .exit + :is(small, h2), dialog .exit + small + h2 { padding-right: 36px; }
 dialog .exit + small { display: block; }
-.playSpeed { margin: 16px 0 12px; }
+.settingName { display: flex; align-items: center; }
+.settingName label { margin: 0; }
+.settingName input { flex: none; }
+button.bare.settingsHelp {
+  flex: none;
+  justify-content: center;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  color: var(--dim);
+  cursor: help;
+}
+.settingsHelp .glyph { width: 17px; height: 17px; }
+.settingsHelp + .statTip { overflow-wrap: anywhere; }
+.playSpeed { margin: 12px 0; }
 .playSpeed legend { padding: 0; }
-#art-note { margin: -5px 0 0 36px; font-size: .9rem; color: var(--dim); }
-.playSpeed p { margin: 4px 0 9px; color: var(--dim); line-height: 1.3; }
+.playSpeed + label { margin-bottom: 4px; }
 .playSpeed div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .playSpeed label {
   overflow-wrap: anywhere;

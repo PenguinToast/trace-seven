@@ -13,6 +13,7 @@ import { playSpeeds } from '../playSpeed.ts'
 import type { useAnimationSpeed } from './animationSpeed.ts'
 import { useMotionPreferences } from './motionPreferences.tsx'
 import { OpponentHandSettings } from './opponentHandPreference.tsx'
+import { SettingsHelp } from './SettingsHelp.tsx'
 import { AudioSettings } from './audio/Settings.tsx'
 import { CardBackSettings, type BackChoice } from './cards/CardBackSettings.tsx'
 import { PlaymatSettings } from './account/Personalize.tsx'
@@ -248,9 +249,11 @@ export function Settings({ audio, animation, guestBacks, profile, report }: {
         <CardBackSettings {...guestBacks} />
         <PlaymatSettings profile={profile} status={guestBacks.status} />
       </>}
-      <fieldset className="playSpeed" aria-describedby="speed-note">
-        <legend>{t('Animation speed')}</legend>
-        <p id="speed-note">{t('Also sets the pace of your solo opponent.')}</p>
+      <fieldset className="playSpeed" aria-label={t('Animation speed')} aria-describedby="speed-note">
+        <legend><span className="settingName">
+          {t('Animation speed')}
+          <SettingsHelp id="speed" label={t('Animation speed')} help={t('Also sets the pace of your solo opponent.')} />
+        </span></legend>
         <div>
           {playSpeeds.map(speed => (
             <label key={speed}>
@@ -264,14 +267,17 @@ export function Settings({ audio, animation, guestBacks, profile, report }: {
       <label>
         <input type="checkbox" checked={reduce} onChange={e => setReduced(e.target.checked)} /> {t('Reduce motion')}
       </label>
-      <label>
-        <input type="checkbox" checked={animateArt} disabled={reduce || systemReduced}
-          aria-describedby="art-note" onChange={e => setAmbient(e.target.checked)} />
-        {t('Animate backgrounds and card art')}
-      </label>
-      <p id="art-note">{t(systemReduced ? 'Your device has reduced motion enabled.' :
-        reduce ? 'Turn off Reduce motion to animate artwork.' :
-        'Turn off to save battery while keeping play animations.')}</p>
+      <div className="settingName">
+        <label>
+          <input type="checkbox" checked={animateArt} disabled={reduce || systemReduced}
+            aria-describedby="art-note" onChange={e => setAmbient(e.target.checked)} />
+          {t('Animate backgrounds and card art')}
+        </label>
+        <SettingsHelp id="art" label={t('Animate backgrounds and card art')}
+          help={t(systemReduced ? 'Your device has reduced motion enabled.' :
+            reduce ? 'Turn off Reduce motion to animate artwork.' :
+            'Turn off to save battery while keeping play animations.')} />
+      </div>
       <AudioSettings audio={audio} />
       <p>
         {t('Trace Seven is an unofficial Netrunner game. Card design and illustrations belong to their respective creators. Rules and card data from Null Signal Games and NetrunnerDB.')}
