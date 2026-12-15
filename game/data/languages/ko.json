@@ -11290,5 +11290,7 @@
   "In-game chat timestamps": "대전 채팅 전송 시각",
   "Tap or hover over the sender’s name in match chat to see when a message was sent. Chat and the match log use the same clock format.": "대전 채팅에서 보낸 사람의 이름을 탭하거나 마우스 포인터를 올리면 메시지를 보낸 시각을 볼 수 있습니다. 채팅과 대전 로그에는 같은 시간 형식이 적용됩니다.",
   "Puzzle recording log": "퍼즐 기록 중 대전 로그",
-  "In the puzzle builder, the match log now shows earlier events when you resume a recording or step back.": "퍼즐 편집기에서 기록을 재개하거나 한 수 되돌려도 이제 대전 로그에서 이전에 일어난 일을 확인할 수 있습니다."
+  "In the puzzle builder, the match log now shows earlier events when you resume a recording or step back.": "퍼즐 편집기에서 기록을 재개하거나 한 수 되돌려도 이제 대전 로그에서 이전에 일어난 일을 확인할 수 있습니다.",
+  "Puzzle results": "퍼즐 결과",
+  "When a puzzle ends, the Timing and Concede dialogs now close so you can see the result.": "이제 퍼즐이 끝나면 ‘타이밍’과 ‘항복’ 대화 상자가 자동으로 닫혀 결과를 바로 확인할 수 있습니다."
 }

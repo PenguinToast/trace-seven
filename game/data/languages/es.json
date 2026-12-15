@@ -11250,5 +11250,7 @@
   "In-game chat timestamps": "Hora de los mensajes del chat",
   "Tap or hover over the sender’s name in match chat to see when a message was sent. Chat and the match log use the same clock format.": "En el chat de la partida, toca el nombre del remitente o pasa el cursor por encima para ver cuándo se envió el mensaje. El chat y el registro usan el mismo formato de hora.",
   "Puzzle recording log": "Registro en el editor de retos",
-  "In the puzzle builder, the match log now shows earlier events when you resume a recording or step back.": "En el editor de retos, el registro de la partida ahora muestra los eventos anteriores cuando reanudas la grabación o retrocedes un paso."
+  "In the puzzle builder, the match log now shows earlier events when you resume a recording or step back.": "En el editor de retos, el registro de la partida ahora muestra los eventos anteriores cuando reanudas la grabación o retrocedes un paso.",
+  "Puzzle results": "Resultados de los retos",
+  "When a puzzle ends, the Timing and Concede dialogs now close so you can see the result.": "Al terminar un reto, ahora se cierran los cuadros de diálogo «Pausas» y «Rendirse» para que puedas ver el resultado."
 }

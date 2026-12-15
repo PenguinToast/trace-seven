@@ -676,7 +676,7 @@ Smart offers an early Rime bluff when one more strength could change a breaker p
 
 - **Multiplayer** marks your recent decisions **Instant**. Both players see who rewound, how many decisions were undone and which turn resumed. The latest notice stays in Chat and Rewind. Rows marked **Ask** pause play for the other player’s approval. You can cancel the request. Chat stays open and keeps the latest 64 messages. Opponent rows show only consequences from your own match log.
 - **Heist** allows instant rewinds during a live raid. Earlier decisions and completed jobs stay locked.
-- **Skirmish, campaign and lessons** also let you return to older decisions. Rewinding restores the AI’s earlier observations. Puzzles keep their separate **Step back** and **Restart** controls.
+- **Skirmish, campaign and lessons** also let you return to older decisions. Rewinding restores the AI’s earlier observations. Puzzles keep their separate **Step back** and **Restart** controls. If a puzzle ends while **Timing** or the **Concede** confirmation is open, the dialog closes and you can use those controls from the result.
 
 **Rewind** is also on the Victory, Defeat, campaign and lesson result screens. Confirming it clears the result and reopens the same match. In multiplayer, the result stands until both players agree. Reopening clears any outstanding votes to share or rematch. Sharing either player’s view, creating a multiplayer replay link or accepting a rematch permanently closes rewind for that match. Rewinding an old campaign match leaves story choices and chapter progress already confirmed with **Continue story** intact.
 

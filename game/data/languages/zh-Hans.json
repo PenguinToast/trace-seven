@@ -11291,5 +11291,7 @@
   "In-game chat timestamps": "对局聊天消息的发送时间",
   "Tap or hover over the sender’s name in match chat to see when a message was sent. Chat and the match log use the same clock format.": "在对局聊天中，点按发送者的名字或将鼠标指针悬停在名字上，即可查看消息的发送时间。聊天和对局日志使用相同的时间格式。",
   "Puzzle recording log": "谜题录制时的对局日志",
-  "In the puzzle builder, the match log now shows earlier events when you resume a recording or step back.": "在谜题编辑器中继续录制或后退一步时，现在也能在对局日志中查看之前发生的事件。"
+  "In the puzzle builder, the match log now shows earlier events when you resume a recording or step back.": "在谜题编辑器中继续录制或后退一步时，现在也能在对局日志中查看之前发生的事件。",
+  "Puzzle results": "谜题结果",
+  "When a puzzle ends, the Timing and Concede dialogs now close so you can see the result.": "现在，谜题结束时，“时机”和“认输”对话框会自动关闭，方便你查看结果。"
 }

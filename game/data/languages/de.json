@@ -11233,5 +11233,7 @@
   "In-game chat timestamps": "Zeitstempel im Spielchat",
   "Tap or hover over the sender’s name in match chat to see when a message was sent. Chat and the match log use the same clock format.": "Tippe im Spielchat auf den Namen des Absenders oder bewege den Mauszeiger darüber, um zu sehen, wann die Nachricht gesendet wurde. Chat und Spielprotokoll verwenden dasselbe Zeitformat.",
   "Puzzle recording log": "Spielprotokoll im Rätsel-Editor",
-  "In the puzzle builder, the match log now shows earlier events when you resume a recording or step back.": "Im Rätsel-Editor zeigt das Spielprotokoll jetzt auch frühere Ereignisse an, wenn du eine Aufzeichnung fortsetzt oder einen Schritt zurückgehst."
+  "In the puzzle builder, the match log now shows earlier events when you resume a recording or step back.": "Im Rätsel-Editor zeigt das Spielprotokoll jetzt auch frühere Ereignisse an, wenn du eine Aufzeichnung fortsetzt oder einen Schritt zurückgehst.",
+  "Puzzle results": "Rätselergebnisse",
+  "When a puzzle ends, the Timing and Concede dialogs now close so you can see the result.": "Wenn ein Rätsel endet, schließen sich die Dialoge „Zeitfenster“ und „Aufgeben“ jetzt automatisch, damit du das Ergebnis sehen kannst."
 }

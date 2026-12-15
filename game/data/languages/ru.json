@@ -11281,5 +11281,7 @@
   "In-game chat timestamps": "Время отправки сообщений в чате",
   "Tap or hover over the sender’s name in match chat to see when a message was sent. Chat and the match log use the same clock format.": "В чате партии нажмите на имя отправителя или наведите на него курсор, чтобы узнать, когда было отправлено сообщение. В чате и журнале партии используется один и тот же формат времени.",
   "Puzzle recording log": "Журнал в редакторе задач",
-  "In the puzzle builder, the match log now shows earlier events when you resume a recording or step back.": "В редакторе задач журнал партии теперь показывает предыдущие события, когда вы продолжаете запись или возвращаетесь на ход назад."
+  "In the puzzle builder, the match log now shows earlier events when you resume a recording or step back.": "В редакторе задач журнал партии теперь показывает предыдущие события, когда вы продолжаете запись или возвращаетесь на ход назад.",
+  "Puzzle results": "Результаты задач",
+  "When a puzzle ends, the Timing and Concede dialogs now close so you can see the result.": "Когда задача завершается, окна «Паузы» и «Сдаться» теперь закрываются автоматически, чтобы вы сразу увидели результат."
 }

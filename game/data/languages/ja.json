@@ -11272,5 +11272,7 @@
   "In-game chat timestamps": "対戦チャットの送信時刻",
   "Tap or hover over the sender’s name in match chat to see when a message was sent. Chat and the match log use the same clock format.": "対戦チャットで送信者の名前をタップするかカーソルを合わせると、メッセージの送信時刻を確認できます。チャットと対戦ログには同じ時刻形式が適用されます。",
   "Puzzle recording log": "パズル記録中の対戦ログ",
-  "In the puzzle builder, the match log now shows earlier events when you resume a recording or step back.": "パズルエディターで記録を再開したときや1手戻ったときも、対戦ログでそれまでの出来事を確認できるようになりました。"
+  "In the puzzle builder, the match log now shows earlier events when you resume a recording or step back.": "パズルエディターで記録を再開したときや1手戻ったときも、対戦ログでそれまでの出来事を確認できるようになりました。",
+  "Puzzle results": "パズルの結果",
+  "When a puzzle ends, the Timing and Concede dialogs now close so you can see the result.": "パズルが終了すると「タイミング」と「投了する」のダイアログが自動で閉じ、すぐに結果を確認できるようになりました。"
 }

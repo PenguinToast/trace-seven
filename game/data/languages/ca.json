@@ -11238,5 +11238,7 @@
   "In-game chat timestamps": "Hora dels missatges al xat",
   "Tap or hover over the sender’s name in match chat to see when a message was sent. Chat and the match log use the same clock format.": "Al xat de la partida, toca el nom de qui ha enviat un missatge o passa-hi el cursor per veure quan s’ha enviat. El xat i el registre fan servir el mateix format d’hora.",
   "Puzzle recording log": "Registre a l’editor de reptes",
-  "In the puzzle builder, the match log now shows earlier events when you resume a recording or step back.": "A l’editor de reptes, el registre de la partida ara mostra els esdeveniments anteriors quan reprens l’enregistrament o retrocedeixes un pas."
+  "In the puzzle builder, the match log now shows earlier events when you resume a recording or step back.": "A l’editor de reptes, el registre de la partida ara mostra els esdeveniments anteriors quan reprens l’enregistrament o retrocedeixes un pas.",
+  "Puzzle results": "Resultats dels reptes",
+  "When a puzzle ends, the Timing and Concede dialogs now close so you can see the result.": "Quan s’acaba un repte, ara es tanquen els diàlegs «Pauses» i «Rendeix-te» perquè puguis veure el resultat."
 }

@@ -5,6 +5,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomBytes } from 'node:crypto'
 import { accountOperation } from './accounts/operations.ts'
 import type { FrameRoute } from './commands.ts'
+import type { Rejection } from './validation.ts'
 import { queueLane, type QueueJob, type QueueWork } from './queues.ts'
 import type { CommandOutcome, HttpRoute, MeasuredCommand } from './telemetry.ts'
 import type { ReconstructionReader, RestoreOutcome } from './gameplayTelemetry.ts'
@@ -124,6 +125,7 @@ export function annotateCommand(fields: {
   archive_failure?: 'timeout' | 'unavailable'
   scorecard?: 0 | 1
   write_result?: 'committed' | 'replayed' | 'rolled_back' | 'unknown'
+  rejection?: Rejection
   error_type?: 'validation' | 'syntax' | 'database' | 'internal'
 }) {
   const ctx = context()
@@ -204,6 +206,7 @@ export type HttpTrace = ReturnType<typeof startHttp>
 export function sampleCommand(operation: string, outcome: CommandOutcome, ms: number, wait: number, roll: number) {
   return outcome === 'error' || ms > 250 || wait > 100 ||
     operation === 'history' || operation === 'log' || operation === 'rewind' ||
+    ((operation === 'move' || operation === 'solo') && outcome !== 'ok') ||
     roll < (outcome === 'rejected' ? 0.01 : 0.005)
 }
 

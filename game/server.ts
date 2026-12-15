@@ -439,8 +439,8 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
       // New clients resend the original connection ID. A missing receipt on
       // reconnect is ambiguous, so fail closed even after time/volume eviction.
       check(p.connectionId === undefined || p.connectionId === connection.connectionId,
-        'Could not confirm the previous request. Check the table before trying again.')
-      check(socketActive(ws), 'Seat disconnected')
+        'Could not confirm the previous request. Check the table before trying again.', 'missing_receipt')
+      check(socketActive(ws), 'Seat disconnected', 'session')
       check(!publicOrigin || !command.lobby || refreshes(o), 'Too many table changes. Please wait.')
       const reply = await traceStep('ws.dispatch', () => handleCommand(commands, command.op, p, connection))
       // Only new solo boards consume a guest slot. Retries have already
@@ -482,6 +482,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
     outcome = invalid || (e instanceof SyntaxError && operation === 'invalid') ? 'rejected' : 'error'
     annotateCommand({ error_type: invalid ? 'validation' : e instanceof SyntaxError ? 'syntax' :
       e instanceof DatabaseError ? 'database' : 'internal' })
+    if (e instanceof Invalid && e.rejection) annotateCommand({ rejection: e.rejection })
     if (!requestId) {
       ws.close(1008, 'Invalid request')
       return

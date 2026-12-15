@@ -23,6 +23,11 @@ test('tail sampling separates slow work, queue delays, rare failures and routine
   assert.equal(sampleCommand('invalid', 'rejected', 0, 0, 0.01), false)
   assert.equal(sampleCommand('invalid', 'rejected', 0, 0, 0.0099), true)
   assert.equal(sampleCommand('move', 'error', 0, 0, 0.99), true)
+  for (const op of ['move', 'solo']) {
+    assert.ok(sampleCommand(op, 'rejected', 1, 1, 0.99))
+    assert.ok(sampleCommand(op, 'disconnected', 1, 1, 0.99))
+    assert.equal(sampleCommand(op, 'ok', 1, 1, 0.99), false)
+  }
   for (const op of ['history', 'log', 'rewind']) assert.ok(sampleCommand(op, 'ok', 1, 1, 0.99))
   assert.equal(sampleHttp('health', '2xx', 1000, 0), false)
   assert.equal(sampleHttp('health', '5xx', 1, 0.99), true)
