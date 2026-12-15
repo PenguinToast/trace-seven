@@ -108,10 +108,7 @@ function handLoss(e: TrashEvent, before: View, positions: Map<string, DOMRect>, 
     return { box, surface: tile, width: box.width, strip: box.height, clip: 'inset(0px)', angle: 0, back: false }
   }
   const accessed = departingHQ(e, before.corp.hand, before.accessing?.from === 'hq' ? before.focus : undefined)
-  const slot = takeHandSlot(positions, e.side, accessed?.uid ?? e.uid)
-  // The access button covers only the strip. Keep the printed artwork
-  // under that same crop until it clears the top of the board.
-  return slot?.fullFace ? { ...slot, box: slot.fullFace, strip: slot.width / .715 } : slot
+  return takeHandSlot(positions, e.side, accessed?.uid ?? e.uid)
 }
 
 function raisedCard(slot: HandSlot, mat: DOMRect, far: boolean) {

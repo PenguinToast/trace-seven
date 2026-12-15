@@ -317,7 +317,9 @@ Both identities, agenda points, credits, clicks, tags, memory and bad publicity 
 
 Both fans line up with the center of the board. In desktop replays, the near hand starts smaller to give the far hand more room, and a revealed Grip shares space with the rig below it. In games and replays, each hand fits its cards independently as the card counts change. Revealing or hiding the far hand leaves the near cards at the same size.
 
-When you access a card in HQ as the Runner, a random card back in the fan flips at its original size. The pulse briefly shows the whole card before it settles at the edge. The positions are independent of the Corp’s hand order. Cards stay faceup until they leave HQ or the breach ends. At the end, the remaining cards turn facedown and the backs briefly mix. Only the Runner sees the mix. The Corp’s hand stays in order. If only the backs fit, tap the fan or the **HQ** count to inspect the cards you’ve seen.
+When you access a card in HQ as the Runner, a random card back in the fan flips over. The pulse shows the card at full size. It stays visible from title to bottom edge, shrinking to fit above the servers when space is tight. If only the backs fit, tap the fan or the **HQ** count to inspect the cards you’ve seen.
+
+The positions are independent of the Corp’s hand order. Cards stay faceup until they leave HQ or the breach ends. At the end, the remaining cards turn facedown and the backs briefly mix. Only the Runner sees the mix. The Corp’s hand stays in order.
 
 In **Both sides** replays and full-information viewing, the cards are already faceup. In either view, a pulse highlights the accessed card. When the access panel opens, a light travels from the card to its artwork in the panel. You can choose an action while the animation plays.
 

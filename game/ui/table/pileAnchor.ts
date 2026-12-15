@@ -30,7 +30,7 @@ function settledBox(el: Element, box: DOMRect) {
 const fanKey = (side: Side) => 'opponent-hand/' + side
 // A bounding box includes rotation and only the clickable part of an
 // edge card. Keep the printed width and tilt with that frame's position.
-export type HandSlot = ReturnType<typeof handPose> & { box: DOMRect; surface: HTMLElement; clip: string; back: boolean; fullFace?: DOMRect }
+export type HandSlot = ReturnType<typeof handPose> & { box: DOMRect; surface: HTMLElement; clip: string; back: boolean }
 const fanPose = new WeakMap<DOMRect, HandSlot>()
 const sleeves = new WeakMap<DOMRect, HandSlot[]>()
 
@@ -81,8 +81,7 @@ export function arrivingBacks(table: Element, side: Side, kind: 'draw' | 'transf
 function rememberSlot(card: HTMLElement, box: DOMRect, top: number, bottom: number): HandSlot {
   const surface = card.querySelector<HTMLElement>('img, .cardback')!
   const clip = `inset(${Math.max(0, top)}px 0 ${Math.max(0, innerHeight - bottom)}px)`
-  const fullFace = surface.closest('.hqFace') ? settledBox(card, surface.getBoundingClientRect()) : undefined
-  return { box, surface, clip, fullFace, back: surface.matches('.cardback'), ...handPose(card) }
+  return { box, surface, clip, back: surface.matches('.cardback'), ...handPose(card) }
 }
 
 export function rememberHands(table: Element, view: View, positions: Map<string, DOMRect>) {
@@ -120,9 +119,7 @@ export function rememberHands(table: Element, view: View, positions: Map<string,
     if (!box) continue
     const slot = settledBox(button, box)
     positions.set(button.dataset.opponentUid!, slot)
-    const access = fan.el.hasAttribute('data-hq-access')
-    fanPose.set(slot, rememberSlot(button, slot, access ? Math.max(top, origin.top) : top,
-      access ? Math.min(mat.bottom, origin.bottom) : mat.bottom))
+    fanPose.set(slot, rememberSlot(button, slot, top, mat.bottom))
   }
 }
 

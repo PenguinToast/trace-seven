@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Whole cards during HQ access · December 14, 2026
+
+Checked browser build `b94731be` across all 68 emulated layouts above, including short landscape phones, every iPhone Duo size, folds, safe areas and both mixed inputs.
+
+- **Live play** · Accessed two cards and then all three in HQ with Auto, Always and Off. All 774 face measurements fit inside the fan with the title, middle and bottom edge reachable when scrolled into view. Checked inspection, desktop hover, rotation, 860 flips and 172 closing mixes. Auto and Off matched for ice, servers, rig, near hand and scroll ranges. On an open 1440 × 900 board the face stayed at 85 × 119px. With ice at 1280 × 720 it settled at 47 × 66px. Picked Leave during both pulses in Chromium and WebKit at those two sizes and with both mixed inputs. The next access appeared immediately and all five backs returned after the second decision.
+- **Replays** · Compared 952 views against `bb03a51b`. Neighboring components, scroll ranges, Corp views and both full-information orientations matched. Checked 456 faces with normal and reduced motion. All 84 visible double accesses flipped each card and mixed once on closing. The 52 collapsed views skipped both effects. Checked inspection and rewind on all layouts and rotation with inspection open on 48.
+- **Steals and paid trashes** · Followed 544 departures in live games and Runner replays with Always and Off. Checked agenda badges and the first frame after the choice. Visible cards started within 0.30px of their original center and 0.72px of their original size. With Off they started at HQ. A Chromium replay at 667 × 375 timed out and passed on retry.
+
+On tight boards the full-size pulse can briefly cross a server label. It leaves the control clickable and clears the label as it settles. With Always, 19 first accesses in live games and one in the 667 × 320 replay with safe insets skipped the pulse. In each case scrolling toward HQ moved the card center above the visible board. Scrolling back shows the whole card. Auto hides the fan there. Physical devices and screen readers were not tested.
+
 ## Extra room for hidden hands · December 14, 2026
 
 Compared browser build `930121e8` with `93008d08` and `bb03a51b` across all 68 emulated layouts above. The final build restored clipping for hidden HQ and applied the same boundary to Grip. Repeated all live Auto comparisons and all WebKit checks on that build.
