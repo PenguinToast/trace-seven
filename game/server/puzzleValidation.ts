@@ -171,7 +171,25 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
         require(text(ref.slot, 128), path + ' slot')
         card(ref.id, path)
       }
-      if ('orderKeys' in bundle || 'pickKeys' in bundle) {
+      if ('runServer' in bundle || 'iceHost' in bundle || 'rigHost' in bundle || 'gripBreak' in bundle) {
+        // Solver shortcuts are recorded as individual moves so each can
+        // be rewound. Only the opponent script stores the whole intent.
+        require(side !== p.side && (draft || side === 'runner'), path)
+        if ('runServer' in bundle) require(serverId(bundle.runServer), path)
+        else if ('rigHost' in bundle) copy(bundle.rigHost)
+        else if ('iceHost' in bundle) {
+          const host = object(bundle.iceHost, path, 'slot id')
+          require(typeof host.slot === 'string' && /^(hq|rd|archives|remote[1-9]\d?)\.ice\.[1-9]\d*$/.test(host.slot), path)
+          if (host.id !== undefined) card(host.id, path)
+        } else {
+          const b = object(bundle.gripBreak, path, 'ice subs cards')
+          require(Array.isArray(b.subs), path)
+          for (const sub of items(b.subs, path, 0, 512)) require(integer(sub, 0, 9999), path)
+          if (b.subs.length) copy(b.ice)
+          else require(b.ice === undefined, path)
+          items(b.cards, path, 1, b.subs.length ? 512 : 1).forEach(copy)
+        }
+      } else if ('orderKeys' in bundle || 'pickKeys' in bundle) {
         const key = 'orderKeys' in bundle ? 'orderKeys' : 'pickKeys'
         bundle[key] = items(bundle[key], path, 1, 512).map(m => {
           require(isRecord(m) && !('bundle' in m || 'resumeTiming' in m), path)

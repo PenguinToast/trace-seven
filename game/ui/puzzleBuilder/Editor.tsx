@@ -1,4 +1,4 @@
-import { playedMove } from '../../engine/playbackMove.ts'
+import { runnerShortcut } from '../../boardMoves.ts'
 import { puzzlePause, puzzleSelection, replyOption } from '../../puzzles/recording.ts'
 import { actionRepliesOnly, hasRecording } from '../../puzzles/author.ts'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -110,8 +110,9 @@ export function Editor(props: Props) {
     if (key === 'reset-puzzle') return seek(0)
     if (offer) {
       const planned = plan && Object.values(plan).some(Boolean)
-      const move = actionsOnly ? undefined : planned ? puzzleSelection(board.view, key, plan, offer.options) : puzzlePause(board.view, key)
-      const extra = move && replyOption(move, planned ? playedMove(board.view, key, plan) : move)
+      const move = actionsOnly && !runnerShortcut(plan) ? undefined
+        : planned ? puzzleSelection(board.view, key, plan, offer.options) : puzzlePause(board.view, key)
+      const extra = move && replyOption(move, board.view, key, planned ? plan : undefined)
       const match = extra ?? (!planned && offer.options.find(o => o.key === key))
       setReply(match ? { ...reply, picked: match.key, extra, bundled: false } : { ...reply, bundled: true })
       open('reply')

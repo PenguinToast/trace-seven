@@ -2,17 +2,19 @@ import { serverReplacements, validateProgramReview } from '../engine/installPlan
 import { validateDiscards } from '../engine/turnDiscard.ts'
 import { validatePicks } from '../engine/groupPick.ts'
 import { canBreak } from '../engine/breakPlan.ts'
+import { targetProblem } from '../boardMoves.ts'
+import { gripBreakProblem } from '../gripBreak.ts'
+import type { BoardPlan } from '../protocol.ts'
 import { programInstallTotals } from '../programInstall.ts'
 import { stableJSON } from '../stableJSON.ts'
-import type { Action, Face, MovePlan, View } from '../types.ts'
+import type { Action, Face, View } from '../types.ts'
 import { positionCopies } from './locations.ts'
 import type { PuzzleBundle, PuzzleCopy, PuzzleMove } from './types.ts'
 
 // An opponent can encounter the same decision after a different opening.
 // Match the selection against today's offer before committing to that path.
-// Match.apply validates and executes the entire plan as in ordinary play.
 export function bundlePlan(view: View, first: Action, bundle: PuzzleBundle,
-  options: { action: Action; move: PuzzleMove }[]): MovePlan | undefined {
+  options: { action: Action; move: PuzzleMove }[]): BoardPlan | undefined {
   if ('orderKeys' in bundle || 'pickKeys' in bundle) {
     const index = new Map(options.map(o => [stableJSON(o.move), o.action]))
     const selected = ('orderKeys' in bundle ? bundle.orderKeys : bundle.pickKeys).map(m => index.get(stableJSON(m)))
@@ -24,9 +26,23 @@ export function bundlePlan(view: View, first: Action, bundle: PuzzleBundle,
     return { pickKeys: keys }
   }
   const copies = positionCopies<Face>(view, c => c.hosted)
-  function resolve({ slot, id }: PuzzleCopy) {
+  function resolve({ slot, id }: Pick<PuzzleCopy, 'slot'> & { id?: string }) {
     const card = copies.get(slot)
-    return card?.id === id ? card.uid : undefined
+    return card && card.id === id ? card.uid : undefined
+  }
+  if ('runServer' in bundle || 'iceHost' in bundle || 'rigHost' in bundle) {
+    const plan = 'runServer' in bundle ? { runServer: bundle.runServer } :
+      'iceHost' in bundle ? { iceHost: resolve(bundle.iceHost) } : { rigHost: resolve(bundle.rigHost) }
+    if (view.side === 'runner' && !targetProblem(first, plan)) return plan
+    return
+  }
+  if ('gripBreak' in bundle) {
+    const b = bundle.gripBreak
+    const ice = b.ice && resolve(b.ice), cards = b.cards.map(resolve)
+    if (view.side !== 'runner' || b.ice && !ice || !cards.every(c => c !== undefined)) return
+    const gripBreak = { ...(ice && { ice }), cards, subs: b.subs }
+    if (!gripBreakProblem(view, first, gripBreak)) return { gripBreak }
+    return
   }
   if ('reviewPrograms' in bundle) {
     const reviewPrograms = bundle.reviewPrograms === true ? true : resolve(bundle.reviewPrograms)

@@ -1,8 +1,19 @@
-import type { Match } from '../engine.ts'
-import { canBreak } from '../engine/breakPlan.ts'
-import type { BoardPlan } from '../protocol.ts'
-import type { Action, BreakQuote, MovePlan } from '../types.ts'
-import { check } from './validation.ts'
+import type { Match } from './engine.ts'
+import { canBreak } from './engine/breakPlan.ts'
+import type { BoardPlan } from './protocol.ts'
+import type { Action, BreakQuote, MovePlan, View } from './types.ts'
+import { InvalidPick } from './engine/errors.ts'
+
+export function gripBreakProblem(view: View, first: Action | undefined, { ice, subs, cards }: NonNullable<BoardPlan['gripBreak']>) {
+  const hand = view.runner.hand
+  if (!first?.gripPump || !cards.length || cards.length > hand.length || new Set(cards).size !== cards.length ||
+      !cards.every(uid => hand.some(p => p.uid === uid))) return 'Invalid card selection'
+  if (!subs.length) return ice === undefined && cards.length === 1 ? undefined : 'Invalid card selection'
+  const quote = first.gripBreak
+  if (view.window !== 'encounter-ice' || !ice || view.run?.ice !== ice || quote?.ice !== ice ||
+      !quote.breakCounter || quote.cards !== cards.length || !canBreak(quote, subs) ||
+      !subs.every((n, i) => !i || n > subs[i - 1])) return 'Invalid selection of subroutines'
+}
 
 function* trashForStrength(game: Match, pump: Action, uid: string) {
   yield { key: pump.key }
@@ -26,12 +37,10 @@ export function* gripBreakMoves(
   let next = game.project('runner', false, responding)
   const first = (responding ? next.responses : next.actions)?.find(a => a.key === key)
   const source = game.rig.find(p => p.uid === first?.card)
-  check(first?.gripPump && source && cards.length && cards.length <= game.runner.hand.length &&
-    new Set(cards).size === cards.length && cards.every(uid => game.runner.hand.some(p => p.uid === uid)),
-    'Invalid card selection')
+  const problem = gripBreakProblem(next, first, { ice, subs, cards })
+  if (problem || !first || !source) throw new InvalidPick(problem ?? 'Invalid card selection')
 
   if (!subs.length) {
-    check(ice === undefined && cards.length === 1, 'Invalid card selection')
     yield* trashForStrength(game, first, cards[0])
     return
   }
@@ -39,9 +48,7 @@ export function* gripBreakMoves(
   const run = game.run
   const target = run?.ice
   const quote = first.gripBreak
-  check(next.window === 'encounter-ice' && run && target && ice === target.uid && quote?.ice === ice &&
-    quote.breakCounter && quote.cards === cards.length && canBreak(quote, subs) &&
-    subs.every((i, j) => !j || i > subs[j - 1]), 'Invalid selection of subroutines')
+  if (!run || !target || ice !== target.uid || !quote?.breakCounter) throw new InvalidPick('Invalid selection of subroutines')
 
   const cost = quote.breakCounter
   const rows = subs.map(i => run.subs[i])

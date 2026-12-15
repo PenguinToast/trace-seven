@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { playedMove, type PlaybackMove } from '../../engine/playbackMove.ts'
-import { gripBreakMoves } from '../../server/gripBreak.ts'
+import { gripBreakMoves } from '../../gripBreak.ts'
 import { movePrefix } from '../../protocol.ts'
 import { add, fixture, install, live, start } from '../rulings/corpRulingsHelpers.ts'
 import { localServer, session } from './testServer.ts'

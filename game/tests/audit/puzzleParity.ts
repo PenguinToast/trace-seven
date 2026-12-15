@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
+import { canBreak } from '../../engine/breakPlan.ts'
 import { validPlaybackMove } from '../../engine/playbackMove.ts'
+import type { BoardPlan } from '../../protocol.ts'
+import { bundlePlan } from '../../puzzles/bundle.ts'
 import { puzzleChoice, puzzleOptions } from '../../puzzles/moves.ts'
 import { puzzleSelection } from '../../puzzles/recording.ts'
 import { stableJSON } from '../../stableJSON.ts'
@@ -20,6 +23,27 @@ export function checkPuzzleOptions(view: View, lookup: (key: string) => string |
       assert.ok(!seen.has(json), 'Ambiguous puzzle move: ' + json)
       seen.add(json)
       if (variant) assert.equal(puzzleChoice(view, JSON.parse(json), 'Rules audit', mode).action.key, action.key)
+      // Match.apply sees only the expanded steps of a board shortcut.
+      // Round-trip the original targets and payments from the seat's offer.
+      if (mode || view.side !== 'runner') continue
+      const shortcut = (plan: BoardPlan) => {
+        const selected = puzzleSelection(view, action.key, plan, [{ key: action.key, move }])
+        assert.ok(selected?.bundle)
+        assert.deepEqual(bundlePlan(view, action, JSON.parse(stableJSON(selected.bundle)), options), plan)
+      }
+      for (const runServer of action.runTargets ?? []) shortcut({ runServer })
+      for (const iceHost of action.iceHosts ?? []) shortcut({ iceHost })
+      for (const host of action.rigHosts ?? []) shortcut({ rigHost: host.uid })
+      if (action.gripPump && view.runner.hand.length) {
+        shortcut({ gripBreak: { subs: [], cards: [view.runner.hand[0].uid] } })
+        const q = action.gripBreak
+        if (q) {
+          const subs = q.eligible.slice(0, q.exact ?? 1)
+          if (canBreak(q, subs)) shortcut({ gripBreak: {
+            ice: q.ice, subs, cards: view.runner.hand.slice(0, q.cards).map(c => c.uid),
+          } })
+        }
+      }
     }
   }
 }

@@ -158,9 +158,13 @@ export type PuzzleScript = {
 export type PuzzlePlans = { tieBreak: number; scripts: PuzzleScript[]; recording?: true }
 export type PuzzleAction = PlaybackMove & { variant?: string }
 export type PuzzleCopy = { slot: string; id: string }
-// Portable equivalents of the engine's single-decision plans. Key lists
-// contain ordinary choices from the same offer, never nested plans.
+// Opponent shortcuts expand into ordinary moves only while the expected
+// follow-up is available. An unrezzed host has a slot but no visible print.
 export type PuzzleBundle =
+  | { runServer: string }
+  | { rigHost: PuzzleCopy }
+  | { iceHost: { slot: string; id?: string } }
+  | { gripBreak: { ice?: PuzzleCopy; subs: number[]; cards: PuzzleCopy[] } }
   | { orderKeys: PuzzleAction[] }
   | { pickKeys: PuzzleAction[] }
   | { trashInstalled: PuzzleCopy[] }

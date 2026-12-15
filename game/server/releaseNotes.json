@@ -968,5 +968,12 @@
       "In the puzzle builder, you can select several cards or set the order of abilities on the opponent’s board and record it as one reply.",
       "When trashing several cards triggers the same ability more than once, the puzzle editor now lets you choose and record which card to resolve it for first."
     ]
+  },
+  {
+    "id": "puzzle-runner-reply-targets",
+    "title": "Runner replies in puzzles",
+    "changes": [
+      "In the puzzle builder, a single Runner reply can now specify which server to run, where to host a card, or which grip cards to trash and which subroutines to break."
+    ]
   }
 ]

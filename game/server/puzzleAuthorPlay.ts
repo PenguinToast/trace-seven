@@ -11,12 +11,13 @@ import { currentSolutionVersion, puzzleTurn, type PuzzleMove } from '../puzzles/
 import { authorLines, hasRecording, withLines, type AuthorInput, type AuthorResult, type AuthorState, type OpponentStep } from '../puzzles/author.ts'
 import { matchesBoard } from '../puzzles/conditions.ts'
 import { decisionMessage } from '../decisionLabels.ts'
-import { gripBreakMoves } from './gripBreak.ts'
+import { boardMoves, runnerShortcut } from '../boardMoves.ts'
+import { InvalidPick } from '../engine/errors.ts'
 import { privateBoard, withoutPreparation } from './model.ts'
 import { puzzleBreaks, puzzleChoice, puzzleMoment, puzzleOptions, puzzlePlan, puzzleReply, replayPuzzleMove } from '../puzzles/moves.ts'
 import { checkAuthoredSolution, validateDraft } from './puzzleValidation.ts'
 import type { Action, MovePlan, View } from '../types.ts'
-import { checkTargetCard, parseMove, targetFollowUp } from './boardMove.ts'
+import { parseMove } from './boardMove.ts'
 import { Invalid, check, isRecord } from './validation.ts'
 
 // A fresh Match per request. Undo only needs the shorter list of portable moves.
@@ -86,7 +87,6 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
   let opponentDecisions = 0
   function reply() {
     while (!game.winner && game.actingSeat !== side) {
-      check(++opponentDecisions + validCount <= 400, 'Invalid puzzle')
       if (game.publicQuestions) delete memory.legacyPriority
       const v = game.project(game.actingSeat)
       const at = puzzleMoment(v, memory)
@@ -95,12 +95,14 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
       const rule = replies?.length ? (picked ? next : undefined) : memory.puzzle?.used
       const key = picked?.key ?? choose(v, 'hard', memory, undefined, false)
       const selection = v.reaction?.queued?.length || v.actions.some(a =>
-        a.discardCount || a.serverInstall || a.programInstall || a.breakQuote)
+        a.discardCount || a.serverInstall || a.programInstall || a.breakQuote ||
+        a.runTargets?.length || a.iceHosts?.length || a.rigHosts?.length || a.gripPump)
       if (rule !== undefined || v.actions.length > 1 || selection) {
         const actionTaken = v.actions.find(a => a.key === key)
         const when = rule === undefined ? undefined : decisions?.[rule]?.when
+        const recorded = picked?.move && replyOption(picked.move, v, key, picked.plan)
         const step: OpponentStep = {
-          after: validCount, at, rule, caption: picked?.record ? moveMessage(picked.record) : actionTaken ? decisionMessage(v, actionTaken) : msg('Architect'),
+          after: validCount, at, rule, caption: recorded?.caption ?? (actionTaken ? decisionMessage(v, actionTaken) : msg('Architect')),
           state: before(v, actionTaken),
           ...(when && !matchesBoard(game.project('omni'), when) ? { mismatch: true } : {}),
         }
@@ -111,8 +113,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
           const options = puzzleOptions(v)
           offer = { step, board: game.project('omni'), selected: key,
             options: options.map(({action, move}) => ({key: action.key, move, caption: decisionMessage(v, action)})) }
-          if (picked?.move) {
-            const recorded = replyOption(picked.move, picked.record)
+          if (recorded) {
             offer.selected = recorded.key
             offer.options.unshift(recorded)
           }
@@ -122,7 +123,10 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
         steps.push(step)
       }
       if (picked?.resumeTiming) game.resumeTiming(picked.resumeTiming)
-      game.apply(v.side, key, picked?.plan)
+      for (const step of boardMoves(game, key, picked?.plan)) {
+        check(++opponentDecisions + validCount <= 400, 'Invalid puzzle')
+        game.apply(v.side, step.key, step.plan)
+      }
     }
   }
   const lookup = (key: string) => game.playbackMode(side, key)
@@ -176,31 +180,22 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     if (pause) return play(pause, { key, plan })
     const first = initial.actions.find(a => a.key === key)
     if (!first) throw Error('Choose a current board action.')
-    if (plan.gripBreak) {
+    if (runnerShortcut(plan)) {
       const before = opponentDecisions
-      for (const step of gripBreakMoves(game, key, plan.gripBreak)) {
+      for (const step of boardMoves(game, key, plan)) {
         append(step.key, step.plan)
-        if (opponentDecisions !== before) break
+        if (offer || opponentDecisions !== before) break
       }
       return
     }
     if (plan.pickKeys) {
       const pick = game.plannedPicks(side, plan.pickKeys)
       const before = opponentDecisions
-      for (let step = 0; !game.winner && opponentDecisions === before; step++) {
+      for (let step = 0; !game.winner && !offer && opponentDecisions === before; step++) {
         const index = pick(step)
         if (index < 0) break
         append(game.wireKey(index))
       }
-      return
-    }
-    if (plan.runServer || plan.iceHost || plan.rigHost) {
-      checkTargetCard(first, plan)
-      const before = opponentDecisions
-      append(key)
-      if (game.winner || opponentDecisions !== before) return
-      const follow = targetFollowUp(initial, seat(), first, plan)
-      if (follow) append(follow)
       return
     }
     append(key, plan)
@@ -230,6 +225,6 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
       return output(false, msg('This win did not reach every reply. Check the conditions and replay the line.'))
     if (validCount < line.length)
       return output(false, msg('Step {0} · {1} is no longer available.', validCount + 1, moveMessage(line[validCount])))
-    return output(false, msg(e instanceof Invalid ? e.message : 'That action is unavailable'))
+    return output(false, msg(e instanceof Invalid || e instanceof InvalidPick ? e.message : 'That action is unavailable'))
   }
 }

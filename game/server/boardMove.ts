@@ -1,6 +1,5 @@
 import { movePrefix, type BoardPlan } from '../protocol.ts'
-import { boardEvents } from '../engine/logWindow.ts'
-import type { Action, Side, View } from '../types.ts'
+import type { Side } from '../types.ts'
 import { check, identifier, isRecord, plain, type Fields } from './validation.ts'
 
 // Prefixes prevent an older peer ignoring a selection and executing an
@@ -93,21 +92,4 @@ export function parseMove(side: Side, p: Fields) {
     plan.gripBreak = { ice: pick.ice, subs: pick.subs, cards: pick.cards }
   }
   return { key, plan }
-}
-
-export function checkTargetCard(play: Action | undefined, { runServer, iceHost, rigHost }: BoardPlan): asserts play is Action {
-  check(play?.card, 'Choose a card to play.')
-  if (runServer) check(play.runTargets?.includes(runServer), 'That card cannot run this server.')
-  else if (rigHost) check(play.rigHosts?.some(h => h.uid === rigHost), 'That card cannot be hosted here.')
-  else check(iceHost && play.iceHosts?.includes(iceHost), 'That card cannot be hosted on this ice.')
-}
-
-export function targetFollowUp(before: View, next: View, play: Action, { runServer, iceHost, rigHost }: BoardPlan) {
-  if (next.run || next.focus?.uid !== play.card) return
-  if (runServer && (next.runSource?.uid !== play.card ||
-      boardEvents(before, next).some(e => e.kind === 'run' && e.start))) return
-  const choices = next.actions.filter(a => runServer
-    ? a.pickPurpose === 'run' && a.mode === runServer
-    : a.pickPurpose === (rigHost ? 'host' : 'hostOnIce') && a.card === (rigHost ?? iceHost))
-  if (choices.length === 1) return choices[0].key
 }

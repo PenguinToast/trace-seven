@@ -31,6 +31,17 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Runner shortcuts in recorded opponent replies · December 14, 2026
+
+Both walkthroughs passed in Chromium and WebKit across the 68 emulated configurations above on browser build `713a5cdc`. This included the ten iPhone Duo windows, short landscape phones, hinge and safe-area overrides, and both mixed inputs.
+
+- **Runs and hosts** · Canceled a drag, installed on the second of two facedown ice and on a rig host with a discount, then changed the run destination from R&D to HQ before confirming. Rotated with the reply open, checked one saved reply per gesture and inspected each after reload. The replay preserved the destination, host positions and credits. The hidden ice reference contained no card name. Mixed inputs also passed hover, hand lift and touch drag.
+- **Grip payments** · Selected subroutines 1 and 3, rotated after choosing one payment and selected the second copy of a duplicate. Checked the card names, ice, rows and counter cost in the confirmation, the saved grip slots and the broken rows after reload. Recorded a strength boost alone with the remaining card. Nine Chromium cases passed after spacing out taps and two after waiting for autosave.
+
+On the final browser build `7dba2c8f`, repeated runs and hosts at 568 × 320 in both browsers and both 1440 × 900 mixed inputs. Repeated grip payments at 594 × 368 and 1280 × 600 in both browsers. Chromium used touch drags on touch layouts. WebKit used taps and mouse drags. Physical devices and screen readers were not tested.
+
+The [rules audit](tests/audit/puzzleParity.ts) checks offered targets and grip payments through serialization. The [server checks](tests/server/puzzleShortcuts.test.ts) cover interrupted payments, stale selections, private publication, the live opponent and solution playback. All 3,026 tests passed before moving the shared code. On the final code, one unrelated guest-account test hit a broken pipe and passed on retry with all 20 other tests in the focused run. All 54 official puzzles, the build, packaging, release history and 12 language packs passed.
+
 ## Puzzle recordings and opponent replies · December 14, 2026
 
 Used signed-in authors and guest solvers on disposable servers. The recording walkthroughs used Chromium and WebKit across the 68 emulated layouts above, including all ten ordinary iPhone Duo sizes, short landscape phones, folds, safe areas and both mixed inputs.
