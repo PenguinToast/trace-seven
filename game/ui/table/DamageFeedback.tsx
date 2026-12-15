@@ -2,15 +2,16 @@ import { damage } from '../../engine/logMessages.ts'
 import { msg, named } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import type { View, DamageHit } from '../../types.ts'
+import type { BoardEvent, View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { cards } from '../../catalog.ts'
 import { damageCalculationMessage } from './damageCalculation.ts'
 import './damage.css'
 
+type HitEvent = Extract<BoardEvent, { kind: 'damage' }>
 type Impact = {
   revision: number
-  hits: DamageHit[]
+  hits: HitEvent[]
   visible: boolean
   factor: number
   lifetime: number
@@ -20,7 +21,7 @@ type Impact = {
 // with CSS animations disabled. No animation ever gates a game command.
 export function useDamageCue() {
   const [impact, set] = useState<Impact>()
-  function show(revision: number, hits: DamageHit[]) {
+  function show(revision: number, hits: HitEvent[]) {
     // Keep a fixed reading interval after the motion. Freeze the fade and
     // removal together, even if the player changes speed during a hit.
     const factor = duration(1)
@@ -60,7 +61,7 @@ export function IncomingDamage({ threat, grip, source }: {
   </div>
 }
 
-function Hit({ hits }: { hits: DamageHit[] }) {
+function Hit({ hits }: { hits: HitEvent[] }) {
   const language = useLanguage()
   const { t, card, translate } = language
   const last = hits.at(-1)!
@@ -75,7 +76,7 @@ function Hit({ hits }: { hits: DamageHit[] }) {
   const lost = burst.flatMap(h => h.lost.map(loss => card(cards[loss.id]).title))
   const penalty = last.type === 'core' && !last.lethal
   return <div className="hitCard" data-damage={last.type}>
-    <div className="hitLabel" data-hit-source={last.source}>
+    <div className="hitLabel" data-hit-at={last.at}>
       <span>{last.source ? card(cards[last.source]).title : t('Runner hit')}</span>
       <strong>{translate(damage(amount, last.type))}{burst.length > 1 && ' · ' + translate(msg('{0} hits', burst.length))}</strong>
     </div>

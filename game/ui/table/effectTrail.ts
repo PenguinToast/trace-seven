@@ -24,12 +24,12 @@ function visibleCard(table: Element, uid: string): Cue | undefined {
   }
 }
 
-export function cardCue(table: Element, { uid, id }: { uid?: string; id: string }): Cue | undefined {
-  const card = uid && visibleCard(table, uid)
-  if (card) return card
-  // Damage can replace the play reveal. The receipt already names the
-  // card, so the signal can originate there without guessing a copy.
-  const hit = table.querySelector('.hitRegion [data-hit-source="' + CSS.escape(id) + '"]')
+export function cardCue(table: Element, { uid, damageAt }: { uid?: string; damageAt?: number }): Cue | undefined {
+  const card = uid ? visibleCard(table, uid) : undefined
+  if (card || damageAt === undefined) return card
+  // The card may have left play. Only the exact damage entry can
+  // replace its visible slot as an origin.
+  const hit = table.querySelector('.hitRegion [data-hit-at="' + damageAt + '"]')
   const box = visibleBox(hit)
   if (hit && box) return { point: { x: midX(box), y: box.top }, el: hit, delay: 60 }
 }

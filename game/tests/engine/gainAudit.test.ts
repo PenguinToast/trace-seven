@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
+import { reopen } from './restore.ts'
 import { corp, msg } from '../../engine/logMessages.ts'
 import { firstHeist } from '../../heist/model.ts'
 import type { Frame, ResourceChange } from '../../types.ts'
@@ -94,8 +95,8 @@ test('Campaign payouts require one matching reserve debit even if the card leave
     assert.throws(() => check([gain]), /Incorrect held balance/)
     assert.throws(() => check([debit, debit, gain]), /Mismatched payout/)
     assert.throws(() => check([{ ...debit, owner: Number(gain.owner) + 1 }, gain]), /Orphaned withdrawal/)
-    assert.throws(() => check([debit, gain].map(d => ({ ...d, sourceUid: 'other' }))), /Incorrect held balance/)
-    for (const patch of [{ amount: -2 }, { sourceUid: 'other' }, { bank: 'Daily Casts' }, { owner: 'bank' }] as const)
+    assert.throws(() => check([{ ...debit, bankUid: 'other' }, { ...gain, sourceUid: 'other' }]), /Incorrect held balance/)
+    for (const patch of [{ amount: -2 }, { bankUid: 'other' }, { bank: 'Daily Casts' }, { owner: 'bank' }] as const)
       assert.throws(() => check([{ ...debit, ...patch }, gain]), /Mismatched payout|Orphaned withdrawal/)
   })
 })
@@ -194,7 +195,7 @@ test('A facedown bank keeps its copy private when its balance clears', () => {
   const uid = bank.uid, before = g.frame()
   g.resources.reset()
   exercise(g.trash(bank))
-  verify(before, g, ([clear], check) => {
+  verify(before, reopen(g), ([clear], check) => {
     assert.equal(clear.bankUid, undefined)
     if (!clear.sourceId) assert.throws(() => check([{ ...clear, bankUid: uid }]), /Private bank handle/)
   })

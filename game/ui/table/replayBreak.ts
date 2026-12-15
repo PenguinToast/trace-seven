@@ -4,7 +4,8 @@ import { cardName, joinMessages, msg, named, type Message } from '../../engine/m
 import { moveMessage, type PlaybackMove } from '../../engine/playbackMove.ts'
 import { boardEvents } from '../../logEvents.ts'
 import type { CounterCost, View } from '../../types.ts'
-import { boostOwner, splitPrice, totalPrice, type BreakPayment } from './breakPayment.ts'
+import { boostOwner } from '../../engine/recordedLinks.ts'
+import { splitPrice, totalPrice, type BreakPayment } from './breakPayment.ts'
 import { runSourceFace } from './runReminder.ts'
 
 type Break = Extract<PlaybackMove, { kind: 'break' }>

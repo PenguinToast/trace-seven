@@ -116,8 +116,8 @@ test('Nico Campaign payouts stay on their own copies across trash, private draws
       for (const [i, at] of payouts.entries()) {
         const [receipt] = all.get(at)!
         assert.equal(receipt.standalone, false)
-        assert.deepEqual(receipt.rows.map(row => row.deltas.map(d => [d.sourceUid, d.amount])),
-          [[[campaigns[i].uid, -3], [campaigns[i].uid, 3]]])
+        assert.deepEqual(receipt.rows.map(row => row.deltas.map(d => [d.bankUid, d.sourceUid, d.amount])),
+          [[[campaigns[i].uid, undefined, -3], [undefined, campaigns[i].uid, 3]]])
       }
       const tail = receipts(view, previous, mode, lines.slice(-1))
       if (seat === 'corp' && previous) {

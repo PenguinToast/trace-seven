@@ -7,19 +7,8 @@ import { Sleeve } from '../cards/Sleeve.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { useFaceArt } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
+import { hostedRows } from './hosted.ts'
 import './hosted.css'
-
-export function hostedRows(parent: Face) {
-  const rows: { face: Face; parent: Face }[] = []
-  function visit(host: Face) {
-    for (const face of host.hosted ?? []) {
-      rows.push({ face, parent: host })
-      if (face.hosted) visit(face)
-    }
-  }
-  visit(parent)
-  return rows
-}
 
 export function hostedStatus(face: Face, t: (key: string) => string = String) {
   const state = face.hostedState === 'installed' ? 'Installed' : face.hostedState === 'held' ? 'Uninstalled' : ''

@@ -4,7 +4,7 @@ import { duration } from '../animationSpeed.ts'
 import { useMotionPreferences } from '../motionPreferences.tsx'
 import { advanceFlight, groupFlights, stopBoardAnimations, type FlightStop } from './motionLifecycle.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { View, Action } from '../../types.ts'
+import type { Action } from '../../types.ts'
 import type { BoardPlan, Snapshot } from '../../protocol.ts'
 import { rival } from '../../protocol.ts'
 import { handPicks } from '../cards/pickMotion.ts'
@@ -25,6 +25,7 @@ import { animateZoneMoves } from './zoneMotion.ts'
 import { animateShuffle } from './shuffleMotion.ts'
 import { animateTrash } from './trashFlight.ts'
 import { animateInstall } from './installMotion.ts'
+import { hostChanges } from './hosted.ts'
 import { hostedPositions, hostArrivals } from './hostMotion.ts'
 import { RunMotion } from './runMotion.ts'
 import { useIceMotion } from './iceMotion.ts'
@@ -55,8 +56,9 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   const change = useRef<SleevePlan | undefined>(undefined)
   const grid = useRef<ReturnType<typeof discardGrid>>(undefined)
   const paid = useRef<ReturnType<typeof handPicks>>(undefined)
-  const prev = useRef<View>(v),
-    positions = useRef(new Map<string, DOMRect>())
+  const step = playback?.index ?? snap.step ?? b.revision
+  const prev = useRef({ view: v, step })
+  const positions = useRef(new Map<string, DOMRect>())
   // A final payout can remove its own source before the balance renders.
   const origins = useRef(positions.current)
   const [rows] = useState(() => new CardRows())
@@ -120,7 +122,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   }
 
   useLayoutEffect(() => {
-    const p = prev.current
+    const { view: p, step: previousStep } = prev.current
     if (p !== v) origins.current = positions.current
     const rewound = branch.current !== timeline
     const events = rewound || p === v || p.winner ? [] : boardEvents(p, v)
@@ -163,7 +165,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       branch.current = timeline
       flight.current = undefined
       plays.clear()
-      prev.current = v
+      prev.current = { view: v, step }
     } else if (p !== v) {
       const arc = stopArc.current
       if (arc && (v.winner || awards.length || hits.length || events.some(e => e.kind === 'play'))) {
@@ -192,7 +194,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         damage.show(playback?.index ?? b.revision, hits)
         flight.current = undefined
       } else if (v.winner && !p.winner) damage.reset()
-      prev.current = v
+      prev.current = { view: v, step }
     }
     // The first action panel can be taller than the mulligan prompt.
     // Keep the bottom aligned before measuring the mandatory draw, unless
@@ -293,7 +295,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       const slot = drop && source ? { ...source, box: drop, width: drop.width, strip: drop.height, angle: 0, clip: 'inset(0px)' } : source
       return { box, slot }
     }
-    if (v !== p && showPile) landings.push(...hostArrivals(p, v, cardArt, installOrigin))
+    if (v !== p && showPile)
+      landings.push(...hostArrivals(hostChanges(p, v, events, step === previousStep + 1), cardArt, installOrigin))
     const movements: Animation[] = []
     if (p !== v && (v.heist || v.mission)) track(animateObjective(table.current!, p, v))
     if (!v.winner && p !== v) for (const side of ['corp', 'runner'] as const) {

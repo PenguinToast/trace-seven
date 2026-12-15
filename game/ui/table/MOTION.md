@@ -18,6 +18,8 @@ Use [motionLifecycle.ts](motionLifecycle.ts) for Web Animations on the board. Re
 
 For viewport effects, pass the elements whose scrolling would invalidate the coordinates. Use `afterBoardScroll` to wait for a pan and `prepareFlight` when the destination must stay hidden until takeoff. A pending flight can be canceled before it has painted. A local effect must move with its container.
 
+When a flight uses the mat itself as an anchor, the browser can adjust the scroll position as a hand closes a gap. Allow a queued event at the original position or a shift up by at most one pixel if the vertical scroll range shrank. Measure from takeoff so several small scrolls can’t accumulate. Horizontal scrolling still clears the flight. Check this by confirming sabotage with the Corp hand scrolled fully into view on a short phone.
+
 `trackFlight` owns all animations in the batch. It cleans up on completion or cancellation of the longest animation, or an explicit `end`. Use `startTogether` when two surfaces have to match frame for frame. `input: 'finish'` accelerates a running batch without seeking it. Supply `advance` only if you can check that the destination remains valid. Use `groupFlights` to keep ownership of effects still finishing across revisions.
 
 ## Move the same card twice

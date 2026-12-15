@@ -1,4 +1,4 @@
-import { boostOwner } from './breakPayment.ts'
+import { boostOwner, resourceBank } from '../../engine/recordedLinks.ts'
 import type { BoardEvent, BoardReceipt, BreakerBoost, Face, ResourceChange, RunOutcome, Side, SubroutineBreak, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { boardEvents } from '../../logEvents.ts'
@@ -159,8 +159,9 @@ function resourceRows(previous: View | undefined, current: View, targets: BoardC
   for (const row of rows) {
     if (captionedGain(current, row)) row.captioned = true
     for (const d of row.deltas) {
-      if (!d.bankUid) continue
-      const bank = fundingMessage(board, d.bankUid, places ??= cardLocations(board))
+      const uid = resourceBank(d)
+      if (!uid) continue
+      const bank = fundingMessage(board, uid, places ??= cardLocations(board))
       if (bank) {
         d.bankMessage = bank
         d.bank = english(bank)
@@ -208,7 +209,7 @@ export function cardPayouts(rows: ChangeRow[], cascades?: View['cascades']) {
     for (const { side, kind, amount, source, sourceMessage, sourceUid: uid, reason } of deltas) {
       if (!uid || kind !== 'credits' || amount <= 0 || reason || cascades?.some(c => c.ice.uid === uid)) continue
       const withdrawal = deltas.some(d => d.side === side && d.kind === 'storedCredits' &&
-        d.sourceUid === uid && d.amount === -amount && !d.reason)
+        resourceBank(d) === uid && d.amount === -amount && !d.reason)
       if (withdrawal) withdrawals.add(side)
       const key = side + '/' + uid
       const payout = payouts.get(key)

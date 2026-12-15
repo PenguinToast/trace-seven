@@ -35,7 +35,6 @@ export type RestoreContext = {
   intel?: MissionSetup['heistIntel']
 }
 const timingVersion = single((v): v is number => Number.isSafeInteger(v) && Number(v) >= 0 && Number(v) <= currentTimingVersion, 'timing version')
-const seat = literal('corp', 'runner', 'omni')
 const yes = literal(true)
 const central = literal('hq', 'rd')
 const iceClass = literal('barrier', 'code gate', 'sentry')
@@ -103,6 +102,7 @@ function transcript(game: Game, boards: Boards): Codec<Wire<typeof history>> {
         const source = boards[h.viewer]
         expect(source, 'history for ' + h.viewer)
         const board = restoreView({ ...structuredClone(source), actions: [] })
+        game.resources.restore(h.viewer, board)
         Object.assign(h, {
           logMessages: board.logMessages, events: board.events ?? [], count: board.logCount,
           boardReceipts: board.boardReceipts ?? [], statChanges: board.statChanges,
@@ -172,21 +172,6 @@ function run(links: PositionLinks) {
   return { core, related }
 }
 
-function receipts(game: Game, links: PositionLinks) {
-  const name = textOr(shape({ card: links.piece }, {
-    audience: seat, slot: string, cost: literal('access', 'install', 'score', 'rez', 'expend', 'play', 'bank'),
-  }))
-  const change = shape({
-    side, kind: literal('credits', 'runCredits', 'storedCredits', 'tags', 'badPub'), amount: integer,
-    source: either(Array.isArray, list(name), name),
-  }, { bank: name, bankUid: string, sourceUid: string, reason: literal('paid', 'expired') })
-  const advance = shape({ uid: string, amount: integer }, { audience: seat, source: textOr(handle) })
-  const click = shape({ side, before: integer, amount: integer }, { source: handle, pending: links.piece })
-  return {
-    resources: component(shape({ entries: list(change), placements: list(advance), clicks: list(click) }), () => new Resources(game)),
-  }
-}
-
 function cascades(links: PositionLinks) {
   const outcome = shape({ kind: literal('credits', 'tags', 'damage', 'endRun') },
     { before: integer, after: integer, side, type: damage, amount: count })
@@ -210,7 +195,6 @@ const pass = shape({}, { corp: string, runner: string })
 // Match-only fields such as the transient answer, wire order, current
 // controlling ability and live projections are never selected here.
 function position(game: Game, boards: Boards, links: PositionLinks, context?: RestoreContext) {
-  const { resources } = receipts(game, links)
   const { piece, site, marks } = links
   const plan = shape({ incoming: string, site, replacing: list(piece) })
   const access = shape({ id: string, index: count }, { from: string, total: count })
@@ -224,7 +208,7 @@ function position(game: Game, boards: Boards, links: PositionLinks, context?: Re
     }),
     delayed: list(piece), reversible: bool, goal: count, active: side, turn: count, serial: count,
     corp: player(links, boards, 'corp'), runner: player(links, boards, 'runner'), rig: list(piece),
-    resources, payments: payment(links), transcript: transcript(game, boards), firstEncounters: list(piece),
+    payments: payment(links), transcript: transcript(game, boards), firstEncounters: list(piece),
   }, {
     publicFormat: string, declinedDuringBreak: orderedSet(string), blockedIceSubtypes: orderedSet(string),
     turnChoices: list(shape({ through: integer, choice: declaration }, {
@@ -308,6 +292,10 @@ export function loadPosition(game: Game, root: Position, boards: Boards, links: 
     site.label = serverLabel(site.id)
     links.bind('$server', site.id, site)
   }
+  // Current images omit the previous decision's private resource ledger.
+  // Older copies are skipped by the extensible root. Reuse each board
+  // while restoring the transcript, before another action can run.
+  Object.assign(game, { resources: new Resources(game) })
   Object.assign(game, position(game, boards, links, context).read(fields))
   const intent = game.priorityIntent
   if (intent && intent.window !== 'movement') {
@@ -332,8 +320,7 @@ export function loadPosition(game: Game, root: Position, boards: Boards, links: 
   // Like the transcript itself, these links live only on the observable
   // boards. Restore each seat's own ordinals without replaying the action.
   for (const viewer of Object.keys(boards) as Viewer[]) {
-    const board = boards[viewer] as Pick<View, 'resources' | 'cascades'>
-    if (board?.resources) game.resources.restoreOwners(viewer, board.resources)
+    const board = boards[viewer] as Pick<View, 'cascades'>
     if (board?.cascades) game.cascades.restoreOwners(viewer, board.cascades)
   }
   bindCascade(game, links)

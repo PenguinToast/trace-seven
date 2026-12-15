@@ -35,21 +35,27 @@ test('Using the last free unit or losing it to a lower limit fills memory only o
   }
 })
 
-test('Changing and removing a hand modifier follow its exact public copy even with another in play', () => {
+test('Only a recorded hand limit change traces a card. A gap or old board still shows the new limit', () => {
   const g = fixture(true)
+  g.active = 'runner'
   const doc = live(g, 'dr_vientiane_keeling')
   doc.counters.power = 1
-  const diamond = install(g, 't400_memory_diamond')
+  install(g, 't400_memory_diamond')
+  start(g)
+  for (let i = 0; i < 4; i++) step(g, 'credit')
   const even = g.frame()
-  doc.counters.power++
+  step(g, 'end-turn')
   const reduced = g.frame()
-  g.move(diamond, 'discard')
-  const smaller = g.frame()
   for (const side of ['corp', 'runner'] as const) {
-    const limit = (a: typeof even, b: typeof even) => boardChanges(a[side], b[side]).find(c => c.handLimit)?.handLimit
-    assert.deepEqual(limit(even, reduced), { from: 5, to: 4, source: { id: doc.id, uid: doc.uid } })
-    assert.deepEqual(limit(reduced, smaller), { from: 4, to: 3, source: { id: diamond.id, uid: diamond.uid } })
-    assert.deepEqual(limit(even, smaller), { from: 5, to: 3 })
+    const recorded = boardChanges(even[side], reduced[side]).find(c => c.handLimit)!
+    assert.deepEqual(recorded.handLimit, { from: 5, to: 4, source: { id: doc.id, uid: doc.uid } })
+    const gap = boardChanges(even[side], reduced[side], false).find(c => c.handLimit)!
+    assert.deepEqual(gap.handLimit, { from: 5, to: 4 })
+    assert.deepEqual(gap.parts, recorded.parts)
+    const old = boardChanges(even[side], { ...reduced[side], statChanges: undefined }).find(c => c.handLimit)!
+    assert.deepEqual(old.handLimit, gap.handLimit)
+    assert.equal(old.label, 'Hand limit 4')
+    assert.equal(old.logAt, undefined)
   }
 })
 
@@ -64,6 +70,25 @@ test('Marrow increases the limit by two after core damage, without attributing t
     const change = boardChanges(before[side], g.project(side)).find(c => c.handLimit)
     assert.deepEqual(change?.handLimit, { from: 5, to: 7 })
     assert.equal(change?.label, 'Hand limit 7 · Marrow +3 · Core damage −1')
+  }
+})
+
+test('After Light the Fire! leaves play the hand limit and its animation refer to the same core hit', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const fire = install(g, 'light_the_fire')
+  install(g, 'offworld_office', 'new')
+  start(g)
+  const before = g.frame()
+  step(g, 'ability', fire)
+  for (const seat of ['corp', 'runner'] as const) {
+    const now = g.project(seat)
+    const hit = now.events!.find(e => e.kind === 'damage')!
+    const change = boardChanges(before[seat], now).find(c => c.handLimit)!
+    assert.equal(change.handLimit?.damageAt, hit.at)
+    assert.equal(change.parts?.[0].logAt, hit.at)
+    const old = boardChanges(before[seat], { ...now, statChanges: undefined }).find(c => c.handLimit)!
+    assert.deepEqual(old.handLimit, { from: 5, to: 4 })
   }
 })
 
@@ -204,6 +229,18 @@ test('Hush removes all four gained instructions, including a broken one, and ren
     assert.deepEqual(edit.removed.map(r => r.index), [0, 1, 2, 3])
     assert.deepEqual(edit.shifted, [0])
     assert.deepEqual(edit.incoming, [])
+
+    // An older replay knows which card is now hosted, but has no
+    // destination receipt or instruction source. Keep both changes.
+    const view = g.project(side)
+    const events = view.events?.map(e => e.kind === 'install' ? { ...e, host: undefined } : e)
+    const old = boardChanges(choosing[side], { ...view, events, statChanges: undefined })
+    const landing = old.flatMap(c => c.parts ?? [c]).find(c => c.standalone === 'hosting')
+    assert.ok(landing && landing.label?.includes('Envelopment'))
+    assert.equal(landing.logAt, undefined)
+    const splice = old.find(c => c.subroutines)?.subroutines
+    assert.equal(splice?.removed.length, 4)
+    assert.equal(splice?.source, undefined)
   }
 })
 
@@ -475,7 +512,7 @@ test('One batch can deal damage, trash a different card, and refill the grip wit
     const draw = changes.find(c => c.label === 'Draws 2 cards')
     assert.deepEqual(draw?.faces, side === 'runner' ? after.runner.hand.slice(-2) : [])
     const limit = changes.find(c => c.handLimit)
-    assert.equal(limit?.label, 'Hand limit 4 · Core damage')
+    assert.equal(limit?.label, 'Hand limit 4')
     assert.deepEqual(limit?.handLimit, { from: 5, to: 4 })
     assert.deepEqual(changes.filter(c => c.label?.startsWith('Trashed')).map(c => c.label), ['Trashed ' + extra.card.title])
     assert.deepEqual(boardChanges(after, g.project(side)), [])

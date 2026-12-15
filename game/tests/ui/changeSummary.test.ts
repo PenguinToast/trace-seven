@@ -101,6 +101,11 @@ test('A withdrawal is the amount actually taken, even if counters did not change
       assert.deepEqual(cardPayouts(rows), {
         gains: [], deposits: [{ side: 'runner', source: cardName(card), uid, amount }],
       })
+      // A saved withdrawal may still use the old source-only account.
+      // Reading it must leave the historical board and its hash intact.
+      const saved = after.resources!.map(r => r.kind === 'storedCredits' && r.amount < 0
+        ? Object.freeze({ ...r, sourceUid: r.bankUid, bankUid: undefined }) : r)
+      assert.deepEqual(cardPayouts(summarizeChanges(before[seat], { ...after, resources: saved }).rows), cardPayouts(rows))
       const legacy = after.resources!.map(r => ({ ...r, sourceUid: undefined }))
       assert.deepEqual(cardPayouts(summarizeChanges(before[seat], { ...after, resources: legacy }).rows).deposits, [])
     }

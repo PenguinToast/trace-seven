@@ -97,6 +97,56 @@ test('recorded causes can precede the log window but cannot disclose hidden prin
   }
 })
 
+test('a saved effect borrows only its own disclosed print or copy and keeps independent funding and ownership', () => {
+  const cause = { kind: 'card', id: 'funhouse', uid: 'ice1' } as const
+  const parent = { kind: 'entry', at: 1 } as const
+  const line = event(msg('Card ability'))
+  const original = {
+    ...fixture().frame().runner, logCount: 2, log: [line.raw, line.raw],
+    logMessages: [{ ...line, cause }, { ...line, cause: parent }],
+    events: [
+      { kind: 'draw', side: 'runner', count: 1, source: cause.id, at: 1 },
+      { kind: 'trash', side: 'corp', at: 2, role: 'cost', owner: 1 },
+      { kind: 'shuffle', side: 'corp', at: 2, offset: 1, cause: { kind: 'hidden' } },
+    ],
+    resources: [{
+      side: 'runner', kind: 'storedCredits', amount: -2, reason: 'paid', owner: 1,
+      sourceId: cause.id, source: 'Funhouse', sourceMessage: cardAlias('Funhouse'),
+      bankUid: 'cezve1', bank: 'Cezve', bankMessage: cardAlias('Cezve'),
+    }],
+  } satisfies import('../../types.ts').View
+  const compact = { ...packBoard(original), actions: [] }
+  checkStoredBoard(compact)
+  assert.ok(!('source' in compact.events![0]))
+  assert.ok(!('owner' in compact.events![1]))
+  assert.equal(compact.resources![0].sourceId, undefined)
+  assert.equal(compact.resources![0].bankUid, 'cezve1')
+  const read = restoreView(structuredClone(compact))
+  assert.deepEqual(read.events, original.events)
+  assert.deepEqual(read.resources, original.resources)
+  const missing = { ...compact, logMessages: compact.logMessages!.slice(1) }
+  assert.throws(() => restoreView(structuredClone(missing)), /recorded source link/)
+})
+
+test('a breach replacement can borrow its caption without changing the ongoing run or another copy', () => {
+  const source = { id: 'chastushka', uid: 'runner1' }
+  const replacement = { server: 'hq', source }
+  const line = event(msg('Card ability'))
+  const original = {
+    ...fixture().frame().runner, logCount: 1, log: [line.raw],
+    logMessages: [{ ...line, cause: { kind: 'card', ...source } }],
+    run: { server: 'hq', phase: 'breach', position: 0, replacement },
+    events: [{ kind: 'run', side: 'runner', at: 1, replacement }],
+  } satisfies import('../../types.ts').View
+  const compact = { ...packBoard(original), actions: [] }
+  checkStoredBoard(compact)
+  assert.deepEqual(compact.run?.replacement?.source, source)
+  assert.deepEqual(compact.events![0], { ...original.events[0], replacement: { ...replacement, source: { via: 'copy' } } })
+  assert.deepEqual(restoreView(compact).events, original.events)
+  original.logMessages[0].cause.uid = 'runner2'
+  assert.deepEqual(packBoard(original).events, original.events)
+})
+
 test('a joint cost discloses individual public copies but at most one anonymous source', () => {
   const known = { kind: 'card', id: 'fransofia_ward', uid: 'copy1' } as const
   const hidden = { kind: 'hidden' } as const

@@ -1,9 +1,8 @@
 import { type Artwork } from '../cards/artwork.ts'
-import type { Face, Side, View } from '../../types.ts'
-import { hostMoves } from '../../logEvents.ts'
+import type { Face, Side } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { cardFlight } from './cardFlight.ts'
-import { hostedRows } from './HostedCards.tsx'
+import type { hostChanges } from './hosted.ts'
 import { midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
 import { prepareFlight, trackFlight } from './motionLifecycle.ts'
 import { smallCard } from './cardPose.ts'
@@ -21,34 +20,16 @@ export function hostedPositions(positions: Map<string, DOMRect>) {
   }
 }
 
-function parents(v: View) {
-  return [...v.rig, ...v.servers.flatMap(s => [...s.root, ...s.ice])].filter(f => f.hosted?.length)
-}
-
-export function hostArrivals(before: View, after: View, cardArt: Artwork, from: (uid: string) => { box?: DOMRect; slot?: HandSlot }) {
-  const next = parents(after)
-  if (!next.length) return []
-  const moves = hostMoves(before, after)
-  const previous = !after.statChanges && new Map(parents(before).flatMap(root =>
-    hostedRows(root).map(row => [row.face.uid, row.parent.uid] as const)))
+export function hostArrivals(moves: ReturnType<typeof hostChanges>, cardArt: Artwork, from: (uid: string) => { box?: DOMRect; slot?: HandSlot }) {
+  // One flight per tab. Keep the latest explicit arrival ahead of any
+  // position-only changes and retain every copy in the log.
+  const tabs: typeof moves = new Map()
+  for (const move of moves.values())
+    if ((move.at ?? 0) >= (tabs.get(move.root.uid)?.at ?? 0)) tabs.set(move.root.uid, move)
   const stops: (() => void)[] = []
-  for (const root of next) {
-    // One flight per tab, even if an effect hosts a whole group. All
-    // of the cards are already inspectable and in the match log.
-    const rows = hostedRows(root)
-    let row: typeof rows[number] | undefined, latest = 0
-    for (const candidate of rows) {
-      const move = moves.get(candidate.face.uid)
-      if (move?.host === candidate.parent.uid && move.at >= latest) {
-        row = candidate
-        latest = move.at
-      }
-    }
-    if (!row && previous) row = rows.findLast(r => previous.get(r.face.uid) !== r.parent.uid)
-    if (!row) continue
+  for (const { root, face } of tabs.values()) {
     const tab = document.querySelector<HTMLElement>('.arena .face[data-uid="' + CSS.escape(root.uid) + '"] ~ .hostTab')
     if (!tab) continue
-    const { face } = row
     const { box, slot } = from(face.uid)
     const side = face.id ? cards[face.id].side : 'runner'
     const stop = prepareFlight(tab, () => dock(tab, face, side, cardArt, box, slot), undefined, slot && holdHand([slot]))

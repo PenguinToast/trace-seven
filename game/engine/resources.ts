@@ -4,7 +4,7 @@ import type { LogRef } from './transcript.ts'
 import { currentActivity, settlingActivity, type Activity } from './effects.ts'
 import * as L from './logMessages.ts'
 import { systemSources } from '../heist/systems.ts'
-import type { Advancement, ClickChange, ResourceChange, Side } from '../types.ts'
+import type { Advancement, ClickChange, ResourceChange, Side, View } from '../types.ts'
 import type { Piece, Run } from './api.ts'
 import type { Match } from './match.ts'
 import { publicCard, type Viewer } from './projection.ts'
@@ -30,7 +30,6 @@ type Owner = Exclude<ResourceChange['owner'], number | undefined> | LogRef
 type Entry = Omit<ResourceChange, 'source' | 'bank' | 'owner' | 'fundingAt'> & {
   source: Cause; bank?: Name; owner: Owner; funding?: LogRef
   origin?: LogOrigin
-  restoredCauses?: Partial<Record<Viewer, ResourceChange['cause']>>
 }
 export type Charge = 'install' | 'rez' | 'play' | 'advance' | 'psi' | 'trace' | 'break'
 type Pending = { purpose: Charge; card?: Piece; entries: Entry[] }
@@ -87,10 +86,13 @@ function publicIdentity(source?: CardName) {
   if (source && !source.audience && source.card.zone === 'identity') return source.card.id
 }
 
+type Receipts = Pick<View, 'resources' | 'advancements' | 'clickChanges'>
+
 // One input can pay a cost, yield to nested reactions, then resume the
 // original ability. The source stays in scope through nested effects. Only the
 // changes since the last input are retained, independently of the log.
 export class Resources {
+  private restored?: Partial<Record<Viewer, Receipts>>
   private entries: Entry[] = []
   private placements: (Advancement & { audience?: Seat })[] = []
   private clicks: ClickEntry[] = []
@@ -110,7 +112,14 @@ export class Resources {
     this.board = board
   }
 
+  // Only the just-completed decision owns these receipts. The saved
+  // projections already contain each viewer's exact disclosures.
+  restore(viewer: Viewer, { resources, advancements, clickChanges }: Receipts) {
+    (this.restored ??= {})[viewer] = { resources, advancements, clickChanges }
+  }
+
   reset() {
+    this.restored = undefined
     this.launches.clear()
     this.starts = new WeakMap()
     this.ends = new WeakMap()
@@ -134,8 +143,8 @@ export class Resources {
     this.clicks.push(change)
   }
 
-  clickChanges(all: boolean): ClickChange[] | undefined {
-    if (!this.clicks.length) return
+  clickChanges(viewer: Viewer, all: boolean): ClickChange[] | undefined {
+    if (!this.clicks.length) return this.restored?.[viewer]?.clickChanges?.slice()
     const changes = this.clicks.map(({ side, before, amount, source, pending }) =>
       source && (!pending || (pending.uid === source.uid && publicCard(pending)))
         ? { side, before, amount, source } : { side, before, amount })
@@ -156,7 +165,7 @@ export class Resources {
   }
 
   advancements(viewer: Viewer): Advancement[] | undefined {
-    if (!this.placements.length) return
+    if (!this.placements.length) return this.restored?.[viewer]?.advancements?.slice()
     return this.placements.map(({ uid, amount, source, audience }) => {
       if (!source) return { uid, amount }
       if (source === 'pool') return { uid, amount, source }
@@ -368,12 +377,11 @@ export class Resources {
     // Capture the public account on every change, before it can empty
     // or move. Loads and refills can affect several identical copies.
     const bankUid = publicCard(bank) ? bank.uid : undefined
-    const sourceUid = !reason && amount < 0 ? account?.slot : undefined
     const cause = source ?? this.current ?? account ?? 'Card ability'
     const entry: Entry = {
       origin: typeof owner === 'string' ? this.logOrigin(this.current ?? singleCard(cause)) : undefined,
       owner, side, kind, amount, source: Array.isArray(cause) ? cause.map(snapshot) : snapshot(cause),
-      bank: account && snapshot(account), bankUid, sourceUid, reason,
+      bank: account && snapshot(account), bankUid, reason,
     }
     this.entries.push(entry)
     return entry
@@ -419,30 +427,15 @@ export class Resources {
     return this.current ?? this.card(target)
   }
 
-  restoreOwners(viewer: Viewer, changes: ResourceChange[]) {
-    for (const [i, { owner, fundingAt, activation }] of changes.entries()) {
-      const entry = this.entries[i]
-      if (!entry) continue
-      const restore = (ref: LogRef | undefined, at: number) =>
-        ({ ...(ref ?? { corp: 0, runner: 0, omni: 0, spectator: 0 }), [viewer]: at })
-      if (typeof owner === 'number') {
-        if (!entry.owner || typeof entry.owner === 'object') entry.owner = restore(entry.owner, owner)
-      } else entry.owner = owner ?? 'legacy'
-      if (fundingAt) entry.funding = restore(entry.funding, fundingAt)
-      if (activation) entry.activation = activation
-      if (changes[i].cause) (entry.restoredCauses ??= {})[viewer] = changes[i].cause
-    }
-  }
-
   project(viewer: Viewer): ResourceChange[] | undefined {
-    if (!this.entries.length) return
-    return this.entries.map(({ side, kind, amount, source, sourceUid, bank, reason, bankUid, owner, funding, activation, origin: captured, restoredCauses }) => {
+    if (!this.entries.length) return this.restored?.[viewer]?.resources?.map(entry => ({ ...entry }))
+    return this.entries.map(({ side, kind, amount, source, sourceUid, bank, reason, bankUid, owner, funding, activation, origin: captured }) => {
       // Use the same disclosure snapshot as the caption. A combined fee
       // can have one visible title and still represent several cards.
       const sourceMessage = causeMessage(source, viewer)
       const bankMessage = bank && causeMessage(bank, viewer)
       const origin = singleCard(source)
-      const cause = typeof owner !== 'object' && (captured ? projectOrigin(captured, viewer) : restoredCauses?.[viewer])
+      const cause = typeof owner !== 'object' && captured && projectOrigin(captured, viewer)
       const identity = publicIdentity(origin)
       const slot = kind === 'tags' || kind === 'badPub' ? origin?.slot : sourceUid
       return {

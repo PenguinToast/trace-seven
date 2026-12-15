@@ -1,6 +1,6 @@
 import { cards, printedFace } from '../../catalog.ts'
 import { cardName, joinMessages as join, labeled, msg, type Message } from '../../engine/messages.ts'
-import type { Face, StatChange } from '../../types.ts'
+import type { Face, StatChange, View } from '../../types.ts'
 import { agendaPointMessage } from './agendaFeedback.ts'
 import type { BoardChange } from './boardChanges.ts'
 import { subroutineSummary } from './subroutineChanges.ts'
@@ -15,26 +15,28 @@ export const signed = (n: number) => (n > 0 ? '+' : '−') + Math.abs(n)
 export const iceTypes = (types: string[]) =>
   types.length ? join(types.map(type => msg(type)), ' / ') : msg('Ice types removed')
 
-// Several receipts can share a target. Animate one roll across them, but
-// keep the individual changes for the transcript. Only a gap or an old
-// recording requires sampling the visible values from the two boards.
-export function cardMotion(before: Face, after: Face, recorded?: StatChange[]) {
-  const numeric = (stat: 'strength' | 'advancement' | 'suppression') => {
-    let from: number | undefined, to: number | undefined
-    if (recorded) {
-      for (const change of recorded) if (change.stat === stat) {
-        from ??= change.from
-        to = change.to
-      }
-    } else if (stat === 'suppression') {
-      from = Number(!!before.suppressed)
-      to = Number(!!after.suppressed)
-    } else {
-      from = before[stat]
-      to = after[stat]
+// A partial window still owns its individual receipts. It cannot
+// describe the whole animation from the last board the viewer saw.
+export const recordedMotion = (view: View, consecutive: boolean) => consecutive && view.statChanges !== undefined
+
+export type NumericStat = Extract<StatChange, { to: number }>
+export function statRange(stat: NumericStat['stat'], recorded: StatChange[] | undefined,
+    before?: number, after?: number) {
+  let from: number | undefined, to: number | undefined
+  if (recorded) {
+    for (const change of recorded) if (change.stat === stat) {
+      from ??= change.from
+      to = change.to
     }
-    if (from !== undefined && to !== undefined && from !== to) return { from, to }
+  } else {
+    from = before
+    to = after
   }
+  if (from !== undefined && to !== undefined && from !== to) return { from, to }
+}
+
+export function cardMotion(before: Face, after: Face, recorded?: StatChange[]) {
+  const numeric = (stat: 'strength' | 'advancement') => statRange(stat, recorded, before[stat], after[stat])
   let types: string[] | undefined
   if (recorded) {
     const change = recorded.findLast(c => c.stat === 'iceTypes')
@@ -43,7 +45,8 @@ export function cardMotion(before: Face, after: Face, recorded?: StatChange[]) {
       before.iceTypes.some((type, i) => type !== after.iceTypes![i]))) types = after.iceTypes
   const sub = recorded?.find(c => c.stat === 'subroutines')
   return {
-    strength: numeric('strength'), advancement: numeric('advancement'), suppression: numeric('suppression'),
+    strength: numeric('strength'), advancement: numeric('advancement'),
+    suppression: statRange('suppression', recorded, Number(!!before.suppressed), Number(!!after.suppressed)),
     types, subs: sub?.stat === 'subroutines' ? sub : undefined,
   }
 }

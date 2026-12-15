@@ -1,6 +1,7 @@
 import { cardAlias, cardName, joinMessages, msg } from '../../engine/messages.ts'
 import * as L from '../../engine/logMessages.ts'
 import { Match } from '../../engine.ts'
+import { packBoard } from '../../engine/playback.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 import { sample } from '../../puzzles/starters.ts'
 import { checkActionLinks } from '../audit/paymentAudit.ts'
@@ -338,9 +339,14 @@ test('The last Telework Contract withdrawal survives the card leaving the rig', 
   step(g, 'ability', p)
   assert.equal(p.zone, 'discard')
   const view = g.project('corp')
+  assert.deepEqual(reopen(g).project('corp').resources, view.resources)
   const payout = at(view, 'runner gains 3 credits · Telework Contract')
+  // Both balances inherit the copy from this one gain. A restore must
+  // preserve their roles even though the bank has already left play.
+  const packed = packBoard(view)
+  assert.ok(packed.resources!.every(r => r.owner === payout && !r.bankUid && !r.sourceUid))
   assert.deepEqual(view.resources, [
-    { owner: payout, side: 'runner', kind: 'storedCredits', amount: -3, source: p.card.title, sourceMessage: cardName(p), sourceId: p.id, bank: p.card.title, bankMessage: cardName(p), bankUid: sourceUid, sourceUid },
+    { owner: payout, side: 'runner', kind: 'storedCredits', amount: -3, source: p.card.title, sourceMessage: cardName(p), sourceId: p.id, bank: p.card.title, bankMessage: cardName(p), bankUid: sourceUid },
     { owner: payout, side: 'runner', kind: 'credits', amount: 3, source: p.card.title, sourceMessage: cardName(p), sourceId: p.id, sourceUid },
   ])
 })

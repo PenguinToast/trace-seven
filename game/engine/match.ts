@@ -3196,7 +3196,7 @@ export class Match implements Game {
     const choices = choiceView(this, viewer, active)
     const { log, logMessages, logCount, events, boardReceipts, statChanges, flatline } = this.transcript.project(viewer)
     const resources = this.resources.project(viewer)
-    const clickChanges = this.resources.clickChanges(!!statChanges)
+    const clickChanges = this.resources.clickChanges(viewer, !!statChanges)
     const advancements = this.resources.advancements(viewer)
     const cascades = this.cascades.project(viewer)
     if (!this.transcript.hasReceipts) {

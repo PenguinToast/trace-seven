@@ -7,6 +7,7 @@ import { systemIds } from '../heist/systems.ts'
 import { corpPlans } from '../heist/plans.ts'
 import { cards } from '../catalog.ts'
 import { recordedToken as token, validEffectCause } from './effectCause.ts'
+import { trashOwner } from './recordedLinks.ts'
 import { english, readMessageData, validMessageData } from './messages.ts'
 import { playbackVersion, replayFormatVersion, type Tape } from '../protocol.ts'
 import type { Action, BoardEvent, BoardReceipt, Face, Player, ResourceChange, StatChange, View } from '../types.ts'
@@ -133,14 +134,26 @@ const action = shape({
 
 const trace = { id: card, uid: token, base: integer, link: integer, corp: opt(integer), consequence: caption, consequenceMessage: opt(object) }
 const damage = { type: damageType, amount: count, source: opt(card) }
-const run = { server: token, sourceUid: opt(token), sourceId: opt(card) }
+const via = (...roles: string[]) => opt((v, budget) => budget.format !== replayFormatVersion && roles.includes(v as string))
+const run = { server: token, sourceUid: opt(token), sourceId: opt(card), via: via('card', 'copy') }
 const cardAccess = opt(shape({ id: card, from: opt(token), index: count, total: opt(count) }))
 const outcome = opt(shape({ ...run, kind: oneOf('success', 'jack', 'stop', 'ice'), iceAhead: count }))
 const piece = shape({ id: card, uid: token })
-const replacement = opt(shape({ server: token, source: piece, target: opt(token), total: opt(count) }))
+const replacement = (source: Rule) => opt(shape({ server: token, source, target: opt(token), total: opt(count) }))
 const movement = { side, id: opt(card), uid: opt(token), zone: opt(token) }
 const clickCost = (v: unknown) => pips(v) && Number(v) > 0
-const event = (fields: Record<string, Rule>) => shape({ kind: token, at: count, offset: opt(count), cause: opt(validEffectCause), ...fields })
+const event = (fields: Record<string, Rule>) => shape({
+  kind: token, at: count, offset: opt(count), cause: opt(validEffectCause),
+  ...(fields.source && { via: fields.sourceUid ? via('card', 'copy') : via('card') }), ...fields,
+})
+// Only an event's source can borrow its caption's exact card copy.
+// The live run, targets and all expanded records require both fields.
+function withSourceCopy(build: typeof shape, fields: Record<string, Rule>): Rule {
+  const explicit = build({ ...fields, id: card, uid: token })
+  const linked = build({ ...fields, id: expanded(card), uid: expanded(token), via: via('copy') })
+  return (v, budget) => object(v) && (v.via === undefined ? explicit : linked)(v, budget)
+}
+const sourcePiece = withSourceCopy(shape, {})
 const award = event({ side, id: card, uid: opt(token), from: opt(token), points: opt(integer) })
 const simple = event({ side })
 const psiBid = (n: unknown) => n === 0 || n === 1 || n === 2
@@ -167,16 +180,16 @@ const events = {
   draw: event({ side, count, source: opt(card), uids: opt(list(token)) }),
   damage: event({ ...damage, sourceUid: opt(token), formula: opt(shape({ base: count, bonus: count, reason: text })),
     lethal: bool, lost: list(shape({ id: card, uid: opt(token) })) }),
-  prevent: event({ side, id: card, uid: token, effect: caption, effectMessage: opt(object), intercept: opt(oneOf('endRun', 'encounter')) }),
-  psi: event({ id: card, uid: token, corp: psiBid, runner: psiBid, effect: opt(text), effectMessage: opt(object) }),
-  trace: event({ ...trace, corp: integer, runner: integer, success: bool }),
+  prevent: withSourceCopy(event, { side, effect: caption, effectMessage: opt(object), intercept: opt(oneOf('endRun', 'encounter')) }),
+  psi: withSourceCopy(event, { corp: psiBid, runner: psiBid, effect: opt(text), effectMessage: opt(object) }),
+  trace: withSourceCopy(event, { ...trace, corp: integer, runner: integer, success: bool }),
   successfulRun: event({ remote: bool, outcome }),
   run: event({
     side, outcome, start: opt(shape({ ...run, badPub: opt(count) })), blockedSteal: opt(card), bypass: opt(bool),
     redirect: opt(shape({ from: token, fromIceAhead: count, server: token, iceAhead: count })),
-    replacement,
+    replacement: replacement(sourcePiece),
     boost: opt(shape({ source: token, ice: token, from: integer, to: integer, matched: opt(integer), paymentAt: opt(ordinal) })),
-    break: opt(shape({ source: piece, ice: piece, indices: list(count), live: count, full: bool })),
+    break: opt(shape({ source: sourcePiece, ice: piece, indices: list(count), live: count, full: bool })),
     access: cardAccess,
   }),
 } satisfies Record<BoardEvent['kind'], Rule>
@@ -262,7 +275,7 @@ const viewShape = shape({
     queued: opt(list(shape({ id: card, uid: token }))),
   })),
   runSource: opt(piece),
-  run: opt(shape({ server: token, phase: text, position: integer, credits: opt(integer), replacement,
+  run: opt(shape({ server: token, phase: text, position: integer, credits: opt(integer), replacement: replacement(piece),
     ice: opt(token), preventedStop: opt(bool), traversal: opt((v, budget) => v === null || traversal(v, budget)) })),
   holding: opt(bool), manualFunding: opt(bool), manualWindows: opt(bool),
   stops: opt(dictionary(token, oneOf('smart', 'able', 'always', 'pass'))), window: opt(token),
@@ -297,7 +310,8 @@ const viewShape = shape({
     side, kind: oneOf('credits', 'runCredits', 'storedCredits', 'tags', 'badPub'), amount: integer, source: caption,
     sourceId: opt(card), sourceUid: opt(token), bank: opt(text), sourceMessage: opt(object), bankMessage: opt(object),
     reason: opt(oneOf('paid', 'expired')), bankUid: opt(token), identity: opt(card),
-  } satisfies Fields<ResourceChange>))),
+    via: via('card', 'copy', 'identity', 'bank'),
+  } satisfies Fields<ResourceChange> & { via: Rule }))),
   clickChanges: opt(list(shape({ side, before: pips, amount: pips, source: opt(shape({ uid: token, id: card })) }))),
   advancements: opt(list(shape({ uid: token, amount: count, source: opt((v, budget) => v === 'pool' || placement(v, budget)) }))),
   cascades: opt(list(cascade)), agendaWin: opt(shape({ source: card, from: opt(token), previous: integer })),
@@ -334,7 +348,10 @@ export const view: Rule = (value, budget) => {
     !events?.some(e => {
       if (e.kind === 'transfer' && e.revealAt !== undefined) return !e.revealed || e.revealAt > e.at || !visible(e.revealAt)
       if (e.kind === 'resolve' && e.owner !== undefined) return !e.offset || e.owner > e.at || !visible(e.owner)
-      if (e.kind === 'trash') return e.owner === undefined ? e.role !== undefined : !e.role || e.owner >= e.at || !visible(e.at)
+      if (e.kind === 'trash') {
+        const owner = budget.format === replayFormatVersion ? e.owner : trashOwner(value as View, e)
+        return owner === undefined ? e.role !== undefined : !e.role || owner >= e.at || !visible(e.at)
+      }
       if (e.kind === 'run' && e.boost?.paymentAt !== undefined) return e.boost.paymentAt > e.at || !visible(e.boost.paymentAt)
       return false
     }) &&

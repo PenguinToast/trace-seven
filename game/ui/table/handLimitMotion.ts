@@ -29,7 +29,7 @@ function limitBadge(slot: Element, box: DOMRect, delta: number) {
 
 // Keep the actual count, button and hit target stationary. A cancelled
 // animation simply exposes the already-correct denominator and excess.
-export function showHandLimit(side: Side, { from, to, source }: HandLimitMotion) {
+export function showHandLimit(side: Side, { from, to, source, damageAt }: HandLimitMotion) {
   if (from === to) return
   const table = document.querySelector('.table')
   if (!table || table.hasAttribute('data-seek') || document.documentElement.classList.contains('still')) return
@@ -40,7 +40,7 @@ export function showHandLimit(side: Side, { from, to, source }: HandLimitMotion)
   return prepareFlight(slot, () => {
     const box = visibleBox(slot)
     if (!box || document.querySelector('dialog[open]')) return
-    const cue = source && cardCue(table, source)
+    const cue = cardCue(table, { uid: source?.uid, damageAt })
     const gain = to > from
     const layer = document.createElement('div')
     layer.className = 'effectTrail limitTransfer' + (gain ? ' gain' : '')
