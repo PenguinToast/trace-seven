@@ -42,7 +42,7 @@ export function MoveLog({ draft, rec, index, select, choose }: Props) {
   const sideName = (s?: TimelineStep) => t(who(s) === 'corp' ? 'Corp' : 'Runner')
   const source = (s: TimelineStep) => t(scripted(s) ? 'Recorded' : 'Architect')
   const caption = (s?: TimelineStep) => !s ? t('Starting position')
-    : translate(s.kind === 'solver' ? moveMessage(s.move) : s.step.caption)
+    : translate(s.kind === 'solver' ? s.state?.caption ?? moveMessage(s.move) : s.step.caption)
 
   const tracks = useMemo(() => lines.map((line, i) => {
     const current = i === rec.index && rec.mode === 'record' ? board : undefined
@@ -112,7 +112,8 @@ export function MoveLog({ draft, rec, index, select, choose }: Props) {
     const diff = rows.find(s => s.kind === 'opponent' && !other?.present.has(signals[i].keys.get(s)!))
     const label = diff ?? rows[shared] ?? rows.at(-1)
     const result = reviews[i]
-    const status = result?.verified ? t('Solution verified') : result?.error ? t('Needs edits') : t('In progress')
+    const status = result?.verified ? t(lines[i].defense ? 'Replies verified' : 'Solution verified') :
+      result?.error ? t('Needs edits') : t('In progress')
     return <button key={i} value={i} disabled={busy} aria-pressed={i === (changing ? first : index)}
       aria-label={[lineName(i), status, caption(label)].join(' · ')} onClick={() => {
         if (changing) {
@@ -128,7 +129,7 @@ export function MoveLog({ draft, rec, index, select, choose }: Props) {
       }}>
       <strong>{lineName(i)}<span title={status} className={result?.error ? 'pbWarn' : result?.verified ? 'pbOk' : ''}>
         <Icon name={result?.verified ? 'check' : result?.error ? 'interrupt' : 'edit'} /></span></strong>
-      <span>{richText(caption(label))}</span>
+      <span>{lines[i].defense && t('Opponent replies only') + ' · '}{richText(caption(label))}</span>
     </button>
   }
   function move(i: number, s?: TimelineStep) {

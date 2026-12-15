@@ -26,6 +26,7 @@ export type AuthorState = {
   runner: number
   corp: number
   card?: string
+  caption?: Message
 }
 export type OpponentStep = {
   after: number
@@ -55,8 +56,9 @@ export type AuthorResult = {
 }
 
 export function authorLines(p: PublishedPuzzle): PuzzleLine[] {
-  const { moves, decisions, replies, preferWhen } = p
-  return [{ moves, ...(decisions && { decisions }), ...(replies && { replies }), ...(preferWhen && { preferWhen }) },
+  const { moves, decisions, replies, preferWhen, defense } = p
+  return [{ moves, ...(decisions && { decisions }), ...(replies && { replies }), ...(preferWhen && { preferWhen }),
+    ...(defense && { defense }) },
     ...p.alternatives ?? []]
 }
 
@@ -72,7 +74,7 @@ export function actionRepliesOnly(p: PublishedPuzzle) {
 }
 
 export function withLines(p: PublishedPuzzle, [first, ...others]: PuzzleLine[]): PublishedPuzzle {
-  const { moves, decisions, replies, preferWhen, alternatives, ...position } = p
+  const { moves, decisions, replies, preferWhen, defense, alternatives, ...position } = p
   return { ...position, ...first, ...(others.length ? { alternatives: others } : {}) }
 }
 
@@ -146,11 +148,12 @@ export function recordReply(p: PublishedPuzzle, index: number, board: AuthorResu
       const preserved = old.slice()
       const repeat = step.rule === undefined ? undefined : old[step.rule]
       preserved.splice(insert, 0, { at: step.at, ...(repeat && { move: repeat.move, when: repeat.when }) })
-      lines[index] = { moves: original.moves, decisions: preserved }
+      lines[index] = { ...original, decisions: preserved }
     }
     modified = { moves, decisions }
   }
   if (fork) index = lines.length
+  else if (original.defense) modified.defense = true
   lines[index] = modified
   if (modified.decisions && decision.move && !decision.when && reviews.length)
     preserveArchitect(lines, index, insert, reviews)

@@ -6,7 +6,7 @@ import type { PublishedPuzzle, Puzzle } from '../puzzles/types.ts'
 import { catalogSolution, migrateSolution } from './puzzleSolution.ts'
 
 // The library can announce multiple plans without exposing any moves.
-export const privatePuzzleFields = ['moves', 'replies', 'preferWhen', 'decisions', 'alternatives']
+export const privatePuzzleFields = ['moves', 'replies', 'preferWhen', 'decisions', 'defense', 'alternatives']
 
 export function puzzleSummary(position: Puzzle, alternatives?: number | null) {
   return { ...puzzleListing(position), ...(alternatives ? { plans: alternatives + 1 } : {}) }

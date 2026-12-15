@@ -13,7 +13,7 @@ import { accepts, hostRule } from '../puzzles/hosting.ts'
 import { stableJSON } from '../stableJSON.ts'
 import type { Side } from '../types.ts'
 import { check, Invalid, isRecord, plain } from './validation.ts'
-import { puzzleSolution } from './puzzleSolution.ts'
+import { verifyPuzzleLine } from './puzzleSolution.ts'
 
 // Validate a private copy and discard unknown fields at each level. Extra
 // authoring data must not change ID comparisons or reach the public catalog.
@@ -115,7 +115,7 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
       return c
     })
   }
-  const p = object(value, 'puzzle', 'id title side active timing difficulty art intel hints insight target clicks turns corp runner rig servers flags abilitiesUsed moves replies preferWhen decisions alternatives solutionVersion')
+  const p = object(value, 'puzzle', 'id title side active timing difficulty art intel hints insight target clicks turns corp runner rig servers flags abilitiesUsed moves replies preferWhen decisions defense alternatives solutionVersion')
   require(p.solutionVersion === undefined || integer(p.solutionVersion, 2, currentSolutionVersion), 'solution version')
   require(plain(p.id, 80) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.id), 'ID')
   label = p.id
@@ -147,20 +147,50 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
   const hints = items(p.hints, 'hints', optionalNotes ? 0 : 2, 2)
   for (const hint of hints) require(prose(hint, optionalNotes), 'hint')
   p.hints = [hints[0] ?? '', hints[1] ?? '']
-  function decision(input: unknown, field: string, side: Side) {
+  function decision(value: unknown, field: string, side: Side) {
+    require(isRecord(value), field)
+    const { variant, ...input } = value
+    require(variant === undefined || typeof variant === 'string' && /^[a-f0-9]{32}$/.test(variant), field + ' variant')
     let move: PlaybackMove
     try { move = readPlaybackMove(input) }
     catch { throw Error(label + ' · Invalid ' + field + '. Expected a structured replay move.') }
     require(move.kind !== 'opening' && move.kind !== 'private' && move.kind !== 'legacy' && (draft || move.actor === side),
       field + '. Expected a decision by ' + side + '.')
     if (ignored) reportRemoved(input, move, field, ignored)
-    return move
+    return variant === undefined ? move : { ...move, variant }
   }
-  function recordedMove(input: unknown, field: string, side: Side) {
-    if (!isRecord(input) || input.resumeTiming === undefined) return decision(input, field, side)
-    const { resumeTiming, ...move } = input
-    require(integer(resumeTiming, 2, currentSolutionVersion), field + ' timing version')
-    return { ...decision(move, field, side), resumeTiming }
+  function recordedMove(input: unknown, field: string, side: Side, legacy = false) {
+    require(isRecord(input), field)
+    const { resumeTiming, bundle, ...move } = input
+    require(resumeTiming === undefined || !legacy && integer(resumeTiming, 2, currentSolutionVersion), field + ' timing version')
+    if (bundle !== undefined) {
+      const path = field + '.bundle'
+      require(isRecord(bundle) && Object.keys(bundle).length === 1, path)
+      function copy(value: unknown) {
+        const ref = object(value, path, 'slot id')
+        require(text(ref.slot, 128), path + ' slot')
+        card(ref.id, path)
+      }
+      if ('orderKeys' in bundle || 'pickKeys' in bundle) {
+        const key = 'orderKeys' in bundle ? 'orderKeys' : 'pickKeys'
+        bundle[key] = items(bundle[key], path, 1, 512).map(m => {
+          require(isRecord(m) && !('bundle' in m || 'resumeTiming' in m), path)
+          return decision(m, path, side)
+        })
+      } else if ('reviewPrograms' in bundle) {
+        if (bundle.reviewPrograms !== true) copy(bundle.reviewPrograms)
+      } else if ('breakPlan' in bundle) {
+        const b = object(bundle.breakPlan, path, 'ice subs')
+        copy(b.ice)
+        for (const sub of items(b.subs, path, 1, 512)) require(integer(sub, 0, 9999), path)
+      } else {
+        const targets = bundle.trashInstalled ?? bundle.discards
+        require(Array.isArray(targets), path)
+        items(targets, path, 'discards' in bundle ? 1 : 0, 512).forEach(copy)
+      }
+    }
+    return { ...decision(move, field, side), ...(resumeTiming !== undefined && { resumeTiming }),
+      ...(bundle !== undefined && { bundle }) }
   }
   const solver = p.side
   const sites = new Set<string>()
@@ -267,6 +297,7 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
   let firstWindow: string | undefined
   function line(l: Record<string, unknown>, prefix: string, index: number) {
     const complete = !draft && (checking === undefined || checking === index)
+    require(l.defense === undefined || l.defense === true, prefix + 'defense')
     require(Array.isArray(l.moves), prefix + 'moves')
     l.moves = items(l.moves, prefix + 'moves', 0, 300).map((m, i) => recordedMove(m, prefix + 'moves[' + i + ']', solver))
     const min = complete && alternatives.length ? 1 : 0
@@ -274,7 +305,7 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
     if (recorded) {
       require(l.replies === undefined && l.preferWhen === undefined, prefix + 'mixed opponent plans')
       // Solver forks may share all the same replies (including none). Both
-      // wins still have to verify against the other lines.
+      // recordings still have to verify against the other lines.
       const rules = items(l.decisions, prefix + 'decisions', 0, 24)
       rules.forEach((rule, i) => opponentDecision(rule, prefix + 'decisions[' + i + ']', complete))
       distinct(stableJSON([rules, l.moves]), index, prefix)
@@ -289,7 +320,7 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
       const key = r.turn + '/' + r.clicks
       opening ??= key
       require(!windows[key], field + ' duplicate action window')
-      windows[key] = r.move = decision(r.move, field + '.move', opponent)
+      windows[key] = r.move = recordedMove(r.move, field + '.move', opponent, true)
     }
     distinct(stableJSON(windows), index, prefix)
     firstWindow ??= opening
@@ -303,7 +334,7 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
     line(p, '', 0)
     for (const [i, entry] of alternatives.entries()) {
       const field = 'alternatives[' + i + ']'
-      const other = object(entry, field, 'moves replies preferWhen decisions')
+      const other = object(entry, field, 'moves replies preferWhen decisions defense')
       line(other, field + '.', i + 1)
     }
   } catch (error) {
@@ -403,6 +434,12 @@ export function validateDraft(input: unknown): PublishedPuzzle {
   return p
 }
 
+function verifyAll(p: PublishedPuzzle, edition?: string) {
+  check(!p.defense || p.alternatives?.some(l => !l.defense),
+    'Complete the puzzle and record a winning solution before sharing.')
+  for (let i = 0; i <= (p.alternatives?.length ?? 0); i++) verifyPuzzleLine(p, i, edition)
+}
+
 export function checkAuthoredSolution(p: PublishedPuzzle, edition: string, line?: number) {
   check(p.title.trim(), 'Add a title to your puzzle.')
   try { validate(structuredClone(p), 'authored', undefined, line) }
@@ -410,14 +447,14 @@ export function checkAuthoredSolution(p: PublishedPuzzle, edition: string, line?
     if (error instanceof Invalid) throw error
     throw new Invalid('Check the starting intel.')
   }
-  if (line !== undefined) puzzleSolution(p, line, edition)
-  else for (let i = 0; i <= (p.alternatives?.length ?? 0); i++) puzzleSolution(p, i, edition)
+  if (line !== undefined) verifyPuzzleLine(p, line, edition)
+  else verifyAll(p, edition)
 }
 
 export function checkPuzzle(input: unknown, ignored?: Set<string>): PublishedPuzzle {
   if (!isRecord(input)) throw Error('Expected a single puzzle object')
   const p = structuredClone(input)
   validate(p, 'catalog', ignored)
-  for (let i = 0; i <= (p.alternatives?.length ?? 0); i++) puzzleSolution(p, i)
+  verifyAll(p)
   return p
 }

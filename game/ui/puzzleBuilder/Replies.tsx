@@ -42,7 +42,7 @@ export function removeRule(rec: Recorder, i: number, index = rec.index) {
   const line = lines[index]
   const decisions = line.decisions?.filter((_, j) => i !== j)
   const replies = line.replies?.filter((_, j) => i !== j)
-  lines[index] = decisions ? { moves: line.moves, decisions }
+  lines[index] = decisions ? { ...line, decisions }
     : replies?.length ? { ...line, replies } : { moves: line.moves }
   return lines
 }
@@ -159,7 +159,9 @@ export function Replies({ rec, draft, form, set, close, cancel }: {
         <span className="pbCap">{t('Other replies here')}</span>
         {other.map(({ i, n, d }) => <p key={i}><b>{t('Line {n}', { n: i + 1 })}</b> · {d.when ? conditionSummary(d.when, lang) :
           t('Otherwise')} · {replyName(rec, i, n, lang)}</p>)}
-        <p>{t('Matching conditions come first. Ties rotate on restart.')}</p>
+        <p>{lines.some(l => l.defense)
+          ? t('Matching conditions come first. In a tie, winning lines take priority.')
+          : t('Matching conditions come first. Ties rotate on restart.')}</p>
       </div>}
       {max || changed && lines.length === 8 ? <p>{t('Up to 8 lines and 24 replies per line.')}</p>
         : conflict ? <p className="pbWarn">{t('This opening misses the condition. Replay from an earlier move.')}</p>

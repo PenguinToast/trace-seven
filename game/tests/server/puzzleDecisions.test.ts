@@ -4,7 +4,7 @@ import type { Memory } from '../../ai.ts'
 import { Match } from '../../engine.ts'
 import { recordReply, withLines } from '../../puzzles/author.ts'
 import { puzzles } from '../../puzzles/index.ts'
-import { puzzlePayment } from '../../puzzles/recording.ts'
+import { puzzleSelection, puzzlePayment } from '../../puzzles/recording.ts'
 import { sample } from '../../puzzles/starters.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 import { alignTimeline, branchBefore, timeline } from '../../puzzles/timeline.ts'
@@ -12,7 +12,7 @@ import { currentSolutionVersion, type PuzzleDecision, type PuzzleMove } from '..
 import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
 import { puzzleChoice, puzzleMoment, puzzlePlan, puzzleReply } from '../../puzzles/moves.ts'
 import { puzzleSolution } from '../../server/puzzleSolution.ts'
-import { checkAuthoredSolution, validateDraft } from '../../server/puzzleValidation.ts'
+import { checkAuthoredSolution, checkPuzzle, validateDraft } from '../../server/puzzleValidation.ts'
 import { localServer, session } from './testServer.ts'
 
 const run: PuzzleMove = { kind: 'run', actor: 'runner', server: 'remote1' }
@@ -118,6 +118,187 @@ test('A Runner author can capture a Corp reply, branch from it and change the op
   assert(puzzleAuthorPlay({ mode, puzzle, line: 0 }).verified)
 })
 
+test('An opponent menu keeps every choice even when the replay facts coincide', () => {
+  const p = sample('runner', s => s)
+  p.active = 'corp'
+  p.clicks = 1
+  p.corp.identity = 'hyoubu_institute_absolute_clarity'
+  p.runner.hand = ['sure_gamble']
+  p.servers![1].ice = []
+  const capture = () => puzzleAuthorPlay({ mode: 'record', puzzle: p, capture: true }).offer!
+  const start = capture()
+  const ability = start.options.find(o => o.move.kind === 'ability')!
+  p.decisions = [{ at: start.step.at, move: ability.move }]
+  const offer = capture()
+  assert.equal(offer.options.length, 2)
+  const [grip, stack] = offer.options
+  const { variant, ...ambiguous } = grip.move
+  assert(variant)
+  assert.notEqual(stack.move.variant, variant)
+  const reordered = { ...offer.board, actions: offer.board.actions.toReversed() }
+  assert.equal(puzzleChoice(reordered, grip.move, p.id).action.key, grip.key)
+  assert.throws(() => puzzleChoice(reordered, ambiguous, p.id), /Ambiguous/)
+  assert.throws(() => puzzleChoice({ ...reordered, actions: reordered.actions.slice(0, 1) }, grip.move, p.id))
+  for (const [option, card] of [[grip, 'Sure Gamble'], [stack, 'Unity']] as const) {
+    const puzzle = checkPuzzle(JSON.parse(JSON.stringify({
+      ...p, id: 'reveal-from', moves: [run, ...finish],
+      decisions: [...p.decisions, { at: offer.step.at, move: option.move }],
+    })))
+    const end = puzzleSolution(puzzle).views.at(-1)!
+    assert(end.log.some(line => line.includes('reveals ' + card)))
+  }
+})
+
+test('A defense can stop after a reply or record a loss, while the demonstration always wins', () => {
+  const { p, at } = firstApproach()
+  p.clicks = 2
+  p.runner.credits = 0
+  p.defense = true
+  p.moves = [run]
+  p.decisions = [{ at, move: rez, when: { side: 'runner', resource: 'credits', equals: 0 } }]
+  const review = () => puzzleAuthorPlay({ mode: 'record', puzzle: p })
+  assert(review().verified)
+  assert.throws(() => checkAuthoredSolution(p, p.id), /winning solution/)
+  p.alternatives = [{ moves: [credit, run, ...finish], decisions: [{ at, move: leave }] }]
+  checkAuthoredSolution(validateDraft(p), p.id)
+  assert.equal(review().view.winner, undefined)
+  p.moves.push({ kind: 'pass', actor: 'runner' }, credit, { kind: 'end-turn', actor: 'runner' })
+  const loss = review()
+  assert(loss.verified)
+  assert.equal(loss.view.winner, 'corp')
+  const saved = checkPuzzle(JSON.parse(JSON.stringify(p)))
+  assert.equal(puzzleSolution(saved).views.at(-1)?.winner, 'runner')
+  assert.throws(() => checkPuzzle({ ...saved, defense: undefined }), /Invalid solution/)
+  assert.throws(() => checkPuzzle({ ...saved, decisions: [{ at }] }), /Record at least one/)
+  assert.throws(() => checkPuzzle({ ...saved, moves: [] }), /Unplayed reply/)
+  assert.throws(() => validateDraft({ ...saved, defense: 'true' }))
+})
+
+test('A defense shares earlier replies but cannot displace a winning reply on a tie', () => {
+  const { p, at, game, play, view } = firstApproach()
+  const first = { at, move: leave }, next = { ...at, occurrence: 2 }
+  p.moves = [run, jack, credit, run, ...finish]
+  p.decisions = [first, { at: next, move: leave }]
+  const rule: PuzzleDecision = { at: next, move: rez }
+  p.alternatives = [{ defense: true, moves: [run, jack, run], decisions: [first, rule] }]
+  assert.throws(() => checkAuthoredSolution(p, p.id), /Unreachable opponent plan/)
+  rule.when = { side: 'runner', resource: 'credits', equals: 5 }
+  checkAuthoredSolution(p, p.id)
+  const plan = puzzlePlan(p, 0)
+  const memory: Memory = {}
+  const reply = (v = view) => puzzleReply(v, plan, memory, () => game.project('omni'))?.key
+  assert.equal(reply(), puzzleChoice(view, leave, p.id).action.key)
+  play(leave)
+  play(jack)
+  play(run)
+  const second = game.project('corp')
+  assert.equal(reply(second), puzzleChoice(second, rez, p.id).action.key)
+  assert.equal(memory.puzzle?.line, 1)
+  assert.deepEqual(puzzleSolution(p, 1).decisions, puzzleSolution(p, 0).decisions)
+  p.alternatives[0].moves.push(breakIce, ...finish)
+  assert.throws(() => checkAuthoredSolution(p, p.id), /This line wins/)
+})
+
+test('A legacy action plan can defend a different opening when its preference matches', () => {
+  const p = structuredClone(puzzles.find(p => p.id === 'match-point')!)
+  const defense = p.alternatives![0]
+  defense.defense = true
+  defense.moves = [p.moves.find(m => m.kind === 'advance')!, { kind: 'end-turn', actor: 'corp' }]
+  assert(puzzleAuthorPlay({ mode: 'record', puzzle: p, line: 1 }).verified)
+  checkAuthoredSolution(validateDraft(p), p.id)
+  delete defense.preferWhen
+  assert.throws(() => checkAuthoredSolution(p, p.id), /Unreachable opponent plan/)
+})
+
+test('A recorded turn-start order stays queued through a draw prompt and can be canceled', () => {
+  const p = sample('corp', s => s)
+  p.active = 'runner'
+  p.servers!.push(
+    { id: 'remote2', root: [{ id: 'csr_campaign', rezzed: true, counters: { credit: 6 } }] },
+    { id: 'remote3', root: [{ id: 'public_health_portal', rezzed: true }] },
+  )
+  const input = { puzzle: p, mode: 'record' }
+  const opening = puzzleAuthorPlay({ ...input, capture: true })
+  p.decisions = [{ at: opening.offer!.step.at, move: credit }]
+  p.moves = [leave]
+  const start = puzzleAuthorPlay(input)
+  const orderKeys = ['csr_campaign', 'public_health_portal'].map(id => start.view.actions.find(a => a.id === id)!.key)
+  const ordered = puzzleAuthorPlay({ ...input, action: { key: orderKeys[0], plan: { orderKeys } } })
+  assert.equal(ordered.view.reaction?.queued?.[0].id, 'public_health_portal')
+  p.moves = ordered.moves
+  const canceled = puzzleAuthorPlay({ ...input, action: { key: 'cancel-order' } })
+  assert.equal(canceled.moves.at(-1)?.kind, 'cancel-order')
+  assert.equal(canceled.view.reaction?.queued, undefined)
+  assert.equal(canceled.view.prompt, ordered.view.prompt)
+  let r = ordered
+  for (const kind of ['yes', 'advance', 'score']) {
+    const key = r.view.actions.find(a => kind === 'yes' ? a.answer : a.kind === kind)!.key
+    r = puzzleAuthorPlay({ ...input, action: { key } })
+    p.moves = r.moves
+  }
+  assert(r.verified)
+  const tape = puzzleSolution(validateDraft(p))
+  assert(tape.moves!.some(m => m.kind === 'order'))
+  assert(tape.moves!.every(m => !('bundle' in m) && !('variant' in m)))
+})
+
+test('Installation and discards use the same complete selection as live play, including duplicate copies', () => {
+  const p = sample('corp', s => s)
+  p.corp.hand = ['ping', ...Array<string>(8).fill('hedge_fund')]
+  p.servers![1].ice = ['maskirovka', 'maskirovka']
+  p.turns = 2
+  const { corp, runner } = puzzleDecks(p)
+  const game = new Match(puzzleSeed(p), corp, runner, undefined, p)
+  const mode = 'record'
+  const start = puzzleAuthorPlay({ puzzle: p, mode }).view
+  const ice = start.servers.find(s => s.id === 'remote1')!.ice
+  const key = start.actions.find(a => a.server === 'remote1' && a.id === 'ping')!.key
+  const plan = { trashInstalled: [ice[1].uid] }
+  game.apply('corp', key, plan)
+  const installed = puzzleAuthorPlay({ puzzle: p, mode, action: { key, plan } })
+  assert.deepEqual(installed.view.servers, game.project('corp').servers)
+  assert.equal(installed.moves.length, 1)
+  const { record } = puzzleChoice(start, installed.moves[0], p.id)
+  assert.equal(record.kind, 'install')
+  assert.equal(record.credits, start.corp.credits - installed.view.corp.credits)
+  p.moves = installed.moves
+  const end = installed.view.actions.find(a => a.kind === 'end-turn')!
+  const discards = installed.view.corp.hand.slice(-end.discardCount!).map(c => c.uid)
+  assert.equal(discards.length, 2)
+  const invalid = puzzleAuthorPlay({ puzzle: p, mode, action: { key: end.key, plan: { discards: discards.slice(0, 1) } } })
+  assert(invalid.error)
+  assert.deepEqual(invalid.moves, p.moves)
+  game.apply('corp', end.key, { discards })
+  const done = puzzleAuthorPlay({ puzzle: p, mode, capture: true, action: { key: end.key, plan: { discards } } })
+  assert.equal(done.moves.length, 2)
+  const discarded = (done.offer?.board ?? done.view).corp.discard
+  assert.deepEqual(discarded.map(c => c.uid), game.project('corp').corp.discard.map(c => c.uid))
+  const saved = validateDraft({ ...p, id: 'changed-seed', moves: done.moves })
+  assert.equal(puzzleAuthorPlay({ puzzle: saved, mode }).validCount, 2)
+  assert.throws(() => validateDraft({ ...p, moves: [{ ...p.moves[0], bundle: { orderKeys: p.moves } }] }))
+})
+
+test('The opponent can script a bundled discard and falls back when the hand size changes', () => {
+  const p = sample('corp', s => s)
+  p.active = 'runner'
+  p.rig = []
+  p.runner.hand = Array<string>(7).fill('sure_gamble')
+  const input = { mode: 'record', puzzle: p, capture: true }
+  const initial = puzzleAuthorPlay(input).offer!
+  p.decisions = [{ at: initial.step.at, move: credit }]
+  const { view, offer } = puzzleAuthorPlay(input)
+  const first = offer!.options.find(o => o.move.kind === 'end-turn')!
+  const discards = view.runner.hand.slice(0, 2).map(c => c.uid)
+  const move = puzzleSelection(view, first.key, { discards }, offer!.options)!
+  p.decisions.push({ at: offer!.step.at, move })
+  const reviewed = puzzleAuthorPlay({ ...input, capture: false })
+  assert.deepEqual(reviewed.view.runner.discard.map(c => c.uid), discards)
+  p.runner.hand.pop()
+  const changed = puzzleAuthorPlay(input)
+  assert.equal(changed.offer?.step.rule, undefined)
+  assert.equal(changed.view.actions.find(a => a.kind === 'end-turn')?.discardCount, 1)
+})
+
 test('Moving Hush before the run changes the matching Corp reply on that ice', () => {
   const p = sample('runner', s => s)
   p.servers![0].ice = [{ id: 'kessleroid', hosted: ['hush'] }]
@@ -151,6 +332,10 @@ test('A shared puzzle rechecks a rez on rewind and shows the winning line for th
   // The original win can also be entirely Architect-driven. In that case
   // its five-credit opening still has to work with the new rule in place.
   checkAuthoredSolution(validateDraft({ ...p, decisions: [] }), p.id)
+  p.alternatives.push({
+    defense: true, moves: [{ actor: 'runner', kind: 'draw' }, run],
+    decisions: [{ at, move: leave, when: { zone: 'grip', card: 'unity', equals: 1 } }],
+  })
   const { peer } = await localServer(t)
   const owner = await peer('author')
   const player = await peer('solver')
@@ -168,7 +353,8 @@ test('A shared puzzle rechecks a rez on rewind and shows the winning line for th
     throw Error('Waiting for Corp reply')
   }
   for (const [i, line] of [p, ...p.alternatives].entries()) {
-    for (const move of line.moves) {
+    // Solvers can still win after a defense by playing an unrecorded continuation.
+    for (const move of line.defense ? [...line.moves, ...finish] : line.moves) {
       const snap = await ready()
       const { action } = puzzleChoice(snap.view, move, 'Solver')
       await player.send('move', { ...game.stamp(snap), key: action.key })
@@ -176,8 +362,8 @@ test('A shared puzzle rechecks a rez on rewind and shows the winning line for th
     const solved = await ready()
     assert.equal(solved.view.winner, 'runner')
     const tape = await player.send('puzzleSolution', { match })
-    assert.deepEqual(tape.decisions, puzzleSolution(p, i, publication.id).decisions)
-    if (!i) await player.send('rewind', { ...game.stamp(solved), to: 0 })
+    assert.deepEqual(tape.decisions, puzzleSolution(p, line.defense ? 0 : i, publication.id).decisions)
+    if (i < p.alternatives.length) await player.send('rewind', { ...game.stamp(solved), to: 0 })
   }
 })
 

@@ -370,8 +370,10 @@ function explainOrder(g: Match, d: Decision, list: Pending[], grouped: boolean):
         appendLabel(option, copy ? msg('#{0}', copy) : msg('Rig'))
       }
     }
-    if (grouped && target && list.some(o => o !== p && o.card === card) && isVisible(d.side, target))
+    if (grouped && target && list.some(o => o !== p && o.card === card) && isVisible(d.side, target)) {
       appendLabel(option, cardName(target))
+      if (publicCard(target)) option.triggerSubject = target.uid
+    }
     const hint = orderHint(g, p)
     if (hint === 'runnerDraw') draws++
     if (!grouped && option.trigger === 'turnStart' && typeof hint === 'object') {

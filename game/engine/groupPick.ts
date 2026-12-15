@@ -48,10 +48,8 @@ export function pickByTitle(g: Match, p: Piece, focus?: Piece, details?: PickDet
 export function planPicks(d: Decision, selected: Option[]) {
   // Collect only explicitly quoted, fixed payouts. Stop at any other
   // decision, even another turn-start menu in a nested window.
+  const partial = validatePicks(d, selected, copy, !!d.turnOrder)
   if (d.turnOrder) {
-    if (!selected.length || selected.some(a => !a.triggerIncome || !a.card) ||
-        new Set(selected.map(a => a.card)).size !== selected.length)
-      throw new InvalidPick('Choose distinct income sources')
     return (next: Decision, step: number) => {
       const paid = selected[step]
       if (!paid || next.turnOrder !== d.turnOrder || next.side !== d.side) return -1
@@ -59,16 +57,7 @@ export function planPicks(d: Decision, selected: Option[]) {
         a.triggerIncome === paid.triggerIncome)
     }
   }
-  const group = d.pickGroup, progress = d.pickProgress
-  if (d.phase !== 'choice' || !group || !progress) throw new InvalidPick('Choose cards one at a time here')
-  const left = progress.limit - (progress.orderedPrints ?? progress.picked).length
-  const partial = selected.length < left
-  if (!selected.length || selected.length > left ||
-      partial && !d.options.some(a => a.mode === 'decline') ||
-      selected.some(a => !(a.kind === 'select' || a.cardPick) || !copy(a)) ||
-      new Set(selected.map(a => group.distinct ? a.id : copy(a))).size !== selected.length)
-    throw new InvalidPick('Choose distinct eligible cards within the limit')
-
+  const group = d.pickGroup
   // Group identity belongs to this invocation of the effect. Even when the
   // last card auto-resolves, a plan cannot answer the next effect or reaction.
   return (next: Decision, step: number) => {
@@ -77,4 +66,27 @@ export function planPicks(d: Decision, selected: Option[]) {
       return partial && step === selected.length ? next.options.findIndex(a => a.mode === 'decline') : -1
     return next.options.findIndex(a => (a.kind === 'select' || a.cardPick) && copy(a) === copy(selected[step]))
   }
+}
+
+export function validatePicks<T extends Pick<Option, 'card' | 'id' | 'kind' | 'triggerIncome' | 'cardPick'>>(
+  d: Pick<Decision, 'phase' | 'pickGroup' | 'pickProgress'> & { options: Pick<Option, 'mode'>[] },
+  selected: T[], identity: (a: T) => string | number | undefined, incomeOrder: boolean,
+) {
+  if (incomeOrder) {
+    if (!selected.length || selected.some(a => !a.triggerIncome || !a.card) ||
+        new Set(selected.map(a => a.card)).size !== selected.length)
+      throw new InvalidPick('Choose distinct income sources')
+    return false
+  }
+  const group = d.pickGroup, progress = d.pickProgress
+  if (d.phase !== 'choice' || !group || !progress) throw new InvalidPick('Choose cards one at a time here')
+  const left = progress.limit - (progress.orderedPrints ?? progress.picked).length
+  const partial = selected.length < left
+  if (!selected.length || selected.length > left ||
+      partial && !d.options.some(a => a.mode === 'decline') ||
+      selected.some(a => !(a.kind === 'select' || a.cardPick) || !identity(a)) ||
+      new Set(selected.map(a => group.distinct ? a.id : identity(a))).size !== selected.length)
+    throw new InvalidPick('Choose distinct eligible cards within the limit')
+
+  return partial
 }

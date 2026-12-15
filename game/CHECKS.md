@@ -31,6 +31,20 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Puzzle recordings and opponent replies · December 14, 2026
+
+Used signed-in authors and guest solvers on disposable servers. The recording walkthroughs used Chromium and WebKit across the 68 emulated layouts above, including all ten ordinary iPhone Duo sizes, short landscape phones, folds, safe areas and both mixed inputs.
+
+- **Failed and unfinished lines** · Recorded a rez, toggled **Opponent replies only**, kept a reply after a missed goal, and checked the guidance for a loss without a recorded reply. Verified that publication stayed blocked until a winning line was added. Branched, removed a line, compared moves, edited a competing reply, rotated, downloaded JSON, reloaded the draft and published a private link. A guest watched the winning line and returned to the puzzle. All 68 layouts passed. Chromium at 669 × 902 and WebKit at 1920 × 1080 timed out loading a page and passed separately. Checked the labels, help, status and tie priority in all 12 translations at 320 × 568 and 568 × 320 in both engines.
+- **Repeated triggers** · Chose each of Ob’s triggers after trashing rezzed ice with Mutually Assured Destruction. Checked the card names and the replacement offered for each choice. Also recorded the multi-card trash from the opponent’s board. All 68 layouts passed, including Simplified Chinese at 1280 × 600 in both browsers.
+- **Ability order** · As both solver and opponent, ordered two turn-start abilities, canceled the queue during a draw prompt and checked the saved moves. Dismissed and reopened the order editor, rotated, stepped back and forward, reloaded and answered the prompt. All 68 layouts passed.
+- **Program installs** · From the Runner opponent’s board, opened **Install & trash programs…**, recorded the review and selected two optional trashes. Rotated before confirming and checked both saved rig slots, including the second copy of a duplicate. All 68 layouts passed on browser build `71ae1b57`.
+- **Opponent selections** · Ended a turn with selected discards, replaced the outer of two identical ice during a Corp install and broke only the second subroutine as Runner. Checked captions, rotation, autosave, reload and editing. All 68 layouts passed. After correcting the ice install price, checked the 1₡ quote before and after reload on eight layouts including both engines, safe insets, a hinge and both mixed inputs. The seven discard tiles were reachable after scrolling at 667 × 320 with safe insets.
+
+The [recorder checks](tests/audit/puzzleParity.ts) run during the rules suite. They check that every acting-seat choice has a unique portable move, replay choices with identical descriptions and compare accepted board selections with their saved and restored plans. A counted run over 1,336 engine and ruling tests checked 38,780 choices, including repeated offers. Of those, 45 needed an extra reference. All 54 official puzzles verified. An unrelated account test server failed to boot on the first full run. All 3,020 tests passed on the rerun.
+
+Physical devices and screen readers were not tested.
+
 ## Full-size HQ reveals behind servers · December 14, 2026
 
 Compared `6e9f6b63` to `b94731be` on all 68 emulated layouts above. The follow-up build `7af12ade` kept agenda points clear of the next revealed card and prevented an offscreen pulse from covering player stats.

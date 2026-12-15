@@ -21,7 +21,7 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
   const [capture, setCapture] = useState(false)
   const review = reviews[index]
   const lines = authorLines(draft)
-  const verified = lines.every((_, i) => reviews[i]?.verified)
+  const verified = lines.some(line => !line.defense) && lines.every((_, i) => reviews[i]?.verified)
   const [error, fail] = useState<string | Message>()
   const [busy, setBusy] = useState(false)
   const [branch, setBranch] = useState(0)
@@ -142,7 +142,7 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
         }
       }
       // A solver edit can create or resolve a duplicate of another win.
-      if (updated && (seek.lines || next.length > 1 && (r.view.winner || reviews[chosen]?.view.winner))) {
+      if (updated && (seek.lines || next.length > 1 && (next[chosen].defense || r.view.winner || reviews[chosen]?.view.winner))) {
         // A new rule may change which opening wins on every line. Keep the
         // old board until the new actions can actually be played.
         await checkLines(updated, current, full ? { index: chosen, result: r } : undefined)
@@ -156,9 +156,17 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
       if (updated) change(updated)
       setMode('record')
       setBoard(r)
-      if (r.error && !r.view.winner) fail(r.error)
+      // Rewinding a defense can temporarily leave a later reply unreached.
+      if (r.error && !r.view.winner && !(next[chosen].defense && !full &&
+          r.error.key === 'Check the conditions and replay this line.')) fail(r.error)
     })
   }
 
-  return { mode, board, review, reviews, verified, lines, index, capture, setCapture, cursor, branch, previous, history, busy, error, fail, edit, play, show, restore, finishEdits }
+  function setDefense(i: number, enabled: boolean) {
+    const next = lines.slice()
+    next[i] = { ...lines[i], defense: enabled || undefined }
+    return play(lines[i].moves.length, undefined, { index: i, lines: next })
+  }
+
+  return { mode, board, review, reviews, verified, lines, index, capture, setCapture, cursor, branch, previous, history, busy, error, fail, edit, play, setDefense, show, restore, finishEdits }
 }

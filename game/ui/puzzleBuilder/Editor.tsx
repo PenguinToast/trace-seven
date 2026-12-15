@@ -1,4 +1,5 @@
-import { puzzlePause, puzzlePayment, replyOption } from '../../puzzles/recording.ts'
+import { playedMove } from '../../engine/playbackMove.ts'
+import { puzzlePause, puzzleSelection, replyOption } from '../../puzzles/recording.ts'
 import { actionRepliesOnly, hasRecording } from '../../puzzles/author.ts'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Replies, type ReplyForm } from './Replies.tsx'
@@ -67,8 +68,10 @@ export function Editor(props: Props) {
   const started = hasRecording(lines[index])
   const validated = review?.validCount ?? 0
   const issue = review?.error
-  const status = review?.verified ? t('Solution verified') : issue ? t('Needs edits') :
+  const status = review?.verified ? t(lines[index].defense ? 'Replies verified' : 'Solution verified') : issue ? t('Needs edits') :
     started ? t('In progress') : t('Record solution')
+  const missed = board?.error?.key === 'Goal missed'
+  const scripted = (lines[index].decisions ?? lines[index].replies)?.some(rule => rule.move)
   const actionLabel = review?.verified || issue ? t('Review moves') : started ? t('Resume recording') : t('Record solution')
   const pending = dialog === 'zones' && !setupZones(draft).includes(zone)
   const title = pending ? t('Create Server {n}', { n: zone.split('.remote')[1] })
@@ -106,10 +109,10 @@ export function Editor(props: Props) {
     if (key === 'undo') return seek(Math.max(0, cursor - 1))
     if (key === 'reset-puzzle') return seek(0)
     if (offer) {
-      const move = actionsOnly ? undefined
-        : plan?.fundingPlan ? puzzlePayment(board.view, key, plan.fundingPlan)?.move : puzzlePause(board.view, key)
-      const extra = move && replyOption(move)
-      const match = extra ?? (!Object.values(plan ?? {}).some(Boolean) && offer.options.find(o => o.key === key))
+      const planned = plan && Object.values(plan).some(Boolean)
+      const move = actionsOnly ? undefined : planned ? puzzleSelection(board.view, key, plan, offer.options) : puzzlePause(board.view, key)
+      const extra = move && replyOption(move, planned ? playedMove(board.view, key, plan) : move)
+      const match = extra ?? (!planned && offer.options.find(o => o.key === key))
       setReply(match ? { ...reply, picked: match.key, extra, bundled: false } : { ...reply, bundled: true })
       open('reply')
       return
@@ -250,8 +253,14 @@ export function Editor(props: Props) {
         },
         finished: <div className="pbFinish">
           <strong>{board?.error ? translate(board.error) : status}</strong>
-          {lines.length > 1 && !verified && <span>{t('Each line needs a verified win.')}</span>}
+          {missed && !scripted ? <span>{t('To keep this line, record an opponent reply in Review moves.')}</span>
+            : !verified && (lines.length > 1 || lines[index].defense) &&
+              <span>{t('To publish, verify every line and include at least one win.')}</span>}
           <div className="pbFlow">
+            {missed && scripted && <button disabled={busy} onClick={() => {
+              open('solution')
+              void rec.setDefense(index, true)
+            }}>{t('Keep opponent replies')}</button>}
             {verified && <button className="pbPrimary" onClick={share}>{t('Publish puzzle')}</button>}
             <button onClick={() => open('solution')}>{t('Review moves')}</button>
             <button onClick={() => toEditor()}>{t('Edit position')}</button>

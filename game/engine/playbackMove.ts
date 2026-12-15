@@ -223,6 +223,7 @@ export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: 
   }
   const quote = { credits: a.creditCost ?? a.installCost, clicks: a.clickCost }
   const card = target(a)
+  if (a.triggerSubject) return { kind: 'ability', actor, source: card, target: visible(view, a.triggerSubject) }
   if (plan.breakPlan && a.breakQuote) {
     const { ice, subs } = plan.breakPlan
     return { kind: 'break', actor, breaker: card, ice: visible(view, ice), subroutines: [...subs], ...breakCost(a.breakQuote, subs.length) }
@@ -243,6 +244,9 @@ export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: 
   const destination = a.server ?? a.fixedServer ?? a.serverInstall?.server
   if (a.serverInstall || a.pickPurpose === 'install' && (a.card || a.server) ||
       a.kind === 'play' && a.id && !['event', 'operation'].includes(cards[a.id]?.type)) {
+    // The ice quote assumes the Corp keeps every existing layer.
+    if (a.serverInstall?.zone === 'ice' && a.serverInstall.cost !== undefined && plan.trashInstalled?.length)
+      quote.credits = Math.max(0, a.serverInstall.cost - plan.trashInstalled.length)
     return { kind: 'install', actor, card: a.card || a.id ? card : source ?? card, server: destination,
       removed: plan.trashInstalled?.length ? plan.trashInstalled.map(id => visible(view, id)) : undefined, ...quote }
   }

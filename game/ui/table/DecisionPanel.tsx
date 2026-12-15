@@ -304,7 +304,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         onClick={(e) => { if (e.detail < 2 || !(moving || decidingEarly || layout || fires || a.playWarning || row?.warning)) pressed(a.key) }}
       >
         {a.kind === 'credit' ? <Icon name="credits" /> : a.kind === 'draw' ? <Icon name="deck" /> : null}
-        {description ? <ReactionOption label={label} description={description} identity={!!a.id && cards[a.id].type === 'identity'} />
+        {description ? <ReactionOption label={label} description={description}
+          identity={a.id && cards[a.id].type === 'identity' ? language.title(actionFace(a)) : undefined} />
         : a.playWarning && chosen?.id ? (
           <WarnedPlay action={a} install={!['event', 'operation'].includes(cards[chosen.id].type)} />
         ) : left != null ? (

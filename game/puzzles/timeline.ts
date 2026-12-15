@@ -95,7 +95,7 @@ export function branchBefore(p: PublishedPuzzle, index: number, step?: TimelineS
   } else {
     // Explicit empty lists distinguish unscripted solver forks from the
     // original action-plan format, which requires a common first reply.
-    if (!from.decisions) lines[index] = { moves: from.moves, decisions: [] }
+    if (!from.decisions) lines[index] = { moves: from.moves, decisions: [], ...(from.defense && { defense: true }) }
     lines.push({ moves, decisions: (from.decisions ?? []).slice(0, count) })
   }
   return { lines, index: lines.length - 1 }
