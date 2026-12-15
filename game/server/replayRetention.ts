@@ -59,7 +59,7 @@ function player({ owner, name, account, cardBack }: Seat): Seat {
 
 // Keep the same history and progression fields as the lobby. Recovery
 // inputs, private decks, chat, invitations and pending votes stop here.
-function resultOnly(m: Match): Match {
+function historyOnly(m: Match): Match {
   const { side, opponent, shared, share, rematch, rematched, swapSides, ...result } = brief(m, 'corp')
   return {
     // A registered player may still advance a completed prep after its
@@ -105,17 +105,16 @@ export async function sweepReplays(db: Client, after = '', now = Date.now(), que
         await db.query("DELETE FROM receipts WHERE owner=$1 AND result::json->>'guestMatch'=$2", [human.owner, id])
       }
       await removeRecording(db, m, expiredRooms)
-      // A player may step back after solving a puzzle. Keep the earned
-      // credit separately from the expired attempt, until guest expiry.
-      if (!guestDue && m.puzzle && m.solved) m = resultOnly(m)
-      // Keep the attempt boundary so an earlier completed raid cannot
-      // become the current job again. No loss, reward or deal seed.
-      else if (!guestDue && m.heist) m = { ...resultOnly(m), heistAbandoned: true }
-      else {
+      if (guestDue) {
         await db.query('DELETE FROM matches WHERE id=$1', [id])
         if (++changed === 4) return id
         continue
       }
+      // Keep the open deadline and any earned puzzle credit. No winner
+      // means the expired game cannot count as a win or loss.
+      m = historyOnly(m)
+      // An earlier completed raid must not become the current job again.
+      if (m.heist) m.heistAbandoned = true
     } else if (m.replayExpired) continue
     else if (!m.winner) {
       // Old boards have a start date but no reliable last move. Give
@@ -139,7 +138,7 @@ export async function sweepReplays(db: Client, after = '', now = Date.now(), que
         }
       }
       await removeRecording(db, m, expiredRooms)
-      m = resultOnly(m)
+      m = historyOnly(m)
     } else continue
     await db.query('UPDATE matches SET data=$2 WHERE id=$1', [id, JSON.stringify(m)])
     if (++changed === 4) return id

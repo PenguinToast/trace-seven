@@ -11321,5 +11321,10 @@
   "No open games left. Try starting a game again.": "没有进行中的对局了。请再次尝试开始新对局。",
   "You can start another game now.": "现在可以开始新对局了。",
   "Heist expiry": "劫案有效期",
-  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "现在，未完成的劫案和人机对战、多人对战一样，连续 30 天没有行动就会过期。"
+  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "现在，未完成的劫案和人机对战、多人对战一样，连续 30 天没有行动就会过期。",
+  "Expired matches": "已过期",
+  "Expired match": "已过期",
+  "Expired {date}": "已于 {date} 过期",
+  "Expired games": "已过期的对局",
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "未完成的对局过期后，现在会保留在对战记录的“已过期”分类中，不计入胜负。"
 }

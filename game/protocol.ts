@@ -160,6 +160,8 @@ export type Brief = {
   replayExpiresAt?: number
   guestExpiresAt?: number
   openExpiresAt?: number
+  /** Match history can confirm expiry even if the viewer's clock is behind. */
+  openExpired?: true
   replayExpired?: boolean
   opponent?: { name: string; account?: boolean; share: boolean; rematch: boolean; profileKey?: string }
   revision: number
@@ -206,8 +208,8 @@ export function guestExpired(b: Pick<Brief, 'guestExpiresAt'>, now = Date.now())
   return b.guestExpiresAt !== undefined && b.guestExpiresAt <= now
 }
 
-export function openExpired(b: Pick<Brief, 'winner' | 'openExpiresAt'>, now = Date.now()) {
-  return !b.winner && b.openExpiresAt !== undefined && b.openExpiresAt <= now
+export function openExpired(b: Pick<Brief, 'winner' | 'openExpiresAt' | 'openExpired'>, now = Date.now()) {
+  return !b.winner && b.openExpiresAt !== undefined && (b.openExpired || b.openExpiresAt <= now)
 }
 
 // The latest Heist defines the current attempt even after expiry. Opening
@@ -340,7 +342,7 @@ export const matchPageSize = 30
 export const matchQueryLimit = 120
 export type MatchHistoryPage = {
   games: Brief[]
-  counts: [all: number, unfinished: number, finished: number]
+  counts: [all: number, inProgress: number, finished: number, expired: number]
   page: number
   asOf: number
 }

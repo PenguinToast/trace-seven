@@ -3,7 +3,6 @@ import { cards } from '../catalog.ts'
 import { errorMessage } from '../engine/messageError.ts'
 import { matchSummary } from '../matchSearch.ts'
 import { isSkirmish, rival, type Brief } from '../protocol.ts'
-import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { identityName } from './cards/names.ts'
 import { boardCommand, rpc } from './client.ts'
 import { useLanguage } from './i18n/language.tsx'
@@ -18,8 +17,7 @@ function GameName({ game, date }: { game: Brief; date: Intl.DateTimeFormat }) {
   const { identities } = game
   const decks = skirmish && identities && [game.side, rival(game.side)]
     .map(side => cards[identities[side]]).filter(Boolean).map(c => identityName(card(c).title)).join(' / ')
-  const title = game.puzzle ? t('Puzzle') + ' · ' + (isCommunityPuzzle(game.puzzle) ? game.title : t(game.title))
-    : game.chapter && game.runId !== 'lessons' ? t('Campaign') + ' · ' + mode : mode
+  const title = game.chapter && game.runId !== 'lessons' ? t('Campaign') + ' · ' + mode : mode
   return <span>
     <strong><bdi>{title}</bdi>{decks && ' · ' + decks}</strong>
     <small>{t(sideName(game.side))} · {date.format(game.at)}{detail && ' · ' + detail}

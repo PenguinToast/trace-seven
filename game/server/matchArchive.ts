@@ -37,15 +37,14 @@ export function opponentLinks(db: Client) {
 // cleanup that don't advance the board revision. Cache only seat briefs.
 export function matchArchive(db: Client) {
   const cache = new Map<string, Entry>()
-  async function index(owner: string, soloOnly: boolean, lobby = false) {
+  async function index(owner: string, soloOnly: boolean, view: 'history' | 'lobby' | 'progress' = 'progress', now = Date.now()) {
     const { rows } = await db.query<Stamp>('SELECT id, xmin::text FROM matches WHERE c=$1 OR r=$1', [owner])
     const entries: Entry[] = []
     const missing: string[] = []
-    const now = Date.now()
-    // Even an unchanged cache entry can cross its deadline. A solved
-    // puzzle still supplies credit after its resumed attempt expires.
+    // History keeps expired rows. Only earned puzzle credit and the latest
+    // Heist boundary still matter to the lobby after expiry.
     const hidden = (game: Brief) => guestExpired(game, now) ||
-      (openExpired(game, now) && !(game.puzzle && game.solved) && !(lobby && game.heist))
+      (view !== 'history' && openExpired(game, now) && !(game.puzzle && game.solved) && !(view === 'lobby' && game.heist))
     for (const { id, xmin } of rows) {
       const key = owner + '/' + id
       const hit = cache.get(key)
@@ -95,23 +94,28 @@ export function matchArchive(db: Client) {
     const now = Date.now()
     const asOf = Math.min(cutoff ?? now, now)
     const terms = normalize(query).split(' ').filter(Boolean)
-    const counts: MatchHistoryPage['counts'] = [0, 0, 0]
+    const counts: MatchHistoryPage['counts'] = [0, 0, 0, 0]
     const hits: Entry[] = []
-    for (const entry of await index(owner, soloOnly)) {
+    for (const entry of await index(owner, soloOnly, 'history', now)) {
       const { game } = entry
-      if (game.puzzle || game.at > asOf) continue
+      const expired = openExpired(game, now)
+      if ((game.puzzle && !expired) || game.at > asOf) continue
       if (terms.length) {
-        const text = entry.text ??= matchSearchText(game)
+        // An active game's status can change without a new row version.
+        const text = !game.winner && !expired ? matchSearchText(game, now) : entry.text ??= matchSearchText(game, now)
         if (!terms.every(term => text.includes(term))) continue
       }
-      const group = game.winner ? 2 : 1
+      const group = expired ? 3 : game.winner ? 2 : 1
       counts[0]++
       counts[group]++
       if (status === 0 || status === group) hits.push(entry)
     }
     const page = Math.min(requested, Math.max(0, Math.ceil(hits.length / matchPageSize) - 1))
     const links = opponentLinks(db)
-    const games = hits.slice(page * matchPageSize, (page + 1) * matchPageSize).map(links.copy)
+    const games = hits.slice(page * matchPageSize, (page + 1) * matchPageSize).map(entry => {
+      const game = links.copy(entry)
+      return openExpired(game, now) ? { ...game, openExpired: true as const } : game
+    })
     await links.resolve()
     return { counts, page, asOf, games }
   }
@@ -120,7 +124,7 @@ export function matchArchive(db: Client) {
     page,
     playerGames: (owner: string): Promise<CardGame[]> => index(owner, false),
     lobbyGames: async (owner: string, soloOnly = false) =>
-      lobbyGames(currentGames((await index(owner, soloOnly, true)).map(entry => entry.game))),
+      lobbyGames(currentGames((await index(owner, soloOnly, 'lobby')).map(entry => entry.game))),
     chapterAttempt: async (owner: string, runId: string, chapter: number) => (await index(owner, true))
       .find(({ game }) => game.campaign === campaignId && game.runId === runId && game.chapter === chapter)?.game,
   }

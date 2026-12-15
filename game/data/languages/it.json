@@ -11270,5 +11270,10 @@
   "No open games left. Try starting a game again.": "Non hai più partite aperte. Prova di nuovo ad avviare una partita.",
   "You can start another game now.": "Ora puoi iniziare un’altra partita.",
   "Heist expiry": "Scadenza dei colpi",
-  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Ora le partite non completate in modalità Colpo scadono dopo 30 giorni senza mosse, come quelle in modalità Schermaglia e Multigiocatore."
+  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Ora le partite non completate in modalità Colpo scadono dopo 30 giorni senza mosse, come quelle in modalità Schermaglia e Multigiocatore.",
+  "Expired matches": "Scadute",
+  "Expired match": "Scaduta",
+  "Expired {date}": "Scaduta il {date}",
+  "Expired games": "Partite scadute",
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "Quando scadono, le partite non concluse ora restano nella Cronologia, sotto «Scadute». Non contano come vittorie né come sconfitte."
 }

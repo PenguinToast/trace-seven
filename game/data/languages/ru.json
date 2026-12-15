@@ -11311,5 +11311,10 @@
   "No open games left. Try starting a game again.": "Открытых партий больше нет. Попробуйте снова начать партию.",
   "You can start another game now.": "Теперь можно начать новую партию.",
   "Heist expiry": "Срок хранения ограблений",
-  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Незавершённые партии в режиме «Ограбление» теперь хранятся 30 дней после последнего хода, как и в режимах «Схватка» и «Сетевая игра»."
+  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Незавершённые партии в режиме «Ограбление» теперь хранятся 30 дней после последнего хода, как и в режимах «Схватка» и «Сетевая игра».",
+  "Expired matches": "Истёк срок",
+  "Expired match": "Истёк срок",
+  "Expired {date}": "Срок истёк {date}",
+  "Expired games": "Партии с истёкшим сроком",
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "Незавершённые партии теперь остаются в истории партий после истечения срока. Их можно найти с помощью фильтра «Истёк срок». Они не засчитываются как победы или поражения."
 }

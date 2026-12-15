@@ -11268,5 +11268,10 @@
   "No open games left. Try starting a game again.": "No et queden partides obertes. Torna a provar de començar una partida.",
   "You can start another game now.": "Ara pots començar una altra partida.",
   "Heist expiry": "Caducitat del Cop",
-  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Ara les partides de Cop que deixis a mitges caduquen al cap de 30 dies sense cap jugada, igual que les d’Escaramussa i les multijugador."
+  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Ara les partides de Cop que deixis a mitges caduquen al cap de 30 dies sense cap jugada, igual que les d’Escaramussa i les multijugador.",
+  "Expired matches": "Caducades",
+  "Expired match": "Caducada",
+  "Expired {date}": "Va caducar el {date}",
+  "Expired games": "Partides caducades",
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "Les partides sense acabar que caduquen ara es conserven a l’Historial, a l’apartat «Caducades». No compten com a victòries ni com a derrotes."
 }

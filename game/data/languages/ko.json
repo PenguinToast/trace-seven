@@ -11320,5 +11320,10 @@
   "No open games left. Try starting a game again.": "진행 중인 대전이 없습니다. 대전 시작을 다시 시도하세요.",
   "You can start another game now.": "이제 새 대전을 시작할 수 있습니다.",
   "Heist expiry": "강탈 만료",
-  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "이제 진행 중인 강탈도 AI 대전 및 멀티플레이 대전과 마찬가지로 마지막 수를 둔 뒤 30일이 지나면 만료됩니다."
+  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "이제 진행 중인 강탈도 AI 대전 및 멀티플레이 대전과 마찬가지로 마지막 수를 둔 뒤 30일이 지나면 만료됩니다.",
+  "Expired matches": "만료",
+  "Expired match": "만료",
+  "Expired {date}": "{date}에 만료됨",
+  "Expired games": "만료된 대전",
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "이제 끝내지 못한 채로 만료된 대전은 대전 기록의 ‘만료’ 항목에 남습니다. 승패에는 반영되지 않습니다."
 }

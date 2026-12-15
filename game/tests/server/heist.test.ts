@@ -438,12 +438,15 @@ test('Expiring a later Heist raid retires the attempt without reopening its comp
     assert.equal(bank(emptyCollection, latest, raid.reward), emptyCollection)
     assert.deepEqual(await owner.send('openMatches'), [])
     const history = await store.archive.page(player, '', 0, 0, false)
-    assert.deepEqual(history.games.map(g => g.id), [first.id])
-    assert.equal(history.games[0].winner, 'runner')
-    assert.equal(history.games[0].heistAbandoned, undefined)
+    assert.deepEqual(history.counts, [2, 0, 1, 1])
+    assert.deepEqual(history.games.map(g => g.id), [lab.id, first.id])
+    const [expired, prep] = history.games
+    assert.equal(expired.winner, undefined)
+    assert.equal(prep.winner, 'runner')
+    assert.equal(prep.heistAbandoned, undefined)
     // Reviewing the win prepends it to the browser cache. Its older deal
     // must not displace the marker for the expired second raid.
-    assert.deepEqual(currentGames([history.games[0], latest]), [history.games[0], latest])
+    assert.deepEqual(currentGames([prep, latest]), [prep, latest])
     assert.equal((await session(first.id).watch(owner)).view.winner, 'runner')
     await assert.rejects(game.watch(owner), { message: matchErrors.expired })
     await assert.rejects(owner.send('move', { ...stamp, key: 'concede' }), { message: matchErrors.expired })

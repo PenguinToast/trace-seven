@@ -170,7 +170,7 @@ There is no clock. Use the same board controls, breaker shortcuts, paid abilitie
 - **Restart** restores the starting board, including the card order and credits. You can restart or step back even after solving or missing the goal.
 - **Review moves** replays the line you actually played. **Next puzzle** opens another unsolved position matching your library filters. Return to **All puzzles** to change the selection.
 
-Your individual progress is private. Reopen an entry in Puzzles to resume your latest attempt. Once solved, it stays marked solved even if you rewind or try again. Restarting replaces the line available for review. Guest attempts and solve credit expire 30 days after the last move in that game. Ordinary match history and campaign progress stay separate.
+Your individual progress is private. Reopen an entry in Puzzles to resume your latest attempt. Once solved, it stays marked solved even if you rewind or try again. Restarting replaces the line available for review. After 7 days without a move, an unfinished attempt appears in **Match history → Expired**. Open the puzzle in Puzzles to start again. Guest summaries and guest solve credit expire 30 days after the last move in that game. Campaign progress stays separate.
 
 ## Stats and comments
 

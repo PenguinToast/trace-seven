@@ -1012,5 +1012,12 @@
     "changes": [
       "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games."
     ]
+  },
+  {
+    "id": "expired-match-history",
+    "title": "Expired games",
+    "changes": [
+      "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss."
+    ]
   }
 ]

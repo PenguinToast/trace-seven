@@ -11263,5 +11263,10 @@
   "No open games left. Try starting a game again.": "Du hast keine offenen Partien mehr. Versuche erneut, eine Partie zu starten.",
   "You can start another game now.": "Du kannst jetzt eine weitere Partie starten.",
   "Heist expiry": "Ablauf von Raubzügen",
-  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Offene Raubzüge verfallen jetzt wie Gefechte und Mehrspielerpartien nach 30 Tagen ohne Zug."
+  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Offene Raubzüge verfallen jetzt wie Gefechte und Mehrspielerpartien nach 30 Tagen ohne Zug.",
+  "Expired matches": "Abgelaufen",
+  "Expired match": "Abgelaufen",
+  "Expired {date}": "Abgelaufen am {date}",
+  "Expired games": "Abgelaufene Partien",
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "Wenn eine offene Partie abläuft, findest du sie jetzt unter „Bisherige Partien“ im Filter „Abgelaufen“. Sie zählt weder als Sieg noch als Niederlage."
 }

@@ -11287,5 +11287,10 @@
   "No open games left. Try starting a game again.": "Nie masz już otwartych partii. Spróbuj ponownie rozpocząć partię.",
   "You can start another game now.": "Możesz już rozpocząć kolejną partię.",
   "Heist expiry": "Wygaśnięcie napadu",
-  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Niedokończone partie w trybie Napad wygasają teraz po 30 dniach bez ruchu, tak jak w trybach Potyczka i Gra online."
+  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Niedokończone partie w trybie Napad wygasają teraz po 30 dniach bez ruchu, tak jak w trybach Potyczka i Gra online.",
+  "Expired matches": "Wygasłe",
+  "Expired match": "Wygasła",
+  "Expired {date}": "Wygasła {date}",
+  "Expired games": "Wygasłe partie",
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "Niedokończone partie, które wygasły, pozostają teraz w historii partii pod filtrem „Wygasłe”. Nie liczą się jako zwycięstwa ani porażki."
 }

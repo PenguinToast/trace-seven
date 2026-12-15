@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Expired games in Match history · December 15, 2026
+
+- Signed-in and guest walkthroughs each passed the 68 emulated Chromium and WebKit layouts above, including all ten iPhone Duo windows, short landscape phones, hinges, safe areas and both mixed inputs. Let a lesson expire with **In progress** open. Checked the counts, all four filters, the last score and expiry time, and that expired entries offered no resume or recording controls. Searched, rotated, reloaded, cleared an empty search and resumed a different game.
+- Checked both pages of a signed-in player's 32 expired games with Back and Forward. Found a multiplayer opponent, Heist, campaign and puzzle attempts after cleanup. Exercised the filter and dates in all 12 translations at 320 × 568, 568 × 320 and 951 × 585 in both engines. Physical devices and screen readers were not tested.
+- Rechecked shared game names in **Close games** in all 68 layouts. The first local setup had the public quota disabled and a second fixture couldn't serve a linked public folder. With the 16-game quota enabled in the disposable server and a local copy of the build, verified the default selections, puzzle name and checkbox, rotation, clearing and canceling.
+- All 139 focused server tests passed, including search across the expiry deadline, private recording cleanup, both multiplayer seats, guest deletion, puzzle totals and Heist progression. The build, release history, language checks and all 54 puzzle checks passed.
+
 ## Heist expiry · December 15, 2026
 
 - Both walkthroughs passed all 68 emulated layouts above (136 cases). Chromium covered 39 configurations and WebKit covered 29, including the ten iPhone Duo sizes and short landscape phones. The Chromium runs included folds, safe areas and mixed inputs. Physical devices were not tested.

@@ -11302,5 +11302,10 @@
   "No open games left. Try starting a game again.": "進行中の対戦はありません。もう一度対戦を開始してください。",
   "You can start another game now.": "新しい対戦を開始できます。",
   "Heist expiry": "強奪の有効期限",
-  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "進行中の強奪は、対AI戦やオンライン対戦と同じく、最後の行動から30日で期限切れになるようになりました。"
+  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "進行中の強奪は、対AI戦やオンライン対戦と同じく、最後の行動から30日で期限切れになるようになりました。",
+  "Expired matches": "期限切れ",
+  "Expired match": "期限切れ",
+  "Expired {date}": "{date}に期限切れ",
+  "Expired games": "期限切れの対戦",
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "未決着のまま期限が切れた対戦が、対戦履歴の「期限切れ」に残るようになりました。勝敗にはカウントされません。"
 }

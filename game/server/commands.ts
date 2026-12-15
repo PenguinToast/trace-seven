@@ -255,11 +255,11 @@ export async function handleCommand(
     case 'reportBug':
       return { value: await context.reportBug(owner, p) }
     case 'openMatches':
-      // Refresh across tabs, including puzzles which never appear in Match history.
+      // Refresh across tabs, including active puzzle attempts in the library.
       return { value: (await store.archive.lobbyGames(owner, !user)).filter(g => !g.winner && !openExpired(g)) }
     case 'matchHistory': {
       const { query, page, status, asOf } = p
-      check(plain(query, matchQueryLimit) && (status === 0 || status === 1 || status === 2))
+      check(plain(query, matchQueryLimit) && (status === 0 || status === 1 || status === 2 || status === 3))
       check(typeof page === 'number' && Number.isSafeInteger(page) && page >= 0)
       check(asOf === undefined || (typeof asOf === 'number' && Number.isSafeInteger(asOf) && asOf >= 0))
       return { value: await store.archive.page(owner, query, status, page, !user, asOf) }

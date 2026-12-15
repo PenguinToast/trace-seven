@@ -11280,5 +11280,10 @@
   "No open games left. Try starting a game again.": "No te quedan partidas abiertas. Vuelve a intentar iniciar una partida.",
   "You can start another game now.": "Ya puedes iniciar otra partida.",
   "Heist expiry": "Caducidad de los golpes",
-  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Las partidas de Golpe que dejes a medias ahora caducan tras 30 días sin jugadas, igual que las de Escaramuza y Multijugador."
+  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Las partidas de Golpe que dejes a medias ahora caducan tras 30 días sin jugadas, igual que las de Escaramuza y Multijugador.",
+  "Expired matches": "Caducadas",
+  "Expired match": "Caducada",
+  "Expired {date}": "Caducó el {date}",
+  "Expired games": "Partidas caducadas",
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "Las partidas sin terminar que caducan ahora se conservan en el Historial, en «Caducadas». No cuentan como victorias ni derrotas."
 }

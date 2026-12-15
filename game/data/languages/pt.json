@@ -11285,5 +11285,10 @@
   "No open games left. Try starting a game again.": "Você não tem mais partidas abertas. Tente iniciar uma partida de novo.",
   "You can start another game now.": "Agora você pode iniciar outra partida.",
   "Heist expiry": "Prazo do Assalto",
-  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Agora as partidas em andamento no modo Assalto expiram após 30 dias sem jogadas, assim como as dos modos Confronto e Multijogador."
+  "Unfinished Heist games now expire after 30 days without a move, just like Skirmish and multiplayer games.": "Agora as partidas em andamento no modo Assalto expiram após 30 dias sem jogadas, assim como as dos modos Confronto e Multijogador.",
+  "Expired matches": "Expiradas",
+  "Expired match": "Expirada",
+  "Expired {date}": "Expirou em {date}",
+  "Expired games": "Partidas expiradas",
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "As partidas inacabadas que expiram agora ficam no Histórico, em “Expiradas”. Elas não contam como vitórias nem derrotas."
 }
