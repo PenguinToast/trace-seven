@@ -23,7 +23,10 @@ function settledBox(el: Element, box: DOMRect) {
 const fanKey = (side: Side) => 'opponent-hand/' + side
 // A bounding box includes rotation and only the clickable part of an
 // edge card. Keep the printed width and tilt with that frame's position.
-export type HandSlot = ReturnType<typeof handPose> & { box: DOMRect; surface: HTMLElement; clip: string; back: boolean }
+export type HandSlot = ReturnType<typeof handPose> & {
+  box: DOMRect; surface: HTMLElement; clip: string; back: boolean
+  turn?: number // Degrees around the printing's vertical axis, if caught mid-flip.
+}
 const fanPose = new WeakMap<DOMRect, HandSlot>()
 const sleeves = new WeakMap<DOMRect, HandSlot[]>()
 

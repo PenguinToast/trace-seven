@@ -31,6 +31,17 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## HQ flips, decision panels and counter feedback · December 14, 2026
+
+Walked through live games and replays across the 68 emulated Chromium and WebKit configurations above. Used real inputs and confirmed actions, with controlled animation times for the frame comparisons.
+
+- **HQ access** · On `46003d01`, left two cards in live play in every layout and checked all eight sleeves in 16 additional five-card hands. All 336 turns switched stacking at the midpoint. At 1280 × 720 the center moved 40.07px between samples at 49.99% and 50.01% on the old build and 0.014px on the new build. Across both directions the largest movement was 0.019px. Resting positions matched within 0.36px. All 84 shuffles completed. In Runner replays, 134 mid-pulse returns began within 0.03px. Both titles were offscreen in one short landscape layout.
+- **Early decisions** · Stepped forward to steal and pay to trash at 28% and 68% of the reveal on `2eca234d`. Repeated the timing-sensitive cases on the local build `56e38c30`, holding all surfaces on the same frame. Across 272 comparisons the outgoing card kept the correct printing and matched the visible center and dimensions within 0.27px. On the local build, also checked rapid double Leave, seeking, switching seats, reduced motion, and the fan turned off at 568 × 320, 669 × 902 and 1280 × 720 in both browsers. Mid-turn continuations and reversals matched exactly. All 24 visible mid-pulse steals and trashes matched within 0.11px.
+- **Decisions and ice** · On `4e37e047`, rotated into each layout, including changing fold direction. All 272 quick inspection changes resumed at the current panel height and top. Pressed Back during a slide in all 68 layouts. In replays, broke ice during rez and rewound in every layout. The back stayed hidden after the turn, overlays cleared and the replay desk kept its dimensions. Also recorded advancing during bypass and breaking during rez at 1280 × 720.
+- **Counters** · On `154ea658`, paid for 204 advances in live games. All 124 visible badge replacements matched the prior translation within 0.06px and scale within 0.001. Twelve final badges were offscreen as the discard prompt opened. Input preserved the trail and badge in all 68 layouts. Reduced motion cleared them. Rewound and resumed in both browsers at 382 × 580, 568 × 320 and 1280 × 720. Recorded repeated advances and drawing straight into an install in live games at 1440 × 900.
+
+The counter walkthrough exercised advancement. Other counter types and physical devices were not individually tested.
+
 ## In-game chat timestamps · December 14, 2026
 
 The 68 emulated layouts above passed across Chromium and WebKit, including 11 docked chats and 57 dialogs. Three Chromium layouts (382×580, 594×368 and 385×609) passed on retry after waiting for the popover to settle before checking its bounds. No physical devices or screen readers were tested.

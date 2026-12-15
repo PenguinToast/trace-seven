@@ -4,13 +4,11 @@ import { cardFlight } from './cardFlight.ts'
 import { glide } from './glide.ts'
 import { hqOrigins } from './hqOrder.ts'
 import { returnHQ } from './hqReturn.ts'
+import { animateTurn, hqTurn, turningSlot, type Turn } from './hqTurn.ts'
 import { startTogether, trackLocalMotion } from './motionLifecycle.ts'
 
 type Opening = { back: HTMLElement; elapsed: number }
 export type Fan = { faces: Face[]; cards: HTMLElement[]; centers: number[]; focus?: string; opening: Map<HTMLElement, Opening> }
-
-const edge = 108
-export const hqTurn = 2 * edge
 
 export function hqFan(root: HTMLElement, faces: Face[], focus?: string): Fan {
   const cards = [...root.querySelectorAll<HTMLElement>('.opponentFan > span, :scope > button:not(.opponentFan)')]
@@ -46,7 +44,7 @@ export function flipHQ(root: HTMLElement, before: Fan, next: Fan) {
   if (!before.faces.some(f => f.id) && !next.faces.some(f => f.id)) return
   const origins = hqOrigins(before.faces, next.faces, before.focus)
   const { layer, fx, moves } = cardFlight('hqFlip')
-  const turns: { outgoing: HTMLElement; incoming: HTMLElement; button: HTMLElement; sign: number; resume?: number }[] = []
+  const turns: Turn[] = []
   for (const [i, card] of next.cards.entries()) {
     const from = origins[i]
     const old = before.cards[from]
@@ -62,51 +60,32 @@ export function flipHQ(root: HTMLElement, before: Fan, next: Fan) {
     const face = button.querySelector<HTMLElement>('.hqFace')
     if (!back || !face) continue
 
-    // The outgoing surface is paint only. Never copy a button, preview
-    // or card handle into the hidden hand.
-    const outgoing = (turningUp ? back : face).cloneNode(true) as HTMLElement
-    if (turningUp) {
-      // Keep the original overlap with the sleeves on both sides.
-      outgoing.style.zIndex = String(i + 1)
-    } else {
-      outgoing.className = 'hqFlipFace'
-      outgoing.style.cssText = old.style.cssText
-    }
-    outgoing.style.left = `calc(${next.centers[i]}px - var(--sleeve-width) / 2)`
-    layer.append(outgoing)
-    if (shift) glide(outgoing, undefined, shift)
-    // Equal, mirrored halves let an early Leave continue the same turn
-    // on the next access, or reverse it at exactly the same angle.
+    // Never clone a button, preview or temporary handle into the layer.
+    const pair = turningSlot(face, back, button, i, next.cards.length)
+    layer.append(pair.slot)
+    if (shift) glide(pair.slot, undefined, shift)
     const resume = opening && (turningUp ? opening.elapsed : hqTurn - opening.elapsed)
-    turns.push({ outgoing, incoming: turningUp ? face : back, button, sign: turningUp ? 1 : -1, resume })
+    turns.push({ ...pair, face, back, button, turningUp, resume })
   }
   if (turns.length) root.append(layer)
   let wait = 0
-  for (const { button, outgoing, sign } of turns)
-    if (sign < 0) wait = Math.max(wait, returnHQ(button, outgoing))
-  const snapshot: (() => void)[] = []
-  for (const { button, outgoing, incoming, sign, resume } of turns) {
-    const start = resume === undefined ? wait : -resume
-    fx(outgoing, [
-      { rotate: 'y 0deg', easing: 'ease-in' }, { rotate: 'y ' + 90 * sign + 'deg' },
-    ], edge, start)
-    const turn = fx(incoming, [
-      { rotate: 'y ' + -90 * sign + 'deg', easing: 'ease-out' }, { rotate: 'y 0deg' },
-    ], edge, start + edge)
-    if (sign > 0) snapshot.push(() => {
-      if (turn.playState === 'idle' || turn.playState === 'finished') return
-      const elapsed = Number(turn.currentTime) * edge / Number(turn.effect!.getTiming().duration) - start
-      next.opening.set(button, { back: outgoing, elapsed: Math.max(0, Math.min(hqTurn, elapsed)) })
-    })
-  }
+  for (const { button, slot, turningUp } of turns)
+    if (!turningUp) wait = Math.max(wait, returnHQ(button, slot))
+  const openings = turns.flatMap(card => animateTurn(fx, card, wait) ?? [])
   const mix = next.faces.some(f => f.id) ? [] : mixBacks(next, wait)
   // Both surfaces travel with the fan. Panning to the server on a short
   // screen must not cancel the turn before its first painted frame.
   startTogether([...moves, ...mix])
-  const clear = trackLocalMotion(moves, () => layer.remove())
+  const clear = trackLocalMotion(moves, () => {
+    for (const opening of openings) opening.clear()
+    layer.remove()
+  })
   const stopMix = trackLocalMotion(mix, () => {})
   return () => {
-    for (const save of snapshot) save()
+    for (const opening of openings) {
+      const frame = opening.snapshot()
+      if (frame) next.opening.set(opening.button, frame)
+    }
     clear()
     stopMix()
   }

@@ -82,7 +82,9 @@
 .icebank [data-run-ice=current] .face:not(.lit, [data-guide], :has(.iceReverse)) {
   box-shadow: 0 0 0 2px #73f5d7, 0 0 13px #00ffaa68;
 }
-[data-run-ice=behind] .cardWrap:not(:hover, :focus-within) .face:not(.encounter, .available) > :is(.cardart, .cardback) {
+/* A bypass or quick break can pass the ice while it is still turning.
+   Dim the live surface and leave the outgoing back hidden after its turn. */
+[data-run-ice=behind] .cardWrap:not(:hover, :focus-within) .face:not(.encounter, .available) > :is(.cardart, .cardback):where(:not(.iceReverse)) {
   opacity: .66;
 }
 .site:has(.runTracer[data-reached]) .roots {

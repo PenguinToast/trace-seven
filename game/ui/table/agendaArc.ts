@@ -97,8 +97,9 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
   // A rendered agenda can fly directly from HQ. A collapsed or scrolled
   // hand has no visible origin and retains the central server animation.
   const stolen = installed ? undefined : departingHQ(award, previous.corp.hand, previous.focus)
-  const pickup = play?.zone === 'hand' ? takeHandSlot(positions, play.side, play.uid) : undefined
-  const hand = stolen ? previousHandSlot(positions, stolen.uid) : pickup?.back ? undefined : pickup
+  const pickup = stolen ? previousHandSlot(positions, stolen.uid)
+    : play?.zone === 'hand' ? takeHandSlot(positions, play.side, play.uid) : undefined
+  const hand = pickup?.back ? undefined : pickup
   const playBox = play && departureBox(table, previous.side, play, positions, mat)
   const origin = hand?.box ?? pickup?.box ?? playBox ?? (prior && visibleBox(table.querySelector('.arena'), prior)) ??
     visibleBox(server?.querySelector('.roots')) ?? visibleBox(server?.querySelector('.sitename'))
@@ -182,12 +183,14 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
     }
   }
   const size = pickup ? pickup.width / width : origin ? Math.min(1, Math.max(.48, origin.width / width)) : .68
+  // Match the fan's parallel projection when a steal catches either printing mid-turn.
+  const perspective = pickup?.turn === undefined ? 'perspective(640px)' : ''
   const turn = (x: number, y: number, size: number, roll: number, angle = 0) =>
-    `translate(${x}px,${y}px) translate(-50%,-50%) perspective(640px) scale(${size}) rotate(${roll}deg) rotateY(${angle}deg)`
+    `translate(${x}px,${y}px) translate(-50%,-50%) ${perspective} scale(${size}) rotate(${roll}deg) rotateY(${angle}deg)`
   const halfway = (angle: number) => turn((x + hx) / 2, (y + hy) / 2, .95, -4, angle)
   if (pickup) fx(layer, [{ clipPath: pickup.clip }, { clipPath: 'inset(0px)' }], 108)
   if (back) fx(back, [
-    { opacity: 1, transform: turn(x, y, size, pickup?.angle ?? 0) }, { opacity: 1, transform: halfway(-90) },
+    { opacity: 1, transform: turn(x, y, size, pickup?.angle ?? 0, -(pickup?.turn ?? 0)) }, { opacity: 1, transform: halfway(-90) },
   ], 70, 0, 'ease-in')
 
   // A short hold at the top of the flip, then one curved flight.
@@ -211,7 +214,7 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
     // Uncover the rest of the same face and introduce the score label
     // as it leaves the hand. Reach the shared arc at the same instant.
     fx(front, [
-      { opacity: 1, transform: turn(x, y + inset / 2, scale, hand.angle),
+      { opacity: 1, transform: turn(x, y + inset / 2, scale, hand.angle, hand.turn),
         clipPath: `inset(0 0 ${inset / scale}px)`, easing: 'cubic-bezier(.2,.65,.27,1)' },
       { opacity: 1, transform: turn(hx, hy, 1.03, -4), clipPath: 'inset(-36px)', offset: .36, easing: 'ease-out' },
       ...flight,

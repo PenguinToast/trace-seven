@@ -5,12 +5,12 @@ import { showPurge } from './purgeMotion.ts'
 import { rootRevealAt } from './rootPower.ts'
 import type { BoardChange, CounterDelta } from './boardChanges.ts'
 import { boardSource, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
-import { clearFlight } from './motionLifecycle.ts'
+import { finishDeparture, groupFlights } from './motionLifecycle.ts'
 import { pileAnchor } from './pileAnchor.ts'
 import './counterCircuit.css'
 
 type Stamp = { amount: number; repeats: number; at: number; el: HTMLElement }
-type Circuit = { layer: HTMLElement; stamps: Map<string, Stamp>; stopTrail?: () => void }
+type Circuit = { layer: HTMLElement; stamps: Map<string, Stamp>; trails?: ReturnType<typeof groupFlights> }
 const rapidMs = 550
 
 function signed(amount: number, repeats: number) {
@@ -64,7 +64,8 @@ function sourceBox(table: Element, source: Source, archives: Face[]) {
 }
 
 function advanceTrail(circuit: Circuit, source: Source, archives: Face[]) {
-  circuit.stopTrail?.()
+  const trails = circuit.trails ??= groupFlights()
+  trails.advance()
   const frame = requestAnimationFrame(() => {
     const { layer } = circuit
     const table = layer.closest('.table')
@@ -90,10 +91,10 @@ function advanceTrail(circuit: Circuit, source: Source, archives: Face[]) {
     table.append(svg)
     const moves: Animation[] = []
     trace(svg, moves, path, 0, 207)
-    circuit.stopTrail = clearFlight(svg, moves)
+    trails.add(finishDeparture(svg, moves))
     edges(layer, 'advancement', 136, right ? 'right' : 'left')
   })
-  circuit.stopTrail = () => cancelAnimationFrame(frame)
+  trails.add(() => cancelAnimationFrame(frame))
 }
 
 function remove(el: Element) {
@@ -110,8 +111,8 @@ export class CounterMotion {
   clear() {
     this.stopPurge?.()
     this.stopPurge = undefined
-    for (const { layer, stopTrail } of this.active.values()) {
-      stopTrail?.()
+    for (const { layer, trails } of this.active.values()) {
+      trails?.()
       remove(layer)
     }
     this.active.clear()
@@ -128,9 +129,9 @@ export class CounterMotion {
       this.stopPurge?.()
       this.stopPurge = undefined
     }
-    for (const [uid, { layer, stopTrail }] of this.active) {
+    for (const [uid, { layer, trails }] of this.active) {
       if (!layer.isConnected) {
-        stopTrail?.()
+        trails?.()
         remove(layer)
         this.active.delete(uid)
       }
@@ -152,7 +153,7 @@ export class CounterMotion {
         // A quick second payment can arrive while the mat pans away.
         // Don't leave the old value on the source as it scrolls back in.
         if (circuit) {
-          circuit.stopTrail?.()
+          circuit.trails?.()
           remove(circuit.layer)
           this.active.delete(uid)
         }
@@ -177,17 +178,24 @@ export class CounterMotion {
     const at = performance.now()
     const last = stamps.get(kind)
     const repeats = last && last.amount === amount && at - last.at < rapidMs ? last.repeats + 1 : 1
-    if (last) remove(last.el)
     const el = counterStamp(kind, signed(amount, repeats))
     stamps.set(kind, { amount, el, repeats, at })
-    layer.append(el)
+    // Keep this kind in the same row and resume its rise, even when
+    // the previous value was still waiting on the incoming light.
+    let start: Keyframe = { opacity: 0, translate: '0 5px', scale: 1 }
+    if (last) {
+      const { opacity, translate, scale } = getComputedStyle(last.el)
+      start = { opacity, translate, scale }
+      last.el.before(el)
+      remove(last.el)
+    } else layer.append(el)
     const rise = el.animate([
-      { opacity: last ? 1 : 0, translate: last ? '0 0' : '0 5px' },
+      start,
       { opacity: 1, translate: '0 0', scale: 1.08, offset: .13 },
       { scale: 1, offset: .26 },
       { opacity: 1, translate: '0 0', offset: .78 },
       { opacity: 0, translate: '0 -6px' },
-    ], { duration: duration(505) + 155, delay: last ? 0 : duration(delay), fill: 'backwards' })
+    ], { duration: duration(505) + 155, delay: last ? 0 : duration(delay), fill: 'both' })
     rise.id = 'boardMotion'
     rise.onfinish = rise.oncancel = () => {
       if (stamps.get(kind)?.el !== el) return

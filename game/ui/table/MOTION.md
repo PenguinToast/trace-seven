@@ -27,6 +27,12 @@ For viewport effects, pass the elements whose scrolling would invalidate the coo
 
 [HQ returns](hqReturn.ts) illustrate a choice between two destinations. A confirmed steal or trash consumes the raised face. A Leave returns it to the same slot or to the paint-only face in the [closing flip](hqFlip.ts). The next access can start immediately. The closing shuffle waits for the face to turn down.
 
+[HQ turns](hqTurn.ts) move one full-size card between the sleeve's bottom pivot and the face's centered tilt. Both printings inherit that motion. At the edge, the visible printing and its stacking order change together. A second access continues an unfinished turn. Closing HQ reverses it from the same frame. For a steal or trash, [the board snapshot](serverFlights.ts) samples the turning card before the decision disappears and the mat can move. Carry the visible printing and its turn angle through any hold and into the next flight.
+
+## Replace feedback in place
+
+For a [counter](counterCircuit.ts), sample the outgoing badge's opacity, scale and translation before replacing it in the same row. Let a credit already in flight finish. A [panel slide](panelMotion.ts) resumes from its current height. Refit that panel after a resize or fold, even if the menu is unchanged. Discard obsolete coordinates for the mat independently.
+
 ## Check interruptions
 
 Follow the [responsive checks](../../CHECKS.md#responsive-ui-checks). Interrupt during takeoff, at the peak and during landing. Compare the final visible pose with the first frame of the next animation. Check successive identical cards, the last card, both seats, manual replay steps, canceled presses, scrolling, reduced motion and rewinds. Hidden hands must leave no card identifiers or preview controls in an overlay.

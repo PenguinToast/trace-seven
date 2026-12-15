@@ -5,7 +5,7 @@ import { duration } from '../animationSpeed.ts'
 import { clearFlight } from './motionLifecycle.ts'
 import { returnHQ, trackHQ } from './hqReturn.ts'
 import { runLight } from './runLight.ts'
-import { hqTurn } from './hqFlip.ts'
+import { hqTurn } from './hqTurn.ts'
 
 export const hqLift = hqTurn + 135
 const hqTravel = 340

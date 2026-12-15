@@ -29,12 +29,12 @@
 }
 /* Both sides of each card keep the same size. Leave room for tilted
    corners on the way back, with neighboring sleeves still at the edge. */
-.opponentHand:is([data-hq-access], :has(> .hqFlip > .hqFlipFace)) {
+.opponentHand:is([data-hq-access], :has(> .hqFlip)) {
   --fan-height: calc(1.11 * var(--sleeve-height));
 }
 /* Let the servers cover the art, keeping the exposed part of each card
    interactive through the transparent space around the servers. */
-.opponentHand:is([data-hq-access], :has(> .hqFlip > .hqFlipFace)) + .serverrow {
+.opponentHand:is([data-hq-access], :has(> .hqFlip)) + .serverrow {
   z-index: 1;
   pointer-events: none;
   .site { pointer-events: auto; }
@@ -47,7 +47,7 @@
 }
 /* The card art and its moving copy share the same outer dimensions. */
 .opponentHand > button.bare { border: 0; }
-.opponentHand:is([data-hand=open], [data-hand=mixed]) > button.bare, .hqFlipFace {
+.opponentHand:is([data-hand=open], [data-hand=mixed]) > button.bare {
   position: relative;
   height: var(--opponent-height);
   width: var(--card-width);
@@ -66,7 +66,7 @@
   margin-left: max(calc(-.17 * var(--card-width)), 40px - var(--card-width));
 }
 .opponentHand[data-hq-access] > button + button { margin-left: calc(var(--step) - var(--card-width)); }
-.opponentHand[data-hq-access] > button:not(.hqSleeve) { z-index: calc(var(--intervals) + 2); }
+.opponentHand[data-hq-access] > button:not(.hqSleeve) { z-index: calc(var(--intervals) + 2 + var(--hq-index, 0)); }
 .opponentHand[data-hq-access] > button.bare[data-opponent-uid] {
   background: none;
   box-shadow: none;
@@ -77,7 +77,7 @@
   align-self: start;
   margin-top: calc((var(--edge-height) - var(--opponent-height)) / 2);
 }
-.hqFace, .hqFlip > .hqFlipFace {
+.hqFace, .hqFlipFace {
   position: absolute;
   top: 0;
   left: 0;
@@ -97,7 +97,7 @@
   /* Clip the top of the sleeve while allowing overlap with its neighbors. */
   clip-path: inset(0 -100% 0);
 }
-.hqSleeve > .fanBack, .hqFlip > .fanBack {
+.hqSleeve > .fanBack {
   position: absolute;
   top: calc(var(--edge-height) - var(--sleeve-height) - 2px);
   left: calc(50% - var(--sleeve-width) / 2);
@@ -108,10 +108,23 @@
   overflow: clip;
   pointer-events: none;
 }
-.hqFlip:has(.hqFlipFace) { z-index: calc(var(--intervals) + 3); }
-.hqFlip > .hqFlipFace {
-  top: calc((var(--fan-height) - var(--sleeve-height)) / 2);
+.hqFlipSlot {
+  position: absolute;
+  top: 0;
+  width: var(--sleeve-width);
+  height: var(--sleeve-height);
 }
+.hqFlipBack {
+  position: absolute;
+  inset: 0;
+  border-radius: 6%;
+  box-shadow: 0 1px 6px #020812aa;
+}
+/* Let each closing back slip under its actual neighbors. The fan's
+   outer clip still hides the portion above the edge of the table. */
+.opponentHand[data-hand=hidden]:has(> .hqFlip) { overflow-clip-margin: 0; }
+.opponentHand:has(> .hqFlip) .opponentFan { clip-path: none; }
+.opponentHand:has(> .hqFlip) .opponentFan .fanBack { z-index: calc(var(--hq-index) + 1); }
 .opponentHand .openHandValue { bottom: -3px; }
 .opponentHand[data-private-hq] .openHandValue {
   left: var(--points-x, 50%);
@@ -121,7 +134,7 @@
 .opponentHand:is([data-hand=open], [data-hand=mixed]) > button.bare:is(:hover, :focus-visible) {
   outline: 2px solid var(--mint);
   outline-offset: 1px;
-  z-index: calc(var(--intervals, 0) + 3);
+  z-index: calc(2 * var(--intervals, 0) + 3);
 }
 .opponentFan.bare {
   position: relative;
@@ -137,7 +150,7 @@
 }
 /* Turn the entire chosen back toward the other seat. The fan edge
    clips the same artwork that travels to and from the board. */
-.fanBack .cardback, .departingBack,
+:is(.fanBack, .hqFlipBack) .cardback, .departingBack,
 :is(.foldFlight, .drawFlight)[data-backs] .cardback { transform: rotate(180deg); }
 .fanBack {
   flex: none;
