@@ -2,6 +2,8 @@
 // The reader imports no capture helpers and never serializes a new baseline.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { Match } from '../../engine.ts'
+import { decks } from '../../catalog.ts'
 import { checkPlayable, Interruption } from '../../engine/interruption.ts'
 import { answerQuestion, checkInterruption, positionAt, settleActivity } from '../../engine/effects.ts'
 import { playedMove } from '../../engine/playbackMove.ts'
@@ -54,6 +56,10 @@ function settlement(item) {
   const g = facts && restoreBoard(image, projectFacts(facts), item.match, links)
   if (!facts) links.loadCards(image.pieces)
   const state = links.read(progress)
+  // Two historical inline probes retained only the card and its cost.
+  // Like loadResolution, supply the implicit game for the rule's ledger.
+  // Only the recorded fields participate in the card-only observation.
+  if (!facts) state.g = new Match('settlement', decks['starter-corp'], decks['starter-runner'])
   validateProgress(owner, state)
   return { g, owner, state }
 }
@@ -194,7 +200,8 @@ export function observe(item, ids) {
     if (g) return { settled: consequence(g, () => rule.next()) }
     const result = rule.next()
     assert.ok(result.done)
-    const values = Object.values(state).map(x => x?.uid ? piece(x) : x)
+    const { g: context, ...fields } = state
+    const values = Object.values(fields).map(x => x?.uid ? piece(x) : x)
     return { settled: digest(values), ...(result.value !== undefined && { result: result.value }) }
   }
   if (item.line) return verifyLine(item, ids)

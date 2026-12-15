@@ -10,20 +10,12 @@ import { def, encounterAbility } from './pieces.ts'
 import { breakRestriction } from './breakRequirements.ts'
 import { passIce } from './run.ts'
 import { bag, offRun } from './state.ts'
-import { describeSub, EncounterRow, iceSubs, refreshSubs, replacementSub, settleSub } from './encounterSubs.ts'
+import { describeSub, EncounterRow, refreshSubs, replacementSub, settleSub } from './encounterSubs.ts'
 import { iceBreakRestriction } from './requirements.ts'
 import { printedCap } from './encounterData.ts'
 import { isVisible } from './projection.ts'
 import type { LiveCascadeRow, Resolution } from './cascades.ts'
 
-export function subs(g: Game, ice: Piece) {
-  const base = iceSubs(g, ice)
-  if (ice.marks.suppressHost) return base
-  const r = g.run
-  const before = r?.phase === 'encounter-ice' && r.ice === ice ? r.beforeSubs : undefined
-  const extra = r?.gainedSubs?.[ice.uid]
-  return before || extra ? [...(before ?? []), ...base, ...(extra ?? [])] : base
-}
 export function printedLeft(g: Game, ice: Piece, source: Piece) {
   const key = 'printedLimit:' + ice.uid
   const rule = def(ice).maxPrintedBreak

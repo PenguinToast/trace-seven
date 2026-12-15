@@ -2,6 +2,8 @@
 
 The confirmed game state owns the card and its controls. An animation illustrates a change already in that state. Players can act again while it runs. Every effect needs a way to finish, a way to stop, and a decision about what happens if the same card moves again.
 
+Use the decision’s events, receipts and stat changes to choose the effect and its source. Use the two boards for location, visible art and animation endpoints. A spend and refund can have identical starting and ending balances. When a decision is missing or an older recording lacks a field, animate the visible transition without assigning an action or source from the difference.
+
 ## Choose the lifetime
 
 Use [motionLifecycle.ts](motionLifecycle.ts) for Web Animations on the board. Return the cleanup function to the effect or group that started the animation. Calling it always clears the effect. A normal advance on the same timeline can instead call `advanceFlight`. A seek, seat change, unmount or switch to reduced motion must clear it.

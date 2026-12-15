@@ -59,8 +59,7 @@ export function spendCounters(type: 'power' | 'advancement', amount: number) {
     ...price,
     pay(g: Game, p: Piece) {
       if (price.need(p)) throw Error('Insufficient hosted counters')
-      if (type === 'power') addCounters(g, p, type, -amount)
-      else p.counters[type] -= amount
+      addCounters(g, p, type, -amount)
     },
   }
 }

@@ -114,7 +114,7 @@ const breachTiming = mechanic('breach', function* (data: BreachProgress): Flow {
   const breach: Breach = { g, site, remaining: n, start, visited: new Set() }
   if (server === 'archives') {
     g.flags.archivesFlipped = g.corp.discard.filter((c) => !c.faceup).length
-    for (const p of g.corp.discard) p.faceup = true
+    for (const p of g.corp.discard) g.transcript.turnFace(p, true, { rule: 'breach-archives' })
     if (g.flags.archivesFlipped) {
       g.disclose()
       return yield* breachTiming.resolve(breach, g.emit('archivesFlipped'))

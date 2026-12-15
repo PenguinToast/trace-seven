@@ -62,11 +62,14 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
     assert.deepEqual(packBoard(restored), written.boards.omni, 'Cold restore at revision ' + rev)
     delete restored.receipts
     delete restored.boardReceipts
+    delete restored.statChanges
+    if (!restored.clickChanges?.some(c => c.source)) delete restored.clickChanges
     delete restored.runner.memorySources
     restored.logMessages = restored.logMessages?.map(({ cause, ...caption }) => caption)
     restored.events = restored.events?.map(({ cause, ...event }) => {
       if (event.kind === 'play' || event.kind === 'purge') return { ...event, clickCost: undefined }
       if (event.kind === 'resolve') return { ...event, owner: undefined }
+      if (event.kind === 'forfeit') return { ...event, points: undefined }
       if (event.kind === 'transfer') return { ...event, revealAt: undefined }
       if (event.kind === 'run' && event.boost) return { ...event, boost: { ...event.boost, paymentAt: undefined } }
       return event

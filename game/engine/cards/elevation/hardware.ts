@@ -28,8 +28,8 @@ const hostBreaker = publicQuestion({ card: 'gamedragon_pro', choose: 'icebreaker
     p,
     { verb: 'Host here', declineLabel: p.host ? msg('Keep on {0}', cardName(p.host)) : 'Decline' },
   ),
-  resolve: function* ({ p }, q): Flow {
-    if (q) p.host = q
+  resolve: function* ({ g, p }, q): Flow {
+    if (q) g.rehost(q, p)
   },
 })
 

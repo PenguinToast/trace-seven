@@ -531,4 +531,99 @@ test('Hearts and Minds distinguishes a hidden donor from its own bonus placement
   assert.deepEqual(g.project('corp').advancements, [
     { uid: target.uid, amount: 1, source: { uid: donor.uid, id: donor.id } }, bonus,
   ])
+  const view = g.project('runner')
+  const transferred = view.boardReceipts!.filter(r => r.kind === 'counter' && r.counter === 'advancement')
+  assert.deepEqual(transferred.filter(r => r.at === transferred[0].at), [
+    { kind: 'counter', uid: target.uid, counter: 'advancement', amount: 1, at: transferred[0].at },
+    { kind: 'counter', uid: donor.uid, counter: 'advancement', amount: -1, at: transferred[0].at },
+  ])
+  assert.ok(!JSON.stringify(view.logMessages).includes(donor.id))
+})
+
+test('clearing virus counters on unrezzed ice identifies the operation without disclosing the ice', () => {
+  const p = sample('corp', x => x)
+  p.corp.hand = ['business_as_usual']
+  p.rig = []
+  p.servers = [{ id: 'rd', ice: [{ id: 'sandstone', rezzed: false, counters: { virus: 2 } }] }]
+  const { corp, runner } = puzzleDecks(p)
+  const game = new Match(puzzleSeed(p), corp, runner, undefined, p, true)
+  const op = game.corp.hand[0], ice = game.servers.find(s => s.id === 'rd')!.ice[0]
+  step(game, 'play', op)
+  for (const g of [game, reopen(game)]) {
+    choose(g, a => a.mode === 'remove-virus')
+    for (const seat of ['runner', 'spectator'] as const) {
+      const view = g.project(seat)
+      assert.deepEqual(view.boardReceipts, [
+        { kind: 'counter', uid: ice.uid, counter: 'virus', amount: -2, at: view.logCount! },
+      ])
+      assert.deepEqual(view.logMessages!.at(-1)!.cause, { kind: 'card', id: op.id, uid: op.uid })
+      assert.doesNotMatch(JSON.stringify(view.logMessages), /sandstone/i)
+    }
+  }
+})
+
+test('The Nihilist charges the chosen copy at each selection even across a cold restore', () => {
+  const p = sample('corp', x => x)
+  p.corp.identity = 'the_syndicate_profit_over_principle'
+  p.runner.identity = 'the_catalyst_convention_breaker'
+  p.rig = ['the_nihilist', { id: 'leech', counters: { virus: 2 } }, { id: 'pelangi', counters: { virus: 2 } }]
+  const { corp, runner } = puzzleDecks(p)
+  const game = new Match(puzzleSeed(p), corp, runner, undefined, { position: p, restore: () => {} }, true)
+  step(game, 'credit')
+  step(game, 'end-turn')
+  choose(game, a => a.answer === true)
+  step(game, 'select', game.rig[1])
+  for (const g of [game, reopen(game)]) {
+    for (const donor of [g.rig[1], g.rig[2]]) {
+      if (donor === g.rig[2]) step(g, 'select', donor)
+      assert.equal(donor.counters.virus, 1)
+      for (const seat of ['runner', 'corp'] as const) {
+        const view = g.project(seat)
+        assert.deepEqual(view.boardReceipts, [
+          { kind: 'counter', uid: donor.uid, counter: 'virus', amount: -1, at: view.logCount! },
+        ])
+        assert.deepEqual(view.logMessages!.at(-1)!.cause, { kind: 'card', id: g.rig[0].id, uid: g.rig[0].uid })
+      }
+    }
+    assert.equal(g.rig[0].counters.virus ?? 0, 0)
+  }
+})
+
+test('Botulus pays once before the subroutine picker and does not pay again when it resumes', () => {
+  const p = sample('runner', x => x)
+  p.rig = []
+  p.servers = [{ id: 'rd', ice: [{ id: 'tithe', hosted: [{ id: 'botulus', counters: { virus: 1 } }] }] }]
+  const { corp, runner } = puzzleDecks(p)
+  const game = new Match(puzzleSeed(p), corp, runner, undefined, p)
+  choose(game, a => a.kind === 'run' && a.server === 'rd')
+  const card = game.rig[0]
+  step(game, 'ability', card)
+  for (const g of [game, reopen(game)]) {
+    const paid = g.project('runner')
+    assert.deepEqual(paid.boardReceipts, [
+      { kind: 'counter', uid: card.uid, counter: 'virus', amount: -1, at: paid.logCount! },
+    ])
+    step(g, 'choice')
+    const after = g.project('runner')
+    assert.ok(!after.boardReceipts?.some(r => r.kind === 'counter'))
+    assert.ok(after.events!.some(e => e.kind === 'run' && e.break?.source.uid === card.uid))
+    assert.equal(g.rig[0].counters.virus, 0)
+  }
+})
+
+test('Propeller links each strength boost to exactly one spent power counter', () => {
+  const p = sample('runner', x => x)
+  p.rig = [{ id: 'propeller', counters: { power: 4 } }]
+  p.servers = [{ id: 'rd', ice: ['maskirovka'] }]
+  const { corp, runner } = puzzleDecks(p)
+  const g = new Match(puzzleSeed(p), corp, runner, undefined, p)
+  choose(g, a => a.kind === 'run' && a.server === 'rd')
+  step(g, 'dynamic-ability', g.rig[0])
+  const view = g.project('runner')
+  const payments = view.boardReceipts!.flatMap(r => r.kind === 'counter' && r.uid === g.rig[0].uid && r.amount === -1
+    ? [{ kind: 'entry', at: r.at }] : [])
+  assert.equal(payments.length, 2)
+  assert.notEqual(payments[0].at, payments[1].at)
+  const boosts = view.events!.filter(e => e.kind === 'run' && e.boost?.source === g.rig[0].uid)
+  assert.deepEqual(boosts.map(e => e.cause), payments)
 })

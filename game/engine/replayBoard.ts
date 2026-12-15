@@ -9,7 +9,7 @@ import { cards } from '../catalog.ts'
 import { recordedToken as token, validEffectCause } from './effectCause.ts'
 import { english, readMessageData, validMessageData } from './messages.ts'
 import { playbackVersion, replayFormatVersion, type Tape } from '../protocol.ts'
-import type { Action, BoardEvent, BoardReceipt, Face, Player, ResourceChange, View } from '../types.ts'
+import type { Action, BoardEvent, BoardReceipt, Face, Player, ResourceChange, StatChange, View } from '../types.ts'
 
 // Files contain projected boards only. Validate before passing them to the
 // renderer, including optional fields used only by an animation or inspector.
@@ -154,11 +154,11 @@ const events = {
   iceSwap: event({ side, first: token, second: token }),
   play: event({ ...movement, id: card, clickCost: opt(clickCost) }),
   resolve: event({ side, id: card, uid: token, owner: opt(ordinal), destination: oneOf('discard', 'removed') }),
-  forfeit: event({ side, id: card, uid: opt(token) }),
+  forfeit: event({ side, id: card, uid: opt(token), points: opt(integer) }),
   remove: event({ ...movement, from: opt(token) }),
   trash: event({ ...movement, from: opt(token), removed: opt(bool), owner: opt(ordinal), role: opt(oneOf('cost', 'result')) }),
   sabotage: event({ side: oneOf('corp'), hq: count, rd: count, source: opt(card), ids: opt(list(card)) }),
-  install: event({ ...movement, handUid: opt(token), source: opt(card) }),
+  install: event({ ...movement, host: opt(token), handUid: opt(token), source: opt(card) }),
   return: event({ side, uid: token, destination: oneOf('hand', 'deck'), id: opt(card), handUid: opt(token), source: opt(card) }),
   recover: event({ side, source: opt(card), handUid: opt(token), revealed: opt(v => v === true) }),
   transfer: event({ side, source: opt(card), handUid: opt(token), from: oneOf('hand', 'deck', 'discard', 'aside'),
@@ -181,8 +181,8 @@ const events = {
   }),
 } satisfies Record<BoardEvent['kind'], Rule>
 
-function byKind(variants: Record<string, Rule>): Rule {
-  return (v, budget) => object(v) && typeof v.kind === 'string' && Object.hasOwn(variants, v.kind) && variants[v.kind](v, budget)
+function byKind(variants: Record<string, Rule>, field = 'kind'): Rule {
+  return (v, budget) => object(v) && typeof v[field] === 'string' && Object.hasOwn(variants, v[field]) && variants[v[field]](v, budget)
 }
 const balance = shape({ kind: token, side, before: integer, after: integer })
 const resourceReasons = {
@@ -192,13 +192,24 @@ const slotReceipt = shape({ kind: token, at: ordinal, uid: token })
 const boardReceipt = byKind({
   price: shape({ kind: token, at: ordinal, base: count, paid: count,
     parts: list(shape({ label: validMessageData, amount: nonzero })), extra: opt(validMessageData) }),
-  rez: slotReceipt, derez: slotReceipt, boost: slotReceipt, move: slotReceipt, flip: slotReceipt, resolve: slotReceipt, subtype: slotReceipt,
-  counter: shape({ kind: token, at: ordinal, uid: token, counter: oneOf('power', 'virus', 'agenda', 'advancement'), amount: nonzero }),
+  rez: slotReceipt, derez: slotReceipt, boost: slotReceipt, flip: slotReceipt, resolve: slotReceipt, subtype: slotReceipt,
+  move: shape({ kind: token, at: ordinal, uid: token, host: opt(token) }),
+  counter: shape({ kind: token, at: ordinal, uid: token, counter: oneOf('power', 'virus', 'agenda', 'advancement', 'badPub'), amount: nonzero, initial: opt(v => v === true) }),
   clicks: shape({ kind: token, at: ordinal, side, amount: nonzero }),
   clickCost: shape({ kind: token, at: ordinal, side, amount: v => pips(v) && Number(v) < 0 }),
   mark: shape({ kind: token, at: ordinal, server: token }),
   transfer: shape({ kind: token, at: ordinal, side, eventAt: ordinal, offset: ordinal }),
 } satisfies Record<BoardReceipt['kind'], Rule>)
+const stat = (value: Rule, uid: Rule = token) =>
+  shape({ stat: token, side, uid, from: value, to: value, cause: validEffectCause } satisfies Fields<StatChange>)
+const missionState = shape({ id: token, progress: list(integer), targets: list(token) })
+const playerStat = stat(integer, v => v === undefined)
+const cardStat = stat(integer)
+const statChange = byKind({
+  handSize: playerStat, maxMemory: playerStat, goal: playerStat, points: playerStat,
+  strength: cardStat, advancement: cardStat, suppression: cardStat, faceup: cardStat,
+  mission: stat(missionState, v => v === undefined), iceTypes: stat(list(text)), subroutines: stat(list(validMessageData)),
+} satisfies Record<StatChange['stat'], Rule>, 'stat')
 const cascade = shape({
   seq: count, ice: piece, complete: bool, standalone: opt(bool), owner: opt(v => ordinal(v) || v === 'legacy'),
   rows: list(shape({
@@ -255,7 +266,7 @@ const viewShape = shape({
     ice: opt(token), preventedStop: opt(bool), traversal: opt((v, budget) => v === null || traversal(v, budget)) })),
   holding: opt(bool), manualFunding: opt(bool), manualWindows: opt(bool),
   stops: opt(dictionary(token, oneOf('smart', 'able', 'always', 'pass'))), window: opt(token),
-  mission: opt(shape({ id: token, progress: list(integer), targets: list(token) })),
+  mission: opt(missionState),
   puzzleCount: opt(count),
   heist: opt(shape({
     boardCards: opt(v => v === true),
@@ -278,7 +289,7 @@ const viewShape = shape({
     scouted: opt(list(oneOf('hq', 'rd'), 2)),
     centralRuns: opt(list(oneOf('hq', 'rd', 'archives'), 3)),
   } satisfies Fields<HeistView>)),
-  receipts: opt(v => v === true), boardReceipts: opt(list(boardReceipt)),
+  receipts: opt(v => v === true), boardReceipts: opt(list(boardReceipt)), statChanges: opt(list(statChange)),
   resources: opt(list(shape({
     owner: opt(v => ordinal(v) || (typeof v === 'string' && Object.hasOwn(resourceReasons, v))),
     cause: opt(validEffectCause),
@@ -299,13 +310,14 @@ const viewShape = shape({
 
 // Captioned events and owned resource changes borrow their caption's cause.
 // Silent events follow their ordinal and may refer to that same line.
-function validCauses({ logMessages, logCount, events, resources }: View) {
+function validCauses({ logMessages, logCount, events, resources, statChanges }: View) {
   const end = logCount ?? 0
   const start = end - (logMessages?.length ?? 0)
   return !logMessages?.some(({ cause }, i) => cause !== undefined &&
       (!validEffectCause(cause) || (cause.kind === 'entry' && cause.at > start + i))) &&
     !events?.some(({ cause, offset, at }) => cause &&
       (!offset || at > end || (cause.kind === 'entry' && cause.at > at))) &&
+    !statChanges?.some(({ cause }) => cause.kind === 'entry' && cause.at > end) &&
     !resources?.some(({ cause, owner }) => cause &&
       (typeof owner === 'number' || (cause.kind === 'entry' && cause.at > end)))
 }

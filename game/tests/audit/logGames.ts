@@ -14,7 +14,7 @@ import { logRows } from '../../ui/table/breakLog.ts'
 import { earlierReplaySteps, projectStep } from '../../ui/table/logHistory.ts'
 import { hasDetails, type ChangeRow, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { logReceipts } from '../../ui/table/logReceipts.ts'
-import { checkBoardDetails } from './boardAudit.ts'
+import { checkBoardDetails, checkStats } from './boardAudit.ts'
 import { checkPaymentClaims, checkPayments, checkActionLinks } from './paymentAudit.ts'
 import { checkCauses, checkOwners, ledger } from './receiptChecks.ts'
 
@@ -136,6 +136,9 @@ function game(c: string, r: string, index: number) {
         checkOwners(viewer, view, rows, before)
         checkPayments(before, view, selected)
         checkBoardDetails(before, view, rows)
+        checkStats(before, view)
+        const counter = rows.find(row => row.standalone === 'counter')
+        assert.ok(!counter, 'Unrecorded counter change on ' + counter?.label)
         assert.ok(!rows.some(r => r.inferred), 'Unrecorded pool, tag or bad publicity change')
         checkDisplay(view, batch, all)
         details += rows.length
@@ -154,6 +157,10 @@ function game(c: string, r: string, index: number) {
           else if (cause?.kind === 'sources') cause.sources.forEach(checkSource)
         }
         for (const line of added) checkSource(line.cause)
+        for (const change of view.statChanges ?? []) {
+          if (change.uid) checkHandle(change.uid)
+          checkSource(change.cause)
+        }
         for (const d of view.resources ?? []) {
           resources.add(d.kind)
           checkSource(d.cause)

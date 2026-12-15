@@ -19,7 +19,6 @@ import {
   attacks,
   fromHere,
   ice,
-  increase,
   once,
   remote,
   server,
@@ -176,8 +175,7 @@ const vladisibirskMoveCountersTarget = ask({ card: 'vladisibirsk_city_grid', cho
   function* ({ g, p }, q): Flow {
     if (q) {
       used(g, p)
-      increase(p, 'advancement', -vladisibirskCounters)
-      g.placeAdvancement(q, vladisibirskCounters, p)
+      g.moveAdvancement(p, q, vladisibirskCounters)
     }
   })
 
@@ -198,7 +196,7 @@ const nanisivikRevealIceTarget = ask({ card: 'nanisivik_grid', choose: 'archives
   function* ({ g }, q): Flow {
     if (!q) return
     g.revealCards(C, [q])
-    q.faceup = true
+    g.turnFace(q, true)
     q.server = 'archives'
     if (g.subs(q).length) return yield* nanisivikFireSubroutineChoice({ g, q })
   })

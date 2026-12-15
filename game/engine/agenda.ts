@@ -3,6 +3,7 @@ import { msg } from './messages.ts'
 import type { Game, ModifierObserver, Piece } from './api.ts'
 import * as L from './logMessages.ts'
 import { declarationReason, turnChoice } from './persistentChoices.ts'
+import { pointValue } from './playerStats.ts'
 import { menuPrice } from './priceDetails.ts'
 import { namedReason } from './requirements.ts'
 
@@ -32,8 +33,10 @@ export function scoreReason(g: Match, p: Piece) {
 }
 
 export function* forfeit(g: Game, p: Piece) {
+  // Leaving the score area clears counters and may disable point modifiers.
+  const points = 0 - pointValue(g, p)
   g.move(p, 'other')
   p.marks.removed = 1
-  g.report({ kind: 'forfeit', side: 'corp', id: p.id, uid: p.uid }, L.line('corp', 'score', L.text('Corp forfeits {card}', { card: L.card(p) })))
+  g.report({ kind: 'forfeit', side: 'corp', id: p.id, uid: p.uid, points }, L.line('corp', 'score', L.text('Corp forfeits {card}', { card: L.card(p) })))
   yield* g.emit('forfeit', p)
 }

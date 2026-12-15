@@ -49,7 +49,8 @@ export function swapIce(g: Game, first: Piece, second: Piece, side: 'runner' | '
   first.server = b.site?.id
   second.server = a.site?.id
   if (!a.site || !b.site) {
-    g.logBoard([{ kind: 'move', uid: first.uid }, { kind: 'move', uid: second.uid }], L.runner(L.msg('Runner swaps hosted ice'), ...g.attribution()))
+    g.logBoard([first, second].map(q => ({ kind: 'move', uid: q.uid, ...(q.host && { host: q.host.uid }) })),
+      L.runner(L.msg('Runner swaps hosted ice'), ...g.attribution()))
     return
   }
   const r = g.run
@@ -298,7 +299,7 @@ const counterPumpTerms = (type: PumpCounter) => ({ effect: msg('+{0} strength', 
 
 export const tokenPump = (type: PumpCounter, n: number): Definition => ({
   install: orderAs('fixed', function* (g, p) {
-    counter(p, type, n)
+    g.loadCounters(p, type, n, 'install')
   }),
   abilities: activated({
     side: 'runner', kind: 'pump', publicTerms: pumpTerms(counterPumpTerms(type)), need: (_g, p) => needCounter(p, type),
@@ -334,12 +335,12 @@ function* expelHosted(data: Expel): Flow {
 
 // CR 9.10.1. A run-long effect survives derezzing or blanking its
 // source. Store bonuses on the affected copies, never on the source.
-export function strengthen(g: Game, source: Piece, ice: Piece, n: number) {
+export function changeRunStrength(g: Game, source: Piece, ice: Piece, n: number) {
   if (!duringRun(g)) return
   const flags = g.run!.flags
   const key = 'strength:' + ice.uid
   flags[key] = (flags[key] ?? 0) + n
-  runChoice(g, source, { card: ice, rule: 'strengthen' })
+  runChoice(g, source, { card: ice, rule: n < 0 ? 'weaken' : 'strengthen', amount: n })
 }
 
 export function grantSub(g: Game, ice: Piece, gained: typeof eSub) {
@@ -354,7 +355,7 @@ export function grantSub(g: Game, ice: Piece, gained: typeof eSub) {
 
 export const upAll = (n: number): Effect =>
   function* (g, p) {
-    for (const q of defenses(g)) strengthen(g, p, q, n)
+    for (const q of defenses(g)) changeRunStrength(g, p, q, n)
   }
 
 export const switchPump = (type: string, cost: number, n: number) => breaker(type, 0, 0, cost, n)

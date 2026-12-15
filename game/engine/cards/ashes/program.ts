@@ -154,7 +154,7 @@ export const programCards: Record<string, Definition> = {
       'Spend a virus counter to add an ice subtype',
       function* (g, p) {
         p.marks.used = g.serial
-        p.counters.virus--
+        addCounters(g, p, 'virus', -1)
         return yield* pelangiChangeSubtypeChoice({ g, p, target: g.run!.ice! })
       },
       (g, p) => needEncounter(g) ?? needUnused(g, p) ?? needCounter(p, 'virus'),
@@ -266,7 +266,7 @@ const pelangiChangeSubtypeChoice = ask({ card: 'pelangi', choose: 'ice-subtype' 
     runChoice(g, p, { card: target, rule: 'iceType', subtype: iceKinds[i] },
       { encounter })
     g.logBoard({ kind: 'subtype', uid: target.uid }, L.line('corp', 'ice', L.text('{card} gains {types} this encounter',
-      { card: L.card(target), types: L.msg(iceKinds[i]) }), L.card(p), L.amount('counter', L.counter(1, 'virus'))))
+      { card: L.card(target), types: L.msg(iceKinds[i]) }), L.card(p)))
   })
 
 const afterimagePayConfirm = ask({ card: 'afterimage', choose: 'pay-stealth-to-bypass' },

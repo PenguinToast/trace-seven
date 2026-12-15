@@ -504,7 +504,11 @@ test('A silent break cannot reuse a prior boost on join. The final manual break 
   const all = receipts(view, before)
   assert.equal(view.log.at(-1), 'runner gains 2 credits · Bukhgalter')
   assert.deepEqual(all.get(view.log.length - 1)?.[0].rows.flatMap(row => row.deltas.map(d => d.amount)), [-1])
-  assert.equal(all.get(view.log.length), undefined)
+  // The encounter boost expired. Its loss has no action owner and must
+  // stay separate from the break and the card's refund.
+  const end = all.get(view.log.length)!
+  assert.ok(end.every(r => r.standalone))
+  assert.deepEqual(end.flatMap(r => r.rows.map(row => row.label)), ['Bukhgalter · −2 strength'])
 })
 
 test('A hidden source keeps the amount in the receipt without disclosing its identity', () => {

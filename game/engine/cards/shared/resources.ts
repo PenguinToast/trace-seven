@@ -54,11 +54,11 @@ export const earned: Effect = orderAs('fixed', function* (g, p) {
   addCounters(g, p, 'power')
 })
 
-export const loaded = (n: number, key = 'credit'): Effect =>
+export const loaded = (n: number, key: 'credit' | 'power' = 'credit'): Effect =>
   orderAs('fixed', function* (g, p) {
     if (key === 'credit') g.store(p, n - credit(p), 'install')
     else if (key === 'power' && !n) setCounters(g, p, key, n)
-    else p.counters[key] = n
+    else g.loadCounters(p, key, n - (p.counters[key] ?? 0), 'install')
   })
 
 export const trash: Effect = risk({ selfTrash: true }, function* (g, p) {

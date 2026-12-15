@@ -114,6 +114,8 @@ test('Reduced Service buys four counters and a successful run on another central
   assert.equal(g.corp.credits, 26)
   play(g.makeRun('archives'))
   assert.equal(p.counters.power, 3)
+  assert.deepEqual(g.project('runner').boardReceipts!.flatMap(r => r.kind === 'counter'
+    && r.uid === p.uid && r.counter === 'power' ? [r.amount] : []), [4, -1])
 })
 
 test('Mercia installs a second ice for free at action end and follows it to HQ', () => {

@@ -85,6 +85,8 @@ test('Spree can move Hush in approach and strip Echo of every end-the-run subrou
   })
   assert.equal(hush.host, target)
   assert.equal(g.flags['success:hq'], 1)
+  assert.deepEqual(g.project('corp').boardReceipts!.flatMap(r => r.kind === 'counter'
+    && r.uid === spree.uid && r.amount < 0 ? [r.amount] : []), [-1])
 })
 
 test('Tailgate discounts even unrezzed ice and accesses three distinct HQ cards', () => {

@@ -510,6 +510,7 @@ test('Replays attribute purge losses separately to ice and its hosted program, e
   assert.equal(targets.filter(t => t.swept).length, 2)
   assert.equal(gun.counters.power, 6)
   after.events = after.events!.map(e => e.kind === 'purge' ? { ...e, removed: undefined } : e)
+  delete after.statChanges
   const legacy = await replay()
   assert.ok(legacy.some(t => t.target === 'purge'))
   assert.ok(!legacy.some(t => t.swept))

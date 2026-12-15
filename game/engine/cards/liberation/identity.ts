@@ -28,7 +28,7 @@ import {
 } from '../shared/characters.ts'
 import { duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
-import { arrow, grantSub, strengthen } from '../shared/ice.ts'
+import { arrow, grantSub, changeRunStrength } from '../shared/ice.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
 export const thunderboltSub: Effect = risk({ end: 'unless', trash: true }, function* (g, ice) {
@@ -146,7 +146,7 @@ export const identityCards: Record<string, Definition> = {
   thunderbolt_armaments_peace_through_power: trigger(
     'rez',
     function* (g, p, t) {
-      strengthen(g, p, t!, 1)
+      changeRunStrength(g, p, t!, 1)
       grantSub(g, t!, thunderbolt)
       g.log(L.source(p, L.card(t!), L.msg('+{0} strength', 1), L.msg('Extra subroutine')))
     },

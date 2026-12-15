@@ -1,4 +1,5 @@
 import { namedSub } from '../../encounterSubs.ts'
+import { addCounters } from '../shared/counters.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg, type Message } from '../../messages.ts'
@@ -13,7 +14,6 @@ import {
   adv,
   bounce,
   core,
-  counter,
   defenses,
   eligible,
   end,
@@ -179,7 +179,7 @@ export const iceCards: Record<string, Definition> = {
     ai: { virus: { weakensIce: true } },
     strength: (g, p) => -(p.counters.virus ?? 0),
     encounter: function* (g, p) {
-      counter(p, 'virus', 1)
+      addCounters(g, p, 'virus')
     },
     subs: [end],
   },

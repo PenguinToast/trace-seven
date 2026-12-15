@@ -2,7 +2,7 @@ import type { Game, Piece } from '../../api.ts'
 import * as L from '../../logMessages.ts'
 import { publicCard } from '../../projection.ts'
 
-type Counter = 'power' | 'virus' | 'agenda'
+type Counter = 'power' | 'virus' | 'agenda' | 'advancement'
 
 // Record the change where it happens. A later trigger can spend those
 // counters or trash the card before either player sees the next board.
@@ -11,16 +11,17 @@ export function addCounters(g: Game, target: Piece, type: Counter, amount = 1, s
   if (target.zone === 'discard') return before
   const total = Math.max(0, before + amount)
   target.counters[type] = total
-  if (before === total || !publicCard(target)) return total
-  const counter = L.counter(Math.abs(total - before), type)
+  if (before === total) return total
+  const face = publicCard(target) ? target : undefined
+  if (!face && target.zone !== 'installed') return total
   const detail = { kind: 'counter', uid: target.uid, counter: type, amount: total - before } as const
   if (target !== source && publicCard(source) && total > before) {
-    const card = L.card(target)
+    const counter = L.counter(total - before, type)
+    const card = face ? L.card(face) : L.msg('a facedown card')
     g.logBoard(detail, L.source(source, L.text(source.owner === 'runner'
       ? 'Runner places {counter} on {card}' : 'Corp places {counter} on {card}', { counter, card })), source)
   } else {
-    const change = L.msg(total > before ? '+{0}' : '−{0}', counter)
-    g.logBoard(detail, L.source(target, L.text('{counter} ({n} total)', { counter: change, n: total })),
+    g.logBoard(detail, L.counterBalance(face, type, total - before, total),
       source !== target ? source : g.effectSource ?? target)
   }
   return total

@@ -3,7 +3,7 @@ import { cards } from '../../catalog.ts'
 import { trashed } from '../../engine/logMessages.ts'
 import { cardName, joinMessages, cardMention, msg, serverName } from '../../engine/messages.ts'
 import { boardEvents, eventMessage, newLogMessages } from '../../logEvents.ts'
-import type { View } from '../../types.ts'
+import type { Face, StatChange, View } from '../../types.ts'
 import type { ChangeRow } from '../../ui/table/changeSummary.ts'
 
 // Start from the viewer's events, independently of the summary. Two equal
@@ -112,4 +112,63 @@ export function checkBoardDetails(previous: View, view: View, rows: ChangeRow[])
     if (r.bypass) actual.push([at, r.side, 'bypass'])
   }
   assert.deepEqual(actual, expected, 'Missing, misplaced or duplicated board detail')
+}
+
+// Compare projections as an independent oracle. The client must be able
+// to replay each change without doing this comparison itself.
+export function checkStats(previous: View, view: View) {
+  const changes = view.statChanges
+  assert.ok(changes, 'Missing stat receipts')
+  const check = (stat: StatChange['stat'], target: string, from: unknown, to: unknown) => {
+    if (from === undefined || to === undefined) return
+    const steps = changes.filter(c => c.stat === stat && (c.uid ?? c.side) === target)
+    if (!steps.length && from === to) return
+    for (const step of steps) {
+      assert.deepEqual(step.from, from, 'Discontinuous ' + stat + ' on ' + target)
+      from = step.to
+    }
+    assert.deepEqual(from, to, 'Unrecorded ' + stat + ' on ' + target)
+  }
+  const events = boardEvents(previous, view)
+  const counters = (before: Face | undefined, after: Face) => {
+    if (!before?.counters && !after.counters) return
+    for (const key of new Set([...Object.keys(before?.counters ?? {}), ...Object.keys(after.counters ?? {})])) {
+      if (key === 'credit') continue // Reconciled separately by the resource ledger audit.
+      const kind = key === 'hostedBadPub' ? 'badPub' : key
+      let total = before?.counters?.[key] ?? 0
+      for (const r of view.boardReceipts ?? [])
+        if (r.kind === 'counter' && r.uid === after.uid && r.counter === kind) total += r.amount
+      if (kind === 'virus') for (const e of events) if (e.kind === 'purge')
+        total -= e.removed?.find(c => c.uid === after.uid)?.amount ?? 0
+      assert.equal(total, after.counters?.[key] ?? 0, 'Unrecorded ' + kind + ' on ' + (after.id ?? after.uid))
+    }
+  }
+  if (previous.mission && view.mission)
+    check('mission', view.active, previous.mission, view.mission)
+  for (const s of ['corp', 'runner'] as const) {
+    for (const f of view[s].scored) counters(previous[s].scored.find(a => a.uid === f.uid), f)
+    for (const stat of ['handSize', 'maxMemory', 'goal'] as const)
+      check(stat, s, previous[s][stat], view[s][stat])
+    let from = previous[s].points
+    for (const e of events) if ('points' in e && e.side === s) from += e.points ?? 0
+    check('points', s, from, view[s].points)
+  }
+  // An installed card that moves into a holding area loses its counters
+  // on leaving play. Moving an installed trojan keeps its counters.
+  const tree = (f: Face): Face[] => f.hostedState === 'held' ? [] : [f, ...f.hosted?.flatMap(tree) ?? []]
+  const inPlay = (v: View) => [v.corp.identity, v.runner.identity, ...v.rig,
+    ...v.servers.flatMap(s => [...s.root, ...s.ice])].flatMap(tree)
+  const prior = new Map(inPlay(previous).map(f => [f.uid, f]))
+  for (const f of inPlay(view)) {
+    const a = prior.get(f.uid)
+    counters(a, f)
+    if (!a) continue
+    for (const stat of ['strength', 'advancement', 'iceTypes'] as const) {
+      if (!a.id || !f.id) assert.ok(!changes.some(c => c.uid === f.uid && c.stat === stat), 'Private ' + stat)
+      check(stat, f.uid, a[stat], f[stat])
+    }
+    check('suppression', f.uid, Number(!!a.suppressed), Number(!!f.suppressed))
+    if (a.rezzed && f.rezzed && a.subs && f.subs)
+      check('subroutines', f.uid, a.subs.map(s => s.labelMessage), f.subs.map(s => s.labelMessage))
+  }
 }

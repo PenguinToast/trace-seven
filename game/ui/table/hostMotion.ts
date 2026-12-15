@@ -1,5 +1,6 @@
 import { type Artwork } from '../cards/artwork.ts'
 import type { Face, Side, View } from '../../types.ts'
+import { hostMoves } from '../../logEvents.ts'
 import { cards } from '../../catalog.ts'
 import { cardFlight } from './cardFlight.ts'
 import { hostedRows } from './HostedCards.tsx'
@@ -27,19 +28,30 @@ function parents(v: View) {
 export function hostArrivals(before: View, after: View, cardArt: Artwork, from: (uid: string) => { box?: DOMRect; slot?: HandSlot }) {
   const next = parents(after)
   if (!next.length) return []
-  const previous = new Map(parents(before).flatMap(root =>
+  const moves = hostMoves(before, after)
+  const previous = !after.statChanges && new Map(parents(before).flatMap(root =>
     hostedRows(root).map(row => [row.face.uid, row.parent.uid] as const)))
   const stops: (() => void)[] = []
   for (const root of next) {
     // One flight per tab, even if an effect hosts a whole group. All
     // of the cards are already inspectable and in the match log.
-    const row = hostedRows(root).findLast(r => previous.get(r.face.uid) !== r.parent.uid)
+    const rows = hostedRows(root)
+    let row: typeof rows[number] | undefined, latest = 0
+    for (const candidate of rows) {
+      const move = moves.get(candidate.face.uid)
+      if (move?.host === candidate.parent.uid && move.at >= latest) {
+        row = candidate
+        latest = move.at
+      }
+    }
+    if (!row && previous) row = rows.findLast(r => previous.get(r.face.uid) !== r.parent.uid)
     if (!row) continue
     const tab = document.querySelector<HTMLElement>('.arena .face[data-uid="' + CSS.escape(root.uid) + '"] ~ .hostTab')
     if (!tab) continue
-    const { box, slot } = from(row.face.uid)
-    const side = row.face.id ? cards[row.face.id].side : 'runner'
-    const stop = prepareFlight(tab, () => dock(tab, row.face, side, cardArt, box, slot), undefined, slot && holdHand([slot]))
+    const { face } = row
+    const { box, slot } = from(face.uid)
+    const side = face.id ? cards[face.id].side : 'runner'
+    const stop = prepareFlight(tab, () => dock(tab, face, side, cardArt, box, slot), undefined, slot && holdHand([slot]))
     if (stop) stops.push(stop)
   }
   return stops

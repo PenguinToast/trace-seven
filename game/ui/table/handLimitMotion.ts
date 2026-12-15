@@ -30,6 +30,7 @@ function limitBadge(slot: Element, box: DOMRect, delta: number) {
 // Keep the actual count, button and hit target stationary. A cancelled
 // animation simply exposes the already-correct denominator and excess.
 export function showHandLimit(side: Side, { from, to, source }: HandLimitMotion) {
+  if (from === to) return
   const table = document.querySelector('.table')
   if (!table || table.hasAttribute('data-seek') || document.documentElement.classList.contains('still')) return
   const slot = Array.from(table.querySelectorAll<HTMLElement>('.pilot.' + side + ' .handLimit'))

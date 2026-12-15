@@ -13,7 +13,8 @@ type Declaration = { effect: Message } & (
 )
 export type ChoiceTarget = Declaration & { secret?: boolean }
 type DeclarationRule =
-  | { rule: 'scoreLock' | 'scoreRezLock' | 'breakLock' | 'noEnd' | 'weaken' | 'strengthen' | 'trashOnRunEnd' }
+  | { rule: 'scoreLock' | 'scoreRezLock' | 'breakLock' | 'noEnd' | 'trashOnRunEnd' }
+  | { rule: 'weaken' | 'strengthen'; amount?: number }
   | { rule: 'iceType'; subtype: string }
   | { rule: 'mute'; turn: number }
 type OtherRule =
@@ -57,9 +58,9 @@ function description(choice: SavedChoice): [Message, Message?] | undefined {
     case 'scoreRezLock': return [msg('The Corp can’t score or rez this card this turn.')]
     case 'breakLock': return [msg('This card can’t break subroutines this run.')]
     case 'noEnd': return [msg('This ice’s subroutines can’t end the run this encounter.')]
-    case 'weaken': return [msg('This ice gets −6 strength for the rest of the run.')]
+    case 'weaken':
     case 'strengthen': {
-      const reminder = registry[choice.id]?.strengthenReminder
+      const reminder = registry[choice.id]?.strengthReminder
       return reminder && [reminder]
     }
     case 'trashOnRunEnd': return [msg('Trash this program when the run ends.')]
@@ -120,6 +121,12 @@ const targets = ({ choice, installation }: Linked, target?: Piece) =>
 
 function applicable(g: Game, rule: SavedChoice['rule'], target?: Piece) {
   return declarations(g).filter(held => held.choice.rule === rule && targets(held, target))
+}
+
+// Keep public source handles only for the matching installation and
+// lifetime, including declarations from an enclosing encounter.
+export function activeDeclarations(g: Game, target: Piece) {
+  return declarations(g).filter(held => targets(held, target))
 }
 
 // Lasting effects retain the public print at resolution even if the

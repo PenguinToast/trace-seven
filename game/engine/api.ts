@@ -632,7 +632,7 @@ export type Definition = {
   choice?: (g: Game, p: Piece) => ChoiceTarget | undefined
   // Only a chosen ice needs a board reminder. Automatic run-long
   // strength gains still retain their public source for break checks.
-  strengthenReminder?: Message
+  strengthReminder?: Message
   // The subtype and public reminder of a lasting lock on ice abilities.
   iceAbilityLock?: { subtype: string; effect: Message; label: Message }
   // Optional concise consequences for the deciding seat's order menu.
@@ -875,7 +875,7 @@ export interface Game {
   printedLeft(ice: Piece, source: Piece): number
   removeTags(n: number, source?: Piece, purpose?: 'basic' | 'rez' | 'endRun'): Flow
   badPublicity(n: number): Flow
-  removeBadPublicity(n: number): void
+  removeBadPublicity(n: number, host?: Piece): void
   finish(side: Side, condition: WinCondition, detail?: L.Message): never
   memory(): number
   maxMemory(contribute?: ModifierObserver): number
@@ -886,13 +886,14 @@ export interface Game {
   subtype(p: Piece, type: string): boolean
   hosted(host: Piece): Piece[]
   host(host: Piece, p: Piece, faceup?: boolean): void
+  rehost(host: Piece, p: Piece, source?: Piece): void
   installed(side: Side): Piece[]
   activeCards(side?: Side): Piece[]
   strength(p: Piece, contribute?: ModifierObserver): number
   spendBreakCounter(p: Piece, counter: 'power' | 'virus', n?: number): void
   // A number grants temporary strength. A card can instead pay for a
   // lasting change to the counter its strength depends on.
-  boost(p: Piece, change: number | (() => void)): void
+  boost(p: Piece, change: number | (() => void), payment?: LogRef): void
   groupBreakDeclines(side: Side): boolean
   manualTiming(side: Side): boolean
   choiceMenu(side: Side, question: Message, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>): Decision
@@ -917,6 +918,7 @@ export interface Game {
   // A rule that exposes a secret without revealing a card or logging a
   // private observation must still close the free rewind window.
   disclose(): void
+  turnFace(p: Piece, faceup: boolean): void
   revealCards(side: Side, pieces: Piece[], options?: RevealOptions): void
   attribution(target?: Piece, source?: Piece | Piece[], publicPrints?: CardTitle[]): L.Message[]
   hiddenMessage(p: Piece): L.Message
@@ -934,11 +936,13 @@ export interface Game {
   withdraw(card: Piece, amount: number, order?: 'poolFirst'): number
   changeClicks(side: Side, amount: number, source?: Piece, receipt?: 'included'): void
   spendClicks(side: Side, amount: number, source: Piece | Piece[]): void
+  loadCounters(card: Piece, type: 'agenda' | 'power' | 'virus', amount: number, action: 'install' | 'play' | 'rez' | 'score' | 'boost'): void
   store(card: Piece, amount: number, action?: 'install' | 'rez' | 'click' | 'play' | 'run' | 'runStart'): number
   gainFrom(source: Piece, n: number): Flow
   money(side: Side, purpose?: string, target?: Piece): number
   fund(side: Side, n: number, options?: FundingOptions): Flow
   placeAdvancement(target: Piece, amount: number, source: Piece | 'pool', receipt?: 'included'): void
+  moveAdvancement(from: Piece, target: Piece, amount: number): void
   damage(n: number | DamageFormula, type: DamageType, source: Piece, cost?: boolean): Flow
   tag(n: number, asCost?: boolean, source?: Piece): Flow
   uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'removed' | 'scored', side?: Side): Flow

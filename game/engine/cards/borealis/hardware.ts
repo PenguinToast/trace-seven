@@ -5,7 +5,7 @@ import * as L from '../../logMessages.ts'
 import { orderAs } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { counter, identifyMark, sabotage as doSabotage } from '../shared/events.ts'
+import { identifyMark, sabotage as doSabotage } from '../shared/events.ts'
 import {
   at,
   central,
@@ -141,7 +141,7 @@ export const hardwareCards: Record<string, Definition> = {
   },
   hippocampic_mechanocytes: {
     install: function* (g, p) {
-      counter(p, 2, 'power')
+      g.loadCounters(p, 'power', 2, 'install')
       yield* g.damage(1, 'meat', p)
     },
     mod: { handSize: (g, p) => p.counters.power || 0 },

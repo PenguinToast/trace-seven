@@ -357,6 +357,8 @@ export type SabotageEvent = {
 }
 export type InstallEvent = {
   kind: 'install'
+  // Public slot of the host at the instant of installation.
+  host?: string
   side: Side
   // The public ability responsible for this install, independent of
   // whether the installed card is faceup.
@@ -461,7 +463,7 @@ export type PlayEvent =
   | (TraceBid & { kind: 'trace'; corp: number; runner: number; success: boolean })
   | { kind: 'play'; side: Side; id: string; uid?: string; zone?: string; clickCost?: number }
   | { kind: 'resolve'; side: Side; id: string; uid: string; destination: 'discard' | 'removed'; owner?: number }
-  | { kind: 'forfeit'; side: Side; id: string; uid?: string }
+  | { kind: 'forfeit'; side: Side; id: string; uid?: string; points?: number }
   | { kind: 'remove'; side: Side; id?: string; uid?: string; zone?: string; from?: string }
   // The now-public handle, source server and value on entry. Older
   // recordings identify only the side and card title.
@@ -490,14 +492,23 @@ export type EffectCause = CardCause
   | { kind: 'rule'; rule: string }
   | { kind: 'entry'; at: number }
 export type BoardEvent = Readonly<SeatEvent & { at: number; offset?: number; cause?: EffectCause }>
+// Continuous effects are evaluated at decision boundaries. A change has
+// an explicit action link or the sources contributing to the new value.
+export type StatChange = { side: Side; uid?: string; cause: EffectCause } & (
+  | { stat: 'strength' | 'advancement' | 'suppression' | 'faceup' | 'handSize' | 'maxMemory' | 'points' | 'goal'; from: number; to: number }
+  | { stat: 'mission'; from: MissionView; to: MissionView }
+  | { stat: 'iceTypes'; from: string[]; to: string[] }
+  | { stat: 'subroutines'; from: Message[]; to: Message[] }
+)
 export type ModifierPart = { label: Message; amount: number }
 
 // Public board facts that share a caption with an action. Use public slots
 // rather than printed IDs. The transcript assigns at independently per viewer.
 export type BoardDetail =
   | { kind: 'price'; base: number; paid: number; parts: ModifierPart[]; extra?: Message }
-  | { kind: 'rez' | 'derez' | 'move' | 'flip' | 'subtype'; uid: string }
-  | { kind: 'counter'; uid: string; counter: 'power' | 'virus' | 'agenda' | 'advancement'; amount: number }
+  | { kind: 'rez' | 'derez' | 'flip' | 'subtype'; uid: string }
+  | { kind: 'move'; uid: string; host?: string }
+  | { kind: 'counter'; initial?: true; uid: string; counter: 'power' | 'virus' | 'agenda' | 'advancement' | 'badPub'; amount: number }
   | { kind: 'clicks'; side: Side; amount: number }
   | { kind: 'clickCost'; side: Side; amount: number }
   | { kind: 'mark'; server: string }
@@ -605,6 +616,7 @@ export type View = {
   receipts?: true
   resources?: ResourceChange[]
   boardReceipts?: BoardReceipt[]
+  statChanges?: StatChange[]
   clickChanges?: ClickChange[]
   advancements?: Advancement[]
   cascades?: Cascade[]

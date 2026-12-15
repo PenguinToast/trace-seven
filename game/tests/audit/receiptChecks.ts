@@ -42,6 +42,7 @@ export function checkCauses(view: View, previous?: View) {
     assert.ok(validEffectCause(cause), 'Missing or invalid cause on ' + label)
     if (cause.kind === 'entry') assert.ok(cause.at <= latest, 'Forward cause on ' + label)
   }
+  for (const change of view.statChanges ?? []) check(change.cause, count, change.stat)
   const added = newLogMessages(previous, view)
   for (const [i, line] of added.entries()) check(line.cause, count - added.length + i, line.raw)
   const events = previous ? boardEvents(previous, view) : view.events ?? []

@@ -286,7 +286,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       const held = hand && pending?.uid === hand ? pending : undefined
       const box = install.zone === 'hand' && install.side !== v.side ? handOrigin(positions.current, install.side, hand)
         : hand ? held?.box ?? positions.current.get(hand)
-        : install.zone === 'hosted' ? old : undefined
+        : install.zone === 'hosted' ? old ?? positions.current.get(uid) : undefined
       if (held) flight.current = undefined
       const source = install.zone === 'hand' ? takeHandSlot(positions.current, install.side, hand) ?? held?.slot : undefined
       const drop = held?.drop

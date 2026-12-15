@@ -4,7 +4,7 @@ import type { Match } from './match.ts'
 import { InvalidBreak } from './errors.ts'
 import { abilityOffer, type ActionTerms, type OfferLabel } from './actionTerms.ts'
 import { counterStrength, type PumpCounter } from './gameplayMessages.ts'
-import { counter } from './logMessages.ts'
+import { counter, counterBalance } from './logMessages.ts'
 import { appendLabel, cardName, english, joinMessages, labeled, msg, named, type Message } from './messages.ts'
 import type { BreakPlan, BreakQuote, UnavailableAction } from '../types.ts'
 import { canBreak } from './breakPlan.ts'
@@ -39,8 +39,9 @@ export function canPumpToBreak(g: Game, p: Piece) {
 
 export function boostWithCounter(g: Game, p: Piece, type: PumpCounter) {
   if (p.zone === 'discard' || !p.counters[type]) return
-  p.counters[type]--
-  g.boost(p, counterStrength)
+  const left = --p.counters[type]
+  const entry = g.logBoard({ kind: 'counter', uid: p.uid, counter: type, amount: -1 }, counterBalance(p, type, -1, left), p)
+  g.boost(p, counterStrength, entry)
 }
 
 function* boostStrength(g: Game, p: Piece, fee: number, amount: number): Flow {
@@ -175,7 +176,7 @@ const breaker = mechanic('breaker', function* (state: BreakProgress): Flow {
         case 'power':
           g.spendBreakCounter(p, 'power')
           break
-        case 'flip-copy': g.hosted(p).find(t => t.id === p.id && t.faceup)!.faceup = false; break
+        case 'flip-copy': g.turnFace(g.hosted(p).find(t => t.id === p.id && t.faceup)!, false); break
       }
       if (!batch || available(g, p, ice, batch)) return yield* g.breakSubs(p, per, batch, price)
       return

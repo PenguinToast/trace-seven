@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as L from '../../engine/logMessages.ts'
 import { addCounters } from '../../engine/cards/shared/counters.ts'
+import { checkStats } from '../audit/boardAudit.ts'
 import { derez } from '../../engine/cards/shared/extras.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { tableSounds } from '../../ui/audio/table.ts'
@@ -248,6 +249,47 @@ test('Advancing Pharos can change both its strength and its counters, but only w
   }
 })
 
+test('A consecutive advancement animates the recorded values. A gap changes the animation but never the receipt', () => {
+  const g = fixture(true)
+  const ice = live(g, 'pharos', 'rd')
+  ice.counters.advancement = 2
+  start(g)
+  const prior = g.project('runner')
+  const before = structuredClone(prior)
+  const stale = before.servers.flatMap(s => s.ice).find(f => f.uid === ice.uid)!
+  stale.strength = 3
+  stale.counters!.advancement = 1
+  step(g, 'advance', ice)
+  const after = g.project('runner')
+  const liveChange = boardChanges(before, after).find(c => c.strength)!
+  const gap = boardChanges(before, after, false).find(c => c.strength)!
+  assert.deepEqual(liveChange.strength, { from: 5, to: 10 })
+  assert.deepEqual(liveChange.counters, [{ kind: 'advancement', amount: 1 }])
+  assert.deepEqual(gap.strength, { from: 3, to: 10 })
+  assert.deepEqual(gap.counters, [{ kind: 'advancement', amount: 2 }])
+  assert.equal(gap.advanceFrom, undefined)
+  assert.deepEqual(gap.parts?.map(c => [c.logAt, c.label]), liveChange.parts?.map(c => [c.logAt, c.label]))
+  assert.equal(liveChange.parts?.find(c => c.standalone)?.label, 'Pharos · +5 strength')
+  const missing = { ...after, boardReceipts: after.boardReceipts?.filter(r => r.kind !== 'counter') }
+  assert.throws(() => checkStats(prior, missing), /Unrecorded advancement/)
+  assert.ok(!boardChanges(prior, missing).some(c => c.counters))
+})
+
+test('Gaining and spending the same counter keeps both captions without animating a net change', () => {
+  const g = fixture()
+  const program = install(g, 'conduit')
+  const before = g.project('runner')
+  addCounters(g, program, 'virus', 1)
+  addCounters(g, program, 'virus', -1)
+  const after = g.project('runner')
+  const result = boardChanges(before, after).find(c => c.uid === program.uid)!
+  assert.equal(result.counters, undefined)
+  assert.deepEqual(result.parts?.map(c => [c.logAt, c.label]), [
+    [before.logCount! + 1, 'Conduit · +1 virus'],
+    [before.logCount! + 2, 'Conduit · −1 virus'],
+  ])
+})
+
 test('An unrelated counter on the same copy cannot own a strength change or an equal change in subroutines', () => {
   const g = fixture()
   const ice = live(g, 'pharos', 'rd')
@@ -392,7 +434,7 @@ test('Seamless Launch identifies its target without revealing it or taking credi
   assert.ok(!targets.some(c => c.uid === other.uid && c.counters))
   assert.ok(rows.some(r => r.advanceSource && r.label.includes(op.card.title) && r.label.includes('+2')))
   assert.ok(rows.every(r => !r.label.includes(card.card.title)))
-  const missed = boardChanges(before, after).find(c => c.uid === card.uid)
+  const missed = boardChanges(before, after, false).find(c => c.uid === card.uid)
   assert.deepEqual(missed?.counters, [{ kind: 'advancement', amount: 3 }])
   assert.equal(missed?.advanceFrom, undefined)
 })
@@ -548,10 +590,14 @@ test('A revealed transfer follows the exact reveal across a private line and a l
     const reveal = prior.logCount! + 1
     const privateView = viewer === 'corp' || viewer === 'omni'
     assert.equal(transfer.at, reveal + Number(privateView))
-    assert.equal(transfer.revealAt, privateView ? reveal : undefined)
+    assert.equal(transfer.revealAt, reveal)
     assert.equal(transfer.handUid, privateView ? card.uid : undefined)
     const hand = boardChanges(prior, view).filter(c => c.label && c.target === 'hand')
     assert.deepEqual(hand.map(c => c.logAt), [reveal, view.logCount])
+    const unlinked = { ...view, events: view.events!.map(e => e === transfer ? { ...e, revealAt: undefined } : e) }
+    const transferRow = boardChanges(prior, unlinked).find(c => c.label && c.target === 'hand')!
+    assert.equal(transferRow.logAt, undefined)
+    assert.equal(transferRow.standalone, 'silent transfer')
   }
 })
 
@@ -567,5 +613,21 @@ test('A recording without board owners keeps a counter standalone even when the 
     assert.equal(counter.standalone, 'counter')
     assert.equal(counter.logAt, undefined)
     assert.ok(!counter.captioned)
+  }
+})
+
+test('Petty Cash from Archives animates the click spent and refunded even with an unchanged balance', () => {
+  const g = fixture(true)
+  const cash = add(g, 'petty_cash', 'discard')
+  cash.faceup = true
+  start(g)
+  const before = g.frame()
+  step(g, 'play', cash)
+  for (const seat of ['runner', 'corp'] as const) {
+    const after = g.project(seat)
+    const motion = boardChanges(before[seat], after).find(change => change.clicks)?.clicks
+    assert.ok(motion && motion.from === motion.to)
+    assert.deepEqual(motion.effects?.map(step => step.amount), [-1, 1])
+    assert.equal(boardChanges(before[seat], after, false).find(c => c.clicks), undefined)
   }
 })
