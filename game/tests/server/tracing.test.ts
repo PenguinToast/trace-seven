@@ -6,7 +6,8 @@ import { createTelemetry, type HttpRoute } from '../../server/telemetry.ts'
 import { commandPolicy } from '../../server/commands.ts'
 import {
   annotateCommand, annotateStep, archiveYield, attachWorkerTrace, captureWorkerTrace,
-  createTracing, sampleCommand, sampleHttp, traceStep, tracingActive,
+  createTracing, sampleCommand, sampleHttp, traceDisconnected, traceException, traceMatch, traceOwner, traceRequest,
+  traceStep, tracingActive,
 } from '../../server/tracing.ts'
 
 const env = {
@@ -23,7 +24,7 @@ test('tail sampling separates slow work, queue delays, rare failures and routine
   assert.equal(sampleCommand('invalid', 'rejected', 0, 0, 0.01), false)
   assert.equal(sampleCommand('invalid', 'rejected', 0, 0, 0.0099), true)
   assert.equal(sampleCommand('move', 'error', 0, 0, 0.99), true)
-  for (const op of ['move', 'solo']) {
+  for (const op of ['move', 'solo', 'answer', 'abandonHeist', 'watch', 'replay']) {
     assert.ok(sampleCommand(op, 'rejected', 1, 1, 0.99))
     assert.ok(sampleCommand(op, 'disconnected', 1, 1, 0.99))
     assert.equal(sampleCommand(op, 'ok', 1, 1, 0.99), false)
@@ -36,6 +37,78 @@ test('tail sampling separates slow work, queue delays, rare failures and routine
   assert.equal(sampleHttp('api', '2xx', 250.01, 0.99), true)
   assert.equal(sampleHttp('api', '4xx', 1, 0.01), false)
   assert.equal(sampleHttp('api', '4xx', 1, 0.0099), true)
+})
+
+test('post-commit delivery, pre-dispatch disconnects and bot failures retain independent context', async t => {
+  let body = ''
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    body = String(init.body)
+    return Response.json({})
+  })
+  const tracing = createTracing(env, () => {})!
+  const match = { id: 'test_board_1'.repeat(2), head: 17, revision: 20, branch: 1 }
+  const owner = 'a'.repeat(64)
+  await tracing.queued('command', async () => {
+    traceMatch(match)
+    traceOwner(owner)
+    traceRequest({ op: 'move', key: 'run/2.3', match: match.id })
+    annotateCommand({ write_result: 'committed' })
+    for (let i = 0; i < 35; i++) await traceStep('db.get', async () => {})
+    await traceStep('ws.publish', async () => {
+      traceMatch({ ...match, revision: 21 })
+      traceException(new TypeError('private message'))
+      annotateCommand({ delivery_failure: 1 })
+    })
+    tracing.command(commandPolicy('move', true), 'ok')
+  })()
+  await tracing.queued('command', async () => {
+    traceDisconnected('move', owner, { match: match.id, key: 'next/1.' + 'S'.repeat(43) })
+  })()
+  await tracing.queued('bot', async () => { traceOwner(owner) })()
+  await tracing.queued('bot', async () => {
+    traceMatch(match)
+    traceOwner('b'.repeat(64))
+    traceException(Error('Missing playable state'))
+  })()
+  await tracing.shutdown()
+  assert.doesNotMatch(body, /private message|SSSSSSSS/)
+  type Span = { name: string; parentSpanId?: string; attributes: { key: string; value: { stringValue?: string; intValue?: string } }[] }
+  const spans: Span[] = JSON.parse(body).resourceSpans[0].scopeSpans[0].spans
+  const roots = spans.filter(s => !s.parentSpanId)
+  assert.deepEqual(roots.map(s => s.name), ['ws.command', 'ws.command', 'game.job'])
+  const [delivery, dropped, bot] = roots.map(s =>
+    Object.fromEntries(s.attributes.map(a => [a.key, a.value.stringValue ?? a.value.intValue])))
+  assert.equal(delivery.outcome, 'ok')
+  assert.equal(delivery.write_result, 'committed')
+  assert.equal(delivery.delivery_failure, '1')
+  assert.equal(delivery['exception.type'], 'TypeError')
+  assert.equal(delivery.move_action, '2.3')
+  assert.equal(delivery.match_revision, '20')
+  assert.equal(dropped.outcome, 'disconnected')
+  assert.equal(dropped.operation, 'move')
+  assert.equal(dropped.user_id, owner)
+  assert.equal(dropped.match_id, match.id)
+  assert.equal(dropped.move_action, undefined)
+  assert.equal(bot.operation, 'bot')
+  assert.equal(bot.user_id, 'b'.repeat(64))
+  assert.equal(bot['exception.message'], 'Missing playable state')
+})
+
+test('a burst of deep exceptions preserves failure records and marks omitted stacks', async t => {
+  let body = ''
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    body = String(init.body)
+    return Response.json({})
+  })
+  const tracing = createTracing(env, () => {})!
+  const error = Error('private')
+  error.stack = 'Error: private' + '\n    at dispatch (/srv/netrunner/game/server.ts:123:45)'.repeat(110)
+  for (let i = 0; i < 140; i++) await tracing.queued('bot', async () => traceException(error))()
+  await tracing.shutdown()
+  assert.ok(body.length < 524288 && !body.includes('private'))
+  assert.equal(JSON.parse(body).resourceSpans[0].scopeSpans[0].spans.length, 140)
+  assert.match(body, /exception\.stacktrace\.3/)
+  assert.match(body, /stack_incomplete/)
 })
 
 test('queue attribution and parentage survive long reads, backlog and overflow without metrics', async t => {

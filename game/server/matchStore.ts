@@ -39,7 +39,7 @@ import { pipeline } from './pipeline.ts'
 import type { AuthorizedWrite, Receipt } from './receipts.ts'
 import { initializeAdaptive, restoreCheckpoint, trackAdaptive } from './adaptive.ts'
 import type { GameplayTelemetry, RestoreOutcome } from './gameplayTelemetry.ts'
-import { annotateCommand, annotateStep, traceStep, traceSync, tracingActive } from './tracing.ts'
+import { annotateCommand, annotateStep, traceMatch, traceStep, traceSync, tracingActive } from './tracing.ts'
 
 export type MatchStore = ReturnType<typeof matchStore>
 
@@ -419,6 +419,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       seed: id(),
       ...extras,
     }
+    traceMatch(m)
     if (m.lesson) {
       // Preserve the deal even if a later lesson uses the same mission
       // with different cards in hand or on the table.

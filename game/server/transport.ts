@@ -4,6 +4,7 @@ import { accountOrigin, clientAddress, host, publicOrigin } from './network.ts'
 import { isAssetPath, securityHeaders, serveAsset } from './files.ts'
 import type { CloseReason, GameTelemetry } from './telemetry.ts'
 import { routeFrame, type FrameRoute } from './commands.ts'
+import { traceDisconnected } from './tracing.ts'
 
 // Keep the accounting itself bounded. Expired buckets are at the front;
 // active clients keep their budget even if they reconnect or open more tabs.
@@ -108,7 +109,7 @@ type Handlers = {
   enqueue: (work: FrameRoute['work'], fn: () => Promise<void>) => Promise<void>
   message: (ws: WebSocket, req: IncomingMessage, raw: string, frame: unknown) => Promise<void>
   close: (ws: WebSocket) => void
-  authenticated: (ws: WebSocket) => boolean
+  owner: (ws: WebSocket) => string | undefined
 }
 
 export async function listen(port: number, handlers: Handlers) {
@@ -221,7 +222,7 @@ export async function listen(port: number, handlers: Handlers) {
     let archiveOnSocket = 0
     let alive = true
     const hello = setTimeout(() => {
-      if (!handlers.authenticated(ws)) terminate(ws, 'hello_timeout')
+      if (!handlers.owner(ws)) terminate(ws, 'hello_timeout')
     }, 10000)
     const heartbeat = setInterval(() => {
       if (!alive) return terminate(ws, 'heartbeat_timeout')
@@ -257,6 +258,7 @@ export async function listen(port: number, handlers: Handlers) {
       let frame: unknown
       try { frame = JSON.parse(wire) } catch { /* Reject in order at dispatch. */ }
       const { op, work } = routeFrame(frame)
+      const owner = handlers.owner(ws)
       // Reserve half the slots for live work, including when a socket
       // pipelines commands behind an archive read.
       const behindArchive = work === 'archive' || archiveOnSocket > 0
@@ -273,8 +275,9 @@ export async function listen(port: number, handlers: Handlers) {
         try {
           handlers.telemetry.queueWait(performance.now() - arrived, work)
           if (ws.readyState === WebSocket.OPEN) await handlers.message(ws, req, wire, frame)
+          else traceDisconnected(op, owner, frame)
         } finally {
-          if (awaitingHello.has(ws) && handlers.authenticated(ws)) {
+          if (awaitingHello.has(ws) && handlers.owner(ws)) {
             awaitingHello.delete(ws)
             clearTimeout(hello)
           }

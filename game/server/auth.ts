@@ -3,7 +3,7 @@ import pg from 'pg'
 import { connectPrimary } from './primary.ts'
 import { pipeline } from './pipeline.ts'
 import { WebSocket } from 'ws'
-import { annotateStep, authQueueWait, traceStep, traceSync } from './tracing.ts'
+import { annotateStep, authQueueWait, traceException, traceOwner, traceStep, traceSync } from './tracing.ts'
 import { accountOperation } from './accounts/operations.ts'
 import { digest, hashNewPassword, secret, verifyPassword, verifyRecoveryCode } from './accounts/credentials.ts'
 import { AccountError as Invalid, readBody, tokenOK, username } from './accounts/input.ts'
@@ -251,6 +251,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
       FROM sessions JOIN accounts a USING(owner) WHERE token=$1 AND expires>statement_timestamp()`,
       [session, renewWithinSecs],
     ))
+    if (result.rows[0]) traceOwner(result.rows[0].owner)
     return result.rows[0]
   }
   async function hello(ws: WebSocket, req: IncomingMessage, p: Record<string, unknown>) {
@@ -579,6 +580,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
     const code = register || reset || change || renew ? secret() : undefined
     return ordered(async () => {
       const owner = register ? guestOwner ?? digest(secret()) : old.owner
+      traceOwner(owner)
       const token = secret()
       const result = await transaction(async () => {
         await traceStep('db.lock', () => lockOwner(db, owner))
@@ -672,6 +674,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
       res.end(traceSync('http.encode', () => JSON.stringify(result)))
     } catch (error) {
       if (!req.complete) res.setHeader('Connection', 'close')
+      if (!(error instanceof Invalid) || error.status >= 500) traceException(error)
       if (error instanceof Invalid) {
         res.statusCode = error.status
         res.end(JSON.stringify({ error: error.message }))

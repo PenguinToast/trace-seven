@@ -280,12 +280,12 @@ export async function handleCommand(
       // Use the same owner lock as advancing a job. An old tab must
       // never abandon the next stage or a replacement attempt.
       const latest = await store.latestHeist(owner)
-      check(latest && latest.id === p.match, 'This is no longer your current heist.')
+      check(latest && latest.id === p.match, 'This is no longer your current heist.', 'heist_changed')
       const m = await store.get('matches', latest.id)
       check(m.heist && !m.room && m.seats.runner.owner === owner && m.seats.corp.owner === 'AI',
         'This is not your solo heist.')
       checkBoard(m, p)
-      check(!m.heistAbandoned && !ended(m), 'This heist has already ended.')
+      check(!m.heistAbandoned && !ended(m), 'This heist has already ended.', 'heist_ended')
       // The last raid may already be complete. Its recorded outcome
       // stays intact. Only a live board needs a terminal move.
       if (!m.winner) await store.move(m, 'runner', 'concede')
@@ -388,7 +388,7 @@ export async function handleCommand(
     connection.following = sub
     return { value }
   }
-  check(side, 'Table unavailable')
+  check(side, 'Table unavailable', 'table_unavailable')
   switch (op) {
     case 'closeViewing': {
       check(m.room && m.spectators, 'Spectating is already closed')

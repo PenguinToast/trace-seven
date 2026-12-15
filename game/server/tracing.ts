@@ -1,11 +1,14 @@
 // Tail sampling needs the completed command, including its time waiting on
 // unrelated work. Keep only fixed diagnostic fields until that decision.
-// Never retain frames, SQL, request IDs, exception objects or user input.
+// Never retain wire frames, SQL, request IDs or exception objects.
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
+import { movePrefix } from '../protocol.ts'
 import { accountOperation } from './accounts/operations.ts'
+import { errorDetails, stackKeys } from './errorDetails.ts'
 import type { FrameRoute } from './commands.ts'
-import type { Rejection } from './validation.ts'
+import type { Fields, Rejection } from './validation.ts'
+import type { Match } from './model.ts'
 import { queueLane, type QueueJob, type QueueWork } from './queues.ts'
 import type { CommandOutcome, HttpRoute, MeasuredCommand } from './telemetry.ts'
 import type { ReconstructionReader, RestoreOutcome } from './gameplayTelemetry.ts'
@@ -24,19 +27,23 @@ type StepFields = {
   error_type?: 'database' | 'internal'
 }
 type Span = {
-  name: Step | 'ws.command' | 'ws.queue_wait' | 'http.request'
+  name: Step | 'ws.command' | 'ws.queue_wait' | 'http.request' | 'game.job'
   parent?: number
   start: number
   end: number
   fields: Record<string, string | number>
   error?: boolean
 }
-type Trace = { spans: Span[]; closed: boolean }
+type Trace = { spans: Span[]; closed: boolean; diagnostic?: Span['fields']; requestedMatch?: string }
 type Verification = { verified_steps: number; verify_us: number; digest_us: number }
 type ExportOutcome = 'sent' | 'failed' | 'dropped'
-const active = new AsyncLocalStorage<{ trace: Trace; index: number; verification?: Verification }>()
+const active = new AsyncLocalStorage<{ trace: Trace; index: number; verification?: Verification; suppressed?: boolean }>()
 const maxSpans = 32
 const batchLimit = 256
+const prefixes = Object.values(movePrefix)
+// Recognize a recently served match even if a retry fails before the
+// database lookup. Only generated or stored IDs enter this bounded set.
+const recentMatches = new Set<string>()
 
 function context() {
   const ctx = active.getStore()
@@ -44,6 +51,77 @@ function context() {
 }
 
 export function tracingActive() { return !!context() }
+
+// Keep reproduction data off successful spans, including slow and deliberately
+// sampled requests. Only server-owned identities are database lookup keys.
+function diagnostic(trace: Trace) {
+  return trace.diagnostic ??= {}
+}
+
+export function traceOwner(owner: string) {
+  const ctx = context()
+  if (ctx && typeof owner === 'string' && /^[a-f0-9]{64}$/.test(owner)) diagnostic(ctx.trace).user_id = owner
+}
+
+export function traceRequest(p: Fields) {
+  const ctx = context()
+  if (!ctx) return
+  const { trace } = ctx
+  if (typeof p.match === 'string' && /^[A-Za-z0-9_-]{24}$/.test(p.match)) trace.requestedMatch = p.match
+  const fields = diagnostic(trace)
+  for (const [field, value] of [['requested_revision', p.revision], ['requested_branch', p.branch],
+    ['rewind_to', p.op === 'rewind' ? p.to : undefined]] as const) {
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) fields[field] = value
+  }
+  if (p.op === 'move' && typeof p.key === 'string') {
+    // Recognize controls and menu positions, never a signed response or user text.
+    const wire = p.key
+    const key = wire.slice(prefixes.find(prefix => wire.startsWith(prefix))?.length ?? 0)
+    if (/^(?:undo|concede|windows|hold|keep|mulligan|free-play|respond|cancel-order|\d{1,9}\.\d{1,9})$/.test(key))
+      fields.move_action = key
+  }
+}
+
+// A queued frame can outlive its socket. Dispatch never ran in this case.
+export function traceDisconnected(op: FrameRoute['op'], owner: string | undefined, frame: unknown) {
+  const ctx = context()
+  if (!ctx || op === 'invalid' || op === 'hello') return
+  ctx.trace.spans[0].fields.operation = op
+  if (owner) traceOwner(owner)
+  if (frame && typeof frame === 'object') traceRequest(frame as Fields)
+}
+
+// Capture the database snapshot before dispatch can change it or roll it back.
+export function traceMatch(m: Pick<Match, 'id' | 'revision' | 'branch' | 'head'>, id = m.id) {
+  const ctx = context()
+  if (!ctx || typeof id !== 'string' || !/^[A-Za-z0-9_-]{24}$/.test(id)) return
+  recentMatches.add(id)
+  if (recentMatches.size > 1024) recentMatches.delete(recentMatches.values().next().value!)
+  const fields = diagnostic(ctx.trace)
+  const root = ctx.trace.spans[0]
+  if (fields['exception.type'] || (fields.match_id && (root.name !== 'game.job' || root.fields.operation === 'bot'))) return
+  fields.match_id = id
+  for (const [field, value] of [['match_revision', m.revision], ['match_branch', m.branch], ['match_head', m.head]] as const) {
+    if (Number.isSafeInteger(value) && value >= (field === 'match_head' ? -1 : 0)) fields[field] = value
+    else delete fields[field]
+  }
+}
+
+export function traceException(error: unknown) {
+  const ctx = context()
+  if (ctx && !ctx.trace.diagnostic?.['exception.type']) Object.assign(diagnostic(ctx.trace), errorDetails(error))
+}
+
+function attachDiagnostic(trace: Trace) {
+  const fields = trace.spans[0].fields
+  Object.assign(fields, trace.diagnostic)
+  // Some requests fail before the match lookup (e.g. a missing receipt).
+  // A client can put a capability in the match slot. Hash unknown values.
+  if (!fields.match_id && trace.requestedMatch) {
+    if (recentMatches.has(trace.requestedMatch)) fields.match_id = trace.requestedMatch
+    else fields.match_lookup = createHash('sha256').update(trace.requestedMatch).digest('hex').slice(0, 20)
+  }
+}
 
 // A batch can apply many earlier deltas without projecting any of them.
 // Keep the totals on this expansion, never on a reusable archive cursor.
@@ -65,7 +143,7 @@ function recordCpu(span: Span, key: 'thread_cpu_us' | 'archive_cpu_us', start?: 
 
 // The worker has its own performance clock and no exporter. Index zero is
 // only a place for command annotations; the real root stays on the main thread.
-export type WorkerTrace = { origin: number; fields: Span['fields']; spans: Span[] }
+export type WorkerTrace = { origin: number; fields: Span['fields']; spans: Span[]; diagnostic?: Span['fields'] }
 
 export async function captureWorkerTrace<T>(enabled: boolean, run: () => Promise<T>): Promise<{
   result: T; trace?: WorkerTrace
@@ -77,7 +155,7 @@ export async function captureWorkerTrace<T>(enabled: boolean, run: () => Promise
     const cpu = threadCpu()
     const result = await active.run({ trace, index: 0 }, run)
     recordCpu(root, 'archive_cpu_us', cpu)
-    return { result, trace: { origin: performance.timeOrigin, fields: root.fields, spans: trace.spans.slice(1) } }
+    return { result, trace: { origin: performance.timeOrigin, fields: root.fields, spans: trace.spans.slice(1), diagnostic: trace.diagnostic } }
   } finally {
     trace.closed = true
   }
@@ -91,6 +169,7 @@ export function attachWorkerTrace(worker?: WorkerTrace) {
   const delta = worker.origin - performance.timeOrigin
   const now = performance.now()
   Object.assign(spans[0].fields, worker.fields)
+  if (worker.diagnostic) Object.assign(diagnostic(ctx.trace), worker.diagnostic)
   // Children follow their parents. Keep room for the main thread's reply,
   // and clamp sub-millisecond clock skew to the enclosing span.
   for (const span of worker.spans) {
@@ -117,7 +196,7 @@ export function archiveYield(ms: number) {
 
 export function annotateStep(fields: StepFields) {
   const ctx = context()
-  if (ctx) Object.assign(ctx.trace.spans[ctx.index].fields, fields)
+  if (ctx && !ctx.suppressed) Object.assign(ctx.trace.spans[ctx.index].fields, fields)
 }
 
 export function annotateCommand(fields: {
@@ -125,6 +204,7 @@ export function annotateCommand(fields: {
   archive_failure?: 'timeout' | 'unavailable'
   scorecard?: 0 | 1
   write_result?: 'committed' | 'replayed' | 'rolled_back' | 'unknown'
+  delivery_failure?: 1
   rejection?: Rejection
   error_type?: 'validation' | 'syntax' | 'database' | 'internal'
 }) {
@@ -134,7 +214,7 @@ export function annotateCommand(fields: {
 
 function child(name: Step) {
   const ctx = context()
-  if (!ctx) return
+  if (!ctx || ctx.suppressed) return
   const { trace, index } = ctx
   // Large reconstructions can touch dozens of batches. Reserve space for
   // the transaction outcome, publish and reply after the batch details.
@@ -153,7 +233,9 @@ function child(name: Step) {
 export function traceStep<T>(name: Step, run: () => Promise<T>): Promise<T> {
   if (!tracingActive()) return run()
   const item = child(name)
-  if (!item) return active.exit(run)
+  // Keep root diagnostics (especially post-commit failures) even when a
+  // long reconstruction has exhausted the budget for child spans.
+  if (!item) return active.run({ trace: context()!.trace, index: 0, suppressed: true }, run)
   return active.run(item, async () => {
     try {
       return await run()
@@ -206,7 +288,7 @@ export type HttpTrace = ReturnType<typeof startHttp>
 export function sampleCommand(operation: string, outcome: CommandOutcome, ms: number, wait: number, roll: number) {
   return outcome === 'error' || ms > 250 || wait > 100 ||
     operation === 'history' || operation === 'log' || operation === 'rewind' ||
-    ((operation === 'move' || operation === 'solo') && outcome !== 'ok') ||
+    (operation !== 'hello' && operation !== 'invalid' && outcome !== 'ok') ||
     roll < (outcome === 'rejected' ? 0.01 : 0.005)
 }
 
@@ -286,7 +368,7 @@ export function createTracing(env: NodeJS.ProcessEnv, countExports: (outcome: Ex
   let stopped = false
   function offer(spans: Span[]) {
     // Leave room for a failed command during a burst of ordinary samples.
-    const limit = spans[0].error ? batchLimit : batchLimit - maxSpans
+    const limit = spans[0].error || spans[0].fields.delivery_failure ? batchLimit : batchLimit - maxSpans
     if (stopped || size + spans.length > limit) return countExports('dropped', 1)
     // A disconnect can finish the request before its work. Freeze open
     // children at their parent's end. Parents always precede their children.
@@ -302,6 +384,31 @@ export function createTracing(env: NodeJS.ProcessEnv, countExports: (outcome: Ex
 
   async function send(batch: Span[][]) {
     try {
+      // Keep IDs and outcomes even during a burst of deep exceptions.
+      // Leave room for the mandatory fields and mark any omitted suffix.
+      let remaining = 192 * 1024
+      for (const [root] of batch) {
+        if (!root.fields[stackKeys[0]]) continue
+        // Both independent filters enforce at most 32 attributes per span.
+        const parts = stackKeys.filter(key => root.fields[key])
+        const available = 32 - Object.keys(root.fields).length + parts.length
+        const limit = available >= parts.length ? parts.length : available - (root.fields.stack_incomplete ? 0 : 1)
+        let used = 0
+        for (const key of stackKeys) {
+          const stack = root.fields[key]
+          if (typeof stack !== 'string') break
+          const bytes = JSON.stringify(stack).length
+          if (bytes <= remaining && used < limit) {
+            remaining -= bytes
+            used++
+          }
+          else {
+            delete root.fields[key]
+            root.fields.stack_incomplete = 1
+            used = limit
+          }
+        }
+      }
       const body = JSON.stringify({ resourceSpans: [{ resource, scopeSpans: [{ spans: batch.flatMap(encode) }] }] })
       if (body.length > 512 * 1024) return countExports('dropped', batch.length)
       const response = await fetch(endpoint, {
@@ -322,6 +429,24 @@ export function createTracing(env: NodeJS.ProcessEnv, countExports: (outcome: Ex
     return sending
   }
   const timer = setInterval(flush, 5000).unref()
+  async function background(operation: QueueJob, run: () => Promise<void>) {
+    const root: Span = { name: 'game.job', start: performance.now(), end: -1, fields: { operation } }
+    const trace: Trace = { spans: [root], closed: false }
+    try {
+      await active.run({ trace, index: 0 }, run)
+    } catch (error) {
+      Object.assign(diagnostic(trace), errorDetails(error))
+      throw error
+    } finally {
+      trace.closed = true
+      if (trace.diagnostic?.['exception.type']) {
+        root.end = performance.now()
+        root.error = true
+        attachDiagnostic(trace)
+        offer(trace.spans)
+      }
+    }
+  }
   type Queue = { waiting: number; running?: QueueWork; current?: Span }
   const queues: Record<'game' | 'archive', Queue> = { game: { waiting: 0 }, archive: { waiting: 0 } }
   return {
@@ -338,18 +463,19 @@ export function createTracing(env: NodeJS.ProcessEnv, countExports: (outcome: Ex
         state.waiting--
         state.running = work === 'archiveMaintenance' ? 'maintenance' : work
         try {
-          if (work !== 'command' && work !== 'archive') return await run()
+          if (work !== 'command' && work !== 'archive') return await background(work, run)
           const start = performance.now()
           const root: Span = { name: 'ws.command', start: arrived, end: start, fields: { outcome: 'disconnected' } }
           const wait: Span = { name: 'ws.queue_wait', start: arrived, end: start, parent: 0, fields: { queue, blocked_by, queue_depth } }
           state.current = root
           const operation = prior ?? blocker?.fields.operation
           if (operation) wait.fields.blocked_by_operation = operation
-          const trace = { spans: [root, wait], closed: false }
+          const trace: Trace = { spans: [root, wait], closed: false }
           try {
             await active.run({ trace, index: 0 }, run)
           } catch (error) {
             root.fields.outcome = 'error'
+            Object.assign(diagnostic(trace), errorDetails(error))
             throw error
           } finally {
             trace.closed = true
@@ -358,8 +484,14 @@ export function createTracing(env: NodeJS.ProcessEnv, countExports: (outcome: Ex
             root.error = outcome === 'error'
             if (kind) wait.fields.kind = kind
             wait.fields.outcome = outcome
-            if (sampleCommand(String(operation), outcome as CommandOutcome, root.end - start, start - arrived, Math.random()))
+            if (root.fields.delivery_failure || sampleCommand(String(operation ?? 'invalid'), outcome as CommandOutcome,
+              root.end - start, start - arrived, Math.random())) {
+              if (outcome !== 'ok' || root.fields.delivery_failure) attachDiagnostic(trace)
               offer(trace.spans)
+            }
+            // Timers scheduled by a command can outlive its request.
+            trace.requestedMatch = undefined
+            trace.diagnostic = undefined
           }
         } finally {
           state.running = undefined
@@ -385,6 +517,7 @@ export function createTracing(env: NodeJS.ProcessEnv, countExports: (outcome: Ex
       } }
       root.end = end
       root.error = fields.status_class === '5xx' || fields.status_class === 'aborted'
+      if (root.error && trace) attachDiagnostic(trace)
       Object.assign(root.fields, fields)
       if (status && Number.isInteger(status) && status >= 100 && status < 600) root.fields.status_code = status
       offer(trace?.spans ?? [root])
