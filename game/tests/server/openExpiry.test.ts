@@ -5,6 +5,8 @@ import { heistEdition } from '../../heist/model.ts'
 import { matchErrors } from '../../protocol.ts'
 import { limits } from '../../server/limits.ts'
 import { matchStore } from '../../server/matchStore.ts'
+import type { Match } from '../../server/model.ts'
+import { getPuzzleStats } from '../../server/puzzleStats.ts'
 import { guestLifetime, replayLifetime, sweepReplays } from '../../server/replayRetention.ts'
 import { startSolo } from '../../server/solo.ts'
 import { localServer, session, type Peer } from './testServer.ts'
@@ -81,10 +83,13 @@ test('legacy games get one full window and cached lists and attempts expire befo
   assert.equal((await store.get('matches', heist.id)).openExpiresAt, initial + 30 * day)
 
   const active = async () => (await store.archive.page(player.owner, '', 1, 0, false)).games
+  const expired = async (owner = player.owner) => (await store.archive.page(owner, '', 3, 0, true)).games.map(g => g.id)
+  const search = (query: string) => store.archive.page(player.owner, query, 0, 0, false)
   const lobby = () => store.archive.lobbyGames(player.owner)
   const chapter = () => store.archive.chapterAttempt(player.owner, 'practice', 4)
   now = initial + 7 * day - 1
   assert.equal((await active()).length, 4)
+  assert.deepEqual((await search('in progress')).counts, [4, 4, 0, 0])
   assert.equal((await lobby()).length, 4)
   assert.equal((await chapter())?.id, practice.id)
   assert.equal((await start(puzzle, guest)).id, attempt.id)
@@ -94,10 +99,46 @@ test('legacy games get one full window and cached lists and attempts expire befo
   assert.equal(await chapter(), undefined)
   for (const m of [lesson, practice, attempt])
     await assert.rejects(store.get('matches', m.id), { message: 'Table unavailable' })
+  assert.deepEqual(await expired(), [practice.id, lesson.id])
+  // The same cached rows must reflect the deadline before any database writes.
+  assert.deepEqual((await search('in progress')).counts, [2, 2, 0, 0])
+  const history = await search('expired')
+  assert.deepEqual(history.counts, [2, 0, 0, 2])
+  assert.ok(history.games.every(g => g.openExpired && !g.winner))
+  await store.write(() => sweepReplays(db))
+  assert.deepEqual(await expired(), [practice.id, lesson.id])
+  assert.deepEqual(await expired(guest.owner), [attempt.id])
   assert.notEqual((await start(puzzle, guest)).id, attempt.id)
   now = initial + 30 * day
+  assert.ok(!(await expired(guest.owner)).includes(attempt.id))
   assert.deepEqual(await active(), [])
   assert.ok((await lobby()).find(g => g.id === heist.id)?.heistAbandoned)
+  await store.write(() => sweepReplays(db))
+  assert.equal((await db.query('SELECT id FROM matches WHERE id=$1', [attempt.id])).rowCount, 0)
+  assert.deepEqual(new Set(await expired()), new Set([lesson.id, practice.id, game.id, heist.id]))
+})
+
+test('an expired unsolved puzzle stays in history without reviving the attempt or changing public totals', async t => {
+  const { db, peer } = await localServer(t)
+  const player = await peer('Solver'), puzzle = 'pocket-change'
+  const id = await player.send('solo', { puzzle })
+  const game = session(id)
+  await game.move(player, 'credit')
+  await game.move(player, 'undo')
+  const store = matchStore(db)
+  const m = await store.get('matches', id)
+  const counts = async () => (await getPuzzleStats(db, [puzzle]))[puzzle]
+  const before = await counts()
+  assert.deepEqual(before, { players: 1, solvers: 0, rewinds: 1, restarts: 0 })
+  await store.save({ ...m, openExpiresAt: Date.now() })
+  await store.write(() => sweepReplays(db))
+  const history = await player.send('matchHistory', { query: '', status: 3, page: 0 })
+  assert.deepEqual(history.counts, [1, 0, 0, 1])
+  assert.equal(history.games[0].id, id)
+  assert.ok(!history.games[0].solved)
+  assert.deepEqual(await player.send('openMatches'), [])
+  assert.notEqual(await player.send('solo', { puzzle }), id)
+  assert.deepEqual(await counts(), before)
 })
 
 test('the 16-game cap identifies the full player and one expired table frees both seats before cleanup', async t => {
@@ -145,8 +186,24 @@ test('the 16-game cap identifies the full player and one expired table frees bot
   const removed: string[] = []
   await store.write(() => sweepReplays(db, '', Date.now(), undefined, removed))
   assert.deepEqual(removed, [first])
-  for (const table of ['matches', 'steps', 'decisions'])
+  for (const table of ['steps', 'decisions'])
     assert.equal((await db.query('SELECT id FROM ' + table + ' WHERE id=$1', [match])).rowCount, 0)
+  const saved: Match = JSON.parse((await db.query('SELECT data FROM matches WHERE id=$1', [match])).rows[0].data)
+  assert.equal(saved.openExpiresAt, old.openExpiresAt)
+  assert.equal(saved.winner, undefined)
+  assert.equal(saved.replayExpired, true)
+  assert.equal(saved.head, -1)
+  assert.equal(saved.seed, '')
+  assert.equal(saved.seats.corp.deck, undefined)
+  assert.equal(saved.seats.runner.deck, undefined)
+  assert.deepEqual(saved.identities, snap.brief.identities)
+  for (const p of [corp, runner]) {
+    const history = await p.send('matchHistory', { query: '', status: 3, page: 0 })
+    assert.deepEqual(history.counts, [17, 16, 0, 1])
+    assert.equal(history.games[0].id, match)
+    assert.equal(history.games[0].side, p === corp ? 'corp' : 'runner')
+    await assert.rejects(game.watch(p), { message: matchErrors.expired })
+  }
   assert.ok((await runner.send('inspect', { room })).match)
 })
 

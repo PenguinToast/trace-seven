@@ -34,7 +34,7 @@ test('guest games renew on play; signup keeps live games and recordings without 
   await assert.rejects(session(expired).watch(guest), /unavailable/)
   await assert.rejects(guest.send('solo', setup, 'first-request'), /unavailable/)
   const page = { query: '', status: 0, page: 0 }
-  assert.deepEqual((await guest.send('matchHistory', page)).counts, [2, 1, 1])
+  assert.deepEqual((await guest.send('matchHistory', page)).counts, [2, 1, 1, 0])
 
   const account = await b('register', { ...await verifiedSignup(db, 'NewPlayer'), password: 'Nights in New Angeles' }, cookie)
   assert.equal(account.status, 200)
@@ -44,7 +44,7 @@ test('guest games renew on play; signup keeps live games and recordings without 
   assert.equal(done.guestExpiresAt, undefined)
   assert.ok(done.replayExpiresAt! >= before + replayLifetime)
   await assert.rejects(player.send('replay', { match: expired }), /unavailable/)
-  assert.deepEqual((await player.send('matchHistory', page)).counts, [2, 1, 1])
+  assert.deepEqual((await player.send('matchHistory', page)).counts, [2, 1, 1, 0])
 
   assert.equal((await db.query("SELECT id FROM receipts WHERE result::json->>'guestMatch'=$1", [expired])).rowCount, 2)
   // The unclaimed guest result is already due. The claimed Skirmish is

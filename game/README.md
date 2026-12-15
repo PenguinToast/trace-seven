@@ -174,6 +174,8 @@ If a board changes during review or a connection drops, check the updated list b
 
 Unfinished **lessons, puzzles and campaign matches** expire after **7 days** without a move. **Skirmish, multiplayer and Heist matches** expire after **30 days**. The deal starts the clock. A move or an accepted rewind resets it. Watching or chatting leaves it unchanged. Expiry frees the slot without recording a loss. [Guest saves](#saving-and-privacy) have a separate 30-day limit.
 
+Open **Match history → Expired** to find games that ended through inactivity, including expired puzzle attempts. Each entry shows who played, the last score and when the game expired. Both players keep the entry in multiplayer. You can’t resume or replay an expired game. Games you finished stay under **Finished** even after their recordings expire.
+
 If you solve a puzzle and step back, you keep credit for the solve even when that attempt expires. If an unfinished Heist raid expires, the attempt ends and you can plan a new heist. You keep completed raid results and previously banked unlocks. Unbanked loot and intel from the expired attempt do not carry over.
 
 ### Player profile

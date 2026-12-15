@@ -82,13 +82,15 @@ dialog:has(.savedResult) { overflow-wrap: anywhere; }
 .archiveEmpty button { margin: 4px; }
 @container archive (max-width: 840px) {
   .matchRecord { grid-template-columns: 1fr 1fr; }
-}
-@container archive (max-width: 640px) {
   .archiveTools { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .archiveTools [role=group] button { padding: 4px; font-size: .96rem; }
 }
-@container archive (max-width: 480px) {
+@container archive (max-width: 620px) {
   .archiveTools [role=group] button { min-width: 0; flex: 1; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+}
+@container archive (max-width: 480px) {
+  .archiveTools [role=group] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .archiveTools [role=group] button { flex-direction: row; gap: 4px; }
   .archiveHeading:not(:lang(en)) { grid-template-columns: minmax(0, 1fr); }
   .archiveHeading:not(:lang(en)) button { grid-area: auto; justify-self: start; }
   .archiveHeading { gap: 8px; }

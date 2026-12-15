@@ -89,7 +89,7 @@ function MatchRow({ game: g, date, time, disabled, restored, open, showResult, e
   showResult: (game: Brief) => void
   exportGame: (game: Brief) => void
 }) {
-  const { t } = useLanguage()
+  const { t, phrase } = useLanguage()
   const { mode, opponent, status, detail } = matchSummary(g, t)
   const expired = replayExpired(g)
   const until = g.openExpiresAt === undefined ? g.guestExpiresAt ?? g.replayExpiresAt
@@ -105,8 +105,15 @@ function MatchRow({ game: g, date, time, disabled, restored, open, showResult, e
     </header>
     <Seat g={g} side={g.side} name={t('You')} />
     <Seat g={g} side={rival(g.side)} name={opponent} />
-    <div className="recordStatus" data-status={status}><strong>{t(status)}</strong>{reason && (g.winner ? t(reason) : reason)}</div>
-    {expired ? <footer className="expired">
+    <div className="recordStatus" data-status={status}>
+      <strong>{status === 'Expired' ? phrase('Expired', 'Expired match') : t(status)}</strong>
+      {reason && (g.winner ? t(reason) : reason)}
+    </div>
+    {status === 'Expired' && g.openExpiresAt !== undefined ? <footer className="expired">
+      <time dateTime={new Date(g.openExpiresAt).toISOString()}>
+        {t('Expired {date}', { date: date.format(g.openExpiresAt) + ' · ' + time.format(g.openExpiresAt) })}
+      </time>
+    </footer> : expired ? <footer className="expired">
       {g.totals && <button className="recordOpen" disabled={disabled} aria-haspopup="dialog"
         onClick={() => showResult(g)}>{t('Result')}</button>}
       {t('Replay expired')}
@@ -137,7 +144,7 @@ type Filter = Omit<ArchivePosition, 'top'>
 type LoadedPage = { filter: Filter; results: MatchHistoryPage; restored?: boolean }
 const allMatches: Filter = { query: '', status: 0, page: 0 }
 
-function useHistoryPage(filter: Filter, online: boolean, { games, historyPage }: Navigation) {
+function useHistoryPage(filter: Filter, online: boolean, { historyGames: games, historyPage }: Navigation) {
   // Only an explicit return to the same cutoff can use these rows. Opening
   // a table still requests its seat. Sharing and export wait for fresh data.
   const [loaded, setLoaded] = useState<LoadedPage | undefined>(() => {
@@ -157,7 +164,7 @@ function useHistoryPage(filter: Filter, online: boolean, { games, historyPage }:
   // Refresh when a match enters or leaves a filter. Other live board
   // changes can update the visible rows without fetching another page.
   const membership = useMemo(() => games.map(g =>
-    [g.id, g.winner, g.branch, g.shared, g.grantedView, filter.query && g.score?.turn].join(':')
+    [g.id, g.winner, openExpired(g), g.branch, g.shared, g.grantedView, filter.query && g.score?.turn].join(':')
   ).join(','), [games, filter.query])
   const live = useMemo(() => new Map(games.map(g => [g.id, g])), [games])
   useEffect(() => {
@@ -194,7 +201,7 @@ function useHistoryPage(filter: Filter, online: boolean, { games, historyPage }:
     const profileKey = online && !loaded.restored && !error ? g.opponent?.profileKey : undefined
     return row.opponent && profileKey !== row.opponent.profileKey
       ? { ...row, opponent: { ...row.opponent, profileKey } } : row
-  }).filter(g => !openExpired(g) && !guestExpired(g))
+  }).filter(g => !guestExpired(g) && (filter.status !== 1 || !openExpired(g)))
   return { loaded, rows, error, waiting: waiting === filter }
 }
 
@@ -204,7 +211,7 @@ export function MatchHistory({ nav, online, guest, onImport }: {
   online: boolean
   onImport: (file: File, archive: ArchivePosition) => Promise<void>
 }) {
-  const { t, locale } = useLanguage()
+  const { t, locale, phrase } = useLanguage()
   const { date, time } = useMemo(() => ({
     date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }),
     time: new Intl.DateTimeFormat(locale, { timeStyle: 'short' }),
@@ -266,9 +273,9 @@ export function MatchHistory({ nav, online, guest, onImport }: {
     {result && <SavedResult game={result} close={() => showResult(undefined)} />}
     {results && !empty && <div className="archiveTools">
       <ChoiceGroup value={status} role="group" aria-label={t('Match status')}>
-        {['All', 'In progress', 'Finished'].map((s, i) =>
-          <button key={s} aria-pressed={status === i} onClick={() => search(query, i)}>
-            {t(s)} <span>{results.counts[i].toLocaleString(locale)}</span>
+        {[t('All'), t('In progress'), t('Finished'), phrase('Expired', 'Expired matches')].slice(0, results.counts.length).map((label, i) =>
+          <button key={i} aria-pressed={status === i} onClick={() => search(query, i)}>
+            {label} <span>{results.counts[i].toLocaleString(locale)}</span>
           </button>
         )}
       </ChoiceGroup>
