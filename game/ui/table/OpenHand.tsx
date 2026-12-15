@@ -1,4 +1,5 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, RefObject } from 'react'
+import { Sleeve } from '../cards/Sleeve.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { cards } from '../../catalog.ts'
 import { rival } from '../../protocol.ts'
@@ -15,16 +16,33 @@ export function AgendaValue({ face }: { face: Face }) {
   return isAgenda(face) && <span className="openHandValue"><Glyph name="points" />{cards[face.id!].points}</span>
 }
 
-export function OpenHand({ controls, compact, slots }: { controls: BoardControls; compact?: boolean; slots?: number }) {
+export function FanBack({ index, count, controls }: { index: number; count: number; controls: BoardControls }) {
+  const side = rival(controls.v.side)
+  const angle = ((count - 1) / 2 - index) * Math.min(4, 16 / Math.max(1, count - 1))
+  return <span className="fanBack" style={{ transform: `translateY(${-(angle ** 2) / 8}%) rotate(${angle}deg)` }}>
+    <Sleeve side={side} back={controls.cardBacks?.[side]} />
+  </span>
+}
+
+type Props = {
+  controls: BoardControls
+  compact?: boolean
+  slots?: number
+  access?: Face[]
+  fan?: RefObject<HTMLDivElement | null>
+}
+
+export function OpenHand({ controls, compact, slots, access, fan }: Props) {
   const { title, t, translate } = useLanguage()
   const faceArt = useFaceArt()
   const { v, inspect } = controls
   const opponent = rival(v.side)
-  const faces = v[opponent].hand
+  const faces = access ?? v[opponent].hand
+  const mixed = access?.some(f => !f.id)
   const hand = msg(opponent === 'corp' ? 'Corp hand' : 'Runner hand')
   const name = translate(hand)
   const agendas = faces.filter(isAgenda).length
-  const summary = opponent === 'corp'
+  const summary = opponent === 'corp' && !mixed
     ? msg(agendas === 1 ? '{0} agenda' : '{0} agendas', agendas)
     : msg(faces.length === 1 ? '{0} card' : '{0} cards', faces.length)
   const message = joinMessages([hand, summary])
@@ -39,25 +57,33 @@ export function OpenHand({ controls, compact, slots }: { controls: BoardControls
   if (compact) return button
   const capacity = slots ?? 6
   const shown = faces.length <= capacity ? faces : faces.slice(0, capacity - 1)
+  const count = Math.min(faces.length, capacity)
   function pose(index: number) {
     if (!slots) return
-    const angle = opponentAngle(index, Math.min(faces.length, slots))
-    return { '--angle': angle + 'deg', '--rise': (faces.length === 1 ? 0 : 4 - angle ** 2 * .32) + '%' } as CSSProperties
+    const angle = opponentAngle(index, count)
+    const rise = count === 1 ? 0 : access ? -(angle ** 2) * .12 : 4 - angle ** 2 * .32
+    return { '--angle': angle + 'deg', '--rise': rise + '%' } as CSSProperties
   }
   const row = <>
-    {shown.map((f, i) => (
-      <button key={f.uid} className="bare" data-uid={slots ? undefined : f.uid}
+    {shown.map((f, i) => {
+      if (access && !f.id) return <button key={i} className="bare hqSleeve" aria-label={t('View') + ' ' + heading}
+        aria-haspopup="dialog" onClick={() => peek()}>
+        <FanBack index={i} count={count} controls={controls} />
+      </button>
+      const art = <><img src={faceArt(f)} alt="" /><AgendaValue face={f} /></>
+      return <button key={access ? i + '/' + f.id : f.uid} className="bare" data-uid={slots ? undefined : f.uid}
         data-opponent-uid={slots ? f.uid : undefined} data-preview={faceArt(f)} style={pose(i)}
         aria-haspopup="dialog" aria-label={t('Inspect') + ' ' + title(f) + (isAgenda(f) ? ', ' + t('agenda') : '')}
         onClick={() => peek(f)}>
-        <img src={faceArt(f)} alt="" />
-        <AgendaValue face={f} />
+        {access ? <span className="hqFace">{art}</span> : art}
       </button>
-    ))}
+    })}
     {faces.length > shown.length && <button className="bare" aria-label={t('View all {0} cards', { 0: faces.length })}
       aria-haspopup="dialog" style={pose(shown.length)} onClick={() => peek()}>+{faces.length - shown.length}</button>}
   </>
-  if (slots) return <div role="group" aria-label={heading} className="opponentHand" data-side={opponent} data-hand="open">{row}</div>
+  if (slots) return <div role="group" aria-label={heading} className="opponentHand" data-side={opponent}
+    data-hand={mixed ? 'mixed' : 'open'} data-private-hq={access && true} data-hq-access={access && true} ref={fan}
+    style={access && { '--intervals': Math.max(1, count - 1) } as CSSProperties}>{row}</div>
   return <section className="openHand" aria-label={t('Open hand')}>
     {button}
     <div>{row}</div>

@@ -46,8 +46,12 @@ export function glide(
     to.transform = 'scale(1)'
   }
   const move = el.animate([from, to], { duration: ms, easing })
+  return trackGlide(el, { move, x, y, zoom, zoomY })
+}
+
+export function trackGlide(el: HTMLElement, motion: Glide) {
+  const { move } = motion
   move.id = 'boardMotion'
-  const motion = { move, x, y, zoom, zoomY }
   glides.set(el, motion)
   move.onfinish = move.oncancel = () => {
     if (glides.get(el) === motion) glides.delete(el)

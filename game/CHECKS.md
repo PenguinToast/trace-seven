@@ -31,6 +31,20 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## HQ multiaccess and fan motion · December 14, 2026
+
+Ran two breaches against three cards in HQ, accessing two cards and then all three. Checked 1,496 live states across the 68 emulated layouts in Chromium and WebKit, including short landscape phones, every iPhone Duo size, hinges, folds, safe areas and both mixed inputs. In 18 layouts Auto showed the fan during both breaches. Auto and Off matched for ice, installed cards, the lower hand and scrolling everywhere. Repeated the single-card walkthrough across all 68 layouts for 204 accesses. Checked anonymous backs, card details, the hand count, hover, hold, keyboard and rotation. WebKit holds used simulated pointer events.
+
+In a three-card breach, each successive title received the same temporary handle. The pulse followed the current card and earlier reveals stayed in access order. Repeated with three copies of one title in Chromium at 1440×900 and WebKit at 1280×720. Tested stealing the first agenda and accessing the next card immediately, then stealing the last agenda. Only the cards still in HQ turned back over.
+
+With motion enabled, scrolling to HQ initially cut short 27 flips. Rechecked all 24 layouts with scrolling or offscreen targets after letting the turn follow the fan. Across the 68 layouts, all 680 turns rendered. The 255 visible accesses pulsed on the correct card. The 85 offscreen accesses used the decision panel. At 1440×900, ice stayed at 133px throughout 1,831 sampled frames. At 390×844 and 1024×768, Always kept the same fan height as the run started.
+
+Replayed the three-card breach on all 68 layouts. Stepped in both directions with reduced motion, then enabled motion, rewound during access, switched between Runner view and Both sides and finished the breach. Ice, the lower hand and the fan held their sizes through all three accesses. Rewind and perspective changes left no stale faces or pulses.
+
+Checked 816 live and full-information replay draws, plays and installs across the 68 layouts. Four Runner install flights had an offscreen rig at 568×320 and 812×320. Rechecked 18 layouts after fixing a jump when hovering during a draw. Surviving cards started within 1.4px of their old positions. At 1440×900 in both browsers, emptied and refilled the Grip, changed fan settings, resized mid-draw, rewound and enabled reduced motion. Also checked multi-card draws, damage and discards at desktop and phone sizes and both mulligans on desktop.
+
+WebKit timed out during a rebuild at 768×1024 and the update notice intercepted a click at 1920×1080. Both passed on retry. No physical devices or screen readers were tested.
+
 ## Live Auto and the last card in HQ · December 14, 2026
 
 Compared live Auto with the build before the opponent fan at 234 board states in Chromium and WebKit. Ice, installed cards, the lower hand, row heights and scroll ranges matched in both seats and full-information viewing. Opened the card reader during a choice at 1440×900 and 1920×1080. Auto hid the fan while the reader was open and restored it on close. At 1920×1080, the rig cards with the reader open went from 77px to 155px.

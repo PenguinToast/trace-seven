@@ -40,9 +40,9 @@ export class CardRows {
     const scrolls = new Map<HTMLElement, number>()
     const handled = new Set<string>()
     for (const el of elements) {
-      const row = el.closest<HTMLElement>('.hand, .opponentHand, .rig, .serverrow, .discardHand')
+      const row = el.closest<HTMLElement>('.hand, .rig, .serverrow, .discardHand')
       if (!row) continue
-      const id = el.dataset.uid ?? el.dataset.opponentUid!
+      const id = el.dataset.uid!
       const piece = el.closest<HTMLElement>('.cardWrap') ?? el
       const old = this.slots.get(id)
       // Discard targets stay put when switching to or from the picker.
@@ -65,7 +65,7 @@ export class CardRows {
       if (slot && landing) rigLandings.delete(slot.piece)
       // Servers have their own layout motion. A resize or rewind
       // shouldn't send the row back across the mat either.
-      if (!animate || height !== this.height || !slot || slot.row !== old.row || !slot.row.matches('.hand, .opponentHand, .rig') ||
+      if (!animate || height !== this.height || !slot || slot.row !== old.row || !slot.row.matches('.hand, .rig') ||
           slot.piece !== old.piece || slot.viewport !== old.viewport) {
         old.glide?.move.cancel()
         continue
