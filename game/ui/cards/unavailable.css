@@ -16,11 +16,4 @@
 :root button.unavailableAction:is(:hover, :focus-visible, :has(+ :popover-open)) {
   border-color: #8299ae;
 }
-.unavailableAction + .statTip {
-  width: max-content;
-  text-wrap: pretty;
-  overflow-wrap: anywhere;
-  background: #193247;
-  border-color: #8299ae;
-}
 .unavailableAction > * { pointer-events: none; }
