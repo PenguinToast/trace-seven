@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Extra room for hidden hands · December 14, 2026
+
+Compared browser build `930121e8` with `93008d08` and `bb03a51b` across all 68 emulated layouts above. The final build restored clipping for hidden HQ and applied the same boundary to Grip. Repeated all live Auto comparisons and all WebKit checks on that build.
+
+- **Live games** · Compared both seats at the opening, after installing ice and after filling the rig. Across 408 comparisons, the backs, lower hand, servers, ice, rig and panels kept their sizes. Row positions and scroll ranges matched. Repeated the final board with Off. At 1440 × 900, the visible HQ strip grew from 79 to 105px before the first install and from 79 to 85px afterward. At 1280 × 720 with ice it stayed at 62px. Inspected the hidden hands and followed the backs as the gaps closed. Rotating a 390 × 844 phone to landscape hid the fan and rotating back restored it.
+- **Access** · Drew from R&D and accessed two, then all three cards in HQ with Auto, Always and Off. All 860 flips kept the card dimensions. Each of the 172 mixes followed the final decision. Checked the access panel and inspection controls. Auto matched Off for lower hand, rig and ice sizing and scrolling.
+- **Replays** · Compared 952 views across both seats with private and full information. The revealed fans kept their size. All 84 visible double accesses flipped twice and mixed once. The 52 collapsed cases skipped both effects. Checked 56 clicks and taps along the lower edge in the 14 layouts that showed more of the backs, including tablet rotation with details open.
+
+The first WebKit pass with Always counted the clipped part of HQ as up to 49px of extra scrolling. The final pass restored the original HQ scroll range and removed 11–30px of unnecessary scrolling in 22 WebKit Grip replays. At 820 × 1180 and 1920 × 1080, Chromium reported 3px and 6px of extra lower-hand scrolling during the opening animation. Both matched the original measurements after settling. Repeated a timed-out WebKit load and a mixed-input inspection with separate taps. Physical devices and screen readers were not tested.
+
 ## Hand pickups and hidden backs · December 14, 2026
 
 Ran the 68 Chromium and WebKit layouts above, including every iPhone Duo size, short landscape phones, safe areas, both fold directions and both mixed inputs. The sweeps spanned browser builds `f2f4a6f5`, `706c6db8`, `5ce72be1` and `930121e8`. Repeated affected cases after corrections to settling, scrolling and offscreen destinations. Checked the centered artwork separately on the last build.
