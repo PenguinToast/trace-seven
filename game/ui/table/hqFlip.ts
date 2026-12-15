@@ -6,6 +6,9 @@ import { onMotionEnd } from './motionLifecycle.ts'
 
 export type Fan = { faces: Face[]; cards: HTMLElement[]; centers: number[]; focus?: string }
 
+const edge = 106
+export const hqTurn = edge + 110
+
 export function hqFan(root: HTMLElement, faces: Face[], focus?: string): Fan {
   const cards = [...root.querySelectorAll<HTMLElement>('.opponentFan > span, :scope > button:not(.opponentFan)')]
   const centers = cards.map(card => card.offsetLeft + card.offsetWidth / 2 +
@@ -17,7 +20,7 @@ export function hqFan(root: HTMLElement, faces: Face[], focus?: string): Fan {
 // surfaces edge-on, without ever resizing the row or the hit targets.
 export function flipHQ(root: HTMLElement, before: Fan, next: Fan) {
   if (document.documentElement.classList.contains('still') || root.closest('[data-seek]')) return
-  if (!before.faces[0]?.id && !next.faces[0]?.id) return
+  if (!before.faces.some(f => f.id) && !next.faces.some(f => f.id)) return
   const origins = hqOrigins(before.faces, next.faces, before.focus)
   const { layer, fx, moves } = cardFlight('hqFlip')
   for (const [i, card] of next.cards.entries()) {
@@ -37,7 +40,10 @@ export function flipHQ(root: HTMLElement, before: Fan, next: Fan) {
     // The outgoing surface is paint only. Never copy a button, preview
     // or card handle into the hidden hand.
     const outgoing = (turningUp ? back : face).cloneNode(true) as HTMLElement
-    if (!turningUp) {
+    if (turningUp) {
+      // Keep the original overlap with the sleeves on both sides.
+      outgoing.style.zIndex = String(i + 1)
+    } else {
       outgoing.className = 'hqFlipFace'
       outgoing.style.cssText = old.style.cssText
     }
@@ -48,10 +54,10 @@ export function flipHQ(root: HTMLElement, before: Fan, next: Fan) {
     const sign = turningUp ? 1 : -1
     fx(outgoing, [
       { rotate: 'y 0deg', easing: 'ease-in' }, { rotate: 'y ' + 90 * sign + 'deg' },
-    ], 106)
+    ], edge)
     fx(turningUp ? face : back, [
       { rotate: 'y ' + -90 * sign + 'deg', easing: 'ease-out' }, { rotate: 'y 0deg' },
-    ], 110, 106)
+    ], hqTurn - edge, edge)
   }
   if (!moves.length) return
   root.append(layer)

@@ -15,6 +15,7 @@
   align-self: center;
 }
 .opponentHand[data-private-hq] {
+  isolation: isolate;
   /* The Runner's anonymous backs and revealed faces share slot centers. */
   --step: min(.65 * var(--sleeve-width), (var(--opponent-width) - var(--sleeve-width) - 26px) / var(--intervals));
 }
@@ -39,7 +40,7 @@
   margin-left: max(calc(-.17 * var(--card-width)), 40px - var(--card-width));
 }
 .opponentHand[data-hq-access] > button + button { margin-left: calc(var(--step) - var(--card-width)); }
-.opponentHand[data-hq-access] > button:not(.hqSleeve) { z-index: 2; }
+.opponentHand[data-hq-access] > button:not(.hqSleeve) { z-index: calc(var(--intervals) + 2); }
 .opponentHand[data-hq-access] > button.bare[data-opponent-uid] { background: none; box-shadow: none; }
 .hqFace {
   display: block;
@@ -50,7 +51,6 @@
   box-shadow: 0 4px 10px #02081299;
 }
 .opponentHand[data-hq-access] > button.bare.hqSleeve {
-  z-index: 1;
   height: 100%;
   background: none;
   box-shadow: none;
@@ -66,11 +66,10 @@
 .hqFlip {
   position: absolute;
   inset: 0;
-  z-index: 0;
   overflow: clip;
   pointer-events: none;
 }
-.hqFlip:has(.hqFlipFace) { z-index: 3; }
+.hqFlip:has(.hqFlipFace) { z-index: calc(var(--intervals) + 3); }
 .hqFlip > .hqFlipFace {
   position: absolute;
   top: calc((var(--opponent-space) - var(--opponent-height)) / 2);
@@ -80,7 +79,7 @@
 .opponentHand:is([data-hand=open], [data-hand=mixed]) > button.bare:is(:hover, :focus-visible) {
   outline: 2px solid var(--mint);
   outline-offset: 1px;
-  z-index: 3;
+  z-index: calc(var(--intervals, 0) + 3);
 }
 .opponentFan.bare {
   position: relative;

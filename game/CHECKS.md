@@ -31,11 +31,21 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## HQ access and the decision panel · December 14, 2026
+
+Ran partial and full HQ breaches across all 68 emulated layouts in Chromium and WebKit, including short landscape phones, all iPhone Duo sizes, folds, hinges, safe areas and both mixed inputs. All six reveal orders appeared. Compared Auto with Off, inspected the fan and changed settings mid-breach. Positions survived hiding and restoring the fan, stepping backward in replays and switching perspectives. Repeated with three identical titles, then with an agenda stolen before the next access.
+
+Checked 408 live access prompts after shortening the lift. All 196 light paths reached the left edge of the card artwork and cleared the title and commands. Of 136 accesses left to play through, 128 lit the artwork from the fan and eight used the server when the fan scrolled out of view. Neighboring cards held still during 284 pulses. After a quick steal, the next card started within 0.3px of its old position in both browsers.
+
+Early **Leave** actions, card inspection and reduced motion passed on all 68 layouts. Two folded layouts needed an earlier tap to verify inspection while the light was moving. WebKit holds used simulated pointer events. No physical devices or screen readers were tested.
+
+At 1440×900 in Chromium, recorded both seats during sabotage. Two cards from HQ and two from R&D moved to Archives. The Runner saw only the counts and backs. The HQ cut started in the upper fan for the Runner and at the server for the Corp. Checked both mulligans and compared live draws, plays, installs, net damage and discards with the same moves in Both sides replays.
+
 ## HQ multiaccess and fan motion · December 14, 2026
 
 Ran two breaches against three cards in HQ, accessing two cards and then all three. Checked 1,496 live states across the 68 emulated layouts in Chromium and WebKit, including short landscape phones, every iPhone Duo size, hinges, folds, safe areas and both mixed inputs. In 18 layouts Auto showed the fan during both breaches. Auto and Off matched for ice, installed cards, the lower hand and scrolling everywhere. Repeated the single-card walkthrough across all 68 layouts for 204 accesses. Checked anonymous backs, card details, the hand count, hover, hold, keyboard and rotation. WebKit holds used simulated pointer events.
 
-In a three-card breach, each successive title received the same temporary handle. The pulse followed the current card and earlier reveals stayed in access order. Repeated with three copies of one title in Chromium at 1440×900 and WebKit at 1280×720. Tested stealing the first agenda and accessing the next card immediately, then stealing the last agenda. Only the cards still in HQ turned back over.
+In a three-card breach, each successive title received the same temporary handle. The pulse followed the current card and earlier reveals stayed in place. Repeated with three copies of one title in Chromium at 1440×900 and WebKit at 1280×720. Tested stealing the first agenda and accessing the next card immediately, then stealing the last agenda. Only the cards still in HQ turned back over.
 
 With motion enabled, scrolling to HQ initially cut short 27 flips. Rechecked all 24 layouts with scrolling or offscreen targets after letting the turn follow the fan. Across the 68 layouts, all 680 turns rendered. The 255 visible accesses pulsed on the correct card. The 85 offscreen accesses used the decision panel. At 1440×900, ice stayed at 133px throughout 1,831 sampled frames. At 390×844 and 1024×768, Always kept the same fan height as the run started.
 

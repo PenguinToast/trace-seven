@@ -66,7 +66,7 @@ export function OpenHand({ controls, compact, slots, access, fan }: Props) {
   }
   const row = <>
     {shown.map((f, i) => {
-      if (access && !f.id) return <button key={i} className="bare hqSleeve" aria-label={t('View') + ' ' + heading}
+      if (access && !f.id) return <button key={i} className="bare hqSleeve" style={{ zIndex: i + 1 }} aria-label={t('View') + ' ' + heading}
         aria-haspopup="dialog" onClick={() => peek()}>
         <FanBack index={i} count={count} controls={controls} />
       </button>

@@ -12,7 +12,7 @@ import { Glyph } from '../icons.tsx'
 import { richText } from '../richText.tsx'
 import { boardFlash, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import { afterBoardScroll, prepareFlight, clearFlight } from './motionLifecycle.ts'
-import { pulseHQ } from './hqPulse.ts'
+import { accessSweep, hqArrival, hqLift, linkHQ, pulseHQ } from './hqPulse.ts'
 import { useFaceArt, spec } from './presentation.ts'
 import { bridgeArrival } from './runBridge.ts'
 import { rigCopies, sourceDetails } from './choiceLabels.ts'
@@ -41,7 +41,7 @@ function currentAccess(v: View) {
 
 type Access = ReturnType<typeof currentAccess>
 
-function scan(card: Element, uid: string | undefined, from: string | undefined, direct: boolean, bridge: boolean) {
+function scan(card: Element, uid: string | undefined, from: string | undefined, direct: boolean, bridge: boolean, pulse?: HTMLElement) {
   const table = card.closest('.table')!
   const server = from ? table.querySelector('[data-site="' + CSS.escape(from) + '"]') : undefined
   // Public access notices identify a server, never a particular hidden
@@ -49,13 +49,13 @@ function scan(card: Element, uid: string | undefined, from: string | undefined, 
   const source = uid ? server?.querySelector('.roots [data-uid="' + CSS.escape(uid) + '"]') ??
     server?.querySelector('.node svg') : undefined
   const origin = server?.contains(card) ? undefined : visibleBox(source) ?? visibleBox(server?.querySelector('.sitename'))
-  const target = visibleBox(card)
+  const target = visibleBox(card) ?? (pulse && card.getBoundingClientRect())
   if (!target) return
 
   const moves: Animation[] = []
   // The decision and card art arrive immediately. Only the outgoing beam
   // and sweep wait for the incoming signal when both happen in one step.
-  const delay = origin && bridge ? bridgeArrival : 0
+  const delay = (origin || pulse) && bridge ? bridgeArrival : 0
   let beam: SVGSVGElement | undefined
   if (origin) {
     beam = document.createElementNS(svgNS, 'svg')
@@ -85,22 +85,35 @@ function scan(card: Element, uid: string | undefined, from: string | undefined, 
     { translate: '0 ' + (midY(target) - midY(landing)) + 'px', scale: '1.7', opacity: .75 },
     { translate: '0 0', scale: '1', opacity: 1 },
   ], { duration: duration(208), easing: 'cubic-bezier(.22,.55,.23,1)' }))
+  const image = card.querySelector('.scanImage, .readingArt')
+  const light = card.querySelector('.scanLight')
+  const hand = pulse && image && light ? pulse : undefined
+  const arrival = hand ? delay + hqArrival : origin ? delay + 98 : 0
   const timing: KeyframeAnimationOptions = {
-    duration: duration(216), delay: duration(origin ? 98 : 0),
+    duration: duration(accessSweep), delay: duration(arrival),
     fill: 'backwards', easing: 'cubic-bezier(.22,.45,.24,1)',
   }
-  const image = card.querySelector('.scanImage, .readingArt')
-  if (image) moves.push(image.animate([
+  let unlink: (() => void) | undefined
+  if (hand && image) {
+    // Show the artwork straight away. The signal brightens it as the
+    // scan crosses it, without holding up the title, rules or actions.
+    const lift = image.animate([{ scale: 1.05 }, { scale: 1 }],
+      { duration: duration(delay + hqLift), easing: 'ease-out' })
+    lift.onfinish = () => { unlink = linkHQ(hand, card) }
+    moves.push(lift, image.animate([
+      { filter: 'brightness(.65)' }, { filter: 'brightness(1.2)', offset: .55 }, { filter: 'brightness(1)' },
+    ], timing))
+  } else if (image) moves.push(image.animate([
     { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' },
-  ], timing))
+  ], { ...timing, delay: duration(origin ? 98 : 0) }))
   else moves.push(boardFlash(card, { style: 'rim', color: '#9bffdf', ms: 382, delay: origin ? delay + 95 : 0, peak: .14 }))
-  const light = card.querySelector('.scanLight')
   if (light) moves.push(light.animate([
     { opacity: 0, translate: '0' }, { opacity: 1, offset: .14 },
     { opacity: .72, offset: .72 }, { opacity: 0, translate: target.width + 'px' },
-  ], { ...timing, delay: duration(origin ? delay + 98 : 0) }))
+  ], timing))
   if (beam) table.append(beam)
-  return clearFlight(beam ?? [], moves)
+  const clear = clearFlight(beam ?? [], moves)
+  return () => { clear(); unlink?.() }
 }
 
 // Track the actual access independently of panel remounts or selected
@@ -136,9 +149,8 @@ export function useAccessScan({ view }: Snapshot, timeline: string, shown: boole
     const table = document.querySelector<HTMLElement>('.table:not([data-seek])')
     const start = () => {
       const pulse = inHQ && table ? pulseHQ(table, uid, bridge ? bridgeArrival : 0) : undefined
-      // Keep the decision sweep, with just one outgoing trace from HQ.
-      const sweep = card ? scan(card, uid, pulse ? undefined : access.from, direct, bridge) : undefined
-      return () => { pulse?.(); sweep?.() }
+      const sweep = card ? scan(card, uid, pulse ? undefined : access.from, direct, bridge, pulse?.face) : undefined
+      return () => { pulse?.clear(); sweep?.() }
     }
     if (card) return prepareFlight(card, start)
     if (inHQ && table) return afterBoardScroll(table, start)
