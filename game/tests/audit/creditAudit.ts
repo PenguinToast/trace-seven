@@ -22,11 +22,13 @@ function poolCaption({ message }: StructuredLog) {
   }
 }
 
-// Compare both boards even when no bank receipt survived. A load can cite
-// an installation or rez without a copy handle on the resource itself.
+// Public accounts must balance by copy, even on a load or withdrawal.
+// A privately known, facedown bank cannot publish its handle.
 function checkBanks(previous: View, view: View, parent: (at: number) => StructuredLog | undefined) {
   const slots = new Map<string, { id?: string; delta: number }>()
+  const privatePrints = new Set<string>()
   function visit(face: Face, sign: number) {
+    if (face.facedown && face.id) privatePrints.add(face.id)
     const slot = slots.get(face.uid)
     const amount = sign * (face.counters?.credit ?? 0)
     if (slot) {
@@ -59,7 +61,10 @@ function checkBanks(previous: View, view: View, parent: (at: number) => Structur
   for (const d of banks) {
     const id = namedCard(d.bank!)?.id
     if (id) assert.equal(d.side, cards[id].side, 'Wrong account on ' + d.bank)
-    let uid = d.bankUid ?? d.sourceUid
+    const uid = d.bankUid
+    if (!id) assert.equal(uid, undefined, 'Private bank handle exposed')
+    else if (!privatePrints.has(id)) assert.ok(uid, 'Missing public bank handle for ' + d.bank)
+    if (d.sourceUid) assert.equal(uid, d.sourceUid, 'Incorrect held balance for ' + d.bank)
     if (d.amount > 0) {
       assert.equal(d.sourceId, id, 'Wrong load source for ' + d.bank)
       if (id) assert.equal(d.source, d.bank, 'Wrong load source for ' + d.bank)
@@ -68,8 +73,7 @@ function checkBanks(previous: View, view: View, parent: (at: number) => Structur
       if (action) {
         // A run can also load a card other than the one initiating it.
         if (!(action.run && onRun && id !== action.id)) {
-          assert.ok(id && id === action.id && (!uid || uid === action.uid), 'Misplaced load of ' + d.bank)
-          uid ??= action.uid
+          assert.ok(id && id === action.id && (!action.uid || uid === action.uid), 'Misplaced load of ' + d.bank)
         }
       } else {
         assert.equal(d.owner, 'bank', 'Misplaced load of ' + d.bank)

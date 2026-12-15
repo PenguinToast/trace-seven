@@ -365,9 +365,9 @@ export class Resources {
     { bank, reason }: { bank?: Piece; reason?: ResourceChange['reason'] } = {}) {
     if (!amount) return
     const account = bank && this.card(bank, 'bank')
-    // Capture the payer before it can empty or move. Public run events
-    // also contribute to the temporary balance when loaded or cleared.
-    const bankUid = publicCard(bank) && (reason === 'paid' || bank.card.type === 'event') ? bank.uid : undefined
+    // Capture the public account on every change, before it can empty
+    // or move. Loads and refills can affect several identical copies.
+    const bankUid = publicCard(bank) ? bank.uid : undefined
     const sourceUid = !reason && amount < 0 ? account?.slot : undefined
     const cause = source ?? this.current ?? account ?? 'Card ability'
     const entry: Entry = {

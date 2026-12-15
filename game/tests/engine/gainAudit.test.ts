@@ -157,10 +157,46 @@ test('A newly installed bank needs its entire load on the install even without a
   step(g, 'play', contract)
   verify(before, g, ([cost, load], check) => {
     assert.equal(load.amount, 9)
+    assert.equal(load.bankUid, contract.uid)
+    assert.throws(() => check([cost, { ...load, bankUid: undefined }]), /Missing public bank handle/)
     assert.throws(() => check([cost]), /Incorrect held balance/)
     assert.throws(() => check([cost, { ...load, amount: 8 }]), /Incorrect held balance/)
     for (const owner of [1, 'bank'] as const)
       assert.throws(() => check([cost, { ...load, owner }]), /load of Telework Contract/)
+  })
+})
+
+test('Recurring credits refill the exact copies and animate their separate amounts', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const first = install(g, 'cezve'), second = install(g, 'cezve')
+  first.counters.credit = 0
+  second.counters.credit = 1
+  step(g, 'keep')
+  const before = g.frame()
+  step(g, 'keep')
+  verify(before, g, ([full, partial], check) => {
+    assert.equal(full.bankUid, first.uid)
+    assert.equal(partial.bankUid, second.uid)
+    assert.throws(() => check([{ ...full, bankUid: second.uid }, partial]), /Incorrect held balance/)
+  })
+  for (const seat of ['corp', 'runner'] as const) {
+    const { targets } = summarizeChanges(before[seat], g.project(seat))
+    assert.deepEqual(targets.find(t => t.uid === first.uid)?.counters, [{ kind: 'credit', amount: 2 }])
+    assert.deepEqual(targets.find(t => t.uid === second.uid)?.counters, [{ kind: 'credit', amount: 1 }])
+  }
+})
+
+test('A facedown bank keeps its copy private when its balance clears', () => {
+  const g = fixture(true)
+  const bank = install(g, 'nico_campaign', 'new')
+  bank.counters.credit = 3
+  const uid = bank.uid, before = g.frame()
+  g.resources.reset()
+  exercise(g.trash(bank))
+  verify(before, g, ([clear], check) => {
+    assert.equal(clear.bankUid, undefined)
+    if (!clear.sourceId) assert.throws(() => check([{ ...clear, bankUid: uid }]), /Private bank handle/)
   })
 })
 
