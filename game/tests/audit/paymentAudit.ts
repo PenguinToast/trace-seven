@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
-import { cardReference } from '../../catalog.ts'
-import { namedCard, type Message } from '../../engine/logMessages.ts'
+import { cards, cardReference } from '../../catalog.ts'
+import { trashResourcePayment, trashFromHQ } from '../../engine/actionTerms.ts'
+import { cardMention } from '../../engine/messages.ts'
+import { namedCard, type StructuredLog, type Message } from '../../engine/logMessages.ts'
 import { boardEvents, newLogMessages } from '../../logEvents.ts'
 import type { Match } from '../../engine/match.ts'
-import type { Action, ResourceChange, Side, View } from '../../types.ts'
+import type { Action, ResourceChange, Side, TrashEvent, View } from '../../types.ts'
 
 // Catch a rule that pays and finishes without identifying the result,
 // even if its new wording is unknown to the transcript checks below.
@@ -17,6 +19,24 @@ function parts(message: Message) {
   return message.key === '@join'
     ? Object.values(message.args!).filter((m): m is Message => typeof m === 'object')
     : [message]
+}
+
+// A complete fresh transcript must account for each required movement.
+// A single decision can still be waiting for another HQ selection.
+export function checkTrashClaims(lines: StructuredLog[], events: TrashEvent[]) {
+  for (const [index, line] of lines.entries()) {
+    const [payment, target, cost] = parts(line.message)
+    if (payment?.key !== trashResourcePayment.key) continue
+    const moves = events.filter(e => e.owner === index + 1)
+    if (cost) assert.equal(cost.key, trashFromHQ(1).key)
+    const count = cost ? cost.args?.[0] : 0
+    assert.ok(typeof count === 'number' && moves.length === count + 1, 'Missing or duplicate trash link on ' + line.raw)
+    for (const e of moves.slice(0, -1))
+      assert.ok(e.role === 'cost' && e.side === 'corp' && e.zone === 'hand', 'Wrong HQ cost on ' + line.raw)
+    const result = moves.at(-1)!
+    assert.ok(result.role === 'result' && result.side === 'runner' && result.id &&
+      cardMention(target, cards[result.id]), 'Wrong trash result on ' + line.raw)
+  }
 }
 
 function price(message?: Message) {
@@ -116,7 +136,7 @@ export function checkPayments(previous: View, view: View, selected?: Action) {
       // Some outcomes include a price after a payment trigger has
       // interrupted play. Atomic payment announcements never do.
       const included = line.kind !== 'economy' || head.key.includes('extra {server} access') ||
-        head.key === 'Runner spends {credits}' || head.key.endsWith('to trash a resource')
+        head.key === 'Runner spends {credits}' || head.key === trashResourcePayment.key
       if (included && !debits.length) continue
       check(head.key.startsWith('Runner') ? 'runner' : 'corp', price(head))
       const source = clauses[1]?.key === '@card' && clauses[1].args?.[0]

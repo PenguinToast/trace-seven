@@ -332,7 +332,10 @@ export type DrawEvent = {
   // viewers. An intervening move can invalidate a handle before rendering.
   uids?: readonly string[]
 }
-export type TrashEvent = {
+// The engine uses a LogRef. A projected event carries only this viewer's
+// ordinal. Nested reactions and movements without an owner stay separate.
+export type ActionLink<Owner = number> = { owner: Owner; role: 'cost' | 'result' }
+export type TrashEvent = Partial<ActionLink> & {
   kind: 'trash'
   side: Side
   // Source zone and server before moving. Older recordings only have side.
@@ -498,7 +501,7 @@ export type BoardReceipt = Readonly<(BoardDetail | LegacyBoardDetail) & { at: nu
 export type ResourceChange = {
   // Numeric owners are visible transcript ordinals. Earlier tapes have no owner.
   owner?: number | 'unannounced' | 'bank' | 'movement' | 'payment' | 'legacy'
-  // Earlier recordings classified presentation in the engine.
+  // Full-break rewards are explicit. Earlier tapes also classified payments.
   activation?: 'boost' | 'break' | 'refund' | 'credit' | 'system'
   fundingAt?: number
   side: Side

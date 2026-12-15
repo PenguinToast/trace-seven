@@ -306,6 +306,13 @@ test('A granted play keeps its own repeat count alongside the granting operation
   const captions = playCaptions(logWindow(view), view.logCount, receipts(view))
   const play = view.events!.findLast(e => e.kind === 'play' && e.id === op.id)!
   assert.equal(captions.get(play.at)?.raw, 'Corp plays Fully Operational · Sudden Commandment · 1 repeat')
+
+  // Extra context on the play does not change the note's recorded owner.
+  const lines = [...logWindow(view)]
+  const index = lines.length - 1 + play.at - view.logCount!
+  lines[index] = corp(lines[index].message, msg('Archives'))
+  assert.equal(playCaptions(lines, view.logCount, receipts(view)).get(play.at)?.raw,
+    'Corp plays Fully Operational · Sudden Commandment · Archives · 1 repeat')
 })
 
 test('Tag removal and a refund stay separate, as do repeated gains from the same source', () => {
@@ -509,10 +516,14 @@ test('An identical gain by the same breaker keeps its detail after the refund, e
   const end = view.logCount!
   const lines = logWindow(view).slice(-2)
   assert.deepEqual(lines[0], lines[1])
-  const clipped = { ...view, log: view.log.slice(-2), logMessages: lines }
+  // The break event itself can be outside this window. Only the marked
+  // refund can omit a duplicate detail, even with identical captions.
+  const clipped = { ...view, log: view.log.slice(-2), logMessages: lines, events: [] }
   const visible = receipts(clipped)
   assert.deepEqual([...visible.keys()], [2])
   assert.deepEqual(visible.get(2)?.[0].rows.flatMap(r => r.deltas.map(d => d.amount)), [2])
+  const legacy = { ...clipped, resources: view.resources!.map(d => ({ ...d, activation: undefined })) }
+  assert.deepEqual([...receipts(legacy).keys()], [1, 2])
   const rows = summarizeChanges(before, view).rows
   checkOwners('runner', view, rows)
   const resources = view.resources!.map(d => d.reason === 'paid' ? { ...d, owner: 'legacy' as const } : d)

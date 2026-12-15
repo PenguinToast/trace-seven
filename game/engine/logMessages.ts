@@ -47,6 +47,7 @@ export const runner = (...clauses: Clause[]) => line('runner', 'other', ...claus
 export const run = (...clauses: Clause[]) => line('runner', 'run', ...clauses)
 export const plays = (side: Side, card: Message) =>
   named(side === 'corp' ? 'Corp plays {card}' : 'Runner plays {card}', { card })
+export const trashed = (card: Message) => named('Trashed {card}', { card })
 export function source(title: NamedCard, ...clauses: Clause[]) {
   const c = 'card' in title ? title.card : cards[title.id]
   return line(c ? c.side : undefined, c && c.type === 'ice' ? 'ice' : 'other', cardName(title), ...clauses)

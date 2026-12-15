@@ -1,4 +1,4 @@
-import { appendLabel, cardAlias, cardMention, cardName, english, joinMessages as join, labeled, msg, named, serverName, type Message } from '../../engine/messages.ts'
+import { appendLabel, cardAlias, cardMention, cardName, english, joinMessages as join, labeled, msg, named, serverName, serverSlot, type Message } from '../../engine/messages.ts'
 import * as L from '../../engine/logMessages.ts'
 import { agendaPointMessage, type Award } from './agendaFeedback.ts'
 import { damageCalculationMessage } from './damageCalculation.ts'
@@ -7,7 +7,7 @@ import { breakMessage, groupBreaks } from './breakFeedback.ts'
 import { cards } from '../../catalog.ts'
 import { boardEvents, eventMessage } from '../../logEvents.ts'
 import { sides } from '../../protocol.ts'
-import type { Advancement, BoardEvent, ClickChange, DamageHit, Face, RunOutcome, Server, Side, SubroutineBreak, View, VirusRemoval } from '../../types.ts'
+import type { ActionLink, Advancement, BoardEvent, ClickChange, DamageHit, Face, RunOutcome, Server, Side, SubroutineBreak, View, VirusRemoval } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { identityName, titleMessage } from '../cards/names.ts'
 import { extraPile, type extraPiles, pileName } from './piles.ts'
@@ -22,6 +22,7 @@ export type ClickMotion = { from: number; to: number; effects?: ClickChange[] }
 export type MemoryMotion = { from: number; to: number; oldLimit: number; limit: number; filled: boolean }
 export type HandLimitMotion = { from: number; to: number; source?: { id: string; uid?: string } }
 export type BoardChange = {
+  inlineMessage?: Message
   labelMessage?: Message
   compactMessage?: Message
   logMessage?: L.StructuredLog
@@ -44,6 +45,7 @@ export type BoardChange = {
   award?: Award
   drawAt?: number
   logAt?: number
+  movement?: ActionLink & { card?: Face }
   captioned?: boolean
   standalone?: string
   // Keep one board animation when an install, a rez and an ability all
@@ -129,6 +131,19 @@ function locations(v: View) {
     add('corp', 'root', site.root, site)
   }
   return spots
+}
+
+// Use this frame's projected host and slot. The card can change
+// position or become visible to this viewer on a later decision.
+function hostedOn(host: Face, { site, area }: Spot) {
+  let slot: Message | undefined
+  if (site && (area === 'ice' || area === 'root')) {
+    const index = site[area].indexOf(host)
+    if (index >= 0) slot = serverSlot(serverName(site.label), area, index + 1)
+  }
+  if (!title(host)) return msg('Hosted on {0}', slot ?? msg('facedown card'))
+  const description = msg('Hosted on {0}', titleMessage(host))
+  return slot ? join([description, slot]) : description
 }
 
 function counterDeltas(before: Face | undefined, after: Face) {
@@ -234,10 +249,8 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       detail(before?.site ? join([msg('Moved to'), destination], ' ') : join([msg('Installed'), destination]),
         'relocation', movedAt, !!install && install.kind === 'install' && !install.id)
     }
-    if (host && host.uid !== before?.host?.uid) {
-      const name = title(host)
-      detail(msg('Hosted on {0}', name ? titleMessage(host) : msg('facedown card')), 'hosting', movedAt)
-    }
+    if (host && host.uid !== before?.host?.uid)
+      detail(hostedOn(host, spot), 'hosting', movedAt)
     if (face.rezzed && !a?.rezzed) detail(msg('Rezzed'), 'power state', slot('rez'), true)
     if (a && !moved) {
       if (a.rezzed && !face.rezzed) detail(msg('Derezzed'), 'power state', slot('derez'), true)
@@ -332,6 +345,13 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
           if (at === undefined) row.standalone = reason
           else {
             row.logAt = at
+            // The caption already names the incoming card. Repeat it
+            // only if price sources intervene before its destination.
+            if (reason === 'hosting' && install && face.id &&
+                !facts?.some(r => r.kind === 'price' && r.at === at) &&
+                cardMention(eventMessage(current, install)?.message, cards[face.id])) {
+              row.inlineMessage = join(group.map(item => item.message))
+            }
             if (group.every(item => item.covered)) row.captioned = true
           }
           return row
@@ -526,10 +546,13 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         break
       }
       case 'trash': {
-        const trash = event.id ? msg('Trashed {0}', print(event.id)) : logMessage?.message
+        const trash = event.id ? L.trashed(print(event.id)) : logMessage?.message
         if (event.removed) pulse('removed', trash ? join([trash, msg('Removed from game')]) : msg('Removed from game'))
         else if (event.id) pulse('discard', trash)
         else fromLog('discard')
+        if (event.owner && event.role && !event.removed)
+          changes[first].movement = { owner: event.owner, role: event.role,
+            card: event.id && event.uid ? { id: event.id, uid: event.uid } : undefined }
         break
       }
       case 'shuffle': {

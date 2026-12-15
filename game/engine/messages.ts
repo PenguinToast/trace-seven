@@ -21,6 +21,9 @@ export function cardMention(message: Message | undefined, card: Card): Message |
 export function serverName(label: string) {
   return label.startsWith('Server ') ? named('Server {n}', { n: label.slice(7) }) : msg(label)
 }
+export function serverSlot(server: Message, zone: 'ice' | 'root', position: number) {
+  return joinMessages([server, msg(zone === 'ice' ? 'ice {0}' : 'root {0}', position)])
+}
 export function creditMessage(n: number, type?: 'stealth') {
   return named(type ? (n === 1 ? '{n} stealth credit' : '{n} stealth credits')
     : (n === 1 ? '{n} credit' : '{n} credits'), { n })

@@ -199,7 +199,7 @@ export function FullChange({ row, link, inline, mentioned }: {
   const language = useLanguage()
   const { t } = language
   const award = link && row.award?.points !== undefined ? row.award : undefined
-  const message = award ? awardMessage(award) : row.logMessage?.message ?? row.labelMessage
+  const message = award ? awardMessage(award) : (inline && row.inlineMessage) || row.logMessage?.message || row.labelMessage
   const faces = link && receiptFaces(row)
   if (link && row.price) return <CostBreakdown price={row.price} link={link} />
   if (link && faces && row.privateCost && message) return <PrivateCost heading={message} faces={faces} link={link} />
@@ -210,7 +210,7 @@ export function FullChange({ row, link, inline, mentioned }: {
     <div>
       {captioned ? null : cause?.id && link ? link(cause)
         : link && message
-          ? <span><LogText parts={language.parts(message)} source={english(message)} /></span>
+          ? <span><LogText parts={language.parts(message)} source={english(message)} link={link} /></span>
           : link ? <span><LogProse text={changeLabel(row, language)} source={row.label} /></span>
           : <span>{richText(changeLabel(row, language))}</span>}
       {link && faces?.map(f => link({ kind: 'card', text: language.title(f), id: f.id, face: f.face }, f.uid))}

@@ -1,4 +1,4 @@
-import type { LogRef } from './transcript.ts'
+import type { GainReceipt } from './transcript.ts'
 import { reply, mechanic, domainQuestion, positionAt, publish, type Owner } from './effects.ts'
 import { InvalidPick } from './errors.ts'
 import { cardName, creditMessage, labeled, msg } from './messages.ts'
@@ -80,15 +80,15 @@ export function poolAfter(g: Game, side: Side, cost: number, available: number, 
     return available - cost
 }
 
-function reportPoolChange(g: Match, side: Side, amount: number, source?: Piece | string, receipt?: LogRef) {
+function reportPoolChange(g: Match, side: Side, amount: number, source?: Piece | string, receipt?: GainReceipt) {
   const change = g.resources.poolChange(side, amount, source)
   if (!change) return
-  if (receipt) return change.announce(receipt)
+  if (typeof receipt === 'object') return change.announce(receipt)
   const { name } = change
   if (name) {
     const entry = g.log(L.lower(L.line(side, 'economy', L.gain(side, amount), L.card(name))))
     g.transcript.resolving(entry, g.resources.publicOrigin(typeof source === 'object' ? source : undefined))
-    return change.announce(entry)
+    return change.announce(entry, receipt)
   }
 }
 
@@ -108,7 +108,7 @@ function corpDemand(g: Match) {
   if (duringRun(g)) modifierCredits(g, 'corpDemand')
 }
 
-export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: Piece | string, receipt?: LogRef) {
+export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: Piece | string, receipt?: GainReceipt) {
   if (n < 0 && side === 'runner') {
     if (g.flags.freezePool) return
     if (g.runner.credits && causedBy === 'corp') corpDemand(g)

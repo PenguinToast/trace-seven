@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { cards } from '../../catalog.ts'
+import { trashed } from '../../engine/logMessages.ts'
 import { cardName, joinMessages, cardMention, msg, serverName } from '../../engine/messages.ts'
 import { boardEvents, eventMessage, newLogMessages } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
@@ -44,12 +45,16 @@ export function checkBoardDetails(previous: View, view: View, rows: ChangeRow[])
   for (const event of events) {
     if (event.kind !== 'trash') continue
     const line = eventMessage(view, event)!
-    const name = event.id ? msg('Trashed {0}', cardName(cards[event.id])) : line.message
+    const name = event.id ? trashed(cardName(cards[event.id])) : line.message
     const detail = event.removed ? joinMessages([name, msg('Removed from game')]) : name
     const trash = rows.filter(r => r.logAt === event.at && r.side === event.side &&
       (r.logMessage || r.labelMessage?.key === detail.key) && !r.deltas.length)
     assert.equal(trash.length, 1, 'Missing or duplicated trash on ' + line.raw)
     assert.deepEqual(trash[0].logMessage?.message ?? trash[0].labelMessage, detail, 'Wrong trashed card')
+    if (!event.removed) {
+      assert.equal(trash[0].movement?.owner, event.owner, 'Wrong trash action')
+      assert.equal(trash[0].movement?.role, event.role, 'Wrong trash role')
+    }
   }
 
   // A paid play may absorb its own destination. When an operation

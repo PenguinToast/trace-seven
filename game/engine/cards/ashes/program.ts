@@ -20,7 +20,7 @@ import {
   customBreak,
   eligible,
   extraBreak,
-  firstFullBreak,
+  firstFullBreakRefund,
   is,
   stealthPump,
   swapIce,
@@ -142,7 +142,7 @@ export const programCards: Record<string, Definition> = {
       ),
     ),
   },
-  bukhgalter: { ...breaker('sentry', 1, 1, 1, 1), ...firstFullBreak('Refund', earn(2)) },
+  bukhgalter: { ...breaker('sentry', 1, 1, 1, 1), ...firstFullBreakRefund(2) },
   gauss: { ...breaker('barrier', 1, 1, 2, 2), strength: (g, p) => (currentTurn(g, p) ? 3 : 0) },
   pelangi: {
     quickAbility: { spend: { type: 'virus', count: 1 } },
@@ -178,7 +178,7 @@ export const programCards: Record<string, Definition> = {
       }),
     },
   },
-  makler: { ...breaker('barrier', 2, 2, 2, 2), ...firstFullBreak('Refund', earn(1)) },
+  makler: { ...breaker('barrier', 2, 2, 2, 2), ...firstFullBreakRefund(1) },
   cordyceps: {
     turnLimits: [turnLimit('Ice swap')],
     install: place(2, 'virus'),
