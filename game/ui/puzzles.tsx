@@ -27,6 +27,7 @@ import {
 import { Select } from './Select.tsx'
 import { Details, Modal, two } from './shared.tsx'
 import { openReplay, replayOptions, type ReplayFile } from './table/replayFile.ts'
+import { ReplayProblem } from './ReleaseNotes.tsx'
 import './puzzles.css'
 
 export function usePuzzleDay(active = true) {
@@ -285,7 +286,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   const won = b.winner === b.side
   const [open, setOpen] = useState(false)
   const [loading, load] = useState(false)
-  const [error, report] = useState('')
+  const [error, report] = useState<Error>()
   const request = useRef(0)
   const notes = useRef<HTMLDivElement>(null)
   const alert = useRef<HTMLParagraphElement>(null)
@@ -298,19 +299,19 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
     request.current++
     setOpen(false)
     load(false)
-    report('')
+    report(undefined)
   }
   async function demonstrate() {
     const serial = ++request.current
     load(true)
-    report('')
+    report(undefined)
     try {
       const file = await openReplay(await rpc<ReplayResponse>('puzzleSolution', { match: b.id, ...replayOptions }))
       if (serial === request.current) puzzle.demonstrate?.(file)
     } catch (e) {
       if (serial === request.current) {
         load(false)
-        report((e as Error).message)
+        report(e as Error)
       }
     }
   }
@@ -423,7 +424,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
               {puzzle.demonstrate && <button onClick={demonstrate} disabled={loading}><Glyph name="play" /> {t(loading ? 'Loading…' : 'Watch solution')}</button>}
               <button onClick={close}>{t('Back to board')}</button>
             </div>
-            {error && <p ref={alert} role="alert">{t(error)}</p>}
+            {error && <p ref={alert} role="alert"><ReplayProblem error={error} /></p>}
           </div>
         </Modal>
       )}

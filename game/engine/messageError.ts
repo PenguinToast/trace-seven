@@ -10,6 +10,10 @@ export class MessageError extends Error {
   }
 }
 
+// A newer reader may understand this format, position or move. Keep
+// transport, permission and size-limit failures out of update recovery.
+export class ReplayReadError extends MessageError {}
+
 export function errorMessage(error: unknown) {
   return error instanceof MessageError ? error.detail : error instanceof Error ? error.message : String(error)
 }

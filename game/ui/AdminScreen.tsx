@@ -12,6 +12,7 @@ import { Pagination } from './Pagination.tsx'
 import { inbox, routeUrl, type AdminTable } from './routeUrl.ts'
 import { Modal } from './shared.tsx'
 import { openReplay, replayOptions, type ReplayFile } from './table/replayFile.ts'
+import { useReplayRefresh } from './ReleaseNotes.tsx'
 import './admin.css'
 
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -48,6 +49,7 @@ export function AdminScreen({ frame, filter = inbox, table }: {
 // Keep privileged boards separate from the player's seats, progress and
 // ordinary spectator feed. Leaving this screen drops the subscription.
 function AdminViewer({ frame, table }: { frame: SessionFrame; table: AdminTable }) {
+  const offerRefresh = useReplayRefresh()
   const { match, mode, report } = table
   const [file, setFile] = useState<ReplayFile>()
   const [board, setBoard] = useState<Snapshot>()
@@ -62,7 +64,7 @@ function AdminViewer({ frame, table }: { frame: SessionFrame; table: AdminTable 
     let active = true
     rpc<ReplayResponse>('adminReplay', { match, report, legacyMove: table.legacy ? table.move : undefined, ...replayOptions }).then(openReplay).then(
       f => { if (active) setFile(f) },
-      e => { if (active) fail(e.message) },
+      e => { if (active) fail(offerRefresh(e) ?? e.message) },
     )
     return () => { active = false }
   }, [table, retry])

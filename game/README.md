@@ -103,6 +103,8 @@ Select **Build #** next to the logo on the home screen to see the connected serv
 
 If the connected server has different game files for your browser, **Update available** floats at the top of the screen. It leaves the board and keyboard focus in place. Choose **Refresh** to reload the current page, or **×** to dismiss the notice for that update in this tab. You can still refresh from **What’s new** on the home screen. Refreshing an imported replay closes it, so keep the original file. Server-only changes don’t trigger the notice.
 
+If an update is available and the tab can’t read an online replay, it reloads once at the requested move and perspective. If it’s still out of date, **Refresh to retry this replay** brings back the notice even if you dismissed it. Imports and dialogs offer a manual refresh. Select the local file or reopen the dialog afterward.
+
 ### Publishing a release
 
 Follow the [repository workflow](../AGENTS.md). Codex commits tested changes and pushes automatically by default. To handle pushes yourself on a particular Mac, run `git config --global --bool traceseven.manualPush true` on that Mac. This setting only guides Codex in this project. Pushes to `main` that change the game trigger the production workflow.

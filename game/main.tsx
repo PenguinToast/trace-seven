@@ -29,6 +29,7 @@ import { destinations, useNavigation } from './ui/navigation.ts'
 import { Frame, SignInPrompt, type SessionFrame } from './ui/Frame.tsx'
 import { ReplayFileScreen, SharedReplayScreen } from './ui/ReplayFileScreen.tsx'
 import { MatchHistory } from './ui/MatchHistory.tsx'
+import { BrowserUpdates } from './ui/ReleaseNotes.tsx'
 import { AdminScreen } from './ui/AdminScreen.tsx'
 import { MatchScreen, WatchScreen } from './ui/MatchScreen.tsx'
 import './ui/style.css'
@@ -51,7 +52,9 @@ function App({ account }: { account: SessionControl }) {
     <CardPreview />
     {conn.user && <RoomJoinNotice conn={conn} nav={nav} />}
     <ChatEvents.Provider value={conn.chatEvents}>
-      <Screen account={account} conn={conn} profile={profile} nav={nav} />
+      <BrowserUpdates info={conn.release} online={conn.online} route={nav.route}>
+        <Screen account={account} conn={conn} profile={profile} nav={nav} />
+      </BrowserUpdates>
     </ChatEvents.Provider>
   </ArtworkContext.Provider>
 }

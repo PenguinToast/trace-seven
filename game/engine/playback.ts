@@ -1,4 +1,4 @@
-import { MessageError } from './messageError.ts'
+import { ReplayReadError } from './messageError.ts'
 import { isCardBack, maxReplayBytes, playbackVersion, replayFormatVersion, validRecordedAt, type PlaybackTape, type Tape } from '../protocol.ts'
 import type { View } from '../types.ts'
 import { winLabels } from '../outcomes.ts'
@@ -12,7 +12,7 @@ import { compactView, restoreView } from './recordedMessages.ts'
 export { playbackBoard }
 
 export function invalidPosition(move: number) {
-  return new MessageError(msg('Invalid position or unavailable card at move {0}.', move))
+  return new ReplayReadError(msg('Invalid position or unavailable card at move {0}.', move))
 }
 
 const utf8 = new TextEncoder()

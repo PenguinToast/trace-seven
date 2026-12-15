@@ -1144,6 +1144,13 @@ export const shell = messages({
     'Aggiornamento disponibile', '更新があります', '업데이트 가능', 'Dostępna aktualizacja', 'Atualização disponível',
     'Доступно обновление', '有可用更新', '有可用更新',
   ],
+  'Refresh to retry this replay': [
+    'Recarrega per tornar a obrir la repetició', 'Zum Öffnen der Aufzeichnung neu laden',
+    'Recarga para volver a abrir la repetición', 'Actualisez pour rouvrir le replay',
+    'Ricarica per riaprire il replay', '再読み込みしてリプレイを開き直す', '새로고침 후 리플레이 다시 열기',
+    'Odśwież, aby ponownie otworzyć powtórkę', 'Atualize para reabrir o replay',
+    'Обновите страницу, чтобы снова открыть повтор', '刷新后重试回放', '重新載入後重試重播',
+  ],
   'Dismiss update': [
     'Amaga l’avís', 'Update ausblenden', 'Ocultar aviso', 'Masquer l’alerte', 'Nascondi avviso', '更新通知を閉じる',
     '업데이트 알림 닫기', 'Ukryj powiadomienie', 'Dispensar aviso', 'Скрыть уведомление', '忽略更新提示', '關閉更新通知',
