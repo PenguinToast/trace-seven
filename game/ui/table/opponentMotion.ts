@@ -6,7 +6,7 @@ import type { SleevePlan } from './sleeveMotion.ts'
 import { trackGlide } from './glide.ts'
 
 type Slot = { el: HTMLElement; x: number; y: number; height: number; pose: string; move?: Animation }
-type Fan = { row: HTMLElement | null; key: string; width: number; count: number; slots: Slot[] }
+type Fan = { row: HTMLElement | null; key: string; width: number; depth: number; count: number; slots: Slot[] }
 
 // Server motion moves the row itself. Measure inside it, from the top
 // center, using each card's pivot (the center of a face, bottom of a back).
@@ -18,7 +18,7 @@ function slot(row: HTMLElement, el: HTMLElement, hidden: boolean): Slot {
 
 function settle(old: Fan, next: Fan, hidden: boolean, preparing: boolean, plan?: SleevePlan) {
   for (const [i, card] of next.slots.entries()) {
-    const source = hidden ? plan?.slots[i] : undefined
+    const source = plan ? plan.slots[i] : i
     const prior = !hidden ? old.slots.find(s => s.el === card.el)
       : typeof source === 'number' ? old.slots[source] : undefined
     // The overflow count replaces a sleeve. Fade it at its own size.
@@ -60,9 +60,12 @@ export function useOpponentMotion(table: RefObject<HTMLElement | null>, timeline
       const count = v[rival(v.side)].hand.length
       const width = row?.offsetWidth ?? 0
       const hidden = row?.dataset.hand === 'hidden'
+      // Installing ice or filling the rig can change just the visible
+      // depth of the backs, even when no cards leave this hand.
+      const depth = hidden ? row.offsetHeight : 0
       const elements = row ? [...row.querySelectorAll<HTMLElement>(hidden ? '.opponentFan > span' : ':scope > button')] : []
       const still = root.closest('.still')
-      if (!still && !plan && old && old.row === row && old.key === key && old.count === count && old.width === width &&
+      if (!still && !plan && old && old.row === row && old.key === key && old.count === count && old.width === width && old.depth === depth &&
           old.slots.length === elements.length && old.slots.every((s, i) => s.el === elements[i] && s.height === s.el.offsetHeight)) return
       for (const card of old?.slots ?? []) {
         // A quick follow-up can interrupt a glide. Its painted transform
@@ -72,9 +75,9 @@ export function useOpponentMotion(table: RefObject<HTMLElement | null>, timeline
       }
       last.current = undefined
       if (still || !row && count) return
-      const next = { row, key, width, count, slots: row ? elements.map(el => slot(row, el, hidden)) : [] }
+      const next = { row, key, width, depth, count, slots: row ? elements.map(el => slot(row, el, hidden)) : [] }
       last.current = next
-      if (row && old?.key === key && (old.count !== count || plan) && (old.row === row || !old.count))
+      if (row && old?.key === key && (old.count !== count || plan || old.depth !== depth) && (old.row === row || !old.count))
         settle(old, next, hidden, root.hasAttribute('data-preparing'), plan)
     })
     return () => { stale = true }

@@ -313,7 +313,7 @@ On narrow screens the deck workshop keeps your place when you switch between **M
 
 Both identities, agenda points, credits, clicks, tags, memory and bad publicity are visible during play. Tap an identity for its actions or the arrow beside it to expand player details and piles. Tap a hand count or score in a player panel to inspect those cards directly. When the identity is named after its faction, the panel uses the distinguishing name, such as **Precision Design**. In the campaign, the character’s name appears separately.
 
-**Opponent’s hand.** In **Settings**, **Auto** uses only spare space in live games, including when you’re watching. If there’s too little room, tap the opponent’s **HQ** or **Grip** count to inspect the hand. Replays can give the fan more room. **Always** keeps the fan on the mat, which may require scrolling. **Off** hides the fan. Private cards stay facedown.
+**Opponent’s hand.** In **Settings**, **Auto** uses only spare space in live games, including when you’re watching. When there’s room above the servers or rig, you see more of each card back. As the board fills up, the fan tucks back toward the edge. The cards stay the same size. If there’s too little room, tap the opponent’s **HQ** or **Grip** count to inspect the hand. Replays can give the fan more room. **Always** keeps the fan on the mat, which may require scrolling. **Off** hides the fan. Private cards stay facedown.
 
 Both fans line up with the center of the board. In desktop replays, the near hand starts smaller to give the far hand more room, and a revealed Grip shares space with the rig below it. In games and replays, each hand fits its cards independently as the card counts change. Revealing or hiding the far hand leaves the near cards at the same size.
 

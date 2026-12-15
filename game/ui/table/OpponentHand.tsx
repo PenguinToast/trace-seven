@@ -9,7 +9,7 @@ import { flipHQ, hqFan, type Fan } from './hqFlip.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './opponentHand.css'
 
-type Fit = { height: number; footprint: number; width: number; above: number; slots: number; grid: boolean; tuckLog: boolean }
+type Fit = { height: number; footprint: number; extra: number; width: number; above: number; slots: number; grid: boolean; tuckLog: boolean }
 
 // Clearance for the tilted corners and agenda badges of a faceup fan.
 const fanScale = 1.12
@@ -23,6 +23,7 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
   const mat = arena.getBoundingClientRect()
   let width = arena.clientWidth, above = 0
   let space = mat.height
+  let gaps = 2 // Before and after the fan on a space-evenly mat.
   let maxHeight = 244
   let tuckLog = false
   if (grid) {
@@ -66,6 +67,7 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
     // space-evenly gaps. This budget stays the same after inserting the hand.
     for (const row of arena.children) {
       if (!(row instanceof HTMLElement) || row.classList.contains('opponentHand') || !row.offsetHeight) continue
+      gaps++
       const style = getComputedStyle(row)
       space -= row.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom)
     }
@@ -84,6 +86,16 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
       }
     }
   }
+  // Expose up to another third of the strip, leaving the backs at their
+  // original size and room for hover, shadows and controls below them.
+  // Grid content is centered inside its own scrollport. The scrolling
+  // layout distributes the unused height evenly between rows.
+  function extraEdge(footprint: number) {
+    const free = grid
+      ? arena.querySelector<HTMLElement>(table.classList.contains('runner') ? '.serverrow > .sites' : '.rig > :is(.rigGroups, small)')?.offsetTop ?? 0
+      : (space - footprint) / gaps
+    return Math.max(0, Math.floor(Math.min(footprint / 3, free - 12)))
+  }
   // Budget the same strip for the whole breach, whether zero, some or
   // all of HQ has turned faceup. Leave 6px inside it for agenda badges.
   if (privateHQ) {
@@ -94,7 +106,7 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
     const footprint = always ? Math.max(minSpace, preferred) : Math.min(preferred, Math.floor(space))
     if (footprint < 44) return
     const slots = footprint < minSpace ? 0 : 1 + Math.max(0, Math.floor((width - 26 - 1.08 * footprint) / 40))
-    return { height: footprint - 6, footprint, width, above, slots, grid, tuckLog }
+    return { height: footprint - 6, footprint, extra: extraEdge(footprint), width, above, slots, grid, tuckLog }
   }
   // Keep 40px exposed per card, replacing the last card with +N in long hands.
   // Always can fit a 40px-wide face into a short desktop header without
@@ -110,7 +122,7 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
     : above || 78
   const height = Math.floor(Math.max(min, Math.min(size, available)))
   const footprint = open ? Math.ceil(height * fanScale + fanPadding) : height
-  return { height, footprint, width, above, slots, grid, tuckLog }
+  return { height, footprint, extra: open ? 0 : extraEdge(footprint), width, above, slots, grid, tuckLog }
 }
 
 export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: BoardControls, enabled: boolean, snap: Snapshot) {
@@ -137,9 +149,9 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
     return observeLayout(() => {
       const next = fitHand(arena, gap, count, open && !privateHQ, mode === 'always', privateHQ)
       setFit(prev => next && prev && next.height === prev.height && next.footprint === prev.footprint && next.width === prev.width &&
-        next.above === prev.above && next.slots === prev.slots &&
+        next.above === prev.above && next.slots === prev.slots && next.extra === prev.extra &&
         next.grid === prev.grid && next.tuckLog === prev.tuckLog ? prev : next)
-    }, arena, ...rows, ...arena.querySelectorAll('.sites'), ...replay, ...(gap ? [gap] : []))
+    }, arena, ...rows, ...arena.querySelectorAll('.sites, .rigGroups, .rig > small'), ...replay, ...(gap ? [gap] : []))
   }, [table, count, open, privateHQ, mode, hosted, !!v.rig.length, !!discard, !!lockdown, !!reading, controls.timeline, v.phase === 'access'])
   if (!count || !fit) return
   const access = privateHQ && fit.slots > 0
@@ -151,6 +163,7 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
     style: {
       '--opponent-height': fit.height + 'px',
       '--opponent-space': fit.footprint + 'px',
+      '--opponent-extra': fit.extra + 'px',
       '--opponent-width': fit.width + 'px',
       '--opponent-above': fit.above + 'px',
     },
