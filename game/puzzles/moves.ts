@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { createHash } from 'node:crypto'
 import { decisionLabel } from '../decisionLabels.ts'
 import { moveMessage, playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { labeled } from '../engine/messages.ts'
@@ -8,6 +9,8 @@ import { canBreak } from '../engine/breakPlan.ts'
 import { observeDecision, rememberAction, type Memory } from '../ai/memory.ts'
 import { positionCopies } from './locations.ts'
 import { matchesBoard } from './conditions.ts'
+import { InvalidInstall, InvalidDiscard, InvalidPick } from '../engine/errors.ts'
+import { bundlePlan } from './bundle.ts'
 import { puzzleCommand, puzzleTurn, type PublishedPuzzle, type PuzzleDecision, type PuzzleLine, type PuzzleMoment, type PuzzleMove, type PuzzlePlans } from './types.ts'
 import { stableJSON } from '../stableJSON.ts'
 import { puzzlePause, puzzlePayment, withoutUIDs } from './recording.ts'
@@ -22,13 +25,54 @@ function locations(v: View) {
 }
 
 type Mode = (key: string) => string | undefined
+type Option = { action: Action; move: PuzzleMove }
+const engineIndex = (a: Action) => Number(a.key.split('.')[1])
+
+function groupBy<T>(entries: T[], key: (entry: T) => string) {
+  const groups = new Map<string, T[]>()
+  for (const entry of entries) {
+    const k = key(entry)
+    const group = groups.get(k)
+    if (group) group.push(entry)
+    else groups.set(k, [entry])
+  }
+  return groups
+}
+
+// Replay facts describe what happened. They need not identify a unique
+// button. Only tag residual collisions, after resolving board and deck copies.
+// Use the acting seat's offer, never private option values or raw match UIDs.
+function distinguish(options: Option[], at: ReturnType<typeof locations>) {
+  const groups = groupBy(options, o => stableJSON(o.move))
+  for (const group of groups.values()) {
+    if (group.length <= 1) continue
+    const variants = groupBy(group, ({ action: a }) => stableJSON([
+      a.kind, a.id, a.pickPurpose, a.mode, a.dynamic, a.trigger, a.abilityMode, a.abilityIndex,
+      a.answer, a.server, a.subIndex, a.access, a.accessSource, a.deckPosition,
+      ...[a.card, a.target, a.triggerSubject, a.accessUid].map(uid => uid && at.get(uid)),
+      a.message, a.labelMessage ?? a.label,
+    ]))
+    for (const [identity, copies] of variants) {
+      // Identical public choices can still represent different private copies.
+      // Number only those twins, in engine order. A changed count invalidates
+      // the reference instead of silently shifting it to a different copy.
+      copies.sort((a, b) => engineIndex(a.action) - engineIndex(b.action))
+      copies.forEach(({ move }, i) => {
+        move.variant = createHash('sha256').update(identity + '/' + copies.length + '/' + i).digest('hex').slice(0, 32)
+      })
+    }
+  }
+}
 
 // A puzzle stores the same facts as a replay, with portable card references.
 // The actual tape retains the live UIDs for highlighting cards on the board.
 export function puzzleOptions(view: View, mode?: Mode) {
-  const options = portable(view, view.actions.map(action => ({
+  return portable(view, view.actions.map(action => ({
     action, record: playedMove(view, action.key, {}, view.side, mode?.(action.key)),
   })))
+}
+
+function numberPrivatePicks(options: Option[]) {
   // Private picks can reveal a print without a trackable board slot. Only
   // disambiguate those that still collide after resolving visible copies.
   const groups = new Map<string, { action: Action; target: { uid?: string } }[]>()
@@ -47,31 +91,28 @@ export function puzzleOptions(view: View, mode?: Mode) {
     // Use the disclosed top-of-deck position, or number only the matching
     // copies in engine offer order. The latter reveals no deck position and
     // is independent of UI sorting, unrelated buttons and wire generations.
-    const index = (a: Action) => Number(a.key.split('.')[1])
-    group.sort((a, b) => index(a.action) - index(b.action))
+    group.sort((a, b) => engineIndex(a.action) - engineIndex(b.action))
     group.forEach(({ action, target }, i) => {
       target.uid = action.deckPosition ? 'top.' + action.deckPosition : 'pick.' + (i + 1)
     })
   }
-  return options
 }
 
 function portable<T extends { action: Action; record: PlaybackMove }>(view: View, entries: T[]) {
-  const counts = new Map<string, number>()
-  const options = entries.map(entry => {
-    const json = withoutUIDs(entry.record)
-    counts.set(json, (counts.get(json) ?? 0) + 1)
-    return { entry, json }
-  })
+  const options: (T & { move: PuzzleMove })[] = entries.map(entry => ({ ...entry, move: entry.record }))
   let at: Map<string, string> | undefined
-  return options.map(({ entry, json }) => {
-    if (counts.get(json)! > 1) {
-      const slots = at ??= locations(view)
-      json = JSON.stringify(entry.record, (key, value) => key === 'uid' ? slots.get(value) : value)
+  for (const [json, group] of groupBy(options, o => withoutUIDs(o.record))) {
+    if (group.length === 1) {
+      group[0].move = JSON.parse(json)
+      continue
     }
-    const move: PlaybackMove = JSON.parse(json)
-    return { ...entry, move }
-  })
+    const slots = at ??= locations(view)
+    for (const option of group)
+      option.move = JSON.parse(JSON.stringify(option.record, (key, value) => key === 'uid' ? slots.get(value) : value))
+    numberPrivatePicks(group)
+    distinguish(group, slots)
+  }
+  return options
 }
 
 // Price only the indicated rows, using the same quote as the board. The
@@ -89,7 +130,8 @@ function matchMove(view: View, step: PlaybackMove | undefined, where?: string, o
   const matches = options.filter(o => isDeepStrictEqual(o.move, step))
   if (matches.length === 1) return matches[0]
   if (where === undefined) return
-  const problem = !step ? 'Incomplete solution' : matches.length ? 'Ambiguous move' : 'Unknown move'
+  const ambiguous = matches.length || options.some(({ move: { variant, ...fact } }) => variant && isDeepStrictEqual(fact, step))
+  const problem = !step ? 'Incomplete solution' : ambiguous ? 'Ambiguous move' : 'Unknown move'
   const choices = options.map(o => decisionLabel(view, o.action) + ' · ' + JSON.stringify(o.move))
   throw Error(where + ' · ' + problem + '. Choose from\n' + choices.join('\n'))
 }
@@ -100,13 +142,28 @@ export function replayPuzzleMove(game: Match, step: PuzzleMove) {
   return puzzleCommand(step)
 }
 
-function controlChoice(view: View, step: PlaybackMove | undefined, where?: string) {
+function controlChoice(view: View, step: PuzzleMove | undefined, where?: string, mode?: Mode) {
   function invalid(problem: string) {
     if (where !== undefined) throw Error(where + ' · ' + problem)
     return undefined
   }
-  if (step?.kind === 'pause' || step?.kind === 'timing') {
-    const key = step.kind === 'timing' ? 'stop/' + step.window + '/' + step.policy
+  if (step?.bundle) {
+    const { bundle, ...base } = step
+    const options = puzzleOptions(view, mode)
+    const choice = matchMove(view, base, where, options)
+    if (!choice) return
+    const { action } = choice
+    let plan
+    try { plan = bundlePlan(view, action, bundle, options) }
+    catch (error) {
+      if (!(error instanceof InvalidInstall || error instanceof InvalidDiscard || error instanceof InvalidPick)) throw error
+      return invalid(error.message)
+    }
+    if (!plan) return invalid('Invalid selection')
+    return { action, move: step, record: playedMove(view, action.key, plan, view.side, mode?.(action.key)), plan }
+  }
+  if (step?.kind === 'pause' || step?.kind === 'timing' || step?.kind === 'cancel-order') {
+    const key = step.kind === 'cancel-order' ? 'cancel-order' : step.kind === 'timing' ? 'stop/' + step.window + '/' + step.policy
       : pauseSettings[step.when].key
     if (!isDeepStrictEqual(puzzlePause(view, key), step)) return invalid('Invalid timing change')
     const action: Action = { key, kind: step.kind, ...labeled(moveMessage(step)) }
@@ -127,8 +184,8 @@ function controlChoice(view: View, step: PlaybackMove | undefined, where?: strin
   }
 }
 
-export function puzzleChoice(view: View, step: PlaybackMove | undefined, where: string, mode?: Mode) {
-  const special = controlChoice(view, step, where)
+export function puzzleChoice(view: View, step: PuzzleMove | undefined, where: string, mode?: Mode) {
+  const special = controlChoice(view, step, where, mode)
   if (special) return special
   const options = puzzleOptions(view, mode)
   let plan: MovePlan | undefined
@@ -155,15 +212,22 @@ export function puzzleLine(p: PublishedPuzzle, index: number): PuzzleLine {
   return line
 }
 
-// Save only the scripts. The winning solver moves never enter live play.
+// Save only the scripts. Recorded solver moves never enter live play.
 export function puzzlePlan(p: PublishedPuzzle, tieBreak: number, recording = false): PuzzlePlans | undefined {
-  if (p.decisions) {
-    const scripts = [p, ...(p.alternatives ?? [])].map(({ decisions }) => ({ decisions: decisions ?? [], replies: [] }))
-    return { tieBreak, scripts, ...(recording && { recording: true }) }
-  }
-  const scripts = [p, ...(p.alternatives ?? [])].map(({ replies, preferWhen }) => ({ replies: replies ?? [], preferWhen }))
+  const scripts = [p, ...(p.alternatives ?? [])].map(({ decisions, replies, preferWhen, defense }) => ({
+    ...(p.decisions ? { decisions: decisions ?? [], replies: [] } : { replies: replies ?? [], preferWhen }),
+    ...(defense && { defense }),
+  }))
+  if (p.decisions) return { tieBreak, scripts, ...(recording && { recording: true }) }
   if (!scripts.some(script => script.replies.length)) return
   return { tieBreak, scripts }
+}
+
+// A defense can answer a new decision or a more specific condition.
+// Restarting must never make it displace an equally applicable winning reply.
+function planOrder(scripts: PuzzlePlans['scripts'], tieBreak: number) {
+  return scripts.map((_, n) => (tieBreak + n) % scripts.length)
+    .sort((a, b) => Number(!!scripts[a].defense) - Number(!!scripts[b].defense))
 }
 
 type FullBoard = () => View | undefined
@@ -214,7 +278,7 @@ function recordedReply(view: View, { scripts, tieBreak, recording }: PuzzlePlans
   const key = contextKey(at)
   const state = memory.puzzle ??= { line: tieBreak, next: 0 }
   delete state.used
-  const candidates = state.candidates ?? scripts.map((_, n) => ({ line: (tieBreak + n) % scripts.length, next: 0 }))
+  const candidates = state.candidates ?? planOrder(scripts, tieBreak).map(line => ({ line, next: 0 }))
   // Only the editor needs to count offers without a recorded reply. Bound
   // live checkpoints by the number of authored moments, even on a long run.
   if (!recording && !candidates.some(({ line }) => scripts[line].decisions!.some(rule => contextKey(rule.at) === key))) return
@@ -261,10 +325,13 @@ function recordedReply(view: View, { scripts, tieBreak, recording }: PuzzlePlans
   const special = choice.rule?.special
   const compatible = choices.filter(c => c.rule?.action?.key === action?.key && isDeepStrictEqual(c.rule?.special?.plan, special?.plan))
   state.candidates = compatible.map(({ line, next, rule }) => ({ line, next: next + Number(rule?.index === next) }))
-  state.line = state.candidates[0].line
-  state.next = state.candidates[0].next
-  state.used = compatible[0].rule?.index
-  if (verify && state.line !== tieBreak) throw Error('Unreachable opponent plan in ' + verify)
+  // A defense may share earlier replies with a winning line. Verify its
+  // own cursor as long as its choices agree with the live selection.
+  const tracked = verify ? compatible.findIndex(c => c.line === tieBreak) : 0
+  if (tracked < 0) throw Error('Unreachable opponent plan in ' + verify)
+  state.line = state.candidates[tracked].line
+  state.next = state.candidates[tracked].next
+  state.used = compatible[tracked].rule?.index
   return action && { action, special, resumeTiming: compatible[0].rule?.resumeTiming }
 }
 
@@ -272,15 +339,17 @@ function selectLine(view: View, { scripts, tieBreak }: PuzzlePlans, fullBoard: F
   let board: View | undefined
   const options = puzzleOptions(view)
   let fallback
-  for (let i = 0; i < scripts.length; i++) {
-    const line = (tieBreak + i) % scripts.length
+  for (const line of planOrder(scripts, tieBreak)) {
     const script = scripts[line]
     if (!script.replies.length) continue
     const where = verify && line === tieBreak ? verify + ' · reply 1' : undefined
-    const found = matchMove(view, script.replies[0].move, where, options)
+    const move = script.replies[0].move
+    const special = move.bundle ? controlChoice(view, move, where) : undefined
+    const found = special ?? matchMove(view, move, where, options)
     if (!found) continue
-    const choice = { line, action: found.action }
+    const choice = { line, action: found.action, special }
     if (script.preferWhen && matchesBoard(board ??= conditionBoard(fullBoard), script.preferWhen)) return choice
+    if (script.defense && script.preferWhen) continue
     fallback ??= choice
   }
   return fallback
@@ -296,17 +365,20 @@ function plannedReply(view: View, plan: PuzzlePlans, memory: Memory, fullBoard: 
   const turn = puzzleTurn(view, view.side === 'corp' ? 'runner' : 'corp')
   if (!reply || reply.turn !== turn || reply.clicks !== view[view.side].clicks) return
 
-  let action
+  let action, special
   if (!state) {
     const choice = selectLine(view, plan, fullBoard, verify)
     if (verify && choice?.line !== plan.tieBreak) throw Error('Unreachable opponent plan in ' + verify)
     memory.puzzle = choice ? { line: choice.line, next: 1 } : null
     action = choice?.action
+    special = choice?.special
   } else {
-    action = matchMove(view, reply.move, verify && verify + ' · reply ' + (state.next + 1))?.action
+    const where = verify && verify + ' · reply ' + (state.next + 1)
+    special = reply.move.bundle ? controlChoice(view, reply.move, where) : undefined
+    action = special?.action ?? matchMove(view, reply.move, where)?.action
     state.next = action ? state.next + 1 : -1
   }
-  return action && { action, special: undefined, resumeTiming: undefined }
+  return action && { action, special, resumeTiming: undefined }
 }
 
 export function puzzleReply(view: View, plan: PuzzlePlans | undefined, memory: Memory, fullBoard: FullBoard, verify?: string) {
@@ -315,7 +387,7 @@ export function puzzleReply(view: View, plan: PuzzlePlans | undefined, memory: M
   const selected = reply(view, plan, memory, fullBoard, verify)
   if (!selected) return
   const { action, special } = selected
-  if (action.kind !== 'pause' && action.kind !== 'timing')
+  if (action.kind !== 'pause' && action.kind !== 'timing' && action.kind !== 'cancel-order')
     rememberAction(observeDecision(view, 'hard', memory, undefined, false), action, memory)
-  return { key: action.key, plan: special?.plan, move: special?.move, resumeTiming: selected.resumeTiming }
+  return { key: action.key, plan: special?.plan, move: special?.move, record: special?.record, resumeTiming: selected.resumeTiming }
 }

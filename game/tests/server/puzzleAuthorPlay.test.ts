@@ -268,6 +268,41 @@ test('Ob can find either copy in R&D after Extract trashes rezzed ice', () => {
   }
 })
 
+test('Ob records which trashed card sets the rez cost after Mutually Assured Destruction', () => {
+  const puzzle = sample('corp', s => s)
+  const identity = 'ob_superheavy_logistics_extract_export_excel'
+  puzzle.corp = { identity, hand: ['mutually_assured_destruction'], deck: ['mavirus', 'diviner'], credits: 8 }
+  puzzle.servers![0].ice = ['winchester', 'afshar', 'winchester']
+  puzzle.clicks = 4
+  const open = { puzzle, mode: 'record' }
+  const play = puzzleAuthorPlay({ ...open, moves: [
+    { kind: 'play', actor: 'corp', card: { id: 'mutually_assured_destruction' }, clicks: 3, credits: 4 },
+  ] })
+  const pickKeys = play.view.actions.filter(a => a.id === 'winchester' || a.id === 'afshar').map(a => a.key)
+  const order = puzzleAuthorPlay({ ...open, moves: play.moves, action: { key: pickKeys[0], plan: { pickKeys } } })
+  assert.equal(order.view.actions.length, 3)
+  for (const { action, move } of puzzleOptions(order.view)) {
+    assert(move.kind === 'ability' && move.target && 'id' in move.target)
+    const replacement = move.target.id === 'winchester' ? 'mavirus' : 'diviner'
+    let board = puzzleAuthorPlay({ ...open, moves: order.moves, action: { key: action.key } })
+    assert(!board.error)
+    assert.deepEqual(board.moves.at(-1), move)
+    for (const pick of ['yes', replacement, 'rd', 'advance', 'score']) {
+      const next = board.view.actions.find(a => pick === 'yes' ? a.answer === true :
+        a.id === pick || a.server === pick || a.kind === pick)
+      assert(next, pick)
+      board = puzzleAuthorPlay({ ...open, moves: board.moves, action: { key: next.key } })
+      assert(!board.error)
+    }
+    assert(board.verified)
+    const saved = checkPuzzle({ ...puzzle, id: 'trash-order', moves: board.moves })
+    const end = restorePlayback(playbackTape(puzzleSolution(saved))).views.at(-1)!
+    assert.equal(end.runner.tags, 3)
+    const rd = end.servers.find(s => s.id === 'rd')!
+    assert([...rd.ice, ...rd.root].some(c => c.id === replacement && c.rezzed))
+  }
+})
+
 test('Cataloguer records a complete R&D order with duplicate prints and no private copy handles', () => {
   const puzzle = blank('runner', s => s)
   puzzle.rig = [{ id: 'cataloguer', counters: { power: 2 } }]

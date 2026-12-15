@@ -8,7 +8,7 @@ import { english, joinMessages, msg, type Message } from '../engine/messages.ts'
 import { decisionMessage } from '../decisionLabels.ts'
 import { Match } from '../engine.ts'
 import { replayFormatVersion, type Tape } from '../protocol.ts'
-import { hasRecording } from '../puzzles/author.ts'
+import { authorLines, hasRecording } from '../puzzles/author.ts'
 import { currentSolutionVersion, type PublishedPuzzle } from '../puzzles/types.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import type { View } from '../types.ts'
@@ -22,7 +22,7 @@ import { puzzleChoice, puzzleLine, puzzlePlan, puzzleReply, replayPuzzleMove } f
 const demonstrations = new Map<string, Tape>()
 
 // Most recordings need only a new timing version. Replay both ways, requiring
-// the same choices (including card copies and opponent plays) and winning board
+// the same choices (including card copies and opponent plays) and final board
 // on every branch. Passes can fall on either side of a privately queued answer.
 // Only cache the verdict. Never store private editions or their moves here.
 const compatible = new Map<string, boolean>()
@@ -84,7 +84,17 @@ type Recording = {
 }
 type Audit = { choices: PlaybackMove[]; draft: boolean; offers: string[] }
 
+export function verifyPuzzleLine(p: PublishedPuzzle, line: number, edition?: string) {
+  if (puzzleLine(p, line).defense) replayLine(p, line)
+  else puzzleSolution(p, line, edition)
+}
+
 export function puzzleSolution(p: PublishedPuzzle, line = 0, edition?: string): Tape {
+  // A solver who encountered a defense should still see a winning example.
+  if (puzzleLine(p, line).defense) {
+    line = authorLines(p).findIndex(l => !l.defense)
+    check(line >= 0, 'This puzzle has no demonstration.')
+  }
   // Community editions use the draft ID only for the seed. Keep their tapes
   // out of the shared cache and bound the size of any one demonstration.
   const key = edition ? '' : JSON.stringify([line, p])
@@ -107,11 +117,13 @@ export function puzzleSolution(p: PublishedPuzzle, line = 0, edition?: string): 
   return tape
 }
 
-function replayLine(p: PublishedPuzzle, line: number, output: Recording | Audit) {
-  const tape = 'steps' in output ? output : undefined
-  const audit = 'choices' in output ? output : undefined
+function replayLine(p: PublishedPuzzle, line: number, output?: Recording | Audit) {
+  const tape = output && 'steps' in output ? output : undefined
+  const audit = output && 'choices' in output ? output : undefined
   const id = line ? p.id + ' · line ' + (line + 1) : p.id
-  const { moves, replies, decisions } = puzzleLine(p, line)
+  const { moves, replies, decisions, defense } = puzzleLine(p, line)
+  if (defense && !audit?.draft)
+    check(replies?.length || decisions?.some(rule => rule.move), 'Record at least one opponent reply.')
   const { corp, runner } = puzzleDecks(p)
   const game = new Match(puzzleSeed(p), corp, runner, undefined, { ...p, id: tape?.edition ?? p.id, replay: true })
   if (game.winner) throw Error(id + ' starts with the game already over')
@@ -121,7 +133,7 @@ function replayLine(p: PublishedPuzzle, line: number, output: Recording | Audit)
   function frame() {
     const view = withoutPlans(privateBoard(game.project(p.side, false), p.side))
     frames++
-    if (audit || tape?.edition) {
+    if (!tape || tape.edition) {
       bytes += Buffer.byteLength(JSON.stringify(view))
       check(bytes <= 16 * 1024 * 1024, 'This puzzle is too large. Shorten the solution, notes or card lists.')
     }
@@ -134,13 +146,14 @@ function replayLine(p: PublishedPuzzle, line: number, output: Recording | Audit)
     const side = game.actingSeat
     if (side === p.side) {
       if (audit?.draft && index === moves.length) return game
+      if (defense && index === moves.length) break
       const step = replayPuzzleMove(game, moves[index++])
       const { action, record, plan } = puzzleChoice(view, step, id + ' · step ' + index, key => game.playbackMode(side, key))
       audit?.choices.push(record)
       const result = game.apply(side, action.key, plan)
       if (tape) {
         const answer = { move: record, message: joinMessages([msg(side),
-          plan?.fundingPlan || plan?.breakPlan ? moveMessage(record) : decisionMessage(view, action)]) }
+          plan ? moveMessage(record) : decisionMessage(view, action)]) }
         if (result === 'deferred') {
           const intent = game.priorityIntent
           if (intent?.side === side && intent.state === 'queued') tape.pending.push({ intent, index: tape.steps.length, step: answer })
@@ -160,7 +173,7 @@ function replayLine(p: PublishedPuzzle, line: number, output: Recording | Audit)
       const reply = puzzleReply(v, plan, memory, () => game.project('omni'), id)
       const key = reply?.key ?? choose(v, 'hard', memory, undefined, false)
       if (audit) {
-        const record = reply?.move ?? playedMove(v, key, {}, side, game.playbackMode(side, key))
+        const record = reply?.record ?? playedMove(v, key, {}, side, game.playbackMode(side, key))
         if (record.kind !== 'pass') audit.choices.push(record)
       }
       if (reply?.resumeTiming) game.resumeTiming(reply.resumeTiming)
@@ -168,7 +181,8 @@ function replayLine(p: PublishedPuzzle, line: number, output: Recording | Audit)
     }
     view = frame()
   }
-  if (game.winner !== p.side || index !== moves.length) throw Error('Invalid solution for ' + id)
+  if (defense) check(game.winner !== p.side, 'This line wins. Use it as a solution.')
+  if ((!defense && game.winner !== p.side) || index !== moves.length) throw Error('Invalid solution for ' + id)
   if ((memory.puzzle?.next ?? 0) !== (decisions?.length ?? replies?.length ?? 0)) throw Error('Unplayed reply in ' + id)
   return game
 }

@@ -1,4 +1,4 @@
-import { hasRecording } from '../../puzzles/author.ts'
+import { actionRepliesOnly, hasRecording } from '../../puzzles/author.ts'
 import { useState } from 'react'
 import { moveMessage } from '../../engine/playbackMove.ts'
 import { branchBefore, type TimelineStep } from '../../puzzles/timeline.ts'
@@ -34,7 +34,9 @@ export function Solution({ rec, draft, close, inspect, edit: toEditor, share, do
   const editing = rec.mode === 'edit'
   const noteLabel = t('Intel &') + ' ' + t('Hints')
   const recorded = lines.some(hasRecording) || lines.length > 1 || !!rec.board?.offer
-  const status = verified ? t('Solution verified') : issue ? t('Needs edits') :
+  const needsWin = lines.every(l => l.defense)
+  const scripted = (line.decisions ?? line.replies)?.some(rule => rule.move)
+  const status = review?.verified ? t(line.defense ? 'Replies verified' : 'Solution verified') : issue ? t('Needs edits') :
     recorded ? t('In progress') : t('Record solution')
 
   function seek(position: number, i = index) {
@@ -69,11 +71,19 @@ export function Solution({ rec, draft, close, inspect, edit: toEditor, share, do
   return <div className="pbSolution">
     <header className="pbSolutionHead">
       <h2 className="pbDialogHeading">{t('Solution')}</h2>
-      <div className={'pbLineTitle ' + (verified ? 'pbOk' : issue ? 'pbWarn' : '')} role="status">
-        <Icon name={verified ? 'check' : issue ? 'interrupt' : 'log'} /><strong>{status}</strong>
+      <div className={'pbLineTitle ' + (review?.verified ? 'pbOk' : issue ? 'pbWarn' : '')} role="status">
+        <Icon name={review?.verified ? 'check' : issue ? 'interrupt' : 'log'} /><strong>{status}</strong>
       </div>
     </header>
     {issue && <p>{richText(translate(issue))}</p>}
+    {(line.defense || scripted && review?.view.winner !== draft.side) && <div>
+      <label className="pbRepeat">
+        <input type="checkbox" checked={!!line.defense} disabled={busy}
+          aria-describedby="pb-defense-help" onChange={e => rec.setDefense(index, e.target.checked)} />
+        {lines.length > 1 && t('Line {n}', {n:index+1}) + ' · '}{t('Opponent replies only')}
+      </label>
+      <p id="pb-defense-help">{t('Use these replies even if this line never reaches the goal. Watch solution will skip it.')}</p>
+    </div>}
     {recorded && <MoveLog key={lines.length + '-' + version} draft={draft} rec={rec}
       index={index} select={selectLine} choose={choose} />}
     {(line.decisions ?? line.replies ?? []).map((rule, i) => !review?.steps?.some(s => s.rule === i) &&
@@ -83,13 +93,16 @@ export function Solution({ rec, draft, close, inspect, edit: toEditor, share, do
         <button disabled={busy} onClick={() => play(0, undefined, {index, lines:removeRule(rec,i,index)})}>
           {t('Remove reply')}</button>
       </div>)}
-    {lines.length > 1 && !verified && <p>{t('Each line needs a verified win.')}</p>}
+    {!verified && (lines.length > 1 || needsWin) && <p>{t('To publish, verify every line and include at least one win.')}</p>}
     {!recorded && <p>{t('Only the opponent’s decisions are fixed. Players can find their own solution.')}</p>}
     <div className="pbFlow pbManage">
       {verified ? <button onClick={share} disabled={busy} className="pbPrimary">{t('Publish puzzle')}</button>
+        : needsWin && review?.verified && lines.length < 8 && !actionRepliesOnly(draft)
+          ? <button className="pbPrimary" disabled={busy} onClick={() => choose(undefined, 'branch')}>{t('Record solution')}</button>
         : review?.verified ? <button className="pbPrimary" disabled={busy} onClick={() => {
           const index = lines.findIndex((_, i) => !rec.reviews[i]?.verified)
-          if (reviews[index]?.error) { selectLine(index); reset(version + 1) }
+          if (index < 0) seek(0)
+          else if (reviews[index]?.error) { selectLine(index); reset(version + 1) }
           else seek(reviews[index]?.validCount ?? 0, index)
         }}>{t('Resume recording')}</button>
         : missingDetails ? <button className="pbPrimary" onClick={() => toEditor(draft.title.trim() ? 'notes' : 'goal')}>

@@ -229,6 +229,8 @@ export type Action = {
   defaultDecline?: boolean
   // The matching event, only on simultaneous ability choices.
   trigger?: string
+  // The public card that distinguishes repeated triggers of one source.
+  triggerSubject?: string
   triggerText?: string
   triggerMessage?: Message
   triggerIncome?: number

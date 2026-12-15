@@ -60,9 +60,9 @@ export function orderDescription(action: Action, face: Face, language: Language)
   return hits.length === 1 && !hits[0].endsWith(':') ? hits[0] : rules
 }
 
-export function ReactionOption({ label, description, identity }: { label: string; description: string; identity: boolean }) {
+export function ReactionOption({ label, description, identity }: { label: string; description: string; identity?: string }) {
   return <span className="reactionOption">
-    <strong>{identity ? identityName(label) : label}</strong>
+    <strong>{identity && label.startsWith(identity) ? identityName(identity) + label.slice(identity.length) : label}</strong>
     <span>{richText(description)}</span>
   </span>
 }

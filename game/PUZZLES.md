@@ -9,7 +9,7 @@ Choose **Puzzles** on the home screen. **Official** includes Daily Three and 54 
 3. Use **New server** in the server row. Pick **Root** or **Ice** and add a card or move an existing copy. Cancel before placing the first card to leave the board unchanged. You can set counters, rez state and order on individual copies. Decks start at the top and ice starts nearest the root.
 4. Open **Goal & setup** to set the solver, goal, resources, title, cover and difficulty. **Starting turn** selects which side acts first. Set that side’s remaining clicks and the number of **Solver turns**. An opponent’s opening turn doesn’t count toward the limit. **Intel & Hints** lets you disclose starting facts, add up to two hints or write an explanation for players who solve the puzzle. All three are optional. Check the solver’s view with the eye button. The editor can see both sides.
 5. **Record solution** opens the puzzle on the same table. If the opponent starts, a new recording pauses for you to choose their replies. Select **Let Architect finish** to leave those decisions to Architect. Play the solver’s side until you win. Step back to try a different move, or select a move in **Review moves** and choose **View board** to play from just before it. A different move replaces the remaining line. You can restore the previous line during that editing session. Editing the start rechecks the recording and shows where you need to replay it.
-6. Once every recorded line wins, choose **Publish puzzle**. Keep **Private link** selected and confirm to get a link, or choose **Public** to list the puzzle in Community.
+6. Once every line is verified and at least one wins, choose **Publish puzzle**. Keep **Private link** selected and confirm to get a link, or choose **Public** to list the puzzle in Community.
 
 To start a card facedown in **Archives**, select that copy in the discard pile and uncheck **Faceup**. The Runner sees a card back until the card is revealed. In JSON, use `{ "id": "hedge_fund", "faceup": false }` in `corp.discard`. A bare ID such as `"hedge_fund"` starts faceup.
 
@@ -36,7 +36,17 @@ You can also finish a line first. Open **Review moves** and select an opponent m
 
 For example, run a remote with unrezzed ice. Record the Corp rezzing it and complete the win. Branch at that approach, pick **Leave unrezzed**, and add two conditions under **All conditions**. Choose **Rig**, select Cleaver and leave **Present** selected. Choose **Player stat**, **Runner**, **Credits**, **≥** (at least) and 6. The editor shows whether each test matches this board. If your opening misses, replay from the start with enough credits. The original, unconditional rez remains available otherwise. **On later approaches too** checks the rule again on another approach to the same ice in the same turn. In Corp puzzles you can record the Runner’s actions and card choices in the same way.
 
-Conditions can use hidden cards. Give solvers the clues they need in **Intel & Hints**. Only the opponent follows the script. The solver can win with any opening. A matching conditional reply takes priority over an unconditional one, and tied lines rotate on restart. When no legal reply applies, Architect decides. The editor can pause only for decisions the game offers. Use the list to record one opponent choice at a time for actions with multiple selections.
+Conditions can use hidden cards. Give solvers the clues they need in **Intel & Hints**. Only the opponent follows the script. The solver can win with any opening. When no legal reply applies, Architect decides.
+
+Use **View board** to record a selection of several cards, discards, install replacements, subroutines to break or an ability order as one reply. A queued order can resume after a question or be canceled, just as in a match. When directing the opponent, play a card and choose its run destination or host separately. For a breaker powered by cards in the grip, record each payment and break separately. Imported action plans only offer replies between turns.
+
+### Respond to a mistake
+
+Branch from a solver move, try the mistake and record the opponent’s reply. If the attempt ends at **Goal missed**, select **Keep opponent replies**. To stop earlier, open **Review moves** and check **Opponent replies only** for that line. You can uncheck it to finish recording a win. If you started with the mistake, **Record solution** starts a new line and keeps the replies you verified.
+
+The game matches replies to decisions and board conditions. For example, if the Corp should rez a piece of ice only when the Runner approaches with no credits, add a **Runner · Credits · = · 0** condition to the rez. The Runner can reach that position by any route. Matching conditional replies take priority over unconditional ones. If they still tie, a winning line takes priority over a line marked **Opponent replies only**. Remaining ties rotate on restart.
+
+**Replies verified** means the line played legally and reached every recorded reply. It must have at least one move you chose for the opponent. If another line overrides it, check **Other replies here** and add conditions that distinguish the two positions. **Watch solution** skips these lines and shows a win, even after the solver encounters a reply from one of them.
 
 ### Review and compare solutions
 
@@ -62,7 +72,7 @@ Both kinds of shared puzzles show your player name. The title, notes and hints s
 
 Community shows the newest 54 puzzles first. Use **Load more** to include older entries in the filters and search.
 
-Each account can keep 100 puzzles. The editor supports up to 8 winning lines with 300 solver moves and 24 opponent replies each, 5 solver turns, 200 cards including identities, and 50 installed cards. Large positions or long lines can reach the 64 KB request, 400-step simulation or 16 MiB replay limit first. An import can contain up to 1 MiB of formatted JSON and must fit the request limit once compacted. Verification checks each submitted line. Other solutions may exist.
+Each account can keep 100 puzzles. The editor supports up to 8 lines with 300 solver moves and 24 opponent replies each, 5 solver turns, 200 cards including identities, and 50 installed cards. Large positions or long lines can reach the 64 KB request, 400-step simulation or 16 MiB replay limit first. An import can contain up to 1 MiB of formatted JSON and must fit the request limit once compacted. Verification checks each submitted line. Other solutions may exist.
 
 ### Start with hosted cards
 
@@ -220,11 +230,11 @@ npm run puzzles:check -- /tmp/new-puzzle.json
 npm run puzzles:import -- /tmp/new-puzzle.json
 ```
 
-- **Check** needs no database. It checks fields, cards and placements and plays every demonstration to a win. With no filename it checks all the positions bundled for the initial migration. To build a line, start with `"moves": []`. At each missing or unmatched move, the checker lists legal choices with an English caption and a JSON object. Copy just the object into the array and check again.
+- **Check** needs no database. It checks fields, cards and placements, replays every solution to a win and verifies the replies on every defense. With no filename it checks all the positions bundled for the initial migration. To build a solution, start with `"moves": []`. At each missing or unmatched move, the checker lists legal choices with an English caption and a JSON object. Copy just the object into the array and check again.
 - **Import** runs the same checks and publishes one puzzle. Reimporting an identical puzzle is safe. A different puzzle requires a new ID. Reload the browser to see newly published positions. No build or server restart is needed. Daily picks rotate through the current catalog, so adding a position can change today's picks after a reload. Solves stay attached to their puzzle IDs.
 - **Database selection** follows the checkout's `./postgres` helper. Setting `DATABASE_URL` directs export and import to that database. Import requires a trusted author with write access. Public game replicas can only read the catalog. Clients can start a puzzle by ID and cannot submit positions.
 
-Check and import list and ignore unknown fields, including extra fields on targets, installed cards, intel, moves and card references. Review that list for typos before publishing. Only supported fields are published and exported, so keep the original file if your editor stores extra data. Unsupported target or move kinds, invalid values and lines that fail to win still prevent publication.
+Check and import list and ignore unknown fields, including extra fields on targets, installed cards, intel, moves and card references. Review that list for typos before publishing. Only supported fields are published and exported, so keep the original file if your editor stores extra data. Unsupported target or move kinds, invalid values and lines that fail verification still prevent publication.
 
 ## Designing a position
 
@@ -254,9 +264,13 @@ The [legal choices](puzzles/moves.ts) include the actor, card, target, mode and 
 
 If a choice reveals multiple copies without a board location, `top.3` means the third position in a revealed deck segment. For a search that hides deck order, `pick.2` means the second matching copy offered in that decision. These references belong only to that puzzle step. The replay shows the revealed card without a private copy ID. When you select several cards at once, the editor records the choices in order and stops if another decision interrupts them.
 
-Each object must match exactly one legal decision. The game regenerates localized captions and plays the opponent's turns. Edits to button text or order leave the line intact. A different price or a change to the available copies may require recording the step again.
+Each object must match exactly one legal decision. The game regenerates localized captions and plays the opponent’s turns. If even copy locations leave several choices with the same replay description, the editor adds a `variant` from the acting player’s menu. Keep it with the move. It survives a change of seed or display order. If the engine changes the underlying choices or their distinguishing details, you may need to record that step again.
 
-A `timing` step sets the actor’s policy for one [window or choice](engine/timing.ts). For example, `{"kind":"timing","actor":"runner","window":"initiation","policy":"always"}` makes the Runner stop at the start of a run. A `pause` step specifies `when` (`"next"`, `"all"` or `"program"`) and a boolean `enabled` along with the actor. These steps must change the current setting. Record any extra plays or passes they enable in sequence. For the Runner, `"program"` asks which installed programs to trash on the next program install. The editor records this pause when you choose **Install & trash programs…**. It records the selected copies together.
+An optional `bundle` preserves the selection made with a button. It can include an ordered list of portable choices or card references such as `{ "slot": "rig.2", "id": "unity" }`. Both seats use the ordinary game rules to validate and apply the selection. Older recordings with separate steps still play.
+
+If the same ability triggers for several public cards at once, an `ability` move records the `source` and the chosen `target`. For example, when Ob trashes several rezzed cards with Mutually Assured Destruction, select the card whose rez cost you want to use first.
+
+A `timing` step sets the actor’s policy for one [window or choice](engine/timing.ts). For example, `{"kind":"timing","actor":"runner","window":"initiation","policy":"always"}` makes the Runner stop at the start of a run. A `pause` step specifies `when` (`"next"`, `"all"` or `"program"`) and a boolean `enabled` along with the actor. These steps must change the current setting. Record any extra plays or passes they enable in sequence. For the Runner, `"program"` asks which installed programs to trash on the next program install. **Install & trash programs…** records the review with that install. The editor records the confirmed selection as a separate move.
 
 Use `{"kind":"timing","actor":"runner","window":"payment","policy":"always"}` to ask the Runner about each flexible payment. Change the policy to `"smart"` to resume automatic payments when the source doesn’t matter. Older recordings can express this preference as a `pause` with `"when":"funding"`. Solver settings and payments appear in `moves`. For the opponent, record them as `decisions` at the matching prompts.
 
@@ -267,6 +281,8 @@ A `pay` move names the first source and its contribution. To record a whole spli
 The editor writes a list of `decisions` alongside `moves` on each line. Keep the recorded `at` address, which identifies the turn, active seat, phase, occurrence and relevant timing window, question, server or ice copy. The opponent’s opening uses `at.turn: 0`. The solver’s first turn and the opponent’s following turn both use `at.turn: 1`, with `at.active` distinguishing the two. The solver’s move number is only for navigating the editor. An extra credit action before a run still allows a reply at the same approach. Changing the starting inventory can change copy IDs and require recording replies again.
 
 Each decision can have a `move`, a strict `when` test using the condition language below, and `repeat: true` for later visits to an ice approach. Omit `move` to delegate that branch to Architect. The game keeps paths that chose the same response eligible for a later fork. A new matching decision takes precedence over repeating an earlier one on the same path. Publication replays each opening against the competing lines and requires every authored reply to be reached.
+
+Set `"defense": true` alongside `moves` on the first line or any entry in `alternatives` to [respond to a mistake](#respond-to-a-mistake). Include at least one explicit opponent move. The line can end before the next solver choice or on a missed goal. Omit `defense` on winning lines. At least one is required.
 
 ### Action plans between turns
 
@@ -284,7 +300,7 @@ Add `replies` alongside `moves` when a specific opponent response matters. This 
 
 - `turn` counts completed solver turns. Use `0` for the opponent’s opening when `active` differs from `side`. `clicks` is the opponent’s remaining clicks at the start of an action. Each pair can appear once per plan, with up to 24 replies. Use the same structured move format as the solver. Architect handles reactions and all other decisions.
 - For different replies, add `alternatives` with up to seven more objects. Each contains `replies` in play order and its own complete `moves` from the starting board. All plans must start at the same `turn` and `clicks`. The library keeps the scripts and their selection rules private.
-- Checking and importing play each demonstration with that plan first in the tie order. The plan must actually be selected, every scripted move must match one legal choice, and the solver must win. A missed window, duplicate plan or unreachable demonstration fails the check.
+- Checking and importing replay each line with its plan first among ties of the same kind. Every plan must be selected and every scripted move must match one legal choice. A missed window, duplicate plan or unreachable demonstration fails the check. A `defense` with `preferWhen` is eligible only when the preference matches.
 - Test the same opening against every plan. Give players enough information to prepare for each, and a visible cue before their responses must differ. Try swapping the responses to check that the choice matters. The checker verifies the supplied lines without searching for other defenses or shortcuts.
 
 ### Choosing between plans
@@ -325,7 +341,7 @@ Slots start at 1. Decks start at the top and ice starts nearest the server. With
 
 **Intel** describes selected facts from the starting position. **Conditions** read the full live board at the reply window, including hidden cards and deck order. Give players enough intel to plan for the possible replies. **Moves** still use the acting seat’s legal choices and replay references for individual copies. The ordinary AI and the solver’s playback keep their usual perspectives. No move history, replay UID or solution steps are used to rank plans.
 
-Once selected, the plan stays in effect. If no first reply is legal or a later reply becomes unavailable, Architect plays normally and skips the rest of the script. Undoing the choice restores an undecided position. Before a choice, **Watch solution** uses the first plan in the tie order.
+Once selected, the plan stays in effect. If no first reply is legal or a later reply becomes unavailable, Architect plays normally and skips the rest of the script. Undoing the choice restores an undecided position. Before a choice, **Watch solution** uses the first plan in the tie order. If that plan or the selected plan is a defense, it uses the first recorded win.
 
 ## Goals and starting intel
 

@@ -1,4 +1,4 @@
-import { puzzlePause, puzzlePayment, replyOption, withoutCopyIds } from '../puzzles/recording.ts'
+import { puzzlePause, puzzleSelection, replyOption } from '../puzzles/recording.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { choose, type Memory } from '../ai.ts'
 import { Match } from '../engine.ts'
@@ -11,13 +11,12 @@ import { currentSolutionVersion, puzzleTurn, type PuzzleMove } from '../puzzles/
 import { authorLines, hasRecording, withLines, type AuthorInput, type AuthorResult, type AuthorState, type OpponentStep } from '../puzzles/author.ts'
 import { matchesBoard } from '../puzzles/conditions.ts'
 import { decisionMessage } from '../decisionLabels.ts'
-import { stableJSON } from '../stableJSON.ts'
 import { gripBreakMoves } from './gripBreak.ts'
 import { privateBoard, withoutPreparation } from './model.ts'
 import { puzzleBreaks, puzzleChoice, puzzleMoment, puzzleOptions, puzzlePlan, puzzleReply, replayPuzzleMove } from '../puzzles/moves.ts'
 import { checkAuthoredSolution, validateDraft } from './puzzleValidation.ts'
 import type { Action, MovePlan, View } from '../types.ts'
-import { parseMove } from './boardMove.ts'
+import { checkTargetCard, parseMove, targetFollowUp } from './boardMove.ts'
 import { Invalid, check, isRecord } from './validation.ts'
 
 // A fresh Match per request. Undo only needs the shorter list of portable moves.
@@ -45,7 +44,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     const { key, plan = {} } = input.action
     check(typeof key === 'string' && isRecord(plan))
     check(/^\d+\.\d+$/.test(key) ||
-      (!Object.keys(plan).length && isPreferenceKey(key, puzzle.side)))
+      (!Object.keys(plan).length && (key === 'cancel-order' || isPreferenceKey(key, puzzle.side))))
     action = parseMove(puzzle.side, { ...plan, key: boardMoveKey(key, plan as BoardPlan) })
     check(!action.plan?.keepTurnPass && !action.plan?.passOnApproach)
   }
@@ -95,11 +94,13 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
       const picked = puzzleReply(v, plan, memory, () => game.project('omni'))
       const rule = replies?.length ? (picked ? next : undefined) : memory.puzzle?.used
       const key = picked?.key ?? choose(v, 'hard', memory, undefined, false)
-      if (rule !== undefined || v.actions.length > 1) {
+      const selection = v.reaction?.queued?.length || v.actions.some(a =>
+        a.discardCount || a.serverInstall || a.programInstall || a.breakQuote)
+      if (rule !== undefined || v.actions.length > 1 || selection) {
         const actionTaken = v.actions.find(a => a.key === key)
         const when = rule === undefined ? undefined : decisions?.[rule]?.when
         const step: OpponentStep = {
-          after: validCount, at, rule, caption: picked?.move ? moveMessage(picked.move) : actionTaken ? decisionMessage(v, actionTaken) : msg('Architect'),
+          after: validCount, at, rule, caption: picked?.record ? moveMessage(picked.record) : actionTaken ? decisionMessage(v, actionTaken) : msg('Architect'),
           state: before(v, actionTaken),
           ...(when && !matchesBoard(game.project('omni'), when) ? { mismatch: true } : {}),
         }
@@ -108,16 +109,10 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
           validCount === moves.length && steps.length >= Number(stop ?? 0))
         if (inspect || pause) {
           const options = puzzleOptions(v)
-          const counts = new Map<string, number>()
-          for (const {move} of options) {
-            const id = stableJSON(move)
-            counts.set(id, (counts.get(id) ?? 0) + 1)
-          }
           offer = { step, board: game.project('omni'), selected: key,
-            options: options.filter(o => counts.get(stableJSON(o.move)) === 1)
-              .map(({action, move}) => ({key: action.key, move, caption: decisionMessage(v, action)})) }
+            options: options.map(({action, move}) => ({key: action.key, move, caption: decisionMessage(v, action)})) }
           if (picked?.move) {
-            const recorded = replyOption(picked.move)
+            const recorded = replyOption(picked.move, picked.record)
             offer.selected = recorded.key
             offer.options.unshift(recorded)
           }
@@ -131,15 +126,21 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     }
   }
   const lookup = (key: string) => game.playbackMode(side, key)
-  function play(move: PuzzleMove, append = false, reviewPrograms?: string) {
+  function play(move: PuzzleMove, append?: { key: string; plan?: MovePlan }) {
     const label = 'Step ' + (validCount + 1)
     if (game.winner) throw Error(label + ' · The game is already over.')
     check(!append || line.length < 300, 'A solution can have up to 300 decisions.')
     const v = seat()
-    const { action, plan } = puzzleChoice(v, replayPuzzleMove(game, move), label, lookup)
+    const { action, plan, record } = puzzleChoice(v, replayPuzzleMove(game, move), label, lookup)
+    // Fail before changing the board if encoding would substitute another
+    // legal action or lose any part of the player's selection.
+    check(!append || action.key === append.key && isDeepStrictEqual(plan ?? {}, append.plan ?? {}), 'That action is unavailable')
     if (append && game.resumeTiming()) move = { ...move, resumeTiming: currentSolutionVersion }
-    game.apply(side, action.key, reviewPrograms ? { reviewPrograms } : plan)
-    states.push(before(v, action))
+    game.apply(side, action.key, plan)
+    const state = before(v, action)
+    if (move.bundle) state.caption = moveMessage(record)
+    else if (move.variant) state.caption = decisionMessage(v, action)
+    states.push(state)
     validCount++
     if (append) line.push(move)
     reply()
@@ -153,79 +154,33 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     const options = puzzleOptions(v, lookup)
     const choice = options.find(o => o.action.key === key)
     if (!choice) throw Error('Choose a current board action.')
-    let move = choice.move
-    if (plan.fundingPlan) {
-      const split = puzzlePayment(v, key, plan.fundingPlan)
-      if (!split) throw Error('Choose an amount from each available credit source.')
-      move = split.move
-    }
+    if (!Object.keys(plan).length) return play(choice.move, { key })
     if (plan.breakPlan) {
       const { ice, subs } = plan.breakPlan
       const selected = puzzleBreaks(v, subs).find(o => o.action.key === key && o.action.breakQuote?.ice === ice)
       check(selected, 'Invalid selection of subroutines')
-      // Prefer an ordinary full-break choice when both actions coincide.
-      const full = options.find(o => o.record.kind === 'break' && o.action.card === selected.action.card &&
-        isDeepStrictEqual(withoutCopyIds(o.record), withoutCopyIds(selected.record)))
-      move = full?.move ?? selected.move
-      check(puzzleChoice(v, move, 'Break', lookup).action.card === selected.action.card,
-        'Use individual breaker abilities or Fully break to record this encounter.')
+      // Preserve the compact partial-break format where it uniquely
+      // addresses this key. A complete break can collide with a different
+      // automatic-break action, in which case retain the exact plan.
+      if (!options.some(o => isDeepStrictEqual(o.move, selected.move))) return play(selected.move, { key, plan })
     }
-    play(move, true)
+    const move = puzzleSelection(v, key, plan, options.map(o => ({ key: o.action.key, move: o.move })))
+    check(move, 'Invalid card selection')
+    play(move, { key, plan })
   }
 
   function record({ key, plan = {} }: NonNullable<AuthorInput['action']>) {
     if (game.winner) throw Error('The game is already over.')
     const initial = seat()
     const pause = puzzlePause(initial, key)
-    if (pause) return play(pause, true)
+    if (pause) return play(pause, { key, plan })
     const first = initial.actions.find(a => a.key === key)
     if (!first) throw Error('Choose a current board action.')
     if (plan.gripBreak) {
-      for (const step of gripBreakMoves(game, key, plan.gripBreak)) append(step.key, step.plan)
-      return
-    }
-    if (plan.reviewPrograms) {
-      const target = typeof plan.reviewPrograms === 'string' ? plan.reviewPrograms : undefined
-      check(first.programInstall && (!target || first.programTargets?.includes(target)), 'Invalid install plan')
-      const choice = puzzleOptions(initial, lookup).find(o => o.action.key === key)!
-      if (!initial.reviewPrograms) play(puzzlePause(initial, 'review-programs')!, true)
-      // Only the confirmed selection belongs in a portable solution.
-      return play(choice.move, true, target)
-    }
-    if (side === 'runner' && plan.trashInstalled) {
-      check(initial.programInstall, 'Invalid install plan')
-      if (!plan.trashInstalled.length) {
-        check(first.mode === 'decline', 'Invalid install plan')
-        return append(key)
-      }
-      const options = puzzleOptions(initial, lookup)
-      const choices = plan.trashInstalled.map(uid => {
-        const move = options.find(o => o.action.card === uid)?.move
-        check(move?.kind === 'select', 'Invalid install plan')
-        return move
-      })
-      check(first.card === plan.trashInstalled[0] && initial.focus?.id, 'Invalid install plan')
-      return play({ ...choices[0], purpose: 'trash', source: { id: initial.focus.id },
-        targets: choices.flatMap(q => q.targets) }, true)
-    }
-    if (plan.trashInstalled && first.serverInstall) {
-      // Re-create the manual replacement choices. The bundled interaction
-      // itself has no equivalent in puzzleOptions.
-      const { server, zone, required = [], minimum } = first.serverInstall
-      const cards = initial.servers.find(s => s.id === server)?.[zone] ?? []
-      const selected = plan.trashInstalled
-      if (new Set(selected).size !== selected.length || selected.length < minimum ||
-          required.some(uid => !selected.includes(uid)) ||
-          selected.some(uid => !cards.some(c => c.uid === uid))) throw Error('Invalid replacement selection.')
-      const source = first.card ?? initial.focus?.uid
-      append(key)
-      for (const uid of [...selected.filter(uid => !required.includes(uid)), undefined]) {
-        const v = seat()
-        if (game.winner || v.focus?.uid !== source) break
-        const pick = v.actions.find(a => a.pickPurpose === 'replace' &&
-          (uid ? a.card === uid : a.defaultDecline))
-        if (!pick) break
-        append(pick.key)
+      const before = opponentDecisions
+      for (const step of gripBreakMoves(game, key, plan.gripBreak)) {
+        append(step.key, step.plan)
+        if (opponentDecisions !== before) break
       }
       return
     }
@@ -239,53 +194,32 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
       }
       return
     }
-    if (plan.orderKeys) {
-      const ordered = plan.orderKeys.map(k => initial.actions.find(a => a.key === k))
-      if (!initial.reaction?.order || ordered.length !== initial.actions.length ||
-          new Set(ordered).size !== ordered.length || ordered.some(a => !a)) throw Error('Invalid selection.')
+    if (plan.runServer || plan.iceHost || plan.rigHost) {
+      checkTargetCard(first, plan)
+      const before = opponentDecisions
       append(key)
-      // Choices after the first have new wire keys. Never queue through
-      // an interrupt or guess among multiple matching choices.
-      for (const wanted of ordered.slice(1)) {
-        const next = seat()
-        if (game.winner || !wanted || next.phase !== initial.phase || next.focus?.uid !== initial.focus?.uid) break
-        const options = next.actions.filter(a => a.kind === wanted.kind &&
-          a.card === wanted.card && a.id === wanted.id &&
-          a.pickPurpose === wanted.pickPurpose && a.mode === wanted.mode)
-        if (options.length !== 1) break
-        append(options[0].key)
-      }
-      return
-    }
-    if (plan.discards) {
-      if (first.kind === 'end-turn') append(key)
-      for (const uid of plan.discards) {
-        const pick = seat().actions.find(a => a.card === uid && a.pickPurpose === 'discard')
-        if (!pick) break
-        append(pick.key)
-      }
+      if (game.winner || opponentDecisions !== before) return
+      const follow = targetFollowUp(initial, seat(), first, plan)
+      if (follow) append(follow)
       return
     }
     append(key, plan)
-    const { runServer, iceHost, rigHost } = plan
-    if (!runServer && !iceHost && !rigHost) return
-    const next = seat()
-    if (game.winner || next.run || !first.card || next.focus?.uid !== first.card) return
-    const options = next.actions.filter(a => runServer
-      ? next.runSource?.uid === first.card && a.pickPurpose === 'run' && a.mode === runServer
-      : a.pickPurpose === (rigHost ? 'host' : 'hostOnIce') && a.card === (rigHost ?? iceHost))
-    if (options.length === 1) append(options[0].key)
   }
 
   try {
     reply()
     for (const move of moves) play(move)
     if (action) record(action)
-    if (game.winner === side) {
+    if (!offer && (game.winner === side || selected.defense)) {
       // Verify with the same bounded playback used to publish an edition.
       // Keep no demonstration in the shared cache.
       lines[index] = { ...selected, moves: line }
-      checkAuthoredSolution(withLines(puzzle, lines), puzzle.id, index)
+      try { checkAuthoredSolution(withLines(puzzle, lines), puzzle.id, index) }
+      catch (error) {
+        if (selected.defense && !(error instanceof Invalid))
+          return output(false, msg('Check the conditions and replay this line.'))
+        throw error
+      }
       return output(true)
     }
     if (game.winner) return output(false, msg('Goal missed'))

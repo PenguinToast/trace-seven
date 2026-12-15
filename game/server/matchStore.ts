@@ -6,7 +6,7 @@ import type { Match as Game } from '../engine.ts'
 import { parseStop, pauseForKey, pauseSettings, stops, timingMode, toggleFunding, type InitialTiming } from '../engine/timing.ts'
 import { readTiming, saveTiming } from './accounts/timing.ts'
 import { forgetTurn } from '../engine/turnPass.ts'
-import { boardEvents } from '../engine/logWindow.ts'
+import { checkTargetCard, targetFollowUp } from './boardMove.ts'
 import { countPosition, scorecards, type Counts } from './scorecards.ts'
 import { concede } from '../engine/logMessages.ts'
 import { canRecord, checkRevision } from './limits.ts'
@@ -15,7 +15,7 @@ import { report } from '../heist/setup.ts'
 import { offerTrial } from '../heist/drafts.ts'
 import { missingKeeps } from '../story/keep.ts'
 import { lessons } from '../story/lessons.ts'
-import type { Action, Frame, Side, View } from '../types.ts'
+import type { Frame, Side, View } from '../types.ts'
 import { version } from '../version.ts'
 import {
   canRewindFree, canRewindTo, rewindRestriction, id, guidedLesson, isSolo, lessonStep, liveTiming, parseStoredMatch, privateBoard, rewindContext,
@@ -526,13 +526,6 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     await save(m)
     observations?.push(metrics => metrics.rewound(m))
   }
-  function target(play: Action | undefined, { runServer, iceHost, rigHost }: BoardPlan): asserts play is Action {
-    check(play?.card, 'Choose a card to play.')
-    if (runServer) check(play.runTargets?.includes(runServer), 'That card cannot run this server.')
-    else if (rigHost) check(play.rigHosts?.some(h => h.uid === rigHost), 'That card cannot be hosted here.')
-    else check(iceHost && play.iceHosts?.includes(iceHost), 'That card cannot be hosted on this ice.')
-  }
-
   // Stop shortcuts at an unexpected payment, reaction or lesson prompt.
   // Never retain an intent to answer a later question.
   async function move(m: Match, s: Side, key: string, plan: BoardPlan = {}): Promise<void> {
@@ -551,19 +544,14 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     check(s === 'runner')
     const before = (await head(m)).frame.runner
     const play = before.actions.find(a => a.key === key)
-    target(play, plan)
+    checkTargetCard(play, plan)
     const guided = guidedLesson(m)
     await moveOne(m, 'runner', key)
     const next = (await head(m)).frame.runner
-    if (guided || next.run || next.focus?.uid !== play.card) return
-    if (runServer && (next.runSource?.uid !== play.card ||
-        boardEvents(before, next).some(e => e.kind === 'run' && e.start))) return
-    const choices = next.actions.filter(a => runServer
-      ? a.pickPurpose === 'run' && a.mode === runServer
-      : a.pickPurpose === (rigHost ? 'host' : 'hostOnIce') && a.card === (rigHost ?? iceHost))
-    if (choices.length !== 1) return
+    const follow = !guided && targetFollowUp(before, next, play, plan)
+    if (!follow) return
     checkRevision(m.revision)
-    await moveOne(m, 'runner', choices[0].key)
+    await moveOne(m, 'runner', follow)
   }
 
   async function moveOne(m: Match, s: Side, key: string, plan: BoardPlan = {}): Promise<void> {
@@ -648,7 +636,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
         check(action && pass && !m.nextAction && !guidedLesson(m) && !m.puzzle &&
           !plan.breakPlan && !plan.fundingPlan && !plan.pickKeys && !plan.orderKeys && !plan.passOnApproach && !plan.keepTurnPass,
           'That next action is unavailable.')
-        if (plan.runServer || plan.iceHost || plan.rigHost) target(action, plan)
+        if (plan.runServer || plan.iceHost || plan.rigHost) checkTargetCard(action, plan)
         const quote = game.validateNextClick(s, key, plan)
         m.nextAction = { side: s, action, quote, plan }
         key = pass.key

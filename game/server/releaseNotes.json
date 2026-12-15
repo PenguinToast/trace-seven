@@ -959,5 +959,14 @@
     "changes": [
       "When the Corp’s hand is faceup above the board, a pulse now shows which card the Runner accesses from HQ."
     ]
+  },
+  {
+    "id": "puzzle-replies-and-trigger-order",
+    "title": "Puzzle recordings",
+    "changes": [
+      "In the puzzle builder, you can now keep opponent replies from failed or unfinished lines alongside a winning solution.",
+      "In the puzzle builder, you can select several cards or set the order of abilities on the opponent’s board and record it as one reply.",
+      "When trashing several cards triggers the same ability more than once, the puzzle editor now lets you choose and record which card to resolve it for first."
+    ]
   }
 ]

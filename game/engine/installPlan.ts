@@ -129,7 +129,7 @@ function programReview(g: Game, a: Option, p: Piece, discount: number) {
   if (targets.length && a.kind === 'play') a.programTargets = targets.map(q => q.uid)
 }
 
-export function validateProgramReview(a: Option, review: true | string) {
+export function validateProgramReview(a: Pick<Option, 'programInstall' | 'card' | 'programTargets'>, review: true | string) {
   if (!a.programInstall || review !== true && (!a.card || !a.programTargets?.includes(review)))
     throw new InvalidInstall('Invalid install plan')
 }
@@ -270,10 +270,16 @@ export function planServerInstall(g: Game, current: Decision, a: Option, uids: s
     uids.length > site[quote.zone].length
   )
     throw new InvalidInstall('Invalid install plan')
+  return { incoming, site, replacing: serverReplacements(quote, site[quote.zone], uids) }
+}
+
+export function serverReplacements<T extends { uid: string }>(
+  quote: NonNullable<Option['serverInstall']>, cards: T[], uids: string[],
+) {
   if (uids.length < quote.minimum)
     throw new InvalidInstall('Trash at least ' + quote.minimum + ' ice to afford this install')
-  const available = new Map(site[quote.zone].map((p) => [p.uid, p]))
-  const replacing: Piece[] = []
+  const available = new Map(cards.map((p) => [p.uid, p]))
+  const replacing: T[] = []
   // The manual flow starts with mandatory replacements in root order.
   // Keep the same trash order regardless of where they occur in the plan.
   const required = quote.required ?? []
@@ -287,7 +293,7 @@ export function planServerInstall(g: Game, current: Decision, a: Option, uids: s
     available.delete(uid)
     if (!required.includes(uid)) replacing.push(p)
   }
-  return { incoming, site, replacing }
+  return replacing
 }
 
 function freeDestination(option: Option) {

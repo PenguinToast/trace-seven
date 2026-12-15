@@ -117,7 +117,7 @@ export const openingClicks = (p: Puzzle, side: Side) => side === openingSide(p) 
 
 // A reply is offered once, in the opponent's action phase after this
 // solver turn. Architect handles all other decisions.
-export type PuzzleReply = { turn: number; clicks: number; move: PlaybackMove }
+export type PuzzleReply = { turn: number; clicks: number; move: PuzzleMove }
 // Compare a resource, number of matching cards, or total of their counters.
 type Measure = ResourceSelection | (PuzzleSelection & { card?: string })
 export type PuzzleCondition =
@@ -148,11 +148,27 @@ export type PuzzleDecision = {
   when?: PuzzleCondition
   repeat?: true
 }
-export type PuzzleScript = { replies: PuzzleReply[]; preferWhen?: PuzzleCondition; decisions?: PuzzleDecision[] }
+export type PuzzleScript = {
+  replies: PuzzleReply[]
+  preferWhen?: PuzzleCondition
+  decisions?: PuzzleDecision[]
+  // Demonstrates an opponent reply without requiring a solver win.
+  defense?: true
+}
 export type PuzzlePlans = { tieBreak: number; scripts: PuzzleScript[]; recording?: true }
-// Only needed when continuing a line whose earlier moves require older timing.
-export type PuzzleMove = PlaybackMove & { resumeTiming?: number }
-export function puzzleCommand(step: PuzzleMove): PlaybackMove {
+export type PuzzleAction = PlaybackMove & { variant?: string }
+export type PuzzleCopy = { slot: string; id: string }
+// Portable equivalents of the engine's single-decision plans. Key lists
+// contain ordinary choices from the same offer, never nested plans.
+export type PuzzleBundle =
+  | { orderKeys: PuzzleAction[] }
+  | { pickKeys: PuzzleAction[] }
+  | { trashInstalled: PuzzleCopy[] }
+  | { reviewPrograms: true | PuzzleCopy }
+  | { discards: PuzzleCopy[] }
+  | { breakPlan: { ice: PuzzleCopy; subs: number[] } }
+export type PuzzleMove = PuzzleAction & { bundle?: PuzzleBundle; resumeTiming?: number }
+export function puzzleCommand(step: PuzzleMove): PuzzleMove {
   if (!step?.resumeTiming) return step
   const { resumeTiming, ...move } = step
   return move
