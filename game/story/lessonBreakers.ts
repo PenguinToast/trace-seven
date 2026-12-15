@@ -13,7 +13,7 @@ export const runnerBreakers: Lesson = {
     corp('keep'),
     spotlight('hand', runner(
       'No more peeking',
-      'Keep this hand. First you’ll choose which programs to save. Then get into HQ and Archives, even if you find no agendas.',
+      'Hands are private now. Tap the HQ count to see the card backs. Keep your hand, then get into HQ and Archives. You don’t need to find an agenda.',
       'keep',
     )),
     corp('play', 'hedge_fund'),
@@ -60,12 +60,12 @@ export const runnerBreakers: Lesson = {
     ),
     runner(
       'What makes a run successful?',
-      'Choose Approach HQ. Reaching the server counts even if you don’t find an agenda.',
+      'Choose Approach HQ. Reaching it makes the run successful. You access one random card. If a card flips, that’s the one.',
       approach('hq'),
     ),
     runner(
       'Can you spare 3 credits?',
-      'Trashing this asset costs 3 credits. Save them for Carmen and leave it in HQ.',
+      'Trashing this asset costs 3 credits. Save them for Carmen. Leave it in HQ, where it turns facedown when the breach ends.',
       access('regolith_mining_license', 'leave'),
     ),
     read({ card: 'carmen', part: 'type' }, runner(
@@ -87,7 +87,7 @@ export const runnerBreakers: Lesson = {
     {
       ...runner(
         'Which lines will you break?',
-        'Tithe can cost you a random card and give the Corp 1 credit. Neither line ends the run. Let both fire or mark the lines to break for 1 credit each.',
+        'Tithe’s net damage costs you a random card. The other line gives the Corp 1 credit. Neither ends the run. Let both fire or mark lines to break for 1 credit each.',
         'dynamic-ability', 'carmen',
       ),
       practice: true,
@@ -107,8 +107,8 @@ export const runnerBreakers: Lesson = {
       explain: v => {
         const [damage, credit] = titheLines(v) ?? []
         if (damage?.fired) return { text: credit?.fired
-          ? 'You lost a random card and the Corp gained 1 credit. You still have all 3 credits.'
-          : 'You lost a random card but kept the Corp from gaining a credit. You have 2 credits left.' }
+          ? 'Net damage trashed a random card from your grip. Check the Heap to see which one. The Corp gained 1 credit. You kept all 3.'
+          : 'Net damage trashed a random card from your grip. Check the Heap to see which one. The Corp gained nothing. You have 2 credits left.' }
         if (credit?.fired) return { text: 'You kept your cards and let the Corp gain 1 credit. You have 2 credits left.' }
       },
     },

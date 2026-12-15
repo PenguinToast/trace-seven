@@ -30,7 +30,7 @@ export const corpFlatline: Lesson = {
     ),
     spotlight('runnerHand', corp(
       'How many cards can they lose?',
-      'The Runner has 5 cards. End of the Line deals 4 damage. End your turn and watch their hand. When would 4 damage be enough?',
+      'The Runner’s grip holds 5 hidden cards. End your turn and watch the count. When will the 4 damage from End of the Line be enough?',
       'end-turn',
     )),
     runner('play', 'sure_gamble'),

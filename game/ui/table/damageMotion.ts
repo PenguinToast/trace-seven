@@ -3,15 +3,14 @@ import { motionCard, motionText } from './motionText.ts'
 import { cards } from '../../catalog.ts'
 import type { DamageHit, Face, View } from '../../types.ts'
 import { cardFlight } from './cardFlight.ts'
-import type { Artwork } from '../cards/artwork.ts'
-import { installedSelector, midX, midY, previousFace, visibleBox } from './motionElements.ts'
+import { installedSelector, midX, midY, visibleBox } from './motionElements.ts'
 import { afterBoardScroll, clearFlight } from './motionLifecycle.ts'
-import { handOrigin, pileDestination, previousHandSlot } from './pileAnchor.ts'
+import { departingSleeves, handOrigin, pileDestination, previousHandSlot, type HandSlot } from './pileAnchor.ts'
 import { runnerBox } from './runLight.ts'
-import { sever, shred } from './trashCut.ts'
+import { departingArt, holdHand, sever, shred } from './trashCut.ts'
 
 type Point = { x: number; y: number }
-type Loss = { face: Face; box: DOMRect; angle: number; hit: DamageHit; index: number }
+type Loss = { face: Face; slot: HandSlot; hit: DamageHit; index: number }
 const center = (box: DOMRect): Point => ({ x: midX(box), y: midY(box) })
 
 // A reaction can take a card back out of the Heap during the same step.
@@ -30,7 +29,7 @@ function heapLosses(hits: DamageHit[], previous: View, view: View, positions: Ma
     const slot = uid && previousHandSlot(positions, uid)
     if (losses.length >= 5 || !slot) continue
     const face = previous.runner.hand.find(f => f.uid === uid && f.id === id)
-    if (face) losses.push({ face, box: slot.box, angle: slot.angle, hit, index: losses.length })
+    if (face) losses.push({ face, slot, hit, index: losses.length })
   }
   return { losses, count }
 }
@@ -38,7 +37,7 @@ function heapLosses(hits: DamageHit[], previous: View, view: View, positions: Ma
 // Give adjacent losses enough room for separate labels. Keep isolated
 // cards over their own slots and leave the rest of the grip undisturbed.
 function lift(losses: Loss[], mat: DOMRect, header: number) {
-  const sorted = [...losses].sort((a, b) => midX(a.box) - midX(b.box))
+  const sorted = [...losses].sort((a, b) => midX(a.slot.box) - midX(b.slot.box))
   const cell = Math.min(160, (mat.width - 12) / sorted.length)
   // Keep the cut below the damage breakdown. On short mats the receipt
   // already lists the trashed cards, so skip the duplicate labels.
@@ -47,7 +46,7 @@ function lift(losses: Loss[], mat: DOMRect, header: number) {
   let left = mat.left + 6
   // Lay out from left to right, then animate in the order of the hits.
   return sorted.map((loss, i) => {
-    const { box } = loss
+    const { box } = loss.slot
     const right = mat.right - 6 - cell * (sorted.length - i - .5)
     const x = Math.min(right, Math.max(left + cell / 2, midX(box)))
     left = x + cell / 2
@@ -70,12 +69,14 @@ function source(table: Element, hit: DamageHit, last: DamageHit) {
   if (label) return { x: midX(label), y: label.bottom }
 }
 
-export function animateDamage(hits: DamageHit[], previous: View, view: View, positions: Map<string, DOMRect>, art: Artwork) {
+export function animateDamage(hits: DamageHit[], previous: View, view: View, positions: Map<string, DOMRect>) {
   const table = document.querySelector<HTMLElement>('.table')!
+  const { losses, count } = heapLosses(hits, previous, view, positions)
+  const hidden = Math.min(5, count) - losses.length
+  const sleeves = departingSleeves(positions, 'runner', view.runner.hand.length, hidden)
   return afterBoardScroll(table, () => {
     if (table.matches('[data-seek]') || document.querySelector('dialog[open], .pickImpact')) return
     const mat = table.querySelector('.arena')!.getBoundingClientRect()
-    const { losses, count } = heapLosses(hits, previous, view, positions)
     const heap = pileDestination(table, 'runner', mat, 'discard')
     const last = hits.at(-1)!
     const origins = new Map(hits.map(hit => [hit, source(table, hit, last)]))
@@ -118,28 +119,27 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
     const receipt = table.querySelector<HTMLElement>('.hitRegion .hitCard')
     const header = receipt ? receipt.offsetTop + receipt.offsetHeight + 6 : 0
     let arrival = 0
-    const hidden = Math.min(5, count) - losses.length
     if (!losses.length || hidden) {
       const fan = handOrigin(positions, 'runner')
       const grip = fan ?? visibleBox(table.querySelector('.pilot.runner .seatHand')) ??
         visibleBox(table.querySelector('.pilot.runner [data-pile=hand]')) ?? runnerBox(table)
       if (grip) {
         const origin = center(grip)
-        // A compact fan sits behind the receipt. Lift the whole anonymous
-        // packet below it before the blade crosses, without picking slots.
+        // Pull the departing backs below the damage receipt together.
         const y = Math.min(mat.bottom - 45, mat.top + header + 45)
         const raised = hidden && fan && origin.y < y ? { x: origin.x, y } : undefined
         strike(last, raised ?? origin, 0)
-        if (hidden) arrival = shred(flight, origin, heap, hidden, Math.min(160, mat.width * .55), raised ? 52 : 128, 0, 'runner', raised)
+        if (hidden) arrival = shred(flight, origin, heap, hidden, Math.min(160, mat.width * .55),
+          raised ? 52 : 128, 0, 'runner', raised, sleeves)
       }
     }
-    for (const { face, box, angle, hit, index, x, y, width, cell, labels } of lift(losses, mat, header)) {
+    for (const { face, slot, hit, index, x, y, width, cell, labels } of lift(losses, mat, header)) {
       const delay = index * 55
       const top = y - width * .7
       strike(hit, { x, y: top + width * .3 }, delay)
       const raised = new DOMRect(x - width / 2, top, width, width * 1.4)
-      const landing = sever(flight, raised, heap, previousFace('runner', face, art), 'runner',
-        delay + 118, count > 1, { from: box, angle, ms: 145 })
+      const landing = sever(flight, raised, heap, departingArt(slot), 'runner',
+        delay + 118, count > 1, { slot, ms: 145 })
       arrival = Math.max(arrival, landing)
       const glow = part('damageLoss', { x, y }, hit)
       glow.style.width = width + 'px'
@@ -163,5 +163,5 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
     if (!moves.length) return
     table.append(layer)
     return clearFlight(layer, moves)
-  })
+  }, { hold: holdHand([...losses.map(loss => loss.slot), ...sleeves]) })
 }

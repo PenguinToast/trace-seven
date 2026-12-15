@@ -55,7 +55,7 @@ export const runnerTrace: Lesson = {
     )),
     runner(
       'What happens when you steal it?',
-      '“Scored or stolen” means you get a second tag. Steal Tomorrow’s Headline for 2 points.',
+      'Steal Tomorrow’s Headline from HQ. It goes to your score area for 2 points. “Scored or stolen” means you also get a second tag.',
       access('tomorrows_headline', 'steal'),
     ),
     {

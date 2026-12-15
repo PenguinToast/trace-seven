@@ -1,6 +1,7 @@
 import type { RigOrder } from './rigOrder.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { duration } from '../animationSpeed.ts'
+import { useMotionPreferences } from '../motionPreferences.tsx'
 import { stopBoardAnimations } from './motionLifecycle.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { View, Action } from '../../types.ts'
@@ -42,6 +43,7 @@ import { handOrigin, previousHandSlot, rememberHands } from './pileAnchor.ts'
 // card rectangle across both steps so installs can fly from their actual seat.
 export function useTableMotion(snap: Snapshot, review: Review | undefined, stackCopies: boolean, groupRig: boolean, rigOrder: RigOrder) {
   const cardArt = useCardArt()
+  const { reduce } = useMotionPreferences()
   const table = useRef<HTMLDivElement>(null)
   const { view: v, brief: b } = snap
   const playback = review?.playback
@@ -265,7 +267,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       if (p[side].points !== v[side].points && (hits.length || !awards.some(a => a.side === side)))
         track(animatePointChange(table.current!, side, p[side].points))
     }
-    if (hits.length && !v.winner) track(animateDamage(hits, p, v, positions.current, cardArt))
+    if (hits.length && !v.winner) track(animateDamage(hits, p, v, positions.current))
     if (trash.length) track(animateTrash(trash, p, v, positions.current, cardArt, payment))
     if (discards.length) track(animateDiscards(discards, p, positions.current, picker, cardArt))
     for (const redraw of redraws) track(animateRedraw(redraw, p, positions.current, cardArt))
@@ -354,13 +356,14 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   useLayoutEffect(() => {
     const el = table.current!
     const mat = el.querySelector('.arena')!
-    const still = document.documentElement.classList.contains('still')
+    // The parent sets .still after this layout effect. Capture the current
+    // fan immediately when motion resumes, before the next decision.
     const locate = () => {
       if (watchHand) atHand.current = mat.scrollTop + mat.clientHeight >= mat.scrollHeight - 2
-      if (!still) rememberHands(el, v, positions.current)
+      if (!reduce) rememberHands(el, v, positions.current)
     }
-    if (!still) rememberHands(el, v, positions.current)
-    if (!watchHand && (still || !el.dataset.opponentHand)) return
+    if (!reduce) rememberHands(el, v, positions.current)
+    if (!watchHand && (reduce || !el.dataset.opponentHand)) return
     mat.addEventListener('scroll', locate, true)
     window.addEventListener('resize', locate)
     return () => {

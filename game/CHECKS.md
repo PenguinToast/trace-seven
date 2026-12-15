@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Sabotage, damage and guided play · December 14, 2026
+
+Exercised each change across the 68 emulated layouts above, including short landscape phones, every iPhone Duo size, hinges, folds, safe areas and both mixed inputs. The main walkthroughs preceded a correction for the +N tile in large hidden hands. Repeated the affected case on the final build.
+
+- Checked two HQ cards and two R&D cards going to Archives in both live seats, Runner and Both sides replays, and with the opponent’s hand off. Verified the footage against the departing slots, including angle, size, full opacity, clipping, closing sleeves, pile counts and cleanup on rewind or reduced motion. Hidden sleeves carried no card handles or faces. At 320 × 568 in both engines, seven cards shown as five backs and +2 became five backs. One cut started on the vacated sleeve and the other represented a card from the overflow. Turning motion back on immediately before confirming also worked at 568 × 320, 390 × 844 and 1440 × 900.
+- Checked two net damage in 272 live and replay views. The 544 outgoing cards stayed opaque while the board settled. Their centers shifted at most 0.34px when the cut took over. Verified both halves, the Heap destination and total, repeated steps, interrupted playback and reduced motion. Repeated the desktop, portrait and short landscape cases in both engines on the final build.
+- Played the changed decisions in four lessons and opened the four relevant Field guide topics. Checked early peeking, hand counts, HQ access, leaving an asset, stealing an agenda, points, tags, the shrinking grip and both Tithe choices that deal damage. Checked rotation with card details open and localized search. The walkthroughs covered English and all 12 translations in both engines. In a second pass through Tithe, the original image remained in the cut in all 22 views where the lost card was onscreen. All 68 showed the right card in the Heap.
+
+At 932 × 430 in WebKit, the lower hand was still moving when first measured. It centered within 0.01px on a settled repeat. Seven Chromium lesson checks hit the double-click guard and passed with separate taps. These checks used emulation. Physical devices and screen readers were not tested.
+
 ## Cards leaving a hand · December 14, 2026
 
 Checked HQ flips, steals, sabotage, damage and both opening redraws across all 68 emulated Chromium and WebKit layouts, including short landscape phones, all iPhone Duo sizes, folds, hinges, safe areas and mixed inputs. The sweeps spanned successive builds. Repeated timed-out checks and tested the final changes to pickup size and angle separately.
