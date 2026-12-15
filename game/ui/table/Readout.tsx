@@ -48,9 +48,6 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
   }
   tip.style.maxWidth = pane || preferAbove ? xMax - xMin + 'px' : ''
   tip.style.maxHeight = pane || preferAbove ? yMax - yMin + 'px' : ''
-  // Float a short reason under its button, clear of the card heading.
-  const blocked = anchor.classList.contains('unavailableAction')
-  if (blocked) tip.style.maxWidth = Math.min(274, xMax - xMin) + 'px'
   let { width, height } = tip.getBoundingClientRect()
   const aboveSpace = top - yMin, belowSpace = yMax - bottom
   // Keep a lesson definition over the reading column. On a landscape
@@ -59,7 +56,7 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
   // the explanation beside the result while leaving the rewards readable.
   const receipt = anchor.closest('.raidReceipt')?.getBoundingClientRect()
   const above = (preferAbove && aboveSpace >= height) ||
-    (desk && !blocked && top - desk.top >= height + 8) ||
+    (desk && top - desk.top >= height + 8) ||
     (receipt && bottom + height > receipt.bottom && aboveSpace >= height) ||
     (belowSpace < height && belowSpace < aboveSpace)
   // On a short screen a longer definition can cover its own button.
@@ -78,8 +75,7 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
     const lessonTop = anchor.closest('.lessonText')?.getBoundingClientRect().top
     if (lessonTop !== undefined && lessonTop - desk.top >= height + 8) y = lessonTop - height
   }
-  let x = beside ? (left - xMin >= width ? left - width : right)
-    : blocked ? (left + right - width) / 2 : Math.max(desk?.left ?? 0, right - width)
+  let x = beside ? (left - xMin >= width ? left - width : right) : Math.max(desk?.left ?? 0, right - width)
   // On touch, leave both the spotlight and its highlighted action visible
   // if the pane has room. A mouse needs the tip adjacent to its anchor.
   const callout = anchor.closest('.heistCallout')
