@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
-import { rival } from '../../protocol.ts'
+import { rival, type Snapshot } from '../../protocol.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useOpponentHandPreference } from '../opponentHandPreference.tsx'
 import { observeLayout } from './observeLayout.ts'
@@ -113,12 +113,12 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
   return { height, footprint, width, above, slots, grid, tuckLog }
 }
 
-export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: BoardControls, enabled: boolean, omni: boolean) {
+export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: BoardControls, enabled: boolean, snap: Snapshot) {
   const mode = useOpponentHandPreference()
   const { v, discard, lockdown, reading } = controls
   const faces = v[rival(v.side)].hand
   const count = enabled && mode !== 'off' ? faces.length : 0
-  const privateHQ = v.side === 'runner' && !omni
+  const privateHQ = v.side === 'runner' && snap.perspective !== 'omni'
   const open = faces.every(f => !!f.id)
   const hosted = v.side === 'corp' && v.rig.some(f => f.hosted?.length)
   const [fit, setFit] = useState<Fit>()
@@ -154,24 +154,24 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
       '--opponent-width': fit.width + 'px',
       '--opponent-above': fit.above + 'px',
     },
-    hand: access ? <RunnerHQ key={controls.timeline} controls={controls} slots={fit.slots} />
+    hand: access ? <RunnerHQ key={controls.timeline + '/' + fit.slots} controls={controls} slots={fit.slots} matchId={snap.brief.id} />
       : visible ? <OpenHand controls={controls} slots={fit.slots} />
       : <HiddenHand controls={controls} />,
   }
 }
 
-function RunnerHQ({ controls, slots }: { controls: BoardControls; slots: number }) {
+function RunnerHQ({ controls, slots, matchId }: { controls: BoardControls; slots: number; matchId: string }) {
   const { v } = controls
   const fan = useRef<HTMLDivElement>(null)
   const previous = useRef<Fan>(undefined)
-  const faces = hqOrder(v.corp.hand, v.events, v.focus?.uid)
+  const faces = hqOrder(v.corp.hand, v.events, v.focus?.uid, matchId, slots)
   useLayoutEffect(() => {
     const root = fan.current!
     const before = previous.current
     previous.current = hqFan(root, faces, v.focus?.uid)
     if (before) return flipHQ(root, before, previous.current)
   }, [v, slots])
-  return faces[0]?.id ? <OpenHand controls={controls} slots={slots} access={faces} fan={fan} />
+  return faces.some(f => f.id) ? <OpenHand controls={controls} slots={slots} access={faces} fan={fan} />
     : <HiddenHand controls={controls} fan={fan} capacity={slots} />
 }
 

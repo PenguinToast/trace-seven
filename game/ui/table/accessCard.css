@@ -197,7 +197,7 @@
   z-index: 6;
   pointer-events: none;
 }
-.hqPulseTrace { filter: drop-shadow(0 0 4px #73f5d7b8); }
+.hqPulseTrace, .hqAccessLink { filter: drop-shadow(0 0 4px #73f5d7b8); }
 .hqPulseCard {
   position: absolute;
   z-index: 7;

@@ -315,7 +315,9 @@ Both identities, agenda points, credits, clicks, tags, memory and bad publicity 
 
 Both fans line up with the center of the board. In desktop replays, the near hand starts smaller to give the far hand more room, and a revealed Grip shares space with the rig below it. In games and replays, each hand fits its cards independently as the card counts change. Revealing or hiding the far hand leaves the near cards at the same size.
 
-As the Runner, you see HQ cards turn faceup one at a time as you access them. They appear in access order and stay visible until they leave HQ or the breach ends. If only the backs fit, tap the fan or the **HQ** count to inspect the cards you’ve seen. In **Both sides** replays and full-information viewing, the cards are already faceup. A pulse from HQ highlights the card being accessed in either view.
+When you access a card in HQ as the Runner, a random card back in the fan flips to reveal it. The positions are independent of the Corp’s hand order. Cards stay faceup until they leave HQ or the breach ends. If only the backs fit, tap the fan or the **HQ** count to inspect the cards you’ve seen.
+
+In **Both sides** replays and full-information viewing, the cards are already faceup. In either view, a pulse highlights the accessed card. When the access panel opens, a light travels from the card to its artwork in the panel. You can choose an action while the animation plays.
 
 Hover or press and hold a faceup card to enlarge it. Tap a card or press Enter for details. Select **+N** to open the whole hand. On a phone, the replay fan can take the place of the recent log preview. **Match log** still opens the full history.
 

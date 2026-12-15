@@ -1,10 +1,20 @@
 import { cardFlight, handLanding, type CardFlight } from './cardFlight.ts'
 import { settledCenter } from './glide.ts'
-import { visibleBox } from './motionElements.ts'
+import { midX, midY, visibleBox } from './motionElements.ts'
+import { duration } from '../animationSpeed.ts'
 import { clearFlight } from './motionLifecycle.ts'
 import { runLight } from './runLight.ts'
+import { hqTurn } from './hqFlip.ts'
 
-const ms = 1080
+export const hqLift = hqTurn + 135
+const hqTravel = 340
+// runLight's tip reaches the artwork 60% through the streak. Let the
+// card settle during the scan, so attention follows the light to the panel.
+export const hqArrival = hqLift + hqTravel * .6
+export const accessSweep = 216
+const ms = hqArrival + accessSweep
+const turned = hqTurn / ms
+const arrived = hqArrival / ms
 
 function traceHQ(flight: CardFlight, hq: Element, box: DOMRect, lane: number, x: number, y: number, delay: number) {
   const { x: a, y: b } = settledCenter(hq, box)
@@ -50,21 +60,39 @@ export function pulseHQ(table: Element, uid: string, delay: number) {
   layer.append(face)
   // Leave a turning card in place until the pulse starts to lift it.
   if (fan.querySelector('.hqFlip')) {
-    fx(card, [{ opacity: 1 }, { opacity: 1, offset: .2 }, { opacity: 0, offset: .2 }, { opacity: 0 }], ms)
-    fx(face, [{ opacity: 0 }, { opacity: 0, offset: .2 }, { opacity: 1, offset: .2 }, { opacity: 1 }], ms)
+    fx(card, [{ opacity: 1 }, { opacity: 1, offset: turned }, { opacity: 0, offset: turned }, { opacity: 0 }], ms)
+    fx(face, [{ opacity: 0 }, { opacity: 0, offset: turned }, { opacity: 1, offset: turned }, { opacity: 1 }], ms)
   } else fx(card, [{ opacity: 0 }, { opacity: 0 }], ms)
   const rest = { translate: '0 0', scale: 1, boxShadow: '0 4px 10px #02081299' }
-  const raised = { translate: '0 22.5%', scale: 1.095, boxShadow: '0 5px 11px #010610a8, 0 0 0 3px #73f5d7, 0 0 20px #73f5d7b3' }
-  fx(face, [rest, { ...rest, offset: .2, easing: 'ease-out' }, { ...raised, offset: .325 },
-    { ...raised, offset: .79, easing: 'ease-in-out' }, rest], ms)
-  const slots = [...fan.querySelectorAll(':scope > button')]
-  const index = slots.indexOf(card)
-  for (const [i, neighbor] of slots.entries()) {
-    if (i === index) continue
-    const aside = { translate: Math.min(13, width * .105) / (i - index) + 'px', filter: 'brightness(.78)' }
-    const normal = { translate: '0px', filter: 'brightness(1)' }
-    fx(neighbor, [normal, { ...aside, offset: .22 }, { ...aside, offset: .81 }, normal], ms)
+  const raised = { translate: '0 14%', scale: 1.095, boxShadow: '0 5px 11px #010610a8, 0 0 0 3px #73f5d7, 0 0 20px #73f5d7b3' }
+  fx(face, [rest, { ...rest, offset: turned, easing: 'ease-out' }, { ...raised, offset: hqLift / ms },
+    { ...raised, offset: arrived, easing: 'ease-in-out' }, rest], ms)
+  // The next access can interrupt the pulse. Keep every sleeve in place.
+  for (const neighbor of fan.querySelectorAll(':scope > button')) {
+    if (neighbor === card) continue
+    const dim = { filter: 'brightness(.78)' }, normal = { filter: 'brightness(1)' }
+    fx(neighbor, [normal, { ...dim, offset: turned }, { ...dim, offset: arrived }, normal], ms)
   }
   document.body.append(layer)
-  return clearFlight(layer, moves, card, ...(hq ? [hq] : []))
+  return { face, clear: clearFlight(layer, moves, card, ...(hq ? [hq] : [])) }
+}
+
+// The desk slides into place while the card turns. Measure both ends at
+// the top of the lift and follow the gutter, clear of the action buttons.
+export function linkHQ(face: HTMLElement, decision: Element) {
+  if (!face.isConnected || !decision.isConnected) return
+  const source = visibleBox(face), target = visibleBox(decision)
+  if (!source || !target) return
+  const x = midX(source), y = source.bottom - 7
+  const end = midY(target), gutter = Math.max(4, target.left - 23)
+  const dx = Math.sign(gutter - x), dy = Math.sign(end - y)
+  const bend = Math.min(12, Math.abs(gutter - x) / 2, Math.abs(end - y) / 2, target.left - gutter)
+  const route = `M${x} ${y} H${gutter - dx * bend} L${gutter} ${y + dy * bend} V${end - dy * bend} L${gutter + bend} ${end} H${target.left}`
+  const light = runLight('hqAccessLink', face.parentElement!)
+  light.moves.push(light.path(route, 1.5).animate([
+    { strokeDasharray: '0 102', opacity: 0 }, { opacity: .74, offset: .15 },
+    { strokeDasharray: '100 102', opacity: .65, offset: .6 }, { opacity: 0 },
+  ], duration(hqTravel)))
+  light.streak(route, hqTravel)
+  return clearFlight(light.svg, light.moves, decision)
 }
