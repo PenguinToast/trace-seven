@@ -21,7 +21,7 @@ const captions = (lines: (StructuredLog | string)[]) =>
 
 // The server fixes the audience at authorization. Old servers respond with
 // captions alone. Keep live details in that case, including the latest one.
-export function useLiveLog(snap: Snapshot, open: boolean, start: LogStart | undefined, added: StructuredLog[], observed: ChangeStep[]) {
+export function useLiveLog(snap: Snapshot, open: boolean, start: LogStart | undefined, added: StructuredLog[], observed: ChangeStep[], draftLog?: StructuredLog[]) {
   const [loaded, save] = useState<Loaded>()
   const current = loaded?.start === start ? loaded : undefined
   const { brief, perspective, admin, view } = snap
@@ -35,7 +35,7 @@ export function useLiveLog(snap: Snapshot, open: boolean, start: LogStart | unde
   const failed = !!current?.failed && current.failed.session === session
   // A run of silent decisions can leave fewer than twelve new lines in
   // the tail. Finish that history before displaying ungrouped older lines.
-  const fetch = !!start && !start.opening && !failed && (!current ||
+  const fetch = !draftLog && !!start && !start.opening && !failed && (!current ||
     (earlier === undefined ? !!current.failed : open || current.lines.length + added.length < 12))
   useEffect(() => {
     if (!start || !fetch) return
@@ -82,7 +82,10 @@ export function useLiveLog(snap: Snapshot, open: boolean, start: LogStart | unde
   const history = useMemo(() => current?.history
     ? observed.filter(b => b.step > current.start.step).concat(current.history) : observed, [current, observed])
   const initial = start?.opening ?? (current && !current.failed && earlier === undefined ? current.lines : undefined)
-  const lines = useMemo(() => initial ? initial.concat(added) : logWindow(view), [initial, added, view])
-  return { history, lines, partial: !initial,
-    failed, retry: () => save(current?.history ? { ...current, failed: undefined } : undefined) }
+  const lines = useMemo(() => draftLog ?? (initial ? initial.concat(added) : logWindow(view)), [draftLog, initial, added, view])
+  // A previous server can supply just the recent window for a draft.
+  // No saved match exists to fetch earlier pages from, even on retry.
+  const partial = draftLog ? (view.logCount ?? 0) > lines.length : !initial
+  const retry = draftLog ? undefined : () => save(current?.history ? { ...current, failed: undefined } : undefined)
+  return { history, lines, partial, failed, retry }
 }

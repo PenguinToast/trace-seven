@@ -87,8 +87,9 @@ test('A Runner author can capture a Corp reply, branch from it and change the op
   const mode = 'record'
   const start = puzzleAuthorPlay({ mode, puzzle: p })
   const key = puzzleChoice(start.view, run, p.id).action.key
-  const paused = puzzleAuthorPlay({ mode, puzzle: p, action: { key }, capture: true })
+  const paused = puzzleAuthorPlay({ mode, puzzle: p, action: { key }, capture: true, includeLog: true })
   assert.equal(paused.view.side, 'corp')
+  assert.deepEqual(paused.log, paused.view.logMessages)
   assert.deepEqual(paused.moves, [run])
   const { step, options } = paused.offer!
   const selected = options.find(o => o.move.kind === 'pass')!

@@ -5,7 +5,7 @@ import { Match } from '../engine.ts'
 import { msg, type Message } from '../engine/messages.ts'
 import { moveMessage } from '../engine/playbackMove.ts'
 import { isPreferenceKey } from '../engine/timing.ts'
-import { boardMoveKey, type BoardPlan } from '../protocol.ts'
+import { boardMoveKey, sides, type BoardPlan } from '../protocol.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { currentSolutionVersion, puzzleTurn, type PuzzleMove } from '../puzzles/types.ts'
 import { authorLines, hasRecording, withLines, type AuthorInput, type AuthorResult, type AuthorState, type OpponentStep } from '../puzzles/author.ts'
@@ -16,7 +16,7 @@ import { InvalidPick } from '../engine/errors.ts'
 import { privateBoard, withoutPreparation } from './model.ts'
 import { puzzleBreaks, puzzleChoice, puzzleMoment, puzzleOptions, puzzlePlan, puzzleReply, replayPuzzleMove } from '../puzzles/moves.ts'
 import { checkAuthoredSolution, validateDraft } from './puzzleValidation.ts'
-import type { Action, MovePlan, View } from '../types.ts'
+import type { Action, MovePlan, Side, View } from '../types.ts'
 import { parseMove } from './boardMove.ts'
 import { Invalid, check, isRecord } from './validation.ts'
 
@@ -52,6 +52,21 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
   const side = puzzle.side
   const { corp, runner } = puzzleDecks(puzzle)
   const game = new Match(puzzleSeed(puzzle), corp, runner, undefined, { ...puzzle, replay: true })
+  // Drafts have no saved match to read. Capture captions during the existing
+  // replay, before the rolling window drops them. An opponent offer can switch
+  // the displayed seat, so never combine the two private transcripts.
+  const logs = mode === 'record' && input.includeLog === true ? {
+    corp: game.transcript.project('corp').logMessages,
+    runner: game.transcript.project('runner').logMessages,
+  } : undefined
+  function apply(actor: Side, key: string, plan?: MovePlan) {
+    game.apply(actor, key, plan)
+    if (logs) for (const viewer of sides) {
+      const { logCount, logMessages } = game.transcript.project(viewer)
+      const added = logCount - logs[viewer].length
+      if (added > 0) logs[viewer].push(...logMessages.slice(-added))
+    }
+  }
   const seat = () => {
     const view = withoutPreparation(privateBoard(game.project(side, false), side))
     // The puzzle format records an approach and the ensuing window separately.
@@ -77,6 +92,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
   }]), 0, true)
   const output = (verified = false, error?: Message): AuthorResult => ({
     view: mode === 'edit' ? game.project('omni') : offer ? withoutPreparation(game.project(game.actingSeat)) : seat(),
+    ...(logs && { log: logs[offer ? game.actingSeat : side] }),
     solutionVersion: puzzle.solutionVersion, moves: line, validCount, verified, ...(error ? { error } : {}),
     ...(steps.length || offer ? { steps, offer } : {}),
     ...(states.length ? { states } : {}),
@@ -125,7 +141,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
       if (picked?.resumeTiming) game.resumeTiming(picked.resumeTiming)
       for (const step of boardMoves(game, key, picked?.plan)) {
         check(++opponentDecisions + validCount <= 400, 'Invalid puzzle')
-        game.apply(v.side, step.key, step.plan)
+        apply(v.side, step.key, step.plan)
       }
     }
   }
@@ -140,7 +156,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     // legal action or lose any part of the player's selection.
     check(!append || action.key === append.key && isDeepStrictEqual(plan ?? {}, append.plan ?? {}), 'That action is unavailable')
     if (append && game.resumeTiming()) move = { ...move, resumeTiming: currentSolutionVersion }
-    game.apply(side, action.key, plan)
+    apply(side, action.key, plan)
     const state = before(v, action)
     if (move.bundle) state.caption = moveMessage(record)
     else if (move.variant) state.caption = decisionMessage(v, action)

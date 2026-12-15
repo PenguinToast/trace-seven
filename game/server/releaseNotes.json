@@ -982,5 +982,12 @@
     "changes": [
       "Tap or hover over the sender’s name in match chat to see when a message was sent. Chat and the match log use the same clock format."
     ]
+  },
+  {
+    "id": "puzzle-recording-match-log",
+    "title": "Puzzle recording log",
+    "changes": [
+      "In the puzzle builder, the match log now shows earlier events when you resume a recording or step back."
+    ]
   }
 ]

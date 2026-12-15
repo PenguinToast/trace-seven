@@ -42,7 +42,7 @@ export function Table(match: TableProps) {
   const lessonBoard = review ? undefined : match.snap.lessonBoard
   const opponent = useOpponentHand(motion.table, board, !lessonBoard && !match.editor, match.snap)
   const side = v.side
-  const changes = useChangeFeedback(match.snap, controls, review?.playback)
+  const changes = useChangeFeedback(match, controls)
   useLayoutEffect(() => motion.plays.fit(), [motion.plays, v])
   const impact = motion.impact?.visible ? motion.impact : undefined
   useLayoutEffect(() => {

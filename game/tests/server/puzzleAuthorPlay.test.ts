@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { heistCards } from '../../heist/physical.ts'
+import { collectLog } from '../../logEvents.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
 import { blank, sample } from '../../puzzles/starters.ts'
 import { currentSolutionVersion } from '../../puzzles/types.ts'
@@ -23,6 +24,18 @@ test('The builder edits hidden cards but a preview and the recorded solution use
     assert.equal(seat.view.runner.deckOrder, undefined)
   }
   assert.throws(() => puzzleAuthorPlay({ mode: 'preview', puzzle, action: { key: 'hold' } }))
+})
+
+test('Resuming a long draft gives each solver the same full log as playing through the solution', () => {
+  for (const id of ['incubation', 'after-hours']) {
+    const puzzle = findPuzzle(id)!
+    const request = { mode: 'record', puzzle }
+    const { view, log } = puzzleAuthorPlay({ ...request, includeLog: true })
+    assert.ok(log && log.length > view.log.length)
+    assert.equal(log.length, view.logCount)
+    assert.deepEqual(log, collectLog(puzzleSolution(puzzle).views, true))
+    assert.equal(puzzleAuthorPlay(request).log, undefined)
+  }
 })
 
 test('Continuing a draft preserves an earlier Corp rez and uses current timing for the next run', () => {

@@ -7,6 +7,7 @@ import { locate, nextRemote, setupZones } from '../../puzzles/editorZones.ts'
 import { puzzleListing } from '../../puzzles/listing.ts'
 import { puzzleGoalMessage, puzzleIntelRow } from '../../puzzles/messages.ts'
 import { puzzleDecks } from '../../puzzles/setup.ts'
+import { logWindow } from '../../logEvents.ts'
 import { puzzleServerLimit, type PublishedPuzzle, type Puzzle } from '../../puzzles/types.ts'
 import { puzzleDuration } from '../puzzleLibrary.ts'
 import { rival, type BoardPlan, type Snapshot } from '../../protocol.ts'
@@ -241,6 +242,7 @@ export function Editor(props: Props) {
       puzzle={{ position, library: back, review: () => open('solution'), statsButton: null, hintsButton: null,
         revealed, reveal, complete: false }}
       editor={{
+        log: board?.log ?? logWindow(snap.view),
         recordedPayment, actionsOnly,
         panel: !recording ? panel : undefined,
         position: !editing ? undefined : {
