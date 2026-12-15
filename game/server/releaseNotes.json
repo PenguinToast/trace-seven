@@ -989,5 +989,12 @@
     "changes": [
       "In the puzzle builder, the match log now shows earlier events when you resume a recording or step back."
     ]
+  },
+  {
+    "id": "puzzle-results",
+    "title": "Puzzle results",
+    "changes": [
+      "When a puzzle ends, the Timing and Concede dialogs now close so you can see the result."
+    ]
   }
 ]

@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Puzzle results with a dialog open · December 15, 2026
+
+- Reproduced repeated rejected moves after the AI or another tab finished a puzzle while Timing or Concede was open. The old controls stayed clickable and the server replied “The match is over.” The saved result was unchanged.
+- Both walkthroughs passed all 68 emulated layouts above, including every iPhone Duo size, short landscape phones, folds, safe areas and mixed inputs. Opened each dialog before the last move and checked that the result dismissed it without sending another move. Tested Step back after a win and a loss, and Restart after stepping back. The second-tab walkthrough covered signed-in players and guests. No unexpected requests or browser errors occurred in the passing runs.
+- Used taps, clicks and keyboard activation, checked reachability and rotated ordinary mobile layouts with each dialog open. The Timing icon extends beyond its button’s inner width on small screens, so the second-tab walkthrough checked the button’s bounds and actual tap target. WebKit at 669 × 902 needed a longer test-only AI delay to finish rotation before the last move. Physical devices were not tested.
+- Verified 67 server tests, including rollback and trace privacy for stale and finished boards, all 54 official puzzles, the build, translations and release history. Used repository line endings in an isolated copy for the game checks. Verified the restarted server on port 4310 against the build.
+
 ## Match logs in puzzle recordings · December 14, 2026
 
 - Reproduced a rejected match log request after seeking in a draft. Retry repeated the same request. On a long recording, checked that all 37 captions returned, including the 19 preceding the recent window. No draft requested a saved match log after the fix.

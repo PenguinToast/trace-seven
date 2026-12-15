@@ -81,9 +81,12 @@ test('public HTTP and guest game commands reach the private OTLP collector witho
     side: 'corp', level: adaptiveLevel, deck: decks['starter-corp'], enemy: decks['starter-runner'],
   })
   const botMove = nextRevision(player.ws, match, 2)
+  const opening = await session(match).watch(player)
   await session(match).move(player, 'keep')
   await botMove
+  await assert.rejects(player.send('move', { ...session(match).stamp(opening), key: privateInput }), /board changed/)
   await session(match).move(player, 'concede')
+  await assert.rejects(session(match).move(player, 'windows'), /match is over/)
   await player.send('history', { match }, privateInput)
   await session(match).history(player)
   const closed = once(player.ws, 'close')
@@ -152,6 +155,9 @@ test('public HTTP and guest game commands reach the private OTLP collector witho
   // The same saved branch should produce a cold read and a cache hit in
   // separate traces. Only the first request should expand archived boards.
   const roots = spans.filter(s => s.name === 'ws.command')
+  const rejectedMoves = roots.map(labels).filter(s => s.operation === 'move' && s.outcome === 'rejected')
+  assert.deepEqual(rejectedMoves.map(s => s.rejection).sort(), ['match_over', 'stale_board'])
+  assert.ok(rejectedMoves.every(s => s.error_type === 'validation' && s.write_result === 'rolled_back'))
   const rejected = roots.find(s => labels(s).operation === 'rewind' && labels(s).outcome === 'rejected')!
   assert.equal(labels(rejected).write_result, 'rolled_back')
   assert.ok(spans.some(s => s.traceId === rejected.traceId && s.name === 'db.rollback'))

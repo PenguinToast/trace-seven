@@ -41,7 +41,7 @@ export function limits(db: Client) {
            ("replayExpired" IS NOT TRUE AND ("replayExpiresAt" IS NULL OR "replayExpiresAt" > $2)))`,
         [owner, Date.now()],
       )
-      check(Number(rows[0].active) < 16, 'A player has 16 open matches. Finish or concede one first.')
+      check(Number(rows[0].active) < 16, 'A player has 16 open matches. Finish or concede one first.', 'open_limit')
       check(
         !newMatch || Number(rows[0].retained) < 2000,
         'A player has 2,000 unexpired matches. A slot opens when a replay expires.',

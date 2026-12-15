@@ -6,10 +6,16 @@ import { supported } from '../registry.ts'
 import type { Side } from '../types.ts'
 import { publicOrigin } from './network.ts'
 
+// Only fixed categories may reach telemetry. Validation messages can contain
+// private details about the board or the submitted request.
+export type Rejection = 'stale_board' | 'match_over' | 'unavailable_action' | 'session' | 'missing_receipt' | 'open_limit'
+
 export class Invalid extends Error {
   readonly detail?: Message
-  constructor(message: string | Message) {
+  readonly rejection?: Rejection
+  constructor(message: string | Message, rejection?: Rejection) {
     super(typeof message === 'string' ? message : english(message))
+    this.rejection = rejection
     if (typeof message !== 'string') this.detail = message
   }
 }
@@ -20,8 +26,8 @@ export function report(error: unknown) {
   // Parser errors and engine exceptions can quote input or private card data.
   else console.error('Game operation failed', error instanceof Error ? error.name : 'Unknown error')
 }
-export function check(value: unknown, message: string | Message = 'Invalid request'): asserts value {
-  if (!value) throw new Invalid(message)
+export function check(value: unknown, message: string | Message = 'Invalid request', rejection?: Rejection): asserts value {
+  if (!value) throw new Invalid(message, rejection)
 }
 export type Fields = Record<string, unknown>
 

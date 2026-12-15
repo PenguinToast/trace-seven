@@ -288,11 +288,11 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       let previous: Receipt | undefined
       if (writer) {
         const [, authorized] = await pipeline(db, begin, writer.authorize)
-        check(authorized, 'Seat disconnected')
+        check(authorized, 'Seat disconnected', 'session')
         previous = authorized.previous
       } else await begin
       const result = await apply(previous)
-      if (writer) check(writer.canCommit(), 'Seat disconnected')
+      if (writer) check(writer.canCommit(), 'Seat disconnected', 'session')
       committing = true
       await traceStep('db.commit', commit)
       if (gameplay && observations) {
@@ -642,6 +642,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
           (before.stops && stop) ||
           before.actions.some((a) => a.key === key),
         game.reissuedMenu ? 'This choice changed after an update. Refresh the board and choose again.' : 'That action is unavailable',
+        'unavailable_action',
       )
       const pos = m.lessonPos ?? 0
       const guided = key !== 'concede' && guidedLesson(m)

@@ -345,6 +345,9 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     // A selected card's inspector belongs to this view. Don't reopen it
     // on the next prompt's focus after a move or a replay seek.
     if (selected && popup === 'detail') open('')
+    // Puzzle results stay on the board so the solver can step back. A bot
+    // or another tab can end play while a live match dialog is open.
+    if (v.winner && (popup === 'timing' || popup === 'exit')) open('')
     cancel()
     inspect(undefined)
   }

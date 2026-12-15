@@ -102,6 +102,7 @@ function checkBoard(m: Match, p: Fields) {
   check(
     p.revision === m.revision && p.branch === m.branch,
     'The board changed. Select the action again.',
+    'stale_board',
   )
 }
 
@@ -130,7 +131,7 @@ async function decide(
   const finished = !!m.winner
   const previousActivity = roomActivityMinute(m)
   if (m.winner) {
-    check(op !== 'move' || (m.puzzle && p.key === 'undo'), 'The match is over')
+    check(op !== 'move' || (m.puzzle && p.key === 'undo'), 'The match is over', 'match_over')
     if (op !== 'answer' || p.agree === true) {
       const block = rewindRestriction(m)
       check(!block, block)
