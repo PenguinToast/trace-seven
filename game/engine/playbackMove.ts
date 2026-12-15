@@ -5,7 +5,7 @@ import type { Action, CounterCost, Face, MovePlan, Side, View } from '../types.t
 import { counter } from './logMessages.ts'
 import { breakCost } from './breakPlan.ts'
 import { choiceAsMessage, declineRestMessage, iceKinds, isDeclineRestMode, pumpCounters, stealthChanges } from './gameplayMessages.ts'
-import { cardName, english, joinMessages, msg, named, recordedMessage, validMessageData, type Message } from './messages.ts'
+import { cardName, english, joinMessages, msg, named, recordedMessage, serverSlot, validMessageData, type Message } from './messages.ts'
 import { isPreferenceKey, parseStop, pauses, pauseSettings, timingChoices, timingPolicies, type Policy, type TimingChoice } from './timing.ts'
 import { serverZones } from './state.ts'
 
@@ -315,8 +315,7 @@ function destination(id: string): Message {
 }
 function name(card: CardRef): Message {
   if ('id' in card) return cardName(printedFace(cards[card.id], card.face))
-  if ('server' in card) return joinMessages([destination(card.server),
-    msg(card.zone === 'ice' ? 'ice {0}' : 'root {0}', card.position)])
+  if ('server' in card) return serverSlot(destination(card.server), card.zone, card.position)
   return msg('Facedown card')
 }
 function parts(...items: (Message | undefined)[]) {

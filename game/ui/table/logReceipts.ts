@@ -1,10 +1,13 @@
 import { cardAlias, joinMessages, labeled, msg } from '../../engine/messages.ts'
-import { clicks, line, plays, type StructuredLog } from '../../engine/logMessages.ts'
-import { stableJSON } from '../../stableJSON.ts'
+import { clicks, line, type StructuredLog } from '../../engine/logMessages.ts'
+import { sameJSON } from '../../engine/playbackDelta.ts'
 import { logPrice } from './logPrice.ts'
 import type { ChangeRow, ChangeStep } from './changeSummary.ts'
 
-export type Receipt = Pick<ChangeStep, 'step' | 'rows' | 'cascades'> & { standalone: boolean }
+export type Receipt = Pick<ChangeStep, 'step' | 'rows' | 'cascades'> & {
+  standalone: boolean
+  movements?: { offset: number; row: ChangeRow }[]
+}
 
 export type PricedLog = StructuredLog & { clickCost?: number }
 export const clickCostLabel = (cost: number) => msg('Spend {0}', clicks(cost))
@@ -29,16 +32,11 @@ export function playCaptions(lines: StructuredLog[], logCount: number | undefine
     const at = note.playAt
     if (at === undefined || at < first || at >= first + i || receipts.get(i + 1)?.some(r => !r.standalone)) continue
     const play = lines[at - first]
-    // Require a two-part source caption and the matching public card reference.
+    // The transcript already resolved this copy's play in the viewer's
+    // history. Strip just the note's repeated source, not the play's context.
     const { 0: card, 1: suffix, 2: extra } = note.message.args ?? {}
     if (!play.side || note.side !== play.side || note.message.key !== '@join' ||
         typeof card !== 'object' || card.key !== '@card' || typeof suffix !== 'object' || extra !== undefined) continue
-    // A card can grant another play. The note belongs to the played
-    // card, never to the granting card at the end of the caption.
-    const source = play.message.args?.[1]
-    const action = plays(play.side, card)
-    const expected = typeof source === 'object' && source.key === '@card' ? joinMessages([action, source]) : action
-    if (stableJSON(play.message) !== stableJSON(expected)) continue
     const previous = captions.get(at) ?? play
     captions.set(at, line(play.side, play.kind, previous.message, suffix))
     captions.set(first + i, null)
@@ -63,6 +61,7 @@ export function logReceipts(lines: StructuredLog[], logCount: number | undefined
   for (const batch of history.toReversed()) {
     const newer = logCount !== undefined && batch.logCount !== undefined ? logCount - batch.logCount : 0
     const end = lines.length - newer
+    const position = (ordinal: number) => end - (batch.logCount! - ordinal)
     const added = batch.newLines ?? 0
     if (end < 0 || end > lines.length || (!end && added)) continue
     const parts = new Map<number, Receipt>()
@@ -74,27 +73,33 @@ export function logReceipts(lines: StructuredLog[], logCount: number | undefined
     }
     for (const price of batch.prices ?? []) {
       if (batch.logCount === undefined) continue
-      const index = end - (batch.logCount - price.at)
+      const index = position(price.at)
       if (index <= 0 || index > end) continue
       const side = lines[index - 1].side
       if (!side) continue
       at(index).rows.push({ side, ...logPrice(price), logAt: price.at, deltas: [] })
     }
-    const rows = batch.rows.flatMap(details)
-    for (const [i, row] of rows.entries()) {
+    // A silent bank change has no caption. Preserve its order in the
+    // ledger without assigning it to a withdrawal. The same applies to
+    // a triggered deposit whose run-start caption has already passed.
+    let latest = 0
+    const bank: ChangeRow[] = []
+    function flushBank(index: number) {
+      if (bank.length && index >= 0) append(index, { step: batch.step, rows: bank.slice(), standalone: true })
+      bank.length = 0
+    }
+    for (const row of batch.rows.flatMap(details)) {
       const ordinal = row.logAt ?? row.drawAt
-      // Multiple deposits can share the run caption or happen after an
-      // order prompt. Keep each with its payout in ledger order, even
-      // when the caption precedes another copy's payout.
-      const next = rows[i + 1], deposit = row.deltas[0]
-      if (batch.logCount !== undefined && next?.logAt &&
-          (row.standalone === 'bank' || ordinal !== undefined && (rows[i - 1]?.logAt ?? 0) > ordinal) &&
-          deposit?.kind === 'storedCredits' && deposit.amount > 0 &&
-          next.deltas.some(d => d.kind === 'storedCredits' && d.amount < 0 && !d.reason && d.bank === deposit.bank) &&
-          next.deltas.some(d => d.kind === 'credits' && d.amount > 0)) {
-        const before = end - (batch.logCount - next.logAt) - 1
-        if (before >= 0) append(before, { step: batch.step, rows: [row], standalone: true })
-        continue
+      if (batch.logCount !== undefined && row.deltas.length) {
+        if (row.standalone === 'bank' || (ordinal !== undefined && ordinal < latest &&
+            row.deltas.every(d => d.kind === 'storedCredits' && d.amount > 0 && !d.reason))) {
+          if (ordinal === undefined || position(ordinal) > 0) bank.push(ordinal === undefined ? row : { ...row, logAt: undefined })
+          continue
+        }
+        if (ordinal !== undefined && ordinal > latest) {
+          flushBank(position(ordinal) - 1)
+          latest = ordinal
+        }
       }
       if (ordinal === undefined || batch.logCount === undefined) {
         // A silent movement or an inferred change is not a consequence
@@ -102,16 +107,23 @@ export function logReceipts(lines: StructuredLog[], logCount: number | undefined
         separate.rows.push(row)
         continue
       }
-      const index = end - (batch.logCount - ordinal)
+      const index = position(ordinal)
       if (index <= 0 || index > end) continue
+      // Link to the same seat-local ordinal as the debit. Keep the
+      // original caption and receipt available until the action resolves.
+      if (row.movement) {
+        const owner = position(row.movement.owner)
+        if (owner > 0 && owner < index) (at(owner).movements ??= []).push({ offset: index - owner, row })
+      }
       const line = lines[index - 1]
       if (!row.destination && !row.faces?.length && !row.revealed && !row.award && !row.deltas.length &&
-          (line.raw === row.label || line.raw.toLowerCase() === row.side + ' ' + row.label.toLowerCase())) continue
+          sameJSON(line.message, row.logMessage?.message ?? row.labelMessage)) continue
       at(index).rows.push(row)
     }
+    flushBank(end)
     for (const cascade of batch.cascades ?? []) {
       const ordinal = typeof cascade.owner === 'number' ? cascade.owner : undefined
-      const index = ordinal && batch.logCount !== undefined ? end - (batch.logCount - ordinal) : undefined
+      const index = ordinal && batch.logCount !== undefined ? position(ordinal) : undefined
       if (index !== undefined && (index <= 0 || index > end)) continue
       const part = index === undefined ? separate : at(index)
       const cascades = part.cascades ??= []
@@ -122,6 +134,7 @@ export function logReceipts(lines: StructuredLog[], logCount: number | undefined
       const earlier = !receipt.standalone && list.find(r => !r.standalone)
       if (earlier) {
         earlier.rows.push(...receipt.rows)
+        if (receipt.movements) (earlier.movements ??= []).push(...receipt.movements)
         if (receipt.cascades) (earlier.cascades ??= []).push(...receipt.cascades)
       } else if (receipt.standalone) list.push(receipt)
       else list.unshift(receipt)

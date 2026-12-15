@@ -1,4 +1,4 @@
-import type { LogRef } from './transcript.ts'
+import type { GainReceipt, LogRef, TrashReceipt } from './transcript.ts'
 import type { Interruption } from './interruption.ts'
 import { offer, type Offer } from './effects.ts'
 import type { RegisteredDefinition } from './publicQuestion.ts'
@@ -930,7 +930,7 @@ export interface Game {
   report(event: PlayEvent, text: L.StructuredLog, audience?: Side, detail?: BoardDetail): void
   drawTogether(): Flow
   draw(side: Side, n: number): Flow
-  gain(side: Side, n: number, source?: Piece | string, receipt?: LogRef): void
+  gain(side: Side, n: number, source?: Piece | string, receipt?: GainReceipt): void
   withdraw(card: Piece, amount: number, order?: 'poolFirst'): number
   changeClicks(side: Side, amount: number, source?: Piece, receipt?: 'included'): void
   spendClicks(side: Side, amount: number, source: Piece | Piece[]): void
@@ -943,7 +943,7 @@ export interface Game {
   tag(n: number, asCost?: boolean, source?: Piece): Flow
   uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'removed' | 'scored', side?: Side): Flow
   removeFromGame(p: Piece, text?: L.StructuredLog): void
-  trash(p: Piece, faceup?: boolean): Flow
+  trash(p: Piece, faceup?: boolean, receipt?: TrashReceipt): Flow
   move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side?: Side, context?: MoveContext): void
   trashMany(cards: Piece[], actor?: TrashActor, mode?: 'faceup' | 'sabotage'): Flow
   shuffle(side: Side, batch?: ShuffleBatch): void

@@ -10,6 +10,7 @@ import { breakers, outsidePumps, rankPumps, checkBreakerActivation } from './bre
 import { handReason, isEventOrOperation, playQuote } from './playPlan.ts'
 import { offerInstalls } from './installPlan.ts'
 import type { Match } from './match.ts'
+import type { LogRef } from './transcript.ts'
 import { priorityPhase, type Stop } from './timing.ts'
 import { action, def, priced, printed, warn } from './pieces.ts'
 import { rezCandidate, rezQuote, rezReason } from './rez.ts'
@@ -235,11 +236,13 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
   return options
 }
 
-type TrashCost = { g: Match; p: Piece; remaining: number }
+// Older paused selections have no recorded owner. Never guess one from
+// a log cursor that may already include reactions and private captions.
+type TrashCost = { g: Match; p: Piece; remaining: number; owner?: LogRef }
 type BasicCost =
   | { kind: 'remove-tag'; g: Match }
   | { kind: 'advance'; g: Match; p: Piece; payer?: Piece | 'pool' }
-  | { kind: 'trash-resource'; g: Match; p: Piece; remaining?: number }
+  | { kind: 'trash-resource'; g: Match; p: Piece; remaining?: number; owner?: LogRef }
 
 const basicCost = mechanic('basic-action', function* (data: BasicCost): Flow {
   const { g } = data
@@ -255,7 +258,7 @@ const basicCost = mechanic('basic-action', function* (data: BasicCost): Flow {
     g.transcript.detail(entry, { kind: 'clickCost', side: 'corp', amount: -1 })
     return yield* g.emit('advance', p)
   }
-  if (data.remaining !== undefined) return yield* payTrashCost({ g, p, remaining: data.remaining })
+  if (data.remaining !== undefined) return yield* payTrashCost({ g, p, remaining: data.remaining, owner: data.owner })
   const hq = quotePrice(0, collectPrice(g, p, trashResourceAdjustment(g, p)).parts)
   const entry = g.log(L.line('corp', 'economy', trashResourcePayment, ...g.attribution(undefined, p),
     hq.paid > 0 && trashFromHQ(hq.paid)))
@@ -265,7 +268,7 @@ const basicCost = mechanic('basic-action', function* (data: BasicCost): Flow {
   }
   g.transcript.detail(entry, { kind: 'clicks', side: 'corp', amount: -1 })
   g.claimPayment(entry)
-  return yield* payTrashCost({ g, p, remaining: hq.paid })
+  return yield* payTrashCost({ g, p, remaining: hq.paid, owner: entry })
 }, (child, state) =>
   state.kind === 'advance' ? child.pays('corp', state.p, 1, 'advance') :
   state.kind === 'remove-tag' ? child.pays('runner', undefined, 2) :
@@ -274,14 +277,15 @@ const basicCost = mechanic('basic-action', function* (data: BasicCost): Flow {
 })
 
 function* payTrashCost(data: TrashCost): Flow {
-  const { g, p, remaining } = data
-  if (remaining <= 0) return yield* g.trash(p)
+  const { g, p, remaining, owner } = data
+  if (remaining <= 0) return yield* g.trash(p, false, owner && { owner, role: 'result' })
   return yield* chooseTrash(data)
 }
 
 const selectedTrash = reply(function* (data: TrashCost, card?: Piece): Flow {
+  const { g, owner } = data
   data.remaining--
-  return yield* basicCost.resolve({ ...data, kind: 'trash-resource' }, data.g.trash(card!))
+  return yield* basicCost.resolve({ ...data, kind: 'trash-resource' }, g.trash(card!, false, owner && { owner, role: 'cost' }))
 })
 
 const chooseTrash = ask({ choose: 'trash-from-hq' },

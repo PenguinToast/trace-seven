@@ -74,6 +74,8 @@ Use `gainFrom` for credits granted by an agenda or operation. Use `gain` for oth
 
 For a payout from a card into its owner’s pool, use `g.withdraw(card, amount)`. Both ledger entries then belong to the gain, even if the card leaves play immediately. When an install, rez, click, play or run loads the card, pass that action as the third argument to `g.store`. Leave it off for an independent change. Give a triggered gain its own entry even when it refunds an earlier payment.
 
+Use [`firstFullBreakRefund`](shared/ice.ts) for a breaker that earns credits the first time each turn it fully breaks a piece of ice. It records the reward on the breaking copy’s gain so the log can show it once even when other triggers resolve first.
+
 Place counters through the shared effects when other abilities can observe the placement. Pass the actor to `trashMany` and select all simultaneous targets before moving any of them. A canceled effect must leave its target unchanged.
 
 Use stable rule values for options that share a kind and target. [Recovery](../../REPLAY.md#adding-rule-state) tracks answers centrally, so a card can keep an earlier choice in a local variable while waiting for the next prompt. When changing a multi-step effect, test the outcome after the next answer, including any intervening reaction or payment.

@@ -9,13 +9,13 @@ import { boardEvents, logWindow } from '../../logEvents.ts'
 import { policyRoll } from '../../policyRoll.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
 import { move, start as startPuzzle } from '../puzzles/play.ts'
-import type { BoardDetail, BoardReceipt, BoardEvent, ResourceChange, View } from '../../types.ts'
+import type { BoardDetail, BoardReceipt, BoardEvent, ResourceChange, TrashEvent, View } from '../../types.ts'
 import { logRows } from '../../ui/table/breakLog.ts'
 import { earlierReplaySteps, projectStep } from '../../ui/table/logHistory.ts'
 import { hasDetails, type ChangeRow, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { logReceipts } from '../../ui/table/logReceipts.ts'
 import { checkBoardDetails } from './boardAudit.ts'
-import { checkPaymentClaims, checkPayments } from './paymentAudit.ts'
+import { checkPaymentClaims, checkPayments, checkTrashClaims } from './paymentAudit.ts'
 import { checkOwners, ledger } from './receiptChecks.ts'
 
 const decks = { ...library, ...worlds2026().decks }
@@ -95,6 +95,7 @@ function game(c: string, r: string, index: number) {
   const memory: Record<'corp' | 'runner', Memory> = { corp: {}, runner: {} }
   let previous = g.frame()
   const lines = new Map(viewers.map(v => [v, logWindow(previous[v]!).slice()]))
+  const trashes = new Map(viewers.map(v => [v, [] as TrashEvent[]]))
   const tape = [previous.omni!], summaries: ChangeStep[] = []
   const near: View['side'] = index % 2 ? 'corp' : 'runner'
   for (let step = 1; !g.winner; step++) {
@@ -136,7 +137,10 @@ function game(c: string, r: string, index: number) {
         details += rows.length
         const { events, resources, facts } = coverage.get(viewer)!
         for (const d of view.resources ?? []) resources.add(d.kind)
-        for (const e of boardEvents(before, view)) events.add(e.kind)
+        for (const e of boardEvents(before, view)) {
+          events.add(e.kind)
+          if (e.kind === 'trash' && e.owner !== undefined) trashes.get(viewer)!.push(e)
+        }
         for (const fact of view.boardReceipts ?? []) {
           facts.add(fact.kind)
           if (!('uid' in fact)) continue
@@ -161,6 +165,7 @@ function game(c: string, r: string, index: number) {
     decisions++
     previous = frame
   }
+  for (const viewer of viewers) checkTrashClaims(lines.get(viewer)!, trashes.get(viewer)!)
   // Seek backwards from the final position so cached summaries also see
   // the original viewer changes, clipped windows and multiple encounters.
   for (const index of [tape.length - 1, Math.floor(tape.length / 2)]) {

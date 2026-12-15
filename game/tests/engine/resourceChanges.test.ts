@@ -1,4 +1,10 @@
 import { cardAlias, cardName, joinMessages, msg } from '../../engine/messages.ts'
+import * as L from '../../engine/logMessages.ts'
+import { Match } from '../../engine.ts'
+import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
+import { sample } from '../../puzzles/starters.ts'
+import { checkTrashClaims } from '../audit/paymentAudit.ts'
+import { reopen } from './restore.ts'
 import type { View } from '../../types.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -13,6 +19,57 @@ function at(view: View, line: string, first = false) {
   assert.notEqual(i, -1, line)
   return view.logCount! - view.log.length + i + 1
 }
+
+test('HQ costs and the direct result retain the seat-local payment across AU Co. triggers and restore', () => {
+  const p = sample('corp', x => x)
+  p.clicks = 3
+  p.corp.identity = 'au_co_the_gold_standard_in_clones'
+  p.corp.scored = ['send_a_message']
+  p.corp.hand = ['petty_cash', 'hedge_fund']
+  p.runner.identity = 'sebastiao_souza_pessoa_activist_organizer'
+  p.runner.tags = 1
+  p.rig = ['manuel_lattes_de_moura']
+  const { corp, runner } = puzzleDecks(p)
+  const game = new Match(puzzleSeed(p), corp, runner, undefined, p, true)
+  game.log(L.corp(L.card(game.corp.hand[0])), 'corp')
+  step(game, 'trash-resource')
+  const paid = game.frame()
+  assert.notEqual(paid.corp.logCount, paid.runner.logCount)
+  step(game, 'select')
+  for (const g of [game, reopen(game)]) {
+    step(g, 'select')
+    assert.equal(g.corp.identity.counters.power, 2)
+    for (const seat of ['corp', 'runner', 'omni', 'spectator'] as const) {
+      const owner = paid[seat]!.logCount!
+      const view = g.project(seat)
+      const trash = view.events!.filter(e => e.kind === 'trash')
+      checkTrashClaims(view.logMessages!, trash)
+      assert.throws(() => checkTrashClaims(view.logMessages!, trash.slice(1)), /Missing or duplicate trash link/)
+      assert.deepEqual(trash.map(e => [e.owner, e.role]), [[owner, 'cost'], [owner, 'cost'], [owner, 'result']])
+      assert.ok(trash[1].at > trash[0].at + 1, 'AU Co. resolved between the two selections')
+      if (seat === 'corp' || seat === 'omni') assert.deepEqual(trash.slice(0, 2).map(e => e.id), p.corp.hand)
+      else assert.ok(trash.slice(0, 2).every(e => !e.id && !e.uid))
+      assert.equal(trash[2].id, 'manuel_lattes_de_moura')
+    }
+  }
+})
+
+test('Trashing a host claims the target resource only, even when its hosted card is also an installed resource', () => {
+  const p = sample('corp', x => x)
+  p.runner.tags = 1
+  p.rig = [{ id: 'hackerspace', hosted: ['the_artist'] }]
+  const { corp, runner } = puzzleDecks(p)
+  const g = new Match(puzzleSeed(p), corp, runner, undefined, p)
+  step(g, 'trash-resource', g.rig[0])
+  const view = g.project('runner')
+  const [host, child] = view.events!.filter(e => e.kind === 'trash')
+  assert.equal(host.id, 'hackerspace')
+  assert.equal(host.role, 'result')
+  assert.equal(host.owner, view.resources!.find(r => r.reason === 'paid')!.owner)
+  assert.equal(child.id, 'the_artist')
+  assert.equal(child.role, undefined)
+  assert.equal(child.owner, undefined)
+})
 
 test('Manegarm charges only the selected cost and names the outcome before the breach for every viewer', () => {
   for (const [choice, clicks, credits, receipt] of [

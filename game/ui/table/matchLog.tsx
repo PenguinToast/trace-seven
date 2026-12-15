@@ -32,7 +32,8 @@ import type { LogTimeMode } from './useTableControls.ts'
 import { LogTime, useLogClock, type LogClock } from './LogTime.tsx'
 import { earlierReplaySteps, logTimes } from './logHistory.ts'
 import { english, type Message } from '../../engine/messages.ts'
-import { resourceTrashLog } from './resourceTrashLog.ts'
+import { sameJSON } from '../../engine/playbackDelta.ts'
+import { paidActionLog } from './paidActionLog.ts'
 import { pricedReceipt } from './logPrice.ts'
 import { LogCost } from './LogCost.tsx'
 import { LogClickCost } from './LogClickCost.tsx'
@@ -88,18 +89,20 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
     }
   }
   addReceipts(0)
-  for (let index = 0; index < lines.length; index++) {
-    const line = lines[index]
+  const folded = new Set<number>()
+  let lastCaption: StructuredLog | undefined
+  for (const [index, line] of lines.entries()) {
+    if (folded.has(index)) continue
     const ordinal = (logCount ?? lines.length) - lines.length + index + 1
-    const trash = resourceTrashLog(lines, index, receipts)
-    if (trash) {
-      const { action, cost, through, receipt } = trash
+    const payment = paidActionLog(line, index, receipts)
+    if (payment) {
+      const { action, cost, children, receipt } = payment
+      for (const child of children) folded.add(child)
       const display = language.parts(action, systems)
-      const last = ordinal - 1 + through - index
+      const last = ordinal - 1 + (children.at(-1) ?? index) - index
       group.entries.push({ at: ordinal - 1, notedAt: last, repeatedAt: last, count: 1,
         event: { kind: line.kind, side: line.side, parts: display }, display, raw: english(action),
-        cost, original: lines.slice(index, through + 1), receipt })
-      index = through
+        cost, original: [line, ...children.map(i => lines[i])], receipt })
       continue
     }
     const summary = captions.get(ordinal)
@@ -118,7 +121,7 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
       group = { turn: solver && side ? puzzleTurn({ turn, active: side }, solver) : turn, side, entries: [] }
     } else {
       const prev = group.entries.at(-1)
-      if (prev?.raw === raw && !prev.cost && prev.clickCost === clickCost && !prev.receipt && !receipts.has(index + 1)) {
+      if (prev && !prev.cost && !prev.receipt && !receipts.has(index + 1) && sameJSON(lastCaption, entry)) {
         prev.count++
         prev.repeatedAt = ordinal - 1
       } else {
@@ -126,6 +129,7 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
         const event = { kind: entry.kind, tagChange: entry.tagChange, side, parts: display }
         group.entries.push({ at: ordinal - 1, original: summary?.original, raw, clickCost, event, display, count: 1 })
       }
+      lastCaption = entry
       if (play) played.set(ordinal, group.entries.at(-1)!)
     }
     addReceipts(index + 1)

@@ -12,7 +12,7 @@ export function ledger(changes: ResourceChange[], grouped?: Map<number, number>)
   const totals = new Map<string, number>()
   for (const d of changes) {
     const owner = typeof d.owner === 'number' ? grouped?.get(d.owner) ?? d.owner : d.owner
-    const account = [owner, d.side, d.kind, d.reason, Math.sign(d.amount),
+    const account = [owner, d.side, d.kind, d.reason, d.activation, Math.sign(d.amount),
       d.sourceUid, d.sourceId, d.source, d.bankUid ?? d.bank].join('|')
     totals.set(account, (totals.get(account) ?? 0) + d.amount)
   }
@@ -73,6 +73,15 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[], previ
       assert.ok(at <= event.at)
       if (parent(at)) assert.ok(view.events?.some(e => e.kind === 'reveal' && e.at === at), 'Missing reveal')
       if (viewer !== 'omni' && viewer !== event.side) assert.equal(event.handUid, undefined, 'Private transfer exposed')
+    }
+    if (event.kind === 'trash') {
+      if (event.zone === 'hand' && viewer !== 'omni' && viewer !== event.side)
+        assert.equal(event.uid, undefined, 'Private trash handle exposed')
+      if (event.owner !== undefined || event.role !== undefined) {
+        assert.ok(event.owner && event.owner < event.at && (event.role === 'cost' || event.role === 'result'),
+          'Invalid trash action link')
+        parent(event.owner)
+      }
     }
     if (event.kind === 'resolve' && event.owner !== undefined) {
       assert.ok(event.offset && event.owner <= event.at)
@@ -148,9 +157,7 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[], previ
           assert.equal(line.message.key, '@join')
           assert.deepEqual(line.message.args?.[0], gain(delta.side, delta.amount), 'Wrong refund amount')
           assert.deepEqual(line.message.args?.[1], delta.sourceMessage, 'Wrong refund source')
-          const prior = view.events?.find(e => e.at === at - 1 && !e.offset)
-          assert.ok(prior?.kind === 'run' && prior.break?.full, 'Hidden gain without its full break')
-          assert.deepEqual(prior.break.source, { id: delta.sourceId, uid: delta.sourceUid }, 'Wrong breaker copy')
+          assert.ok(delta.sourceUid && delta.activation === 'refund', 'Hidden gain without its full break')
         }
       }
       assert.equal(at ?? row.standalone, delta.owner, 'Misplaced resource change ' + row.label)

@@ -14,6 +14,7 @@ import { cardLocations, fundingMessage } from './choiceLabels.ts'
 
 type Activation = { at: number; cost: number; boost?: BreakerBoost }
 export type ChangeRow = {
+  inlineMessage?: Message
   side: Side
   label: string
   labelMessage?: Message
@@ -35,6 +36,7 @@ export type ChangeRow = {
   blockedSteal?: string
   drawAt?: number
   logAt?: number
+  movement?: BoardChange['movement']
   activations?: Activation[]
   captioned?: boolean
   faces?: Face[]
@@ -96,12 +98,10 @@ function captionedGain(view: View, { logAt, deltas }: ChangeRow) {
   if (d.kind !== 'credits' || d.amount <= 0 || d.reason) return false
   // Basic credit actions and system rewards include the gain in their text.
   if (!d.sourceId) return !d.sourceUid
-  if (!d.sourceUid || view.logCount === undefined || !view.logMessages) return false
+  if (d.activation !== 'refund' || !d.sourceUid || view.logCount === undefined || !view.logMessages) return false
   const line = view.logMessages[logAt - view.logCount + view.logMessages.length - 1]
   return line?.side === d.side && line.kind === 'economy' &&
-    sameJSON(line.message, joinMessages([gain(d.side, d.amount), d.sourceMessage ?? cardAlias(d.source)])) &&
-    view.events?.some(e => e.kind === 'run' && e.at === logAt - 1 && e.break?.full &&
-      e.break.source.uid === d.sourceUid && e.break.source.id === d.sourceId)
+    sameJSON(line.message, joinMessages([gain(d.side, d.amount), d.sourceMessage ?? cardAlias(d.source)]))
 }
 
 // Consecutive payments can share a line, but never net gains against
@@ -128,7 +128,7 @@ function resourceRows(previous: View | undefined, current: View, targets: BoardC
     const first = row?.deltas[0]
     const sameOwner = !inferred && typeof r.owner === 'number' &&
       r.owner === first?.owner
-    if (!row || !!row.inferred !== inferred || row.side !== r.side || row.label !== r.source ||
+    if (!row || !!row.inferred !== inferred || row.side !== r.side || !r.sourceMessage || !sameJSON(first?.sourceMessage, r.sourceMessage) ||
         row.deltas[0]?.sourceId !== r.sourceId || row.deltas[0]?.identity !== r.identity ||
         !sameOwner) {
       const labelMessage = r.sourceMessage ?? (r.sourceId ? cardAlias(r.source) : msg(r.source))
@@ -286,7 +286,7 @@ export function summarizeChanges(previous: View | undefined, current: View) {
   const targets = previous ? boardChanges(previous, current) : []
   const rows = resourceRows(previous, current, targets)
   const clickCosts: [at: number, cost: number][] = []
-  for (const { side, label, labelMessage, logMessage, compactMessage, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, drawAt, logAt, captioned, clickCost, faces, revealed, advanceFrom, destination, standalone } of targets.flatMap(t => t.parts ?? [t])) {
+  for (const { side, label, labelMessage, logMessage, inlineMessage, compactMessage, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, drawAt, logAt, movement, captioned, clickCost, faces, revealed, advanceFrom, destination, standalone } of targets.flatMap(t => t.parts ?? [t])) {
     if (clickCost && logAt) clickCosts.push([logAt, clickCost])
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
@@ -298,10 +298,12 @@ export function summarizeChanges(previous: View | undefined, current: View) {
     const row: ChangeRow = { side, label, labelMessage, compactLabel, compactMessage, deltas: [], break: hit, award, faces }
     // Reuse the same formatting as the match log for verbatim event lines.
     if (logMessage && !played) row.logMessage = logMessage
+    if (inlineMessage) row.inlineMessage = inlineMessage
     if (standalone) row.standalone = standalone
     if (captioned) row.captioned = true
     if (drawAt !== undefined) row.drawAt = drawAt
     if (logAt !== undefined) row.logAt = logAt
+    if (movement) row.movement = movement
     if (revealed) row.revealed = revealed
     if (destination) {
       row.destination = destination

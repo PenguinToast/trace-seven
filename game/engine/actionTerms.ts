@@ -22,6 +22,10 @@ export function paymentAmount(clicks: number, credits = 0) {
 }
 export const gainCredits = (amount: number): ActionTerms => ({ effect: msg('Gain {0}₡', amount), creditGain: true })
 
+export const basicSources = {
+  credit: 'Gain credit', 'remove-tag': 'Remove tag', advance: 'Advance', 'trash-resource': 'Trash resource', run: 'Run',
+}
+
 const basicEffects = {
   play: msg('Play'), install: msg('Install'), advance: msg('Advance'), rez: msg('Rez'), score: msg('Score'),
 }

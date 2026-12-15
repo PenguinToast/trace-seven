@@ -259,7 +259,9 @@ Scroll up to read earlier messages. Incoming messages leave your place alone. Ta
 
 In **Match log**, tap a card name to inspect what caused a free rez, swap, extra access or other effect. Expand a play, install or rez to see the starting and final credit costs when a card changes the price. The table lists the public source and amount of each discount or increase. If you spend hosted or temporary credits, the payment lists where those credits came from. Older recordings show the details available when you played.
 
-When the Corp trashes a tagged Runner’s resource, the completed action and its cost share one entry. If the Corp also had to trash cards from HQ, expand the entry to see how many each source required. The Corp can inspect the trashed cards in a separate private list. Unfinished payments and intervening effects stay in order.
+When the Corp trashes a tagged Runner’s resource, the completed action and its cost share one entry. If the Corp also had to trash cards from HQ, expand the entry to see how many each source required. The Corp can inspect the trashed cards in a separate private list. Triggered effects and cards lost with a host keep their own entries. Payments still in progress and older recordings without a link to the action show the individual trashes.
+
+Expand a hosted install to inspect the host. For a card on ice or in a server’s root, the log keeps the server and position at the time of installation. If the host’s identity was hidden from you, only its location appears. A later swap or rez leaves the earlier entry unchanged.
 
 Tap an amount or a term with a dotted underline for its glossary definition. You can also hover or use Tab. Tap again or press Escape to close the definition. Solid underlines open cards. The same controls work in the recent log and expanded costs. You can search for amounts in words, such as **3 credits** or **1 click**. Screen readers get the amount, unit and definition.
 

@@ -133,3 +133,23 @@ test('Each separate deposit precedes its payout with automatic or manual trigger
     assert.deepEqual(credits, [1, 6, -6, 1, 6, -6])
   }
 })
+
+test('Interleaved silent deposits stay independent and preserve ledger order on rejoin', () => {
+  const g = fixture(true)
+  const a = install(g, 'side_hustle'), b = install(g, 'side_hustle')
+  start(g)
+  const before = g.project('runner')
+  g.store(a, 1)
+  g.store(b, 2)
+  g.withdraw(a, 1, 'poolFirst')
+  g.store(a, 3)
+  g.withdraw(b, 2)
+  g.withdraw(a, 3)
+  const view = g.project('runner')
+  const { lines, history } = rejoin(before, [view])
+  const entries = logReceipts(lines, view.logCount, history)
+  const deposits = [...entries].sort(([i], [j]) => i - j).flatMap(([at, groups]) =>
+    groups.filter(r => r.standalone).flatMap(r => r.rows.flatMap(row =>
+      row.deltas.map(d => [at, d.owner, d.amount]))))
+  assert.deepEqual(deposits, [[0, 'bank', 1], [0, 'bank', 2], [1, 'bank', 3]])
+})

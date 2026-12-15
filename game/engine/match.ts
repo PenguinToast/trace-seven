@@ -1,6 +1,6 @@
 import { advancementAdjustment, scoreCandidate, scoreReason } from './agenda.ts'
 import { explainCardActions } from './unavailable.ts'
-import { cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
+import { cardName, english, labeled, msg, serverName, serverSlot, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import { collectPrice, quotePrice, recordPrice, type Price, type PricePart } from './priceDetails.ts'
 /** Native generators run one obligation at a time. The named stages
@@ -54,7 +54,7 @@ import { afterDecision, prepareResponse, quoteWindow, type Prepared } from './pr
 import { turnPassQuote, type TurnPasses } from './turnPass.ts'
 import { finishRun, makeRun, movementOptions, reportRunStop, runCosts } from './run.ts'
 import { encounterIce, fireSub, breakSubs, printedLeft, breakLimit, subs } from './encounter.ts'
-import { Transcript, type LogRef } from './transcript.ts'
+import { Transcript, type GainReceipt, type LogRef, type TrashReceipt } from './transcript.ts'
 import { Resources, basicSource, type AbilityName, type HiddenCost, type ResourceSource } from './resources.ts'
 import { Cascades } from './cascades.ts'
 import { Payments, creditSources, gain, gainFrom, modifierCredits, money } from './payments.ts'
@@ -537,7 +537,7 @@ export class Match implements Game {
     const via = cause && cause !== target ? this.resources.attribution(cause) : []
     this.logBoard({ kind: 'counter', uid: target.uid, counter: 'advancement', amount }, L.corp(effect, ...via))
   }
-  gain(side: Side, n: number, source?: Piece | string, receipt?: LogRef) {
+  gain(side: Side, n: number, source?: Piece | string, receipt?: GainReceipt) {
     gain(this, side, n, this.effectSide, source, receipt)
   }
   changeClicks(side: Side, amount: number, source: Piece | null = this.effectSource ?? null, receipt?: 'included') {
@@ -849,7 +849,8 @@ export class Match implements Game {
     const s = this.servers.find((s) => s.id === p.server)
     if (!s) return msg('Facedown card')
     const i = s.ice.indexOf(p)
-    return joinMessages([serverName(s.label), i >= 0 ? msg('ice {0}', i + 1) : msg('root {0}', s.root.indexOf(p) + 1)])
+    const server = serverName(s.label)
+    return i >= 0 ? serverSlot(server, 'ice', i + 1) : serverSlot(server, 'root', s.root.indexOf(p) + 1)
   }
   pick(
     side: Side,
@@ -1123,13 +1124,14 @@ export class Match implements Game {
   private *settleUninstall(): Flow {
     if (this.payments.pending) return yield* this.payments.settle(this)
   }
-  *trash(p: Piece, faceup = false): Flow {
-    return yield* this.trashMany([p], undefined, faceup ? 'faceup' : undefined)
+  *trash(p: Piece, faceup = false, receipt?: TrashReceipt): Flow {
+    return yield* this.trashBatch([p], undefined, faceup ? 'faceup' : undefined, receipt)
   }
-  *trashMany(cards: Piece[], actor: TrashActor = this.effectSide ?? this.active, mode?: 'faceup' | 'sabotage' | 'replace'): Flow {
+  *trashMany(cards: Piece[], actor?: TrashActor, mode?: 'faceup' | 'sabotage' | 'replace'): Flow {
     return yield* this.trashBatch(cards, actor, mode)
   }
-  private *trashBatch(cards: Piece[], actor: TrashActor, mode?: 'faceup' | 'sabotage' | 'damage' | 'replace'): Flow {
+  private *trashBatch(cards: Piece[], actor: TrashActor = this.effectSide ?? this.active,
+    mode?: 'faceup' | 'sabotage' | 'damage' | 'replace', receipt?: TrashReceipt): Flow {
     if (!cards.length) return
     const group = ++this.trashSerial
     // Attribution belongs to this instruction only. A prohibited trash
@@ -1206,8 +1208,8 @@ export class Match implements Game {
         // The enclosing ability doesn't directly trash cards lost with a
         // host, to damage, or to make room for an installation.
         const via = who === 'game' || m.damage || mode === 'replace' ? [] : this.attribution(p)
-        const line = L.event(p.faceup ? L.text('Trashed {card}', { card: L.card(p) }) : L.msg('Trashed a facedown card'), from, ...via)
-        const entry = m.damage ? this.log(line) : this.transcript.trash(line, before, p)
+        const line = L.event(p.faceup ? L.trashed(L.card(p)) : L.msg('Trashed a facedown card'), from, ...via)
+        const entry = m.damage ? this.log(line) : this.transcript.trash(line, before, p, direct.has(p) ? receipt : undefined)
         if (!m.damage) this.transcript.resolving(entry, this.resources.publicOrigin())
         this.resources.moved(p, entry)
       }

@@ -1,3 +1,4 @@
+import { basicSources as basic } from './actionTerms.ts'
 import type { LogRef } from './transcript.ts'
 import { currentActivity, settlingActivity, type Activity } from './effects.ts'
 import * as L from './logMessages.ts'
@@ -10,9 +11,6 @@ import { activePrint, type CardTitle } from './messages.ts'
 
 const costs = {
   access: 'Access', install: 'Install', score: 'Score', rez: 'Rez', expend: 'Expend', play: 'Play', bank: 'Facedown card',
-}
-const basic = {
-  credit: 'Gain credit', 'remove-tag': 'Remove tag', advance: 'Advance', 'trash-resource': 'Trash resource', run: 'Run',
 }
 const abilities = { ...basic, ...systemSources }
 export const abilitySource = (kind: string): kind is AbilityName => Object.hasOwn(abilities, kind)
@@ -342,8 +340,9 @@ export class Resources {
     this.entries.push(entry)
     return {
       name: visible && (visible.print ?? activePrint(visible.card)),
-      announce: (owner: LogRef) => {
+      announce: (owner: LogRef, activation?: 'refund') => {
         entry.owner = owner
+        if (activation) entry.activation = activation
         return owner
       },
     }
@@ -385,7 +384,7 @@ export class Resources {
 
   project(viewer: Viewer): ResourceChange[] | undefined {
     if (!this.entries.length) return
-    return this.entries.map(({ side, kind, amount, source, sourceUid, bank, reason, bankUid, owner, funding }) => {
+    return this.entries.map(({ side, kind, amount, source, sourceUid, bank, reason, bankUid, owner, funding, activation }) => {
       // Use the same disclosure snapshot as the caption. A combined fee
       // can have one visible title and still represent several cards.
       const sourceMessage = causeMessage(source, viewer)
@@ -397,6 +396,7 @@ export class Resources {
         side, kind, amount,
         owner: typeof owner === 'object' ? owner[viewer] : owner ?? 'legacy',
         ...(funding && { fundingAt: funding[viewer] }),
+        ...(activation && { activation }),
         source: L.english(sourceMessage), sourceMessage,
         ...(origin && disclosed(origin, viewer) && { sourceId: origin.card.id }),
         ...(identity && { identity }),

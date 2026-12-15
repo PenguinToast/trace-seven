@@ -1,5 +1,5 @@
 import * as L from './logMessages.ts'
-import type { BoardDetail, BoardReceipt, BoardEvent, BreakerBoost, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, ReturnEvent, RevealEvent, SabotageEvent, SeatEvent, Side, TransferEvent, TrashEvent, View } from '../types.ts'
+import type { ActionLink, BoardDetail, BoardReceipt, BoardEvent, BreakerBoost, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, ReturnEvent, RevealEvent, SabotageEvent, SeatEvent, Side, TransferEvent, TrashEvent, View } from '../types.ts'
 import type { Piece, ReturnContext, RevealOptions, ShuffleBatch } from './api.ts'
 import { accessOrigin } from './pieces.ts'
 import { isVisible, type Viewer } from './projection.ts'
@@ -7,6 +7,8 @@ import { isVisible, type Viewer } from './projection.ts'
 // A reference is local to this transcript. Only its viewer's ordinal is
 // projected into a recorded board. Payment code never reads a moving cursor.
 export type LogRef = Readonly<Record<Viewer, number>>
+export type GainReceipt = LogRef | 'refund'
+export type TrashReceipt = ActionLink<LogRef>
 
 type Origin = { id: string; title: string; audience?: Side | 'omni'; slot?: string }
 
@@ -384,12 +386,16 @@ export class Transcript {
       history.push(text, history.hasSeatView('corp') ? { ...event, ids } : event)
   }
 
-  trash(text: L.StructuredLog, before: Piece, after: Piece) {
+  trash(text: L.StructuredLog, before: Piece, after: Piece, receipt?: TrashReceipt) {
     const { zone, owner: side } = before
     const from = side === 'corp' ? accessOrigin(before) : undefined
     for (const history of this.histories) {
       const { viewer } = history
       const event: TrashEvent = { kind: 'trash', side, zone }
+      if (receipt) {
+        event.owner = receipt.owner[viewer]
+        event.role = receipt.role
+      }
       if (from) event.from = from
       if (after.zone === 'other') event.removed = true
       if (isVisible(viewer, after)) event.id = before.id
