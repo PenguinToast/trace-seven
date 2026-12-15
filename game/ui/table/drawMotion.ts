@@ -9,7 +9,7 @@ import type { Draw } from './drawFeedback.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { cancelCardFlip, midX, midY, previousFace, svgNS, trace } from './motionElements.ts'
 import { prepareFlight, clearFlight } from './motionLifecycle.ts'
-import { pileCaption, pileDestination } from './pileAnchor.ts'
+import { handPose, pileCaption, pileDestination } from './pileAnchor.ts'
 import { pileName } from './piles.ts'
 import { spec } from './presentation.ts'
 import './drawMotion.css'
@@ -47,7 +47,7 @@ const place = (p: Point, scale: number, angle = 0) =>
   `translate(${p.x}px,${p.y}px) translate(-50%,-50%) rotate(${angle}deg) scale(${scale})`
 
 // Match the trail and the single card to one continuous curve.
-function deal(src: Point, via: Point, dst: Point, size: number, angle: number) {
+function deal(src: Point, via: Point, dst: Point, size: number, angle: number, start = .2) {
   const frames = Array.from({ length: 17 }, (_, i) => {
     const t = i / 16, u = t * t * (3 - 2 * t), bow = 4 * u * (1 - u)
     const at = (from: number, middle: number, end: number) =>
@@ -55,19 +55,41 @@ function deal(src: Point, via: Point, dst: Point, size: number, angle: number) {
     return {
       offset: t, opacity: Math.min(1, t * 12, (1 - t) * 11),
       transform: place({ x: at(src.x, via.x, dst.x), y: at(src.y, via.y, dst.y) },
-        at(.2, 1, size), angle * u - 12 * bow),
+        at(start, 1, size), angle * u - 12 * bow),
     }
   })
   const cx = 2 * via.x - (src.x + dst.x) / 2, cy = 2 * via.y - (src.y + dst.y) / 2
   return { frames, path: `M${src.x} ${src.y} Q${cx} ${cy} ${dst.x} ${dst.y}` }
 }
 
-export function animateDraw(draw: Draw, art: Artwork, delay = 0, from?: Point) {
+type Packet = Point & { width: number; stagger: number; kept: number }
+
+// In a partial redraw, leave the Heist lead and pin in their slots.
+export function redrawBacks(fan: Element | undefined, kept: number) {
+  return fan && [...fan.querySelectorAll<HTMLElement>('.fanBack')].slice(kept)
+}
+
+// A back turns around its bottom edge. Its painted center already
+// includes that rotation and the crop at the top of the fan does not.
+export function sleeveSlot(el: HTMLElement) {
+  const box = el.getBoundingClientRect()
+  return { box, angle: handPose(el).angle }
+}
+
+export function animateDraw(draw: Draw, art: Artwork, delay = 0, from?: Packet) {
   const table = document.querySelector<HTMLElement>('.table')!
+  // Opening the first turn can resize and scroll a stacked mat. Measure
+  // both hands during the shuffle, once the panel has finished sliding.
+  const fold = table.querySelector('.foldFlight .foldCard')?.getAnimations()[0]
+  if (fold) {
+    const elapsed = () => Number(fold.currentTime) / duration(1)
+    return prepareFlight(table, () => fly(table, draw, art, Math.max(0, delay - elapsed()), from),
+      () => fold.playState !== 'running' || elapsed() >= 330)
+  }
   return prepareFlight(table, () => fly(table, draw, art, delay, from))
 }
 
-function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, from?: Point) {
+function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, from?: Packet) {
   // A last-click draw can open the discard picker immediately. A floating
   // preview would put different art over its live buttons. Settle the art
   // inside the slots that already light up for the newly drawn cards.
@@ -85,15 +107,25 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
   const src = from ?? pileDestination(table, draw.side, arena, 'deck')
   const count = pileDestination(table, draw.side, arena, 'hand')
   const own = !far && draw.cards.size > 0
-  const spread = draw.count > 1
   const n = Math.min(draw.cards.size || draw.count, 6)
   const faces = [...draw.cards.values()]
+  const backs = from && far && !faces.length ? redrawBacks(count.el, from.kept) : undefined
   const targets = Array.from({ length: n }, (_, i) => {
+    const back = backs?.[i]
+    if (back) {
+      const { box, angle } = sleeveSlot(back)
+      const slot = { el: back, angle, width: back.offsetWidth }
+      return { face: undefined, el: back, end: { x: midX(box), y: midY(box), slot } }
+    }
     const el = faces[i] && handSlot(table, faces[i].uid)
     const end = el && handLanding(el)
     return { face: far && !end ? undefined : faces[i], el, end }
   })
   const hand = targets.find(t => t.end)?.end
+  // Deal a fresh opening hand straight into its slots. Keep the named
+  // spread when a narrow screen cannot show the whole replacement hand.
+  const direct = !!from && targets.every(t => t.end)
+  const spread = draw.count > 1 && !direct && !(from && far)
   // Keep the preview on the mat even when the hand is scrolled away.
   const center = hand ? hand.y - 18 : midY(arena)
   let preview = own && spread ? spreadLayout(arena, n, center) : undefined
@@ -101,7 +133,8 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
   // the mat. Let the preview extend upward, clear of the action panel.
   if (preview && preview.width < 54 && arena.top > 8)
     preview = spreadLayout(new DOMRect(arena.x, 8, arena.width, arena.bottom - 8), n, center)
-  const width = preview?.width ?? Math.min(own ? 150 : 68, (arena.width - 12) / n - 6, arena.height / 1.6)
+  const width = direct && hand ? hand.slot.width :
+    preview?.width ?? Math.min(own ? 150 : 68, (arena.width - 12) / n - 6, arena.height / 1.6)
   if (width < 38) return
   const y = Math.max(arena.top + width * .74, Math.min(arena.bottom - width * .74, center))
   const { layer, moves, fx } = cardFlight('drawFlight ' + draw.side, { wait, fill: 'backwards' })
@@ -111,7 +144,7 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
   layer.append(svg)
   // Folded piles can occupy the same point on a phone. Name the draw
   // at the seat instead of sending a sleeve on a zero-length flight.
-  if (!own && Math.hypot(src.x - count.x, src.y - count.y) < 26) {
+  if (!direct && !own && Math.hypot(src.x - count.x, src.y - count.y) < 26) {
     table.append(layer)
     const title = msg('{0} → {1} +{2}', msg(pileName(draw.side, 'deck')), msg(pileName(draw.side, 'hand')), draw.count)
     const badge = pileCaption(layer, count, title)
@@ -120,15 +153,22 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
       { opacity: 1, offset: .78 }, { opacity: 0 }], 515)
     return clearFlight(layer, moves)
   }
-  const land = preview ? 675 : 485
+  const land = from ? 384 : preview ? 675 : 485
   const time = spread ? land + 180 : 328
-  if (far) for (const sleeve of table.querySelectorAll('.opponentFan > span[data-arrived]'))
+  const gap = from?.stagger ?? 0
+  if (backs?.length) {
+    layer.dataset.backs = ''
+    layer.style.clipPath = 'inset(' + count.top + 'px 0 0)'
+    fx(layer, [{ clipPath: 'inset(0px)' }, {}], 150, time - 150)
+    backs.forEach((back, i) => fx(back, [{ opacity: 0 }, { opacity: 1 }], 36, time - 36 + i * gap))
+  } else if (far) for (const sleeve of table.querySelectorAll('.opponentFan > span[data-arrived]'))
     fx(sleeve, [{ opacity: 0 }, { opacity: 1 }], 90, time - 90)
   if (preview) {
     const shade = spreadShade(layer, arena, preview)
-    fx(shade, [{ opacity: 0 }, { opacity: 1, offset: .24 }, { opacity: 1, offset: .77 }, { opacity: 0 }], time)
+    fx(shade, [{ opacity: 0 }, { opacity: 1, offset: .24 }, { opacity: 1, offset: .77 }, { opacity: 0 }], time + gap * (n - 1))
   }
   targets.forEach(({ face, el, end }, i) => {
+    const stagger = i * gap
     const stage = preview?.stages[i] ?? { x: midX(arena) + (i - (n - 1) / 2) * (width + 6), y }
     const dst = end ?? count
     const piece = document.createElement('div')
@@ -141,7 +181,7 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
       front.className = 'drawFront'
       front.style.backgroundImage = 'url(' + cardArt(printed.art) + ')'
       piece.append(front)
-      const edge = spread ? 113 : 130
+      const edge = (spread ? 113 : 130) + stagger
       fx(back, [{ opacity: 1 }, { opacity: 1, transform: 'rotateY(-90deg)' }], 70, edge - 70)
       fx(front, [{ transform: 'rotateY(90deg)', easing: 'ease-out' }, { transform: 'rotateY(-6deg)', offset: .8 }, {}], 105, edge)
       if (preview) {
@@ -151,13 +191,13 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
         piece.append(label)
         fx(label, [
           { opacity: 0 }, { opacity: 1, offset: .12 }, { opacity: 1, offset: .88 }, { opacity: 0 },
-        ], land - 140, 155)
+        ], land - 140, 155 + stagger)
         const foil = document.createElement('i')
         front.append(foil)
         fx(foil, [{ translate: '-95%' }, { opacity: .72, offset: .38 }, { translate: '95%', opacity: 0 }],
           185, edge + i * 18)
       }
-      if (el) fx(el.closest('.cardWrap') ?? el, [{ opacity: 0, zIndex: 0 }, { opacity: 1 }], 55, time - 55)
+      if (el) fx(el.closest('.cardWrap') ?? el, [{ opacity: 0, zIndex: 0 }, { opacity: 1 }], 55, time - 55 + stagger)
     }
     const angle = end?.slot.angle ?? 0
     const size = end ? end.slot.width / width : .2
@@ -165,24 +205,24 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
       const bend = Math.min(80, Math.abs(src.x - dst.x) * .26)
       const via = own && !end ? stage : { x: (src.x + dst.x) / 2, y: (src.y + dst.y) / 2 - bend }
       via.y = Math.max(width * .8, via.y)
-      const { path, frames } = deal(src, via, dst, size, angle)
-      trace(svg, moves, path, wait, time)
-      fx(piece, frames, time)
+      const { path, frames } = deal(src, via, dst, size, angle, from && from.width / width)
+      if (!from) trace(svg, moves, path, wait, time)
+      fx(piece, frames, time, stagger)
       return
     }
-    trace(svg, moves, `M${src.x} ${src.y} L${stage.x} ${stage.y}`, wait, 268)
+    trace(svg, moves, `M${src.x} ${src.y} L${stage.x} ${stage.y}`, wait + stagger, 268)
     const peak = place(stage, 1)
     fx(piece, [
-      { transform: place(src, .2, -14), opacity: 0, easing: 'ease-out' },
+      { transform: place(src, from ? from.width / width : .2, -14), opacity: 0, easing: 'ease-out' },
       { opacity: 1, offset: .08 },
       { transform: peak, offset: 213 / time },
       { transform: peak, offset: land / time, easing: 'cubic-bezier(.55,0,.22,1)' },
       { opacity: 1, offset: (time - 42) / time },
       { transform: place(dst, size, angle), opacity: 0 },
-    ], time)
+    ], time, stagger)
   })
   table.append(layer)
   // A redraw shares Fold's screen coordinates. WebKit can deliver the
   // prompt's final scroll event after we measured the settled hand.
-  return from ? clearFlight(layer, moves, table) : clearFlight(layer, moves)
+  return from || table.querySelector('.foldFlight') ? clearFlight(layer, moves, table) : clearFlight(layer, moves)
 }

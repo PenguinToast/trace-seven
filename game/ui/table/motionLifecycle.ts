@@ -35,13 +35,13 @@ type Start = () => Stop | undefined
 
 // Hide only the destinations that a moving copy will replace. Most
 // effects just need a stable anchor and shouldn't restyle the whole mat.
-export function prepareFlight(target: Target, start: Start) {
-  return afterBoardScroll(target, start, true)
+export function prepareFlight(target: Target, start: Start, ready?: () => boolean) {
+  return afterBoardScroll(target, start, true, ready)
 }
 
 // A new decision can shrink the mat or scroll a guided target into view.
 // Wait for that scroll, but handle early input just as during flight.
-export function afterBoardScroll(target: Target, start: Start, prepare = false) {
+export function afterBoardScroll(target: Target, start: Start, prepare = false, ready?: () => boolean) {
   const still = () => document.documentElement.classList.contains('still')
   if (still()) return
   const elements = Array.isArray(target) ? target : [target]
@@ -58,13 +58,14 @@ export function afterBoardScroll(target: Target, start: Start, prepare = false) 
     clear?.()
     clear = undefined
   }
+  const waiting = () => boardPanning() || ready && !ready()
   function settled() {
-    if (boardPanning()) {
+    if (waiting()) {
       frame = requestAnimationFrame(settled)
       return
     }
     frame = requestAnimationFrame(() => {
-      if (boardPanning()) return settled()
+      if (waiting()) return settled()
       release()
       if (!still() && elements.every(el => el.isConnected)) clear = start()
     })

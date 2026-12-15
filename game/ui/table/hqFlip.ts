@@ -16,8 +16,7 @@ export function hqFan(root: HTMLElement, faces: Face[], focus?: string): Fan {
   return { faces, cards, centers, focus }
 }
 
-// An edge sleeve is larger than the upright face. Exchange the two
-// surfaces edge-on, without ever resizing the row or the hit targets.
+// Exchange the two full-size surfaces edge-on inside the same strip.
 export function flipHQ(root: HTMLElement, before: Fan, next: Fan) {
   if (document.documentElement.classList.contains('still') || root.closest('[data-seek]')) return
   if (!before.faces.some(f => f.id) && !next.faces.some(f => f.id)) return
@@ -47,8 +46,7 @@ export function flipHQ(root: HTMLElement, before: Fan, next: Fan) {
       outgoing.className = 'hqFlipFace'
       outgoing.style.cssText = old.style.cssText
     }
-    const width = turningUp ? 'var(--sleeve-width)' : 'var(--card-width)'
-    outgoing.style.left = `calc(${next.centers[i]}px - ${width} / 2)`
+    outgoing.style.left = `calc(${next.centers[i]}px - var(--sleeve-width) / 2)`
     layer.append(outgoing)
     if (shift) glide(outgoing, undefined, shift)
     const sign = turningUp ? 1 : -1

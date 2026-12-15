@@ -36,7 +36,7 @@ import { CardRows } from './cardRows.ts'
 import { useOpponentMotion } from './opponentMotion.ts'
 import { flightTile, installedSelector, visibleBox } from './motionElements.ts'
 import { holdGlides } from './glide.ts'
-import { handOrigin, rememberHands } from './pileAnchor.ts'
+import { handOrigin, previousHandSlot, rememberHands } from './pileAnchor.ts'
 
 // A click and its resulting frame arrive separately. Preserve the originating
 // card rectangle across both steps so installs can fly from their actual seat.
@@ -93,15 +93,20 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   }, [timeline])
   // A redraw or discard can start from a scrolled fan in a replay.
   // Follow it even when there is no local click to update the origins.
-  const watchHand = v.phase === 'mulligan' || v[v.side].hand.length > v[v.side].handSize
+  const watchHand = v.phase === 'mulligan' || v[v.side].hand.length > v[v.side].handSize ||
+    (v.side === 'corp' && (!!v.pickProgress || v.accessing?.from === 'hq'))
   const atHand = useRef(true)
   function rememberPlay(a: Action | undefined, plan: BoardPlan, drop?: DOMRect) {
     if (a?.discardCount) grid.current = discardGrid(table.current!)
     const keys = plan.gripBreak?.cards ?? plan.pickKeys ?? (a?.pickPurpose === 'trash' ? [a.key] : undefined)
     paid.current = keys && handPicks(table.current!, keys)
+    // A selection may finish lifting after the last frame was recorded.
+    if (v.pickProgress) rememberHands(table.current!, v, positions.current)
     // The player may have scrolled to the card since the last frame.
     for (const uid of [a?.card, ...(plan.trashInstalled ?? a?.replaces ?? [])]) {
       if (!uid || !positions.current.has(uid)) continue
+      // Keep the visible slot when the last pick resolves the whole group.
+      if (v.pickProgress && previousHandSlot(positions.current, uid)) continue
       const el = document.querySelector('.arena [data-uid="' + CSS.escape(uid) + '"]')
       if (el) positions.current.set(uid, flightTile(el).getBoundingClientRect())
     }

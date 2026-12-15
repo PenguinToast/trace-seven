@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Cards leaving a hand · December 14, 2026
+
+Checked HQ flips, steals, sabotage, damage and both opening redraws across all 68 emulated Chromium and WebKit layouts, including short landscape phones, all iPhone Duo sizes, folds, hinges, safe areas and mixed inputs. The sweeps spanned successive builds. Repeated timed-out checks and tested the final changes to pickup size and angle separately.
+
+- Accessed part and then all of HQ. Checked matching face and back dimensions, the light to the access panel, inspection by hover, hold, tap and keyboard, rotation and reduced motion. Auto matched Off for board sizing and scrolling. Verified that a steal started on the previously accessed copy in both seats and in Runner and Both sides replays. Rewind restored the original slot without another flight. At six sizes in both engines, stealing the last card kept the ice and lower hand steady. Off used the server as the origin.
+- Checked 272 sabotage animations and 272 damage animations across live games and replays. Selected HQ cards and lost Grip cards left their own slots where visible. Hidden hands and R&D used anonymous backs. Verified the cuts, counts, destinations, rewind and reduced motion. Repeated sabotage with all four cards leaving HQ. At 1280 × 600 and 1440 × 900 the first frame matched a hovered or resting card within 0.04px.
+- Checked 544 redraw views, including private and open hands, separate mandatory draws and interrupted playback. Verified the three-card Heist redraw in a two-seat fixture and solo play. At 540 × 720 one WebKit run measured 3.8px of drift as the hidden cards lifted. The repeat measured 2.46px and the new cards landed in their slots.
+
+On portrait Chromium a damage flight can briefly cross the access artwork while the panel opens. The action buttons stayed clear. WebKit holds used simulated pointer events. No physical devices or screen readers were tested.
+
 ## HQ access and the decision panel · December 14, 2026
 
 Ran partial and full HQ breaches across all 68 emulated layouts in Chromium and WebKit, including short landscape phones, all iPhone Duo sizes, folds, hinges, safe areas and both mixed inputs. All six reveal orders appeared. Compared Auto with Off, inspected the fan and changed settings mid-breach. Positions survived hiding and restoring the fan, stepping backward in replays and switching perspectives. Repeated with three identical titles, then with an agenda stolen before the next access.

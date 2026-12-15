@@ -17,8 +17,9 @@ export function part(layer: Element, name: string, x: number, y: number) {
 // edges stay aligned on sideways ice as well as portrait cards.
 const slope = -.59
 const cutDelay = 72, splitTime = 94, flight = 330
-const fanTime = 69
-type Fan = { offset: number; roll: number; arc: number }
+const fanTime = (origin?: Spot) => origin ? 145 : 69
+type Fan = { offset: number; roll: number; arc: number; origin?: Spot }
+type Lift = { from: DOMRect; angle: number; ms: number }
 
 function cut({ layer, fx }: CardFlight, box: DOMRect, angle: number, length: number, delay: number, multiple: boolean) {
   const origin = part(layer, 'trashCut', midX(box), midY(box))
@@ -48,7 +49,7 @@ function cut({ layer, fx }: CardFlight, box: DOMRect, angle: number, length: num
 
 export function sever(
   batch: CardFlight, box: DOMRect, end: Spot, image: HTMLElement,
-  side: Side, delay: number, multiple: boolean, fan?: Fan,
+  side: Side, delay: number, multiple: boolean, motion?: Fan | Lift,
 ) {
   const { layer, fx } = batch
   const x = midX(box), y = midY(box), dx = end.x - x, dy = end.y - y
@@ -57,8 +58,11 @@ export function sever(
   const angle = Math.atan2(box.height * slope, box.width)
   const cos = Math.cos(angle), sin = Math.sin(angle)
   const bend = Math.min(multiple ? 29 : 52, Math.max(23, distance * .145))
-  const open = fan ? fanTime + cutDelay : 0
-  const start = delay + (fan ? 0 : cutDelay)
+  const fan = motion && 'offset' in motion ? motion : undefined
+  const lift = motion && 'from' in motion ? motion : undefined
+  const approach = fan ? fanTime(fan.origin) : lift?.ms ?? 0
+  const open = motion ? approach + cutDelay : 0
+  const start = delay + approach + cutDelay - open
   const roll = fan?.roll ?? 0, offset = fan?.offset ?? 0
   if (box.width > box.height && !image.classList.contains('choiceTile')) {
     image.classList.add('sideways')
@@ -77,7 +81,7 @@ export function sever(
     const rim = part(half, 'trashRim', box.width / 2, box.height / 2)
     rim.style.width = length + 3 + 'px'
     rim.style.rotate = angle + 'rad'
-    fx(rim, [{ opacity: 0 }, { opacity: 1, offset: .12 }, { opacity: 1, offset: .52 }, { opacity: 0 }], 293, delay + (fan ? fanTime : 0) + 55)
+    fx(rim, [{ opacity: 0 }, { opacity: 1, offset: .12 }, { opacity: 1, offset: .52 }, { opacity: 0 }], 293, delay + approach + 55)
 
     // Split perpendicular to the blade, then bow outward without crossing.
     // Sample each arc once for both the artwork and its trailing light.
@@ -87,7 +91,21 @@ export function sever(
     const bx = dy / distance * swing, by = -dx / distance * swing - 15 + (fan?.arc ?? 0)
     const split = open + splitTime + sign * 16
     const frames: Keyframe[] = []
-    if (fan) frames.push({ offset: 0, ...pose(0, 0, 0, .84, 0), easing: 'ease-out' })
+    if (fan) {
+      const origin = fan.origin ?? { x, y }
+      frames.push({ offset: 0, ...pose(origin.x - x, origin.y - y, 0, .84, 0), easing: 'ease-out' })
+      if (fan.origin) frames.push({ offset: approach / (split + flight), ...pose(offset, 0, roll, 1) })
+    }
+    if (lift) {
+      // Lift both halves as one card. Undo the extra width of the old
+      // rotated bounding box so the sleeve stays the same size on pickup.
+      const a = lift.angle * Math.PI / 180
+      const scale = lift.from.width / (box.width * Math.cos(a) + box.height * Math.abs(Math.sin(a)))
+      frames.push({
+        offset: 0, ...pose(midX(lift.from) - x, midY(lift.from) - y, lift.angle, scale),
+        easing: 'cubic-bezier(.14,.8,.25,1)',
+      }, { offset: approach / (split + flight), ...pose(0, 0, 0, 1) })
+    }
     frames.push({ offset: open / (split + flight), ...pose(offset, 0, roll, 1), easing: 'cubic-bezier(.15,.78,.15,1)' })
     const trail = part(layer, 'trashTrail', x, y)
     trail.style.width = Math.min(74, distance * .25) + 'px'
@@ -109,7 +127,7 @@ export function sever(
     fx(half, frames, split + flight, start)
     fx(trail, light, flight, start + split)
   }
-  if (!fan) cut(batch, box, angle, length, delay, multiple)
+  if (!fan) cut(batch, box, angle, length, delay + approach, multiple)
   // Start the landing pulse between the two halves.
   return start + open + splitTime + flight
 }
@@ -118,20 +136,22 @@ export function sever(
 // newly visible card in Archives into a face on the way out of R&D.
 export function shred(
   batch: CardFlight, source: Spot, end: Spot, count: number, room: number, delay: number, arc: number,
+  side: Side = 'corp', raised?: Spot,
 ) {
   // A single update can contain several sabotages. Keep the label exact
   // while bounding animation work, even for imported recordings.
   const n = Math.min(count, 5)
   const width = Math.min(56, room / (2.42 + Math.max(0, n - 2) * .3))
   const span = Math.min(width * .61 * (n - 1), width * 1.5)
-  const box = new DOMRect(source.x - width / 2, source.y - width * .7, width, width * 1.4)
+  const at = raised ?? source, origin = raised && source
+  const box = new DOMRect(at.x - width / 2, at.y - width * .7, width, width * 1.4)
   let arrival = 0
   for (let i = 0; i < n; i++) {
     const fraction = n === 1 ? 0 : i / (n - 1) - .5
-    const fan = { offset: fraction * span, roll: fraction * 18, arc: arc + fraction * 14 }
-    arrival = sever(batch, box, end, previousFace('corp'), 'corp', delay, true, fan)
+    const fan = { offset: fraction * span, roll: fraction * 18, arc: arc + fraction * 14, origin }
+    arrival = sever(batch, box, end, previousFace(side), side, delay, true, fan)
   }
   const angle = Math.atan2(box.height * slope, width + span)
-  cut(batch, box, angle, Math.hypot(width + span, box.height * slope), delay + fanTime, true)
+  cut(batch, box, angle, Math.hypot(width + span, box.height * slope), delay + fanTime(origin), true)
   return arrival
 }

@@ -3,11 +3,11 @@ import { type Artwork } from '../cards/artwork.ts'
 import type { BoardEvent, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { duration } from '../animationSpeed.ts'
-import { awardMessage, type Award } from './agendaFeedback.ts'
+import { awardMessage, stolenFromHQ, type Award } from './agendaFeedback.ts'
 import { arcTally } from './counterCircuit.ts'
 import { boardFlash, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
 import { clearFlight } from './motionLifecycle.ts'
-import { departureBox } from './pileAnchor.ts'
+import { departureBox, previousHandSlot } from './pileAnchor.ts'
 import './agendaArc.css'
 
 // The face starts edge-on. Effects leaving it use its revealed position.
@@ -92,10 +92,12 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
   const installed = rig ?? site?.root.find(f => f.uid === award.uid)
   const server = site && table.querySelector('[data-site="' + CSS.escape(site.id) + '"]')
   const prior = installed && positions.get(installed.uid)
-  // A remote can vanish on scoring. Central steals start at the server,
-  // never at an individual card in the Corp's hand or deck.
+  // A rendered agenda can fly directly from HQ. A collapsed or scrolled
+  // hand has no visible origin and retains the central server animation.
+  const stolen = installed ? undefined : stolenFromHQ(award, previous.corp.hand, previous.focus)
+  const hand = stolen && previousHandSlot(positions, stolen.uid)
   const playBox = play && departureBox(table, previous.side, play, positions, mat)
-  const origin = playBox ?? (prior && visibleBox(table.querySelector('.arena'), prior)) ??
+  const origin = hand?.box ?? playBox ?? (prior && visibleBox(table.querySelector('.arena'), prior)) ??
     visibleBox(server?.querySelector('.roots')) ?? visibleBox(server?.querySelector('.sitename'))
   const start = origin ?? mat
 
@@ -121,8 +123,8 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
   const owner = cards[award.id].side
   const played = play?.zone === 'hand' && previous.side === owner ? previous[owner].hand :
     play?.zone === 'discard' ? previous[owner].discard : undefined
-  const back = previousFace(owner, installed ?? played?.find(f => f.uid === award.uid), cardArt)
-  back.classList.add('arcBack')
+  const back = hand ? undefined : previousFace(owner, installed ?? played?.find(f => f.uid === award.uid), cardArt)
+  back?.classList.add('arcBack')
   const front = document.createElement('div')
   front.className = 'arcCard'
   front.style.backgroundImage = 'url(' + cardArt(cards[award.id].art) + ')'
@@ -132,7 +134,9 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
   label.append(verb, motionCard(cards[award.id]))
   const foil = document.createElement('i')
   front.append(foil, label)
-  layer.append(svg, back, front)
+  layer.append(svg)
+  if (back) layer.append(back)
+  layer.append(front)
   table.append(layer)
 
   const moves: Animation[] = []
@@ -167,7 +171,7 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
   const turn = (x: number, y: number, size: number, roll: number, angle = 0) =>
     `translate(${x}px,${y}px) translate(-50%,-50%) perspective(640px) scale(${size}) rotate(${roll}deg) rotateY(${angle}deg)`
   const halfway = (angle: number) => turn((x + hx) / 2, (y + hy) / 2, .95, -4, angle)
-  fx(back, [
+  if (back) fx(back, [
     { opacity: 1, transform: turn(x, y, size, 0) }, { opacity: 1, transform: halfway(-90) },
   ], 70, 0, 'ease-in')
 
@@ -175,20 +179,34 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
   // Sample the same quadratic as the light trail. No per-frame JS.
   const bend = ty > hy ? -24 : 40
   const shrink = dest.row ? dest.box.width / width : .21
+  const flip = hand ? 0 : 70
+  const durationMs = 506 - flip
   const flight = Array.from({ length: 17 }, (_, i) => {
     const t = i / 16, u = t * t * (3 - 2 * t), bow = 4 * u * (1 - u)
     return {
-      offset: .5 + t * .5,
+      offset: 1 - (1 - t) * 218 / durationMs,
       opacity: Math.min(1, (1 - t) * 5),
       transform: turn(hx + (tx - hx) * u, hy + (ty - hy) * u + bend * bow,
         1 + (shrink - 1) * u + .08 * bow, -2 * (1 - u) + Math.sign(bend) * 11 * bow),
     }
   })
-  fx(front, [
+  if (hand) {
+    const scale = hand.width / width
+    const inset = Math.max(0, height * scale - hand.strip)
+    // Uncover the rest of the same face and introduce the score label
+    // as it leaves the hand. Reach the shared arc at the same instant.
+    fx(front, [
+      { opacity: 1, transform: turn(x, y + inset / 2, scale, hand.angle),
+        clipPath: `inset(0 0 ${inset / scale}px)`, easing: 'cubic-bezier(.2,.65,.27,1)' },
+      { opacity: 1, transform: turn(hx, hy, 1.03, -4), clipPath: 'inset(-36px)', offset: .36, easing: 'ease-out' },
+      ...flight,
+    ], durationMs, 0, 'linear')
+    fx(label, [{ opacity: 0, translate: '0 20%' }, { opacity: 1, translate: '0 0' }], 105, 75)
+  } else fx(front, [
     { opacity: 1, transform: halfway(90), easing: 'cubic-bezier(.2,.65,.27,1)' },
     { opacity: 1, transform: turn(hx, hy, 1.03, -4, -9), offset: .25, easing: 'ease-out' },
     ...flight,
-  ], 436, 70, 'linear')
+  ], durationMs, flip, 'linear')
   fx(foil, [
     { opacity: 0, translate: '-95%' }, { opacity: .9, offset: .38 }, { opacity: 0, translate: '95%' },
   ], 190, 90, 'linear')

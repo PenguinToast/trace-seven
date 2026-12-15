@@ -2,14 +2,15 @@ import { msg, serverName } from '../../engine/messages.ts'
 import { motionText } from './motionText.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import type { handPicks } from '../cards/pickMotion.ts'
-import type { SabotageEvent, TrashEvent, View } from '../../types.ts'
+import type { Face, SabotageEvent, TrashEvent, View } from '../../types.ts'
 import { cardFlight, type CardFlight } from './cardFlight.ts'
 import { part, sever, shred } from './trashCut.ts'
-import { boardFlash, midX, previousFace } from './motionElements.ts'
+import { boardFlash, midX, midY, previousFace } from './motionElements.ts'
 import { afterBoardScroll, clearFlight } from './motionLifecycle.ts'
 import { settledCenter } from './glide.ts'
 import { discardName } from './presentation.ts'
-import { departureBox, pileDestination } from './pileAnchor.ts'
+import { departureBox, pileDestination, previousHandSlot } from './pileAnchor.ts'
+import { sabotagedHQ } from './zoneMoves.ts'
 import './trashFlight.css'
 
 const stagger = 28
@@ -69,14 +70,44 @@ function labelY(pile: Pile, room: number, mat: DOMRect, { fx }: CardFlight) {
   return Math.max(mat.top + 16, Math.min(mat.bottom - 16, y))
 }
 
+// Level each chosen face just clear of its original slot before the cut.
+// getBoundingClientRect includes the tilt of the old fan.
+function hqCuts(faces: Face[], before: View, positions: Map<string, DOMRect>, mat: DOMRect,
+  sites: ReturnType<typeof sabotageSites>) {
+  const far = before.side === 'runner'
+  // Closing the chooser can pan R&D and Archives under the old hand.
+  // Keep the cuts separate, even when the fan was scrolled into the middle.
+  const above = Math.min(sites.rd.y, sites.end.y) - 40
+  const below = Math.max(sites.rd.y, sites.end.y) + 40
+  return faces.flatMap(face => {
+    const slot = previousHandSlot(positions, face.uid)
+    if (!slot) return []
+    const { box: from, angle } = slot
+    const tilt = Math.abs(angle) * Math.PI / 180
+    const size = from.height / (Math.cos(tilt) + .715 * Math.sin(tilt))
+    const edge = far ? Math.max(0, Math.min(mat.top, from.top)) : mat.top
+    const upper = far ? above - edge >= size * .7 : mat.bottom - below < size * .7
+    const low = upper ? edge : below, high = upper ? above : mat.bottom
+    const height = Math.min(size, Math.max(40, high - low))
+    const width = .715 * height
+    const y = midY(from) + (far ? 1 : -1) * height * .18
+    const top = Math.max(low, Math.min(high - height, y - height / 2))
+    const box = new DOMRect(midX(from) - width / 2, top, width, height)
+    const ms = Math.min(180, Math.max(90, 60 + Math.abs(midY(box) - midY(from)) * .8))
+    return [{ face, box, lift: { from, angle, ms } }]
+  }).slice(0, 5)
+}
+
 export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: View, after: View, positions: Map<string, DOMRect>,
   cardArt: Artwork, payment?: ReturnType<typeof handPicks>) {
   const table = document.querySelector<HTMLElement>('.table')!
-  return afterBoardScroll(table, () => {
-    const mat = table.querySelector('.arena')!.getBoundingClientRect()
+  const arena = table.querySelector('.arena')!
+  const chosen = sabotagedHQ(events, before.corp.hand, after.corp.hand)
+  const start = () => {
+    const mat = arena.getBoundingClientRect()
     const overlay = cardFlight('trashFlight')
     const { layer, moves, fx } = overlay
-    const anchors = [table.querySelector('.arena')!]
+    const anchors = [arena]
     const shown = new Set<string>()
     const old = [...before.rig, ...before.servers.flatMap(s => [...s.root, ...s.ice])]
     for (const side of new Set(events.map(e => e.side))) {
@@ -94,13 +125,22 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
       let count = 0, arrival = 0
       if (sites) {
         layer.dataset.shred = ''
+        const cuts = hqCuts(chosen, before, positions, mat, sites)
         for (const key of ['hq', 'rd'] as const) {
           const amount = losses[key]
           if (!amount) continue
           const source = sites[key]
           if (source.el) anchors.push(source.el)
           const arc = losses.hq && losses.rd ? (key === 'hq' ? -18 : 18) : 0
-          arrival = shred(overlay, source, end, amount, sites.room, count++ * stagger, arc)
+          const cards = key === 'hq' ? cuts : []
+          for (const { face, box, lift } of cards) {
+            const image = previousFace('corp', face, cardArt)
+            arrival = Math.max(arrival, sever(overlay, box, end, image, 'corp', count++ * stagger, lost > 1, lift))
+          }
+          const backs = Math.min(amount, 5) - cards.length
+          if (backs) arrival = Math.max(arrival, shred(overlay, source, end, backs, sites.room, count++ * stagger, arc))
+          // Keep each total on its pile. The cards can come from opposite
+          // ends of a hand, and a compact board can pan as the choice closes.
           const label = part(layer, 'trashLoss', source.x, labelY(source, sites.room, mat, overlay))
           label.dataset.from = key
           label.textContent = motionText(msg(key === 'hq' ? 'HQ' : 'R&D')) + ' −' + amount
@@ -162,5 +202,8 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
     if (!moves.length) return
     table.append(layer)
     return clearFlight(layer, moves, ...anchors)
-  })
+  }
+  // A fixed mat needs no pan. Replace the chosen cards before the first
+  // paint, while their neighbors start closing the gaps.
+  return chosen.length && getComputedStyle(arena).display === 'grid' ? start() : afterBoardScroll(table, start)
 }

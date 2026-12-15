@@ -27,10 +27,38 @@ function settledBox(el: Element, box: DOMRect) {
 }
 
 const fanKey = (side: Side) => 'opponent-hand/' + side
+// A bounding box includes rotation and only the clickable part of an
+// edge card. Keep the printed width and tilt with that frame's position.
+const fanPose = new WeakMap<DOMRect, { width: number; angle: number; strip: number }>()
+
+// Hover, focus and selection can level a card partway through a tilt.
+// Read the painted angle instead of the fan's resting angle.
+export function handPose(card: HTMLElement) {
+  const style = getComputedStyle(card.closest('.cardWrap') ?? card)
+  const scale = parseFloat(style.scale) || 1
+  const matrix = new DOMMatrix(style.transform === 'none' ? undefined : style.transform)
+  const angle = Math.atan2(matrix.b, matrix.a) * 180 / Math.PI
+  return { angle, width: card.offsetWidth * scale, strip: card.offsetHeight * scale }
+}
+
+// A new prompt can shorten the mat enough to hide a previously visible
+// hand. Decide visibility in the frame the card actually leaves.
+export function previousHandSlot(positions: Map<string, DOMRect>, uid: string) {
+  const box = positions.get(uid)
+  const pose = box && fanPose.get(box)
+  if (box && pose) return { box, ...pose }
+}
+
 export function rememberHands(table: Element, view: View, positions: Map<string, DOMRect>) {
   // A scrolling mat can recenter the lower hand as rows enter and leave.
-  for (const card of table.querySelectorAll<HTMLElement>('.hand [data-uid]'))
-    positions.set(card.dataset.uid!, settledBox(card, card.getBoundingClientRect()))
+  const mat = table.querySelector('.arena')!.getBoundingClientRect()
+  for (const card of table.querySelectorAll<HTMLElement>('.hand [data-uid]')) {
+    const slot = settledBox(card, card.getBoundingClientRect())
+    positions.set(card.dataset.uid!, slot)
+    // The lower fan can show only the title strips above a decision panel.
+    if (slot.width && midX(slot) >= mat.left && midX(slot) < mat.right &&
+        slot.bottom > mat.top && slot.top + 12 < mat.bottom) fanPose.set(slot, handPose(card))
+  }
 
   // Only a projected, visible face gets an individual origin. Preserve a
   // single anonymous origin even when the final sleeve leaves the board.
@@ -42,7 +70,10 @@ export function rememberHands(table: Element, view: View, positions: Map<string,
   positions.set(fanKey(side), settledBox(fan.el, fan.box))
   for (const button of fan.el.querySelectorAll<HTMLElement>('[data-opponent-uid]')) {
     const box = visibleBox(button)
-    if (box) positions.set(button.dataset.opponentUid!, settledBox(button, box))
+    if (!box) continue
+    const slot = settledBox(button, box)
+    positions.set(button.dataset.opponentUid!, slot)
+    fanPose.set(slot, handPose(button))
   }
 }
 
