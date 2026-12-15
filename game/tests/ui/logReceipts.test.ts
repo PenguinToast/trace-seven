@@ -10,6 +10,7 @@ import { cardPayouts, changeHistory, paymentReceipt, paymentTally, summarizeChan
 import { breakCaptions, groupBreakLog, logRows } from '../../ui/table/breakLog.ts'
 import { earlierReplaySteps, projectStep } from '../../ui/table/logHistory.ts'
 import { clickCaptions, logReceipts, playCaptions } from '../../ui/table/logReceipts.ts'
+import { pricedReceipt, quotedPayments } from '../../ui/table/logPrice.ts'
 import { add, exercise, fixture, identity, idx, install, live, pass, pick, run, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 function receipts(view: View, previous?: View, mode: ChangeStep['mode'] = 'live', lines = logWindow(view)) {
@@ -197,9 +198,30 @@ test('A split payment stays on the payment line when a different effect follows'
     const all = receipts(view, before[seat])
     const row = all.get(paid)![0].rows[0]
     assert.deepEqual(paymentReceipt(row)?.shares.map(s => [s.name, s.amount]), [['Run', 1], ['Cezve', 2], ['Pool', 1]])
+    assert.deepEqual(quotedPayments([row], 'runner', 4, logWindow(view)[paid - 1].message), [row])
     assert.ok(paid < view.log.length)
     assert.equal(all.get(view.log.length)?.filter(r => !r.standalone)[0]?.rows.length, seat === 'runner' ? 1 : undefined)
   }
+})
+
+test('A discounted play counts the pool payment once and still shows the card moving to the heap', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const source = install(g, 'ghosttongue')
+  const event = add(g, 'sure_gamble')
+  start(g)
+  const before = g.project('runner')
+  step(g, 'play', event)
+  const view = g.project('runner')
+  const at = view.log.findIndex(l => l.includes('plays Sure Gamble')) + 1
+  const receipt = receipts(view, before).get(at)![0]
+  const price = receipt.rows.find(r => r.price)!.price!
+  assert.equal(price.paid, 4)
+  assert.deepEqual(price.tables[0].shares[0].source, card(source))
+  const visible = pricedReceipt(receipt, logWindow(view)[at - 1].message).rows
+  assert(visible.some(r => r.destination === 'discard'))
+  assert(!visible.some(r => r.deltas.some(d => d.reason === 'paid')))
+  assert(receipt.rows.some(r => r.deltas.some(d => d.amount === -4)), 'the ledger is unchanged')
 })
 
 test('Pool losses and emptied banks follow the matching source and the exact trashed copy', () => {

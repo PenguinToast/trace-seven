@@ -4,7 +4,7 @@ import { appendLabel, cardName, english, msg, named, serverName } from './messag
 import * as L from './logMessages.ts'
 import { cards } from '../catalog.ts'
 import type { Side } from '../types.ts'
-import { choiceValue, sourcePiece, type CardWindow, type Flow, type Piece, type Option } from './api.ts'
+import { choiceValue, sourcePiece, type CardWindow, type Flow, type ModifierObserver, type Piece, type Option } from './api.ts'
 import type { Interruption } from './interruption.ts'
 import { breakers, outsidePumps, rankPumps, checkBreakerActivation } from './breakers.ts'
 import { handReason, isEventOrOperation, playQuote } from './playPlan.ts'
@@ -13,8 +13,8 @@ import type { Match } from './match.ts'
 import { priorityPhase, type Stop } from './timing.ts'
 import { action, def, priced, printed, warn } from './pieces.ts'
 import { rezCandidate, rezQuote, rezReason } from './rez.ts'
-import { addedCost, menuPrice } from './priceDetails.ts'
-import { additionalCost, signedCost, trashFromHQ, trashResourceCredits } from './actionTerms.ts'
+import { addedCost, collectPrice, menuPrice, publicPart, quotePrice, recordPrice } from './priceDetails.ts'
+import { additionalCost, hqRequirement, trashFromHQ, trashResourceCredits, trashResourcePayment } from './actionTerms.ts'
 import { scoreCandidate, scoreReason } from './agenda.ts'
 import { advanceCost, poolAfter } from './payments.ts'
 import { purge } from './purge.ts'
@@ -86,11 +86,11 @@ export function trashResourceTargets(g: Match) {
   return g.rig.filter(p => printed(p)?.type === 'resource')
 }
 
-const trashResourcePrice = (g: Match, p: Piece) =>
-  menuPrice(g, p, 0, observe => g.mod('trashResource', p, undefined, observe))
+const trashResourceAdjustment = (g: Match, p: Piece) =>
+  (observe: ModifierObserver) => g.mod('trashResource', p, undefined, observe)
 
 export function trashResourceQuote(g: Match, p: Piece) {
-  const { cost, added, parts } = trashResourcePrice(g, p)
+  const { cost, added, parts } = menuPrice(g, p, 0, trashResourceAdjustment(g, p))
   const sources = parts?.map(part => part.label) ?? []
   const reason = needClicks(1, g.corp.clicks)
     ?? needPayment(g, 'corp', trashResourceCredits)
@@ -256,14 +256,16 @@ const basicCost = mechanic('basic-action', function* (data: BasicCost): Flow {
     return yield* g.emit('advance', p)
   }
   if (data.remaining !== undefined) return yield* payTrashCost({ g, p, remaining: data.remaining })
-  const { cost, parts } = trashResourcePrice(g, p)
-  const extra = parts?.map(({ label, amount }) => signedCost(label, msg('{0}', Math.abs(amount)), amount < 0 ? '−' : '+'))
-  const entry = g.log(L.line('corp', 'economy', L.text('Corp spends {clicks} and {credits} to trash a resource',
-    { clicks: L.clicks(1), credits: L.credits(trashResourceCredits) }), ...g.attribution(undefined, p),
-    cost > 0 && trashFromHQ(cost), ...(extra ?? [])))
+  const hq = quotePrice(0, collectPrice(g, p, trashResourceAdjustment(g, p)).parts)
+  const entry = g.log(L.line('corp', 'economy', trashResourcePayment, ...g.attribution(undefined, p),
+    hq.paid > 0 && trashFromHQ(hq.paid)))
+  if (hq.paid) {
+    const contributions = hq.parts.map(part => hqRequirement(part.amount, publicPart(part).label))
+    recordPrice(g, entry, quotePrice(trashResourceCredits, []), L.join(contributions, '\n'))
+  }
   g.transcript.detail(entry, { kind: 'clicks', side: 'corp', amount: -1 })
   g.claimPayment(entry)
-  return yield* payTrashCost({ g, p, remaining: cost })
+  return yield* payTrashCost({ g, p, remaining: hq.paid })
 }, (child, state) =>
   state.kind === 'advance' ? child.pays('corp', state.p, 1, 'advance') :
   state.kind === 'remove-tag' ? child.pays('runner', undefined, 2) :

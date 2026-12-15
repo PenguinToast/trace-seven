@@ -257,7 +257,9 @@ During play, the latest incoming messages appear briefly on the board. Choose **
 
 Scroll up to read earlier messages. Incoming messages leave your place alone. Tap the **new** count to catch up and follow the conversation again.
 
-In **Match log**, tap a card name to inspect what caused a free rez, swap, extra access or other effect. Expand a play, install or rez to see the starting and final credit costs when a card changes the price. Each discount or increase shows its source. Payments list where the credits came from. Older recordings show the details available when you played.
+In **Match log**, tap a card name to inspect what caused a free rez, swap, extra access or other effect. Expand a play, install or rez to see the starting and final credit costs when a card changes the price. The table lists the public source and amount of each discount or increase. If you spend hosted or temporary credits, the payment lists where those credits came from. Older recordings show the details available when you played.
+
+When the Corp trashes a tagged Runner’s resource, the completed action and its cost share one entry. If the Corp also had to trash cards from HQ, expand the entry to see how many each source required. The Corp can inspect the trashed cards in a separate private list. Unfinished payments and intervening effects stay in order.
 
 Tap an amount or a term with a dotted underline for its glossary definition. You can also hover or use Tab. Tap again or press Escape to close the definition. Solid underlines open cards. The same controls work in the recent log and expanded costs. You can search for amounts in words, such as **3 credits** or **1 click**. Screen readers get the amount, unit and definition.
 
@@ -297,7 +299,7 @@ In **Timing**, hover over a setting’s underlined name, tap it or press Tab to 
 
 If your identity has an activated ability, the button under its name shows the effect and any click or credit cost. With Quick play on, tap once to use the available ability. With Quick play off, review it first. Once-per-turn abilities show **Used this turn** after activation. Hover over or tap a dim ability button to see which requirement is unmet.
 
-During play, inspect or right-click a card to see its actions. Hover over, focus or tap a dimmed button to see the first unmet requirement. If another card blocks the action or raises the cost, the tooltip names the public source. The available credits are the ones you can spend for that specific cost. For an affordable action, the button shows the total and **ⓘ** beside it explains any extra cost. When several cards adjust the price, the tooltip shows their increases and the discounts applied. If the Corp must trash cards from HQ to trash a resource, the match log shows the extra cost and its source without revealing the cards discarded.
+During play, inspect or right-click a card to see its actions. Hover over, focus or tap a dimmed button to see the first unmet requirement. If another card blocks the action or raises the cost, the tooltip names the public source. The available credits are the ones you can spend for that specific cost. For an affordable action, the button shows the total and **ⓘ** beside it explains any extra cost. When several cards adjust the price, the tooltip shows their increases and the discounts applied.
 
 The same help works in Archives or the heap for cards with their own actions there. On a card with a legal shortcut, tap the card’s **ⓘ** to inspect without using it. In **Plan next action**, the buttons explain what you can do with your next click. Turn hints list legal moves only. These explanations are private to your live view.
 
