@@ -4,8 +4,9 @@ import { duration } from '../animationSpeed.ts'
 import { cardFlight, pose, type CardFlight } from './cardFlight.ts'
 import { departingArt, holdHand, liftHand } from './handPickup.ts'
 import { boardFlash, midX, midY, previousFace } from './motionElements.ts'
-import { afterBoardScroll, clearFlight } from './motionLifecycle.ts'
-import { pileCaption, pileDestination, takeHandSlot, type HandSlot } from './pileAnchor.ts'
+import { afterBoardScroll, finishDeparture } from './motionLifecycle.ts'
+import { pileCaption, pileDestination } from './pileAnchor.ts'
+import { takeHandSlot, type HandSlot } from './handOrigins.ts'
 import { pileName } from './piles.ts'
 import type { ZoneMove } from './zoneMoves.ts'
 import './shuffleMotion.css'
@@ -126,6 +127,6 @@ export function animateShuffle(events: ShuffleEvent[], transfers: ZoneMove[], be
     for (const { event, slots } of shuffles) {
       riffle(flight, table, mat, event, transfers.filter(e => e.side === event.side), slots)
     }
-    return clearFlight(flight.layer, flight.moves)
+    return finishDeparture(flight.layer, flight.moves)
   }, { hold: holdHand(shuffles.flatMap(item => item.slots)) })
 }

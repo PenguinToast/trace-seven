@@ -8,6 +8,19 @@ import { trackGlide } from './glide.ts'
 type Slot = { el: HTMLElement; x: number; y: number; height: number; pose: string; move?: Animation }
 type Fan = { row: HTMLElement | null; key: string; width: number; depth: number; count: number; slots: Slot[] }
 
+const sleeves = new WeakMap<HTMLElement, Slot>()
+
+function captureGlide(card?: Slot) {
+  if (card?.el.isConnected && (card.move?.playState === 'running' || card.move?.playState === 'paused'))
+    card.pose = getComputedStyle(card.el).transform
+}
+
+// React removes the last back when the count falls. Its art can survive
+// in an earlier slot if a different back was picked. Read it before detach.
+export function trackSleeve(el: HTMLElement | null) {
+  if (el) return () => captureGlide(sleeves.get(el))
+}
+
 // Server motion moves the row itself. Measure inside it, from the top
 // center, using each card's pivot (the center of a face, bottom of a back).
 function slot(row: HTMLElement, el: HTMLElement, hidden: boolean): Slot {
@@ -40,6 +53,7 @@ function settle(old: Fan, next: Fan, hidden: boolean, preparing: boolean, plan?:
     })
     trackGlide(card.el, { move, x, y, zoom, zoomY: zoom })
     card.move = move
+    if (hidden) sleeves.set(card.el, card)
   }
 }
 
@@ -70,7 +84,7 @@ export function useOpponentMotion(table: RefObject<HTMLElement | null>, timeline
       for (const card of old?.slots ?? []) {
         // A quick follow-up can interrupt a glide. Its painted transform
         // already includes the distance remaining to the previous target.
-        if (card.move?.playState === 'running' && card.el.isConnected) card.pose = getComputedStyle(card.el).transform
+        captureGlide(card)
         card.move?.cancel()
       }
       last.current = undefined

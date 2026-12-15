@@ -186,12 +186,15 @@ function RunnerHQ({ controls, slots, matchId }: { controls: BoardControls; slots
   const fan = useRef<HTMLDivElement>(null)
   const previous = useRef<Fan>(undefined)
   const faces = hqOrder(v.corp.hand, v.events, v.focus?.uid, matchId, slots)
+  // Unrelated revisions mustn't end a turn or the closing shuffle.
+  const focus = faces.some(f => f.id) ? v.focus?.uid : undefined
+  const sequence = faces.map(f => f.id ? f.id + '/' + f.uid : '').join(',')
   useLayoutEffect(() => {
     const root = fan.current!
     const before = previous.current
-    previous.current = hqFan(root, faces, v.focus?.uid)
+    previous.current = hqFan(root, faces, focus)
     if (before) return flipHQ(root, before, previous.current)
-  }, [v, slots])
+  }, [sequence, focus, slots])
   return faces.some(f => f.id) ? <OpenHand controls={controls} slots={slots} access={faces} fan={fan} />
     : <HiddenHand controls={controls} fan={fan} capacity={slots} />
 }

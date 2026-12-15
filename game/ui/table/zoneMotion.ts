@@ -9,8 +9,9 @@ import { cardFlight, handLanding, handSlot, pose, type CardFlight, type Landing 
 import { sleeveLanding } from './drawMotion.ts'
 import { departingArt, holdHand, liftHand } from './handPickup.ts'
 import { boardFlash, midX, midY, previousFace, visibleBox } from './motionElements.ts'
-import { prepareFlight, clearFlight } from './motionLifecycle.ts'
-import { arrivingBacks, pileCaption, pileDestination, takeHandSlot, type HandSlot } from './pileAnchor.ts'
+import { prepareFlight } from './motionLifecycle.ts'
+import { arrivingBacks, takeHandSlot, trackArrivals, type HandSlot } from './handOrigins.ts'
+import { pileCaption, pileDestination } from './pileAnchor.ts'
 import { pileName, type PileZone } from './piles.ts'
 import { arrivalLayer, flashReveals } from './revealMotion.ts'
 import type { RevealedCard, ZoneMove } from './zoneMoves.ts'
@@ -73,6 +74,7 @@ function fly(batch: CardFlight, box: DOMRect, end: Landing, event: ZoneMove,
     const logo = image.querySelector('svg')
     if (logo) fx(logo, [{ rotate: '-90deg' }, { rotate: '0deg' }], flight, delay, 'ease-in-out')
   }
+  return piece
 }
 
 export function animateZoneMoves(events: ZoneMove[], reveals: RevealedCard[], before: View, after: View,
@@ -130,6 +132,7 @@ export function animateZoneMoves(events: ZoneMove[], reveals: RevealedCard[], be
     const flashed = flashReveals(batch, table, mat, reveals, paths, art)
     table.append(layer)
     const marked = new Set<Pile>()
+    const landings = new Map<HTMLElement, HTMLElement>()
     let count = 0
     for (const [e, end] of paths) {
       const { box, fromPile } = end
@@ -137,14 +140,17 @@ export function animateZoneMoves(events: ZoneMove[], reveals: RevealedCard[], be
       const face = !fromPile && e.uid ? old?.get(e.uid)?.face :
         (card ? after[e.side].hand.find(f => f.uid === e.handUid) : e.face)
       const color = e.side === 'corp' ? '#ffb879' : '#73f5d7'
-      let arrival = flashed.get(e) ?? 0
+      const revealed = flashed.get(e)
+      let arrival = revealed?.time ?? 0
+      let piece = revealed?.piece
       const hand = outgoing.get(e)
       if (!arrival && box && (count < 4 || hand || card)) {
         const delay = Math.min(count++, 5) * 48
-        fly(batch, box, end, e, face, art, delay, fromPile, hand)
+        piece = fly(batch, box, end, e, face, art, delay, fromPile, hand)
         arrival = delay + flight
       }
       if (card) {
+        if (piece) landings.set(card, piece)
         if (arrival) moves.push((card.closest('.cardWrap') ?? card).animate([{ opacity: 0, zIndex: 0 }, { opacity: 1 }],
           { fill: 'backwards', duration: duration(48), delay: duration(arrival - 48) }))
         moves.push(boardFlash(card, { color, style: 'rim', ms: 305, delay: Math.max(0, arrival - 24), peak: .18 }))
@@ -164,7 +170,7 @@ export function animateZoneMoves(events: ZoneMove[], reveals: RevealedCard[], be
           { delay: duration(Math.max(0, arrival - 65)), duration: duration(405) }))
       }
     }
-    if (moves.length) return clearFlight(layer, moves)
+    if (moves.length) return trackArrivals(layer, moves, landings)
     layer.remove()
   }, ready, holdHand([...outgoing.values()]))
 }

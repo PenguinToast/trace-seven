@@ -4,8 +4,9 @@ import { cards } from '../../catalog.ts'
 import type { DamageHit, Face, View } from '../../types.ts'
 import { cardFlight } from './cardFlight.ts'
 import { installedSelector, midX, midY, visibleBox } from './motionElements.ts'
-import { afterBoardScroll, clearFlight } from './motionLifecycle.ts'
-import { departingSleeves, handOrigin, pileDestination, previousHandSlot, type HandSlot } from './pileAnchor.ts'
+import { afterBoardScroll, finishDeparture } from './motionLifecycle.ts'
+import { departingSleeves, handOrigin, previousHandSlot, type HandSlot } from './handOrigins.ts'
+import { pileDestination } from './pileAnchor.ts'
 import { runnerBox } from './runLight.ts'
 import { departingArt, holdHand } from './handPickup.ts'
 import { sever, shred } from './trashCut.ts'
@@ -163,6 +164,6 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
     }
     if (!moves.length) return
     table.append(layer)
-    return clearFlight(layer, moves)
+    return finishDeparture(layer, moves)
   }, { hold: holdHand([...losses.map(loss => loss.slot), ...sleeves]) })
 }

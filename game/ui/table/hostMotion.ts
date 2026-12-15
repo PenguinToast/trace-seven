@@ -4,8 +4,9 @@ import { cards } from '../../catalog.ts'
 import { cardFlight } from './cardFlight.ts'
 import { hostedRows } from './HostedCards.tsx'
 import { midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
-import { prepareFlight, clearFlight } from './motionLifecycle.ts'
-import { smallCard, type HandSlot } from './pileAnchor.ts'
+import { prepareFlight, trackFlight } from './motionLifecycle.ts'
+import { smallCard } from './cardPose.ts'
+import { type HandSlot } from './handOrigins.ts'
 import { holdHand } from './handPickup.ts'
 import { exitHand, installPrint } from './installMotion.ts'
 import { settledCenter } from './glide.ts'
@@ -115,5 +116,5 @@ function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, origin
   animate(tab, [{}, { boxShadow: '0 0 0 2px white, 0 0 17px #73f5d7', offset: .26 }, {}],
     232, tuck ? 482 : 387)
   table.append(layer)
-  return clearFlight(layer, moves, tab)
+  return trackFlight(moves, () => layer.remove(), [tab], { input: 'finish' })
 }

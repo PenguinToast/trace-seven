@@ -9,7 +9,7 @@ const inputs = ['pointerdown', 'keydown', 'resize', 'scroll']
 function interrupt(event: Event) {
   const el = event.target
   for (const [stop, anchors] of watching) {
-    // Preparing flights have no screen coordinates to invalidate yet.
+    // Local effects and pending flights have no viewport coordinates.
     if (!anchors && (event.type === 'resize' || event.type === 'scroll')) continue
     if (event.type === 'scroll' && el instanceof Element) {
       // Auto-scrolling recent events can arrive a frame after a draw in
@@ -31,7 +31,29 @@ function watch(stop: Stop, anchors?: readonly Element[]) {
 }
 
 type Target = HTMLElement | HTMLElement[]
-type Start = () => Stop | undefined
+// Only advancing the current timeline can finish a confirmed departure.
+// Seeking, replacing the board and geometry changes always invalidate it.
+export type FlightStop = (() => void) & { advance?: () => boolean }
+
+export function advanceFlight(stop?: FlightStop) {
+  if (stop?.advance?.()) return true
+  stop?.()
+  return false
+}
+// Keep ownership of flights that are finishing across decisions so a
+// rewind can still cancel them. A staged deal can itself be a member.
+export function groupFlights(initial: (FlightStop | undefined)[] = []) {
+  let active = initial.filter((fn): fn is FlightStop => !!fn)
+  const stop = () => { for (const fn of active.splice(0)) fn() }
+  stop.add = (fn?: FlightStop) => { if (fn) active.push(fn) }
+  stop.advance = () => {
+    active = active.filter(advanceFlight)
+    return active.length > 0
+  }
+  return stop
+}
+
+type Start = () => FlightStop | undefined
 
 // Hide only the destinations that a moving copy will replace. Most
 // effects just need a stable anchor and shouldn't restyle the whole mat.
@@ -50,7 +72,7 @@ export function afterBoardScroll(target: Target, start: Start, options: {
   const elements = Array.isArray(target) ? target : [target]
   if (prepare) for (const el of elements) el.dataset.preparing = ''
   if (hold) elements[0].closest('.table')?.append(hold)
-  let clear: (() => void) | undefined
+  let clear: FlightStop | undefined
   const stopWaiting = watch(stop)
   function release() {
     if (!stopWaiting()) return
@@ -63,6 +85,7 @@ export function afterBoardScroll(target: Target, start: Start, options: {
     clear?.()
     clear = undefined
   }
+  stop.advance = () => clear?.advance?.() ?? false
   const waiting = () => boardPanning() || ready && !ready()
   function settled() {
     if (waiting()) {
@@ -87,10 +110,35 @@ export function clearFlight(layer: Element | Element[], moves: Animation[], ...a
   }, anchors)
 }
 
+// These cards have left play. A new decision can shorten their inert
+// trip to the pile without cutting a card or its destination flash off.
+export function finishDeparture(layer: Element, moves: Animation[], ...anchors: Element[]) {
+  return trackFlight(moves, () => layer.remove(), anchors, { input: 'finish', advance: () => layer.isConnected })
+}
+
+// Both ends move with the same board element. A pan or keypress can't
+// invalidate this geometry, but a seek or reduced motion still can.
+export function trackLocalMotion(moves: Animation[], remove: () => void) {
+  return trackFlight(moves, remove, undefined, { input: 'keep' })
+}
+
+// Layout and compositor animations can start a frame apart. Use this
+// for overlapping surfaces that must stay aligned through a handoff.
+export function startTogether(moves: Animation[]) {
+  const start = document.timeline.currentTime
+  if (start !== null) for (const move of moves) move.startTime = start
+}
+
 // Some sequences have a designated end cue (e.g. the face of a run
 // event docking). Otherwise wait for the longest staggered animation.
-export function trackFlight(moves: Animation[], remove: Stop, anchors: Element[], end?: Animation,
-  keepInput?: (event: Event) => boolean) {
+type FlightOptions = {
+  end?: Animation
+  input?: 'keep' | 'finish'
+  advance?: () => boolean
+}
+
+export function trackFlight(moves: Animation[], remove: () => void, anchors: Element[] | undefined,
+  { end, input, advance }: FlightOptions = {}): FlightStop {
   let last = end
   let longest = -1
   for (const move of moves) {
@@ -106,10 +154,31 @@ export function trackFlight(moves: Animation[], remove: Stop, anchors: Element[]
     remove()
     return () => {}
   }
-  return watchFlight(last, () => {
+  // Change clocks together so a moving image, its clip and its
+  // destination remain aligned. Never seek the artwork to a later pose.
+  const finish = () => {
+    const rate = (Number(last.effect!.getComputedTiming().endTime) - Number(last.currentTime)) / 180
+    for (const move of moves) {
+      if (move.playState === 'running' && move.playbackRate < rate) move.updatePlaybackRate(rate)
+    }
+  }
+  const clear: FlightStop = watchFlight(last, () => {
     for (const move of moves) move.cancel()
     remove()
-  }, anchors, keepInput)
+  }, anchors, input && (event => {
+    if (event.type !== 'keydown' && event.type !== 'pointerdown') return false
+    if (input === 'finish') {
+      if (event instanceof KeyboardEvent && event.key === 'Escape') return false
+      finish()
+    }
+    return true
+  }))
+  if (advance) clear.advance = () => {
+    if (!advance()) return false
+    finish()
+    return true
+  }
+  return clear
 }
 
 // Screen coordinates expire as soon as the layout or decision changes.
@@ -117,18 +186,15 @@ export function clearOnInteraction(last: Animation, remove: () => void, ...ancho
   return watchFlight(last, remove, anchors)
 }
 
-function watchFlight(last: Animation, remove: Stop, anchors: Element[], keepInput?: (event: Event) => boolean) {
+function watchFlight(last: Animation, remove: () => void, anchors: Element[] | undefined, keepInput?: (event: Event) => boolean) {
   const unwatch = watch(event => {
     if (!event || !keepInput?.(event)) clear()
   }, anchors)
   function clear() {
     if (!unwatch()) return
-    last.removeEventListener('finish', clear)
-    last.removeEventListener('cancel', clear)
     remove()
   }
-  last.addEventListener('finish', clear)
-  last.addEventListener('cancel', clear)
+  onMotionEnd(last, clear)
   return clear
 }
 

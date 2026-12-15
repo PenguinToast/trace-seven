@@ -2,7 +2,8 @@ import { cardFlight, handLanding, type CardFlight } from './cardFlight.ts'
 import { settledCenter } from './glide.ts'
 import { midX, midY, visibleBox } from './motionElements.ts'
 import { duration } from '../animationSpeed.ts'
-import { clearFlight, trackFlight } from './motionLifecycle.ts'
+import { clearFlight } from './motionLifecycle.ts'
+import { returnHQ, trackHQ } from './hqReturn.ts'
 import { runLight } from './runLight.ts'
 import { hqTurn } from './hqFlip.ts'
 
@@ -55,7 +56,7 @@ export function pulseHQ(table: Element, uid: string, delay: number) {
   // full sleeve visible. Keep the flip in the mat and scan from HQ then.
   if (surface && !table.hasAttribute('data-hand-grid') && y - height / 2 < fan.parentElement!.getBoundingClientRect().top) return
   const flight = cardFlight('hqPulse', { wait: delay })
-  const { layer, fx, moves } = flight
+  const { layer, fx } = flight
   const hq = table.querySelector('[data-central=hq] .node > span')
   const box = visibleBox(hq)
   if (hq && box) {
@@ -105,11 +106,13 @@ export function pulseHQ(table: Element, uid: string, delay: number) {
   document.body.append(layer)
   // Pressing a decision precedes confirmation. Let the face keep moving
   // through the press (including keyboard navigation and replay steps).
-  const clear = trackFlight(moves, () => layer.remove(), hq ? [card, hq] : [card], undefined, event =>
-    event instanceof KeyboardEvent ? event.key !== 'Escape' :
-      event.type === 'pointerdown' && event.target instanceof Element &&
-        !!event.target.closest('[data-access=steal], [data-access=trash], .nextMove'))
-  return { face, clear }
+  const clear = trackHQ(card, face, flight, hq ? [card, hq] : [card])
+  return { face, finish() {
+    // A steal or trash took the slot, or the closing flip already
+    // picked up the foreground. Only an unchanged face returns here.
+    if (layer.isConnected && card.isConnected) returnHQ(card, surface ?? card)
+    else clear()
+  } }
 }
 
 // The desk slides into place while the card turns. Measure both ends at

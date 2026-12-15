@@ -293,7 +293,7 @@ export function ReviewControls({ b, online, review, log, references }: {
         disabled={!last || loading} onClick={toggle}>
         <Glyph name={playing ? 'pause' : index === last ? 'replay' : 'play'} />
       </button>
-      <button className="bare nextMove" title={tr("Next move (→)")} aria-label={tr("Next move")} disabled={index === last}
+      <button className="bare" title={tr("Next move (→)")} aria-label={tr("Next move")} disabled={index === last}
         onClick={() => step(index + 1, true)}><Glyph name="arrow" /></button>
       <span>{index}/{last}</span>
     </div>

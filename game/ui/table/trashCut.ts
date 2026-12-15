@@ -2,7 +2,7 @@ import type { Side } from '../../types.ts'
 import { pose, type CardFlight } from './cardFlight.ts'
 import { midX, midY, previousFace } from './motionElements.ts'
 import { departingArt, liftHand, part } from './handPickup.ts'
-import type { HandSlot } from './pileAnchor.ts'
+import type { HandSlot } from './handOrigins.ts'
 
 type Spot = { x: number; y: number }
 

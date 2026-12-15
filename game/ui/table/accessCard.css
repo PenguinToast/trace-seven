@@ -191,21 +191,21 @@
 .accessBeam path { stroke-dasharray: 100 102; opacity: 0; }
 .accessBeam path[stroke-width="2"] { stroke: #d8fff4; }
 .accessBeam circle { opacity: 0; stroke-width: 1.5; }
-.hqPulse {
+.hqPulse, .hqReturn {
   position: fixed;
   inset: 0;
   z-index: 6;
   pointer-events: none;
 }
 .hqPulseTrace, .hqAccessLink { filter: drop-shadow(0 0 4px #73f5d7b8); }
-.hqPulseCard {
+.hqPulseCard, .hqReturnCard {
   position: absolute;
   z-index: 7;
   border-radius: 5%;
   background: #091829;
 }
-.hqPulseCard img { width: 100%; height: 100%; border-radius: inherit; }
-.hqPulseCard .openHandValue { bottom: -3px; }
+:is(.hqPulseCard, .hqReturnCard) img { width: 100%; height: 100%; border-radius: inherit; }
+:is(.hqPulseCard, .hqReturnCard) .openHandValue { bottom: -3px; }
 @media (max-width: 850px), (max-height: 700px) {
   .accessFace { margin-block: 4px 8px; }
   .accessFace .accessCard { min-height: clamp(70px, 12dvh, 110px); padding: 7px 10px; }

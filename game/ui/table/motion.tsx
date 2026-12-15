@@ -2,7 +2,7 @@ import type { RigOrder } from './rigOrder.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { duration } from '../animationSpeed.ts'
 import { useMotionPreferences } from '../motionPreferences.tsx'
-import { stopBoardAnimations } from './motionLifecycle.ts'
+import { advanceFlight, groupFlights, stopBoardAnimations, type FlightStop } from './motionLifecycle.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { View, Action } from '../../types.ts'
 import type { BoardPlan, Snapshot } from '../../protocol.ts'
@@ -39,7 +39,8 @@ import { useOpponentMotion } from './opponentMotion.ts'
 import { flightTile, installedSelector, visibleBox } from './motionElements.ts'
 import { holdGlides } from './glide.ts'
 import type { SleevePlan } from './sleeveMotion.ts'
-import { departingPulse, handOrigin, prepareSleeves, previousHandSlot, rememberHands, takeHandSlot, type HandSlot } from './pileAnchor.ts'
+import { departingPulse } from './hqReturn.ts'
+import { handOrigin, prepareSleeves, previousHandSlot, rememberArrivals, rememberHands, takeHandSlot, type HandSlot } from './handOrigins.ts'
 
 // A click and its resulting frame arrive separately. Preserve the originating
 // card rectangle across both steps so installs can fly from their actual seat.
@@ -64,19 +65,17 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   const branch = useRef(timeline)
   const damage = useDamageCue()
   const [counters] = useState(() => new CounterMotion())
-  const stopArc = useRef<(() => void) | undefined>(undefined)
-  const pileFlights = useRef<(() => void)[]>([])
+  const stopArc = useRef<FlightStop | undefined>(undefined)
+  const [pileFlights] = useState(() => groupFlights())
   const [runs] = useState(() => new RunMotion())
   const stopTrace = useRef<(() => void) | undefined>(undefined)
-  function stopPileFlights() {
-    for (const stop of pileFlights.current.splice(0)) stop()
-  }
   useLayoutEffect(() => () => {
     plays.clear()
     runs.clear()
-    stopPileFlights()
+    pileFlights()
     stopArc.current?.()
     stopTrace.current?.()
+    stopBoardAnimations()
   }, [timeline, plays, runs])
   useLayoutEffect(holdGlides, [])
   useLayoutEffect(() => {
@@ -94,7 +93,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     for (const move of table.current!.getAnimations({ subtree: true })) {
       if (move instanceof CSSAnimation || move instanceof CSSTransition) move.cancel()
     }
-    if (playback) return () => { stopPan(); stopBoardAnimations() }
+    if (playback) return () => stopPan()
   }, [timeline])
   // A redraw or discard can start from a scrolled fan in a replay.
   // Follow it even when there is no local click to update the origins.
@@ -152,7 +151,9 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     for (const deal of [...redraws, ...draws]) for (const uid of deal.cards.keys()) handArrivals.add(uid)
     for (const e of transfers) if (e.handUid) handArrivals.add(e.handUid)
     if (rewound || events.length || transfers.length || v.winner || v.turn !== p.turn) {
-      stopPileFlights()
+      if (!rewound) rememberArrivals(positions.current)
+      if (rewound || v.winner) pileFlights()
+      else pileFlights.advance()
       markHandArrivals(handArrivals, redraws.some(r => r.side === v.side))
     }
     if (rewound || (playback && !hits.length)) damage.reset()
@@ -164,7 +165,12 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       plays.clear()
       prev.current = v
     } else if (p !== v) {
-      if (awards.length || hits.length || v.winner || events.some(e => e.kind === 'play')) stopArc.current?.()
+      const arc = stopArc.current
+      if (arc && (v.winner || awards.length || hits.length || events.some(e => e.kind === 'play'))) {
+        if (v.winner) arc()
+        else if (advanceFlight(arc)) pileFlights.add(arc)
+        stopArc.current = undefined
+      }
       const focus = p.side === 'runner' && p.phase === 'access' && p.focus
       const loss = focus && events.find(e => (e.kind === 'steal' || e.kind === 'trash') &&
         departingHQ(e, p.corp.hand, focus)?.uid === focus.uid)
@@ -260,7 +266,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       const plan = prepareSleeves(positions.current, far, before, after, drawn, returned, key)
       change.current = before !== after || plan.leaving.length ? plan : undefined
     }
-    const track = (stop?: () => void) => { if (stop) pileFlights.current.push(stop) }
+    const track = pileFlights.add
     track(run.show(table.current!))
     const pending = flight.current
     if (v.winner) plays.clear()
@@ -299,8 +305,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     if (discards.length) track(animateDiscards(discards, p, positions.current, picker, cardArt))
     for (const redraw of redraws) track(animateRedraw(redraw, p, positions.current, cardArt))
     for (const draw of draws) {
-      // Stagger the artwork only. Input is already live and clears the
-      // whole sequence, including draws still waiting for a loss to land.
+      // Stage the artwork in event order without delaying input.
       const first = events.find(e => (e.kind === 'sabotage' || e.kind === 'trash' || e.kind === 'draw') && e.side === draw.side)
       const delay = redraws.some(r => r.side === draw.side) ? 1020 :
         hits.length ? 635 : awards.length || redraws.length || first?.kind === 'sabotage' ? 455 :

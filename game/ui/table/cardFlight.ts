@@ -11,7 +11,9 @@ export function cardFlight(name: string, options: { wait?: number; fill?: FillMo
   layer.setAttribute('aria-hidden', 'true')
   const moves: Animation[] = []
   function fx(el: Element, frames: Keyframe[], ms: number, delay = 0, curve = easing) {
-    moves.push(el.animate(frames, { duration: duration(ms), delay: duration(wait + delay), fill, easing: curve }))
+    const move = el.animate(frames, { duration: duration(ms), delay: duration(wait + delay), fill, easing: curve })
+    moves.push(move)
+    return move
   }
   return { layer, moves, fx }
 }

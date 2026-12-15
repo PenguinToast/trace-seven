@@ -10,7 +10,8 @@ import type { Draw } from './drawFeedback.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { cancelCardFlip, midX, midY, previousFace, svgNS, trace } from './motionElements.ts'
 import { prepareFlight, clearFlight } from './motionLifecycle.ts'
-import { arrivingBacks, handPose, pileCaption, pileDestination } from './pileAnchor.ts'
+import { arrivingBacks, handPose, trackArrivals } from './handOrigins.ts'
+import { pileCaption, pileDestination } from './pileAnchor.ts'
 import { pileName } from './piles.ts'
 import { spec } from './presentation.ts'
 import './drawMotion.css'
@@ -172,6 +173,7 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
     const shade = spreadShade(layer, arena, preview)
     fx(shade, [{ opacity: 0 }, { opacity: 1, offset: .24 }, { opacity: 1, offset: .77 }, { opacity: 0 }], time + gap * (n - 1))
   }
+  const landings = new Map<HTMLElement, HTMLElement>()
   targets.forEach(({ face, el, end }, i) => {
     const stagger = i * gap
     const stage = preview?.stages[i] ?? { x: midX(arena) + (i - (n - 1) / 2) * (width + 6), y }
@@ -180,6 +182,7 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
     const back = previousFace(draw.side)
     piece.append(back)
     layer.append(piece)
+    if (end && el) landings.set(el, piece)
     if (face) {
       const printed = spec(face)!
       const front = document.createElement('div')
@@ -230,5 +233,5 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
   table.append(layer)
   // A redraw shares Fold's screen coordinates. WebKit can deliver the
   // prompt's final scroll event after we measured the settled hand.
-  return from || table.querySelector('.foldFlight') ? clearFlight(layer, moves, table) : clearFlight(layer, moves)
+  return trackArrivals(layer, moves, landings, from || table.querySelector('.foldFlight') ? [table] : [])
 }

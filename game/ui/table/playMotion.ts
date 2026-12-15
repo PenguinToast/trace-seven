@@ -6,8 +6,10 @@ import { cards } from '../../catalog.ts'
 import { duration } from '../animationSpeed.ts'
 import { cardFlight, type CardFlight } from './cardFlight.ts'
 import { midX, midY, previousFace, visibleBox } from './motionElements.ts'
-import { afterBoardScroll, trackFlight } from './motionLifecycle.ts'
-import { departureBox, smallCard, takeHandSlot, type HandSlot } from './pileAnchor.ts'
+import { afterBoardScroll, groupFlights, trackFlight } from './motionLifecycle.ts'
+import { departureBox } from './pileAnchor.ts'
+import { smallCard } from './cardPose.ts'
+import { takeHandSlot, type HandSlot } from './handOrigins.ts'
 import { departingArt, liftHand } from './handPickup.ts'
 import { landCards } from './playLanding.ts'
 import { isAward } from './agendaFeedback.ts'
@@ -79,7 +81,7 @@ function carry(table: Element, slot: HandSlot, end: DOMRect, play: Play, cardArt
     { opacity: delay ? 1 : 0, transform: pose(end, 0, delay ? end.width / slot.width : .16) },
   ], delay || 245)
   table.append(batch.layer)
-  return trackFlight(batch.moves, () => batch.layer.remove(), [table])
+  return trackFlight(batch.moves, () => batch.layer.remove(), [table], { input: 'finish' })
 }
 
 function reveal(table: Element, before: View, play: Play, from: DOMRect | undefined, compact: boolean, cardArt: Artwork, slot?: HandSlot) {
@@ -167,7 +169,7 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
     pickup?.()
     tile.remove()
     layer.remove()
-  }, [table], relay ? hold : undefined)
+  }, [table], { end: relay ? hold : undefined, input: 'finish' })
 
   let batch: Resolution[] | undefined
   let landing: (() => void) | undefined
@@ -202,8 +204,8 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
     // Consecutive opponent plays can arrive faster than the reveal.
     // Let the outgoing card land underneath the incoming one, but only
     // once the face is visible and the engine has confirmed its destination.
-    handoff() {
-      if ((hold.effect!.getComputedTiming().progress ?? 1) >= .4) finish(true)
+    handoff(replace: boolean) {
+      if (replace && (hold.effect!.getComputedTiming().progress ?? 1) >= .4) finish(true)
       const outgoing = landing
       landing = undefined
       return outgoing
@@ -217,14 +219,14 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
 
 export class PlayMotion {
   private face?: ReturnType<typeof reveal>
-  private stops: (() => void)[] = []
+  private stops = groupFlights()
   private relay?: { uid: string; box: DOMRect }
 
   clear() {
     this.face?.stop()
     this.face = undefined
     this.relay = undefined
-    for (const stop of this.stops.splice(0)) stop()
+    this.stops()
   }
 
   fit() {
@@ -240,17 +242,18 @@ export class PlayMotion {
     const resolutions = events.filter(e => e.kind === 'resolve')
     const removed = events.filter(e => e.kind === 'remove' || e.kind === 'trash' || e.kind === 'forfeit')
       .filter(e => e.kind === 'trash' ? e.removed : e.uid !== undefined)
-    const outgoing = play && !busy && play.uid !== this.face?.play.uid ? this.face?.handoff() : undefined
-    if (play || busy || before.turn !== after.turn || before.active !== after.active ||
+    const replace = play || busy || before.turn !== after.turn || before.active !== after.active ||
         events.some(e => e.kind === 'run' && (e.start || e.outcome)) ||
-        (after.run?.phase === 'encounter-ice' && before.run?.phase !== 'encounter-ice')) this.clear()
-    else if (resolutions.length || removed.length) {
-      for (const stop of this.stops.splice(0)) stop()
+        (after.run?.phase === 'encounter-ice' && before.run?.phase !== 'encounter-ice')
+    if (replace && this.face) {
+      this.stops.add(this.face.handoff(!!play && !busy && play.uid !== this.face.play.uid))
+      this.face.stop()
+      this.face = undefined
     }
+    if (replace || resolutions.length || removed.length) this.stops.advance()
     const uid = after.runSource?.uid
     const box = uid && relayBox(table, uid)
     this.relay = box ? { uid, box } : undefined
-    if (outgoing) this.stops.push(outgoing)
     if (!play && !resolutions.length && !removed.length) return
     const arena = table.querySelector('.arena')!.getBoundingClientRect()
     // Damage and score reveals already identify the card. Its caller
@@ -279,7 +282,7 @@ export class PlayMotion {
         const anchor = relay ? beforeRelay.box : identityBox(table, side)
         const box = anchor && smallCard(anchor)
         if (delay && play && slot && box && group.some(f => f.uid === play.uid))
-          this.stops.push(carry(table, slot, box, play, cardArt, delay))
+          this.stops.add(carry(table, slot, box, play, cardArt, delay))
         const origins = group.map(face => {
           const dock = before[side].other.some(f => f.uid === face.uid && f.otherZone === 'resolving') && positions.get(face.uid)
           return { box: dock ? smallCard(dock) : box, face }
@@ -288,7 +291,7 @@ export class PlayMotion {
         // the landing after that scroll, keeping the old dock as origin.
         const land = () => landCards(table, side, destination, origins, cardArt, { delay })
         const stop = origins.some(o => o.box !== box) ? afterBoardScroll(table, land) : land()
-        if (stop) this.stops.push(stop)
+        if (stop) this.stops.add(stop)
       }
       const batch = removed.filter(e => e.side === side)
       if (!batch.length) continue
@@ -296,7 +299,7 @@ export class PlayMotion {
         box: departureBox(table, before.side, e.kind === 'forfeit' ? { ...e, zone: 'score' } : e, positions, arena),
         face: { id: e.id, uid: e.uid ?? '' },
       }))
-      this.stops.push(landCards(table, side, 'removed', origins, cardArt))
+      this.stops.add(landCards(table, side, 'removed', origins, cardArt))
     }
   }
 }

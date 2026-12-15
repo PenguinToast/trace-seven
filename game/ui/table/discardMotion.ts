@@ -5,8 +5,9 @@ import { copyChoiceTile } from '../cards/pickMotion.ts'
 import { cardFlight, pose } from './cardFlight.ts'
 import { departingArt, liftHand } from './handPickup.ts'
 import { boardFlash, midX, midY, previousFace, visibleBox } from './motionElements.ts'
-import { clearFlight } from './motionLifecycle.ts'
-import { handOrigin, pileCaption, pileDestination, takeHandSlot, type HandSlot } from './pileAnchor.ts'
+import { finishDeparture } from './motionLifecycle.ts'
+import { handOrigin, takeHandSlot, type HandSlot } from './handOrigins.ts'
+import { pileCaption, pileDestination } from './pileAnchor.ts'
 import { discardName } from './piles.ts'
 import type { ZoneMove } from './zoneMoves.ts'
 import './discardMotion.css'
@@ -200,5 +201,5 @@ export function animateDiscards(events: ZoneMove[], before: View, positions: Map
     fx(label, [{ opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: 1, offset: .76 }, { opacity: 0 }],
       405, Math.max(0, arrival - 65))
   }
-  return clearFlight(layer, moves, table)
+  return finishDeparture(layer, moves, table)
 }

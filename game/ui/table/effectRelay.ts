@@ -75,7 +75,7 @@ function relay(mat: Element, style: string) {
     return flash
   }
   function finish(last: Animation, ...anchors: Element[]) {
-    return trackFlight(moves, () => layer.remove(), anchors, last)
+    return trackFlight(moves, () => layer.remove(), anchors, { end: last })
   }
   return { layer, svg, moves, caption, finish }
 }

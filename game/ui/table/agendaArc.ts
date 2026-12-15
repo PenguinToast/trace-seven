@@ -6,9 +6,10 @@ import { duration } from '../animationSpeed.ts'
 import { awardMessage, departingHQ, type Award } from './agendaFeedback.ts'
 import { arcTally } from './counterCircuit.ts'
 import { boardFlash, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
-import { clearFlight } from './motionLifecycle.ts'
+import { clearFlight, finishDeparture, groupFlights } from './motionLifecycle.ts'
 import { departingArt } from './handPickup.ts'
-import { departureBox, previousHandSlot, takeHandSlot } from './pileAnchor.ts'
+import { departureBox } from './pileAnchor.ts'
+import { previousHandSlot, takeHandSlot } from './handOrigins.ts'
 import './agendaArc.css'
 
 // The face starts edge-on. Effects leaving it use its revealed position.
@@ -70,7 +71,7 @@ export function animateAgendas(awards: Award[], previous: View, events: BoardEve
       index, count: group.length, last, play: play || undefined, advance: award === awards.at(-1) ? advance : undefined,
     })
   })
-  return () => stops.forEach(stop => stop?.())
+  return groupFlights(stops)
 }
 
 function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: View, positions: Map<string, DOMRect>,
@@ -250,5 +251,5 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
     moves.unshift(tally.animate([{ opacity: 1 }, { opacity: 1, offset: .78 }, { opacity: 0 }], hold + 25))
   }
   agendaOrigins.set(layer, { x: hx, y: hy, delay: 165 + hold / duration(1) })
-  return clearFlight(layer, moves, dest.row || dest.track)
+  return finishDeparture(layer, moves, dest.row || dest.track)
 }
