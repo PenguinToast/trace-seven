@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Rewind history requests · December 15, 2026
+
+- Before the fix, an instant rewind from the picker sent another history request while the dialog closed. Reproduced this in solo and room games in Chromium at 568 × 320 and 1280 × 720.
+- Checked all 68 emulated layouts above in Chromium and WebKit, including every iPhone Duo size, short landscape phones, folds, safe areas and mixed inputs. Tested signed-in and guest solo games and a two-player room. A new move refreshed the open picker and cleared the selection. An instant rewind closed it without requesting history again. Reopening it fetched the current decisions. Also checked dismissal, a rewind in another tab and an accepted room proposal.
+- Used taps, clicks and keyboard input. Checked reachability, focus after closing and rotation with the picker open. In WebKit at 951 × 585 and 951 × 620, rotating back to landscape sometimes left the list at its taller height until the first tap. That tap missed the last row. Both sizes passed on retry, through **My last decision** and with a selection made before rotation. Physical devices were not tested.
+- The build, 18 server tests, all 54 official puzzles, language checks and release history passed. Ran the game checks in an isolated copy with repository line endings. Verified the restarted server on port 4310 against the built files.
+
 ## Puzzle results with a dialog open · December 15, 2026
 
 - Reproduced repeated rejected moves after the AI or another tab finished a puzzle while Timing or Concede was open. The old controls stayed clickable and the server replied “The match is over.” The saved result was unchanged.

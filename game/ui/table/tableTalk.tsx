@@ -180,7 +180,10 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
   const [notice, setNotice] = useState('')
   const guided = b.lesson && !snap.independent
   const prev = useRef(snap)
-  const historyRevision = useRef(b.revision)
+  const [historyStart, setHistoryStart] = useState({ branch: b.branch, revision: b.revision })
+  // A rewind changes branch before the close effect runs. Don't mount a new
+  // picker and request a history that would immediately be discarded.
+  const picking = page === 'history' && historyStart.branch === b.branch
   const input = useRef<HTMLInputElement>(null)
   const focusChat = useRef(false)
   const chatButton = useRef<HTMLButtonElement>(null)
@@ -201,7 +204,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
     chatButton.current?.focus({ preventScroll: true })
   }
   const openHistory = () => {
-    historyRevision.current = b.revision
+    setHistoryStart({ branch: b.branch, revision: b.revision })
     report('')
     open('history')
   }
@@ -360,12 +363,12 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
               {!r && snap.lastRewind && <div className="lastRewind" role="status">
                 <RewindReceipt receipt={snap.lastRewind} side={b.side} />
               </div>}
-              {(page === 'history' || r) && (blocked ? <p role="status">{t(blocked)}</p> : (
+              {(picking || r) && (blocked ? <p role="status">{t(blocked)}</p> : (
                 <RewindControls
                   key={[b.id, b.branch, b.revision, proposal].join('/')}
                   brief={b}
                   request={r}
-                  updated={historyRevision.current !== b.revision}
+                  updated={historyStart.revision !== b.revision}
                   disabled={disabled}
                   answer={answer}
                   rewind={(to) => submit(() => boardCommand(b, 'rewind', { to }))}
