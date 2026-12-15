@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Live Auto and the last card in HQ · December 14, 2026
+
+Compared live Auto with the build before the opponent fan at 234 board states in Chromium and WebKit. Ice, installed cards, the lower hand, row heights and scroll ranges matched in both seats and full-information viewing. Opened the card reader during a choice at 1440×900 and 1920×1080. Auto hid the fan while the reader was open and restored it on close. At 1920×1080, the rig cards with the reader open went from 77px to 155px.
+
+Ran HQ three times in each of the 68 emulated layouts, including short landscape phones, every iPhone Duo size, safe areas, folds, hinges and mixed input. Across 204 accesses with one card in HQ, Auto and Always kept ice, rig and lower-hand card sizes steady. Auto matched Off before, during and after access, with no added scrolling or overlap with the header. Checked private backs, inspection by count and by card, hover, hold, keyboard and rotation.
+
+Measured 2,148 frames of live runs at 1280×720 and 1440×900. The reveal, pulse and return fit in the original 62px and 79px spaces. Ice stayed at 84px and 119px respectively. Stepped through the same access in both directions in Runner and Both sides replays at six sizes in both browsers. At 820×1180 in WebKit, the fan was absent in one early sample after rotation. It appeared once the layout settled on both repeat checks.
+
+Repeated the live and spectator walkthroughs across all 68 layouts. The lower hand stayed the same size in 340 comparisons across 1,360 moves. All 1,632 replay states passed, including dense rigs and hosted cards. Rechecked draws, plays, installs, HQ pulse cancellation and reduced motion at 390×844, 1280×720 and 1440×900. WebKit holds used simulated pointer events. No physical devices or screen readers were tested.
+
 ## Grip and installed cards · December 14, 2026
 
 Replayed a Server 1 breach from both seats at 12 sizes in Chromium and WebKit. At 1512×861 in Chromium, the three revealed Grip cards and two installed programs went from 127 and 76px tall to 103px each. The lower hand stayed at 173px. At 1280×720 the Grip and rig went from 100 and 76px to 88 and 90px. Tried six installed cards and a host at 11 desktop sizes, including 1081×1080. Both fit without scrolling. On nearly square boards, six cards can be slightly smaller than the Grip to keep the rig on one line.

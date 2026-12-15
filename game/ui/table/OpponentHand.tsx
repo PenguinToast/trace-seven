@@ -8,24 +8,26 @@ import { OpenHand } from './OpenHand.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './opponentHand.css'
 
-type Fit = { height: number; width: number; above: number; slots: number; grid: boolean; tuckLog: boolean }
+type Fit = { height: number; footprint: number; width: number; above: number; slots: number; grid: boolean; tuckLog: boolean }
 
 // Clearance for the tilted corners and agenda badges of a faceup fan.
 const fanScale = 1.12
 const fanPadding = 8
 
 function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: boolean, always: boolean): Fit | undefined {
+  const table = arena.parentElement!
+  const playback = table.hasAttribute('data-playback')
   const layout = getComputedStyle(arena)
   const grid = layout.display === 'grid'
+  const mat = arena.getBoundingClientRect()
   let width = arena.clientWidth, above = 0
-  let space = arena.clientHeight
+  let space = mat.height
   let maxHeight = 244
   let tuckLog = false
   if (grid) {
     // Only borrow the empty strip between the actual navigation controls.
     // A choice reader or lockdown plate can occupy the top of the mat.
     const nav = gap?.parentElement
-    const mat = arena.getBoundingClientRect()
     if (nav && gap && mat.top - nav.getBoundingClientRect().bottom < 32) {
       const free = gap.getBoundingClientRect()
       const center = mat.left + mat.width / 2
@@ -35,36 +37,37 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
         above = Math.floor(mat.top - nav.getBoundingClientRect().top - parseFloat(getComputedStyle(nav).paddingTop))
       }
     }
-    // Use the full track, independent of the inset already applied to it.
-    // Without ice the sites have a natural height including the run tabs.
-    // With ice they scale to their container, so budget for a root, one
-    // layer and both tab clearances without measuring the fan's own effect.
-    const firstRow = parseFloat(layout.gridTemplateRows)
-    let reserve: number
-    if (arena.parentElement!.classList.contains('runner')) {
-      reserve = arena.querySelector<HTMLElement>('.sites:not(:has(.icebank > div))')?.offsetHeight ?? 236
+    if (!playback && !always) {
+      // In live Auto, the server and rig rows keep their entire height,
+      // including when the header is occupied or a hand becomes public.
+      space = above
     } else {
-      const style = getComputedStyle(arena.querySelector('.rig')!)
-      const rows = parseFloat(style.getPropertyValue('--rig-rows'))
-      const clearance = parseFloat(style.getPropertyValue('--rig-clearance'))
-      reserve = Math.ceil(clearance + rows * parseFloat(style.getPropertyValue('--rig-min')))
-      if (open) {
-        // Share the full track between Grip and the installed cards. Use
-        // the same row and label allowances as the rig's container query,
-        // never its measured height (which already depends on this fan).
-        maxHeight = Math.min(177, (firstRow + above - clearance - fanPadding) / (rows + fanScale))
+      // Use the full track, independent of the inset already applied to it.
+      const firstRow = parseFloat(layout.gridTemplateRows)
+      let reserve: number
+      if (table.classList.contains('runner')) {
+        // With ice, allow for a root, one layer and both tab clearances.
+        reserve = arena.querySelector<HTMLElement>('.sites:not(:has(.icebank > div))')?.offsetHeight ?? 236
+      } else {
+        const style = getComputedStyle(arena.querySelector('.rig')!)
+        const rows = parseFloat(style.getPropertyValue('--rig-rows'))
+        const clearance = parseFloat(style.getPropertyValue('--rig-clearance'))
+        reserve = Math.ceil(clearance + rows * parseFloat(style.getPropertyValue('--rig-min')))
+        if (open) {
+          // Share the track using the same allowances as the rig's container query.
+          maxHeight = Math.min(177, (firstRow + above - clearance - fanPadding) / (rows + fanScale))
+        }
       }
+      space = above + Math.max(0, Math.min(space * .16, firstRow - reserve))
     }
-    space = above + Math.max(0, Math.min(space * .16, firstRow - reserve))
   } else {
     // Measure the other rows, excluding both the fan we're fitting and
     // space-evenly gaps. This budget stays the same after inserting the hand.
     for (const row of arena.children) {
       if (!(row instanceof HTMLElement) || row.classList.contains('opponentHand') || !row.offsetHeight) continue
       const style = getComputedStyle(row)
-      space -= row.offsetHeight + parseFloat(style.marginTop) + parseFloat(style.marginBottom)
+      space -= row.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom)
     }
-    const table = arena.parentElement!
     // On a scrolling mat the rig sizes its own cards independently of
     // the fan, so its card height is a safe limit for a revealed Grip.
     if (open && table.classList.contains('corp')) {
@@ -72,7 +75,7 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
     }
     // A stacked replay can lend its recent events strip to the open fan.
     // Keep the full log button, the transport and any current prompt.
-    if (open && table.hasAttribute('data-playback') && getComputedStyle(table).getPropertyValue('--panel-layout').trim() === 'stacked') {
+    if (open && playback && getComputedStyle(table).getPropertyValue('--panel-layout').trim() === 'stacked') {
       const scrub = table.querySelector<HTMLElement>('.desk:not(:has(.task:not([hidden]))) > .scrub')
       if (scrub) {
         tuckLog = true
@@ -80,18 +83,31 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
       }
     }
   }
+  // Access can reveal the only card in HQ. Keep the back's footprint
+  // through the reveal and return. An untilted card needs just 6px for
+  // its agenda badge, leaving a 40px-wide target in a 62px header.
+  const loneHQ = count === 1 && table.classList.contains('runner') && table.dataset.viewing !== 'omni'
+  if (loneHQ && (grid || !playback)) {
+    const minSpace = grid ? 62 : 68
+    const footprint = Math.max(always ? minSpace : 0, Math.floor(Math.min(above || 78, space)))
+    if (footprint < (open ? minSpace : 44)) return
+    return { height: open ? footprint - 6 : footprint, footprint, width, above, slots: 1, grid, tuckLog }
+  }
   // Keep 40px exposed per card, replacing the last card with +N in long hands.
   // Always can fit a 40px-wide face into a short desktop header without
   // covering the server tabs. Auto still waits for a little more room.
   const min = open ? (grid && always ? 56 : 62) : 44
-  const available = open ? (space - fanPadding) / fanScale : space
+  // Round only after subtracting every row. A fractional pixel of extra
+  // space on a scrolling mat can otherwise turn into an extra scroll step.
+  const available = open ? (Math.floor(space) - fanPadding) / fanScale : space
   if (!always && available < min) return
   const slots = open ? Math.max(1, Math.floor((width - 24) / 40)) : count
   const shown = Math.min(count, slots)
   const size = open ? Math.min(maxHeight, (width - 10) / (.715 * (1.16 + .83 * (shown - 1))))
     : above || 78
   const height = Math.floor(Math.max(min, Math.min(size, available)))
-  return { height, width, above, slots, grid, tuckLog }
+  const footprint = open ? Math.ceil(height * fanScale + fanPadding) : height
+  return { height, footprint, width, above, slots, grid, tuckLog }
 }
 
 export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: BoardControls, enabled: boolean) {
@@ -118,11 +134,11 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
     const rows = [...arena.children].filter(row => !row.classList.contains('opponentHand'))
     return observeLayout(() => {
       const next = fitHand(arena, gap, count, open, mode === 'always')
-      setFit(prev => next && prev && next.height === prev.height && next.width === prev.width &&
+      setFit(prev => next && prev && next.height === prev.height && next.footprint === prev.footprint && next.width === prev.width &&
         next.above === prev.above && next.slots === prev.slots &&
         next.grid === prev.grid && next.tuckLog === prev.tuckLog ? prev : next)
     }, arena, ...rows, ...arena.querySelectorAll('.sites'), ...replay, ...(gap ? [gap] : []))
-  }, [table, count, open, mode, hosted, !!v.rig.length, !!discard, !!lockdown, !!reading, v.side, v.phase === 'access'])
+  }, [table, count, open, mode, hosted, !!v.rig.length, !!discard, !!lockdown, !!reading, controls.timeline, v.phase === 'access'])
   if (!count || !fit) return
   return {
     kind: open ? 'open' : 'hidden',
@@ -130,7 +146,7 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
     tuckLog: fit.tuckLog,
     style: {
       '--opponent-height': fit.height + 'px',
-      '--opponent-space': (open ? Math.ceil(fit.height * fanScale + fanPadding) : fit.height) + 'px',
+      '--opponent-space': fit.footprint + 'px',
       '--opponent-width': fit.width + 'px',
       '--opponent-above': fit.above + 'px',
     },
