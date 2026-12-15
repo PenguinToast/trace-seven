@@ -9,7 +9,8 @@ import { duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, OrderHint, Piece } from '../../api.ts'
 import { agendaGainOrder } from './extras.ts'
 import type { Requirement } from '../../activated.ts'
-import { click as clickAction, previewTerms, type ClickLabel } from './click.ts'
+import { click as clickAction } from './click.ts'
+import { publicQuote, type AbilityLabel } from './abilityDisplay.ts'
 
 const gainOrder = (g: Game, p: Piece) =>
   p.card.type === 'agenda' || p.card.type === 'operation' ? agendaGainOrder(g) : 'fixed'
@@ -56,7 +57,7 @@ export const add = (p: Piece, key: string, n = 1) => (p.counters[key] = (p.count
 export { once } from '../../turnLimits.ts'
 
 export const click = (
-  label: ClickLabel, badge: Message | undefined, fx: Effect, need?: Requirement, cost?: { additionalCost: true },
+  label: AbilityLabel, badge: Message | undefined, fx: Effect, need?: Requirement, cost?: { additionalCost: true },
 ) => clickAction(label, badge, fx, need, { markUsed: true, ...cost })
 
 export const take = (n: number, empty = false): Effect =>
@@ -69,7 +70,7 @@ export function takeByClick(n: number, need?: Requirement) {
   const payout = (amount: number): ActionTerms => ({
     effect: msg('Take {0}₡', amount), detail: msg('Trashed when empty'), creditGain: true,
   })
-  const quote = previewTerms(payout(n), (_g, p) => payout(Math.min(n, p.counters.credit || 0)), { publicQuote: true })
+  const quote = publicQuote((_g, p) => payout(Math.min(n, p.counters.credit || 0)), payout(n))
   return click(quote, undefined, take(n, true), need)
 }
 

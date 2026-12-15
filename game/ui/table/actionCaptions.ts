@@ -1,5 +1,5 @@
 import { cards } from '../../catalog.ts'
-import { basicTerms, clickAmount, type ActionTerms } from '../../engine/actionTerms.ts'
+import { basicTerms, clickAmount, installTerms, type ActionTerms } from '../../engine/actionTerms.ts'
 import { joinMessages, msg, serverName, type Message } from '../../engine/messages.ts'
 import type { Action, UnavailableAction, View } from '../../types.ts'
 import type { IconName } from '../icons.tsx'
@@ -31,8 +31,8 @@ export function actionCaption(a: Action, v: View): ActionCaption | undefined {
   if (a.kind === 'play' && a.id) {
     const type = cards[a.id].type
     if (type === 'event' || type === 'operation') return termsCaption(basicTerms('play', a.creditCost, a.clickCost))
-    const install = termsCaption(basicTerms('install', a.pickVerb ? undefined : a.creditCost, a.clickCost))
-    if (a.pickVerb) return { ...install, detail: msg('Choose where to install') }
+    const install = termsCaption(installTerms(a.creditCost, !!a.pickVerb, a.clickCost))
+    if (a.pickVerb) return install
     const server = v.servers.find(s => s.id === a.server)
     if (a.server && !server) return
     return { ...install, detail: server && serverName(server.label) }

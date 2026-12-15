@@ -7,18 +7,20 @@ import type { ActionTerms } from './actionTerms.ts'
 import type { Side, UnavailableAction } from '../types.ts'
 
 export type Requirement = (g: Game, p: Piece, side: Side, phase: string) => Message | undefined
-type Activation = PrintedAction & {
+type Display =
+  | { terms: ActionTerms; publicTerms?: never }
+  | { publicTerms: (g: Game, p: Piece, phase: string) => ActionTerms; terms?: never }
+type Activation = PrintedAction & Display & {
   clicks?: number
   kind?: UnavailableAction['kind']
-  terms: ActionTerms | ((g: Game, p: Piece) => ActionTerms)
   printed?: (g: Game, p: Piece, side: Side) => boolean
   need?: Requirement
 }
 
 // A missing ability (other face, other player) has no explanation.
 // For a printed ability the same first failing requirement gates the offer
-// and explains it. Inspecting a blocked mode never evaluates its live quote.
-export function activated({ clicks = 0, terms, kind, printed, need, ...action }: Activation, emit: OfferAbility): Abilities {
+// and explains it. Only an explicit public quote runs for a blocked mode.
+export function activated({ clicks = 0, terms, publicTerms, kind, printed, need, ...action }: Activation, emit: OfferAbility): Abilities {
   const applies = (g: Game, p: Piece, side: Side) =>
     (action.side === 'both' || side === (action.side ?? p.owner)) && (!printed || printed(g, p, side))
   const reason: Requirement = (g, p, side, phase) =>
@@ -27,11 +29,11 @@ export function activated({ clicks = 0, terms, kind, printed, need, ...action }:
 
   const offer: OfferAbility = (g, p, side, phase) =>
     applies(g, p, side) && !reason(g, p, side, phase) ? emit(g, p, side, phase) : []
-  const unavailable: Abilities['unavailable'] = (g, p, side, phase) => {
+  const unavailable: Abilities['unavailable'] = (g, p, side, phase, restrict) => {
     if (!applies(g, p, side)) return []
-    const blocked = reason(g, p, side, phase)
+    const blocked = reason(g, p, side, phase) ?? restrict?.(action.mode, kind)
     if (!blocked) return []
-    return [{ ...(kind && { kind }), terms: typeof terms === 'function' ? terms(g, p) : terms, reason: blocked }]
+    return [{ ...(kind && { kind }), terms: publicTerms ? publicTerms(g, p, phase) : terms, reason: blocked }]
   }
   return Object.assign(offer, { unavailable, ...(clicks && { turnActions: [action] }) })
 }

@@ -75,7 +75,7 @@ const eventHorizonOffer = termsOffer({ effect: msg('End the run'), cost: trashSe
 
 export const iceCards: Record<string, Definition> = {
   ansel_2_0: {
-    iceBreakCost: -2,
+    iceBreakCost: -2, iceBreakCount: 2,
     subs: [
       trash,
       function* (g, p) {

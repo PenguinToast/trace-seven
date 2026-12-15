@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { cardAbilities } from '../../engine/actions.ts'
 import { fixture, put, rez, add, run, play } from '../rulings/rigCases.ts'
 import { choose, type Memory, type Difficulty } from '../../ai.ts'
 import type { Side, View } from '../../types.ts'
@@ -134,7 +135,7 @@ test('Do not spend the remote reserve on R&D when Tread Lightly raises the quote
   const attack = run(m, ice)
   m.corp.credits = 6
   function decision() {
-    const options = m['paid']('corp', 'approach-ice', true, false)
+    const options = cardAbilities(m, 'corp', { phase: 'approach-ice', rez: true })
     const v = decisionView(m, { side: 'corp', phase: 'approach-ice', options })
     for (const a of v.actions) a.label = 'Activate'
     v.actions.push({ kind: 'continue', key: 'pass', label: 'Leave unrezzed' })

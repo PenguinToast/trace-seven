@@ -79,7 +79,7 @@ export function withEarlyQuestion(g: Game, d: Decision, trigger: EarlyQuestion):
   const answers = unavailable ? menu.options.filter(o => o.answer === false) : menu.options
   for (const o of answers) o.earlyAnswer = true
   return { ...menu, focus: p, phase: d.phase === 'action' ? d.phase : menu.phase,
-    window: d.window, priority: d.priority, pause: d.pause, earlyChoice: event, options: [...answers, ...d.options] }
+    window: d.window, cardWindow: d.cardWindow, priority: d.priority, pause: d.pause, earlyChoice: event, options: [...answers, ...d.options] }
 }
 
 function quotedAmount(g: Game, p: Piece, event: NextEvent) {

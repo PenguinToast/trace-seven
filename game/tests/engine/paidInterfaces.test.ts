@@ -1,8 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cards } from '../../catalog.ts'
-import { paidAbilities } from '../../engine/actions.ts'
-import { add, fixture, next, play, put, rez, run } from '../rulings/rigCases.ts'
+import { cardAbilities } from '../../engine/actions.ts'
+import { blockedBreaks, outsidePumps } from '../../engine/breakers.ts'
+import { english } from '../../engine/messages.ts'
+import { def } from '../../engine/pieces.ts'
+import { needClicks } from '../../engine/requirements.ts'
+import { add, fixture, mock, next, play, put, rez, run } from '../rulings/rigCases.ts'
 
 test('CR 3.9.5 · every breaker checks ice type, strength and encounter timing before interfacing', () => {
   // Use three common single-type ice. Supply each breaker's special cost
@@ -19,7 +23,7 @@ test('CR 3.9.5 · every breaker checks ice type, strength and encounter timing b
       const r = run(g, ice)
       const context = card.title + ' against ' + ice.card.title
       const matches = card.subtypes.includes(subtype) || card.subtypes.includes('ai')
-      const menu = () => paidAbilities(g, 'runner', r.phase, false, false).filter(o => o.card === p.uid)
+      const menu = () => cardAbilities(g, 'runner', { phase: r.phase }).filter(o => o.card === p.uid)
       // A pump or multi-step shortcut may be legal below strength.
       const direct = () => menu().some(o => o.breakCount || p.id === 'banner')
       r.boosts[p.uid] = g.strength(ice) - g.strength(p)
@@ -59,7 +63,7 @@ test('Paying the ice directly reports one price per activation, even for a parti
   ] as const) {
     const g = fixture(), ice = rez(g, id)
     run(g, ice).phase = 'encounter-ice'
-    const offer = paidAbilities(g, 'runner', 'encounter-ice', false, false).find(o => o.card === ice.uid)
+    const offer = cardAbilities(g, 'runner', { phase: 'encounter-ice' }).find(o => o.card === ice.uid)
     assert.ok(offer?.breakSelected)
     play(offer.breakSelected([...subs]))
     const count = subs.length === 1 ? '1 subroutine' : '2 subroutines'
@@ -76,7 +80,7 @@ test('Penrose spends stealth for strength and a run credit to break a barrier on
   r.phase = 'encounter-ice'
   g.runner.credits = 0
   r.credits = 1
-  const menu = () => paidAbilities(g, 'runner', r.phase, false, false).filter(o => o.card === p.uid)
+  const menu = () => cardAbilities(g, 'runner', { phase: r.phase }).filter(o => o.card === p.uid)
   const boost = menu().find(o => o.dynamic === 'pump')
   assert.ok(boost)
   play(boost.exec!())
@@ -96,4 +100,47 @@ test('Penrose spends stealth for strength and a run credit to break a barrier on
   r.credits = 1
   g.serial++
   assert.ok(!menu().some(o => o.breakCount))
+})
+
+test('Outside an encounter, the pump price and duration survive loss of funding', () => {
+  for (const id of ['unity', 'propeller']) for (const retained of [false, true]) {
+    const g = fixture(), p = put(g, id)
+    if (retained) assert.equal(put(g, 'gamedragon_pro').host, p)
+    const r = run(g)
+    r.phase = 'movement'
+    const offer = () => outsidePumps(g, 'all').find(o => o.card === p.uid)
+    const funded = offer()
+    assert.equal(english(funded!.terms!.detail!), retained ? 'this run' : 'expires immediately')
+    if (id === 'propeller') p.counters.power = 0
+    else g.runner.credits = 0
+    assert(!offer())
+    const blocked = [
+      ...blockedBreaks(g, p, r.phase),
+      ...def(p).abilities?.unavailable(g, p, 'runner', r.phase) ?? [],
+    ].filter(a => a.kind === 'pump')
+    assert.equal(blocked.length, 1)
+    assert.deepEqual(blocked[0].terms, funded!.terms)
+  }
+})
+
+test('An ice ability’s price and printed batch independently govern eligibility and targeting', () => {
+  const g = fixture(), ice = rez(g, 'ansel_2_0')
+  // Model a second ice that charges two clicks to break a single subroutine.
+  const single = rez(g, mock(ice.id, { ...def(ice), iceBreakCount: 1 }))
+  for (const [source, count] of [[ice, 2], [single, 1]] as const) {
+    const r = run(g, source)
+    r.phase = 'encounter-ice'
+    const offer = () => cardAbilities(g, 'runner', { phase: r.phase }).find(o => o.card === source.uid)
+    g.runner.clicks = 1
+    assert(!offer())
+    const [blocked] = blockedBreaks(g, source, r.phase)
+    assert.deepEqual(blocked.reason, needClicks(2, 1))
+    g.runner.clicks = 2
+    const legal = offer()!
+    assert.deepEqual(legal.terms, blocked.terms)
+    assert.equal(legal.breakQuote!.max, count)
+    play(legal.breakSelected!(Array.from({ length: count }, (_, i) => i)))
+    assert.equal(g.runner.clicks, 0)
+    assert.equal(r.subs.filter(s => s.broken).length, count)
+  }
 })

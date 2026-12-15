@@ -1,3 +1,4 @@
+import { publicQuote } from '../shared/abilityDisplay.ts'
 import { needUnused } from '../../activated.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -120,7 +121,7 @@ export const assetCards: Record<string, Definition> = {
   },
   roughneck_repair_squad: {
     abilities: ability(
-      g => ({ ...roughneck.terms, detail: g.corp.badPub ? msg('You may remove {0} bad publicity.', publicity) : undefined }),
+      publicQuote(g => ({ ...roughneck.terms, detail: g.corp.badPub ? msg('You may remove {0} bad publicity.', publicity) : undefined })),
       roughneck.terms.effect, 3, function* (g, p) {
         roughneck.apply(g)
         if (g.corp.badPub) return yield* removeBadPublicityConfirm({ g, p })
@@ -170,9 +171,9 @@ export const assetCards: Record<string, Definition> = {
         return yield* pranaPreventConfirm({ g, p })
       },
     },
-    abilities: ability((_g, p) => ({
+    abilities: ability(publicQuote((_g, p) => ({
       effect: msg('Deal {0} net damage', pranaDamage(p)), cost: trashSelf.cost,
-    }), msg('Trash'), 2, function* (g, p) {
+    })), msg('Trash'), 2, function* (g, p) {
       const amount = pranaDamage(p)
       return yield* pranaCondenserRule.resolve({ g, p, amount }, trashSelf.pay(g, p))
     }),

@@ -4,11 +4,11 @@ import type { Action, Face, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { inspectMenu } from '../cards/inspectMenu.ts'
-import { UnavailableButton, useUnavailable } from '../cards/Unavailable.tsx'
+import { UnavailableButton, unavailableKey, useUnavailable } from '../cards/Unavailable.tsx'
 import { paneBounds } from '../paneBounds.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../richText.tsx'
-import { ambushAsset } from './board.ts'
+import { ambushAsset, cardRows } from './board.ts'
 import { commandLabels, type OptionText } from './commandLabels.ts'
 import { InstallReviewButton } from './InstallPick.tsx'
 import { WarnedPlay } from './EffectChoices.tsx'
@@ -66,7 +66,9 @@ export function CardQuickMenu({ controls, point, name, inspect, close }: {
   // The destination still belongs on the board, including its replacement
   // and cost controls. All legal servers share a single entry here.
   const server = (a: Action) => a.kind === 'play' && !!a.server
-  const install = <><Glyph name="download" />{t('Install')}…</>
+  const installLabel = t('Install') + '…'
+  const install = <><Glyph name="download" />{installLabel}</>
+  const rows = cardRows(plays.filter(a => !server(a)), unavailable)
   function choose(action: () => void) {
     close()
     action()
@@ -109,7 +111,14 @@ export function CardQuickMenu({ controls, point, name, inspect, close }: {
     </button>
     {plays.some(server) && <button className="quickMove" onClick={() => choose(() => controls.select(face))}>
       {install}</button>}
-    {plays.filter(a => !server(a)).map(a => {
+    {rows.map((a, i) => {
+      if ('reason' in a) {
+        const chooseSite = view.side === 'corp' && a.kind === 'install'
+        return <UnavailableButton key={unavailableKey(face, a, i)} action={a} className="quickMove"
+          label={chooseSite ? installLabel : undefined}>
+          {option => chooseSite ? install : <><Glyph name={moveIcon(option, a.kind)} /><QuickTerms option={option} /></>}
+        </UnavailableButton>
+      }
       const { spoken, option, label: caption } = label(a)
       const reveals = a.kind === 'rez' && ambushAsset(face.id)
       const warning = a.playWarning || reveals
@@ -124,9 +133,5 @@ export function CardQuickMenu({ controls, point, name, inspect, close }: {
         <InstallReviewButton board={controls} action={a} choose={choose} quick />
       </div>
     })}
-    {unavailable.map((action, i) => <UnavailableButton key={i} action={action} className="quickMove">
-      {option => view.side === 'corp' && action.kind === 'install' ? install :
-        <><Glyph name={moveIcon(option, action.kind)} /><QuickTerms option={option} /></>}
-    </UnavailableButton>)}
   </dialog>, document.body)
 }

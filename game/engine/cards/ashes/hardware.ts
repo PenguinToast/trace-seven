@@ -1,3 +1,4 @@
+import { publicQuote } from '../shared/abilityDisplay.ts'
 import { needTag } from '../shared/events.ts'
 import { needCredits } from '../../requirements.ts'
 import { needUnused, needOwnTurn, needCards } from '../../activated.ts'
@@ -243,10 +244,10 @@ export const hardwareCards: Record<string, Definition> = {
     smartStop: runnerTiming.installWindow,
 
     abilities: paid(
-      g => ({
+      publicQuote(g => ({
         cost: g.flags.trashedProgram ? trashSelf.cost : combinedCost(trashSelf.cost, msg('Trash a program')),
         effect: msg('Install a program from your heap for {0}₡ less', heapSwapDiscount), cue: 'install',
-      }),
+      })),
       function* (g, p) {
         if (!g.flags.trashedProgram) {
           return yield* simulchipProgramTarget({ g, p })
@@ -263,10 +264,10 @@ export const hardwareCards: Record<string, Definition> = {
 
     oncePerTrash: true,
     abilities: paid(
-      (_g, p) => ({
+      publicQuote((_g, p) => ({
         cost: msg('Remove {0} from the game', cardName(p)), cue: 'remove',
         effect: msg('Put a heap card on top of your stack'),
-      }),
+      })),
       function* (g, p) {
         remove(g, p)
         return yield* bufferDriveReturnToTopTarget({ g, p })

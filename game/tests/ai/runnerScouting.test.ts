@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { cardAbilities } from '../../engine/actions.ts'
 import { choose, type Difficulty } from '../../ai.ts'
 import { observeDecision } from '../../ai/memory.ts'
 import { rank } from '../../ai/policy.ts'
@@ -8,7 +9,7 @@ import { add, fixture, next, play, put } from '../rulings/rigCases.ts'
 import { decisionView } from './pilot.ts'
 
 function position(g: ReturnType<typeof fixture>, seen: string) {
-  const options = [...g['basics']('runner'), ...g['paid']('runner', 'action', false, false)]
+  const options = [...g['basics']('runner'), ...cardAbilities(g, 'runner', { phase: 'action' })]
   g['current'] = { side: 'runner', phase: 'action', options }
   const v = g.project('runner')
   return observeDecision(v, 'hard', { shown: { [seen]: 1 } })

@@ -1,15 +1,15 @@
 import { addCounters, setCounters } from './counters.ts'
 import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
-import { abilityOffer, type ActionTerms, type OfferLabel } from '../../actionTerms.ts'
+import type { ActionTerms } from '../../actionTerms.ts'
 import { trashSelf } from './abilityRules.ts'
 import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
 import { central } from '../../state.ts'
 import { activated, type Requirement } from '../../activated.ts'
 import { abilityMode, duringRun, orderAs, registry } from '../../api.ts'
-import { printedAction } from './click.ts'
-import type { CardContext, Definition, Effect, Flow, Game, Option, Piece } from '../../api.ts'
+import { abilityDisplay, type AbilityLabel } from './abilityDisplay.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { once, turnLimit } from '../../turnLimits.ts'
 
 export const R = 'runner'
@@ -65,30 +65,25 @@ export const trash: Effect = risk({ selfTrash: true }, function* (g, p) {
   yield* g.trash(p)
 })
 
-const single = (g: Game, p: Piece, label: OfferLabel, fx: Effect, clicks = 0): Option[] => [
-  {
-    kind: 'ability',
-    ...abilityOffer(label, clicks),
-    card: p.uid,
-    id: p.id,
-    ...(clicks && p.owner === R ? { dynamic: 'resource-action' } : {}),
-    ...(fx.runTargets && { runTargets: fx.runTargets(g, clicks) }),
-    ...(fx.runTargets && clicks > 1 ? { clickCost: clicks } : {}),
-    exec: function* () {
-      g.spendClicks(p.owner, clicks, p)
-      yield* fx(g, p)
-    },
-  },
-]
-
 export function ability(
-  label: OfferLabel | ((g: Game, p: Piece) => OfferLabel),
-  fx: Effect,
-  clicks = 0,
-  need?: Requirement,
+  label: AbilityLabel, fx: Effect, clicks = 0, need?: Requirement,
 ): NonNullable<Definition['abilities']> {
-  return activated({ ...printedAction(label, clicks), printed: (_g, p) => p.zone === 'installed', need }, (g, p) =>
-    single(g, p, typeof label === 'function' ? label(g, p) : label, fx, clicks))
+  const display = abilityDisplay(label, clicks)
+  return activated({ ...display.action, printed: (_g, p) => p.zone === 'installed', need }, (g, p) => [
+    {
+      kind: 'ability',
+      ...display.offer(g, p),
+      card: p.uid,
+      id: p.id,
+      ...(clicks && p.owner === R ? { dynamic: 'resource-action' } : {}),
+      ...(fx.runTargets && { runTargets: fx.runTargets(g, clicks) }),
+      ...(fx.runTargets && clicks > 1 ? { clickCost: clicks } : {}),
+      exec: function* () {
+        g.spendClicks(p.owner, clicks, p)
+        yield* fx(g, p)
+      },
+    },
+  ])
 }
 
 // Keep the chosen mode in the printed rule's progress while trash reactions

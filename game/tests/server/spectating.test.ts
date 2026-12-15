@@ -48,6 +48,11 @@ test('a move reaches both tabs of a seat and respects each spectator tab’s per
     assert.equal(board.fullKey, undefined)
     assert.equal(board.watchKey, undefined)
   }
+  await move(runner, 'keep')
+  assert.ok((await watch(runner)).view.unavailable)
+  const full = await secondView.send('spectate', { match, fullKey, perspective: 'runner' })
+  assert.equal(full.view.unavailable, undefined)
+  assert.equal(full.view.nextUnavailable, undefined)
 })
 
 test('local publication checks sessions and a changed invitation before sending private hands', { timeout: 30000 }, async t => {

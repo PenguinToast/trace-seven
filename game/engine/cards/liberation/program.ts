@@ -1,9 +1,9 @@
-import { needHostIce } from '../../breakRequirements.ts'
+import { needHostIce, needIce, needIceType, needStrength, pumpTerms } from '../../breakRequirements.ts'
 import { needThreat } from '../shared/events.ts'
 import { needCredits } from '../../requirements.ts'
 import { activated, needCounter, needOwnTurn, needCards } from '../../activated.ts'
 import { addCounters } from '../shared/counters.ts'
-import { termsOffer } from '../../actionTerms.ts'
+import { describe, termsOffer } from '../../actionTerms.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import type { Side } from '../../../types.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -36,13 +36,16 @@ const canSpendOnMalandragem = (g: Game, p: Piece, ice?: Piece) =>
   !!ice && once(g, p) && p.counters.power > 0 && g.strength(ice) <= bypassIce.powerLimit
 const audrey = { kind: 'break', amount: 2, counter: 'virus', gripPump: 3 } as const
 const audreyPump = msg('Trash 1 grip card for +3 strength')
+const audreyTerms = pumpTerms({ effect: msg('+{0} strength', audrey.gripPump), cost: msg('Trash a card from the grip') })
 const bannerCost = 2
 const bannerEffect = msg('This ice’s subroutines can’t end the run this encounter')
-const spikeBoost = { strength: 9, cost: 2 }
+const spikeBoost = { strength: 9, cost: 2, threat: 4 }
 const cupellationAccess = { cards: 2, cost: 1 }
 const powerIncome = { initial: 2, gain: 2 }
 
-const spikeTerms = { effect: msg('+{0} strength', spikeBoost.strength), cost: msg('{0}₡', spikeBoost.cost) }
+const spikeOffer = describe('Pay 2 credits for +9 strength', {
+  effect: msg('+{0} strength', spikeBoost.strength), cost: msg('{0}₡', spikeBoost.cost),
+})
 const bannerOffer = termsOffer({ effect: bannerEffect, cost: msg('Pay {0}₡', bannerCost) })
 
 export const programCards: Record<string, Definition> = {
@@ -69,7 +72,7 @@ export const programCards: Record<string, Definition> = {
         },
       ),
       activated({
-        kind: 'pump', terms: { effect: audreyPump }, need: g => needCards(g.runner.hand, msg('Grip')),
+        kind: 'pump', publicTerms: audreyTerms, need: g => needCards(g.runner.hand, msg('Grip')),
       }, (g, p, _side, phase) => [
         {
           kind: 'ability',
@@ -77,6 +80,7 @@ export const programCards: Record<string, Definition> = {
           ...labeled(joinMessages([audreyPump, ...(phase === 'encounter-ice' ? [] : [msg('expires immediately')])])),
           dynamic: 'pump',
           gripPump: audrey.gripPump,
+          terms: audreyTerms(g, p, phase),
           exec: function* () {
             return yield* audreyV2AbilitiesExecTarget({ g, p })
           },
@@ -90,14 +94,9 @@ export const programCards: Record<string, Definition> = {
 
     abilities: activated({
       terms: bannerOffer.terms,
-      need: (g, p, s, phase) => {
-        if (phase !== 'encounter-ice' || !g.run?.ice) return msg('Only while encountering ice.')
-        if (!g.subtype(g.run.ice, 'barrier')) return msg('Wrong ice subtype.')
-        if (g.run.flags.noEtr) return msg('Already active.')
-        const required = g.strength(g.run.ice)
-        return needCredits(bannerCost, g.money(s, 'ability', p))
-          ?? (g.strength(p) < required ? msg('Requires strength {0}.', required) : undefined)
-      },
+      need: (g, p, s, phase) => needIce(g, phase) ?? needIceType(g, 'barrier')
+        ?? (g.run!.flags.noEtr ? msg('Already active.') : undefined)
+        ?? needCredits(bannerCost, g.money(s, 'ability', p)) ?? needStrength(g, p),
     }, (g, p, s) => [
       {
         kind: 'ability',
@@ -339,21 +338,20 @@ export const programCards: Record<string, Definition> = {
     },
   },
   pressure_spike: {
-    runLimits: [runLimit('+9 strength', undefined, g => threat(g) >= 4)],
+    runLimits: [runLimit('+9 strength', undefined, g => !needThreat(g, spikeBoost.threat))],
     ...breaker('barrier', 1, 1, 2, 3),
     abilities: abilityMode('threat-pump', activated({
-      kind: 'pump', terms: spikeTerms,
+      kind: 'pump', publicTerms: pumpTerms(spikeOffer.terms),
       need: (g, p, side) => {
         if (!g.run) return msg('Only during a run.')
         if (usedThisRun(g, p)) return msg('Already used this run.')
-        return needThreat(g, 4) ?? needCredits(spikeBoost.cost, g.money(side, 'ability', p))
+        return needThreat(g, spikeBoost.threat) ?? needCredits(spikeBoost.cost, g.money(side, 'ability', p))
       },
     }, (g, p, side, phase) => phase !== 'encounter-ice' && phase !== 'outside-pump' ? [] : [
       {
         kind: 'ability',
         card: p.uid,
-        ...labeled(msg('Pay 2 credits for +9 strength')),
-        ...(phase === 'outside-pump' && { terms: spikeTerms }),
+        ...spikeOffer,
         dynamic: 'pump',
         creditCost: spikeBoost.cost,
         exec: function* () {

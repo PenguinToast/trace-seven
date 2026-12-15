@@ -195,11 +195,10 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
     tax += value
     // Keep the usual deterrence score, but let a full-turn forecast
     // budget clicks for the subs that would prevent a winning steal.
-    const batch = iceClicks(ice)
-    if (batch && value && x.opponent?.list) {
+    if (iceClicks(ice) && value && x.opponent?.list) {
       const stops = iceEffects(ice, s).filter(e => e?.end || e?.noSteal).length
       clickBreak ??= { clicks: 0, tax: 0, required: false }
-      clickBreak.clicks += batch * Math.ceil(stops / batch)
+      clickBreak.clicks += iceClicks(ice, stops)!
       clickBreak.tax += value
       clickBreak.required ||= !!stops && !Number.isFinite(cost)
     }
@@ -390,8 +389,7 @@ function installAnswer(x: Context, s: Server, ice: Face, bank: number) {
 // The first approach can concede an access lock. To steal on a
 // subsequent attempt the Runner has to break those subroutines too.
 export function bioroidClicks(x: Context, s: Server, f: Face, bank = x.v.runner.credits + 3) {
-  const batch = iceClicks(f)
-  if (!batch) return
+  if (!iceClicks(f)) return
   const effects = f.rezzed && f.subs ? f.subs.map(t => t.subEffect) : iceEffects(f, s)
   const stops = effects.filter(e => e?.end === 'run' || e?.noSteal)
   if (!stops.length || canBypass(x, f, s) || hostedBypassCost(f, s) <= bank ||
@@ -401,9 +399,8 @@ export function bioroidClicks(x: Context, s: Server, f: Face, bank = x.v.runner.
   if (Number.isFinite(planBreak(x, gate, s).cost) || gripAnswerRisk(x, gate, s) >= 0.5) return
   const answers = installAnswer(x, s, gate, bank)
   if (answers === 2) return
-  const price = (n: number) => batch * Math.ceil(n / batch)
-  const pass = price(stops.filter(e => e?.end === 'run').length)
-  const steal = price(stops.length)
+  const pass = iceClicks(f, stops.filter(e => e?.end === 'run').length)!
+  const steal = iceClicks(f, stops.length)!
   return { single: answers ? 0 : steal, first: answers ? 0 : pass, repeat: answers ? pass : steal }
 }
 

@@ -56,7 +56,12 @@ export function activeBreakers(v: View) {
   return tools
 }
 
-export const iceClicks = (ice: Face) => iceBlank(ice) ? undefined : icePreview[ice.id!]?.clicks
+const iceActivations = (ice: Face, n: number) => Math.ceil(n / (icePreview[ice.id!]?.batch ?? 1))
+
+export function iceClicks(ice: Face, n = 1) {
+  const price = iceBlank(ice) ? undefined : icePreview[ice.id!]?.clicks
+  if (price !== undefined) return price * iceActivations(ice, n)
+}
 
 export const remaining = (ice: Face) => ice.subs?.filter((t) => !t.broken && !t.fired)
 
@@ -308,16 +313,16 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
   }
   return pump + Math.ceil(n / batch) * cost
 }
-function iceBreakFee(v: View, ice: Face) {
+function iceBreakFee(v: View, ice: Face, n: number) {
   const fee = icePreview[ice.id!]?.credits
   if (fee === undefined || iceBlank(ice) || (ice.id === 'f2p' && v.runner.tags)) return Infinity
-  return fee
+  return fee * iceActivations(ice, n)
 }
 
 function paidCost(x: Context, ice: Face, n: number, s?: Server, via = '', reduction = 0, allocating = false) {
   if (!ice.id) return Infinity
   if (!n) return 0
-  let cheapest = iceBreakFee(x.v, ice) * n
+  let cheapest = iceBreakFee(x.v, ice, n)
   for (const b of x.breakers) {
     // The allocator already accounts for the breaker's counters and grip.
     if (allocating && cardHints[b.id!]?.discount?.gripPump) continue
@@ -520,10 +525,9 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
   let effects = partial
     ? [...iceEffects(ice, s, v)].sort((a, b) => subDanger(b) - subDanger(a)).slice(partial.rule.amount)
     : iceEffects(ice, s, v)
-  const clickCost = iceClicks(ice)
-  if (clickCost) {
+  if (iceClicks(ice)) {
     const dangerous = effects.filter(fx => subDanger(fx) >= 9).length
-    const n = clickCost * Math.ceil(dangerous / clickCost)
+    const n = iceClicks(ice, dangerous)!
     if (clicks >= n) return { cost: 0, clicks: n, risk: n * 1.2, damage: 0 }
   }
   if (effects.some(fx => subDanger(fx) >= 12 && !(fx?.end === 'unless' && fx.damage))) return
@@ -532,7 +536,7 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
   if (returns) {
     // The Corp chooses what leaves play. On a partial break, protect
     // the rig first, just as the live picker does.
-    const fee = iceBreakFee(v, ice) * returns
+    const fee = iceBreakFee(v, ice, returns)
     if (Number.isFinite(fee) && budget >= fee) {
       cost = fee
       effects = effects.filter(fx => !fx?.returnToGrip)

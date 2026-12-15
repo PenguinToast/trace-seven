@@ -2,17 +2,19 @@ import type { Interruption } from './interruption.ts'
 import { mechanic } from './effects.ts'
 import type { Match } from './match.ts'
 import { InvalidBreak } from './errors.ts'
-import { abilityOffer, clickAmount, type OfferLabel } from './actionTerms.ts'
+import { abilityOffer, type ActionTerms, type OfferLabel } from './actionTerms.ts'
 import { counterStrength, type PumpCounter } from './gameplayMessages.ts'
 import { counter } from './logMessages.ts'
 import { appendLabel, cardName, english, joinMessages, labeled, msg, named, type Message } from './messages.ts'
 import type { BreakPlan, BreakQuote, UnavailableAction } from '../types.ts'
 import { canBreak } from './breakPlan.ts'
-import type { Definition, Effect, Flow, Game, Option, Piece, Run, Value } from './api.ts'
+import type { Definition, Effect, Flow, Game, Option, Piece, Run } from './api.ts'
 import { choiceValue } from './api.ts'
 import { activated, needEncounter } from './activated.ts'
-import { breakRestriction, needIce, needIceType, needStrength, noBreak } from './breakRequirements.ts'
-import { needClicks, needCredits, paidTiming } from './requirements.ts'
+import {
+  breakerValue, breakRestriction, iceBreakReason, interfaceReason, needIce, needIceType, noBreak,
+  outsideBoost, printedBreak, printedIceBreak, printedPump, withDuration,
+} from './breakRequirements.ts'
 import { action, def, priced } from './pieces.ts'
 
 // Rank the private menu without deleting a legal activation.
@@ -28,23 +30,13 @@ export function rankPumps(g: Game, all: Option[], encounter: boolean) {
 }
 
 export function canPumpToBreak(g: Game, p: Piece) {
-  const r = g.run!
-  const ice = r.ice!
-  if (
-    !r.subs.some((s) => !s.broken && !s.fired) ||
-    g.run?.flags['noBreak' + p.uid] ||
-    g.mod('preventBreak', ice) ||
-    !g.breakLimit(ice, p)
-  )
-    return false
+  const ice = g.run!.ice!
+  if (breakRestriction(g, p)) return false
   const d = def(p)
   if (d.pumpTarget) return d.pumpTarget(g, p, ice)
   const b = alternateInterface(g, p, ice, d) ?? d.breaker
-  return (
-    !!b &&
-    (b.type === 'all' || g.subtype(ice, b.type)) &&
-    (typeof b.breaks !== 'function' || b.breaks(g, p, ice) > 0)
-  )
+  // A fixed zero is a pump paired with a custom manual interface.
+  return !!b && !interfaceReason(g, b, b.breaks === 0 ? 1 : breakerValue(g, p, ice, b.breaks))
 }
 
 export function boostWithCounter(g: Game, p: Piece, type: PumpCounter) {
@@ -58,34 +50,29 @@ function* boostStrength(g: Game, p: Piece, fee: number, amount: number): Flow {
   return yield* breaker.resolve({ kind: 'pump', g, p, amount }, cost)
 }
 
+function pumpOption(g: Game, p: Piece, { terms, price, amount }: NonNullable<ReturnType<typeof printedPump>>): Option {
+  const parts = [terms.effect, terms.cost!]
+  if (terms.detail) parts.push(terms.detail)
+  return {
+    ...action('ability', joinMessages(parts), p, () => boostStrength(g, p, price, amount)),
+    dynamic: 'pump', terms, creditCost: price,
+  }
+}
+
 export function outsidePumps(g: Game, offer: 'all' | 'retained' | 'expiring') {
   const options: Option[] = []
   for (const p of g.rig) {
-    const b = def(p).breaker
-    if (!b) continue
-    const retained = g.run && g.mod('retainBoost', p)
+    const d = def(p)
+    if (!d.breaker) continue
+    const { retained, duration } = outsideBoost(g, p)
     if (offer !== 'all' && offer !== (retained ? 'retained' : 'expiring')) continue
-    const suffix = msg(retained ? 'this run' : 'expires immediately')
-    const value = (v: number | Value) => (typeof v === 'number' ? v : v(g, p))
-    const pump = value(b.pump)
-    const fee = Math.max(0, value(b.pumpCost))
-    if (pump > 0 && !needCredits(fee, g.money('runner', 'ability', p))) {
-      const effect = msg('+{0} strength', pump)
-      const cost = msg('{0}₡', fee)
-      options.push({
-        dynamic: 'pump',
-        creditCost: fee,
-        ...action('ability', joinMessages([effect, cost, suffix]), p,
-          () => boostStrength(g, p, fee, pump)),
-        terms: { effect, cost, detail: suffix },
-      })
-    }
-    for (const a of def(p).abilities?.(g, p, 'runner', 'outside-pump') ?? []) {
+    const pump = printedPump(g, p, d.breaker, 'outside-pump', duration)
+    if (pump && !pump.reason) options.push(pumpOption(g, p, pump))
+    for (const a of d.abilities?.(g, p, 'runner', 'outside-pump') ?? []) {
       if (a.dynamic !== 'pump') continue
-      const terms = a.terms ?? { effect: a.labelMessage }
       options.push({
-        id: p.id, card: p.uid, ...a, ...labeled(joinMessages([a.labelMessage, suffix])),
-        terms: { ...terms, detail: terms.detail ? joinMessages([terms.detail, suffix]) : suffix },
+        id: p.id, card: p.uid, ...a, ...labeled(joinMessages([a.labelMessage, duration])),
+        terms: withDuration(a.terms ?? { effect: a.labelMessage }, duration),
       })
     }
   }
@@ -272,64 +259,21 @@ export function toolBreak(
   }, (g, p) => [{ kind: 'ability', ...offer, ...singleBreak(g, p, per, msg(cost), pay) }])
 }
 
-function iceBreakReason(g: Game, ice: Piece, cost: number) {
-  if (!g.run!.subs.some(s => !s.broken && !s.fired)) return msg('No subroutines left to break.')
-  if (iceAbilityBlocked(g, ice) || g.mod('nonBreaker', ice) || g.breakLimit(ice, ice) <= 0) return noBreak()
-  return cost >= 0 ? needCredits(cost, g.money('runner')) : needClicks(-cost, g.runner.clicks)
-}
-
-function interfaceReason(g: Game, b: NonNullable<Definition['breaker']>, count: number) {
-  return needIceType(g, b.type) ?? (count > 0 ? undefined : b.zeroBreaks ?? noBreak())
-}
-
-export function breakLabel(count: number) {
-  if (!count) return msg('Break')
-  return count === 1 ? msg('Break {0}', 1) : count >= 999 ? msg('Break any number') : msg('Break up to {0}', count)
-}
-
-// Only describe printed abilities. Full-break shortcuts are conveniences,
-// and unavailable shortcuts should not suggest a sequence of plays.
-export function blockedBreaks(g: Game, p: Piece, phase: string, d = def(p)): UnavailableAction[] {
-  const { breaker: b, iceBreakCost, counterBreak } = d
+// Printed modes only. Full-break shortcuts must never suggest an
+// unavailable sequence of plays.
+export function blockedBreaks(g: Game, p: Piece, phase: string, d = def(p), waiting?: Message): UnavailableAction[] {
   const out: UnavailableAction[] = []
-  if (iceBreakCost !== undefined) {
-    const reason = needIce(g, phase) ?? (g.run!.ice !== p
-      ? msg('Only while encountering this ice.') : iceBreakReason(g, p, iceBreakCost))
-    if (reason) out.push({
-      kind: 'break', reason, terms: {
-        effect: breakLabel(iceBreakCost === -2 ? 2 : 1),
-        cost: iceBreakCost >= 0 ? msg('{0}₡', iceBreakCost) : clickAmount(-iceBreakCost),
-      },
-    })
+  function add(kind: 'break' | 'pump', printed?: { terms: ActionTerms; reason?: Message }) {
+    if (!printed) return
+    const reason = printed.reason ?? waiting
+    if (reason) out.push({ kind, terms: printed.terms, reason })
   }
-  if (!b) return out
-  const ice = phase === 'encounter-ice' ? g.run?.ice : undefined
-  const val = (v: number | Value) => typeof v === 'number' ? v : v(g, p, ice)
-  if (b.breaks !== 0 && !counterBreak) {
-    // No target or dynamic interface quote before encountering the ice.
-    const count = ice || typeof b.breaks === 'number' ? val(b.breaks) : 0
-    const fee = ice || typeof b.breakCost === 'number' ? Math.max(0, val(b.breakCost)) : undefined
-    const reason = needIce(g, phase) ?? breakRestriction(g, p)
-      ?? interfaceReason(g, b, count) ?? needStrength(g, p)
-      ?? needCredits(fee!, g.money('runner', 'ability', p))
-    if (reason) out.push({
-      kind: 'break', reason,
-      terms: { effect: breakLabel(count), cost: fee === undefined ? undefined : msg('{0}₡', fee) },
-    })
-  }
-  const pump = val(b.pump)
-  if (pump > 0) {
-    const fee = Math.max(0, val(b.pumpCost))
-    const reason = paidTiming(phase) ?? needCredits(fee, g.money('runner', 'ability', p))
-    if (reason) out.push({ kind: 'pump', terms: { effect: msg('+{0} strength', pump), cost: msg('{0}₡', fee) }, reason })
+  add('break', printedIceBreak(g, p, d, phase))
+  if (d.breaker) {
+    if (!d.counterBreak) add('break', printedBreak(g, p, d.breaker, phase))
+    add('pump', printedPump(g, p, d.breaker, phase))
   }
   return out
-}
-
-function iceAbilityBlocked(g: Game, ice: Piece) {
-  if (g.blockedIceSubtypes)
-    for (const type of g.blockedIceSubtypes) if (g.subtype(ice, type)) return true
-  return false
 }
 
 type IceBreak = { g: Match; ice: Piece; self: number; per: number; pending?: Run['subs'] }
@@ -337,8 +281,7 @@ type IceBreak = { g: Match; ice: Piece; self: number; per: number; pending?: Run
 function* useIce(data: IceBreak): Flow {
   const { g, ice, self, per, pending } = data
   if (pending && (!pending.length || !available(g, ice, ice, pending) || def(ice).iceBreakCost !== self ||
-      g.mod('nonBreaker', ice) || iceAbilityBlocked(g, ice) ||
-      (self < 0 ? g.runner.clicks < -self : g.money('runner') < self))) return
+      (def(ice).iceBreakCount ?? 1) !== per || iceBreakReason(g, ice, self))) return
   const batch = pending?.splice(0, per)
   if (self < 0) g.changeClicks('runner', self, ice, 'included')
   const cost = self < 0
@@ -372,23 +315,17 @@ function usable({ g, p, ice, pending, id, alternate }: PlannedBreak) {
   // switch to a paid batch when a free break stops being legal.
   const d = def(p)
   const b = alternate ? alternateInterface(g, p, ice, d) : d.breaker
-  if (b && p.id === id && p.zone === 'installed' && p.faceup && !g.run?.flags['noBreak' + p.uid] &&
-      (b.type === 'all' || g.subtype(ice, b.type)) &&
-      !g.mod('preventBreak', ice) && g.breakLimit(ice, p) > 0 && available(g, p, ice, pending))
+  if (b && p.id === id && p.zone === 'installed' && p.faceup && available(g, p, ice, pending) &&
+      !needIceType(g, b.type) && !breakRestriction(g, p))
     return b
-}
-
-function value(g: Game, p: Piece, ice: Piece, v: number | Value) {
-  return typeof v === 'number' ? v : v(g, p, ice)
 }
 
 function* plannedBoost(data: PlannedBreak): Flow {
   const { g, p, ice, pump, pumpCost, times } = data
   if (!times || g.strength(p) >= g.strength(ice)) return yield* plannedActivation(data)
   const b = usable(data)
-  if (!b || value(g, p, ice, b.pump) !== pump ||
-      Math.max(0, value(g, p, ice, b.pumpCost)) !== pumpCost ||
-      g.money('runner', 'ability', p) < pumpCost) return
+  const current = b && printedPump(g, p, b, 'encounter-ice')
+  if (!current || current.reason || current.amount !== pump || current.price !== pumpCost) return
   data.times--
   const payment = g.fund('runner', pumpCost, { purpose: 'ability', target: p, reason: { strength: pump } })
   return yield* breaker.resolve({ ...data, kind: 'plan', payment: 'pump' }, payment)
@@ -411,10 +348,8 @@ function* plannedActivation(data: PlannedBreak): Flow {
     return yield* breaking
   }
   const b = usable(data)
-  if (!b || g.strength(p) < g.strength(ice) ||
-      value(g, p, ice, b.breaks) !== breaks ||
-      Math.max(0, value(g, p, ice, b.breakCost)) !== breakCost ||
-      g.money('runner', 'ability', p) < breakCost) return
+  const current = b && printedBreak(g, p, b, 'encounter-ice')
+  if (!current || current.reason || current.count !== breaks || current.price !== breakCost) return
   const cost = g.fund('runner', breakCost, { purpose: 'ability', target: p, receipt: 'included' })
   return yield* breaker.resolve({ ...data, kind: 'plan', payment: 'break' }, cost)
 }
@@ -425,16 +360,17 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
     money = g.money('runner')
   const opts: Option[] = []
   const left = r.subs.filter((s) => !s.broken && !s.fired).length
-  const self = def(ice).iceBreakCost
-  if (self !== undefined && !iceBreakReason(g, ice, self)) {
-    const per = self === -2 ? 2 : 1
-    const price = self >= 0 ? msg('{0}₡', self) : named(self === -1 ? '{n} click' : '{n} clicks', { n: -self })
+  const ability = printedIceBreak(g, ice, def(ice), 'encounter-ice')
+  if (ability && !ability.reason) {
+    const { count: per, price: self, terms } = ability
+    // Preserve the canonical replay label. The button uses the click icon.
+    const price = self >= 0 ? terms.cost : named(self === -1 ? '{n} click' : '{n} clicks', { n: -self })
     const afford = self < 0 ? Math.floor(g.runner.clicks / -self) : self ? Math.floor(money / self) : left
     opts.push({
       ...action('runner-ability',
-        joinMessages([breakLabel(per), price]),
+        joinMessages([terms.effect, price]),
         ice, () => useIce({ g, ice, self, per })),
-      breakCount: per,
+      terms, breakCount: per,
       creditCost: self >= 0 ? self : undefined,
       breakQuote: quote(g, ice, afford, 0, Math.max(0, self), per, Math.max(0, -self)),
       breakSelected: subs => useIce({ g, ice, self, per, pending: subs.map(i => r.subs[i]) }),
@@ -450,11 +386,11 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
     const special = rule ?? (alternate && d.alternateBreak)
     const manual = special && abilities.find(o => o.card === p.uid && o.breakCount && o.abilityMode === special.mode)
     const money = g.money('runner', 'ability', p)
-    const val = (v: number | Value) => value(g, p, ice, v)
-    const pump = b ? val(b.pump) : 0,
-      pumpCost = b ? Math.max(0, val(b.pumpCost)) : 0,
-      breakCost = b ? Math.max(0, val(b.breakCost)) : 0,
-      breaks = rule?.amount ?? val(b!.breaks)
+    const ordinary = standard && !rule ? printedBreak(g, p, standard, 'encounter-ice') : undefined
+    const preferred = alternate ? printedBreak(g, p, alternate, 'encounter-ice') : ordinary
+    const boost = b && printedPump(g, p, b, 'encounter-ice')
+    const pump = boost?.amount ?? 0, pumpCost = boost?.price ?? 0
+    const breaks = rule?.amount ?? preferred?.count ?? 0, breakCost = preferred?.price ?? 0
     // A legal manual interface already met any strength or hosting test.
     const diff = manual ? 0 : g.strength(ice) - g.strength(p)
     const charges = rule ? Math.floor((p.counters[rule.counter] ?? 0) / rule.cost) : Infinity
@@ -476,12 +412,10 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
       ? { type: token.message.type, count: Math.ceil(diff / counterStrength) } : undefined
     const times = diff <= 0 || counterBoost ? 0 : pump <= 0 ? Infinity : Math.ceil(diff / pump)
     const max = g.breakLimit(ice, p)
-    const valid =
-      !breakRestriction(g, p, left, max) &&
-      (!counterBoost || p.counters[counterBoost.type] >= counterBoost.count) &&
-      charges > 0 &&
-      (rule ? breaks > 0 && (!!manual || (diff > 0 && !!b && g.subtype(ice, b.type))) : !interfaceReason(g, b!, breaks))
-    const boost = () => boostStrength(g, p, pumpCost, pump)
+    const canTarget = rule
+      ? !breakRestriction(g, p, left, max) && breaks > 0 && (!!manual || (diff > 0 && b && !needIceType(g, b.type)))
+      : preferred && !preferred.targetReason
+    const valid = canTarget && charges > 0 && (!counterBoost || p.counters[counterBoost.type] >= counterBoost.count)
     let selective: Pick<Option, 'breakQuote' | 'breakSelected'> | undefined
     if (valid && Number.isFinite(times) && money >= times * pumpCost + breakCost) {
       const quick = function* (subs?: number[]): Flow {
@@ -525,34 +459,21 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
         }
         opts.push(full)
       }
-      // The ordinary printed batch remains a separate manual choice.
-      // Only the preferred interface gets the multi-activation quote.
-      if (diff <= 0 && !rule && standard && (!alternate || standard.type === 'all' || g.subtype(ice, standard.type))) {
-        const per = alternate ? val(standard.breaks) : breaks
-        const price = alternate ? Math.max(0, val(standard.breakCost)) : breakCost
-        if (per > 0 && !needCredits(price, money)) opts.push({
-          ...priced(action(
-            'ability',
-            breakLabel(per),
-            p,
-            function* () {
-              const cost = g.fund('runner', price, { purpose: 'ability', target: p, receipt: 'included' })
-              return yield* breaker.resolve({ kind: 'single', g, p, ice, per, price }, cost)
-            },
-          ), price),
-          ...(!alternate && selective),
-          breakCount: per,
-          secondary: left === 1 && left <= max,
-          [choiceValue]: 'break',
-        })
-      }
     }
-    if (pump > 0 && !needCredits(pumpCost, money))
+    // Only the preferred interface gets the multi-activation quote.
+    // The ordinary printed batch has its own cost and eligibility.
+    if (ordinary && !ordinary.reason) {
+      const { count: per, terms } = ordinary, price = ordinary.price!
       opts.push({
-        dynamic: 'pump',
-        ...priced(action('ability', msg('+{0} strength', pump), p, boost), pumpCost),
-        ...(diff > 0 && selective),
+        ...priced(action('ability', terms.effect, p, function* () {
+          const cost = g.fund('runner', price, { purpose: 'ability', target: p, receipt: 'included' })
+          return yield* breaker.resolve({ kind: 'single', g, p, ice, per, price }, cost)
+        }), price),
+        ...(!alternate && selective),
+        terms, breakCount: per, secondary: left === 1 && left <= max, [choiceValue]: 'break',
       })
+    }
+    if (boost && !boost.reason) opts.push({ ...pumpOption(g, p, boost), ...(diff > 0 && selective) })
   }
   return opts
 }

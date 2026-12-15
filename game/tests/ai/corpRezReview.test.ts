@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { cardAbilities } from '../../engine/actions.ts'
 import { choose, type Memory } from '../../ai.ts'
 import { add, fixture, play, put, rez, run } from '../rulings/rigCases.ts'
 import { decisionView } from './pilot.ts'
@@ -66,7 +67,7 @@ test('A diversion can cost the Corp its next score even after the remote ice is 
   m.corp.credits = 3
   run(m, ice)
   function defends() {
-    const options = m['paid']('corp', 'approach-ice', true, false)
+    const options = cardAbilities(m, 'corp', { phase: 'approach-ice', rez: true })
     const v = decisionView(m, { side: 'corp', phase: 'approach-ice', options })
     v.actions.push({ kind: 'continue', key: 'pass', label: 'Leave unrezzed' })
     return choose(v, 'hard', {}, { sure_gamble: 8 }) !== 'pass'
@@ -92,7 +93,7 @@ test('On the last run Hard can fund a central stop out of the unused remote ice 
   m.corp.credits = 6
   m.runner.clicks = 0
   function defends(source?: string) {
-    const options = m['paid']('corp', 'approach-ice', true, false)
+    const options = cardAbilities(m, 'corp', { phase: 'approach-ice', rez: true })
     const v = decisionView(m, { side: 'corp', phase: 'approach-ice', options })
     if (source) v.runSource = { uid: 'event', id: source }
     v.actions.push({ kind: 'continue', key: 'pass', label: 'Leave unrezzed' })

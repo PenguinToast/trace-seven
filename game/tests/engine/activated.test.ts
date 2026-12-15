@@ -49,3 +49,30 @@ test('A hidden face has neither a flip action nor a blocked action on the other 
   assert.deepEqual(ability(g, p, 'corp', 'action'), [])
   assert.deepEqual(ability.unavailable(g, p, 'corp', 'closed'), [])
 })
+
+test('Madani only quotes a hosted target while the installation is legal', () => {
+  const g = fixture()
+  const p = put(g, 'madani')
+  g.host(p, add(g, 'cleaver'))
+  const ability = registry[p.id].abilities!
+  const offer = ability(g, p, 'runner', 'action').find(a => a.abilityMode === 'install')!
+  assert.equal(english(offer.terms!.effect), 'Install Cleaver')
+  p.marks.used = g.serial
+  const blocked = ability.unavailable(g, p, 'runner', 'action').find(a => a.terms.cue === 'install')!
+  assert.equal(english(blocked.terms.effect), 'Install a hosted card')
+  assert.equal(english(blocked.reason), 'Already used this turn.')
+  assert.deepEqual(ability.unavailable(g, p, 'corp', 'closed'), [])
+})
+
+test('A public payout uses the current balance in both states without changing the printed action', () => {
+  const g = fixture()
+  const p = put(g, 'telework_contract')
+  p.counters.credit = 1
+  const ability = registry[p.id].abilities!
+  const [offer] = ability(g, p, 'runner', 'action')
+  p.marks.used = g.serial
+  const [blocked] = ability.unavailable(g, p, 'runner', 'action')
+  assert.deepEqual(blocked.terms, offer.terms)
+  assert.equal(english(blocked.terms.effect), 'Take 1₡')
+  assert.equal(english(ability.turnActions![0].label!), 'Take 3₡')
+})

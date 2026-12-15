@@ -1,3 +1,4 @@
+import { publicQuote } from '../shared/abilityDisplay.ts'
 import { needCredits } from '../../requirements.ts'
 import { needUnused } from '../../activated.ts'
 import * as L from '../../logMessages.ts'
@@ -103,11 +104,11 @@ export const upgradeCards: Record<string, Definition> = {
     turnLimits: [turnLimit('Place advancement counters')],
     ...onStart(move),
     abilities: ability(
-      g => ({
+      publicQuote(g => ({
         effect: msg('Place {0} advancement counters', holoCounters(g)),
         cost: msg('{0}₡', holoCost),
         detail: msg('Choose a card in this server’s root or protecting it.'),
-      }),
+      })),
       function* (g, p) {
         const site = server(g, p)!
         return yield* theHoloManAbilitiesTarget({ g, p, site })

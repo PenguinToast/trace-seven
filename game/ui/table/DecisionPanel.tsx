@@ -1,4 +1,4 @@
-import { UnavailableDetails } from '../cards/Unavailable.tsx'
+import { UnavailableButton, UnavailableDetails, unavailableKey, useUnavailable } from '../cards/Unavailable.tsx'
 import { english, msg } from '../../engine/messages.ts'
 import { isDeclineRestMode } from '../../engine/gameplayMessages.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -13,7 +13,7 @@ import { AccessCard, AccessCommands, AccessReceipt, AccessTicks, accessCommand, 
 import { BreakOffers, IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
 import { quotedPayment, splitPrice } from './breakPayment.ts'
 import { SplitPrice, TotalPrice } from './BreakPayment.tsx'
-import { ambushAsset, board, cardMenu, earlyChoicePass, isMovementDecision, isCardPick, panelActions, targetSite } from './board.ts'
+import { ambushAsset, board, cardMenu, cardRows, earlyChoicePass, isMovementDecision, isCardPick, panelActions, targetSite } from './board.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats, readingFace, seenStatus } from '../cards/cardStats.ts'
@@ -210,6 +210,11 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const actionFace = (a: Action) => menu.cards.get(a) ?? locations?.get(a.card ?? '')?.face ?? { id: a.id, uid: a.card ?? '' }
   const layout = !guide && !instruction && !ordering && (chosen || (!picker && !offer && !picks))
     ? cardMenu(v, shown, chosen) : undefined
+  const unavailable = useUnavailable(chosen)
+  const commandsShown = draft?.keys.length ? list.filter(a => a.mode !== 'decline') : ordering ? list : shown
+  // Keep explanations reachable outside a disabled fieldset.
+  const separate = disabled || selecting
+  const rows = chosen && !separate ? cardRows(commandsShown, unavailable) : effectSlots(effects, commandsShown)
   const labels = commandLabels(v, shown, chosen, controls.board.editInstall, language, !!layout)
   // Keep the whole set of answers in the same format, including a custom skip.
   const answers = layout === 'effects' ? new Map(shown.map(a => [a, labels(a)])) : undefined
@@ -660,7 +665,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             <TriggerQueue board={controls.board} actions={shown.filter(a => a.trigger)} counts={counts} face={actionFace} label={a => labels(a).label} />
             {list.filter(a => !a.trigger).map(a => btn(a))}
           </> : access ? <AccessCommands v={v} actions={shown} button={btn} /> :
-          !funding && effectSlots(effects, draft?.keys.length ? list.filter(a => a.mode !== 'decline') : ordering ? list : shown).map((a) =>
+          !funding && rows.map((a, i) =>
+            'reason' in a ? <UnavailableButton key={unavailableKey(chosen!, a, i)} action={a} /> :
             'taken' in a ? <ResolvedEffect key={a.mode} row={a} /> :
             (a.kind === 'select' || a.trigger) && a.id && !chosen ? (
               <div className="candidate" key={a.key}>
@@ -697,9 +703,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
               {t(more ? 'Fewer options' : 'More options')}
             </button>
           )}
-          {chosen && !disabled && !selecting && <UnavailableDetails face={chosen} inline />}
         </fieldset>
-        {chosen && (disabled || selecting) && <UnavailableDetails face={chosen} />}
+        {chosen && separate && <UnavailableDetails face={chosen} />}
         {!chosen && v.priorAccess && <AccessReceipt result={v.priorAccess} />}
         {v.pickSteps && !chosen && <PickSteps steps={v.pickSteps} />}
         {v.pickProgress && !chosen && <PickProgress view={v} draft={draft} disabled={disabled} />}
@@ -710,7 +715,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           ? <details className="traceSubs"><summary>{t('Subroutines')}</summary>{resolution}</details>
           : resolution)}
         {(picker || access) && coach}
-        {chosen && print && (!layout || (layout === 'actions' && shown.length <= 1)) &&
+        {chosen && print && (!layout || (layout === 'actions' && commandsShown.length + unavailable.length <= 1)) &&
           !advice && (!guide || guide.back) && (!print.id || spec(print)?.text) && (
           <div className="rulesText printedRules">
             {print.id ? <PrintedRules id={print.id} face={print.face} rules={spec(print)!.text} /> : t('Facedown')}

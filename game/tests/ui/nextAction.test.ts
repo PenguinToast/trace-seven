@@ -19,6 +19,8 @@ test('Planning an advance on an ambush cannot take its paid rez, even with Quick
   const later = board(next, next.actions).plays.get(trap.uid)!
   assert.deepEqual(now.map(a => a.kind), ['rez'])
   assert.deepEqual(later.map(a => a.kind), ['advance'])
+  assert.deepEqual(paid.unavailable![trap.uid].map(a => a.kind), ['advance'])
+  assert.deepEqual(next.unavailable![trap.uid].map(a => a.kind), ['rez'])
   assert.equal(cardIntent(paid, site.root[0], now, { quick: true })?.action, undefined)
   assert.equal(cardIntent(next, site.root[0], later, { quick: true })?.action, later[0])
   const hand = next.corp.hand.find(f => f.uid === replacement.uid)!

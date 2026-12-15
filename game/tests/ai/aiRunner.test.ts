@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { cardAbilities } from '../../engine/actions.ts'
 import { choose, type Difficulty, type Memory } from '../../ai.ts'
 import { fixture, put, rez, add, play, next, run, use } from '../rulings/rigCases.ts'
 import type { Match } from '../../engine.ts'
@@ -25,7 +26,7 @@ function policy(g: Match, deck: string | Record<string, number>, memory: Memory 
   }
 }
 function action(g: Match, decide: (d: Decision) => number) {
-  const actions = [...g['basics']('runner'), ...g['paid']('runner', 'action', false, false)]
+  const actions = [...g['basics']('runner'), ...cardAbilities(g, 'runner', { phase: 'action' })]
   return actions[decide({ side: 'runner', phase: 'action', options: actions })]
 }
 

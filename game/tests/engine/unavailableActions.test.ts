@@ -7,7 +7,7 @@ import { packBoard } from '../../engine/playback.ts'
 import { needCredits } from '../../engine/requirements.ts'
 import { sample } from '../../puzzles/starters.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
-import { fixture, install, live, run, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, fixture, identity, install, live, run, start, step } from '../rulings/corpRulingsHelpers.ts'
 import { reopen } from './restore.ts'
 
 test('Petty Cash explains its actual price and first-action restriction privately, in HQ and Archives after restore', () => {
@@ -96,4 +96,82 @@ test('A suppressed ability names the visible attachment without revealing the un
   const swap = blocked.find(a => english(a.terms.effect) === 'Swap with another piece of ice')!
   assert.match(english(swap.reason), /Hush/)
   assert(!g.project('runner').unavailable?.[ice.uid])
+})
+
+test('A prepared response preserves the other mode and copy while the Corp holds priority', () => {
+  const g = fixture()
+  const copies = [install(g, 'no_free_lunch'), install(g, 'no_free_lunch')]
+  g.apply('corp', 'stop/start-window/always')
+  step(g, 'keep')
+  step(g, 'keep')
+  const gain = g.project('runner').prepare!.actions.find(a => a.card === copies[0].uid && a.abilityMode === 'gain')!
+  g.applyTiming({ side: 'runner', settings: { prepared: gain.key } })
+  for (const match of [g, reopen(g)]) {
+    const v = match.project('runner')
+    assert.equal(v.prepare!.actions.find(a => a.key === v.prepared)?.card, copies[0].uid)
+    for (const { uid } of copies)
+      assert.deepEqual(v.unavailable![uid].map(a => [a.abilityMode, english(a.reason)]), [
+        ['gain', 'Requires priority in a paid ability window.'],
+        ['remove-tag', 'The Runner must be tagged.'],
+      ])
+  }
+})
+
+test('After the ice leaves play, its recorded encounter window uses movement rules for each mode', () => {
+  const g = fixture()
+  g.active = 'runner'
+  const blade = install(g, 'cleaver'), crew = install(g, 'arruaceiras_crew')
+  live(g, 'ping', 'hq')
+  g.apply('runner', 'stop/encounter-ice/always')
+  g.runner.credits = 12
+  start(g)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+  for (const abilityMode of ['weaken', 'trash']) {
+    const v = g.project('runner')
+    g.apply('runner', v.actions.find(a => a.card === crew.uid && a.abilityMode === abilityMode)!.key)
+  }
+  for (const match of [g, reopen(g)]) {
+    const v = match.project('runner')
+    assert.equal(v.window, 'encounter-ice')
+    assert.equal(match.run!.phase, 'movement')
+    assert(!match.project('corp').prepare)
+    assert(!v.actions.some(a => a.card === blade.uid && a.breakCount))
+    assert.equal(v.unavailable![blade.uid].find(a => a.kind === 'break')!.reason.key, 'Only while encountering ice.')
+  }
+})
+
+test('An install with a host discount keeps the choice of destination instead of promising the lowest price', () => {
+  const g = fixture()
+  install(g, 'hackerspace')
+  const p = add(g, 'asmund_pudlat')
+  start(g)
+  const installAction = g.project('runner').unavailable![p.uid].find(a => a.kind === 'install')!
+  assert.equal(english(installAction.terms.cost!), '1[click]')
+  assert.equal(installAction.terms.detail!.key, 'Choose where to install')
+})
+
+test('MirrorMorph disables only the mode on the copy used earlier this turn, including after restore', () => {
+  const g = fixture()
+  identity(g, 'mirrormorph_endless_iteration')
+  const first = live(g, 'working_prototype'), second = live(g, 'working_prototype')
+  first.counters.power = second.counters.power = 6
+  start(g)
+  const gain = g.project('corp').actions.find(a => a.card === first.uid && a.abilityMode === 'gain')!
+  g.apply('corp', gain.key)
+  step(g, 'credit')
+  step(g, 'draw')
+  g.apply('corp', g.project('corp').actions.find(a => a.mode === 'action')!.key)
+  for (const match of [g, reopen(g)]) {
+    const v = match.project('corp')
+    const modes = (uid: string) => v.actions.filter(a => a.card === uid).map(a => a.abilityMode)
+    assert.deepEqual(modes(first.uid), ['return-resource'])
+    assert.deepEqual(modes(second.uid), ['gain', 'return-resource'])
+    const [blocked] = v.unavailable![first.uid]
+    assert.equal(blocked.abilityMode, 'gain')
+    assert.deepEqual(blocked.terms, gain.terms)
+    assert.equal(blocked.reason.key, 'Requires a different action this turn.')
+    assert(!v.unavailable![second.uid])
+    blocked.terms.cost = undefined
+    assert.deepEqual(match.project('corp').unavailable![first.uid][0].terms, gain.terms)
+  }
 })

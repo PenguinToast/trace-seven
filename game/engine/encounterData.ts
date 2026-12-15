@@ -33,7 +33,7 @@ export function printedCap(rule: PrintedCap, server?: string, advancement = 0) {
   return rule.limit
 }
 
-type IcePreview = { subs: SubEffect[]; clicks?: number; credits?: number; onRez?: true; printedCap?: PrintedCap; encounterLoss?: number }
+type IcePreview = { subs: SubEffect[]; clicks?: number; credits?: number; batch?: number; onRez?: true; printedCap?: PrintedCap; encounterLoss?: number }
 type Rates = { cost?: number; batch?: number; boost?: number; fee?: number }
 
 const fixed = (rate: number | Value) => typeof rate === 'number' ? rate : undefined
@@ -52,6 +52,7 @@ export function encounterData(cards: Record<string, Card>, definitions: Record<s
         printedCap: typeof d.maxPrintedBreak === 'object' ? d.maxPrintedBreak : undefined,
         encounterLoss: d.encounter?.subEffect?.creditLoss,
         ...(d.rez && { onRez: true }),
+        batch: d.iceBreakCount,
         clicks: d.iceBreakCost && d.iceBreakCost < 0 ? -d.iceBreakCost : undefined,
         credits: d.iceBreakCost !== undefined && d.iceBreakCost >= 0 ? d.iceBreakCost : undefined,
       }

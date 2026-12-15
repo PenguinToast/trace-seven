@@ -57,11 +57,13 @@ function IdentityAbility({ controls, player }: { controls: BoardControls; player
         </span>
       )}
   </>
-  if (!available && unavailable.length)
-    return <UnavailableButton action={unavailable[0]} className="identityAbility">{() => caption}</UnavailableButton>
-  const hint = identity.suppressed ? t(suppressionNote(identity.suppressed)) : ability.used ? t(message) : review ? t('Review identity abilities') :
-    identityMove(ability, direct, translate) + (available ? '' : ' ' + t('· Unavailable now'))
+  const blocked = available ? undefined : unavailable[0]
+  const hint = !blocked && identity.suppressed ? t(suppressionNote(identity.suppressed)) : ability.used ? t(message) : review ? t('Review identity abilities') :
+    identityMove(ability, direct ?? blocked, translate) + (available || blocked ? '' : ' ' + t('· Unavailable now'))
   const tooltip = text(hint)
+  const label = identityName(title(identity)) + ' · ' + tooltip
+  if (blocked)
+    return <UnavailableButton action={blocked} label={label} className="identityAbility">{() => caption}</UnavailableButton>
   return (
     <button className="identityAbility" data-used={ability.used || undefined}
       {...control(direct)}
@@ -69,7 +71,7 @@ function IdentityAbility({ controls, player }: { controls: BoardControls; player
       data-preview={faceArt(identity)}
       data-limit-note={abilityLimitNote(identity, t)}
       data-action-note={ability.used && identity.turnLimits ? undefined : tooltip}
-      aria-label={identityName(title(identity)) + ' · ' + tooltip}
+      aria-label={label}
       title={tooltip}
       onClick={e => {
         if (e.detail > 1) return

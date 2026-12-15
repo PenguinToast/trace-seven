@@ -257,8 +257,8 @@ function withoutResponsePlan(view: View): View {
 
 export function withoutPreparation(view: View): View {
   const plain = withoutResponsePlan(view)
-  if (!plain.nextActions && !plain.nextAction && !plain.turnPasses && !plain.actions.some(a => a.keepTurnPass)) return plain
-  const { nextActions, nextAction, turnPasses, ...rest } = plain
+  if (!plain.nextActions && !plain.nextUnavailable && !plain.nextAction && !plain.turnPasses && !plain.actions.some(a => a.keepTurnPass)) return plain
+  const { nextActions, nextUnavailable, nextAction, turnPasses, ...rest } = plain
   return { ...rest, actions: rest.actions.map(({ keepTurnPass, ...action }) => action) }
 }
 
