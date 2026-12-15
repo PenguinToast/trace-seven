@@ -110,7 +110,8 @@
   z-index: 5;
 }
 .still .shockline { display: none; }
-.shockline > * { position: absolute; translate: -50% -50%; }
+.shockline > * { position: absolute; }
+.shockline > [data-damage] { translate: -50% -50%; }
 .shockFlare {
   width: 120px;
   height: 92px;
@@ -135,13 +136,7 @@
 .damageLoss {
   aspect-ratio: .715;
   border-radius: 6%;
-  box-shadow: 0 5px 14px #010914bb;
   z-index: 1;
-}
-.damageLoss i {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
   box-shadow: 0 0 0 2px var(--hit), 0 0 22px var(--hit);
 }
 .shockTitle, .shockHeap {

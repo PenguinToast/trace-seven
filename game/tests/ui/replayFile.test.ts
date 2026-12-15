@@ -8,7 +8,7 @@ import { compactReplayVersion, maxReplayBytes, playbackVersion, replayFormatVers
 import { importReplay } from '../../ui/table/importReplay.ts'
 import { statusChange, summarizeChanges } from '../../ui/table/changeSummary.ts'
 import { expandReplay, openReplay, replayJSON, replayOptions } from '../../ui/table/replayFile.ts'
-import { zoneMoves } from '../../ui/table/zoneMoves.ts'
+import { sabotagedHQ, zoneMoves } from '../../ui/table/zoneMoves.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { sabotage } from '../../engine/cards/shared/events.ts'
 import { add, agenda, exercise, fixture, identity, install, live, pick, start, step, use } from '../rulings/corpRulingsHelpers.ts'
@@ -239,6 +239,8 @@ test('Sabotage records the actual split once and keeps the trashed cards private
     assert.deepEqual(boardEvents(from, to), [{
       kind: 'sabotage', side: 'corp', hq: 1, rd: 2, at: event.at, ...(seat === 'corp' && { ids }),
     }])
+    assert.equal(event.kind, 'sabotage')
+    assert.deepEqual(sabotagedHQ([event], from.corp.hand, to.corp.hand), seat === 'corp' ? from.corp.hand : [])
     const rows = summarizeChanges(from, to).rows.filter(r => r.side === 'corp')
     assert.equal(rows.length, 1)
     assert.equal(rows[0].label, 'Sabotage 3 · 1 from HQ · 2 from R&D')
@@ -247,6 +249,15 @@ test('Sabotage records the actual split once and keeps the trashed cards private
   }
   assert.deepEqual(boardEvents(before.spectator!, after.spectator!), boardEvents(before.runner, after.runner))
   assert.deepEqual(boardEvents(before.omni!, after.omni!), boardEvents(before.corp, after.corp))
+})
+
+test('Sabotage follows the chosen duplicate, never a same-title loss from R&D or another trash', () => {
+  const [kept, chosen, paid] = ['a', 'b', 'c'].map(uid => ({ uid, id: 'nico_campaign' }))
+  const event = { kind: 'sabotage', side: 'corp', hq: 1, rd: 1, ids: [chosen.id, chosen.id] } as const
+  const other = { kind: 'trash', side: 'corp', zone: 'hand', uid: paid.uid } as const
+  assert.deepEqual(sabotagedHQ([event, other], [kept, chosen, paid], [kept]), [chosen])
+  assert.deepEqual(sabotagedHQ([event], [kept, chosen, paid], [kept]), [])
+  assert.deepEqual(sabotagedHQ([{ ...event, ids: undefined }], [kept, chosen], [kept]), [])
 })
 
 test('Runner replays preserve Sprint’s HQ shuffle without linking either card to R&D', async () => {

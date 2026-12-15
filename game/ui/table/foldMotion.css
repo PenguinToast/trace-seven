@@ -9,7 +9,7 @@
 .foldFlight > svg { width: 100%; height: 100%; stroke: var(--c); stroke-linecap: round; fill: none; }
 .foldFlight > svg path { stroke-dasharray: 100 102; opacity: 0; }
 .foldFlight > svg path[stroke-width="2"] { stroke: #f2fffb; }
-.foldCard, .foldFlight .foldPacket {
+.foldCard {
   position: absolute;
   top: 0;
   left: 0;
@@ -20,6 +20,8 @@
   perspective: 620px;
   border-radius: 6%;
 }
+:is(.foldFlight, .drawFlight)[data-backs] .cardback { transform: rotate(180deg); }
+:is(.foldFlight, .drawFlight)[data-backs] .cardback > svg { transform: translateY(-60%); }
 .foldCard > :is(.cardback, .cardart) {
   position: absolute;
   inset: 0;

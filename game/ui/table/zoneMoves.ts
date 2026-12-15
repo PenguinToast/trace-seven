@@ -1,4 +1,4 @@
-import type { BoardEvent, Face, RevealEvent, Side, View } from '../../types.ts'
+import type { BoardEvent, Face, RevealEvent, SabotageEvent, Side, TrashEvent, View } from '../../types.ts'
 import { sides } from '../../protocol.ts'
 import { extraPile, type PileZone } from './piles.ts'
 
@@ -15,6 +15,19 @@ export type RevealedCard = {
   id: string
   from: RevealEvent['from']
   move?: ZoneMove
+}
+
+// Only the Corp and full-information views have this receipt's printings.
+// Match the HQ prefix against handles that actually left the hand. A
+// duplicate still in HQ or an identical printing in R&D is never a source.
+export function sabotagedHQ(events: (SabotageEvent | TrashEvent)[], before: Face[], after: Face[]) {
+  const ids = events.flatMap(e => e.kind === 'sabotage' ? e.ids?.slice(0, e.hq) ?? [] : [])
+  if (!ids.length) return []
+  const gone = before.filter(f => f.id && !after.some(c => c.uid === f.uid) &&
+    !events.some(e => e.kind === 'trash' && e.uid === f.uid))
+  // A combined step can move other copies. If the receipt does not
+  // account for all departures of a title, keep that loss anonymous.
+  return gone.filter(f => gone.filter(c => c.id === f.id).length === ids.filter(id => id === f.id).length)
 }
 
 // A card can enter a score area without being scored or stolen. Only
