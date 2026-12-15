@@ -433,9 +433,10 @@ export class Match implements Game {
   }
   // Use visibility at the start of the ability, even if its source has
   // since left play. Avoid repeating a card already named as the target.
-  attribution(target?: Piece, source?: Piece) {
-    const origin = this.resources.publicOrigin(source)
-    return origin && origin !== target ? [L.card(origin)] : []
+  attribution(target?: Piece, source?: Piece | Piece[]) {
+    if (target && Array.isArray(source)) source = source.filter(p => p !== target)
+    else if (target && (source ?? this.resources.publicOrigin()) === target) return []
+    return this.resources.attribution(source)
   }
   log(text: L.StructuredLog, audience?: undefined, event?: PlayEvent): LogRef
   log(text: L.StructuredLog, audience?: Side, event?: PlayEvent): LogRef | undefined

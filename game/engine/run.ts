@@ -50,36 +50,52 @@ export function reportRunStop(g: Match, r: Run, cause?: Piece | 'jack') {
   r.flags.reportedStop = 1
 }
 
-function runRefused(unaffordable: boolean, site: Site, cost: number, clicks: number) {
+function runRefused(unaffordable: boolean, site: Site, cost: number, clicks: number, sources: L.Message[]) {
   const server = L.server(site)
   if (cost && clicks) return L.runner(L.text(unaffordable ? 'Runner can’t pay {credits} and {clicks} to run {server}'
-    : 'Runner declines to pay {credits} and {clicks} to run {server}', { credits: L.credits(cost), clicks: L.clicks(clicks), server }))
+    : 'Runner declines to pay {credits} and {clicks} to run {server}', { credits: L.credits(cost), clicks: L.clicks(clicks), server }), ...sources)
   return L.runner(cost ? L.text(unaffordable ? 'Runner can’t pay {credits} to run {server}' : 'Runner declines to pay {credits} to run {server}',
     { credits: L.credits(cost), server }) : L.text(unaffordable ? 'Runner can’t pay {clicks} to run {server}'
-    : 'Runner declines to pay {clicks} to run {server}', { clicks: L.clicks(clicks), server }))
+    : 'Runner declines to pay {clicks} to run {server}', { clicks: L.clicks(clicks), server }), ...sources)
 }
 
 type RunFees = { credits: Piece[]; clicks: Piece[] }
 
 // Menu quotes reuse the active cards across servers. Execution always
 // recalculates both costs after the event or ability has been paid for.
-export function runCosts(g: Game, server: string, sources = g.activeCards('corp'), fees?: RunFees) {
+export function runCosts(g: Game, server: string, sources = g.activeCards('corp')) {
   let total = 0, clicks = 0
+  let fees: RunFees | undefined
   for (const p of sources) {
     const rule = def(p)
     const restriction = rule.runRestriction?.(g, p, server)
     // Exclude prohibited sites from affordability checks. When an event
     // names one anyway, only the restriction belongs in its prompt and log.
-    if (restriction) return { fee: Infinity, clicks, restriction }
+    if (restriction) return { fee: Infinity, clicks, restriction, blocker: p }
     const cost = rule.runCost?.(g, p, server) ?? 0
-    if (cost) fees?.credits.push(p)
-    total += cost
     const toll = rule.runClicks?.(g, p, server) ?? 0
-    if (toll) fees?.clicks.push(p)
+    if (!cost && !toll) continue
+    fees ??= { credits: [], clicks: [] }
+    if (cost) fees.credits.push(p)
+    if (toll) fees.clicks.push(p)
+    total += cost
     clicks += toll
   }
-  return { fee: Math.max(0, total), clicks }
+  return { fee: Math.max(0, total), clicks, fees }
 }
+
+// Use the payment log's public prints and deduplication. A shortfall
+// names only contributors to the resource(s) the Runner lacks.
+export function runSources(g: Game, { blocker, fees }: { blocker?: Piece; fees?: RunFees },
+  short?: { clicks: number; credits: number }) {
+  if (blocker) return g.attribution(undefined, blocker)
+  if (!fees) return []
+  return g.attribution(undefined, [
+    ...(!short || short.credits ? fees.credits : []),
+    ...(!short || short.clicks ? fees.clicks : []),
+  ])
+}
+
 // Only look up funding sources when a toll actually requires credits.
 export function runShortfall(cost: ReturnType<typeof runCosts>, clicks: number, credits: () => number) {
   if (cost.restriction) return { restriction: cost.restriction, clicks: 0, credits: 0 }
@@ -100,16 +116,16 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
   if (!site) return
   const attempt = { g, site, source, props }
   if (props?.flags?.freeRun) return yield* beginRun(attempt)
-  const fees: RunFees = { credits: [], clicks: [] }
-  const price = runCosts(g, server, undefined, fees)
+  const price = runCosts(g, server)
   const { fee: cost, clicks, restriction } = price
   if (!restriction && !cost && !clicks) return yield* beginRun(attempt)
   if (!canPayRun(price, g.runner.clicks, () => g.money('runner', 'run'))) {
     if (!source) return
-    g.logSelection('runner', restriction ? L.run(L.server(site), restriction) : runRefused(true, site, cost, clicks))
+    const sources = runSources(g, price)
+    g.logSelection('runner', restriction ? L.run(L.server(site), restriction, ...sources) : runRefused(true, site, cost, clicks, sources))
     return yield* denyRun({ g, site, source, cost, clicks, restricted: !!restriction })
   }
-  const toll = { ...attempt, cost, clicks, fees }
+  const toll = { ...attempt, cost, clicks, fees: price.fees! }
   if (!source) return yield* payToll(toll)
   return yield* offerToll(toll)
 }
@@ -123,19 +139,23 @@ const runDenied = reply(function* (): Flow {})
 const confirmToll = reply(function* (toll: Toll, accepted: boolean): Flow {
   if (accepted) return yield* payToll(toll)
   const { g, site, cost, clicks } = toll
-  g.logSelection('runner', runRefused(false, site, cost, clicks))
+  g.logSelection('runner', runRefused(false, site, cost, clicks, runSources(g, toll)))
 })
 
-const offerToll = ask({ choose: 'pay-run-toll' }, ({ g, site, source, cost, clicks }: Toll) =>
-  g.yes('runner', msg('Pay {0} to run {1}?', runPrice(cost, clicks), serverName(site.label)), source), confirmToll)
+const offerToll = ask({ choose: 'pay-run-toll' }, (toll: Toll) => {
+  const { g, site, source, cost, clicks } = toll
+  const prompt = msg('Pay {0} to run {1}?', runPrice(cost, clicks), serverName(site.label))
+  return g.yes('runner', L.join([prompt, ...runSources(g, toll)]), source)
+}, confirmToll)
 
 const unaffordableRun = (site: Site, cost: number, clicks: number) =>
   msg('You can’t pay {0} to run {1}.', runPrice(cost, clicks), serverName(site.label))
 
 type Denied = { g: Match; site: Site; source: Piece; cost: number; clicks: number; restricted: boolean }
 const denyRun = ask({ choose: 'acknowledge-run-cost' }, ({ g, site, source, cost, clicks, restricted }: Denied) => {
-  const prompt = restricted ? runCosts(g, site.id).restriction!
-    : unaffordableRun(site, cost, clicks)
+  const price = runCosts(g, site.id)
+  const reason = restricted ? price.restriction! : unaffordableRun(site, cost, clicks)
+  const prompt = L.join([reason, ...runSources(g, price)])
   return g.choose('runner', prompt, [{ value: 'skip', ...labeled(msg('Continue without running')) }], source)
 }, runDenied)
 

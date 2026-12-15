@@ -41,8 +41,15 @@
 .runWarningText .rulesSymbol { color: var(--run-amber); }
 .runWarningTip + .statTip { border-color: var(--run-edge); }
 .runWarningTip svg, .confirmRun strong svg { width: 19px; height: 19px; flex: none; }
-.runWarningText { display: grid; gap: .38em; line-height: 1.35; text-wrap: pretty; }
-.runWarningText > span:last-child { color: #bfd0dc; }
+.runWarningText {
+  display: block;
+  line-height: 1.4;
+  white-space: pre-line;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  color: #c7d7e3;
+}
+.runWarningText b { color: #f0f7fc; }
 
 dialog[open]:has(> div > .confirmRun) {
   width: min(94%, 408px);
