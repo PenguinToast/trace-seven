@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { boostOwner, resourceBank } from '../../engine/recordedLinks.ts'
 import { checkPool } from './creditAudit.ts'
 import { validEffectCause } from '../../engine/effectCause.ts'
 import { gain, type Message } from '../../engine/logMessages.ts'
@@ -14,7 +15,7 @@ export function ledger(changes: ResourceChange[], grouped?: Map<number, number>)
   for (const d of changes) {
     const owner = typeof d.owner === 'number' ? grouped?.get(d.owner) ?? d.owner : d.owner
     const account = [owner, d.side, d.kind, d.reason, d.activation, Math.sign(d.amount),
-      d.sourceUid, d.sourceId, d.source, d.bankUid ?? d.bank, d.cause && JSON.stringify(d.cause)].join('|')
+      d.sourceUid, d.sourceId, d.source, resourceBank(d) ?? d.bank, d.cause && JSON.stringify(d.cause)].join('|')
     totals.set(account, (totals.get(account) ?? 0) + d.amount)
   }
   return totals
@@ -138,10 +139,13 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[], previ
       assert.ok(event.offset && event.owner <= event.at)
       parent(event.owner)
     }
-    if (event.kind === 'run' && event.boost?.paymentAt !== undefined) {
-      assert.ok(event.boost.paymentAt < event.at)
-      const line = parent(event.boost.paymentAt)
-      if (line) assert.equal(line.kind, 'economy', 'Boost attached to ' + line.raw)
+    if (event.kind === 'run' && event.boost && event.cause?.kind === 'entry') {
+      assert.equal(event.boost.paymentAt, undefined, 'Duplicate boost owner')
+      const owner = boostOwner(event)!
+      const line = parent(owner)
+      if (line && previous?.logCount !== undefined && owner > previous.logCount)
+        assert.ok(line.kind === 'economy' || view.boardReceipts?.some(r =>
+          r.kind === 'counter' && r.at === owner && r.amount < 0), 'Boost attached to ' + line.raw)
     }
     if ((event.kind === 'play' || event.kind === 'purge') && event.clickCost !== undefined) {
       assert.ok(event.clickCost > 0)

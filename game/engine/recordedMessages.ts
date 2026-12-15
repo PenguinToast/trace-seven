@@ -2,6 +2,7 @@ import { compactReplayVersion, type CompactTape, type Tape } from '../protocol.t
 import type { Action, Face, View } from '../types.ts'
 import { compactLog, readLogEntry, restoreLog, type StructuredLog } from './logMessages.ts'
 import { english, recordedMessage, validMessageData } from './messages.ts'
+import { recordedLinks } from './recordedLinks.ts'
 
 type Caption = <T extends object>(row: T, text: keyof T, message: keyof T, required?: boolean) => void
 
@@ -123,6 +124,7 @@ export function restoreAction(value: unknown): Action {
 
 export function compactView(view: View): unknown {
   const copy = structuredClone(view)
+  recordedLinks(copy, 'compact')
   transform(add => visitCaptions(copy, add), true)
   const { log, logMessages, ...board } = copy
   if (!logMessages || logMessages.length !== log.length || logMessages.some((line, i) => line.raw !== log[i]))
@@ -138,6 +140,7 @@ export function restoreView(value: unknown): View {
   transform(add => visitCaptions(view, add), false)
   view.logMessages = view.logMessages.map(restoreLog)
   view.log = view.logMessages.map(entry => entry.raw)
+  recordedLinks(view, 'expand')
   return view
 }
 

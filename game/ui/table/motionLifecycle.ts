@@ -187,7 +187,17 @@ export function clearOnInteraction(last: Animation, remove: () => void, ...ancho
 }
 
 function watchFlight(last: Animation, remove: () => void, anchors: Element[] | undefined, keepInput?: (event: Event) => boolean) {
+  const mat = anchors?.find(el => el.classList.contains('arena'))
+  const start = mat && { top: mat.scrollTop, left: mat.scrollLeft, range: mat.scrollHeight - mat.clientHeight }
   const unwatch = watch(event => {
+    // WebKit can clamp the mat up a pixel while the hand closes a gap.
+    // The animation still adds to scrollHeight, so its reported range
+    // can exceed the new bottom. Bound total displacement from takeoff.
+    if (event?.type === 'scroll' && mat && start && event.target === mat && mat.scrollLeft === start.left) {
+      const shift = start.top - mat.scrollTop
+      if (!shift) return // queued before takeoff
+      if (shift > 0 && shift <= 1 && mat.scrollHeight - mat.clientHeight < start.range) return
+    }
     if (!event || !keepInput?.(event)) clear()
   }, anchors)
   function clear() {

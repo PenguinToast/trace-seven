@@ -274,11 +274,8 @@ export class Transcript {
 
   boost(change: BreakerBoost, payment?: LogRef) {
     const boost = Object.freeze(change)
-    for (const history of this.histories) {
-      const paymentAt = payment?.[history.viewer]
-      history.silent({ kind: 'run', side: 'runner', boost: paymentAt && paymentAt !== history.count
-        ? Object.freeze({ ...boost, paymentAt }) : boost }, payment && { entry: payment })
-    }
+    for (const history of this.histories)
+      history.silent({ kind: 'run', side: 'runner', boost }, payment && { entry: payment })
   }
 
   draw(side: Side, uids: string[], source?: Piece, owner?: LogRef) {

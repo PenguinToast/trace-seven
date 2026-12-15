@@ -303,7 +303,7 @@ export type BreakerBoost = Readonly<{
   from: number
   to: number
   matched?: number
-  // Omitted when the payment and boost share a viewer-local ordinal.
+  // Older recordings carried the payment separately from the event's cause.
   paymentAt?: number
 }>
 // One resolved activation. Indices refer to the encounter at the time
@@ -536,10 +536,12 @@ export type ResourceChange = {
   // Only published for a single, public identity. Do not infer a source
   // from a translated label or a combined payment.
   identity?: string
-  // Public installed copy responsible for a payout, withdrawal or status change.
+  // Public installed copy responsible for a pool gain or status change.
+  // Older withdrawals used this for the bank instead.
   sourceUid?: string
   bank?: string
   reason?: 'paid' | 'expired'
+  // Public account on a stored-credit load, payment, withdrawal or clearance.
   bankUid?: string
 }
 // Positive placements during this decision. Targets are public slots.

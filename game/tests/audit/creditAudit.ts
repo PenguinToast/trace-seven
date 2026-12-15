@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resourceBank } from '../../engine/recordedLinks.ts'
 import { registry } from '../../engine/api.ts'
 import { heistCards } from '../../heist/physical.ts'
 import { cards } from '../../catalog.ts'
@@ -64,7 +65,7 @@ function checkBanks(previous: View, view: View, parent: (at: number) => Structur
     const uid = d.bankUid
     if (!id) assert.equal(uid, undefined, 'Private bank handle exposed')
     else if (!privatePrints.has(id)) assert.ok(uid, 'Missing public bank handle for ' + d.bank)
-    if (d.sourceUid) assert.equal(uid, d.sourceUid, 'Incorrect held balance for ' + d.bank)
+    assert.equal(d.sourceUid, undefined, 'Duplicate bank handle for ' + d.bank)
     if (d.amount > 0) {
       assert.equal(d.sourceId, id, 'Wrong load source for ' + d.bank)
       if (id) assert.equal(d.source, d.bank, 'Wrong load source for ' + d.bank)
@@ -160,25 +161,26 @@ export function checkPool(view: View, parent: (at: number) => StructuredLog | un
     const gain = typeof d.owner === 'number' && owners.get(d.owner)
     if (d.reason && gain) assert.fail('Payment or expiry attached to a pool change from ' + gain.source)
     if (d.kind !== 'storedCredits' || d.reason || d.amount >= 0) continue
-    const trash = d.sourceUid && view.events?.find(e => e.kind === 'trash' && e.uid === d.sourceUid &&
+    const uid = resourceBank(d)
+    const trash = uid && view.events?.find(e => e.kind === 'trash' && e.uid === uid &&
       (!previous || e.at > previous.logCount!))
     // Cashing out can trash a loaded bank before paying its balance. A
     // withdrawal that empties the bank precedes its trash instead.
     if (trash && d.owner === trash.at) {
-      assert.ok(![...owners.entries()].some(([at, g]) => at < trash.at && g.sourceUid === d.sourceUid &&
+      assert.ok(![...owners.entries()].some(([at, g]) => at < trash.at && g.sourceUid === uid &&
         g.amount === -d.amount && !changes.some(e => e.owner === at && e.kind === 'storedCredits')),
       'Orphaned withdrawal from ' + d.source)
       continue
     }
     if (trash && gain) assert.ok(Number(d.owner) < trash.at, 'Misplaced bank clearance for ' + d.bank)
     if (!gain) {
-      assert.ok(!d.sourceUid || ![...owners.values()].some(g => g.sourceUid === d.sourceUid && g.amount === -d.amount),
+      assert.ok(!uid || ![...owners.values()].some(g => g.sourceUid === uid && g.amount === -d.amount),
         'Orphaned withdrawal from ' + d.source)
-      if (d.sourceUid) assert.ok(!trash && (d.owner === 'bank' || d.owner === 'movement'), 'Misplaced bank clearance for ' + d.bank)
+      if (uid) assert.ok(!trash && (d.owner === 'bank' || d.owner === 'movement'), 'Misplaced bank clearance for ' + d.bank)
       continue
     }
     assert.ok(typeof d.owner === 'number' && d.owner > lastWithdrawal && gain.amount === -d.amount && gain.side === d.side &&
-      gain.sourceUid && gain.sourceUid === d.sourceUid && gain.sourceId === d.sourceId &&
+      gain.sourceUid && gain.sourceUid === uid && gain.sourceId === d.sourceId &&
       gain.source === d.source && d.bank === d.source, 'Mismatched payout from ' + d.source)
     lastWithdrawal = d.owner
   }

@@ -47,13 +47,10 @@ export function subroutineChange(before: Face, after: Face, expiring: boolean,
   const from = change ? rows(change.from) : before.subs
   const to = change ? rows(change.to) : after.subs
   if (!from || !to || (from.length === to.length && from.every((s, i) => s.label === to[i].label))) return
-  const old = before.hosted?.find(f => f.suppressesHost)
-  const next = after.hosted?.find(f => f.suppressesHost)
-  // Restoring the printed list after a run or encounter is routine.
-  // Suppression can itself take away the final row and advance the run.
-  if (expiring && (old || !next)) return
-  const source = old && !next ? titleMessage(old) : next && !old ? titleMessage(next) : undefined
-  return { ice: titleMessage(after), source, ...describe(from, to) }
+  // Suppressing the last live row can also end the encounter. Other
+  // restorations at that boundary don't need a second splice animation.
+  if (expiring && (!after.hosted?.some(f => f.suppressesHost) || before.hosted?.some(f => f.suppressesHost))) return
+  return { ice: titleMessage(after), ...describe(from, to) }
 }
 
 export function subroutineSummary(from: Message[], to: Message[]) {
