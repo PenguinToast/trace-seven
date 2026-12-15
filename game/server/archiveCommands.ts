@@ -55,7 +55,7 @@ export function replayReply(tape: Tape | PlaybackTape, p: Fields, bookmark?: Leg
 }
 
 async function logReply(store: ArchiveStore, m: Match, side: Side | 'spectator' | 'omni', p: Fields) {
-  check(p.branch === m.branch, 'The match was rewound. Reopen the log.')
+  check(p.branch === m.branch, 'The match was rewound. Reopen the log.', 'stale_log')
   const { revision } = p
   check(typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0 && revision <= m.revision)
   if (p.details === true) {
@@ -71,10 +71,10 @@ export async function commandMatch(store: Pick<ArchiveStore, 'get'>, op: Operati
   check(identifier(p.match))
   const m = await store.get('matches', p.match, undefined, owner)
   const side = seat(m, owner)
-  check(user || op === 'linkedReplay' || (side && isSolo(m)), 'Table unavailable')
+  check(user || op === 'linkedReplay' || (side && isSolo(m)), 'Table unavailable', 'table_unavailable')
   // Deny all board, log, sharing and recovery paths at the deadline,
   // independently of the background purge or any cached frames.
-  check(!replayExpired(m), side ? 'The recording expired. The result is still in Match history.' : 'Table unavailable')
+  check(!replayExpired(m), side ? 'The recording expired. The result is still in Match history.' : 'Table unavailable', 'expired')
   return { m, side }
 }
 

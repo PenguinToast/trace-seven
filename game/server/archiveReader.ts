@@ -8,7 +8,7 @@ import { matchQueries } from './matchQueries.ts'
 import { recoverTotals, type Backfill } from './scorecards.ts'
 import { validSession, type SocketIdentity } from './session.ts'
 import { openArchive } from './storage.ts'
-import { traceStep, traceSync } from './tracing.ts'
+import { annotateCommand, traceException, traceStep, traceSync } from './tracing.ts'
 import { check, Invalid, report, type Fields } from './validation.ts'
 
 export type ArchiveRequest = {
@@ -64,6 +64,8 @@ export function archiveReader() {
       })
       return { reply: response, backfill: reply.backfill }
     } catch (error) {
+      traceException(error)
+      if (error instanceof Invalid && error.rejection) annotateCommand({ rejection: error.rejection })
       if (error instanceof Invalid) return { reply: { status: 'invalid', reason: error.detail ?? error.message } }
       report(error)
       return { reply: { status: 'error', kind: error instanceof DatabaseError ? 'database' : 'internal' } }

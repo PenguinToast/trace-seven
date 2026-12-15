@@ -9,6 +9,7 @@ import { publicOrigin } from './network.ts'
 // Only fixed categories may reach telemetry. Validation messages can contain
 // private details about the board or the submitted request.
 export type Rejection = 'stale_board' | 'match_over' | 'unavailable_action' | 'session' | 'missing_receipt' | 'open_limit'
+  | 'rate_limit' | 'receipt_conflict' | 'table_unavailable' | 'expired' | 'heist_changed' | 'heist_ended' | 'stale_log'
 
 export class Invalid extends Error {
   readonly detail?: Message

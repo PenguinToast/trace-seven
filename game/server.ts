@@ -2,7 +2,7 @@ import type { IncomingMessage } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { DatabaseError } from 'pg'
 import { lostSession } from './server/primary.ts'
-import { annotateCommand, annotateStep, traceStep, traceSync } from './server/tracing.ts'
+import { annotateCommand, annotateStep, traceException, traceMatch, traceOwner, traceRequest, traceStep, traceSync } from './server/tracing.ts'
 import { WebSocket } from 'ws'
 import { servingRelease } from './server/releases.ts'
 import { heistEdition } from './heist/model.ts'
@@ -227,6 +227,8 @@ function enqueue(work: QueueJob, fn: () => Promise<void>) {
 // reads in the game queue, without replaying the command or chat events.
 function deliveryFailed(error: unknown) {
   if (lostSession(error)) databaseLost()
+  traceException(error)
+  annotateCommand({ delivery_failure: 1 })
   annotateStep({ error_type: error instanceof DatabaseError ? 'database' : 'internal' })
   report(error)
 }
@@ -269,12 +271,15 @@ const botContext = {
 
 async function playBot(turn: BotTurn) {
   const { match: scheduled, side } = turn
+  traceOwner(scheduled.seats[rival(side)].owner)
+  traceMatch(scheduled)
   timers.delete(scheduled.id)
   let result
   try {
     result = await playBotTurn(botContext, turn)
   } catch (e) {
     telemetry.gameplay?.aiError(scheduled, side)
+    traceException(e)
     report(e)
     store.botErrors.set(scheduled.id, e instanceof Invalid ? e.message : 'Opponent paused. Retry the decision.')
     await publish(scheduled.id)
@@ -299,7 +304,10 @@ const archive = await archiveClient(telemetry.gameplay)
 async function archiveMessage(ws: WebSocket, op: ArchiveOperation, id: string, wire: string,
   connection: PlayerConnection): Promise<CommandOutcome> {
   const identity = auth.socket(ws)
-  if (!identity) return 'disconnected'
+  if (!identity) {
+    annotateCommand({ rejection: 'session' })
+    return 'disconnected'
+  }
   const following = op === 'spectatorLog' ? connection.following : undefined
   const adminWatch = op === 'adminLog' ? connection.adminWatch : undefined
   const { reply, backfill } = await archive.run({ op, wire, player: { ...identity, following, adminWatch } })
@@ -314,6 +322,7 @@ async function archiveMessage(ws: WebSocket, op: ArchiveOperation, id: string, w
   if (!connected) return 'disconnected'
   switch (reply.status) {
     case 'session':
+      annotateCommand({ rejection: 'session' })
       ws.close(4001, 'Session changed')
       return 'rejected'
     case 'admin':
@@ -345,9 +354,11 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
       operation = 'hello'
       const player = await traceStep('ws.authorize', () => auth.hello(ws, req, p))
       if (!player) {
+        annotateCommand({ rejection: 'session' })
         outcome = 'rejected'
         return
       }
+      traceOwner(player.owner)
       if (ws.readyState !== WebSocket.OPEN) return
       if (publicOrigin && !refreshes(player.owner)) {
         outcome = 'rejected'
@@ -377,12 +388,14 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
       return
     }
     const o = connection.owner
+    traceOwner(o)
     check(identifier(p.id))
     const id = p.id
     requestId = id
     const command = commandPolicy(p.op, !connection.user, p)
     operation = command
-    check(!publicOrigin || requests(o, command.cost), 'Too many requests. Please wait.')
+    traceRequest(p)
+    check(!publicOrigin || requests(o, command.cost), 'Too many requests. Please wait.', 'rate_limit')
     if ('archive' in command) {
       outcome = await archiveMessage(ws, command.op, id, raw, connection)
       return
@@ -397,6 +410,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
         return { reply: result, seated }
       })
       if (!read) {
+        annotateCommand({ rejection: 'session' })
         outcome = 'rejected'
         return
       }
@@ -416,7 +430,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
     const result = await store.write(async previous => {
       if (command.admin) check(await adminAccess(ws, connection), 'Admin access required.')
       if (previous) {
-        check(previous.hash === hash, 'Request ID already used')
+        check(previous.hash === hash, 'Request ID already used', 'receipt_conflict')
         const { guestMatch, ...response } = JSON.parse(previous.result)
         // Never replay a saved capability. Recheck ownership, expiration,
         // branch and revocation before confirming a retried link change.
@@ -441,7 +455,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
       check(p.connectionId === undefined || p.connectionId === connection.connectionId,
         'Could not confirm the previous request. Check the table before trying again.', 'missing_receipt')
       check(socketActive(ws), 'Seat disconnected', 'session')
-      check(!publicOrigin || !command.lobby || refreshes(o), 'Too many table changes. Please wait.')
+      check(!publicOrigin || !command.lobby || refreshes(o), 'Too many table changes. Please wait.', 'rate_limit')
       const reply = await traceStep('ws.dispatch', () => handleCommand(commands, command.op, p, connection))
       // Only new solo boards consume a guest slot. Retries have already
       // returned their receipt and reopening a puzzle returns only its ID.
@@ -480,6 +494,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
     }
     const invalid = e instanceof Invalid || e instanceof InvalidInstall || e instanceof InvalidBreak || e instanceof InvalidDiscard || e instanceof InvalidPick
     outcome = invalid || (e instanceof SyntaxError && operation === 'invalid') ? 'rejected' : 'error'
+    if (outcome === 'error' || operation !== 'invalid') traceException(e)
     annotateCommand({ error_type: invalid ? 'validation' : e instanceof SyntaxError ? 'syntax' :
       e instanceof DatabaseError ? 'database' : 'internal' })
     if (e instanceof Invalid && e.rejection) annotateCommand({ rejection: e.rejection })
@@ -532,7 +547,7 @@ let release: ReleaseInfo
 const stopListening = await listen(port, {
   async onBound() { release = await servingRelease(multiActive ? db : undefined) },
   http: auth.http, enqueue: scheduleJob, message, telemetry,
-  authenticated: ws => connections.has(ws),
+  owner: ws => connections.get(ws)?.owner,
   close(ws) {
     const player = connections.get(ws)
     if (!connections.delete(ws)) return

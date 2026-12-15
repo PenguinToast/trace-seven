@@ -13,7 +13,7 @@ import { createTelemetry } from '../../server/telemetry.ts'
 import { localServer, nextRevision, session, testDB, verifiedSignup } from './testServer.ts'
 import { proxy, publicOrigin } from './publicServer.ts'
 
-test('public HTTP and guest game commands reach the private OTLP collector without player data', {
+test('public HTTP and guest commands export reproduction keys only on failures and exclude credentials', {
   timeout: 20000,
   skip: process.platform === 'win32' && 'Requires POSIX signal delivery for the final telemetry export',
 }, async t => {
@@ -80,13 +80,26 @@ test('public HTTP and guest game commands reach the private OTLP collector witho
   const match = await player.send('solo', {
     side: 'corp', level: adaptiveLevel, deck: decks['starter-corp'], enemy: decks['starter-runner'],
   })
+  const owner = (await game.db.query('SELECT c FROM matches WHERE id=$1', [match])).rows[0].c
   const botMove = nextRevision(player.ws, match, 2)
   const opening = await session(match).watch(player)
+  await assert.rejects(player.send('move', { ...session(match).stamp(opening), key: 'keep', connectionId: privateInput }),
+    /Could not confirm/)
+  await assert.rejects(player.send('abandonHeist', { match }), /no longer your current heist/)
+  await assert.rejects(player.send('watch', { match: 'unknown_match_0123456789' }), /unavailable/)
   await session(match).move(player, 'keep')
   await botMove
   await assert.rejects(player.send('move', { ...session(match).stamp(opening), key: privateInput }), /board changed/)
+  // Fail after dispatch, while storing the receipt. PG details and the
+  // private key must stay out of both the reply and the trace.
+  await game.db.query(`CREATE FUNCTION fail_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'private-metric-test-input'; END $$;
+    CREATE TRIGGER fail_receipt BEFORE INSERT ON receipts FOR EACH ROW EXECUTE FUNCTION fail_receipt()`)
+  await assert.rejects(session(match).move(player, 'concede'), /Could not apply this decision/)
+  await game.db.query('DROP TRIGGER fail_receipt ON receipts')
   await session(match).move(player, 'concede')
   await assert.rejects(session(match).move(player, 'windows'), /match is over/)
+  await assert.rejects(player.send('log', { match, branch: 999, revision: 1 }), /rewound/)
   await player.send('history', { match }, privateInput)
   await session(match).history(player)
   const closed = once(player.ws, 'close')
@@ -97,6 +110,7 @@ test('public HTTP and guest game commands reach the private OTLP collector witho
   // OTLP protobuf stores names and string attributes verbatim. The instrument
   // tests cover the numeric values. This checks the full game-to-collector path.
   const exported = Buffer.concat(exports)
+  assert.ok(!exported.includes(owner) && !exported.includes(match))
   for (const field of ['trace7_http_request_duration_seconds', 'api', '2xx', 'trace7_websocket_connections',
     'trace7_websocket_queue_wait_seconds', 'trace7_websocket_command_duration_seconds',
     'trace7_websocket_operation_duration_seconds', 'playSpeed', 'rewind', 'move',
@@ -112,7 +126,6 @@ test('public HTTP and guest game commands reach the private OTLP collector witho
     assert.equal(body.includes(proof.emailToken), false)
     assert.equal(body.includes(proof.email), false)
     assert.equal(body.includes('192.0.2.1'), false)
-    assert.equal(body.includes(match), false)
     assert.equal(body.includes(account.guestCookie.split('=')[1]), false)
     assert.equal(body.includes('WITH RECURSIVE'), false)
   }
@@ -155,9 +168,42 @@ test('public HTTP and guest game commands reach the private OTLP collector witho
   // The same saved branch should produce a cold read and a cache hit in
   // separate traces. Only the first request should expand archived boards.
   const roots = spans.filter(s => s.name === 'ws.command')
+  for (const span of spans) {
+    const data = labels(span)
+    if (span.name !== 'ws.command' || data.outcome === 'ok') {
+      assert.ok(!data.user_id && !data.match_id && !data['exception.stacktrace'])
+    }
+  }
+  const failure = roots.map(labels).find(s => s.operation === 'move' && s.outcome === 'error')!
+  assert.equal(failure.error_type, 'database')
+  assert.equal(failure.write_result, 'rolled_back')
+  assert.equal(failure['exception.code'], 'P0001')
+  assert.equal(failure['exception.message'], undefined)
+  assert.equal(failure.user_id, owner)
+  assert.equal(failure.match_id, match)
+  assert.equal(failure.match_revision, failure.requested_revision)
+  assert.equal(failure.match_branch, failure.requested_branch)
+  assert.equal(failure.move_action, 'concede')
+  const staleLog = roots.map(labels).find(s => s.rejection === 'stale_log')!
+  assert.equal(staleLog.user_id, owner)
+  assert.equal(staleLog.match_id, match)
+  assert.match(staleLog['exception.stacktrace']!, /archiveCommands\.ts:\d+:\d+/)
   const rejectedMoves = roots.map(labels).filter(s => s.operation === 'move' && s.outcome === 'rejected')
-  assert.deepEqual(rejectedMoves.map(s => s.rejection).sort(), ['match_over', 'stale_board'])
+  assert.deepEqual(rejectedMoves.map(s => s.rejection).sort(), ['match_over', 'missing_receipt', 'stale_board'])
+  const heist = roots.map(labels).find(s => s.rejection === 'heist_changed')!
+  assert.equal(heist.match_id, match)
+  assert.equal(heist.user_id, owner)
+  const absent = roots.map(labels).find(s => s.operation === 'watch' && s.rejection === 'table_unavailable')!
+  assert.match(absent.match_lookup!, /^[a-f0-9]{20}$/)
+  assert.equal(absent.match_id, undefined)
+  assert.ok(!Buffer.concat(traces).includes('unknown_match_0123456789'))
   assert.ok(rejectedMoves.every(s => s.error_type === 'validation' && s.write_result === 'rolled_back'))
+  assert.ok(rejectedMoves.every(s => s.user_id === owner && s.match_id === match && s['exception.type'] === 'Invalid'))
+  const stale = rejectedMoves.find(s => s.rejection === 'stale_board')!
+  assert.equal(stale.requested_revision, String(opening.brief.revision))
+  assert.ok(Number(stale.match_revision) > Number(stale.requested_revision))
+  assert.equal(stale['exception.message'], 'The board changed. Select the action again.')
+  assert.match(stale['exception.stacktrace']!, /commands\.ts:\d+:\d+/)
   const rejected = roots.find(s => labels(s).operation === 'rewind' && labels(s).outcome === 'rejected')!
   assert.equal(labels(rejected).write_result, 'rolled_back')
   assert.ok(spans.some(s => s.traceId === rejected.traceId && s.name === 'db.rollback'))

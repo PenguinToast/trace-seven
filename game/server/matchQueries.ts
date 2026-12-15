@@ -2,7 +2,7 @@ import type { Client } from 'pg'
 import { guestExpired, matchErrors, openExpired } from '../protocol.ts'
 import { parseStoredMatch, seat, type RoomProfile, type Match, type Room } from './model.ts'
 import { refreshSeatNames } from './seatNames.ts'
-import { traceStep } from './tracing.ts'
+import { traceMatch, traceStep } from './tracing.ts'
 import { check, roomUnavailable } from './validation.ts'
 
 // Both connections load the same validated rows. Only the gameplay writer
@@ -13,11 +13,12 @@ export function matchQueries(db: Client, writing = () => false) {
     check(typeof key === 'string')
     const { rows } = await traceStep('db.get', () =>
       db.query('SELECT data FROM ' + table + ' WHERE id=$1' + (writing() ? ' FOR UPDATE' : ''), [key]))
-    check(rows[0], table === 'rooms' ? roomUnavailable : 'Table unavailable')
+    check(rows[0], table === 'rooms' ? roomUnavailable : 'Table unavailable', 'table_unavailable')
     if (table === 'matches') {
       const match = parseStoredMatch(rows[0].data)
-      check(!openExpired(match), viewer && seat(match, viewer) ? matchErrors.expired : 'Table unavailable')
-      check(!guestExpired(match), 'Table unavailable')
+      traceMatch(match, key)
+      check(!openExpired(match), viewer && seat(match, viewer) ? matchErrors.expired : 'Table unavailable', 'expired')
+      check(!guestExpired(match), 'Table unavailable', 'expired')
       return match as Tables[T]
     }
     const room: Room = JSON.parse(rows[0].data)
