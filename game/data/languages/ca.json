@@ -4577,7 +4577,7 @@
   "Pay {0} credits to {1}?": "Vols pagar {0} crèdits per {1}?",
   "Pay {0} fewer credits to trash accessed cards.": "Paga {0} crèdits menys per destruir cartes a les quals accedeixis.",
   "Pay {0} for an extra access?": "Vols pagar {0} per obtenir un accés addicional?",
-  "Pay {0} to run {1}?": "Vols pagar {0} per fer una incursió a {1}?",
+  "Pay {0} to run {1}?": "Vols pagar {0} per fer aquesta incursió ({1})?",
   "Pay {0} to trigger {1}?": "Vols pagar {0} per activar {1}?",
   "Pay {0} · How many from {1} ({2} available)?": "Paga {0} · Quants crèdits vols fer servir de {1} ({2} disponibles)?",
   "Pay {0}₡": "Paga {0}₡",
@@ -8539,7 +8539,7 @@
   "You cannot trash more than 1 installed Runner card with this ice during each encounter.": "No pots destruir més d’1 carta instal·lada del Runner amb aquest gel a cada enfrontament.",
   "You can’t": "No pots",
   "You can’t pay": "No pots pagar",
-  "You can’t pay {0} to run {1}.": "No pots pagar {0} per fer una incursió a {1}.",
+  "You can’t pay {0} to run {1}.": "No pots pagar {0} per fer aquesta incursió ({1}).",
   "You can’t rez this ice now. The Runner passes it while it’s facedown. It stays installed for later runs.": "Ara no pots executar aquest gel. El Runner el passa mentre és de bocaterrosa. Es queda instal·lat per a incursions futures.",
   "You can’t score the chosen card this turn.": "No pots puntuar la carta escollida aquest torn.",
   "You can’t steal this card on this access.": "No pots furtar aquesta carta durant aquest accés.",
@@ -11283,7 +11283,7 @@
   "Run warning": "Avís d’incursió",
   "Use anyway": "Fes-ho igualment",
   "No server has ice.": "Cap servidor té gel.",
-  "You’ll be {0} short to run {1}.": "Necessitaràs {0} més per fer una incursió a {1}.",
+  "You’ll be {0} short to run {1}.": "Per fer aquesta incursió ({1}), necessitaràs {0} més.",
   "Confirm before spending": "Confirma abans de gastar",
   "If a run event or ability can’t start a run, you can now review the cost and cancel before spending anything.": "Si un esdeveniment o una habilitat d’incursió no pot iniciar una incursió, ara pots revisar el cost i cancel·lar abans de gastar res.",
   "Run event warnings now account for clicks you regain and hosted credits you can spend to play the event.": "Els avisos dels esdeveniments d’incursió ara tenen en compte els clics que recuperes i els crèdits allotjats que pots gastar per jugar l’esdeveniment.",
@@ -11291,5 +11291,10 @@
   "You’ll still spend {0}.": "Gastaràs {0} igualment.",
   "You’ll spend {0} and regain {1}.": "Gastaràs {0} i recuperaràs {1}.",
   "No run will start": "No s’iniciarà cap incursió",
-  "You can’t use this ability again this turn.": "No podràs tornar a fer servir l’habilitat aquest torn."
+  "You can’t use this ability again this turn.": "No podràs tornar a fer servir l’habilitat aquest torn.",
+  "Choose anyway": "Tria’l igualment",
+  "Additional cost · {0}": "Cost addicional · {0}",
+  "Choosing where to run": "On fer la incursió",
+  "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.": "Quan una carta et demana on vols fer la incursió, els servidors que no pots atacar per una restricció apareixen desactivats. Els avisos indiquen quants clics o crèdits et falten.",
+  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "Si una carta no pot iniciar una incursió, ara reps un avís abans de rebre una marca, patir dany vital o destruir la carta."
 }

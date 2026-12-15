@@ -1,6 +1,6 @@
 import { needClicks, needCredits } from './requirements.ts'
 import { reply, ask, mechanic } from './effects.ts'
-import { type Message, appendLabel, cardName, english, msg, named, serverName } from './messages.ts'
+import { appendLabel, cardName, english, msg, named, serverName } from './messages.ts'
 import * as L from './logMessages.ts'
 import { cards } from '../catalog.ts'
 import type { Side } from '../types.ts'
@@ -11,7 +11,7 @@ import { handReason, isEventOrOperation, playQuote } from './playPlan.ts'
 import { offerInstalls } from './installPlan.ts'
 import type { Match } from './match.ts'
 import { priorityPhase, type Stop } from './timing.ts'
-import { action, def, priced, printed } from './pieces.ts'
+import { action, def, priced, printed, warn } from './pieces.ts'
 import { rezCandidate, rezFee, rezReason } from './rez.ts'
 import { scoreCandidate, scoreReason } from './agenda.ts'
 import { advanceCost, poolAfter } from './payments.ts'
@@ -81,12 +81,6 @@ export const advanceReason = (g: Match, p: Piece) =>
 
 export function repeatRestriction(g: Match, kind: string) {
   if (g.distinctAction && g.flags['action:' + kind]) return msg('Requires a different action this turn.')
-}
-
-function warn(o: Option, warning: Message) {
-  o.secondary = true
-  o.playWarningMessage = warning
-  o.playWarning = english(warning)
 }
 
 export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {

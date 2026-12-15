@@ -4653,7 +4653,7 @@
   "Pay {0} credits to {1}?": "{0}크레딧을 내고 다음 효과를 사용할까요? · {1}",
   "Pay {0} fewer credits to trash accessed cards.": "액세스한 카드의 폐기 비용이 {0}₡ 줄어듭니다.",
   "Pay {0} for an extra access?": "{0} 지불하고 1장 더 액세스할까요?",
-  "Pay {0} to run {1}?": "{0} 지불하고 {1}에 런할까요?",
+  "Pay {0} to run {1}?": "{1}에 런을 수행하는 데 필요한 비용({0})을 지불할까요?",
   "Pay {0} to trigger {1}?": "{0} 지불하고 {1} 발동할까요?",
   "Pay {0} · How many from {1} ({2} available)?": "지불액 {0} · {1}에서 얼마나 쓸까요? (사용 가능 {2})",
   "Pay {0}₡": "{0}₡ 지불",
@@ -8670,7 +8670,7 @@
   "You cannot trash more than 1 installed Runner card with this ice during each encounter.": "대면마다 이 아이스로 설치된 러너 카드를 1장까지만 폐기할 수 있다.",
   "You can’t": "수행할 수 없습니다",
   "You can’t pay": "지불할 수 없습니다",
-  "You can’t pay {0} to run {1}.": "{1}에 런하는 데 필요한 비용 {0}을 지불할 수 없습니다.",
+  "You can’t pay {0} to run {1}.": "{1}에 런을 수행하는 데 필요한 비용({0})을 지불할 수 없습니다.",
   "You can’t rez this ice now. The Runner passes it while it’s facedown. It stays installed for later runs.": "지금은 이 아이스를 레즈할 수 없습니다. 뒷면인 채로 러너가 통과합니다. 다음 런에도 설치된 상태로 남습니다.",
   "You can’t score the chosen card this turn.": "이번 차례에는 선택한 카드로 득점할 수 없습니다.",
   "You can’t steal this card on this access.": "이번 액세스에서는 이 카드를 훔칠 수 없다.",
@@ -11343,5 +11343,10 @@
   "You’ll still spend {0}.": "그래도 {0}만큼 지불합니다.",
   "You’ll spend {0} and regain {1}.": "{0}만큼 지불한 뒤 {1}만큼 돌려받습니다.",
   "No run will start": "런이 시작되지 않습니다",
-  "You can’t use this ability again this turn.": "이번 턴에는 이 능력을 다시 사용할 수 없습니다."
+  "You can’t use this ability again this turn.": "이번 턴에는 이 능력을 다시 사용할 수 없습니다.",
+  "Choose anyway": "그래도 선택",
+  "Additional cost · {0}": "추가 비용 · {0}",
+  "Choosing where to run": "런을 수행할 서버 선택",
+  "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.": "카드 효과로 런을 수행할 서버를 고를 때 런이 금지된 서버는 선택할 수 없습니다. 클릭이나 크레딧이 부족하면 얼마나 더 필요한지 경고에 표시됩니다.",
+  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "카드로 런을 시작할 수 없다면 태그나 코어 피해를 받거나 해당 카드를 폐기하기 전에 경고가 표시됩니다."
 }

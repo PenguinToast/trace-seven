@@ -577,6 +577,7 @@ export type UnavailableAction = {
 export type View = {
   /** Live explanations for this seat only. Never part of an offer or a recording. */
   unavailable?: Record<string, UnavailableAction[]>
+  prohibitedRuns?: Record<string, Message>
   choices?: PersistentChoice[]
   // Only the deciding seat sees an answer given before its trigger.
   earlyChoice?:

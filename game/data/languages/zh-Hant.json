@@ -11344,5 +11344,10 @@
   "You’ll still spend {0}.": "你仍會花費{0}。",
   "You’ll spend {0} and regain {1}.": "你將花費{0}並取回{1}。",
   "No run will start": "不會發起潛襲",
-  "You can’t use this ability again this turn.": "本回合你將無法再次使用此能力。"
+  "You can’t use this ability again this turn.": "本回合你將無法再次使用此能力。",
+  "Choose anyway": "仍要選擇",
+  "Additional cost · {0}": "額外費用 · {0}",
+  "Choosing where to run": "選擇潛襲目標",
+  "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.": "依卡牌效果選擇潛襲目標時，禁止潛襲的伺服器會顯示為不可選取。如果時點或信用點不足，警告會顯示還差多少。",
+  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "如果一張牌無法發起潛襲，遊戲現在會在你拿取鎖定標記、受到核心傷害或銷毀這張牌之前提醒你。"
 }

@@ -1,5 +1,5 @@
 import { joinMessages, msg, named, serverName, type Message } from '../../engine/messages.ts'
-import { board, earlyChoicePass, isCardPick, runDestination } from './board.ts'
+import { board, earlyChoicePass, isCardPick, runDestination, runWarning } from './board.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, BreakQuote, CounterCost, Face, Side, View } from '../../types.ts'
@@ -106,7 +106,7 @@ export function guidePoint(v: View, a: Action, chosen: Face | undefined, site?: 
   }
   if (site) {
     const server = serverName(v.servers.find((s) => s.id === site)?.label || 'New remote')
-    const hint = runDestination(a) ? msg('Select {0} to run', server)
+    const hint = runDestination(a) && !runWarning(a) ? msg('Select {0} to run', server)
       : a.kind === 'play' ? msg('Select {0} to install', server) : named('Select {server}', { server })
     return { server: site, hint }
   }

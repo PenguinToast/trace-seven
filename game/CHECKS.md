@@ -38,6 +38,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Rotated phones with the confirmation open. Checked pane boundaries, safe areas and keyboard navigation. At 390 × 844 in Chromium, tapping the confirmation immediately after opening the dialog spent nothing.
 - In both browsers, checked both cards in all 12 translations at 320 × 568, 568 × 320 and 1440 × 900. At 390 × 844, 568 × 320 and 1440 × 900, a move submitted directly to the server closed the stale confirmation. Opening it again showed the new shortfall. Physical devices and screen readers remain untested.
 
+### Choosing a server after paying
+
+- Played Bahia Bands on all 68 emulated layouts. Before payment, only R&D and Archives were available as shortcuts. After payment, the board also showed a one-click shortfall at HQ from Cold Site Server and a disabled Run button on Server 1 from Front Company. Checked both tooltips by hover or tap, Escape, and rotation with the HQ confirmation open. Canceling left the server decision open. Choosing HQ anyway ended the event without starting a run or charging the toll. Restarted and chose R&D to run normally. Reran 390 × 844 in Chromium after correcting the screenshot bounds.
+- On the same layouts, checked Light the Fire!, Finality and Eru Ayase-Pessoa against Cold Site Server with and without enough clicks. None offered a shortcut to the server. With a one-click shortfall, canceled each in the card shortcut menu and confirmed it in the inspector. Checked the event cost, self-trash, core damage, tag and once-per-turn use where applicable.
+- Checked the server controls, both explanations, the run reminder and **Choose anyway** in all 12 translations at 320 × 568, 568 × 320 and 1440 × 900 in both browsers. Inspected Server 1 without making a choice. At 1440 × 900, checked the Chromium accessibility tree in English and all 12 translations for the disabled run, site inspection, both tooltips, the warning on the Cold Site Server card and HQ, the confirmation and the spoken click cost. Physical devices and screen readers remain untested.
+- On all 68 layouts, moved keyboard focus through the servers using Tab in Chromium and Option-Tab in WebKit. Both explanations stayed visible when focus scrolled their buttons into view. At 568 × 320, scrolling the board again dismissed the HQ warning. The server choice and resources stayed unchanged.
+
 ## Unavailable card actions · December 15, 2026
 
 - Both the puzzle and multiplayer walkthroughs passed the 68 emulated layouts above in Chromium and WebKit, including all ten iPhone Duo sizes, short landscape phones, hinges, safe areas and mixed inputs. Reran interrupted Chromium cases in a fresh browser, including two hosted-card timeouts.

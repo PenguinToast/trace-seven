@@ -4587,7 +4587,7 @@
   "Pay {0} credits to {1}?": "Payer {0} crédits pour {1} ?",
   "Pay {0} fewer credits to trash accessed cards.": "Payez {0} crédits de moins pour effacer les cartes auxquelles vous accédez.",
   "Pay {0} for an extra access?": "Payer {0} pour un accès supplémentaire ?",
-  "Pay {0} to run {1}?": "Payer {0} pour pirater {1} ?",
+  "Pay {0} to run {1}?": "Payer {0} pour ce piratage ({1}) ?",
   "Pay {0} to trigger {1}?": "Payer {0} pour déclencher {1} ?",
   "Pay {0} · How many from {1} ({2} available)?": "Payer {0} · Combien prendre sur {1} ({2} disponibles) ?",
   "Pay {0}₡": "Payer {0}₡",
@@ -8552,7 +8552,7 @@
   "You cannot trash more than 1 installed Runner card with this ice during each encounter.": "Avec cette glace, vous pouvez effacer au maximum 1 carte installée du Runner par rencontre.",
   "You can’t": "Vous ne pouvez pas",
   "You can’t pay": "Vous ne pouvez pas payer",
-  "You can’t pay {0} to run {1}.": "Vous ne pouvez pas payer {0} pour pirater {1}.",
+  "You can’t pay {0} to run {1}.": "Vous ne pouvez pas payer {0} pour ce piratage ({1}).",
   "You can’t rez this ice now. The Runner passes it while it’s facedown. It stays installed for later runs.": "Vous ne pouvez pas activer cette glace maintenant. Le Runner la passe face cachée. Elle reste installée pour les prochains piratages.",
   "You can’t score the chosen card this turn.": "Vous ne pouvez pas finaliser la carte choisie ce tour-ci.",
   "You can’t steal this card on this access.": "Vous ne pouvez pas voler cette carte pendant cet accès.",
@@ -11283,7 +11283,7 @@
   "Run warning": "Avertissement de piratage",
   "Use anyway": "Utiliser quand même",
   "No server has ice.": "Aucun serveur n’est protégé par une glace.",
-  "You’ll be {0} short to run {1}.": "Il vous manquera {0} pour pirater {1}.",
+  "You’ll be {0} short to run {1}.": "Il vous manquera {0} pour ce piratage ({1}).",
   "Confirm before spending": "Confirmer avant de dépenser",
   "If a run event or ability can’t start a run, you can now review the cost and cancel before spending anything.": "Si un événement ou une capacité de piratage ne peut pas lancer de piratage, vous pouvez désormais vérifier le coût et annuler sans rien dépenser.",
   "Run event warnings now account for clicks you regain and hosted credits you can spend to play the event.": "Les avertissements des événements de piratage tiennent désormais compte des clics récupérés et des crédits hébergés que vous pouvez dépenser pour jouer l’événement.",
@@ -11291,5 +11291,10 @@
   "You’ll still spend {0}.": "Vous dépenserez tout de même {0}.",
   "You’ll spend {0} and regain {1}.": "Vous dépenserez {0} et récupérerez {1}.",
   "No run will start": "Aucun piratage ne sera lancé",
-  "You can’t use this ability again this turn.": "Vous ne pourrez plus utiliser cette capacité ce tour-ci."
+  "You can’t use this ability again this turn.": "Vous ne pourrez plus utiliser cette capacité ce tour-ci.",
+  "Choose anyway": "Choisir quand même",
+  "Additional cost · {0}": "Coût supplémentaire · {0}",
+  "Choosing where to run": "Choisir le serveur à pirater",
+  "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.": "Lorsqu’une carte vous demande quel serveur pirater, les serveurs que vous n’avez pas le droit de pirater sont grisés. Les avertissements indiquent combien de clics ou de crédits il vous manque.",
+  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "Si une carte ne peut pas lancer de piratage, un avertissement s’affiche désormais avant que vous ne preniez un tag, ne subissiez des dégâts sévères ou n’effaciez la carte."
 }

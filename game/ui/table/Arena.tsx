@@ -6,7 +6,8 @@ import { bonusTargets } from './raidGoals.ts'
 import { isHoverMove } from '../device.ts'
 import { Glyph } from '../icons.tsx'
 import { Icon, richText } from '../shared.tsx'
-import { board, hostDrop, installFollowup, playDrop } from './board.ts'
+import { board, hostDrop, installFollowup, playDrop, runConfirmation, runWarning } from './board.ts'
+import { runWarningDescription } from './RunWarning.tsx'
 import { useCardDrag } from './useCardDrag.ts'
 import { centrals, drawOrder, here, priceLabel } from './presentation.ts'
 import { TurnRibbon } from './TurnRibbon.tsx'
@@ -32,7 +33,8 @@ import './duplicateStack.css'
 import './remoteStack.css'
 
 function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & { play?: Action }) {
-  const { t, phrase, label: actionLabel, text, quantity, translate } = useLanguage()
+  const language = useLanguage()
+  const { t, phrase, label: actionLabel, text, quantity, translate } = language
   useServerMotion(controls)
   const {
     v, menu, siteRow, preview, drag, guide, guidedPile, zone,
@@ -62,13 +64,17 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
         {sites.map(({ item: s, index, size }) => {
           const missionTarget = v.mission?.targets.includes(s.id) || goals?.includes(s.id)
           const dest = menu.targets.get(s.id)
+          const warning = dest && runWarning(dest)
+          const prohibited = !dest ? v.prohibitedRuns?.[s.id] : undefined
+          const caution = warning && runWarningDescription(language, warning)
+          const confirm = !!dest && !!runConfirmation(dest, controls.actions.length)
           const install = installIntent(v, dest)
           const installHint = install && translate(install.hintMessage)
           const siteName = serverName(s.label)
           const name = translate(siteName)
           const runHint = dest?.runTargets || dest?.pickPurpose === 'run'
-            ? translate(msg('Run {0}', siteName)) + (dest.runTargets ? ' · ' + text(actionLabel(dest)) : '') : undefined
-          const destination = dest && { action: dest, site: s.id, runHint }
+            ? translate(msg('Run {0}', siteName)) + (dest.runTargets?.length ? ' · ' + text(actionLabel(dest)) : '') : undefined
+          const destination = dest && { action: dest, site: s.id, runHint, caution, confirm }
           const archives = s.id === 'archives'
           const available = archives && !dest && menu.piles.corp.size > 0
           const central = centrals[s.id]
@@ -107,6 +113,8 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
             <section
               key={s.id}
               data-site={s.id}
+              data-run-warning={!!warning || undefined}
+              data-run-prohibited={!!prohibited || undefined}
               data-lockdown={affected || undefined}
               data-choice-end={group?.key}
               data-copy-group={size > 1 ? (index === 0 ? 'first' : index + 1 === size ? 'last' : 'middle') : undefined}
@@ -137,7 +145,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                 className="bare sitename"
                 {...control(dest)}
                 data-discard={archives && !dest ? 'corp' : undefined}
-                aria-haspopup={!dest || install?.dialog ? 'dialog' : undefined}
+                aria-haspopup={!dest || install?.dialog || confirm ? 'dialog' : undefined}
                 aria-details={affected ? 'lockdown-effect' : undefined}
                 {...here(guide?.server === s.id || (!zone && available && guidedPile === 'corp'))}
                 aria-label={
@@ -145,9 +153,10 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                     ? runHint ?? (dest.kind === 'choice' ? t('Select') + ' ' : '') + text(actionLabel(dest))
                     : available
                     ? translate(msg('Open Archives, {0} available', menu.piles.corp.size))
-                    : t(editor ? 'Edit' : 'Inspect') + ' ' + name
+                    : editor ? t('Edit') + ' ' + name : t('Inspect {0}', { 0: name })
                 }
-                aria-description={[installHint, group?.note, status && translate(status.label), contents, s.ice.length + ' ' + t('ice'), s.marked && t('Runner mark'), missionTarget && t('Part of your goal')].filter(Boolean).join(' · ')}
+                aria-description={[caution, installHint, group?.note, status && translate(status.label), contents,
+                  t('{n} ice', { n: s.ice.length }), s.marked && t('Runner mark'), missionTarget && t('Part of your goal')].filter(Boolean).join(' · ')}
               >
                 {missionTarget && <i className="objectivePin" aria-hidden="true" />}
                 <span>{name}</span>
@@ -188,7 +197,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
               </div>
               {progress && <RunTracer progress={progress} count={ice.length} fromTop={side === 'corp'} />}
               <ServerTabs controls={controls} name={s.label} dest={dest} install={install} compact={size > 1}
-                pile={available} status={status} />
+                pile={available} status={status} warning={warning} prohibited={prohibited} />
               {affected && <i className="lockdownPin" aria-hidden />}
               <span className="siteFrame" aria-hidden="true" />
               {central && <span className="siteRim" aria-hidden="true" />}

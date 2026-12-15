@@ -22,6 +22,7 @@ import {
 } from '../shared/events.ts'
 
 const main = (s: Site) => ['hq', 'rd'].includes(s.id)
+const aircheckCredits = 4
 const tailgateAccess = 2
 const tailgateDiscount = 1
 
@@ -72,10 +73,10 @@ export const eventCards: Record<string, Definition> = {
   aircheck: {
     creditFor: () => true,
     play: runOn('aircheck', main, {
-      budget: 4,
+      budget: aircheckCredits,
       before: function (g, p) {
         g.flags.freezePool = 1
-        g.store(p, 4, 'play')
+        g.store(p, aircheckCredits, 'play')
       },
       runEnd: cardRule('aircheck', function* ({ g }: CardContext): Flow { g.flags.freezePool = 0 }, {
         owns: child => child.origin === 'play' && child.running,

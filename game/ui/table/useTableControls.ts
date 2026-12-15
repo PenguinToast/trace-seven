@@ -8,7 +8,7 @@ import { choiceLinks } from './choiceLinks.ts'
 import { activeLockdown } from './lockdown.ts'
 import { pickDraft } from '../cards/pickDraft.ts'
 import { identityChoice } from './choiceLabels.ts'
-import { board, canKeepAll, cardChoices, discardPrompt, isCardPick, nextActionView, runWarning } from './board.ts'
+import { board, canKeepAll, cardChoices, discardPrompt, isCardPick, nextActionView, runConfirmation } from './board.ts'
 import { useActionPreview } from './actionPreview.ts'
 import { useBreakSelection } from './Subroutines.tsx'
 import type { Action, Face, Side } from '../../types.ts'
@@ -245,7 +245,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
       return
     }
     setReplace(undefined)
-    const reason = a && runWarning(a)
+    const reason = a && runConfirmation(a, allActions.length)
     if (reason) {
       setWarned({ decision: decisionId, action: a, reason, plan })
       return

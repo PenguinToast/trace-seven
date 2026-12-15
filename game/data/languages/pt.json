@@ -4594,7 +4594,7 @@
   "Pay {0} credits to {1}?": "Pagar {0} créditos para {1}?",
   "Pay {0} fewer credits to trash accessed cards.": "Pague {0} créditos a menos para excluir cartas que acessar.",
   "Pay {0} for an extra access?": "Pagar {0} por um acesso adicional?",
-  "Pay {0} to run {1}?": "Pagar {0} para fazer um corre em {1}?",
+  "Pay {0} to run {1}?": "Pagar {0} para fazer este corre ({1})?",
   "Pay {0} to trigger {1}?": "Pagar {0} para desencadear {1}?",
   "Pay {0} · How many from {1} ({2} available)?": "Pague {0} · Quantos créditos quer usar de {1} ({2} disponíveis)?",
   "Pay {0}₡": "Pagar {0}₡",
@@ -8561,7 +8561,7 @@
   "You cannot trash more than 1 installed Runner card with this ice during each encounter.": "Você não pode excluir mais de 1 carta instalada do Runner com este gelo por encontro.",
   "You can’t": "Você não pode",
   "You can’t pay": "Você não pode pagar",
-  "You can’t pay {0} to run {1}.": "Você não pode pagar {0} para fazer um corre contra {1}.",
+  "You can’t pay {0} to run {1}.": "Você não pode pagar {0} para fazer este corre ({1}).",
   "You can’t rez this ice now. The Runner passes it while it’s facedown. It stays installed for later runs.": "Você não pode acionar este gelo agora. O Runner passa enquanto o gelo está virado para baixo. Ele fica instalado para os próximos corres.",
   "You can’t score the chosen card this turn.": "Você não pode pontuar a carta escolhida neste turno.",
   "You can’t steal this card on this access.": "Você não pode roubar esta carta neste acesso.",
@@ -11300,7 +11300,7 @@
   "Run warning": "Aviso de corre",
   "Use anyway": "Usar mesmo assim",
   "No server has ice.": "Nenhum servidor tem gelo.",
-  "You’ll be {0} short to run {1}.": "Você precisará de mais {0} para fazer um corre em {1}.",
+  "You’ll be {0} short to run {1}.": "Para este corre ({1}), você precisará de mais {0}.",
   "Confirm before spending": "Confirme antes de gastar",
   "If a run event or ability can’t start a run, you can now review the cost and cancel before spending anything.": "Se um evento ou habilidade de corre não puder iniciar um corre, agora você pode conferir o custo e cancelar sem gastar nada.",
   "Run event warnings now account for clicks you regain and hosted credits you can spend to play the event.": "Os avisos de eventos de corre agora levam em conta os cliques recuperados e os créditos hospedados que você pode gastar para jogar o evento.",
@@ -11308,5 +11308,10 @@
   "You’ll still spend {0}.": "Você gastará {0} mesmo assim.",
   "You’ll spend {0} and regain {1}.": "Você gastará {0} e recuperará {1}.",
   "No run will start": "O corre não vai começar",
-  "You can’t use this ability again this turn.": "Você não poderá usar a habilidade de novo neste turno."
+  "You can’t use this ability again this turn.": "Você não poderá usar a habilidade de novo neste turno.",
+  "Choose anyway": "Escolher mesmo assim",
+  "Additional cost · {0}": "Custo adicional · {0}",
+  "Choosing where to run": "Onde fazer o corre",
+  "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.": "Quando uma carta pede que você escolha onde fazer o corre, os servidores que as regras impedem você de atacar ficam desativados. Os avisos mostram quantos cliques ou créditos faltam.",
+  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "Se uma carta não puder iniciar um corre, o jogo agora avisa antes de você receber uma marca, sofrer dano letal ou excluir a carta."
 }

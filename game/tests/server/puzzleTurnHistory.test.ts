@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
+import { english } from '../../engine/messages.ts'
+import { packBoard } from '../../engine/playback.ts'
 import { abilityKind } from '../../engine/abilityIdentity.ts'
 import { matchesBoard } from '../../puzzles/conditions.ts'
 import { puzzleIntelFacts } from '../../puzzles/intel.ts'
@@ -179,6 +181,44 @@ test('A recorded resource action spends Juli Moreira Lee’s first-action refund
     assert.equal(g.flags.resourceActions, 2)
     assert.equal(g.flags.actions, 2)
     assert.equal(g.flags.distinct, 1)
+  }
+})
+
+test('Juli needs power to refund a click and still refunds it when spending her last counter', () => {
+  for (const power of [0, 1]) {
+    const p = sample('runner', x => x)
+    p.rig = ['smartware_distributor', { id: 'juli_moreira_lee', counters: { power } }]
+    const g = start(p)
+    const juli = g.rig[1]
+    step(g, 'ability', g.rig[0])
+    assert.equal(g.runner.clicks, p.clicks - 1 + power)
+    if (power) assert.equal(juli.zone, 'discard')
+    else assert.equal(juli.counters.power, 0)
+  }
+})
+
+test('A restored server picker rebuilds restrictions and tolls without recording live controls', () => {
+  const p = sample('runner', x => x)
+  p.runner.hand = ['bahia_bands']
+  p.clicks = 1
+  p.servers!.push(
+    { id: 'remote2', root: [{ id: 'front_company', rezzed: true }] },
+    { id: 'rd', root: [{ id: 'cold_site_server', rezzed: true, counters: { power: 1 } }] },
+  )
+  const game = start(p)
+  assert.deepEqual(game.project('runner').actions.find(o => o.id === 'bahia_bands')!.runTargets, ['hq', 'archives'])
+  step(game, 'play', game.runner.hand[0])
+  for (const g of [game, reopen(game)]) {
+    const view = g.project('runner')
+    assert.match(english(view.prohibitedRuns!.remote1), /first run.*remote server/)
+    assert.equal(g.project('corp').prohibitedRuns, undefined)
+    assert.equal(packBoard(view).prohibitedRuns, undefined)
+    const sites = view.actions.filter(a => a.pickPurpose === 'run')
+    assert.deepEqual(sites.map(a => a.mode), ['hq', 'rd', 'archives'])
+    assert.equal(sites[0].playWarningMessage, undefined)
+    assert.match(english(sites[1].playWarningMessage!), /1.*short.*R&D/)
+    g.apply('runner', sites[0].key)
+    assert.equal(g.flags['ran:hq'], 1)
   }
 })
 

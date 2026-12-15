@@ -1,4 +1,4 @@
-.warnedRun, dialog[open]:has(.confirmRun) {
+.warnedRun, .site[data-run-warning], dialog[open]:has(.confirmRun) {
   --run-amber: #ffcb83;
   --run-edge: #ac8050;
   --run-tint: #ffbf6514;
@@ -36,9 +36,10 @@
   cursor: help;
 }
 .warnedRun > button.runWarningTip:focus-visible { outline-offset: -4px; }
-.warnedRun :is(.runWarningTip svg, .statTip strong, .quickMove > svg, .cardOption > svg),
+.warnedRun :is(.quickMove > svg, .cardOption > svg),
+.runWarningTip svg, .runWarningTip + .statTip strong,
 .runWarningText .rulesSymbol { color: var(--run-amber); }
-.warnedRun .statTip { border-color: var(--run-edge); }
+.runWarningTip + .statTip { border-color: var(--run-edge); }
 .runWarningTip svg, .confirmRun strong svg { width: 19px; height: 19px; flex: none; }
 .runWarningText { display: grid; gap: .38em; line-height: 1.35; text-wrap: pretty; }
 .runWarningText > span:last-child { color: #bfd0dc; }

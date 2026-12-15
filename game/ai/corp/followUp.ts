@@ -3,7 +3,7 @@ import type { Face, Server } from '../../types.ts'
 import { breakPool } from '../breakDiscounts.ts'
 import type { Context } from '../context.ts'
 import { activeBreakers, iceEffects, iceFee, iceStrength } from '../encounters.ts'
-import { contestBank, publicRunCredits } from '../runEconomy.ts'
+import { contestBank, extraRunnerClicks, publicRunCredits } from '../runEconomy.ts'
 import { stealFee } from '../runner/targets.ts'
 import { counters, isAgenda, left, plan, spec, stealValue } from '../shared.ts'
 import { installDanger, runRebate, winningContest } from './contest.ts'
@@ -68,7 +68,7 @@ export function followUp(
   const toll = Math.min(guard.toll, first.toll)
   const outlay = Math.max(0, toll + fee - publicRunCredits(v, s))
   if (!outlay && rig.length === v.rig.length) return
-  const clicks = 3 + v.rig.reduce((n, t) => n + (cardHints[t.id!]?.extraClicks?.clicks ?? Number(t.id === 'swift')), 0)
+  const clicks = 3 + extraRunnerClicks(v.rig)
   const gain = Math.ceil(runRebate(x, opponent, s, toll, toll + fee))
   const credits = Math.max(0, contestBank(v, clicks - (rule?.clicks ?? 0)) + gain - outlay)
   const runner = { ...r, scored: r.scored.concat(f), points: r.points + prize, credits }

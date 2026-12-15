@@ -3,9 +3,12 @@ import type { Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import type { Action, View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
+import { richText } from '../richText.tsx'
 import { installFollowup, runDestination } from './board.ts'
 import type { installIntent } from './installIntent.ts'
 import { priceLabel } from './presentation.ts'
+import { Readout } from './Readout.tsx'
+import { RunWarningTip } from './RunWarning.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './serverTabs.css'
 
@@ -43,6 +46,8 @@ type Props = {
   controls: BoardControls
   name: string
   dest?: Action
+  warning?: Message
+  prohibited?: Message
   install: ReturnType<typeof installIntent>
   pile: boolean
   status?: Status
@@ -50,8 +55,8 @@ type Props = {
 }
 
 // The section handles primary clicks and drops. Its name button provides
-// the same action to keyboard users. Only optional trash is a second target.
-export function ServerTabs({ controls, name, dest, install, pile, status, compact }: Props) {
+// the same action to keyboard users. Tooltip taps never select the site.
+export function ServerTabs({ controls, name, dest, install, pile, status, compact, warning, prohibited }: Props) {
   const { t, translate } = useLanguage()
   const { chooseInstall, zone, v } = controls
   if (dest && install) {
@@ -76,6 +81,18 @@ export function ServerTabs({ controls, name, dest, install, pile, status, compac
       )}
     </div>
   }
+  if (warning) return <div className="siteEdge">
+    <span className="siteVerb">
+      <span aria-hidden="true">{t('Run')}</span>
+      <span onClick={e => e.stopPropagation()}><RunWarningTip reason={warning} /></span>
+    </span>
+  </div>
+  if (prohibited) return <div className="siteEdge" onClick={e => e.stopPropagation()}>
+    <Readout className="siteVerb unavailableAction" aria-disabled="true" localizedLabel label={translate(msg('Run {0}', serverName(name)))}
+      heading={false} help={<>{richText(translate(prohibited))}</>}>
+      <span><Glyph name="up" /> {t('Run')}</span>
+    </Readout>
+  </div>
   if (!dest && !pile && !status) return null
   // A decision on the attacked server takes precedence over its status.
   return <div className="siteEdge" aria-hidden="true">

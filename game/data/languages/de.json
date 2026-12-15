@@ -4582,7 +4582,7 @@
   "Pay {0} credits to {1}?": "{0} Credits zahlen für {1}?",
   "Pay {0} fewer credits to trash accessed cards.": "Die Zerstörung von Karten beim Zugriff kostet dich {0} Credits weniger.",
   "Pay {0} for an extra access?": "{0} für einen weiteren Zugriff zahlen?",
-  "Pay {0} to run {1}?": "{0} für einen Run auf {1} zahlen?",
+  "Pay {0} to run {1}?": "{0} für diesen Run ({1}) zahlen?",
   "Pay {0} to trigger {1}?": "{0} zahlen, um {1} auszulösen?",
   "Pay {0} · How many from {1} ({2} available)?": "{0} zahlen · Wie viel davon aus {1} ({2} verfügbar)?",
   "Pay {0}₡": "{0}₡ zahlen",
@@ -8544,7 +8544,7 @@
   "You cannot trash more than 1 installed Runner card with this ice during each encounter.": "Mit dieser ICE kannst du pro Begegnung höchstens 1 installierte Runnerkarte zerstören.",
   "You can’t": "Das kannst du nicht",
   "You can’t pay": "Du kannst nicht bezahlen",
-  "You can’t pay {0} to run {1}.": "Du kannst {0} für den Run auf {1} nicht zahlen.",
+  "You can’t pay {0} to run {1}.": "Du kannst {0} für diesen Run ({1}) nicht zahlen.",
   "You can’t rez this ice now. The Runner passes it while it’s facedown. It stays installed for later runs.": "Du kannst diese ICE jetzt nicht laden. Der Runner passiert die verdeckte ICE. Sie bleibt für spätere Runs installiert.",
   "You can’t score the chosen card this turn.": "Du kannst die gewählte Karte in diesem Zug nicht werten.",
   "You can’t steal this card on this access.": "Du kannst diese Karte bei diesem Zugriff nicht stehlen.",
@@ -11278,7 +11278,7 @@
   "Run warning": "Run-Warnung",
   "Use anyway": "Trotzdem nutzen",
   "No server has ice.": "Kein System ist durch ICE geschützt.",
-  "You’ll be {0} short to run {1}.": "Für einen Run auf {1} brauchst du noch {0}.",
+  "You’ll be {0} short to run {1}.": "Für diesen Run ({1}) brauchst du noch {0}.",
   "Confirm before spending": "Kosten vorab bestätigen",
   "If a run event or ability can’t start a run, you can now review the cost and cancel before spending anything.": "Wenn ein Run-Ereignis oder eine Fähigkeit keinen Run starten kann, kannst du jetzt die Kosten prüfen und abbrechen, bevor du etwas ausgibst.",
   "Run event warnings now account for clicks you regain and hosted credits you can spend to play the event.": "Warnungen bei Run-Ereignissen berücksichtigen jetzt zurückgewonnene Klicks und gehostete Credits, mit denen du das Ereignis bezahlen kannst.",
@@ -11286,5 +11286,10 @@
   "You’ll still spend {0}.": "Du gibst trotzdem {0} aus.",
   "You’ll spend {0} and regain {1}.": "Du gibst {0} aus und erhältst {1} zurück.",
   "No run will start": "Es startet kein Run",
-  "You can’t use this ability again this turn.": "Du kannst die Fähigkeit in diesem Zug nicht erneut nutzen."
+  "You can’t use this ability again this turn.": "Du kannst die Fähigkeit in diesem Zug nicht erneut nutzen.",
+  "Choose anyway": "Trotzdem wählen",
+  "Additional cost · {0}": "Zusatzkosten · {0}",
+  "Choosing where to run": "Ein System für den Run wählen",
+  "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.": "Wenn du bei einem Karteneffekt das Ziel eines Runs wählst, sind Systeme, die du nicht angreifen darfst, deaktiviert. Warnungen zeigen dir, wie viele Klicks oder Credits dir fehlen.",
+  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "Kann eine Karte keinen Run starten, wirst du jetzt gewarnt, bevor du eine Markierung nimmst, Substanzschaden erleidest oder die Karte zerstörst."
 }

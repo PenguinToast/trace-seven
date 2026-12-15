@@ -3,7 +3,7 @@ import { cardHints } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import { breakPool } from '../breakDiscounts.ts'
 import type { Context } from '../context.ts'
-import { contestBank, publicRunCredits } from '../runEconomy.ts'
+import { contestBank, extraRunnerClicks, publicRunCredits } from '../runEconomy.ts'
 import { installedProgram, stealFee } from '../runner/targets.ts'
 import { counters } from '../shared.ts'
 import { stealBuffer, tryContestInstall } from './contest.ts'
@@ -19,8 +19,7 @@ export function revealRisk(x: Context, s: Server, agenda: Face, guard: Defense, 
   if (!opponent?.list || v.active !== 'corp' || v.side !== 'corp' || v.run) return 0
   const cost = cardHints[agenda.id!]?.stealCost
   const rig = v.rig.filter(t => !t.suppressed && !t.facedown)
-  const clicks = 3 - (cost?.clicks ?? 0) +
-    rig.reduce((n, t) => n + (cardHints[t.id!]?.extraClicks?.clicks ?? Number(t.id === 'swift')), 0)
+  const clicks = 3 - (cost?.clicks ?? 0) + extraRunnerClicks(rig)
   const fee = (cost?.credits ?? 0) + stealFee(x, counters(agenda) + advances)
   const extra = rig.reduce((n, t) => n + (cardHints[t.id!]?.extraBasicDraw ?? 0), 0)
   const held = opponent.held ?? []

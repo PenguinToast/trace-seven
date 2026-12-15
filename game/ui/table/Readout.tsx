@@ -25,7 +25,7 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
   const { top, bottom, left, right } = rect
   const reader = anchor.closest('.choiceReader')?.getBoundingClientRect()
   const notice = anchor.closest('.logNotice')
-  const pane = reader || notice || anchor.closest('.safehouse, .heistSheet, .heistSpot, .cardQuickMenu') ? paneBounds(rect) : undefined
+  const pane = reader || notice || anchor.closest('.safehouse, .heistSheet, .heistSpot, .cardQuickMenu, .siteEdge') ? paneBounds(rect) : undefined
   // A modal already avoids hinges and safe areas. Its popovers enter
   // the top layer independently, so position them within the same pane.
   const dialog = pane ?? (anchor.closest('dialog[open]') ?? anchor.closest('.matchStats'))?.getBoundingClientRect()
@@ -211,9 +211,9 @@ export function Readout({ icon, label, localizedLabel, heading, help, onTipChang
           hide()
         }, { signal })
         window.addEventListener('resize', hide, { signal })
-        // Tab can scroll a dialog row before or after focus. Bring it
+        // Tab can scroll a dialog row or server tab before or after focus. Bring it
         // into view first and ignore the queued scroll if it hasn't moved.
-        const focusedRow = panel && anchor.matches(':focus-visible')
+        const focusedRow = (panel || anchor.closest('.siteEdge')) && anchor.matches(':focus-visible')
         if (focusedRow) anchor.scrollIntoView({ block: 'nearest', inline: 'nearest' })
         const start = focusedRow && anchor.getBoundingClientRect()
         window.addEventListener('scroll', e => {

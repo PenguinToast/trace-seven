@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { packBoard } from '../../engine/playback.ts'
+import { english } from '../../engine/messages.ts'
 import { basics, cardAbilities, clickWindow } from '../../engine/actions.ts'
 import { add, fixture, next, options, play, put, rez } from '../rulings/rigCases.ts'
 
@@ -44,27 +44,53 @@ test('Only Hannah’s run ability offers the remote. Its click refund can pay a 
   assert.equal(g.flags['ran:' + cold.server], 1)
 })
 
-test('Front Company explains a prohibited event run and its pending notice can be archived', () => {
+test('A prohibited sole server has no executable run choice and the event can finish', () => {
   const g = fixture()
   g.active = 'corp'
   const front = rez(g, 'front_company', 'new')
+  put(g, 'palisade', front.server)
   g.active = 'runner'
-  const event = add(g, 'bahia_bands')
+  const event = add(g, 'bravado')
   const action = basics(g, 'runner', []).find(o => o.card === event.uid)!
-  assert.deepEqual(action.runTargets, ['hq', 'rd', 'archives'])
+  assert.deepEqual(action.runTargets, [])
+  assert.match(action.playWarning!, /first run.*remote server/)
   let stopped = false
   play(action.exec!(), d => {
-    if (d.options[0].pickPurpose === 'run') return d.options.findIndex(o => o.mode === front.server)
-    assert.match(d.prompt!, /first run.*remote server/)
+    assert.match(english(d.prohibitedRuns![front.server!]), /first run.*remote server/)
+    assert.equal(d.options.length, 1)
     assert.equal(d.options[0].label, 'Continue without running')
-    const runner = g.project('runner')
-    assert.match(runner.log.at(-1)!, /Server 1.*first run.*remote server/)
-    assert.doesNotThrow(() => packBoard(runner))
     stopped = true
     return 0
   })
   assert.ok(stopped)
   assert.ok(!g.flags.runs)
+  assert.equal(event.zone, 'discard')
+})
+
+test('Choosing pool credits over an event-only source changes the server quote after payment', () => {
+  const g = fixture()
+  const maemi = put(g, 'mystic_maemi')
+  maemi.counters.credit = 1
+  const event = add(g, 'overclock')
+  rez(g, 'cold_site_server', 'rd').counters.power = 1
+  g.runner.credits = 1
+  g.manualFunding.runner = true
+  const action = basics(g, 'runner', []).find(o => o.card === event.uid)!
+  assert.ok(action.runTargets?.includes('rd'))
+  let checked = false
+  play(action.exec!(), d => {
+    if (d.funding) {
+      const source = d.funding.sources.find(s => s.assigned === undefined)!
+      return d.options.findIndex(o => o.mode === (source.kind === 'pool' ? 1 : 0))
+    }
+    if (d.options[0].pickPurpose !== 'run') return next(d)
+    checked = true
+    assert.match(d.options.find(o => o.mode === 'rd')!.playWarning!, /1₡ short/)
+    return d.options.findIndex(o => o.mode === 'rd')
+  })
+  assert.ok(checked)
+  assert.ok(!g.flags.runs)
+  assert.equal(maemi.counters.credit, 1)
 })
 
 test('A sole destination cannot silently swallow a run when its toll is unaffordable', () => {
@@ -283,4 +309,45 @@ test('Keiko can fund a run toll with the first Companion payment for an event', 
   play(action.exec!())
   assert.equal(g.flags['ran:hq'], 1)
   assert.equal(g.runner.credits, 0)
+})
+
+test('Dangerous runs warn before any cost is paid and never offer server drops', () => {
+  for (const [id, server, extra] of [
+    ['eru_ayase_pessoa', 'archives', 'Take 1 tag'],
+    ['finality', 'rd', '1 core damage'],
+    ['light_the_fire', 'new', 'Trash this card + 1 core damage'],
+  ]) {
+    const g = fixture()
+    const event = id === 'finality'
+    const p = event ? add(g, id) : put(g, id)
+    add(g, 'sure_gamble')
+    rez(g, 'cold_site_server', server).counters.power = 1
+    const action = () => (event ? basics(g, 'runner', []) : cardAbilities(g, 'runner', clickWindow))
+      .find(o => o.card === p.uid)
+    g.runner.clicks = 2
+    const affordable = action()!
+    assert.equal(affordable.runTargets, undefined)
+    assert.equal(affordable.playWarning, undefined)
+    g.runner.clicks = 1
+    const warned = action()!
+    assert.deepEqual(warned.runTargets, [])
+    assert.ok(warned.secondary)
+    assert.match(warned.playWarning!, /1\[click\] short/)
+    assert.ok(warned.playWarning!.includes(extra))
+    assert.equal(warned.playWarning!.includes('again this turn'), id === 'eru_ayase_pessoa')
+    assert.equal(warned.label, affordable.label)
+    assert.equal(g.runner.tags + g.runner.core, 0)
+    assert.equal(p.zone, event ? 'hand' : 'installed')
+    play(warned.exec!())
+    assert.equal(g.runner.clicks, 0)
+    assert.ok(!g.flags.runs)
+    if (id === 'eru_ayase_pessoa') {
+      assert.equal(g.runner.tags, 1)
+      g.runner.clicks++
+      assert.equal(action(), undefined)
+    } else {
+      assert.equal(g.runner.core, 1)
+      assert.equal(p.zone, 'discard')
+    }
+  }
 })

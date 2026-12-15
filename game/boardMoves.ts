@@ -28,7 +28,7 @@ function targetFollowUp(before: View, next: View, play: Action, { runServer, ice
   if (runServer && (next.runSource?.uid !== play.card ||
       boardEvents(before, next).some(e => e.kind === 'run' && e.start))) return
   const choices = next.actions.filter(a => runServer
-    ? a.pickPurpose === 'run' && a.mode === runServer
+    ? a.pickPurpose === 'run' && a.mode === runServer && !a.secondary
     : a.pickPurpose === (rigHost ? 'host' : 'hostOnIce') && a.card === (rigHost ?? iceHost))
   if (choices.length === 1) return choices[0].key
 }

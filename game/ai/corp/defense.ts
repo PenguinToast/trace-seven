@@ -6,7 +6,7 @@ import type { Context } from '../context.ts'
 import { gripChance } from '../opponent.ts'
 import { programPrice } from '../runner/programs.ts'
 import { breakDrain, breakReserve, classes, encounterDrain, encounterInstallCost, heapSwapCost, hostedBypassCost, iceClicks, iceEffects, iceFee, iceStrength, planBreak, poolDrain, removeIce, whitespaceLoss } from '../encounters.ts'
-import { contestBank } from '../runEconomy.ts'
+import { contestBank, extraRunnerClicks } from '../runEconomy.ts'
 import { runFunding } from '../runner/targets.ts'
 import { counters, iceBlank, isAgenda, remote, spec, threat } from '../shared.ts'
 
@@ -411,12 +411,10 @@ export function blocksByClicks(x: Context, s: Server, agenda: Face, budget: numb
   if (!x.opponent?.list || !s.ice.some(f => iceClicks(f))) return false
   const sacrifice = !corp.identity.suppressed && cardHints[corp.identity.id!]?.trashToStop
   const steal = cardHints[agenda.id!]?.stealCost?.clicks ?? 0
-  let available = 4, once = 1 + steal, twice = 2 + steal
+  const available = 4 + extraRunnerClicks(rig)
+  let once = 1 + steal, twice = 2 + steal
   let lost = sacrifice && s.root.some(f =>
     f.rezzed && spec(f).type === 'upgrade' && spec(f).subtypes.includes(sacrifice)) ? 0 : Infinity
-  for (const f of rig) {
-    if (!f.suppressed && !f.facedown) available += cardHints[f.id!]?.extraClicks?.clicks ?? Number(f.id === 'swift')
-  }
   const bank = runner.credits + available - 1
   for (let i = s.ice.length - 1; i >= 0; i--) {
     const f = s.ice[i], fee = f.rezzed ? 0 : iceFee(x, f, s)

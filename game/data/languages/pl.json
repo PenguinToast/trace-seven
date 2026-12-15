@@ -7016,7 +7016,7 @@
   "The first piece of ice the Corp rezzes each turn costs 2 credits less.": "Aktywowanie pierwszej warstwy lodu w każdej turze kosztuje Korpo o 2 kredyty mniej.",
   "The first program you install each turn costs 1[credit] less to install.": "Instalacja pierwszego programu w każdej twojej lub cudzej turze kosztuje cię o 1[credit] mniej.",
   "The first reveal earns 1₡": "Pierwsze ujawnienie daje 1₡",
-  "The first run each turn cannot be made against a remote server.": "Pierwszy włam w każdej turze nie może być na serwer zdalny.",
+  "The first run each turn cannot be made against a remote server.": "W każdej turze celem pierwszego włamu nie może być serwer zdalny.",
   "The first run event each turn refunds a click. Swift occupies the console slot.": "Pierwsze wydarzenie typu Włam w każdej turze zwraca klik. Swift zajmuje miejsce na konsolę.",
   "The first run on R&D each turn can add a power counter to a card that already has one.": "Przy pierwszym włamie na DBR w każdej turze możesz dodać znacznik reakcji na kartę, na której już taki leży.",
   "The first successful run on your mark each turn grants an HQ breach, or an extra access if HQ is marked.": "Pierwszy udany włam na wyznaczony cel w każdej turze pozwala ci przebić się do KG. Jeśli celem jest KG, zyskujesz zamiast tego dodatkowy dostęp.",
@@ -8576,7 +8576,7 @@
   "You cannot trash more than 1 installed Runner card with this ice during each encounter.": "Tym lodem możesz skasować najwyżej 1 zainstalowaną kartę Runnera na interakcję.",
   "You can’t": "Nie możesz",
   "You can’t pay": "Nie możesz zapłacić",
-  "You can’t pay {0} to run {1}.": "Nie możesz zapłacić {0} za włam na {1}.",
+  "You can’t pay {0} to run {1}.": "Nie stać cię na włam na {1} za {0}.",
   "You can’t rez this ice now. The Runner passes it while it’s facedown. It stays installed for later runs.": "Teraz nie możesz aktywować tego lodu. Runner minie go, gdy jest zakryty. Lód zostaje na kolejne włamy.",
   "You can’t score the chosen card this turn.": "Nie możesz zapunktować wybranej karty w tej turze.",
   "You can’t steal this card on this access.": "Podczas tego dostępu nie możesz wykraść tej karty.",
@@ -11302,7 +11302,7 @@
   "Run warning": "Ostrzeżenie o włamie",
   "Use anyway": "Użyj mimo to",
   "No server has ice.": "Żaden serwer nie jest chroniony lodem.",
-  "You’ll be {0} short to run {1}.": "Do włamu na {1} zabraknie ci {0}.",
+  "You’ll be {0} short to run {1}.": "Aby rozpocząć włam na {1}, musisz mieć jeszcze {0}.",
   "Confirm before spending": "Potwierdź przed zapłatą",
   "If a run event or ability can’t start a run, you can now review the cost and cancel before spending anything.": "Jeśli wydarzenie lub zdolność włamu nie może rozpocząć włamu, możesz teraz sprawdzić koszt i anulować akcję bez ponoszenia kosztów.",
   "Run event warnings now account for clicks you regain and hosted credits you can spend to play the event.": "Ostrzeżenia przy wydarzeniach włamu uwzględniają teraz odzyskiwane kliki i kredyty na kartach, które możesz wydać na zagranie wydarzenia.",
@@ -11310,5 +11310,10 @@
   "You’ll still spend {0}.": "Mimo to wydasz {0}.",
   "You’ll spend {0} and regain {1}.": "Wydasz {0} i odzyskasz {1}.",
   "No run will start": "Włam się nie rozpocznie",
-  "You can’t use this ability again this turn.": "Nie użyjesz tej zdolności ponownie w tej turze."
+  "You can’t use this ability again this turn.": "Nie użyjesz tej zdolności ponownie w tej turze.",
+  "Choose anyway": "Wybierz mimo to",
+  "Additional cost · {0}": "Dodatkowy koszt · {0}",
+  "Choosing where to run": "Wybór serwera do włamu",
+  "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.": "Gdy karta pozwala wybrać cel włamu, serwery, na które nie wolno się włamać, są nieaktywne. Ostrzeżenia podają liczbę brakujących klików lub kredytów.",
+  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "Jeśli karta nie może rozpocząć włamu, zobaczysz teraz ostrzeżenie, zanim przyjmiesz znacznik namiaru, otrzymasz obrażenia rdzenia lub skasujesz kartę."
 }

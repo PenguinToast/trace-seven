@@ -262,7 +262,7 @@ export function decisionView(
   revealed: Piece | undefined, generation: number | string,
 ): Pick<View,
   'actions' | 'programInstall' | 'pause' | 'funding' | 'prompt' | 'promptMessage' | 'focus' | 'pickHint' | 'pickHintMessage'
-  | 'pickSteps' | 'priorAccess' | 'pickGroup' | 'pickProgress' | 'effectChoices'> {
+  | 'pickSteps' | 'priorAccess' | 'pickGroup' | 'pickProgress' | 'effectChoices' | 'prohibitedRuns'> {
   if (side !== d.side) return { actions: [] }
   const index = d.pause?.option && d.options.indexOf(d.pause.option)
   const key = index === undefined ? undefined : generation + '.' + index
@@ -273,6 +273,7 @@ export function decisionView(
     ...(d.programInstall && { programInstall: structuredClone(d.programInstall) }),
     ...(d.funding && { funding: d.funding }),
     ...(d.effectChoices && { effectChoices: d.effectChoices }),
+    ...(d.prohibitedRuns && { prohibitedRuns: d.prohibitedRuns }),
     ...(d.pickGroup ? { pickGroup: { ...d.pickGroup } } : {}),
     ...(d.pickSteps ? { pickSteps: d.pickSteps } : {}),
     ...(d.pickHint ? { pickHint: d.pickHint, pickHintMessage: d.pickHintMessage } : {}),

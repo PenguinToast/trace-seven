@@ -11317,7 +11317,7 @@
   "Run warning": "ランの警告",
   "Use anyway": "それでも使用",
   "No server has ice.": "アイスのあるサーバーはありません。",
-  "You’ll be {0} short to run {1}.": "{1}へのランには{0}足りません。",
+  "You’ll be {0} short to run {1}.": "{1}へのランには{0}が足りません。",
   "Confirm before spending": "支払う前に確認",
   "If a run event or ability can’t start a run, you can now review the cost and cancel before spending anything.": "ランイベントや能力でランを開始できない場合、コストを確認し、何も消費せずにキャンセルできるようになりました。",
   "Run event warnings now account for clicks you regain and hosted credits you can spend to play the event.": "ランイベントの警告では、取り戻せるクリックとイベントのプレイに使えるホストされたクレジットも考慮されるようになりました。",
@@ -11325,5 +11325,10 @@
   "You’ll still spend {0}.": "それでも{0}を消費します。",
   "You’ll spend {0} and regain {1}.": "{0}を消費し、{1}を取り戻します。",
   "No run will start": "ランは開始されません",
-  "You can’t use this ability again this turn.": "このターンはこの能力を再び使用できなくなります。"
+  "You can’t use this ability again this turn.": "このターンはこの能力を再び使用できなくなります。",
+  "Choose anyway": "それでも選択",
+  "Additional cost · {0}": "追加コスト · {0}",
+  "Choosing where to run": "ラン先の選択",
+  "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.": "カードの効果でラン先を選ぶとき、ランが禁止されているサーバーは選べなくなりました。クリックやクレジットが足りない場合は、不足分が警告に表示されます。",
+  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "カードでランを開始できない場合、タグやコアダメージを受けたり、そのカードをトラッシュしたりする前に警告が表示されます。"
 }

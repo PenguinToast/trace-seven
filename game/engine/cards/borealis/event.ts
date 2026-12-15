@@ -137,9 +137,7 @@ export const eventCards: Record<string, Definition> = {
     accessBonus: (_g, _p, { success }) => success === 'rd' ? finalityAccess : 0,
     payExtra: coreCost,
     when: { success: g => g.run?.server === 'rd' },
-    play: function* (g, p) {
-      yield* g.makeRun('rd', p)
-    },
+    play: runAt('rd', { additionalCost: msg('{0} core damage', coreDamage) }),
     on: {
       success: orderAs('fixed', function* (g) {
         grantAccess(g, finalityAccess)

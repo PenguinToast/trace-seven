@@ -208,6 +208,7 @@ export type Decision = ({ prompt: string; promptMessage: Message } | { prompt?: 
   orderSubject?: Piece
   side: Side
   options: Option[]
+  prohibitedRuns?: View['prohibitedRuns']
   focus?: Piece
   pickSteps?: View['pickSteps']
   programInstall?: View['programInstall']
@@ -381,10 +382,10 @@ export type Effect = {
   subEffect?: SubEffect
   // The installed arrow owns any special restrictions on its interruption.
   during?: (child: Interruption, ice: Piece) => boolean
-  // Initial run destinations at the quoted play/ability cost. The effect
-  // still rechecks the server and pays any run fees during resolution.
+  // Affordable server drops or a warning when none are affordable.
+  // A deliberate action can warn without offering destination shortcuts.
   runQuote?: (g: Game, clicks: number, play?: RunEventCost) =>
-    { runTargets: string[]; playWarningMessage?: Message }
+    { runTargets: string[]; playWarningMessage?: Message } | undefined
 }
 // A wrapper changes execution while preserving the effect's printed
 // restrictions and public hints. Never mutate a shared declaration.

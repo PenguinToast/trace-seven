@@ -1043,5 +1043,13 @@
       "If a run event or ability can’t start a run, you can now review the cost and cancel before spending anything.",
       "Run event warnings now account for clicks you regain and hosted credits you can spend to play the event."
     ]
+  },
+  {
+    "id": "run-server-choice",
+    "title": "Choosing where to run",
+    "changes": [
+      "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.",
+      "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card."
+    ]
   }
 ]

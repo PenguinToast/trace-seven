@@ -4586,7 +4586,7 @@
   "Pay {0} credits to {1}?": "Vuoi pagare {0} crediti per {1}?",
   "Pay {0} fewer credits to trash accessed cards.": "Paga {0} crediti in meno per eliminare le carte a cui accedi.",
   "Pay {0} for an extra access?": "Pagare {0} per un accesso extra?",
-  "Pay {0} to run {1}?": "Vuoi pagare {0} per un’incursione su {1}?",
+  "Pay {0} to run {1}?": "Vuoi pagare {0} per questa incursione ({1})?",
   "Pay {0} to trigger {1}?": "Vuoi pagare {0} per innescare {1}?",
   "Pay {0} · How many from {1} ({2} available)?": "Paga {0} · Quanti ne usi da {1} ({2} disponibili)?",
   "Pay {0}₡": "Paga {0}₡",
@@ -8554,7 +8554,7 @@
   "You cannot trash more than 1 installed Runner card with this ice during each encounter.": "Non puoi eliminare più di 1 carta installata del Runner con questo ICE per incontro.",
   "You can’t": "Non puoi",
   "You can’t pay": "Non puoi pagare",
-  "You can’t pay {0} to run {1}.": "Non puoi pagare {0} per un’incursione su {1}.",
+  "You can’t pay {0} to run {1}.": "Non puoi pagare {0} per questa incursione ({1}).",
   "You can’t rez this ice now. The Runner passes it while it’s facedown. It stays installed for later runs.": "Ora non puoi materializzare questo ICE. Il Runner lo supera mentre è coperto. Resta installato per le prossime incursioni.",
   "You can’t score the chosen card this turn.": "Non puoi riscuotere la carta scelta in questo turno.",
   "You can’t steal this card on this access.": "Non puoi rubare questa carta durante questo accesso.",
@@ -11285,7 +11285,7 @@
   "Run warning": "Avviso di incursione",
   "Use anyway": "Usa comunque",
   "No server has ice.": "Nessun server è protetto da ICE.",
-  "You’ll be {0} short to run {1}.": "Per un’incursione su {1} ti servirà ancora {0}.",
+  "You’ll be {0} short to run {1}.": "Per questa incursione ({1}) hai bisogno di {0} in più.",
   "Confirm before spending": "Conferma prima di spendere",
   "If a run event or ability can’t start a run, you can now review the cost and cancel before spending anything.": "Se un evento o una capacità di incursione non può avviare un’incursione, ora puoi controllare il costo e annullare prima di spendere qualsiasi cosa.",
   "Run event warnings now account for clicks you regain and hosted credits you can spend to play the event.": "Gli avvisi degli eventi incursione ora tengono conto dei clic recuperati e dei crediti ospitati che puoi spendere per giocare l’evento.",
@@ -11293,5 +11293,10 @@
   "You’ll still spend {0}.": "Spenderai comunque {0}.",
   "You’ll spend {0} and regain {1}.": "Spenderai {0} e recupererai {1}.",
   "No run will start": "L’incursione non inizierà",
-  "You can’t use this ability again this turn.": "Non potrai riutilizzare la capacità in questo turno."
+  "You can’t use this ability again this turn.": "Non potrai riutilizzare la capacità in questo turno.",
+  "Choose anyway": "Scegli comunque",
+  "Additional cost · {0}": "Costo aggiuntivo · {0}",
+  "Choosing where to run": "Dove effettuare l’incursione",
+  "When a card asks where to run, prohibited servers are disabled. Warnings show how many clicks or credits you’re short.": "Quando una carta ti chiede dove effettuare un’incursione, i server che le regole ti vietano di attaccare sono disabilitati. Gli avvisi indicano quanti clic o crediti ti mancano.",
+  "If a card can’t start a run, you’re now warned before taking a tag, suffering core damage or trashing the card.": "Se una carta non può avviare un’incursione, ora ricevi un avviso prima di prendere un tag, subire danni vitali o eliminare la carta."
 }
