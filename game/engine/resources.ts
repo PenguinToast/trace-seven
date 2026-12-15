@@ -34,7 +34,7 @@ type Entry = Omit<ResourceChange, 'source' | 'bank' | 'owner' | 'fundingAt'> & {
 }
 export type Charge = 'install' | 'rez' | 'play' | 'advance' | 'psi' | 'trace' | 'break'
 type Pending = { purpose: Charge; card?: Piece; entries: Entry[] }
-type BankAction = 'install' | 'rez' | 'play' | 'click' | 'expire'
+type BankAction = 'score' | 'install' | 'rez' | 'play' | 'click' | 'expire'
 type ClickEntry = ClickChange & { pending?: Piece }
 
 // A public installation remains the source even if the card subsequently
@@ -134,12 +134,12 @@ export class Resources {
     this.clicks.push(change)
   }
 
-  clickChanges(): ClickChange[] | undefined {
-    if (!this.clicks.some(c => c.source)) return
+  clickChanges(all: boolean): ClickChange[] | undefined {
+    if (!this.clicks.length) return
     const changes = this.clicks.map(({ side, before, amount, source, pending }) =>
       source && (!pending || (pending.uid === source.uid && publicCard(pending)))
         ? { side, before, amount, source } : { side, before, amount })
-    return changes.some(c => c.source) ? changes : undefined
+    return all || changes.some(c => c.source) ? changes : undefined
   }
 
   // Snapshot the source at placement. Moving it later can change its
@@ -167,19 +167,28 @@ export class Resources {
 
   // Capture before the card moves. Only a public installation or a
   // public play, identity or score-area card has a usable copy handle.
+  private namedOrigin({ card, slot, audience, print }: Exclude<Name, string>) {
+    const known = !audience && (card.zone === 'identity' || card.zone === 'scored' ||
+      card.marks.resolving && card.zone === 'other')
+    return cardOrigin(print ?? activePrint(card), audience, slot ?? (known ? card.uid : undefined))
+  }
+
+  cardOrigin(source: Piece) {
+    const name = this.card(source)
+    // An installed slot is stable even while its print is private. The
+    // audience mask still removes both from unauthorized views.
+    if (source.zone === 'installed') name.slot = source.uid
+    return this.namedOrigin(name)
+  }
+
   logOrigin(name: Cause | undefined = this.current): LogOrigin {
-    const origin = ({ card, slot, audience, print }: Exclude<Name, string>) => {
-      const known = !audience && (card.zone === 'identity' || card.zone === 'scored' ||
-        card.marks.resolving && card.zone === 'other')
-      return cardOrigin(print ?? activePrint(card), audience, slot ?? (known ? card.uid : undefined))
-    }
     if (Array.isArray(name)) {
-      const parts = name.flatMap(part => typeof part === 'object' ? [origin(part)] : [])
+      const parts = name.flatMap(part => typeof part === 'object' ? [this.namedOrigin(part)] : [])
       if (parts.length) return parts
     } else if (typeof name === 'object') {
       const entry = this.board.firingEntry(name.card)
       if (entry) return { entry }
-      return origin(name)
+      return this.namedOrigin(name)
     }
     return ruleOrigin(this.board.ruleOrigin)
   }

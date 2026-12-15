@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { InvalidInstall, type Match } from '../../engine.ts'
+import { hostMoves } from '../../logEvents.ts'
 import { packBoard } from '../../engine/playback.ts'
 import { playedMove } from '../../engine/playbackMove.ts'
 import { programInstallTotals } from '../../programInstall.ts'
-import { add, fixture, identity, install, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, fixture, identity, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 import { reopen } from './restore.ts'
 
 function choice(g: Match, uid?: string) {
@@ -180,6 +181,13 @@ test('Neither Always nor Stop at all windows offers a review if the only install
     assert(!g.project('runner').programInstall)
     assert.equal(unity.zone, 'installed')
     assert.equal(unity.host, muse)
+    const v = g.project('runner')
+    const event = v.events!.findLast(e => e.kind === 'install')!
+    assert.equal(event.kind, 'install')
+    assert.equal(event.host, muse.uid)
+    assert.equal(event.uid, unity.uid)
+    assert.deepEqual(v.logMessages!.at(event.at - v.logCount! - 1)!.cause,
+      { kind: 'card', id: muse.id, uid: muse.uid })
   }
 })
 
@@ -247,4 +255,29 @@ test('Choosing an ice host before installation preserves the drop target through
   assert(g.rig.some(q => q.uid === incoming.uid && q.host?.uid === ice.uid))
   assert(g.rig.some(q => q.uid === target.uid))
   assert(!g.installs.programTarget)
+})
+
+test('Moving an installed trojan retains its installation, destination and public cause without exposing the ice', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const first = live(g, 'palisade', 'hq'), second = install(g, 'vertigo', 'rd')
+  const trojan = add(g, 'hush')
+  start(g)
+  const before = g.frame()
+  step(g, 'play', trojan)
+  step(g, 'select', first)
+  const marks = trojan.marks
+  step(g, 'ability', trojan)
+  assert.equal(trojan.marks, marks)
+  assert.equal(trojan.host, second)
+  const restored = reopen(g)
+  for (const seat of ['corp', 'runner', 'spectator'] as const) {
+    const v = restored.project(seat)
+    const arrival = hostMoves(before[seat]!, v).get(trojan.uid)!
+    assert.equal(arrival.host, second.uid)
+    const entry = v.logMessages!.at(arrival.at - v.logCount! - 1)!
+    assert.deepEqual(entry.cause, { kind: 'card', id: trojan.id, uid: trojan.uid })
+    assert.match(entry.raw, /hosts Hush/)
+    assert.doesNotMatch(JSON.stringify(entry), /vertigo/i)
+  }
 })

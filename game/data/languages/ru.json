@@ -238,6 +238,8 @@
   "Abandon heist": "Прервать ограбление",
   "Abandon this heist?": "Прервать это ограбление?",
   "Abandoning…": "Прерывание ограбления…",
+  "Abilities disabled": "Способности отключены",
+  "Abilities restored": "Способности восстановлены",
   "Abilities disabled · Inspect to see why": "Способности отключены · Осмотрите карту, чтобы узнать причину",
   "Abilities on highlighted cards": "Способности на выделенных картах",
   "Ability": "Способность",
@@ -11353,5 +11355,6 @@
   "Trash {0} card from HQ": "Снести {0} карту из HQ",
   "{n} from HQ required by {source}": "Число карт из HQ по требованию «{source}» — {n}",
   "Adjusted by": "Источник изменения",
-  "Additional cost": "Дополнительная стоимость"
+  "Additional cost": "Дополнительная стоимость",
+  "The match log now names visible cards that change strength, subroutines, maximum hand size or memory limits.": "В журнале партии теперь указаны названия видимых карт, которые меняют силу, подпрограммы, лимит руки или лимит памяти."
 }

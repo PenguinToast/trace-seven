@@ -348,7 +348,7 @@ const bangunFaceupConfirm = ask({ card: 'bangun_when_disaster_strikes', choose: 
     if (!faceup) return
     t.faceup = true
     g.disclose()
-    g.log(L.event(L.msg('Faceup'), L.card(t)))
+    g.logBoard({ kind: 'flip', uid: t.uid }, L.event(L.msg('Faceup'), L.card(t)))
   })
 
 const auCoTheGoldStandardInClonesRule = cardRule('au_co_the_gold_standard_in_clones', function* ({ g, cards }: { g: Game; cards: Piece[] }): Flow {

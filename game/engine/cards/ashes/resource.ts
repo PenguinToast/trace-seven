@@ -30,7 +30,6 @@ import {
   earned,
   equipment,
   firstVirus,
-  increase,
   loaded,
   onStart,
   once,
@@ -327,8 +326,10 @@ export const resourceCards: Record<string, Definition> = {
       install: orderAs('fixed', function* (g, p, t) {
         if (t?.zone !== 'installed') return
         const m = t.marks
-        m.turnStrength = (m.strengthTurn === g.serial ? m.turnStrength : 0) + 2
+        const amount = 2
+        m.turnStrength = (m.strengthTurn === g.serial ? m.turnStrength : 0) + amount
         m.strengthTurn = g.serial
+        turnChoice(g, p, { card: t, rule: 'strengthen', amount })
       }),
     },
   },
@@ -359,9 +360,15 @@ const nihilistCounterTarget = ask({ card: 'the_nihilist', choose: 'virus-counter
   ({ g, remaining }: { g: Game; p: Piece; remaining: number }) => g.pick(R, msg('Spend virus counter {0} of 2', 3 - remaining),
     g.rig.filter((t) => t.counters.virus > 0), false, undefined, { verb: 'Spend 1' }),
   function* ({ g, p, remaining }, q?: Piece): Flow {
-    if (q) increase(q, 'virus', -1)
-    if (remaining > 1) return yield* nihilistSpend(g, p, remaining - 1)
-    g.logBoard({ kind: 'counter', uid: p.uid, counter: 'virus', amount: -2 }, L.runner(L.text('Runner spends {counter} to draw {n} cards', { counter: L.counter(2, 'virus'), n: 2 }), L.card(p)))
+    if (!q) return
+    if (remaining > 1) {
+      addCounters(g, q, 'virus', -1, p)
+      return yield* nihilistSpend(g, p, remaining - 1)
+    }
+    // The total includes earlier decisions. Charge only this last copy here.
+    q.counters.virus--
+    const spent = L.text('Runner spends {counter} to draw {n} cards', { counter: L.counter(nihilistDraw.drawCost, 'virus'), n: 2 })
+    g.logBoard({ kind: 'counter', uid: q.uid, counter: 'virus', amount: -1 }, L.runner(spent, L.card(p)), p)
     if (!g.corp.deck.length) return yield* g.draw(R, 2)
     return yield* nihilistDrawConfirm({ g, p })
   })

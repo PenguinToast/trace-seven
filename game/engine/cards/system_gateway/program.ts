@@ -10,7 +10,7 @@ import { counter } from '../../logMessages.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
-import { add, central, click, ownerTurn, source } from '../shared/gateway.ts'
+import { central, click, ownerTurn, source } from '../shared/gateway.ts'
 import { derez } from '../shared/rig.ts'
 import { weakenIceOffer } from '../shared/ice.ts'
 import { runAt } from '../shared/runs.ts'
@@ -91,9 +91,8 @@ export const programCards: Record<string, Definition> = {
         ...leechOffer,
         pickVerb: 'Weaken',
         exec: function* () {
-          const r = g.run!
-          add(p, leech.counter, -leech.cost)
-          r.boosts[r.ice!.uid] = (r.boosts[r.ice!.uid] || 0) - leech.amount
+          addCounters(g, p, leech.counter, -leech.cost)
+          g.boost(g.run!.ice!, -leech.amount)
         },
       },
     ]),

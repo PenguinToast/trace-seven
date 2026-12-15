@@ -326,9 +326,7 @@ const arruaceirasCrewRule = cardRule('arruaceiras_crew', function* (state: Arrua
   switch (state.cost) {
     case 'tag': {
       const { g } = state
-      const r = g.run!,
-        id = r.ice!.uid
-      r.boosts[id] = (r.boosts[id] || 0) - crewReduction
+      g.boost(g.run!.ice!, -crewReduction)
       return
     }
     case 'credits': {

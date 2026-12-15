@@ -63,8 +63,11 @@ type PowerEffect = { draw: number } | { sabotage: number } | 'gainCredits' | 're
 export function spendPower(g: Game, p: Piece, n: number, purpose?: PowerEffect) {
   if (!n) return
   if (needCounter(p, 'power', n)) throw Error('Insufficient hosted counters')
+  if (!purpose) {
+    addCounters(g, p, 'power', -n)
+    return
+  }
   p.counters.power -= n
-  if (!purpose) return
   const counter = L.counter(n, 'power')
   const cost = purpose === 'access' ? accessBonus(g, n)
     : purpose === 'breachRD' ? L.text('Runner spends {counter} to breach {server}', { counter, server: L.msg('R&D') })

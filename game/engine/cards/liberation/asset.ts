@@ -13,7 +13,7 @@ import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { central } from '../../state.ts'
 import { needTag, defineRDOrder } from '../shared/events.ts'
 import { advanceable, both, credit } from '../shared/resources.ts'
-import { C, ability, adv, atStart, counterAbility, install, own, paidTrap, plus, power } from '../shared/assets.ts'
+import { C, ability, adv, atStart, counterAbility, install, own, paidTrap, power } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 
 const repeatClick = 3
@@ -65,7 +65,7 @@ const charlottePayout = publicQuestion({ card: 'charlotte_cacador', choose: 'spe
   offer: ({ g, p }) => g.yes(C, msg('Remove an advancement to gain 4 and draw 1?'), p, 'draw'),
   resolve: function* ({ g, p }, answer): Flow {
     if (answer) {
-      plus(p, 'advancement', -1)
+      charlotteCost.pay(g, p)
       g.gain(C, 4)
       yield* g.draw(C, 1)
     }
@@ -321,7 +321,7 @@ const cohortGuidanceProgramTarget = ask({ card: 'cohort_guidance_program', choos
     if (t?.zone === 'hand') {
       return yield* cohortGuidanceProgramRule.resolve({ g }, g.trash(t))
     } else if (t) {
-      t.faceup = true
+      g.turnFace(t, true)
       g.disclose()
       return yield* advanceRevealedTargetTarget({ g, p })
     }
@@ -348,10 +348,7 @@ const moveAdvancementTarget = ask({ card: 'hearts_and_minds', choose: 'advanceme
   function* (
     { g, p, t }, q?: Piece,
   ): Flow {
-    if (q) {
-      plus(t, 'advancement', -1)
-      g.placeAdvancement(q, 1, t)
-    }
+    if (q) g.moveAdvancement(t, q, 1)
     return yield* extraAdvancement({ g, p })
   })
 

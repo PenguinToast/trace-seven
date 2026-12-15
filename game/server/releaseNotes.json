@@ -1059,5 +1059,12 @@
       "Tooltips for blocked actions, abilities and runs now name the cards responsible when they’re public.",
       "On available play, install and rez actions, the info icon shows which cards raise the cost and by how much."
     ]
+  },
+  {
+    "id": "match-log-effect-sources",
+    "title": "Match log",
+    "changes": [
+      "The match log now names visible cards that change strength, subroutines, maximum hand size or memory limits."
+    ]
   }
 ]

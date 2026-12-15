@@ -250,6 +250,8 @@
   "Abandon heist": "放弃劫案",
   "Abandon this heist?": "放弃本次劫案？",
   "Abandoning…": "正在放弃…",
+  "Abilities disabled": "能力已停用",
+  "Abilities restored": "能力已恢复",
   "Abilities disabled · Inspect to see why": "能力已停用 · 查看详情了解原因",
   "Abilities on highlighted cards": "高亮卡牌上的能力",
   "Ability": "能力",
@@ -11363,5 +11365,6 @@
   "Trash {0} card from HQ": "从总部销毁{0}张牌",
   "{n} from HQ required by {source}": "{source}要求从总部销毁{n}张牌",
   "Adjusted by": "调整来源",
-  "Additional cost": "额外费用"
+  "Additional cost": "额外费用",
+  "The match log now names visible cards that change strength, subroutines, maximum hand size or memory limits.": "当强度、子进程、手牌上限或内存上限发生变化时，如果你能看到引起变化的卡牌，对局日志现在会显示它的名称。"
 }

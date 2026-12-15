@@ -8,7 +8,7 @@ import { sides } from '../../protocol.ts'
 import { text } from '../symbols.ts'
 import { identityName } from '../cards/names.ts'
 import type { Award } from './agendaFeedback.ts'
-import { boardChanges, type BoardChange } from './boardChanges.ts'
+import { boardChanges, recordedStats, type BoardChange } from './boardChanges.ts'
 import { discardName, extraPiles } from './piles.ts'
 import { cardAlias, cardName, english, joinMessages, labeled, msg, type Message } from '../../engine/messages.ts'
 import { cardLocations, fundingMessage } from './choiceLabels.ts'
@@ -284,11 +284,12 @@ export function statusChange(previous: View, current: View, kind: 'tags' | 'badP
   return { amount, label: render(message), source }
 }
 
-export function summarizeChanges(previous: View | undefined, current: View) {
-  const targets = previous ? boardChanges(previous, current) : []
+export function summarizeChanges(previous: View | undefined, current: View, consecutive = true) {
+  const targets = previous ? boardChanges(previous, current, consecutive) : []
   const rows = resourceRows(previous, current, targets)
   const clickCosts: [at: number, cost: number][] = []
-  for (const { side, label, labelMessage, logMessage, inlineMessage, compactMessage, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, drawAt, logAt, movement, captioned, clickCost, faces, revealed, advanceFrom, destination, standalone } of targets.flatMap(t => t.parts ?? [t])) {
+  const details = previous ? targets.flatMap(t => t.parts ?? [t]) : recordedStats(current)
+  for (const { side, label, labelMessage, logMessage, inlineMessage, compactMessage, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, drawAt, logAt, movement, captioned, clickCost, faces, revealed, advanceFrom, destination, standalone } of details) {
     if (clickCost && logAt) clickCosts.push([logAt, clickCost])
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.

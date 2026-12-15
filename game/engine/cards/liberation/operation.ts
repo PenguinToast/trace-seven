@@ -1,4 +1,5 @@
 import { placeOnDeck } from '../shared/deck.ts'
+import { setCounters } from '../shared/counters.ts'
 import { describe, gainCredits } from '../../actionTerms.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
@@ -343,8 +344,11 @@ const clearVirusesTarget = ask({ card: 'business_as_usual', choose: 'clear-virus
   ({ g }: { g: Game }) => g.pick(
     C, msg('Remove all virus counters from which card?'), virusTargets(g), false, undefined, { verb: 'Clear viruses', purpose: 'purge' },
   ),
-  function* (_, q): Flow {
-    if (q) delete q.counters.virus
+  function* ({ g }, q): Flow {
+    if (q) {
+      setCounters(g, q, 'virus', 0)
+      delete q.counters.virus
+    }
   })
 
 const removeTagConfirm = ask({ card: 'greasing_the_palm', choose: 'remove-tag-to-advance' },

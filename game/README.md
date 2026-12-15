@@ -259,6 +259,8 @@ Scroll up to read earlier messages. Incoming messages leave your place alone. Ta
 
 In **Match log**, tap a card name to inspect what caused a free rez, swap, extra access or other effect. Expand a play, install or rez to see the starting and final credit costs when a card changes the price. The table lists the public source and amount of each discount or increase. If you spend hosted or temporary credits, the payment lists where those credits came from. Each entry keeps the information you could see at the time, even if a hidden card became public later. Older recordings show the details available when you played.
 
+The log also identifies visible cards that change strength, subroutines, hand limits or available memory. A click spent and refunded in the same move appears as two changes.
+
 When the Corp trashes a tagged Runner’s resource, the completed action and its cost share one entry. If the Corp also had to trash cards from HQ, expand the entry to see how many each source required. The Corp can inspect the trashed cards in a separate private list. Triggered effects and cards lost with a host keep their own entries. Payments still in progress and older recordings without a link to the action show the individual trashes.
 
 Expand a hosted install to inspect the host. For a card on ice or in a server’s root, the log keeps the server and position at the time of installation. If the host’s identity was hidden from you, only its location appears. A later swap or rez leaves the earlier entry unchanged.

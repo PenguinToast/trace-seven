@@ -228,6 +228,8 @@
   "Abandon heist": "Abandona el cop",
   "Abandon this heist?": "Vols abandonar aquest cop?",
   "Abandoning…": "Abandonant…",
+  "Abilities disabled": "Capacitats desactivades",
+  "Abilities restored": "Capacitats restablertes",
   "Abilities disabled · Inspect to see why": "Capacitats desactivades · Examina la carta per saber per què",
   "Abilities on highlighted cards": "Capacitats de les cartes ressaltades",
   "Ability": "Capacitat",
@@ -11310,5 +11312,6 @@
   "Trash {0} card from HQ": "Destrueix {0} carta de la SC",
   "{n} from HQ required by {source}": "Cartes de la SC que exigeix {source} — {n}",
   "Adjusted by": "Ajustat per",
-  "Additional cost": "Cost addicional"
+  "Additional cost": "Cost addicional",
+  "The match log now names visible cards that change strength, subroutines, maximum hand size or memory limits.": "Ara el registre de la partida indica el nom de les cartes visibles que modifiquen la força, les subrutines, el límit de mà o el límit de memòria."
 }

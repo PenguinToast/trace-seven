@@ -2,7 +2,7 @@ import { english, joinMessages, msg, type Message } from '../../engine/messages.
 import type { Face } from '../../types.ts'
 import { titleMessage } from '../cards/names.ts'
 
-type Rows = NonNullable<Face['subs']>
+type Rows = { label: string; labelMessage?: Message }[]
 export type SubroutineChange = {
   ice: Message
   source?: Message
@@ -39,20 +39,33 @@ function align(before: Rows, after: Rows) {
   return { removed, incoming, shifted }
 }
 
-export function subroutineChange(before: Face, after: Face, expiring: boolean): SubroutineChange | undefined {
-  if (!before.rezzed || !after.rezzed || !before.id || before.id !== after.id || before.uid !== after.uid ||
-      !before.subs || !after.subs) return
-  if (before.subs.length === after.subs.length && before.subs.every((s, i) => s.label === after.subs![i].label)) return
+const rows = (items: Message[]) => items.map(labelMessage => ({ label: english(labelMessage), labelMessage }))
+
+export function subroutineChange(before: Face, after: Face, expiring: boolean,
+    change?: { from: Message[]; to: Message[] }): SubroutineChange | undefined {
+  if (!before.rezzed || !after.rezzed || !before.id || before.id !== after.id || before.uid !== after.uid) return
+  const from = change ? rows(change.from) : before.subs
+  const to = change ? rows(change.to) : after.subs
+  if (!from || !to || (from.length === to.length && from.every((s, i) => s.label === to[i].label))) return
   const old = before.hosted?.find(f => f.suppressesHost)
   const next = after.hosted?.find(f => f.suppressesHost)
   // Restoring the printed list after a run or encounter is routine.
   // Suppression can itself take away the final row and advance the run.
   if (expiring && (old || !next)) return
   const source = old && !next ? titleMessage(old) : next && !old ? titleMessage(next) : undefined
-  const { removed, incoming, shifted } = align(before.subs, after.subs)
-  const delta = after.subs.length - before.subs.length
+  return { ice: titleMessage(after), source, ...describe(from, to) }
+}
+
+export function subroutineSummary(from: Message[], to: Message[]) {
+  const { captionMessage, repeatedMessage } = describe(rows(from), rows(to))
+  return repeatedMessage ? joinMessages([captionMessage, repeatedMessage]) : captionMessage
+}
+
+function describe(before: Rows, after: Rows) {
+  const { removed, incoming, shifted } = align(before, after)
+  const delta = after.length - before.length
   const count = delta ? Math.abs(delta) : incoming.length
-  const rows = removed.length ? removed : incoming.map(i => after.subs![i])
+  const rows = removed.length ? removed : incoming.map(i => after[i])
   const rewrites = incoming.length - Math.max(delta, 0)
   const repeated = rows.length === count && !(delta && rewrites) && rows.every(r => r.label === rows[0].label)
     ? rows[0] : undefined
@@ -60,7 +73,7 @@ export function subroutineChange(before: Face, after: Face, expiring: boolean): 
   const captionMessage = !delta ? msg('{0} changed', subs)
     : rewrites ? joinMessages([subs, msg('{0} changed', rewrites)]) : subs
   return {
-    ice: titleMessage(after), source, removed, incoming, shifted, caption: english(captionMessage), captionMessage,
+    removed, incoming, shifted, caption: english(captionMessage), captionMessage,
     repeated: repeated?.label, repeatedMessage: repeated && (repeated.labelMessage ?? msg('@legacy', repeated.label)),
   }
 }

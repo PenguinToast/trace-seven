@@ -105,7 +105,7 @@ function transcript(game: Game, boards: Boards): Codec<Wire<typeof history>> {
         const board = restoreView({ ...structuredClone(source), actions: [] })
         Object.assign(h, {
           logMessages: board.logMessages, events: board.events ?? [], count: board.logCount,
-          boardReceipts: board.boardReceipts ?? [],
+          boardReceipts: board.boardReceipts ?? [], statChanges: board.statChanges,
           previous: board.logCount, fatal: board.flatline, offset: offsets[h.viewer],
         })
       }
@@ -140,7 +140,7 @@ function player(links: PositionLinks, boards: Boards, seat: Side) {
 const declaration = shape({ source: string, id: string, rule: literal(
   'scoreLock', 'scoreRezLock', 'breakLock', 'noEnd', 'weaken', 'strengthen', 'trashOnRunEnd',
   'iceType', 'mute', 'protectCopies', 'freeSteal', 'mainAccess', 'bioroidLock',
-) }, { card: string, print: string, subtype: string, turn: count })
+) }, { card: string, print: string, subtype: string, turn: count, amount: integer })
 
 function run(links: PositionLinks) {
   const { piece, instruction, marks } = links

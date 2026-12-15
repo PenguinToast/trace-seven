@@ -158,13 +158,17 @@ test('planning an ice install trashes the same copies in one batch as manual sel
 
   const old = manual.g
   old.apply('corp', destination(old, manual.incoming).key)
-  assert.match(old.project('corp').prompt!, /afford/)
+  const prompt = old.frame()
+  assert.match(prompt.corp.prompt!, /afford/)
   step(old, 'select', manual.outer)
   step(old, 'select', manual.inner)
   step(old, 'choice')
   for (const side of ['corp', 'runner'] as const) {
-    const { actions: _plannedMenu, ...plannedBoard } = g.project(side)
-    const { actions: _oldMenu, ...oldBoard } = old.project(side)
+    const { actions: _plannedMenu, clickChanges, ...plannedBoard } = g.project(side)
+    const { actions: _oldMenu, clickChanges: later, ...oldBoard } = old.project(side)
+    // Both paths spend the click when the install starts.
+    assert.deepEqual(clickChanges, prompt[side].clickChanges)
+    assert.equal(later, undefined)
     assert.deepEqual(plannedBoard, oldBoard)
   }
   assert.deepEqual(g.menu(), old.menu())

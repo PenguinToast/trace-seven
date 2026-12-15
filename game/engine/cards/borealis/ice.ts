@@ -28,7 +28,7 @@ import {
   net,
   selfTrash,
   spendOr,
-  strengthen,
+  changeRunStrength,
   tag,
   trashProgram,
   trashHandFor,
@@ -103,7 +103,7 @@ export const iceCards: Record<string, Definition> = {
     printedSubs: () => [envelopmentTrash],
 
     rez: orderAs('fixed', function* (g, p) {
-      counter(p, 'power', 4)
+      g.loadCounters(p, 'power', 4, 'rez')
     }),
     on: {
       turnStart: orderAs(g => g.active === 'corp' ? 'fixed' : 'inert', function* (g, p) {
@@ -340,7 +340,7 @@ const vasilisaRule = cardRule('vasilisa', function* ({ g, p, target }: { g: Game
 }, child => child.pays('corp', undefined, 1))
 
 const stavkaRule = cardRule('stavka', function* ({ g, p }: CardContext): Flow {
-    strengthen(g, p, p, 5)
+    changeRunStrength(g, p, p, 5)
     if (duringRun(g)) g.log(L.line('corp', 'ice', L.text('{card} gains {n} strength this run', { card: L.card(p), n: 5 })))
   }, { owns: child => child.trash })
 

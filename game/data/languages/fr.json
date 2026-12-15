@@ -229,6 +229,8 @@
   "Abandon heist": "Abandonner le casse",
   "Abandon this heist?": "Abandonner ce casse ?",
   "Abandoning…": "Abandon en cours…",
+  "Abilities disabled": "Capacités désactivées",
+  "Abilities restored": "Capacités rétablies",
   "Abilities disabled · Inspect to see why": "Capacités désactivées · Examiner pour savoir pourquoi",
   "Abilities on highlighted cards": "Capacités des cartes en surbrillance",
   "Ability": "Capacité",
@@ -11310,5 +11312,6 @@
   "Trash {0} card from HQ": "Effacer {0} carte du QG",
   "{n} from HQ required by {source}": "Cartes du QG exigées par {source} — {n}",
   "Adjusted by": "Modifié par",
-  "Additional cost": "Coût supplémentaire"
+  "Additional cost": "Coût supplémentaire",
+  "The match log now names visible cards that change strength, subroutines, maximum hand size or memory limits.": "Le journal de la partie indique désormais le nom des cartes visibles qui modifient la force, les routines, la limite de main ou la limite de mémoire."
 }

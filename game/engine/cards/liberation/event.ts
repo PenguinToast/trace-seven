@@ -1,5 +1,5 @@
 import { activated, needCounter } from '../../activated.ts'
-import { attachInstalled } from '../../pieces.ts'
+import { addCounters } from '../shared/counters.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -9,7 +9,6 @@ import { describe } from '../../actionTerms.ts'
 import { grantAccess, bypass, replaceBreach, secondRemoteRun } from '../shared/runs.ts'
 import { derez } from '../shared/extras.ts'
 import { selectCards } from '../shared/selection.ts'
-import { publicCard } from '../../projection.ts'
 import { encountersThisRun, isRunSource, runLimit } from '../../runLimits.ts'
 import { choosePrints, duringRun, optionalWhen, orderAs, registry } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
@@ -18,7 +17,6 @@ import {
   R,
   agenda,
   centralSite,
-  counter,
   draw,
   freeRun,
   gain,
@@ -248,7 +246,7 @@ export const eventCards: Record<string, Definition> = {
       )
     },
 
-    play: runOn('spree', undefined, { before: function (_g, p) { counter(p, 3, 'power') } }),
+    play: runOn('spree', undefined, { before: function (g, p) { g.loadCounters(p, 'power', 3, 'play') } }),
     abilities: activated({
       terms: spreeOffer.terms,
       need: (g, p) => needCounter(p, 'power')
@@ -384,7 +382,7 @@ const spreeAbilitiesExecTarget = ask({ card: 'spree', choose: 'trojan-to-move' }
   ),
   function* ({ g, p }, q): Flow {
     if (q) {
-      counter(p, -1, 'power')
+      addCounters(g, p, 'power', -1)
       return yield* spreeAbilitiesExecTargetPrompt({ g, p, q })
     }
   })
@@ -405,13 +403,7 @@ const spreeAbilitiesExecTargetPrompt = ask({ card: 'spree', choose: 'host-ice' }
   ({ g, q }: { g: Game; p: Piece; q: Piece }) => g.pick(R, msg('Host {0} on which ice?', cardName(q)), site(g)!.ice,
     false, undefined, { purpose: 'hostOnIce' }),
   function* ({ g, p, q }, host): Flow {
-    if (host) {
-      attachInstalled(q, host)
-      const trojan = publicCard(q) ? L.card(q) : L.msg('a trojan')
-      const ice = publicCard(host) ? L.card(host) : L.msg('ice on {0}', L.server(site(g)!))
-      g.logBoard({ kind: 'move', uid: q.uid }, L.runner(L.text('Runner spends {counter} to move {card} to {card2}',
-        { counter: L.counter(1, 'power'), card: trojan, card2: ice }), L.card(p)))
-    }
+    if (host) g.rehost(host, q, p)
   })
 
 const meetingOfMindsRule = cardRule('meeting_of_minds', revealResources, { owns: child => child.choice === 'search-deck' })

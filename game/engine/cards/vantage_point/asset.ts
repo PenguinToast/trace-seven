@@ -5,7 +5,7 @@ import { msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { orderAs } from '../../api.ts'
 import { addCounters } from '../shared/counters.ts'
-import { C, R, atStart, own, plus } from '../shared/assets.ts'
+import { C, R, atStart, own } from '../shared/assets.ts'
 import { beforeSteal } from '../shared/corpTiming.ts'
 
 const luanaPayout = publicQuestion({ card: 'luana_campos', choose: 'host-bad-publicity' }, {
@@ -13,8 +13,7 @@ const luanaPayout = publicQuestion({ card: 'luana_campos', choose: 'host-bad-pub
   offer: ({ g, p }) => g.yes(C, msg('Host 1 bad publicity, gain 3 and draw 1?'), p, 'draw'),
   resolve: function* ({ g, p }, answer): Flow {
     if (!answer) return
-    g.removeBadPublicity(1)
-    plus(p, 'hostedBadPub')
+    g.removeBadPublicity(1, p)
     g.gain(C, 3)
     yield* g.draw(C, 1)
   },
@@ -48,7 +47,7 @@ export const assetCards: Record<string, Definition> = {
   nihilo_agent: {
     smartRez: ({ game, window }) => own(game) && window === 'end-window',
     rez: orderAs('fixed', function* (g, p) {
-      plus(p, 'power', 3)
+      g.loadCounters(p, 'power', 3, 'rez')
     }),
     when: { turnStart: own, turnEnd: own },
     on: {

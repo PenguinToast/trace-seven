@@ -226,6 +226,8 @@
   "Abandon heist": "Raubzug aufgeben",
   "Abandon this heist?": "Diesen Raubzug aufgeben?",
   "Abandoning…": "Raubzug wird abgebrochen…",
+  "Abilities disabled": "Fähigkeiten deaktiviert",
+  "Abilities restored": "Fähigkeiten wiederhergestellt",
   "Abilities disabled · Inspect to see why": "Fähigkeiten deaktiviert · Grund ansehen",
   "Abilities on highlighted cards": "Fähigkeiten auf hervorgehobenen Karten",
   "Ability": "Fähigkeit",
@@ -11305,5 +11307,6 @@
   "Trash {0} card from HQ": "{0} Karte aus dem HQ zerstören",
   "{n} from HQ required by {source}": "Von {source} geforderte Karten aus dem HQ — {n}",
   "Adjusted by": "Geändert durch",
-  "Additional cost": "Zusatzkosten"
+  "Additional cost": "Zusatzkosten",
+  "The match log now names visible cards that change strength, subroutines, maximum hand size or memory limits.": "Das Spielprotokoll nennt jetzt die sichtbaren Karten, die Stärke, Subroutinen, das Handkartenlimit oder das Speicherlimit ändern."
 }

@@ -1,4 +1,7 @@
+import { StatTracker } from './statChanges.ts'
+import type { StatChange } from '../types.ts'
 import type { Match } from './match.ts'
+import type { CardTitle } from './messages.ts'
 import { cardOrigin, projectOrigin, ruleOrigin, type LogOrigin } from './logOrigin.ts'
 import * as L from './logMessages.ts'
 import type { ActionLink, BoardDetail, BoardReceipt, BoardEvent, BreakerBoost, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, ReturnEvent, RevealEvent, SabotageEvent, SeatEvent, Side, TransferEvent, TrashEvent, View } from '../types.ts'
@@ -31,6 +34,7 @@ export class History {
   logMessages: L.StructuredLog[] = []
   events: BoardEvent[] = []
   boardReceipts: BoardReceipt[] = []
+  statChanges?: StatChange[]
   count = 0
   previous = 0
   private offset = 0
@@ -94,6 +98,7 @@ function shuffleMessage(side: Side, { count: n, from }: ShuffleBatch, card?: L.M
 export class Transcript {
   // A resumed frame retains the capabilities of the recording that made it.
   hasReceipts = true
+  private stats?: StatTracker
   private game: Match
   private seats: Record<Side | 'omni', History>
   private origin: () => LogOrigin
@@ -102,7 +107,7 @@ export class Transcript {
   private placements: { move: TransferEvent; origin: LogOrigin }[] = []
   private resolutions?: Map<string, LogRef>
   basicCost?: { side: Side; amount: number; kind: 'purge' | 'run' | 'draw' }
-  breakCost?: Extract<BoardDetail, { kind: 'counter' }>
+  breakCost?: { detail: Extract<BoardDetail, { kind: 'counter' }>; card: CardTitle }
   private searched?: Set<Piece>
   private singleReveal?: { card: Piece; event: BoardEvent; at: LogRef }
 
@@ -147,9 +152,15 @@ export class Transcript {
     if (audience) return
     this.publicHistory?.push(text, event, origin)
     const entry = this.mark()
+    if (event?.kind === 'score' || event?.kind === 'steal' || event?.kind === 'addToScore' || event?.kind === 'forfeit') {
+      if (event.uid) {
+        this.stats?.award(event.side, event.uid, event.points ?? 0)
+        this.stats?.activate(event.uid, entry)
+      }
+    }
     if (event?.kind === 'run' && event.start && !event.start.sourceId) this.claimBasic(entry, 'run', event.side)
-    if (event?.kind === 'run' && event.break && this.breakCost?.uid === event.break.source.uid) {
-      this.detail(entry, this.breakCost)
+    if (event?.kind === 'run' && event.break && this.breakCost?.detail.uid === event.break.source.uid) {
+      this.detail(entry, this.breakCost.detail)
       this.breakCost = undefined
     }
     return entry
@@ -198,19 +209,33 @@ export class Transcript {
     }
   }
 
+  turnFace(p: Piece, faceup: boolean, cause = this.origin()) {
+    if (p.faceup === faceup) return
+    const from = Number(p.faceup)
+    p.faceup = faceup
+    for (const h of this.histories)
+      h.statChanges?.push({ stat: 'faceup', side: p.owner, uid: p.uid, from, to: Number(faceup),
+        cause: projectOrigin(cause, h.viewer) })
+  }
+
+  statLink(stat: StatChange['stat'], target: Piece | Side, amount: number, part: string, entry?: LogRef) {
+    this.stats?.link(stat, target, entry ? { entry } : this.origin(), amount, part)
+  }
+
   resetDetails() {
+    for (const history of this.histories) history.statChanges = []
+    this.stats = new StatTracker(this.game)
     this.hasReceipts = true
     for (const history of this.histories) history.boardReceipts.length = 0
     this.resolutions = undefined
     this.basicCost = undefined
-    // If the player paused to choose targets, the debit is already a
-    // standalone detail on that earlier frame. Do not charge it twice.
-    this.breakCost = undefined
   }
 
   // A public effect emits its caption and records these facts together,
   // before a nested trigger can add lines or move the target.
   detail(entry: LogRef, detail: BoardDetail, audience?: Side) {
+    if (detail.kind === 'rez' || detail.kind === 'derez') this.stats?.activate(detail.uid, entry)
+    if (detail.kind === 'subtype') this.stats?.link('iceTypes', detail.uid, { entry })
     for (const history of this.histories) {
       if (audience && !history.hasSeatView(audience)) continue
       history.boardReceipts.push(Object.freeze({ ...detail, at: entry[history.viewer] }))
@@ -298,7 +323,7 @@ export class Transcript {
     for (const history of this.histories) {
       const event = history.hasSeatView(move.side) && handUid ? move : publicMove
       const revealAt = reveal?.[history.viewer]
-      history.silent(revealAt && revealAt !== history.count ? { ...event, revealAt } : event, origin)
+      history.silent(revealAt ? { ...event, revealAt } : event, origin)
     }
   }
 
@@ -375,6 +400,7 @@ export class Transcript {
     for (const history of this.histories) {
       const { viewer } = history
       const event: InstallEvent = { kind: 'install', side, uid }
+      if (card.host) event.host = card.host.uid
       if (origin.source) event.source = origin.source
       if (isVisible(viewer, card)) event.id = card.id
       if (publicZone || history.hasSeatView(side)) event.zone = origin.zone
@@ -382,6 +408,7 @@ export class Transcript {
       history.push(text, event, cause)
     }
     const entry = this.mark()
+    this.stats?.activate(uid, entry)
     if (origin.clickCost) this.detail(entry, { kind: 'clickCost', side, amount: -origin.clickCost })
     return entry
   }
@@ -447,7 +474,9 @@ export class Transcript {
         event.uid = before.uid
       history.push(text, event, receipt ? { entry: receipt.owner } : cause)
     }
-    return this.mark()
+    const entry = this.mark()
+    if (zone === 'installed' || zone === 'hosted') this.stats?.activate(before.uid, entry)
+    return entry
   }
 
   damage(amount: number, type: DamageType, cards: Piece[], from?: Origin | { entry: LogRef }, fatal?: { grip: number; tags: number }, formula?: DamageFormula) {
@@ -488,10 +517,21 @@ export class Transcript {
         { clicks: L.clicks(amount) })), ruleOrigin(kind))
       this.detail(entry, { kind: 'clicks', side, amount: -amount })
     }
+    // Choosing which subroutines to break can pause after spending a
+    // counter. Record the cost now, before the next decision or a restore.
+    if (this.breakCost) {
+      const { card, detail } = this.breakCost
+      this.breakCost = undefined
+      const cost = L.text('Runner spends {counter}', { counter: L.counter(-detail.amount, detail.counter) })
+      const entry = this.from(L.runner(cost, L.card(card)), cardOrigin(card, undefined, detail.uid))
+      this.detail(entry, detail)
+    }
     this.singleReveal = undefined
     this.searched = undefined
     for (const { move, origin } of this.placements) this.transfer(move, undefined, origin)
     this.placements.length = 0
+    this.stats?.finish(this.game, this.histories)
+    this.stats = undefined
     for (const history of this.histories) history.endStep()
   }
 
@@ -501,6 +541,7 @@ export class Transcript {
     const { count, logMessages, events, fatal, boardReceipts } = history
     return {
       log: logMessages.map(m => m.raw), logMessages: logMessages.slice(), logCount: count, events: events.length ? events.slice() : undefined,
+      statChanges: history.statChanges,
       boardReceipts: boardReceipts.length ? boardReceipts.slice() : undefined,
       flatline: fatal && { ...fatal },
     }

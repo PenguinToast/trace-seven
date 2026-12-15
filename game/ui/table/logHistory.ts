@@ -27,7 +27,7 @@ export function logTimes(history: ChangeStep[], first: number, end: number) {
 export function projectStep(previous: View | undefined, view: View, step: number, mode: ChangeStep['mode'], consecutive = true, recordedAt?: number) {
   if (mode !== 'live' && previous && previous.side !== view.side)
     previous = { ...previous, side: view.side }
-  const { rows, targets, clickCosts } = summarizeChanges(previous, view)
+  const { rows, targets, clickCosts } = summarizeChanges(previous, view, consecutive)
   const lines = previous ? newLogMessages(previous, view) : []
   const batch: ChangeStep = {
     step, turn: view.turn, mode, logCount: view.logCount, newLines: lines.length, rows, clickCosts,

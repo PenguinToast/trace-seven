@@ -239,6 +239,8 @@
   "Abandon heist": "強奪を放棄",
   "Abandon this heist?": "この強奪を放棄しますか？",
   "Abandoning…": "放棄中…",
+  "Abilities disabled": "能力は無効",
+  "Abilities restored": "能力が再び有効",
   "Abilities disabled · Inspect to see why": "能力は無効 · 詳細で理由を確認",
   "Abilities on highlighted cards": "ハイライトされたカードの能力",
   "Ability": "能力",
@@ -11344,5 +11346,6 @@
   "Trash {0} card from HQ": "HQからカードを{0}枚トラッシュ",
   "{n} from HQ required by {source}": "{source}によりHQから{n}枚トラッシュする必要があります",
   "Adjusted by": "コストの変更元",
-  "Additional cost": "追加コスト"
+  "Additional cost": "追加コスト",
+  "The match log now names visible cards that change strength, subroutines, maximum hand size or memory limits.": "強度、サブルーチン、手札上限、メモリ制限が変わると、その原因となったカードが見えている場合は対戦ログにカード名が表示されます。"
 }

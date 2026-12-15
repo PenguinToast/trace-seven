@@ -5,10 +5,15 @@ import { def } from './pieces.ts'
 
 export { namedSub } from './ruleIndex.ts'
 
-export function iceSubs(g: Game, ice: Piece): Subroutine[] {
-  const rule = def(ice)
+export function iceSubs(g: Game, ice: Piece, mode?: 'unsuppressed'): Subroutine[] {
+  const rule = mode ? registry[ice.id] : def(ice)
   const subs = (!ice.rezzed ? rule.printedSubs : undefined) ?? rule.subs ?? []
-  return typeof subs === 'function' ? subs(g, ice) : ruleIndex().printedRows(ice.card, subs)
+  const base = typeof subs === 'function' ? subs(g, ice) : ruleIndex().printedRows(ice.card, subs)
+  if (ice.marks.suppressHost && !mode) return base
+  const r = g.run
+  const before = r?.phase === 'encounter-ice' && r.ice === ice ? r.beforeSubs : undefined
+  const extra = r?.gainedSubs?.[ice.uid]
+  return before || extra ? [...(before ?? []), ...base, ...(extra ?? [])] : base
 }
 
 export class EncounterRow implements EncounterSub {
@@ -42,11 +47,27 @@ export function liveInstruction(row: EncounterSub, replacement?: Subroutine, noE
 // Preview and resolution consult the same live sources. Never replace the
 // actual subroutine objects. A source may be blanked or leave play before
 // a row fires, and a nested encounter can still have a live replacement.
-export function replacementSub(g: Game) {
+export function replacementSub(g: Game, observe?: (source: Piece) => void) {
   for (const p of g.activeCards()) {
     const rule = def(p).replacementSub
-    if (rule?.applies(g, p)) return rule
+    if (rule?.applies(g, p)) {
+      observe?.(p)
+      return rule
+    }
   }
+}
+
+// A settled row retains its instruction, even if a replacement has
+// since left play. Use this same list for the board and stat changes.
+export function displayedSubs<T>(g: Game, ice: Piece, replacement: Subroutine | undefined,
+  visit: (instruction: Subroutine, noEnd?: number, row?: EncounterSub) => T) {
+  const r = g.run
+  if (r?.ice !== ice || !(r.subs.length || r.phase === 'encounter-ice'))
+    return g.subs(ice).map(s => visit(s))
+  return r.subs.map(row => {
+    const { instruction, noEnd } = liveInstruction(row, replacement, r.flags.noEtr)
+    return visit(instruction, noEnd, row)
+  })
 }
 
 export function describeSub(instruction: Subroutine, noEnd?: number) {

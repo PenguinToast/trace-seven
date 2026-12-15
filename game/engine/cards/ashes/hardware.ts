@@ -11,7 +11,7 @@ import { removeTag, trashSelf } from '../shared/abilityRules.ts'
 import { combinedCost, describe } from '../../actionTerms.ts'
 import * as L from '../../logMessages.ts'
 import { selectCards } from '../shared/selection.ts'
-import { runChoice } from '../../persistentChoices.ts'
+import { changeRunStrength } from '../shared/ice.ts'
 import { publicCard } from '../../projection.ts'
 import { def, prevented, preventRunEnd } from '../../pieces.ts'
 import { installFee } from '../../installPlan.ts'
@@ -128,6 +128,7 @@ export const hardwareCards: Record<string, Definition> = {
   },
   devil_charm: {
     ai: { discount: devilCharm },
+    strengthReminder: msg('This ice gets −6 strength for the rest of the run.'),
     on: {
       encounter: function* (g, p, t) {
         if (t) return yield* removeDevilCharmConfirm({ g, p, t })
@@ -567,9 +568,7 @@ const removeDevilCharmConfirm = ask({ card: 'devil_charm', choose: 'reduce-ice-s
   function* ({ g, p, t }, accepted): Flow {
     if (!accepted) return
     remove(g, p)
-    const key = 'strength:' + t.uid, r = g.run!
-    r.flags[key] = (r.flags[key] ?? 0) - devilCharm.amount
-    runChoice(g, p, { card: t, rule: 'weaken' })
+    changeRunStrength(g, p, t, -devilCharm.amount)
   })
 
 const simulchipProgramTarget = ask({ card: 'simulchip', choose: 'program-to-trash' },

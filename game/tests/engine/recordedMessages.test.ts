@@ -65,8 +65,10 @@ test('recorded causes can precede the log window but cannot disclose hidden prin
   const caption = { ...event(msg('Draw a card')), cause: entry(4) }
   const movement = { kind: 'transfer', side: 'corp', from: 'deck', destination: 'hand',
     at: 40, offset: 1, cause: entry(40) } as const
+  const limit = { stat: 'handSize', side: 'corp', from: 5, to: 7, cause: entry(40) } as const
   const board = { ...packBoard({
     ...fixture().frame().corp, logCount: 40, log: [caption.raw], logMessages: [caption], events: [movement],
+    statChanges: [limit],
     resources: [{ side: 'corp', kind: 'credits', amount: 1, source: 'Gain credit', sourceMessage: msg('Gain credit'),
       owner: 'unannounced', cause: { kind: 'rule', rule: 'credit' } }],
   }), actions: [] }
@@ -75,6 +77,7 @@ test('recorded causes can precede the log window but cannot disclose hidden prin
   const restored = restoreView(structuredClone(board))
   assert.deepEqual(restored.logMessages, [caption])
   assert.deepEqual(restored.events, [movement])
+  assert.deepEqual(restored.statChanges, [limit])
   assert.equal(restored.resources![0].cause?.kind, 'rule')
 
   const resource = board.resources![0]
@@ -83,6 +86,8 @@ test('recorded causes can precede the log window but cannot disclose hidden prin
     { logMessages: [{ ...compactLog(caption), cause: { kind: 'hidden', id: 'karuna' } }] },
     { events: [{ ...movement, offset: undefined }] },
     { events: [{ ...movement, at: 39 }] },
+    { statChanges: [{ ...limit, cause: entry(41) }] },
+    { statChanges: [{ ...limit, uid: 'private-copy' }] },
     { resources: [{ ...resource, cause: entry(41) }] },
     { resources: [{ ...resource, owner: 40 }] },
   ]) {

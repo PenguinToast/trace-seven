@@ -112,7 +112,7 @@ export function showClicks(side: Side, { from, to, effects }: ClickMotion) {
     const anchors: Element[] = [row]
     let delay = 0
     const steps = effects ?? [{ side, before: from, amount: to - from }]
-    const canFly = effects && !document.querySelector('dialog[open]') && visibleBox(row)
+    const canFly = effects?.some(step => step.source) && !document.querySelector('dialog[open]') && visibleBox(row)
     // Measure once before adding flashes, labels or travelling copies.
     const boxes = canFly ? slots.map(slot => slot.getBoundingClientRect()) : []
     const cues = canFly ? steps.map(step => step.source && cardCue(table, step.source)) : []

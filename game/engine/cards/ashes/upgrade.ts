@@ -17,7 +17,6 @@ import {
   attacks,
   central,
   earned,
-  increase,
   loaded,
   onStart,
   own,
@@ -165,7 +164,7 @@ const reducedServicePayChoice = ask({ card: 'reduced_service', choose: 'power-co
     p,
   ),
   function* ({ g, p }, amount): Flow {
-    return yield* reducedServiceRule.resolve({ p, amount }, g.fund(C, amount))
+    return yield* reducedServiceRule.resolve({ g, p, amount }, g.fund(C, amount))
   })
 
 const tranquilityEffects = effectChoices({ gain: income(C, 2), draw: drawCards(C, 1) })
@@ -198,9 +197,9 @@ const letheiaTrashUpgradeConfirm = ask({ card: 'letheia_nisei', choose: 'trash-t
     return yield* letheiaNiseiRule.resolve({ g, position }, g.trash(p))
   })
 
-const reducedServiceRule = cardRule('reduced_service', function* ({ p, amount }: { p: Piece; amount: number }): Flow {
-    increase(p, 'power', amount)
-  }, (child, state) => child.pays('corp', undefined, state.amount))
+const reducedServiceRule = cardRule('reduced_service', function* ({ g, p, amount }: CardContext & { amount: number }): Flow {
+  addCounters(g, p, 'power', amount)
+}, (child, state) => child.pays('corp', undefined, state.amount))
 
 const gankedRule = cardRule('ganked', function* ({ g, target }: { g: Game; target: Piece }): Flow {
   yield* g.encounterIce(target)

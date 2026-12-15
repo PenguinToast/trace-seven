@@ -1,8 +1,20 @@
 import type { BoardEvent, Side, View } from './types.ts'
 import type { StructuredLog } from './engine/logMessages.ts'
 import { legacyLog } from './engine/legacyLog.ts'
-import { firstNewLine } from './engine/logWindow.ts'
+import { boardEvents, firstNewLine } from './engine/logWindow.ts'
 export { boardEvents } from './engine/logWindow.ts'
+
+// Installs and moves share a public destination. If a copy moves
+// twice in one decision only the last arrival can own its final slot.
+export function hostMoves(before: View, after: View, events = boardEvents(before, after)) {
+  const moves = new Map<string, { host: string; at: number }>()
+  for (const e of events)
+    if (e.kind === 'install' && e.uid && e.host) moves.set(e.uid, { host: e.host, at: e.at })
+  for (const r of after.boardReceipts ?? [])
+    if (r.kind === 'move' && r.host && r.at > (moves.get(r.uid)?.at ?? before.logCount ?? 0))
+      moves.set(r.uid, { host: r.host, at: r.at })
+  return moves
+}
 
 // The public log and exported replays store turn dividers as plain lines.
 export const turnHeader = (turn: number, side: Side) => `Turn ${turn} · ${side}`

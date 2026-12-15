@@ -1,6 +1,5 @@
 import { needPayment } from '../../requirements.ts'
 import { activated, needCounter } from '../../activated.ts'
-import { attachInstalled } from '../../pieces.ts'
 import { abilityLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { describe } from '../../actionTerms.ts'
@@ -13,7 +12,6 @@ import {
   alternatives,
   breaker,
   core,
-  counter,
   customBreak,
   eligible,
   expel,
@@ -61,7 +59,7 @@ export const programCards: Record<string, Definition> = {
     counterBreak: { counter: 'power', cost: 1, amount: 1, mode: 'power' },
     ...switchPump('sentry', 2, 3),
     install: orderAs('fixed', function* (g, p) {
-      counter(p, 'power', 6)
+      g.loadCounters(p, 'power', 6, 'install')
     }),
     abilities: alternatives(
       abilityMode(
@@ -89,7 +87,7 @@ export const programCards: Record<string, Definition> = {
 
     ...breaker('code gate', 1, 1, 0, 0),
     install: orderAs('fixed', function* (g, p) {
-      counter(p, 'power', 1)
+      g.loadCounters(p, 'power', 1, 'install')
     }),
     strength: (g, p) => p.counters.power ?? 0,
     abilities: activated({
@@ -191,7 +189,7 @@ export const programCards: Record<string, Definition> = {
         if (!hosted.length) return 'inert'
         if (!hosted.some(q => !q.faceup)) return 'noTargets'
       }, function* (g, p) {
-        for (const q of g.hosted(p)) q.faceup = true
+        for (const q of g.hosted(p)) g.turnFace(q, true)
       }),
     },
     abilities: alternatives(
@@ -213,7 +211,7 @@ export const programCards: Record<string, Definition> = {
 }
 
 const hyperbaricRule = cardRule('hyperbaric', function* ({ g, p }: CardContext): Flow {
-    g.boost(p, () => counter(p, 'power', 1))
+    g.boost(p, () => g.loadCounters(p, 'power', 1, 'boost'))
   }, (child, state) => child.pays(state.p.owner, state.p, hyperbaricCost, 'ability'))
 
 const abaasyTrashCardTarget = ask({ card: 'abaasy', choose: 'card-to-trash-for-draw' },
@@ -230,8 +228,8 @@ const hushRehostTarget = ask({ card: 'hush', choose: 'new-ice-host' },
     false,
     p,
   ),
-  function* ({ p }, t): Flow {
-    if (t) attachInstalled(p, t)
+  function* ({ g, p }, t): Flow {
+    if (t) g.rehost(t, p)
   })
 
 const ngaExpendConfirm = ask({ card: 'nga', choose: 'spend-power-to-sabotage' },

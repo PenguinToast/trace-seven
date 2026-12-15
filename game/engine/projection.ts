@@ -1,8 +1,9 @@
 import { attachmentSuppression, suppressionMessage } from './suppression.ts'
 import { cardName, msg, type Message } from './messages.ts'
 import { def } from './pieces.ts'
-import { describeSub, liveInstruction, replacementSub } from './encounterSubs.ts'
+import { describeSub, displayedSubs, replacementSub } from './encounterSubs.ts'
 import { hasPurgeEffect } from './purge.ts'
+import { winGoal } from './playerStats.ts'
 import type { Action, Face, Player, RunTraversal, Side, View } from '../types.ts'
 import { choiceValue, duringRun, sourcePiece, type AbilityLimit, type Decision, type Game, type Option, type Piece, type Run } from './api.ts'
 
@@ -62,14 +63,34 @@ export function hqVisible(g: Game, p: Piece): boolean {
   )
 }
 
+export const displayedIceTypes = ['barrier', 'code gate', 'sentry']
+
+export function identityBlanker(g: Game, active?: readonly Piece[]) {
+  // Identities are already blank during server selection and stay blank
+  // while the event resolves its last choice, even after the run is gone.
+  if (g.flags.blank) return (active ?? g.activeCards()).find(p => p.marks.resolving && def(p).blanksIdentities && publicCard(p))
+}
+
+export function suppressionBy(g: Board, p: Piece, blanking?: Piece):
+  { source: { id: string; uid: string }; until: NonNullable<Face['suppressed']>['until'] } | undefined {
+  if (p.zone === 'identity' && blanking) return { source: blanking, until: 'event' }
+  if (p.zone !== 'installed') return
+  if (p.marks.muted) {
+    // The declaration survives the source leaving play, until the
+    // target is reinstalled with a new marks object.
+    const held = g.turnChoices?.findLast(t => t.mutes && t.installation === p.marks)
+    if (held) return { source: { id: held.choice.id, uid: held.choice.source },
+      until: held.through === g.serial ? 'corpTurn' : 'nextCorpTurn' }
+  }
+  if (g.run?.publicSource && g.blankRoot(p)) return { source: g.run.publicSource, until: 'run' }
+}
+
 // Never expose a stable handle for a hidden hand card. A revealed HQ
 // card is only visible to the Runner for the breach that exposed it.
 export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
   const r = g.run
   const running = duringRun(g)
-  // Identities are already blank during server selection and stay blank
-  // while the event resolves its last choice, even after the run is gone.
-  const blanking = g.flags.blank && active.find(p => p.marks.resolving && def(p).blanksIdentities && publicCard(p))
+  const blanking = identityBlanker(g, active)
   const replacement = r?.phase === 'encounter-ice' && r.subs.length ? replacementSub(g) : undefined
   const suppressed = new Map<Piece, Message>()
   const face = (p: Piece, force = false): Face => {
@@ -77,18 +98,12 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
     if (p.zone === 'other' || p.zone === 'aside')
       f.otherZone = p.marks.removed ? 'removed' : p.marks.resolving || p.marks.playing ? 'resolving' : 'aside'
     if (p.rezzed) f.rezzed = true
-    if (p.zone === 'identity' && blanking) f.suppressed = { source: blanking.id, until: 'event' }
+    const disabled = suppressionBy(g, p, blanking)
+    if (disabled) f.suppressed = { source: disabled.source.id, until: disabled.until }
     if (p.host && (p.zone === 'installed' || p.zone === 'hosted'))
       f.hostedState = p.zone === 'installed' ? 'installed' : 'held'
     if (Object.keys(p.counters).length) f.counters = { ...p.counters }
     if (p.zone === 'installed') {
-      if (r?.publicSource && g.blankRoot(p)) f.suppressed = { source: r.publicSource.id, until: 'run' }
-      if (p.marks.muted) {
-        // The public declaration survives the ice leaving play. Reinstalling
-        // the resource gives it a new marks object and ends the link.
-        const held = g.turnChoices?.findLast(t => t.mutes && t.installation === p.marks)
-        if (held) f.suppressed = { source: held.choice.id, until: held.through === g.serial ? 'corpTurn' : 'nextCorpTurn' }
-      }
       if (viewer === p.owner && g.serial > 0 && p.installed === g.serial) f.installedThisTurn = true
       const h = g.hosted(p)
       if (h.length) f.hosted = h.map((q) => face(q))
@@ -124,13 +139,11 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
       }
       if (p.card.type === 'agenda') f.advancement = g.advancement(p)
       if (p.card.type === 'ice' && p.zone === 'installed') {
-        if (r?.ice === p) f.iceTypes = ['barrier', 'code gate', 'sentry'].filter((type) => g.subtype(p, type))
-        if (r?.ice === p && (r.subs.length || r.phase === 'encounter-ice'))
-          f.subs = r.subs.map(s => {
-            const { instruction, noEnd } = liveInstruction(s, replacement, r.flags.noEtr)
-            return { ...describeSub(instruction, noEnd), broken: s.broken, fired: s.fired, ...(s.native === false && { granted: true }) }
-          })
-        else f.subs = g.subs(p).map(s => ({ ...describeSub(s), broken: false, fired: false, ...(s.native === false && { granted: true }) }))
+        if (r?.ice === p) f.iceTypes = displayedIceTypes.filter(type => g.subtype(p, type))
+        f.subs = displayedSubs(g, p, replacement, (s, noEnd, row) => ({
+          ...describeSub(s, noEnd), broken: !!row?.broken, fired: !!row?.fired,
+          ...((row ?? s).native === false && { granted: true }),
+        }))
       }
     } else if (viewer === 'runner' && p.owner === 'corp' && p.zone === 'installed' && p.server && p.marks.runnerSeen) {
       f.seenId = p.id
@@ -179,7 +192,7 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
       other: pile(p.other.filter(q => !q.host)),
       clicks: p.clicks,
       credits: p.credits,
-      goal: g.goal + g.mod('goal', p.identity, s),
+      goal: winGoal(g, s),
       points: p.points,
       handSize,
       ...(handSizeSources && { handSizeSources }),

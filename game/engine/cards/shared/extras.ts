@@ -21,7 +21,7 @@ export const gain = (n: number): Effect =>
 
 export const count = (n: number): Effect =>
   orderAs('fixed', function* (g, p) {
-    p.counters.agenda = n
+    g.loadCounters(p, 'agenda', n - (p.counters.agenda ?? 0), 'score')
   })
 
 export { forfeit } from '../../agenda.ts'
