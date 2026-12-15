@@ -2,7 +2,7 @@ import { cardFlight, handLanding, type CardFlight } from './cardFlight.ts'
 import { settledCenter } from './glide.ts'
 import { midX, midY, visibleBox } from './motionElements.ts'
 import { duration } from '../animationSpeed.ts'
-import { clearFlight } from './motionLifecycle.ts'
+import { clearFlight, trackFlight } from './motionLifecycle.ts'
 import { runLight } from './runLight.ts'
 import { hqTurn } from './hqFlip.ts'
 
@@ -103,7 +103,13 @@ export function pulseHQ(table: Element, uid: string, delay: number) {
     fx(neighbor, [normal, { ...dim, offset: turned }, { ...dim, offset: arrived }, normal], ms)
   }
   document.body.append(layer)
-  return { face, clear: clearFlight(layer, moves, card, ...(hq ? [hq] : [])) }
+  // Pressing a decision precedes confirmation. Let the face keep moving
+  // through the press (including keyboard navigation and replay steps).
+  const clear = trackFlight(moves, () => layer.remove(), hq ? [card, hq] : [card], undefined, event =>
+    event instanceof KeyboardEvent ? event.key !== 'Escape' :
+      event.type === 'pointerdown' && event.target instanceof Element &&
+        !!event.target.closest('[data-access=steal], [data-access=trash], .nextMove'))
+  return { face, clear }
 }
 
 // The desk slides into place while the card turns. Measure both ends at

@@ -51,6 +51,23 @@ export function previousHandSlot(positions: Map<string, DOMRect>, uid: string) {
   return box && fanPose.get(box)
 }
 
+// Called only for a confirmed loss of the focused HQ face. The button
+// stays in the fan while its foreground printing moves and may enlarge.
+export function departingPulse(positions: Map<string, DOMRect>, uid: string) {
+  const card = document.querySelector<HTMLElement>('.hqPulseCard[data-access-uid="' + CSS.escape(uid) + '"]')
+  if (!card) return
+  const style = getComputedStyle(card)
+  const scale = parseFloat(style.scale) || 1
+  const box = card.getBoundingClientRect()
+  const slot: HandSlot = {
+    box, angle: parseFloat(style.rotate), width: parseFloat(style.width) * scale,
+    strip: parseFloat(style.height) * scale, clip: 'inset(0px)', back: false, surface: card.querySelector('img')!,
+  }
+  positions.set(uid, box)
+  fanPose.set(box, slot)
+  return slot
+}
+
 // Reserve each departing back once. The old rectangle belongs to this
 // revision only, so simultaneous plays, costs and draws share one plan.
 export function prepareSleeves(positions: Map<string, DOMRect>, side: Side,
