@@ -3,15 +3,15 @@ import type { Face, Side, View } from '../../types.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { copyChoiceTile } from '../cards/pickMotion.ts'
 import { cardFlight, pose } from './cardFlight.ts'
-import { handAngle, opponentAngle } from './drawFeedback.ts'
+import { departingArt, liftHand } from './handPickup.ts'
 import { boardFlash, midX, midY, previousFace, visibleBox } from './motionElements.ts'
 import { clearFlight } from './motionLifecycle.ts'
-import { handOrigin, pileCaption, pileDestination } from './pileAnchor.ts'
+import { handOrigin, pileCaption, pileDestination, takeHandSlot, type HandSlot } from './pileAnchor.ts'
 import { discardName } from './piles.ts'
 import type { ZoneMove } from './zoneMoves.ts'
 import './discardMotion.css'
 
-type Cell = { box: DOMRect; tile: HTMLElement; crop?: string }
+type Cell = { box: DOMRect; tile: HTMLElement; image: HTMLImageElement | null; crop?: string }
 
 // Place the full face behind its tile's frame. Compact tiles center and
 // crop a larger image, with the illustration lower down on ice.
@@ -39,18 +39,19 @@ export function discardGrid(table: HTMLElement) {
     const tile = copyChoiceTile(cell, box)
     const image = cell.querySelector('img')
     const crop = image ? cropTransform(image, box, tile.hasAttribute('data-full-art')) : undefined
-    cells.set(cell.dataset.uid!, { box, tile, crop })
+    cells.set(cell.dataset.uid!, { box, tile, image, crop })
   }
   return { cells, mat: scroll.closest('.arena')!.getBoundingClientRect(), bounds }
 }
 
 // Lift first, then peel away along the same curve as the light trail.
-function slip(box: DOMRect, angle: number, end: { x: number; y: number }) {
+function slip(box: DOMRect, angle: number, end: { x: number; y: number }, upper: boolean) {
   const x = midX(box), y = midY(box), dx = end.x - x, dy = end.y - y
-  const lift = Math.min(box.height * .22, Math.max(0, y - box.height * .6))
+  const lift = upper ? -box.height * .4 : Math.min(box.height * .22, Math.max(0, y - box.height * .6))
   // The desktop Heap can sit level with the hand. Clear the kept cards
   // even when the trip is almost entirely horizontal.
-  const bend = Math.min(120, Math.min(y - lift, end.y) * .58,
+  const room = upper ? innerHeight - Math.max(y - lift, end.y) : Math.min(y - lift, end.y)
+  const bend = (upper ? -1 : 1) * Math.min(120, Math.max(0, room) * .58,
     Math.max(Math.abs(dy) * .235, Math.min(Math.abs(dx) * .25, box.height * .7)))
   const turn = dx > 0 ? 1 : -1
   const size = Math.min(.5, 25 / box.width)
@@ -77,15 +78,18 @@ export function animateDiscards(events: ZoneMove[], before: View, positions: Map
   const table = document.querySelector<HTMLElement>('.table')!
   const arena = table.querySelector<HTMLElement>('.arena')!
   const mat = arena.getBoundingClientRect()
-  const { layer, moves, fx } = cardFlight('slipstream')
+  const batch = cardFlight('slipstream')
+  const { layer, moves, fx } = batch
 
-  function card(parent: Element, side: Side, face: Face | undefined, width: number, cell?: Cell, delay = 0) {
+  function card(parent: Element, side: Side, face: Face | undefined, width: number, cell?: Cell, delay = 0, slot?: HandSlot) {
     const el = document.createElement('div')
     el.className = 'slipCard ' + side
     el.style.width = width + 'px'
-    const print = cell?.tile.querySelector('img')
+    const copy = cell?.tile.querySelector('img')
+    const print = cell?.image && !cell.image.isConnected ? cell.image : copy
+    if (copy !== print) copy?.remove()
     if (print) print.className = 'cardart'
-    const image = print ?? previousFace(side, face, art)
+    const image = slot ? departingArt(slot) : print ?? previousFace(side, face, art)
     el.append(image)
     parent.append(el)
     if (cell) {
@@ -160,28 +164,27 @@ export function animateDiscards(events: ZoneMove[], before: View, positions: Map
     for (const [i, move] of group.entries()) {
       const face = move.uid ? cards.find(f => f.uid === move.uid) : undefined
       const cell = face && grid?.cells.get(face.uid)
-      const origin = face && !grid ? positions.get(face.uid) : undefined
+      const slot = grid && side === before.side ? undefined : takeHandSlot(positions, side, move.uid)
       const far = side !== before.side
-      const old = origin && visibleBox(far ? table : arena, origin)
       // Hidden hands supply a count and sleeves only. If both compact
       // pile anchors coincide, just pulse the destination.
       const fan = far && handOrigin(positions, side)
       const source = face && grid
         ? { x: midX(grid.bounds), y: Math.min(midY(grid.bounds), grid.mat.bottom - 30) }
         : fan ? { x: midX(fan), y: midY(fan) } : hand
-      if (!cell && !old && (i >= 4 || Math.hypot(source.x - pile.x, source.y - pile.y) < 28)) continue
-      const box = cell?.box ?? old ?? new DOMRect(source.x - 21, source.y - 29, 42, 58)
-      const angle = old && face ? (far ? opponentAngle : handAngle)(cards.indexOf(face), cards.length) : 0
-      const { frames, trail } = slip(box, angle, pile)
+      if (!cell && !slot && (i >= 4 || Math.hypot(source.x - pile.x, source.y - pile.y) < 28)) continue
+      const box = cell?.box ?? slot?.box ?? new DOMRect(source.x - 21, source.y - 29, 42, 58)
+      const { frames, trail } = slip(box, slot?.angle ?? 0, pile, far && !!slot)
       const streak = document.createElement('i')
       streak.className = 'slipTrail ' + side
       layer.append(streak)
       const delay = i * stagger
-      const { el, image } = card(layer, side, face, box.width, cell, delay)
-      if (!cell && !old) frames[0].opacity = 0
+      const parent = slot ? liftHand(batch, slot, delay) : layer
+      const { el, image } = card(parent, side, face, slot?.width ?? box.width, cell, delay, slot)
+      if (!cell && !slot) frames[0].opacity = 0
       fx(el, frames, 356, delay)
       fx(streak, trail, 356, delay)
-      if (face && side === 'corp') {
+      if (face && side === 'corp' && !slot?.back) {
         const back = previousFace(side)
         el.append(back)
         fx(image, [{ rotate: 'y 0deg', easing: 'ease-in' }, { rotate: 'y 90deg' }], 72, delay + 103)

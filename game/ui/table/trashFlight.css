@@ -6,11 +6,6 @@
   overflow: hidden;
 }
 .still :is(.trashFlight, .handPickup) { display: none; }
-.trashLift { position: absolute; inset: 0; }
-.trashLift > * { position: absolute; }
-.pickupCard { translate: -50% -50%; border-radius: 6%; }
-.departingBack { transform: rotate(180deg); }
-.departingBack > svg { transform: translateY(-60%); }
 .trashFlight > *, .trashHalf > *, .trashCut > * { position: absolute; }
 .trashHalf > .choiceTile { inset: 0; }
 .trashHalf :is(.cardart, .cardback) {

@@ -37,7 +37,8 @@ import { CardRows } from './cardRows.ts'
 import { useOpponentMotion } from './opponentMotion.ts'
 import { flightTile, installedSelector, visibleBox } from './motionElements.ts'
 import { holdGlides } from './glide.ts'
-import { handOrigin, previousHandSlot, rememberHands } from './pileAnchor.ts'
+import type { SleevePlan } from './sleeveMotion.ts'
+import { handOrigin, prepareSleeves, previousHandSlot, rememberHands, takeHandSlot, type HandSlot } from './pileAnchor.ts'
 
 // A click and its resulting frame arrive separately. Preserve the originating
 // card rectangle across both steps so installs can fly from their actual seat.
@@ -48,7 +49,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   const { view: v, brief: b } = snap
   const playback = review?.playback
   const [plays] = useState(() => new PlayMotion())
-  const flight = useRef<{ uid: string; box: DOMRect } | undefined>(undefined)
+  const flight = useRef<{ uid: string; box: DOMRect; slot?: HandSlot; drop?: DOMRect } | undefined>(undefined)
+  const change = useRef<SleevePlan | undefined>(undefined)
   const grid = useRef<ReturnType<typeof discardGrid>>(undefined)
   const paid = useRef<ReturnType<typeof handPicks>>(undefined)
   const prev = useRef<View>(v),
@@ -103,17 +105,17 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const keys = plan.gripBreak?.cards ?? plan.pickKeys ?? (a?.pickPurpose === 'trash' ? [a.key] : undefined)
     paid.current = keys && handPicks(table.current!, keys)
     // A selection may finish lifting after the last frame was recorded.
-    if (v.pickProgress) rememberHands(table.current!, v, positions.current)
+    if (v.pickProgress || a?.card || keys) rememberHands(table.current!, v, positions.current)
     // The player may have scrolled to the card since the last frame.
     for (const uid of [a?.card, ...(plan.trashInstalled ?? a?.replaces ?? [])]) {
       if (!uid || !positions.current.has(uid)) continue
       // Keep the visible slot when the last pick resolves the whole group.
-      if (v.pickProgress && previousHandSlot(positions.current, uid)) continue
+      if (previousHandSlot(positions.current, uid)) continue
       const el = document.querySelector('.arena [data-uid="' + CSS.escape(uid) + '"]')
       if (el) positions.current.set(uid, flightTile(el).getBoundingClientRect())
     }
     if (a?.kind === 'play' && a.card && positions.current.has(a.card)) {
-      flight.current = { uid: a.card, box: drop ?? positions.current.get(a.card)! }
+      flight.current = { uid: a.card, box: drop ?? positions.current.get(a.card)!, drop, slot: previousHandSlot(positions.current, a.card) }
     } else if (v.phase === 'action') flight.current = undefined
   }
 
@@ -242,6 +244,14 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       positions.current = m
       return
     }
+    if (p !== v) {
+      const before = p[far].hand.length, after = v[far].hand.length
+      const drawn = draws.find(d => d.side === far)?.count ?? 0
+      const returned = transfers.filter(e => e.side === far && e.destination === 'hand').length
+      const key = [b.id, far, v.turn, events.at(-1)?.at ?? v.events?.at(-1)?.at, before, after].join('/')
+      const plan = prepareSleeves(positions.current, far, before, after, drawn, returned, key)
+      change.current = before !== after || plan.leaving.length ? plan : undefined
+    }
     const track = (stop?: () => void) => { if (stop) pileFlights.current.push(stop) }
     track(run.show(table.current!))
     const pending = flight.current
@@ -250,17 +260,26 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       const play = events.findLast(e => e.kind === 'play')
       const fromHand = pending && play?.side === v.side && play.uid === pending.uid && play.zone === 'hand'
       const busy = !!(awards.length || hits.length || dealing || trash.length || transfers.length || discards.length || shuffles.length || reveals.length)
-      plays.update(p, v, events, positions.current, busy, cardArt, fromHand ? pending.box : undefined)
+      plays.update(p, v, events, positions.current, busy, cardArt, fromHand ? pending.drop : undefined)
       if (play) flight.current = undefined
     }
     const arriving = new Map(installs.map(e => [e.uid, e]))
     const landings: (() => void)[] = []
-    if (v !== p && showPile) landings.push(...hostArrivals(p, v, cardArt, uid => {
+    function installOrigin(uid: string, old?: DOMRect) {
       const install = arriving.get(uid)
-      const hand = install?.handUid
-      if (install?.zone === 'hand' && install.side !== v.side) return handOrigin(positions.current, install.side, hand)
-      return hand && pending?.uid === hand ? pending.box : positions.current.get(hand ?? uid)
-    }))
+      if (!install) return { box: positions.current.get(uid) }
+      const hand = install.handUid
+      const held = hand && pending?.uid === hand ? pending : undefined
+      const box = install.zone === 'hand' && install.side !== v.side ? handOrigin(positions.current, install.side, hand)
+        : hand ? held?.box ?? positions.current.get(hand)
+        : install.zone === 'hosted' ? old : undefined
+      if (held) flight.current = undefined
+      const source = install.zone === 'hand' ? takeHandSlot(positions.current, install.side, hand) ?? held?.slot : undefined
+      const drop = held?.drop
+      const slot = drop && source ? { ...source, box: drop, width: drop.width, strip: drop.height, angle: 0, clip: 'inset(0px)' } : source
+      return { box, slot }
+    }
+    if (v !== p && showPile) landings.push(...hostArrivals(p, v, cardArt, installOrigin))
     const movements: Animation[] = []
     if (p !== v && (v.heist || v.mission)) track(animateObjective(table.current!, p, v))
     if (!v.winner && p !== v) for (const side of ['corp', 'runner'] as const) {
@@ -283,7 +302,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     // A returning piece of ice can trash its hosted cards in the same step.
     if (transfers.length || reveals.length)
       track(animateZoneMoves(transfers, reveals, p, v, positions.current, cardArt))
-    if (shuffles.length) track(animateShuffle(shuffles, transfers))
+    if (shuffles.length) track(animateShuffle(shuffles, transfers, p, v, positions.current))
     if (v !== p && !v.winner) {
       const surfaces = [...v.rig, ...v.servers.flatMap(s => [...s.root, ...s.ice])]
       const remaining = new Set(surfaces.map(f => f.uid))
@@ -308,12 +327,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       if (install && showPile && !el.closest('.hand')) {
         // The incoming Runner card can spend a decision off the mat
         // while its host or memory payment is chosen.
-        const held = install.handUid && pending?.uid === install.handUid ? pending : undefined
-        const hand = install.zone === 'hand' && install.side !== v.side ? handOrigin(positions.current, install.side, install.handUid)
-          : install.handUid ? held?.box ?? positions.current.get(install.handUid)
-          : install.zone === 'hosted' ? old : undefined
-        if (held) flight.current = undefined
-        const stop = animateInstall(el, install, hand)
+        const { box, slot } = installOrigin(key, old)
+        const stop = animateInstall(el, install, box, slot)
         if (stop) {
           landings.push(stop)
           continue
@@ -349,7 +364,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     }
   }, [v, timeline, stackCopies, groupRig, rigOrder])
 
-  useOpponentMotion(table, timeline, v)
+  useOpponentMotion(table, timeline, v, change)
 
   // Auto can mount, resize or collapse the fan between game revisions.
   // Snapshot it after layout, and drop origins as the player scrolls away.
@@ -362,11 +377,36 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       if (watchHand) atHand.current = mat.scrollTop + mat.clientHeight >= mat.scrollHeight - 2
       if (!reduce) rememberHands(el, v, positions.current)
     }
-    if (!reduce) rememberHands(el, v, positions.current)
-    if (!watchHand && (reduce || !el.dataset.opponentHand)) return
+    if (reduce && !watchHand) return
+    const hand = el.querySelector('.hand')
+    let stale = false
+    let pending = 0
+    const remeasure = () => {
+      if (!pending) pending = requestAnimationFrame(() => {
+        pending = 0
+        locate()
+      })
+    }
+    if (!reduce) {
+      rememberHands(el, v, positions.current)
+      // Layout reads during a deal can catch a surviving card halfway
+      // through its old tilt. A remote action has no click to refresh it.
+      hand?.addEventListener('transitionend', remeasure)
+      queueMicrotask(() => {
+        if (stale) return
+        const glides = el.querySelector('.opponentHand')?.getAnimations({ subtree: true })
+          .filter(move => move.id === 'boardMotion')
+        if (glides?.length) void Promise.allSettled(glides.map(move => move.finished)).then(() => {
+          if (!stale) remeasure()
+        })
+      })
+    }
     mat.addEventListener('scroll', locate, true)
     window.addEventListener('resize', locate)
     return () => {
+      stale = true
+      cancelAnimationFrame(pending)
+      hand?.removeEventListener('transitionend', remeasure)
       mat.removeEventListener('scroll', locate, true)
       window.removeEventListener('resize', locate)
     }

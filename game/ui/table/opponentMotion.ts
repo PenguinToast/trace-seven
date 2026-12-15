@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { rival } from '../../protocol.ts'
 import type { View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
+import type { SleevePlan } from './sleeveMotion.ts'
 import { trackGlide } from './glide.ts'
 
 type Slot = { el: HTMLElement; x: number; y: number; height: number; pose: string; move?: Animation }
@@ -15,19 +16,16 @@ function slot(row: HTMLElement, el: HTMLElement, hidden: boolean): Slot {
   return { el, x, y, height: el.offsetHeight, pose: getComputedStyle(el).transform }
 }
 
-function settle(old: Fan, next: Fan, hidden: boolean, preparing: boolean) {
-  // A hidden draw or loss starts at the middle of the fan. Match the
-  // surviving backs from the two outer edges, without any card handles.
-  const before = old.slots.length, after = next.slots.length
-  const common = Math.min(before, after)
-  const left = Math.floor(common / 2), right = common - left
+function settle(old: Fan, next: Fan, hidden: boolean, preparing: boolean, plan?: SleevePlan) {
   for (const [i, card] of next.slots.entries()) {
+    const source = hidden ? plan?.slots[i] : undefined
     const prior = !hidden ? old.slots.find(s => s.el === card.el)
-      : i < left ? old.slots[i] : i >= after - right ? old.slots[i + before - after] : undefined
+      : typeof source === 'number' ? old.slots[source] : undefined
     // The overflow count replaces a sleeve. Fade it at its own size.
     if (!prior || hidden && prior.el.className !== card.el.className) {
       // A draw can mount the first card after markHandArrivals ran.
-      if (preparing && (hidden || !old.count)) card.el.dataset.arrived = ''
+      if (preparing && typeof source === 'string' && card.el.matches('.fanBack')) card.el.dataset.arrived = source
+      else if (preparing && !hidden && !old.count) card.el.dataset.arrived = ''
       else if (!card.el.hasAttribute('data-arrived')) {
         card.move = card.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration(145), easing: 'ease-out' })
         card.move.id = 'boardMotion'
@@ -45,7 +43,7 @@ function settle(old: Fan, next: Fan, hidden: boolean, preparing: boolean) {
   }
 }
 
-export function useOpponentMotion(table: RefObject<HTMLElement | null>, timeline: string, v: View) {
+export function useOpponentMotion(table: RefObject<HTMLElement | null>, timeline: string, v: View, change: RefObject<SleevePlan | undefined>) {
   const last = useRef<Fan | undefined>(undefined)
   useLayoutEffect(() => {
     // A count change first renders at the old card size. Wait for the
@@ -53,6 +51,8 @@ export function useOpponentMotion(table: RefObject<HTMLElement | null>, timeline
     let stale = false
     queueMicrotask(() => {
       if (stale) return
+      const plan = change.current
+      change.current = undefined
       const root = table.current!
       const row = root.querySelector<HTMLElement>('.opponentHand:not([data-hq-access])')
       const old = last.current
@@ -62,7 +62,7 @@ export function useOpponentMotion(table: RefObject<HTMLElement | null>, timeline
       const hidden = row?.dataset.hand === 'hidden'
       const elements = row ? [...row.querySelectorAll<HTMLElement>(hidden ? '.opponentFan > span' : ':scope > button')] : []
       const still = root.closest('.still')
-      if (!still && old && old.row === row && old.key === key && old.count === count && old.width === width &&
+      if (!still && !plan && old && old.row === row && old.key === key && old.count === count && old.width === width &&
           old.slots.length === elements.length && old.slots.every((s, i) => s.el === elements[i] && s.height === s.el.offsetHeight)) return
       for (const card of old?.slots ?? []) {
         // A quick follow-up can interrupt a glide. Its painted transform
@@ -74,8 +74,8 @@ export function useOpponentMotion(table: RefObject<HTMLElement | null>, timeline
       if (still || !row && count) return
       const next = { row, key, width, count, slots: row ? elements.map(el => slot(row, el, hidden)) : [] }
       last.current = next
-      if (row && old?.key === key && old.count !== count && (old.row === row || !old.count))
-        settle(old, next, hidden, root.hasAttribute('data-preparing'))
+      if (row && old?.key === key && (old.count !== count || plan) && (old.row === row || !old.count))
+        settle(old, next, hidden, root.hasAttribute('data-preparing'), plan)
     })
     return () => { stale = true }
   })

@@ -2,23 +2,28 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { BoardEvent } from '../../types.ts'
 import { hqOrder, hqOrigins } from '../../ui/table/hqOrder.ts'
-import { stolenFromHQ } from '../../ui/table/agendaFeedback.ts'
+import { departingHQ } from '../../ui/table/agendaFeedback.ts'
 
 const seen = (id: string, index = 0) => ({ id, uid: 'seen-' + index })
 const back = (index: number) => ({ uid: 'hidden-' + index })
 const access = (id: string, index: number): BoardEvent =>
   ({ kind: 'run', at: index, side: 'runner', access: { id, from: 'hq', index } })
 
-test('An HQ steal takes the previously focused copy or the matching visible handle, never a title alone', () => {
+test('An HQ steal or paid trash takes the previously focused copy or the matching visible handle, never a title alone', () => {
   const steal = { kind: 'steal', at: 1, side: 'runner', id: 'offworld_office', uid: 'scored', from: 'hq' } as const
   const other = seen(steal.id), accessed = seen(steal.id, 1)
   const hand = [other, accessed, back(2)]
-  assert.equal(stolenFromHQ(steal, hand, accessed), accessed)
-  assert.equal(stolenFromHQ(steal, hand), undefined)
-  assert.equal(stolenFromHQ(steal, [other, back(1)], accessed), undefined)
-  assert.equal(stolenFromHQ({ ...steal, from: 'rd' }, hand, accessed), undefined)
+  const trash = { kind: 'trash', side: 'corp', zone: 'hand', from: 'hq', id: accessed.id } as const
+  assert.equal(departingHQ(trash, hand, accessed), accessed)
+  assert.equal(departingHQ(trash, hand), undefined)
+  assert.equal(departingHQ({ ...trash, zone: 'root' }, hand, accessed), undefined)
+  assert.equal(departingHQ({ ...trash, id: 'other' }, hand, accessed), undefined)
+  assert.equal(departingHQ(steal, hand, accessed), accessed)
+  assert.equal(departingHQ(steal, hand), undefined)
+  assert.equal(departingHQ(steal, [other, back(1)], accessed), undefined)
+  assert.equal(departingHQ({ ...steal, from: 'rd' }, hand, accessed), undefined)
   const actual = { id: steal.id, uid: steal.uid }
-  assert.equal(stolenFromHQ(steal, [other, actual]), actual)
+  assert.equal(departingHQ(steal, [other, actual]), actual)
 })
 
 test('HQ reveals use distinct anonymous slots that survive alias changes and replay seeks', () => {

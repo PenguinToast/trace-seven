@@ -1,0 +1,4 @@
+.trashLift { position: absolute; inset: 0; }
+.trashLift > * { position: absolute; }
+.pickupCard { translate: -50% -50%; border-radius: 6%; }
+.pickupCard > .choiceTile { width: 100%; }

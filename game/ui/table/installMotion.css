@@ -18,7 +18,7 @@
 }
 .installFlight > svg path { opacity: 0; stroke-dasharray: 38 170; }
 .installFlight > svg path[stroke-width="2"] { stroke: color-mix(in srgb, var(--c) 32%, white); }
-.installFlight > :is(.cardart, .cardback) {
+.installFlight > :is(.cardart, .cardback), .installPrint {
   position: absolute;
   left: 0;
   top: 0;
@@ -27,6 +27,8 @@
   filter: drop-shadow(0 8px 12px #050a15aa);
   opacity: 0;
 }
+.installPrint > * { position: absolute; inset: 0; }
+.installPrint > .cardback:not(:only-child) { opacity: 0; }
 .installBuild {
   position: absolute;
   inset: 0;
