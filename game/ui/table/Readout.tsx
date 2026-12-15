@@ -203,7 +203,8 @@ export function Readout({ icon, label, localizedLabel, heading, help, onTipChang
         const { signal } = tracking.current = new AbortController()
         // WebKit can dismiss the parent dialog along with the popover.
         // A single Escape should leave the player on the same row.
-        anchor.closest('dialog')?.addEventListener('keydown', event => {
+        const panel = anchor.closest<HTMLElement>('dialog[open], .chatPanel')
+        panel?.addEventListener('keydown', event => {
           if (event.key !== 'Escape' || event.isComposing) return
           event.preventDefault()
           event.stopPropagation()
@@ -212,7 +213,7 @@ export function Readout({ icon, label, localizedLabel, heading, help, onTipChang
         window.addEventListener('resize', hide, { signal })
         // Tab can scroll a dialog row before or after focus. Bring it
         // into view first and ignore the queued scroll if it hasn't moved.
-        const focusedRow = anchor.matches(':focus-visible') && anchor.closest('dialog[open]')
+        const focusedRow = panel && anchor.matches(':focus-visible')
         if (focusedRow) anchor.scrollIntoView({ block: 'nearest', inline: 'nearest' })
         const start = focusedRow && anchor.getBoundingClientRect()
         window.addEventListener('scroll', e => {

@@ -1,0 +1,24 @@
+.timeReadout + .statTip {
+  width: max-content;
+  min-width: 144px;
+  padding: 9px 12px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.timeReadout + .statTip strong {
+  color: #adc6d7;
+  font: 14px/1.3 bar;
+}
+.eventTimes {
+  display: grid;
+  align-items: baseline;
+  color: #adc6d7;
+  font-size: 14px;
+}
+.eventTimes:has(.eventFirst) { grid-template-columns: auto 1fr; }
+.eventTimes > span:nth-child(2).eventLast,
+.eventTimes > .eventFirst:last-child { padding-left: 14px; text-align: right; }
+.eventLast { font: 18px/1.25 cond; color: #f0f7fb; }
+.eventAge { grid-column: 1 / -1; color: var(--mint); }
+.eventTimes:has(.eventFirst) .eventAge { text-align: right; }
+.eventFirst { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 5px; }
+.eventDate { display: block; }

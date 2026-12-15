@@ -81,7 +81,7 @@ export function LocaleSettings() {
       {Object.entries(languages).map(([tag, name]) => <option lang={tag} key={tag} value={tag}>{name}</option>)}
     </Select>
     {failed && <button onClick={retry}>{t('Retry language download')}</button>}
-    <label htmlFor="log-clock">{t('Match log clock')}</label>
+    <label htmlFor="log-clock">{t('In-game clock')}</label>
     <Select id="log-clock" value={logClock} onChange={e => setLogClock(e.target.value as LogClockFormat)}>
       <option value="auto">{t('Browser default')}</option>
       <option value="12">{t('12-hour')}</option>

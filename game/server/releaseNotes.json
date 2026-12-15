@@ -975,5 +975,12 @@
     "changes": [
       "In the puzzle builder, a single Runner reply can now specify which server to run, where to host a card, or which grip cards to trash and which subroutines to break."
     ]
+  },
+  {
+    "id": "in-game-chat-timestamps",
+    "title": "In-game chat timestamps",
+    "changes": [
+      "Tap or hover over the sender’s name in match chat to see when a message was sent. Chat and the match log use the same clock format."
+    ]
   }
 ]

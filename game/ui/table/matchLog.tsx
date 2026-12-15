@@ -29,7 +29,7 @@ import { receiptFaces, receiptText } from './feedbackText.ts'
 import { describeChange, type ChangeStep } from './changeSummary.ts'
 import { breakCaptions, logRows } from './breakLog.ts'
 import type { LogTimeMode } from './useTableControls.ts'
-import { LogTime, logClock } from './LogTime.tsx'
+import { LogTime, useLogClock, type LogClock } from './LogTime.tsx'
 import { earlierReplaySteps, logTimes } from './logHistory.ts'
 import { english } from '../../engine/messages.ts'
 import { LogClickCost } from './LogClickCost.tsx'
@@ -144,7 +144,7 @@ function Inspect({ part, close }: { part: LogPart; close: () => void }) {
 // Keep the disclosure and card links separate so a tap on a title
 // always inspects the card, including when it is the entire caption.
 function EventLine({ entry, expanded, link, clock, children }: {
-  clock: ReturnType<typeof logClock>
+  clock: LogClock
   entry: Entry
   expanded: boolean
   link: ReceiptLink
@@ -211,7 +211,7 @@ const Entries = memo(function Entries({
 }) {
   const language = useLanguage()
   const { title, t, locale } = language
-  const clock = useMemo(() => logClock(locale, timed, live, language.logClock), [locale, timed, live, language.logClock])
+  const clock = useLogClock(timed, live)
   const art = useLogArt()
   function cardLink(p: LogPart, className: string, key?: string | number) {
     if (!p.id || !cards[p.id]) return <span key={key}>{p.text}</span>

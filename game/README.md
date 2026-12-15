@@ -353,7 +353,9 @@ In the full log, set **Timestamps** to **Off**, **Full log only** or **Board and
 
 Until you change **Timestamps**, opening the log selects **Full log only** if the event column is at least 480 pixels wide, or **Off** if it’s narrower. Rotating or resizing leaves that choice in place until you reopen the log. Your browser remembers any setting you choose, and saved preferences always apply.
 
-Rows and tooltips use your browser’s 12- or 24-hour clock by default. Choose a format in **Settings → Match log clock** to override it.
+In **Chat**, hover, tap or focus a sender’s name to see when the message was sent, even with Match log timestamps off. Chat messages stay out of replays.
+
+The Match log and in-game chat use your game language and your browser’s 12- or 24-hour clock by default. Choose a format in **Settings → In-game clock** to override it.
 
 Open **Match log** to see who spent clicks, gained or spent credits, took a tag or lost bad publicity. A click icon before an action means it cost one click. A number beside the icon shows a larger cost, such as **2** for a Double. A trailing **×2** means the action happened twice. Players and spectators see the cost even with details collapsed. A run surcharge or a click refund has its own entry. Older recordings only show the costs they recorded. Sure Gamble shows the **−5₡** cost and **+9₡** payout separately. A split payment lists what came from your pool, run credits and each paying card. Hover over a linked card for a preview or select it to read its rules.
 
