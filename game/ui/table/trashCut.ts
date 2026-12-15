@@ -77,9 +77,10 @@ export function sever(
     if (motion?.reveal) {
       const face = sign < 0 ? motion.reveal : motion.reveal.cloneNode(true) as HTMLElement
       half.append(face)
-      fx(surface, [{ rotate: 'y 0deg' }, { rotate: 'y 90deg' }], approach / 2, delay, 'ease-in')
+      fx(surface, [{ rotate: `y ${slot?.turn ?? 0}deg` }, { rotate: 'y 90deg' }], approach / 2, delay, 'ease-in')
       fx(face, [{ rotate: 'y -90deg' }, { rotate: 'y 0deg' }], approach / 2, delay + approach / 2, 'ease-out')
-    }
+    } else if (slot?.turn)
+      fx(surface, [{ rotate: `y ${slot.turn}deg` }, { rotate: 'y 0deg' }], approach / 2, delay, 'ease-out')
     const rim = part(half, 'trashRim', box.width / 2, box.height / 2)
     rim.style.width = length + 3 + 'px'
     rim.style.rotate = angle + 'rad'

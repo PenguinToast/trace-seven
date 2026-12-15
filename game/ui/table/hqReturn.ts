@@ -1,3 +1,4 @@
+import { interruptedTurn } from './hqTurn.ts'
 import { previousHandSlot, rememberPose } from './handOrigins.ts'
 import { paintedPose } from './cardPose.ts'
 import { cardFlight, type CardFlight } from './cardFlight.ts'
@@ -10,9 +11,14 @@ const raised = new WeakMap<Element, { face: HTMLElement; clear: () => void }>()
 
 // A confirmed steal or trash owns the slot, even if the next copy
 // reuses its button. Retire the pulse before queuing any return.
-export function departingPulse(positions: Map<string, DOMRect>, uid: string) {
+export function departingAccess(positions: Map<string, DOMRect>, uid: string) {
   const slot = previousHandSlot(positions, uid)
   const active = slot && raised.get(slot.surface)
+  const flip = slot && interruptedTurn(slot.surface)
+  if (flip) {
+    active?.clear()
+    return rememberPose(positions, uid, flip)
+  }
   if (!active) return
   const pose = paintedPose(active.face)
   const image = active.face.querySelector('img')!

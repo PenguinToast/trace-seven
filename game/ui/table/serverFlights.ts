@@ -3,6 +3,7 @@ import { boardEvents } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { settledCenter } from './glide.ts'
+import { captureHQTurn } from './hqTurn.ts'
 import { boardFlash, cancelCardFlip, flightTile, midX, midY } from './motionElements.ts'
 import { prepareFlight, clearFlight } from './motionLifecycle.ts'
 import './serverFlights.css'
@@ -142,7 +143,10 @@ export class ServerFlights extends Component<Props> {
 
   getSnapshotBeforeUpdate(previous: Props) {
     const { row, view } = this.props
-    if (view === previous.view || view.winner || !row.current || row.current.closest('.still')) return null
+    if (view === previous.view || !row.current || row.current.closest('.still')) return null
+    if (previous.view.accessing?.from === 'hq' && previous.view.focus)
+      captureHQTurn(row.current, previous.view.focus.uid)
+    if (view.winner) return null
     const events = boardEvents(previous.view, view)
     const flights: Flight[] = []
     const capture = (kind: Flight['kind'], uids: string[]) => {

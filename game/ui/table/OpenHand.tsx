@@ -20,7 +20,7 @@ export function AgendaValue({ face }: { face: Face }) {
 export function FanBack({ index, count, controls }: { index: number; count: number; controls: BoardControls }) {
   const side = rival(controls.v.side)
   const angle = ((count - 1) / 2 - index) * Math.min(4, 16 / Math.max(1, count - 1))
-  return <span ref={trackSleeve} className="fanBack" style={{ transform: `translateY(${-(angle ** 2) / 8}%) rotate(${angle}deg)` }}>
+  return <span ref={trackSleeve} className="fanBack" style={{ '--hq-index': index, transform: `translateY(${-(angle ** 2) / 8}%) rotate(${angle}deg)` } as CSSProperties}>
     <Sleeve side={side} back={controls.cardBacks?.[side]} />
   </span>
 }
@@ -66,7 +66,7 @@ export function OpenHand({ controls, compact, slots, access, fan }: Props) {
     // Reserve the visible part of the slot for points, even when the
     // next sleeve turns faceup. The closing flip inherits the same pose.
     return {
-      '--angle': angle + 'deg', '--rise': rise + '%',
+      '--angle': angle + 'deg', '--rise': rise + '%', '--hq-index': access ? index : undefined,
       '--points-x': access && index < count - 1 ? 'calc(var(--step) / 2)' : undefined,
     } as CSSProperties
   }

@@ -67,6 +67,7 @@ function depart(row: HTMLElement, slot: Server, corp: boolean, scroll: number) {
 
 type Mat = {
   key: string
+  timeline: string
   panel?: PanelHeight
   bottom: number
   scroll: number
@@ -171,7 +172,17 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
     const arena = row.parentElement!
     const scrolled = () => { if (last.current) last.current.scroll = row.scrollLeft }
     const panned = () => { if (last.current) last.current.scrollTop = arena.scrollTop }
-    const resized = () => last.current?.panel?.stop?.()
+    // Rotation can change the desk without changing the menu. Capture
+    // its new height, leaving the mat's old coordinates invalidated.
+    const resized = () => {
+      const old = last.current
+      if (!old?.panel) return
+      old.panel.stop?.()
+      old.panel = fitPanel(arena, undefined, ms)
+    }
+    // A fold can split the mat without changing the window size.
+    const folds = [matchMedia('(horizontal-viewport-segments: 2)'), matchMedia('(vertical-viewport-segments: 2)')]
+    for (const fold of folds) fold.addEventListener('change', resized)
     row.addEventListener('scroll', scrolled)
     arena.addEventListener('scroll', panned)
     window.addEventListener('resize', resized)
@@ -179,6 +190,7 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
       row.removeEventListener('scroll', scrolled)
       arena.removeEventListener('scroll', panned)
       window.removeEventListener('resize', resized)
+      for (const fold of folds) fold.removeEventListener('change', resized)
     }
   }, [siteRow])
   useLayoutEffect(() => {
@@ -197,9 +209,10 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
       if (skip) return
       const still = !!row.closest('.still')
       const arena = row.parentElement!
-      const key = timeline + '/' + arena.clientWidth + '/' + innerHeight + '/' + still
+      const key = arena.clientWidth + '/' + innerHeight + '/' + still
       const old = last.current
-      const previous = old?.key === key ? old : undefined
+      const current = old?.timeline === timeline ? old : undefined
+      const previous = current?.key === key ? current : undefined
       // Leave deliberate pans and manual scrolling alone. If the hand was
       // at the edge, keep it there as the panel grows or shrinks. During
       // an interrupted slide the old transform can still extend scrollHeight.
@@ -211,11 +224,11 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
       if (mobile && previous && !keepServers && previous.scrollTop >= previous.bottom - 2 && !chosen && !v.run &&
           v.phase === 'action' && !boardPanning() && arena.scrollTop !== bottom)
         arena.scrollTop = bottom
-      const next: Mat = { key, scroll: row.scrollLeft, scrollTop: Math.min(bottom, arena.scrollTop), bottom,
+      const next: Mat = { key, timeline, scroll: row.scrollLeft, scrollTop: Math.min(bottom, arena.scrollTop), bottom,
         sites: new Map(), rows: new Map() }
       last.current = next
       if (!still) {
-        next.panel = fitPanel(arena, previous?.panel, ms)
+        next.panel = fitPanel(arena, current?.panel, ms)
         for (const el of row.querySelectorAll<HTMLElement>('.sites > .site'))
           if (el.offsetWidth) next.sites.set(el, layout(el, corp))
         for (const part of arena.querySelectorAll<HTMLElement>(':scope > *')) {
@@ -243,7 +256,7 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
           for (const el of next.sites.keys()) if (el.dataset.central) revealServer(el, corp)
         return
       }
-      if (old.key !== key) {
+      if (!previous) {
         for (const part of old.rows.values()) part.glide?.move.cancel()
         for (const slot of old.sites.values()) {
           slot.glide?.move.cancel()

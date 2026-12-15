@@ -35,6 +35,7 @@ export function holdHand(slots: HandSlot[]) {
     card.style.width = slot.width + 'px'
     card.style.height = slot.strip + 'px'
     card.style.rotate = slot.angle + 'deg'
+    if (slot.turn) card.style.transform = `rotateY(${slot.turn}deg)`
     card.append(departingArt(slot))
   }
   return layer
