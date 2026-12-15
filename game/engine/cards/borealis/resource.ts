@@ -1,3 +1,4 @@
+import { needCounter } from '../../activated.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
@@ -8,10 +9,11 @@ import { risk } from '../../encounterData.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { optionalWhen, orderAs, registry } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
-import { amounts, charge, chargeOne, identifyMark, placePower, sabotage } from '../shared/events.ts'
+import { needTag, amounts, charge, chargeOne, identifyMark, placePower, sabotage } from '../shared/events.ts'
 import { bypass } from '../shared/runs.ts'
 import { spendForAccess, spendPower } from '../shared/rig.ts'
 import {
+  needRemote,
   R,
   ability,
   addPowerOnce,
@@ -26,7 +28,6 @@ import {
   power,
   remote,
   trashMode,
-  thereIsRemote,
 } from '../shared/resources.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
@@ -77,7 +78,7 @@ export const resourceCards: Record<string, Definition> = {
         return yield* lightTheFireRule.resolve({ cost: 'trash', g, p }, trashSelf.pay(g, p))
       },
       1,
-      (g) => thereIsRemote(g),
+      needRemote,
     ),
     when: { success: ownRun },
     on: {
@@ -129,7 +130,7 @@ export const resourceCards: Record<string, Definition> = {
       trashMode('gain', { ...lunch.terms, cue: 'credits' },
         ({ ability, g }, payment) => noFreeLunchRule.resolve({ ability, g }, payment)),
       trashMode('remove-tag', removeTag.terms,
-        (state, payment) => noFreeLunchRule.resolve(state, payment), 0, g => g.runner.tags > 0),
+        (state, payment) => noFreeLunchRule.resolve(state, payment), 0, needTag),
     ),
   },
   daeg_first_net_cat: { on: { score: charge, steal: charge } },
@@ -168,7 +169,7 @@ export const resourceCards: Record<string, Definition> = {
       trashMode('draw', chartRoomDraw.terms,
         ({ ability, g }, payment) => stoneshipChartRoomRule.resolve({ ability, g }, payment)),
       trashMode('charge', { effect: msg('Charge an installed card'), cue: 'charge' },
-        (state, payment) => stoneshipChartRoomRule.resolve(state, payment), 0, g => g.rig.some(q => power(q) > 0)),
+        (state, payment) => stoneshipChartRoomRule.resolve(state, payment), 0, g => g.rig.some(q => power(q) > 0) ? undefined : msg('Requires an installed card with a power counter.')),
     ),
   },
   tsakhia_bankhar_gantulga: {
@@ -230,7 +231,7 @@ export const resourceCards: Record<string, Definition> = {
         return yield* drNukaVrolyckRule.resolve({ g }, !power(p) ? g.trash(p) : resolved())
       },
       1,
-      (_g, p) => power(p) >= nukaCost,
+      (_g, p) => needCounter(p, 'power', nukaCost),
     ),
   },
 }

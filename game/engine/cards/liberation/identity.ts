@@ -1,3 +1,4 @@
+import { needRun, needCounter } from '../../activated.ts'
 import { describe } from '../../actionTerms.ts'
 import { grantAccess } from '../shared/runs.ts'
 import { namedSub } from '../../encounterSubs.ts'
@@ -84,7 +85,7 @@ export const identityCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* arissanaRochaNahuStreetArtistTarget({ g, p })
       },
-      (g) => duringRun(g) && g.runner.hand.some((t) => type(t, 'program') && g.canInstall(t)),
+      g => needRun(g) ?? (g.runner.hand.some(t => type(t, 'program') && g.canInstall(t)) ? undefined : msg('No eligible program')),
     ),
     when: { runEnd: (g, p) => !!p.marks.trashProgram },
     on: {
@@ -130,7 +131,7 @@ export const identityCards: Record<string, Definition> = {
         g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -1 }, L.corp(L.text('Corp spends {counter} to look at {server}', { counter: L.counter(1, 'power'), server: L.msg('R&D') }), L.card(p)))
         yield* topInstall(true)(g, p)
       },
-      (g, p) => p.counters.power > 0,
+      (_g, p) => needCounter(p, 'power'),
     ),
   },
   sebastiao_souza_pessoa_activist_organizer: {

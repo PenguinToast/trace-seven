@@ -67,7 +67,7 @@ export const identityCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* hyoubuRevealChoice({ g, p })
       },
-      (g) => g.runner.hand.length + g.runner.deck.length > 0,
+      g => g.runner.hand.length || g.runner.deck.length ? undefined : msg('The grip and stack are empty.'),
     ),
   },
   hoshiko_shiro_untold_protagonist: {

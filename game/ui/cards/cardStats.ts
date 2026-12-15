@@ -1,6 +1,7 @@
 import { cardCounterKinds, counterOn, type CardCounter } from '../../cardCounters.ts'
 import type { Language } from '../i18n/translator.ts'
-import { cardName, english, joinMessages, msg, named } from '../../engine/messages.ts'
+import { attachmentSuppression, suppressionMessage } from '../../engine/suppression.ts'
+import { english, joinMessages, msg, named } from '../../engine/messages.ts'
 import { cards } from '../../catalog.ts'
 import type { Face } from '../../types.ts'
 import { titleMessage } from './names.ts'
@@ -28,17 +29,8 @@ export const counterNames: Record<string, string> = {
   badPub: 'bad publicity counter',
 } satisfies Record<CardCounter, string>
 
-const durations = {
-  event: 'until this event finishes resolving',
-  run: 'while this run targets this server',
-  corpTurn: 'until the end of this turn',
-  nextCorpTurn: 'through the end of the next Corp turn',
-}
-
-export function suppressionNote({ source, until }: NonNullable<Face['suppressed']>, language?: Language) {
-  return (language?.translate ?? english)(
-    msg('{0} · Abilities disabled {1}', cardName(cards[source]), msg(durations[until])),
-  )
+export function suppressionNote(suppressed: NonNullable<Face['suppressed']>, language?: Language) {
+  return (language?.translate ?? english)(suppressionMessage(suppressed))
 }
 
 // Counters and hosted cards can be public even when the card's title is hidden.
@@ -94,7 +86,7 @@ export function cardStats(
   if (opts.hosted && face.hosted?.length) add('hosted', face.hosted.length, 'hosted card')
   const attachment = face.hosted?.find(f => f.suppressesHost)
   const disabled = face.suppressed ? suppressionNote(face.suppressed, opts.language)
-    : attachment ? render(msg('{0} · Only printed subroutines remain while hosted', titleMessage(attachment))) : undefined
+    : attachment ? render(attachmentSuppression(titleMessage(attachment))) : undefined
   if (disabled) stats.push({ kind: 'suppressed', count: undefined, description: disabled })
   return stats
 }

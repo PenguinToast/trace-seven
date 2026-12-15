@@ -1,9 +1,10 @@
+import { needRun } from '../../activated.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { duringRun, optionalWhen, orderAs } from '../../api.ts'
+import { optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import {
   C,
@@ -22,7 +23,7 @@ import {
   type,
 } from '../shared/characters.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
-import { placePower } from '../shared/events.ts'
+import { needTag, placePower } from '../shared/events.ts'
 
 const trashToStop = 'bioroid'
 const bioroids = (g: Game) =>
@@ -79,7 +80,7 @@ export const identityCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* topanInstallTarget({ g, p })
       },
-      (g) => g.runner.hand.some((t) => g.canInstall(t, 2)),
+      g => g.runner.hand.some(t => g.canInstall(t, 2)) ? undefined : msg('No card can be installed now'),
     ),
   },
   barry_baz_wong_tri_maf_veteran: trigger(
@@ -122,7 +123,7 @@ export const identityCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* leoTrashBioroidTarget({ g, p })
       },
-      (g) => duringRun(g) && !!bioroids(g).length,
+      g => needRun(g) ?? (bioroids(g).length ? undefined : msg('No rezzed bioroid at the attacked server.')),
     ),
   },
   poetri_luxury_brands_all_the_rage: {
@@ -186,7 +187,7 @@ export const identityCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* synapseGlobalFasterThanThoughtRule.resolve({ g }, g.removeTags(1, p))
       },
-      (g) => !!g.runner.tags,
+      needTag,
     ),
   },
   bangun_when_disaster_strikes: {

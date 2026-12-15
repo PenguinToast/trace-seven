@@ -1,4 +1,5 @@
-import { cardName, msg } from './messages.ts'
+import { attachmentSuppression, suppressionMessage } from './suppression.ts'
+import { cardName, msg, type Message } from './messages.ts'
 import { def } from './pieces.ts'
 import { describeSub, liveInstruction, replacementSub } from './encounterSubs.ts'
 import { hasPurgeEffect } from './purge.ts'
@@ -70,6 +71,7 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
   // while the event resolves its last choice, even after the run is gone.
   const blanking = g.flags.blank && active.find(p => p.marks.resolving && def(p).blanksIdentities && publicCard(p))
   const replacement = r?.phase === 'encounter-ice' && r.subs.length ? replacementSub(g) : undefined
+  const suppressed = new Map<Piece, Message>()
   const face = (p: Piece, force = false): Face => {
     const f: Face = { uid: p.uid }
     if (p.zone === 'other' || p.zone === 'aside')
@@ -90,6 +92,10 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
       if (viewer === p.owner && g.serial > 0 && p.installed === g.serial) f.installedThisTurn = true
       const h = g.hosted(p)
       if (h.length) f.hosted = h.map((q) => face(q))
+      if (p.marks.suppressHost && isVisible(viewer, p)) {
+        const source = h.find(q => def(q).suppressHost && isVisible(viewer, q))
+        if (source) suppressed.set(p, attachmentSuppression(cardName(source)))
+      }
     }
     if (force || isVisible(viewer, p)) {
       f.id = p.id
@@ -129,6 +135,7 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
     } else if (viewer === 'runner' && p.owner === 'corp' && p.zone === 'installed' && p.server && p.marks.runnerSeen) {
       f.seenId = p.id
     }
+    if (p.owner === viewer && f.suppressed) suppressed.set(p, suppressionMessage(f.suppressed))
     return f
   }
   const pile = (cards: Piece[]) => cards.map((p) => face(p))
@@ -184,7 +191,7 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
           }),
     }
   }
-  return { face, pile, player }
+  return { face, pile, player, suppressed }
 }
 
 export function runTraversal(g: Game, r: Run): RunTraversal {

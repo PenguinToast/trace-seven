@@ -1,3 +1,4 @@
+import { activated, needCounter } from '../../activated.ts'
 import { attachInstalled } from '../../pieces.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { choiceLabels } from '../modeLabels.ts'
@@ -21,7 +22,7 @@ import {
   draw,
   freeRun,
   gain,
-  hasTag,
+  needUntagged,
   hwProg,
   defineInstall,
   defineModes,
@@ -87,6 +88,11 @@ const privilegedAccessModes = defineModes('privileged_access', 'tag', (g, p) => 
 
 const strikeFund = { credits: 4 }
 
+const spreeOffer = describe('Spend 1 power counter to move an installed trojan', {
+  effect: msg('Host 1 installed trojan program on a piece of ice protecting the attacked server'),
+  cost: L.counter(1, 'power'), cue: 'host',
+})
+
 export const eventCards: Record<string, Definition> = {
   strike_fund: {
     ai: { refill: strikeFund },
@@ -148,7 +154,7 @@ export const eventCards: Record<string, Definition> = {
     tagsBeforeAccess: success => success === 'hq',
     accessBonus: (_g, _p, { success }) => success === 'hq' ? 1 : 0,
     when: { success: (g) => g.run?.server === 'hq' },
-    canPlay: (g) => !hasTag(g),
+    playRestriction: needUntagged,
     play: runAt('hq'),
     on: {
       success: function* (g) {
@@ -177,7 +183,7 @@ export const eventCards: Record<string, Definition> = {
     },
     modes: privilegedAccessModes,
     breachPreview: { from: 'archives' },
-    canPlay: (g) => !hasTag(g),
+    playRestriction: needUntagged,
     play: runAt('archives'),
     when: { tag: (_g, p, source) => p === source, replaceBreach: g => g.run?.server === 'archives' },
     on: {
@@ -243,21 +249,20 @@ export const eventCards: Record<string, Definition> = {
     },
 
     play: runOn('spree', undefined, { before: function (_g, p) { counter(p, 3, 'power') } }),
-    abilities: (g, p, s) =>
-      s === R && p.counters.power > 0 && site(g)?.ice.length && g.rig.some((t) => g.subtype(t, 'trojan'))
-        ? [
-            {
-              kind: 'ability',
-              ...describe('Spend 1 power counter to move an installed trojan', {
-                effect: msg('Host 1 installed trojan program on a piece of ice protecting the attacked server'),
-                cost: L.counter(1, 'power'), cue: 'host',
-              }),
-              exec: function* () {
-                return yield* spreeAbilitiesExecTarget({ g, p })
-              },
-            },
-          ]
-        : [],
+    abilities: activated({
+      terms: spreeOffer.terms,
+      need: (g, p) => needCounter(p, 'power')
+        ?? (site(g)?.ice.length ? undefined : msg('No eligible ice'))
+        ?? (g.rig.some(t => g.subtype(t, 'trojan')) ? undefined : msg('Requires an installed trojan.')),
+    }, (g, p) => [
+      {
+        kind: 'ability',
+        ...spreeOffer,
+        exec: function* () {
+          return yield* spreeAbilitiesExecTarget({ g, p })
+        },
+      },
+    ]),
   },
   trick_shot: {
     ai: { access: { server: 'rd', when: 'source', cards: 1 } },

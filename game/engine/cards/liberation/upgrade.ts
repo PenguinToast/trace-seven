@@ -1,3 +1,5 @@
+import { needCredits } from '../../requirements.ts'
+import { needUnused } from '../../activated.ts'
 import * as L from '../../logMessages.ts'
 import { publicCard } from '../../projection.ts'
 import { derez } from '../shared/extras.ts'
@@ -9,7 +11,7 @@ import { turnLimit } from '../../turnLimits.ts'
 import { runChoice } from '../../persistentChoices.ts'
 import { orderAs } from '../../api.ts'
 import { encounterRez } from '../shared/corpTiming.ts'
-import { psi } from '../shared/events.ts'
+import { needThreat, psi } from '../shared/events.ts'
 import { accessOrigin } from '../../pieces.ts'
 import {
   C,
@@ -73,7 +75,7 @@ export const upgradeCards: Record<string, Definition> = {
     ai: { optional: angelique },
     ...expend({ effect: msg('Do 1 meat damage') }, (g, p) => g.damage(1, 'meat', p), {
       label: msg('Expend for 1 meat damage'),
-      available: g => threat(g) >= 3,
+      need: g => needThreat(g, 3),
     }),
     when: { access: (_g, p) => p.rezzed },
     access: function* (g, p) {
@@ -111,7 +113,7 @@ export const upgradeCards: Record<string, Definition> = {
         return yield* theHoloManAbilitiesTarget({ g, p, site })
       },
       1,
-      (g, p) => once(g, p) && g.money(C) >= holoCost,
+      (g, p) => needUnused(g, p) ?? needCredits(holoCost, g.money(C)),
     ),
   },
   isaac_liberdade: {

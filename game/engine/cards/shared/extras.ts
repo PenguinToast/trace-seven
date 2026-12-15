@@ -2,7 +2,8 @@ import { ask } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { english, msg, type Message } from '../../messages.ts'
 import { abilityOffer, type ActionTerms } from '../../actionTerms.ts'
-import { actionAbility, orderAs, registry } from '../../api.ts'
+import { activated, needCounter, type Requirement } from '../../activated.ts'
+import { orderAs, registry } from '../../api.ts'
 import { printedAction } from './click.ts'
 import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnChoice } from '../../persistentChoices.ts'
@@ -55,31 +56,28 @@ export const paid =
     terms: ActionTerms,
     badge: Message,
     fn: Effect,
-    when: (g: Game, p: Piece) => boolean = () => true,
+    need?: Requirement,
     click = false,
   ): Definition['abilities'] =>
-  actionAbility((g, p, side, phase) =>
-    side === 'corp' &&
-    (!click || (phase === 'action' && g.corp.clicks > 0)) &&
-    p.counters.agenda >= agendaCost &&
-    when(g, p)
-      ? [
-          {
-            kind: 'ability',
-            ...abilityOffer(terms, click ? 1 : 0, counter),
-            pickVerb: english(badge), pickVerbMessage: badge,
-            exec: function* () {
-              p.counters.agenda -= agendaCost
-              p.marks.used = g.serial
-              if (click) g.changeClicks('corp', -1, p, 'included')
-              const spend = { kind: 'counter', uid: p.uid, counter: 'agenda', amount: -agendaCost } as const
-              g.logBoard(click ? [spend, { kind: 'clicks', side: 'corp', amount: -1 }] : spend, L.corp(click ? L.text('Corp spends {clicks} and {counter}', { clicks: L.clicks(1), counter })
-                : L.text('Corp spends {counter}', { counter }), L.card(p)))
-              yield* fn(g, p)
-            },
-          },
-        ]
-      : [], printedAction(terms, Number(click), counter))
+  activated({
+    ...printedAction(terms, Number(click), counter), side: 'corp',
+    need: (g, p, side, phase) => needCounter(p, 'agenda', agendaCost) ?? need?.(g, p, side, phase),
+  }, (g, p) => [
+    {
+      kind: 'ability',
+      ...abilityOffer(terms, click ? 1 : 0, counter),
+      pickVerb: english(badge), pickVerbMessage: badge,
+      exec: function* () {
+        p.counters.agenda -= agendaCost
+        p.marks.used = g.serial
+        if (click) g.changeClicks('corp', -1, p, 'included')
+        const spend = { kind: 'counter', uid: p.uid, counter: 'agenda', amount: -agendaCost } as const
+        g.logBoard(click ? [spend, { kind: 'clicks', side: 'corp', amount: -1 }] : spend, L.corp(click ? L.text('Corp spends {clicks} and {counter}', { clicks: L.clicks(1), counter })
+          : L.text('Corp spends {counter}', { counter }), L.card(p)))
+        yield* fn(g, p)
+      },
+    },
+  ])
 
 export const both = (effect: Effect): Definition => ({ score: effect, steal: effect })
 

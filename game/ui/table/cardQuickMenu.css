@@ -15,7 +15,7 @@ dialog.cardQuickMenu[open][data-side=corp] { --c: #ffb48c; }
 dialog.cardQuickMenu[open]::after { content: none; }
 dialog.cardQuickMenu::backdrop { background: transparent; backdrop-filter: none; }
 body:has(.cardQuickMenu[open]) .hoverPreview { visibility: hidden; }
-.cardQuickMenu button {
+.cardQuickMenu :is(.quickInspect, .quickMove) {
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -32,7 +32,7 @@ body:has(.cardQuickMenu[open]) .hoverPreview { visibility: hidden; }
   overflow-wrap: anywhere;
   font: 17px/1.16 cond;
 }
-.cardQuickMenu button:is(:hover, :focus-visible) { background: #274458; }
+.cardQuickMenu :is(.quickInspect, .quickMove):is(:hover, :focus-visible) { background: #274458; }
 .cardQuickMenu .quickInspect {
   border-bottom: 1px solid #375165;
   margin-bottom: 3px;
@@ -52,4 +52,5 @@ body:has(.cardQuickMenu[open]) .hoverPreview { visibility: hidden; }
 .quickMove > svg { align-self: flex-start; margin-top: 2px; }
 .quickTerms small { flex: 0 0 100%; color: #bbcfdf; font: 14px/1.25 bar, sans-serif; letter-spacing: 0; text-transform: none; }
 .quickMove[data-caution] :is(small, strong) { color: #ffba97; }
-@media (any-pointer: coarse) { .cardQuickMenu button { min-height: 44px; } }
+.quickMove[aria-disabled=true] :is(small, .quickCost) { color: inherit; }
+@media (any-pointer: coarse) { .cardQuickMenu :is(.quickInspect, .quickMove) { min-height: 44px; } }

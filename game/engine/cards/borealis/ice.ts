@@ -115,7 +115,7 @@ export const iceCards: Record<string, Definition> = {
     subs: [trashProgram, trashProgram],
   },
   bloop: {
-    canRez: (g, p, discount) => discount === Infinity || harmonic(g).length > 0,
+    rezRestriction: (g, p, discount) => discount === Infinity || harmonic(g).length ? undefined : msg('Requires another rezzed harmonic ice.'),
     additionalRezCost: function* (g, p) {
       return yield* bloopDerezCostTarget({ g, p })
     },

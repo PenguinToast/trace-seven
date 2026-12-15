@@ -118,8 +118,9 @@ export const assetCards: Record<string, Definition> = {
     ai: { deferredIncome: true },
   },
   plutus: {
-    canRez: (g, _p, discount) =>
-      discount === Infinity || g.corp.hand.length >= 3 || g.corp.scored.some((c) => !c.marks.noForfeit),
+    rezRestriction: (g, _p, discount) =>
+      discount === Infinity || g.corp.hand.length >= 3 || g.corp.scored.some(c => !c.marks.noForfeit)
+        ? undefined : msg('Requires 3 cards in HQ or an agenda to forfeit.'),
     additionalRezCost: function* (g, p) {
       const agendas = g.corp.scored.filter((c) => !c.marks.noForfeit)
       if (agendas.length && g.corp.hand.length >= 3) return yield* plutusConfirm({ g, p })

@@ -1,3 +1,5 @@
+import { needHostIce } from '../../breakRequirements.ts'
+import { activated, needCounter } from '../../activated.ts'
 import { addCounters } from '../shared/counters.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
 import { gainCredits } from '../../actionTerms.ts'
@@ -40,6 +42,8 @@ const fermenter = { growth: 1, cashPerCounter: 2 }
 const fermenterPayout = (p: Piece) => (p.counters.virus || 0) * fermenter.cashPerCounter
 const tranquilizer = { growth: 1, derezAt: 3 }
 
+const leechOffer = weakenIceOffer(leech.amount, counter(leech.cost, leech.counter))
+
 export const programCards: Record<string, Definition> = {
   botulus: {
     counterBreak: botulus,
@@ -51,7 +55,7 @@ export const programCards: Record<string, Definition> = {
       function* (g, p) {
         g.spendBreakCounter(p, botulus.counter, botulus.cost)
       },
-      (g, p) => g.run?.ice === p.host && p.counters.virus >= botulus.cost,
+      (g, p) => needHostIce(g, p) ?? needCounter(p, 'virus', botulus.cost),
     ),
   },
   buzzsaw: breaker('code gate', 3, 1, 1, 2),
@@ -77,21 +81,21 @@ export const programCards: Record<string, Definition> = {
     iceRemoval: (g, p) => ({ reduction: p.counters.virus || 0 }),
     when: { success: (g) => central(g.run?.server) },
     on: { success: virus },
-    abilities: (g, p, s, ph) =>
-      s === 'runner' && ph === 'encounter-ice' && p.counters.virus >= leech.cost
-        ? [
-            {
-              kind: 'ability',
-              ...weakenIceOffer(leech.amount, counter(leech.cost, leech.counter)),
-              pickVerb: 'Weaken',
-              exec: function* () {
-                const r = g.run!
-                add(p, leech.counter, -leech.cost)
-                r.boosts[r.ice!.uid] = (r.boosts[r.ice!.uid] || 0) - leech.amount
-              },
-            },
-          ]
-        : [],
+    abilities: activated({
+      terms: leechOffer.terms,
+      need: (_g, p, _s, phase) => phase === 'encounter-ice' ? needCounter(p, 'virus', leech.cost) : msg('Only while encountering ice.'),
+    }, (g, p) => [
+      {
+        kind: 'ability',
+        ...leechOffer,
+        pickVerb: 'Weaken',
+        exec: function* () {
+          const r = g.run!
+          add(p, leech.counter, -leech.cost)
+          r.boosts[r.ice!.uid] = (r.boosts[r.ice!.uid] || 0) - leech.amount
+        },
+      },
+    ]),
   },
   carmen: { ...breaker('sentry', 2, 3), cost: (g) => (g.flags.success ? -2 : 0) },
   marjanah: breaker('barrier', 1, 1, (g) => (g.flags.success ? 1 : 2)),

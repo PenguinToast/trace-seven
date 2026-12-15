@@ -4,7 +4,9 @@ import * as L from '../../logMessages.ts'
 import { msg } from '../../messages.ts'
 import { abilityOffer, type OfferLabel } from '../../actionTerms.ts'
 export { centralIds as central } from '../../state.ts'
-import { actionAbility, registry } from '../../api.ts'
+import { activated, needUnused, type Requirement } from '../../activated.ts'
+import { needCredits } from '../../requirements.ts'
+import { registry } from '../../api.ts'
 import { printedAction } from './click.ts'
 import type { CardContext, AbilityLimit, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { once, turnLimit } from '../../turnLimits.ts'
@@ -55,7 +57,7 @@ export function identityAbility(
   terms: { caption: string; clickCost: number; creditCost?: number; oncePerTurn?: boolean; face?: number },
   label: OfferLabel,
   fx: Effect,
-  test: (g: Game, p: Piece) => boolean = () => true,
+  need?: Requirement,
 ): Definition {
   const { oncePerTurn, face = 0, ...profile } = terms
   const { clickCost, creditCost } = profile
@@ -66,9 +68,12 @@ export function identityAbility(
   return {
     ...(oncePerTurn && { turnLimits: [turnLimit('Once per turn', undefined, (_g, p) => printed(p))] }),
     identityAbility: (g, p) => printed(p) ? { ...profile, ...(used(g, p) && { used: true }) } : undefined,
-    abilities: actionAbility((g, p, s, phase) => {
-      if (p.owner !== s || !printed(p) || used(g, p) || (clickCost && (phase !== 'action' || g[s].clicks < clickCost)) ||
-        (creditCost && g.money(s) < creditCost) || !test(g, p)) return []
+    abilities: activated({
+      ...printedAction(label, clickCost, payment), printed: (_g, p) => printed(p),
+      need: (g, p, s, phase) => (oncePerTurn ? needUnused(g, p) : undefined)
+        ?? (creditCost ? needCredits(creditCost, g.money(s)) : undefined)
+        ?? need?.(g, p, s, phase),
+    }, (g, p, s) => {
       return [{
         kind: 'ability',
         ...abilityOffer(label, clickCost, payment),
@@ -80,7 +85,7 @@ export function identityAbility(
           return yield* fx(g, p)
         },
       }]
-    }, printedAction(label, clickCost, payment)),
+    }),
   }
 }
 

@@ -3,6 +3,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { ChoiceBadge } from './ChoiceBadge.tsx'
 import { useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { CardQuickMenu, type MenuPoint } from './CardQuickMenu.tsx'
+import { useUnavailable } from '../cards/Unavailable.tsx'
 import { cardIntent } from './cardIntent.ts'
 import { handAngle } from './drawFeedback.ts'
 import { hostDrop, installFollowup, isMovementDecision, isCardPick, playDrop } from './board.ts'
@@ -132,7 +133,8 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const [point, setPoint] = useState<MenuPoint>()
   // Keep the existing inspector for reads, guided steps and decisions
   // with a draft (e.g. selected subroutines) that has its own controls.
-  const quickMenu = f.id && plays.length && !pay && !controls.disabled && !controls.editor &&
+  const unavailable = useUnavailable(f)
+  const quickMenu = f.id && (plays.length || unavailable.length) && !pay && !controls.disabled && !controls.editor &&
     !guide && !draft && !controls.breaks.picked.length && !controls.drag
   const visible = point && quickMenu && point.view === v && point.face === f
   if (point && !visible) setPoint(undefined)

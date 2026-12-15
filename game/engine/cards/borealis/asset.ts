@@ -1,3 +1,4 @@
+import { needOwnTurn } from '../../activated.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { describe } from '../../actionTerms.ts'
 import { giveTag, removeSelf, spendCounters } from '../shared/abilityRules.ts'
@@ -7,7 +8,7 @@ import { cardName, msg, named } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { choosePrints, optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
-import { C, R, ability, adv, atStart, counterAbility, firstInstalledCorpTrash, gain, ice, own, plus, power } from '../shared/assets.ts'
+import { C, R, ability, adv, atStart, counterAbility, firstInstalledCorpTrash, gain, ice, plus, power } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { selectCards, trashFromHand } from '../shared/selection.ts'
 
@@ -108,7 +109,7 @@ export const assetCards: Record<string, Definition> = {
     smartStop: () => false,
 
     advanceable: true,
-    abilities: counterAbility(spendCounters('advancement', 2), giveTag, msg('Tag'), 0, own),
+    abilities: counterAbility(spendCounters('advancement', 2), giveTag, msg('Tag'), 0, needOwnTurn),
   },
   ubiquitous_vig: {
     usesAdvancementsAtTurnStart: true,

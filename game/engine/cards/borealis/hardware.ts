@@ -1,3 +1,4 @@
+import { needCounter } from '../../activated.ts'
 import type { Definition, Effect, Game } from '../../api.ts'
 import { msg } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
@@ -93,13 +94,13 @@ export const hardwareCards: Record<string, Definition> = {
       function* (g, p) {
         g.spendBreakCounter(p, 'power', endurance.cost)
       },
-      (g, p) => p.counters.power >= endurance.cost,
+      (_g, p) => needCounter(p, 'power', endurance.cost),
     ),
   },
   time_bomb: {
     chargeBefore: (_g, p, window) => window === 'start-window' && p.counters.power === 2,
     install: place(1),
-    canPlay: (g) => successes(g) > 0,
+    playRestriction: g => successes(g) > 0 ? undefined : msg('Requires a successful run on a central server this turn.'),
     ...turn(orderAs((_g, p) => p.counters.power < 3 ? 'fixed' : undefined, function* (g, p) {
       if (p.counters.power >= 3) {
         yield* doSabotage(g, 3, p)
@@ -115,7 +116,8 @@ export const hardwareCards: Record<string, Definition> = {
         g.spendBreakCounter(p, 'power')
         if (!p.counters.power) yield* g.trash(p)
       },
-      (g, p) => p.counters.power >= poisonVial.cost && g.run!.subs.some((q) => q.broken),
+      (g, p) => needCounter(p, 'power', poisonVial.cost)
+        ?? (g.run!.subs.some(q => q.broken) ? undefined : msg('Requires a broken subroutine on this ice.')),
     ),
   },
   wake_implant_v2a_jrj: {

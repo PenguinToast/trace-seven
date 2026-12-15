@@ -36,7 +36,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   azef_protocol: {
     ai: { scoreDamage: azef, scoreTrashInstalled: true },
-    canScore: (g) => g.installed('corp').length > 1,
+    scoreRestriction: g => g.installed('corp').length > 1 ? undefined : msg('Requires another installed Corp card.'),
     beforeScore: function* (g, p) {
       return yield* azefTrashCardTarget({ g, p })
     },

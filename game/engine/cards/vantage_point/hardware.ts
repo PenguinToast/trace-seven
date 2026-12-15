@@ -1,8 +1,11 @@
+import { needTag } from '../shared/events.ts'
+import { needCredits } from '../../requirements.ts'
+import { activated } from '../../activated.ts'
 import { grantAccess } from '../shared/runs.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { abilityOffer } from '../../actionTerms.ts'
-import { actionAbility, orderAs } from '../../api.ts'
+import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { earn, is, mu, runCredit } from '../shared/rig.ts'
@@ -13,6 +16,10 @@ const credit: Effect = function* (g, p) {
 
 const firstEvent = (g: Game, p: Piece, t?: Piece) => is(t, 'event') && g.flags['played:event'] === 1
 const rotaryCost = { clicks: 1, credits: 2 }
+
+const rotaryOffer = abilityOffer({
+  effect: msg('Trash this card'), cost: msg('{0}₡', rotaryCost.credits), cue: 'trash',
+}, rotaryCost.clicks)
 
 export const hardwareCards: Record<string, Definition> = {
   the_tungsten_tailor: {
@@ -38,21 +45,20 @@ export const hardwareCards: Record<string, Definition> = {
         return yield* rotaryTag({ g, p })
       },
     },
-    abilities: actionAbility((g, p, s, phase) =>
-      s === 'corp' && phase === 'action' && g.corp.clicks >= rotaryCost.clicks && g.runner.tags && g.corp.credits >= rotaryCost.credits
-        ? [
-            {
-              kind: 'ability',
-              ...abilityOffer({
-                effect: msg('Trash this card'), cost: msg('{0}₡', rotaryCost.credits), cue: 'trash',
-              }, rotaryCost.clicks),
-              exec: function* () {
-                return yield* rotaryRule.resolve({ cost: 'credits', g, p },
-                  g.fund(s, rotaryCost.credits, { clicks: rotaryCost.clicks, reason: 'trash' }))
-              },
-            },
-          ]
-        : [], { side: 'corp' }),
+    abilities: activated({
+      terms: rotaryOffer.terms!,
+      side: 'corp', clicks: rotaryCost.clicks,
+      need: g => needTag(g) ?? needCredits(rotaryCost.credits, g.corp.credits),
+    }, (g, p, s) => [
+      {
+        kind: 'ability',
+        ...rotaryOffer,
+        exec: function* () {
+          return yield* rotaryRule.resolve({ cost: 'credits', g, p },
+            g.fund(s, rotaryCost.credits, { clicks: rotaryCost.clicks, reason: 'trash' }))
+        },
+      },
+    ]),
   },
   methuselah: {
     mod: { mu },

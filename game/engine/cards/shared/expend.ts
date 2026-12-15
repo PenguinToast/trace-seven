@@ -1,3 +1,5 @@
+import { activated } from '../../activated.ts'
+import { needCredits } from '../../requirements.ts'
 import { registry, type CardContext, type Definition, type Effect, type Flow, type Game } from '../../api.ts'
 import { abilityOffer, describe, type ActionTerms } from '../../actionTerms.ts'
 import { mechanic } from '../../effects.ts'
@@ -13,13 +15,16 @@ const expending = mechanic('expend', function* ({ g, p, revealed }: Expenditure)
   return yield* expending.resolve({ g, p, revealed: true }, g.trash(p, true))
 }, (child, state) => state.revealed ? child.trash : child.paying)
 
-export function expend(terms: Omit<ActionTerms, 'cost'>, effect: Effect, options?: { label: Message; available: (g: Game) => boolean }): Definition {
+export function expend(terms: Omit<ActionTerms, 'cost'>, effect: Effect, options?: { label: Message; need: (g: Game) => Message | undefined }): Definition {
+  const offer = abilityOffer({ ...terms, cost: msg('Reveal and trash') }, clicks, msg('{0}₡', credits)).terms!
   return {
     expend: effect,
-    handAbilities(g, p, side, phase) {
-      if (side !== 'corp' || phase !== 'action' || g.corp.clicks < clicks || (options && !options.available(g))) return []
+    handAbilities: activated({
+      clicks, side: 'corp', kind: 'expend', terms: offer,
+      need: (g, p) => options?.need(g)
+        ?? needCredits(credits, p.card.type === 'agenda' ? g.corp.credits : g.money('corp')),
+    }, (g, p, side) => {
       const agenda = p.card.type === 'agenda'
-      if ((agenda ? g.corp.credits : g.money(side)) < credits) return []
       const title = cardName(p)
       const label = options?.label ?? (agenda
         ? joinMessages([msg('Reveal and trash {0}', title), msg('{0}₡', credits)])
@@ -28,11 +33,11 @@ export function expend(terms: Omit<ActionTerms, 'cost'>, effect: Effect, options
         kind: 'expend',
         card: p.uid,
         ...(!agenda && { id: p.id }),
-        ...abilityOffer(describe(label, { ...terms, cost: msg('Reveal and trash') }), clicks, msg('{0}₡', credits)),
+        ...describe(label, offer),
         exec: function* () {
           return yield* expending.resolve({ g, p, revealed: false }, g.fund(side, credits, { clicks, reason: 'expend' }))
         },
       }]
-    },
+    }),
   }
 }

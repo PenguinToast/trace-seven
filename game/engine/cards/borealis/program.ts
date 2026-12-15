@@ -1,3 +1,5 @@
+import { needCredits } from '../../requirements.ts'
+import { activated, needCounter } from '../../activated.ts'
 import { attachInstalled } from '../../pieces.ts'
 import { abilityLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -38,6 +40,8 @@ const hush: Effect = function* (g, p) {
 
 const begemotCore = 1
 const gripCopy = (g: Game, p: Piece) => g.runner.hand.find(t => t.id === p.id)
+const hyperbaricCost = 2
+
 export const programCards: Record<string, Definition> = {
   begemot: {
     ...breaker('barrier', 1, 999, 0, 0), ai: { selfCore: begemotCore, coreStrength: true },
@@ -61,7 +65,7 @@ export const programCards: Record<string, Definition> = {
         customBreak(
           'sentry',
           1,
-          (g, p) => p.counters.power > 0,
+          (_g, p) => needCounter(p, 'power'),
           abilityLabels.revolver.power,
           function* (g, p) {
             g.spendBreakCounter(p, 'power')
@@ -70,7 +74,7 @@ export const programCards: Record<string, Definition> = {
       ),
       abilityMode(
         'trash',
-        customBreak('sentry', 1, () => true, 'trash Revolver', selfTrash),
+        customBreak('sentry', 1, () => undefined, 'trash Revolver', selfTrash),
       ),
     ),
   },
@@ -84,21 +88,21 @@ export const programCards: Record<string, Definition> = {
       counter(p, 'power', 1)
     }),
     strength: (g, p) => p.counters.power ?? 0,
-    abilities: (g, p, side, phase) =>
-      side === 'runner' && phase !== 'outside-pump' && g.money(side, 'ability', p) >= 2
-        ? [
-            {
-              kind: 'ability',
-              card: p.uid,
-              ...labeled(msg('Pay 2 credits to place 1 power counter')),
-              dynamic: 'pump',
-              creditCost: 2,
-              exec: function* () {
-                return yield* hyperbaricRule.resolve({ g, p }, g.fund(side, 2, { purpose: 'ability', target: p }))
-              },
-            },
-          ]
-        : [],
+    abilities: activated({
+      kind: 'pump', terms: { effect: msg('Add 1 power counter'), cost: msg('{0}₡', hyperbaricCost), cue: 'charge' },
+      need: (g, p, side) => needCredits(hyperbaricCost, g.money(side, 'ability', p)),
+    }, (g, p, side, phase) => phase === 'outside-pump' ? [] : [
+      {
+        kind: 'ability',
+        card: p.uid,
+        ...labeled(msg('Pay 2 credits to place 1 power counter')),
+        dynamic: 'pump',
+        creditCost: hyperbaricCost,
+        exec: function* () {
+          return yield* hyperbaricRule.resolve({ g, p }, g.fund(side, hyperbaricCost, { purpose: 'ability', target: p }))
+        },
+      },
+    ]),
   },
   propeller: { ...breaker('barrier', 1, 1, 0, 0), ...tokenPump('power', 4) },
   abaasy: {
@@ -118,7 +122,7 @@ export const programCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* hushRehostTarget({ g, p })
       },
-      (g) => ice(g).length > 1,
+      g => ice(g).length > 1 ? undefined : msg('Requires another piece of ice.'),
     ),
   },
   nga: {
@@ -140,7 +144,11 @@ export const programCards: Record<string, Definition> = {
     2,
   ),
   tunnel_vision: {
-    ...breaker('all', 2, (g) => (g.flags['mark:' + g.run?.ice?.server] ? 2 : 0), 2, 2),
+    breaker: {
+      type: 'all', breakCost: 2, pumpCost: 2, pump: 2,
+      breaks: g => g.flags['mark:' + g.run?.ice?.server] ? 2 : 0,
+      zeroBreaks: msg('Only on the marked server.'),
+    },
     when: { turnStart: (g) => g.active === 'runner' },
     on: {
       turnStart: identifyMark,
@@ -188,12 +196,12 @@ export const programCards: Record<string, Definition> = {
         { effect: msg('Host a copy from your grip faceup'), cue: 'host' },
         msg('Host'),
         function* (g, p) { g.host(p, gripCopy(g, p)!) },
-        (g, p) => !!gripCopy(g, p),
+        (g, p) => gripCopy(g, p) ? undefined : msg('Requires a copy in your grip.'),
       ),
       customBreak(
         '',
         999,
-        (g, p) => g.hosted(p).some((t) => t.id === p.id && t.faceup),
+        (g, p) => g.hosted(p).some(t => t.id === p.id && t.faceup) ? undefined : msg('Requires a faceup hosted copy.'),
         'flip one copy',
         'flip-copy',
       ),

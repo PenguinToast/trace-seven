@@ -1,3 +1,4 @@
+import { activated, needUnused, needCards } from '../../activated.ts'
 import { abilityOffer, payCredits } from '../../actionTerms.ts'
 import { removeTag } from '../shared/abilityRules.ts'
 import { expend } from '../shared/expend.ts'
@@ -5,9 +6,9 @@ import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { actionAbility, orderAs } from '../../api.ts'
+import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
-import { psi } from '../shared/events.ts'
+import { needTag, psi } from '../shared/events.ts'
 import { selectCards } from '../shared/selection.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { advance, agendaLimit, both, count, derez, free, iceAt, installRez, isCorp, once, paid } from '../shared/extras.ts'
@@ -31,6 +32,10 @@ const bruise: Effect = function* (g, p) {
 }
 
 const fujiiDamage = 2
+
+const oracleOffer = abilityOffer({
+  effect: msg('Shuffle this agenda into R&D'), cost: removeTag.terms.effect, cue: 'return',
+}, recoveryClicks)
 
 export const agendaCards: Record<string, Definition> = {
   salvo_testing: {
@@ -67,21 +72,19 @@ export const agendaCards: Record<string, Definition> = {
     steal: function* (g) {
       yield* g.tag(1)
     },
-    abilities: actionAbility((g, p, s, phase) =>
-      s === 'corp' && phase === 'action' && g.corp.clicks >= recoveryClicks && g.runner.tags > 0 && !isCorp(g, p)
-        ? [
-            {
-              kind: 'ability',
-              ...abilityOffer({
-                effect: msg('Shuffle this agenda into R&D'), cost: removeTag.terms.effect, cue: 'return',
-              }, recoveryClicks), pickVerb: 'Recover',
-              exec: function* () {
-                g.spendClicks('corp', recoveryClicks, p)
-                return yield* oracleThinktankRule.resolve({ g, p }, removeTag.apply(g, p))
-              },
-            },
-          ]
-        : []),
+    abilities: activated({
+      terms: oracleOffer.terms!,
+      side: 'corp', clicks: recoveryClicks, printed: (g, p) => !isCorp(g, p), need: needTag,
+    }, (g, p) => [
+      {
+        kind: 'ability',
+        ...oracleOffer, pickVerb: 'Recover',
+        exec: function* () {
+          g.spendClicks('corp', recoveryClicks, p)
+          return yield* oracleThinktankRule.resolve({ g, p }, removeTag.apply(g, p))
+        },
+      },
+    ]),
   },
   slash_and_burn_agriculture: expend({ effect: msg('Place 2 advancement counters on 1 installed card that you can advance') }, advance(2, true)),
   lightning_laboratory: {
@@ -165,7 +168,7 @@ export const agendaCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* theBasaltSpireRule.resolve({ g, p }, g.trash(g.corp.deck[0]))
       },
-      (g, p) => once(g, p) && g.corp.deck.length > 0,
+      (g, p) => needUnused(g, p) ?? needCards(g.corp.deck, msg('R&D')),
     ),
   },
 }

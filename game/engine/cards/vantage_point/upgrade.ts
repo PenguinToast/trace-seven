@@ -1,3 +1,4 @@
+import { needRun, needCounter, needCards } from '../../activated.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { msg } from '../../messages.ts'
@@ -21,7 +22,6 @@ import {
   increase,
   main,
   once,
-  power,
   server,
   used,
 } from '../shared/resources.ts'
@@ -49,7 +49,7 @@ export const upgradeCards: Record<string, Definition> = {
         return yield* recallCard({ g, p })
       },
       0,
-      (g, p) => duringRun(g) && power(p) >= powerCost && g.corp.hand.length > 0,
+      (g, p) => needRun(g) ?? needCounter(p, 'power', powerCost) ?? needCards(g.corp.hand, msg('HQ')),
     ),
   },
   the_red_room: {
@@ -69,7 +69,7 @@ export const upgradeCards: Record<string, Definition> = {
         g.endRun()
       },
       0,
-      (g, p) => duringRun(g) && !attacks(g, p) && power(p) >= powerCost,
+      (g, p) => duringRun(g) && !attacks(g, p) ? needCounter(p, 'power', powerCost) : msg('Only during a run on another server.'),
     ),
   },
   hype_machine: {
@@ -83,7 +83,7 @@ export const upgradeCards: Record<string, Definition> = {
         return yield* hypeMachineTarget({ g, p })
       },
       0,
-      (g, p) => !!server(g, p)?.root.some(advanceable),
+      (g, p) => server(g, p)?.root.some(advanceable) ? undefined : msg('No eligible card to advance in this server’s root.'),
     ),
   },
   flagship: {

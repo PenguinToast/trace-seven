@@ -563,7 +563,16 @@ export type PersistentChoice = {
   effect: string
   effectMessage?: Message
 }
+// Display only. These controls have no key, targets or executable choice.
+export type UnavailableAction = {
+  kind?: 'play' | 'install' | 'advance' | 'rez' | 'score' | 'break' | 'pump' | 'expend'
+  terms: import('./engine/actionTerms.ts').ActionTerms
+  reason: Message
+}
+
 export type View = {
+  /** Live explanations for this seat only. Never part of an offer or a recording. */
+  unavailable?: Record<string, UnavailableAction[]>
   choices?: PersistentChoice[]
   // Only the deciding seat sees an answer given before its trigger.
   earlyChoice?:

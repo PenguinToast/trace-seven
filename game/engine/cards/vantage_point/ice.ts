@@ -1,3 +1,4 @@
+import { activated } from '../../activated.ts'
 import { addCounters } from '../shared/counters.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { expend } from '../shared/expend.ts'
@@ -7,7 +8,7 @@ import { cardName, labeled, msg } from '../../messages.ts'
 import { abilityOffer, termsOffer } from '../../actionTerms.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
 import { risk } from '../../encounterData.ts'
-import { actionAbility, orderAs } from '../../api.ts'
+import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { central } from '../../state.ts'
 import { defineRDOrder } from '../shared/events.ts'
@@ -69,6 +70,9 @@ const tocsinIce = ask({ card: 'tocsin', choose: 'ice-to-reveal-from-rd' },
     g.shuffle('corp')
   })
 
+const ezamOffer = abilityOffer({ effect: msg('Swap with another piece of ice'), cue: 'move' }, swapClicks)
+const eventHorizonOffer = termsOffer({ effect: msg('End the run'), cost: trashSelf.cost })
+
 export const iceCards: Record<string, Definition> = {
   ansel_2_0: {
     iceBreakCost: -2,
@@ -98,20 +102,20 @@ export const iceCards: Record<string, Definition> = {
     subs: [click],
   },
   ezam: {
-    abilities: actionAbility((g, p, side, phase) =>
-      side === 'corp' && phase === 'action' && g.corp.clicks >= swapClicks && defenses(g).length > 1
-        ? [
-            {
-              kind: 'ability',
-              card: p.uid,
-              ...abilityOffer({ effect: msg('Swap with another piece of ice'), cue: 'move' }, swapClicks), pickVerb: 'Swap',
-              singleClick: true,
-              exec: function* () {
-                return yield* ezamSwap({ g, p })
-              },
-            },
-          ]
-        : []),
+    abilities: activated({
+      terms: ezamOffer.terms!,
+      clicks: swapClicks, need: g => defenses(g).length > 1 ? undefined : msg('Requires another piece of ice.'),
+    }, (g, p) => [
+      {
+        kind: 'ability',
+        card: p.uid,
+        ...ezamOffer, pickVerb: 'Swap',
+        singleClick: true,
+        exec: function* () {
+          return yield* ezamSwap({ g, p })
+        },
+      },
+    ]),
     subs: [
       function* (g, p) {
         const q = g.corp.deck[0]
@@ -187,19 +191,19 @@ export const iceCards: Record<string, Definition> = {
   event_horizon: {
     smartStop: corpTiming.endRunWindow,
 
-    abilities: (g, p, side) =>
-      side === 'corp' && attacked(g, p)
-        ? [
-            {
-              kind: 'ability',
-              ...termsOffer({ effect: msg('End the run'), cost: trashSelf.cost }),
-              card: p.uid,
-              exec: function* () {
-                return yield* eventHorizonRule.resolve({ g }, trashSelf.pay(g, p))
-              },
-            },
-          ]
-        : [],
+    abilities: activated({
+      terms: eventHorizonOffer.terms,
+      need: (g, p) => attacked(g, p) ? undefined : msg('Only during a run on this server.'),
+    }, (g, p) => [
+      {
+        kind: 'ability',
+        ...eventHorizonOffer,
+        card: p.uid,
+        exec: function* () {
+          return yield* eventHorizonRule.resolve({ g }, trashSelf.pay(g, p))
+        },
+      },
+    ]),
     subs: [payOr('event_horizon', 1, 3, 'trashProgram'), payEnd('event_horizon', 2, 3)],
   },
   flywheel: { ai: { optionalDraw: 1 }, subs: [gainDraw, gainDraw] },

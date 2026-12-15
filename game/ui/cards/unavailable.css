@@ -1,0 +1,26 @@
+.commands.unavailableActions {
+  margin: 6px 0;
+}
+/* Keep costs legible, with a quiet outline and no spending affordance. */
+:root button.unavailableAction[aria-disabled=true] {
+  opacity: 1;
+  cursor: help;
+  scale: none;
+  color: #b0bfce;
+  background: #101c28;
+  border-color: #39495b;
+}
+:root button.unavailableAction :is(strong, svg, .optionCost, .optionDetail, .rulesSymbol) {
+  color: inherit;
+}
+:root button.unavailableAction:is(:hover, :focus-visible, :has(+ :popover-open)) {
+  border-color: #8299ae;
+}
+.unavailableAction + .statTip {
+  width: max-content;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  background: #193247;
+  border-color: #8299ae;
+}
+.unavailableAction > * { pointer-events: none; }

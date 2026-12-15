@@ -10,7 +10,7 @@ import { turnLimit } from '../../turnLimits.ts'
 import { encountersThisRun, runLimit, isRunSource } from '../../runLimits.ts'
 import { prevented } from '../../pieces.ts'
 import { installFee } from '../../installPlan.ts'
-import { defineRDOrder } from '../shared/events.ts'
+import { needAllCentrals, defineRDOrder } from '../shared/events.ts'
 import { bypass, replaceBreach } from '../shared/runs.ts'
 import {
   at,
@@ -44,7 +44,7 @@ const hermes: Effect = orderAs(
   },
 )
 
-const all = (g: Game) => ['hq', 'rd', 'archives'].every((s) => !!g.flags['success:' + s])
+const all = (g: Game) => !needAllCentrals(g)
 const chestMatches = 2
 
 const spendBadgeCounter = publicQuestion({ card: 'solidarity_badge', choose: 'draw-or-remove-tag' }, {
@@ -154,7 +154,7 @@ export const hardwareCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* theWizardsChestRule.resolve({ action: 'trash', g, p }, trashSelf.pay(g, p))
       },
-      all,
+      needAllCentrals,
       'Find card',
     ),
   },
@@ -191,7 +191,7 @@ export const hardwareCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* cataloguerRule.resolve({ ability: 'breach', g }, expend(g, p, 'breachRD'))
       },
-      (g) => !!g.flags['success:rd'],
+      g => g.flags['success:rd'] ? undefined : msg('Requires a successful run on R&D this turn.'),
       { additionalCost: true },
     ),
     when: { replaceBreach: (g) => at('rd')(g) && !g.run!.flags.noBreach },

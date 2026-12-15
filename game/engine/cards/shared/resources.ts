@@ -6,7 +6,8 @@ import { trashSelf } from './abilityRules.ts'
 import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
 import { central } from '../../state.ts'
-import { abilityMode, actionAbility, duringRun, orderAs, registry } from '../../api.ts'
+import { activated, type Requirement } from '../../activated.ts'
+import { abilityMode, duringRun, orderAs, registry } from '../../api.ts'
 import { printedAction } from './click.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Option, Piece } from '../../api.ts'
 import { once, turnLimit } from '../../turnLimits.ts'
@@ -80,31 +81,24 @@ const single = (g: Game, p: Piece, label: OfferLabel, fx: Effect, clicks = 0): O
   },
 ]
 
-type Filter = (g: Game, p: Piece) => boolean
-
 export function ability(
   label: OfferLabel | ((g: Game, p: Piece) => OfferLabel),
   fx: Effect,
   clicks = 0,
-  when?: Filter,
+  need?: Requirement,
 ): NonNullable<Definition['abilities']> {
-  return actionAbility((g, p, side, phase) =>
-    p.zone === 'installed' &&
-    side === p.owner &&
-    (!clicks || (phase === 'action' && g[side].clicks >= clicks)) &&
-    (!when || when(g, p))
-      ? single(g, p, typeof label === 'function' ? label(g, p) : label, fx, clicks)
-      : [], printedAction(label, clicks))
+  return activated({ ...printedAction(label, clicks), printed: (_g, p) => p.zone === 'installed', need }, (g, p) =>
+    single(g, p, typeof label === 'function' ? label(g, p) : label, fx, clicks))
 }
 
 // Keep the chosen mode in the printed rule's progress while trash reactions
 // resolve. The rule retains the source only when its effect needs it.
 export function trashMode<M extends string>(
   mode: M, terms: ActionTerms, resolve: (state: CardContext & { ability: M }, payment: Flow) => Flow,
-  clicks = 0, when?: Filter,
+  clicks = 0, need?: Requirement,
 ) {
   return abilityMode(mode, ability({ ...terms, cost: trashSelf.cost },
-    (g, p) => resolve({ ability: mode, g, p }, trashSelf.pay(g, p)), clicks, when))
+    (g, p) => resolve({ ability: mode, g, p }, trashSelf.pay(g, p)), clicks, need))
 }
 
 export { combineAbilities as both } from '../../api.ts'
@@ -153,6 +147,7 @@ export const firstVirus = (label: string, fx: Effect): Definition => ({
 })
 
 export const thereIsRemote = (g: Game) => g.servers.some((s) => remote(s.id))
+export const needRemote = (g: Game) => thereIsRemote(g) ? undefined : msg('Requires a remote server.')
 
 export const breachMain = (g: Game) => !!(g.run?.flags['breaching:hq'] || g.run?.flags['breaching:rd'])
 

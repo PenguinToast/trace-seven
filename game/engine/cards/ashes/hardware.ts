@@ -1,3 +1,6 @@
+import { needTag } from '../shared/events.ts'
+import { needCredits } from '../../requirements.ts'
+import { needUnused, needOwnTurn, needCards } from '../../activated.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -66,9 +69,9 @@ export const hardwareCards: Record<string, Definition> = {
 
     abilities: both(
       trashMode('jack-out', { effect: msg('Jack out'), cue: 'return' },
-        ({ ability, g }, payment) => flipSwitchRule.resolve({ ability, g }, payment), 0, g => own(g) && !!g.run),
+        ({ ability, g }, payment) => flipSwitchRule.resolve({ ability, g }, payment), 0, (g, p) => needOwnTurn(g, p) ?? (g.run ? undefined : msg('Only during a run.'))),
       trashMode('remove-tag', removeTag.terms,
-        (state, payment) => flipSwitchRule.resolve(state, payment), 0, g => own(g) && g.runner.tags > 0),
+        (state, payment) => flipSwitchRule.resolve(state, payment), 0, (g, p) => needOwnTurn(g, p) ?? needTag(g)),
     ),
     when: { beforeTrace: (g, p) => own(g) && !!g.flags.trace && switches(g)[0] === p },
     on: {
@@ -138,7 +141,7 @@ export const hardwareCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* gachaponRule.resolve({ cost: 'trash', g, p }, trashSelf.pay(g, p))
       },
-      (g) => !!g.runner.deck.length,
+      g => needCards(g.runner.deck, msg('Stack')),
       'See top 6',
     ),
   },
@@ -175,7 +178,7 @@ export const hardwareCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* boomerangRule.resolve({ g, p }, trashSelf.pay(g, p))
       },
-      (g, p) => !p.marks.chosen || !!p.marks[g.run!.ice!.uid],
+      (g, p) => !p.marks.chosen || p.marks[g.run!.ice!.uid] ? undefined : msg('Only on the chosen ice.'),
     ),
     when: { runEnd: (g, p) => !!g.run?.successful && !!p.marks.returnCopy },
     on: {
@@ -221,7 +224,7 @@ export const hardwareCards: Record<string, Definition> = {
         p.marks.used = g.serial
         return yield* prognosticQLoopRule.resolve({ g }, pay(g, p, qLoopCost))
       },
-      (g, p) => once(g, p) && money(g, p) >= qLoopCost && !!g.runner.deck.length,
+      (g, p) => needUnused(g, p) ?? needCredits(qLoopCost, money(g, p)) ?? needCards(g.runner.deck, msg('Stack')),
       'Reveal 1₡',
     ),
   },
@@ -250,7 +253,7 @@ export const hardwareCards: Record<string, Definition> = {
         }
         return yield* trashSimulchip({ g, p })
       },
-      (g) => !!g.flags.trashedProgram || g.rig.some(program),
+      g => g.flags.trashedProgram || g.rig.some(program) ? undefined : msg('Requires an installed program.'),
       'Install',
     ),
   },
@@ -268,7 +271,7 @@ export const hardwareCards: Record<string, Definition> = {
         remove(g, p)
         return yield* bufferDriveReturnToTopTarget({ g, p })
       },
-      (g) => !!g.runner.discard.length,
+      g => needCards(g.runner.discard, msg('Heap')),
       'To stack',
     ),
     when: {

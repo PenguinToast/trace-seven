@@ -3,7 +3,7 @@ import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
-import { hwProg } from '../shared/events.ts'
+import { hwProg, needLastSuccess, needTag } from '../shared/events.ts'
 import { gain, opMoney, tagUnless, trashRunner } from '../shared/gateway.ts'
 
 const avoidSuccessTag = 8
@@ -40,12 +40,12 @@ export const operationCards: Record<string, Definition> = {
   },
   public_trail: {
     ai: { avoidSuccessTag },
-    canPlay: (g) => !!g.flags.lastSuccess, play: tagUnless(avoidSuccessTag),
+    playRestriction: needLastSuccess, play: tagUnless(avoidSuccessTag),
   },
   government_subsidy: opMoney(15),
   retribution: {
     ai: { tagTarget: 'hardwareOrProgram' },
-    canPlay: (g) => !!g.runner.tags,
+    playRestriction: needTag,
     playWarning: g => g.rig.some(hwProg)
       ? undefined : msg('Nothing to trash'),
     play: trashRunner('retribution', ['program', 'hardware']),

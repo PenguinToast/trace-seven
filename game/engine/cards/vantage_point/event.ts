@@ -9,7 +9,7 @@ import {
   C,
   R,
   additionalCost,
-  allCentrals,
+  needAllCentrals,
   iced,
   searchAndInstall,
   prog,
@@ -28,7 +28,7 @@ const tailgateDiscount = 1
 export const eventCards: Record<string, Definition> = {
   chain_reaction: {
     ai: { allCentrals: 'trash' },
-    canPlay: allCentrals,
+    playRestriction: needAllCentrals,
     play: function* (g) {
       return yield* chainTargets({ g })
     },

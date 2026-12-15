@@ -1,3 +1,5 @@
+import { scoreCandidate, scoreReason } from './agenda.ts'
+import { unavailableActions } from './unavailable.ts'
 import { cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import { collectPrice, quotePrice, recordPrice, type Price, type PricePart } from './priceDetails.ts'
@@ -43,7 +45,7 @@ import {
   domainQuestion, publish, isolatedPhase, isolatedSeat, offer, positionAt, reply,
 } from './effects.ts'
 import {
-  actionKind, addExpiringPumps, basics, paidAbilities, sameAbility, windowAbilities, checkActivation,
+  actionKind, repeatRestriction, addExpiringPumps, basics, paidAbilities, sameAbility, windowAbilities, checkActivation,
   paidOrigin, priorityOrigin, type PriorityOrigin, type PaidOrigin,
 } from './actions.ts'
 import { approachPass } from './approachPass.ts'
@@ -70,6 +72,7 @@ import {
 } from './installPlan.ts'
 import { enforceMemory } from './memory.ts'
 import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
+import { isEventOrOperation, playReason } from './playPlan.ts'
 import { accessAudience, boardView, decisionView, isVisible, publicAction, runSource, runView, type Viewer } from './projection.ts'
 import { interchangeableSources } from './interchangeable.ts'
 import { accessOrigin, prevented, def, printed, sub, action, modifierSources } from './pieces.ts'
@@ -1593,15 +1596,7 @@ export class Match implements Game {
         { card: L.card(p) }), L.amount('points', L.points(points)), ...this.attribution(p)))
   }
   canScore(p: Piece): boolean {
-    return (
-      p.zone === 'installed' &&
-      !this.flags.noScore &&
-      p.marks.noScore !== this.serial &&
-      p.marks.noScoreRez !== this.serial &&
-      p.card.type === 'agenda' &&
-      (this.abilitiesOf(p).canScore?.(this, p) ?? true) &&
-      (p.counters.advancement || 0) >= this.advancement(p)
-    )
+    return scoreCandidate(p) && !scoreReason(this, p)
   }
   *score(p: Piece): Flow {
     if (this.canScore(p)) return yield* this.agenda(p, 'corp')
@@ -1618,12 +1613,7 @@ export class Match implements Game {
     return Math.max(0, (sub(p, 'double') ? 1 : sub(p, 'triple') ? 2 : 0) + this.mod('playClicks', p))
   }
   canPlay(p: Piece) {
-    return (
-      ['operation', 'event'].includes(p.card.type) &&
-      this.playCost(p) <= this.money(p.owner, 'play', p) &&
-      this[p.owner].clicks >= this.extraClicks(p) &&
-      (def(p).canPlay?.(this, p) ?? true)
-    )
+    return isEventOrOperation(p) && !playReason(this, p)
   }
   // Keep the cost private across choices until this copy is announced.
   // Turn flags survive recovery without changing the card's rules state.
@@ -1757,7 +1747,7 @@ export class Match implements Game {
       ? this.paid(side, 'action', false, false).filter(a => !paid.some(b => sameAbility(a, b)))
       : []
     return [...this.basics(side), ...clicksOnly].filter(
-      o => !this.distinctAction || !this.flags['action:' + actionKind(o)],
+      o => !this.distinctAction || !repeatRestriction(this, actionKind(o)),
     )
   }
   // Quote the menu after two ordinary passes. A rez, score or other
@@ -2382,15 +2372,16 @@ export class Match implements Game {
     // Taking a paid option retains priority and rechecks the other seat.
     const paid = this.paid(side, 'response', combine, combine && side === 'corp')
     const options = this.clickActions(side, paid)
-    if (combine && !this.distinctAction) {
+    const paidActionWindow = combine && !this.distinctAction
+    if (paidActionWindow) {
       addExpiringPumps(this, side, paid)
       for (const option of paid) paidOptions.add(option)
       options.push(...paid)
     }
-    const decision: Decision = { side, phase: 'action', options, window: explicit ? undefined : 'response' }
+    const decision: Decision = { side, phase: 'action', options, paidActionWindow, window: explicit ? undefined : 'response' }
     // Both passes are already authorized here. An answer can finish the
     // action phase in the same step, before discards are calculated.
-    if (this.turnWindowOptions && combine && !this.distinctAction && this[side].clicks === 0) {
+    if (this.turnWindowOptions && paidActionWindow && this[side].clicks === 0) {
       const early = earlyQuestion(this, this.delayed, side, 'response', false)
       if (early) return withEarlyQuestion(this, decision, early)
     }
@@ -3148,7 +3139,7 @@ export class Match implements Game {
       side = viewer === 'spectator' ? 'runner' : viewer === 'omni' ? d.side : viewer,
       r = this.run
     const active = this.activeCards()
-    const { face, pile, player } = boardView(this, viewer, active)
+    const { face, pile, player, suppressed } = boardView(this, viewer, active)
     const choices = choiceView(this, viewer, active)
     const { log, logMessages, logCount, events, boardReceipts, flatline } = this.transcript.project(viewer)
     const resources = this.resources.project(viewer)
@@ -3242,6 +3233,8 @@ export class Match implements Game {
         { accessing: this.accessing.access }),
       ...decision,
     }
+    if (viewer === side && !this.winner && this.serial)
+      view.unavailable = unavailableActions(this, view, d, active, suppressed)
     if (d.side === viewer && !view.reaction?.queued) {
       const groups = interchangeableSources(this, d, face, choices, view.actions)
       if (groups) view.interchangeable = groups

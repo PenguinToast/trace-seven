@@ -1,10 +1,12 @@
+import { needCredits } from '../../requirements.ts'
+import { needUnused, needEncounter, needCounter, needCards } from '../../activated.ts'
 import { addCounters } from '../shared/counters.ts'
 import { combinedCost } from '../../actionTerms.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
 import type { CardContext, Definition, Flow, Game, Piece, Site } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
-import { cardName, joinMessages, msg, serverName } from '../../messages.ts'
+import { cardName, joinMessages, msg, serverName, type Message } from '../../messages.ts'
 import { choiceLabel, iceKinds, programRunEffects } from '../../gameplayMessages.ts'
 import { runAt, searchAndInstall } from '../shared/events.ts'
 import { bypass, replaceBreach } from '../shared/runs.ts'
@@ -42,7 +44,8 @@ import {
 } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
-const threeVirtual = (g: Game) => eligible(g, 'resource').filter((q) => is(q, 'virtual')).length >= 3
+const threeVirtual = (g: Game) => eligible(g, 'resource').filter(q => is(q, 'virtual')).length >= 3
+  ? undefined : msg('Requires 3 installed virtual resources.')
 
 const stackSearchCost = 2
 const installFromStack = msg('Install a program from your stack')
@@ -57,8 +60,11 @@ function canSetUpTrojan(g: Game, p: Piece) {
   return install - Math.max(0, 2 - abilityOnly) >= Math.max(0, 1 + g.mod('installCost', p))
 }
 
-function repeatableBreak(type: string, cost: number, enabled: (g: Game, p: Piece) => boolean, mode?: string) {
-  const manual = customBreak(type, 1, (g, p) => enabled(g, p) && extraBreak(g, p, cost, 'ability'), cost,
+const installedNow = (g: Game, p: Piece) => currentTurn(g, p) ? undefined : msg('Only on the turn this card was installed.')
+
+function repeatableBreak(type: string, cost: number, need: (g: Game, p: Piece) => Message | undefined, mode?: string) {
+  const enabled = (g: Game, p: Piece) => !need(g, p)
+  const manual = customBreak(type, 1, (g, p) => need(g, p) ?? needCredits(cost, money(g, p)), cost,
     function* (g, p) {
       if (cost) yield* g.fund('runner', cost, { purpose: 'ability', target: p })
     })
@@ -66,7 +72,7 @@ function repeatableBreak(type: string, cost: number, enabled: (g: Game, p: Piece
 }
 
 const utaeVirtual = repeatableBreak('code gate', 1, threeVirtual, 'virtual')
-const penroseBarrier = repeatableBreak('barrier', 1, currentTurn)
+const penroseBarrier = repeatableBreak('barrier', 1, installedNow)
 
 // Swapping with subtype-restricted hosted ice requires public evidence
 // that the incoming ice is legal there. A past expose is insufficient.
@@ -105,7 +111,7 @@ export const programCards: Record<string, Definition> = {
       { effect: msg('Run R&D'), cue: 'run', detail: programRunEffects.stargate },
       msg('Run R&D'),
       runAt('rd', function (g, p) { p.marks.used = g.serial }),
-      (g, p) => once(g, p) && g.money('runner') >= g.runFee('rd'),
+      (g, p) => needUnused(g, p) ?? needCredits(g.runFee('rd'), g.money('runner')),
     ),
     when: { replaceBreach: (g, p) => g.run?.source === p && at('rd')(g) },
     on: {
@@ -129,7 +135,7 @@ export const programCards: Record<string, Definition> = {
         customBreak(
           'code gate',
           999,
-          (g, p) => !usedThisRun(g, p),
+          (g, p) => usedThisRun(g, p) ? msg('Already used this run.') : undefined,
           'once per run',
           'once-per-run',
         ),
@@ -151,7 +157,7 @@ export const programCards: Record<string, Definition> = {
         p.counters.virus--
         return yield* pelangiChangeSubtypeChoice({ g, p, target: g.run!.ice! })
       },
-      (g, p) => g.run?.phase === 'encounter-ice' && once(g, p) && p.counters.virus > 0,
+      (g, p) => needEncounter(g) ?? needUnused(g, p) ?? needCounter(p, 'virus'),
       'Add type',
     ),
   },
@@ -191,7 +197,7 @@ export const programCards: Record<string, Definition> = {
   },
   euler: {
     ...breaker('code gate', 2, 2, 1, 1),
-    ...repeatableBreak('code gate', 0, currentTurn),
+    ...repeatableBreak('code gate', 0, installedNow),
   },
   mantle: {
     recurring: 1,
@@ -229,7 +235,7 @@ export const programCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* selfModifyingCodeRule.resolve({ cost: 'credits', g, p }, pay(g, p, stackSearchCost))
       },
-      (g, p) => money(g, p) >= stackSearchCost && !!g.runner.deck.length,
+      (g, p) => needCredits(stackSearchCost, money(g, p)) ?? needCards(g.runner.deck, msg('Stack')),
       'Find program',
     ),
   },

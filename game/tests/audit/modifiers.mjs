@@ -1,10 +1,10 @@
 // Unlike triggered effects, passive abilities are read by the engine during
 // legality, pricing and value calculations. Record each non-default result
 // and test whether removing just that property changes an asserted outcome.
-const permissions = ['canPlay', 'canScore', 'canRez', 'canSteal', 'location']
+const permissions = ['canSteal', 'location']
 const values = [
   'strength', 'requirement', 'cost', 'discountPerProgram', 'hostDiscount', 'runClicks',
-  'runCost', 'runRestriction', 'stealFee', 'rezDiscount', 'creditFor', 'rezAsNonIce', 'blocksSubSpending', 'playWarning',
+  'runCost', 'runRestriction', 'playRestriction', 'rezRestriction', 'scoreRestriction', 'stealFee', 'rezDiscount', 'creditFor', 'rezAsNonIce', 'blocksSubSpending', 'playWarning',
 ]
 const limits = ['maxBreak', 'maxPrintedBreak']
 const properties = [

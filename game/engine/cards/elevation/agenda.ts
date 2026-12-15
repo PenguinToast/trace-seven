@@ -70,15 +70,12 @@ export const agendaCards: Record<string, Definition> = {
       { effect: msg('Move the run to the outermost position of Archives'), cue: 'move' },
       msg('Move'),
       function* (g) { redirectRun(g, 'archives', 'outside') },
-      (g) =>
-        !!g.run &&
-        !g.run.flags.offRun &&
-        !g.run.flags.reachedServer &&
-        !(
-          g.run.server === 'archives' &&
-          g.run.phase === 'approach-ice' &&
-          g.run.position === iceAt(g, 'archives').length
-        ),
+      g => {
+        if (!g.run || g.run.flags.offRun) return msg('Only during a run.')
+        if (g.run.flags.reachedServer) return msg('The Runner has reached the server.')
+        if (g.run.server === 'archives' && g.run.phase === 'approach-ice' && g.run.position === iceAt(g, 'archives').length)
+          return msg('Already at the outermost position of Archives.')
+      },
     ),
   },
   sericulture_expansion: dividends('sericulture_expansion', 1, msg('place 2 advancement counters'), function* (g, p) {
@@ -96,7 +93,7 @@ export const agendaCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* nextBigThingRule.resolve({ g, p }, nextBigDraw.apply(g))
       },
-      () => true,
+      undefined,
       true,
     ),
   },

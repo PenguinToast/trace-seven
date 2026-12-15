@@ -22,7 +22,8 @@ import {
   threat,
 } from '../shared/events.ts'
 
-const interfered = (g: Game) => !!(g.flags.lastSteal || g.flags.lastTrash)
+const needInterference = (g: Game) => g.flags.lastSteal || g.flags.lastTrash
+  ? undefined : msg('Play only if the Runner stole or trashed a Corp card during their last turn.')
 const terminalTags = { kind: 'terminalTags', base: 2, extra: 2, cost: 5 } as const
 const mindscapingCap = 3
 const mindscapingDraw = 2
@@ -90,7 +91,7 @@ export const operationCards: Record<string, Definition> = {
   },
   oppo_research: {
     ai: { optional: terminalTags },
-    canPlay: interfered,
+    playRestriction: needInterference,
     play: function* (g, p) {
       return yield* oppoResearchRule.resolve({ cost: 'tags', g, p }, g.tag(terminalTags.base))
     },
@@ -112,7 +113,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   active_policing: {
-    canPlay: interfered,
+    playRestriction: needInterference,
     play: function* (g, p) {
       return yield* activePolicingRule.resolve({ action: 'install', g, p }, installHQ({ g }))
     },
@@ -124,7 +125,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   bring_them_home: {
-    canPlay: interfered,
+    playRestriction: needInterference,
     play: function* (g, p) {
       const list = sample(g, g.runner.hand, 2)
       reveal(g, list)

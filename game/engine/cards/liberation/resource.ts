@@ -1,3 +1,6 @@
+import { needUntagged } from '../shared/events.ts'
+import { needCredits } from '../../requirements.ts'
+import { needUnused, needEncounter } from '../../activated.ts'
 import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { abilityLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -8,6 +11,7 @@ import { abilityMode, duringRun, optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import {
+  needRemote,
   C,
   R,
   ability,
@@ -26,7 +30,6 @@ import {
   remote,
   trashMode,
   startCredit,
-  thereIsRemote,
   threat,
   used,
 } from '../shared/resources.ts'
@@ -98,7 +101,7 @@ export const resourceCards: Record<string, Definition> = {
         return yield* eruAyasePessoaRule.resolve({ g, p }, g.tag(archivesAccess.tags, true))
       },
       archivesAccess.clicks,
-      once,
+      needUnused,
     ),
     when: {
       replaceBreach: (g, p) => ownRun(g, p) && g.run?.server === archivesAccess.from,
@@ -128,7 +131,7 @@ export const resourceCards: Record<string, Definition> = {
             before(g, p) { used(g, p) },
           }),
           hannah.runClicks,
-          (g, p) => once(g, p) && thereIsRemote(g),
+          (g, p) => needUnused(g, p) ?? needRemote(g),
         ),
       ),
       abilityMode(
@@ -216,7 +219,7 @@ export const resourceCards: Record<string, Definition> = {
             return yield* arruaceirasCrewRule.resolve({ cost: 'tag', g }, g.tag(1, true))
           },
           0,
-          (g, p) => g.run?.phase === 'encounter-ice' && once(g, p),
+          (g, p) => needEncounter(g) ?? needUnused(g, p),
         ),
       ),
       abilityMode(
@@ -232,7 +235,8 @@ export const resourceCards: Record<string, Definition> = {
             return yield* arruaceirasCrewRule.resolve({ cost: 'credits', g, p, t }, g.fund(R, crewCost))
           },
           0,
-          (g) => g.run?.phase === 'encounter-ice' && g.strength(g.run.ice!) <= crewThreshold && g.money(R) >= crewCost,
+          g => needEncounter(g) ?? (g.strength(g.run!.ice!) > crewThreshold
+            ? msg('Requires ice with strength {0} or less.', crewThreshold) : needCredits(crewCost, g.money(R))),
         ),
       ),
     ),
@@ -243,7 +247,7 @@ export const resourceCards: Record<string, Definition> = {
       trashMode('remove-tag', { ...friendIncome['remove-tag'].terms, detail: removeTag.terms.effect },
         (state, payment) => friendOfAFriendRule.resolve(state, payment), 1),
       trashMode('take-tag', { ...friendIncome['take-tag'].terms, detail: takeTag.terms.effect },
-        ({ ability, g }, payment) => friendOfAFriendRule.resolve({ ability, g }, payment), 1, g => !g.runner.tags),
+        ({ ability, g }, payment) => friendOfAFriendRule.resolve({ ability, g }, payment), 1, needUntagged),
     ),
   },
   manuel_lattes_de_moura: {

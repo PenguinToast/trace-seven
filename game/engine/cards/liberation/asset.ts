@@ -10,7 +10,7 @@ import { printed } from '../../pieces.ts'
 import { abilityMode, duringRun, optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { central } from '../../state.ts'
-import { defineRDOrder } from '../shared/events.ts'
+import { needTag, defineRDOrder } from '../shared/events.ts'
 import { advanceable, both, credit } from '../shared/resources.ts'
 import { C, ability, adv, atStart, counterAbility, install, own, paidTrap, plus, power } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
@@ -119,7 +119,7 @@ export const assetCards: Record<string, Definition> = {
       turnLimit('Remote restriction', g => g.flags.runs),
       turnLimit('Archives damage', g => g.flags['ran:archives']),
     ],
-    canRez: own,
+    rezRestriction: g => own(g) ? undefined : msg('Only during your turn.'),
     smartRez: ({ window }) => window === 'end-window',
     runRestriction: (g, _p, server) => g.flags.runs || central(server) ? undefined
       : msg('The first run each turn cannot be made against a remote server.'),
@@ -185,7 +185,7 @@ export const assetCards: Record<string, Definition> = {
       function* (g, p) {
         return yield* b1001Rule.resolve({ g }, g.removeTags(removeTag.amount, p, 'endRun'))
       },
-      (g, p) => duringRun(g) && !g.run!.ended && p.server !== g.run!.server && g.runner.tags > 0,
+      (g, p) => duringRun(g) && !g.run!.ended && p.server !== g.run!.server ? needTag(g) : msg('Only during a run on another server.'),
     ),
   },
   warm_reception: atStart(optionalWhen((g, p) =>

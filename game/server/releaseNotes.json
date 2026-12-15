@@ -1019,5 +1019,12 @@
     "changes": [
       "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss."
     ]
+  },
+  {
+    "id": "unavailable-moves",
+    "title": "Why a move is unavailable",
+    "changes": [
+      "During a game, inspect or right-click a card to see unavailable actions and abilities. Hover over or tap a dimmed button to see why."
+    ]
   }
 ]
