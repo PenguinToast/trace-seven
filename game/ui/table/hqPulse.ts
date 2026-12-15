@@ -16,6 +16,13 @@ const ms = hqArrival + accessSweep
 const turned = hqTurn / ms
 const arrived = hqArrival / ms
 
+// Route the signal above the servers even when the artwork extends behind them.
+function fanEdge(fan: Element) {
+  const box = fan.getBoundingClientRect()
+  const clearance = parseFloat(getComputedStyle(fan).getPropertyValue('--hq-clearance'))
+  return box.top + Math.min(box.height, clearance || box.height)
+}
+
 function traceHQ(flight: CardFlight, hq: Element, box: DOMRect, lane: number, x: number, y: number, delay: number) {
   const { x: a, y: b } = settledCenter(hq, box)
   const bend = Math.min(20, Math.max(0, b - lane) / 3, Math.abs(x - a) * .45)
@@ -43,12 +50,17 @@ export function pulseHQ(table: Element, uid: string, delay: number) {
   const { x, y, slot: { width, angle } } = landing
   const surface = card.querySelector<HTMLElement>('.hqFace')
   const height = card.offsetHeight
-  const scale = surface ? parseFloat(getComputedStyle(card).scale) : 1
+  // A run can pan the title off the top while leaving the center of a
+  // full sleeve visible. Keep the flip in the mat and scan from HQ then.
+  if (surface && !table.hasAttribute('data-hand-grid') && y - height / 2 < fan.parentElement!.getBoundingClientRect().top) return
   const flight = cardFlight('hqPulse', { wait: delay })
   const { layer, fx, moves } = flight
   const hq = table.querySelector('[data-central=hq] .node > span')
   const box = visibleBox(hq)
-  if (hq && box) traceHQ(flight, hq, box, fan.getBoundingClientRect().bottom + 3, x, y + height * scale * .28, delay)
+  if (hq && box) {
+    const edge = fanEdge(fan)
+    traceHQ(flight, hq, box, edge + 3, x, Math.min(y + height * .28, edge - 8), delay)
+  }
 
   // The original button keeps its hit target and preview throughout.
   const face = document.createElement('div')
@@ -65,13 +77,20 @@ export function pulseHQ(table: Element, uid: string, delay: number) {
     fx(card, [{ opacity: 1 }, { opacity: 1, offset: turned }, { opacity: 0, offset: turned }, { opacity: 0 }], ms)
     fx(face, [{ opacity: 0 }, { opacity: 0, offset: turned }, { opacity: 1, offset: turned }, { opacity: 1 }], ms)
   } else fx(card, [{ opacity: 0 }, { opacity: 0 }], ms)
-  // Grow a compact face toward the table so its title stays in view.
-  // The pulse uses the original sleeve size even on a crowded board.
-  const rest = { translate: '0 0', scale, boxShadow: '0 4px 10px #02081299' }
-  const raised = { translate: surface ? `0 ${6 + 50 * (1 - scale)}%` : '0 14%', scale: surface ? 1 : 1.095,
+  // Lift the sleeve in front of the servers, then tuck it back into place.
+  const rest = { translate: '0 0', scale: 1, boxShadow: '0 4px 10px #02081299' }
+  const raised = { translate: surface ? '0 6%' : '0 14%', scale: surface ? 1 : 1.095,
     boxShadow: '0 5px 11px #010610a8, 0 0 0 3px #73f5d7, 0 0 20px #73f5d7b3' }
-  fx(face, [rest, { ...rest, offset: turned, easing: 'ease-out' }, { ...raised, offset: hqLift / ms },
-    { ...raised, offset: arrived, easing: 'ease-in-out' }, rest], ms)
+  function lift(el: Element, from: Keyframe, to: Keyframe) {
+    fx(el, [from, { ...from, offset: turned, easing: 'ease-out' }, { ...to, offset: hqLift / ms },
+      { ...to, offset: arrived, easing: 'ease-in-out' }, from], ms)
+  }
+  lift(face, rest, raised)
+  const points = surface?.querySelector('.openHandValue')
+  if (points) {
+    const { left, bottom } = getComputedStyle(points)
+    lift(face.querySelector('.openHandValue')!, { left, bottom }, { left: '50%', bottom: '-3px' })
+  }
   // The next access can interrupt the pulse. Keep every sleeve in place.
   for (const neighbor of fan.querySelectorAll(':scope > button')) {
     if (neighbor === card) continue
@@ -89,7 +108,7 @@ export function linkHQ(face: HTMLElement, decision: Element) {
   const source = visibleBox(face), target = visibleBox(decision)
   if (!source || !target) return
   const edge = decision.closest('.table')?.querySelector('.opponentHand[data-hq-access]')
-  const x = midX(source), y = Math.min(source.bottom, edge?.getBoundingClientRect().bottom ?? Infinity) - 7
+  const x = midX(source), y = Math.min(source.bottom, edge ? fanEdge(edge) : Infinity) - 7
   const end = midY(target), gutter = Math.max(4, target.left - 23)
   const dx = Math.sign(gutter - x), dy = Math.sign(end - y)
   const bend = Math.min(12, Math.abs(gutter - x) / 2, Math.abs(end - y) / 2, target.left - gutter)

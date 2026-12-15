@@ -27,10 +27,17 @@
   --step: min(.65 * var(--sleeve-width), (var(--opponent-width) - var(--sleeve-width) - 26px) / var(--intervals));
   overflow: clip;
 }
-/* A revealed card needs its whole outline, including while turning back.
-   Keep the neighboring backs anchored to the original edge. */
+/* Both sides of each card keep the same size. Leave room for tilted
+   corners on the way back, with neighboring sleeves still at the edge. */
 .opponentHand:is([data-hq-access], :has(> .hqFlip > .hqFlipFace)) {
-  --fan-height: var(--hq-depth);
+  --fan-height: calc(1.11 * var(--sleeve-height));
+}
+/* Let the servers cover the art, keeping the exposed part of each card
+   interactive through the transparent space around the servers. */
+.opponentHand:is([data-hq-access], :has(> .hqFlip > .hqFlipFace)) + .serverrow {
+  z-index: 1;
+  pointer-events: none;
+  .site { pointer-events: auto; }
 }
 /* Keep the concealed portion out of WebKit's scroll height. Leave
    paint room for the lower corners to glide back as the gap closes. */
@@ -64,8 +71,11 @@
   background: none;
   box-shadow: none;
   height: var(--sleeve-height);
-  scale: var(--hq-scale);
   border-radius: 6%;
+}
+.opponentHand[data-hq-access] > button.bare:not(.hqSleeve, [data-opponent-uid]) {
+  align-self: start;
+  margin-top: calc((var(--edge-height) - var(--opponent-height)) / 2);
 }
 .hqFace, .hqFlip > .hqFlipFace {
   position: absolute;
@@ -100,10 +110,13 @@
 }
 .hqFlip:has(.hqFlipFace) { z-index: calc(var(--intervals) + 3); }
 .hqFlip > .hqFlipFace {
-  top: calc((var(--hq-depth) - var(--sleeve-height)) / 2);
-  scale: var(--hq-scale);
+  top: calc((var(--fan-height) - var(--sleeve-height)) / 2);
 }
 .opponentHand .openHandValue { bottom: -3px; }
+.opponentHand[data-private-hq] .openHandValue {
+  left: var(--points-x, 50%);
+  bottom: max(-3px, calc((var(--fan-height) + var(--sleeve-height)) / 2 - var(--hq-clearance)));
+}
 .opponentHand img { width: 100%; height: 100%; border-radius: inherit; }
 .opponentHand:is([data-hand=open], [data-hand=mixed]) > button.bare:is(:hover, :focus-visible) {
   outline: 2px solid var(--mint);
