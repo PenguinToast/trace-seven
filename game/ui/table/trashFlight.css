@@ -1,11 +1,16 @@
-.trashFlight {
+.trashFlight, .handPickup {
   position: fixed;
   inset: 0;
   z-index: 5;
   pointer-events: none;
   overflow: hidden;
 }
-.still .trashFlight { display: none; }
+.still :is(.trashFlight, .handPickup) { display: none; }
+.trashLift { position: absolute; inset: 0; }
+.trashLift > * { position: absolute; }
+.pickupCard { translate: -50% -50%; border-radius: 6%; }
+.departingBack { transform: rotate(180deg); }
+.departingBack > svg { transform: translateY(-60%); }
 .trashFlight > *, .trashHalf > *, .trashCut > * { position: absolute; }
 .trashHalf > .choiceTile { inset: 0; }
 .trashHalf :is(.cardart, .cardback) {

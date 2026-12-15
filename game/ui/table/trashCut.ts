@@ -1,6 +1,7 @@
 import type { Side } from '../../types.ts'
 import { pose, type CardFlight } from './cardFlight.ts'
 import { midX, midY, previousFace } from './motionElements.ts'
+import type { HandSlot } from './pileAnchor.ts'
 
 type Spot = { x: number; y: number }
 
@@ -17,9 +18,35 @@ export function part(layer: Element, name: string, x: number, y: number) {
 // edges stay aligned on sideways ice as well as portrait cards.
 const slope = -.59
 const cutDelay = 72, splitTime = 94, flight = 330
-const fanTime = (origin?: Spot) => origin ? 145 : 69
-type Fan = { offset: number; roll: number; arc: number; origin?: Spot }
-type Lift = { from: DOMRect; angle: number; ms: number }
+type Lift = { slot?: HandSlot; ms: number }
+type Fan = Lift & { offset: number; roll: number; arc: number; origin?: Spot }
+
+// Reuse the departing artwork. A keyed sleeve can still be in React's
+// live fan, so copy just its public back in that case, never its button.
+export function departingArt(slot: HandSlot) {
+  const art = slot.surface.isConnected ? slot.surface.cloneNode(true) as HTMLElement : slot.surface
+  art.classList.add(art.matches('img') ? 'cardart' : 'departingBack')
+  return art
+}
+
+// Keep the outgoing surfaces painted while a prompt pans the board.
+// The cut takes over these same positions in the frame the hold ends.
+export function holdHand(slots: HandSlot[]) {
+  if (!slots.length) return
+  const layer = document.createElement('div')
+  layer.className = 'handPickup'
+  layer.setAttribute('aria-hidden', 'true')
+  for (const slot of slots) {
+    const mask = part(layer, 'trashLift', 0, 0)
+    mask.style.clipPath = slot.clip
+    const card = part(mask, 'pickupCard', midX(slot.box), midY(slot.box))
+    card.style.width = slot.width + 'px'
+    card.style.height = slot.strip + 'px'
+    card.style.rotate = slot.angle + 'deg'
+    card.append(departingArt(slot))
+  }
+  return layer
+}
 
 function cut({ layer, fx }: CardFlight, box: DOMRect, angle: number, length: number, delay: number, multiple: boolean) {
   const origin = part(layer, 'trashCut', midX(box), midY(box))
@@ -59,8 +86,8 @@ export function sever(
   const cos = Math.cos(angle), sin = Math.sin(angle)
   const bend = Math.min(multiple ? 29 : 52, Math.max(23, distance * .145))
   const fan = motion && 'offset' in motion ? motion : undefined
-  const lift = motion && 'from' in motion ? motion : undefined
-  const approach = fan ? fanTime(fan.origin) : lift?.ms ?? 0
+  const slot = motion?.slot
+  const approach = motion?.ms ?? 0
   const open = motion ? approach + cutDelay : 0
   const start = delay + approach + cutDelay - open
   const roll = fan?.roll ?? 0, offset = fan?.offset ?? 0
@@ -69,8 +96,10 @@ export function sever(
     Object.assign(image.style, { width: box.height + 'px', height: box.width + 'px', rotate: '90deg' })
   }
 
+  const mask = slot ? part(layer, 'trashLift', 0, 0) : layer
+  if (slot) fx(mask, [{ clipPath: slot.clip }, { clipPath: 'inset(0px)' }], approach, delay)
   for (const sign of [-1, 1]) {
-    const half = part(layer, 'trashHalf ' + side, box.left, box.top)
+    const half = part(mask, 'trashHalf ' + side, box.left, box.top)
     half.style.width = box.width + 'px'
     half.style.height = box.height + 'px'
     // Overlap the two static masks by a hair to avoid a seam before the cut.
@@ -91,20 +120,18 @@ export function sever(
     const bx = dy / distance * swing, by = -dx / distance * swing - 15 + (fan?.arc ?? 0)
     const split = open + splitTime + sign * 16
     const frames: Keyframe[] = []
-    if (fan) {
-      const origin = fan.origin ?? { x, y }
-      frames.push({ offset: 0, ...pose(origin.x - x, origin.y - y, 0, .84, 0), easing: 'ease-out' })
-      if (fan.origin) frames.push({ offset: approach / (split + flight), ...pose(offset, 0, roll, 1) })
-    }
-    if (lift) {
-      // Lift both halves as one card. Undo the extra width of the old
-      // rotated bounding box so the sleeve stays the same size on pickup.
-      const a = lift.angle * Math.PI / 180
-      const scale = lift.from.width / (box.width * Math.cos(a) + box.height * Math.abs(Math.sin(a)))
+    if (slot) {
+      // Keep both halves opaque and joined until the blade arrives.
+      const a = slot.angle * Math.PI / 180
+      const scale = slot.box.width / (box.width * Math.cos(a) + box.height * Math.abs(Math.sin(a)))
       frames.push({
-        offset: 0, ...pose(midX(lift.from) - x, midY(lift.from) - y, lift.angle, scale),
-        easing: 'cubic-bezier(.14,.8,.25,1)',
-      }, { offset: approach / (split + flight), ...pose(0, 0, 0, 1) })
+        offset: 0, ...pose(midX(slot.box) - x, midY(slot.box) - y, slot.angle, scale),
+        easing: 'cubic-bezier(.18,.72,.34,1)',
+      }, { offset: approach / (split + flight), ...pose(offset, 0, roll, 1) })
+    } else if (fan) {
+      const origin = fan.origin ?? { x, y }
+      frames.push({ offset: 0, ...pose(origin.x - x, origin.y - y, 0, .2), easing: 'ease-out' })
+      if (fan.origin) frames.push({ offset: approach / (split + flight), ...pose(offset, 0, roll, 1) })
     }
     frames.push({ offset: open / (split + flight), ...pose(offset, 0, roll, 1), easing: 'cubic-bezier(.15,.78,.15,1)' })
     const trail = part(layer, 'trashTrail', x, y)
@@ -136,7 +163,7 @@ export function sever(
 // newly visible card in Archives into a face on the way out of R&D.
 export function shred(
   batch: CardFlight, source: Spot, end: Spot, count: number, room: number, delay: number, arc: number,
-  side: Side = 'corp', raised?: Spot,
+  side: Side = 'corp', raised?: Spot, sleeves: HandSlot[] = [],
 ) {
   // A single update can contain several sabotages. Keep the label exact
   // while bounding animation work, even for imported recordings.
@@ -144,14 +171,16 @@ export function shred(
   const width = Math.min(56, room / (2.42 + Math.max(0, n - 2) * .3))
   const span = Math.min(width * .61 * (n - 1), width * 1.5)
   const at = raised ?? source, origin = raised && source
+  const ms = raised || sleeves.length ? 145 : 69
   const box = new DOMRect(at.x - width / 2, at.y - width * .7, width, width * 1.4)
   let arrival = 0
   for (let i = 0; i < n; i++) {
     const fraction = n === 1 ? 0 : i / (n - 1) - .5
-    const fan = { offset: fraction * span, roll: fraction * 18, arc: arc + fraction * 14, origin }
-    arrival = sever(batch, box, end, previousFace(side), side, delay, true, fan)
+    const slot = sleeves[i]
+    const fan = { offset: fraction * span, roll: fraction * 18, arc: arc + fraction * 14, origin, slot, ms }
+    arrival = sever(batch, box, end, slot ? departingArt(slot) : previousFace(side), side, delay, true, fan)
   }
   const angle = Math.atan2(box.height * slope, width + span)
-  cut(batch, box, angle, Math.hypot(width + span, box.height * slope), delay + fanTime(origin), true)
+  cut(batch, box, angle, Math.hypot(width + span, box.height * slope), delay + ms, true)
   return arrival
 }

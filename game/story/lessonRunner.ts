@@ -48,7 +48,7 @@ export const runnerIntro: Lesson = {
     ...openingHand,
     spotlight('hand', runner(
       'Back to HQ',
-      'Peek at Corp hand. There are two agendas to steal this time. Choose Keep hand and watch what the Corp puts in front of HQ.',
+      'This lesson lets you peek. Tap Corp hand to find two agendas. Choose Keep hand and watch what the Corp puts in front of HQ.',
       'keep',
     )),
     ...watch('Watch HQ. The Corp can guard its hand, too.',

@@ -60,10 +60,10 @@ const topics = {
   reading: topic('How do I read a card?', 'identity type event program cost ability paid abilities',
     ...examples.map(e => cards[e.card].title)),
   rez: topic('What do facedown and rez mean?', 'ice rezzed unrezzed facedown faceup traps assets upgrades Whitespace'),
-  piles: topic('Where are my cards?', 'hq grip deck stack hand archives discard heap R&D rig install identity servers score area'),
+  piles: topic('Where are my cards?', 'hq grip deck stack hand archives discard heap R&D rig install identity servers score area opponent fan hidden reveal sabotage'),
   turn: topic('What can I do on my turn?', 'draw click credits mulligan redraw priority pass hand limit install drag swipe discard'),
   corp: topic('How does the Corp score and defend?', 'agenda points advance advancement install ice remote root rez Offworld Office'),
-  runner: topic('How does the Runner steal an agenda?', 'run access breach hq R&D archives trash servers hand'),
+  runner: topic('How does the Runner steal an agenda?', 'run access breach hq R&D archives trash servers hand flip pulse'),
   ice: topic('How do I get past ice?', 'run subroutine jack out break icebreakers breakers strength barrier code gate sentry decoder fracter killer grip payment',
     ...iceExamples.map(id => cards[id].title)),
   damage: topic('Damage, tags and other ways to win', 'flatline core damage empty deck tags remove tag bad publicity'),
@@ -106,7 +106,8 @@ export function Guide({ mission, chapter, goal = 7, firstTip }: { mission?: Miss
     if (!words) return true
     const titles = page === topics.reading ? examples.map(e => e.card)
       : page === topics.ice ? iceExamples : []
-    const localized = normalize([t(page.title), ...titles.map(id => card(cards[id]).title)].join(' '))
+    const labels = page === topics.piles ? [t('Opponent’s hand'), t('Sabotage')] : []
+    const localized = normalize([t(page.title), ...labels, ...titles.map(id => card(cards[id]).title)].join(' '))
     return parts.every(word => page.index.includes(' ' + word) || localized.includes(word))
   }))
   function filter(value: string) {
@@ -239,13 +240,16 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
           </tbody>
         </table>
         <p><LessonText>Draw from your deck into your hand, the cards along your edge of the table. Played one-use cards and trashed cards usually go to your discard pile. Open a pile from your player panel. On a small screen, tap the arrow beside either identity to show the piles.</LessonText></p>
+        <p><b>{t('Settings')} → {t('Opponent’s hand')}</b> · <LessonText>Auto shows the hand above the board when there’s room. Otherwise, tap the hand count. Hidden cards stay hidden.</LessonText></p>
+        <p><LessonText>In the opponent’s hand, hover or hold a faceup card to enlarge it. Tap it for details. In replays, choose “Both” if available to see both hands.</LessonText></p>
+        <p><LessonText>For sabotage, the Corp chooses which cards to trash from HQ. The rest come from the top of R&amp;D. They go facedown to Archives. The Runner sees how many came from each pile.</LessonText></p>
         <p><LessonText>When you can use a card in Archives or the heap, open that pile from the action panel. If only one card is available, the button shows its name.</LessonText></p>
         <p><LessonText>Cards you install stay on the board. The Runner’s installed cards form the rig. The Corp installs cards in and around servers. Each player also has an identity with a special ability. Select the portrait to read it.</LessonText></p>
         <p><LessonText>Select a points bar to open that player’s score area. Some agendas there have abilities. Ready means there’s a card you can use or select out of view.</LessonText></p>
       </details>
       <details hidden={!show.has(topics.turn)}>
         <summary>{t(topics.turn.title)}</summary>
-        <p><LessonText>Both players usually start with 5 cards and 5 credits. Redraw hand takes your one mulligan. In Heist, the Runner can redraw three while keeping the lead card and pin. The Corp goes first outside raids.</LessonText></p>
+        <p><LessonText>Both players usually start with 5 cards and 5 credits. Redraw hand uses your one mulligan. The game shuffles your hand back into your deck and deals again. In Heist, the Runner keeps the lead card and pin and redraws three. The Corp goes first outside raids.</LessonText></p>
         <p><LessonText values={{ draw: t('Draw {0}', { 0: 1 }), gain: t('Gain {0}', { 0: 1 }) }}>{'As the Corp you draw a card for free and get 3 clicks each turn. As the Runner you get 4 clicks. In the action panel, tap {draw} or {gain}. Each costs one click. You can repeat an action.'}</LessonText></p>
         <p><LessonText>{'Select a card in your hand to play or install it. This usually costs one click plus the price on the button. Events and operations have a one-time effect. Each clock {click} before the colon on a card costs one click. Select the installed card to use that ability.'}</LessonText></p>
         <p><LessonText>Swipe sideways to browse a full hand. Drag a card up to see where you can play it. Hold near an edge to scroll. Release outside the highlights or press Escape to cancel.</LessonText></p>
@@ -266,6 +270,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
         <p><LessonText>Spend a click on a run by selecting a Corp server marked Run. Get past the ice and continue to breach the server. Then you access cards, looking at one at a time. Steal an agenda for its points. You can pay to trash some other cards.</LessonText></p>
         <p>{t('On a small screen, use')} <b>{t('Servers')}</b> {t('or')} <b>{t('Hand')}</b> {t('beside your click count to see the other end of the board.')}</p>
         <p><LessonText>At HQ, you normally see one random card from the Corp’s hand. At R&amp;D, you see the top card of its deck. At Archives, you see the discards. You can also access cards installed inside any server. Check a new remote before the Corp has time to score.</LessonText></p>
+        <p><LessonText>When the hand is visible, a card in HQ flips and a pulse points to your choices. The flip hides the card’s real position. Tap the HQ count to review accessed cards until they leave HQ or the breach ends.</LessonText></p>
       </details>
       <details hidden={!show.has(topics.ice)}>
         <summary>{t(topics.ice.title)}</summary>
@@ -280,7 +285,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
       </details>
       <details hidden={!show.has(topics.damage)}>
         <summary>{t(topics.damage.title)}</summary>
-        <p><LessonText>Each point of damage trashes a random card from the Runner’s grip. Core damage also lowers the hand limit. With 2 cards, you survive 2 damage. Take 3 and you flatline. The Corp wins immediately.</LessonText></p>
+        <p><LessonText>Each point of damage trashes a random card from the Runner’s grip. Both players can see it in the Heap. Core damage also lowers the hand limit. With 2 cards, you survive 2 damage. Take 3 and you flatline. The Corp wins immediately.</LessonText></p>
         <p><LessonText>The Runner wins if the Corp has to draw from an empty deck. An empty Runner deck is safe.</LessonText></p>
         <p><LessonText values={{ remove: t('−1 tag') }}>{'Even one tag opens the Runner to attacks. As the Corp, select an installed resource in the Runner’s rig and choose Trash for 1 click and 2 credits. The tag stays. As the Runner, tap {remove} in the action panel to clear one tag for 1 click and 2 credits.'}</LessonText></p>
         <p><LessonText>Each point of Corp bad publicity gives the Runner 1 extra credit to spend during each run.</LessonText></p>

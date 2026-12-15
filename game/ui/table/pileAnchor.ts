@@ -29,7 +29,9 @@ function settledBox(el: Element, box: DOMRect) {
 const fanKey = (side: Side) => 'opponent-hand/' + side
 // A bounding box includes rotation and only the clickable part of an
 // edge card. Keep the printed width and tilt with that frame's position.
-const fanPose = new WeakMap<DOMRect, { width: number; angle: number; strip: number }>()
+export type HandSlot = ReturnType<typeof handPose> & { box: DOMRect; surface: HTMLElement; clip: string }
+const fanPose = new WeakMap<DOMRect, HandSlot>()
+const sleeves = new WeakMap<DOMRect, { count: number; backs: HandSlot[] }>()
 
 // Hover, focus and selection can level a card partway through a tilt.
 // Read the painted angle instead of the fan's resting angle.
@@ -45,8 +47,23 @@ export function handPose(card: HTMLElement) {
 // hand. Decide visibility in the frame the card actually leaves.
 export function previousHandSlot(positions: Map<string, DOMRect>, uid: string) {
   const box = positions.get(uid)
-  const pose = box && fanPose.get(box)
-  if (box && pose) return { box, ...pose }
+  return box && fanPose.get(box)
+}
+
+// The hidden fan keeps its outer sleeves as it closes (opponentMotion).
+// Take only the vacated middle slots, without consulting any card handles.
+export function departingSleeves(positions: Map<string, DOMRect>, side: Side, remaining: number, lost: number) {
+  const fan = positions.get(fanKey(side))
+  const row = fan && sleeves.get(fan)
+  if (!row || lost <= 0 || remaining >= row.count) return []
+  const start = Math.floor(remaining / 2)
+  return row.backs.slice(start, start + Math.min(row.count - remaining, lost, 5))
+}
+
+function rememberSlot(card: HTMLElement, box: DOMRect, top: number, bottom: number): HandSlot {
+  const surface = card.querySelector<HTMLElement>('img, .cardback')!
+  const clip = `inset(${Math.max(0, top)}px 0 ${Math.max(0, innerHeight - bottom)}px)`
+  return { box, surface, clip, ...handPose(card) }
 }
 
 export function rememberHands(table: Element, view: View, positions: Map<string, DOMRect>) {
@@ -57,7 +74,8 @@ export function rememberHands(table: Element, view: View, positions: Map<string,
     positions.set(card.dataset.uid!, slot)
     // The lower fan can show only the title strips above a decision panel.
     if (slot.width && midX(slot) >= mat.left && midX(slot) < mat.right &&
-        slot.bottom > mat.top && slot.top + 12 < mat.bottom) fanPose.set(slot, handPose(card))
+        slot.bottom > mat.top && slot.top + 12 < mat.bottom)
+      fanPose.set(slot, rememberSlot(card, slot, mat.top, mat.bottom))
   }
 
   // Only a projected, visible face gets an individual origin. Preserve a
@@ -67,13 +85,23 @@ export function rememberHands(table: Element, view: View, positions: Map<string,
   for (const face of view[side].hand) if (face.id) positions.delete(face.uid)
   const fan = opponentAnchor(table, side)
   if (!fan) return
-  positions.set(fanKey(side), settledBox(fan.el, fan.box))
+  const origin = settledBox(fan.el, fan.box)
+  positions.set(fanKey(side), origin)
+  const top = table.hasAttribute('data-hand-grid') ? 0 : mat.top
+  if (fan.el.matches('.opponentFan')) {
+    // The final +N tile participates in the glide but has no back to lift.
+    const backs = [...fan.el.querySelectorAll<HTMLElement>(':scope > .fanBack')].map(back =>
+      rememberSlot(back, settledBox(back, back.getBoundingClientRect()),
+        Math.max(top, origin.top), Math.min(mat.bottom, origin.bottom)))
+    sleeves.set(origin, { count: fan.el.childElementCount, backs })
+    return
+  }
   for (const button of fan.el.querySelectorAll<HTMLElement>('[data-opponent-uid]')) {
     const box = visibleBox(button)
     if (!box) continue
     const slot = settledBox(button, box)
     positions.set(button.dataset.opponentUid!, slot)
-    fanPose.set(slot, handPose(button))
+    fanPose.set(slot, rememberSlot(button, slot, top, mat.bottom))
   }
 }
 
