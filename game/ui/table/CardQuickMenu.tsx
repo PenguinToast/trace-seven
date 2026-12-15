@@ -8,7 +8,7 @@ import { paneBounds } from '../paneBounds.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../richText.tsx'
 import { ambushAsset, cardRows, runWarning } from './board.ts'
-import { WarnedRun } from './RunWarning.tsx'
+import { runWarningDescription, WarnedRun } from './RunWarning.tsx'
 import { commandLabels, type OptionText } from './commandLabels.ts'
 import { InstallReviewButton } from './InstallPick.tsx'
 import { CardOption } from './CardOption.tsx'
@@ -124,7 +124,7 @@ export function CardQuickMenu({ controls, point, name, inspect, close }: {
       const reason = runWarning(a)
       const button = (
         <button className="quickMove" data-kind={a.kind} data-caution={!!option?.warning || reveals || undefined}
-          aria-description={reason ? text(language.translate(reason)) : undefined}
+          aria-description={reason && runWarningDescription(language, reason)}
           aria-haspopup={reason ? 'dialog' : undefined}
           aria-label={reveals ? undefined : text(spoken)} onClick={() => choose(() => controls.pressed(a.key))}>
           <Glyph name={moveIcon(option, a.kind)} />

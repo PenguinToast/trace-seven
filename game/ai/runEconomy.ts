@@ -7,6 +7,17 @@ export function afterRunIncome(id: string, s: Server) {
   return (income?.after ?? 0) + (income?.perIce ?? 0) * s.ice.length
 }
 
+// Upper bound for a turn that includes a run event.
+export function extraRunnerClicks(rig: View['rig']) {
+  let total = 0
+  for (const f of rig) {
+    if (!f.id || f.facedown || f.suppressed) continue
+    const hint = cardHints[f.id]
+    total += (hint?.extraClicks?.clicks ?? 0) + (hint?.firstRunEventRefund ?? 0)
+  }
+  return total
+}
+
 export function publicRunCredits(v: View, s: Server) {
   let total = v.corp.badPub ?? 0
   for (const t of v.rig)

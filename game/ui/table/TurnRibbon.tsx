@@ -10,6 +10,7 @@ import { Glyph } from '../icons.tsx'
 import { Details, Modal } from '../shared.tsx'
 import { displayKeywords } from './keywordText.tsx'
 import { runReminder, runSourceFace } from './runReminder.ts'
+import { runWarning } from './board.ts'
 import type { View } from '../../types.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './relay.css'
@@ -27,16 +28,16 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
   const reminder = runReminder(v, source, face)
   const targets = v.run ? [] : v.servers.filter(s => {
     const a = menu.targets.get(s.id)
-    return a?.pickPurpose === 'run' || (a?.card === source.uid && a.runTargets?.includes(s.id))
+    return (a?.pickPurpose === 'run' && !runWarning(a)) || (a?.card === source.uid && a.runTargets?.includes(s.id))
   })
   const prompt = !targets.length ? t('Runner choosing a server') : targets.length <= 2
-    ? t('Run') + ' ' + targets.map(s => translate(serverName(s.label))).join(' ' + t('or') + ' ')
+    ? t('Run {0}', { 0: language.list(targets.map(s => translate(serverName(s.label))), 'disjunction') })
     : t(targets.length === v.servers.length ? 'Run any server' : 'Choose a server')
   return <>
     <small className="runphase relay" data-run-source={source.uid} data-choice-end={source.uid} data-tentative={!v.runSource && !v.run || undefined}>
       <span className="relayHeading">
         <button className="relaySource" data-preview={cardArt(card.art)} data-limit-note={limitNote} onClick={() => inspect(true)}
-          aria-label={t('Inspect') + ' ' + card.title} aria-description={limitNote} aria-haspopup="dialog">
+          aria-label={t('Inspect {0}', { 0: card.title })} aria-description={limitNote} aria-haspopup="dialog">
           <span className="relayArt" style={{ backgroundImage: `url("${cardArt(card.art)}")` }}>
             {face?.runLimits && <AbilityNotches face={face} />}
           </span>
@@ -46,7 +47,7 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
         {v.run ? <span>{displayKeywords(translate(stage), undefined, language, english(stage))}</span> :
           <span className="relayTargets">
             <span>{prompt}</span>
-            {targets.map(s => <span key={s.id} data-run-target={s.id}>{t('Run')} {translate(serverName(s.label))}</span>)}
+            {targets.map(s => <span key={s.id} data-run-target={s.id}>{t('Run {0}', { 0: translate(serverName(s.label)) })}</span>)}
           </span>}
       </span>
       {reminder && <span className="relayEffect">{displayKeywords(translate(reminder), undefined, language, english(reminder))}</span>}

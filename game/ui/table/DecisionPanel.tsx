@@ -14,7 +14,7 @@ import { BreakOffers, IceStats, Subroutines, SubStatus } from './Subroutines.tsx
 import { quotedPayment, splitPrice } from './breakPayment.ts'
 import { SplitPrice, TotalPrice } from './BreakPayment.tsx'
 import { ambushAsset, board, cardMenu, cardRows, earlyChoicePass, isMovementDecision, isCardPick, panelActions, runWarning, targetSite } from './board.ts'
-import { WarnedRun } from './RunWarning.tsx'
+import { runWarningDescription, WarnedRun } from './RunWarning.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats, readingFace, seenStatus } from '../cards/cardStats.ts'
@@ -302,7 +302,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         data-caution={caution || undefined}
         data-empty-purge={a.emptyPurge}
         title={hint}
-        aria-description={reason ? text(translate(reason)) : description ? text(description) : hint}
+        aria-description={reason ? runWarningDescription(language, reason) : description ? text(description) : hint}
         aria-haspopup={reason ? 'dialog' : undefined}
         data-access={a.access}
         data-access-tool={!!tool || undefined}

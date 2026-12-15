@@ -75,10 +75,19 @@ const cardMoves = new Set([
 
 export const runDestination = (a: Action) => a.kind === 'run' || a.pickPurpose === 'run' || !!a.runTargets?.length
 
-// An empty quote means the activation is legal but can't start a run.
+// The card quotes affordable shortcuts. A subsequent server decision
+// warns on each legal choice that can't start a run.
 export function runWarning(a: Action) {
+  if (a.pickPurpose === 'run') return a.playWarningMessage
   if (a.runTargets?.length === 0)
     return a.playWarningMessage ?? msg('No affordable server for this run')
+}
+
+// In manual timing a lone, unavoidable server can appear as a choice
+// even after the Runner confirmed the card's warning.
+export function runConfirmation(a: Action, offers: number) {
+  if (a.pickPurpose === 'run' && offers === 1) return
+  return runWarning(a)
 }
 
 // The next click and the current paid ability can use the same card.

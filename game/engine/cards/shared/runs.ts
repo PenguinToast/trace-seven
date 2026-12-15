@@ -1,11 +1,11 @@
 import type { BoardDetail } from '../../../types.ts'
 import type { CardContext, RunEventCost } from '../../api.ts'
-import { reply, ask, resolved, type cardRule } from '../../effects.ts'
+import { reply, ask, offer, resolved, type cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg, serverName, type Message } from '../../messages.ts'
-import { orderAs, type Effect, type Flow, type Game, type Piece, type Site } from '../../api.ts'
+import { orderAs, wrapEffect, type Effect, type Flow, type Game, type Piece, type Site } from '../../api.ts'
 import { runFunds } from '../../payments.ts'
-import { def } from '../../pieces.ts'
+import { def, warn } from '../../pieces.ts'
 import { publicCard } from '../../projection.ts'
 import { runCosts, runShortfall } from '../../run.ts'
 import { clickAmount, combinedCost } from '../../actionTerms.ts'
@@ -52,24 +52,22 @@ export function replaceBreach(g: Game, p: Piece, target?: string, cost?: L.Messa
 
 // Only account for public costs. makeRun still offers each payment.
 function quoteSites(
-  g: Game, filter: Filter, clicks = 0, play?: RunEventCost, available?: number,
+  g: Game, eligible: Site[], clicks = 0, play?: RunEventCost, available?: number,
 ) {
   const corp = g.activeCards('corp')
   const sources = play?.blanksIdentities ? corp.filter(p => p !== g.corp.identity) : corp
-  const eligible = g.servers.filter(site => filter(site, g))
   const remainingClicks = g.runner.clicks - clicks
   const funds = () => available ??= runFunds(g, play)
-  const missing: Message[] = []
-  let restriction: Message | undefined
+  const warnings = new Map<string, Message>()
+  const prohibited = new Map<string, Message>()
   const sites = eligible.filter(site => {
     const short = runShortfall(runCosts(g, site.id, sources), remainingClicks, funds)
     if (!short) return true
-    if (short.restriction) restriction = short.restriction
-    else missing.push(msg('You’ll be {0} short to run {1}.', amount(short.clicks, short.credits), serverName(site.label)))
+    if (short.restriction) prohibited.set(site.id, short.restriction)
+    else warnings.set(site.id, msg('You’ll be {0} short to run {1}.', amount(short.clicks, short.credits), serverName(site.label)))
     return false
   })
-  if (restriction) missing.push(restriction)
-  return { sites, missing }
+  return { sites, warnings, prohibited }
 }
 
 function amount(clicks: number, credits = 0) {
@@ -83,21 +81,27 @@ function routes(filter: Filter, choice: RunChoice): Effect['runQuote'] {
     const playRefund = firstRunEvent(play?.event.card, (g.flags.playedRunEvent || 0) + 1)
       ? g.activeCards('runner').reduce((n, p) => n + (def(p).firstRunEventRefund ?? 0), 0) : 0
     const refund = (choice.refund ?? 0) + playRefund
-    const { sites, missing } = quoteSites(g, filter, clicks - refund, play, choice.budget)
-    const runTargets = sites.map(site => site.id)
-    if (sites.length) return { runTargets }
+    const eligible = g.servers.filter(site => filter(site, g))
+    const { sites, warnings, prohibited } = quoteSites(g, eligible, clicks - refund, play, choice.budget)
+    if (sites.length) return choice.additionalCost ? undefined : { runTargets: sites.map(site => site.id) }
+    const missing = [...warnings.values()]
+    if (prohibited.size) missing.push(prohibited.values().next().value!)
     if (!missing.length) missing.push(choice.empty ?? msg('No affordable server for this run'))
     const spend = amount(clicks, play?.cost)
     const paid = refund ? msg('You’ll spend {0} and regain {1}.', spend, clickAmount(refund))
       : msg('You’ll still spend {0}.', spend)
     if (choice.oncePerTurn) missing.push(joinMessages([paid, msg('You can’t use this ability again this turn.')], ' '))
     else missing.push(paid)
-    return { runTargets, playWarningMessage: joinMessages(missing, '\n') }
+    if (choice.additionalCost) missing.push(msg('Additional cost · {0}', choice.additionalCost))
+    return { runTargets: [], playWarningMessage: joinMessages(missing, '\n') }
   }
 }
 
 type RunChoice = {
   prompt?: Message
+  // A dangerous additional cost requires deliberate activation. Report
+  // it in warnings and leave server-drop shortcuts off.
+  additionalCost?: Message
   empty?: Message
   oncePerTurn?: boolean
   before?: (g: Game, p: Piece) => undefined
@@ -110,6 +114,18 @@ type RunChoice = {
   runEnd?: ReturnType<typeof cardRule<CardContext, void>>
 }
 
+// The card owns its payment and any continuation it opens before the run.
+export function deliberateRun(
+  filter: Filter, choice: { additionalCost: Message; oncePerTurn?: boolean }, effect: Effect,
+): Effect {
+  const run = wrapEffect(effect, (g, p, t) => {
+    prepareRun(g, p, choice)
+    return effect(g, p, t)
+  })
+  run.runQuote = routes(filter, choice)
+  return run
+}
+
 type RunSource = CardContext
 
 function prepareRun(g: Game, p: Piece, choice: RunChoice) {
@@ -118,22 +134,44 @@ function prepareRun(g: Game, p: Piece, choice: RunChoice) {
   if (choice.refund) g.changeClicks('runner', choice.refund, p)
 }
 
+// Quote again after paying the activation costs. Prohibitions have no
+// executable key. A toll can still be declined, so keep its server selectable.
+export function chooseRunServer(g: Game, eligible: Site[], question: Message, focus?: Piece) {
+  const { warnings, prohibited } = quoteSites(g, eligible)
+  const allowed = eligible.filter(site => !prohibited.has(site.id))
+  const pick = allowed.length
+    ? g.choose('runner', question, allowed.map(s => ({ value: s.id, ...labeled(serverName(s.label)) })), focus, 'run')
+    : g.choose('runner', prohibited.values().next().value ?? msg('No affordable server for this run'),
+      [{ value: 'skip', ...labeled(msg('Continue without running')) }], focus)
+  return offer<Site | undefined>(() => {
+    const decision = pick.open()
+    if (prohibited.size) decision.prohibitedRuns = Object.fromEntries(prohibited)
+    for (const option of decision.options) {
+      const warning = warnings.get(String(option.mode))
+      if (warning) warn(option, warning)
+    }
+    return decision
+  }, (i, decision) => allowed[pick.take(i, decision)], () => {
+    const single = pick.begin?.()
+    if (single) return { value: allowed[single.value] }
+  })
+}
+
 // Register the card's route and consequences once. A paused run only needs
 // its source. In particular, opening the server menu never repeats a refund.
 function chooseRun(id: string, targets: (g: Game) => Site[], choice: RunChoice = {}): Effect {
-  const launch = reply(function* (data: RunSource, i: number): Flow {
+  const launch = reply(function* (data: RunSource, site: Site | undefined): Flow {
     const { g, p } = data
-    const sites = targets(g)
-    if (choice.hosted) g.store(p, choice.hosted, 'run')
-    const flags = choice.eligible ? Object.fromEntries(sites.map(s => ['eligible:' + s.id, 1])) : undefined
-    const run = g.makeRun(sites[i].id, p, flags ? { flags } : undefined)
+    if (site && choice.hosted) g.store(p, choice.hosted, 'run')
+    // Redirects can reach sites prohibited at initiation.
+    const flags = choice.eligible ? Object.fromEntries(targets(g).map(s => ['eligible:' + s.id, 1])) : undefined
+    const run = site ? g.makeRun(site.id, p, flags ? { flags } : undefined) : resolved()
     if (choice.runEnd) return yield* choice.runEnd.resolve(data, run)
     return yield* run
   })
   const route = id === 'second-remote' || id === 'any-server' ? { route: id } : { card: id }
   const destination = ask({ choose: 'run-server', ...route }, ({ g, p }: RunSource) =>
-    g.choose('runner', choice.prompt ?? msg('Choose a server'),
-      targets(g).map(s => ({ value: s.id, ...labeled(serverName(s.label)) })), p, 'run'), launch)
+    chooseRunServer(g, targets(g), choice.prompt ?? msg('Choose a server'), p), launch)
   return function* (g, p) {
     prepareRun(g, p, choice)
     if (targets(g).length) return yield* destination({ g, p })
@@ -143,7 +181,7 @@ function chooseRun(id: string, targets: (g: Game) => Site[], choice: RunChoice =
 
 // At run end bad publicity credits have expired. Aircheck can still pay
 // the next run's toll, but Trick Shot's credits are only live during runs.
-const remoteTargets = (g: Game) => quoteSites(g, site => !central(site.id)).sites
+const remoteTargets = (g: Game) => quoteSites(g, g.servers.filter(site => !central(site.id))).sites
 const anotherRemote = chooseRun('second-remote', remoteTargets)
 const offerRemote = ask({ choose: 'second-remote-run' }, ({ g, p }: RunSource) => {
   const sites = remoteTargets(g)
@@ -177,7 +215,7 @@ export function runOn(id: string, filter: Filter = any, choice: RunChoice = {}):
 export const freeRun = runOn('any-server')
 export const run = freeRun
 
-export function runAt(id: string, choice: Pick<RunChoice, 'before' | 'oncePerTurn'> = {}, flags?: Record<string, number>): Effect {
+export function runAt(id: string, choice: Pick<RunChoice, 'before' | 'oncePerTurn' | 'additionalCost'> = {}, flags?: Record<string, number>): Effect {
   const effect: Effect = function* (g, p) {
     prepareRun(g, p, choice)
     return yield* g.makeRun(id, p, flags ? { flags: { ...flags } } : undefined)

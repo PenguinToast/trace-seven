@@ -28,7 +28,7 @@ type Props = {
   face: Face
   owner?: Side
   handIndex?: number
-  destination?: { action: Action; site: string; runHint?: string }
+  destination?: { action: Action; site: string; runHint?: string; caution?: string; confirm?: boolean }
   inZone?: boolean
   hostCaption?: string
   scoreRow?: boolean
@@ -177,10 +177,10 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         {...control(dest ? undefined : direct)}
         data-shortcut={!dest && !inZone ? controls.runKey(direct) : undefined}
         {...here((!zone || fromPile) && guide?.card === f.uid)}
-        aria-haspopup={controls.editor || intent?.dialog ? 'dialog' : undefined}
+        aria-haspopup={controls.editor || intent?.dialog || dest?.confirm ? 'dialog' : undefined}
         aria-label={copy ? label + ' · ' + copy : label}
         aria-description={[hostCaption, choiceNote, limitNote, ...stats.map(s => s.description),
-          kept && t('Stays on redraw'), intent && t('Shift-click to inspect')].filter(Boolean).join('. ') || undefined}
+          kept && t('Stays on redraw'), intent && t('Shift-click to inspect'), dest?.caution].filter(Boolean).join('. ') || undefined}
         aria-pressed={picked || staged}
         data-run-play={v.run && plays.length > 0 && (!!v.window || isMovementDecision(v)) || undefined}
         data-opened-window={v.pause?.key && plays.some(a => a.key === v.pause!.key) || undefined}

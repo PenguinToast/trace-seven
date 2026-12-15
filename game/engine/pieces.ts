@@ -1,4 +1,4 @@
-import { appendLabel, labeled, msg } from './messages.ts'
+import { appendLabel, english, labeled, msg, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Side } from '../types.ts'
 import { duringRun, type Game, registry, type Piece, type Option, type Flow } from './api.ts'
@@ -82,6 +82,12 @@ export function priced(option: Option, cost: number | null) {
   option.creditCost = cost
   appendLabel(option, msg('{0}₡', cost ?? 'X'))
   return option
+}
+
+export function warn(option: Option, warning: Message) {
+  option.secondary = true
+  option.playWarningMessage = warning
+  option.playWarning = english(warning)
 }
 
 // Only the named modifiers on a trashed snapshot remain in force.

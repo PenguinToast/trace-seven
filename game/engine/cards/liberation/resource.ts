@@ -19,7 +19,6 @@ import {
   breachMain,
   earned,
   ice,
-  increase,
   loaded,
   main,
   onStart,
@@ -33,13 +32,15 @@ import {
   threat,
   used,
 } from '../shared/resources.ts'
-import { grantAccess, replaceBreach, runAt, runOn } from '../shared/runs.ts'
+import { deliberateRun, grantAccess, replaceBreach, runAt, runOn } from '../shared/runs.ts'
 import { click } from '../shared/click.ts'
+import { depletePower } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const muralTargets = (g: Game) => g.rig.filter(t => g.subtype(t, 'trojan') && !g.subtype(t, 'virus'))
 
 const archivesAccess = { from: 'archives', breach: 'rd', bonus: 1, threat: 3, clicks: 1, tags: 1 } as const
+const archivesTag = msg('Take {0} tag', archivesAccess.tags)
 const hqAccess = { from: 'hq', breach: 'rd', bonus: 1, clicks: 2 } as const
 const hannah = { runClicks: 1, extraClicks: 2 }
 const crewCost = 2, crewReduction = 2, crewThreshold = 0
@@ -91,15 +92,13 @@ export const resourceCards: Record<string, Definition> = {
       success === archivesAccess.from && server === archivesAccess.breach && threat(g) >= archivesAccess.threat ? archivesAccess.bonus : 0,
     abilities: ability(
       {
-        effect: msg('Run Archives'), cue: 'run', cost: msg('Take {0} tag', archivesAccess.tags),
+        effect: msg('Run Archives'), cue: 'run', cost: archivesTag,
         detail: joinMessages([oncePerTurn, breachRDInstead, joinMessages([
           msg('Threat {0}', archivesAccess.threat), msg('Access +{0}', archivesAccess.bonus),
         ], ' → ')]),
       },
-      function* (g, p) {
-        used(g, p)
-        return yield* eruAyasePessoaRule.resolve({ g, p }, g.tag(archivesAccess.tags, true))
-      },
+      deliberateRun(s => s.id === archivesAccess.from, { additionalCost: archivesTag, oncePerTurn: true },
+        (g, p) => eruAyasePessoaRule.resolve({ g, p }, g.tag(archivesAccess.tags, true))),
       archivesAccess.clicks,
       needUnused,
     ),
@@ -277,12 +276,11 @@ export const resourceCards: Record<string, Definition> = {
   juli_moreira_lee: {
     turnLimits: [turnLimit('Click refund', g => g.flags.resourceActions)],
     install: loaded(4, 'power'),
-    when: { action: (g, p) => own(g, p) && !!g.flags.resourceAction && g.flags.resourceActions === 1 },
+    when: { action: (g, p) => own(g, p) && !!g.flags.resourceAction && g.flags.resourceActions === 1 && !depletePower.need(p) },
     on: {
       action: function* (g, p) {
-        increase(p, 'power', -1)
         g.changeClicks('runner', 1, p)
-        if (!power(p)) yield* g.trash(p)
+        yield* depletePower.pay(g, p)
       },
     },
   },

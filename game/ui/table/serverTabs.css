@@ -21,7 +21,7 @@
 }
 .table.corp .siteEdge { inset: -1px -1px auto; }
 /* The protruding label bubbles clicks and drops to the server. The name
-   is still the primary keyboard target. Only trash has its own button. */
+   is still the primary keyboard target. */
 .siteEdge .siteVerb, .siteEdge .manageInstall {
   display: grid;
   place-items: center;
@@ -104,6 +104,28 @@
   color: #051723;
   background: var(--c);
 }
+.table .site[data-run-warning] .siteFrame {
+  --c: var(--run-amber);
+  border-color: var(--run-edge);
+}
+.table .site[data-run-warning] .siteVerb {
+  display: flex;
+  padding: 0 0 0 6px;
+  color: var(--run-amber);
+  border-color: var(--run-edge);
+  background: #2a2930;
+  overflow-wrap: anywhere;
+}
+.siteVerb button.runWarningTip {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 26px;
+  min-height: 24px;
+  cursor: help;
+}
+.siteVerb .runWarningTip svg { width: 16px; height: 16px; }
+.siteVerb.unavailableAction { overflow-wrap: anywhere; }
 /* Keep both choices in reach even when a long stack scrolls. */
 .table.corp .siteEdge.installActions {
   position: sticky;

@@ -20,6 +20,7 @@ type ScorePlay = (a: Action, f?: Face) => Plan
 
 function evaluate(x: Context, a: Action, scorePlay: ScorePlay): Plan {
   if (a.kind === 'play' && a.secondary) return plan(-100, 'Save this card until it has a useful target.')
+  if (a.playWarningMessage && (a.pickPurpose === 'run' || a.runTargets?.length === 0)) return skip
   const { v } = x
   if (a.dynamic === 'pump' && a.secondary && v.phase !== 'encounter-ice') return skip
   // Answer at the actual trigger, after both seats finish their paid plays.

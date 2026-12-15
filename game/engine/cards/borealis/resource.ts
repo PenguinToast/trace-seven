@@ -8,9 +8,9 @@ import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { optionalWhen, orderAs, registry } from '../../api.ts'
-import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
+import type { CardContext, Definition, Flow, Game, Piece, Site } from '../../api.ts'
 import { needTag, amounts, charge, chargeOne, identifyMark, placePower, sabotage } from '../shared/events.ts'
-import { bypass } from '../shared/runs.ts'
+import { bypass, chooseRunServer, deliberateRun } from '../shared/runs.ts'
 import { spendForAccess, spendPower } from '../shared/rig.ts'
 import {
   needRemote,
@@ -63,6 +63,8 @@ const takeHostedCard = publicQuestion({ card: 'asmund_pudlat', choose: 'hosted-c
 })
 
 const fireDamage = 1
+const fireCost = combinedCost(trashSelf.cost, msg('{0} core damage', fireDamage))
+const fireRemote = (s: Site) => remote(s.id)
 
 export const resourceCards: Record<string, Definition> = {
   avgustina_ivanovskaya: firstVirus('Sabotage', function* (g) {
@@ -71,12 +73,11 @@ export const resourceCards: Record<string, Definition> = {
   light_the_fire: {
     abilities: ability(
       {
-        cost: combinedCost(trashSelf.cost, msg('{0} core damage', fireDamage)), effect: msg('Run a remote'), cue: 'run',
+        cost: fireCost, effect: msg('Run a remote'), cue: 'run',
         detail: msg('Root cards lose abilities · Trash them on success'),
       },
-      function* (g, p) {
-        return yield* lightTheFireRule.resolve({ cost: 'trash', g, p }, trashSelf.pay(g, p))
-      },
+      deliberateRun(fireRemote, { additionalCost: fireCost },
+        (g, p) => lightTheFireRule.resolve({ cost: 'trash', g, p }, trashSelf.pay(g, p))),
       1,
       needRemote,
     ),
@@ -312,21 +313,10 @@ const backstitchingRule = cardRule('backstitching', function* ({ g, p }: CardCon
     bypass(g, p)
   }, child => child.trash)
 
-const fireTargets = (g: Game) => g.servers.filter(s => remote(s.id))
 const lightTheFireRunChoice = ask({ card: 'light_the_fire', choose: 'remote-to-run' },
-  ({ g }: CardContext) => {
-    const sites = fireTargets(g)
-    return g.choose(
-      R,
-      msg('Run a remote'),
-      sites.map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })),
-      undefined,
-      'run',
-    )
-  },
-  function* ({ g, p }, answer): Flow {
-    const s = fireTargets(g)[answer]
-    yield* g.makeRun(s.id, p, { flags: { blankRoot: 1, useSource: 1 } })
+  ({ g }: CardContext) => chooseRunServer(g, g.servers.filter(fireRemote), msg('Run a remote')),
+  function* ({ g, p }, site): Flow {
+    if (site) yield* g.makeRun(site.id, p, { flags: { blankRoot: 1, useSource: 1 } })
   })
 
 function* findPudlatCard(g: Game, p: Piece, found: Piece[]): Flow {
