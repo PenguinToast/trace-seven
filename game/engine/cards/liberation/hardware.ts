@@ -7,6 +7,7 @@ import { cardName, labeled, msg } from '../../messages.ts'
 import { optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
+import { canPayRun, runCosts } from '../../run.ts'
 import { encountersThisRun, runLimit, isRunSource } from '../../runLimits.ts'
 import { prevented } from '../../pieces.ts'
 import { installFee } from '../../installPlan.ts'
@@ -16,7 +17,7 @@ import {
   at,
   click,
   derez,
-  expend,
+  depletePower,
   faced,
   firstTrash,
   increment,
@@ -77,7 +78,7 @@ const scoreJeitinho = publicQuestion({ card: 'jeitinho', choose: 'score-as-agend
 })
 
 const runHQ = publicQuestion({ card: 'alarm_clock', choose: 'run-hq' }, {
-  optionalWhen: g => g.money('runner') >= g.runFee('hq'),
+  optionalWhen: g => canPayRun(runCosts(g, 'hq'), g.runner.clicks, () => g.money('runner')),
   amount: g => g.runFee('hq'),
   offer: ({ g, p }) => g.yes('runner', msg('Run HQ?'), p, 'run'),
   resolve: function* ({ g, p }, answer): Flow {
@@ -109,8 +110,8 @@ export const hardwareCards: Record<string, Definition> = {
     paidPrevention: true,
     install: place(3),
     when: {
-      beforeDamage: (g, p) => !!p.counters.power && runCredit(g) && g.flags['damage:net'] > 0,
-      beforeEncounter: (g, p) => !!p.counters.power && !g.run?.flags.preventEncounter,
+      beforeDamage: (g, p) => !depletePower.need(p) && runCredit(g) && g.flags['damage:net'] > 0,
+      beforeEncounter: (g, p) => !depletePower.need(p) && !g.run?.flags.preventEncounter,
     },
     on: {
       beforeDamage: function* (g, p) {
@@ -186,15 +187,15 @@ export const hardwareCards: Record<string, Definition> = {
     ai: { rdTop: 'order', clickBreach: 'rd' },
     install: place(2),
     abilities: click(
-      { effect: msg('Breach R&D'), cost: L.counter(1, 'power'), detail: msg('Trashed after the last power counter') },
+      { effect: msg('Breach R&D'), cost: depletePower.cost, detail: msg('Trashed after the last power counter') },
       msg('Breach R&D'),
       function* (g, p) {
-        return yield* cataloguerRule.resolve({ ability: 'breach', g }, expend(g, p, 'breachRD'))
+        return yield* cataloguerRule.resolve({ ability: 'breach', g }, depletePower.pay(g, p, 'breachRD'))
       },
-      g => g.flags['success:rd'] ? undefined : msg('Requires a successful run on R&D this turn.'),
+      (g, p) => g.flags['success:rd'] ? depletePower.need(p) : msg('Requires a successful run on R&D this turn.'),
       { additionalCost: true },
     ),
-    when: { replaceBreach: (g) => at('rd')(g) && !g.run!.flags.noBreach },
+    when: { replaceBreach: (g, p) => at('rd')(g) && !g.run!.flags.noBreach && !depletePower.need(p) },
     on: {
       replaceBreach: function* (g, p) {
         if (g.run!.flags.noBreach) return
@@ -243,8 +244,8 @@ const airbladexJsrfEdOnBeforeDamageChoice = ask({ card: 'airbladex_jsrf_ed', cho
     p, 'preventDamage',
   ),
   function* ({ g, p }, i): Flow {
+    spendPower(g, p, i)
     g.flags['damage:net'] -= i
-    p.counters.power -= i
     return yield* airbladexJsrfEdRule.resolve({ event: 'beforeDamage', g, p }, i ? g.emit('usedHardware', p) : resolved())
   })
 
@@ -398,7 +399,7 @@ function* returnHermesHost(data: Hermes): Flow {
 const airbladePreventConfirm = ask({ card: 'airbladex_jsrf_ed', choose: 'prevent-encounter-ability' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.yes('runner', {
     prompt: msg('Prevent the encounter ability on {0}? {1}', cardName(t!), g.run?.encounterInstruction ? encounterInstruction(g.run.encounterInstruction) : msg('This does not break subroutines.')),
-    yes: p.counters.power === 1 ? msg('Spend last power · trash') : msg('Spend 1 power'),
+    yes: p.counters.power === depletePower.amount ? msg('Spend last power · trash') : msg('Spend 1 power'),
     no: msg('Let it resolve'),
   }, p),
   function* (
@@ -406,19 +407,19 @@ const airbladePreventConfirm = ask({ card: 'airbladex_jsrf_ed', choose: 'prevent
   ): Flow {
     if (!accepted) return
     prevented(g, p, L.text('Prevented encounter ability on {card}', { card: L.card(t) }), p.owner, 'encounter')
-    return yield* airbladexJsrfEdRule.resolve({ event: 'beforeEncounter', g }, expend(g, p))
+    return yield* airbladexJsrfEdRule.resolve({ event: 'beforeEncounter', g }, depletePower.pay(g, p))
   })
 
 const cataloguerReorderConfirm = ask({ card: 'cataloguer', choose: 'replace-breach-with-rearrangement' },
   ({ g, p }: CardContext) => g.yes('runner', {
-    prompt: p.counters.power === 1
-      ? msg('Spend {0} power counter to reorder the top {1} cards instead of breaching R&D? Spending the last counter trashes {2}.', 1, 4, cardName(p))
-      : msg('Spend {0} power counter to reorder the top {1} cards instead of breaching R&D?', 1, 4),
+    prompt: p.counters.power === depletePower.amount
+      ? msg('Spend {0} power counter to reorder the top {1} cards instead of breaching R&D? Spending the last counter trashes {2}.', depletePower.amount, 4, cardName(p))
+      : msg('Spend {0} power counter to reorder the top {1} cards instead of breaching R&D?', depletePower.amount, 4),
     yes: msg('Reorder R&D'),
     no: msg('Keep breach'),
   }, p),
   function* ({ g, p }, accepted): Flow {
-    if (!accepted) return
-    replaceBreach(g, p, undefined, L.text('{counter} to reorder {server}', { counter: L.counter(1, 'power'), server: L.msg('R&D') }))
-    return yield* cataloguerRule.resolve({ ability: 'replace-breach', g, p }, expend(g, p))
+    if (!accepted || depletePower.need(p)) return
+    replaceBreach(g, p, undefined, L.text('{counter} to reorder {server}', { counter: depletePower.cost, server: L.msg('R&D') }))
+    return yield* cataloguerRule.resolve({ ability: 'replace-breach', g, p }, depletePower.pay(g, p))
   })

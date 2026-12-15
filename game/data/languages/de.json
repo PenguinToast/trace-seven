@@ -11270,5 +11270,9 @@
   "Expired match": "Abgelaufen",
   "Expired {date}": "Abgelaufen am {date}",
   "Expired games": "Abgelaufene Partien",
-  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "Wenn eine offene Partie abläuft, findest du sie jetzt unter „Bisherige Partien“ im Filter „Abgelaufen“. Sie zählt weder als Sieg noch als Niederlage."
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "Wenn eine offene Partie abläuft, findest du sie jetzt unter „Bisherige Partien“ im Filter „Abgelaufen“. Sie zählt weder als Sieg noch als Niederlage.",
+  "Ability costs and privacy": "Fähigkeitskosten und Privatsphäre",
+  "Run abilities now warn you before you spend a click if you can’t pay the server’s extra costs.": "Bei Run-Fähigkeiten wirst du jetzt vor dem Ausgeben eines Klicks gewarnt, wenn du die Zusatzkosten des Systems nicht bezahlen kannst.",
+  "In puzzles, you can no longer spend a power counter from a card that has none.": "In Rätseln kannst du keine Wirkungszähler mehr von einer Karte ausgeben, auf der keine liegen.",
+  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "In laufenden Partien bleibt die für Fähigkeiten vorgemerkte Reihenfolge selbst Zuschauern mit vollständigen Informationen verborgen."
 }

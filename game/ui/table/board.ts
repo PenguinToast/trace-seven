@@ -172,10 +172,13 @@ export function board(v: View, actions: Action[], chosen?: Face, guided = false)
   const piles = { corp: new Set<Face>(), runner: new Set<Face>() }
   const cards = new Map<Action, Face>()
   const plays = new Map<string, Action[]>()
+  const warnedCards = new Set<string>()
   const primary: Action[] = [],
     extra: Action[] = []
   let emptyPurge: Action | undefined
   for (const a of actions) {
+    // Keep warned plays available for explicit review, never a direct tap.
+    if (a.card && a.playWarning) warnedCards.add(a.card)
     // Card affordances need all visible actions on this copy, including
     // installs routed to a server and actions shown in the panel.
     if (a.card && !a.secondary) {
@@ -204,26 +207,22 @@ export function board(v: View, actions: Action[], chosen?: Face, guided = false)
       primary.push(a)
     }
   }
-  return { targets, cards, plays, piles, primary, extra, emptyPurge }
+  return { targets, cards, plays, warnedCards, piles, primary, extra, emptyPurge }
 }
 
 export const isCardPick = (a: Action) => a.kind === 'select' || !!a.cardPick
 
-// Keep printed modes in place as their availability changes. A single
-// mode can have several offers. Other commands keep their menu order.
-export function cardRows(actions: Action[], unavailable: UnavailableAction[]) {
-  const rows: (Action | UnavailableAction)[] = [...actions]
-  for (const blocked of unavailable) {
-    const seen = new Set<string>()
-    const before = !blocked.abilityMode || blocked.abilityOrder === undefined ? -1 :
-      rows.findIndex(({ abilityMode }) => {
-        if (!abilityMode || seen.has(abilityMode)) return false
-        seen.add(abilityMode)
-        return seen.size - 1 === blocked.abilityOrder
-      })
-    if (before < 0) rows.push(blocked)
-    else rows.splice(before, 0, blocked)
-  }
+// Group printed modes in their declared order. The stable sort preserves
+// multiple offers within a mode and the order of the remaining commands.
+export function cardRows<T extends Action>(actions: T[], unavailable: UnavailableAction[]) {
+  const rows = [...actions, ...unavailable]
+  const order = (a: T | UnavailableAction) => a.abilityOrder ?? Number.MAX_SAFE_INTEGER
+  rows.sort((a, b) => order(a) - order(b))
+  // Advancing can enable scoring or use the last credit needed to rez.
+  // Keep Advance ahead of either button, even when both are disabled.
+  const advance = rows.findIndex(a => a.kind === 'advance')
+  const finish = rows.findIndex(a => a.kind === 'rez' || a.kind === 'score')
+  if (finish >= 0 && advance > finish) rows.splice(finish, 0, ...rows.splice(advance, 1))
   return rows
 }
 

@@ -80,6 +80,11 @@ export function runCosts(g: Game, server: string, sources = g.activeCards('corp'
   }
   return { fee: Math.max(0, total), clicks }
 }
+// Only look up funding sources when a toll actually requires credits.
+export function canPayRun(cost: ReturnType<typeof runCosts>, clicks: number, credits: () => number) {
+  return !cost.restriction && cost.clicks <= clicks && (!cost.fee || cost.fee <= credits())
+}
+
 type RunAttempt = { g: Match; site: Site; source?: Piece; props?: Partial<Run> }
 type Toll = RunAttempt & { cost: number; clicks: number; fees: RunFees }
 
@@ -89,9 +94,10 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
   const attempt = { g, site, source, props }
   if (props?.flags?.freeRun) return yield* beginRun(attempt)
   const fees: RunFees = { credits: [], clicks: [] }
-  const { fee: cost, clicks, restriction } = runCosts(g, server, undefined, fees)
+  const price = runCosts(g, server, undefined, fees)
+  const { fee: cost, clicks, restriction } = price
   if (!restriction && !cost && !clicks) return yield* beginRun(attempt)
-  if (restriction || g.money('runner') < cost || g.runner.clicks < clicks) {
+  if (!canPayRun(price, g.runner.clicks, () => g.money('runner'))) {
     if (!source) return
     g.logSelection('runner', restriction ? L.run(L.server(site), restriction) : runRefused(true, site, cost, clicks))
     return yield* denyRun({ g, site, source, cost, clicks, restricted: !!restriction })
@@ -116,10 +122,13 @@ const confirmToll = reply(function* (toll: Toll, accepted: boolean): Flow {
 const offerToll = ask({ choose: 'pay-run-toll' }, ({ g, site, source, cost, clicks }: Toll) =>
   g.yes('runner', msg('Pay {0} to run {1}?', runPrice(cost, clicks), serverName(site.label)), source), confirmToll)
 
+export const unaffordableRun = (site: Site, cost: number, clicks: number) =>
+  msg('You can’t pay {0} to run {1}.', runPrice(cost, clicks), serverName(site.label))
+
 type Denied = { g: Match; site: Site; source: Piece; cost: number; clicks: number; restricted: boolean }
 const denyRun = ask({ choose: 'acknowledge-run-cost' }, ({ g, site, source, cost, clicks, restricted }: Denied) => {
   const prompt = restricted ? runCosts(g, site.id).restriction!
-    : msg('You can’t pay {0} to run {1}.', runPrice(cost, clicks), serverName(site.label))
+    : unaffordableRun(site, cost, clicks)
   return g.choose('runner', prompt, [{ value: 'skip', ...labeled(msg('Continue without running')) }], source)
 }, runDenied)
 

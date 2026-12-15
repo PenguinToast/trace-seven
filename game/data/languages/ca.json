@@ -11275,5 +11275,9 @@
   "Expired match": "Caducada",
   "Expired {date}": "Va caducar el {date}",
   "Expired games": "Partides caducades",
-  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "Les partides sense acabar que caduquen ara es conserven a l’Historial, a l’apartat «Caducades». No compten com a victòries ni com a derrotes."
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "Les partides sense acabar que caduquen ara es conserven a l’Historial, a l’apartat «Caducades». No compten com a victòries ni com a derrotes.",
+  "Ability costs and privacy": "Costos de les habilitats i privadesa",
+  "Run abilities now warn you before you spend a click if you can’t pay the server’s extra costs.": "Les habilitats d’incursió ara t’avisen abans de gastar un clic si no pots pagar els costos addicionals del servidor.",
+  "In puzzles, you can no longer spend a power counter from a card that has none.": "Als reptes, ja no pots gastar un comptador de poder d’una carta que no en té cap.",
+  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "A les partides en directe, ni tan sols els espectadors amb informació completa poden veure l’ordre que has programat per resoldre les habilitats."
 }

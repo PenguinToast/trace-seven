@@ -48,6 +48,17 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Encountered Palisade with Cleaver in a multiplayer match on all 68 layouts. The shortcut menu explained the strength requirement and showed a separate price for each activation. Raised strength and broke the subroutine. Checked identical accessible labels and cost placement before and after the break became available, and verified both payments.
 - On all 68 layouts, inspected Petty Cash during a paid ability window, opened **Plan next action** and canceled. The explanation switched from action timing to the credit shortfall and back. The original decision was unchanged. Two WebKit portrait cases passed after retrying page load timeouts. All five walkthroughs used emulated devices and inputs. Physical devices and screen readers were not tested.
 
+### Inspector and shortcut menu parity
+
+Each walkthrough below passed all 68 emulated Chromium and WebKit layouts. Physical devices and screen readers were not tested.
+
+- Checked the separate cost and accessible label for Cleaver’s manual break in the inspector and shortcut menu, both before and after raising strength against Palisade. The inspector kept the pump and break prices visible alongside **Break all**. Broke the subroutine manually and checked both payments.
+- Spent the last credit to advance Offworld Office, then scored it. In both menus, Advance stayed above Score as their availability reversed. Hovered or tapped each disabled button and verified the requirement, then used the other action.
+- Approached Ping with the Runner holding priority. The Corp’s disabled Rez button showed the 2-credit price and explained the priority requirement. After the Runner passed, checked the same accessible label in the shortcut menu and paid 2 credits to rez.
+- Opened Penrose in both menus. Compared its strength and subtype restrictions, paid for a stealth boost, then spent 1 credit to break with its barrier interface. The boost, barrier and code gate controls kept their order and accessible labels. Checked keyboard access and subtype labels in English and all 12 translations at 320 × 568, 568 × 320 and 1440 × 900 in both browsers.
+- Used The Artist’s income ability from the shortcut menu. Checked that it kept the first row and accessible label when disabled, then used the install ability from the inspector.
+- Reviewed the run warnings on Stargate and Conduit, activated the abilities from the shortcut menu and inspector and continued without running. Hovered or tapped Cataloguer’s disabled button to see its power counter requirement.
+
 ## Expired games in Match history · December 15, 2026
 
 - Signed-in and guest walkthroughs each passed the 68 emulated Chromium and WebKit layouts above, including all ten iPhone Duo windows, short landscape phones, hinges, safe areas and both mixed inputs. Let a lesson expire with **In progress** open. Checked the counts, all four filters, the last score and expiry time, and that expired entries offered no resume or recording controls. Searched, rotated, reloaded, cleared an empty search and resumed a different game.

@@ -6,9 +6,9 @@ const values = [
   'strength', 'requirement', 'cost', 'discountPerProgram', 'hostDiscount', 'runClicks',
   'runCost', 'runRestriction', 'playRestriction', 'rezRestriction', 'scoreRestriction', 'stealFee', 'rezDiscount', 'creditFor', 'rezAsNonIce', 'blocksSubSpending', 'playWarning',
 ]
-const limits = ['maxBreak', 'maxPrintedBreak']
+const limits = ['maxPrintedBreak']
 const properties = [
-  'breaker', 'persistent', 'recurring', 'iceBreakCost', 'stolenActive', 'revealFromRD',
+  'breaker', 'persistent', 'recurring', 'iceBreakCost', 'iceBreakRestriction', 'stolenActive', 'revealFromRD',
   'advanceable', 'hostIce', 'faceup', 'blanksIdentities', 'suppressHost', 'removeOnUninstall',
   'oncePerTrash', 'nonTrashAccess', 'printedSubs', 'discardTriggers', 'paidPrevention',
 ]

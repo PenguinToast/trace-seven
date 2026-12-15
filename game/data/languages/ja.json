@@ -11309,5 +11309,9 @@
   "Expired match": "期限切れ",
   "Expired {date}": "{date}に期限切れ",
   "Expired games": "期限切れの対戦",
-  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "未決着のまま期限が切れた対戦が、対戦履歴の「期限切れ」に残るようになりました。勝敗にはカウントされません。"
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "未決着のまま期限が切れた対戦が、対戦履歴の「期限切れ」に残るようになりました。勝敗にはカウントされません。",
+  "Ability costs and privacy": "能力のコストと非公開情報",
+  "Run abilities now warn you before you spend a click if you can’t pay the server’s extra costs.": "ランを行う能力でサーバーの追加コストを支払えない場合、クリックを消費する前に警告が表示されます。",
+  "In puzzles, you can no longer spend a power counter from a card that has none.": "パズルで、パワーカウンターのないカードからパワーカウンターを消費できなくなりました。",
+  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "対戦中に予約した能力の解決順は、完全情報で観戦している人にも表示されなくなりました。"
 }

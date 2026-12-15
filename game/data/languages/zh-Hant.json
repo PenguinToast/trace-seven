@@ -11328,5 +11328,9 @@
   "Expired match": "已過期",
   "Expired {date}": "已於 {date} 過期",
   "Expired games": "已過期的對局",
-  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "未完成的對局過期後，現在會保留在對戰紀錄的「已過期」分類中，不計入勝負。"
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "未完成的對局過期後，現在會保留在對戰紀錄的「已過期」分類中，不計入勝負。",
+  "Ability costs and privacy": "能力費用與隱私",
+  "Run abilities now warn you before you spend a click if you can’t pay the server’s extra costs.": "使用潛襲能力時，如果你無法支付伺服器的額外費用，遊戲會在你花費時點前提醒你。",
+  "In puzzles, you can no longer spend a power counter from a card that has none.": "在謎題中，你無法再從沒有能量指示物的卡牌上花費能量指示物。",
+  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "在即時對局中，即使觀眾有權查看完整資訊，也無法看到你預先安排的能力結算順序。"
 }

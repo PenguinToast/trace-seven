@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { packBoard } from '../../engine/playback.ts'
-import { basics } from '../../engine/actions.ts'
+import { basics, cardAbilities, clickWindow } from '../../engine/actions.ts'
 import { add, fixture, next, options, play, put, rez } from '../rulings/rigCases.ts'
 
 test('Red Team offers the fresh centrals, then pays for a successful run from that copy', () => {
@@ -181,5 +181,43 @@ test('Aircheck can fund a second run’s toll between runs. Trick Shot needs an 
     assert.equal(g.flags.runs, funded ? 2 : 1)
     assert.equal(g.runner.clicks, funded ? 0 : 1)
     assert.equal(g.runner.credits, mode === 'bounty' ? 1 : 0)
+  }
+})
+
+test('A run ability checks the toll after its trigger cost and warns without preventing activation', () => {
+  for (const [id, server, clicks] of [
+    ['stargate', 'rd', 1], ['conduit', 'rd', 1], ['baker', 'archives', 1], ['beatriz_friere_gonzalez', 'hq', 2],
+  ] as const) {
+    const g = fixture()
+    const source = put(g, id)
+    rez(g, 'cold_site_server', server).counters.power = 1
+    const action = () => cardAbilities(g, 'runner', clickWindow).find(o => o.card === source.uid)
+    g.runner.clicks = clicks - 1
+    assert.equal(action(), undefined, 'The printed click cost is mandatory')
+    g.runner.credits = 1
+    g.runner.clicks = clicks
+    const tooFewClicks = action()!
+    assert.deepEqual(tooFewClicks.runTargets, [])
+    assert.match(tooFewClicks.playWarning!, /can’t pay 1 credit and 1 click to run/)
+    assert.equal(tooFewClicks.secondary, true)
+    g.runner.clicks++
+    const affordable = action()!
+    assert.deepEqual(affordable.runTargets, [server])
+    assert.equal(affordable.playWarning, undefined)
+    g.runner.credits = 0
+    const tooFewCredits = action()!
+    assert.deepEqual(tooFewCredits.runTargets, [])
+    assert.equal(tooFewCredits.playWarning, tooFewClicks.playWarning)
+    assert.deepEqual(tooFewCredits.terms, affordable.terms)
+    let warned = false
+    play(tooFewCredits.exec!(), d => {
+      assert.equal(d.prompt, tooFewCredits.playWarning)
+      warned = true
+      return 0
+    })
+    assert.ok(warned)
+    assert.equal(g.runner.clicks, 1)
+    assert.ok(!g.flags.runs)
+    if (id === 'baker' || id === 'stargate') assert.equal(action(), undefined, 'Triggering uses the turn limit')
   }
 })

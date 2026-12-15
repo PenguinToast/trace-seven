@@ -4,7 +4,7 @@ import { Match } from '../../engine.ts'
 import { breakers, blockedBreaks } from '../../engine/breakers.ts'
 import { english } from '../../engine/messages.ts'
 import { packBoard } from '../../engine/playback.ts'
-import { needCredits } from '../../engine/requirements.ts'
+import { needCredits, needPriority } from '../../engine/requirements.ts'
 import { sample } from '../../puzzles/starters.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 import { add, fixture, identity, install, live, run, start, step } from '../rulings/corpRulingsHelpers.ts'
@@ -115,6 +115,40 @@ test('A prepared response preserves the other mode and copy while the Corp holds
         ['remove-tag', 'The Runner must be tagged.'],
       ])
   }
+})
+
+test('While the Runner has priority, only the approached ice is waiting to rez, including after restore', () => {
+  const g = fixture()
+  g.active = 'runner'
+  const here = install(g, 'ping', 'hq'), elsewhere = install(g, 'ping', 'rd')
+  g.apply('runner', 'stop/approach-ice/always')
+  start(g)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+  for (const match of [g, reopen(g)]) {
+    const v = match.project('corp')
+    assert.equal(v.decision, 'runner')
+    const reason = (uid: string) => v.unavailable![uid].find(a => a.kind === 'rez')!.reason
+    assert.deepEqual(reason(here.uid), needPriority)
+    assert.equal(reason(elsewhere.uid).key, 'Only when the Runner approaches this ice.')
+    assert(v.prepare!.actions.some(a => a.card === here.uid && a.kind === 'rez'))
+    step(match, 'continue')
+    assert(match.project('corp').actions.some(a => a.card === here.uid && a.kind === 'rez'))
+  }
+})
+
+test('In a scoring window, a ready agenda needs priority and an unfinished one still needs advancement', () => {
+  const g = fixture()
+  const ready = install(g, 'offworld_office', 'new'), unfinished = install(g, 'offworld_office', 'new')
+  ready.counters.advancement = 4
+  g.apply('runner', 'stop/start-window/always')
+  step(g, 'keep')
+  step(g, 'keep')
+  step(g, 'continue')
+  const v = g.project('corp')
+  assert.equal(v.decision, 'runner')
+  const reason = (uid: string) => v.unavailable![uid].find(a => a.kind === 'score')!.reason
+  assert.deepEqual(reason(ready.uid), needPriority)
+  assert.match(english(reason(unfinished.uid)), /advancement/)
 })
 
 test('After the ice leaves play, its recorded encounter window uses movement rules for each mode', () => {

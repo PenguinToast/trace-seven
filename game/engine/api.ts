@@ -258,10 +258,10 @@ export type Abilities = OfferAbility & {
 }
 
 export function combineAbilities(...offers: Abilities[]): Abilities {
-  const combined: OfferAbility = (...args) => offers.flatMap(offer => offer(...args))
-  const unavailable: Abilities['unavailable'] = (...args) =>
-    offers.flatMap((offer, abilityOrder) => offer.unavailable(...args)
-      .map(row => row.abilityMode ? { ...row, abilityOrder } : row))
+  const ordered = <T>(read: (offer: Abilities) => T[]) =>
+    offers.flatMap((offer, abilityOrder) => read(offer).map(row => ({ ...row, abilityOrder })))
+  const combined: OfferAbility = (...args) => ordered(offer => offer(...args))
+  const unavailable: Abilities['unavailable'] = (...args) => ordered(offer => offer.unavailable(...args))
   const turnActions = offers.flatMap(offer => offer.turnActions ?? [])
   return Object.assign(combined, { unavailable, turnActions })
 }
@@ -382,7 +382,8 @@ export type Effect = {
   during?: (child: Interruption, ice: Piece) => boolean
   // Initial run destinations at the quoted play/ability cost. The effect
   // still rechecks the server and pays any run fees during resolution.
-  runTargets?: (g: Game, clicks: number, credits?: number, blanksIdentities?: boolean) => string[]
+  runQuote?: (g: Game, clicks: number, credits?: number, blanksIdentities?: boolean) =>
+    { runTargets: string[]; playWarningMessage?: Message }
 }
 // A wrapper changes execution while preserving the effect's printed
 // restrictions and public hints. Never mutate a shared declaration.
@@ -789,10 +790,10 @@ export type Definition = {
   advanceable?: boolean
   hostIce?: boolean
   maxPrintedBreak?: Value | { limit: number; server?: string; advancement?: number }
-  maxBreak?: Value
   // Positive prices cost credits, negative prices cost clicks. Default batch size is one.
   iceBreakCost?: number
   iceBreakCount?: number
+  iceBreakRestriction?: 'untagged'
   // A repeatable interface paid only with this card's counters. The
   // matching manual ability still owns targeting, restrictions and payment.
   counterBreak?: { counter: 'power' | 'virus'; cost: number; amount: number; mode?: string }
@@ -804,8 +805,8 @@ export type Definition = {
     pumpCost: number | Value
     pump: number | Value
     breakCost: number | Value
-    breaks: number | Value
-    zeroBreaks?: Message
+    breaks: number
+    target?: 'marked' | 'hostServer' | 'trojan'
     onBreak?: Effect
   }
   rezDiscount?: Value

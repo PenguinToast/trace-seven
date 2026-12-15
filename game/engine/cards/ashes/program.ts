@@ -111,7 +111,7 @@ export const programCards: Record<string, Definition> = {
       { effect: msg('Run R&D'), cue: 'run', detail: programRunEffects.stargate },
       msg('Run R&D'),
       runAt('rd', function (g, p) { p.marks.used = g.serial }),
-      (g, p) => needUnused(g, p) ?? needCredits(g.runFee('rd'), g.money('runner')),
+      needUnused,
     ),
     when: { replaceBreach: (g, p) => g.run?.source === p && at('rd')(g) },
     on: {

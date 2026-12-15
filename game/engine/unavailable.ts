@@ -11,7 +11,7 @@ import { advanceCost } from './payments.ts'
 import { def } from './pieces.ts'
 import { handReason, isEventOrOperation, playQuote } from './playPlan.ts'
 import { isVisible } from './projection.ts'
-import { actionTiming, paidTiming } from './requirements.ts'
+import { actionTiming, needPriority } from './requirements.ts'
 import { rezCandidate, rezFee } from './rez.ts'
 import { abilityKind } from './abilityIdentity.ts'
 
@@ -23,8 +23,9 @@ export function explainCardActions(
   g: Match, view: View, decision: Decision, active: Piece[], suppressed: Map<Piece, Message>,
 ) {
   const deciding = view.side === view.decision
-  const window = deciding ? decision.cardWindow ?? closed : view.responses ? responseWindow : closed
-  const waiting = !deciding && decision.priority ? decision.cardWindow : undefined
+  // Both seats see the same priority window. Only one can act in it.
+  const window = deciding || decision.priority ? decision.cardWindow ?? closed : view.responses ? responseWindow : closed
+  const waiting = !deciding && decision.priority ? needPriority : undefined
   view.unavailable = unavailableActions(g, view.side, window, view.responses ?? view.actions, active, suppressed, waiting)
   if (view.nextActions)
     view.nextUnavailable = unavailableActions(g, view.side, clickWindow, view.nextActions, active, suppressed)
@@ -34,7 +35,7 @@ export function explainCardActions(
 // card's choice may grant special permission; it isn't a standing offer.
 function unavailableActions(
   g: Match, side: View['side'], window: CardWindow, menu: View['actions'],
-  active: Piece[], suppressed: Map<Piece, Message>, waiting?: CardWindow,
+  active: Piece[], suppressed: Map<Piece, Message>, waiting?: Message,
 ): View['unavailable'] {
   const { phase } = window
   const offered = new Map<string, Set<string>>()
@@ -54,11 +55,11 @@ function unavailableActions(
     // While the other seat holds priority, check printed requirements in
     // this window. A mode that otherwise qualifies still needs priority.
     // Distinct click actions use the same copy/mode tuple as turn history.
-    const restriction: ModeRestriction | undefined = waiting ? () => paidTiming('closed')
+    const restriction: ModeRestriction | undefined = waiting ? () => waiting
       : g.distinctAction && phase === 'action-only'
         ? (mode, kind) => repeatRestriction(g, printedActionKind(p.uid, mode, kind))
         : undefined
-    for (const row of rule.unavailable(g, p, side, waiting?.phase ?? phase, restriction)) {
+    for (const row of rule.unavailable(g, p, side, phase, restriction)) {
       if (phase === 'closed' && offered.get(p.uid)?.has(abilityKind(p.uid, row.abilityMode))) continue
       add(p, row)
     }
@@ -86,7 +87,7 @@ function unavailableActions(
     const legal = offered.get(p.uid)
     if (rezCandidate(p)) {
       if (!legal?.has('rez') && !legal?.has('select')) {
-        const reason = windowRezReason(g, p, window)
+        const reason = windowRezReason(g, p, window) ?? waiting
         if (reason) add(p, { kind: 'rez', terms: basicTerms('rez', rezFee(g, p)), reason })
       }
       if (!g.activeCorpInstall(p))
@@ -94,7 +95,7 @@ function unavailableActions(
           add(p, { ...blocked, reason: msg('Abilities require this card to be rezzed.') })
     }
     if (scoreCandidate(p) && !legal?.has('score')) {
-      const reason = windowScoreReason(g, p, window)
+      const reason = windowScoreReason(g, p, window) ?? waiting
       if (reason) add(p, { kind: 'score', terms: basicTerms('score'), reason })
     }
     if (advanceCandidate(p) && !legal?.has('advance')) {
@@ -116,7 +117,7 @@ function unavailableActions(
     const d = def(p)
     ability(p, d.abilities)
     if (side === 'runner' && (d.breaker || d.iceBreakCost !== undefined))
-      for (const blocked of blockedBreaks(g, p, waiting?.phase ?? phase, d, waiting && paidTiming('closed'))) add(p, blocked)
+      for (const blocked of blockedBreaks(g, p, phase, d, waiting)) add(p, blocked)
   }
   // Like publicAction, detach the view from terms shared by printed rules.
   return Object.keys(out).length ? structuredClone(out) : undefined

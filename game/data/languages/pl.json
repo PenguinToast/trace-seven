@@ -11294,5 +11294,9 @@
   "Expired match": "Wygasła",
   "Expired {date}": "Wygasła {date}",
   "Expired games": "Wygasłe partie",
-  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "Niedokończone partie, które wygasły, pozostają teraz w historii partii pod filtrem „Wygasłe”. Nie liczą się jako zwycięstwa ani porażki."
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "Niedokończone partie, które wygasły, pozostają teraz w historii partii pod filtrem „Wygasłe”. Nie liczą się jako zwycięstwa ani porażki.",
+  "Ability costs and privacy": "Koszty zdolności i prywatność",
+  "Run abilities now warn you before you spend a click if you can’t pay the server’s extra costs.": "Zdolności rozpoczynające włam ostrzegają teraz przed wydaniem klika, jeśli nie możesz pokryć dodatkowych kosztów serwera.",
+  "In puzzles, you can no longer spend a power counter from a card that has none.": "W zagadkach nie możesz już wydać znacznika reakcji z karty, na której nie ma ani jednego.",
+  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "W grach na żywo nawet widzowie z pełnym dostępem do informacji nie zobaczą zaplanowanej przez ciebie kolejności rozpatrywania zdolności."
 }

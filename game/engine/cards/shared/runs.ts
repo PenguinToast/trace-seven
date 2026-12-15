@@ -5,7 +5,7 @@ import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg, serverName, type Message } from '../../messages.ts'
 import { orderAs, type Effect, type Flow, type Game, type Piece, type Site } from '../../api.ts'
 import { publicCard } from '../../projection.ts'
-import { runCosts } from '../../run.ts'
+import { canPayRun, runCosts, unaffordableRun } from '../../run.ts'
 import { central } from '../../state.ts'
 
 // An access bonus can be limited or replaced before the breach.
@@ -47,22 +47,31 @@ export function replaceBreach(g: Game, p: Piece, target?: string, cost?: L.Messa
 }
 
 // Only account for public costs. makeRun still offers each payment.
-function affordableSites(
+function quoteSites(
   g: Game, filter: Filter, clicks = 0, credits = 0, available?: number, blanksIdentities = false,
 ) {
   const corp = g.activeCards('corp')
   const sources = blanksIdentities ? corp.filter(p => p !== g.corp.identity) : corp
-  return g.servers.filter(site => {
-    if (!filter(site, g)) return false
+  const eligible = g.servers.filter(site => filter(site, g))
+  const funds = () => available ??= g.money('runner') - credits
+  let warning: Message | undefined
+  const sites = eligible.filter(site => {
     const cost = runCosts(g, site.id, sources)
-    if (cost.clicks > g.runner.clicks - clicks) return false
-    return !cost.fee || cost.fee <= (available ??= g.money('runner') - credits)
+    if (canPayRun(cost, g.runner.clicks - clicks, funds)) return true
+    if (eligible.length === 1) warning = cost.restriction ?? unaffordableRun(site, cost.fee, cost.clicks)
+    return false
   })
+  return { sites, warning }
 }
 
-function routes(filter: Filter, refund = 0, budget?: number): Effect['runTargets'] {
-  return (g, clicks, credits, blanksIdentities) =>
-    affordableSites(g, filter, clicks - refund, credits, budget, blanksIdentities).map(site => site.id)
+function routes(filter: Filter, refund = 0, budget?: number): Effect['runQuote'] {
+  return (g, clicks, credits, blanksIdentities) => {
+    const { sites, warning } = quoteSites(g, filter, clicks - refund, credits, budget, blanksIdentities)
+    return {
+      runTargets: sites.map(site => site.id),
+      ...(!sites.length && { playWarningMessage: warning ?? msg('No affordable server for this run') }),
+    }
+  }
 }
 
 type RunChoice = {
@@ -105,7 +114,7 @@ function chooseRun(id: string, targets: (g: Game) => Site[], choice: RunChoice =
 
 // At run end bad publicity credits have expired. Aircheck can still pay
 // the next run's toll, but Trick Shot's credits are only live during runs.
-const remoteTargets = (g: Game) => affordableSites(g, site => !central(site.id))
+const remoteTargets = (g: Game) => quoteSites(g, site => !central(site.id)).sites
 const anotherRemote = chooseRun('second-remote', remoteTargets)
 const offerRemote = ask({ choose: 'second-remote-run' }, ({ g, p }: RunSource) => {
   const sites = remoteTargets(g)
@@ -132,7 +141,7 @@ export const secondRemoteRun = orderAs(
 // If playing a card reveals information first, use run() in its effect.
 export function runOn(id: string, filter: Filter = any, choice: RunChoice = {}): Effect {
   const effect = chooseRun(id, g => g.servers.filter(s => filter(s, g)), choice)
-  effect.runTargets = routes(filter, choice.refund, choice.budget)
+  effect.runQuote = routes(filter, choice.refund, choice.budget)
   return effect
 }
 
@@ -144,7 +153,7 @@ export function runAt(id: string, before?: RunChoice['before'], flags?: Record<s
     before?.(g, p)
     return yield* g.makeRun(id, p, flags ? { flags: { ...flags } } : undefined)
   }
-  effect.runTargets = routes(s => s.id === id)
+  effect.runQuote = routes(s => s.id === id)
   return effect
 }
 

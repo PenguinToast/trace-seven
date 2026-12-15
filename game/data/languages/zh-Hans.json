@@ -11328,5 +11328,9 @@
   "Expired match": "已过期",
   "Expired {date}": "已于 {date} 过期",
   "Expired games": "已过期的对局",
-  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "未完成的对局过期后，现在会保留在对战记录的“已过期”分类中，不计入胜负。"
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "未完成的对局过期后，现在会保留在对战记录的“已过期”分类中，不计入胜负。",
+  "Ability costs and privacy": "能力费用与隐私",
+  "Run abilities now warn you before you spend a click if you can’t pay the server’s extra costs.": "使用潜袭能力时，如果你无法支付服务器的额外费用，游戏会在你花费时点前提醒你。",
+  "In puzzles, you can no longer spend a power counter from a card that has none.": "在谜题中，你无法再从没有能量指示物的卡牌上花费能量指示物。",
+  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "在实时对局中，即使观众有权查看完整信息，也无法看到你预先安排的能力结算顺序。"
 }

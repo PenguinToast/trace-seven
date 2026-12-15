@@ -11287,5 +11287,9 @@
   "Expired match": "Caducada",
   "Expired {date}": "Caducó el {date}",
   "Expired games": "Partidas caducadas",
-  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "Las partidas sin terminar que caducan ahora se conservan en el Historial, en «Caducadas». No cuentan como victorias ni derrotas."
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "Las partidas sin terminar que caducan ahora se conservan en el Historial, en «Caducadas». No cuentan como victorias ni derrotas.",
+  "Ability costs and privacy": "Costes de las habilidades y privacidad",
+  "Run abilities now warn you before you spend a click if you can’t pay the server’s extra costs.": "Las habilidades de incursión ahora te avisan antes de que gastes un clic si no puedes pagar los costes adicionales del servidor.",
+  "In puzzles, you can no longer spend a power counter from a card that has none.": "En los retos, ya no puedes gastar un contador de poder de una carta que no tenga ninguno.",
+  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "En las partidas en directo, ni siquiera los espectadores con información completa pueden ver el orden que has programado para resolver las habilidades."
 }

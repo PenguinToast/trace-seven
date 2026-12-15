@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import type { Action, Face, View } from '../../types.ts'
-import { cards } from '../../catalog.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { inspectMenu } from '../cards/inspectMenu.ts'
 import { UnavailableButton, unavailableKey, useUnavailable } from '../cards/Unavailable.tsx'
@@ -11,7 +10,7 @@ import { richText } from '../richText.tsx'
 import { ambushAsset, cardRows } from './board.ts'
 import { commandLabels, type OptionText } from './commandLabels.ts'
 import { InstallReviewButton } from './InstallPick.tsx'
-import { WarnedPlay } from './EffectChoices.tsx'
+import { CardOption } from './CardOption.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './cardQuickMenu.css'
 
@@ -124,9 +123,9 @@ export function CardQuickMenu({ controls, point, name, inspect, close }: {
       const warning = a.playWarning || reveals
       return <div key={a.key}>
         <button className="quickMove" data-kind={a.kind} data-caution={!!warning || undefined}
-          aria-label={warning ? undefined : text(spoken)} onClick={() => choose(() => controls.pressed(a.key))}>
+          aria-label={reveals ? undefined : text(spoken)} onClick={() => choose(() => controls.pressed(a.key))}>
           <Glyph name={moveIcon(option, a.kind)} />
-          {a.playWarning && face.id ? <WarnedPlay action={a} install={!['event', 'operation'].includes(cards[face.id].type)} /> :
+          {option?.warning ? <CardOption option={option} /> :
             <QuickTerms option={option ?? { verb: caption }}
               warning={reveals ? t('This ambush works while facedown. Rezzing reveals it to the Runner.') : undefined} />}
         </button>

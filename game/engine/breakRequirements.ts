@@ -1,7 +1,8 @@
-import type { Definition, Game, Piece, Value } from './api.ts'
+import { registry, type Definition, type Game, type Piece, type Value } from './api.ts'
 import { joinMessages, msg, type Message } from './messages.ts'
 import { clickAmount, type ActionTerms } from './actionTerms.ts'
-import { needClicks, needCredits, paidTiming } from './requirements.ts'
+import { def, hasPrintedType } from './pieces.ts'
+import { iceBreakRestriction, needClicks, needCredits, paidTiming } from './requirements.ts'
 
 export const noBreak = () => msg('Breaking is prevented.')
 export const needHostIce = (g: Game, p: Piece) =>
@@ -12,8 +13,8 @@ export function needIce(g: Game, phase: string) {
   if (phase !== 'encounter-ice' || !g.run?.ice) return msg('Only while encountering ice.')
 }
 
-export function needIceType(g: Game, type: string) {
-  if (type && type !== 'all' && !g.subtype(g.run!.ice!, type)) return msg('Wrong ice subtype.')
+export function needIceType(g: Game, type: string, ice = g.run!.ice!) {
+  if (type && type !== 'all' && !g.subtype(ice, type)) return msg('Wrong ice subtype.')
 }
 
 export function needStrength(g: Game, p: Piece) {
@@ -35,24 +36,40 @@ type Breaker = NonNullable<Definition['breaker']>
 export const breakerValue = (g: Game, p: Piece, ice: Piece | undefined, v: number | Value) =>
   typeof v === 'number' ? v : v(g, p, ice)
 
-export function interfaceReason(g: Game, b: Breaker, count: number) {
-  return needIceType(g, b.type) ?? (count > 0 ? undefined : b.zeroBreaks ?? noBreak())
+// Can also inspect a public candidate before the encounter (e.g. Rime).
+export function interfaceReason(g: Game, p: Piece, ice: Piece, b: Breaker) {
+  const subtype = needIceType(g, b.type, ice)
+  if (subtype) return subtype
+  if (b.target === 'marked' && !g.flags['mark:' + ice.server])
+    return msg('Only on the marked server.')
+  if (b.target === 'hostServer' && (!p.host?.server || p.host.server !== ice.server))
+    return msg('Only on ice protecting the same server as the host.')
+  if (b.target === 'trojan' && !g.rig.some(q => q.host === ice && hasPrintedType(q, 'trojan')))
+    return msg('Requires a trojan on this ice.')
+}
+
+// Use the printed interfaces even while a card is blank. Keep the replay
+// label independent of the detail that distinguishes two button captions.
+export function interfaceTerms(p: Piece, type: string, effect: Message, cost?: Message) {
+  const { breaker, alternateBreak } = registry[p.id]
+  if (alternateBreak && breaker && alternateBreak.type !== breaker.type)
+    return { effect, cost, detail: msg(type) }
+  return { effect, cost }
 }
 
 export function breakLabel(count: number) {
-  if (!count) return msg('Break')
   return count === 1 ? msg('Break {0}', 1) : count >= 999 ? msg('Break any number') : msg('Break up to {0}', count)
 }
 
 export function printedBreak(g: Game, p: Piece, b: Breaker, phase: string) {
   if (b.breaks === 0) return // Card-owned modes supply their own costs and requirements.
   const ice = phase === 'encounter-ice' ? g.run?.ice : undefined
-  // A dynamic price or batch can depend on ice the Runner hasn't seen.
-  const count = ice || typeof b.breaks === 'number' ? breakerValue(g, p, ice, b.breaks) : 0
+  // A dynamic price can depend on ice the Runner hasn't seen.
+  const count = b.breaks
   const price = ice || typeof b.breakCost === 'number' ? Math.max(0, breakerValue(g, p, ice, b.breakCost)) : undefined
-  const targetReason = needIce(g, phase) ?? breakRestriction(g, p) ?? interfaceReason(g, b, count)
+  const targetReason = needIce(g, phase) ?? breakRestriction(g, p) ?? interfaceReason(g, p, ice!, b)
   const reason = targetReason ?? needStrength(g, p) ?? needCredits(price!, g.money('runner', 'ability', p))
-  const terms = { effect: breakLabel(count), cost: price === undefined ? undefined : msg('{0}₡', price) }
+  const terms = interfaceTerms(p, b.type, breakLabel(count), price === undefined ? undefined : msg('{0}₡', price))
   return { count, price, terms, reason, targetReason }
 }
 
@@ -62,6 +79,8 @@ export function iceBreakReason(g: Game, ice: Piece, cost: number) {
   if (g.run!.ice !== ice) return msg('Only while encountering this ice.')
   if (!g.run!.subs.some(s => !s.broken && !s.fired)) return msg('No subroutines left to break.')
   for (const type of g.blockedIceSubtypes ?? []) if (g.subtype(ice, type)) return noBreak()
+  const restriction = iceBreakRestriction(g, def(ice).iceBreakRestriction)
+  if (restriction) return restriction
   if (g.mod('nonBreaker', ice) || g.breakLimit(ice, ice) <= 0) return noBreak()
   return cost >= 0 ? needCredits(cost, g.money('runner')) : needClicks(-cost, g.runner.clicks)
 }

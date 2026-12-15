@@ -3,6 +3,7 @@ import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg, type Message } from '../../messages.ts'
 import { conditional, risk } from '../../encounterData.ts'
+import { breakerValue, interfaceReason } from '../../breakRequirements.ts'
 import { quickInterface } from '../../breakers.ts'
 import { choosePrints, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, TraceRule, Value } from '../../api.ts'
@@ -37,14 +38,14 @@ function strengthMatters(g: Game, ice: Piece) {
   return g.rig.some(p => {
     if (!p.faceup) return false
     const b = quickInterface(g, p, ice)
-    if (!b || (b.type !== 'all' && !g.subtype(ice, b.type))) return false
+    if (!b?.breaks || interfaceReason(g, p, ice, b)) return false
     const gap = g.strength(ice) - g.strength(p)
     if (gap < 0) return false
-    const value = (v: number | Value) => typeof v === 'number' ? v : v(g, p, ice)
+    const value = (v: number | Value) => breakerValue(g, p, ice, v)
     const step = value(b.pump)
     if (gap && (step <= 0 || gap % step)) return false
     const pumps = gap ? gap / step : 0
-    return value(b.breaks) > 0 && !g.run?.flags['noBreak' + p.uid] &&
+    return !g.run?.flags['noBreak' + p.uid] &&
       g.money('runner', 'ability', p) >= pumps * Math.max(0, value(b.pumpCost)) + Math.max(0, value(b.breakCost))
   })
 }
@@ -233,7 +234,7 @@ export const iceCards: Record<string, Definition> = {
   },
   f2p: {
     iceBreakCost: 2,
-    maxBreak: (g, p, b) => (p === b && g.runner.tags > 0 ? 0 : Infinity),
+    iceBreakRestriction: 'untagged',
     subs: [bounce, tag()],
   },
   gold_farmer: {

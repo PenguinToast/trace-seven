@@ -1,4 +1,5 @@
 import { cards } from '../catalog.ts'
+import { iceBreakRestriction } from '../engine/requirements.ts'
 import { printedCap } from '../engine/encounterData.ts'
 import { allocate, breakPool, type BreakPool, type Layer, type Quote, type Spend } from './breakDiscounts.ts'
 import { breakerRates, cardHints, icePreview } from '../registry.ts'
@@ -209,6 +210,10 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
   if (!ice.id || !classes[id] || !supports(id, ice)) return Infinity
   if (!n) return 0
   const fresh = b.strength === undefined
+  const rates = breakerRates[id]
+  if (rates?.target === 'marked' && !s?.marked) return Infinity
+  if (rates?.target === 'hostServer' && !fresh && !s?.ice.some(t => t.hosted?.includes(b))) return Infinity
+  if (rates?.target === 'trojan' && !ice.hosted?.some(t => spec(t)?.subtypes.includes('trojan'))) return Infinity
   const base = fresh ? installBonus(x, id) : 0
   const diff = Math.max(0, iceStrength(v, ice, s) - reduction - strength(b) - base)
   const emblems = counters(b, 'power')
@@ -216,7 +221,7 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
   const barrier = iceTypes(ice).includes('barrier')
   // Non-credit or variable abilities need seat-visible estimates below.
   // An unknown rate must never turn into a free break.
-  let { cost = Infinity, batch = 0, boost = 0, fee = Infinity } = breakerRates[id] ?? {}
+  let { cost = Infinity, batch = 0, boost = 0, fee = Infinity } = rates ?? {}
   const rule = cardHints[id]?.discount
   if (rule?.gripPump && rule.counter)
     return counters(b, rule.counter) * rule.amount >= n && Math.ceil(diff / rule.gripPump) <= v.runner.hand.length ? 0 : Infinity
@@ -260,10 +265,6 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
     case 'lobisomem':
       if (barrier && !emblems && !fresh) return Infinity
       break
-    case 'tunnel_vision':
-      if (!s?.marked) return Infinity
-      batch = 2
-      break
     case 'euler':
       if (fresh || b.installedThisTurn) cost = 0
       break
@@ -290,17 +291,10 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
       boost = 3
       fee = 1
       break
-    case 'living_mural':
-      batch = 1
-      if (!fresh && !s?.ice.some((t) => t.hosted?.includes(b))) return Infinity
-      break
     case 'slap_vandal':
       batch = cost = 1
       if (n > 1 || (!fresh && !ice.hosted?.includes(b))) return Infinity
       break
-    case 'umbrella':
-      batch = 3
-      if (!ice.hosted?.some((t) => spec(t)?.subtypes.includes('trojan'))) return Infinity
   }
   if (!batch || (diff && !boost)) return Infinity
   const pump = diff ? fee * Math.ceil(diff / boost) : 0
@@ -314,9 +308,9 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
   return pump + Math.ceil(n / batch) * cost
 }
 function iceBreakFee(v: View, ice: Face, n: number) {
-  const fee = icePreview[ice.id!]?.credits
-  if (fee === undefined || iceBlank(ice) || (ice.id === 'f2p' && v.runner.tags)) return Infinity
-  return fee * iceActivations(ice, n)
+  const preview = icePreview[ice.id!]
+  if (preview?.credits === undefined || iceBlank(ice) || iceBreakRestriction(v, preview.restriction)) return Infinity
+  return preview.credits * iceActivations(ice, n)
 }
 
 function paidCost(x: Context, ice: Face, n: number, s?: Server, via = '', reduction = 0, allocating = false) {

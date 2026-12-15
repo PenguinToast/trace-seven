@@ -11327,5 +11327,9 @@
   "Expired match": "만료",
   "Expired {date}": "{date}에 만료됨",
   "Expired games": "만료된 대전",
-  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "이제 끝내지 못한 채로 만료된 대전은 대전 기록의 ‘만료’ 항목에 남습니다. 승패에는 반영되지 않습니다."
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "이제 끝내지 못한 채로 만료된 대전은 대전 기록의 ‘만료’ 항목에 남습니다. 승패에는 반영되지 않습니다.",
+  "Ability costs and privacy": "능력 비용과 비공개 정보",
+  "Run abilities now warn you before you spend a click if you can’t pay the server’s extra costs.": "런을 수행하는 능력을 사용할 때 서버의 추가 비용을 낼 수 없다면 클릭을 쓰기 전에 경고가 표시됩니다.",
+  "In puzzles, you can no longer spend a power counter from a card that has none.": "퍼즐에서 파워 카운터가 없는 카드의 파워 카운터를 쓸 수 없게 되었습니다.",
+  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "실시간 대전에서 미리 지정한 능력 해결 순서는 전체 정보를 볼 수 있는 관전자에게도 공개되지 않습니다."
 }

@@ -11318,5 +11318,9 @@
   "Expired match": "Истёк срок",
   "Expired {date}": "Срок истёк {date}",
   "Expired games": "Партии с истёкшим сроком",
-  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "Незавершённые партии теперь остаются в истории партий после истечения срока. Их можно найти с помощью фильтра «Истёк срок». Они не засчитываются как победы или поражения."
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "Незавершённые партии теперь остаются в истории партий после истечения срока. Их можно найти с помощью фильтра «Истёк срок». Они не засчитываются как победы или поражения.",
+  "Ability costs and privacy": "Стоимость способностей и приватность",
+  "Run abilities now warn you before you spend a click if you can’t pay the server’s extra costs.": "Если вы не можете оплатить дополнительные расходы на забег на сервер, способность забега предупредит вас об этом до того, как вы потратите клик.",
+  "In puzzles, you can no longer spend a power counter from a card that has none.": "В головоломках больше нельзя потратить жетон энергии с карты, на которой нет таких жетонов.",
+  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "В прямом эфире даже зрители с полной информацией больше не видят заданную вами очередь разрешения способностей."
 }

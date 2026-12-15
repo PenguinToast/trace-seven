@@ -20,7 +20,7 @@ import { cardStats, readingFace, seenStatus } from '../cards/cardStats.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
 import { AbilityLimitDetails, abilityLimitNote } from '../cards/AbilityLimits.tsx'
 import { HostButton, hostedStatus } from './HostedCards.tsx'
-import { EffectLabel, EffectStep, ResolvedEffect, WarnedPlay, effectHint, effectSlots } from './EffectChoices.tsx'
+import { EffectLabel, EffectStep, ResolvedEffect, effectHint, effectSlots } from './EffectChoices.tsx'
 import { QueuedOrder, ReactionPath, ReactionOption, orderDescription, orderHeading, repeatedOffer } from './Reaction.tsx'
 import { TriggerQueue } from './TriggerQueue.tsx'
 import { sourceChoices } from './duplicateGroups.ts'
@@ -312,9 +312,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {a.kind === 'credit' ? <Icon name="credits" /> : a.kind === 'draw' ? <Icon name="deck" /> : null}
         {description ? <ReactionOption label={label} description={description}
           identity={a.id && cards[a.id].type === 'identity' ? language.title(actionFace(a)) : undefined} />
-        : a.playWarning && chosen?.id ? (
-          <WarnedPlay action={a} install={!['event', 'operation'].includes(cards[chosen.id].type)} />
-        ) : left != null ? (
+        : left != null ? (
           <span>{richText(label)}<small data-risk={left > v.runner.hand.length || undefined}>{hint}</small></span>
         ) : row ? <EffectLabel row={row}>{caption}</EffectLabel> : copy ? (
           <span className="accessCopy"><b>#{copy.number}</b>{copy.detail && <span>{richText(copy.detail)}</span>}</span>

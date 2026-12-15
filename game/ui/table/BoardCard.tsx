@@ -134,7 +134,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   // Keep the existing inspector for reads, guided steps and decisions
   // with a draft (e.g. selected subroutines) that has its own controls.
   const unavailable = useUnavailable(f)
-  const quickMenu = f.id && (plays.length || unavailable.length) && !pay && !controls.disabled && !controls.editor &&
+  const quickMenu = f.id && (plays.length || unavailable.length || menu.warnedCards.has(f.uid)) && !pay && !controls.disabled && !controls.editor &&
     !guide && !draft && !controls.breaks.picked.length && !controls.drag
   const visible = point && quickMenu && point.view === v && point.face === f
   if (point && !visible) setPoint(undefined)

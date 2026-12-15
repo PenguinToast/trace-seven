@@ -11292,5 +11292,9 @@
   "Expired match": "Expirada",
   "Expired {date}": "Expirou em {date}",
   "Expired games": "Partidas expiradas",
-  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "As partidas inacabadas que expiram agora ficam no Histórico, em “Expiradas”. Elas não contam como vitórias nem derrotas."
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "As partidas inacabadas que expiram agora ficam no Histórico, em “Expiradas”. Elas não contam como vitórias nem derrotas.",
+  "Ability costs and privacy": "Custos das habilidades e privacidade",
+  "Run abilities now warn you before you spend a click if you can’t pay the server’s extra costs.": "As habilidades de corre agora avisam antes de você gastar um clique se não puder pagar os custos adicionais do servidor.",
+  "In puzzles, you can no longer spend a power counter from a card that has none.": "Nos desafios, você não pode mais gastar um marcador de energia de uma carta que não tenha nenhum.",
+  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "Nas partidas ao vivo, nem os espectadores com informações completas podem ver a ordem que você programou para resolver as habilidades."
 }

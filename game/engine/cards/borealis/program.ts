@@ -26,7 +26,7 @@ import {
 import {
   central,
   click,
-  expend,
+  depletePower,
   first,
   ice,
   is as rigIs,
@@ -132,7 +132,7 @@ export const programCards: Record<string, Definition> = {
   nga: {
     turnLimits: [turnLimit('Sabotage', g => g.flags.success)],
     install: place(3),
-    when: { success: first },
+    when: { success: (g, p) => first(g) && !depletePower.need(p) },
     on: {
       success: function* (g, p) {
         return yield* ngaExpendConfirm({ g, p })
@@ -150,8 +150,7 @@ export const programCards: Record<string, Definition> = {
   tunnel_vision: {
     breaker: {
       type: 'all', breakCost: 2, pumpCost: 2, pump: 2,
-      breaks: g => g.flags['mark:' + g.run?.ice?.server] ? 2 : 0,
-      zeroBreaks: msg('Only on the marked server.'),
+      breaks: 2, target: 'marked',
     },
     when: { turnStart: (g) => g.active === 'runner' },
     on: {
@@ -238,7 +237,7 @@ const hushRehostTarget = ask({ card: 'hush', choose: 'new-ice-host' },
 const ngaExpendConfirm = ask({ card: 'nga', choose: 'spend-power-to-sabotage' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Spend 1 power counter to sabotage 1?'), p),
   function* ({ g, p }, answer): Flow {
-    if (answer) return yield* ngaRule.resolve({ g, p }, expend(g, p, { sabotage: 1 }))
+    if (answer && !depletePower.need(p)) return yield* ngaRule.resolve({ g, p }, depletePower.pay(g, p, { sabotage: 1 }))
   })
 
 const worldTreeTrashCardTarget = ask({ card: 'world_tree', choose: 'card-to-trash-for-replacement' },

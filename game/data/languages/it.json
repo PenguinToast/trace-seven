@@ -11277,5 +11277,9 @@
   "Expired match": "Scaduta",
   "Expired {date}": "Scaduta il {date}",
   "Expired games": "Partite scadute",
-  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "Quando scadono, le partite non concluse ora restano nella Cronologia, sotto «Scadute». Non contano come vittorie né come sconfitte."
+  "When an unfinished game expires, it now stays in Match history under Expired. It doesn’t count as a win or a loss.": "Quando scadono, le partite non concluse ora restano nella Cronologia, sotto «Scadute». Non contano come vittorie né come sconfitte.",
+  "Ability costs and privacy": "Costi delle capacità e privacy",
+  "Run abilities now warn you before you spend a click if you can’t pay the server’s extra costs.": "Le capacità di incursione ora ti avvisano prima di spendere un clic se non puoi pagare i costi aggiuntivi del server.",
+  "In puzzles, you can no longer spend a power counter from a card that has none.": "Nelle sfide non puoi più spendere un segnalino potere da una carta che ne è priva.",
+  "In live games, the order you’ve queued for abilities stays private even from spectators with full information.": "Nelle partite in diretta, nemmeno gli spettatori con informazioni complete possono vedere l’ordine che hai impostato per risolvere le capacità."
 }
