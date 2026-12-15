@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { readMessageData, type Message } from '../engine/messages.ts'
 import { errorMessage, MessageError } from '../engine/messageError.ts'
 import { heistEdition } from '../heist/model.ts'
@@ -9,7 +9,10 @@ import { retryConnection } from './reconnect.ts'
 import { receiveBoard } from './seatBoards.ts'
 import { guestToken, local, uid } from './storage.ts'
 import type { SessionControl } from './profile.ts'
-import type { Brief, Lobby, ReleaseInfo, RoomInfo, Snapshot, SpectatorRoom, WatchTarget } from '../protocol.ts'
+import {
+  guestExpired, matchErrors, openExpired,
+  type Brief, type Lobby, type ReleaseInfo, type RoomInfo, type Snapshot, type SpectatorRoom, type WatchTarget,
+} from '../protocol.ts'
 
 let socket: WebSocket, connectionId: string | undefined,
   ready = false
@@ -18,19 +21,51 @@ let socket: WebSocket, connectionId: string | undefined,
 const spectatorSessions = new WeakMap<Brief, string>()
 export const spectatorSession = (brief: Brief) => spectatorSessions.get(brief)
 
-const pending = new Map<string, { op: string; raw: string; resolve: (v: unknown) => void; reject: (e: Error) => void }>()
-export function rpc<T = unknown>(op: string, body: object = {}): Promise<T> {
+function needsMatchNotice(op: string, message: string) {
+  if (message === matchErrors.full || message === matchErrors.opponentFull ||
+      message === 'A player has 16 open matches. Finish or concede one first.') return true
+  // Navigation handles a failed watch only if the player is still there.
+  // Passive reads such as the log must never interrupt another match.
+  return (message === matchErrors.expired || message === 'Table unavailable') &&
+    ['move', 'rewind', 'answer', 'rematch', 'swapRematch', 'solo'].includes(op)
+}
+
+// A tab can stay open past the next deadline without receiving another lobby.
+// Keep earned solves for the library even after the playable attempt expires.
+function useCurrentGames(games: Brief[]) {
+  const [tick, refresh] = useState(0)
+  const now = useMemo(() => Date.now(), [games, tick])
+  useEffect(() => {
+    let next = Infinity
+    for (const g of games) {
+      if (g.openExpiresAt && g.openExpiresAt > now) next = Math.min(next, g.openExpiresAt)
+      if (g.guestExpiresAt && g.guestExpiresAt > now) next = Math.min(next, g.guestExpiresAt)
+    }
+    if (!Number.isFinite(next)) return
+    // A 30-day deadline exceeds the maximum browser timer delay.
+    const timer = setTimeout(() => refresh(n => n + 1), Math.min(next - Date.now(), 2_147_483_647))
+    return () => clearTimeout(timer)
+  }, [games, now])
+  return useMemo(() => games.filter(g => !guestExpired(g, now) &&
+    (!openExpired(g, now) || (g.puzzle && g.solved))), [games, now])
+}
+
+// A caller handling its own retries also owns its error UI. In particular,
+// a batch of concessions needs fresh consent after an interrupted request.
+type Retry = 'manual' | undefined
+const pending = new Map<string, { op: string; raw: string; retry: Retry; resolve: (v: unknown) => void; reject: (e: Error) => void }>()
+export function rpc<T = unknown>(op: string, body: object = {}, retry?: Retry): Promise<T> {
   if (!ready) return Promise.reject(Error('Reconnecting. Please try again in a moment.'))
   return new Promise((resolve, reject) => {
     const id = uid(),
       raw = JSON.stringify({ op, ...body, id, connectionId })
-    pending.set(id, { op, raw, resolve: value => resolve(value as T), reject })
+    pending.set(id, { op, raw, retry, resolve: value => resolve(value as T), reject })
     socket.send(raw)
   })
 }
 // A move or vote applies only to the board or result the player saw.
-export function boardCommand<T = unknown>(b: Brief, op: 'abandonHeist' | 'move' | 'rewind' | 'answer' | 'share' | 'rematch' | 'swapRematch' | 'dismissOffer', body: object = {}) {
-  return rpc<T>(op, { ...body, match: b.id, revision: b.revision, branch: b.branch })
+export function boardCommand<T = unknown>(b: Brief, op: 'abandonHeist' | 'move' | 'rewind' | 'answer' | 'share' | 'rematch' | 'swapRematch' | 'dismissOffer', body: object = {}, retry?: Retry) {
+  return rpc<T>(op, { ...body, match: b.id, revision: b.revision, branch: b.branch }, retry)
 }
 
 export function useConnection({ session, check: changed }: SessionControl) {
@@ -40,6 +75,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
   const speed = useRef(animation.speed)
   const sentSpeed = useRef(animation.speed)
   const [error, report] = useState<string | Message>('')
+  const [matchIssue, showMatchIssue] = useState<string>()
   const [online, setOnline] = useState(false)
   const [admin, setAdmin] = useState(false)
   const adminFeed = useRef<{ match: string; receive: (board?: Snapshot) => void }>(undefined)
@@ -47,6 +83,8 @@ export function useConnection({ session, check: changed }: SessionControl) {
   const [version, setVersion] = useState(0)
   const [release, setRelease] = useState<ReleaseInfo>()
   const [lobby, setLobby] = useState<Lobby>({ games: [], rooms: [] })
+  const games = useCurrentGames(lobby.games)
+  const currentLobby = useMemo(() => ({ ...lobby, games }), [lobby, games])
   const [chatEvents, setChatEvents] = useState<ChatActivity[]>([])
   const nextEvent = useRef(0)
   const previousRooms = useRef(lobby.rooms)
@@ -94,7 +132,11 @@ export function useConnection({ session, check: changed }: SessionControl) {
     let delay = 1200
     let cancelRetry: (() => void) | undefined
     const token = user ? undefined : guestToken()
-    const reject = (e: PromiseRejectionEvent) => report(errorMessage(e.reason))
+    const announced = new WeakSet<Error>()
+    const reject = (e: PromiseRejectionEvent) => {
+      if (announced.has(e.reason)) e.preventDefault()
+      else report(errorMessage(e.reason))
+    }
     window.addEventListener('unhandledrejection', reject)
     function connect() {
       if (stopped) return
@@ -110,7 +152,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
         // Watching belongs to this socket. Navigation will resubscribe if
         // the viewer is still at the table when the connection returns.
         for (const [id, job] of pending) {
-          if (job.op === 'spectatorLog') {
+          if (job.op === 'spectatorLog' || job.retry === 'manual') {
             pending.delete(id)
             job.reject(Error('Reconnecting. Please try again in a moment.'))
             continue
@@ -193,6 +235,12 @@ export function useConnection({ session, check: changed }: SessionControl) {
         const error = msg.error && (diagnostic ? new MessageError(diagnostic) : Error(msg.error))
         if (job) {
           pending.delete(msg.id)
+          // Local handlers still need the rejection to reset their buttons.
+          // For fire-and-forget actions, avoid a second error over the dialog.
+          if (error && job.retry !== 'manual' && needsMatchNotice(job.op, error.message)) {
+            announced.add(error)
+            showMatchIssue(error.message)
+          }
           error ? job.reject(error) : job.resolve(msg.value)
         } else if (error) report(errorMessage(error))
       }
@@ -235,7 +283,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
     online,
     release,
     heistProblem: online ? heistProblem : undefined,
-    lobby,
+    lobby: currentLobby,
     chatEvents,
     lobbyReady: lobbySession > 0,
     lobbySession,
@@ -281,6 +329,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
       }
     },
     snaps,
+    matchIssue, showMatchIssue,
     error,
     report,
     observed, closed,

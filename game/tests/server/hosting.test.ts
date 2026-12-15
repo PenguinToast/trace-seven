@@ -194,5 +194,9 @@ test('public players have 2,000 recording slots across both seats and regain slo
   // Two live games so far. A stale replay deadline never exempts an unfinished game.
   await db.query(`UPDATE matches SET data=(data::jsonb - 'winner' || '{"replayExpiresAt":1}')::text
     WHERE id IN (SELECT 'old-' || n FROM generate_series(2,15) n)`)
+  // Conceding would still leave 2,000 recordings. Only suggest it once
+  // the next recording expires, even when cleanup has yet to run.
+  await assert.rejects(start(), /2,000 unexpired/)
+  await db.query("UPDATE matches SET data=jsonb_set(data::jsonb,'{replayExpiresAt}','1')::text WHERE id='old-16'")
   await assert.rejects(start(), /16 open matches/)
 })

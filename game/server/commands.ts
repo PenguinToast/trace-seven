@@ -1,7 +1,7 @@
 import type { Client } from 'pg'
 import { ended } from '../heist/model.ts'
 import { playbackTape } from '../engine/playback.ts'
-import { playbackVersion, matchQueryLimit, replayExpired, rival } from '../protocol.ts'
+import { playbackVersion, matchQueryLimit, openExpired, replayExpired, rival } from '../protocol.ts'
 import { parseMove } from './boardMove.ts'
 import { chapterCount } from '../story/index.ts'
 import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
@@ -48,7 +48,7 @@ const operations = {
   puzzleStats: { ...read, cost: 3 }, puzzleComments: read, postPuzzleComment: { ...write, cost: 5 }, deletePuzzleComment: write,
   communityPuzzles: { ...read, cost: 5 }, communityPuzzle: { ...read, cost: 3 },
   reportBug: { ...write, cost: 10 },
-  matchHistory: { ...read, cost: 3 }, chapterAttempt: { ...read, cost: 3 },
+  matchHistory: { ...read, cost: 3 }, openMatches: { ...read, cost: 3 }, chapterAttempt: { ...read, cost: 3 },
   solo: { ...write, cost: 20 }, abandonHeist: write,
   room: lobby, inspect: read, join: lobby, leave: lobby, deck: lobby, ready: lobby, switch: lobby,
   roomActive: lobby, roomDefaults: read,
@@ -76,7 +76,7 @@ export type FrameRoute = ReturnType<typeof routeFrame>
 // New commands are account-only. Guest board commands must also target a
 // solo game, even if an older guest credential once held a multiplayer seat.
 const guestOperations = new Set<LiveOperation>([
-  'playSpeed', 'matchHistory', 'chapterAttempt', 'solo', 'abandonHeist', 'watch', 'move', 'rewind', 'rematch',
+  'playSpeed', 'matchHistory', 'openMatches', 'chapterAttempt', 'solo', 'abandonHeist', 'watch', 'move', 'rewind', 'rematch',
   'replayLink', 'setReplayLink', 'puzzles', 'puzzleSolution', 'communityPuzzles', 'communityPuzzle', 'puzzleStats', 'puzzleComments',
 ])
 
@@ -140,7 +140,7 @@ async function decide(
       // The result stands until acceptance, when both players need an open slot.
       const proposing = op === 'rewind' && !!m.room
       quota.revision(m.revision + (proposing ? 2 : 1))
-      if (!proposing) await quota.reopen(...Object.values(m.seats).map(s => s.owner).filter(o => o !== 'AI'))
+      if (!proposing) await quota.reopen(...[side, rival(side)].map(s => m.seats[s].owner).filter(o => o !== 'AI'))
     }
   } else if (op === 'rewind' || (op === 'move' && p.key !== 'concede')) quota.revision(m.revision)
   switch (op) {
@@ -254,6 +254,9 @@ export async function handleCommand(
       return { value: await closeReport(context.db, p) }
     case 'reportBug':
       return { value: await context.reportBug(owner, p) }
+    case 'openMatches':
+      // Refresh across tabs, including puzzles which never appear in Match history.
+      return { value: (await store.archive.lobbyGames(owner, !user)).filter(g => !g.winner && !openExpired(g)) }
     case 'matchHistory': {
       const { query, page, status, asOf } = p
       check(plain(query, matchQueryLimit) && (status === 0 || status === 1 || status === 2))

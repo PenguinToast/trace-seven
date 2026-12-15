@@ -996,5 +996,14 @@
     "changes": [
       "When a puzzle ends, the Timing and Concede dialogs now close so you can see the result."
     ]
+  },
+  {
+    "id": "open-match-expiry",
+    "title": "Open matches",
+    "changes": [
+      "Unfinished lessons, puzzles and campaign matches now expire after 7 days without a move. Skirmish and multiplayer matches expire after 30 days without a move.",
+      "At the 16-match limit, choose which games to concede right from the notice. Multiplayer matches start unchecked.",
+      "In multiplayer, you can concede even when your opponent is taking their turn."
+    ]
   }
 ]

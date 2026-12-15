@@ -1,9 +1,10 @@
 import { useLanguage } from './i18n/language.tsx'
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { CloseGames } from './CloseGames.tsx'
 import { ReportButton, ReportForm } from './BugReport.tsx'
 import { DiscordLink } from './DiscordLink.tsx'
 import { RoomDetails, RoomTitle } from './table/ViewingLinks.tsx'
-import type { BugReport, Snapshot } from '../protocol.ts'
+import { matchErrors, type BugReport, type Snapshot } from '../protocol.ts'
 import type { View } from '../types.ts'
 import type { Chapter } from '../story/index.ts'
 import type { GameTipId } from '../gameTips.ts'
@@ -60,10 +61,30 @@ export function SignInPrompt({ account, reason }: { account: SessionControl; rea
   return <section className="onlinePrompt">
     <Icon name={icon} />
     <h2>{t(title)}</h2>
-    <p>{t(description)}</p>
+    <p>{reason === 'match' && t('This match may have expired or belong to another account.') + ' '}{t(description)}</p>
     <AccountButton account={account} online />
     {(reason === 'multiplayer' || reason === 'report') && <DiscordLink />}
   </section>
+}
+
+function MatchNotice({ message, nav, close }: { message: string; nav: Navigation; close: () => void }) {
+  const { t } = useLanguage()
+  const [picking, pick] = useState(false)
+  if (picking) return <CloseGames close={close} />
+  const unavailable = message === 'Table unavailable'
+  const limit = !unavailable && message !== matchErrors.expired
+  const title = t(unavailable ? 'Table unavailable' : message === matchErrors.expired ? 'Match expired' : 'Open match limit')
+  return <Modal label={title} close={close}>
+    <h2>{title}</h2>
+    <p role="alert">{t(unavailable ? 'This match may have expired or belong to another account.' : message)}</p>
+    {message !== matchErrors.opponentFull && <div className="row wrap">
+      {limit && <button className="primary" aria-haspopup="dialog" onClick={() => pick(true)}>{t('Close games')}</button>}
+      <button className={limit ? undefined : 'primary'} onClick={() => nav.browseArchive({ query: '', status: 1, page: 0, top: 0 })}>
+        <Glyph name="archive" />{t('Match history')}
+      </button>
+      <button onClick={() => nav.browsePuzzles()}><Glyph name="puzzles" />{t('Puzzles')}</button>
+    </div>}
+  </Modal>
 }
 
 function AppTools({ account, profile, conn, audio, nav, close }: Omit<SessionFrame, 'backs'> & { close?: () => void }) {
@@ -211,6 +232,7 @@ export function Frame({
           )}
         </Modal>
       )}
+      {conn.matchIssue && <MatchNotice key={conn.matchIssue} message={conn.matchIssue} nav={nav} close={() => conn.showMatchIssue(undefined)} />}
       {conn.error && (
         <button className="error" role="alert" title={t('Dismiss error')} onClick={() => conn.report('')}>
           {language.diagnostic(conn.error)} <Glyph name="close" />

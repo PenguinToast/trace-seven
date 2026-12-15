@@ -1,4 +1,5 @@
 import type { Client } from 'pg'
+import { matchErrors } from '../protocol.ts'
 import { digest } from './accounts/credentials.ts'
 import { publicOrigin } from './network.ts'
 import { check } from './validation.ts'
@@ -29,24 +30,31 @@ export async function takeAttempt(db: Client, key: string, max: number, pool: 'a
 export function limits(db: Client) {
   async function admit(owners: string[], newMatch: boolean) {
     if (!publicOrigin) return
-    for (const owner of [...new Set(owners)].sort()) {
+    // Lock in stable order, then check the caller first even when both are full.
+    const seats = [...new Set(owners)]
+    for (const owner of [...seats].sort())
       await db.query("SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':match-quota'), hashtext($1))", [owner])
-      // Match replayExpired(): a finished recording stops using a slot at
-      // its deadline, even before cleanup. Undated legacy saves still count.
+    let full: string | undefined
+    for (const owner of seats) {
+      // A deadline frees both slots immediately, even before the daily sweep.
       const { rows } = await db.query(
         `SELECT count(*) AS retained, count(*) FILTER (WHERE winner IS NULL) AS active
          FROM matches CROSS JOIN LATERAL json_to_record(data::json)
-           AS recording(winner text, "replayExpired" boolean, "replayExpiresAt" bigint, "guestExpiresAt" bigint)
-         WHERE (c=$1 OR r=$1) AND ("guestExpiresAt" IS NULL OR "guestExpiresAt" > $2) AND (winner IS NULL OR
-           ("replayExpired" IS NOT TRUE AND ("replayExpiresAt" IS NULL OR "replayExpiresAt" > $2)))`,
+           AS recording(winner text, "replayExpired" boolean, "replayExpiresAt" bigint, "guestExpiresAt" bigint, "openExpiresAt" bigint)
+         WHERE (c=$1 OR r=$1) AND ("guestExpiresAt" IS NULL OR "guestExpiresAt" > $2)
+           AND CASE WHEN winner IS NULL THEN "openExpiresAt" IS NULL OR "openExpiresAt" > $2
+                    ELSE "replayExpired" IS NOT TRUE AND ("replayExpiresAt" IS NULL OR "replayExpiresAt" > $2) END`,
         [owner, Date.now()],
       )
-      check(Number(rows[0].active) < 16, 'A player has 16 open matches. Finish or concede one first.', 'open_limit')
+      // Conceding frees an open slot but retains a recording. Only offer
+      // the picker when neither seat is blocked by the recording limit.
       check(
         !newMatch || Number(rows[0].retained) < 2000,
         'A player has 2,000 unexpired matches. A slot opens when a replay expires.',
       )
+      if (Number(rows[0].active) >= 16) full ??= owner
     }
+    check(full === undefined, full === owners[0] ? matchErrors.full : matchErrors.opponentFull, 'open_limit')
   }
   async function table(owners: string[], joining = false) {
     if (!publicOrigin) return

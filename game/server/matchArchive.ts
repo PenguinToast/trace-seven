@@ -1,6 +1,6 @@
 import type { Client } from 'pg'
 import { matchSearchText } from '../matchSearch.ts'
-import { campaignId, guestExpired, matchPageSize, replayExpired, rival, type Brief, type MatchHistoryPage } from '../protocol.ts'
+import { campaignId, guestExpired, matchPageSize, openExpired, replayExpired, rival, type Brief, type MatchHistoryPage } from '../protocol.ts'
 import { normalize } from '../searchText.ts'
 import { lobbyGames } from './lobbyGames.ts'
 import { brief, isSolo, savedScorecards, seat, type Match } from './model.ts'
@@ -42,10 +42,13 @@ export function matchArchive(db: Client) {
     const entries: Entry[] = []
     const missing: string[] = []
     const now = Date.now()
+    // Even an unchanged cache entry can cross its deadline. A solved
+    // puzzle still supplies credit after its resumed attempt expires.
+    const hidden = (game: Brief) => guestExpired(game, now) || (openExpired(game, now) && !(game.puzzle && game.solved))
     for (const { id, xmin } of rows) {
       const key = owner + '/' + id
       const hit = cache.get(key)
-      if (hit?.xmin === xmin && guestExpired(hit.game, now)) continue
+      if (hit?.xmin === xmin && hidden(hit.game)) continue
       if (!hit || hit.xmin !== xmin || replayExpired(hit.game, now) !== !!hit.game.replayExpired) {
         missing.push(id)
         continue
@@ -77,7 +80,7 @@ export function matchArchive(db: Client) {
         cache.delete(key)
         cache.set(key, entry)
         if (cache.size > 8192) cache.delete(cache.keys().next().value!)
-        if ((!soloOnly || entry.solo) && !guestExpired(m, now)) entries.push(entry)
+        if ((!soloOnly || entry.solo) && !hidden(game)) entries.push(entry)
       }
     }
     // Tie-break simultaneous starts so page boundaries are deterministic.

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import { errorMessage } from '../../engine/messageError.ts'
+import { openExpired, replayExpired } from '../../protocol.ts'
 import { communityPageSize, type CommunityPuzzle, type DraftSummary } from '../../puzzles/author.ts'
 import type { PuzzleListing } from '../../puzzles/listing.ts'
 import { puzzleGoalMessage } from '../../puzzles/messages.ts'
@@ -249,7 +250,8 @@ function Shared({ frame, bar, link }: Panel & { link: Extract<PuzzlePage, { sect
                     nav.playPuzzle(p.id, { section: 'community', filters: allPuzzles, top: 0 }, link.key)
                   }
                 >
-                  {t(conn.lobby.games.some(g => g.puzzle === p.id) ? 'Resume puzzle' : 'Play puzzle')}
+                  {t(conn.lobby.games.some(g => g.puzzle === p.id && !openExpired(g) && !replayExpired(g))
+                    ? 'Resume puzzle' : 'Play puzzle')}
                 </button>
                 <ShareLink id={p.id} accessKey={link.key} />
                 {p.public && <PuzzleActivityButton id={p.id} title={p.title} account={frame.account} disabled={!conn.online} />}

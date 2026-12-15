@@ -5,6 +5,8 @@
   margin: 1.7vh auto;
   padding: clamp(10px, 2vw, 22px);
 }
+/* WebKit can retain the landscape grid behind a modal until it closes. */
+.practicePage:has(dialog:modal) .practice.sheet { overflow-x: clip; }
 .practice > header {
   flex-wrap: nowrap;
   margin-bottom: 6px;

@@ -10,7 +10,7 @@ import { boardMoves, checkTargetCard, runnerShortcut } from '../boardMoves.ts'
 import { countPosition, scorecards, type Counts } from './scorecards.ts'
 import { concede } from '../engine/logMessages.ts'
 import { canRecord, checkRevision } from './limits.ts'
-import { accountTimingMatch, guestExpired, replayExpired, rival, sides, type BoardPlan } from '../protocol.ts'
+import { accountTimingMatch, guestExpired, openExpired, replayExpired, rival, sides, type BoardPlan } from '../protocol.ts'
 import { report } from '../heist/setup.ts'
 import { offerTrial } from '../heist/drafts.ts'
 import { missingKeeps } from '../story/keep.ts'
@@ -32,7 +32,7 @@ import type { Puzzle } from '../puzzles/types.ts'
 import { readEdition, recordEdition, type Edition } from './puzzleDrafts.ts'
 import { getPuzzle } from './puzzleCatalog.ts'
 import { matchArchive } from './matchArchive.ts'
-import { guestLifetime, replayLifetime } from './replayRetention.ts'
+import { guestLifetime, openDeadline, replayLifetime } from './replayRetention.ts'
 import { check, identifier, Invalid } from './validation.ts'
 import { saveMatch, type MatchRow } from './saveMatch.ts'
 import { pipeline } from './pipeline.ts'
@@ -78,7 +78,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     )
     for (const row of rows) {
       const m: Match = JSON.parse(row.data)
-      if (!guestExpired(m) && !replayExpired(m)) return m.id
+      if (!guestExpired(m) && !openExpired(m) && !replayExpired(m)) return m.id
     }
   }
   async function latestHeist(owner: string) {
@@ -90,8 +90,9 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     const { rows } = await db.query(
       `SELECT r.data, coalesce(m.data::json->>'lastActiveAt', m.data::json->>'at') AS activity
        FROM rooms r LEFT JOIN matches m ON m.id=r.data::json->>'match'
-       WHERE r.data::json->>'match' IS NULL OR r.id=$1 OR (m.id IS NOT NULL AND m.data::json->>'winner' IS NULL)`,
-      [starting ?? null],
+       WHERE r.data::json->>'match' IS NULL OR r.id=$1 OR (m.id IS NOT NULL AND m.data::json->>'winner' IS NULL
+         AND coalesce((m.data::json->>'openExpiresAt')::bigint > $2, true))`,
+      [starting ?? null, Date.now()],
     )
     const rooms = rows.map(row => {
       const room: Room = JSON.parse(row.data)
@@ -139,10 +140,12 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     return { row: current.saved.row, match: parseStoredMatch(current.saved.data), head: current.head }
   }
   function summarize(m: Match, game: Game | View) {
-    if (m.guestExpiresAt !== undefined) m.guestExpiresAt = Date.now() + guestLifetime
-    // Only a new game outcome or accepted rewind sets this clock. A
-    // proposal, chat message or sharing vote cannot extend retention.
-    m.replayExpiresAt = game.winner ? Date.now() + replayLifetime : undefined
+    // The deal, a move or an applied rewind changes the clocks. Viewing,
+    // chat, proposals and sharing votes leave them alone.
+    const now = Date.now()
+    if (m.guestExpiresAt !== undefined) m.guestExpiresAt = now + guestLifetime
+    m.openExpiresAt = game.winner ? undefined : openDeadline(m, now)
+    m.replayExpiresAt = game.winner ? now + replayLifetime : undefined
     m.winner = game.winner
     m.winCondition = game.winCondition
     m.reason = game.reason
@@ -151,7 +154,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   type Decision = Pick<View, 'turn' | 'phase'> & { caption?: Message }
   async function add(m: Match, game: Game, fact: PlaybackMove, decision?: Decision) {
     const f = game.frame(!!m.room)
-    summarize(m, game)
+    // Private timing preferences do not advance the game or its deadline.
+    if (fact.kind !== 'preference') summarize(m, game)
     if (m.room && m.winner && sides.some(s => m.seats[s].account)) {
       // Snapshot the preferences at the finish. Later profile edits must
       // neither reveal an old result nor undo a disclosure. Only registered
@@ -545,7 +549,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   }
 
   async function moveOne(m: Match, s: Side, key: string, plan: BoardPlan = {}): Promise<void> {
-    check(!m.rewind, 'Resolve the pending rewind first')
+    check(!m.rewind || key === 'concede', 'Resolve the pending rewind first')
     if (key === 'undo') {
       if (m.puzzle) {
         const last = (await timeline(m)).findLast((step) => step.side === s)
@@ -657,6 +661,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       if (m.pendingTiming) game.applyTiming(m.pendingTiming)
       const mode = game.playbackMode(s, key)
       const result = traceSync('game.apply', () => game.apply(s, key, plan))
+      if (key === 'concede') delete m.rewind
       const playbackMove = resolvedMove(playedMove(privateBoard(before, s), key, plan, s, mode), result)
       const queued = m.nextAction
       const next = queued && before.window === 'response' && before.actions.some(a => a.key === key && a.kind === 'continue')

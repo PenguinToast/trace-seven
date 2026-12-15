@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Open matches and concessions · December 15, 2026
+
+- All seven walkthroughs passed the 68 emulated layouts above (476 cases), including all ten iPhone Duo sizes, short landscape phones, both hinge orientations, safe areas and mixed inputs. Checked touch, pointer, keyboard, focus, rotation, scrolling and return paths. Physical phones and foldables were not tested.
+- Used disposable PostgreSQL schemas. Tested the public quotas against the server and enabled the same admission check in an isolated browser fixture. Checked the exact 7-day and 30-day boundaries, guest claims, old saves, room cleanup, replay retention and a solved puzzle reopened before expiry. A slot freed at the deadline, before cleanup ran. Conceding could not bypass the separate 2,000-recording limit.
+- Tried to start a Skirmish, lesson, campaign chapter, puzzle and Heist at the limit. Tested room readiness for a full player and a full opponent, rematch, rewind, shared puzzles, old links and guest games expiring in an open tab. Followed the Match history and Puzzles shortcuts and retried after a slot opened.
+- Opened **Close games** with 14 solo games and two multiplayer games. Only the solo games started checked. Tested clearing, changing and cancelling the selection, reviewing the loss and Heist warnings, going back and confirming. An opponent moved during review. The other 13 selected games closed and the changed table needed another confirmation. Confirmed an off-turn concession from the board during a rewind proposal and verified the result on both seats.
+- Tested an empty list and a guest choosing just one game. Interrupted one list response, retried and cancelled. All 16 games stayed open. Reproduced WebKit retaining the background Skirmish grid on rotation at 594 × 368 and 568 × 320. Verified the dialog stayed in bounds and the setup page reflowed on dismissal.
+
 ## Rewind history requests · December 15, 2026
 
 - Before the fix, an instant rewind from the picker sent another history request while the dialog closed. Reproduced this in solo and room games in Chromium at 568 × 320 and 1280 × 720.

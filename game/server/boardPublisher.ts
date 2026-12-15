@@ -1,6 +1,6 @@
 import type { Client } from 'pg'
 import type { WebSocket } from 'ws'
-import { guestExpired, replayExpired, type Brief, type Perspective, type Snapshot } from '../protocol.ts'
+import { guestExpired, openExpired, replayExpired, type Brief, type Perspective, type Snapshot } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { adminSnapshot } from './adminPlayback.ts'
 import { isAdmin } from './adminRole.ts'
@@ -156,7 +156,7 @@ export function boardPublisher({
     let revoked = false
     if (publication && !replayExpired(publication.match)) {
       const { match, readers, board } = publication
-      check(!guestExpired(match), 'Table unavailable')
+      check(!guestExpired(match) && !openExpired(match), 'Table unavailable')
       if (match.winner && !savedScorecards(match)) queueTotals(id)
       const recipients = new Map<WebSocket, PlayerConnection>()
       for (const ws of readers.active()) {

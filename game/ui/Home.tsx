@@ -282,7 +282,7 @@ export function Home({ frame, heist, selected, selectMode }: {
         <Icon name="lock" />{t('Admin')}
       </button>}
       {guest && <p className="guestProgress">
-        {t('Guest games expire 30 days after your last move.')}
+        {t('Unfinished guest lessons, puzzles and campaign matches expire after 7 days without a move. Other guest games expire after 30 days.')}
         {canRegister && ' ' + t('Create an account to keep your progress.')}
       </p>}
     </footer>

@@ -567,8 +567,15 @@ const totalsCheck = setInterval(() => {
 // Share the serialized game connection but let live decisions run between batches.
 function sweep(after?: string) {
   enqueue('maintenance', async () => {
-    const next = await store.write(() => sweepReplays(db, after, Date.now(), queueTotals))
+    const expiredRooms: string[] = []
+    const next = await store.write(async () => {
+      const cursor = await sweepReplays(db, after, Date.now(), queueTotals, expiredRooms)
+      if (expiredRooms.length) await cluster.changed(db, { rooms: true, expiredRooms })
+      return cursor
+    })
     if (next) sweep(next)
+    if (expiredRooms.length) await roomsChanged()
+    for (const id of expiredRooms) await spectatorRoomChanged(id)
   })
 }
 function sweepTemporary() {

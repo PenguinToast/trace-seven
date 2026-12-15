@@ -138,7 +138,9 @@ test('a rewind cancels cleanup; the next finish expires all branches while prese
   // preserve the first deadline and both seats.
   delete m.replayExpiresAt
   await store.save(m)
-  const start = Date.now() - 86400000
+  // Run the old recording's deadline while the newly reopened board
+  // is still active, one day into its 30-day window.
+  const start = Date.now() - replayLifetime + 86400000
   const sweep = (now: number) => store.write(() => sweepReplays(db, '', now))
   await sweep(start)
   await sweep(Date.now())

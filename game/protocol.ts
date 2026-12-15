@@ -159,6 +159,7 @@ export type Brief = {
   totals?: import('./engine/matchStats.ts').MatchTotals
   replayExpiresAt?: number
   guestExpiresAt?: number
+  openExpiresAt?: number
   replayExpired?: boolean
   opponent?: { name: string; account?: boolean; share: boolean; rematch: boolean; profileKey?: string }
   revision: number
@@ -204,6 +205,16 @@ export function replayExpired(b: Pick<Brief, 'winner' | 'replayExpiresAt' | 'rep
 export function guestExpired(b: Pick<Brief, 'guestExpiresAt'>, now = Date.now()) {
   return b.guestExpiresAt !== undefined && b.guestExpiresAt <= now
 }
+
+export function openExpired(b: Pick<Brief, 'winner' | 'openExpiresAt'>, now = Date.now()) {
+  return !b.winner && b.openExpiresAt !== undefined && b.openExpiresAt <= now
+}
+
+export const matchErrors = {
+  full: 'You have 16 open matches. Finish or concede one to free a slot.',
+  opponentFull: 'Your opponent has 16 open matches. Ask them to finish or concede one, then try again.',
+  expired: 'This unfinished match expired. Start a new match to play again.',
+} as const
 
 export function canViewReplay(b: Brief, perspective: Tape['perspective']) {
   return !!b.winner && !replayExpired(b) && (perspective === 'omni' ? b.shared :

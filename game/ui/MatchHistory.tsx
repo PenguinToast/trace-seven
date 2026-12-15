@@ -5,7 +5,7 @@ import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cards } from '../catalog.ts'
-import { matchPageSize, matchQueryLimit, replayExpired, rival, sides, type Brief, type MatchHistoryPage } from '../protocol.ts'
+import { guestExpired, matchPageSize, matchQueryLimit, openExpired, replayExpired, rival, sides, type Brief, type MatchHistoryPage } from '../protocol.ts'
 import { matchSummary } from '../matchSearch.ts'
 import type { Side } from '../types.ts'
 import { identityName } from './cards/names.ts'
@@ -92,7 +92,8 @@ function MatchRow({ game: g, date, time, disabled, restored, open, showResult, e
   const { t } = useLanguage()
   const { mode, opponent, status, detail } = matchSummary(g, t)
   const expired = replayExpired(g)
-  const until = g.guestExpiresAt ?? g.replayExpiresAt
+  const until = g.openExpiresAt === undefined ? g.guestExpiresAt ?? g.replayExpiresAt
+    : Math.min(g.openExpiresAt, g.guestExpiresAt ?? Infinity)
   const deadline = until ? t('Expires {date}', { date: date.format(until) + ' · ' + time.format(until) }) : undefined
   const reason = expired ? g.reason : detail
   return <article className="matchRecord">
@@ -123,9 +124,9 @@ function MatchRow({ game: g, date, time, disabled, restored, open, showResult, e
           <Glyph name="download" />
         </button>
       </>}
-      {until !== undefined && (g.guestExpiresAt || until - Date.now() < 14 * 86_400_000) && (
+      {until !== undefined && (g.openExpiresAt || g.guestExpiresAt || until - Date.now() < 14 * 86_400_000) && (
         <span className="recordDeadline" title={deadline}>
-          {t(g.guestExpiresAt ? 'Game expires {date}' : 'Replay expires {date}', { date: date.format(until) })}
+          {t(g.openExpiresAt || g.guestExpiresAt ? 'Game expires {date}' : 'Replay expires {date}', { date: date.format(until) })}
         </span>
       )}
     </footer>}
@@ -193,7 +194,7 @@ function useHistoryPage(filter: Filter, online: boolean, { games, historyPage }:
     const profileKey = online && !loaded.restored && !error ? g.opponent?.profileKey : undefined
     return row.opponent && profileKey !== row.opponent.profileKey
       ? { ...row, opponent: { ...row.opponent, profileKey } } : row
-  })
+  }).filter(g => !openExpired(g) && !guestExpired(g))
   return { loaded, rows, error, waiting: waiting === filter }
 }
 
@@ -257,7 +258,7 @@ export function MatchHistory({ nav, online, guest, onImport }: {
   return <main className="matchArchive" ref={main}>
     <header className="archiveHeading">
       <h1>{t('Match history')}</h1>
-      <p>{t(guest ? 'New guest games and results expire 30 days after the last move.'
+      <p>{t('Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish and multiplayer matches expire after 30 days.')} {t(guest ? 'Guest results expire 30 days after the last move.'
         : 'Replays expire 90 days after a match ends. Results stay in your history.')} {t('Imported files open locally.')}</p>
       <ImportButton open={file => onImport(file, position())} />
     </header>

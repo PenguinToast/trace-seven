@@ -69,7 +69,7 @@ async function logReply(store: ArchiveStore, m: Match, side: Side | 'spectator' 
 // Live commands and archive reads share the same guest and retention rules.
 export async function commandMatch(store: Pick<ArchiveStore, 'get'>, op: Operation, p: Fields, { owner, user }: ArchiveConnection) {
   check(identifier(p.match))
-  const m = await store.get('matches', p.match)
+  const m = await store.get('matches', p.match, undefined, owner)
   const side = seat(m, owner)
   check(user || op === 'linkedReplay' || (side && isSolo(m)), 'Table unavailable')
   // Deny all board, log, sharing and recovery paths at the deadline,
