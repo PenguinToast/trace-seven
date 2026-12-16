@@ -97,13 +97,14 @@ export function CreateRoom({ close, ...props }: Setup & { close: () => void }) {
   )
 }
 
-const accessChoices = [
-  { seats: 'Public seats', watch: 'Anyone can watch', audience: 'public' },
-  { seats: 'Invite only', watch: 'Anyone can watch', audience: 'public' },
-  { seats: 'Invite only', watch: 'Watch by link', audience: 'link' },
-  { seats: 'Invite only', watch: 'No spectators', audience: 'off' },
-] as const
+const watchSummary = { public: 'Anyone can watch', link: 'Watch by link', off: 'No spectators' }
 const cardVisibility = { off: 'Public cards only', link: 'Full info by separate link', public: 'Full info for anyone' }
+
+// Older public setups could pair a saved invite-only audience with a different
+// room's card visibility. Narrowing access must never revive that permission.
+function allowedVisibility(audience: RoomDefaults['audience'], hidden: RoomDefaults['hidden']) {
+  return audience === 'off' || (audience === 'link' && hidden === 'public') ? 'off' : hidden
+}
 
 function SharingSwitch({ name, label, note, icon, checked, change }: {
   name: string; label: string; note: string; icon: ReactNode; checked: boolean; change: (next: boolean) => void
@@ -128,16 +129,14 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
   const [openDecklists, setOpenDecklists] = useState(defaults?.openDecklists ?? false)
   const [livePointers, setPointers] = useState(defaults?.livePointers ?? true)
   const [allowSpectatorChat, setSpectatorChat] = useState(defaults?.allowSpectatorChat ?? true)
-  const [access, setAccess] = useState(defaults && !defaults.isPublic
-    ? accessChoices.findIndex((c, i) => i > 0 && c.audience === defaults.audience) : 0)
-  const { seats, watch, audience } = accessChoices[access]
+  const [isPublic, setPublic] = useState(defaults?.isPublic ?? true)
+  const [audience, setAudience] = useState<RoomDefaults['audience']>(defaults?.audience ?? 'public')
   const spectators = audience !== 'off'
-  const [hidden, share] = useState<RoomDefaults['hidden']>(defaults?.hidden ?? 'off')
+  const [hidden, share] = useState(allowedVisibility(audience, defaults?.hidden ?? 'off'))
   const publicFullInfo = hidden === 'public'
-  function changeAccess(next: number) {
-    setAccess(next)
-    const viewers = accessChoices[next].audience
-    if (viewers === 'off' || (viewers === 'link' && publicFullInfo)) share('off')
+  function changeAudience(next: RoomDefaults['audience']) {
+    setAudience(next)
+    share(allowedVisibility(next, hidden))
   }
   const [busy, wait] = useState(false)
   const [error, report] = useState<string | Message>('')
@@ -145,8 +144,8 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
     if (busy || !online) return
     wait(true)
     try {
-      const room = await rpc<string>('room', { name, title, format, side, openDecklists, livePointers, private: access !== 0,
-        spectators, publicSpectators: access !== 0 && audience === 'public',
+      const room = await rpc<string>('room', { name, title, format, side, openDecklists, livePointers, private: !isPublic,
+        spectators: audience,
         allowSpectatorChat, fullInfo: hidden !== 'off', publicFullInfo })
       // Dismissing setup while waiting cannot cancel the new seat.
       if (!control.isConnected || control.closest('dialog[inert]')) return enter(room)
@@ -159,7 +158,7 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
 
   const groups = {
     access: { label: t('Seats & spectators'), icon: 'watch',
-      summary: [t(seats), t(watch), ...(spectators ? [t(cardVisibility[hidden])] : [])] },
+      summary: [t(isPublic ? 'Public seats' : 'Invite only'), t(watchSummary[audience]), ...(spectators ? [t(cardVisibility[hidden])] : [])] },
     share: { label: t('In-game sharing'), icon: 'settings',
       summary: [t(openDecklists ? 'Open decklists' : 'Closed decklists'),
         t(livePointers ? 'Live pointers on' : 'Live pointers off'),
@@ -214,16 +213,24 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
             <header className="mpSetupTitle"><small>{t('Create room')}</small><h2>{groups[page].label}</h2></header>
             <MenuBody>
               {page === 'access' ? <>
-                <div className="mpPair mpAccessChoices">
-                  {accessChoices.map((c, i) => <button key={i} data-access={i} aria-pressed={i === access}
-                    onClick={() => changeAccess(i)}>
-                    <span>
-                      <strong>{t(c.seats)}</strong>
-                      <small>{t(c.watch)}{!access && i > 1 && c.audience === defaults?.audience && ' · ' + t('Saved')}</small>
-                    </span>
-                  </button>)}
-                </div>
+                <fieldset>
+                  <legend>{t('Who can join')}</legend>
+                  <ChoiceGroup value={isPublic} className="mpPair">
+                    <button data-join="public" aria-pressed={isPublic} onClick={() => setPublic(true)}>{t('Anyone')}</button>
+                    <button data-join="invite" aria-pressed={!isPublic} onClick={() => setPublic(false)}>{t('Invite only')}</button>
+                  </ChoiceGroup>
+                </fieldset>
                 {directory}
+                <fieldset>
+                  <legend>{t('Who can watch')}</legend>
+                  <ChoiceGroup value={audience} className="mpPair mpWatchChoices">
+                    {(['public', 'link', 'off'] as const).map(choice =>
+                      <button key={choice} data-watch={choice} aria-pressed={audience === choice}
+                        onClick={() => changeAudience(choice)}>
+                        {t(choice === 'public' ? 'Anyone' : choice === 'link' ? 'By link' : 'No one')}
+                      </button>)}
+                  </ChoiceGroup>
+                </fieldset>
                 {spectators && <label>{t('Cards spectators can see')}
                   <Select name="hidden" value={hidden} onChange={e => share(e.currentTarget.value as RoomDefaults['hidden'])}>
                     <option value="off">{t(cardVisibility.off)}</option>

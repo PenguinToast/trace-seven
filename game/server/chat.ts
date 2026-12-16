@@ -38,7 +38,7 @@ export function chatLines(table: Room | Match, owner: string): ChatLine[] {
   }))
 }
 
-export function spectatorChatEnabled(table: Room | Match) {
+export function spectatorChatEnabled(table: Match) {
   return table.spectators === true && table.allowSpectatorChat !== false
 }
 

@@ -187,17 +187,19 @@ Pointer traffic is temporary and has separate limits from game commands. It does
 
 ## Live spectators
 
-The creation form starts with public seats. A successful creation saves the host’s settings on their account, including hidden-card sharing and the last viewer choice for invite-only seats. It stores no room name, invite or viewing key in those preferences. Existing rooms and invitations keep their policies. Legacy requests that omit both seat and viewing permissions still create invite-only rooms with viewing off.
+The creation form starts with public seats. A successful creation saves the host’s settings on their account, including hidden-card sharing and independent seat and viewing choices. It stores no room name, invite or viewing key in those preferences. Existing rooms and invitations keep their policies. Legacy requests that omit both seat and viewing permissions still create invite-only rooms with viewing off.
 
 The host chooses a viewing policy for ordinary spectators when creating a room. [Admin viewing](#admin-access) is independent of this policy. Both seats must accept it when they ready up. Watching requires the same server access as playing. Viewers cannot act, vote, inspect rewind requests or open seat replays.
 
-- **No spectators** disables the spectator feed for invite-only rooms.
-- **Watch by link** requires the room invitation or a separate watch link for public-card viewing. Copy the public cards link from **Room settings** to keep the room code private.
-- **Anyone can watch** lets signed-in players watch from the directory. This is required for public rooms and the initial choice for invite-only seats. The listing keeps the seat invitation private. Previously saved viewing choices still apply.
+- **No one** disables the spectator feed.
+- **By link** requires a separate spectator link. A new waiting room issues a random, watch-only token. Only seated players can copy it. Opening it never returns a private player's invite. This room link also works for a rematch. It changes if a player leaves the waiting room and expires when viewing or the room closes. A public listing or a seat invite alone cannot unlock this feed. Older invite-only rooms retain their original shared invitation.
+- **Anyone** lets signed-in players watch from the directory. This is the initial choice. Invite-only seats always keep their seat invitation out of the listing.
+
+All three viewing choices work with either seat policy. For older saved setups the last remembered audience applies to both. If it conflicts with the saved hidden-card permission, the form clears that permission. Older servers reject requests in the new format and cannot grant spectators access using a restricted room's public listing.
 
 The server records a public view and log with their own event numbering. Both hands, decklists, draw order, unrevealed cards and private choices stay hidden. Public reveals and access titles known to both players can appear in the log.
 
-Players and authorized spectators share room chat before the deal. **In-game sharing → Spectator chat** defaults to on. When disabled, only seats can read or send messages during play, including when someone watches with a full-info link. A viewer needs an active subscription to send messages. The server checks their access on each send and update. Messages are excluded from recordings and watch permissions end when viewing closes or the players accept a rematch.
+Players and authorized spectators share room chat before the deal. **In-game sharing → Spectator chat** defaults to on. When disabled, only seats can read or send messages during play, including when someone watches with a full-info link. A viewer needs an active subscription to send messages. The server checks their access on each send and update. Messages are excluded from recordings and match-specific permissions end when viewing closes or the players accept a rematch.
 
 **Cards spectators can see** defaults to **Public cards only**. **Full info by separate link** gives the seats a separate secret link. **Full info for anyone** also grants full access from the lobby without a key. This requires public viewing and both seats must explicitly approve the wider audience before the deal. The public cards link still opens the redacted perspective. The server validates each perspective request independently. A match ID or perspective parameter alone cannot unlock a link-only game.
 
@@ -205,9 +207,9 @@ Full access reveals either player’s perspective or both hands, unrevealed card
 
 The directory counts each signed-in viewer once per room or match across tabs and replicas. Only players receive the roster. People with chat access can see live arrival and departure notices, including display names. These notices stay out of saved messages and replays. Presence uses PostgreSQL notifications and may take a few seconds to settle after a server exits unexpectedly.
 
-Share watch links privately. Watch links carry the match ID and any access key in the URL fragment and over the game socket. Private watch keys stay out of table and replay paths. They can still appear in browser history, clipboard history and screenshots. The server stores public-card and full-information keys with the match and excludes them from lobby listings and viewer snapshots.
+Share watch links privately. Watch links carry the room viewing token or the match ID and any access key in the URL fragment and over the game socket. Private watch keys stay out of table and replay paths. They can still appear in browser history, clipboard history and screenshots. The server stores public-card and full-information keys with the match and excludes them from lobby listings and viewer snapshots.
 
-Either player can revoke full information from **Room settings**. This closes full access through the lobby and the link simultaneously. Only invite-only rooms allow closing all viewing. Each update and log request checks the current permissions. Closing a feed stops further access across replicas. It cannot erase information already seen, including on a branch the players later rewind. A match link can still show the final board until access closes or both players agree to a rematch. Rematches use new match links and require fresh consent.
+Either player can revoke full information from **Room settings**. This closes full access through the lobby and the link simultaneously. Either player can also close all viewing in a new room. Older public rooms retain their original public viewing policy. Each update and log request checks the current permissions. Closing a feed stops further access across replicas. It cannot erase information already seen, including on a branch the players later rewind. A match link can still show the final board until access closes or both players agree to a rematch. Rematches use new match links and require fresh consent.
 
 ## Replay links
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { RoomInfo, Snapshot, SpectatorRoom } from '../../protocol.ts'
 import { appendChat } from '../../server/chat.ts'
+import { matchStore } from '../../server/matchStore.ts'
 import type { Room } from '../../server/model.ts'
 import { accountNodes } from './publicServer.ts'
 import { localServer, nextPush, nextRevision, session, viewingClosed, type Peer } from './testServer.ts'
@@ -124,6 +125,104 @@ test('invite-only spectator chat follows the invitation into play and starts fre
     assert.deepEqual(leaked, [])
     assert.ok(!JSON.stringify(bystander.lobby()).includes(seat.watchKey))
   })
+
+for (const privateSeats of [false, true]) {
+  test(`a watch invitation stays separate from ${privateSeats ? 'invite-only' : 'public'} seats through the deal`,
+    { timeout: 30000 }, async t => {
+      const { peer, db } = await localServer(t)
+      const host = await peer('host'), runner = await peer('runner'), viewer = await peer('viewer')
+      const room = await host.send('room', {
+        format: 'starter', side: 'corp', private: privateSeats, spectators: 'link', fullInfo: true,
+      })
+      // Briefly occupying an open seat must not grant lasting access.
+      await runner.send('join', { room, side: 'runner' })
+      const old = (await runner.send('inspect', { room })).watchInvite
+      assert.ok(old)
+      await runner.send('leave', { room })
+      await assert.rejects(runner.send('inspect', { room: old }))
+      const { watchInvite } = await host.send('inspect', { room })
+      assert.ok(watchInvite && watchInvite !== room)
+      const listing: RoomInfo = viewer.lobby().rooms[0]
+      assert.equal(listing.private, privateSeats)
+      assert.equal(listing.viewing, 'invite')
+      assert.equal(listing.id === room, !privateSeats)
+      const join = await runner.send('inspect', { room })
+      for (const info of [listing, join]) {
+        assert(!info.spectators)
+        assert(!JSON.stringify(info).includes(watchInvite))
+      }
+      assert.equal((await follow(runner, room)).closed, true)
+      await assert.rejects(runner.send('spectatorChat', { room, text: 'No invitation' }))
+      await assert.rejects(viewer.send('join', { room: watchInvite, side: 'runner' }))
+      const preview = await viewer.send('inspect', { room: watchInvite, watch: true })
+      assert.equal(preview.watchOnly, true)
+      assert(!JSON.stringify(preview).includes(room))
+      await follow(viewer, watchInvite)
+      await viewer.send('spectatorChat', { room: watchInvite, text: 'Good luck' })
+      const updated = nextPush(viewer.ws, e => e.roomPreview?.value?.status === 'preparing' ? e.roomPreview.value : undefined)
+      await runner.send('join', { room, side: 'runner' })
+      assert(!JSON.stringify(await updated).includes(room))
+
+      // Older servers accept the seat link when spectators is true and
+      // record "full" consent without showing the separate watch invitation.
+      const store = matchStore(db)
+      const waiting = await store.get('rooms', room)
+      assert(!waiting.spectators)
+      Object.assign(waiting.seats.corp!, { ready: true, viewingConsent: 'full' })
+      await store.saveRoom(waiting)
+      await assert.rejects(runner.send('ready', { room, ready: true, fullInfo: true }), /spectator/i)
+      const ready = { room, ready: true, spectators: true, fullInfo: true }
+      await assert.rejects(runner.send('ready', ready), /opponent must review/)
+      const handoff = nextPush(viewer.ws, e => e.spectatorRoom?.match ? e.spectatorRoom : undefined)
+      for (const p of [host, runner]) await p.send('ready', ready)
+      const { match, watchKey } = await handoff
+      assert.ok(match && watchKey && watchKey !== watchInvite)
+      // Legacy replicas also authorize anyone to watch a listed match.
+      assert(!(await store.get('matches', match)).listed)
+      const seat = await session(match).watch(host)
+      assert.equal(seat.private, privateSeats)
+      assert.equal(seat.watchKey, watchKey)
+      assert.equal(seat.viewing, 'invite')
+      const invite = await viewer.send('inspect', { room: watchInvite })
+      assert.equal(invite.watchKey, watchKey)
+      assert.ok(seat.fullKey && !JSON.stringify(invite).includes(seat.fullKey))
+      assert(!JSON.stringify(viewer.lobby()).includes(watchKey))
+      assert.equal(viewer.lobby().rooms[0].match, undefined)
+      await assert.rejects(viewer.send('inspect', { room }))
+      assert.equal((await follow(viewer, room)).closed, true)
+      await assert.rejects(viewer.send('spectate', { match }))
+      await assert.rejects(viewer.send('spectate', { match, watchKey, perspective: 'omni' }))
+      const board = await viewer.send('spectate', { match, watchKey })
+      assert.equal(board.perspective, 'public')
+      assert.equal(board.chat[0].text, 'Good luck')
+      const revoked = viewingClosed(viewer, match)
+      await runner.send('closeViewing', { match, scope: 'all' })
+      await revoked
+      await assert.rejects(viewer.send('inspect', { room: watchInvite }))
+      await assert.rejects(viewer.send('spectate', { match, watchKey }))
+    })
+}
+
+test('a public seat never opens a closed spectator feed, including on rematch', async t => {
+  const { peer } = await localServer(t)
+  const host = await peer('host'), runner = await peer('runner'), viewer = await peer('viewer')
+  const room = await host.send('room', { format: 'starter', side: 'corp', private: false, spectators: 'off' })
+  await runner.send('followLobby', { watch: true })
+  const listing: RoomInfo = runner.lobby().rooms[0]
+  assert.equal(listing.viewing, 'off')
+  await runner.send('join', { room: listing.id, side: 'runner' })
+  assert.equal((await follow(viewer, room)).closed, true)
+  for (const p of [host, runner]) await p.send('ready', { room, ready: true })
+  const { match } = await host.send('inspect', { room })
+  assert.equal(viewer.lobby().rooms[0].match, undefined)
+  await assert.rejects(viewer.send('inspect', { room }))
+  await assert.rejects(viewer.send('spectate', { match }))
+  const { move, watch, stamp } = session(match)
+  await move(host, 'concede')
+  for (const p of [host, runner]) await p.send('rematch', stamp(await watch(p)))
+  assert.equal((await host.send('inspect', { room })).viewing, 'off')
+  assert.equal((await follow(viewer, room)).closed, true)
+})
 
 test('a private listing grants shared chat without the invitation, with live updates and immediate revocation',
   { timeout: 30000 }, async t => {

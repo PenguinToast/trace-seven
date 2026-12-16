@@ -17,7 +17,7 @@ export function RoomSpectators({ room, conn, nav, close }: {
   useEffect(() => {
     if (feed?.match) nav.spectate({ match: feed.match, perspective: feed.publicFullInfo ? 'omni' : 'public', watchKey: feed.watchKey })
   }, [feed?.match])
-  return <Modal label={t('Room chat')} close={close}>
+  return <Modal menu label={t('Room chat')} close={close}>
     {feed?.closed ? <>
       <h2>{t('Room closed')}</h2>
       <p>{t('This room is no longer open to spectators.')}</p>

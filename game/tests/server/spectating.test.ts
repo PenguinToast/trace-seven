@@ -125,7 +125,7 @@ test('Each player locks in a public back at ready. Swapping sides changes only t
   assert.deepEqual((await b.send('replay', { match, perspective: 'runner' })).cardBacks, original)
 })
 
-test('public rooms always offer public viewing with consent and follow only the current branch', { timeout: 30000 }, async t => {
+test('legacy public rooms offer public viewing with consent and follow only the current branch', { timeout: 30000 }, async t => {
   const { peer } = await localServer(t)
   const [corp, runner, viewer] = [await peer('a'), await peer('b'), await peer('c')]
   const policy = { private: false, spectators: true }
@@ -186,6 +186,26 @@ test('public rooms always offer public viewing with consent and follow only the 
   await viewer.send('unfollow', { match })
   await assert.rejects(log(after))
   assert.equal((await viewer.send('spectate', { match })).brief.branch, 1)
+})
+
+test('public viewing chosen independently of public seats can be closed without closing the seats', async t => {
+  const { peer } = await localServer(t)
+  const corp = await peer('corp'), runner = await peer('runner'), viewer = await peer('viewer')
+  const room = await corp.send('room', { format: 'starter', side: 'corp', private: false, spectators: 'public' })
+  await runner.send('join', { room, side: 'runner' })
+  const match = await ready(corp, runner, room, { private: false, spectators: true })
+  const { move, watch, stamp } = session(match)
+  assert.equal((await watch(corp)).canCloseViewing, true)
+  await viewer.send('spectate', { match })
+  const revoked = viewingClosed(viewer, match)
+  await corp.send('closeViewing', { match, scope: 'all' })
+  await revoked
+  await assert.rejects(viewer.send('spectate', { match }))
+  await move(corp, 'concede')
+  for (const p of [corp, runner]) await p.send('rematch', stamp(await watch(p)))
+  const waiting = await viewer.send('inspect', { room })
+  assert.equal(waiting.private, false)
+  assert.equal(waiting.viewing, 'off')
 })
 
 test('invite-only seats can publish a redacted board by consent, renew it and revoke it', { timeout: 30000 }, async t => {

@@ -132,7 +132,7 @@ async function games(db: Client, { query, page, asOf, now }: Filter, live: boole
       id, title, at, revision, branch, winner, reason,
       corp: m.seats.corp.name, runner: m.seats.runner.name,
       corpId: row.corp ? userId(row.corp) : undefined, runnerId: row.runner ? userId(row.runner) : undefined,
-      private: !!m.room && !m.listed, solo: isSolo(m), expired: replayExpired(m, now),
+      private: !!m.room && !m.listed && !m.publicSeats, solo: isSolo(m), expired: replayExpired(m, now),
     })
   }
   return { ...range(rows), account: user ? account(rows[0]) : undefined, games }

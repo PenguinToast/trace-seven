@@ -18,7 +18,7 @@ import { chatLines, spectatorChatEnabled, type ChatMessage } from './chat.ts'
 
 // Publish only the requesting seat's fields in lobby, history and board views.
 export const id = () => randomBytes(18).toString('base64url')
-type ViewingConsent = 'board' | 'full' | 'publicBoard' | 'publicFull' | 'lobbyFull'
+type ViewingConsent = 'board' | 'full' | 'publicBoard' | 'publicFull' | 'lobbyFull' | 'inviteBoard' | 'inviteFull'
 type RoomConsent = ViewingConsent | `openDecklists:${ViewingConsent | 'off'}`
 export type Seat = {
   owner: string; name: string; account?: boolean; ready: boolean; deck?: Deck
@@ -33,6 +33,12 @@ export type Room = {
   graceStartedAt?: number
   title: string
   private: boolean
+  // Older replicas treat private:false as permission to open viewing on
+  // rematch. Keep that flag private when public seats restrict viewing.
+  publicSeats?: boolean
+  // Replaces spectators:true for link-only rooms. Older replicas must
+  // never accept a join address as a grant to watch these rooms.
+  watchInvite?: string
   openDecklists?: boolean
   livePointers?: boolean
   spectators?: boolean
@@ -62,6 +68,7 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   livePointers?: boolean
   spectators?: boolean
   listed?: boolean
+  publicSeats?: boolean
   publicSpectators?: boolean
   publicFullInfo?: boolean
   watchKey?: string
@@ -387,9 +394,20 @@ export function brief(m: Match, s: Side): Brief {
 }
 // The colon keeps the opaque directory ID outside the invitation alphabet.
 export const privateRoomId = (id: string) => 'private:' + createHash('sha256').update(id).digest('base64url')
+export const newWatchInvite = () => 'view_' + id()
+export const isWatchInvite = (key: string) => /^view_[A-Za-z0-9_-]{24}$/.test(key)
 
-export function allowsSpectatorChat(room: Room, key: string) {
-  return room.spectators && (key === room.id || (room.private && room.publicSpectators && key === privateRoomId(room.id)))
+export function roomViewing(room: Room) {
+  // A revocation written by an older replica takes precedence over the token.
+  if (room.watchInvite && room.spectators !== false) return 'invite'
+  if (!room.spectators) return 'off'
+  return !room.private || room.publicSpectators ? 'public' : 'invite'
+}
+
+export function allowsRoomViewing(room: Room, key: string) {
+  const viewing = roomViewing(room)
+  if (viewing === 'invite') return key === (room.watchInvite ?? room.id)
+  return viewing === 'public' && (key === room.id || (room.private && key === privateRoomId(room.id)))
 }
 
 // A seat can commit before every replica has retired that account's
@@ -405,23 +423,25 @@ export function roomActivityMinute(r: Room | Match) {
   if (at !== undefined) return Math.floor(at / 60_000) * 60_000
 }
 
-// Only supply an owner for a seat or a direct inspection with the real invitation.
-export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: string, viewers?: string[], profiles?: Map<string, RoomProfile>): RoomInfo {
+// Direct inspections and updates must echo the exact address the viewer
+// supplied. A watch invitation never discloses the private seat invitation.
+export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: string, viewers?: string[], profiles?: Map<string, RoomProfile>, key = r.id): RoomInfo {
   const status = r.match ? 'playing' : r.seats.corp && r.seats.runner ? 'preparing' : 'open'
   const corp = r.seats.corp?.deck?.identity, runner = r.seats.runner?.deck?.identity
   const identities = corp || runner ? { corp, runner } : undefined
-  const audience = r.spectators ? viewers?.filter(name => isViewer(r, name)) : undefined
+  const viewing = roomViewing(r)
+  const audience = viewing !== 'off' ? viewers?.filter(name => isViewer(r, name)) : undefined
   const spectatorCount = audience?.length || undefined
-  const masked = r.private && owner === undefined
-  const viewing = !r.spectators ? 'off' : !r.private || r.publicSpectators ? 'public' : 'invite'
+  const inviteOnly = r.private && !r.publicSeats
+  const masked = inviteOnly && owner === undefined
   const info: RoomInfo = {
-    id: masked ? privateRoomId(r.id) : r.id,
+    id: masked ? privateRoomId(r.id) : key,
     lastActiveAt: roomActivityMinute(r),
-    title: r.title, format: r.format, private: r.private, status, identities, spectatorCount, seats: {},
+    title: r.title, format: r.format, private: inviteOnly, status, identities, spectatorCount, seats: {},
     openDecklists: r.openDecklists, livePointers: r.livePointers,
-    viewing, fullInfo: !!(r.spectators && r.fullInfo),
+    viewing, fullInfo: viewing !== 'off' && !!r.fullInfo,
     publicFullInfo: !!(viewing === 'public' && r.fullInfo && r.publicFullInfo),
-    allowSpectatorChat: spectatorChatEnabled(r),
+    allowSpectatorChat: viewing !== 'off' && r.allowSpectatorChat !== false,
   }
   if (masked) {
     if (viewing === 'public') {
@@ -431,6 +451,7 @@ export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: st
     return info
   }
   const side = owner === undefined ? undefined : seat(r, owner)
+  const spectators = side ? viewing !== 'off' : allowsRoomViewing(r, key)
   const chatId = side && r.chatId
   const seats = Object.fromEntries(
     sides
@@ -445,14 +466,16 @@ export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: st
   )
   return {
     ...info,
-    spectators: r.spectators,
+    spectators,
+    watchOnly: key !== r.id || undefined,
+    watchInvite: side && viewing === 'invite' ? r.watchInvite : undefined,
     publicSpectators: r.publicSpectators,
     spectatorNames: side && spectatorCount ? audience : undefined,
     side,
     seats,
     chatId,
     chat: chatId && !r.match ? chatLines(r, owner!) : undefined,
-    match: side || r.spectators ? r.match : undefined,
+    match: side || spectators ? r.match : undefined,
     // In play, the seat already receives its decklist on the match snapshot.
     deck: side && !r.match ? r.seats[side]?.deck : undefined,
   }
@@ -501,7 +524,7 @@ export function publicFullViewing(m: Match) {
 export function matchViewing(m: Match): Pick<Snapshot, 'private' | 'viewing' | 'fullInfo' | 'publicFullInfo' | 'allowSpectatorChat' | 'livePointers'> {
   if (!m.room) return {}
   return {
-    private: !m.listed,
+    private: !m.listed && !m.publicSeats,
     viewing: m.spectators ? (m.listed || m.publicSpectators ? 'public' : 'invite') : undefined,
     fullInfo: !!(m.spectators && m.fullKey),
     publicFullInfo: publicFullViewing(m),
@@ -547,7 +570,7 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
     botTier: m.adaptive?.tier,
     ...matchViewing(m),
     spectatorNames: m.spectators ? viewers : undefined,
-    canCloseViewing: m.spectators ? !m.listed : undefined,
+    canCloseViewing: m.spectators ? !m.listed || !!m.publicSeats : undefined,
     watchKey: m.spectators ? m.watchKey : undefined,
     fullKey: m.spectators ? m.fullKey : undefined,
     step: prev.rev,
