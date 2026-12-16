@@ -164,11 +164,11 @@
 .traceLock .reticle { filter: drop-shadow(0 0 3px currentColor); }
 
 /* Leave the target in place through a bid, including on a restored board. */
-.table:has(.traceBid) .pilot.runner .avatar {
+.table[data-trace-bid] .pilot.runner .avatar {
   box-shadow: 0 0 0 2px #102532, 0 0 0 3px #ffb574, 0 0 12px #ffb57478;
 }
 @container (max-width: 360px) {
-  .table:has(.traceBid) .pilot.runner .ident h3 { color: #ffb574; }
+  .table[data-trace-bid] .pilot.runner .ident h3 { color: #ffb574; }
 }
 .divider:has(.outcomeCaption) { position: relative; }
 .divider:has(.outcomeCaption) small:first-of-type { visibility: hidden; }

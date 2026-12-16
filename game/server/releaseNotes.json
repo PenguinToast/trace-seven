@@ -1088,5 +1088,12 @@
       "If you disconnect mid-move, the game now retries your move when you reconnect and the board is unchanged.",
       "You can now concede a match or abandon a heist even if your opponent moves while you confirm."
     ]
+  },
+  {
+    "id": "repeat-credit-actions",
+    "title": "Faster credit actions",
+    "changes": [
+      "On your turn, you can now click or tap in quick succession to repeat Gain 1 credit or certain card abilities that take or store credits."
+    ]
   }
 ]

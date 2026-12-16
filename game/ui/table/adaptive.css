@@ -18,7 +18,7 @@
     grid-template-areas: 'players' 'arena' 'desk';
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
-    &:has(> .choiceReader) {
+    &[data-reading] {
       grid-template-areas: 'players' 'reader' 'arena' 'desk';
       /* Keep the answer panel steady and leave enough of the hand visible
          for a card's action and price on short portrait screens. */
@@ -112,7 +112,7 @@
       grid-template-columns: minmax(0, 1fr) var(--desk-width);
       grid-template-rows: auto minmax(0, 1fr);
       grid-template-areas: 'players desk' 'arena desk';
-      &:has(> .choiceReader) {
+      &[data-reading] {
         grid-template-areas: 'players desk' 'reader desk' 'arena desk';
         grid-template-rows: auto auto minmax(0, 1fr);
       }
@@ -312,7 +312,8 @@
 @media (max-height: 650px) and (min-width: 500px) and (orientation: landscape),
        (vertical-viewport-segments: 2) and (min-width: 500px) {
   .tablePage nav .context { display: none; }
-  .tablePage:has(.arena:not([inert])) .boardJumps { display: flex; gap: 3px; margin-left: 8px; }
+  .tablePage:has(.arena:not([inert])) { --board-jumps: flex; }
+  .tablePage .boardJumps { display: var(--board-jumps, none); gap: 3px; margin-left: 8px; }
   .boardJumps button { font: 16px cond; min-height: 34px; border-radius: 5px; padding: 4px 10px; }
   @media (max-width: 660px) {
     .tablePage nav .brand { width: 42px; }
@@ -320,7 +321,7 @@
 }
 /* A reported physical hinge separates the board and controls. */
 @media (horizontal-viewport-segments: 2) {
-  .tablePage:has(.arena:not([inert])) .boardJumps { display: none; }
+  .tablePage .boardJumps { display: none; }
   /* A wide foldable can also match the desktop lesson layout. */
   .tablePage .table,
   .tablePage .table[data-intro-board] {
@@ -336,7 +337,7 @@
     grid-template-areas: 'players' 'arena' 'desk';
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) calc(env(viewport-segment-height 0 1) + var(--crease) - var(--bottom));
-    &:has(> .choiceReader) {
+    &[data-reading] {
       grid-template-areas: 'players' 'reader' 'arena' 'desk';
       grid-template-rows: auto auto minmax(0, 1fr) calc(env(viewport-segment-height 0 1) + var(--crease) - var(--bottom));
       .choiceReader { max-height: calc(env(viewport-segment-height 0 0) * .28); }

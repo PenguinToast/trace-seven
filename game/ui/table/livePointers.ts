@@ -135,8 +135,9 @@ function marker(table: HTMLElement, side: Side) {
     ring.dataset.target = target.id
     // Ice buttons are rotated 90° clockwise on both sides of the table.
     const ice = !!el.closest('.icebank')
-    dot.style.left = (ice ? target.y : target.x) + '%'
-    dot.style.top = (ice ? 100 - target.x : target.y) + '%'
+    // Use the ring's dimensions so the transition stays on the compositor
+    // and follows resizing without measuring any cards.
+    dot.style.transform = `translate(${ice ? target.y : target.x}cqw, ${ice ? 100 - target.x : target.y}cqh)`
     if (el !== ring.parentElement) {
       el.append(ring)
       since = performance.now()

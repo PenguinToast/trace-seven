@@ -536,7 +536,7 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
   &:not([data-intro-board~=hq]) .divider { justify-content: center; }
   &:not([data-intro-board~=hq]) .hand { margin-bottom: 0; }
 }
-.tablePage:has([data-intro-board]) .boardJumps { display: none; }
+.tablePage:has([data-intro-board]) { --board-jumps: none; }
 /* In WebKit the auto row can collapse when the first breaker appears. */
 @media (min-width: 1081px) and (orientation: landscape) {
   .tablePage .table[data-intro-board] .arena .rig { min-height: calc(var(--h) + 22px); }

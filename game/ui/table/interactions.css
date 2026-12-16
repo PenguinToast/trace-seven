@@ -157,6 +157,15 @@ button.bare.timingHelp {
   left: auto;
   right: 2px;
 }
+/* Keep the hit area in layout. Creating it on hover would lay out
+   the mat again each time the pointer crosses a card in the fan. */
+.hand .cardWrap > .face::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  visibility: hidden;
+}
 /* Follow the mouse even when the browser also reports touch. Keep a
    lifted card still if the player switches to tapping it. */
 .arena:is([data-lift=hover], [data-lift=pressed]) .hand .cardWrap:hover {
@@ -167,10 +176,7 @@ button.bare.timingHelp {
   /* Keep the original footprint clickable when the face lifts away from
      the pointer, especially at the low end of the fan. */
   & > .face::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
+    visibility: inherit;
     transform: scale(calc(1 / var(--lift-scale))) translateY(calc(-1 * var(--hand-lift))) var(--resting-pose);
   }
 }

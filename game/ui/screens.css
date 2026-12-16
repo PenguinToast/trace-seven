@@ -83,8 +83,9 @@ nav {
   background: url('/rain.svg');
   opacity: 0.26;
   animation: rain 0.93s linear infinite;
+  animation-play-state: var(--rain-state, running);
 }
-.screen:has(dialog[open]) > .rain::after { animation-play-state: paused; }
+.screen:has(dialog[open]) { --rain-state: paused; }
 @keyframes rain {
   to { transform: translate(-24px, 180px); }
 }

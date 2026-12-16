@@ -91,6 +91,7 @@ export const assetCards: Record<string, Definition> = {
   },
   regolith_mining_license: {
     ai: { deferredIncome: true },
+    quickAbility: { repeat: true },
     rez: load(15, 'rez'),
     abilities: takeByClick(3),
   },

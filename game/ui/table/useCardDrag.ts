@@ -184,6 +184,7 @@ export function useCardDrag(controls: BoardControls) {
       image.remove()
       label?.remove()
       reorder?.clear()
+      delete mat.dataset.dragActive
       delete origin!.dataset.dragging
       over?.classList.remove('dragOver')
       preview.clear()
@@ -224,6 +225,7 @@ export function useCardDrag(controls: BoardControls) {
         image.setAttribute('aria-hidden', 'true')
         image.style.width = Math.min(80, art?.clientWidth ?? origin.clientWidth) + 'px'
         document.body.append(image)
+        mat.dataset.dragActive = ''
         origin.dataset.dragging = ''
         // Publish legal targets before hit testing even a single fast move.
         if (playable) flushSync(() => setDrag(uid))

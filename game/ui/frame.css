@@ -92,10 +92,15 @@
   .tablePage:has(> .table > .desk:not([inert]) > .tools:not([hidden]) > .playMenu) {
     --nav: var(--safe-top);
     padding-top: var(--safe-top);
-    /* A profile conflict can open an account dialog inside the bar. */
-    > nav { display: contents; }
-    > nav > :not(dialog), .tools .matchOptions { display: none; }
-    .tools .playMenu { display: inline-flex; position: relative; }
+  }
+  /* A profile conflict can open an account dialog inside the bar. */
+  .tablePage > nav:has(~ .table > .desk:not([inert]) > .tools:not([hidden]) > .playMenu) {
+    display: contents;
+    > :not(dialog) { display: none; }
+  }
+  .tablePage > .table > .desk:not([inert]) > .tools:not([hidden]):has(> .playMenu) {
+    .matchOptions { display: none; }
+    .playMenu { display: inline-flex; position: relative; }
   }
   .playMenu[title]::after {
     content: '';

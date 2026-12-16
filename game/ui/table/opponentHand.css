@@ -196,7 +196,7 @@
   top: calc(-1 * var(--opponent-above));
   left: calc((100% - var(--opponent-width)) / 2);
 }
-.tablePage:has(.table[data-hand-grid]) > nav {
+.tablePage > nav:has(~ .table[data-hand-grid]) {
   background: transparent;
   pointer-events: none;
   > :not(.grow) { pointer-events: auto; }

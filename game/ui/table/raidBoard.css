@@ -233,7 +233,7 @@
   .players .objectiveTrack.raidTrack { padding-block: 3px; }
   /* A two-line raid route can leave less than 100px for the hand.
      Keep play costs and inspect buttons together in the mat. */
-  .table:has(.raidTrack) .arena {
+  .players:has(.raidTrack) ~ .arena {
     container-type: size;
     .hand {
       --hand-lift: -4px;
@@ -272,7 +272,7 @@
     .objectiveTrack.raidTrack { margin-top: 0; row-gap: 0; }
     .pilot { padding-bottom: 0; }
   }
-  .tablePage .table:has(.raidGrid):not(:has(> .choiceReader)) {
+  .tablePage .table:has(.raidGrid):not([data-reading]) {
     grid-template-rows: auto minmax(72px, 1fr) minmax(0, auto);
     .breakPicker { gap: 2px; }
     .breakPicker .breakHeading { min-height: 22px; }

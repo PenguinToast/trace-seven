@@ -11,7 +11,7 @@
   touch-action: pan-up pinch-zoom;
 }
 .arena .face[data-dragging] { opacity: .35; }
-.arena:has([data-dragging]) .peek { visibility: hidden; }
+.arena[data-drag-active] .peek { visibility: hidden; }
 .arena .sites:has(.site[data-drop]) .site:not([data-drop]) { opacity: .55; }
 .arena .sites:has([data-ice-host]) .icebank > div:not([data-ice-host]) .face { opacity: .55; }
 .arena :is([data-ice-host], [data-rig-host]) .face { outline: 2px solid var(--c); }
@@ -91,7 +91,7 @@
   box-shadow: 0 3px 14px #000b;
 }
 .programDropLabel[data-replace] { background: #ffcd8b; }
-.arena:has([data-dragging]), .arena:has([data-dragging]) button { cursor: grabbing; }
+.arena[data-drag-active], .arena[data-drag-active] button { cursor: grabbing; }
 .dragFace {
   pointer-events: none;
   position: fixed;

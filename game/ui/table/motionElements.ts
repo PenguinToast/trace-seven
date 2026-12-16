@@ -34,7 +34,7 @@ export function boardSource(table: Element, uid: string) {
 
 type Flash = {
   color: string
-  style?: 'wash' | 'readout' | 'ring' | 'rim' | 'halo' | 'portrait'
+  style?: 'tint' | 'wash' | 'readout' | 'ring' | 'rim' | 'halo' | 'portrait'
   ms: number
   delay?: number
   peak?: number

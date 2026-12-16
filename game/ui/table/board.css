@@ -20,6 +20,9 @@
   min-height: 600px;
   display: grid;
   grid-template-columns: clamp(188px, 18vw, 265px) minmax(0, 1fr) clamp(245px, 21vw, 338px);
+  /* The desktop mat fills one fixed-height row. An implicit auto track
+     measures the hand at its intrinsic size again on every HUD change. */
+  grid-template-rows: minmax(0, 1fr);
   padding: 1.5vh 2vw 2.4vh;
   gap: 1.6vw;
 }
@@ -695,9 +698,8 @@ button[data-aimed] {
   margin: auto;
   color: #d3eafaac;
 }
-.arena:has(.rig[data-dense]) { grid-template-rows: 1.6fr auto minmax(222px, 1.37fr) 1fr; }
+.arena:has(.rig[data-dense]) { --min-ice: 70px; grid-template-rows: 1.6fr auto minmax(222px, 1.37fr) 1fr; }
 .table.corp .arena:has(.rig[data-dense]) { grid-template-rows: minmax(222px, 1.37fr) auto 1.6fr 1fr; }
-.arena:has(.rig[data-dense]) .sites { --min-ice: 70px; }
 .rig .rigGroups {
   --rig-gap: 8px;
   width: 100%;

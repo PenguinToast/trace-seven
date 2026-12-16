@@ -56,7 +56,7 @@ export function BasicActions({ board, keyboard, offers, labels }: Props) {
       }
     }
     return (
-      <button className="basicCell" data-kind={run ? undefined : kind} disabled={!a || disabled}
+      <button className="basicCell" data-kind={run ? undefined : kind} disabled={!a || (disabled && board.repeatOffer !== a)}
         {...control(a)} {...here(!!a && board.guide?.action === a.key)}
         {...keyboard.button(a && (kind === 'remove-tag' ? 'removeTag' : kind))}
         title={description} aria-label={a ? text(labels(a).spoken) : description} aria-description={a ? description : undefined}
