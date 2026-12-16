@@ -4,6 +4,8 @@
 // PERF_ACTION=payout or advance records three rapid presses as the Corp.
 // PERF_ACTION=damage or recap records the Corp view of an ambush.
 // PERF_ACTION=encounter compares the first run and two repeats with chat open.
+// PERF_INSTALL_MS=225 runs the first encounter just after a confirmed install.
+// PERF_WEBGPU=0 uses the SVG fallback. PERF_WEBGPU=1 requires GPU trails.
 // PERF_GPU adds raster and shader diagnostics. Use separately from timing.
 // PERF_TRACE writes a DevTools trace. PERF_STACKS adds costly attribution.
 // PERF_WARM_INPUT=1 moves the mouse before recording. A fresh macOS renderer
@@ -23,8 +25,12 @@ const gpuDetails = process.env.PERF_GPU === '1'
 const losses = action === 'damage' ? 1 : action === 'recap' ? 2 : 0
 const warmInput = process.env.PERF_WARM_INPUT === '1'
 const foreground = process.env.PERF_FOREGROUND === '1'
+const installMs = process.env.PERF_INSTALL_MS === undefined ? undefined : Number(process.env.PERF_INSTALL_MS)
+assert(installMs === undefined || action === 'encounter' && Number.isFinite(installMs) && installMs >= 0)
+const effects = process.env.PERF_WEBGPU
+assert(effects === undefined || action === 'encounter' && ['0', '1'].includes(effects))
 
-function report(t, events) {
+function report(t, events, work) {
   const marks = events.filter(e => e.name.startsWith(prefix)).sort((a, b) => a.ts - b.ts)
   assert(marks.length > 1)
   const renderer = events.filter(e => e.pid === marks[0].pid)
@@ -58,6 +64,10 @@ function report(t, events) {
     }
     const ms = us => +(us / 1000).toFixed(2)
     const result = { action: marks[i].name.slice(prefix.length), ms: ms(marks[i + 1].ts - marks[i].ts), ...counts }
+    if (work.length) {
+      result.rendererTaskMs = ms((work[i + 1].TaskDuration - work[i].TaskDuration) * 1e6)
+      result.scriptMs = ms((work[i + 1].ScriptDuration - work[i].ScriptDuration) * 1e6)
+    }
     const main = renderer.filter(e => inside(e) && e.tid === marks[i].tid)
     // Includes synchronous style/layout within the callback. Inspect
     // PERF_STACKS separately to attribute it. This isn't click latency.
@@ -160,6 +170,20 @@ test('Chrome gameplay frames and layout', async t => {
   const [name, value] = peer.cookie.split('=')
   await page.context().addCookies([{ name, value, url: server.url() }])
   await page.addInitScript({ path: import.meta.dirname + '/../tests/audit/muteAudio.js' })
+  const stats = effects && await page.context().newCDPSession(page)
+  if (stats) {
+    await stats.send('Performance.enable', { timeDomain: 'threadTicks' })
+    await page.addInitScript(on => {
+      if (!on) Object.defineProperty(navigator, 'gpu', { value: undefined })
+      window.gpuTrails = 0
+      if (!navigator.gpu) return
+      const configure = GPUCanvasContext.prototype.configure
+      GPUCanvasContext.prototype.configure = function (descriptor) {
+        if (this.canvas.dataset.effect === 'run') window.gpuTrails++
+        return configure.call(this, descriptor)
+      }
+    }, effects === '1')
+  }
   await page.goto(new URL('/match/' + id, server.url()).href)
   const credit = page.locator('.basicCell[data-kind=credit]')
   await (losses ? page.locator('.table') : credit).waitFor()
@@ -170,19 +194,26 @@ test('Chrome gameplay frames and layout', async t => {
   await gap(1200)
   const viewport = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])
   t.diagnostic(JSON.stringify({ viewport, build: await page.locator('[name=game-build]').getAttribute('content') }))
-  const mark = action => page.evaluate(({ label, viewport }) => {
-    if (document.hidden || !document.hasFocus()) throw Error('Profiled game tab became inactive')
-    if (document.querySelector('.updateNotice')) throw Error('Game build changed during profiling')
-    if (String([innerWidth, innerHeight, devicePixelRatio]) !== String(viewport)) throw Error('Window resized')
-    performance.mark(label)
-  }, { label: prefix + action, viewport })
+  const work = []
+  async function mark(action) {
+    if (stats) {
+      const { metrics } = await stats.send('Performance.getMetrics')
+      work.push(Object.fromEntries(metrics.map(m => [m.name, m.value])))
+    }
+    await page.evaluate(({ label, viewport }) => {
+      if (document.hidden || !document.hasFocus()) throw Error('Profiled game tab became inactive')
+      if (document.querySelector('.updateNotice')) throw Error('Game build changed during profiling')
+      if (String([innerWidth, innerHeight, devicePixelRatio]) !== String(viewport)) throw Error('Window resized')
+      performance.mark(label)
+    }, { label: prefix + action, viewport })
+  }
   let rev = Number(await page.locator('.table').getAttribute('data-revision'))
-  async function play(name, target, clickCount = 1) {
+  async function play(name, target, clickCount = 1, wait = 1000) {
     await mark(name)
     await target.click({ clickCount })
     rev += clickCount
     await page.waitForFunction(rev => Number(document.querySelector('.table').dataset.revision) === rev, rev)
-    await gap(1000)
+    await gap(wait)
   }
   const daily = card(page, 'Daily Casts')
   async function inspect() {
@@ -233,6 +264,7 @@ test('Chrome gameplay frames and layout', async t => {
   } else if (action === 'payout') await play('Regolith x3', card(page, 'Regolith'), 3)
   else if (action === 'advance') await play('Advance x3', card(page, 'Send a Message'), 3)
   else if (action === 'encounter') {
+    if (installMs !== undefined) await play('Install', daily, 1, installMs)
     for (let run = 1; run <= 3; run++) {
       await play('Run HQ ' + run, page.locator('[data-central=hq] .sitename'))
       if (run === 3) break
@@ -261,7 +293,13 @@ test('Chrome gameplay frames and layout', async t => {
   await gap(200)
   const trace = await browser.stopTracing()
   assert.equal(missing.size, 0, 'Missing artwork: ' + [...missing].join(', '))
-  report(t, JSON.parse(trace).traceEvents)
+  report(t, JSON.parse(trace).traceEvents, work)
+  if (stats) {
+    const gpuTrails = await page.evaluate(() => window.gpuTrails)
+    t.diagnostic(JSON.stringify({ gpuTrails, installMs }))
+    // The desktop fixture shows both the run signal and the breaker tether.
+    assert.equal(gpuTrails, effects === '1' ? 6 : 0)
+  }
   const end = await view(peer)
   if (action === 'runner') {
     assert(end.rig.some(f => f.id === 'daily_casts'))

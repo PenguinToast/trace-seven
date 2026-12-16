@@ -422,8 +422,7 @@
 .site.target .siteFrame {
   border-color: var(--c);
 }
-.site:is(.aimed, [data-aimed]) .siteFrame { border-color: var(--mint); }
-.site.invasion .siteFrame,
+.site:is(.aimed, [data-aimed], .invasion) .siteFrame { border-color: var(--mint); }
 button[data-aimed] {
   border-color: var(--mint);
   box-shadow: inset 0 0 22px #00ffdf48;

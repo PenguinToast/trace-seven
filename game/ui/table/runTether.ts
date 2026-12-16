@@ -2,16 +2,21 @@ import { useLayoutEffect } from 'react'
 import { duration } from '../animationSpeed.ts'
 import { installedSelector, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import { appendEffect, clearFlight } from './motionLifecycle.ts'
+import { type Curve, runCurve, runTrail } from './runTrail.ts'
 import './runTether.css'
 
 // Meet the facing edges. Both seats see the light travel from tool to ice.
 // Signal continues from there to the subroutines that actually broke.
-export function tether(svg: SVGSVGElement, moves: Animation[], from: DOMRect, to: DOMRect, ms: number, delay = 0) {
+function route(from: DOMRect, to: DOMRect): Curve {
   const up = midY(from) > midY(to)
   const x = midX(from), y = up ? from.top : from.bottom
   const tx = midX(to), ty = up ? to.bottom : to.top
   const bend = (y + ty) / 2
-  const d = `M${x} ${y} C${x} ${bend} ${tx} ${bend} ${tx} ${ty}`
+  return [x, y, bend, bend, tx, ty]
+}
+
+export function tether(svg: SVGSVGElement, moves: Animation[], from: DOMRect, to: DOMRect, ms: number, delay = 0) {
+  const d = runCurve(route(from, to))
   trace(svg, moves, d, delay, ms)
   const tip = document.createElementNS(svgNS, 'circle')
   tip.setAttribute('r', '3')
@@ -44,10 +49,13 @@ export function useRunTether(source: string | undefined, ice: string | undefined
       if (document.documentElement.classList.contains('still') || document.querySelector('dialog[open]')) return
       const start = visibleBox(card), end = visibleBox(target)
       if (!start || !end) return
+      const table = card.closest('.table')!
+      clear = runTrail(route(start, end), table, 230)
+      if (clear) return
       const svg = document.createElementNS(svgNS, 'svg')
       svg.classList.add('breakSignal', 'runTether')
       svg.setAttribute('aria-hidden', 'true')
-      appendEffect(card.closest('.table')!, svg)
+      appendEffect(table, svg)
       const moves: Animation[] = []
       tether(svg, moves, start, end, 230)
       clear = clearFlight(svg, moves)

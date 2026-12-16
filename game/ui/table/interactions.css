@@ -294,18 +294,26 @@ html:not(:lang(en)) :is(.hand, .icebank) .cardChip.activation {
 .site.reachable small {
   cursor: pointer;
 }
-/* The action can resolve while its highlight is still entering. Fade
-   a fixed light so the server doesn't repaint behind the new decision. */
+/* Keep the same light as an aimed server becomes a run. The strongest
+   part faces the approaching Runner, behind the ice and title. */
+.corp .siteFrame { --approach: top; }
+.site.invasion:not([data-run-warning]) .siteFrame { --glow: var(--stamp, var(--mint)); }
 .siteFrame::after {
+  --light: var(--glow, var(--c));
   content: "";
   position: absolute;
   inset: -1px;
   border-radius: inherit;
+  background: radial-gradient(ellipse at var(--approach, bottom), color-mix(in srgb, var(--light) 26%, transparent), transparent 70%);
+  box-shadow:
+    0 0 0 2px var(--light),
+    0 0 12px color-mix(in srgb, var(--light) 54%, transparent),
+    inset 0 0 24px color-mix(in srgb, var(--light) 36%, transparent);
   opacity: 0;
   transition: opacity .18s;
 }
-.site:is(.aimed, [data-aimed], .reachable:focus-within) .siteFrame::after { opacity: 1; }
-.siteFrame::after,
+.site:where(.aimed, [data-aimed], .reachable:focus-within) .siteFrame::after { opacity: .8; }
+.site.invasion .siteFrame::after { opacity: 1; }
 .addSite[data-aimed],
 .commands button[data-aimed] {
   box-shadow:

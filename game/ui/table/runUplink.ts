@@ -4,6 +4,7 @@ import { midX, midY, visibleBox } from './motionElements.ts'
 import { afterBoardScroll, prepareFlight } from './motionLifecycle.ts'
 import { runCard, runLight, runnerBox, serverFrame } from './runLight.ts'
 import { animateDetour } from './runDetour.ts'
+import { type Curve, runCurve, runTrail } from './runTrail.ts'
 
 // In a direct run the event arrives at the ribbon as the signal leaves it.
 export const relayArrival = 265
@@ -43,26 +44,31 @@ export function animateRunStep(viewer: Side, start?: RunStart, bypassed?: string
     if (!visibleBox(target, new DOMRect(x - 1, y - 1, 2, 2)))
       return bypassed ? animateDetour(rail, bypassed) : undefined
     const from = origin(table, start)
-    const { path, ring, streak, moves, finish } = runLight('runUplink')
     const arriving = table.querySelector<HTMLElement>('.flash[data-relay]')?.dataset.playUid
     const launch = arriving && arriving === start.sourceUid ? relayArrival : 0
 
+    let curve: Curve | undefined
     if (from) {
       const sx = midX(from), sy = midY(from)
       const bend = viewer === 'corp' ? -8 : 8
       const dy = (y - sy) / 3
-      const curve = `M${sx} ${sy} C${sx} ${sy + dy + bend},${x} ${y - dy + bend},${x} ${y}`
-      ring(sx, sy, launch, 178)
-      streak(curve, 425, launch)
+      curve = [sx, sy, sy + dy + bend, y - dy + bend, x, y]
     }
-
     const delay = from ? launch + 225 : 0
-    const impact = { delay: duration(delay), duration: duration(200), easing: 'ease-out' }
-    ring(x, y, delay, 200)
-    const sweep = path(`M${x} ${y}H${right}`, 1.7, true)
-    sweep.style.strokeDasharray = '100 102'
-    moves.push(sweep.animate([{ strokeDashoffset: 100, opacity: 1 }, { strokeDashoffset: 0, opacity: 0 }], impact))
-    const stop = finish()
+    let stop = curve && runTrail(curve, table, 425, launch, right)
+    if (!stop) {
+      const { path, ring, streak, moves, finish } = runLight('runUplink')
+      if (curve) {
+        ring(curve[0], curve[1], launch, 178)
+        streak(runCurve(curve), 425, launch)
+      }
+      const impact = { delay: duration(delay), duration: duration(200), easing: 'ease-out' }
+      ring(x, y, delay, 200)
+      const sweep = path(`M${x} ${y}H${right}`, 1.7, true)
+      sweep.style.strokeDasharray = '100 102'
+      moves.push(sweep.animate([{ strokeDashoffset: 100, opacity: 1 }, { strokeDashoffset: 0, opacity: 0 }], impact))
+      stop = finish()
+    }
     const detour = bypassed && animateDetour(rail, bypassed, delay)
     return () => {
       stop()
