@@ -16,19 +16,10 @@
 }
 .still :is(.counterCircuit, .arcTally, .advanceTrail) { display: none; }
 .advanceTrail {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
   z-index: 3;
-  fill: none;
-  stroke: #ffa268;
-  stroke-linecap: round;
-  stroke-dasharray: 67 180;
+  color: #fff3c1;
+  --beam-halo: #ffa2683d;
 }
-.advanceTrail path { opacity: 0; }
-.advanceTrail path[stroke-width="2"] { stroke: #fff3c1; }
 .counterCircuit > svg {
   position: absolute;
   inset: -1px;
@@ -38,12 +29,10 @@
   fill: none;
   stroke: color-mix(in srgb, var(--accent) 48%, #fffce6);
   stroke-width: 2;
-  stroke-linecap: round;
-  stroke-dasharray: 100 120;
   filter: drop-shadow(0 0 4px var(--accent));
   opacity: 0;
 }
-.counterCircuit > svg path { vector-effect: non-scaling-stroke; }
+.counterCircuit > svg rect { vector-effect: non-scaling-stroke; }
 .counterStamp {
   position: relative;
   display: inline-flex;
@@ -82,7 +71,6 @@
   justify-content: start;
   padding: 2px 0 0;
 }
-.icebank .face > .counterCircuit > svg { scale: 1 -1; }
 /* Sockets sit upright even on rotated ice. Keep the temporary change
    inside the exposed strip beside the attachment's permanent count. */
 .hostTab .counterCircuit {

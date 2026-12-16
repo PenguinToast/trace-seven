@@ -4,7 +4,8 @@ import { counterStamp } from '../cards/CardTokens.tsx'
 import { showPurge } from './purgeMotion.ts'
 import { rootRevealAt } from './rootPower.ts'
 import type { BoardChange, CounterDelta } from './boardChanges.ts'
-import { boardSource, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { boardSource, midX, midY, svgNS, visibleBox } from './motionElements.ts'
+import { beam } from './beam.ts'
 import { appendEffect, finishDeparture, groupFlights } from './motionLifecycle.ts'
 import { pileAnchor } from './pileAnchor.ts'
 import './counterCircuit.css'
@@ -18,37 +19,26 @@ function signed(amount: number, repeats: number) {
   return repeats === 1 ? value : value + ' ×' + repeats
 }
 
-// Both halves light up toward the counter corner. Normalized coordinates
-// keep the paths on the card during hover, scroll and ice rotation.
-function edges(layer: HTMLElement, kind: string, delay = 0, incoming?: 'left' | 'right') {
-  // Repeated payments update one tally while its outline is still
-  // lighting up. Avoid painting several identical dashed paths at once.
-  if (!incoming && layer.querySelector(':scope > svg[data-stat="' + CSS.escape(kind) + '"]')) return
+// Paint the outline once. A repeated payment or advance updates the
+// same tally while this pulse and any incoming trails finish.
+function edges(layer: HTMLElement, kind: string, delay = 0) {
+  if (layer.querySelector(':scope > svg[data-stat="' + CSS.escape(kind) + '"]')) return
   const svg = document.createElementNS(svgNS, 'svg')
   svg.setAttribute('viewBox', '0 0 100 100')
   svg.setAttribute('preserveAspectRatio', 'none')
   svg.dataset.stat = kind
-  const left = incoming ? 'M0 30 ' : 'M0 6 '
-  const start = incoming === 'right' ? 'M100 30 V6 Q100 0 94 0 H6 Q0 0 0 6 ' : left
-  const upper = incoming === 'right' ? 'M100 30 V94' : left + 'V6 Q0 0 6 0 H94 Q100 0 100 6 V94'
-  const paths = layer.parentElement?.matches('[data-kind=socket]')
-    ? ['M50 0 A50 50 0 0 0 50 100', 'M50 0 A50 50 0 0 1 50 100']
-    : [upper, start + 'V94 Q0 100 6 100 H94 Q100 100 100 94']
-  for (const d of paths) {
-    const path = document.createElementNS(svgNS, 'path')
-    path.setAttribute('pathLength', '100')
-    path.setAttribute('d', d)
-    svg.append(path)
-  }
+  const rim = document.createElementNS(svgNS, 'rect')
+  rim.setAttribute('width', '100')
+  rim.setAttribute('height', '100')
+  rim.setAttribute('rx', layer.parentElement?.matches('[data-kind=socket]') ? '50' : '6')
+  svg.append(rim)
   layer.prepend(svg)
-  const draw = svg.animate([
-    { opacity: 0, strokeDashoffset: '100' },
-    { opacity: 1, offset: .09 },
-    { strokeDashoffset: '0', opacity: 1, offset: .65 },
-    { strokeDashoffset: '0', opacity: 0 },
+  const pulse = svg.animate([
+    { opacity: 0 }, { opacity: 1, offset: .09 },
+    { opacity: 1, offset: .65 }, { opacity: 0 },
   ], { delay: duration(delay), duration: duration(315), easing: 'ease-out' })
-  draw.id = 'boardMotion'
-  draw.onfinish = draw.oncancel = () => svg.remove()
+  pulse.id = 'boardMotion'
+  pulse.onfinish = pulse.oncancel = () => svg.remove()
 }
 
 type Source = NonNullable<BoardChange['advanceFrom']>
@@ -78,24 +68,18 @@ function advanceTrail(circuit: Circuit, source: Source, archives: Face[]) {
     const from = sourceBox(table, source, archives)
     if (!from) return edges(layer, 'advancement')
 
-    // Join the nearest edge clear of the inspect button. Ice mirrors
-    // the edge strokes vertically to finish at its exposed counter.
+    // Join the nearest edge clear of the inspect button, lower on ice.
     const sx = midX(from), sy = midY(from)
     const right = sx > midX(to)
     const x = right ? to.right + 1 : to.left - 1
     const y = to.top + to.height * (card.closest('.icebank') ? .7 : .3)
     const elbow = x + Math.sign(sx - x) * Math.min(28, Math.abs(x - sx) / 3)
-    const path = Math.abs(x - sx) > Math.abs(y - sy)
-      ? `M${sx} ${sy} L${elbow} ${y} H${x}`
-      : `M${sx} ${sy} L${x} ${y}`
-    const svg = document.createElementNS(svgNS, 'svg')
-    svg.classList.add('advanceTrail')
-    svg.setAttribute('aria-hidden', 'true')
-    appendEffect(table, svg)
     const moves: Animation[] = []
-    trace(svg, moves, path, 0, 207)
-    trails.add(finishDeparture(svg, moves))
-    edges(layer, 'advancement', 136, right ? 'right' : 'left')
+    const route = beam('advanceTrail', moves, Math.abs(x - sx) > Math.abs(y - sy)
+      ? [[sx, sy], [elbow, y], [x, y]] : [[sx, sy], [x, y]], 0, 207)
+    appendEffect(table, route)
+    trails.add(finishDeparture(route, moves))
+    edges(layer, 'advancement', 136)
   })
   trails.add(() => cancelAnimationFrame(frame))
 }

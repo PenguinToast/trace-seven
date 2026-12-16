@@ -2,6 +2,8 @@
 // PERF_FOREGROUND=1 opts into a visible, focused window for display timing.
 // PERF_CHROME can point to a full Chrome for Testing executable.
 // PERF_ACTION=payout or advance records three rapid presses as the Corp.
+// PERF_ACTION=damage or recap records the Corp view of an ambush.
+// PERF_GPU adds raster and shader diagnostics. Use separately from timing.
 // PERF_TRACE writes a DevTools trace. PERF_STACKS adds costly attribution.
 // PERF_WARM_INPUT=1 moves the mouse before recording. A fresh macOS renderer
 // can block on its first lookup of modifier keys during a synthetic mouse move.
@@ -15,7 +17,9 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const prefix = 'play:'
 const stacks = !!process.env.PERF_STACKS
 const action = process.env.PERF_ACTION ?? 'runner'
-assert(['runner', 'payout', 'advance'].includes(action), 'Unknown PERF_ACTION')
+assert(['runner', 'payout', 'advance', 'damage', 'recap'].includes(action), 'Unknown PERF_ACTION')
+const gpuDetails = process.env.PERF_GPU === '1'
+const losses = action === 'damage' ? 1 : action === 'recap' ? 2 : 0
 const warmInput = process.env.PERF_WARM_INPUT === '1'
 const foreground = process.env.PERF_FOREGROUND === '1'
 
@@ -66,6 +70,26 @@ function report(t, events) {
 }
 
 async function fixture(server, t) {
+  if (losses) {
+    const { id, corp, runner, move, view } = await choiceMatch(server, t, 'echo', {
+      corp: { credits: 12, hand: ['palisade'] },
+      runner: { credits: 13, hand: ['sure_gamble', 'unity', 'cleaver', 'fermenter', 'buzzsaw'] },
+      servers: [{ id: 'hq', ice: ['palisade'] }, { id: 'remote1', root: ['urtica_cipher'] }],
+      rig: ['airbladex_jsrf_ed'], rigPower: { airbladex_jsrf_ed: 4 },
+    })
+    for (const key of ['continue', 'credit', 'credit', 'credit', 'end-turn']) await move(corp, key)
+    await move(corp, (await view(corp)).actions[0].key)
+    async function ambush(repeat) {
+      if (repeat) await move(runner, (await view(runner)).actions.find(a => a.access === 'leave').key)
+      const run = (await view(runner)).actions.find(a => a.kind === 'run' && a.server === 'remote1')
+      await move(runner, run.key)
+      await move(runner, 'continue')
+      await move(corp, 'continue')
+      const prevent = (await view(runner)).actions.find(a => a.kind === 'choice' && a.mode === 2 - losses)
+      return () => move(runner, prevent.key)
+    }
+    return { id, peer: corp, view, ambush }
+  }
   if (action !== 'runner') {
     const target = action === 'advance' ? 'send_a_message' : 'regolith_mining_license'
     const { id, corp, move, view } = await choiceMatch(server, t, 'localperf', {
@@ -96,7 +120,7 @@ async function fixture(server, t) {
 
 test('Chrome gameplay frames and layout', async t => {
   const server = await localServer(t)
-  const { id, peer, view } = await fixture(server, t)
+  const { id, peer, view, ambush } = await fixture(server, t)
   await server.db.query('UPDATE accounts SET profile=$1 WHERE username=$2',
     [JSON.stringify({ seenTips: Object.keys(gameTips) }), peer.token])
   const browser = await chromium.launch({
@@ -110,7 +134,7 @@ test('Chrome gameplay frames and layout', async t => {
   const { gpu } = await cdp.send('SystemInfo.getInfo')
   const { gpu_compositing, rasterization } = gpu.featureStatus
   const renderer = gpu.auxAttributes.glRenderer
-  t.diagnostic(JSON.stringify({ chrome: browser.version(), foreground, renderer, gpu_compositing, rasterization, stacks, warmInput, action }))
+  t.diagnostic(JSON.stringify({ chrome: browser.version(), foreground, renderer, gpu_compositing, rasterization, stacks, gpuDetails, warmInput, action }))
   assert.match(gpu_compositing, /^enabled/)
   assert.match(rasterization, /^enabled/)
   assert(renderer && !/swiftshader|llvmpipe|software/i.test(renderer))
@@ -122,7 +146,7 @@ test('Chrome gameplay frames and layout', async t => {
   await page.addInitScript({ path: import.meta.dirname + '/../tests/audit/muteAudio.js' })
   await page.goto(new URL('/match/' + id, server.url()).href)
   const credit = page.locator('.basicCell[data-kind=credit]')
-  await credit.waitFor()
+  await (losses ? page.locator('.table') : credit).waitFor()
   await page.evaluate(() => document.fonts.ready)
   if (foreground) await page.bringToFront()
   const gap = n => page.waitForTimeout(n)
@@ -146,10 +170,28 @@ test('Chrome gameplay frames and layout', async t => {
   }
   const categories = ['devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'blink.user_timing']
   if (stacks) categories.push('disabled-by-default-devtools.timeline.stack')
+  if (gpuDetails) categories.push('gpu', 'viz', 'cc', 'disabled-by-default-gpu.dawn',
+    'disabled-by-default-gpu.graphite.dawn', 'disabled-by-default-skia.gpu')
   await browser.startTracing(page, { categories, path: process.env.PERF_TRACE })
   await mark('Idle')
   await gap(1000)
-  if (action === 'payout') await play('Regolith x3', card(page, 'Regolith'), 3)
+  if (losses) {
+    // Separate first use from repeat hits on the same board. The Runner
+    // has five cards, so stop the two-card case before lethal damage.
+    for (let hit = 1; hit <= (losses === 1 ? 3 : 2); hit++) {
+      await mark('Access ' + hit)
+      const resolveDamage = await ambush(hit > 1)
+      await page.locator('.incomingDamage').waitFor()
+      await gap(1000)
+      await mark((losses === 1 ? 'Damage reveal ' : 'Damage recap ') + hit)
+      await resolveDamage()
+      await page.locator(losses === 1 ? '.lossReveal' : '.lossRecap').waitFor({ state: 'attached' })
+      // Include the return of the printed list and the end of the hit label.
+      await page.locator('.hitRegion').waitFor({ state: 'detached' })
+      await gap(200)
+      assert.equal((await view(peer)).events.findLast(e => e.kind === 'damage').lost.length, losses)
+    }
+  } else if (action === 'payout') await play('Regolith x3', card(page, 'Regolith'), 3)
   else if (action === 'advance') await play('Advance x3', card(page, 'Send a Message'), 3)
   else {
     await mark('Hand hover')
@@ -179,6 +221,6 @@ test('Chrome gameplay frames and layout', async t => {
     assert(end.rig.some(f => f.id === 'daily_casts'))
     assert.equal(end.run?.server, 'hq')
   } else if (action === 'payout') assert.equal(end.corp.credits, 27)
-  else assert.equal(end.servers.find(s => s.id === 'remote1').root[0].counters.advancement, 3)
+  else if (action === 'advance') assert.equal(end.servers.find(s => s.id === 'remote1').root[0].counters.advancement, 3)
   await page.close()
 })

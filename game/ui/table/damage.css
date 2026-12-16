@@ -77,6 +77,9 @@
   animation: hitReadout calc(.25s * var(--play-duration)) ease-out both;
 }
 .hitRegion .hitFoot { animation-delay: calc(.46s * var(--play-duration)); }
+/* The printed list takes over after the artwork. Keep its opacity
+   independent of the hit label for the lifetime of this receipt. */
+.hitRegion .hitLosses { will-change: opacity; }
 .hitLosses[data-illustrated] { opacity: 0; }
 @media (max-height: 500px), (max-width: 430px) {
   .hitLabel { padding: 5px 9px; gap: 8px; }

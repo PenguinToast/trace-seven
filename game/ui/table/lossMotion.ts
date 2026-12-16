@@ -5,7 +5,7 @@ import { duration } from '../animationSpeed.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { typeLabel } from '../cards/labels.ts'
 import { lossVisibility, type CardLoss } from './cardLoss.ts'
-import { type CardFlight, pose } from './cardFlight.ts'
+import { type CardFlight, cardReveal, pose } from './cardFlight.ts'
 import { part } from './handPickup.ts'
 import { midX, midY, previousFace } from './motionElements.ts'
 import { startTogether, trackFlight } from './motionLifecycle.ts'
@@ -16,7 +16,7 @@ import './lossMotion.css'
 type Spot = { x: number; y: number }
 type Scene = { side: Side; mat: DOMRect; end: Spot; art: Artwork }
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n))
-// Keep the title readable at Quick without stretching the pause at Relaxed.
+// Keep group recaps readable at Quick without stretching the pause at Relaxed.
 // A fast-forwarded replay can still shorten the whole sequence.
 const hold = (ms: number) => ms / Math.max(1, duration(1))
 
@@ -32,7 +32,7 @@ function heading(parent: HTMLElement, side: Side, loss: CardLoss, count = '') {
   const header = block(parent, 'lossRoute')
   const path = block(header, 'lossPath', motionText(msg(side === 'corp' ? 'R&D' : 'Grip')))
   path.append(document.createElement('span'), motionText(msg(side === 'corp' ? 'Archives' : 'Heap')) + count)
-  block(header, 'lossVisibility', motionText(lossVisibility(loss.facedown)))
+  block(header, 'lossVisibility', motionText(lossVisibility(loss.facedown))).prepend(document.createElement('i'))
   return header
 }
 
@@ -74,7 +74,8 @@ export function revealLoss(
   const x = midX(area) - (beside ? (room + 8) / 2 : 0)
   const y = beside ? midY(area) : clamp(end.y - height / 2 - 60, area.top + height / 2 + gap, midY(area))
   const box = new DOMRect(x - width / 2, y - height / 2, width, height)
-  const lift = 230, close = loss.facedown ? 145 : 0, read = lift + hold(1280) + close
+  const { turn, edge, face: lift, release } = cardReveal
+  const read = release + (loss.facedown ? 145 : 0)
   const tint = part(layer, 'lossTint', area.x, area.y)
   Object.assign(tint.style, { width: area.width + 'px', height: area.height + 'px' })
   fade(batch, tint, start, read + 240)
@@ -92,15 +93,16 @@ export function revealLoss(
   sheet.append(back, face)
   fx(piece, [
     { ...pose(source.x - x, source.y - y, -8, .22, 0), easing: 'cubic-bezier(.2,.7,.3,1)' },
-    { opacity: 1, offset: 55 / read }, { ...pose(0, 0, 0, 1), offset: lift / read },
+    { opacity: 1, offset: turn / read }, { ...pose(0, 0, 0, 1), offset: lift / read },
     { opacity: 1, offset: 1 }, { opacity: 0, offset: 1 },
   ], read, start)
   const up = { transform: 'rotateY(-180deg)' }, down = { transform: 'rotateY(0deg)' }
   fx(sheet, [
-    down, { ...down, offset: 55 / read, easing: 'ease-in-out' }, { ...up, offset: lift / read },
-    { ...up, offset: 1 - close / read, easing: 'ease-in-out' }, loss.facedown ? down : up,
+    down, { ...down, offset: turn / read, easing: 'ease-in' },
+    { transform: 'rotateY(-90deg)', offset: edge / read, easing: 'ease-out' },
+    { ...up, offset: lift / read }, { ...up, offset: release / read, easing: 'ease-in-out' }, loss.facedown ? down : up,
   ], read, start)
-  fade(batch, caption(labels, loss), start + 135, read - 95)
+  fade(batch, caption(labels, loss), start + edge, read - edge + 40)
 
   // The cut masks normally paint from the first frame. Switch from the
   // whole card to both halves together, only after the final turn.

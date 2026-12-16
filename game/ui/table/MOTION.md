@@ -45,11 +45,15 @@ Headless frame counts describe the offscreen compositor. To check delivery to a 
 PERF_TRACE=/tmp/play.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 PERF_ACTION=payout PERF_TRACE=/tmp/payout.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 PERF_ACTION=advance PERF_TRACE=/tmp/advance.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
+PERF_ACTION=damage PERF_TRACE=/tmp/hit.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
+PERF_ACTION=recap PERF_TRACE=/tmp/recap.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 ```
 
 The benchmark checks GPU compositing and rasterization, then records idle, five hand hovers, card inspection and return, Gain, Draw, an install and a run into rezzed ice. Compare Chrome’s full, partial and dropped frame reports with layout and style time in each action window. The counts exclude refreshes with no update requested. Import the optional trace into the DevTools Performance panel and look for the `play:` timing marks. Run separately with `PERF_STACKS=1` to identify the code that forced a layout. Collecting stacks changes the timings. A read can flush work caused by an earlier mutation.
 
-The two Corp presets press the same card three times and check the result. `partialAffectsSmoothness` counts the subset of partial or late updates Chrome flagged as affecting smoothness. Compare both fresh windows and `PERF_WARM_INPUT=1`, which moves the pointer once before tracing. On macOS the first synthesized mouse move in a new renderer can wait for the system modifier-key lookup. Keep that first-use cost separate from the work of opening a preview.
+The payout and advancement presets press the same card three times and check the result. `partialAffectsSmoothness` counts the subset of partial or late updates Chrome flagged as affecting smoothness. Compare fresh sessions with `PERF_WARM_INPUT=1`, which moves the pointer once before tracing. On macOS the first synthesized mouse move in a new renderer can wait for the system modifier-key lookup. Keep that first-use cost separate from the work of opening a preview.
+
+The damage presets follow the Corp through three single losses or two pairs in the same game. Each sample includes the return of the printed names and the end of the damage readout. Report first use separately from repeat hits. To investigate stalls, collect a separate trace with `PERF_GPU=1` and inspect GPU raster flushes, pipeline creation and waits during overlay scheduling. A shader compiled for one match can remain available in the next. Check a different match in the same browser session before attributing a recurring hitch to compilation.
 
 ## Choose the lifetime
 
@@ -85,9 +89,13 @@ When a flight uses the mat itself as an anchor, the browser can adjust the scrol
 
 The shared [card reveal and recap](lossMotion.ts) gets its names and visibility from the [viewer’s receipts](cardLoss.ts). R&D losses carry their original Archives orientation. Damage losses are public and ordered. Keep duplicate titles even if a reaction moves a card again. Only the Runner can anchor a cut to a specific grip slot. In the Corp view, start at the anonymous fan or grip counter and reserve room for the damage breakdown. Count new arrivals separately from the names in a recap spanning several hits.
 
+Single losses and ordinary plays share the [turn and release times](cardFlight.ts) from takeoff. A damage strike comes first. A private card turns back over after release. Scale the cues together with animation speed and replay rate. Keep the reading time for a group independent. Use solid fills for the labels and eye to avoid compiling gradient shaders when the first card appears. Keep the printed list on its own opacity layer while the damage readout is mounted so it can return without repainting the header.
+
 Build the recap once and animate opacity. Group by visibility and paginate within the available space. The damage recap draws at most the 12 newest losses. The live region retains every name. Hide the printed list only after mounting the artwork, and restore it on interruption. If both piles need the same space, keep the R&D animation and the damage text.
 
-For a [counter](counterCircuit.ts), keep the permanent number and the running tally in place. Sample opacity, scale and translation before restarting the tally. Match cleanup to its animation so a canceled rise cannot remove a later value. Reuse an active payment outline. Keep overlapping advancement trails inside one parent and let each credit in flight finish. The card fixes the tally layer’s dimensions, so it can contain layout without clipping the glow.
+For a [counter](counterCircuit.ts), keep the permanent number and the running tally in place. Sample opacity, scale and translation before restarting the tally. Match cleanup to its animation so a canceled rise cannot remove a later value. Pulse the opacity of one fixed outline per counter type. An animated dash keeps the main thread painting during any simultaneous card flip. Reuse the pulse on rapid repeats and let each incoming trail finish. The card fixes the tally layer’s dimensions, so it can contain layout without clipping the glow.
+
+Use the [shared beam](beam.ts) for straight or bent paths between distant anchors. Measure the endpoints once. Scale and translate short strips along the path and scale the fixed-size access ring. Animating the radius or dashes of a viewport-sized SVG can cause layout or paint on every frame.
 
 Lay out the [decision panel](panelMotion.ts) and its neighbors at their final sizes. Translate the new panel a few pixels and animate the feed surfaces from their previous positions. Keep the log header still. Anchor older entries to the top and the latest entries to the bottom. Preserve the reader’s saved position if the resized scrollport temporarily clamps it. Refit on resize or fold even if the menu is unchanged. Discard obsolete coordinates for the mat independently.
 
