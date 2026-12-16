@@ -204,7 +204,7 @@
   justify-content: start;
   padding: 18px;
 }
-.choice strong {
+.choice button > strong {
   color: var(--c);
   font-size: 1.5rem;
 }

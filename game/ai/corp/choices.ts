@@ -26,7 +26,7 @@ import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } fr
 
 const damage = 'Take the damage line when it can exhaust the Runner’s grip.'
 const funds = 'Preserve the credits that let you score or defend the next run.'
-const protect = 'Keep agendas out of exposed servers and Archives.'
+const protect = 'Keep agendas out of vulnerable servers and Archives.'
 
 // A single prompt can include cards, servers, amounts and a decline.
 // Apply the more specific card/phase rules before the shared fallbacks.
@@ -266,7 +266,7 @@ function boardChoice(x: Context, a: Action, f?: Face) {
       // would penalize this server for already having a layer of ice.
       if (a.serverInstall?.inwardFrom) {
         const canRez = (spec(f).cost ?? 0) <= v.corp.credits
-        return plan(2 + (canRez ? 10 : 0) + iceThreat(x, f, s), 'Put another defense in the path of this run.')
+        return plan(2 + (canRez ? 10 : 0) + iceThreat(x, f, s), 'Install another piece of ice in the path of this run.')
       }
       return corpInstall(x, s, f)
     }
@@ -499,7 +499,7 @@ function trashOrDecline(x: Context, a: Action, f?: Face) {
   const c = v.corp
   if (x.hard && cardHints[source ?? '']?.trashToStop && a.pickPurpose === 'trash' && f) {
     const attacked = x.server(v.run?.server)
-    if (attacked) return plan(-bioroidCost(x, attacked, f), 'Keep the defenses that will cost the Runner the most on a second run.')
+    if (attacked) return plan(-bioroidCost(x, attacked, f), 'Keep the ice that will cost the Runner the most on a second run.')
   }
   if (source === 'sacrifice_zone_expansion' && a.answer && v.runner.hand.length > 1)
     return skip

@@ -5,13 +5,13 @@ import { stepsFor, access, read, reveal, spotlight, watch } from './lessonSteps.
 const { teach: corp, opponent: runner } = stepsFor('corp')
 
 const fund = spotlight('credits', read({ card: 'hedge_fund', part: 'cost' }, corp(
-  'Pay for defenses',
-  'Start with 5 credits. Pay the circled 5 to play Hedge Fund, then collect 9 for your defenses.',
+  'Pay for ice',
+  'Start with 5 credits. Pay the circled 5 to play Hedge Fund, then gain 9 credits to rez your ice.',
   'play',
   'hedge_fund',
 )))
 const guard = read({ card: 'whitespace', part: 'rez' }, corp(
-  'Put a defense in their way',
+  'Protect HQ with ice',
   'Install Whitespace on HQ for 1 click. Pay 2 credits during a run to rez the ice and turn it on.',
   'play',
   'whitespace',
@@ -32,7 +32,7 @@ const palisade = corp(
 )
 const advance = read({ card: 'offworld_office', part: 'advance' }, corp(
   'Work toward scoring',
-  'The 4 at the top right means you need 4 counters. Advance once for 1 click and 1 credit.',
+  'The 4 at the top right means you need 4 advancement counters. Advance once for 1 click and 1 credit.',
   'advance',
   'offworld_office',
 ))
@@ -46,7 +46,7 @@ export const corpIntro: Lesson = {
   steps: [
     spotlight('hand', corp(
       'How could you stop that theft?',
-      'Now you’re the Corp. Keep this hand. You have an agenda, a defense and the money to pay for it. You draw a card and get 3 clicks each turn.',
+      'Now you’re the Corp. Keep this hand. You have an agenda, ice and credits to rez it. You draw a card and get 3 clicks each turn.',
       'keep',
     )),
     ...watch('HQ is your hand. The number on HQ counts the cards you’re holding.',
@@ -54,7 +54,7 @@ export const corpIntro: Lesson = {
     reveal(['clicks', 'credits'], fund),
     reveal(['remote1', 'ice'], read({ card: 'palisade', part: 'rez' }, corp(
       'Build a place to score',
-      'Score in a remote server. Pick Palisade, then New remote. This builds Server 1 with a defense called ice.',
+      'Score in a remote server. Pick Palisade, then New remote. This creates Server 1 and installs Palisade as its first piece of ice.',
       'play', 'palisade', 'new',
     ))),
     office,
@@ -65,16 +65,16 @@ export const corpIntro: Lesson = {
     )),
     ...watch('Will the Runner go after the card you just hid?', runner('run', undefined, 'remote1')),
     read({ card: 'palisade', part: 'stop' }, corp(
-      'Turn on Palisade',
+      'Rez Palisade',
       'Rez Palisade for 3 credits to turn it faceup. The arrow marks a subroutine that ends the run.',
       'rez', 'palisade',
     )),
-    ...watch('Palisade is on. The Runner has no way to break its subroutine.', runner('continue')),
+    ...watch('Palisade is rezzed. The Runner has no way to break its subroutine.', runner('continue')),
     ...watch('Palisade stopped the Runner. Your agenda is safe while they stock up for another turn.',
       runner('play', 'sure_gamble'), runner('draw'), runner('credit'), runner('end-turn')),
     corp(
       'Start your second turn',
-      'Palisade stays on and your agenda stays hidden. Start your turn to draw and get 3 clicks.',
+      'Palisade stays rezzed and your agenda stays hidden. Start your turn to draw and get 3 clicks.',
       'continue',
     ),
     advance,
@@ -117,7 +117,7 @@ export const corpGame: Lesson = {
   steps: [
     spotlight('points', corp(
       'Your first full game',
-      'Race to 6 points in this starter game. Standard games go to 7. Keep this hand for its agenda, ice and credits.',
+      'Race to 6 agenda points in this starter game. Standard games go to 7. Keep this hand for its agenda, ice and credits.',
       'keep',
     )),
     runner('keep'),
@@ -131,8 +131,8 @@ export const corpGame: Lesson = {
       'rd',
     ),
     corp(
-      'Which ice is worth turning on?',
-      'End your turn. Both pieces of ice are still off. Each time the Runner approaches one, weigh what’s at risk against what it costs to rez.',
+      'Which ice is worth rezzing?',
+      'End your turn. Both pieces of ice are unrezzed. Each time the Runner approaches one, weigh what’s at risk against what it costs to rez.',
       'end-turn',
     ),
     runner('run', undefined, 'rd'),
@@ -173,7 +173,7 @@ export const corpGame: Lesson = {
     spotlight('turn', {
       ...corp(
         'Can you afford to defend and score?',
-        'The Runner can see that counter. Expect a run. Of your 6 credits, 3 can turn on Palisade and 3 can finish the agenda next turn. Choose End turn.',
+        'The Runner can see that counter. Expect a run. Of your 6 credits, 3 can rez Palisade and 3 can finish the agenda next turn. Choose End turn.',
         'end-turn',
       ),
       explain: v => advancedOffice(v) ? undefined : {
@@ -194,7 +194,7 @@ export const corpGame: Lesson = {
         'continue',
       ),
       explain: v => advancedOffice(v) ? undefined : {
-        text: 'Start your turn. Offworld Office still needs 4 counters. You can advance it 3 times this turn and once next turn. Palisade stays on.',
+        text: 'Start your turn. Offworld Office still needs 4 advancement counters. You can advance it 3 times this turn and once next turn. Palisade stays rezzed.',
       },
     },
   ],

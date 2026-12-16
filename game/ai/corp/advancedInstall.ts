@@ -39,7 +39,7 @@ export function coverDeferredScore(x: Context, s: Server, f: Face) {
   // A draw during resolution can unlock a breaker. Once committed, still
   // charge for the run if no complete stop remains.
   const { tax } = scoringDefense(x, { ...s, ice: [f] }, x.v.corp.credits)
-  return tax > 0 ? plan(17 + Math.min(10, tax) / 10, 'Make the Runner pay to reach the exposed agenda.') : skip
+  return tax > 0 ? plan(17 + Math.min(10, tax) / 10, 'Make the Runner pay to reach the unprotected agenda.') : skip
 }
 
 // Short agendas can score on the same schedule by installing normally.

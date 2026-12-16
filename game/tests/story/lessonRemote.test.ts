@@ -91,5 +91,5 @@ test('The coach distinguishes agendas from traps only for the Corp and budgets f
   assert.equal(agenda.runner, trap.runner)
   assert.equal(agenda.prepared, trap.prepared)
   assert.match(trap.corp!, /Urtica Cipher/)
-  assert.match(agenda.corp!, /Offworld Office.*2 more counters/)
+  assert.match(agenda.corp!, /Offworld Office.*2 more advancement counters/)
 })

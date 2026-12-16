@@ -18,7 +18,7 @@ export const iveGotHim: ChapterWriter = ({ betoAnswered, flatline }) => ({
     'For a week, Luz and Iara have taken turns at the relay. Luz gave Célia an emergency link in case she couldn’t let go of a call. Tonight a storm hits São Paulo.',
   objective: 'Force the handover to Iara.',
   stakes:
-    'Luz is deleting every order that would let Iara take over. Defend the station against Luz herself. Winning as Célia means overriding Luz’s refusal to save her memory.',
+    'Luz is deleting every order that would let Iara take over. Defend the station against Luz herself. Winning as Célia means overriding Luz’s refusal to save her memories.',
   opponent: 'Luz',
   opponentPortrait: 'Luz',
   winLine: flatline

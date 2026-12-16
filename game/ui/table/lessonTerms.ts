@@ -16,10 +16,10 @@ function define(label: string, help: string, ...aliases: string[]) {
 export const clickHelp = 'Spend clicks on actions. The Runner normally gets 4 per turn and the Corp gets 3. Unspent clicks expire.'
 define('Click', clickHelp, 'clicks')
 define('Credit', 'Money to pay for cards and abilities. You can spend 1 click to gain 1 credit. Unspent credits carry over.', 'credits')
-define('Agenda', 'A Corp project worth points. The Corp tries to complete it before the Runner can steal it.', 'agendas')
+define('Agenda', 'A Corp card worth agenda points. The Corp can score it. The Runner can steal it.', 'agendas')
 define('Agenda points', 'Points from agendas you score or steal. The first to 7 wins a standard game. Starter games go to 6.', 'agenda point')
 define('Score area', 'Where you keep agendas you scored or stole. Select your points bar to see them.')
-define('Identity', 'The character or organization you play. Select their portrait to read their special ability.')
+define('Identity', 'The character or organization you play. Select their portrait to read their special ability.', 'identities')
 define('Priority', 'Your chance to act, even during the other player’s turn. Passing costs no click. Play moves on once both players pass in a row.', 'pass priority')
 define('Mulligan', 'Before play starts, you can shuffle your hand back and draw once. In Heist the Runner keeps the lead card and pin, then redraws the other three.', 'redraw')
 
@@ -66,13 +66,13 @@ define('Score', 'Once an installed agenda has enough advancement counters, the C
 define('Steal', 'The Runner claims an agenda they access and gets its points, even if the Corp never advanced it.', 'steals', 'stealing', 'stole', 'stolen')
 
 define('Run', 'An attack on a Corp server. The Runner can spend 1 click to start a run or use a card that starts one.', 'runs', 'running')
-define('Ice', 'A defense installed in front of a server. The Runner meets the outermost ice first. The Corp can rez it as the Runner approaches.')
+define('Ice', 'A Corp card that protects a server. The Runner approaches the outermost ice first. The Corp can rez it then.')
 define('Approach', 'Move up to the next piece of ice, or to the server if no ice is left ahead. The Corp still has a chance to act.', 'approaches', 'approaching')
 define('Encounter', 'The Runner is facing active ice. They can use a breaker before the ice’s unbroken instructions take effect.', 'encounters')
 define('Movement', 'The Runner moves closer to the server. They can usually choose to jack out or keep going.')
 define('Pass ice', 'Move past this piece of ice toward the server. You can pass unrezzed ice, or active ice if its unbroken subroutines didn’t end the run.', 'pass a piece of ice', 'passing ice')
 define('Subroutine', 'An instruction on ice. Unbroken instructions take effect from top to bottom. Breaking one stops it for this encounter.', 'subroutines')
-define('Icebreaker', 'A Runner program that can stop instructions on ice. Check its type and strength against the ice.', 'icebreakers', 'breaker', 'breakers')
+define('Icebreaker', 'A Runner program that can break subroutines on ice. Check its type and strength against the ice.', 'icebreakers', 'breaker', 'breakers')
 define('Barrier', 'A type of ice. A breaker called a fracter, such as Cleaver, can break its subroutines.', 'barriers')
 define('Fracter', 'An icebreaker for barriers. Cleaver is a fracter.', 'fracters')
 define('Code gate', 'A type of ice. A breaker called a decoder, such as Unity, can break its subroutines.', 'code gates')
@@ -98,7 +98,7 @@ define('End the run', 'The Runner stops here. If this happens on ice, the run is
 define('Break', 'Stop a subroutine from firing this encounter. Breaking every subroutine lets you pass the ice without any of them firing.', 'breaks', 'breaking', 'broken', 'unbroken')
 define('Bypass', 'Pass the ice immediately. Its remaining subroutines don’t fire or count as broken.', 'bypasses', 'bypassed')
 define('Interface', 'You can use this ability during an encounter if the breaker’s strength matches or exceeds the ice’s. Check which types of ice the ability works on.')
-define('AP', 'An ice subtype. These defenses often harm the Runner directly. Some cards specifically work against AP ice.')
+define('AP', 'An ice subtype. AP ice often harms the Runner directly.')
 define('Destroyer', 'A subtype of ice that often trashes the Runner’s installed cards.')
 define('Observer', 'A subtype of ice that often gives the Runner tags.')
 define('Harmonic', 'A subtype of ice. Cards with this subtype often refer to other pieces of harmonic ice.')
@@ -186,9 +186,9 @@ export function subtypeEntry(subtype: string) {
   return glossaryEntry(subtypes.get(subtype) ?? subtype)
 }
 
-// Latin and Cyrillic names stop at word boundaries. Han and kana can
-// abut other terms or quantities (威胁3, プログラム1枚), unlike AP3.
-const wordStart = /(?<![\p{Script=Latin}\p{Script=Cyrillic}\p{N}\p{M}])\S/giu
+// A quantity can touch a keyword in Japanese, Korean and Chinese
+// (1クリック, 2크레딧, 威胁3). Keep word boundaries on names like AP3.
+const wordStart = /(?<![\p{Script=Latin}\p{Script=Cyrillic}\p{N}\p{M}])\S|(?<=\p{N})[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/giu
 const wordEnd = /(?:(?![\p{Script=Latin}\p{Script=Cyrillic}\p{N}\p{M}])|(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー])(?=[\p{N}X]))/iyu
 
 // Compile only the boundary rules. A regexp containing every translated

@@ -51,6 +51,9 @@ test('Printed inflections and terms next to quantities link to the intended conc
     ['pl', 'zainstalowanych kart', 'Install', 'zainstalowanych'],
     ['ru', 'сломайте 1 подпрограмму', 'Subroutine', 'подпрограмму'],
     ['ko', '훔쳤다면', 'Steal', '훔쳤다면'],
+    ['ko', '2크레딧을', 'Credit', '크레딧'],
+    ['ja', '1クリック', 'Click', 'クリック'],
+    ['zh-Hant', '1信用點', 'Credit', '信用點'],
     ['zh-Hans', '威胁3', 'Threat', '威胁'],
     ['ja', 'プログラム1枚', 'Program', 'プログラム'],
   ] as const) {
@@ -60,7 +63,7 @@ test('Printed inflections and terms next to quantities link to the intended conc
     assert.ok(findTerms(link, lang).includes(glossaryEntry(label)!))
     assert.ok(!lessonTerms(text, undefined, lang, 'Draw a card.').some(p => p.term))
   }
-  assert.ok(!lessonTerms('AP3').some(p => p.term))
+  assert.ok(!lessonTerms('AP3 3AP').some(p => p.term))
 })
 
 test('A phrase for ending the run still links Run when it describes timing', () => {

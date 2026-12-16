@@ -1,4 +1,4 @@
-import { useLessonNames } from './LessonText.tsx'
+import { LessonText } from './LessonText.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { winCondition } from '../../outcomes.ts'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
@@ -69,7 +69,6 @@ export function MatchResult({
   boundary?: Boundary
 }) {
   const { t, translate } = useLanguage()
-  const names = useLessonNames()
   const { brief: b } = snap
   const win = b.winner === b.side
   const condition = winCondition(snap.view) ?? winCondition(b)
@@ -174,8 +173,8 @@ export function MatchResult({
           <Scorecard {...{ view, review, lesson, explain, available, canPlay, online, moving }} puzzle={!!puzzle}
             replay={step => { leave('move'); review.replayStat(step) }} />
           {complete && <section className="lessonNext">
-            <p>{next ? names(t(next.learns)) :
-              t('You’ve played both sides. Standard games go to 7 points. Try Second Shift or choose a deck in Skirmish.')}</p>
+            <p><LessonText>{next ? next.learns :
+              'You’ve played both sides. Standard games go to 7 agenda points. Try Second Shift or choose a deck in Skirmish.'}</LessonText></p>
           </section>}
           {!complete && !raidResult && condition !== 'points' && <CurrentResources view={snap.view} />}
           {continueStory && !win && (

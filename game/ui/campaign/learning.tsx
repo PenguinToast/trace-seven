@@ -5,8 +5,9 @@ import type { Brief } from '../../protocol.ts'
 import { course, courseProgress, pendingLesson, type Exercise } from '../../story/course.ts'
 import { Glyph, ScorePips } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
+import { keywordText } from '../table/keywordText.tsx'
 import { ReadingButton } from '../table/ReadingButton.tsx'
-import { LessonContent, useLessonNames } from '../table/LessonText.tsx'
+import { LessonContent, LessonText, useLessonNames } from '../table/LessonText.tsx'
 
 // Two possible endings of one position. Trying either is independent
 // of starting a match, resuming a lesson or recording course progress.
@@ -14,11 +15,11 @@ function AgendaExample() {
   const { t, inline } = useLanguage()
   const names = useLessonNames()
   const [winner, choose] = useState<Side>()
-  const goal = 'The {corp} earns points by completing secret projects called agendas. The {runner} earns those points by hacking in and stealing the projects first.'
+  const goal = 'The {corp} scores agendas to earn points. The {runner} can steal them first to claim the points instead.'
   return <>
     <ReadingButton lesson={{ card: 'offworld_office', part: winner ? 'points' : 'agenda' }} preview />
     <div className="coursePrize">
-      <h3>{t('First to 7 points wins')}</h3>
+      <h3><LessonText>First to 7 agenda points wins</LessonText></h3>
       <p>{inline(goal, {
         corp: <b key="corp" className="corp">{t('Corporation (Corp)')}</b>,
         runner: <b key="runner" className="runner">{t('Runner')}</b>,
@@ -35,7 +36,7 @@ function AgendaExample() {
         {(['corp', 'runner'] as const).map(side =>
           <button className={side} key={side} aria-pressed={winner === side}
             onClick={() => choose(winner === side ? undefined : side)}>
-            <b>{t(side === 'corp' ? 'Corp scores' : 'Runner steals')}</b>
+            <b>{keywordText(side === 'corp' ? 'Corp scores' : 'Runner steals', undefined, true)}</b>
             <span className="track"><ScorePips points={winner === side ? 7 : 5} goal={7} /></span>
           </button>
         )}
@@ -67,13 +68,13 @@ export function Learn({
     const state = pending ? 'Resume' : done ? 'Play again' : active ? i ? 'Next' : 'Start here' : 'Start'
     return (
       <li key={e.key} className={e.side}>
-        {e.section && <h3>{t(e.section)}</h3>}
+        {e.section && <h3><LessonText>{e.section}</LessonText></h3>}
         <button aria-current={active ? 'step' : undefined} aria-description={names(t(e.learns))}
           onClick={() => play(e)}>
           <span className="courseNumber">{i + 1}</span>
           <span className="courseTitle">
             <small><Glyph name={e.side} /> {t(e.side === 'corp' ? 'Corp' : 'Runner')}</small>
-            <strong>{t(e.name)}</strong>
+            <strong>{keywordText(e.name, undefined, true)}</strong>
           </span>
           <span className="courseState">
             {done && <Glyph name="check" />}
@@ -81,7 +82,7 @@ export function Learn({
             {!done && <Glyph name="chevron" />}
             {!active && !pending && <span className="srOnly">{done ? t('Complete') + ' · ' : ''}{t(state)}</span>}
           </span>
-          {active && <span className="courseGoal">{names(t(e.learns))}</span>}
+          {active && <span className="courseGoal">{keywordText(e.learns, undefined, true)}</span>}
         </button>
       </li>
     )
@@ -95,8 +96,8 @@ export function Learn({
         <div className="courseIntro">
           <AgendaExample />
           <div className="courseStart">
-            <p>{names(t(resume ? intro.learns : intro.side === 'runner' ? 'Start at 0. Steal one agenda, then switch sides to defend it.' :
-              'Now play as the Corp. Stop the theft and score Offworld Office yourself.'))}</p>
+            <p><LessonText>{resume ? intro.learns : intro.side === 'runner' ? 'Start at 0. Steal one agenda, then switch sides to defend it.' :
+              'Now play as the Corp. Stop the theft and score Offworld Office yourself.'}</LessonText></p>
             <button className={'primary ' + intro.side} onClick={() => play(intro)}>
               {t(resume ? 'Resume lesson {n}' : revisit ? 'Replay lesson {n}' : 'Start lesson {n}', { n: course.indexOf(intro) + 1 })}
               {' · '}{t(intro.side === 'corp' ? 'Corp' : 'Runner')}
@@ -114,7 +115,7 @@ export function Learn({
         <p className="courseKey"><b>{t('Gold shows your move.')}</b> <b>{t('Blue shows what to read.')}</b>
           {t('Tap or hover an underlined word for help.')}</p>
         <ol className="courses">{rows}</ol>
-        <p>{t('Standard games go to 7 points. The last two lessons use starter decks and go to 6. Play them to the finish, win or lose. You can revisit any lesson.')}</p>
+        <p><LessonText>Standard games go to 7 agenda points. The last two lessons use starter decks and go to 6. Play them to the finish, win or lose. You can revisit any lesson.</LessonText></p>
       </>}
     </Modal>
   )

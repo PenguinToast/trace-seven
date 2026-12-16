@@ -113,7 +113,7 @@ export function Practice({ all, solo, initial, online, workshop }: {
       {fixedList(deck.format) && (
         <p>{t('Teaching decks come in pairs. Play to')} <LessonText>{points(deck.format)}</LessonText>.</p>
       )}
-      {deck.format !== bots[against].format && <p>{t('Skirmish checks each deck against its own format. Play to 7 agenda points.')}</p>}
+      {deck.format !== bots[against].format && <p><LessonText>Skirmish checks each deck against its own format. Play to 7 agenda points.</LessonText></p>}
       <div className="row practice-start">
         <Level value={level} change={setLevel} skirmish />
         <button className="primary" disabled={!online || dealing} onClick={async () => {

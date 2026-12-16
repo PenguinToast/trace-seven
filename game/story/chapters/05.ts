@@ -8,10 +8,10 @@ export const aRoomWithASwitch: ChapterWriter = ({ corpDeck, clinicCrew, flatline
   mission: clinicCrew ? 'clinic' : 'vault',
   strategy: clinicCrew
     ? 'Brân 1.0 costs 6 credits to rez at R&D. Even if the broker spends clicks to get through, that leaves less time for another run.'
-    : 'The broker’s Tailgate gets cheaper with each layer of ice on HQ. A single Pharos with three advancement counters can be harder to pass than several cheap defenses.',
+    : 'The broker’s Tailgate gets cheaper with each layer of ice on HQ. A single Pharos with three advancement counters can be harder to pass than several cheap pieces of ice.',
   debrief: clinicCrew
-    ? 'Each breach counts once, however many cards Conduit reveals. A turn spent purging its counters might be better spent fortifying R&D.'
-    : 'An empty HQ still counts. If the broker can break your ice cheaply, try a different type before they can run twice in a turn.',
+    ? 'Each breach counts once, even if Conduit lets the broker access extra cards. A turn spent purging virus counters might be better spent fortifying R&D.'
+    : 'An empty HQ still counts. If the broker can break your subroutines cheaply, try a different type of ice before they can run twice in a turn.',
   title: 'A room with a switch',
   time: 'Monday · 14:40',
   location: 'Luz station · workshop',

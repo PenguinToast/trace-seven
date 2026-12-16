@@ -1,11 +1,12 @@
-import type { Language } from './i18n/translator.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useId, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { banLists, cardLegality, cards, fixedList, formats, type Card } from '../catalog.ts'
+import { english, joinMessages, msg, type Message } from '../engine/messages.ts'
 import { sides } from '../protocol.ts'
 import { Glyph } from './icons.tsx'
 import { Details, dismissMenu, Modal } from './shared.tsx'
+import { LessonContent, LessonText } from './table/LessonText.tsx'
 import { Readout } from './table/Readout.tsx'
 import './formats.css'
 
@@ -27,13 +28,18 @@ const summaries: Record<string, string> = {
 const boxes = ['system_gateway', 'core']
 const teaching = Object.keys(summaries).filter(fixedList)
 
-function rules(format: string, { t, translate }: Language) {
+function rules(format: string) {
   const pool = format === 'standard'
     ? 'The main tournament format. Includes the Startup sets plus Ashes, Borealis and Liberation.'
     : format === 'startup'
     ? 'The smaller tournament pool includes System Gateway, Elevation and Vantage Point.'
     : summaries[format]
-  return [t(pool), ...(banLists[format]?.restrictions ?? []).map(translate)].join(' ')
+  return joinMessages([msg(pool), ...(banLists[format]?.restrictions ?? [])], ' ')
+}
+
+export function DeckRule({ rule }: { rule: Message }) {
+  const { translate } = useLanguage()
+  return <LessonContent source={english(rule)}>{translate(rule)}</LessonContent>
 }
 
 type FormatChoice = {
@@ -45,8 +51,7 @@ type FormatChoice = {
 }
 
 export function FormatPicker({ format, original, includeFixed, onChange, describe }: FormatChoice) {
-  const language = useLanguage()
-  const { t } = language
+  const { t, translate } = useLanguage()
   const id = useId()
   const presets = teaching.filter(k => includeFixed || k === format || k === original)
   const [open, show] = useState(false)
@@ -60,7 +65,7 @@ export function FormatPicker({ format, original, includeFixed, onChange, describ
         onChange && <button aria-label={t('Use') + ' ' + t(formats[id])} onClick={e =>
           dismissMenu(e.currentTarget, () => { onChange(id); show(false) })
         }>{t('Use')}</button>}
-      {!grouped && <p>{rules(id, language)}</p>}
+      {!grouped && <p><DeckRule rule={rules(id)} /></p>}
       <FormatRules format={id} />
     </section>
   }
@@ -75,7 +80,7 @@ export function FormatPicker({ format, original, includeFixed, onChange, describ
     </button> : <Readout className={onChange ? 'formatPicker' : 'bare formatLabel'}
       label={label + ' · ' + t(points(format))}
       aria-label={onChange ? t('Change format') + ' · ' + label : label + ' · ' + t('Compare formats')}
-      help={<>{rules(format, language)} {list && t('{n} cards banned.', { n: list.banned.length })}
+      help={<>{translate(rules(format))} {list && t('{n} cards banned.', { n: list.banned.length })}
         <span className="formatHint">{t('Select to compare formats.')}</span></>}
       open={() => show(true)}>
       {onChange ? <><span>{label}</span><Glyph name="chevron" /></> : <>{label}<Glyph name="info" /></>}
@@ -84,8 +89,8 @@ export function FormatPicker({ format, original, includeFixed, onChange, describ
       <Modal label={t('Game formats')} close={() => show(false)}>
         <div className="formatGuide">
           <h2>{t('Game formats')}</h2>
-          <p>{t(presets.includes('starter')
-            ? 'Play to 7 agenda points, or 6 in First game.' : 'Play to 7 agenda points.')}</p>
+          <p><LessonText>{presets.includes('starter')
+            ? 'Play to 7 agenda points, or 6 in First game.' : 'Play to 7 agenda points.'}</LessonText></p>
           {choice('standard')}
           {choice('startup')}
           {choice('open')}
@@ -141,10 +146,10 @@ export function FormatRules({ format }: { format: string }) {
             <small>{t('Effective {date}', { date: effective })}</small>
             <h2>{name}</h2>
             {list.restrictions.map((rule) => (
-              <p key={rule.key}>{translate(rule)}</p>
+              <p key={rule.key}><DeckRule rule={rule} /></p>
             ))}
             <p>
-              {t('These cards and identities are banned in {format}.', { format: t(formats[format]) })}{' '}
+              <LessonText values={{ format: t(formats[format]) }}>{'These cards and identities are banned in {format}.'}</LessonText>{' '}
               <a href={list.source} target="_blank" rel="noreferrer">
                 {t('Read the NSG update')} <Glyph name="launch" />
               </a>

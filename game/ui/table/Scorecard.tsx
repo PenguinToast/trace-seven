@@ -7,6 +7,7 @@ import { winCondition } from '../../outcomes.ts'
 import { sides } from '../../protocol.ts'
 import type { View } from '../../types.ts'
 import { useCardArt } from '../cards/artwork.ts'
+import { LessonContent } from './LessonText.tsx'
 import { identityName } from '../cards/names.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
@@ -113,6 +114,7 @@ function ResultMove({ view, review, lesson, puzzle, explain, canPlay, replay }: 
   const final = step === last && (!position?.award ||
     (!!decisive && award?.side === view.winner && award?.id === decisive.source))
   const outcome = final && explain ? cause(view, language, lesson) : undefined
+  const explanation = typeof outcome?.message === 'string' ? <LessonContent>{outcome.message}</LessonContent> : outcome?.message
   const winning = final && decisive
   const moment = winning && view.winner ? {
     id: winning.source, side: view.winner, turn: view.turn,
@@ -137,13 +139,13 @@ function ResultMove({ view, review, lesson, puzzle, explain, canPlay, replay }: 
       <img alt="" src={cardArt(card.art)} />
       <span>{moment && <b>{stamp}</b>}<strong>{title({ id: card.id })}</strong></span>
       {moment?.points !== undefined && <b>{moment.points > 0 ? '+' : ''}{moment.points}</b>}
-    </button> : outcome?.message ? <p>{outcome.message}</p> :
+    </button> : explanation ? <p>{explanation}</p> :
       <span title={caption || undefined}><b>{stamp}</b><strong>{caption}</strong></span>}
     <button className="bare playStat" data-step={step} disabled={!canPlay}
       aria-label={t('Replay this move')} title={t('Replay this move')} onClick={() => replay(step)}>
       <Glyph name="play" />
     </button>
-    {card && outcome?.message && <p className="cause">{outcome.message}</p>}
+    {card && explanation && <p className="cause">{explanation}</p>}
     {inspect && <Modal close={() => setInspect(undefined)} wide><Details card={cards[inspect]} /></Modal>}
   </section>
 }

@@ -11,7 +11,7 @@ import { protectedRemotes, recoverable, winsAfterHit } from './scoring.ts'
 
 export const economy = 'Use this card to get more out of each click.'
 export const damage = 'Exploit a window to deal damage before the Runner can recover.'
-export const acceleration = 'Keep a way to score without leaving the agenda exposed.'
+export const acceleration = 'Keep a way to score without leaving the agenda vulnerable.'
 
 export const tags = (x: Context) => x.v.runner.tags ?? 0
 export const agendasInArchives = (x: Context) => x.v.corp.discard.some(isAgenda)

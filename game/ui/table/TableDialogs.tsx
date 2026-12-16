@@ -240,7 +240,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
           {v.mission ? (
             <Orders chapter={{ mission: v.mission.id }} points={v[b.side].goal} lesson={!!lesson} />
           ) : (
-            <p>{t('Play to')} {v[b.side].goal} {t('agenda points. The Corp can also win by dealing more damage than the Runner has cards in hand.')}</p>
+            <p><LessonText values={{ goal: v[b.side].goal }}>{'Play to {goal} agenda points. The Corp can also win by dealing more damage than the Runner has cards in hand.'}</LessonText></p>
           )}
           <button className="primary" onClick={() => pressed('free-play')}>
             {t('Take over')}

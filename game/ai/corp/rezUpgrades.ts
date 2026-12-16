@@ -217,7 +217,7 @@ export function rezUpgrade(x: Context, position: ScoringPosition, f: Face): Plan
 
   if (!approaching(x) || stoppedByUpgrade(x)) return skip
   if (f.id === 'perfect_recall' && recallTarget(x))
-    return plan(14, 'Protect an exposed agenda with a matching copy from HQ.')
+    return plan(14, 'Protect a vulnerable agenda with a matching copy from HQ.')
   if (f.id === 'the_red_room' && stealRisk(x, target)) return plan(7, access)
   if (target !== s) return skip
   const threatened = stealRisk(x, s)

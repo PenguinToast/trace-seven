@@ -25,7 +25,7 @@
 .objectiveBody {
   display: block;
 }
-.objectiveBody strong {
+.objectiveBody > strong {
   display: block;
   font: 1.26rem/1.1 cond;
   margin: 0.25em 0 0.3em;
@@ -198,7 +198,7 @@ dialog .chapter-label + .mission-story {
   .objectiveTrack {
     padding: 5px 10px;
   }
-  .objectiveBody strong {
+  .objectiveBody > strong {
     font-size: 1.02rem;
   }
   .checks {
@@ -227,7 +227,7 @@ dialog .chapter-label + .mission-story {
     justify-content: space-between;
     gap: 9px;
   }
-  .objectiveBody strong {
+  .objectiveBody > strong {
     font-size: 1.04rem;
     margin: 0.18em 0;
   }
@@ -279,7 +279,7 @@ dialog .chapter-label + .mission-story {
   color: var(--dim);
   margin: 18px 0 7px;
 }
-.courses button {
+.courses li > button {
   display: grid;
   grid-template-columns: 1.6em 1fr auto;
   gap: 4px 10px;
@@ -290,7 +290,7 @@ dialog .chapter-label + .mission-story {
   padding: 9px 12px;
   background: #102331;
 }
-.courses button[aria-current] {
+.courses li > button[aria-current] {
   border-color: var(--c);
   background: linear-gradient(110deg, color-mix(in srgb, var(--c) 14%, #102331), #102331);
 }
@@ -300,7 +300,7 @@ dialog .chapter-label + .mission-story {
   color: var(--dim);
 }
 .courseTitle { display: grid; gap: 2px; }
-.courseTitle strong { font: 1.18rem/1.15 cond; }
+.courseTitle > strong { font: 1.18rem/1.15 cond; }
 .courseTitle small { color: var(--c); font: .86rem cond; letter-spacing: .06em; }
 .courseState { color: var(--c); font: 1rem cond; }
 .courseState .srOnly { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
@@ -310,16 +310,16 @@ dialog .chapter-label + .mission-story {
   color: #d5e6ef;
 }
 @media (min-width: 600px) {
-  .courses button { padding-block: 7px; }
+  .courses li > button { padding-block: 7px; }
   .courses h3 { margin-top: 12px; }
   dialog:has(.courses) { padding-block: 20px; }
   dialog:has(.courses) p { margin-block: 8px; }
 }
 @media (max-width: 480px) {
   dialog:has(.laterLessons) p { margin-block: 9px; line-height: 1.32; }
-  .courses button { grid-template-columns: 1.1em 1fr auto; padding: 8px; gap: 5px; }
-  .courses button[aria-current] .courseState { grid-row: 3; grid-column: 2 / -1; }
-  .courses button[aria-current] .courseTitle { grid-column: 2 / -1; }
+  .courses li > button { grid-template-columns: 1.1em 1fr auto; padding: 8px; gap: 5px; }
+  .courses li > button[aria-current] .courseState { grid-row: 3; grid-column: 2 / -1; }
+  .courses li > button[aria-current] .courseTitle { grid-column: 2 / -1; }
 }
 .lessonText {
   font-size: 1rem;

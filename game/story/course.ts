@@ -23,12 +23,12 @@ export const course: Exercise[] = [
     key: 'firstRun', side: 'runner',
     setup: { mission: 'theft', deck: 'boosted-runner', enemyDeck: 'boosted-corp' },
     name: 'Steal your first agenda',
-    learns: 'Attack the Corp’s unguarded hand. One theft finishes this lesson.',
+    learns: 'Run HQ, the Corp’s hand. No ice protects it. Steal one agenda to finish this lesson.',
   },
   {
     key: 'corpIntro', side: 'corp', chapter: 4,
     name: 'Protect an agenda',
-    learns: 'Build a server, move Offworld Office out of your hand and stop the Runner long enough to score it.',
+    learns: 'Build a remote server, install Offworld Office and stop the Runner long enough to score it.',
   },
   {
     key: 'runnerIntro', side: 'runner', chapter: 1,
@@ -40,7 +40,7 @@ export const course: Exercise[] = [
     key: 'runnerBreakers', side: 'runner',
     setup: { mission: 'receipt', deck: 'boosted-runner', enemyDeck: 'boosted-corp' },
     name: 'Match breakers to ice',
-    learns: 'Hands are private now. Choose which programs to keep and which ice effects to stop.',
+    learns: 'Hands are private now. Choose which programs to keep and which subroutines to break.',
   },
   {
     key: 'runnerTerms', side: 'runner', chapter: 2,
@@ -62,12 +62,12 @@ export const course: Exercise[] = [
     section: 'Play to the finish',
     key: 'corpGame', side: 'corp', setup: 'starter',
     name: 'First Corp game',
-    learns: 'Decide what to guard and when to score. Play a starter game to 6 points.',
+    learns: 'Decide where to install ice and when to score. Play a starter game to 6 agenda points.',
   },
   {
     key: 'runnerGame', side: 'runner', setup: 'starter',
     name: 'First Runner game',
-    learns: 'Read the Corp’s moves. Is the card behind the ice an agenda or a trap? Play to 6 points.',
+    learns: 'Read the Corp’s moves. Is the card behind the ice an agenda or an ambush? Play to 6 agenda points.',
   },
 ]
 

@@ -12,7 +12,7 @@
   flex: 0 1 auto;
   min-width: 0;
 }
-.routeStep:first-child { margin-left: .45em; flex: none; }
+.routeStep:nth-child(1 of .routeStep) { margin-left: .45em; flex: none; }
 .routeLink {
   transform-origin: left;
   flex: 0 1 1.45em;
@@ -44,7 +44,7 @@
 .routeStep[data-step=current] .routeStop { color: #271c0c; background: var(--gold); }
 .routeStep[data-step=done] .routeStop { color: var(--mint); background: #194645; }
 .routeStop svg { position: absolute; left: .12em; top: 50%; translate: 0 -50%; font-size: .83em; }
-.routeStep[data-step=done] .routeStop span { position: relative; left: .39em; }
+.routeStep[data-step=done] .routeStop > span { position: relative; left: .39em; }
 .objectiveBody .objectiveRoute { margin-block: .3em; }
 .raidStatus:has(.objectiveRoute) {
   container-type: inline-size;

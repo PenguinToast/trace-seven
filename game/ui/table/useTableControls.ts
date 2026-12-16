@@ -18,7 +18,7 @@ import type { Chapter } from '../../story/index.ts'
 import type { Boundary } from './matchBoundary.ts'
 import { recommend } from '../../ai.ts'
 import { titleMessage } from '../cards/names.ts'
-import { coach, lessonHint } from '../../story/coach.ts'
+import { coachTip, lessonHint } from '../../story/coach.ts'
 import { AccountStorage, local, stored, tab, useStored } from '../storage.ts'
 import type { RigOrder } from './rigOrder.ts'
 import type { Review } from './Review.tsx'
@@ -86,8 +86,8 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const coaching = !retiredChapter(b) && (v.mission || learning)
   const language = useLanguage()
   const showTip = tutorial && !!command && !instruction && !!coaching
-  const tip = useMemo(() => showTip ? coach({ ...v, decklist: snap.decklist }, language.t) : undefined,
-    [showTip, v, snap.decklist, language])
+  const tip = useMemo(() => showTip ? coachTip({ ...v, decklist: snap.decklist }) : undefined,
+    [showTip, v, snap.decklist])
   const [selected, setSelected] = useState<Face>(),
     [zone, inspect] = useState<{ title: string | Message; faces: Face[]; side?: Side; discard?: Side; detail?: Face; host?: Face; links?: string }>()
   const [more, setMore] = useState(false),

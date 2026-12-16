@@ -8,7 +8,7 @@ export const threeThingsOfMyOwn: ChapterWriter = ({ clinicTests }) => ({
   mission: 'envelopes',
   fullGame: true,
   strategy: clinicTests
-    ? 'Thule’s remotes can hide traps. Try HQ or R&D. Once a turn, Mercury can see an extra card if you get in without breaking a subroutine. Afterimage can bypass a sentry without breaking it.'
+    ? 'Thule’s remotes can hide traps. Try HQ or R&D. Once a turn, Mercury can access an extra card if you breach either server without breaking a subroutine. Afterimage can bypass a sentry.'
     : 'The studio’s remotes can be costly to clear. Look for an opening at HQ or R&D. Mercury gives you an extra access once a turn if you breach either without breaking a subroutine.',
   debrief: clinicTests
     ? 'Plan for the steal itself. Thule deals 1 core damage for each agenda you steal unless you spend a click and 2 credits.'

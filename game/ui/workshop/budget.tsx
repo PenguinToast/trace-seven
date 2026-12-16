@@ -2,12 +2,13 @@ import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import { deckStats, fixedList, formats, type Deck } from '../../catalog.ts'
 import { Glyph } from '../icons.tsx'
+import { DeckRule } from '../formatRules.tsx'
 import type { Message } from '../../engine/messages.ts'
 import { Modal } from '../shared.tsx'
+import { LessonText } from '../table/LessonText.tsx'
 
 export function Budget({ deck, errors }: { deck: Deck; errors: Message[] }) {
-  const language = useLanguage()
-  const { t, quantity } = language
+  const { t, quantity } = useLanguage()
   const [open, show] = useState(false)
   const { size, influence, limit, points, minimum, required } = deckStats(deck)
   const fixed = fixedList(deck.format)
@@ -30,16 +31,16 @@ export function Budget({ deck, errors }: { deck: Deck; errors: Message[] }) {
       <h2>{label}</h2>
       {errors.length ? <>
         <p>{t('Save this deck as a draft anytime. To play it in {format}, fix the following.', { format: t(formats[deck.format]) })}</p>
-        <ul className="issues">{errors.map((e, i) => <li key={i}>{language.translate(e)}</li>)}</ul>
+        <ul className="issues">{errors.map((e, i) => <li key={i}><DeckRule rule={e} /></li>)}</ul>
       </> : <p>{t('This deck is ready to play in {format}.', { format: t(formats[deck.format]) })}</p>}
       {fixed ? <p>{t('Both decks are preset. Choose a constructed format to edit the cards.')}</p> : <>
         <p>{limit === null
-          ? t('Your identity requires at least {minimum} cards and has unlimited influence.', { minimum })
-          : t('Your identity requires at least {minimum} cards and allows {limit} influence.', { minimum, limit })}
+          ? <LessonText values={{ minimum }}>{'Your identity requires at least {minimum} cards and has unlimited influence.'}</LessonText>
+          : <LessonText values={{ minimum, limit }}>{'Your identity requires at least {minimum} cards and allows {limit} influence.'}</LessonText>}
           {' '}{t('Each colored dot beside an out-of-faction card costs one influence per copy.')}</p>
-        {corp && <p>{t('A deck of {size} cards needs {min} or {max} agenda points.', {
+        {corp && <p><LessonText values={{
           size: Math.max(size, minimum), min: required, max: required + 1,
-        })}
+        }}>{'A deck of {size} cards needs {min} or {max} agenda points.'}</LessonText>
           {' '}{t('The requirement rises by two points every five cards.')}</p>}
       </>}
     </Modal>}

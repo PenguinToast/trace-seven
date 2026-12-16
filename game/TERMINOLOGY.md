@@ -103,7 +103,11 @@ The [language check](tests/checkLanguages.ts) requires the local name or an acce
 
 ## Glossary links in translated rules
 
-The card reader and Field Guide search share [printed spellings and inflections](ui/i18n/glossaryForms.ts). Add the forms used on cards under the English glossary label. Use complete words or phrases, including case endings. Chinese and Japanese keywords can be followed immediately by a quantity. In translated rules, the English paragraph determines which meanings are eligible. For example, French *fin du piratage* can describe when something happens or tell the Runner to end the run.
+In Learn to play, Story and the Field Guide, name the card type on first use. The Corp advances and scores **agendas**. The Runner steals them. **Ice** protects a server. The Corp can **rez** ice as the Runner approaches. Icebreakers break **subroutines**. Keep flavorful language in dialogue and preserve printed names in each language, including *projet* in French and *Projekt* in Polish.
+
+Use [LessonText](ui/table/LessonText.tsx) for an English instruction. For [coaching](story/coach.ts) that names a card or server, keep a message with card and server references until display. Give LessonContent the English source and its localized text so it can match inflections and find visible board references. Use passive keyword links inside a button to keep the action available on a tap. A mouse hover or a touch hold shows the definition.
+
+The card reader and Field Guide search share [printed spellings and inflections](ui/i18n/glossaryForms.ts). Add the forms used on cards under the English glossary label. Use complete words or phrases, including case endings. Chinese and Japanese keywords can be followed immediately by a quantity. A number can also precede a keyword without a space in Chinese, Japanese and Korean. In translated rules, the English paragraph determines which meanings are eligible. For example, French *fin du piratage* can describe when something happens or tell the Runner to end the run.
 
 `npm run check` checks that every printed paragraph with an English Root link retains it in translation. To review all glossary terms, run the following from `game/`.
 

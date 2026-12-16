@@ -25,7 +25,9 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
   const { top, bottom, left, right } = rect
   const reader = anchor.closest('.choiceReader')?.getBoundingClientRect()
   const notice = anchor.closest('.logNotice')
-  const pane = reader || notice || anchor.closest('.adminDesk, .safehouse, .heistSheet, .heistSpot, .cardQuickMenu, .siteEdge') ? paneBounds(rect) : undefined
+  const standaloneTerm = anchor.matches('.lessonTerm') && !anchor.closest('dialog[open], .desk')
+  const pane = reader || notice || standaloneTerm || anchor.closest('.adminDesk, .safehouse, .heistSheet, .heistSpot, .cardQuickMenu, .siteEdge')
+    ? paneBounds(rect) : undefined
   // A modal already avoids hinges and safe areas. Its popovers enter
   // the top layer independently, so position them within the same pane.
   const dialog = pane ?? (anchor.closest('dialog[open]') ?? anchor.closest('.matchStats'))?.getBoundingClientRect()

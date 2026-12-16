@@ -122,12 +122,12 @@ export function psiFollowUp(x: Context, a: Action, f?: Face) {
     if (!site) return
     const cost = obstacle(x, site, credits, f)
     return cost.lethal ? plan(30, 'Exploit a window to deal damage before the Runner can recover.')
-      : plan(Math.min(15, cost.tax), 'Keep agendas out of exposed servers and Archives.')
+      : plan(Math.min(15, cost.tax), 'Keep agendas out of vulnerable servers and Archives.')
   }
   if (effect === 'repeatIce' && a.answer !== undefined) {
     const s = x.server(v.run.server)
     const use = s && obstacle(x, s, credits).tax > 0
-    return plan(a.answer === use ? 8 : 0, 'Keep agendas out of exposed servers and Archives.')
+    return plan(a.answer === use ? 8 : 0, 'Keep agendas out of vulnerable servers and Archives.')
   }
 }
 

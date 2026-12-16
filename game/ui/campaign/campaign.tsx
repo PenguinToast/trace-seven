@@ -15,6 +15,7 @@ import { sceneAt, SceneReader } from './dialogue.tsx'
 import { Journal } from './journal.tsx'
 import { pointOfView } from './mission.tsx'
 import { fresh, isCurrentChapter, type Save } from './save.ts'
+import { keywordText } from '../table/keywordText.tsx'
 import { Scene } from './scene.tsx'
 
 function useChapterAttempt(save: Save, games: Brief[], online: boolean) {
@@ -139,7 +140,7 @@ export function Campaign({
               >
                 {o.portrait && <i className="portrait" aria-hidden="true" />}
                 <strong>{t(o.label)}</strong>
-                <span>{t(o.note)}</span>
+                <span>{o.deck ? keywordText(o.note, undefined, true) : t(o.note)}</span>
               </button>
               {o.deck && (
                 <button className="bare" onClick={() => setReview(o.deck!)}>

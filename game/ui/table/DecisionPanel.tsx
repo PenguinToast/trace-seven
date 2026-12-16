@@ -217,7 +217,10 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const retryEncounter = b.lesson === 'runnerTerms' && snap.independent && snap.undo && livePlayer &&
     onMove && !chosen && !v.run && v.phase === 'action' &&
     v.cascades?.some(c => c.rows.some(row => row.effects?.some(effect => effect.kind === 'endRun')))
-  const coaching = tip && <p className="cue">{prose(tip)}</p>
+  const coaching = tip && <p className="cue">{
+    typeof tip === 'string' ? prose(tip)
+      : <LessonContent references={references} localizeNames source={english(tip)}>{translate(tip)}</LessonContent>
+  }</p>
   const coach = !chosen && !advice && coaching
   const inlineHeader = picker && !focus && !manual.length && !v.prompt
   const disabled = !!waiting || busy || !!snap.rewind
@@ -552,7 +555,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
               {v.winner
                 ? t(v.winner === 'corp' ? 'Corp wins' : 'Runner wins') + ' · ' + t(v.reason || 'Finished')
                 : instruction
-                ? <span>{prose(instruction.title, true)}</span>
+                ? <span>{prose(instruction.title)}</span>
                 : ordering
                 ? queue ? <span className="triggerCount">{t('Resolve next')} <small key={pending.length}>{pending.length} {t('pending')}</small></span> : t('Choose what resolves next')
                 : picks?.prompt

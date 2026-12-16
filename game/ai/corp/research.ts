@@ -159,7 +159,7 @@ function filter(x: Context, a: Action, f: Face) {
   const unsafe = isAgenda(f) && !safeArchives(x)
   const risk = unsafe ? 60 + stealValue(f.id!, true) : 0
   const score = finish(x, hand, c.discard.concat({ ...f, facedown: true }))
-  return plan(score - risk - value(x, f, hand), 'Keep a scoring or damage line without exposing agendas in Archives.')
+  return plan(score - risk - value(x, f, hand), 'Keep a way to score or deal damage without putting agendas at risk in Archives.')
 }
 
 function scoreFromTop(x: Context, f: Face) {
@@ -219,7 +219,7 @@ function draw(x: Context, count: number, start: boolean) {
     if (third && exposed(x, 'rd') && !scoreFromTop(x, third)) {
       if (isAgenda(third) && !isAgenda(second)) return skip
       if (isAgenda(second) && !isAgenda(third) && !scoreFromTop(x, second) && room >= 0)
-        return plan(9, 'Draw the exposed agenda and leave a non-agenda on top.')
+        return plan(9, 'Draw the vulnerable agenda and leave a non-agenda on top.')
     }
     if (isAgenda(second) && hand.some(isAgenda) && pressure(x) > 0) return skip
     if (room === 0 && !isAgenda(second) && value(x, second, hand) >= 10)
@@ -326,7 +326,7 @@ function dreamTarget(x: Context, f: Face) {
 
 function dream(x: Context, a: Action) {
   const { v } = x, c = v.corp
-  const reason = 'Find a safe scoring target or bury an exposed agenda at the bottom of R&D.'
+  const reason = 'Find a safe scoring target or put a vulnerable agenda on the bottom of R&D.'
   if (v.focus?.id === 'let_them_dream' && c.scored.some(f => f.uid === v.focus?.uid)) {
     if (a.pickPurpose === 'targetServer') {
       if (a.mode === 'decline') return plan(0, reason)

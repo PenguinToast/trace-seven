@@ -1,3 +1,4 @@
+import { msg, serverName } from '../../engine/messages.ts'
 import { goal } from '../../story/setup.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -47,7 +48,7 @@ export function missionAction(x: Context, a: Action, f?: Face): Plan | undefined
     if (site) {
       const need = serverDefense(x, site, Infinity).paid
       if (a.kind === 'credit' && money < need)
-        return plan(7.9, 'Build a reserve to rez the ice protecting ' + site.label + '.')
+        return plan(7.9, msg('Build a reserve to rez the ice protecting {0}.', serverName(site.label)))
       if (
         a.kind === 'draw' &&
         c.deck > 4 &&
@@ -89,7 +90,7 @@ export function protectMission(x: Context, s: Server, f: Face, coverage: number)
     base + coverage * 0.37 - short * 0.6 - covered - Number(same) * 2 - s.ice.length * 1.1,
     ballot
       ? 'Protect a second remote to score in.'
-      : 'Protect ' + s.label + ' before the Runner can reach this objective.',
+      : msg('Protect {0} before the Runner can reach this objective.', serverName(s.label)),
   )
 }
 

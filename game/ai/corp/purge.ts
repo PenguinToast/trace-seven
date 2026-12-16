@@ -182,7 +182,7 @@ export function basicPurge(x: Context) {
   }
   if (extra >= 3 && value >= 6) return plan(extra >= 4 ? 10.6 : 7.6, 'Cut the extra accesses on R&D.')
   if (needsIce(x)) return skip
-  if (protectsWin && !penalty) return plan(8.6, 'Put a winning steal out of reach before the Runner can cash out or break through.')
+  if (protectsWin && !penalty) return plan(8.6, 'Prevent a winning steal before the Runner can cash out or get through.')
   if (income >= 4 && !penalty && c.credits < 8)
     return plan(7.5, 'Collect the purge reward and clear virus counters.')
   if (value < 5 || c.credits < 4 || c.hand.filter(isAgenda).length >= 3) return skip

@@ -3,7 +3,7 @@ import { stepsFor, access, approach, accept, read, reveal, spotlight, watch } fr
 
 const { teach: runner, opponent: corp } = stepsFor('runner')
 const openingHand = watch('The Corp is looking over its opening hand.', corp('keep'))
-const approachIce = watch('You reached the ice. Will the Corp pay to turn it on?', corp('rez', 'palisade'))
+const approachIce = watch('You reached the ice. Will the Corp pay to rez it?', corp('rez', 'palisade'))
 
 // In the opening exercise nothing is installed. One run earns points.
 // No need to spend money, play a card or study the rest of the table yet.
@@ -14,7 +14,7 @@ export const firstRun: Lesson = {
     ...[
       ...openingHand,
       runner('Where are the points?',
-        'As the Runner, you earn points by stealing the Corp’s projects, called agendas. You can peek at Corp hand to see one. Choose Keep hand. The Corp goes first.',
+        'As the Runner, you earn points by stealing agendas. You can peek at Corp hand to see one. Choose Keep hand. The Corp goes first.',
         'keep'),
       ...watch('The Corp is saving up. Its hand is still unguarded.',
         corp('credit'), corp('credit'), corp('credit'), corp('end-turn'), corp('select', 'public_trail')),
@@ -37,7 +37,7 @@ export const firstRun: Lesson = {
   ],
 }
 
-// Follow the Corp lesson with the same target behind a real defense.
+// Follow the Corp lesson with the same target behind ice.
 // One failed run, then draw and install the answer. On the next turn,
 // watch the Corp install new ice in front of the discarded agenda.
 export const runnerIntro: Lesson = {
@@ -57,7 +57,7 @@ export const runnerIntro: Lesson = {
       corp('draw'), corp('credit'), corp('end-turn'), corp('select', 'superconducting_hub')),
     reveal(['clicks', 'credits', 'bothCredits'], runner(
       'Find out what’s guarding HQ',
-      'Spend a click to run HQ. The Corp must pay to reveal the ice if they want it to stop you.',
+      'Spend a click to run HQ. The Corp must pay to rez the ice if they want it to stop you.',
       'run', undefined, 'hq',
     )),
     ...approachIce,
@@ -201,7 +201,7 @@ export const runnerTerms: Lesson = {
     corp('rez', 'whitespace'),
     read({ card: 'whitespace', part: 'lines' }, runner(
       'Get past Whitespace',
-      'Read the arrows in order. You’d lose your last 2 credits, then the run would end. Spend them on Unity to break both lines.',
+      'Read the subroutines in order. You’d lose your last 2 credits, then the run would end. Spend them on Unity to break both.',
       'dynamic-ability',
       'unity',
     )),

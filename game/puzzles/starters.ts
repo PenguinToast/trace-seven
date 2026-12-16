@@ -48,9 +48,9 @@ export function sample(side: Side, t: Translate): PublishedPuzzle {
     p.clicks = 1
     p.target = { kind: 'score', card: p.art, server: 'remote1' }
     p.servers[1].root = [{ id: p.art, counters: { advancement: 3 } }]
-    p.hints = [t('4 counters to score'), t('Advance the agenda you want to score this turn.')]
+    p.hints = [t('4 advancement counters to score'), t('Advance the agenda you want to score this turn.')]
     p.insight = t(
-      'Advance the agenda for one click and one credit per counter. Once it has enough counters, Score it for free on your turn. Offworld Office needs 4 counters and awards 2 points.'
+      'Spend 1 click and 1 credit to place an advancement counter on an agenda. Once it has enough counters, you can score it for free on your turn. Offworld Office needs 4 counters and is worth 2 agenda points.'
     )
   }
   return p
