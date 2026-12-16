@@ -141,6 +141,9 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
   const open = faces.every(f => !!f.id)
   const hosted = v.side === 'corp' && v.rig.some(f => f.hosted?.length)
   const [fit, setFit] = useState<OpponentFit>()
+  // On a stacked Corp mat the run can displace the entire Grip fan.
+  // Settle its footprint before the trail takes its one anchor reading.
+  const stackedRun = v.side === 'corp' && !!v.run && !fit?.grid
   useLayoutEffect(() => {
     const arena = table.current?.querySelector<HTMLElement>('.arena')
     if (!count || !arena) {
@@ -159,7 +162,7 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
         next.above === prev.above && next.slots === prev.slots && next.extra === prev.extra && next.hqClearance === prev.hqClearance &&
         next.grid === prev.grid && next.tuckLog === prev.tuckLog ? prev : next)
     }, arena, ...rows, ...arena.querySelectorAll('.sites, .rigGroups, .rig > small'), ...replay, ...(gap ? [gap] : []))
-  }, [table, count, open, privateHQ, mode, hosted, !!v.rig.length, !!discard, !!lockdown, !!reading, controls.timeline, v.phase === 'access'])
+  }, [table, count, open, privateHQ, mode, hosted, !!v.rig.length, !!discard, !!lockdown, !!reading, controls.timeline, v.phase === 'access', stackedRun])
   return useMemo(() => {
     if (!count || !fit) return
     const access = privateHQ && fit.slots > 0
