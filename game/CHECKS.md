@@ -39,6 +39,38 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Layout during encounter updates · December 16, 2026
+
+### Background Chrome profiles
+
+Compared `960dde2e` and `5d4f4b62` in headless Chrome for Testing 149 on an M3 Max. Verified hardware rasterization and compositing via Metal, both WebGPU cues on every run and loaded card art. Alternated builds across 20 fresh matches per screen size in one browser. Inspected Daily Casts, went back and ran on HQ three times, letting Palisade end the run twice. Installed Daily Casts 225 ms before the first or second encounter. Six chat messages, with chat expanded on desktop. Mouse at 1482×861 at 2× and emulated touch at 390×844 at 3×.
+
+Each cell shows **before → after**. Work is the median per run window of about a second. Update time measures the callback containing the largest layout. Partial and dropped frames are totals across runs, deduplicated by vsync. A partial report can coexist with a full presentation for the same interval. Flagged frames are the subset of partials Chrome marked as affecting smoothness. A drop has no presentation.
+
+| Run | Runs per build | Document layouts | Document layout (ms) | Update (ms) | Partials | Flagged | Drops |
+| --- | ---: | --- | --- | --- | --- | --- | --- |
+| Desktop repeat | 16 | 16 → 11 | 4.00 → 3.32 | 10.57 → 10.32 | 4 → 5 | 4 → 3 | 0 → 0 |
+| Desktop first after install | 6 | 20.5 → 15 | 6.08 → 5.65 | 14.44 → 13.18 | 7 → 6 | 7 → 6 | 0 → 0 |
+| Desktop repeat after install | 4 | 21.5 → 15 | 6.25 → 4.82 | 11.14 → 10.60 | 3 → 2 | 3 → 2 | 0 → 0 |
+| Desktop first without install | 4 | 15 → 9 | 4.39 → 3.72 | 17.19 → 15.42 | 3 → 4 | 0 → 0 | 0 → 0 |
+| Phone repeat | 16 | 13 → 11 | 6.62 → 6.25 | 8.94 → 8.95 | 5 → 8 | 5 → 8 | 0 → 0 |
+| Phone first after install | 6 | 21.5 → 19 | 11.16 → 11.87 | 13.58 → 14.09 | 7 → 8 | 7 → 8 | 0 → 0 |
+| Phone repeat after install | 4 | 19 → 16.5 | 9.68 → 10.16 | 9.59 → 9.86 | 4 → 1 | 4 → 1 | 0 → 0 |
+| Phone first without install | 4 | 16 → 13 | 10.20 → 9.73 | 15.48 → 14.97 | 11 → 9 | 11 → 9 | 0 → 0 |
+
+- Separate traces with invalidations and stacks showed the rail measuring the first large layout, which included changed legal actions, labels, the decision panel, totals and log. New decorations followed by geometry reads forced more layouts. Fades, glides, removal of the previous outcome, mounting and removing two WebGPU canvases and click feedback also registered document-rooted work. Neither WebGPU trail needed layout on each tick.
+- In the desktop encounter callback, the median went from three document layouts to one. On repeats the largest pass touched 157 → 152 objects out of about 920 and took 2.27 → 2.29 ms. Other document passes combined took 1.66 → 0.94 ms. Stable lights and buttons led to more separate paint events on repeats (44 → 72), with paint time down from 3.79 to 3.24 ms. After an install the first run painted the document 35 → 18 times and spent 6.13 → 4.61 ms painting. Renderer CPU time was 96 → 98 ms on repeats, 125 → 119 ms on first encounters after installing and 131 → 121 ms on warmed encounters after installing.
+- Of 17 updated desktop partials, 16 started before the first new trail animation and one within 0.3 ms of it. Six of the eight after an install had a report of missing raster content. Even the warmed encounter update still exceeds the 8.33 ms interval. On the phone the callback went from two document layouts to one. All 26 partials began before the cue. Every repeat partial on both phone builds had a full presentation report for the same interval. Phone layout time after installing went up despite fewer passes. Across the 120 measured run starts there were no drops or presentation gaps above 16.8 ms. Separately, one phone run ending on the updated build had a 92 ms gap and ten drops. The trace shows 90 ms from compositor draw to swap and no corresponding long renderer callback. Its cause remains unconfirmed. These counts do not establish a consistent frame-rate gain.
+- Rejected a delayed start for the install dash. In preliminary testing the phone went from 11 to 21 partials over ten first encounters despite fewer paint events. Four more trials each with the delayed dash produced eight partials with the original counter and eight with the settled counter. Restoring the original dash timing reduced these counts to three and four. Holding its offset briefly had no advantage in a separate comparison. The final build keeps the original dash and settles the hidden initial number. A separate 1300 ms install control still produced partials. One previous-build control had a 450 ms compositor stall starting during installation, delaying the click. The preliminary tests are excluded from the table.
+
+### Responsive checks
+
+- Exercised the 29 sizes in both Chromium and WebKit, the ten Chromium overrides, all iPhone Duo layouts and short landscape phones. Used touch and pointer as appropriate. Build `2f3540f9` includes the final run, install and log changes. The subsequent `5d4f4b62` also retargets both feeds on an immediate reversal of the decision panel.
+- The HQ signal landed within 0.5 CSS px of its intended stop across all 136 seat views (hardware Chrome and WebKit SVG). Both glows, ending the run, hand fit and reduced motion passed. S-Dobrado bypasses and Baker redirects passed on desktop and phone in both engines. Separate desktop and phone samples preserved the click ripple and settled colors.
+- All 272 installs passed on the 68 layouts, including a program from hand, a resource with counters, a hosted program and hardware. Checked keyboard, rotation, Escape, reduced motion, visible art, badge cleanup and arrival at the destination. An early interruption now shows the small number at its resting size and color while the larger change tally continues to rise.
+- Checked inspect and Back, the log, chat and encounter on all 68 layouts. Both browsers preserved history through two encounters within 0.75 CSS px of the anchored row. Returning to Latest resumed highlights and repeated-action badges. Rechecked all 32 sidebar cases on the subsequent build. Across 21 immediate reversals the composer, log, slot and controls stayed in place. In Chromium at 768×1024 and 1114×720 with a vertical hinge, an entering glossary link briefly passes behind the fixed toolbar during the forward slide. All controls are available at rest.
+- The final build passed the rapid-action suite at all 68 layouts, covering credit payouts, undo, advancement, tags and paid abilities. The gameplay benchmark also passed with `PERF_INSTALL_RUN=2`, advance, payout and the Runner interaction sequence. Browser emulation only. Offscreen frame feedback does not measure a physical phone or display.
+
 ## Curved run trails and encounter lights · December 16, 2026
 
 ### Background Chrome profiles

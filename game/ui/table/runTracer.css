@@ -5,6 +5,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   width: 0;
+  contain: size layout;
   z-index: 9;
   color: #73f5d7;
   pointer-events: none;
@@ -91,6 +92,8 @@
   content: "";
   position: absolute;
   inset: 0;
+  /* Keep the same stacking context when the halo reaches full opacity. */
+  isolation: isolate;
   border-radius: inherit;
   pointer-events: none;
   box-shadow:

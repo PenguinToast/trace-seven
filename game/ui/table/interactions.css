@@ -303,6 +303,9 @@ html:not(:lang(en)) :is(.hand, .icebank) .cardChip.activation {
   content: "";
   position: absolute;
   inset: -1px;
+  /* Keep the glow's stacking context at full opacity. Crossing 1 would
+     otherwise make Blink lay out the server again when the fade ends. */
+  isolation: isolate;
   border-radius: inherit;
   background: radial-gradient(ellipse at var(--approach, bottom), color-mix(in srgb, var(--light) 26%, transparent), transparent 70%);
   box-shadow:

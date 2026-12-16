@@ -13,6 +13,9 @@
 }
 .pauseTools { flex: 1.2 0 100px; }
 .table .playerTools > button:not(.tableNote), .table .toolPair > button {
+  /* A pending move dims these buttons. Keep their stacking context
+     when the acknowledgement restores full opacity. */
+  isolation: isolate;
   gap: 4px;
   font: 1rem/1 cond;
   min-height: 36px;

@@ -166,7 +166,8 @@ button.eventCard:is(:hover, :focus-visible) {
   background: #6dc8ff18;
   text-decoration-color: currentColor;
 }
-/* Fade a painted layer behind the text without repainting the log each frame. */
+/* Inherit the viewer's color here, before each row sets its actor's color. */
+.recentStream { --flash-color: var(--c); }
 .recentStream :is(.eventLine, .eventRepeat):has(> .boardFlash) { isolation: isolate; }
 .recentStream .boardFlash[data-light=tint] {
   z-index: -1;

@@ -52,7 +52,6 @@ export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDe
   const svg = document.createElementNS(svgNS, 'svg')
   svg.classList.add(name)
   svg.setAttribute('aria-hidden', 'true')
-  parent.append(svg)
   // A rail is only one pixel wide. In WebKit a filter on that viewport
   // can lose the whole drawing. Group the strokes so the glow follows
   // their actual bounds, including either side of the rail.
@@ -61,6 +60,9 @@ export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDe
   const strokes = table ? svg.appendChild(document.createElementNS(svgNS, 'g')) : svg
 
   function path(d: string, width: number, bright = false) {
+    // A stop or redirect still needs to measure its destination. Mount
+    // the light only when drawing, after those geometry reads.
+    if (!svg.parentNode) parent.append(svg)
     const el = document.createElementNS(svgNS, 'path')
     el.setAttribute('d', d)
     el.setAttribute('pathLength', '100')

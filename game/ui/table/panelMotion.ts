@@ -34,10 +34,13 @@ export function fitPanel(arena: HTMLElement, old?: PanelSlot) {
   if (sidebar && old?.task === task && old.top === top) return old
   old?.stop?.()
   const next: PanelSlot = { task, sidebar, top }
-  if (!old || old.sidebar !== sidebar || Math.abs(old.top - top) < 2) return next
+  if (!old || old.sidebar !== sidebar) return next
   const distance = old.top - top
   const delta = sidebar ? distance : Math.max(-4, Math.min(4, distance))
+  // Back can restore the original slot before the slide's first frame.
+  // The task is already there, but the feeds still have the old offsets.
   if (sidebar) feeds.get(task.closest('.desk')!)?.forEach(resize => resize())
+  if (Math.abs(delta) < 2) return next
   const move = glide(task, undefined, 0, delta, slideTime)
   if (move) next.stop = () => {
     next.top = top + delta * (1 - (move.move.effect?.getComputedTiming().progress ?? 1))

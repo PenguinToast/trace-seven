@@ -4,7 +4,7 @@ import { cards } from '../../catalog.ts'
 import { cardFlight } from './cardFlight.ts'
 import type { hostChanges } from './hosted.ts'
 import { midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
-import { prepareFlight, trackFlight } from './motionLifecycle.ts'
+import { appendEffect, prepareFlight, trackFlight } from './motionLifecycle.ts'
 import { smallCard } from './cardPose.ts'
 import { type HandSlot } from './handOrigins.ts'
 import { holdHand } from './handPickup.ts'
@@ -108,6 +108,6 @@ function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, origin
   }
   animate(tab, [{}, { boxShadow: '0 0 0 2px white, 0 0 17px #73f5d7', offset: .26 }, {}],
     232, tuck ? 482 : 387)
-  table.append(layer)
+  appendEffect(table, layer)
   return trackFlight(moves, () => layer.remove(), [tab], { input: 'finish' })
 }
