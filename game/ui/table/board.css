@@ -774,6 +774,9 @@ button[data-aimed] {
 }
 .hand .face {
   height: var(--card-height);
+  /* The wrapper animates the lift. Switch the glow once so its blurred
+     shadow and the art can travel together without repainting each frame. */
+  transition: none;
 }
 .hand .cardWrap {
   --resting-pose: translateY(min(var(--rise), 7%)) rotate(var(--angle));

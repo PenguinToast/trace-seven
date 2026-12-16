@@ -5,7 +5,7 @@ body:has(> :is(.cardQuickMenu, .tipLayer)[open]) { --preview-visibility: hidden;
   visibility: var(--preview-visibility, inherit);
   pointer-events: none;
   position: fixed;
-  inset: auto;
+  inset: 0 auto auto 0;
   margin: 0;
   padding: 0;
   border: 0;

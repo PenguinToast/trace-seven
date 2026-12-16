@@ -121,8 +121,8 @@ html:not(.still) :is(.basicLabel, [data-totals] .basicValue) {
   .runTotals:has([data-resource=tags]:not([data-collapsed])) .runPass::before { display: none; }
 }
 
-.desk .task:has(+ .basicActions) { border-bottom: 0; }
-.desk .task:has(+ .basicActions:not(.runTotals)) {
+.desk .task[data-action-row] { border-bottom: 0; }
+.table .desk .task[data-action-row=turn] {
   min-height: 0;
   padding: 4px 10px;
 }

@@ -1,4 +1,7 @@
 .ident:has(.counterCircuit) { position: relative; }
+/* The card fixes both dimensions. Replacing a running tally must
+   not relayout the stack. Its glow can still paint past the edge. */
+.counterCircuit { contain: size layout; }
 .counterCircuit, .arcTally {
   position: absolute;
   inset: 0;

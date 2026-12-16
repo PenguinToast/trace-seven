@@ -126,17 +126,20 @@ function rememberSlot(card: HTMLElement, box: DOMRect, top: number, bottom: numb
   return { box, surface, clip, back: surface.matches('.cardback'), ...handPose(card) }
 }
 
+export function rememberHandCard(card: HTMLElement, mat: DOMRect, positions: Map<string, DOMRect>) {
+  const slot = settledBox(card, card.getBoundingClientRect())
+  positions.set(card.dataset.uid!, slot)
+  // The lower fan can show only the title strips above a decision panel.
+  if (slot.width && midX(slot) >= mat.left && midX(slot) < mat.right &&
+      slot.bottom > mat.top && slot.top + 12 < mat.bottom)
+    fanPose.set(slot, rememberSlot(card, slot, mat.top, mat.bottom))
+}
+
 export function rememberHands(table: Element, view: View, positions: Map<string, DOMRect>) {
   // A scrolling mat can recenter the lower hand as rows enter and leave.
   const mat = table.querySelector('.arena')!.getBoundingClientRect()
-  for (const card of table.querySelectorAll<HTMLElement>('.hand [data-uid]')) {
-    const slot = settledBox(card, card.getBoundingClientRect())
-    positions.set(card.dataset.uid!, slot)
-    // The lower fan can show only the title strips above a decision panel.
-    if (slot.width && midX(slot) >= mat.left && midX(slot) < mat.right &&
-        slot.bottom > mat.top && slot.top + 12 < mat.bottom)
-      fanPose.set(slot, rememberSlot(card, slot, mat.top, mat.bottom))
-  }
+  for (const card of table.querySelectorAll<HTMLElement>('.hand [data-uid]'))
+    rememberHandCard(card, mat, positions)
 
   // Only a projected, visible face gets an individual origin. Preserve a
   // single anonymous origin even when the final sleeve leaves the board.

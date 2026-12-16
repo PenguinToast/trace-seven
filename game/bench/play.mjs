@@ -1,6 +1,9 @@
 // Hardware Chrome benchmark for live gameplay. Keep the window in front.
 // PERF_CHROME can point to a full Chrome for Testing executable.
+// PERF_ACTION=payout or advance records three rapid presses as the Corp.
 // PERF_TRACE writes a DevTools trace. PERF_STACKS adds costly attribution.
+// PERF_WARM_INPUT=1 moves the mouse before recording. A fresh macOS renderer
+// can block on its first lookup of modifier keys during a synthetic mouse move.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { gameTips } from '../gameTips.ts'
@@ -10,6 +13,9 @@ import { button, card, choiceMatch } from '../tests/audit/choiceMatch.mjs'
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const prefix = 'play:'
 const stacks = !!process.env.PERF_STACKS
+const action = process.env.PERF_ACTION ?? 'runner'
+assert(['runner', 'payout', 'advance'].includes(action), 'Unknown PERF_ACTION')
+const warmInput = process.env.PERF_WARM_INPUT === '1'
 
 function report(t, events) {
   const marks = events.filter(e => e.name.startsWith(prefix)).sort((a, b) => a.ts - b.ts)
@@ -24,21 +30,24 @@ function report(t, events) {
     const id = [frame.layer_tree_host_id, frame.frame_source, frame.frame_sequence].join('/')
     if (!frames.has(id)) frames.set(id, { ts: e.ts, states: new Set() })
     frames.get(id).states.add(frame.state)
-    if (frame.affects_smoothness) frames.get(id).late = true
+    if (frame.affects_smoothness) frames.get(id).affectsSmoothness = true
   }
   assert(frames.size, 'Missing compositor reports')
   for (let i = 0; i < marks.length - 1; i++) {
     const inside = e => e.ts >= marks[i].ts && e.ts < marks[i + 1].ts
-    const counts = { full: 0, partial: 0, dropped: 0 }
+    const counts = { full: 0, partial: 0, dropped: 0, partialAffectsSmoothness: 0 }
     for (const frame of frames.values()) {
       if (!inside(frame)) continue
       const all = frame.states.has('STATE_PRESENTED_ALL')
       const dropped = frame.states.has('STATE_DROPPED')
       // A partial or late fork can coexist with a successful presentation.
       // Count one result per vsync, excluding slots with no update desired.
-      if (all && !dropped && !frame.late) counts.full++
-      else if (all || frame.states.has('STATE_PRESENTED_PARTIAL')) counts.partial++
-      else if (dropped) counts.dropped++
+      if (all && !dropped && !frame.affectsSmoothness) counts.full++
+      else if (all || frame.states.has('STATE_PRESENTED_PARTIAL')) {
+        counts.partial++
+        // This is a subset of partial presentations, never a fourth outcome.
+        if (frame.affectsSmoothness) counts.partialAffectsSmoothness++
+      } else if (dropped) counts.dropped++
     }
     const ms = us => +(us / 1000).toFixed(2)
     const result = { action: marks[i].name.slice(prefix.length), ms: ms(marks[i + 1].ts - marks[i].ts), ...counts }
@@ -54,8 +63,22 @@ function report(t, events) {
   }
 }
 
-test('Chrome gameplay frames and layout', async t => {
-  const server = await localServer(t)
+async function fixture(server, t) {
+  if (action !== 'runner') {
+    const target = action === 'advance' ? 'send_a_message' : 'regolith_mining_license'
+    const { id, corp, move, view } = await choiceMatch(server, t, 'localperf', {
+      corp: { credits: 20, hand: ['palisade', 'hedge_fund', 'palisade', 'hedge_fund', 'palisade'] },
+      runner: { credits: 5 }, rig: ['cleaver', 'buzzsaw', 'mayfly', 'daily_casts', 'docklands_pass'],
+      servers: ['hq', 'rd', 'archives', 'remote1', 'remote2', 'remote3'].map(id => ({
+        id, ice: ['palisade', 'whitespace'], root: id === 'remote1' ? [target] : [],
+      })),
+    })
+    await move(corp, 'continue')
+    if (action === 'payout') {
+      await move(corp, (await view(corp)).actions.find(a => a.kind === 'rez' && a.id === target).key)
+    }
+    return { id, peer: corp, view }
+  }
   const { id, corp, runner, move, view } = await choiceMatch(server, t, 'playbench', {
     corp: { credits: 20, hand: ['hedge_fund'], readyIce: 'hq' },
     runner: { credits: 12, hand: ['daily_casts', 'sure_gamble', 'overclock', 'fermenter', 'mayfly'] },
@@ -64,10 +87,16 @@ test('Chrome gameplay frames and layout', async t => {
       id, ice: ['palisade'], root: id === 'remote1' ? ['regolith_mining_license'] : [],
     })),
   })
-  await server.db.query('UPDATE accounts SET profile=$1 WHERE username=$2',
-    [JSON.stringify({ seenTips: Object.keys(gameTips) }), runner.token])
   for (const key of ['continue', 'credit', 'credit', 'credit', 'end-turn']) await move(corp, key)
   await move(corp, (await view(corp)).actions[0].key) // Discard down to five.
+  return { id, peer: runner, view }
+}
+
+test('Chrome gameplay frames and layout', async t => {
+  const server = await localServer(t)
+  const { id, peer, view } = await fixture(server, t)
+  await server.db.query('UPDATE accounts SET profile=$1 WHERE username=$2',
+    [JSON.stringify({ seenTips: Object.keys(gameTips) }), peer.token])
   const browser = await chromium.launch({
     headless: false, channel: 'chrome', executablePath: process.env.PERF_CHROME, timeout: 15000,
     args: ['--mute-audio', '--window-size=1366,850'],
@@ -77,13 +106,13 @@ test('Chrome gameplay frames and layout', async t => {
   const { gpu } = await cdp.send('SystemInfo.getInfo')
   const { gpu_compositing, rasterization } = gpu.featureStatus
   const renderer = gpu.auxAttributes.glRenderer
-  t.diagnostic(JSON.stringify({ chrome: browser.version(), renderer, gpu_compositing, rasterization, stacks }))
+  t.diagnostic(JSON.stringify({ chrome: browser.version(), renderer, gpu_compositing, rasterization, stacks, warmInput, action }))
   assert.match(gpu_compositing, /^enabled/)
   assert.match(rasterization, /^enabled/)
   assert(renderer && !/swiftshader|llvmpipe|software/i.test(renderer))
   const page = await browser.newPage({ viewport: null, reducedMotion: 'no-preference' })
   page.setDefaultTimeout(5000)
-  const [name, value] = runner.cookie.split('=')
+  const [name, value] = peer.cookie.split('=')
   await page.context().addCookies([{ name, value, url: server.url() }])
   await page.addInitScript({ path: import.meta.dirname + '/../tests/audit/muteAudio.js' })
   await page.goto(new URL('/match/' + id, server.url()).href)
@@ -92,6 +121,7 @@ test('Chrome gameplay frames and layout', async t => {
   await page.evaluate(() => document.fonts.ready)
   await page.bringToFront()
   const gap = n => page.waitForTimeout(n)
+  if (warmInput) await page.mouse.move(10, 10)
   await gap(1200)
   const viewport = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])
   t.diagnostic(JSON.stringify({ viewport, build: await page.locator('[name=game-build]').getAttribute('content') }))
@@ -101,10 +131,11 @@ test('Chrome gameplay frames and layout', async t => {
     performance.mark(label)
   }, { label: prefix + action, viewport })
   let rev = Number(await page.locator('.table').getAttribute('data-revision'))
-  async function play(name, target) {
+  async function play(name, target, clickCount = 1) {
     await mark(name)
-    await target.click()
-    await page.waitForFunction(rev => Number(document.querySelector('.table').dataset.revision) === rev, ++rev)
+    await target.click({ clickCount })
+    rev += clickCount
+    await page.waitForFunction(rev => Number(document.querySelector('.table').dataset.revision) === rev, rev)
     await gap(1000)
   }
   const categories = ['devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'blink.user_timing']
@@ -112,29 +143,36 @@ test('Chrome gameplay frames and layout', async t => {
   await browser.startTracing(page, { categories, path: process.env.PERF_TRACE })
   await mark('Idle')
   await gap(1000)
-  await mark('Hand hover')
-  for (const el of await page.locator('.hand .face').all()) {
-    await el.hover()
-    await gap(200)
+  if (action === 'payout') await play('Regolith x3', card(page, 'Regolith'), 3)
+  else if (action === 'advance') await play('Advance x3', card(page, 'Send a Message'), 3)
+  else {
+    await mark('Hand hover')
+    for (const el of await page.locator('.hand .face').all()) {
+      await el.hover()
+      await gap(200)
+    }
+    await page.mouse.move(10, 10)
+    await gap(350)
+    await mark('Inspect and back')
+    const daily = card(page, 'Daily Casts')
+    await daily.click({ modifiers: ['Shift'] })
+    await button(page.locator('.task'), 'Back').waitFor()
+    await gap(400)
+    await page.keyboard.press('Escape')
+    await gap(400)
+    await play('Gain', credit)
+    await play('Draw', page.locator('.basicCell[data-kind=draw]'))
+    await play('Install', daily)
+    await play('Run HQ', page.locator('[data-central=hq] .sitename'))
   }
-  await page.mouse.move(10, 10)
-  await gap(350)
-  await mark('Inspect and back')
-  const daily = card(page, 'Daily Casts')
-  await daily.click({ modifiers: ['Shift'] })
-  await button(page.locator('.task'), 'Back').waitFor()
-  await gap(400)
-  await page.keyboard.press('Escape')
-  await gap(400)
-  await play('Gain', credit)
-  await play('Draw', page.locator('.basicCell[data-kind=draw]'))
-  await play('Install', daily)
-  await play('Run HQ', page.locator('[data-central=hq] .sitename'))
   await mark('End')
   await gap(200)
   report(t, JSON.parse(await browser.stopTracing()).traceEvents)
-  const end = await view(runner)
-  assert(end.rig.some(f => f.id === 'daily_casts'))
-  assert.equal(end.run?.server, 'hq')
+  const end = await view(peer)
+  if (action === 'runner') {
+    assert(end.rig.some(f => f.id === 'daily_casts'))
+    assert.equal(end.run?.server, 'hq')
+  } else if (action === 'payout') assert.equal(end.corp.credits, 27)
+  else assert.equal(end.servers.find(s => s.id === 'remote1').root[0].counters.advancement, 3)
   await page.close()
 })

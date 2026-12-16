@@ -408,6 +408,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
       )}
       <div
         className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
+        data-basic-turn={basicTurn && ((!trace && !funding) || opponentMove) || undefined}
+        data-action-row={offers ? v.run ? 'run' : 'turn' : undefined}
         data-accessing={access || undefined}
         data-movement-choice={movement && movement.state || undefined}
         data-early-choice={early && early.state || undefined}

@@ -68,7 +68,8 @@ export function CardTokens({ stats }: { stats: CardStat[] }) {
       {stats.map(({ kind, count, description }) => (
         <span className="token" key={kind} data-stat={kind} data-description={description}>
           <StatGlyph kind={kind} />
-          {count != null && <span key={count}>{count}</span>}
+          {/* Update text in place. The circuit shows changes on the board. */}
+          {count != null && <span>{count}</span>}
         </span>
       ))}
     </span>
