@@ -1,7 +1,7 @@
 import type { PuzzleVisit } from './puzzleLibrary.ts'
 import type { Heist, Prep } from '../heist/model.ts'
 import type { Tape, WatchTarget } from '../protocol.ts'
-import type { AdminRequest } from '../admin.ts'
+import { adminKinds, adminSorts, type AdminRequest } from '../admin.ts'
 import { matchQueryLimit } from '../protocol.ts'
 import { pagePath, parsePath, validPathId, type Menu, type PuzzlePage } from '../routes.ts'
 import { invitedRoom, watchLink, watchPath } from './lobby/invite.ts'
@@ -42,6 +42,13 @@ function readAdmin(hash: URLSearchParams, asOf?: number): Route {
     section, query: (hash.get('q') ?? '').slice(0, matchQueryLimit),
     page: page && /^\d{1,8}$/.test(page) ? Number(page) : 0,
   }
+  const sort = adminSorts[section].find(([key]) => key === hash.get('sort'))?.[0]
+  const kind = adminKinds[section].find(([key]) => key === hash.get('kind'))?.[0]
+  const outcome = hash.get('outcome')
+  if (sort && sort !== adminSorts[section][0][0]) admin.sort = sort
+  if (kind) admin.kind = kind
+  if (section === 'live' && hash.get('recent') === '1') admin.recent = true
+  if (section === 'replays' && (outcome === 'live' || outcome === 'finished')) admin.outcome = outcome
   if (asOf !== undefined) admin.asOf = asOf
   if (section === 'reports' && hash.has('closed')) admin.closed = true
   if ((section === 'live' || section === 'replays') && user && /^[a-f0-9]{64}$/.test(user)) admin.user = user
@@ -59,6 +66,10 @@ function adminUrl(filter = inbox, table?: AdminTable) {
   const hash = new URLSearchParams()
   if (filter.section !== 'reports') hash.set('tab', filter.section)
   if (filter.closed) hash.set('closed', '1')
+  if (filter.kind) hash.set('kind', filter.kind)
+  if (filter.outcome) hash.set('outcome', filter.outcome)
+  if (filter.recent) hash.set('recent', '1')
+  if (filter.sort && filter.sort !== adminSorts[filter.section][0][0]) hash.set('sort', filter.sort)
   if (filter.user) hash.set('user', filter.user)
   if (filter.query) hash.set('q', filter.query)
   if (filter.page) hash.set('page', String(filter.page))

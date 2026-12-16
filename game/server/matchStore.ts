@@ -145,9 +145,10 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     return { row: current.saved.row, match: parseStoredMatch(current.saved.data), head: current.head }
   }
   function summarize(m: Match, game: Game | View) {
-    // The deal, a move or an applied rewind changes the clocks. Viewing,
-    // chat, proposals and sharing votes leave them alone.
+    // A deal, move or applied rewind renews activity and retention.
+    // Seated chat in a live room separately renews activity only.
     const now = Date.now()
+    m.lastActiveAt = now
     if (m.guestExpiresAt !== undefined) m.guestExpiresAt = now + guestLifetime
     m.openExpiresAt = game.winner ? undefined : openDeadline(m, now)
     m.replayExpiresAt = game.winner ? now + replayLifetime : undefined
@@ -195,7 +196,6 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (game && !game.winner) checkPlayable(game)
     const previous = parent < 0 ? undefined : cached?.base ?? await readArchiveBase(db, m.id, parent)
     const recordedAt = fact.kind === 'preference' ? undefined : Math.floor(Date.now() / 1000) * 1000
-    if (m.room && recordedAt !== undefined) m.lastActiveAt = recordedAt
     const { bytes, base } = traceSync('game.encode', () =>
       archiveStep({ frame: f, recordedAt, menu: game?.menu(), build: version, caption: decision?.caption }, fact, m.revision, previous, game))
     const counts = countPosition(cached?.counts, f, fact)
@@ -527,10 +527,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       delete m.replayRevealed
     }
     summarize(m, game)
-    if (m.room) {
-      m.lastActiveAt = Date.now()
-      m.lastRewind = { by, count, branch: m.branch, turn: game.turn }
-    }
+    if (m.room) m.lastRewind = { by, count, branch: m.branch, turn: game.turn }
     botErrors.delete(m.id)
     await save(m)
     observations?.push(metrics => metrics.rewound(m))

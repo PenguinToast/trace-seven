@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { session } from '../server/testServer.ts'
-import { responsive } from './responsive.mjs'
+import { reachable, responsive } from './responsive.mjs'
 
 const button = (root, name) => root.getByRole('button', { name, exact: true })
 
@@ -11,8 +11,9 @@ async function fits(page) {
     const safe = side => parseFloat(css.getPropertyValue('--safe-' + side))
     const panes = window.viewport?.segments ?? [{ left: 0, right: innerWidth }]
     if (document.documentElement.scrollWidth > innerWidth + 1) errors.push('page too wide')
-    for (const item of document.querySelectorAll('.adminDesk, .adminRows, .pagination, .pagination button, .pageJump')) {
+    for (const item of document.querySelectorAll('.adminDesk, .adminRows, .adminDesk button, .adminDesk select, .adminDesk form, .adminRows article, .mpSignals, .pagination, .pageJump')) {
       const r = item.getBoundingClientRect()
+      if (!r.width) continue
       if (item.scrollWidth > item.clientWidth + 2) errors.push(item.className + ' overflows')
       if (!panes.some(p => r.left >= p.left + safe('left') - 1 && r.right <= p.right - safe('right') + 1))
         errors.push(item.className + ' outside pane')
@@ -22,7 +23,7 @@ async function fits(page) {
   assert.deepEqual(errors, [])
 }
 
-responsive('Admin directory pages', async ({ server, open, press, touch, t }) => {
+responsive('Admin directory pages', async ({ server, open, press, choose, touch, viewport, feature, t }) => {
   const { db } = server
   const admin = await server.peer('Operator'), corp = await server.peer('NorthStar'), runner = await server.peer('South')
   t.after(() => { for (const p of [admin, corp, runner]) p.ws.close() })
@@ -35,17 +36,21 @@ responsive('Admin directory pages', async ({ server, open, press, touch, t }) =>
   await move(corp, 'keep')
   await move(runner, 'keep')
 
-  // Tie the bulk rows on each sort key. Only the private game on the
-  // last page needs real recording frames and a live subscription.
+  // The oldest game has the freshest activity. Only this private game
+  // needs real recording frames and a live subscription.
+  await db.query(`UPDATE matches SET data=(data::jsonb ||
+    jsonb_build_object('at',(data::json->>'at')::bigint - 3600000))::text WHERE id=$1`, [match])
   await db.query(`INSERT INTO matches(id,c,r,data)
     SELECT 'copy-'||i,c,r,(data::jsonb || jsonb_build_object(
-      'id','copy-'||i,'title','Fixture '||i,'at',(data::json->>'at')::bigint + 1))::text
+      'id','copy-'||i,'title','Fixture '||i,'publicSeats',true,
+      'at',(data::json->>'at')::bigint + 1,'lastActiveAt',(data::json->>'at')::bigint + 1800000))::text
     FROM matches CROSS JOIN generate_series(1,40) i WHERE id=$1`, [match])
   await db.query(`INSERT INTO accounts(owner,username,recovery,profile)
     SELECT 'acct-'||i,'North_'||i,'none','{}' FROM generate_series(1,40) i`)
   await db.query(`INSERT INTO bug_reports(id,reporter,description,context)
     SELECT 'TS-'||lpad(i::text,3,'0'),'old','Issue '||i,'{"page":"home","width":390,"height":844}'
     FROM generate_series(1,41) i`)
+  await db.query("UPDATE bug_reports SET created_at=now()-interval '1 day' WHERE id='TS-001'")
 
   const page = await open('/admin', admin)
   const tap = name => press(button(page, name))
@@ -54,6 +59,29 @@ responsive('Admin directory pages', async ({ server, open, press, touch, t }) =>
   const rows = page.locator('.adminRows article')
   const query = page.getByRole('searchbox', { name: 'Search dashboard' })
   const ids = () => rows.evaluateAll(rows => rows.map(row => row.id))
+  const combo = name => page.getByRole('combobox', { name, exact: true })
+  const sort = combo('Sort by')
+  const empty = page.getByText('No results match these filters.', { exact: true })
+  async function set(name, value) {
+    const picker = combo(name)
+    await press(picker)
+    const option = picker.locator('option[value="' + value + '"]')
+    if (await option.isVisible()) {
+      if (feature) await reachable(option)
+      await press(option)
+    } else {
+      await picker.press('Escape')
+      await picker.selectOption(value)
+    }
+    await page.locator('.adminRows[aria-busy=false]').waitFor()
+    assert.equal(await picker.inputValue(), value)
+  }
+  async function only(id) {
+    await rows.first().getByText(id, { exact: true }).waitFor()
+    assert.equal(await rows.count(), 1)
+    assert.equal(await pages.count(), 0)
+    assert.equal(await page.getByRole('status', { name: 'Matching results' }).innerText(), '1')
+  }
 
   async function at(number, total = 41) {
     const first = 20 * (number - 1) + 1, last = Math.min(total, number * 20)
@@ -89,6 +117,12 @@ responsive('Admin directory pages', async ({ server, open, press, touch, t }) =>
     assert.equal(new Set([...first, ...second, ...await ids()]).size, 41)
   }
 
+  await set('Report type', 'match')
+  await empty.waitFor()
+  await set('Report type', 'general')
+  await set('Sort by', 'oldest')
+  await rows.first().getByText('TS-001', { exact: true }).waitFor()
+  await choose(button(page, 'Reset filters'))
   await browse()
   await rows.getByText('TS-001', { exact: true }).waitFor()
   await tap('Close report')
@@ -119,6 +153,19 @@ responsive('Admin directory pages', async ({ server, open, press, touch, t }) =>
 
   await tap('Replays')
   await page.locator('.adminGame').first().waitFor()
+  await set('Status', 'finished')
+  await empty.waitFor()
+  await set('Status', 'live')
+  await set('Game type', 'solo')
+  await empty.waitFor()
+  await set('Game type', 'public')
+  await at(1, 40)
+  await press(button(top, 'Next page'))
+  await at(2, 40)
+  await set('Game type', 'private')
+  await only(match)
+  await tap('Reset filters')
+  await set('Status', 'live')
   await browse()
   await rows.getByText(match, { exact: true }).waitFor()
   await tap('Replay')
@@ -126,8 +173,47 @@ responsive('Admin directory pages', async ({ server, open, press, touch, t }) =>
   await tap('Admin')
   await at(3)
   await page.locator('.adminGame:focus').getByText(match, { exact: true }).waitFor()
+  assert.equal(await combo('Status').inputValue(), 'live')
 
   await tap('Live games')
+  await at(1)
+  assert.equal(await sort.inputValue(), 'activity')
+  await rows.first().getByText(match, { exact: true }).waitFor()
+  await rows.first().getByText('2 online', { exact: true }).waitFor()
+  await rows.first().locator('time[aria-label^="Active "]').waitFor()
+  await set('Activity', 'recent')
+  await only(match)
+  await set('Game type', 'private')
+  await set('Sort by', 'oldest')
+  await query.fill('NorthStar')
+  await tap('Search')
+  await only(match)
+  await fits(page)
+  if (touch && !feature) {
+    await page.setViewportSize({ width: viewport.height, height: viewport.width })
+    await fits(page)
+    await page.setViewportSize(viewport)
+  }
+  const bookmark = page.url()
+  const direct = await open(bookmark, admin)
+  await direct.locator('.adminGame').getByText(match, { exact: true }).waitFor()
+  assert.equal(await direct.getByRole('combobox', { name: 'Activity' }).inputValue(), 'recent')
+  await direct.context().close()
+  await page.reload()
+  await only(match)
+  assert.equal(await query.inputValue(), 'NorthStar')
+  assert.equal(await combo('Activity').inputValue(), 'recent')
+  assert.equal(await combo('Game type').inputValue(), 'private')
+  assert.equal(await sort.inputValue(), 'oldest')
+  await tap('Reset filters')
+  await at(1)
+  await page.goBack()
+  await only(match)
+  assert.equal(page.url(), bookmark)
+  await page.goForward()
+  await at(1)
+  assert.equal(await sort.inputValue(), 'activity')
+  await set('Sort by', 'newest')
   await browse()
   await tap('Watch live')
   await page.locator('.table[data-viewing=omni]').waitFor()
@@ -135,9 +221,16 @@ responsive('Admin directory pages', async ({ server, open, press, touch, t }) =>
   await tap('Leave')
   await at(3)
   await page.locator('.adminGame:focus').getByText(match, { exact: true }).waitFor()
+  assert.equal(await sort.inputValue(), 'newest')
 
   await tap('Users')
   await at(1, 43)
+  await set('Role', 'admin')
+  await only('@Operator')
+  await set('Role', 'player')
+  await set('Sort by', 'name')
+  await at(1, 42)
+  await set('Sort by', 'newest')
   await query.fill('North')
   if (touch) await tap('Search')
   else await query.press('Enter')
@@ -145,13 +238,23 @@ responsive('Admin directory pages', async ({ server, open, press, touch, t }) =>
   await rows.getByText('@NorthStar', { exact: true }).waitFor()
   await tap('History')
   await page.getByText('Match history · @NorthStar').waitFor()
+  await set('Status', 'finished')
+  await empty.waitFor()
+  await page.getByText('Match history · @NorthStar').waitFor()
+  await set('Status', 'live')
+  await set('Sort by', 'activity')
+  await rows.first().getByText(match, { exact: true }).waitFor()
+  await tap('Reset filters')
   await browse()
   await rows.getByText(match, { exact: true }).waitFor()
   await tap('All users')
   await page.locator('.adminUser:focus').getByText('@NorthStar', { exact: true }).waitFor()
   await at(3)
   assert.equal(await query.inputValue(), 'North')
+  assert.equal(await combo('Role').inputValue(), 'player')
   await tap('Clear search')
+  await at(1, 42)
+  await tap('Reset filters')
   await at(1, 43)
   assert.equal(await query.inputValue(), '')
 })

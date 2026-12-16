@@ -58,7 +58,7 @@ export type Scorecards = { branch: number } & Record<Side, MatchTotals>
 type RecordedPoint = HistoryPoint & { labelMessage: Message }
 export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 'share' | 'shared' | 'totals' | 'totalsPending'> & {
   seats: Record<Side, Seat>
-  // Multiplayer activity is independent of the current branch and its recording.
+  // Game activity is independent of the current branch and its recording.
   lastActiveAt?: number
   scorecards?: Scorecards
   head: number

@@ -68,6 +68,16 @@ test('legacy bookmarks retain their original cursor until the server resolves it
   assert.equal(routeUrl(open('/replay/deal-A?move=4&step=3#key=private_key')), '/replay/deal-A?step=3#key=private_key')
 })
 
+test('admin bookmarks keep the search and applicable filters in the fragment without sharing the page cutoff', () => {
+  const path = '/admin#tab=live&kind=private&recent=1&sort=oldest&q=%40Alice&page=2&live=deal-A'
+  const restored = readRoute(new URL(path, origin), { adminAsOf: 100 })
+  assert(restored.page === 'admin')
+  assert.equal(restored.admin?.asOf, 100)
+  assert.equal(routeUrl(restored), path)
+  assert.equal(routeUrl(open('/admin?kind=private#tab=users&kind=solo&sort=activity&recent=1&outcome=live')), '/admin#tab=users')
+  assert.equal(routeUrl(open('/admin#tab=replays&outcome=finished&sort=activity&closed=1')), '/admin#tab=replays&outcome=finished&sort=activity')
+})
+
 test('public rooms, private invites and watch links still work when pasted or bookmarked', () => {
   for (const path of ['/?invite=room-B', '/#invite=room-B', '/multiplayer#room=room-B']) {
     assert.equal(routeUrl(open(path)), '/multiplayer#room=room-B')
