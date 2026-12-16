@@ -5,7 +5,7 @@ import { showPurge } from './purgeMotion.ts'
 import { rootRevealAt } from './rootPower.ts'
 import type { BoardChange, CounterDelta } from './boardChanges.ts'
 import { boardSource, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
-import { finishDeparture, groupFlights } from './motionLifecycle.ts'
+import { appendEffect, finishDeparture, groupFlights } from './motionLifecycle.ts'
 import { pileAnchor } from './pileAnchor.ts'
 import './counterCircuit.css'
 
@@ -91,16 +91,7 @@ function advanceTrail(circuit: Circuit, source: Source, archives: Face[]) {
     const svg = document.createElementNS(svgNS, 'svg')
     svg.classList.add('advanceTrail')
     svg.setAttribute('aria-hidden', 'true')
-    // Removing an overlapping trail directly from the table can make Chrome
-    // restyle the whole board. Share one parent without adding a layout box.
-    let routes = table.querySelector<HTMLElement>(':scope > .advanceTrails')
-    if (!routes) {
-      routes = document.createElement('div')
-      routes.className = 'advanceTrails'
-      routes.style.display = 'contents'
-      table.append(routes)
-    }
-    routes.append(svg)
+    appendEffect(table, svg)
     const moves: Animation[] = []
     trace(svg, moves, path, 0, 207)
     trails.add(finishDeparture(svg, moves))

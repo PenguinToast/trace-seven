@@ -10,6 +10,8 @@ Keep the desktop grid row explicit. An implicit auto row makes the browser measu
 
 Avoid wildcard descendants of `:has()`, including nested rules, negative selectors and rules on other screens in the same stylesheet. Chromium can combine their invalidation rules. A change in one card can then force it to recalculate styles across the desk. Prefer a property set on the subject, a named child or an attribute derived from the condition that renders the control.
 
+The table owns a permanent `.tableEffects` parent with `display: contents`. Use `appendEffect` for transient, out-of-flow siblings such as held cards and credit trails. The damage readout shares this parent and still uses the arena’s grid cell. Removing one effect keeps the arena and decision panel out of the affected sibling list. Keep temporary colors on their individual cues. The end of the game can tint the result at table level.
+
 Keep hit areas stable. Move a live pointer with a transform relative to its ring and fade transient highlights with opacity. Let the browser release those layers when motion ends. Trace a real sequence of moves and check layout, paint and compositing before adding layer hints.
 
 [Repeated actions](repeatAction.ts) are independent of animation timing. Each extra press needs the previous command’s acknowledgement and the next undoable decision with the same legal offer. Keep animations interruptible even on a fast local connection.
@@ -57,7 +59,7 @@ Use [motionLifecycle.ts](motionLifecycle.ts) for Web Animations on the board. Re
 | --- | --- | --- |
 | A beam, caption or transient highlight | `clearFlight` | Clears immediately |
 | A card already on its way to a pile or score area | `finishDeparture` | Speeds up from its current frame |
-| A Corp card trashed from R&D | [`readArchive`](archiveMotion.ts) | Keeps its reading time while the same space is available. A new receipt or prompt takes priority. |
+| A card trashed from R&D or lost to damage in the Corp view | [`readLosses`](lossMotion.ts) | Keeps its reading time while the same space is available. A new receipt or prompt takes priority. |
 | A card landing in a hand | `trackArrivals` in [handOrigins.ts](handOrigins.ts) | Speeds up while preserving a possible departure |
 | A card waiting for a decision | `trackFlight` with `input: 'keep'` | Keeps moving until confirmation or natural completion |
 | Two surfaces turning inside the same fan | `trackLocalMotion` | Continues through input and scrolling |
@@ -80,6 +82,10 @@ When a flight uses the mat itself as an anchor, the browser can adjust the scrol
 [HQ turns](hqTurn.ts) move one full-size card between the sleeve's bottom pivot and the face's centered tilt. Both printings inherit that motion. At the edge, the visible printing and its stacking order change together. A second access continues an unfinished turn. Closing HQ reverses it from the same frame. For a steal or trash, [the board snapshot](serverFlights.ts) samples the turning card before the decision disappears and the mat can move. Carry the visible printing and its turn angle through any hold and into the next flight.
 
 ## Replace feedback in place
+
+The shared [card reveal and recap](lossMotion.ts) gets its names and visibility from the [viewer’s receipts](cardLoss.ts). R&D losses carry their original Archives orientation. Damage losses are public and ordered. Keep duplicate titles even if a reaction moves a card again. Only the Runner can anchor a cut to a specific grip slot. In the Corp view, start at the anonymous fan or grip counter and reserve room for the damage breakdown. Count new arrivals separately from the names in a recap spanning several hits.
+
+Build the recap once and animate opacity. Group by visibility and paginate within the available space. The damage recap draws at most the 12 newest losses. The live region retains every name. Hide the printed list only after mounting the artwork, and restore it on interruption. If both piles need the same space, keep the R&D animation and the damage text.
 
 For a [counter](counterCircuit.ts), keep the permanent number and the running tally in place. Sample opacity, scale and translation before restarting the tally. Match cleanup to its animation so a canceled rise cannot remove a later value. Reuse an active payment outline. Keep overlapping advancement trails inside one parent and let each credit in flight finish. The card fixes the tally layer’s dimensions, so it can contain layout without clipping the glow.
 

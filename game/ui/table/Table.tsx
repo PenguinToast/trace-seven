@@ -60,6 +60,7 @@ export function Table(match: TableProps) {
   const changes = useChangeFeedback(match, controls)
   useLayoutEffect(() => motion.plays.fit(), [motion.plays, v])
   const impact = motion.impact?.visible ? motion.impact : undefined
+  const hit = impact?.hits.at(-1)
   useLayoutEffect(() => {
     reframeBoard()
     window.addEventListener('resize', reframeBoard)
@@ -92,7 +93,7 @@ export function Table(match: TableProps) {
       data-seek={review && !review.playback?.forward || undefined}
       data-viewing={match.snap.perspective}
       data-phase={v.phase}
-      data-damage={impact?.hits.at(-1)?.type}
+      data-damage={hit?.lethal ? hit.type : undefined}
       onPointerDownCapture={() => {
         keyboardMove.current = false
       }}
@@ -126,9 +127,9 @@ export function Table(match: TableProps) {
         {sides.map(side => <Sleeve key={side} side={side} back={board.cardBacks?.[side]} />)}
       </span>
       {(!match.boundary || review) && <VictoryPulse view={v} timeline={motion.timeline} />}
-      {!covered && <DamageFeedback impact={impact} />}
+      <div className="tableEffects" data-motion-layer>{!covered && <DamageFeedback impact={impact} />}</div>
       <ChangeAnnouncement changes={changes} />
-      <Seats controls={board} match={seats} hitRevision={impact?.revision} covered={covered} />
+      <Seats controls={board} match={seats} hitRevision={impact?.revision} hitType={hit?.type} covered={covered} />
       {board.reading && <ChoiceReader key={board.reading.uid} face={board.reading} board={board} close={controls.back} />}
       <Mat intro={lessonBoard} controls={board} stage={decision.stage} covered={covered} opponentHand={opponent?.hand} />
       {match.editor?.panel ?? <DecisionPanel keyboard={keyboard} match={match} controls={controls} changes={changes} />}

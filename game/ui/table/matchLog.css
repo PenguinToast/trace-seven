@@ -675,6 +675,7 @@ button.bare.eventExpand {
 }
 .logLink[data-unread]::after { left: 26px; }
 .logNotice {
+  visibility: var(--log-notice-visibility, inherit);
   position: fixed;
   z-index: 29;
   top: calc(var(--safe-top) + 5px);
@@ -692,7 +693,9 @@ button.bare.eventExpand {
 @media (vertical-viewport-segments: 2) {
   .logNotice { right: calc(var(--safe-right) + 8px); }
 }
-body:has(dialog[open], .rewindNotice:popover-open, .chatPreview) .logNotice { visibility: hidden; }
+/* Keep body the subject. After a notice, adding any board effect could
+   otherwise invalidate styles throughout the document. */
+body:has(dialog[open], .rewindNotice:popover-open, .chatPreview) { --log-notice-visibility: hidden; }
 .logNotice button.bare { min-height: 40px; color: var(--c); padding: 5px 10px; }
 .logNotice button.bare svg { width: 18px; height: 18px; flex: none; }
 .logNotice .logRecap { flex: 1; display: flex; min-width: 0; align-items: center; cursor: pointer; }

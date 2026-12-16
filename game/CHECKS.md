@@ -39,7 +39,74 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Grip damage and R&D trashes · December 16, 2026
+
+- Played both seats through net damage from Urtica Cipher with partial prevention in Chromium and WebKit on [all 68 responsive cases](#responsive-ui-checks). The Corp saw the exact public losses in order, including duplicates, with a Grip → Heap label. Neither the names of cards remaining in the grip nor individual hand positions were exposed. Checked the source, calculation, separate earlier hits, one and three lost cards, stationary recap, lethal damage without a card loss, modal dismissal and rotation. Checked artwork, fit and input during the effect. All 204 Corp presentations on `41886e4f` included artwork, even with a five-card history at 667 × 320 with safe insets. An earlier version ran out of room on a third rapid hit.
+- Checked full prevention, core damage including the grip limit, and meat damage on both engines at 382 × 580, 568 × 320 and 1440 × 900. Repeated hits from the same source and duplicate titles also passed at 594 × 368 and 669 × 867. In a Chromium match at 1440 × 900 a Buffer Drive reaction returned a lost card to the Stack. The Corp could still read its name. The [damage event check](tests/ui/damageEvents.test.ts) covers a card that moves again in the same revision.
+- Separately mounted the captions and recaps with long Runner titles in English and all 12 translations. Checked 320 × 568, 390 × 844, 568 × 320 and 667 × 320 with safe insets. Used the widest titles and longest words with varied damage header heights. A narrow recap can use one column. A short mat can use the gap between the decision and the tools. With no available room or a modal, the text receipt remains available. Only the geometry check covered all languages.
+- Rechecked the Corp's R&D animations and compared each seat's Archives across the same 68 layouts. Checked private and public single trashes, mixed HQ/R&D sabotage, a four-card recap, agenda points, reduced motion and interruptions. A WebKit session stalled after 15 cases. Completed the remaining 14 and the two mixed-input Chromium cases on `48169844` with the complete assets. Replayed both damage seats on that build at 382 × 580, 568 × 320 and 1440 × 900 in both engines and 667 × 320 with safe insets in Chromium. No physical devices or screen readers were tested.
+
+### Layout work when damage resolves
+
+The first of three single-card reveals on `48169844` missed eight updates between 116 and 382 ms. The other two and all three two-card recaps missed none. Chrome repeatedly restyled over 500 elements while the hit was visible. Traced three independent sources of work.
+
+- Both the log notice and the damage marker caused broad descendant style invalidation. Keep the notice priority conditions on the subject of `:has()` and inherit the visibility value. Apply this to the rewind, chat and join notices as well.
+- When the event stream is readable, return before creating an unread notice. Previously the observer removed the notice as soon as it mounted. Verify that unseen events still accumulate when there’s no room for the stream.
+- Mounting the hit and removing hand art directly under the table made Chrome reconsider adjacent siblings. A permanent parent for the out-of-flow effects keeps the board outside that sibling list. Only a lethal hit sets the damage color on the table. Each pulse and card uses its own damage type.
+
+In the early diagnostic trace, combining the log and hit visibility changes cut eight large recalculations to two. The shared effects parent and local damage color eliminated the last two. The access beam accounted for 49 local SVG layouts (0.81 ms total) in the first single-card trace. These layouts were limited to the SVG.
+
+Checked 26 combinations of dialogs and notices at each of the 68 viewport and input settings, using native dialogs, a manual popover and representative markup. Priority and inherited visibility matched the original rules. Separately, used live matches on all 68 layouts to confirm that two opponent actions grouped correctly on a compact or collapsed log. Dismissal, viewing the log, reading earlier entries, Latest and rotating the board preserved or cleared unread status as appropriate. No transient notice mounted over a readable log. On some layouts, capped the stream height to make a short history scrollable.
+
+On the final `316d907e` build, repeated all 68 cases for mixed HQ/R&D sabotage, the three payouts and their undo, the advancement burst stopping before scoring, and both damage seats. Credit trails stayed inside the viewport and shared one effects parent. Checked that its damage region still fit the arena. All 204 Corp damage receipts showed the correct artwork. Verified net, meat and core pulse colors, including the core penalty, on the representative layouts above.
+
+### GPU measurements on the complete build
+
+Earlier measurements of the performance changes alone used a scratch server with a stale browser version in its manifest. Both builds could have shown a refresh banner. Repeated the comparison below with the matching manifest for each build and rejected any recording with a refresh banner. Used the same hardware, inputs and frame counting as the [earlier comparison](#hand-hover-and-repeated-actions--december-16-2026).
+
+Arrows compare `d231eef6` and `316d907e`. Time columns give median work in milliseconds per interaction. Each frame count pools all trials in that mode. A flagged presentation is a subset of the partial or late column. No-update slots are excluded. Chrome for Testing 149 used the M3 Max with Metal compositing and rasterization enabled, 1482 × 861 at 2× scale.
+
+#### Foreground
+
+Stopped the foreground trials to avoid taking focus. Three pairs completed per preset, two with fresh input and one after a prior mouse move. A keydown canceled the last preview in one revised hover trial, which opened only four of five. The other five trials opened all five. Excluding the affected pair for hover and inspection leaves the overall partial, flagged and dropped counts unchanged.
+
+| Action | Full | Partial | Flagged | Dropped | Layout | Style | Paint |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Hand hover | 536 → 540 | 1 → 0 | 1 → 0 | 0 → 0 | 1.6 → 1.4 | 61.8 → 18.5 | 18 → 3.3 |
+| Regolith x3 | 393 → 428 | 16 → 12 | 11 → 5 | 0 → 0 | 32.8 → 18.4 | 68.5 → 63.8 | 15.7 → 15 |
+| Advance x3 | 407 → 408 | 22 → 12 | 14 → 6 | 0 → 0 | 29.8 → 20 | 95.7 → 74.4 | 15.2 → 16.2 |
+| Gain | 379 → 389 | 8 → 3 | 8 → 3 | 0 → 0 | 2.2 → 1.8 | 45.1 → 18.9 | 5.3 → 3.3 |
+| Draw | 367 → 369 | 17 → 11 | 17 → 10 | 0 → 0 | 2.7 → 2.5 | 69.1 → 35.2 | 8.7 → 8.8 |
+| Install | 369 → 374 | 21 → 7 | 19 → 6 | 0 → 0 | 6.6 → 5 | 89.3 → 41.2 | 11 → 11.1 |
+| Inspect and back | 320 → 309 | 1 → 0 | 1 → 0 | 0 → 0 | 4.5 → 4 | 23.2 → 11.2 | 7.7 → 3.4 |
+| Run HQ | 374 → 376 | 16 → 10 | 14 → 8 | 2 → 0 | 9.3 → 8 | 87.9 → 42.7 | 14.4 → 13.3 |
+
+Total partial or late presentations went from 102 to 55, of which 85 and 38 respectively were flagged. Recalculations involving more than 400 elements went from 151 to zero. The median time from first press to the third confirmed revision in the DOM was essentially unchanged for Regolith (111 → 112 ms) and lower for advancement (128 → 100 ms).
+
+In three additional damage trials, the single reveal had 1242 full, 12 partial or late (all flagged) and 7 dropped updates. The two-card recap had 1303 full, 1 partial (unflagged) and zero drops. All seven drops were in a roughly 65 ms gap near the end of one reveal. Chrome reported only compositor animation there, with no main-thread layout, script or paint, and no missing tiles. The cause remains unconfirmed. Neither interaction had a recalculation involving more than 400 elements.
+
+#### Background
+
+Ran full Chrome headless with a separate warmup game, then four matched pairs per preset, two cold and two warm. The first synthesized mouse move in a fresh renderer can still stall. All five previews opened in each trial. These are offscreen compositor timings. They cannot verify physical display timing.
+
+| Action | Full | Partial | Flagged | Dropped | Layout | Style | Paint |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Hand hover | 718 → 712 | 9 → 5 | 9 → 0 | 0 → 0 | 2.2 → 1.3 | 63.9 → 18.3 | 19 → 3.4 |
+| Regolith x3 | 529 → 524 | 29 → 16 | 8 → 2 | 0 → 0 | 30.4 → 11.7 | 62.9 → 46 | 15 → 12.3 |
+| Advance x3 | 525 → 524 | 28 → 22 | 11 → 5 | 0 → 0 | 29.2 → 18.7 | 86.5 → 62.8 | 14.3 → 13.9 |
+| Gain | 505 → 503 | 11 → 2 | 11 → 2 | 0 → 0 | 2.1 → 1.6 | 43.1 → 15.9 | 4.4 → 2.9 |
+| Draw | 488 → 494 | 22 → 13 | 21 → 13 | 0 → 0 | 3 → 2.5 | 68.7 → 32.2 | 8.2 → 8.6 |
+| Install | 493 → 502 | 20 → 4 | 19 → 4 | 0 → 0 | 6.4 → 5.2 | 82.7 → 40.3 | 10.2 → 10.3 |
+| Inspect and back | 429 → 428 | 2 → 1 | 1 → 0 | 0 → 0 | 4.1 → 4.3 | 23 → 11.6 | 7.4 → 3.7 |
+| Run HQ | 497 → 500 | 19 → 9 | 17 → 8 | 0 → 0 | 8.8 → 7.5 | 79.9 → 38.5 | 13.7 → 12.9 |
+
+Partial or late updates fell from 3.24% to 1.69% and recalculations of more than 400 elements from 201 to zero. All remaining hover partials occurred in cold trials. Warm payouts had 12 → 1 partials and 4 → 0 flagged. Across all payouts, the median time from first press to the third confirmed DOM revision went from 121 to 99 ms (114 → 80 ms warm). A separate smoke test of the new default benchmark had one dropped update on a cold payout burst. These are local inputs and server acknowledgments.
+
+In three damage sequences the single had 1225 full, 12 partial (all flagged) and 18 dropped updates. All 18 were in the first trial at +59–201 ms, before the flip started. Chrome marked these slots as backfilled. The trace included 1 ms of garbage collection, with no long script or layout to explain the gap. The late burst from the foreground trial did not recur. The two-card recap had 1294 full presentations, no partials and no drops. Neither action triggered a style recalculation involving over 400 elements.
+
 ## Hand hover and repeated actions · December 16, 2026
+
+This section records an intermediate build. Use the [complete build measurements](#gpu-measurements-on-the-complete-build) above for the current foreground and headless results. The scratch manifest used here could have shown the refresh banner on both builds.
 
 Ran the [gameplay benchmark](bench/play.mjs) on `d231eef6` and `f422a53b` with the same foreground Chrome for Testing, Apple M3 Max and 120 Hz display as the [prior profile](#rd-trashes-card-readers-and-the-live-decision-panel--december-16-2026). Verified hardware compositing and rasterization, a 1482 × 861 viewport and 2× display scale. Randomized and balanced the order of eight matched pairs per preset. Four pairs used a fresh window without prior input. Four moved the mouse once before recording. No cards were opened in advance. Used 350 ms of idle and recorded timestamps for each confirmed revision reaching the DOM. Each burst completed all three moves.
 

@@ -833,3 +833,4 @@ button[data-aimed] {
   box-shadow: 0 2px 10px #000a;
 }
 .hand .handArrow:is(:hover, :focus-visible) .glyph { color: #061724; background: var(--c); }
+.tableEffects { display: contents; }

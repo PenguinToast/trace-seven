@@ -1116,5 +1116,12 @@
     "changes": [
       "As the Corp, you now see which cards were trashed from R&D and whether they entered Archives faceup or facedown. One card appears in full. Several appear together in a recap."
     ]
+  },
+  {
+    "id": "grip-damage-reveal",
+    "title": "From Grip to Heap",
+    "changes": [
+      "As the Corp, when damage trashes cards from the Runner’s grip, you now see a single card in full or several together in a recap."
+    ]
   }
 ]

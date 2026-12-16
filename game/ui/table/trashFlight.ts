@@ -1,5 +1,5 @@
-import type { ArchiveLoss } from './archiveLoss.ts'
-import { readArchive, recapArchive, revealArchive } from './archiveMotion.ts'
+import type { CardLoss } from './cardLoss.ts'
+import { readLosses, recapLosses, revealLoss } from './lossMotion.ts'
 import { msg, serverName } from '../../engine/messages.ts'
 import { motionText } from './motionText.ts'
 import type { Artwork } from '../cards/artwork.ts'
@@ -123,7 +123,7 @@ function raisedCard(slot: HandSlot, mat: DOMRect, far: boolean) {
   return new DOMRect(x, top, width, height)
 }
 
-export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: ArchiveLoss[], before: View, after: View, positions: Map<string, DOMRect>,
+export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: CardLoss[], before: View, after: View, positions: Map<string, DOMRect>,
   cardArt: Artwork, payment?: ReturnType<typeof handPicks>) {
   const table = document.querySelector<HTMLElement>('.table')!
   const arena = table.querySelector('.arena')!
@@ -133,9 +133,10 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: Arch
     const overlay = cardFlight('trashFlight', { fill: 'none' })
     overlay.layer.dataset.stationary = ''
     overlay.layer.dataset.motionLayer = ''
-    const receipt = recapArchive(overlay, table, mat, pileDestination(table, 'corp', mat, 'discard'), named, cardArt, 0, true)
+    const end = pileDestination(table, 'corp', mat, 'discard')
+    const recap = recapLosses(overlay, { side: 'corp', mat, end, art: cardArt }, table, named, 0, true)
     table.append(overlay.layer)
-    return readArchive(overlay, arena, mat, [arena], receipt, true)
+    return readLosses(overlay, arena, mat, [arena], { recap, still: true })
   }
   const chosen = sabotagedHQ(events, before.corp.hand, after.corp.hand)
     .flatMap(face => previousHandSlot(positions, face.uid) ?? []).slice(0, 5)
@@ -152,7 +153,7 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: Arch
     const { layer, moves, fx } = overlay
     layer.dataset.motionLayer = ''
     const anchors = [arena]
-    let receipt: ReturnType<typeof recapArchive> | undefined
+    let recap: ReturnType<typeof recapLosses> | undefined
     const shown = new Set<string>()
     const old = [...before.rig, ...before.servers.flatMap(s => [...s.root, ...s.ice])]
     for (const side of new Set(events.map(e => e.side))) {
@@ -241,9 +242,9 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: Arch
         const source = sites?.rd ?? pileDestination(table, 'corp', mat, 'deck')
         if (source.el) anchors.push(source.el)
         // Let any chosen HQ cards complete their own cuts first.
-        arrival = revealArchive(overlay, mat, source, end, archives[0], cardArt, arrival)
+        arrival = revealLoss(overlay, { side, mat, end, art: cardArt }, source, archives[0], arrival)
       } else if (archives.length) {
-        receipt = recapArchive(overlay, table, mat, end, archives, cardArt, arrival + 85)
+        recap = recapLosses(overlay, { side, mat, end, art: cardArt }, table, archives, arrival + 85)
       }
       if (arrival) fx(part(layer, 'trashImpact', end.x, end.y), [
         { opacity: 0, scale: '.32' }, { opacity: .95, scale: '.49', offset: .18 }, { opacity: 0, scale: '1.28' },
@@ -267,11 +268,11 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: Arch
     }
     if (!moves.length) return
     table.append(layer)
-    return named.length ? readArchive(overlay, arena, mat, anchors, receipt) : finishDeparture(layer, moves, ...anchors)
+    return named.length ? readLosses(overlay, arena, mat, anchors, { recap }) : finishDeparture(layer, moves, ...anchors)
   }
   // A fixed mat needs no pan. Replace the chosen cards before the first
   // paint, while their neighbors start closing the gaps.
   const slots = [...chosen, ...sleeves, ...departing.values()]
   return slots.length && getComputedStyle(arena).display === 'grid' ? start() :
-    afterBoardScroll(table, start, { hold: holdHand(slots) })
+    afterBoardScroll(table, start, { receipt: !!named.length, hold: holdHand(slots) })
 }

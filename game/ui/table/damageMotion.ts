@@ -2,9 +2,12 @@ import { msg } from '../../engine/messages.ts'
 import { motionCard, motionText } from './motionText.ts'
 import { cards } from '../../catalog.ts'
 import type { DamageHit, Face, View } from '../../types.ts'
+import type { Artwork } from '../cards/artwork.ts'
+import type { CardLoss } from './cardLoss.ts'
 import { cardFlight } from './cardFlight.ts'
+import { readLosses, recapLosses, revealLoss } from './lossMotion.ts'
 import { installedSelector, midX, midY, visibleBox } from './motionElements.ts'
-import { afterBoardScroll, finishDeparture } from './motionLifecycle.ts'
+import { afterBoardScroll, appendEffect, finishDeparture } from './motionLifecycle.ts'
 import { departingSleeves, handOrigin, previousHandSlot, type HandSlot } from './handOrigins.ts'
 import { pileDestination } from './pileAnchor.ts'
 import { runnerBox } from './runLight.ts'
@@ -16,8 +19,8 @@ type Loss = { face: Face; slot: HandSlot; hit: DamageHit; index: number }
 const center = (box: DOMRect): Point => ({ x: midX(box), y: midY(box) })
 
 // A reaction can take a card back out of the Heap during the same step.
-// Count each new arrival once. The Corp has public titles but no Grip
-// handles, so those losses can only contribute to an anonymous cut.
+// Count each new arrival once. Only the Runner gets a cut at a specific
+// Grip slot. The Corp's artwork comes from the public damage receipts.
 function heapLosses(hits: DamageHit[], previous: View, view: View, positions: Map<string, DOMRect>) {
   const old = new Set(previous.runner.discard.map(f => f.uid))
   const added = view.runner.discard.filter(f => !old.has(f.uid))
@@ -28,7 +31,7 @@ function heapLosses(hits: DamageHit[], previous: View, view: View, positions: Ma
     if (arrival < 0) continue
     added.splice(arrival, 1)
     count++
-    const slot = uid && previousHandSlot(positions, uid)
+    const slot = view.side === 'runner' && uid && previousHandSlot(positions, uid)
     if (losses.length >= 5 || !slot) continue
     const face = previous.runner.hand.find(f => f.uid === uid && f.id === id)
     if (face) losses.push({ face, slot, hit, index: losses.length })
@@ -71,19 +74,24 @@ function source(table: Element, hit: DamageHit, last: DamageHit) {
   if (label) return { x: midX(label), y: label.bottom }
 }
 
-export function animateDamage(hits: DamageHit[], previous: View, view: View, positions: Map<string, DOMRect>) {
+export function animateDamage(hits: DamageHit[], previous: View, view: View, positions: Map<string, DOMRect>,
+  art: Artwork, named?: CardLoss[]) {
   const table = document.querySelector<HTMLElement>('.table')!
-  const { losses, count } = heapLosses(hits, previous, view, positions)
+  const still = document.documentElement.classList.contains('still')
+  const { losses, count } = still ? { losses: [], count: 0 } : heapLosses(hits, previous, view, positions)
   const hidden = Math.min(5, count) - losses.length
   const sleeves = departingSleeves(positions, 'runner', hidden)
   return afterBoardScroll(table, () => {
     if (table.matches('[data-seek]') || document.querySelector('dialog[open], .pickImpact')) return
-    const mat = table.querySelector('.arena')!.getBoundingClientRect()
+    const arena = table.querySelector('.arena')!
+    const mat = arena.getBoundingClientRect()
     const heap = pileDestination(table, 'runner', mat, 'discard')
     const last = hits.at(-1)!
-    const origins = new Map(hits.map(hit => [hit, source(table, hit, last)]))
-    const flight = cardFlight('shockline')
+    const origins = new Map(still ? [] : hits.map(hit => [hit, source(table, hit, last)]))
+    const flight = cardFlight('shockline', { fill: still ? 'none' : 'both' })
     const { layer, moves, fx } = flight
+    layer.dataset.damage = last.type
+    if (still) layer.dataset.stationary = ''
     function part(name: string, at: Point, hit: DamageHit) {
       const el = document.createElement('div')
       el.className = name
@@ -119,9 +127,15 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
     }
 
     const receipt = table.querySelector<HTMLElement>('.hitRegion .hitCard')
-    const header = receipt ? receipt.offsetTop + receipt.offsetHeight + 6 : 0
+    const titles = receipt?.querySelector<HTMLElement>('.hitLosses') ?? undefined
+    const header = receipt ? receipt.offsetTop + receipt.offsetHeight - (titles?.offsetHeight ?? 0) + 6 : 0
+    const area = new DOMRect(mat.x, mat.y + header, mat.width, mat.height - header)
+    const scene = { side: 'runner', mat: area, end: heap, art } as const
+    // If a tall breakdown fills the mat, leave the original text visible.
+    const faces = titles ? named : undefined
+    let revealed = false
     let arrival = 0
-    if (!losses.length || hidden) {
+    if (!still && (!losses.length || hidden)) {
       const fan = handOrigin(positions, 'runner')
       const grip = fan ?? visibleBox(table.querySelector('.pilot.runner .seatHand')) ??
         visibleBox(table.querySelector('.pilot.runner [data-pile=hand]')) ?? runnerBox(table)
@@ -130,9 +144,15 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
         // Pull the departing backs below the damage receipt together.
         const y = Math.min(mat.bottom - 45, mat.top + header + 45)
         const raised = hidden && fan && origin.y < y ? { x: origin.x, y } : undefined
-        strike(last, raised ?? origin, 0)
-        if (hidden) arrival = shred(flight, origin, heap, hidden, Math.min(160, mat.width * .55),
-          raised ? 52 : 128, 0, 'runner', raised, sleeves)
+        if (faces?.length === 1 && count === 1 && area.height >= 92) {
+          strike(last, origin, 0)
+          arrival = revealLoss(flight, scene, origin, faces[0], 150)
+          revealed = true
+        } else {
+          strike(last, raised ?? origin, 0)
+          if (hidden) arrival = shred(flight, origin, heap, hidden, Math.min(160, mat.width * .55),
+            raised ? 52 : 128, 0, 'runner', raised, sleeves)
+        }
       }
     }
     for (const { face, slot, hit, index, x, y, width, cell, labels } of lift(losses, mat, header)) {
@@ -162,8 +182,13 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
         { opacity: 1, offset: .73 }, { opacity: 0, transform: 'translateY(-10px)' },
       ], 335, arrival - 76)
     }
+    // Multi-hit recaps include recent losses, but only new arrivals
+    // take a trip to the pile or contribute to its balance badge.
+    const recap = faces && !revealed
+      ? recapLosses(flight, scene, table, faces, arrival, still) : undefined
     if (!moves.length) return
-    table.append(layer)
+    appendEffect(table, layer)
+    if (revealed || recap) return readLosses(flight, arena, mat, heap.el ? [arena, heap.el] : [arena], { recap, still, titles })
     return finishDeparture(layer, moves)
-  }, { hold: holdHand([...losses.map(loss => loss.slot), ...sleeves]) })
+  }, { receipt: !!named, hold: holdHand([...losses.map(loss => loss.slot), ...sleeves]) })
 }

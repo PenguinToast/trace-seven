@@ -15,6 +15,7 @@ dialog:has(.talk) {
   line-height: 1.32;
 }
 .rewindNotice {
+  visibility: var(--rewind-notice-visibility, inherit);
   position: fixed;
   z-index: 100;
   inset: max(9px, env(safe-area-inset-top)) 0 auto;
@@ -28,7 +29,7 @@ dialog:has(.talk) {
   pointer-events: none;
 }
 /* Chat and history carry the same receipt inside the open dialog. */
-body:has(dialog[open] .lastRewind) .rewindNotice { visibility: hidden; }
+body:has(dialog[open] .lastRewind) { --rewind-notice-visibility: hidden; }
 .rewindReceipt {
   display: flex;
   align-items: center;
@@ -221,6 +222,7 @@ button.chatButton {
 /* Keep the decision rail clear, including on landscape phones.
    Incoming lines never shift the board or take focus. */
 .chatPreview {
+  visibility: var(--chat-preview-visibility, inherit);
   position: fixed;
   z-index: 30;
   top: calc(var(--safe-top) + 6px);
@@ -238,7 +240,7 @@ button.chatButton {
   background: linear-gradient(110deg, color-mix(in srgb, var(--c) 13%, #0d2131), #081623 65%);
   box-shadow: 0 6px 22px #020810b3;
 }
-body:has(dialog[open], .rewindNotice:popover-open) .chatPreview { visibility: hidden; }
+body:has(dialog[open], .rewindNotice:popover-open) { --chat-preview-visibility: hidden; }
 .chatPreview > div { flex: 1; min-width: 0; }
 .audience { --c: #c2bcff; }
 .chatByline {
