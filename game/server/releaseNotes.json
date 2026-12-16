@@ -1080,5 +1080,13 @@
     "changes": [
       "Multiplayer hosts can now open seats to anyone and still limit spectators to a separate link or turn viewing off."
     ]
+  },
+  {
+    "id": "recover-interrupted-moves",
+    "title": "Interrupted moves",
+    "changes": [
+      "If you disconnect mid-move, the game now retries your move when you reconnect and the board is unchanged.",
+      "You can now concede a match or abandon a heist even if your opponent moves while you confirm."
+    ]
   }
 ]

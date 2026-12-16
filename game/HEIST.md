@@ -43,7 +43,7 @@ Hover over a card, hold it on a touch screen or open its details to see what hap
 
 ## Start over
 
-Choose **Abandon heist** at the Safehouse or on the planning screen, including between raids or while choosing equipment. During a job, open **Match** on desktop or **Menu** on a phone. Confirm to return to the opening plan. Cancel or press Escape to keep playing.
+Choose **Abandon heist** at the Safehouse or on the planning screen, including between raids or while choosing equipment. During a job, open **Match** on desktop or **Menu** on a phone. Confirm to return to the opening plan. A Corp move during confirmation no longer blocks abandonment. If you rewind, start another raid or replace the attempt, the earlier confirmation no longer applies. Cancel or press Escape to keep playing.
 
 Abandoning discards loot, intel and changes made between raids. You return to your starting loadout. Your Safehouse and attempt number stay the same. After your first heist you can change your Runner. Start again on the same route with a fresh deal and a different Corp. For example, abandoning heist 01 takes you back to the Warehouse. Finished raids stay in match history.
 

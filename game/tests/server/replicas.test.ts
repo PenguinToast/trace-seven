@@ -64,6 +64,41 @@ test('an accepted move survives disconnect and an early retry on another pod adv
   assert.equal((await watch(retry)).brief.revision, 1)
 })
 
+test('two reconnects can recover an undelivered decision once, even when the receipt is later pruned', async t => {
+  const { db, left, right } = await accountNodes(t)
+  const pilot = await left.peer('pilot')
+  const { connectionId } = JSON.parse(String((await once(pilot.ws, 'message'))[0]))
+  assert.ok(connectionId)
+  const opponent = await right.peer('opponent')
+  const { match } = await startTable(pilot, opponent)
+  const { watch, stamp } = session(match)
+  const opening = await watch(pilot)
+  const move = { ...stamp(opening), key: opening.view.actions.find(a => a.kind === 'keep')!.key, connectionId }
+  pilot.ws.close()
+  const first = await left.signed('pilot', pilot.cookie)
+  const hello = JSON.parse(String((await once(first.ws, 'message'))[0]))
+  const retries = [first, await right.signed('pilot', pilot.cookie)]
+  const delivered = nextRevision(opponent.ws, match, 1)
+  assert.deepEqual(await Promise.all(retries.map(p => p.send('move', move, 'missed'))), [1, 1])
+  const current = await delivered
+  assert.equal(current.brief.revision, 1)
+  assert.equal((await db.query("DELETE FROM receipts WHERE id='missed'")).rowCount, 1)
+  await assert.rejects(retries[0].send('move', move, 'missed'), /board changed/)
+
+  // An off-turn toggle can commit without advancing the board. Losing
+  // its receipt must never toggle it back on a reconnect.
+  const toggle = { ...stamp(current), key: 'hold', connectionId: hello.connectionId }
+  assert.ok(toggle.connectionId)
+  await retries[0].send('move', toggle, 'setting')
+  const held = (await watch(retries[0])).view.holding
+  assert.notEqual(held, opening.view.holding)
+  assert.equal((await db.query("DELETE FROM receipts WHERE id='setting'")).rowCount, 1)
+  await assert.rejects(retries[1].send('move', toggle, 'setting'), /confirm the previous request/)
+  assert.equal((await watch(retries[1])).view.holding, held)
+  assert.equal((await db.query('SELECT 1 FROM decisions')).rowCount, 1)
+  assert.equal((await db.query("SELECT 1 FROM receipts WHERE id IN ('missed','setting')")).rowCount, 0)
+})
+
 test('session expiry after disconnect still rolls back an accepted move and its receipt', { timeout: 20000 }, async t => {
   const { db, peer, signed } = await localServer(t, { AI_DELAY: '60000' })
   const pilot = await peer('pilot')

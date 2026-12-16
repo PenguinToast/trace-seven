@@ -1441,6 +1441,147 @@
               "hideZeros": true
             }
           }
+        },
+        {
+          "id": 132,
+          "type": "timeseries",
+          "title": "Slow database commits · 5m",
+          "description": "PostgreSQL COMMIT waits across game writes, including AI and maintenance. Both counts include waits over 500 ms. For a sampled wait event, find slow_commit in Tempo and open db.commit. Only the release filter applies.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 58,
+            "w": 12,
+            "h": 9
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(increase(trace7_postgres_commit_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)\n  - ignoring (le) increase(trace7_postgres_commit_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",le=\"0.1\"}[5m] anchored))",
+              "legendFormat": "> 100 ms",
+              "instant": false,
+              "range": true
+            },
+            {
+              "refId": "B",
+              "expr": "sum(increase(trace7_postgres_commit_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)\n  - ignoring (le) increase(trace7_postgres_commit_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",le=\"0.5\"}[5m] anchored))",
+              "legendFormat": "> 500 ms",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "stepAfter",
+                "fillOpacity": 5,
+                "spanNulls": false,
+                "showPoints": "auto"
+              },
+              "decimals": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "> 100 ms"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#F09656"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "> 500 ms"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#E56675"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 133,
+          "type": "timeseries",
+          "title": "Rejected writes by reason · 5m",
+          "description": "Rejected requests grouped by operation and reason, including retries. One action can produce multiple requests. Rare operations or reasons are grouped under other. Only the release filter applies.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 58,
+            "w": 12,
+            "h": 9
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (path, reason) (increase(trace7_websocket_write_rejections_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)) > 0",
+              "legendFormat": "{{path}} · {{reason}}",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "stepAfter",
+                "fillOpacity": 5,
+                "spanNulls": false,
+                "showPoints": "auto"
+              },
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc",
+              "hideZeros": true
+            }
+          }
         }
       ],
       "gridPos": {

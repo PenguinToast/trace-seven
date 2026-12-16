@@ -21,7 +21,12 @@ type Step = 'ws.authorize' | 'ws.dispatch' | 'ws.publish' | 'ws.compress' | 'db.
   'auth.lookup' | 'auth.verify_password' | 'auth.hash_password' | 'auth.send_email' | 'auth.profile' |
   'auth.google_exchange' | 'auth.google_verify' | 'db.issue_session' | 'db.claim_games' |
   'db.attempt' | 'db.session' | 'db.guest' | 'db.email_proof' | 'db.lock' | 'db.notify' | 'db.refresh'
-type StepFields = {
+export type CommitSample = {
+  commit_probe: 'active' | 'finished' | 'other' | 'unavailable' | 'pending' | 'busy' | 'late'
+  probe_lag_us?: number; probe_elapsed_us?: number; server_us?: number
+  wait_event_type?: string; wait_event?: string
+}
+type StepFields = CommitSample | {
   rows?: number; steps?: number; reader?: ReconstructionReader
   outcome?: RestoreOutcome | 'ok' | 'cancelled'
   error_type?: 'database' | 'internal'
@@ -69,6 +74,10 @@ export function traceRequest(p: Fields) {
   const { trace } = ctx
   if (typeof p.match === 'string' && /^[A-Za-z0-9_-]{24}$/.test(p.match)) trace.requestedMatch = p.match
   const fields = diagnostic(trace)
+  // A rejected start may never have a stored board. Keep only the requested
+  // mode, never a puzzle address, deck, run identifier or heist setup.
+  if (p.op === 'solo') fields.solo_mode = p.heist !== undefined ? 'heist' : p.puzzle !== undefined ? 'puzzle'
+    : p.runId === 'lessons' ? 'lesson' : p.chapter !== undefined ? 'campaign' : 'skirmish'
   for (const [field, value] of [['requested_revision', p.revision], ['requested_branch', p.branch],
     ['rewind_to', p.op === 'rewind' ? p.to : undefined]] as const) {
     if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) fields[field] = value
@@ -204,6 +213,8 @@ export function annotateCommand(fields: {
   archive_failure?: 'timeout' | 'unavailable'
   scorecard?: 0 | 1
   write_result?: 'committed' | 'replayed' | 'rolled_back' | 'unknown'
+  reconnect?: 'retry'
+  slow_commit?: 1
   delivery_failure?: 1
   rejection?: Rejection
   error_type?: 'validation' | 'syntax' | 'database' | 'internal'
@@ -290,6 +301,11 @@ export function sampleCommand(operation: string, outcome: CommandOutcome, ms: nu
     operation === 'history' || operation === 'log' || operation === 'rewind' ||
     (operation !== 'hello' && operation !== 'invalid' && outcome !== 'ok') ||
     roll < (outcome === 'rejected' ? 0.01 : 0.005)
+}
+
+function noteworthyWrite(fields: Span['fields']) {
+  return fields.slow_commit || fields.reconnect || fields.write_result === 'replayed' ||
+    (fields.kind === 'write' && fields.outcome !== 'ok')
 }
 
 export function sampleHttp(route: HttpRoute, status: string, ms: number, roll: number) {
@@ -402,8 +418,11 @@ export function createTracing(env: NodeJS.ProcessEnv, countExports: (outcome: Ex
   let sending: Promise<void> | undefined
   let stopped = false
   function offer(spans: Span[]) {
-    // Leave room for a failed command during a burst of ordinary samples.
-    const limit = spans[0].error || spans[0].fields.delivery_failure ? batchLimit : batchLimit - maxSpans
+    // A burst of ordinary samples must leave room for a rejection or
+    // recovery, and those in turn must leave room for a server error.
+    const { error, fields } = spans[0]
+    const reserve = error || fields.delivery_failure ? 0 : noteworthyWrite(fields) ? 1 : 2
+    const limit = batchLimit - reserve * maxSpans
     if (stopped || size + spans.length > limit) return countExports('dropped', 1)
     // A disconnect can finish the request before its work. Freeze open
     // children at their parent's end. Parents always precede their children.
@@ -450,10 +469,12 @@ export function createTracing(env: NodeJS.ProcessEnv, countExports: (outcome: Ex
       throw error
     } finally {
       trace.closed = true
-      if (trace.diagnostic?.['exception.type']) {
+      if (trace.diagnostic?.['exception.type'] || root.fields.slow_commit) {
         root.end = performance.now()
-        root.error = true
-        attachDiagnostic(trace)
+        if (trace.diagnostic?.['exception.type']) {
+          root.error = true
+          attachDiagnostic(trace)
+        }
         offer(trace.spans)
       }
     }
@@ -495,8 +516,8 @@ export function createTracing(env: NodeJS.ProcessEnv, countExports: (outcome: Ex
             root.error = outcome === 'error'
             if (kind) wait.fields.kind = kind
             wait.fields.outcome = outcome
-            if (root.fields.delivery_failure || sampleCommand(String(operation ?? 'invalid'), outcome as CommandOutcome,
-              root.end - start, start - arrived, Math.random())) {
+            if (root.fields.delivery_failure || noteworthyWrite(root.fields) ||
+              sampleCommand(String(operation ?? 'invalid'), outcome as CommandOutcome, root.end - start, start - arrived, Math.random())) {
               if (outcome !== 'ok' || root.fields.delivery_failure) attachDiagnostic(trace)
               offer(trace.spans)
             }
@@ -510,12 +531,15 @@ export function createTracing(env: NodeJS.ProcessEnv, countExports: (outcome: Ex
         }
       }
     },
-    command(request: MeasuredCommand, outcome: CommandOutcome) {
+    command(request: MeasuredCommand, outcome: CommandOutcome, rejection?: Rejection) {
       const ctx = context()
       if (!ctx) return
       const kind = typeof request === 'string' ? request : request.access
       const operation = typeof request === 'string' ? request : request.op
-      Object.assign(ctx.trace.spans[0].fields, { kind, operation, outcome })
+      const fields = ctx.trace.spans[0].fields
+      Object.assign(fields, { kind, operation, outcome })
+      if (rejection) fields.rejection = rejection
+      if (kind === 'write' && outcome === 'rejected') fields.rejection ??= 'validation'
     },
     http(fields: { method: string; route: HttpRoute; status_class: string }, ms: number, status?: number, request?: HttpTrace) {
       const trace = request?.trace

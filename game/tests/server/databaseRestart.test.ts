@@ -41,7 +41,7 @@ test('startup bounds its standby wait and does not retry invalid credentials', a
   assert.equal(attempt.mock.callCount(), 1)
 })
 
-test('losing PostgreSQL during a move reconnects the seat and recovers only committed receipts', {
+test('reconnecting after PostgreSQL rolls back an interrupted move recovers it exactly once', {
   timeout: 30000,
 }, async t => {
   const database = await testDB(t)
@@ -98,8 +98,14 @@ test('losing PostgreSQL during a move reconnects the seat and recovers only comm
   const replacement = await localServer(t, env, database)
   const restored = await replacement.signed('pilot', player.cookie)
   assert.equal(await restored.send('solo', start, 'deal'), match)
-  await assert.rejects(restored.send('move', move, 'keep'), /confirm the previous request/)
   assert.deepEqual(stamp(await watch(restored)), stamp(opening))
   assert.equal((await db.query('SELECT 1 FROM matches')).rowCount, 1)
   assert.deepEqual((await db.query('SELECT id FROM receipts')).rows, [{ id: 'deal' }])
+  const revision = opening.brief.revision + 1
+  assert.equal(await restored.send('move', move, 'keep'), revision)
+  assert.equal(await restored.send('move', move, 'keep'), revision)
+  await assert.rejects(restored.send('move', { ...move, key: 'concede' }, 'keep'), /Request ID already used/)
+  assert.equal((await watch(restored)).brief.revision, revision)
+  assert.equal((await db.query("SELECT 1 FROM receipts WHERE id='keep'")).rowCount, 1)
+  assert.equal((await db.query('SELECT 1 FROM decisions')).rowCount, 1)
 })
