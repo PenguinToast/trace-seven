@@ -169,7 +169,7 @@ const events = {
   resolve: event({ side, id: card, uid: token, owner: opt(ordinal), destination: oneOf('discard', 'removed') }),
   forfeit: event({ side, id: card, uid: opt(token), points: opt(integer) }),
   remove: event({ ...movement, from: opt(token) }),
-  trash: event({ ...movement, from: opt(token), removed: opt(bool), owner: opt(ordinal), role: opt(oneOf('cost', 'result')) }),
+  trash: event({ ...movement, from: opt(token), removed: opt(bool), facedown: opt(bool), owner: opt(ordinal), role: opt(oneOf('cost', 'result')) }),
   sabotage: event({ side: oneOf('corp'), hq: count, rd: count, source: opt(card), ids: opt(list(card)) }),
   install: event({ ...movement, host: opt(token), handUid: opt(token), source: opt(card) }),
   return: event({ side, uid: token, destination: oneOf('hand', 'deck'), id: opt(card), handUid: opt(token), source: opt(card) }),

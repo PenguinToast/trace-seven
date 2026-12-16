@@ -139,7 +139,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const desk = useIceCascade(v, controls.board.timeline)
   const chat = useChatDock()
   const dockChat = chat.layout === 'chat' && !review && (snap.spectator ? snap.allowSpectatorChat : command && b.room)
-  const keepLog = chat.layout !== 'compact' && !review && !snap.spectator
+  const keepLog = (chat.layout === 'log' || chat.layout === 'chat') && !review && !snap.spectator
   const references = useBoardReferences(desk, v, chosen?.uid ?? taught?.card ?? advice?.action.card ?? attention?.card, snap.openHands && !review)
   const prose = (s: string, namesOnly = false) => <LessonText references={references} namesOnly={namesOnly}>{s}</LessonText>
   const cascade = !chosen && v.cascades?.at(-1)
@@ -367,7 +367,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     runContinues={!!v.run?.preventedStop && !!v.run.traversal && v.run.phase !== 'run-end' && !v.winner}
     alsoFired={v.cascades?.filter(c => c !== cascade && c.standalone && c.complete)}
     inspect={cascadeFocus ? () => open('detail') : undefined} />
-  const showLog = !review?.playback && !puzzle && (!scripted || review) && (keepLog || (!focus && !funding))
+  const hasLog = chat.layout !== 'compact' && !review?.playback && !puzzle && (!scripted || review)
+  const showLog = hasLog && (keepLog || (!focus && !funding))
   const recap = useLogRecap(desk, review || snap.spectator || scripted || v.winner ? undefined : changes.incoming,
     controls.board.timeline, controls.logOpen || !!v.winner,
     dockChat ? 'chat' : !showLog ? 'hidden' : keepLog ? 'solo' : 'inline')
@@ -393,13 +394,13 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     </button>
   )
   const solver = match.puzzle?.position.side ?? (b.puzzle ? b.side : undefined)
-  const log = <RecentLog key={controls.board.timeline} solver={solver} unread={!!recap.lines} timed={controls.options.timeMode === 'both'} detailed={controls.options.detailedLog} history={changes.history}
+  const log = <RecentLog key={controls.board.timeline} hidden={!dockChat && !showLog} solver={solver} unread={!!recap.lines} timed={controls.options.timeMode === 'both'} detailed={controls.options.detailedLog} history={changes.history}
     liveStep={review ? undefined : changes.liveStep} view={v} heist={b.heist} open={openLog} />
   return (
     <aside ref={desk} className="desk" inert={covered}>
       {!!recap.lines?.length && <LogRecap lines={recap.lines} open={() => open('log')} dismiss={recap.dismiss} />}
       {puzzle}
-      {(dockChat || showLog) && (
+      {(dockChat || hasLog) && (
         <div className={dockChat ? 'deskFeeds' : keepLog ? 'soloLog' : 'inlineLog'}>
           {log}
           {dockChat && <div className="chatDock" ref={chat.attach} />}

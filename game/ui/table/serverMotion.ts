@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { duration } from '../animationSpeed.ts'
 import { revealServer } from './lessonMotion.ts'
-import { fitPanel, type PanelHeight } from './panelMotion.ts'
+import { fitPanel, type PanelSlot } from './panelMotion.ts'
 import { boardPanning } from './focus.ts'
 import { glide, type Glide } from './glide.ts'
 import type { BoardControls } from './useTableControls.ts'
@@ -71,7 +71,7 @@ function depart(row: HTMLElement, slot: Server, corp: boolean, scroll: number) {
 type Mat = {
   key: string
   timeline: string
-  panel?: PanelHeight
+  panel?: PanelSlot
   bottom: number
   scroll: number
   scrollTop: number
@@ -185,7 +185,7 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
     const scrolled = () => { if (last.current) last.current.scroll = row.scrollLeft }
     const panned = () => { if (last.current) last.current.scrollTop = arena.scrollTop }
     // Rotation can change the desk without changing the menu. Capture
-    // its new height, leaving the mat's old coordinates invalidated.
+    // its new position, leaving the mat's old coordinates invalidated.
     const resized = () => {
       const old = last.current
       if (!old?.panel) return
@@ -291,7 +291,7 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
     return () => {
       skip = true
       observer.disconnect()
-      // Remove the previous height before the next layout effects pan
+      // Remove the previous translation before the next layout effects pan
       // to the highlighted move, even between rapid opponent actions.
       last.current?.panel?.stop?.()
     }

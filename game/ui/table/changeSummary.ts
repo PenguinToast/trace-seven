@@ -15,6 +15,7 @@ import { cardLocations, fundingMessage } from './choiceLabels.ts'
 
 type Activation = { at: number; cost: number; boost?: BreakerBoost }
 export type ChangeRow = {
+  archiveFacedown?: boolean
   inlineMessage?: Message
   side: Side
   label: string
@@ -290,7 +291,7 @@ export function summarizeChanges(previous: View | undefined, current: View, cons
   const rows = resourceRows(previous, current, targets)
   const clickCosts: [at: number, cost: number][] = []
   const details = previous ? targets.flatMap(t => t.parts ?? [t]) : recordedStats(current)
-  for (const { side, label, labelMessage, logMessage, inlineMessage, compactMessage, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, drawAt, logAt, movement, captioned, clickCost, faces, revealed, advanceFrom, destination, standalone } of details) {
+  for (const { side, label, labelMessage, logMessage, inlineMessage, compactMessage, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, drawAt, logAt, movement, captioned, clickCost, faces, archiveFacedown, revealed, advanceFrom, destination, standalone } of details) {
     if (clickCost && logAt) clickCosts.push([logAt, clickCost])
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
@@ -300,6 +301,7 @@ export function summarizeChanges(previous: View | undefined, current: View, cons
       continue
     }
     const row: ChangeRow = { side, label, labelMessage, compactLabel, compactMessage, deltas: [], break: hit, award, faces }
+    if (archiveFacedown !== undefined) row.archiveFacedown = archiveFacedown
     // Reuse the same formatting as the match log for verbatim event lines.
     if (logMessage && !played) row.logMessage = logMessage
     if (inlineMessage) row.inlineMessage = inlineMessage

@@ -1,3 +1,4 @@
+import { archiveVisibility } from './archiveLoss.ts'
 import { useLiveLog, type LogStart } from './useLiveLog.ts'
 import { projectStep } from './logHistory.ts'
 import type { Language } from '../i18n/translator.ts'
@@ -192,7 +193,9 @@ export function ChangeAnnouncement({ changes }: { changes: Feedback }) {
   const latest = changes.latest
   return <span className="changeAnnouncement" role="status">
     {latest?.mode === 'live' && <span key={latest.step}>{latest.rows.map(row =>
-      language.t(row.side === 'corp' ? 'Corp' : 'Runner') + ' · ' + changeDescription(row, language)).join('. ')}</span>}
+      language.t(row.side === 'corp' ? 'Corp' : 'Runner') + ' · ' + changeDescription(row, language) +
+      (row.archiveFacedown === undefined ? '' : ' · ' + language.t('From R&D to Archives') + ' · ' +
+        language.translate(archiveVisibility(row.archiveFacedown)))).join('. ')}</span>}
   </span>
 }
 

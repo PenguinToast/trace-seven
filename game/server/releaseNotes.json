@@ -1109,5 +1109,12 @@
     "changes": [
       "On small phone screens in portrait mode, you can now scroll through a card’s rules while keeping your trace bid in view."
     ]
+  },
+  {
+    "id": "rd-trash-reveal",
+    "title": "From R&D to Archives",
+    "changes": [
+      "As the Corp, you now see which cards were trashed from R&D and whether they entered Archives faceup or facedown. One card appears in full. Several appear together in a recap."
+    ]
   }
 ]

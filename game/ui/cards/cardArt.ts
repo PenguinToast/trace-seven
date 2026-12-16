@@ -35,6 +35,30 @@ export function fullArt(art: string) {
   return originals.get(art) ?? art
 }
 
+// Track successful thumbnail loads by the exact original, including its
+// printing and face. Keep URLs only, bounded by the catalog. No DOM scan,
+// image prefetch or lookup by a possibly hidden card identity.
+const loaded = new Map<string, string>()
+
+export function rememberCardPrint(event: Event) {
+  const img = event.target
+  if (!(img instanceof HTMLImageElement)) return
+  const thumb = img.getAttribute('src')
+  const full = thumb && originals.get(thumb)
+  if (full && img.currentSrc === img.src) loaded.set(full, thumb)
+}
+
+// The image box already has the print's aspect ratio. Paint the cached
+// thumbnail under it while the browser decodes the original. Use a fresh
+// image per source so a late response can't replace a newer selection.
+export function showLoadedPrint(img: HTMLImageElement | null) {
+  if (!img || (img.complete && img.naturalWidth)) return
+  const thumb = loaded.get(img.getAttribute('src') ?? '')
+  if (!thumb) return
+  img.style.background = 'center / 100% 100% no-repeat url("' + thumb + '")'
+  img.addEventListener('error', () => { img.src = thumb }, { once: true })
+}
+
 // A stacked card's action button occupies only its exposed edge. Flights
 // and previews measure the full piece of art, including the overhang.
 export function cardSurface(face: Element) {

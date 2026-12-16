@@ -10,6 +10,7 @@ import { importReplay } from '../../ui/table/importReplay.ts'
 import { statusChange, summarizeChanges } from '../../ui/table/changeSummary.ts'
 import { expandReplay, openReplay, replayJSON, replayOptions } from '../../ui/table/replayFile.ts'
 import { sabotagedHQ, zoneMoves } from '../../ui/table/zoneMoves.ts'
+import { rdLosses } from '../../ui/table/archiveLoss.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { sabotage } from '../../engine/cards/shared/events.ts'
 import { add, agenda, exercise, fixture, identity, install, live, pick, start, step, use } from '../rulings/corpRulingsHelpers.ts'
@@ -241,12 +242,43 @@ test('Sabotage records the actual split once and keeps the trashed cards private
       kind: 'sabotage', side: 'corp', hq: 1, rd: 2, at: event.at, ...(seat === 'corp' && { ids }),
     }])
     assert.equal(event.kind, 'sabotage')
+    assert.deepEqual(rdLosses(event, seat), seat === 'corp'
+      ? ids.slice(1).map(id => ({ id, facedown: true })) : [])
     assert.deepEqual(sabotagedHQ([event], from.corp.hand, to.corp.hand), seat === 'corp' ? from.corp.hand : [])
     const rows = summarizeChanges(from, to).rows.filter(r => r.side === 'corp')
     assert.equal(rows.length, 1)
     assert.equal(rows[0].label, 'Sabotage 3 · 1 from HQ · 2 from R&D')
     assert.deepEqual(rows[0].faces?.map(f => f.id), seat === 'corp' ? ids : undefined)
     assert.equal(rows[0].revealed, undefined)
+  }
+  assert.deepEqual(boardEvents(before.spectator!, after.spectator!), boardEvents(before.runner, after.runner))
+  assert.deepEqual(boardEvents(before.omni!, after.omni!), boardEvents(before.corp, after.corp))
+})
+
+test('R&D trash receipts retain the original Archives visibility without exposing a private printing or deck handle', async () => {
+  const g = fixture(true)
+  const hidden = add(g, 'nico_campaign', 'deck')
+  const visible = add(g, 'palisade', 'deck')
+  const duplicate = add(g, 'palisade', 'deck')
+  const before = g.frame()
+  exercise(g.trash(hidden))
+  exercise(g.trashMany([visible, duplicate], 'runner', 'faceup'))
+  hidden.faceup = true // Archives can be breached before the next snapshot.
+  const after = g.frame()
+  for (const seat of ['corp', 'runner'] as const) {
+    const [from, to] = await replayViews(seat, [before[seat], after[seat]])
+    const losses = boardEvents(from, to).filter(e => e.kind === 'trash')
+    assert.equal(losses.length, 3)
+    assert.ok(losses.every(e => !e.uid))
+    assert.deepEqual(losses.flatMap(e => rdLosses(e, seat)), seat === 'corp' ? [
+      { id: hidden.id, facedown: true }, { id: visible.id, facedown: false }, { id: duplicate.id, facedown: false },
+    ] : [])
+    assert.equal(losses[0].id, seat === 'corp' ? hidden.id : undefined)
+    assert.equal(losses[1].id, visible.id)
+    const announced = summarizeChanges(from, to).rows.filter(row => row.archiveFacedown !== undefined)
+    assert.deepEqual(announced.map(row => row.archiveFacedown), seat === 'corp' ? [true, false, false] : [])
+    // Older files omit the orientation. Never infer it from the new pile.
+    assert.deepEqual(rdLosses({ ...losses[0], facedown: undefined }, seat), [])
   }
   assert.deepEqual(boardEvents(before.spectator!, after.spectator!), boardEvents(before.runner, after.runner))
   assert.deepEqual(boardEvents(before.omni!, after.omni!), boardEvents(before.corp, after.corp))

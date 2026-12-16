@@ -4,6 +4,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import { cardReadings, type Note, type Reading } from '../../story/cardReadings.ts'
 import { translatedPrinting, useCardArt } from '../cards/artwork.ts'
+import { CardPrint } from '../cards/CardPrint.tsx'
 import { fullArt } from '../cards/cardArt.ts'
 import { LessonContent, LessonText } from './LessonText.tsx'
 import './cardReading.css'
@@ -80,7 +81,7 @@ export function MarkedArt({ cardId, note, targets, children }: {
   const boxes = readingBoxes(note, art, locale)
   return (
     <span className="readingArt" data-type={card.type}>
-      <img src={fullArt(art)} alt="" />
+      <CardPrint art={art} />
       <svg aria-hidden="true">
         <mask id={mask}>
           <rect width="100%" height="100%" fill="white" />

@@ -1,4 +1,5 @@
 import { boardFlash } from './motionElements.ts'
+import { feedMotion } from './panelMotion.ts'
 import { puzzleTurn } from '../../puzzles/types.ts'
 import { puzzleTurnMessage } from '../../puzzles/messages.ts'
 import type { Language } from '../i18n/translator.ts'
@@ -22,6 +23,7 @@ import { useCardArt } from '../cards/artwork.ts'
 import { pickMotion } from '../cards/pickMotion.ts'
 import { obscured } from '../visibility.ts'
 import { fullArt, previewTranslation } from '../cards/cardArt.ts'
+import { CardPrint } from '../cards/CardPrint.tsx'
 import { systemPrintingForId } from '../cards/systemArt.ts'
 import { SystemRules } from '../cards/SystemRules.tsx'
 import { FullChange, type ReceiptLink, type Feedback } from './ChangeFeedback.tsx'
@@ -42,7 +44,7 @@ import { clickCaptions, clickCostLabel, logReceipts, playCaptions, type Receipt 
 import './matchLog.css'
 
 type Entry = { firstTime?: number; lastTime?: number; at?: number; repeatedAt?: number; notedAt?: number; clickCost?: number; cost?: Message; original?: StructuredLog[]; raw: string; event: LogEvent; display: MessagePart[]; count: number; receipt?: Receipt }
-type Group = { turn?: number; side?: Side; entries: Entry[] }
+type Group = { start: number; turn?: number; side?: Side; entries: Entry[] }
 const highlights = new Set(['score', 'damage', 'tags', 'result'])
 const fold = (term: string) => term.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
@@ -73,7 +75,7 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
   }
   const systems = systemNames(heist)
   const groups: Group[] = []
-  let group: Group = { turn: partial ? undefined : solver ? 1 : 0, side: partial ? undefined : solver, entries: [] }
+  let group: Group = { start: 0, turn: partial ? undefined : solver ? 1 : 0, side: partial ? undefined : solver, entries: [] }
   const captions = breakCaptions(history.flatMap(batch => batch.breaks ?? []))
   const receipts = logReceipts(lines, logCount, history.map(batch => ({ ...batch, rows: logRows(batch) })))
   const plays = playCaptions(lines, logCount, receipts)
@@ -119,7 +121,7 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
     const { raw, turn, side, clickCost } = entry
     if (turn !== undefined) {
       if (group.entries.length) groups.push(group)
-      group = { turn: solver && side ? puzzleTurn({ turn, active: side }, solver) : turn, side, entries: [] }
+      group = { start: ordinal, turn: solver && side ? puzzleTurn({ turn, active: side }, solver) : turn, side, entries: [] }
     } else {
       const prev = group.entries.at(-1)
       if (prev && !prev.cost && !prev.receipt && !receipts.has(index + 1) && sameJSON(lastCaption, entry)) {
@@ -261,8 +263,10 @@ const Entries = memo(function Entries({
   }
   const captionLink = (part: LogPart) => cardLink(part, 'eventCard')
   const receiptLink: ReceiptLink = (part, key) => cardLink(part, 'card-mention', key)
-  return groups.map(({ turn, side, entries }, group) => (
-    <section className="eventGroup" key={group} data-hour12={timed && clock.hour12 || undefined}>
+  // A burst of run events can evict the oldest turn from the recent
+  // log. Preserve the other turns and their receipts as the window rolls.
+  return groups.map(({ start, turn, side, entries }) => (
+    <section className="eventGroup" key={start} data-hour12={timed && clock.hour12 || undefined}>
       {turn !== undefined && (
         <h3 className={'eventTurn ' + (side || '')}>
           {side && <Icon name={side} />}
@@ -335,7 +339,7 @@ function tintChanges(stream: HTMLElement, groups: Group[], batch: ChangeStep, si
     boardFlash(target, { style: 'tint', color, ms: 315, easing: 'ease-in-out' }).id = 'boardFeedback'
 }
 
-export const RecentLog = memo(function RecentLog({ view, history, liveStep, heist, replay, solver, open, detailed, timed, unread }: { timed: boolean; solver?: Side; unread?: boolean; detailed: boolean; view: View; history: ChangeStep[]; liveStep?: ChangeStep; heist?: Heist; replay?: Playback; open: () => void }) {
+export const RecentLog = memo(function RecentLog({ view, history, liveStep, heist, replay, solver, open, detailed, timed, unread, hidden }: { hidden?: boolean; timed: boolean; solver?: Side; unread?: boolean; detailed: boolean; view: View; history: ChangeStep[]; liveStep?: ChangeStep; heist?: Heist; replay?: Playback; open: () => void }) {
   const language = useLanguage()
   const { t } = language
   const art = useLogArt()
@@ -406,15 +410,22 @@ export const RecentLog = memo(function RecentLog({ view, history, liveStep, heis
     }
   }
   useLayoutEffect(() => {
-    if (!held) {
-      if (!replay) stream.current!.scrollTop = 0
-      return
-    }
-    const resize = new ResizeObserver(restore)
-    resize.observe(stream.current!)
-    resize.observe(stream.current!.firstElementChild!)
+    if (replay) return
+    const el = stream.current!
+    const slide = feedMotion()
+    let previous = 0
+    const resize = new ResizeObserver(() => {
+      const height = el.clientHeight
+      // Older rows stay under the stationary header. When following,
+      // the newest row moves with the bottom of the resized scrollport.
+      if (position.current) restore()
+      else if (height && previous) slide(el, previous - height)
+      previous = height
+    })
+    resize.observe(el)
+    if (held) resize.observe(el.firstElementChild!)
     return () => resize.disconnect()
-  }, [!!held])
+  }, [!!held, !!replay])
   useLayoutEffect(() => {
     const next = seen.current !== liveStep
     seen.current = liveStep
@@ -449,7 +460,7 @@ export const RecentLog = memo(function RecentLog({ view, history, liveStep, heis
     preview(undefined)
   }, [groups])
   return (
-    <section className="tape">
+    <section hidden={hidden} className={hidden ? undefined : 'tape'}>
       <div className="recentHeader">
         <button className="bare logLink" data-unread={unread || undefined} onClick={open} aria-haspopup="dialog">
           <Icon name="log" /> {t('Match log')} <span aria-hidden="true"><Glyph name="launch" /></span>
@@ -459,14 +470,16 @@ export const RecentLog = memo(function RecentLog({ view, history, liveStep, heis
           {held.updates ? t('{updates} new', { updates: held.updates }) : t('Latest')} <Glyph name="down" />
         </button>}
       </div>
-      <div className="recentStream" ref={stream} onScroll={replay ? undefined : scrolled}>
-        <div>
-          {more && <span ref={earlier} className="earlierEvents" aria-hidden="true" />}
-          <Entries live={!replay && !view.winner} timed={timed} detailed={detailed} groups={groups} preview={preview} inspect={inspect} compact puzzle={!!solver} />
+      <div className="recentWindow">
+        <div className="recentStream" ref={stream} onScroll={replay ? undefined : scrolled}>
+          <div>
+            {more && <span ref={earlier} className="earlierEvents" aria-hidden="true" />}
+            <Entries live={!replay && !view.winner} timed={timed} detailed={detailed} groups={groups} preview={preview} inspect={inspect} compact puzzle={!!solver} />
+          </div>
+          {!groups.length && <p>{t('Waiting for opening hands.')}</p>}
         </div>
-        {!groups.length && <p>{t('Waiting for opening hands.')}</p>}
       </div>
-      {hover && !detail && <img className="eventHover" src={art(hover)} alt="" />}
+      {hover && !detail && <CardPrint className="eventHover" art={art(hover)} />}
       {detail && <Inspect part={detail} close={() => inspect(undefined)} />}
     </section>
   )
@@ -671,7 +684,7 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
                 aria-label={t('Inspect') + ' ' + title(showing)}
                 aria-haspopup="dialog"
               >
-                <img src={art(showing)} alt={title(showing)} />
+                <CardPrint art={art(showing)} alt={title(showing)} />
                 <span>{t(hover ? 'Card preview' : 'Latest card')} · {t('Inspect')} <Glyph name="launch" /></span>
               </button>
               {print && <SystemRules print={print} />}

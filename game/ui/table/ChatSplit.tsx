@@ -2,6 +2,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Glyph } from '../icons.tsx'
 import { useStored } from '../storage.ts'
+import { feedMotion } from './panelMotion.ts'
 
 // Only the two scrolling bodies trade space. Keep both headers and the grip
 // reachable, even when the current decision leaves room for only one body.
@@ -25,10 +26,25 @@ export function ChatSplit({ dock, expanded, expand, children }: {
   const start = useRef<{ pointerId: number; y: number; offset: number; open: boolean }>(null)
   useLayoutEffect(() => {
     const streams = dock.parentElement!
+    const rail = handle.current!.parentElement!
+    const slide = feedMotion()
+    let top = rail.offsetTop, height = rail.offsetHeight
     const update = () => measure(Math.max(0, streams.clientHeight - 2 * header - grip))
-    const observer = new ResizeObserver(update)
+    const observer = new ResizeObserver(() => {
+      const y = rail.offsetTop, h = rail.offsetHeight
+      update()
+      slide(handle.current!, top - y)
+      slide(rail.querySelector<HTMLElement>('.talk')!, top - y)
+      // When reading history the messages follow the header. At the
+      // newest end they travel with the composer at the opposite edge.
+      if (!rail.querySelector('.chatLines[data-reading]'))
+        for (const el of rail.querySelectorAll<HTMLElement>('.chatBody > *')) slide(el, height - h)
+      top = y
+      height = h
+    })
     update()
     observer.observe(streams)
+    observer.observe(rail)
     return () => observer.disconnect()
   }, [dock])
 
@@ -38,11 +54,11 @@ export function ChatSplit({ dock, expanded, expand, children }: {
   const clamp = (n: number) => Math.max(min, Math.min(max, n))
   const share = drag ?? (collapsed ? 0 : saved)
   const log = !expanded || drag === 100 ? 100 : !split || !share ? 0 : clamp(share)
-  // Let layout apply the split on the same frame as the action panel.
-  // Pixel heights from ResizeObserver would restart the chat transition
-  // on every frame of the slide.
+  // Apply the preferred split and its limits in the same layout as the
+  // decision. The observer also updates the accessible divider range.
   const size = log === 100 ? header + grip
-    : `calc(100% - ${header}px - (100% - ${2 * header + grip}px) * ${log / 100})`
+    : !log ? `calc(100% - ${header}px)`
+    : `clamp(${header + grip + minChat}px, 100% - ${header}px - (100% - ${2 * header + grip}px) * ${share / 100}, 100% - ${header + minLog}px)`
 
   function reset() {
     save(initial)

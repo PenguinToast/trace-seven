@@ -26,6 +26,7 @@ import { animateDiscards, discardGrid } from './discardMotion.ts'
 import { zoneMoves } from './zoneMoves.ts'
 import { animateZoneMoves } from './zoneMotion.ts'
 import { animateShuffle } from './shuffleMotion.ts'
+import { rdLosses } from './archiveLoss.ts'
 import { animateTrash } from './trashFlight.ts'
 import { animateInstall } from './installMotion.ts'
 import { hostChanges } from './hosted.ts'
@@ -71,6 +72,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   const damage = useDamageCue()
   const [counters] = useState(() => new CounterMotion())
   const stopArc = useRef<FlightStop | undefined>(undefined)
+  const archive = useRef<FlightStop | undefined>(undefined)
   const [pileFlights] = useState(() => groupFlights())
   const [runs] = useState(() => new RunMotion())
   const stopTrace = useRef<(() => void) | undefined>(undefined)
@@ -78,6 +80,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     plays.clear()
     runs.clear()
     pileFlights()
+    archive.current?.()
+    archive.current = undefined
     stopArc.current?.()
     stopTrace.current?.()
     stopBoardAnimations()
@@ -146,6 +150,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     // real departure, including hosted cards leaving a scored agenda.
     const trash = v.winner ? [] : events.filter(e => e.kind === 'trash' || e.kind === 'sabotage')
       .filter(e => e.kind === 'sabotage' || (e.zone && !e.removed))
+    const archived = trash.flatMap(e => rdLosses(e, v.side))
     const { transfers, discards, reveals } = showPile && !rewound && p !== v ? zoneMoves(events, p, v, openFan) : { transfers: [], discards: [], reveals: [] }
     const picker = grid.current
     const payment = paid.current
@@ -157,6 +162,20 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const handArrivals = new Set<string>()
     for (const deal of [...redraws, ...draws]) for (const uid of deal.cards.keys()) handArrivals.add(uid)
     for (const e of transfers) if (e.handUid) handArrivals.add(e.handUid)
+    // The Runner can keep playing while the Corp reads a loss. Only
+    // supersede it when another receipt or a new prompt needs the space.
+    if (archive.current && (rewound || p !== v)) {
+      if (rewound || !showPile || archived.length || reveals.length || (v.prompt && v.prompt !== p.prompt) ||
+          (v.traceBid && !p.traceBid)) {
+        archive.current()
+        archive.current = undefined
+      } else if (!advanceFlight(archive.current)) archive.current = undefined
+    }
+    function showTrash() {
+      const stop = animateTrash(trash, archived, p, v, positions.current, cardArt, payment)
+      if (archived.length) archive.current = stop
+      else pileFlights.add(stop)
+    }
     if (rewound || events.length || transfers.length || v.winner || v.turn !== p.turn) {
       if (!rewound) rememberArrivals(positions.current)
       if (rewound || v.winner) pileFlights()
@@ -249,6 +268,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       }
     }
     if (document.documentElement.classList.contains('still')) {
+      if (archived.length) showTrash()
       plays.clear()
       positions.current.clear()
       rows.clear()
@@ -309,7 +329,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         track(animatePointChange(table.current!, side, p[side].points))
     }
     if (hits.length && !v.winner) track(animateDamage(hits, p, v, positions.current))
-    if (trash.length) track(animateTrash(trash, p, v, positions.current, cardArt, payment))
+    if (trash.length) showTrash()
     if (discards.length) track(animateDiscards(discards, p, positions.current, picker, cardArt))
     for (const redraw of redraws) track(animateRedraw(redraw, p, positions.current, cardArt))
     for (const draw of draws) {

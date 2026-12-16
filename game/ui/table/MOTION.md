@@ -18,6 +18,7 @@ Keep hit areas stable. Move a live pointer with a transform relative to its ring
 - [Controls](useTableControls.ts) index each copy’s offers once per decision and recompute routes for selection and drag. Keep those offers and faces tied to the current seat’s actual view. A new decision or reconnect may change legality even if the card looks identical.
 - [BoardCard](BoardCard.tsx) resolves the current action. [CardTile](CardTile.tsx) renders its plain display data. Compare only that copy’s display data across snapshots. Language and artwork remain reactive. Keep menus and hosted-card controls bound to the current decision.
 - [useTableEvents](useTableEvents.ts) forwards events to the most recently committed handlers. Never use it to derive labels, enabled states or other render inputs. Use explicit dependencies for computations. Use `useShallowStable` only with a fixed set of fields in a fixed order.
+- [CardPrint](../cards/CardPrint.tsx) and [hover previews](../cards/cardPreview.tsx) share the printing lookup. Only a successful thumbnail load registers an original URL. Preserve the print’s aspect ratio and key each image by its resolved URL so a late response can’t replace another face.
 - Take geometry measurements on changes to layout inputs, resize, or scroll that moves the measured items. Collect visibility and slot measurements before adding feedback. Mark out-of-flow lights with `data-motion-layer` so mounting or removing them won’t trigger another measurement of the whole mat. Never apply that marker to an element that takes up space.
 
 ### Profile changes
@@ -47,6 +48,7 @@ Use [motionLifecycle.ts](motionLifecycle.ts) for Web Animations on the board. Re
 | --- | --- | --- |
 | A beam, caption or transient highlight | `clearFlight` | Clears immediately |
 | A card already on its way to a pile or score area | `finishDeparture` | Speeds up from its current frame |
+| A Corp card trashed from R&D | [`readArchive`](archiveMotion.ts) | Keeps its reading time while the same space is available. A new receipt or prompt takes priority. |
 | A card landing in a hand | `trackArrivals` in [handOrigins.ts](handOrigins.ts) | Speeds up while preserving a possible departure |
 | A card waiting for a decision | `trackFlight` with `input: 'keep'` | Keeps moving until confirmation or natural completion |
 | Two surfaces turning inside the same fan | `trackLocalMotion` | Continues through input and scrolling |
@@ -70,7 +72,9 @@ When a flight uses the mat itself as an anchor, the browser can adjust the scrol
 
 ## Replace feedback in place
 
-For a [counter](counterCircuit.ts), sample the outgoing badge's opacity, scale and translation before replacing it in the same row. Let a credit already in flight finish. A [panel slide](panelMotion.ts) resumes from its current height. Refit that panel after a resize or fold, even if the menu is unchanged. Discard obsolete coordinates for the mat independently.
+For a [counter](counterCircuit.ts), sample the outgoing badge's opacity, scale and translation before replacing it in the same row. Let a credit already in flight finish.
+
+Lay out the [decision panel](panelMotion.ts) and its neighbors at their final sizes. Translate the new panel a few pixels and animate the feed surfaces from their previous positions. Keep the log header still. Anchor older entries to the top and the latest entries to the bottom. Preserve the reader’s saved position if the resized scrollport temporarily clamps it. Refit on resize or fold even if the menu is unchanged. Discard obsolete coordinates for the mat independently.
 
 ## Check interruptions
 
