@@ -31,6 +31,15 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Multiplayer menu motion · December 15, 2026
+
+- The build, release history and language checks passed. On browser build `9a7809d2`, opened and dismissed room settings as a waiting spectator and in a live match as a player and a spectator on all 68 emulations. Checked opening and closing transitions, pointer status and focus return with the top bar and compact menu.
+- Quick setup passed on all 68 with motion on and off. Checked both editors, side selection, nested format rules and cards, switch travel, resizing around spectator options and warnings, rapid reversals and rotation. Dismissed by Done, Close, Escape and the backdrop. An early card dismissal timed out once and passed with a longer wait.
+- Repeated the saved room setup, pointer consent and deal walkthrough on all 68 Chromium and WebKit emulations with reduced motion. Checked translated controls on the setup screen, in both editors and at Ready in all 12 languages at 320 × 568 and 568 × 320.
+- In both browsers at 568 × 320 and 1440 × 900, delayed room creation and pressed Escape. The player entered the created room whether the reply arrived during or after dismissal. Canceling before submission still left saved settings unchanged.
+- At those sizes and 320 × 568, changed the system motion preference during opening, dismissal, switching and warning transitions. Fixed a backdrop that briefly kept fading. Also checked the game's saved Reduce motion preference with system motion enabled.
+- Recorded a local multiplayer game with synchronized player and spectator views and a separate walkthrough of the menus. Physical devices, screen readers and animation frame rates remain untested.
+
 ## Multiplayer room setup and live pointers · December 15, 2026
 
 - The build, release history, language checks and all 530 server tests passed. On browser build `49c04872`, the room walkthrough passed on all 68 Chromium and WebKit emulations with disposable accounts. Checked room creation, the two settings dialogs, all four seat and spectator choices, hidden-card permissions and warnings, decklists, pointer and chat switches, focus return, dismissal and rotation. Checked room settings in the directory, waiting room and live match. Both players reviewed sharing and readied up for a real deal.

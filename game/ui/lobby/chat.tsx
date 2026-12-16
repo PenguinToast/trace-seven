@@ -68,10 +68,10 @@ export function LobbyChat({ conn, room, feed }: { conn: Connection; room?: RoomI
     <div className="mpChatHead">
       <h2><Icon name={icon} />{title}</h2>
       {watching && <button className="bare mpWatching" aria-label={t('Room settings')} aria-haspopup="dialog"
-        onClick={() => showSettings(true)}>
+        onClick={e => { e.currentTarget.focus({ preventScroll: true }); showSettings(true) }}>
         <strong>{room.title}</strong><Glyph name="info" />
       </button>}
-      {watching && settings && <Modal label={t('Room settings')} close={() => showSettings(false)}>
+      {watching && settings && <Modal menu label={t('Room settings')} close={() => showSettings(false)}>
         <h2>{t('Room settings')}</h2>
         <RoomSettings room={room} />
       </Modal>}

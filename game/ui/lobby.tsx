@@ -229,7 +229,8 @@ function Directory({ conn, nav, error, report, showInactive, includeInactive }: 
       <div className="mpLead">
         <header className="mpBanner mpHead">
           <h1>{t('Multiplayer')}</h1>
-          <button className="primary" disabled={!conn.online} onClick={() => create(true)}>
+          <button className="primary" disabled={!conn.online}
+            onClick={e => { e.currentTarget.focus({ preventScroll: true }); create(true) }}>
             <Glyph name="plus" />{t('Create room')}
           </button>
           <LobbySound />

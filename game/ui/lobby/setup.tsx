@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useLanguage } from '../i18n/language.tsx'
 import { fixedList, formats } from '../../catalog.ts'
@@ -10,7 +10,8 @@ import { rpc } from '../client.ts'
 import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import { defaultFormat, FormatPicker } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
-import { Modal } from '../shared.tsx'
+import { useMotionPreferences } from '../motionPreferences.tsx'
+import { dismissMenu, Modal } from '../shared.tsx'
 import { useStored } from '../storage.ts'
 import { Select } from '../Select.tsx'
 import { PointerIcon, pointerNotice, fullInfoWarning } from './RoomSettings.tsx'
@@ -39,6 +40,33 @@ type Setup = {
   enter: (room: string) => void
 }
 
+// Measure the natural content separately so the dialog and Done button
+// follow optional fields without stretching the type or retaining hidden inputs.
+function MenuBody({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const { reduce, systemReduced } = useMotionPreferences()
+  useLayoutEffect(() => {
+    if (reduce || systemReduced) return
+    const body = ref.current!
+    let previous: DOMRectReadOnly | undefined
+    let motion: Animation | undefined
+    const resize = new ResizeObserver(([{ contentRect: next }]) => {
+      const from = motion?.playState === 'running' ? body.getBoundingClientRect().height : previous?.height
+      motion?.cancel()
+      // Rotation and changes of pane width should reflow immediately.
+      if (previous?.width === next.width && from && Math.abs(next.height - from) > 1)
+        motion = body.animate([
+          { height: from + 'px', overflow: 'clip' },
+          { height: next.height + 'px', overflow: 'clip' },
+        ], { duration: 180, easing: 'ease-out' })
+      previous = next
+    })
+    resize.observe(body.firstElementChild!)
+    return () => { resize.disconnect(); motion?.cancel() }
+  }, [reduce, systemReduced])
+  return <div className="mpMenuBody" ref={ref}><div>{children}</div></div>
+}
+
 // Read on each open so a room created on another device counts, too.
 // Don't fall back to public seats if an account's settings fail to load.
 export function CreateRoom({ close, ...props }: Setup & { close: () => void }) {
@@ -51,17 +79,19 @@ export function CreateRoom({ close, ...props }: Setup & { close: () => void }) {
   }
   useEffect(fetchDefaults, [])
   return (
-    <Modal close={close} label={t('Create room')}>
+    <Modal menu close={close} label={t('Create room')}>
       <div className="mpSetup">
         <header className="mpSetupTitle">
           {props.user && <small>{t('Playing as @{name}', { name: props.user })}</small>}
           <h2>{t('Create room')}</h2>
         </header>
-        {defaults !== undefined ? <RoomForm {...props} defaults={defaults} />
-          : error ? <>
-            <span role="alert">{diagnostic(error)}</span>
-            <button disabled={!props.online} onClick={fetchDefaults}>{t('Retry')}</button>
-          </> : <span role="status">{t(props.online ? 'Loading…' : 'Reconnecting…')}</span>}
+        <MenuBody>
+          {defaults !== undefined ? <RoomForm {...props} defaults={defaults} />
+            : error ? <>
+              <span role="alert">{diagnostic(error)}</span>
+              <button disabled={!props.online} onClick={fetchDefaults}>{t('Retry')}</button>
+            </> : <span role="status">{t(props.online ? 'Loading…' : 'Reconnecting…')}</span>}
+        </MenuBody>
       </div>
     </Modal>
   )
@@ -84,7 +114,7 @@ function SharingSwitch({ name, label, note, icon, checked, change }: {
     aria-label={label} aria-describedby={desc} aria-checked={checked} onClick={() => change(!checked)}>
     {icon}
     <span><strong>{label}</strong><small id={desc}>{note}</small></span>
-    <span className="mpToggle" aria-hidden="true">{t(checked ? 'On' : 'Off')}<i /></span>
+    <span className="mpToggle" aria-hidden="true"><span>{t('On')}</span><span>{t('Off')}</span><i /></span>
   </button>
 }
 
@@ -111,13 +141,16 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
   }
   const [busy, wait] = useState(false)
   const [error, report] = useState<string | Message>('')
-  async function create() {
+  async function create(control: HTMLElement) {
     if (busy || !online) return
     wait(true)
     try {
-      enter(await rpc<string>('room', { name, title, format, side, openDecklists, livePointers, private: access !== 0,
+      const room = await rpc<string>('room', { name, title, format, side, openDecklists, livePointers, private: access !== 0,
         spectators, publicSpectators: access !== 0 && audience === 'public',
-        allowSpectatorChat, fullInfo: hidden !== 'off', publicFullInfo }))
+        allowSpectatorChat, fullInfo: hidden !== 'off', publicFullInfo })
+      // Dismissing setup while waiting cannot cancel the new seat.
+      if (!control.isConnected || control.closest('dialog[inert]')) return enter(room)
+      dismissMenu(control, () => enter(room))
     } catch (e) {
       report(errorMessage(e))
       wait(false)
@@ -132,7 +165,7 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
         t(livePointers ? 'Live pointers on' : 'Live pointers off'),
         t(allowSpectatorChat && spectators ? 'Shared chat' : 'Players-only chat')] },
   } as const
-  const warning = hidden !== 'off' && <span className="mpFullInfo">{fullInfoWarning(publicFullInfo, t)}</span>
+  const warning = hidden !== 'off' && <span key={hidden} className="mpFullInfo">{fullInfoWarning(publicFullInfo, t)}</span>
   const directory = <small className="mpDirectoryNote">{t('The lobby shows every room’s name and chosen identities.')}</small>
   return (
     <>
@@ -141,7 +174,7 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
         <input autoComplete="off" maxLength={roomTitleLimit} placeholder={tableName(name.trim() || 'Guest')}
           value={title} readOnly={busy} onChange={e => { setTitle(e.target.value); report('') }}
           onKeyDown={e => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) create()
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) create(e.currentTarget)
           }} />
       </label>
       <div className="mpBasics">
@@ -161,7 +194,7 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
       </div>
       <div className="mpOptions">
         {(['access', 'share'] as const).map(key => <button key={key} className="mpOption" data-page={key}
-          aria-haspopup="dialog" disabled={busy} onClick={e => { e.currentTarget.focus(); show(key) }}>
+          aria-haspopup="dialog" disabled={busy} onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(key) }}>
           <Glyph name={groups[key].icon} />
           <span><strong>{groups[key].label}</strong><small>{groups[key].summary.join(' · ')}</small></span>
           <Glyph name="chevron" />
@@ -171,7 +204,7 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
       {error && <span role="alert">{diagnostic(error)}</span>}
       <div className="mpCreate">
         {directory}
-        <button className={'primary ' + side} disabled={busy || !online} onClick={create}>
+        <button className={'primary ' + side} disabled={busy || !online} onClick={e => create(e.currentTarget)}>
           {busy ? t('Creating room…') : t('Create as {side}', { side: t(sideName(side)) })} <Glyph name="arrow" />
         </button>
       </div>
@@ -179,40 +212,44 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
         <Modal close={() => show(undefined)} label={groups[page].label}>
           <div className="mpSetupOptions">
             <header className="mpSetupTitle"><small>{t('Create room')}</small><h2>{groups[page].label}</h2></header>
-            {page === 'access' ? <>
-              <div className="mpPair mpAccessChoices">
-                {accessChoices.map((c, i) => <button key={i} data-access={i} aria-pressed={i === access}
-                  onClick={() => changeAccess(i)}>
-                  <span>
-                    <strong>{t(c.seats)}</strong>
-                    <small>{t(c.watch)}{!access && i > 1 && c.audience === defaults?.audience && ' · ' + t('Saved')}</small>
-                  </span>
-                </button>)}
-              </div>
-              {directory}
-              {spectators && <label>{t('Cards spectators can see')}
-                <Select name="hidden" value={hidden} onChange={e => share(e.currentTarget.value as RoomDefaults['hidden'])}>
-                  <option value="off">{t(cardVisibility.off)}</option>
-                  <option value="link">{t(cardVisibility.link)}</option>
-                  {audience === 'public' && <option value="public">{t(cardVisibility.public)}</option>}
-                </Select>
-              </label>}
-            </> : <div className="mpOptions">
-              <SharingSwitch name="lists" icon={<Glyph name="deck" />} label={t('Open decklists')}
-                note={t('Both players can see each other’s starting list before mulligans.')}
-                checked={openDecklists} change={setOpenDecklists} />
-              <SharingSwitch name="dots" icon={<PointerIcon />} label={t('Live pointers')}
-                note={pointerNotice(spectators, t)} checked={livePointers} change={setPointers} />
-              {spectators
-                ? <SharingSwitch name="chat" icon={<Glyph name="chat" />} label={t('Spectator chat')}
-                    note={t('Players and spectators share this chat throughout the game.')}
-                    checked={allowSpectatorChat} change={setSpectatorChat} />
-                : <div className="mpOption"><Glyph name="chat" />
-                    <span><strong>{t('Players-only chat')}</strong><small>{t('No spectators')}</small></span>
-                  </div>}
-            </div>}
-            <div aria-live="polite">{warning}</div>
-            <button className={'primary ' + side} onClick={() => show(undefined)}>{t('Done')} <Glyph name="check" /></button>
+            <MenuBody>
+              {page === 'access' ? <>
+                <div className="mpPair mpAccessChoices">
+                  {accessChoices.map((c, i) => <button key={i} data-access={i} aria-pressed={i === access}
+                    onClick={() => changeAccess(i)}>
+                    <span>
+                      <strong>{t(c.seats)}</strong>
+                      <small>{t(c.watch)}{!access && i > 1 && c.audience === defaults?.audience && ' · ' + t('Saved')}</small>
+                    </span>
+                  </button>)}
+                </div>
+                {directory}
+                {spectators && <label>{t('Cards spectators can see')}
+                  <Select name="hidden" value={hidden} onChange={e => share(e.currentTarget.value as RoomDefaults['hidden'])}>
+                    <option value="off">{t(cardVisibility.off)}</option>
+                    <option value="link">{t(cardVisibility.link)}</option>
+                    {audience === 'public' && <option value="public">{t(cardVisibility.public)}</option>}
+                  </Select>
+                </label>}
+              </> : <div className="mpOptions">
+                <SharingSwitch name="lists" icon={<Glyph name="deck" />} label={t('Open decklists')}
+                  note={t('Both players can see each other’s starting list before mulligans.')}
+                  checked={openDecklists} change={setOpenDecklists} />
+                <SharingSwitch name="dots" icon={<PointerIcon />} label={t('Live pointers')}
+                  note={pointerNotice(spectators, t)} checked={livePointers} change={setPointers} />
+                {spectators
+                  ? <SharingSwitch name="chat" icon={<Glyph name="chat" />} label={t('Spectator chat')}
+                      note={t('Players and spectators share this chat throughout the game.')}
+                      checked={allowSpectatorChat} change={setSpectatorChat} />
+                  : <div className="mpOption"><Glyph name="chat" />
+                      <span><strong>{t('Players-only chat')}</strong><small>{t('No spectators')}</small></span>
+                    </div>}
+              </div>}
+              <div aria-live="polite">{warning}</div>
+            </MenuBody>
+            <button className={'primary ' + side} onClick={e => dismissMenu(e.currentTarget, () => show(undefined))}>
+              {t('Done')} <Glyph name="check" />
+            </button>
           </div>
         </Modal>, document.body)}
     </>

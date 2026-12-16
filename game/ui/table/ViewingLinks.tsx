@@ -40,12 +40,13 @@ export function RoomTitle({ snap, offline, title }: Props & { title?: string }) 
   const [open, show] = useState(false)
   return <>
     <button className="bare roomContext" title={t('{0} · Room settings', { 0: title ?? snap.brief.title })}
-      aria-label={t('Room settings')} aria-haspopup="dialog" onClick={() => show(true)}>
+      aria-label={t('Room settings')} aria-haspopup="dialog"
+      onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(true) }}>
       {title && <small className="context">{title}</small>}
       <ViewerCount snap={snap} offline={offline} />
       <Glyph name="info" />
     </button>
-    {open && <Modal label={t('Room settings')} close={() => show(false)}>
+    {open && <Modal menu label={t('Room settings')} close={() => show(false)}>
       <RoomDetails snap={snap} offline={offline} />
     </Modal>}
   </>
