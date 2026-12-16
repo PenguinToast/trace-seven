@@ -34,7 +34,9 @@ function Badge({ stat, children, label, warning, open, armed, detail }: {
   )
 }
 
-function Memory({ used, limit, controls }: { used: number; limit: number; controls?: BoardControls }) {
+type MemoryControls = Pick<BoardControls, 'v' | 'open'>
+
+function Memory({ used, limit, controls }: { used: number; limit: number; controls?: MemoryControls }) {
   const { t } = useLanguage()
   const banks = limit > 0 && limit <= maxMemoryBanks && used >= 0
   const armed = controls?.v.reviewPrograms
@@ -61,7 +63,7 @@ function Memory({ used, limit, controls }: { used: number; limit: number; contro
 }
 
 export function SeatStats({ player, side, editTags, memoryControls }: {
-  player: Player; side: Side; editTags?: () => void; memoryControls?: BoardControls
+  player: Player; side: Side; editTags?: () => void; memoryControls?: MemoryControls
 }) {
   const { t } = useLanguage()
   const { memory = 0, maxMemory = 0, tags = 0, badPub = 0 } = player

@@ -1095,5 +1095,12 @@
     "changes": [
       "On your turn, you can now click or tap in quick succession to repeat Gain 1 credit or certain card abilities that take or store credits."
     ]
+  },
+  {
+    "id": "repeat-board-actions",
+    "title": "Rapid advances and abilities",
+    "changes": [
+      "On the board, you can now quickly repeat Advance, Remove a tag and more card abilities. Repeats stop when the action changes."
+    ]
   }
 ]

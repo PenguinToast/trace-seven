@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type SyntheticEvent } from 'react'
+import { useLayoutEffect, useMemo, useRef, type SyntheticEvent } from 'react'
 import type { board } from './board.ts'
 import { installedSelector, midX, visibleBox } from './motionElements.ts'
 
@@ -67,5 +67,6 @@ export function useActionPreview(menu: ReturnType<typeof board>, drag: string) {
     onPointerEnter: show, onPointerLeave: leave,
     onFocus: show, onBlur: leave,
   } : undefined
-  return { link, show, clear }
+  // All three handlers close over only the active DOM marker.
+  return useMemo(() => ({ link, show, clear }), [])
 }

@@ -7,10 +7,10 @@ import { richText } from '../shared.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import { hostedRows } from './hosted.ts'
 import { hostedStatus } from './HostedCards.tsx'
-import type { BoardControls } from './useTableControls.ts'
+import type { BoardControls, TableControls } from './useTableControls.ts'
 import './hostInspector.css'
 
-export function HostInspector({ host, controls }: { host: Face; controls: BoardControls }) {
+export function HostInspector({ host, zone, controls }: { host: Face; zone: TableControls['zone']; controls: BoardControls }) {
   const { title, label: actionLabel, text, t, translate } = useLanguage()
   const { menu, control, pressed, disabled, breaks } = controls
   // Keep ambiguous plays and selected subroutines on normal card controls.
@@ -42,7 +42,7 @@ export function HostInspector({ host, controls }: { host: Face; controls: BoardC
           const nested = parent !== host
           const caption = [nested && translate(msg('On {0}', title(parent))), hostedStatus(face, t)].filter(Boolean).join('\n')
           return <div key={face.uid} data-nested={nested || undefined} data-source={!!ability || undefined}>
-            <BoardCard face={face} controls={controls} owner={cards[face.id ?? '']?.side ?? 'runner'} inZone
+            <BoardCard face={face} controls={controls} owner={cards[face.id ?? '']?.side ?? 'runner'} zone={zone}
               copyNumber={copies.get(face.uid)} hostCaption={caption} />
             {ability && footer?.face !== face && actionButton(face, ability)}
           </div>

@@ -25,7 +25,9 @@ export function DiscardShortcuts({ sides, controls }: { sides: Side[]; controls:
   </div>
 }
 
-export function ExtraPiles({ side, controls }: { side: Side; controls: BoardControls }) {
+type ResourceControls = Pick<BoardControls, 'v' | 'editor' | 'lockdown' | 'inspect' | 'open'>
+
+export function ExtraPiles({ side, controls }: { side: Side; controls: ResourceControls }) {
   const { t, quantity } = useLanguage()
   const cards = controls.v[side].other.filter(face => face !== controls.lockdown?.face)
   if (!cards.length) return null
@@ -43,7 +45,7 @@ export function ExtraPiles({ side, controls }: { side: Side; controls: BoardCont
   </div>
 }
 
-export function ClickReadout({ side, controls, dock }: { side: Side; controls: BoardControls; dock?: boolean }) {
+export function ClickReadout({ side, controls, dock }: { side: Side; controls: Pick<ResourceControls, 'v' | 'editor'>; dock?: boolean }) {
   const { t, locale } = useLanguage()
   const p = controls.v[side]
   const clicks = side === 'runner' ? 4 : 3
@@ -55,10 +57,12 @@ export function ClickReadout({ side, controls, dock }: { side: Side; controls: B
   </Readout>
 }
 
-export function SeatResources({ side, controls, openList }: { side: Side; controls: BoardControls; openList: boolean }) {
+export function SeatResources({ side, controls, openList, available, guided }: {
+  side: Side; controls: ResourceControls; openList: boolean; available: number; guided: boolean
+}) {
   const { t, quantity, locale, text } = useLanguage()
   const english = locale === 'en'
-  const { v, menu, zone, guidedPile, inspect, open } = controls
+  const { v, inspect, open } = controls
   const p = v[side]
   const runner = side === 'runner'
   const runCredits = runner ? v.run?.credits ?? 0 : 0
@@ -68,7 +72,6 @@ export function SeatResources({ side, controls, openList }: { side: Side; contro
   const handIcon = runner ? 'hand' : centrals.hq.icon
   const deckIcon = runner ? 'deck' : centrals.rd.icon
   const discardIcon = centrals.archives.icon
-  const available = menu.piles[side].size
 
   function handButton(compact: boolean) {
     const over = p.handSize < 0 ? t('Below zero') : p.hand.length > p.handSize ? t('{0} over', { 0: p.hand.length - p.handSize }) : ''
@@ -121,7 +124,7 @@ export function SeatResources({ side, controls, openList }: { side: Side; contro
         help={runner
           ? 'The Runner’s discard pile. Both players can see these cards. Some abilities let the Runner use cards from here again.'
           : 'The Corp’s discard pile. Some cards go here facedown. When the Runner breaches Archives, they turn faceup and the Runner can steal agendas here.'}
-        {...here(!zone && guidedPile === side && (runner || menu.targets.has('archives')))}
+        {...here(guided)}
         open={() => controls.editor ? controls.editor.zone(runner ? 'heap' : 'archives') : inspect(discardPile(v, side))}>
         <Icon name={discardIcon} />
         {!!available && <span className="readyPileName">{t(discard)}</span>}{p.discard.length}

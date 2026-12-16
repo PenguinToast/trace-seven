@@ -44,8 +44,7 @@ function muteSweep(el: Element, direction: 'on' | 'off') {
 
 // A single resolution can change a card, its host, a pile and both
 // balances. Pulse each visible surface once, without moving hit targets.
-export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: Map<Element, Animation>, cardArt: Artwork,
-  deposits: CardPayout[]) {
+export function preparePulses(targets: BoardChange[], rows: ChangeRow[], active: Map<Element, Animation>) {
   if (document.documentElement.classList.contains('still')) return
   const mat = document.querySelector('.table')
   if (!mat) return
@@ -111,6 +110,12 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
   // Compact and expanded boards share a snapshot but hide different
   // readouts. Check the whole batch before adding any animation layers.
   const visible = [...elements].filter(([el]) => el.checkVisibility?.() !== false)
+  return { active, mat, seat, totals, visible, memory, cardEffects }
+}
+
+export function pulseChanges(batch: ReturnType<typeof preparePulses>, cardArt: Artwork, deposits: CardPayout[]) {
+  if (!batch) return
+  const { active, mat, seat, totals, visible, memory, cardEffects } = batch
   function track(el: Element, pulse: Animation) {
     pulse.id ||= 'boardFeedback'
     active.set(el, pulse)

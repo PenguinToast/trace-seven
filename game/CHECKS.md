@@ -37,6 +37,35 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Repeatable board actions and local rendering · December 15, 2026
+
+- The build, type and translation checks and release history passed. All 3,139 tests passed on a full rerun after a guest registration request hit a connection reset during the concurrent checks. Restarted the local game and verified its health response, HTML, JavaScript, CSS and live release highlights for `a3080bef`.
+- On build `2a9891fb`, the [rapid-action walkthrough](tests/audit/rapidActions.mjs) passed in all 68 emulated layouts. Held the first move until all presses arrived. Checked three credit payouts, individual Undo, stopping advances when Score appeared, removing the final tag without drawing, and spending counters from the board and the encounter panel with no clicks left.
+- At 382 × 580, 568 × 320 and 1440 × 900 in both browsers, reordered and delayed the receipt or board update by 300 ms. Checked Undo after each payout, repeated keyboard Gain and Remove a tag, exhausting counters and repeat advances on an unrezzed asset. An extra touch on the new Score or Draw control did nothing, even when WebKit reported a fresh tap. A later deliberate Score succeeded. An agenda offering both Score and Advance kept the remaining click.
+- All 68 layouts passed trace bidding by both seats, shortcut hints, opening the log by button and keyboard without losing the bid, inline inspection, rotation, full-card inspection and dismissal. Holding C, Enter or Space still made only one move on desktop. During a trace, the existing inline reader has less than a line of space at 320 × 568, 382 × 580, 382 × 618, 385 × 571 and 385 × 609. The full card and bid controls remained reachable.
+- Compared temporary render counters with `25869cd2` on the same 24-card board in Chromium at 1440 × 900 and 390 × 844. Opening or closing the menu went from rendering all 24 cards to skipping the mat, rail and decision desk. Selecting one card or backing out rendered one tile. Three payouts went from 162 card renders to 13 tile renders. The lightweight components that bind cards to the current decision still ran 90 times in that burst. Counts vary with arrival order.
+- In a separate 1440 × 900 trace with four ice and three programs, hand rectangle reads during three payouts fell from 114 to 42 and server dimension reads from 483 to 342. Three opens and closes of the hand viewer went from 318 hand-related geometry, style and animation reads to zero. Native dialog layout still ran.
+- Reran rapid actions on `a3080bef` in all 68 layouts, including short landscape and every Duo configuration. Checked 51 compact menus and 17 Match dialogs, their tinted backdrops, transparent card menus, Escape, rotation where emulation supported it and a subsequent burst. Used right-click on desktop and Shift+F10 on touch layouts. Chromium at 594 × 406 timed out on a second encounter ability during concurrent runs and passed in isolation.
+- On `2a9891fb` and `a9270b64`, all 68 layouts passed hand fit settings, the hand viewer, fan lift, rotation, ice installation, replacement counter badges, click and balance pulses, Undo, reduced motion and rig reordering. Retried a missed badge at 568 × 320 in Chromium and a page load at 667 × 375 in WebKit. Both seats’ draws and anonymous moving card backs passed at 320 × 568, 568 × 320 and 1440 × 900 in both browsers with the active page in front.
+- In all 68 layouts on `a9270b64`, the server panel ignored decorative effects but still measured a change to the panel in the same batch. At 568 × 320 and 1440 × 900, a fading ripple went from 114 server dimension reads to zero.
+- The program installation walkthrough passed all 68 layouts across `a9270b64` and `a3080bef`. Checked disabled reasons, card menus, review, installation from hand and host, replacement choices, memory preferences, rotation and desktop drag. Six payment and eight hosted-card scenarios also passed at 390 × 844, 568 × 320 and 1440 × 900 in Chromium. For the hosted-card check on small touch screens, waited for the tap guard before doing a different action in the same spot.
+- WebKit used mouse drags. These checks used emulated devices and did not cover native long presses, physical GPU frame delivery or independent translation review.
+
+### Populated table benchmark
+
+Alternated `25869cd2` and `a3080bef` in [headless Chromium](bench/table.mjs) on the same Mac. These are medians of three runs per build after the other browser checks ended. Script, style and layout times cover the whole sequence. Frame intervals are gaps between animation callbacks.
+
+| Viewport | Sequence | Script + style + layout (ms) | Layout passes | 95th percentile interval (ms) | 99th percentile interval (ms) |
+| --- | --- | --- | --- | --- | --- |
+| 1440 × 900 | Menu ×5 | 102.7 → 94.2 | 17 → 17 | 41.8 → 16.6 | 50.1 → 17.5 |
+| 1440 × 900 | Inspect and back | 42.1 → 42.0 | 55 → 55 | 10.0 → 9.2 | 33.2 → 10.3 |
+| 1440 × 900 | Payout ×3 | 109.0 → 95.7 | 64 → 56 | 9.8 → 9.0 | 16.7 → 10.3 |
+| 390 × 844 | Menu ×5 | 114.2 → 104.8 | 51 → 51 | 9.5 → 9.8 | 10.2 → 10.3 |
+| 390 × 844 | Inspect and back | 39.9 → 37.8 | 55 → 55 | 9.5 → 9.7 | 10.2 → 10.4 |
+| 390 × 844 | Payout ×3 | 110.5 → 103.3 | 58 → 52 | 9.8 → 10.1 | 16.6 → 16.2 |
+
+Five menu cycles used 28.8 → 13.6 ms of script on desktop and 29.9 → 16.2 ms on the phone. Menu style time rose from 71.4 to 78.2 ms and 79.0 to 83.3 ms respectively. Desktop match dialogs now use the phone’s tinted backdrop without a viewport blur. Phone callback intervals changed little. Resizing the decision panel during inspection still required layout.
+
 ## Rapid credit actions and board performance · December 15, 2026
 
 - The build, release history, language and type checks and all 3,137 tests passed. Verified the local server’s build, bundles and release highlights after restarting it.

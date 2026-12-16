@@ -1,6 +1,6 @@
 import { english, joinMessages, msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
 import { StrengthReadout } from '../cards/CardTokens.tsx'
 import { breakCost, canBreak } from '../../engine/breakPlan.ts'
@@ -23,14 +23,16 @@ const none: number[] = []
 
 // A selection is local to this decision. The board and the sidebar always
 // quote the same targets, including when only part of the ice is affordable.
-export function useBreakSelection(actions: Action[], chosen?: Face) {
+export function useBreakSelection(actions: Action[] | undefined, chosen?: Face) {
   const [picked, pick] = useState(none)
-  const offers = actions.filter((a): a is Offer => !!a.breakQuote && (!chosen || a.card === chosen.uid))
-  const sources = picked.length ? offers.filter(a => canBreak(a.breakQuote, picked)) : []
-  const toggle = (index: number) => pick(
-    picked.includes(index) ? picked.filter(i => i !== index) : [...picked, index].sort((a, b) => a - b)
-  )
-  return { picked, sources, offers, pick, toggle, clear: () => pick(none) }
+  return useMemo(() => {
+    const offers = (actions ?? []).filter((a): a is Offer => !!a.breakQuote && (!chosen || a.card === chosen.uid))
+    const sources = picked.length ? offers.filter(a => canBreak(a.breakQuote, picked)) : []
+    const toggle = (index: number) => pick(
+      picked.includes(index) ? picked.filter(i => i !== index) : [...picked, index].sort((a, b) => a - b)
+    )
+    return { picked, sources, offers, pick, toggle, clear: () => pick(none) }
+  }, [actions, chosen, picked])
 }
 
 const subroutine = glossaryEntry('Subroutine')!

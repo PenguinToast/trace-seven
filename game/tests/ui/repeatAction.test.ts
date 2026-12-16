@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Snapshot } from '../../protocol.ts'
-import { canBuffer, nextRepeat } from '../../ui/table/repeatAction.ts'
-import { fixture, install, live, start } from '../rulings/corpRulingsHelpers.ts'
+import { canBuffer, nextRepeat, repeatLimit } from '../../ui/table/repeatAction.ts'
+import { agenda, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { Match } from '../../engine.ts'
+import { findPuzzle } from '../../puzzles/index.ts'
+import { puzzleDecks } from '../../puzzles/setup.ts'
+import type { Side } from '../../types.ts'
+
+function snapshots(g: Match, side: Side = 'corp') {
+  return (revision: number): Snapshot => ({
+    brief: { id: 'table', revision, title: '', side, branch: 0, at: 1, shared: false, share: false, rematch: false },
+    view: g.project(side), undo: g.frame().reversible, step: revision, lastDecisionBy: side,
+  })
+}
 
 test('rapid payouts follow the same copy through changed move keys and stop when it empties', () => {
   const g = fixture()
@@ -11,10 +22,7 @@ test('rapid payouts follow the same copy through changed move keys and stop when
   const other = live(g, 'regolith_mining_license')
   install(g, 'regolith_mining_license', 'new')
   start(g)
-  const snap = (revision: number): Snapshot => ({
-    brief: { id: 'table', revision, title: '', side: 'corp', branch: 0, at: 1, shared: false, share: false, rematch: false },
-    view: g.project('corp'), undo: true, step: revision, lastDecisionBy: 'corp',
-  })
+  const snap = snapshots(g)
   const first = snap(1)
   const { view } = first
   const payout = view.actions.find(a => a.card === mine.uid)!
@@ -38,4 +46,42 @@ test('rapid payouts follow the same copy through changed move keys and stop when
   const third = snap(3)
   assert.ok(third.view.actions.some(a => a.card === other.uid))
   assert.equal(nextRepeat(second, next, third), undefined)
+})
+
+test('rapid advances stop when the card offers Score, even if overadvancement is still legal', () => {
+  const g = fixture()
+  const card = agenda(g, 'offworld_office')
+  card.counters.advancement -= 2
+  start(g)
+  const snap = snapshots(g)
+  const first = snap(1)
+  const advance = first.view.actions.find(a => a.card === card.uid && a.kind === 'advance')!
+  assert.ok(canBuffer(first.view, advance))
+  g.apply('corp', advance.key)
+  const second = snap(2)
+  const next = nextRepeat(first, advance, second)!
+  g.apply('corp', next.key)
+  const third = snap(3)
+  assert.deepEqual(third.view.actions.filter(a => a.card === card.uid).map(a => a.kind).sort(), ['advance', 'score'])
+  assert.equal(nextRepeat(second, next, third), undefined)
+})
+
+test('paid repeats can spend counters without clicks but cannot switch to different ice', () => {
+  const base = findPuzzle('pressure-test')!
+  const puzzle = { ...base, rig: [{ id: 'leech', counters: { virus: 2 } }], servers: [{ id: 'hq', ice: ['pharos'] }] }
+  const { corp, runner } = puzzleDecks(puzzle)
+  const g = new Match('counter-repeat', corp, runner, undefined, puzzle)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+  if (g.project('runner').phase === 'approach-ice') step(g, 'continue')
+  const snap = snapshots(g, 'runner')
+  const first = snap(1)
+  const weaken = first.view.actions.find(a => a.id === 'leech')!
+  assert.ok(canBuffer(first.view, weaken))
+  assert.equal(repeatLimit(first.view, weaken), 2)
+  g.apply('runner', weaken.key)
+  const second = snap(2)
+  const next = nextRepeat(first, weaken, second)!
+  assert.equal(repeatLimit(second.view, next), 1)
+  second.view.run!.ice = 'other'
+  assert.equal(nextRepeat(first, weaken, second), undefined)
 })

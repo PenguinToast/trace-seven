@@ -153,7 +153,7 @@ export function useLivePointers(match: TableProps, controls: TableControls, root
   const side = snap.spectator ? undefined : snap.brief.side
   const { board, popup } = controls
   const privatePick = board.chosen && board.v[board.v.side].hand.includes(board.chosen)
-  const share = active && !!side && !privatePick && !board.drag && !board.zone && !board.reading && !popup && !snap.rewind
+  const share = active && !!side && !privatePick && !board.drag && !controls.zone && !board.reading && !popup && !snap.rewind
   const receive = useRef<(pointer: BoardPointer) => void>(undefined)
 
   useLayoutEffect(() => {

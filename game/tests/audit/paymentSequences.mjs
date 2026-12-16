@@ -85,6 +85,8 @@ async function breakReward(width) {
     assert.equal(g.runner.credits, 29)
     for (const s of [t.runner, t.corp]) {
       const log = await s.openLog()
+      // Wide logs default to showing timestamps beside the captions.
+      await log.locator('.eventTimeMode').selectOption('off')
       const lines = log.locator('.eventLine')
       const last = (await lines.allInnerTexts()).slice(-2).map(text => text.trim())
       assert.deepEqual(last, ['Bukhgalter fully breaks Karunā · 4₡', 'Runner gains 2₡ · Bukhgalter'])

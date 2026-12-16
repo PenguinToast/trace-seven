@@ -10,7 +10,26 @@ Keep the desktop grid row explicit. An implicit auto row makes the browser measu
 
 Keep hit areas stable. Move a live pointer with a transform relative to its ring and fade transient highlights with opacity. Let the browser release those layers when motion ends. Trace a real sequence of moves and check layout, paint and compositing before adding layer hints.
 
-[Credit repeats](repeatAction.ts) are independent of animation timing. Each extra press needs the previous command’s acknowledgement and the next undoable decision with the same legal offer. Keep animations interruptible even on a fast local connection.
+[Repeated actions](repeatAction.ts) are independent of animation timing. Each extra press needs the previous command’s acknowledgement and the next undoable decision with the same legal offer. Keep animations interruptible even on a fast local connection.
+
+### Keep local updates local
+
+- [Table](Table.tsx) shares one decision and selection across the mat, rail, desk and dialogs. Pass each region just the state it displays. Keep popup contents and hints outside the board props. For example, the Archives tab needs to know when a discard choice is open. It doesn’t need the contents of the hand viewer.
+- [Controls](useTableControls.ts) index each copy’s offers once per decision and recompute routes for selection and drag. Keep those offers and faces tied to the current seat’s actual view. A new decision or reconnect may change legality even if the card looks identical.
+- [BoardCard](BoardCard.tsx) resolves the current action. [CardTile](CardTile.tsx) renders its plain display data. Compare only that copy’s display data across snapshots. Language and artwork remain reactive. Keep menus and hosted-card controls bound to the current decision.
+- [useTableEvents](useTableEvents.ts) forwards events to the most recently committed handlers. Never use it to derive labels, enabled states or other render inputs. Use explicit dependencies for computations. Use `useShallowStable` only with a fixed set of fields in a fixed order.
+- Take geometry measurements on changes to layout inputs, resize, or scroll that moves the measured items. Collect visibility and slot measurements before adding feedback. Mark out-of-flow lights with `data-motion-layer` so mounting or removing them won’t trigger another measurement of the whole mat. Never apply that marker to an element that takes up space.
+
+### Profile changes
+
+With the [responsive browser setup](../../CHECKS.md#responsive-ui-checks), run from `game/` after building.
+
+```sh
+./with-bun ./postgres run node --experimental-strip-types --test bench/table.mjs
+./with-bun ./postgres run node --experimental-strip-types --test tests/audit/rapidActions.mjs
+```
+
+The [benchmark](../../bench/table.mjs) opens and dismisses the menu, inspects one card and takes three payouts on a populated board. Compare several runs on the same machine without other builds or browser tests. It reports Chromium script, style and layout time in milliseconds, layout counts and the 95th and 99th percentiles of animation-frame callback intervals. Callback intervals don’t measure display or GPU frame delivery. The [walkthrough](../../tests/audit/rapidActions.mjs) holds the first request so all the inputs land before the next decision. Each move still needs its own confirmation.
 
 ## Choose the lifetime
 

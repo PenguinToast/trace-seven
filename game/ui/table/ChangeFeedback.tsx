@@ -21,7 +21,7 @@ import { english } from '../../engine/messages.ts'
 import { CostBreakdown, PrivateCost } from './LogCost.tsx'
 import { cardPayouts, changeHistory, hasDetails, destinationName, runCreditChange, statusChange, subroutineReceipt, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardMessage } from './agendaFeedback.ts'
-import { pulseChanges } from './changeMotion.ts'
+import { preparePulses, pulseChanges } from './changeMotion.ts'
 import { showMark } from './ServerMark.tsx'
 import { showShift } from './turnShift.ts'
 import { showClicks } from './clickMotion.ts'
@@ -122,8 +122,11 @@ export function useChangeFeedback({ snap, review, editor }: TableProps, { motion
         if (stop) splices.current.push(stop)
       }
       const payouts = cardPayouts(rows, view.cascades)
+      // Check visibility before counters add layers. Once the counters
+      // are in place the remaining surfaces can pulse without a reflow.
+      const batch = preparePulses(targets, rows, pulses.current)
       counters.show(targets, view.corp.discard)
-      pulseChanges(targets, rows, pulses.current, cardArt, payouts.deposits)
+      pulseChanges(batch, cardArt, payouts.deposits)
       if (!view.winner) for (const change of targets) {
         if (change.clicks) {
           const stop = showClicks(change.side, change.clicks)

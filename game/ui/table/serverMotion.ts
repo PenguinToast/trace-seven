@@ -11,8 +11,8 @@ type Server = Slot & { pieces: Map<HTMLElement, Slot>; cards: number; placeholde
 
 // Anchor the server at its title end. Measure layout before starting any
 // motion, independently of ice rotation, hover and glides in progress.
-function layout(site: HTMLElement, corp: boolean): Server {
-  const width = site.offsetWidth, height = site.offsetHeight
+function layout(site: HTMLElement, corp: boolean, width = site.offsetWidth): Server {
+  const height = site.offsetHeight
   const x = width / 2, y = corp ? height : 0
   let cards = 0
   const pieces = new Map<HTMLElement, Slot>()
@@ -25,12 +25,15 @@ function layout(site: HTMLElement, corp: boolean): Server {
     if (el.matches('.cardWrap')) cards++
     const root = el.matches('.roots .cardWrap')
     const title = el.matches('.sitename > *')
-    const size = el.matches('.cardWrap, .node span') ? el.offsetHeight : 1
-    if (!size || !el.offsetWidth) continue
+    const w = el.offsetWidth
+    if (!w) continue
+    const h = el.offsetHeight
+    const size = el.matches('.cardWrap, .node span') ? h : 1
+    if (!size) continue
     // The stack exposes a narrow strip, but the art still has its full
     // width. Track its leading edge when it gains or loses a neighbor.
-    const dx = root ? 0 : el.offsetWidth / 2
-    const dy = root ? corp ? el.offsetHeight : 0 : el.offsetHeight / 2
+    const dx = root ? 0 : w / 2
+    const dy = root ? corp ? h : 0 : h / 2
     pieces.set(el, {
       x: el.offsetLeft + dx - x, y: title ? 0 : el.offsetTop + dy - y,
       width: el.matches('.serverDivider') ? width : size, height: size,
@@ -165,6 +168,15 @@ function matBottom(arena: HTMLElement) {
   return Math.max(0, hand.offsetTop + hand.offsetHeight - top - arena.clientHeight)
 }
 
+// Adding a light to a clock or a subroutine doesn't resize the task.
+// Don't interrupt a panel slide or measure the mat as each light fades.
+function motionOnly(record: MutationRecord) {
+  const el = record.target instanceof Element ? record.target : record.target.parentElement
+  if (el?.closest('[data-motion-layer]')) return true
+  return record.type === 'childList' && [...record.addedNodes, ...record.removedNodes]
+    .every(node => node instanceof Element && node.hasAttribute('data-motion-layer'))
+}
+
 export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chosen, lockdown }: BoardControls) {
   const last = useRef<Mat | undefined>(undefined)
   useLayoutEffect(() => {
@@ -201,7 +213,8 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
     let skip = false
     // More options, hints and individual subroutines can change this
     // decision without a new menu. Remeasure before the next paint.
-    const observer = new MutationObserver(() => {
+    const observer = new MutationObserver(records => {
+      if (records.every(motionOnly)) return
       last.current?.panel?.stop?.()
       measure()
     })
@@ -229,8 +242,10 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
       last.current = next
       if (!still) {
         next.panel = fitPanel(arena, current?.panel, ms)
-        for (const el of row.querySelectorAll<HTMLElement>('.sites > .site'))
-          if (el.offsetWidth) next.sites.set(el, layout(el, corp))
+        for (const el of row.querySelectorAll<HTMLElement>('.sites > .site')) {
+          const width = el.offsetWidth
+          if (width) next.sites.set(el, layout(el, corp, width))
+        }
         for (const part of arena.querySelectorAll<HTMLElement>(':scope > *')) {
           if (!part.offsetHeight) continue
           // Reveals and new prompts can move the mat without resizing

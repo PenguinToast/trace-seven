@@ -222,6 +222,8 @@ async function playFromHost(width) {
     assert.equal(cleaver.zone, 'hosted')
     const install = runner.view().actions.find(a => a.card === cafe.uid)
     assert.match(install.label, /Cleaver · 1₡ \+ 3₡/)
+    // The same tile now installs instead of hosting. Start a fresh tap.
+    if (width < 600) await runner.p.waitForTimeout(500)
     await use(runner, cafe)
     assert.equal(cleaver.zone, 'installed')
     assert.equal(cleaver.host, undefined)

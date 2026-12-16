@@ -9,7 +9,7 @@ import { finishDeparture, groupFlights } from './motionLifecycle.ts'
 import { pileAnchor } from './pileAnchor.ts'
 import './counterCircuit.css'
 
-type Stamp = { amount: number; repeats: number; at: number; el: HTMLElement }
+type Stamp = { amount: number; repeats: number; at: number; el: HTMLElement; rise: Animation }
 type Circuit = { layer: HTMLElement; stamps: Map<string, Stamp>; trails?: ReturnType<typeof groupFlights> }
 const rapidMs = 550
 
@@ -168,9 +168,10 @@ export class CounterMotion {
         this.active.set(uid, circuit)
       }
       const delay = rootPower && !rootPower.from.rezzed ? rootRevealAt : 0
+      // Sample a continuing rise before adding the light that surrounds it.
+      for (const delta of counters) this.stamp(uid, circuit, delta, advanceFrom ? 175 : delay + 94)
       if (advanceFrom) advanceTrail(circuit, advanceFrom, archives)
       else edges(circuit.layer, counters[0].kind, delay)
-      for (const delta of counters) this.stamp(uid, circuit, delta, advanceFrom ? 175 : delay + 94)
     }
   }
 
@@ -179,15 +180,14 @@ export class CounterMotion {
     const last = stamps.get(kind)
     const repeats = last && last.amount === amount && at - last.at < rapidMs ? last.repeats + 1 : 1
     const el = counterStamp(kind, signed(amount, repeats))
-    stamps.set(kind, { amount, el, repeats, at })
     // Keep this kind in the same row and resume its rise, even when
     // the previous value was still waiting on the incoming light.
     let start: Keyframe = { opacity: 0, translate: '0 5px', scale: 1 }
     if (last) {
       const { opacity, translate, scale } = getComputedStyle(last.el)
       start = { opacity, translate, scale }
-      last.el.before(el)
-      remove(last.el)
+      last.rise.cancel()
+      last.el.replaceWith(el)
     } else layer.append(el)
     const rise = el.animate([
       start,
@@ -196,6 +196,7 @@ export class CounterMotion {
       { opacity: 1, translate: '0 0', offset: .78 },
       { opacity: 0, translate: '0 -6px' },
     ], { duration: duration(505) + 155, delay: last ? 0 : duration(delay), fill: 'both' })
+    stamps.set(kind, { amount, el, repeats, at, rise })
     rise.id = 'boardMotion'
     rise.onfinish = rise.oncancel = () => {
       if (stamps.get(kind)?.el !== el) return

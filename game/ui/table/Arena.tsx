@@ -37,7 +37,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
   const { t, phrase, label: actionLabel, text, quantity, translate } = language
   useServerMotion(controls)
   const {
-    v, menu, siteRow, preview, drag, guide, guidedPile, zone,
+    v, menu, siteRow, preview, drag, guide, guidedPile,
     control, pressed, inspect, playAt,
   } = controls
   const side = v.side
@@ -146,7 +146,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                 data-discard={archives && !dest ? 'corp' : undefined}
                 aria-haspopup={!dest || install?.dialog || confirm ? 'dialog' : undefined}
                 aria-details={affected ? 'lockdown-effect' : undefined}
-                {...here(guide?.server === s.id || (!zone && available && guidedPile === 'corp'))}
+                {...here(guide?.server === s.id || (available && guidedPile === 'corp'))}
                 aria-label={
                   dest
                     ? runHint ?? (dest.kind === 'choice' ? t('Select') + ' ' : '') + text(actionLabel(dest))
@@ -253,15 +253,19 @@ export function Arena({ controls: live, intro, covered, stage, opponentHand }: P
   const selection = useMemo(() => {
     if (!drag) return
     const chosen = v[v.side].hand.find(f => f.uid === drag) ?? v.rig.find(f => f.uid === drag)
-    if (chosen) return { chosen, menu: board(v, actions, chosen, !!taught) }
-  }, [v, drag, actions, taught])
+    if (chosen) return { chosen, menu: board(v, actions, chosen, !!taught, live.menu) }
+  }, [v, drag, actions, taught, live.menu])
   const controls = selection ? { ...live, ...selection } : live
   const dragControls = useCardDrag(controls)
   const side = v.side
   const play = playDrop(v, actions, drag)
   const hostPlay = hostDrop(play, taught)
   const programPlay = controls.memoryControls && play?.programTargets?.length ? play : undefined
-  const copies = rigCopies(v.rig)
+  const copies = useMemo(() => rigCopies(v.rig), [v.rig])
+  const { groupRig, rigOrder, stackCopies, payCards, links } = controls
+  const sections = useMemo(() => rigSections(v.rig, groupRig, rigOrder).map(([type, faces]) => ({
+    type, stacks: copyGroups(faces, f => stackCopies && !payCards.has(f.uid) && !links.groups.has(f.uid) ? copyKey(f) : undefined),
+  })), [v.rig, groupRig, rigOrder, stackCopies, payCards, links])
   const corp = <Servers controls={controls} intro={intro} play={play} />
   const { lockdown } = controls
   const warning = lockdown && <LockdownPlate key={lockdown.face.uid} lockdown={lockdown} warning />
@@ -270,10 +274,9 @@ export function Arena({ controls: live, intro, covered, stage, opponentHand }: P
       {side === 'runner' && play && <PlayTarget action={play} />}
       {v.rig.length ? (
         <div className="rigGroups" style={{ '--rig-count': v.rig.length } as CSSProperties}>
-          {rigSections(v.rig, controls.groupRig, controls.rigOrder).map(([type, faces]) => {
+          {sections.map(({ type, stacks }) => {
             const label = type === 'all' ? t('Runner rig') : type === 'facedown' ? t('Facedown')
               : type === 'program' ? t('Programs') : type === 'resource' ? t('Resources') : typeLabel(type, t)
-            const stacks = copyGroups(faces, f => controls.stackCopies && !controls.payCards.has(f.uid) && !controls.links.groups.has(f.uid) ? copyKey(f) : undefined)
             return <div key={type} className="rigGroup" data-type={type} role="group" aria-label={label}>
               {!intro && type !== 'all' && <span aria-hidden="true">{label}</span>}
               <div className="rigCards" data-reorder={!intro && stacks.length > 1 ? type : undefined}>

@@ -1,4 +1,7 @@
 import type { RigOrder } from './rigOrder.ts'
+import type { BoardControls } from './useTableControls.ts'
+import type { OpponentFit } from './OpponentHand.tsx'
+import { observeResize } from './observeLayout.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { duration } from '../animationSpeed.ts'
 import { useMotionPreferences } from '../motionPreferences.tsx'
@@ -103,11 +106,13 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     (v.side === 'corp' && (!!v.pickProgress || v.accessing?.from === 'hq'))
   const atHand = useRef(true)
   function rememberPlay(a: Action | undefined, plan: BoardPlan, drop?: DOMRect) {
+    if (reduce) return
     if (a?.discardCount) grid.current = discardGrid(table.current!)
     const keys = plan.gripBreak?.cards ?? plan.pickKeys ?? (a?.pickPurpose === 'trash' ? [a.key] : undefined)
     paid.current = keys && handPicks(table.current!, keys)
     // A selection may finish lifting after the last frame was recorded.
-    if (v.pickProgress || a?.card || keys) rememberHands(table.current!, v, positions.current)
+    if (v.pickProgress || keys || (a?.card && v[v.side].hand.some(f => f.uid === a.card)))
+      rememberHands(table.current!, v, positions.current)
     // The player may have scrolled to the card since the last frame.
     for (const uid of [a?.card, ...(plan.trashInstalled ?? a?.replaces ?? [])]) {
       if (!uid || !positions.current.has(uid)) continue
@@ -380,10 +385,22 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     }
   }, [v, timeline, stackCopies, groupRig, rigOrder])
 
-  useOpponentMotion(table, timeline, v, change)
+  useIceMotion(v, timeline)
+  return { table, timeline, rememberPlay, counters, origins, plays, impact: damage.impact,
+    hands: { change, positions, atHand, watchHand, reduce, cardArt } }
+}
+
+// A fit can change between decisions. Opening the log, hand viewer or
+// another dialog doesn't change the fan and shouldn't remeasure every card.
+export function useHandMotion(motion: ReturnType<typeof useTableMotion>, board: BoardControls, fit?: OpponentFit) {
+  const { table, timeline, hands: { change, positions, atHand, watchHand, reduce, cardArt } } = motion
+  const { v, menu, reading, drag, stackCopies, groupRig, rigOrder } = board
+  useOpponentMotion(table, timeline, v, change, fit, reduce)
 
   // Auto can mount, resize or collapse the fan between game revisions.
   // Snapshot it after layout, and drop origins as the player scrolls away.
+  const resized = useRef<() => void>(undefined)
+  useLayoutEffect(() => observeResize(() => resized.current?.(), table.current!.querySelector('.arena')!), [table])
   useLayoutEffect(() => {
     const el = table.current!
     const mat = el.querySelector('.arena')!
@@ -394,7 +411,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       if (!reduce) rememberHands(el, v, positions.current)
     }
     if (reduce && !watchHand) return
-    const hand = el.querySelector('.hand')
+    resized.current = locate
+    const hand = el.querySelector<HTMLElement>('.hand')
     let stale = false
     let pending = 0
     const remeasure = () => {
@@ -403,12 +421,19 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         locate()
       })
     }
+    const tilted = (event: TransitionEvent) => {
+      if (event.propertyName === 'transform' || event.propertyName === 'scale') remeasure()
+    }
+    // A sideways pan of the rig or server row cannot move either fan.
+    const scrolled = (e: Event) => {
+      if (e.target === mat || e.target === hand) locate()
+    }
     if (!reduce) {
       rememberHands(el, v, positions.current)
       // Layout reads during a deal can catch a surviving card halfway
       // through its old tilt. A remote action has no click to refresh it.
-      hand?.addEventListener('transitionend', remeasure)
-      queueMicrotask(() => {
+      hand?.addEventListener('transitionend', tilted)
+      if (fit) queueMicrotask(() => {
         if (stale) return
         const glides = el.querySelector('.opponentHand')?.getAnimations({ subtree: true })
           .filter(move => move.id === 'boardMotion')
@@ -417,16 +442,15 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         })
       })
     }
-    mat.addEventListener('scroll', locate, true)
+    mat.addEventListener('scroll', scrolled, true)
     window.addEventListener('resize', locate)
     return () => {
       stale = true
+      resized.current = undefined
       cancelAnimationFrame(pending)
-      hand?.removeEventListener('transitionend', remeasure)
-      mat.removeEventListener('scroll', locate, true)
+      hand?.removeEventListener('transitionend', tilted)
+      mat.removeEventListener('scroll', scrolled, true)
       window.removeEventListener('resize', locate)
     }
-  })
-  useIceMotion(v, timeline)
-  return { table, timeline, rememberPlay, counters, origins, plays, impact: damage.impact }
+  }, [table, timeline, v, fit, reduce, cardArt, menu, reading, drag, stackCopies, groupRig, rigOrder])
 }
