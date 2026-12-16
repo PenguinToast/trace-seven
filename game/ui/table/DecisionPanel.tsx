@@ -778,7 +778,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {keyboard.live && <ShortcutGuide keyboard={keyboard} breakers={breaks.sources.length} edit={() => open('shortcuts')} />}
         {match.navigation && (
           <button className="playMenu" aria-label={t('Menu')} aria-haspopup="dialog" title={match.navigation.warning && t(match.navigation.warning)}
-            aria-description={match.navigation.warning && t(match.navigation.warning)} onClick={() => open('menu')}>
+            aria-description={match.navigation.warning && t(match.navigation.warning)}
+            onClick={e => { e.currentTarget.focus({ preventScroll: true }); open('menu') }}>
             <span>{t('Menu')}</span><ViewerCount snap={snap} offline={waiting} />
           </button>
         )}

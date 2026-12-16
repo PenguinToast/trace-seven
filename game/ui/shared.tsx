@@ -1,6 +1,6 @@
 import { UnavailableDetails } from './cards/Unavailable.tsx'
 import { LocaleSettings, useLanguage } from './i18n/language.tsx'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cards, type Card } from '../catalog.ts'
 import { prettify } from './cards/labels.ts'
 import { cardStats } from './cards/cardStats.ts'
@@ -30,19 +30,40 @@ export { text } from './symbols.ts'
 export { title, identityName } from './cards/names.ts'
 export const two = (n: number) => String(n).padStart(2, '0')
 export { Mark } from './Brand.tsx'
+
+// Keep the native focus trap until the menu and its backdrop finish fading.
+// Nested menus inherit the transition through portals (including Formats).
+const Menu = createContext(false)
+export function dismissMenu(control: HTMLElement | null, close: () => void) {
+  const dialog = control?.closest('dialog')
+  if (!dialog?.hasAttribute('data-menu')) return close()
+  if (dialog.inert) return
+  dialog.classList.add('menuClosing')
+  const fades = dialog.getAnimations().filter(a => (a as CSSTransition).transitionProperty === 'opacity')
+  if (!fades.length) return close()
+  dialog.inert = true
+  // Turning on Reduce motion during a transition cancels it.
+  void Promise.allSettled(fades.map(a => a.finished)).then(() => {
+    if (dialog.open) close()
+  })
+}
 export function Modal({
   close,
   children,
   wide = false,
   label,
+  menu,
 }: {
   close: () => void
   children: ReactNode
   wide?: boolean
   label?: string
+  menu?: boolean
 }) {
   const { t } = useLanguage()
+  const nestedMenu = useContext(Menu)
   const ref = useRef<HTMLDialogElement>(null)
+  const dismiss = () => dismissMenu(ref.current, close)
   useLayoutEffect(() => {
     const d = ref.current!,
       prev = document.activeElement as HTMLElement
@@ -59,20 +80,21 @@ export function Modal({
   return (
     <dialog
       ref={ref}
+      data-menu={menu || nestedMenu || undefined}
       aria-label={label}
       className={wide ? 'wide' : ''}
       closedby="any"
       onCancel={(e) => {
         e.stopPropagation()
         e.preventDefault()
-        close()
+        dismiss()
       }}
     >
       <div>
-        <button className="bare exit" aria-label={t('Close')} onClick={close}>
+        <button className="bare exit" aria-label={t('Close')} onClick={dismiss}>
           <Icon name="close" />
         </button>
-        {children}
+        {menu ? <Menu value>{children}</Menu> : children}
       </div>
     </dialog>
   )

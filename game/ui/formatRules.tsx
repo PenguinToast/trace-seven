@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { banLists, cardLegality, cards, fixedList, formats, type Card } from '../catalog.ts'
 import { sides } from '../protocol.ts'
 import { Glyph } from './icons.tsx'
-import { Details, Modal } from './shared.tsx'
+import { Details, dismissMenu, Modal } from './shared.tsx'
 import { Readout } from './table/Readout.tsx'
 import './formats.css'
 
@@ -57,17 +57,17 @@ export function FormatPicker({ format, original, includeFixed, onChange, describ
     return <section key={id} data-current={id === format || undefined}>
       <h3>{t(formats[id])}</h3>
       {id === format ? <small><Glyph name="check" /> {t('Current')}</small> :
-        onChange && <button aria-label={t('Use') + ' ' + t(formats[id])} onClick={() => {
-          onChange(id)
-          show(false)
-        }}>{t('Use')}</button>}
+        onChange && <button aria-label={t('Use') + ' ' + t(formats[id])} onClick={e =>
+          dismissMenu(e.currentTarget, () => { onChange(id); show(false) })
+        }>{t('Use')}</button>}
       {!grouped && <p>{rules(id, language)}</p>}
       <FormatRules format={id} />
     </section>
   }
   return <>
     {describe ? <button type="button" className="formatPicker" aria-haspopup="dialog"
-      aria-label={t('Change format') + ' · ' + label} aria-describedby={id} onClick={() => show(true)}>
+      aria-label={t('Change format') + ' · ' + label} aria-describedby={id}
+      onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(true) }}>
       <span><small>{t('Format')}</small> <strong>{label}</strong>
         <span className="formatSummary" id={id}>{t(summaries[format])}</span>
       </span>

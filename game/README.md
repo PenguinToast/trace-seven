@@ -233,7 +233,7 @@ To find an opponent on Discord, select **Multiplayer** on Home. A one-time invit
 
 Choose **Create room**, your side and a format. Enter a **Room name** of up to 64 characters or leave it blank to use your display name. The name appears in the lobby and match history and stays with the room for rematches. The first time you create a room, you start as Runner with Standard, **Public** seats and closed decklists.
 
-The two rows under **Create room** summarize your choices. Open **Seats & spectators** to choose who can join, who can watch and which cards spectators can see. Open **In-game sharing** for starting decklists, live pointers and spectator chat. **Done** returns to the form.
+The two rows under **Create room** summarize your choices. Open **Seats & spectators** to choose who can join, who can watch and which cards spectators can see. Open **In-game sharing** for starting decklists, live pointers and spectator chat. **Done** returns to the form. The menus fade in and out, and the form resizes as options appear or disappear. **Reduce motion** makes those changes immediate.
 
 Your account remembers the side, format and both groups of settings from the last room you created, even on another device. The name starts blank each time. Canceling or a failed creation leaves your saved settings alone. A setup saved before live pointers existed keeps its other choices and starts with pointers on the next time you create a room.
 

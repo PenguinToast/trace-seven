@@ -121,9 +121,11 @@ function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: Table
   const close = () => open('')
   const log = () => open('log')
   const hintsKey = keyboard.binding('hints')
-  if (snap.spectator) return <Modal label={t('Game menu')} close={close}>{match.navigation?.render(close, log)}{stacking}</Modal>
+  if (snap.spectator) return <Modal menu={!snap.admin} label={t('Game menu')} close={close}>
+    {match.navigation?.render(close, log)}{stacking}
+  </Modal>
   return (
-    <Modal label={t(navigation ? 'Game menu' : 'Match')} close={close}>
+    <Modal menu={!!navigation && snap.private !== undefined} label={t(navigation ? 'Game menu' : 'Match')} close={close}>
       {navigation ? navigation.render(close, log) : (
         <div className="matchHeading">
           <h2>{t('Match')}</h2>
