@@ -314,15 +314,22 @@ dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
   min-height: 0;
   margin-bottom: 8px;
 }
-.table .deskFeeds:has(.chatRail) .tape {
+.table .deskFeeds > .tape:has(+ :where(.chatDock) .chatRail) {
   display: flex;
   flex: 1 1 0;
   max-height: none;
 }
 .table .desk[data-log-mode=chat] .compactLog { display: none; }
-.deskFeeds:has([data-log-hidden]) .recentStream { visibility: hidden; }
-.deskFeeds:has([data-log-hidden]) .logLink { margin-right: 36px; }
-.chatRail .expandLog {
+/* A new event or flash shouldn't restyle the entire log. Keep :has()
+   on the element being styled and inherit the occasional split changes. */
+.deskFeeds:has([data-log-hidden]) {
+  --log-latest: none;
+  --log-visibility: hidden;
+  --log-reserve: 36px;
+}
+.deskFeeds .recentStream { visibility: var(--log-visibility, inherit); }
+.deskFeeds .logLink { margin-right: var(--log-reserve, 0); }
+.chatDock .expandLog {
   position: absolute;
   right: 1px;
   top: 1px;
@@ -338,9 +345,15 @@ dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
   flex-direction: column;
   min-height: 0;
 }
-/* The header can travel through the log's vacated space above the
-   divider. Keep moving messages out of the decision controls below. */
-.chatRail { flex: 0 1 auto; clip-path: inset(-100vh -2px 0); }
+/* Let the header travel above the divider and clip at the composer.
+   Moving messages must not extend the desk's scroll range. */
+.chatRail {
+  flex: 0 1 auto;
+  contain: layout;
+  clip-path: inset(-100vh -2px 0);
+  pointer-events: none;
+}
+.chatRail > * { pointer-events: auto; }
 .chatGrip {
   display: grid;
   place-content: center;
@@ -365,7 +378,10 @@ dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
   border: 1px solid var(--line);
 }
 .chatPanel, .chatBody { flex: 1; }
-.chatBody { overflow: clip; }
+.chatBody { clip-path: inset(0 0 -100vh); }
+/* The moving composer and messages can briefly extend below the
+   settled height of the conversation, up to the rail's moving clip. */
+.chatBody > * { background: #0b1c2a; }
 .chatRail[data-chat-hidden] .chatBody { display: none; }
 .chatRail .chatButton {
   flex: none;
@@ -404,12 +420,12 @@ dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
 @media (prefers-reduced-motion: no-preference) {
   :root:not(.still) .chatBody { animation: chatPanelIn .22s cubic-bezier(.18,.68,.28,1); }
   .chatGrip, .chatRail .chatButton svg { transition: color .16s, background .16s, rotate .2s; }
-  :root:not(.still) .deskFeeds:has(.chatBar) .recentStream { animation: chatLogIn .18s ease-out; }
+  :root:not(.still) .deskFeeds:has(.chatBar) { --log-entry: chatLogIn .18s ease-out; }
+  .deskFeeds .recentStream { animation: var(--log-entry, none); }
   .chatButton { transition: background-color .18s, border-color .18s, color .18s; }
 }
 @keyframes chatPanelIn {
-  from { opacity: .55; translate: 0 -5px; }
-  50% { border-color: color-mix(in srgb, var(--c) 50%, transparent); }
+  from { opacity: .55; }
 }
 @keyframes chatLogIn {
   from { opacity: .4; translate: 0 4px; }

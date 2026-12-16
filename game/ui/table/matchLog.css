@@ -243,13 +243,20 @@ button.eventCard:is(:hover, :focus-visible) {
   font-variant-numeric: tabular-nums;
 }
 .tape .recentLatest[data-new] { background: color-mix(in srgb, var(--c) 12%, transparent); }
-.deskFeeds:has([data-log-hidden]) .recentLatest { display: none; }
+.deskFeeds .recentLatest { display: var(--log-latest, inline-flex); }
 .recentWindow {
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow: clip;
 }
+/* Leave room below for the newest entry to follow the moving divider.
+   The stationary upper clip keeps earlier rows clear of the header. */
+.deskFeeds .recentWindow {
+  overflow: visible;
+  clip-path: inset(0 0 -100vh);
+}
+.deskFeeds .recentStream { background: #081622; }
 [data-playback] .recentWindow { display: contents; }
 .recentStream,
 .eventStream {

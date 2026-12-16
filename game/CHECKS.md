@@ -39,6 +39,59 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Sidebar motion, damage readout and repeated actions · December 16, 2026
+
+### Game walkthroughs
+
+- Opened a card decision, went Back, interrupted the slide with Escape, opened the log and attacked HQ in Chromium and WebKit across [all 68 emulated layouts](#responsive-ui-checks) on `150e21a4`. With a populated sidebar at 1440 × 900 and 1280 × 600, panel and chat began together and kept a 7–9 px gap while following new messages and reading history. The log header held still. The sidebar slides for 180 ms. Short landscape, stacked phones and other layouts sharing a scrollport use at most 4 px of travel.
+- The first version let the moving panel temporarily extend the scroll range on tablets. Rechecked 768 × 1024, 1024 × 768, 820 × 1180, 1180 × 820, a hinged 1114 × 720, and desktop layouts on `cf04564f`. Checked touch and mouse controls in both directions, rotation, reduced motion and a simulated hold mid-slide. Opening chat at 1280 × 600 could still move the sidebar with the wheel. Verified layout containment on the chat rail in both engines. On `e2d0a7a9`, checked toolbar, header and scroll range at 0, 33, 90 and 240 ms in all four desktop transitions.
+- Checked single and grouped net damage, both seats, duplicate names, private grip cards, lethal damage, reduced motion and menu, rotation and Escape interruptions across the full matrix on `cf04564f`. Retried a mixed-input tap after the prevention prompt settled. The artwork and readout fit in all cases. On `e2d0a7a9`, exercised full prevention, core and meat damage on 382 × 580, 568 × 320 and 1440 × 900 in both browsers. Rechecked net and lethal damage there and on 768 × 1024 and 1180 × 820.
+- Opened a program picker, checked full-size or compact art against the available space, inspected a card and installed a program across all 68 layouts on `150e21a4`. Rechecked fit after rotation on ordinary touch viewports. On `cf04564f`, exercised both seats, repeated actions and undo, payout and advancement tallies, stopping before a score, discards and drag targets on all 68 layouts. Compared the previous and new styles for server size and drag dimming. Rotated ordinary layouts during discard. Retried 667 × 375 and 844 × 390 with the touch centered clear of Inspect.
+- No physical phone or screen reader was tested. The production build, source and language checks and release history passed. The first full test run had a one-minute discrepancy between spectator room activity timestamps. All 3,140 game tests passed on a full rerun.
+
+### Frame delivery
+
+Headless Chrome for Testing 149 on an M3 Max reported hardware compositing and rasterization via ANGLE Metal, with frames scheduled about 8.33 ms apart. Desktop was 1482 × 861 at 2×, phone 390 × 844 at 3×. These are offscreen results. A partial can include a full presentation with a missed secondary update. The flagged subset is the number of partial updates Chrome considered to affect smoothness. Gaps measure the time between distinct presentations when updates were requested.
+
+Initial comparisons and the earlier Canvas study used a symlinked art library. The server refused some card images. Repeated the comparisons below with actual card art, verified loaded images and added a guard against image response errors in the [benchmark](bench/play.mjs). The new benchmark also marks readout expiry in the renderer. Compared `006560f3` with `e2d0a7a9` unless indicated otherwise.
+
+#### Damage
+
+In a same-build control, Chrome promoted a 378 × 838 seat ribbon behind the invisible damage flash. Removing the receipt forced three table tiles to rasterize together and a wait for the GPU to schedule work. Putting the flash above the seat contents and letting it finish at its resting opacity prevented promotion and eliminated all three raster tasks. The same resting opacity applies to the flash on the game result. The title list keeps its layer until the receipt disappears.
+
+Four paired phone games per build, three losses per game. Each hit lasted about 4.1 s. The previous 41.66 ms gap did not repeat. On seven old hits, presentations bunched up with a 25 ms gap starting 2.5–10.6 ms after expiry. There were no such expiry gaps in the new build. Neither version recorded partial or dropped updates in the expiry window.
+
+| Phone sample | Expiries with a gap of 25 ms or more, previous → updated | Partials during the hit (flagged), previous → updated |
+| --- | ---: | ---: |
+| First hit in each game | 2 of 4 → 0 of 4 | 8 (4) → 8 (4) |
+| Subsequent hits | 5 of 8 → 0 of 8 | 8 (4) → 6 (3) |
+
+Worst expiry interval was 25.00 → 16.67 ms. Both versions also had two 25 ms intervals earlier during the reveal. No hits dropped a frame. One paired desktop game had three 25 ms expiry gaps before and none after, with one unflagged partial during the hits on each build. One earlier gap on the updated desktop build reached 33.33 ms during the lift with no concurrent layout. Across both viewports every partial was in the first 65 ms of setup. The improvement at expiry did not eliminate all delay elsewhere.
+
+#### Rapid repeats
+
+Compared four warmed triples per action and build with card art and fonts loaded, six servers, twelve pieces of ice and five installed Runner cards. Reversed the order of the builds across groups and initialized audio and pointer input before recording. One control dealt one fewer card to avoid opening the discard picker after the third advance. No change to the actual game rules. All builds already accepted the same three undoable actions.
+
+| Triple press | Median first press to third confirmed board update, ms | Median elements restyled | Median layout time, ms | Total partials (flagged) |
+| --- | ---: | ---: | ---: | ---: |
+| Advance, discard required | 89.29 → 68.83 | 4,428 → 3,045 | 12.07 → 8.61 | 10 (3) → 4 (2) |
+| Advance, no discard | 75.83 → 66.09 | 4,434.5 → 3,070 | 11.53 → 7.44 | 10 (5) → 2 (0) |
+| Regolith payout | 75.63 → 67.19 | 4,547.5 → 3,385.5 | 11.78 → 8.69 | 5 (1) → 2 (2) |
+
+The original rise from 19 to 29 partials did not recur under these conditions. An additional control on `316d907e` recorded 11 (5 flagged) with a discard and 10 (3 flagged) without. All partials in the verified trials were in the first 250 ms. None of the 32 batches dropped a frame. Element counts sum style work across passes, including repeated checks of the same element.
+
+A trace of the original burst showed mouse and audio initialization competing with the early decisions. Broad ancestor selectors made each new tally and retiring log highlight invalidate styles across the table or feeds. Each of three log flashes affected roughly 150 elements. Use explicit server-row state, localize feed visibility, remove the final stamp with its outline and skip repeated full-art trials at unchanged picker sizes. Processing several confirmations in quick succession can still miss a secondary update. The third confirmation opening a discard prompt added work, but neither that prompt nor the new outline consistently explained the earlier partial count.
+
+#### Sidebar
+
+Four games per build, alternating order and using the same board and six chat messages. Expanded chat, warmed the pointer and inspected once before timing three more inspect/Back cycles per game. Ran into rezzed ice once per game.
+
+| Action | Median layouts | Median style time, ms | Median layout time, ms | Total partials (flagged) | Total drops |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Inspect and Back | 9 → 7 | 8.30 → 7.15 | 3.38 → 2.98 | 0 → 0 | 0 → 0 |
+| Run HQ | 98 → 98 | 37.84 → 29.23 | 7.42 → 6.30 | 10 (8) → 13 (10) | 2 → 0 |
+
+Every flagged run update on the new build began 37–58 ms into the sample, around the 17–20 ms callback that applies the encounter. Chrome also reported SVG strokes and path distances animating on the main thread. About 80 small layouts after 140 ms took 2.6–3.3 ms combined. The live sidebar uses translation and static clipping. It does not interpolate height or resize the feeds each frame. The drop and partial counts show mixed results for run start.
 ## Single-card reveals and counter pulses · December 16, 2026
 
 - Compared a played Sure Gamble with single-card damage and public and private R&D trashes in live games across [all 68 emulated layouts](#responsive-ui-checks), including short landscape, Duo hinges, safe areas and mixed input. Distributed Quick, Steady and Relaxed across the cases. Checked the flip, release, title, cut artwork, prompts and interruptions in Chromium and WebKit. The face now holds for 544, 952 or 1,414 ms, respectively. Private cards still turn facedown before the cut. At Quick with an artificial 600 ms image delay, the title could appear before the art. Neither the animation nor the decision waits for a download.
@@ -54,6 +107,8 @@ On a fresh Chrome process, the original created 11 GPU pipelines during the firs
 During partial prevention, two independent effects accompanied the same damage reveal. The SVG access ring and trail triggered layout or paint each frame. Switching to fixed strips and a scaled ring reduced median layouts per hit from 74.5 to 21 in six paired trials. Chrome still flagged two late updates at the flip in most samples. Its main-thread animation reports lasted as long as the animated dashes around the card spending a power counter. Animating only the outline's opacity removed those flags and the repeated SVG paints in three consecutive hits. The final build shares the fixed outline with other counter changes and the access trail geometry with advancement.
 
 ### Repeat hits and the Canvas comparison
+
+**Measurement limitation.** A later check found that the profiling server rejected printed card images from a symlinked art library. This includes the timed DOM/Canvas trial below. The separately checked visual examples used the actual artwork. Treat the old timing results as a comparison with incomplete artwork. The Chrome benchmark now rejects failed image responses.
 
 Chrome for Testing 149.0.7827.55 ran headless at approximately 120 Hz on an M3 Max. Verified Metal GPU compositing and rasterization. Compared the previous local build, the optimized browser animations and a temporary Canvas 2D version. Four groups per viewport, with the order balanced across groups. Each game had three hits with a different lost card each time. The table excludes the first hit of each game. It covers the damage decision through expiry of the text receipt and includes the return of the names. The extra 120 ms after expiry is reported separately.
 

@@ -42,6 +42,22 @@
     .tools > .perspectives:has(+ .flipBoard) { flex-basis: calc(100% - 5em); }
   }
 }
+/* The sidebar can travel above its final slot on the way back. On
+   expansion, crop the live panel at the pinned controls below it. */
+.decisionSlot { display: contents; }
+@container style(--action-anchor: bottom) and (not style(--panel-layout: stacked)) {
+  .table:not(.replay, [data-viewing], [data-lesson], [data-intro-board]) .decisionSlot:has(> .task:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+    margin-top: auto;
+    min-height: 0;
+    /* A translated child must not extend a tablet desk's scroll range. */
+    contain: layout;
+    clip-path: inset(-100vh -32px 0);
+    pointer-events: none;
+    > .task { pointer-events: auto; }
+  }
+}
 .task {
   margin-top: auto;
   border-top: 2px solid var(--c);

@@ -102,7 +102,7 @@
 }
 /* The discard tray takes over from the action panel. Keep the tools
    in place even on a portrait tablet with the log above them. */
-.task[hidden] + .tools { margin-top: auto; }
+.decisionSlot:has(.task[hidden]) + .tools { margin-top: auto; }
 @container (max-width: 545px) {
   .discardSpread .discardSlot { width: min(124px, (100% + 6px) / min(4, var(--hand-count)) - 6px); }
 }

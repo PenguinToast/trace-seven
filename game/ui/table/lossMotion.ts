@@ -116,8 +116,8 @@ export function revealLoss(
 // phone, use it. A tall prompt, log or replay falls back to the mat.
 function recapArea(table: Element, side: Side, mat: DOMRect, end: Spot, n: number, bounds: Map<Element, DOMRect>) {
   if (mat.height < 390 && innerWidth > innerHeight) {
-    const task = table.querySelector('.desk > .task:not([hidden])')
-    const next = task?.nextElementSibling
+    const task = table.querySelector('.desk .task:not([hidden])')
+    const next = (task?.closest('.decisionSlot') ?? task)?.nextElementSibling
     // Run totals follow the prompt in the DOM but can sit above it.
     const totals = side === 'runner' && next?.matches('.basicActions.runTotals') ? next : undefined
     const controls = totals ? totals.nextElementSibling : next

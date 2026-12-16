@@ -100,9 +100,13 @@
 .hitPulse {
   position: absolute;
   inset: 0;
+  /* Keep the flash above the seat contents so they stay on their current
+     layers. Release its animation layer before the receipt disappears. */
+  z-index: 1;
+  opacity: 0;
   pointer-events: none;
   box-shadow: inset 0 0 0 2px var(--hit), inset 0 0 32px -4px var(--hit);
-  animation: hitPulse calc(.92s * var(--play-duration)) ease-out both;
+  animation: hitPulse calc(.92s * var(--play-duration)) ease-out;
 }
 @keyframes hitPulse { 0%, 100% { opacity:0; } 16% { opacity:.9; } }
 .still .hitPulse { opacity:.42; }
@@ -180,8 +184,10 @@
   pointer-events: none;
   border: 2px solid var(--hit);
   box-shadow: inset 0 0 28px -5px var(--hit);
-  animation: hitPulse calc(1.2s * var(--play-duration)) ease-out both;
+  opacity: 0;
+  animation: hitPulse calc(1.2s * var(--play-duration)) ease-out;
 }
+.still .table[data-damage] .overlay .decisive::after { opacity: 1; }
 .table:has(.pickImpact) { --hit-visibility: hidden; }
 .fatalAmount { color:var(--hit); font:1.15em cond; }
 .pickSheet:has(.pickImpact) .pickList { min-height: 110px; }

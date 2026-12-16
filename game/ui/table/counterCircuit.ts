@@ -187,12 +187,13 @@ export class CounterMotion {
     rise.id = 'boardMotion'
     rise.onfinish = rise.oncancel = () => {
       if (stamps.get(kind)?.rise !== rise) return
-      el.remove()
       stamps.delete(kind)
       if (!stamps.size && this.active.get(uid)?.layer === layer) {
+        // Retire the last stamp with its outline. Mutating the children
+        // before getAnimations() would force an extra board style pass.
         this.active.delete(uid)
         remove(layer)
-      }
+      } else el.remove()
     }
   }
 }
