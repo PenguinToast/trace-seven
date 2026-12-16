@@ -11141,7 +11141,7 @@
   "Profile": "資料",
   "Table": "牌桌",
   "Anyone who can open your profile sees this artwork.": "能查看你資料的人都能看到這些圖片。",
-  "Only you see this background. It applies to both sides.": "此背景僅自己可見，適用於雙方陣營。",
+  "Only you see this playmat on the game board, whether you play Corp or Runner.": "無論你扮演公司還是潛襲者，只有你能在對局的牌桌上看到這張牌墊。",
   "Unknown profile artwork.": "未知的資料圖片。",
   "The server could not save your artwork. Retry sync.": "伺服器無法儲存圖片。請重試同步。",
   "Browser storage unavailable. Your playmat may reset when you leave.": "瀏覽器儲存空間無法使用。離開後牌墊可能會重設。",

@@ -11083,7 +11083,7 @@
   "Profile": "Profil",
   "Table": "Spieltisch",
   "Anyone who can open your profile sees this artwork.": "Wer dein Profil öffnen kann, sieht diese Bilder.",
-  "Only you see this background. It applies to both sides.": "Nur du siehst diesen Hintergrund, egal welche Seite du spielst.",
+  "Only you see this playmat on the game board, whether you play Corp or Runner.": "Auf dem Spielbrett siehst nur du diese Spielmatte, egal ob du Konzern oder Runner spielst.",
   "Unknown profile artwork.": "Unbekanntes Profilbild.",
   "The server could not save your artwork. Retry sync.": "Der Server konnte deine Bilder nicht speichern. Synchronisiere erneut.",
   "Browser storage unavailable. Your playmat may reset when you leave.": "Der Browserspeicher ist nicht verfügbar. Beim Verlassen wird deine Spielmatte möglicherweise zurückgesetzt.",

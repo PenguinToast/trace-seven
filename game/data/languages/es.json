@@ -11100,7 +11100,7 @@
   "Profile": "Perfil",
   "Table": "Mesa",
   "Anyone who can open your profile sees this artwork.": "Quien pueda abrir tu perfil verá estas imágenes.",
-  "Only you see this background. It applies to both sides.": "Solo tú verás este fondo, juegues con el bando que juegues.",
+  "Only you see this playmat on the game board, whether you play Corp or Runner.": "Solo tú ves este tapete en el tablero de juego, tanto si juegas como Corp como si juegas como Runner.",
   "Unknown profile artwork.": "Imagen de perfil desconocida.",
   "The server could not save your artwork. Retry sync.": "El servidor no pudo guardar las imágenes. Vuelve a sincronizar.",
   "Browser storage unavailable. Your playmat may reset when you leave.": "El almacenamiento del navegador no está disponible. Al salir, puede que se restablezca el tapete.",

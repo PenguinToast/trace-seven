@@ -11140,7 +11140,7 @@
   "Profile": "프로필",
   "Table": "테이블",
   "Anyone who can open your profile sees this artwork.": "프로필을 열 수 있는 사람은 누구나 이 그림을 볼 수 있습니다.",
-  "Only you see this background. It applies to both sides.": "이 배경은 양쪽 진영에 적용되며 나에게만 보입니다.",
+  "Only you see this playmat on the game board, whether you play Corp or Runner.": "기업과 러너 중 어느 쪽으로 플레이하든 게임 보드에서 이 플레이매트는 나에게만 보입니다.",
   "Unknown profile artwork.": "알 수 없는 프로필 그림입니다.",
   "The server could not save your artwork. Retry sync.": "서버에 그림을 저장하지 못했습니다. 다시 동기화하세요.",
   "Browser storage unavailable. Your playmat may reset when you leave.": "브라우저 저장소를 사용할 수 없습니다. 나가면 플레이매트가 초기화될 수 있습니다.",

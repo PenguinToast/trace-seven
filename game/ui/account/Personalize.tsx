@@ -142,7 +142,7 @@ function Landscapes<T extends Playmat>({ options, label, current, select }: {
 function PlaymatGallery({ current, select }: { current: Playmat; select: (name: Playmat) => void }) {
   const { t } = useLanguage()
   return <>
-    <p>{t('Only you see this background. It applies to both sides.')}</p>
+    <p>{t('Only you see this playmat on the game board, whether you play Corp or Runner.')}</p>
     <Landscapes options={playmats} current={current} select={select} label={t('Playmat')} />
   </>
 }

@@ -11088,7 +11088,7 @@
   "Profile": "Perfil",
   "Table": "Taula",
   "Anyone who can open your profile sees this artwork.": "Tothom qui pugui obrir el teu perfil veurà aquestes imatges.",
-  "Only you see this background. It applies to both sides.": "Només tu veuràs aquest fons, sigui quin sigui el teu bàndol.",
+  "Only you see this playmat on the game board, whether you play Corp or Runner.": "Al tauler de joc, només tu veus aquest tapet, tant si jugues com a Corp com si jugues com a Runner.",
   "Unknown profile artwork.": "Imatge de perfil desconeguda.",
   "The server could not save your artwork. Retry sync.": "El servidor no ha pogut desar les imatges. Torna a sincronitzar.",
   "Browser storage unavailable. Your playmat may reset when you leave.": "L’emmagatzematge del navegador no està disponible. En sortir, pot ser que el tapet es restableixi.",

@@ -11131,7 +11131,7 @@
   "Profile": "Профиль",
   "Table": "Стол",
   "Anyone who can open your profile sees this artwork.": "Все, кто может открыть ваш профиль, увидят эти изображения.",
-  "Only you see this background. It applies to both sides.": "Только вы видите этот фон, за какую бы сторону вы ни играли.",
+  "Only you see this playmat on the game board, whether you play Corp or Runner.": "Этот коврик на игровом поле виден только вам, играете ли вы за Корп или за Бегущего.",
   "Unknown profile artwork.": "Неизвестное изображение профиля.",
   "The server could not save your artwork. Retry sync.": "Сервер не смог сохранить изображения. Повторите синхронизацию.",
   "Browser storage unavailable. Your playmat may reset when you leave.": "Хранилище браузера недоступно. После выхода может восстановиться стандартный коврик.",

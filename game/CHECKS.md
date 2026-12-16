@@ -31,6 +31,11 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Playmat picker wording · December 15, 2026
+
+- Opened guest Settings and My profile → Personalize in all 68 emulated Chromium and WebKit layouts. The explanation stayed readable through rotation. Plain removed the artwork on the guest’s match board. Checked both seat previews, Save, Cancel and reload in the profile editor.
+- Checked all 12 translations in both pickers at 320 × 568, 568 × 320 and 1440 × 900 in both browsers. The sweep spanned builds `d28050b3` and `d4916578`. Checks interrupted by timeouts and the build change passed on retry. Physical devices and native screen readers remain untested.
+
 ## Independent seat and spectator access · December 15, 2026
 
 - On browser build `26094f51`, all 68 emulations passed the animated and reduced-motion setup checks and the invite-only navigation walkthrough. Checked both seat choices and all three audiences, hidden-card permissions, rapid changes, focus and rotation. Fixed the title overflowing on short landscape screens. Checked all 12 languages on both short phone orientations. Pasted a spectator invite, used Back and Forward, reloaded and dismissed chat. The host's own spectator link returned to their seat.

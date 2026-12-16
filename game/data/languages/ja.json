@@ -11122,7 +11122,7 @@
   "Profile": "プロフィール",
   "Table": "テーブル",
   "Anyone who can open your profile sees this artwork.": "プロフィールを閲覧できる人にはこの画像が表示されます。",
-  "Only you see this background. It applies to both sides.": "この背景はどちらの陣営でプレイしても自分にだけ表示されます。",
+  "Only you see this playmat on the game board, whether you play Corp or Runner.": "コーポとランナーのどちらでプレイしても、対戦中の盤面でこのプレイマットが見えるのは自分だけです。",
   "Unknown profile artwork.": "不明なプロフィール画像です。",
   "The server could not save your artwork. Retry sync.": "サーバーに画像を保存できませんでした。もう一度同期してください。",
   "Browser storage unavailable. Your playmat may reset when you leave.": "ブラウザーに保存できません。終了するとプレイマットが初期設定に戻る場合があります。",
