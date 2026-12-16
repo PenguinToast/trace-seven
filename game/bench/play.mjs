@@ -1,4 +1,5 @@
-// Hardware Chrome benchmark for live gameplay. Keep the window in front.
+// Hardware Chrome benchmark for live gameplay. No desktop window by default.
+// PERF_FOREGROUND=1 opts into a visible, focused window for display timing.
 // PERF_CHROME can point to a full Chrome for Testing executable.
 // PERF_ACTION=payout or advance records three rapid presses as the Corp.
 // PERF_TRACE writes a DevTools trace. PERF_STACKS adds costly attribution.
@@ -16,6 +17,7 @@ const stacks = !!process.env.PERF_STACKS
 const action = process.env.PERF_ACTION ?? 'runner'
 assert(['runner', 'payout', 'advance'].includes(action), 'Unknown PERF_ACTION')
 const warmInput = process.env.PERF_WARM_INPUT === '1'
+const foreground = process.env.PERF_FOREGROUND === '1'
 
 function report(t, events) {
   const marks = events.filter(e => e.name.startsWith(prefix)).sort((a, b) => a.ts - b.ts)
@@ -98,19 +100,22 @@ test('Chrome gameplay frames and layout', async t => {
   await server.db.query('UPDATE accounts SET profile=$1 WHERE username=$2',
     [JSON.stringify({ seenTips: Object.keys(gameTips) }), peer.token])
   const browser = await chromium.launch({
-    headless: false, channel: 'chrome', executablePath: process.env.PERF_CHROME, timeout: 15000,
-    args: ['--mute-audio', '--window-size=1366,850'],
+    headless: !foreground, channel: 'chrome', executablePath: process.env.PERF_CHROME, timeout: 15000,
+    args: ['--mute-audio', '--window-size=1366,850',
+      ...(!foreground ? ['--enable-gpu'] : []),
+      ...(!foreground && process.platform === 'darwin' ? ['--use-angle=metal'] : [])],
   })
   t.after(() => browser.close())
   const cdp = await browser.newBrowserCDPSession()
   const { gpu } = await cdp.send('SystemInfo.getInfo')
   const { gpu_compositing, rasterization } = gpu.featureStatus
   const renderer = gpu.auxAttributes.glRenderer
-  t.diagnostic(JSON.stringify({ chrome: browser.version(), renderer, gpu_compositing, rasterization, stacks, warmInput, action }))
+  t.diagnostic(JSON.stringify({ chrome: browser.version(), foreground, renderer, gpu_compositing, rasterization, stacks, warmInput, action }))
   assert.match(gpu_compositing, /^enabled/)
   assert.match(rasterization, /^enabled/)
   assert(renderer && !/swiftshader|llvmpipe|software/i.test(renderer))
-  const page = await browser.newPage({ viewport: null, reducedMotion: 'no-preference' })
+  const page = await browser.newPage({ reducedMotion: 'no-preference',
+    ...(foreground ? { viewport: null } : { viewport: { width: 1482, height: 861 }, deviceScaleFactor: 2 }) })
   page.setDefaultTimeout(5000)
   const [name, value] = peer.cookie.split('=')
   await page.context().addCookies([{ name, value, url: server.url() }])
@@ -119,14 +124,15 @@ test('Chrome gameplay frames and layout', async t => {
   const credit = page.locator('.basicCell[data-kind=credit]')
   await credit.waitFor()
   await page.evaluate(() => document.fonts.ready)
-  await page.bringToFront()
+  if (foreground) await page.bringToFront()
   const gap = n => page.waitForTimeout(n)
   if (warmInput) await page.mouse.move(10, 10)
   await gap(1200)
   const viewport = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])
   t.diagnostic(JSON.stringify({ viewport, build: await page.locator('[name=game-build]').getAttribute('content') }))
   const mark = action => page.evaluate(({ label, viewport }) => {
-    if (document.hidden || !document.hasFocus()) throw Error('Game tab must remain in front')
+    if (document.hidden || !document.hasFocus()) throw Error('Profiled game tab became inactive')
+    if (document.querySelector('.updateNotice')) throw Error('Game build changed during profiling')
     if (String([innerWidth, innerHeight, devicePixelRatio]) !== String(viewport)) throw Error('Window resized')
     performance.mark(label)
   }, { label: prefix + action, viewport })
