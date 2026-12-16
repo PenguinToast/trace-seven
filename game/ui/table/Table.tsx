@@ -1,5 +1,6 @@
 import { Unavailable } from '../cards/Unavailable.tsx'
-import { memo, useInsertionEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { memo, useEffect, useInsertionEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { prepareRunTrails } from './trailCanvas.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { bindMotionText } from './motionText.ts'
 import { sides } from '../../protocol.ts'
@@ -45,6 +46,9 @@ export function Table(match: TableProps) {
   const keyboard = useTableShortcuts(match, controls)
   const gameTip = useGameTip(match, controls, keyboard)
   const { keyboardMove, motion, covered, decision, board } = controls
+  useEffect(() => {
+    if (!motion.hands.reduce) void prepareRunTrails()
+  }, [b.id, motion.hands.reduce])
   const { v, guide, cancel } = board
   const lastTap = useRef<{ x: number; y: number; at: number }>(undefined)
   useChoiceEcho(board, motion.table)

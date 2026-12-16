@@ -39,6 +39,36 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Curved run trails and encounter lights · December 16, 2026
+
+### Background Chrome profiles
+
+Compared `7ed3e9dd` with `757a9846` using SVG and WebGPU. Chrome for Testing 149 on an M3 Max via ANGLE Metal with hardware compositing and rasterization enabled, offscreen at about 120 Hz. Interleaved 33 fresh games, one browser per batch, three runs per game. Checked for missing card images. Each WebGPU game configured six trail canvases. On desktop, opened chat before running. See the [motion notes](ui/table/MOTION.md) for benchmark switches.
+
+Each cell compares **previous build / new SVG / new WebGPU**. CPU time is median renderer main-thread time over the roughly one-second action window. Layout and paint counts are medians. Frame counts are totals. Flagged partials are the subset Chrome says affected smoothness. Each vsync with a desired update counts once, even when it reports both a presented main frame and a late secondary update.
+
+| Run | Trials per mode | CPU (ms) | Layouts | Paints | Partials | Flagged | Drops |
+| --- | ---: | --- | --- | --- | --- | --- | --- |
+| Desktop repeat | 18 | 137 / 149 / 106 | 102 / 102 / 18 | 256 / 260 / 43 | 8 / 1 / 5 | 6 / 0 / 4 | 0 / 0 / 1 |
+| 225 ms after install | 6 | 179 / 187 / 137 | 102 / 102 / 20 | 284 / 286.5 / 89.5 | 6 / 12 / 7 | 4 / 7 / 7 | 0 / 0 / 0 |
+| 1 s after install | 3 | 138 / 178 / 101 | 100 / 100 / 18 | 254 / 257 / 44 | 8 / 4 / 4 | 5 / 4 / 3 | 0 / 0 / 0 |
+| Phone repeat | 4 | 105 / 115 / 97 | 101.5 / 102 / 17 | 274.5 / 277 / 66.5 | 2 / 1 / 1 | 2 / 1 / 1 | 0 / 0 / 0 |
+| Phone 225 ms after install | 2 | 133 / 167 / 127 | 103 / 103 / 21.5 | 346 / 347 / 140.5 | 4 / 2 / 2 | 2 / 2 / 2 | 0 / 0 / 0 |
+
+- Repeated desktop runs had a median 84 layouts confined to the run and breaker SVGs. WebGPU removed these. Both renderers still had 16 document-rooted passes and usually two for the previous outcome signal. A document root doesn't mean every element needed layout. On an empty page with the same animated SVGs, the moving tips and scaling rings alone caused 91 layouts in 91 frames. Animating just the dashes caused two, opacity alone zero. With the glows held constant, median total layout time in the live match went from 7.1 to 4.1 ms. The larger savings came from preparing compositing layers (41.1 to 7.3 ms) and hit testing (13.4 to 1.9 ms). Script time increased from 11.7 to 21.4 ms. These are overlapping trace categories.
+- Kept WebGPU for the moving run signal and encounter tether because it saved work. Partial frames showed no consistent improvement. All seven partials with WebGPU 225 ms after installing began before the first trail animation. The longest update in these six games took a median 14.1 ms. The one repeat drop was 437 ms into a trail. The longest non-idle presentation gap in the desktop repeat windows was 16.7 / 16.7 / 25 ms. No phone run had a gap over 16.7 ms. An earlier, separate two-shader pilot showed a 192 ms first-use gap despite completed async compilation. The cause was not isolated.
+- Kept the existing blade and sparks. Compared 12 desktop and 10 phone-size damage reveals, including first use and repeats. Neither renderer had a partial or dropped frame during the 623 ms sweep. With WebGPU median instrumented main-thread time during the sweep increased from 15.5 to 21.0 ms on desktop and 15.0 to 23.2 ms on the phone. Whole-reveal measurements also include other changes in the experimental build.
+- Desktop used 1482 × 861 at 2×. Phone timings used 390 × 844 touch emulation at 3× on the same Mac. Browser and driver caches could be reused, host load varied, and this did not measure power, GPU utilization, physical screens or mobile GPUs. The visual comparisons sample the animations separately at 60 fps.
+
+### Responsive walkthroughs
+
+On build `757a9846` all 68 configurations above passed the encounter and install walkthroughs. Both Chromium and WebKit covered every ordinary size, including short landscape and all ten Duo layouts. Chromium also covered both mixed input modes, display features and safe areas.
+
+- Checked normal and reduced motion, interruption, target, hit areas, status and totals, breaking or letting ice resolve, and opacity-only feedback. Two desktop samples taken at 160 ms during heavy load were short of full opacity. Both reached the expected value on recheck after transition end. Rotated the live board. Flipped real hidden ice at 320 and 1440 px and checked both seats on redirects and replacement breaches at 390 × 844, 568 × 320 and 1440 × 900. Only simulated warning and guide CSS states. An existing click-spend receipt briefly overlapped the R&D breach label in short landscape.
+- Checked 272 Runner installs including program, resource and hardware, early finish, cancel, edge exit and reduced motion. Forced a hardware slot offscreen to exercise the exit. Rotated 60 cases and sent resize events to the eight with overrides. No stuck flights, covered prints or horizontal page overflow.
+- Additionally checked hardware Chrome in all 39 Chromium configurations. Held compilation pending through one attack, enabled the pipeline for a repeat, stepped both effects and interrupted them with reduced motion. Both paths showed the uplink in all 39. Both showed the shorter tether in 21 where its anchors were visible. Verified reuse of a single pipeline through the lobby into a second game in the same document, SVG after device loss and refused compilation, and both seats including an event-initiated run on desktop and phone. Hardware rendering on mobile browsers remains unmeasured.
+- A separate 390 × 844 Corp check found that the first attack could aim below the marker in both paths. The Runner targets matched across the matrix. The build, language and packaging checks, release-note history and all 3,140 tests passed.
+
 ## Encounter updates and first-use GPU work · December 16, 2026
 
 ### Frame delivery

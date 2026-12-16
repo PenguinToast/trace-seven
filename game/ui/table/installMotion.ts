@@ -2,7 +2,7 @@ import { cards } from '../../catalog.ts'
 import type { InstallEvent, Side } from '../../types.ts'
 import { cardFlight, type CardFlight } from './cardFlight.ts'
 import { boardFlash, cancelCardFlip, flightTile, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
-import { prepareFlight, trackFlight } from './motionLifecycle.ts'
+import { appendEffect, prepareFlight, trackFlight } from './motionLifecycle.ts'
 import { pileDestination } from './pileAnchor.ts'
 import { type HandSlot } from './handOrigins.ts'
 import { departingArt, holdHand, liftHand } from './handPickup.ts'
@@ -93,7 +93,7 @@ export function exitHand(target: HTMLElement, end: DOMRect, side: Side, destinat
     { opacity: 1, transform: pose(midX(slot.box), midY(slot.box), slot.angle, 1) },
     { opacity: 1, transform: pose(x, y, 0, 0) },
   ], 340, 0, 'ease-in-out')
-  table.append(batch.layer)
+  appendEffect(table, batch.layer)
   return trackFlight(batch.moves, () => batch.layer.remove(), [target], { input: 'finish' })
 }
 
@@ -176,7 +176,7 @@ function land(card: HTMLElement, art: HTMLElement, event: InstallEvent, end: DOM
   }
   // Include controls that a later snapshot mounts while the art is
   // travelling. The landing button itself always accepts input.
-  card.closest('.table')!.append(layer)
+  appendEffect(card.closest('.table')!, layer)
   card.dataset.installing = ''
   const arrival = moves.at(-1)!
   arrival.onfinish = () => { delete card.dataset.installing }
