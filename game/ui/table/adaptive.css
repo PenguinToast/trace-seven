@@ -148,7 +148,7 @@
       .table .scoreTray { display: flex; }
       .table .desk .puzzleIntel { display: block; }
       .table .desk .tape { display: flex; }
-      .table .desk:has(.tape) .compactLog { display: none; }
+      .table .desk[data-log-mode] .compactLog { display: none; }
       .table .desk .compactIntel { display: none; }
     }
   }
@@ -313,9 +313,9 @@
   .task .inlineIce { min-width: 0; }
   .table .task:has(.breakPicker) .commands [data-kind=continue] { min-height: 38px; }
   .table .breakConfirm { min-height: 40px; }
-  .desk:has(.breakPicker) .puzzleDesk > strong,
-  .desk:has(.breakPicker) .puzzleDesk .compactIntel { display: none; }
-  .desk:has(.breakPicker) .puzzleDesk > .puzzleActions button[aria-haspopup=dialog]:not([data-goal-only])::before { content: var(--goal-prefix); }
+  .desk[data-break-picker] .puzzleDesk > strong,
+  .desk[data-break-picker] .puzzleDesk .compactIntel { display: none; }
+  .desk[data-break-picker] .puzzleDesk > .puzzleActions button[aria-haspopup=dialog]:not([data-goal-only])::before { content: var(--goal-prefix); }
   .table .task:has(.clickCount) .commands { margin-top: 4px; }
   .players:not([data-expanded]) .objectiveTrack:not([data-show-progress]) .checks { display: none; }
 }
@@ -393,7 +393,7 @@
   .tablePage .table:not(.replay, [data-viewing]) .desk {
     .task { align-self: start; max-height: 100%; }
     .inlineLog > .tape { display: flex; }
-    &:has(.inlineLog > .tape) .compactLog { display: none; }
+    &[data-log-mode=inline] .compactLog { display: none; }
   }
   .tablePage .desk :is(.tape, .puzzleDesk:not(.finished)) {
     grid-area: context;

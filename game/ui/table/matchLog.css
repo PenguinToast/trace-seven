@@ -345,7 +345,9 @@ button.eventWhen:focus-visible { outline-offset: -3px; }
   z-index: 4;
   animation: enter 0.13s 0.2s backwards;
 }
-.desk:has(.tape) .compactLog {
+/* The decision panel knows when a tape is present. A descendant :has()
+   here would make each log highlight invalidate the rest of the desk. */
+.desk[data-log-mode] .compactLog {
   display: none;
 }
 .task button.compactLog {
@@ -539,7 +541,7 @@ button.bare.eventExpand {
   .desk .tape {
     display: none;
   }
-  .desk:has(.tape) .compactLog {
+  .desk[data-log-mode] .compactLog {
     display: inline-flex;
   }
 }
