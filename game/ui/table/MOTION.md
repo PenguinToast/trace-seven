@@ -46,6 +46,12 @@ Use a rectangular clip for the sweep inside each resolving subroutine. In hardwa
 - Take geometry measurements on changes to layout inputs, resize, or scroll that moves the measured items. Collect visibility and slot measurements before adding feedback. Mark out-of-flow lights with `data-motion-layer` so mounting or removing them won’t trigger another measurement of the whole mat. Never apply that marker to an element that takes up space.
 - After a hand card finishes tilting, update just its departure slot. Read a preview’s anchor before mounting at its final width. Measure wrapped notes and counters only when present. Translate the preview when the anchor scrolls.
 
+### When to read card positions
+
+[CardRows](cardRows.ts) records installed cards' screen rectangles at each decision. React can remove a card before an effect learns that it departed. Keep its previous origin for the flight. [Server motion](serverMotion.ts) tracks layout offsets for glides independently of hover and rotation. Returning hand cards get their departure poses once the fan has been fitted. Only a new arrival or a card crossing rows needs the earlier destination. Opponent sleeves and hosted tabs have separate visibility rules.
+
+Batch the reads. Chrome can answer many of them from one layout. Compare the time spent reading an already laid-out board with the cost of any cache lookup, invalidation and animation checks. Benchmark real decisions and frame delivery separately. When checking saved positions, compare individual cards against fresh rectangles during a slide or a pan. Chips, choice badges and stacked copies can change the spacing even when the outer box stays the same.
+
 ### Profile changes
 
 With the [responsive browser setup](../../CHECKS.md#responsive-ui-checks), run from `game/` after building.
@@ -67,7 +73,12 @@ PERF_ACTION=payout PERF_TRACE=/tmp/payout.json ./with-bun ./postgres run node --
 PERF_ACTION=advance PERF_TRACE=/tmp/advance.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 PERF_ACTION=damage PERF_TRACE=/tmp/hit.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 PERF_ACTION=recap PERF_TRACE=/tmp/recap.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
+PERF_BUSY=1 PERF_WEBGPU=1 PERF_ACTION=encounter PERF_INSTALL_MS=225 PERF_END_MS=1220 ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 ```
+
+Use `PERF_BUSY=1` for eight servers with three ice each, five remote roots and eight installed Runner cards. Run both the default interaction sequence and the encounter preset. Add `PERF_PHONE=1` for a 390 × 844 touch viewport at 3× scale on the same computer. Check the first run after installing separately from repeat runs and stops.
+
+For the 60 fps target, divide the sum of `over16_7ms` by the sum of `deliveryIntervals` across the actions of interest. [Compositor reporting](../../bench/compositor.mjs) measures time between deliveries, including partial updates and intervening dropped slots. It excludes gaps spanning idle or missing slots. A partial update can arrive on time. Report partial and dropped slots separately, alongside the worst gap. Compare warmed, alternating trials on the same machine without diagnostic hooks.
 
 The benchmark checks GPU compositing and rasterization, then records idle, five hand hovers, card inspection and return, Gain, Draw, an install and a run into rezzed ice. Compare Chrome’s full, partial and dropped frame reports with layout and style time in each action window. The counts exclude refreshes with no update requested. Import the optional trace into the DevTools Performance panel and look for the `play:` timing marks. Run separately with `PERF_STACKS=1` to identify the code that forced a layout. Collecting stacks changes the timings. A read can flush work caused by an earlier mutation.
 

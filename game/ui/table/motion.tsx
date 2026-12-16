@@ -285,8 +285,9 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       return
     }
     // Finish measuring the board before any new animation invalidates layout.
-    const elements = [...document.querySelectorAll<HTMLElement>('.arena [data-uid]')]
-    const m = new Map(elements.map((el) => [el.dataset.uid!, flightTile(el).getBoundingClientRect()] as const))
+    const arena = table.current!.querySelector<HTMLElement>('.arena')!
+    const elements = [...arena.querySelectorAll<HTMLElement>('[data-uid]')]
+    const m = rows.origins(arena, elements)
     hostedPositions(m)
     if (v.corp.other.length) rememberLockdown(table.current!, m)
     const handled = rows.update(elements, !rewound)
@@ -369,10 +370,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     }
     for (const el of elements) {
       const key = el.dataset.uid!,
-        now = m.get(key)!,
         old = positions.current.get(key)
       if (handArrivals.has(key)) continue
-      const piece = el.closest('.cardWrap') ?? el
       const install = arriving.get(key)
       if (install && showPile && !el.closest('.hand')) {
         // The incoming Runner card can spend a decision off the mat
@@ -385,6 +384,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         }
       }
       if (handled.has(key)) continue
+      const piece = el.closest('.cardWrap') ?? el
+      const now = m.get(key)!
       const dx = (old?.x ?? now.x) - now.x
       const dy = (old?.y ?? now.y) - now.y
       if (old && Math.hypot(dx, dy) > 65)

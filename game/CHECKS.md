@@ -39,6 +39,48 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Crowded boards and card positions · December 16, 2026
+
+### Cost of remembering the board
+
+Compared the previous build (`0755c17a`), a cache prototype (`d5f63a7c`) and the simpler implementation (`1903674b`). Only the last one is retained. It skips duplicate hand measurements, unused title heights and redundant wrapper lookups. The prototype watched each server and the rig for changes, checked shared sizing and running animations, and translated saved rectangles with the ice bank or rig.
+
+The [hardware benchmark](bench/play.mjs) used eight servers with 24 ice, five installed roots and eight installed Runner cards. In separate instrumented trials the prototype cut reads of server card surfaces from 30 to four on a repeat run. Most direct reads share a browser layout.
+
+A paired comparison ran both readers on the same game DOM after flushing layout. Each used the previous decision as input. Blocks of eight calls alternated, with 64 calls per reader at each measurement. Values below are medians in milliseconds. The card reader includes flight origins and row offsets. The server reader builds layout slots independently of the art's pose.
+
+| Reader | Original | Cache prototype |
+| --- | ---: | ---: |
+| Cards, desktop | 0.144 | 0.156 |
+| Cards, touch layout | 0.134 | 0.159 |
+| Server slots, desktop | 0.159 | 0.084 |
+| Server slots, touch layout | 0.163 | 0.056 |
+
+The layout-slot cache saved time on its own. Classifying DOM changes added roughly 0.06–0.09 ms per action before browser observer overhead. Including those checks and repeated slot measurements, the estimated cost of the two readers together was 0.31 → 0.32 ms on desktop and 0.39 → 0.31 ms on the touch layout. These short diagnostics used a busy computer and a 0.1 ms clock. Small differences give an order of magnitude only.
+
+A separate correctness check compared 20,441 cached card positions and 137,236 local server slots against fresh measurements. Eighteen card positions differed by up to 1.43 CSS pixels around interrupted slides on three WebKit layouts. All server slots matched. Keeping the batched reads avoids the extra observers and the stale positions.
+
+### Delivery in background Chrome
+
+Headless Chrome for Testing 149 used Metal on an M3 Max. Verified hardware compositing, rasterization, all expected WebGPU cues and card art. Compared three builds in rotating order with 30 fresh games after four warmups. Tested desktop at 1482 × 861 and 2× scale and touch at 390 × 844 and 3× scale. Timed trials omitted the extra measurement hooks. The encounter preset started a run 225 ms after installing, let ice stop it twice and repeated the run each time. The other preset covered hand hover on desktop, inspection and return, taking a credit, drawing, installing and running.
+
+The table gives active compositor delivery intervals strictly longer than 16.7 ms, excluding idle and missing slots. These are offscreen measurements on the same computer at roughly 120 Hz. Host CPU idle averaged 41%, 48% and 51% respectively. The timing differences are too small to attribute to either implementation.
+
+| Layout | Original | Cache prototype | Retained build |
+| --- | ---: | ---: | ---: |
+| Desktop | 33 / 3,647 (0.90%) | 29 / 3,692 (0.79%) | 31 / 3,610 (0.86%) |
+| Touch | 18 / 3,347 (0.54%) | 10 / 3,316 (0.30%) | 12 / 3,323 (0.36%) |
+
+Both candidates averaged 12.05 document layouts per action. The retained build had 76 partial and four dropped compositor slots across 7,226 requested slots. A gap over 16.7 ms occurred in 22 of 30 desktop action windows and 11 of 28 touch windows. Of the 43 longer gaps, 34 started in the first 150 ms after a click. Repeat run starts accounted for 8 / 726 desktop and 3 / 749 touch intervals. Both layouts peaked at 25 ms on repeat starts.
+
+The worst gap was 66.7 ms opening Inspect on desktop. It began 23 ms after the click. Chrome recorded 57.2 ms from draw start to swap start, after layout, with four dropped slots. No renderer main-thread task inside the gap took 1 ms. The trace doesn't isolate the cause of that wait. The longest touch interval was 25 ms. The build served locally also includes the concurrent Story changes (`7bf6f094`). Its JavaScript and CSS matched the built files.
+
+### Walkthroughs
+
+The simpler build passed the 68 responsive configurations in Chromium and WebKit, including all ten iPhone Duo windows, short landscape phones, hinges, safe areas and mixed input. Both seats followed 20 decisions per configuration. The test scrolled the mat and card rows, inspected a card, rotated ordinary viewports, installed ice and a new remote, installed cards in quick succession, took damage, trashed the trap, stole an agenda, drew and opened the eight-card discard picker. It used real controls for inspection, a draw and a Runner install, and sent the remaining moves through the local game server. The first own install started within 0.42 CSS pixels of the visible hand card center in every case. The 1114 × 720 vertical hinge timed out waiting for a revision and passed on an isolated retry.
+
+Six reduced-motion checks retained the damage receipt without the install animations. No physical phone or foldable was available. Build, language and release history checks passed, with 3,140 passing regression tests. No changes to the appearance or timing of the effects.
+
 ## Learn to play, Story and glossary links · December 16, 2026
 
 Across successive builds and individual retries, the walkthroughs passed all 68 emulated layouts with isolated accounts. These include all 29 sizes in Chromium and WebKit, every iPhone Duo layout, short landscape phones, the eight Chromium display and safe-area overrides and both mixed-input cases.

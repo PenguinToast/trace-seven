@@ -22,13 +22,14 @@ function layout(site: HTMLElement, corp: boolean, width = site.offsetWidth): Ser
   for (const el of site.querySelectorAll<HTMLElement>(
     '.cardWrap, .node > *, .icebank > small, .serverDivider, .sitename > :is(span, small), .siteEdge',
   )) {
-    if (el.matches('.cardWrap')) cards++
-    const root = el.matches('.roots .cardWrap')
-    const title = el.matches('.sitename > *')
+    const card = el.classList.contains('cardWrap')
+    if (card) cards++
     const w = el.offsetWidth
     if (!w) continue
-    const h = el.offsetHeight
-    const size = el.matches('.cardWrap, .node span') ? h : 1
+    const root = card && el.matches('.roots .cardWrap')
+    const title = !card && el.matches('.sitename > *')
+    const h = title ? 0 : el.offsetHeight
+    const size = card || el.matches('.node span') ? h : 1
     if (!size) continue
     // The stack exposes a narrow strip, but the art still has its full
     // width. Track its leading edge when it gains or loses a neighbor.
