@@ -1,3 +1,4 @@
+import { boardFlash } from './motionElements.ts'
 import { puzzleTurn } from '../../puzzles/types.ts'
 import { puzzleTurnMessage } from '../../puzzles/messages.ts'
 import type { Language } from '../i18n/translator.ts'
@@ -320,16 +321,18 @@ function tintChanges(stream: HTMLElement, groups: Group[], batch: ChangeStep, si
   const first = batch.logCount - (batch.newLines ?? 0)
   const rows = stream.querySelectorAll('.eventLine')
   const color = side === 'runner' ? 'var(--mint)' : 'var(--ember)'
+  const highlights: Element[] = []
   groups.flatMap(g => g.entries).forEach((entry, index) => {
     const row = rows[index]
     const changed = (entry.at ?? -1) >= first || (entry.notedAt ?? -1) >= first || entry.receipt?.step === batch.step
     const target = changed ? row : (entry.repeatedAt ?? -1) >= first ? row.querySelector('.eventRepeat') : null
     if (!target) return
     clearTint(row)
-    const backgroundColor = `color-mix(in srgb, ${color} ${changed ? 22 : 37}%, transparent)`
-    target.animate([{ backgroundColor }, { backgroundColor, offset: .18 }, {}],
-      { duration: 550, easing: 'ease-out', id: 'boardFeedback' })
+    highlights.push(target)
   })
+  // Finish querying previous animations before inserting any layers.
+  for (const target of highlights)
+    boardFlash(target, { style: 'tint', color, ms: 315, easing: 'ease-in-out' }).id = 'boardFeedback'
 }
 
 export function RecentLog({ view, history, liveStep, heist, replay, solver, open, detailed, timed, unread }: { timed: boolean; solver?: Side; unread?: boolean; detailed: boolean; view: View; history: ChangeStep[]; liveStep?: ChangeStep; heist?: Heist; replay?: Playback; open: () => void }) {

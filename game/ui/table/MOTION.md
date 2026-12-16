@@ -4,6 +4,14 @@ The confirmed game state owns the card and its controls. An animation illustrate
 
 Use the decision’s events, receipts and stat changes to choose the effect and its source. Use the two boards for location, visible art and animation endpoints. A spend and refund can have identical starting and ending balances. When a decision is missing or an older recording lacks a field, animate the visible transition without assigning an action or source from the difference.
 
+## Keep the board responsive
+
+Keep the desktop grid row explicit. An implicit auto row makes the browser measure the hand to size the table even when only a balance changes. Scope relational CSS selectors to the part that needs to change. A selector that checks the entire table before styling a descendant can make adding or removing a single badge invalidate hundreds of styles. Use the existing board state when it already answers the question.
+
+Keep hit areas stable. Move a live pointer with a transform relative to its ring and fade transient highlights with opacity. Let the browser release those layers when motion ends. Trace a real sequence of moves and check layout, paint and compositing before adding layer hints.
+
+[Credit repeats](repeatAction.ts) are independent of animation timing. Each extra press needs the previous command’s acknowledgement and the next undoable decision with the same legal offer. Keep animations interruptible even on a fast local connection.
+
 ## Choose the lifetime
 
 Use [motionLifecycle.ts](motionLifecycle.ts) for Web Animations on the board. Return the cleanup function to the effect or group that started the animation. Calling it always clears the effect. A normal advance on the same timeline can instead call `advanceFlight`. A seek, seat change, unmount or switch to reduced motion must clear it.

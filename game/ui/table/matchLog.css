@@ -166,6 +166,13 @@ button.eventCard:is(:hover, :focus-visible) {
   background: #6dc8ff18;
   text-decoration-color: currentColor;
 }
+/* Fade a painted layer behind the text without repainting the log each frame. */
+.recentStream :is(.eventLine, .eventRepeat):has(> .boardFlash) { isolation: isolate; }
+.recentStream .boardFlash[data-light=tint] {
+  z-index: -1;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+.recentStream .eventRepeat > .boardFlash { background: color-mix(in srgb, currentColor 37%, transparent); }
 .eventRepeat {
   display: inline-block;
   margin-left: 6px;

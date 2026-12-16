@@ -37,6 +37,27 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Rapid credit actions and board performance · December 15, 2026
+
+- The build, release history, language and type checks and all 3,137 tests passed. Verified the local server’s build, bundles and release highlights after restarting it.
+- On final build `da26cce4`, opened the match log, dismissed it and took three payouts in all 68 layouts. Checked the compact menu, Servers shortcut where shown, rain pausing behind dialogs, desktop hand and card dimensions and reduced motion. All 138 highlights in the 23 visible recent logs used opacity and left the text and controls uncovered. Opened and closed Warehouse raid details and took two credits in all 25 short Heist layouts.
+- At 568 × 320, Chromium sometimes counted an immediate tap on the card after Escape as the second tap on the menu. The guard rejected it and the next tap. The burst passed when it started with a fresh tap count, including a retry after 360 ms in both browsers. The protection against carrying taps from other controls remains in place.
+- In all 68 Chromium and WebKit layouts, pressed a rezzed Regolith three times for 9 credits, undid each payout, then pressed Gain four times with three clicks left. The fourth press did nothing. Checked triple Smartware deposits, Undo and repeated Gain as Runner. The original desktop build took only one payout. On builds `ae0a8f17` and `6f9088f3`, the median time from first input to third board update under concurrent local test load was 162 ms in Chromium and 172 ms in WebKit.
+- Delayed both the board update and the command acknowledgement in separate runs. Checked competing tabs, depletion, a pending Rez, held keys, deliberate keyboard repeats after Undo, reduced motion and rotation. WebKit can treat successive taps as separate first taps after Rez. On 568 × 320 and 812 × 320 in both browsers and Chromium’s safe areas at 667 × 320 and 933 × 392, End turn moved the card’s center off the mat. The third payout and Undo worked, but its floating counter badge was skipped.
+- Checked hand lift, preview, the original hit area, selection, drag cancellation, ice installation and rig reordering. Checked live pointers for both seats and a spectator, overlapping dots, rotated ice, Flip, focus, touch, privacy and motion preferences. All 68 passed. Retried a motion toggle, a WebKit launch and two taps at the edge of a card using the exposed strip. WebKit used mouse drags and touch selection. Repeated representative desktop and phone sizes on `6f9088f3`.
+- Both seats completed a trace and used the card reader in all 68 layouts on `6f9088f3`. Checked the Runner highlight, bid adjustment, full card, Escape, rotation, matching with the reader open and clearing on the next decision. At 320 × 568, 382 × 580, 382 × 618, 385 × 571 and 385 × 609 the inline rules still fit less than a line during a trace. The full card remained reachable.
+
+### Local animation measurements
+
+Compared three runs of the original `f52b04da` sources and build `da26cce4` per viewport in headless Chromium on the same Mac, without CPU throttling. Both used Steady speed, animated rain and the same cards, fonts and board dimensions. Sent three confirmed payouts from the test seat at the same intervals on both builds so missed inputs could not affect the comparison. Chrome’s Performance metrics cover approximately 2.6 seconds per run.
+
+| Viewport | Median combined style and layout time | 99th percentile animation frame interval | Longest interval |
+| --- | --- | --- | --- |
+| 1440 × 900 | 156 → 61 ms | 16.7 → 10.2 ms | 33.3 → 10.3 ms |
+| 390 × 844 | 144 → 80 ms | 16.7 → 10.1 ms | 25.1 → 16.7 ms |
+
+The median frame interval stayed at 8.3 ms. A warm desktop trace went from 19 layouts to zero across six hand sweeps and from 140–141 to zero across ten received pointer movements. Chromium reported active transform compositing for the moving dots. Rig dragging already used a transform. Frame intervals measure animation callbacks. Physical devices, displayed frames and production latency remain untested.
+
 ## Admin lists and live activity · December 15, 2026
 
 - The build, release history, language checks, 43 focused tests and all 535 server tests passed. After sharing the 15-minute window with multiplayer, repeated the directory, tooltip and timer walkthroughs in both browsers at 320 × 568, 568 × 320 and 1440 × 900 on final build `a9cb6536`.

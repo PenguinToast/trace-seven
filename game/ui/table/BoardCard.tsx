@@ -5,6 +5,7 @@ import { useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { CardQuickMenu, type MenuPoint } from './CardQuickMenu.tsx'
 import { useUnavailable } from '../cards/Unavailable.tsx'
 import { cardIntent } from './cardIntent.ts'
+import { sameOffer } from './repeatAction.ts'
 import { handAngle } from './drawFeedback.ts'
 import { hostDrop, installFollowup, isMovementDecision, isCardPick, playDrop } from './board.ts'
 import { cardStats, readingFace } from '../cards/cardStats.ts'
@@ -44,7 +45,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const language = useLanguage()
   const { title, t, translate, text: spoken } = language
   const faceArt = useFaceArt()
-  const lastClick = useRef<{ uid: string; advance: boolean; repeat?: boolean } | undefined>(undefined)
+  const lastClick = useRef<{ uid: string; advance: boolean; repeat?: Action } | undefined>(undefined)
   const {
     v, menu, chosen, quick, guide, taught, control,
     pressed, select, cancel, inspect, open,
@@ -215,14 +216,15 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           const host = !inHand && !inZone && direct?.kind === 'select' &&
             (direct.pickPurpose === 'hostOnIce' || direct.pickPurpose === 'host') &&
             v.runner.other.some(p => p.uid === v.focus?.uid)
-          const repeatAbility = direct && intent.repeat && previous?.uid === f.uid && previous.repeat
+          const repeatable = intent?.repeat && !e.shiftKey && !e.ctrlKey ? direct : undefined
+          const repeatAbility = repeatable && previous?.repeat && sameOffer(previous.repeat, repeatable)
           if (e.detail > 1 && !draft && !placing && !host && !repeatAbility && !(advance && repeat)) {
             // A touch picker can close over the new breaker's button.
             // A rapid tap there reviews the price without paying it.
             if (direct?.dynamic === 'auto-pump-and-break') showOptions()
             return
           }
-          lastClick.current = { uid: f.uid, advance, repeat: !!direct && intent.repeat && !e.shiftKey && !e.ctrlKey }
+          lastClick.current = { uid: f.uid, advance, repeat: repeatable }
           if (e.shiftKey || e.ctrlKey) showOptions()
           else if (blocked) showOptions()
           else if (direct) {

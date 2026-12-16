@@ -171,7 +171,7 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
   }
   if (only?.kind === 'ability') {
     const direct = !taught && !picked && quickAbility(v, only)
-    if (direct) return shortcut(only, abilityMessage(only), actionMessage(only), { ...direct, clicks: only.clickCost })
+    if (direct) return shortcut(only, abilityMessage(only), actionMessage(only), { ...direct, clicks: only.singleClick ? 1 : only.clickCost })
     // Scored abilities without counters can forfeit or return the agenda.
     if (scored && f.counters?.agenda) return shortcut(only, abilityMessage(only), actionMessage(only))
     // A lesson can hide competing abilities. Check this copy's complete

@@ -2,6 +2,7 @@
   --pointer: var(--ember);
   position: absolute;
   inset: 0;
+  container-type: size;
   border-radius: inherit;
   z-index: 8;
   pointer-events: none;
@@ -16,14 +17,14 @@
 }
 .liveDot {
   position: absolute;
-  transform: translate(-50%, -50%);
+  inset: 0 auto auto 0;
+  translate: -50% -50%;
   width: 12px;
   aspect-ratio: 1;
   border-radius: 50%;
   border: 1px solid #081822;
   background: var(--pointer);
   box-shadow: 0 0 0 1px #ffffffad, 0 0 0 4px color-mix(in srgb, var(--pointer) 32%, transparent);
-  transition: left 115ms linear, top 115ms linear;
 }
 /* The hollow mint dot surrounds the solid orange one at a shared spot. */
 .livePointer[data-side="runner"] .liveDot {
@@ -33,6 +34,6 @@
     0 0 0 1px #ffffffad, 0 0 0 4px color-mix(in srgb, var(--pointer) 32%, transparent);
 }
 .livePointer[data-side="runner"] { z-index: 9; }
-@media (prefers-reduced-motion: reduce) {
-  .liveDot { transition: none; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.still) .liveDot { transition: transform 115ms linear; }
 }

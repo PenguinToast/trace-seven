@@ -27,6 +27,9 @@ import { useTableMotion } from './motion.tsx'
 import type { GameTipId } from '../../gameTips.ts'
 import { useBoardGestureTips } from './useBoardGestureTips.ts'
 import { optionalProgramReview } from './installIntent.ts'
+import { canBuffer, nextRepeat } from './repeatAction.ts'
+
+type Pending = { decision: string; repeat?: { from: Snapshot; action: Action }; accepted?: boolean }
 
 // Only the starting-position editor supplies write bindings. Preview and
 // recording use the usual seat projection and inspection/choice controls.
@@ -86,7 +89,8 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     [zone, inspect] = useState<{ title: string | Message; faces: Face[]; side?: Side; discard?: Side; detail?: Face; host?: Face; links?: string }>()
   const [more, setMore] = useState(false),
     [popup, open] = useState(''),
-    [pending, setPending] = useState<string>()
+    [pending, setPending] = useState<Pending>()
+  const queued = useRef(0)
   const [advice, setAdvice] = useState<ReturnType<typeof recommend>>()
   const [drag, setDrag] = useState('')
   const [quick, setQuick] = useStored('quickPlay', true)
@@ -144,7 +148,14 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const links = useMemo(() => choiceLinks(v, language, lockdown?.face), [v, language, lockdown])
   const preview = useActionPreview(menu, drag)
   const picks = useMemo(() => instruction ? undefined : cardChoices(v, actions), [v, actions, instruction])
-  const busy = pending === decisionId
+  const buffer = live && !waiting && !editor && !planning && !snap.rewind
+  const repeat = buffer && pending?.repeat
+  const sameDecision = pending?.decision === decisionId
+  const repeatOffer = !repeat ? undefined : sameDecision
+    ? v === repeat.from.view ? repeat.action : undefined
+    : queued.current > 0 ? nextRepeat(repeat.from, repeat.action, snap) : undefined
+  const busy = sameDecision || !!repeatOffer
+  if (pending && (!busy || (pending.repeat && !repeatOffer))) setPending(undefined)
   // An install picker can request review for just this decision.
   const [editDecision, setEditDecision] = useState<string>()
   const editInstall = editDecision === decisionId
@@ -223,7 +234,12 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     setReplace({ action })
   }
   const pressed = (key: string, confirmed = false, plan: BoardPlan = {}, drop?: DOMRect) => {
-    if (!command || busy || waiting || (snap.rewind && key !== 'concede')) return
+    if (!command || waiting || (snap.rewind && key !== 'concede')) return
+    if (busy) {
+      if (repeatOffer?.key === key && !Object.keys(plan).length &&
+          queued.current < v[side].clicks - Number(sameDecision)) queued.current++
+      return
+    }
     const a = allActions.find((a) => a.key === key)
     if (canPickGrip && a?.gripPump && !plan.gripBreak) return startGrip(a, [])
     if (a && selection && isCardPick(a) && !plan.pickKeys && !plan.trashInstalled) {
@@ -252,7 +268,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     }
     send(key, a, plan, drop)
   }
-  const send = (key: string, a: Action | undefined, plan: BoardPlan, drop?: DOMRect) => {
+  const send = (key: string, a: Action | undefined, plan: BoardPlan, drop?: DOMRect, remaining = 0) => {
     if (!command) return
     if (a && keyboardMove.current) {
       const origin = document.activeElement
@@ -263,14 +279,26 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     if (a) gestures.moved(a, plan.runServer, !!drop)
     if (plan.reviewPrograms || (key === 'review-programs' && !v.reviewPrograms)) learn?.('program-install')
     if (!planning) motion.rememberPlay(a, plan, drop)
-    setPending(decisionId)
+    const request: Pending = { decision: decisionId }
+    if (buffer && a && canBuffer(v, a) && !Object.keys(plan).length)
+      request.repeat = { from: snap, action: a }
+    queued.current = remaining
+    setPending(request)
     // Hold the selected destination layout until its replacement arrives.
     // Clearing it here collapses New remote and the hand between frames.
     if (!a) cancel()
     inspect(undefined)
     if (popup !== 'timing' || editor && puzzle?.position.side !== v.side) open('')
-    command(key, plan).finally(() => setPending(id => id === decisionId ? undefined : id))
+    const finish = (revision?: unknown) => setPending(current => current !== request ? current :
+      request.repeat && revision === b.revision + 1 ? { ...request, accepted: true } : undefined)
+    command(key, plan).then(finish, error => { finish(); throw error })
   }
+  // The board and our command receipt arrive separately. Never send ahead
+  // of either, or replay clicks after another tab wins a race for the move.
+  useEffect(() => {
+    if (pending?.accepted && !sameDecision && repeatOffer && queued.current)
+      send(repeatOffer.key, repeatOffer, {}, undefined, queued.current - 1)
+  }, [pending, repeatOffer, sameDecision])
   // Confirm only this exact live offer. Reconnects and priority changes
   // can replace a quote even when the action key is unchanged.
   const runPrompt = warned && warned.decision === decisionId && allActions.includes(warned.action) &&
@@ -362,7 +390,6 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   if (selectionView !== v) {
     setSelectionView(v)
     setGrip(undefined)
-    if (pending && pending !== decisionId) setPending(undefined)
     setReplace(undefined)
     // A selected card's inspector belongs to this view. Don't reopen it
     // on the next prompt's focus after a move or a replay seek.
@@ -556,7 +583,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
       preparedCard, nextAction, planning, turnPasses: live ? view.turnPasses : undefined,
       togglePlan: quoted ? () => planAt(planning ? undefined : decisionId) : undefined,
       v, actions, responses, menu, chosen, reading, zone, links, lockdown, quick, stackCopies, groupRig, rigOrder, orderRig, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
-      discard, selection, handChoice, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected, startGrip, fullGrip,
+      discard, selection, handChoice, decisionId, repeatOffer, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected, startGrip, fullGrip,
       guide, taught, guidedPile, control, runKey, siteRow,
       payCards, paymentDraft, editPayment, pressed, playAt, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,
       memoryControls, canReviewPrograms, reviewPrograms, commitPicks,

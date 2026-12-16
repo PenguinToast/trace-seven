@@ -213,7 +213,8 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
         open('log')
         return
       }
-      if (!live || disabled || ((!playing || preparing) && !waitingKeys.includes(id))) return
+      const repeatCredit = id === 'credit' && board.repeatOffer?.kind === 'credit'
+      if (!live || (!repeatCredit && (disabled || ((!playing || preparing) && !waitingKeys.includes(id))))) return
       if (group === 'subs' && id === 'subs') return cancel()
       if (id === 'servers' || id === 'board' || id === 'actions' || id === 'subs') {
         e.preventDefault()

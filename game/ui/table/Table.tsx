@@ -70,6 +70,8 @@ export function Table(match: TableProps) {
       data-independent={match.snap.independent && !review && !v.winner || undefined}
       data-topic={!guide?.back ? controls.lesson.instruction?.topic : undefined}
       data-intro-board={lessonBoard?.join(" ")}
+      data-trace-bid={!!v.traceBid || undefined}
+      data-reading={!!board.reading || undefined}
       data-opponent-hand={opponent?.kind}
       data-hand-grid={opponent?.grid || undefined}
       data-hand-tucks-log={opponent?.tuckLog || undefined}

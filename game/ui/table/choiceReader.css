@@ -1,5 +1,5 @@
 /* Borrow mat space. The answer panel and its scroll position stay put. */
-.table:has(> .choiceReader) {
+.table[data-reading] {
   grid-template-areas: 'players reader desk' 'players arena desk';
   grid-template-rows: auto minmax(0, 1fr);
   row-gap: 6px;
@@ -69,7 +69,7 @@
 .choiceReader[data-ice] p[data-item] > :first-child .rulesSymbol:first-child { color: #94d4ff; }
 @media (orientation: portrait) and (max-height: 620px) {
   /* Leave room for both seats' totals. Expanding a seat shows the reminder. */
-  .table:has(> .choiceReader) .players:not([data-expanded]) .identityReminder { display: none; }
+  .table[data-reading] .players:not([data-expanded]) .identityReminder { display: none; }
 }
 @media (max-height: 480px) {
   .choiceReader { max-height: 30dvh; }
