@@ -1,9 +1,9 @@
 import { msg } from '../../engine/messages.ts'
-import type { SabotageEvent, Side, TrashEvent } from '../../types.ts'
+import type { DamageHit, SabotageEvent, Side, TrashEvent } from '../../types.ts'
 
-export type ArchiveLoss = { id: string; facedown: boolean }
+export type CardLoss = { id: string; facedown: boolean }
 
-export function archiveVisibility(facedown: boolean) {
+export function lossVisibility(facedown: boolean) {
   return msg(facedown ? 'Facedown · Corp only' : 'Faceup · Both players')
 }
 
@@ -18,9 +18,15 @@ export function rdFacedown(event: SabotageEvent | TrashEvent, side: Side) {
     return event.facedown
 }
 
-export function rdLosses(event: SabotageEvent | TrashEvent, side: Side): ArchiveLoss[] {
+export function rdLosses(event: SabotageEvent | TrashEvent, side: Side): CardLoss[] {
   const facedown = rdFacedown(event, side)
   if (facedown === undefined) return []
   const ids = event.kind === 'sabotage' ? event.ids!.slice(event.hq) : [event.id!]
   return ids.map(id => ({ id, facedown }))
+}
+
+// Damage makes these titles public, even if an immediate reaction moves a
+// card again. Never use Grip handles or reconstruct a loss from the Heap.
+export function gripLosses(hits: readonly DamageHit[]): CardLoss[] {
+  return hits.flatMap(hit => hit.lost.map(({ id }) => ({ id, facedown: false })))
 }

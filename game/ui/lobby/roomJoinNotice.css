@@ -1,5 +1,6 @@
 /* Float inside one safe pane. Leave focus, scroll and any open dialog alone. */
 .roomJoinNotice {
+  visibility: var(--join-notice-visibility, inherit);
   position: fixed;
   z-index: 85;
   inset: calc(var(--safe-top) + 10px) var(--modal-right) auto var(--safe-left);
@@ -16,7 +17,7 @@
   background: linear-gradient(115deg, color-mix(in srgb, var(--c) 13%, #122638), #0a1926 70%);
   box-shadow: 0 6px 24px #02091299;
 }
-body:has(dialog:modal) .roomJoinNotice { visibility: hidden; }
+body:has(dialog:modal) { --join-notice-visibility: hidden; }
 .roomJoinNotice .pcPortrait {
   display: grid;
   place-items: center;

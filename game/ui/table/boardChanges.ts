@@ -1,4 +1,4 @@
-import { rdFacedown } from './archiveLoss.ts'
+import { rdFacedown } from './cardLoss.ts'
 import { cardMotion, iceTypes, recordedMotion, signed, statFeedback, statLabel, statRange, statReasons, statSource, type NumericStat } from './statFeedback.ts'
 import { appendLabel, cardAlias, cardMention, cardName, english, joinMessages as join, labeled, msg, named, serverName, serverSlot, type Message } from '../../engine/messages.ts'
 import * as L from '../../engine/logMessages.ts'

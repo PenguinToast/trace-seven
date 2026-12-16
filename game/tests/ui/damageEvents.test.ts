@@ -4,6 +4,7 @@ import test from 'node:test'
 import type { View } from '../../types.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { boardChanges } from '../../ui/table/boardChanges.ts'
+import { gripLosses } from '../../ui/table/cardLoss.ts'
 import { add, exercise, fixture, install, live } from '../rulings/corpRulingsHelpers.ts'
 
 const hits = (a: View, b: View) => boardEvents(a, b).filter(e => e.kind === 'damage')
@@ -79,6 +80,13 @@ test('Keep duplicate losses in order even after a separate trash, a return to ha
       ['core', 1, ['conduit']],
     ])
     assert.deepEqual(damage[0].lost.map(c => c.uid), side === 'runner' ? handles : [undefined, undefined])
+    // The public recap keeps both copies, including the one now back in
+    // hand. It excludes the separate trash and carries no hand handles.
+    assert.deepEqual(gripLosses(damage), [
+      { id: 'sure_gamble', facedown: false },
+      { id: 'sure_gamble', facedown: false },
+      { id: 'conduit', facedown: false },
+    ])
     assert.deepEqual(hits(after, g.project(side)), [])
   }
 })

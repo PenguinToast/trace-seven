@@ -3,7 +3,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { memo, useCallback, useState } from 'react'
 import { useShallowStable } from './useTableEvents.ts'
 import { puzzleTurn } from '../../puzzles/types.ts'
-import type { Player, Side } from '../../types.ts'
+import type { DamageHit, Player, Side } from '../../types.ts'
 import { rival } from '../../protocol.ts'
 import { identityName, richText, two } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
@@ -28,6 +28,7 @@ type Props = {
   match: SeatMatch & Pick<TableProps, 'puzzle'>
   covered: boolean
   hitRevision?: number
+  hitType?: DamageHit['type']
 }
 
 // Portrait taps always inspect. A separate, stable button can spend the
@@ -90,7 +91,7 @@ const Resources = memo(SeatResources)
 const Stats = memo(SeatStats)
 const Piles = memo(ExtraPiles)
 
-export function Players({ controls, match, covered, hitRevision }: Props) {
+export function Players({ controls, match, covered, hitRevision, hitType }: Props) {
   const { t } = useLanguage()
   const { v, select, open } = controls
   const { snap: { brief: b }, chapter } = match
@@ -115,7 +116,7 @@ export function Players({ controls, match, covered, hitRevision }: Props) {
     const ready = !p.identity.suppressed && !showAbility && controls.actions.some(a => a.card === p.identity.uid && !a.secondary)
     return (
       <section className={'pilot ' + s + (active ? ' active' : '')}>
-        {runner && hitRevision !== undefined && <i className="hitPulse" key={hitRevision} aria-hidden="true" />}
+        {runner && hitRevision !== undefined && <i className="hitPulse" data-damage={hitType} key={hitRevision} aria-hidden="true" />}
         {intro ? <div className="introSeat">{t(s === 'corp' ? 'Corp' : 'Runner')} · {player ? t('You') : t('Opponent')}</div> : <div className="seatHead">
           <Masthead side={s} identity={p.identity} match={match} prepared={controls.preparedCard === p.identity.uid}
             choice={controls.links.groups.get(p.identity.uid)?.note} hasActionRow={showAbility || !!passiveRow}

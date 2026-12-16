@@ -1,0 +1,167 @@
+.lossTint {
+  background: #0813217d;
+  border-radius: 12px;
+}
+.lossCut > *, .lossReveal > * { position: absolute; }
+.lossCard { inset: 0; perspective: 720px; }
+:is(.lossReveal, .lossRecap) {
+  --visibility: #87ecd0;
+  --rim: var(--visibility);
+  font: 18px/1.1 cond;
+  color: #f4f9ff;
+}
+:is(.lossReveal, .lossRecap)[data-private=true] {
+  --visibility: #ffd49b;
+  --rim: repeating-linear-gradient(55deg, #db986a 0 3px, #292333 3px 6px);
+}
+.lossCard .cardart, .lossThumb {
+  border: 3px solid transparent;
+  background: var(--rim);
+}
+.lossReveal :is(.lossTitle, .lossRoute), .lossRecap {
+  border: 1px solid #928acc;
+  border-radius: 7px;
+  background: linear-gradient(110deg, #0d2434, #151e35 72%);
+  box-shadow: 0 4px 14px #010711bd;
+}
+.shockline :is(.lossRoute, .lossTitle, .lossRecap) { border-color: var(--hit); }
+.lossBeside {
+  left: calc(100% + 8px);
+  top: 50%;
+  translate: 0 -50%;
+  width: var(--room);
+  text-align: center;
+}
+.lossBeside .lossTitle { margin-top: 4px; padding: 4px 6px; }
+.lossBeside .lossRoute { gap: 2px 8px; font-size: 13px; }
+.lossReveal > :is(.lossTitle, .lossRoute) {
+  left: 50%;
+  translate: -50%;
+  width: max-content;
+  max-width: var(--room);
+}
+.lossReveal > .lossRoute { bottom: calc(100% + 6px); }
+.lossReveal > .lossTitle {
+  top: calc(100% - 2px);
+  min-width: 100%;
+  text-align: center;
+  padding: 5px 9px;
+}
+.lossRoute {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 3px 10px;
+  padding: 5px 7px;
+  font-size: 15px;
+}
+.lossPath { color: #c9d5ff }
+/* Barlow has no arrow. Avoid a cold fallback font during the lift. */
+.lossPath > span {
+  display: inline-block;
+  width: .88em;
+  height: .62em;
+  vertical-align: .02em;
+  margin-inline: .26em;
+  background: currentColor;
+  clip-path: polygon(0 42%, 77% 42%, 53% 11%, 61% 0, 100% 50%, 61% 100%, 53% 89%, 77% 58%, 0 58%);
+}
+.lossVisibility {
+  display: flex;
+  align-items: center;
+  position: relative;
+  gap: 6px;
+  color: var(--visibility);
+}
+.lossVisibility::before {
+  content: '';
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid;
+  border-radius: 85% 15%;
+  transform: scaleY(.75) rotate(45deg);
+  background: radial-gradient(circle, currentColor 2px, transparent 2.5px);
+}
+[data-private=true] .lossVisibility::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  width: 2px;
+  height: 18px;
+  background: currentColor;
+  box-shadow: 0 0 0 1px #151e35;
+  rotate: -45deg;
+}
+.lossPoints { color: #ffe19d; font-size: .85em; }
+.lossReveal .lossPoints { display: inline-block; margin-left: 7px; }
+.lossTitle { overflow-wrap: anywhere; text-wrap: balance; }
+.lossKind { color: #bbcfdf; font-size: .81em; }
+.lossRecap {
+  translate: -50% -50%;
+  border-left: 3px solid #bbaaf8;
+  z-index: 3;
+  opacity: 0;
+}
+.lossRows { display: grid; }
+.lossRecap[data-layout=tiles] .lossRows { grid-template-columns: 1fr 1fr; }
+.lossRecap[data-layout=tiles] .lossRow:nth-child(even) { border-left: 1px solid #425065; }
+.lossRow {
+  min-height: var(--row);
+  min-width: 0;
+  padding: 2px 6px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-top: 1px solid #425065;
+}
+.lossRow:nth-child(odd):last-child { grid-column: 1 / -1; }
+.lossThumb {
+  overflow: hidden;
+  border-width: 2px;
+  border-radius: 4px;
+  height: calc(var(--row) - 9px);
+  width: min(42px, calc(var(--row) - 5px));
+  flex: none;
+}
+.lossThumb img {
+  object-fit: cover;
+  object-position: 50% 24%;
+  transform: scale(1.5);
+  transform-origin: 50% 24%;
+  animation: none;
+}
+.lossThumb[data-ice] img { object-position: center 80%; transform-origin: 50% 74%; }
+.lossRecap[data-compact][data-layout=list] .lossKind { display: none; }
+.lossRecap[data-compact] .lossPoints { display: inline-block; margin-left: 4px; }
+.still :is(.trashFlight, .shockline)[data-stationary] { display: block; }
+@media (max-width: 700px), (max-height: 500px) {
+  .lossRecap, .lossReveal { font-size: 16px; line-height: 1.05; }
+  .lossRoute { font-size: 14px; }
+  .lossRecap[data-compact] .lossRoute { font-size: 13px; padding: 4px; }
+  .lossRow { padding-inline: 5px; gap: 5px; }
+}
+@media (max-width: 350px), (max-height: 350px) {
+  .lossRecap { font-size: 14px; }
+  .lossThumb { width: 32px; }
+}
+@media (max-height: 350px) {
+  .lossReveal > .lossRoute {
+    bottom: calc(100% + 4px);
+    font-size: 13px;
+    padding: 4px 6px;
+    gap: 2px 8px;
+  }
+}
+.lossRecap[data-tight] .lossTitle { font-size: 13px; line-height: 1.07; }
+.shockline .lossRecap[data-tight] .lossRoute { font-size: 12px; line-height: 1; padding: 2px; }
+.shockline .lossRecap[data-tight] .lossTitle { font-size: 12px; letter-spacing: -.01em; }
+.lossRecap[data-tight] .lossRow { padding: 1px 4px; gap: 4px; }
+.lossRecap[data-tight] .lossKind { display: none; }
+.lossRecap[data-tight] .lossThumb { width: 24px; height: min(30px, calc(var(--row) - 5px)); }
+.lossRecap[data-tight] .lossPoints { display: inline; margin-left: 4px; }
+/* On a tiny mat with long titles, keep the striped or solid edge. */
+@media (max-width: 400px) {
+  .lossRecap[data-tight][data-compact][data-layout=tiles] .lossThumb { width: 4px; }
+}

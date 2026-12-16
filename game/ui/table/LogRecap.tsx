@@ -22,13 +22,21 @@ function append(lines: Line[], incoming: PricedLog[]) {
   return next.slice(-2)
 }
 
+function readable(stream?: HTMLElement | null) {
+  return !!stream && stream.clientHeight >= 26 && getComputedStyle(stream).visibility === 'visible'
+}
+
 export function useLogRecap(desk: RefObject<HTMLElement | null>, incoming: PricedLog[] | undefined,
   timeline: string, reading: boolean, layout: string) {
   const [pending, setPending] = useState<Line[]>()
   useLayoutEffect(() => setPending(undefined), [timeline])
   useLayoutEffect(() => {
-    if (incoming) setPending(old => incoming.length ? append(old ?? [], incoming) : [])
-  }, [incoming])
+    if (!incoming) return
+    // A visible feed already shows this event. Avoid mounting an unread
+    // notice and committing a second update to remove it before paint.
+    if (readable(desk.current?.querySelector<HTMLElement>('.recentStream'))) setPending(undefined)
+    else setPending(old => incoming.length ? append(old ?? [], incoming) : [])
+  }, [desk, incoming])
   useLayoutEffect(() => {
     if (reading) setPending(undefined)
   }, [incoming, reading])
@@ -38,9 +46,7 @@ export function useLogRecap(desk: RefObject<HTMLElement | null>, incoming: Price
     if (!pending) return
     const stream = desk.current?.querySelector<HTMLElement>('.recentStream')
     if (!stream) return
-    const check = () => {
-      if (stream.clientHeight >= 26 && getComputedStyle(stream).visibility === 'visible') setPending(undefined)
-    }
+    const check = () => { if (readable(stream)) setPending(undefined) }
     const stop = observeLayout(check, stream)
     const observer = new MutationObserver(check)
     observer.observe(desk.current!, { subtree: true, attributeFilter: ['data-log-hidden'] })

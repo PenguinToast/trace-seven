@@ -1,5 +1,11 @@
 import { boardPanning } from './focus.ts'
 
+// Inserting or removing a direct sibling of the arena can make Chrome
+// restyle the board. Share a parent with no layout box for these effects.
+export function appendEffect(table: Element, layer: Element) {
+  table.querySelector(':scope > .tableEffects')!.append(layer)
+}
+
 // A single decision can launch several independent flights. Keep one set
 // of listeners for the active batch, including the wait for a board pan.
 type Stop = (event?: Event) => void
@@ -64,14 +70,16 @@ export function prepareFlight(target: Target, start: Start, ready?: () => boolea
 // A new decision can shrink the mat or scroll a guided target into view.
 // Wait for that scroll, but handle early input just as during flight.
 export function afterBoardScroll(target: Target, start: Start, options: {
-  prepare?: boolean; ready?: () => boolean; hold?: HTMLElement
+  prepare?: boolean; ready?: () => boolean; hold?: HTMLElement; receipt?: boolean
 } = {}) {
   const still = () => document.documentElement.classList.contains('still')
-  if (still()) return
+  const stationary = still()
+  if (stationary && !options.receipt) return
   const { prepare, ready, hold } = options
   const elements = Array.isArray(target) ? target : [target]
   if (prepare) for (const el of elements) el.dataset.preparing = ''
-  if (hold) elements[0].closest('.table')?.append(hold)
+  const table = hold && elements[0].closest('.table')
+  if (hold && table) appendEffect(table, hold)
   let clear: FlightStop | undefined
   const stopWaiting = watch(stop)
   function release() {
@@ -85,7 +93,9 @@ export function afterBoardScroll(target: Target, start: Start, options: {
     clear?.()
     clear = undefined
   }
-  stop.advance = () => clear?.advance?.() ?? false
+  // An automatic reply can arrive before a confirmed receipt has even
+  // been measured. Its owner still cancels it on a new prompt or loss.
+  stop.advance = () => clear?.advance?.() ?? (!!options.receipt && watching.has(stop))
   const waiting = () => boardPanning() || ready && !ready()
   function settled() {
     if (waiting()) {
@@ -95,7 +105,7 @@ export function afterBoardScroll(target: Target, start: Start, options: {
     frame = requestAnimationFrame(() => {
       if (waiting()) return settled()
       release()
-      if (!still() && elements.every(el => el.isConnected)) clear = start()
+      if (still() === stationary && elements.every(el => el.isConnected)) clear = start()
     })
   }
   let frame = requestAnimationFrame(settled)

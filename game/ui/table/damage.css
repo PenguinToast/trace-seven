@@ -5,6 +5,7 @@
 
 /* Place the cue inside the mat's grid cell, clear of the decision controls. */
 .hitRegion {
+  visibility: var(--hit-visibility, inherit);
   position:absolute;
   grid-area: 1 / 2 / 2 / 3;
   inset: 0;
@@ -76,6 +77,7 @@
   animation: hitReadout calc(.25s * var(--play-duration)) ease-out both;
 }
 .hitRegion .hitFoot { animation-delay: calc(.46s * var(--play-duration)); }
+.hitLosses[data-illustrated] { opacity: 0; }
 @media (max-height: 500px), (max-width: 430px) {
   .hitLabel { padding: 5px 9px; gap: 8px; }
   .hitLabel span { font-size: 1rem; }
@@ -177,7 +179,7 @@
   box-shadow: inset 0 0 28px -5px var(--hit);
   animation: hitPulse calc(1.2s * var(--play-duration)) ease-out both;
 }
-.table:has(.pickImpact) .hitRegion { visibility: hidden; }
+.table:has(.pickImpact) { --hit-visibility: hidden; }
 .fatalAmount { color:var(--hit); font:1.15em cond; }
 .pickSheet:has(.pickImpact) .pickList { min-height: 110px; }
 

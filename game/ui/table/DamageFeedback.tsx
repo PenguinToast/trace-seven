@@ -6,6 +6,7 @@ import type { BoardEvent, View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { cards } from '../../catalog.ts'
 import { damageCalculationMessage } from './damageCalculation.ts'
+import { gripLosses, lossVisibility, type CardLoss } from './cardLoss.ts'
 import './damage.css'
 
 type HitEvent = Extract<BoardEvent, { kind: 'damage' }>
@@ -15,21 +16,22 @@ type Impact = {
   visible: boolean
   factor: number
   lifetime: number
+  losses?: CardLoss[]
 }
 
 // Keep the cue independent of generic play flashes. Cleanup works even
 // with CSS animations disabled. No animation ever gates a game command.
 export function useDamageCue() {
   const [impact, set] = useState<Impact>()
-  function show(revision: number, hits: HitEvent[]) {
+  function show(revision: number, recent: HitEvent[], illustrate: boolean) {
     // Keep a fixed reading interval after the motion. Freeze the fade and
     // removal together, even if the player changes speed during a hit.
     const factor = duration(1)
     const lifetime = 2000 + duration(1200)
-    set(prev => ({
-      revision, visible: true, factor, lifetime,
-      hits: prev?.visible ? [...prev.hits, ...hits] : hits,
-    }))
+    const hits = impact?.visible ? [...impact.hits, ...recent] : recent
+    const losses = illustrate && recent.some(h => h.lost.length) ? gripLosses(hits) : undefined
+    set({ revision, visible: true, factor, lifetime, hits, losses })
+    return losses
   }
   useEffect(() => {
     if (!impact?.visible) return
@@ -61,7 +63,7 @@ export function IncomingDamage({ threat, grip, source }: {
   </div>
 }
 
-function Hit({ hits }: { hits: HitEvent[] }) {
+function Hit({ hits, losses }: Impact) {
   const language = useLanguage()
   const { t, card, translate } = language
   const last = hits.at(-1)!
@@ -73,7 +75,7 @@ function Hit({ hits }: { hits: HitEvent[] }) {
     hits[start - 1].sourceUid === last.sourceUid) start--
   const burst = hits.slice(start)
   const amount = burst.reduce((n, hit) => n + hit.amount, 0)
-  const lost = burst.flatMap(h => h.lost.map(loss => card(cards[loss.id]).title))
+  const lost = losses ? [] : burst.flatMap(h => h.lost.map(loss => card(cards[loss.id]).title))
   const penalty = last.type === 'core' && !last.lethal
   return <div className="hitCard" data-damage={last.type}>
     <div className="hitLabel" data-hit-at={last.at}>
@@ -90,6 +92,10 @@ function Hit({ hits }: { hits: HitEvent[] }) {
       {t('Earlier ·')} {hits.slice(0, start).map(h =>
         translate(damage(h.amount, h.type)) + (h.source ? ' (' + card(cards[h.source]).title + ')' : '')).join(', ')}
     </div>}
+    {losses && <div className="hitLosses"><div className="hitFoot">
+      {t('Trashed')} {losses.map(({ id }) => card(cards[id]).title).join(', ')}
+      <span className="changeAnnouncement"> · {t('From Grip to Heap')} · {translate(lossVisibility(false))}</span>
+    </div></div>}
   </div>
 }
 
@@ -99,6 +105,6 @@ export function DamageFeedback({ impact, picker = false }: { impact?: Impact; pi
   if (!impact || (!picker && !impact.visible)) return null
   return <div className={picker ? 'pickImpact' : 'hitRegion'} role="status" aria-atomic="true"
     style={{ '--play-duration': impact.factor, '--hit-time': impact.lifetime + 'ms' } as CSSProperties}>
-    <Hit key={impact.revision} hits={impact.hits} />
+    <Hit key={impact.revision} {...impact} />
   </div>
 }

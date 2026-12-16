@@ -1,18 +1,20 @@
 import { cards } from '../../catalog.ts'
 import { msg } from '../../engine/messages.ts'
+import type { Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { typeLabel } from '../cards/labels.ts'
-import { archiveVisibility, type ArchiveLoss } from './archiveLoss.ts'
+import { lossVisibility, type CardLoss } from './cardLoss.ts'
 import { type CardFlight, pose } from './cardFlight.ts'
 import { part } from './handPickup.ts'
 import { midX, midY, previousFace } from './motionElements.ts'
 import { startTogether, trackFlight } from './motionLifecycle.ts'
 import { motionCard, motionText } from './motionText.ts'
 import { sever } from './trashCut.ts'
-import './archiveMotion.css'
+import './lossMotion.css'
 
 type Spot = { x: number; y: number }
+type Scene = { side: Side; mat: DOMRect; end: Spot; art: Artwork }
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n))
 // Keep the title readable at Quick without stretching the pause at Relaxed.
 // A fast-forwarded replay can still shorten the whole sequence.
@@ -26,22 +28,21 @@ function block(parent: HTMLElement, name: string, text?: string) {
   return node
 }
 
-function heading(parent: HTMLElement, loss: ArchiveLoss, count = '') {
-  parent.dataset.private = String(loss.facedown)
-  const header = block(parent, 'archiveRoute')
-  const path = block(header, 'archivePath', motionText(msg('R&D')))
-  path.append(document.createElement('span'), motionText(msg('Archives')) + count)
-  block(header, 'archiveVisibility', motionText(archiveVisibility(loss.facedown)))
+function heading(parent: HTMLElement, side: Side, loss: CardLoss, count = '') {
+  const header = block(parent, 'lossRoute')
+  const path = block(header, 'lossPath', motionText(msg(side === 'corp' ? 'R&D' : 'Grip')))
+  path.append(document.createElement('span'), motionText(msg(side === 'corp' ? 'Archives' : 'Heap')) + count)
+  block(header, 'lossVisibility', motionText(lossVisibility(loss.facedown)))
   return header
 }
 
-function caption(parent: HTMLElement, { id }: ArchiveLoss, recap = false) {
+function caption(parent: HTMLElement, { id }: CardLoss, recap = false) {
   const c = cards[id]
-  const label = block(parent, 'archiveTitle', motionCard(c))
+  const label = block(parent, 'lossTitle', motionCard(c))
   if (c.type === 'agenda' && c.points != null)
-    block(label, 'archivePoints', motionText(msg(c.points === 1 ? '{0} point' : '{0} points', c.points)))
+    block(label, 'lossPoints', motionText(msg(c.points === 1 ? '{0} point' : '{0} points', c.points)))
   else if (recap)
-    block(label, 'archiveKind', typeLabel(c.type, key => motionText(msg(key))))
+    block(label, 'lossKind', typeLabel(c.type, key => motionText(msg(key))))
   return label
 }
 
@@ -57,30 +58,37 @@ function stage(mat: DOMRect) {
   return new DOMRect(mat.x, top, mat.width, mat.bottom - top)
 }
 
-export function revealArchive(
-  batch: CardFlight, mat: DOMRect, source: Spot, end: Spot,
-  loss: ArchiveLoss, art: Artwork, start: number,
+export function revealLoss(
+  batch: CardFlight, { side, mat, end, art }: Scene, source: Spot, loss: CardLoss, start: number,
 ) {
   const { layer, fx } = batch
-  const area = stage(mat)
+  // Damage reserves a strip above the card for the amount and source.
+  // Put both labels beside the artwork on shallow mats.
+  const area = side === 'corp' ? stage(mat) : mat
+  const beside = side === 'runner' && area.height < 255
   const gap = area.height < 242 ? 44 : 54
-  const height = Math.min(236, area.height - 2 * gap, (area.width - 20) * 1.4)
+  const height = beside ? Math.min(200, area.height - 12, area.width * .48)
+    : Math.min(236, area.height - 2 * gap, (area.width - 20) * 1.4)
   const width = height / 1.4
-  const x = midX(area), y = clamp(end.y - height / 2 - 60, area.top + height / 2 + gap, midY(area))
+  const room = beside ? Math.min(area.width - width - 20, 240) : area.width - 8
+  const x = midX(area) - (beside ? (room + 8) / 2 : 0)
+  const y = beside ? midY(area) : clamp(end.y - height / 2 - 60, area.top + height / 2 + gap, midY(area))
   const box = new DOMRect(x - width / 2, y - height / 2, width, height)
   const lift = 230, close = loss.facedown ? 145 : 0, read = lift + hold(1280) + close
-  const tint = part(layer, 'archiveTint', area.x, area.y)
+  const tint = part(layer, 'lossTint', area.x, area.y)
   Object.assign(tint.style, { width: area.width + 'px', height: area.height + 'px' })
   fade(batch, tint, start, read + 240)
 
-  const scene = part(layer, 'archiveReveal', box.x, box.y)
+  const scene = part(layer, 'lossReveal', box.x, box.y)
+  scene.dataset.private = String(loss.facedown)
   Object.assign(scene.style, { width: width + 'px', height: height + 'px' })
-  scene.style.setProperty('--room', (area.width - 8) + 'px')
-  fade(batch, heading(scene, loss), start + 50, read + 55)
-  const piece = block(scene, 'archiveCard')
+  scene.style.setProperty('--room', room + 'px')
+  const labels = beside ? block(scene, 'lossBeside') : scene
+  fade(batch, heading(labels, side, loss), start + 50, read + 55)
+  const piece = block(scene, 'lossCard')
   const sheet = block(piece, 'revealSheet')
-  const back = previousFace('corp')
-  const face = previousFace('corp', { id: loss.id, uid: '' }, art)
+  const back = previousFace(side)
+  const face = previousFace(side, { id: loss.id, uid: '' }, art)
   sheet.append(back, face)
   fx(piece, [
     { ...pose(source.x - x, source.y - y, -8, .22, 0), easing: 'cubic-bezier(.2,.7,.3,1)' },
@@ -92,47 +100,58 @@ export function revealArchive(
     down, { ...down, offset: 55 / read, easing: 'ease-in-out' }, { ...up, offset: lift / read },
     { ...up, offset: 1 - close / read, easing: 'ease-in-out' }, loss.facedown ? down : up,
   ], read, start)
-  fade(batch, caption(scene, loss), start + 135, read - 95)
+  fade(batch, caption(labels, loss), start + 135, read - 95)
 
   // The cut masks normally paint from the first frame. Switch from the
   // whole card to both halves together, only after the final turn.
-  const cut = part(layer, 'archiveCut', 0, 0)
+  const cut = part(layer, 'lossCut', 0, 0)
   fx(cut, [{ opacity: 0 }, { opacity: 1 }], read, start, 'steps(1, end)')
   const image = (loss.facedown ? back : face).cloneNode(true) as HTMLElement
-  return sever({ ...batch, layer: cut }, box, end, image, 'corp', start + read, false)
+  return sever({ ...batch, layer: cut }, box, end, image, side, start + read, false)
 }
 
 // When there's empty space between the task and tools on a short landscape
 // phone, use it. A tall prompt, log or replay falls back to the mat.
-function recapArea(table: Element, mat: DOMRect, end: Spot, n: number, bounds: Map<Element, DOMRect>) {
+function recapArea(table: Element, side: Side, mat: DOMRect, end: Spot, n: number, bounds: Map<Element, DOMRect>) {
   if (mat.height < 390 && innerWidth > innerHeight) {
     const task = table.querySelector('.desk > .task:not([hidden])')
-    const controls = task?.nextElementSibling
+    const next = task?.nextElementSibling
+    // Run totals follow the prompt in the DOM but can sit above it.
+    const totals = side === 'runner' && next?.matches('.basicActions.runTotals') ? next : undefined
+    const controls = totals ? totals.nextElementSibling : next
     if (task && controls?.matches('.tools:not([hidden])')) {
       const a = task.getBoundingClientRect(), b = controls.getBoundingClientRect()
-      const room = b.top - a.bottom - 8
-      if (a.left >= mat.right && a.width >= 174 && room >= 42 + Math.min(n, 4) * 29) {
+      const resources = totals?.getBoundingClientRect()
+      const top = Math.max(a.bottom, resources?.bottom ?? 0)
+      const room = b.top - top - 8
+      const rows = Math.min(n, 4, Math.floor((room - 42) / 29))
+      const minimum = side === 'runner' && mat.height < 92 ? 1 : Math.min(n, 4)
+      if (a.left >= mat.right && a.width >= 174 && rows >= minimum) {
+        if (totals && resources) bounds.set(totals, resources)
         bounds.set(task, a)
         bounds.set(controls, b)
-        return { x: midX(a), y: (a.bottom + b.top) / 2, w: a.width, rows: 4, list: true, height: room,
-          rowHeight: Math.min(50, Math.floor((room - 42) / Math.min(n, 4))) }
+        return { x: midX(a), y: (top + b.top) / 2, w: a.width, rows, list: true, height: room,
+          rowHeight: Math.min(50, Math.floor((room - 42) / rows)) }
       }
     }
   }
-  const area = stage(mat)
-  // Closing a sabotage can still be panning to the bottom of the hand.
-  // Reserve its full height even if only part of the fan is visible now.
-  const fan = table.querySelector<HTMLElement>('.arena .hand')?.offsetHeight ?? 0
-  const bottom = area.bottom - fan
+  const area = side === 'corp' ? stage(mat) : mat
+  if (area.height < 68) return
+  // Closing a sabotage can still be panning to the bottom of HQ.
+  // During a run HQ can be entirely off-screen behind the damage cue.
+  const hand = table.querySelector<HTMLElement>('.arena .hand')
+  const bottom = !hand ? area.bottom : side === 'corp' ? area.bottom - hand.offsetHeight
+    : Math.min(area.bottom, hand.getBoundingClientRect().top)
   const available = bottom - area.top
   const list = area.width >= 700 && available >= 60 + 56 * Math.min(n, 6)
   const compact = !list && available < 172
+  const short = side === 'runner' && available < 91
   const w = Math.min(list ? 310 : compact ? 508 : 414, area.width - 8)
-  const rowHeight = compact ? 43 : list || mat.height < 390 ? 56 : 65
-  const head = compact ? 48 : 60
+  const rowHeight = short ? 35 : compact ? (side === 'runner' ? 38 : 43) : list || mat.height < 390 ? 56 : 65
+  const head = short ? 33 : compact ? 48 : 60
   const rows = Math.max(1, Math.min(list ? 6 : 3, Math.floor((available - head) / rowHeight)))
   const height = head + Math.min(rows, list ? n : Math.ceil(n / 2)) * rowHeight
-  // Beside Archives on desktop when both player panels leave space.
+  // Beside the pile on desktop when both player panels leave space.
   if (list) {
     const runner = table.querySelector('.pilot.runner')!, corp = table.querySelector('.pilot.corp')!
     const a = runner.getBoundingClientRect(), b = corp.getBoundingClientRect()
@@ -144,36 +163,43 @@ function recapArea(table: Element, mat: DOMRect, end: Spot, n: number, bounds: M
   }
   const x = list ? clamp(end.x - w / 2 - 54, area.left + w / 2 + 6, area.right - w / 2 - 6) : midX(area)
   const y = clamp(list ? end.y : end.y - 80 - height / 2, area.top + height / 2, bottom - height / 2)
-  return { x, y, w, list, rows, rowHeight, height }
+  // Only one row fits here. Let a long localized title use its full width.
+  return { x, y, w, list: list || (short && w < 350), rows, rowHeight, height }
 }
 
-export function recapArchive(
-  batch: CardFlight, table: Element, mat: DOMRect, end: Spot,
-  losses: ArchiveLoss[], art: Artwork, start: number, still = false,
+export function recapLosses(
+  batch: CardFlight, { side, mat, end, art }: Scene, table: Element, losses: CardLoss[], start: number, still = false,
 ) {
   const bounds = new Map<Element, DOMRect>()
-  const { x, y, w, rows, list, rowHeight, height } = recapArea(table, mat, end, losses.length, bounds)
+  const area = recapArea(table, side, mat, end, losses.length, bounds)
+  if (!area) return
+  const { x, y, w, rows, list, rowHeight, height } = area
   // Prefer one group. Each page shares a visibility label, never applying
   // a private label to a public card. Bound work even for imported files.
   const capacity = rows * (list ? 1 : 2)
-  for (let i = 0; i < Math.min(12, losses.length);) {
+  // A rapid series of damage hits can overlap earlier receipts. Keep
+  // the newest losses in that case. The live region retains every name.
+  const first = side === 'runner' ? Math.max(0, losses.length - 12) : 0
+  const limit = Math.min(first + 12, losses.length)
+  for (let i = first; i < limit;) {
     let endIndex = i + 1
-    while (endIndex < Math.min(losses.length, i + capacity, 12) &&
+    while (endIndex < Math.min(limit, i + capacity) &&
       losses[endIndex].facedown === losses[i].facedown) endIndex++
-    const receipt = part(batch.layer, 'archiveRecap', x, y)
+    const receipt = part(batch.layer, 'lossRecap', x, y)
     receipt.style.width = w + 'px'
     receipt.style.setProperty('--row', rowHeight + 'px')
     receipt.dataset.layout = list ? 'list' : 'tiles'
     if (w < 280 || rowHeight < 48) receipt.dataset.compact = ''
     const count = !i && endIndex === losses.length ? ' +' + losses.length :
       ' · ' + (i + 1) + (i + 1 < endIndex ? '–' + endIndex : '') + '/' + losses.length
-    heading(receipt, losses[i], count)
-    const rowsEl = block(receipt, 'archiveRows')
+    receipt.dataset.private = String(losses[i].facedown)
+    heading(receipt, side, losses[i], count)
+    const rowsEl = block(receipt, 'lossRows')
     for (const loss of losses.slice(i, endIndex)) {
-      const row = block(rowsEl, 'archiveRow')
-      const thumb = block(row, 'archiveThumb')
+      const row = block(rowsEl, 'lossRow')
+      const thumb = block(row, 'lossThumb')
       if (cards[loss.id].type === 'ice') thumb.dataset.ice = ''
-      thumb.append(previousFace('corp', { id: loss.id, uid: '' }, art))
+      thumb.append(previousFace(side, { id: loss.id, uid: '' }, art))
       caption(row, loss, true)
     }
     const span = hold(1600 + 270 * (endIndex - i))
@@ -185,7 +211,7 @@ export function recapArchive(
   return { bounds, fit() {
     // The mounted print and fallback fonts determine actual line breaks.
     // Measure pages together, then compact only those with oversized names.
-    const pages = [...batch.layer.querySelectorAll<HTMLElement>('.archiveRecap')]
+    const pages = [...batch.layer.querySelectorAll<HTMLElement>('.lossRecap')]
     for (const page of pages.filter(p => p.offsetHeight > height)) page.dataset.tight = ''
   } }
 }
@@ -193,13 +219,19 @@ export function recapArchive(
 // A confirmed loss stays readable through automatic moves. User input
 // finishes the cut, while reduced motion dismisses the stationary recap.
 // Only a live receipt needs these geometry checks on the next decision.
-export function readArchive({ layer, moves }: CardFlight, arena: Element, mat: DOMRect, anchors: Element[],
-  recap?: ReturnType<typeof recapArchive>, still = false) {
+export function readLosses({ layer, moves }: CardFlight, arena: Element, mat: DOMRect, anchors: Element[],
+  { recap, still, titles }: { recap?: ReturnType<typeof recapLosses>; still?: boolean; titles?: HTMLElement }) {
   const bounds = recap?.bounds ?? new Map<Element, DOMRect>()
   anchors.push(...bounds.keys())
   bounds.set(arena, mat)
   if (!still) startTogether(moves)
-  const stop = trackFlight(moves, () => layer.remove(), anchors, { input: still ? undefined : 'finish' })
+  // The live region still announces the names. Restore its text fallback
+  // even if a resize, input or modal cuts the artwork short.
+  if (titles) titles.dataset.illustrated = ''
+  const stop = trackFlight(moves, () => {
+    layer.remove()
+    if (titles) delete titles.dataset.illustrated
+  }, anchors, { input: still ? undefined : 'finish' })
   recap?.fit()
   stop.advance = () => {
     if (!layer.isConnected) return false
