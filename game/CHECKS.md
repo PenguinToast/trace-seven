@@ -37,6 +37,17 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Reading cards during trace bids · December 15, 2026
+
+- Both seats passed the Winchester trace on build `62efb3c2` in all 68 emulated Chromium and WebKit layouts, including every Duo configuration, short landscape, safe areas and mixed input. Inspected duplicate cards, rotated ordinary touch windows with the reader open, opened the full card, dismissed it, checked the adjusted bid, submitted it and matched with the reader open. The reader cleared on resolution. Physical phones, native screen readers and independent translation review remain untested.
+- At 320 × 568, the reader’s scrollable rules area grew from 18 to 88 pixels. At 382 × 580, 382 × 618, 385 × 571 and 385 × 609 it now measures 93, 109, 89 and 105 pixels. Both seats could read at least three complete lines of Fermenter and scroll to the last line. At 375 × 667, six lines fit. Verified touch scroll in Chromium and Page Down in WebKit wherever the rules overflowed on these six sizes.
+- The bid controls stayed in place. The reader briefly hides the cards on the mat in portrait up to 679 pixels tall. The mat stays mounted, including its scroll position. On an earlier build, revealing a hidden card moved the mat by up to 12 pixels at 375 × 667. Skipping that reveal fixed the shift.
+- The build, type and language checks, release history and 28 board, card intent, choice label and trace bid tests passed. Restarted the local game and verified its health, browser bundles and release highlights on `62efb3c2`.
+
+### Match dialog backdrops
+
+On the same build and [populated board](bench/table.mjs), alternated the old 78% navy tint with 6 px blur and the current 88% tint without blur. Checked the computed backdrop filter and opened and closed the Match menu five times per sample in headless Chromium at 1440 × 900. Across three pairs, the median 99th percentile animation callback interval fell from 50.0 to 16.8 ms. These timings cover the menu cycles and exclude the rest of the match. Physical GPU frame delivery was not measured.
+
 ## Repeatable board actions and local rendering · December 15, 2026
 
 - The build, type and translation checks and release history passed. All 3,139 tests passed on a full rerun after a guest registration request hit a connection reset during the concurrent checks. Restarted the local game and verified its health response, HTML, JavaScript, CSS and live release highlights for `a3080bef`.

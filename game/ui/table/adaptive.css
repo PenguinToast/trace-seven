@@ -23,6 +23,16 @@
       /* Keep the answer panel steady and leave enough of the hand visible
          for a card's action and price on short portrait screens. */
       grid-template-rows: minmax(0, auto) minmax(0, auto) minmax(min(108px, 20dvh), 1fr) max-content;
+      @media (orientation: portrait) and (max-height: 679px) {
+        /* Trace bids have no board targets. Share the mat's track with
+           the reader and keep the mat mounted at its scroll position. */
+        &[data-trace-bid] {
+          grid-template-areas: 'players' 'arena' 'desk';
+          grid-template-rows: minmax(0, auto) minmax(min(130px, 24dvh), 1fr) max-content;
+          > .arena { visibility: hidden; }
+          > .choiceReader { grid-area: arena; max-height: none; }
+        }
+      }
     }
     padding: 0 var(--gutter) var(--bottom);
     gap: 4px var(--gutter);

@@ -1102,5 +1102,12 @@
     "changes": [
       "On the board, you can now quickly repeat Advance, Remove a tag and more card abilities. Repeats stop when the action changes."
     ]
+  },
+  {
+    "id": "trace-card-reading",
+    "title": "Reading cards during a trace",
+    "changes": [
+      "On small phone screens in portrait mode, you can now scroll through a card’s rules while keeping your trace bid in view."
+    ]
   }
 ]

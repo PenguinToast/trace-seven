@@ -470,6 +470,8 @@ When a run starts, a trail leads from the Runner’s identity or the visible car
 
 During a **trace**, the panel names the card, shows what happens on success and compares Corp trace strength with Runner link. The Corp spends first. Use the stepper or choose an amount, then confirm. As Runner, **Match** spends the minimum needed to tie. Ties go to the Runner. **Accept trace** spends nothing, and **Other amount…** lets you choose a different legal payment. A striped bar previews the boost. The credits left include eligible card and run credits. Manual credit-source choices still apply.
 
+While choosing your bid, you can inspect a board card and scroll through its rules without losing the amount you selected. On short portrait screens, close the reader to see the board cards again.
+
 Amber brackets close on the Runner when a trace succeeds. They open and the beam retracts in mint when the Runner evades. **Match log** shows the result and both totals. Play can continue immediately. Forward replay uses the same effects when the recording includes trace data.
 
 Some Runner cards identify a **mark**. The first time this happens each turn, the game picks HQ, R&D or Archives at random. Both players see a crosshair settle into a pink **MARK** tab by the server name. It stays there for the rest of the turn, even while you run another server. With **Reduce motion**, the tab appears immediately. Read the card that uses the mark to see what it does.
