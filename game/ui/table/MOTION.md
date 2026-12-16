@@ -31,6 +31,14 @@ With the [responsive browser setup](../../CHECKS.md#responsive-ui-checks), run f
 
 The [benchmark](../../bench/table.mjs) opens and dismisses the menu, inspects one card and takes three payouts on a populated board. Compare several runs on the same machine without other builds or browser tests. It reports Chromium script, style and layout time in milliseconds, layout counts and the 95th and 99th percentiles of animation-frame callback intervals. Callback intervals don’t measure display or GPU frame delivery. The [walkthrough](../../tests/audit/rapidActions.mjs) holds the first request so all the inputs land before the next decision. Each move still needs its own confirmation.
 
+For a [gameplay trace](../../bench/play.mjs), use a full Chrome window. Set `PERF_CHROME` to an installed Chrome for Testing executable if the default Chrome cannot run isolated profiles. Keep the window visible at the same size and display scale across runs.
+
+```sh
+PERF_TRACE=/tmp/play.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
+```
+
+The benchmark checks GPU compositing and rasterization, then records idle, five hand hovers, card inspection and return, Gain, Draw, an install and a run into rezzed ice. Compare Chrome’s full, partial and dropped frame reports with layout and style time in each action window. The counts exclude refreshes with no update requested. Import the optional trace into the DevTools Performance panel and look for the `play:` timing marks. Run separately with `PERF_STACKS=1` to identify the code that forced a layout. Collecting stacks changes the timings. A read can flush work caused by an earlier mutation.
+
 ## Choose the lifetime
 
 Use [motionLifecycle.ts](motionLifecycle.ts) for Web Animations on the board. Return the cleanup function to the effect or group that started the animation. Calling it always clears the effect. A normal advance on the same timeline can instead call `advanceFlight`. A seek, seat change, unmount or switch to reduced motion must clear it.

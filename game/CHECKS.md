@@ -37,6 +37,31 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## GPU-accelerated Chrome gameplay · December 15, 2026
+
+Used [the gameplay benchmark](bench/play.mjs) on build `62efb3c2` with a foreground Chrome for Testing 149.0.7827.55 window at 1482 × 861 CSS pixels, 2× display scale and about 120 Hz. Chrome reported ANGLE Metal on an Apple M3 Max with GPU compositing and rasterization enabled. The regular managed Chrome profile was untouched. The game kept its tinted match dialogs.
+
+Frame counts pool three runs. Chrome can present the compositor update without a fresh main-thread update. The partial column includes those cases and late or dropped forks with a presentation. Dropped means no presentation for the reported update. Counts are per renderer refresh with an update requested, including a settling period after each action. They are not optical measurements of the display. Layout and style are medians for the whole action window.
+
+| Action | Full | Partial or late | Dropped | Layout passes | Layout (ms) | Style (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Idle | 360 | 0 | 0 | 0 | 0 | 1.6 |
+| Hover over five cards in hand | 547 | 5 | 0 | 25 | 2.0 | 107.4 |
+| Inspect a card and back out | 292 | 5 | 30 | 51 | 8.5 | 22.2 |
+| Gain | 376 | 8 | 0 | 9 | 2.2 | 46.4 |
+| Draw | 369 | 19 | 0 | 14 | 3.4 | 75.9 |
+| Install Daily Casts | 368 | 20 | 0 | 20 | 6.2 | 97.7 |
+| Run HQ into rezzed ice | 358 | 21 | 13 | 98 | 19.6 | 93.2 |
+| Corp, three rapid payouts | 398 | 17 | 0 | 60 | 36.1 | 69.4 |
+| Corp, one faceup R&D trash | 707 | 6 | 0 | 36 | 10.9 | 69.4 |
+| Corp, four facedown R&D trashes | 704 | 11 | 1 | 41 | 15.2 | 89.5 |
+
+- Used separate live fixtures for the Corp rows. On the [24-card board](bench/table.mjs), three presses on Regolith spent all three clicks. The first 250 ms accounted for 21–23 ms of layout. On a second board, paid to trash Regolith on access or used Chastushka to sabotage four cards from R&D. Both seats saw the paid trash. Only the Corp received the four sabotaged identities. These timings cover the existing animations.
+- Making the [decision panel](ui/table/panelMotion.ts) resize instantly in the same build cut inspection from 51 to 5 layout passes and 30 to zero dropped frames across three runs. Two runs with a 10 px slide and fade at the original duration also took 5 passes and had 218 full, 1 partial and zero dropped frames. Median paint time fell from 19.8 to 6.9 ms. Excluded a run with a different viewport and idle drops. The prototype settles the layout immediately, so adjacent chat and log panes can jump. It was only a profiling experiment.
+- Starting a run forced a board layout of up to 11.7 ms against an 8.3 ms frame interval. A separate stack trace placed the flush at the [run marker’s geometry read](ui/table/RunTracer.tsx). In one run, 59 of 99 layout passes were confined to SVG roots and took 1.5 ms together. Skipping the [uplink](ui/table/runUplink.ts) animation with the panel resize already disabled reduced the count from 99 to 43. Reducing the initial synchronous work is a better target than eliminating those small passes.
+- Across five hand hovers, a median of 9 style updates each touched more than 400 elements. In two fresh loads with the six `body:has(...)` rules for dialogs and notices omitted, that count fell to zero. Total style time dropped from 107.4 to 69.1 ms. Layout stayed at 25 passes. Test moving visibility state to the affected overlays, preserving their behavior while dialogs are open.
+- Gain, Draw and Install still had broad style recalculations. Disabling four other selectors named in Chrome’s invalidation report also failed to isolate the cause. These controls had occasional partial presentations but no fully dropped updates in the baseline runs. The experiments kept the shipped UI unchanged. Results cover this desktop and these fixtures only.
+
 ## Reading cards during trace bids · December 15, 2026
 
 - Both seats passed the Winchester trace on build `62efb3c2` in all 68 emulated Chromium and WebKit layouts, including every Duo configuration, short landscape, safe areas and mixed input. Inspected duplicate cards, rotated ordinary touch windows with the reader open, opened the full card, dismissed it, checked the adjusted bid, submitted it and matched with the reader open. The reader cleared on resolution. Physical phones, native screen readers and independent translation review remain untested.
