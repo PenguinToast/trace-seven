@@ -7,7 +7,7 @@ export const aPricePerPair: ChapterWriter = ({ runnerDeck, flatline }) => ({
   level: 1,
   mission: 'fraud',
   strategy:
-    'Célia now controls the defenses Iara faced. Ping can tag her even if she breaks it. Freedom of Information needs one fewer advancement counter for each tag she still has.',
+    'Célia now controls the ice Iara faced. Rez Ping during a run on its server to give Iara a tag before she can break its subroutine. Freedom of Information needs one fewer advancement counter for each tag she still has.',
   debrief:
     'Iara can clear her tags, but you keep your progress. If she avoids your servers, use the time to score.',
   title: 'A price per pair',

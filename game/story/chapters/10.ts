@@ -10,8 +10,8 @@ export const secondShift: ChapterWriter = context => {
     level: 2,
     mission: eraseTape ? 'renew' : 'seal',
     strategy: eraseTape
-      ? 'You chose Célia’s defenses. Now you have to get past them. Jailbreak can help you find points at HQ or R&D while you erase those copies.'
-      : 'Archives and your scoring remote draw on the same credits. Scoring Offworld Office pays 7, enough to fund a defense while you work on the next agenda.',
+      ? 'You chose Célia’s deck. Now you have to get past her ice. Jailbreak can help you find agendas at HQ or R&D while you erase those copies.'
+      : 'Archives and your scoring remote draw on the same credits. Scoring Offworld Office gives you 7 credits to rez ice while you work on the next agenda.',
     debrief: eraseTape
       ? 'If the factory spends heavily to stop one run, try another central before it can recover. Even a breach of an empty Archives counts.'
       : 'The broker can breach Archives several times in a single turn. Rezzing ice elsewhere may leave you too short of credits to protect the tape.',

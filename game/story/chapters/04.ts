@@ -7,9 +7,9 @@ export const theLastWindow: ChapterWriter = () => ({
   level: 0,
   mission: 'line',
   strategy:
-    'Célia already has Palisade guarding Server 1. Leave 3 credits to rez it while you work on the order. Seamless Launch adds 2 counters to an agenda installed on an earlier turn.',
+    'Célia already has Palisade guarding Server 1. Leave 3 credits to rez it while you work on the order. Seamless Launch places 2 advancement counters on an agenda installed on an earlier turn.',
   debrief:
-    'One protected score stops the reset, however few points it’s worth. Look for an agenda you can finish before the technician finds a way through your ice.',
+    'Scoring any agenda behind ice stops the reset. Look for an agenda you can finish before the technician finds a way through your ice.',
   title: 'The last window',
   time: 'Monday · 07:42',
   location: 'Haas-Bioroid · Rescue Systems',
@@ -17,7 +17,7 @@ export const theLastWindow: ChapterWriter = () => ({
     'Célia Vale runs Rescue Systems at Haas-Bioroid. She used the same recording of her own brain to make Iara and Luz. Luz has just described a boy at a window. Célia knows him.',
   objective: 'Stop the factory reset.',
   stakes:
-    'You’re Dr. Célia Vale now. Her own technician is trying to carry out the reset. Score a protected agenda to register Luz as a patient. Then he can’t erase her memory.',
+    'You’re Dr. Célia Vale now. Her own technician is trying to carry out the reset. Score an agenda behind ice to register Luz as a patient. Then he can’t erase her memories.',
   opponent: 'Haas · safety technician',
   winLine: celia('The reset’s canceled. Iara, is she still talking to you?'),
   lossLine: celia('The order didn’t make it through. They’re resetting her.'),
@@ -104,7 +104,7 @@ export const theLastWindow: ChapterWriter = () => ({
         value: 'decoy',
         deck: 'mirror',
         label: 'Ask an independent clinic',
-        note: 'Free bioroids run the clinic where Iara gets her hands repaired. Protect R&D with Jinteki traps.',
+        note: 'Free bioroids manage the clinic where Iara gets her hands repaired. Protect R&D with Jinteki traps.',
         response: wire(
           iara(
             'I get my hands done there. The woman who runs it used to make prosthetics for Haas. She knows your work.',

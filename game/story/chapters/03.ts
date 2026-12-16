@@ -8,10 +8,10 @@ export const aPrivateNumber: ChapterWriter = ({ betoAnswered, runnerDeck }) => (
   mission: 'license',
   strategy:
     runnerDeck === 'conduit'
-      ? 'Conduit can find the points you need in R&D. When you go to HQ for the number, budget a click and 2 credits per tag to shake NBN off your trail.'
+      ? 'Conduit can help you find agendas in R&D. When you go to HQ for the number, budget a click and 2 credits per tag to shake NBN off your trail.'
       : 'Docklands Pass gives you another chance to find an agenda on your first HQ breach each turn. Budget a click and 2 credits per tag to shake NBN off your trail.',
   debrief:
-    'Breaking Ping won’t prevent the tag it gives when rezzed. While you’re tagged, B-1001 can stop runs on other servers and End of the Line can deal 4 damage.',
+    'Breaking Ping’s subroutine won’t prevent the tag it gives when rezzed during your run. While you’re tagged, B-1001 can stop runs on other servers and End of the Line can deal 4 meat damage.',
   title: 'A private number',
   time: 'Monday · 07:10',
   location: 'Luz station · rooftop relay',
@@ -19,7 +19,7 @@ export const aPrivateNumber: ChapterWriter = ({ betoAnswered, runnerDeck }) => (
     'Beto’s rescuer named herself Luz after the station where she works. She’s been on duty for nineteen days straight. She wants to speak to the doctor who made her.',
   objective: 'Get the doctor’s private number.',
   stakes:
-    'Only the doctor who built Luz can stop the reset. Stolen agendas give Iara clearance to read the number in HQ. Clear any tags before NBN traces her back to Luz.',
+    'Only the doctor who built Luz can stop the reset. Stolen agendas give Iara clearance to read the number in HQ. Clear any tags before NBN follows her trail back to Luz.',
   opponent: 'NBN · network security',
   winLine: iara('I’ve got the doctor. Luz, stay with me.'),
   lossLine: iara('NBN has the line. Luz, don’t say another word.'),

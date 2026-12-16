@@ -1,4 +1,5 @@
 import { cards } from '../../catalog.ts'
+import { msg, serverName } from '../../engine/messages.ts'
 import { cardHints } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -48,7 +49,7 @@ export function taoSwap(x: Context) {
       const score = (a.cost - b.cost) * (a.priority - b.priority)
       const target = a.priority > b.priority ? a.server : b.server
       if (!best || score > best.score)
-        best = { action: a.action, ...plan(score, 'Move costly ice away from ' + target.label + '.') }
+        best = { action: a.action, ...plan(score, msg('Move costly ice away from {0}.', serverName(target.label))) }
     }
   }
   return best
@@ -148,8 +149,8 @@ export function prepareWin(x: Context, best: Pick): Pick {
           if ((line.prize ?? 0) < need) continue
           const score = line.score - spent - bank - Number(!!id) * 0.1
           if (score > best.score) best = {
-            action: first, score, prize: line.prize,
-            reason: 'Prepare to steal the winning points from ' + s.label + ' this turn.',
+            action: first, prize: line.prize,
+            ...plan(score, msg('Prepare to steal enough agenda points from {0} to win this turn.', serverName(s.label))),
           }
         }
       }
@@ -207,22 +208,21 @@ export function prepareRemote(x: Context, best: Pick) {
             const drawFirst = x.opponent?.list && extra === 'draw' && v.actions.find(a => a.kind === 'draw')
             best = {
               action: drawFirst || step.a,
-              score,
               prize: line.prize,
-              reason:
+              ...plan(score,
                 (v.mission && !remote(s)) || v.heist?.targets.includes(s.id)
-                  ? 'Prepare to breach ' + s.label + ' for this objective.'
+                  ? msg('Prepare to breach {0} for this objective.', serverName(s.label))
                   : s.id === 'hq'
-                    ? 'Prepare to breach HQ while it could hold the winning points.'
+                    ? 'Prepare to breach HQ. It could hold enough agenda points to win.'
                     : step.draw || drawFirst
                       ? 'Draw before the run to survive damage from a possible ambush.'
                       : step.install && needProgram && needsProgram(s)
                         ? 'Install a program to pay the agenda’s steal cost.'
                         : step.install?.id === 'gourmand'
-                          ? 'Install Gourmand to trash the threat without spending credits.'
+                          ? 'Install Gourmand to trash that card without spending credits.'
                           : step.install
                             ? 'Install a matching breaker before contesting the scoring remote.'
-                            : 'Fund an attack on this remote before the Corp gets another turn.',
+                            : 'Fund an attack on this remote before the Corp gets another turn.'),
             }
           }
         }

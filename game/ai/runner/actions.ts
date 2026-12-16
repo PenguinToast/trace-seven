@@ -244,7 +244,7 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
       const style = x.runnerStyle()
       if (hard && v.heist?.job === 'hq' && v.heist.plan === 'paywall' && !tagPunishment(x) &&
           v.corp.points < v.corp.goal - 1 && !v.rig.some(f => spec(f)?.type === 'resource' && f.id !== 'cacophony'))
-        return plan(money >= 7 ? 4 : 1.2, 'With no exposed resources, save credits for stealing an agenda.')
+        return plan(money >= 7 ? 4 : 1.2, 'With no resources at risk, save credits for stealing an agenda.')
       if (style.tags && r.clicks > 1 && hand >= 3 && !m.success)
         return plan(2, 'Use your tagged access before clearing the tag.')
       // Clearing the last tag shuts off most tag punishments.

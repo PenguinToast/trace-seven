@@ -7,6 +7,7 @@ import { cards } from '../../catalog.ts'
 import type { MissionView, View } from '../../types.ts'
 import type { Exercise } from '../../story/course.ts'
 import { goal } from '../../story/setup.ts'
+import { LessonContent } from './LessonText.tsx'
 import './ending.css'
 
 type Cause = { source?: string; message: ReactNode }
@@ -99,8 +100,12 @@ export function cause(v: View, language: Language, lesson?: Exercise): Cause {
     if (!hit) return { message: t('The Runner flatlined. This recording has no detailed outcome. Check the final moves in the match log.') }
     if (hit.kind === 'damage') {
       const cards = language.quantity(hit.grip, 'card')
-      const { inline } = language
-      const amount = <b key="damage" className="fatalAmount" data-damage={hit.type}>{language.translate(damage(hit.amount, hit.type))}</b>
+      const inline = (key: string, values: Record<string, ReactNode>) =>
+        language.inline(key, values).map((part, i) => typeof part === 'string'
+          ? <LessonContent key={i}>{part}</LessonContent> : part)
+      const amount = <b key="damage" className="fatalAmount" data-damage={hit.type}>
+        <LessonContent>{language.translate(damage(hit.amount, hit.type))}</LessonContent>
+      </b>
       if (lesson && hit.source === 'end_of_the_line') return {
         source: hit.source,
         message: inline('The Corp removed a tag to play this card. The Runner took {damage} with only {cards} in hand. That’s a flatline. The Corp wins immediately.', { damage: amount, cards }),
@@ -111,9 +116,9 @@ export function cause(v: View, language: Language, lesson?: Exercise): Cause {
           'The Runner had {tags} when the Corp scored this agenda, triggering {damage}.', { tags, damage: amount })
         return {
           source: hit.source,
-          message: <>{trigger} {hit.grip
+          message: <>{trigger} <LessonContent>{hit.grip
             ? t(runner ? 'Your grip held only {cards}.' : 'The Runner’s grip held only {cards}.', { cards })
-            : t(runner ? 'Your grip was empty.' : 'The Runner’s grip was empty.')}</>,
+            : t(runner ? 'Your grip was empty.' : 'The Runner’s grip was empty.')}</LessonContent></>,
         }
       }
       const fatal = hit.grip

@@ -86,22 +86,22 @@ export const runnerBreakers: Lesson = {
     corp('rez', 'tithe'),
     {
       ...runner(
-        'Which lines will you break?',
-        'Tithe’s net damage costs you a random card. The other line gives the Corp 1 credit. Neither ends the run. Let both fire or mark lines to break for 1 credit each.',
+        'Which subroutines will you break?',
+        'Tithe’s net damage costs you a random card. The other subroutine gives the Corp 1 credit. Neither ends the run. Let both fire or choose which to break for 1 credit each.',
         'dynamic-ability', 'carmen',
       ),
       practice: true,
       alternatives: a => a.kind === 'continue' || (a.id === 'carmen' && !!a.breakQuote),
       feedback: { cleaver: 'Cleaver breaks barriers. Tithe is a sentry. Look for a program that breaks sentry subroutines.' },
       explain: v => titheLines(v)?.some(s => s.broken) ? {
-        title: 'One line left',
-        text: 'Spend 1 more credit to break the last line, or let it fire.',
+        title: 'One subroutine left',
+        text: 'Spend 1 more credit to break the last subroutine, or let it fire.',
       } : undefined,
     },
     {
       ...runner(
         'You got past Tithe',
-        'You spent 2 credits to keep your cards and deny the Corp a credit. Neither line could end the run.',
+        'You spent 2 credits to keep your cards and deny the Corp a credit. Neither subroutine could end the run.',
         approach('archives'),
       ),
       explain: v => {
@@ -123,7 +123,7 @@ export const runnerBreakers: Lesson = {
       feedback: { carmen: 'Carmen breaks sentries. Palisade is a barrier. Try your other breaker.' },
     },
     runner(
-      'Two defenses, one run',
+      'Two pieces of ice, one run',
       'You got past a sentry and a barrier on the same run. Approach Archives to finish the lesson.',
       approach('archives'),
     ),

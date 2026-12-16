@@ -159,7 +159,7 @@ export function Guide({ mission, chapter, goal = 7, firstTip }: { mission?: Miss
         </details>}
         <div hidden={!matches.has(topics.win)}>
           <h3>{t(topics.win.title)}</h3>
-          <p><LessonText>Agenda cards are secret projects worth points. One player, the Corp, tries to complete and score them. The other, the Runner, tries to break in and steal them first. In a standard game, the first to 7 points wins.</LessonText></p>
+          <p><LessonText>The Corp advances and scores agendas. The Runner makes runs to steal them. The first player to 7 agenda points wins a standard game.</LessonText></p>
           {goal !== 7 && <p>{t('Your target here is {n}.', { n: goal })}</p>}
           {chapter && !chapter.fullGame && <p>{t('You can also win by completing the chapter goal below.')}</p>}
           {mission && !chapter && <>
@@ -259,11 +259,9 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
       <details hidden={!show.has(topics.corp)}>
         <summary>{t(topics.corp.title)}</summary>
         <p><LessonText>All the agenda cards start in the Corp’s deck. To install one, select it in HQ, then a numbered server or New remote. Numbered servers are remotes. The agenda goes facedown inside the server, in its root. The Runner can see a card there but doesn’t know if it’s an agenda or, say, an asset that earns money.</LessonText></p>
-        <p><LessonText>Advance the agenda for one click and one credit per counter. Once it has enough counters, Score it for free on your turn. Offworld Office needs 4 counters and awards 2 points.</LessonText></p>
-        <p>
-          <Term>Ice</Term> {t('guards a server. Drag ice onto a server or select it, then select the server. The first layer costs no credits to install. Each layer already there adds 1 credit to the cost. New ice goes on the outside.')}
-        </p>
-        <p><LessonText>Installed ice starts facedown and switched off. When the Runner approaches it, pay its rez cost to turn it on. It stays on for future runs. Agendas never rez.</LessonText></p>
+        <p><LessonText>Spend 1 click and 1 credit to place an advancement counter on an agenda. Once it has enough counters, you can score it for free on your turn. Offworld Office needs 4 counters and is worth 2 agenda points.</LessonText></p>
+        <p><LessonText>Ice protects a server. Drag ice onto a server or select the ice and then the server. Installing ice costs 1 credit per piece of ice already there. New ice goes on the outside.</LessonText></p>
+        <p><LessonText>Ice is installed facedown. When the Runner approaches it, you can pay its rez cost to turn it faceup. Rezzed ice stays active for future runs. Agendas never rez.</LessonText></p>
       </details>
       <details hidden={!show.has(topics.runner)}>
         <summary>{t(topics.runner.title)}</summary>

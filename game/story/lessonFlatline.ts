@@ -25,7 +25,7 @@ export const corpFlatline: Lesson = {
     ),
     corp(
       'Hide Ping in front of HQ',
-      'Install Ping on HQ. The Runner can’t see what it does yet. If they run here, you can turn it on to give them a tag.',
+      'Install Ping on HQ. The Runner can’t see what it does yet. If they run here, you can rez it to give them a tag.',
       'play', 'ping', 'hq',
     ),
     spotlight('runnerHand', corp(

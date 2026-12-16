@@ -45,7 +45,7 @@ export const runnerTrace: Lesson = {
     corp(v => v.focus?.id === 'nbn_reality_plus' ? v.actions.find(a => a.mode === 'gain') : undefined),
     spotlight('tags', runner(
       'The tag is already yours',
-      'Ping gave you a tag when the Corp turned it on. Only “End the run” has a subroutine arrow. Marjanah can stop that line for 2 credits. The tag stays.',
+      'Ping gave you a tag when the Corp rezzed it. Only “End the run” is a subroutine. Marjanah can break it for 2 credits. The tag stays.',
       'dynamic-ability', 'marjanah',
     )),
     spotlight('turn', runner(

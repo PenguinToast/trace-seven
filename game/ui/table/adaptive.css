@@ -61,7 +61,7 @@
   .players .objectiveHead { flex: none; width: auto; }
   .players .objectiveHead > span:first-child { display: none; }
   .players .objectiveBody { display: flex; align-items: center; gap: 8px; }
-  .players .objectiveBody strong { font-size: 1rem; margin: 0; }
+  .players .objectiveBody > strong { font-size: 1rem; margin: 0; }
   .players .checks { justify-content: end; font-size: .95rem; }
   .tablePage .table .arena {
     grid-area: arena;

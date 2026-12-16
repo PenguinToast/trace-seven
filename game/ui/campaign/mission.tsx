@@ -7,6 +7,7 @@ import type { MissionId, MissionView } from '../../types.ts'
 import { goal as g, receiptRoute } from '../../story/setup.ts'
 import { ObjectiveRoute } from '../table/ObjectiveRoute.tsx'
 import { Glyph } from '../icons.tsx'
+import { keywordText } from '../table/keywordText.tsx'
 import { LessonText, useLessonNames } from '../table/LessonText.tsx'
 
 const milestones: Record<MissionId, string> = {
@@ -49,7 +50,7 @@ export function MissionStory({ chapter, journal }: { chapter: Chapter; journal?:
         })}
       </small>
       <Heading>{t(chapter.objective)}</Heading>
-      {chapter.stakes && <p>{t(chapter.stakes)}</p>}
+      {chapter.stakes && <p><LessonText>{chapter.stakes}</LessonText></p>}
     </div>
   )
 }
@@ -60,7 +61,7 @@ export const openingGoals: Record<MissionId, string> = {
   theft: 'Steal an agenda.',
   receipt: 'Breach HQ, then Archives.',
   terms: `Breach R&D in ${g.terms} different rounds.`,
-  license: `Breach HQ. End untagged with ${g.license} points.`,
+  license: `Breach HQ. End untagged with ${g.license} agenda points.`,
   line: 'Score an agenda behind ice.',
   vault: `Defend HQ for ${g.defense} Runner turns.`,
   clinic: `Defend R&D for ${g.defense} Runner turns.`,
@@ -68,8 +69,8 @@ export const openingGoals: Record<MissionId, string> = {
   fraud: `Give ${g.fraud} tags and score an agenda.`,
   envelopes: `Steal or trash cards in ${g.envelopes} different remotes.`,
   ballots: `Score in ${g.ballots} different remotes.`,
-  renew: `Breach all centrals and reach ${g.renew} points.`,
-  seal: `Guard Archives and score ${g.seal} points.`,
+  renew: `Breach all centrals and reach ${g.renew} agenda points.`,
+  seal: `Protect Archives and score ${g.seal} agenda points.`,
 }
 
 const instructions: Record<MissionId, string> = {
@@ -91,10 +92,10 @@ const instructions: Record<MissionId, string> = {
 // Short lessons use the same win conditions as several story chapters.
 // Name the part of the board a new player is trying to reach.
 const lessonGoals: Partial<Record<MissionId, string>> = {
-  receipt: 'Get into HQ (the Corp’s hand), then Archives (the Corp’s discard pile). Steal any agendas you find. Both runs count even if you find none.',
-  terms: `Get into R&D (the Corp’s deck) on ${g.terms} different turns. Seeing more cards with Conduit helps you find agendas. It still counts as one visit.`,
+  receipt: 'Breach HQ (the Corp’s hand), then Archives (the Corp’s discard pile). Steal any agendas you find. Both breaches count even if you find none.',
+  terms: `Breach R&D (the Corp’s deck) on ${g.terms} different turns. Accessing extra cards with Conduit still counts as one breach.`,
   line: 'Install an agenda in a new or existing remote server. Guard it with ice, advance it and score it. The ice can be facedown.',
-  license: `Get into HQ (the Corp’s hand). Finish that turn with at least ${g.license} agenda points and no tags. Points you already had count.`,
+  license: `Breach HQ (the Corp’s hand). Finish that turn with at least ${g.license} agenda points and no tags. Points you already had count.`,
 }
 
 const describeGoal = (id: MissionId, lesson?: boolean) =>
@@ -146,19 +147,19 @@ export function FullGame({ turn, details, chapter }: { turn: number; details: ()
   )
 }
 
-type Check = { text: string; checked?: boolean; state?: 'met' | 'danger' }
-function progress({ id, progress: [a, b, c, d] }: MissionView, campaign: boolean, t: Translate): { title: ReactNode; checks: Check[] } {
+type Check = { text: string; amount?: string; checked?: boolean; state?: 'met' | 'danger' }
+function progress({ id, progress: [a, b, c, d] }: MissionView, campaign: boolean): { title: ReactNode; checks: Check[] } {
   const flag = (text: string, done: number | boolean): Check => ({
-    text: t(text),
+    text,
     checked: !!done,
     state: done ? 'met' : undefined,
   })
   const count = (text: string, n: number, to: number): Check => ({
-    text: n + '/' + to + ' ' + t(text),
+    text, amount: n + '/' + to,
     state: n >= to ? 'met' : undefined,
   })
   const risk = (n: number): Check => ({
-    text: n + '/' + g.breaches + ' ' + t('breaches'),
+    text: 'breaches', amount: n + '/' + g.breaches,
     state: n ? 'danger' : undefined,
   })
   switch (id) {
@@ -166,21 +167,21 @@ function progress({ id, progress: [a, b, c, d] }: MissionView, campaign: boolean
       return { title: 'Steal an agenda', checks: [flag('First points', a > 0)] }
     case 'receipt':
       return {
-        title: <ObjectiveRoute stops={receiptRoute} progress={a} verb={campaign ? 'Breach' : 'Get into'} />,
+        title: <ObjectiveRoute stops={receiptRoute} progress={a} glossary />,
         checks: campaign ? [flag('HQ · number', a > 0), flag('Archives · audio', a > 1)] : [],
       }
     case 'terms':
       return {
-        title: campaign ? (b ? 'R&D breached this round' : 'Breach R&D') : (b ? 'R&D visit counted' : 'Get into R&D'),
+        title: b ? (campaign ? 'R&D breached this round' : 'R&D breached this turn') : 'Breach R&D',
         checks: [count(campaign ? 'readings' : 'turns', a, g.terms)],
       }
     case 'license':
       return {
-        title: campaign ? 'End turn untagged' : b ? 'Finish with no tags' : 'Get into HQ',
+        title: campaign || b ? 'Finish with no tags' : 'Breach HQ',
         checks: [
-          count('points', a, g.license),
+          count('agenda points', a, g.license),
           flag('HQ', b),
-          { text: c + ' ' + t(c === 1 ? 'tag' : 'tags'), state: c ? 'danger' : 'met' },
+          { text: c === 1 ? 'tag' : 'tags', amount: String(c), state: c ? 'danger' : 'met' },
         ],
       }
     case 'line':
@@ -205,10 +206,10 @@ function progress({ id, progress: [a, b, c, d] }: MissionView, campaign: boolean
     case 'renew':
       return {
         title: 'Breach all centrals',
-        checks: [flag('HQ', a), flag('R&D', b), flag('Archives', c), count('points', d, g.renew)],
+        checks: [flag('HQ', a), flag('R&D', b), flag('Archives', c), count('agenda points', d, g.renew)],
       }
     case 'seal':
-      return { title: 'Score & guard Archives', checks: [count('points', a, g.seal), risk(b)] }
+      return { title: 'Score & protect Archives', checks: [count('agenda points', a, g.seal), risk(b)] }
   }
 }
 
@@ -227,7 +228,7 @@ export function Tracker({
 }) {
   const { t } = useLanguage()
   const names = useLessonNames()
-  const { title, checks } = progress(mission, campaign, t)
+  const { title, checks } = progress(mission, campaign)
   const limit = mission.id === 'seal' ? g.sealTurns : mission.id === 'renew' ? g.renewTurns : undefined
   return (
     <button
@@ -235,7 +236,7 @@ export function Tracker({
       data-show-progress={lesson && checks.length === 1 || undefined}
       onClick={details}
       aria-haspopup="dialog"
-      title={names(t(describeGoal(mission.id, lesson)))}
+      aria-description={names(t(describeGoal(mission.id, lesson)))}
     >
       <span className="objectiveHead">
         <span><Glyph name="diamond" /> {t(lesson ? 'Lesson goal' : 'Objective')}</span>
@@ -244,16 +245,16 @@ export function Tracker({
         </span>
       </span>
       <span className="objectiveBody" aria-live="polite" aria-atomic="true">
-        {typeof title === 'string' ? <strong>{t(title)}</strong> : title}
+        {typeof title === 'string' ? <strong>{keywordText(title, undefined, true)}</strong> : title}
         {checks.length > 0 && <span className="checks">
-          {checks.map(({ text, checked, state }) => (
-            <span key={text + (state ?? '')} className={state}>
+          {checks.map(({ text, amount, checked, state }) => (
+            <span key={text + (amount ?? '') + (state ?? '')} className={state}>
               {checked !== undefined && (
                 <span role="img" aria-label={t(checked ? 'Complete' : 'Incomplete')}>
                   <Glyph name={checked ? 'check' : 'outlineDiamond'} />{' '}
                 </span>
               )}
-              {text}
+              {amount && amount + ' '}{keywordText(text, undefined, true)}
             </span>
           ))}
         </span>}

@@ -46,7 +46,7 @@ export const cardReadings = {
       help: 'Look for “Agenda” under the picture. Only the Corp has these cards in its deck. Either player can claim the points on the left. The first to 7 wins a standard game.',
     },
     advance: {
-      label: 'To score', cue: '4 counters to score', boxes: [[79, 1, 18, 14]],
+      label: 'To score', cue: '4 advancement counters to score', boxes: [[79, 1, 18, 14]],
       help: 'The top-right 4 is how many advancement counters the Corp needs to score this agenda. The Runner can steal it with no counters at all.',
     },
     points: {
@@ -111,8 +111,8 @@ export const cardReadings = {
   },
   palisade: {
     rez: {
-      label: 'Rez', cue: 'Install facedown · 3[credit] to turn on later', boxes: [[1, 0, 19, 14]],
-      help: 'Palisade starts facedown and off. On a run, the Corp can pay 3 credits to turn it on as the Runner approaches.',
+      label: 'Rez', cue: 'Install facedown · 3[credit] to rez', boxes: [[1, 0, 19, 14]],
+      help: 'Palisade starts facedown. When the Runner approaches, the Corp can pay 3 credits to rez it.',
     },
     stop: {
       label: 'Arrow', cue: 'Barrier · [subroutine] End the run', boxes: [[4, 14, 7, 18], [17, 20, 31, 6]],

@@ -6,16 +6,17 @@ import type { Side } from '../../types.ts'
 import { BackGallery, type BackChoice } from '../cards/CardBackSettings.tsx'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { errorMessage } from '../../engine/messageError.ts'
-import type { Message } from '../../engine/messages.ts'
+import { joinMessages, type Message } from '../../engine/messages.ts'
 import { rpc, type Connection } from '../client.ts'
 import type { Library } from '../deckPicker.tsx'
-import { FormatLabel, points } from '../formatRules.tsx'
+import { DeckRule, FormatLabel, points } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import type { Navigation } from '../navigation.ts'
 import { playerName, sideName } from '../playerName.ts'
 import { Portrait } from '../account/Personalize.tsx'
 import { ProfileName } from '../account/ProfileName.tsx'
 import { Modal } from '../shared.tsx'
+import { statText } from '../table/keywordText.tsx'
 import { LobbySound } from '../audio/LobbySound.tsx'
 import { LobbyChat } from './chat.tsx'
 import { RoomIdentity } from './identity.tsx'
@@ -99,7 +100,7 @@ function Seat({ side, seat, identity, mine }: { side: Side; seat?: SeatInfo; ide
 type Props = { conn: Connection; nav: Navigation; room: RoomInfo; all: Library; backs: BackChoice; autoShareReplay: boolean; refresh: () => void }
 
 export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, refresh }: Props) {
-  const { t, translate, diagnostic } = useLanguage()
+  const { t, diagnostic } = useLanguage()
   const { name, field } = usePlayer(conn.user)
   const [busy, wait] = useState(false)
   const [error, report] = useState<string | Message>('')
@@ -171,7 +172,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
         </div>
         <h1>{r.title}</h1>
         <div className="mpMeta">
-          <FormatLabel format={r.format} /> · {t(points(r.format))}
+          <FormatLabel format={r.format} /> · {statText(t(points(r.format)), 'Agenda points')}
           <DecklistBadge open={!!r.openDecklists} />
         </div>
       </header>
@@ -211,7 +212,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
           {!opponent && <Invite id={r.id} />}
           {r.watchInvite && <Invite key={r.watchInvite} id={r.watchInvite} watch />}
         </div>}
-        {issues.length > 0 && <p role="alert">{t('Choose a new deck.')} {issues.map(translate).join(' ')}</p>}
+        {issues.length > 0 && <p role="alert">{t('Choose a new deck.')} <DeckRule rule={joinMessages(issues, ' ')} /></p>}
         {(valid || ready) && <div className={'mpReady ' + first}>
           <div>
             <div role="status">{status}</div>

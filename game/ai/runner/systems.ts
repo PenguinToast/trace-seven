@@ -1,3 +1,4 @@
+import { joinMessages, msg, serverName, type Message } from '../../engine/messages.ts'
 import { backupCards, centralCredits, expressCredits, perimeterCredits, probeCredits, systems, type System } from '../../heist/systems.ts'
 import { systemId } from '../../heist/physical.ts'
 import type { Server, View } from '../../types.ts'
@@ -50,36 +51,38 @@ const replaces = new Set(['pinhole_threading', 'chastushka'])
 export function systemRun(x: Context, s: Server, via: string, extra: number, clicks: number) {
   const { v } = x
   const { corp: c, runner: r } = v
-  let bonus = 0, income = 0, reason: string | undefined
+  let bonus = 0, income = 0, reason: Message | undefined
   // A failed probe can't pay for the current access or prevent lethal damage.
   if (v.heist?.systems?.probe?.installed && systemReady(v, 'probe') && c.credits >= 3 &&
       via !== 'tread_lightly' && s.ice.some(f => !f.rezzed)) {
     bonus += 2
-    reason = `Test this ice. If the Corp rezzes it and the run fails, Ghost Probe pays ${probeCredits} credits and draws a card.`
+    reason = msg('Test this ice. If the Corp rezzes it and the run fails, Ghost Probe pays {0} credits and draws a card.', probeCredits)
   }
-  if (remote(s) && s.ice.length && systemReady(v, 'perimeter'))
-    reason = `Perimeter gives you ${perimeterCredits(s.ice.length)} run credit${s.ice.length === 1 ? '' : 's'} here.`
+  if (remote(s) && s.ice.length && systemReady(v, 'perimeter')) {
+    const credits = perimeterCredits(s.ice.length)
+    reason = msg(credits === 1 ? 'Perimeter gives you {0} run credit here.' : 'Perimeter gives you {0} run credits here.', credits)
+  }
   if (replaces.has(via)) return { bonus, income, reason }
   if (s.id === 'archives' && systemReady(v, 'crosslink')) {
     income++
     bonus += s.ice.length ? 3 : 6.5
-    reason = 'Breach Archives to recover a click and gain a credit from Crosslink.'
+    reason = msg('Breach Archives to recover a click and gain a credit from Crosslink.')
   }
   if (v.heist?.systems?.repeatTargets?.includes(s.id)) {
     income += 2
     if ((s.id === 'rd' ? c.deck : c.hand.length) > 1) bonus += 4.5
-    reason = `Breach this server again for two more accesses from ${systems.afterimage.name}.`
+    reason = msg(`Breach this server again for two more accesses from ${systems.afterimage.name}.`)
   }
   const fromHQ = 1 + extra + Number(has(v.rig, 'docklands_pass'))
   if (s.id === 'hq' && systemReady(v, 'switchboard')) {
     income += centralCredits
     bonus += (c.hand.length > fromHQ ? 2 : 0) + (r.credits < 7 ? 2 : 0)
-    reason = `Switchboard pays ${centralCredits} credits and adds an access on your first HQ breach this turn.`
+    reason = msg('Switchboard pays {0} credits and adds an access on your first HQ breach this turn.', centralCredits)
   }
   if (s.id === 'rd' && systemReady(v, 'index')) {
     income += centralCredits
     bonus += (c.deck > 1 + extra ? 2 : 0) + (r.credits < 7 ? 2 : 0)
-    reason = `Index pays ${centralCredits} credits and adds an access on your first R&D breach this turn.`
+    reason = msg('Index pays {0} credits and adds an access on your first R&D breach this turn.', centralCredits)
   }
   // Express can pay a steal or trash fee, but only after passing the ice.
   if (systemReady(v, 'express')) {
@@ -88,11 +91,12 @@ export function systemRun(x: Context, s: Server, via: string, extra: number, cli
       income += expressCredits
       // Finishing the pair can fund the next attack even on a small payout.
       bonus += r.credits < 8 ? 6 : 2
-      reason = `Breach ${s.label} now to collect ${expressCredits} credits from Express.`
+      reason = msg('Breach {0} now to collect {1} credits from Express.', serverName(s.label), expressCredits)
     } else if (!first && clicks > 0) {
       bonus += 3.5
-      reason = (reason ? reason + ' ' : '') +
-        `Breach ${s.label}, then a different server this turn for ${expressCredits} credits from Express.`
+      const express = msg('Breach {0}, then a different server this turn for {1} credits from Express.',
+        serverName(s.label), expressCredits)
+      reason = reason ? joinMessages([reason, express], ' ') : express
     }
   }
   return { bonus, income, reason }

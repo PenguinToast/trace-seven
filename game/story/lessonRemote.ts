@@ -26,7 +26,7 @@ export const runnerGame: Lesson = {
     ),
     runner(
       'Run before choosing a breaker',
-      'Run Server 1. If the Corp wants this ice to stop you, they have to pay to turn it on and show you what it does.',
+      'Run Server 1. If the Corp wants this ice to stop you, they have to pay to rez it, turning it faceup.',
       'run',
       undefined,
       'remote1',
@@ -39,13 +39,13 @@ export const runnerGame: Lesson = {
     ),
     runner(
       'What did that run buy you?',
-      'For 1 click, you made the Corp spend 3 credits and reveal a barrier. Install Cleaver for 3 credits.',
+      'For 1 click, you made the Corp spend 3 credits to rez a barrier. Install Cleaver for 3 credits.',
       'play',
       'cleaver',
     ),
     runner(
       'Back to Server 1',
-      'Use your last click to run Server 1 again. Palisade is still on. The Corp won’t have to pay again.',
+      'Use your last click to run Server 1 again. Palisade is still rezzed. The Corp won’t have to pay again.',
       'run',
       undefined,
       'remote1',
@@ -78,7 +78,7 @@ export const runnerGame: Lesson = {
     corp('end-turn'),
     runner(
       'An agenda or a trap?',
-      'Urtica Cipher can take counters too. With 1 counter, it deals 3 damage when you access it, even with no tags. Install Telework Contract to fund another run.',
+      'Urtica Cipher can have advancement counters too. With 1 counter, it deals 3 net damage when you access it, even with no tags. Install Telework Contract to fund another run.',
       'play',
       'telework_contract',
     ),

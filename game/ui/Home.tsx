@@ -1,6 +1,8 @@
 import type { Language } from './i18n/translator.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { english } from '../engine/messages.ts'
+import { LessonContent, LessonText } from './table/LessonText.tsx'
 import { cards } from '../catalog.ts'
 import { gameTips } from '../gameTips.ts'
 import { jobName, raidCount } from '../heist/model.ts'
@@ -30,7 +32,7 @@ type Action = { label: string; run: () => void; connected?: boolean }
 type Spotlight = {
   title: ReactNode
   subtitle?: string
-  description: string
+  description: ReactNode
   action: Action
   more?: Action
   resuming?: Brief
@@ -63,14 +65,14 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
       if (lesson && (learning || completed)) return {
         title: 'Learn to play',
         subtitle: t('Lesson') + ' ' + (course.indexOf(lesson) + 1) + ' · ' + t(lesson.name),
-        description: t(lesson.learns),
+        description: <LessonText>{lesson.learns}</LessonText>,
         action: { label: learning ? 'Resume lesson' : 'Start lesson', run: () => nav.startLesson(lesson), connected: true },
         more: { ...lessons, label: 'All lessons' },
       }
       const [before, run, after] = t('Your first *run*').split('*')
       return {
         title: <>{before}<em>{run}</em>{after}</>,
-        description: t('Steal secrets as the Runner. Then switch sides and protect them as the Corp.'),
+        description: <LessonText>Steal agendas as the Runner. Then switch sides and protect them with ice as the Corp.</LessonText>,
         action: lessons,
       }
     }
@@ -136,11 +138,13 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
       const last = puzzles.find(p => p.id === recent?.puzzle)
       const retry = last && !games.some(g => g.puzzle === last.id && g.solved)
       const next = !last ? puzzles[0] : retry ? last : nextPuzzle(puzzles, last.id, games)
+      const goal = next && puzzleGoalMessage(next)
       const label = !retry ? last ? 'Next puzzle' : 'Play puzzle' : recent?.winner ? 'Try again' : 'Resume puzzle'
       return {
         title: 'Puzzles',
         subtitle: next && puzzleTitle(next, t) + ' · ' + t(sideName(next.side)) + ' · ' + puzzleDuration(next, t),
-        description: next ? language.translate(puzzleGoalMessage(next)) : t('Every puzzle solved. Try a different way to win.'),
+        description: goal ? <LessonContent source={english(goal)}>{language.parts(goal)}</LessonContent>
+          : t('Every puzzle solved. Try a different way to win.'),
         action: next ? { label, run: () => nav.solo({ puzzle: next.id }), connected: true } : browse,
         more: next ? browse : undefined,
       }
@@ -148,7 +152,7 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
   }
 }
 
-function MultiplayerTip({ frame, description }: { frame: SessionFrame; description: string }) {
+function MultiplayerTip({ frame, description }: { frame: SessionFrame; description: ReactNode }) {
   const { t } = useLanguage()
   const { conn, nav, profile: { conflicts, saveTip, seenTips } } = frame
   const [shown, show] = useState(false)

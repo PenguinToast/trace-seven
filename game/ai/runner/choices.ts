@@ -86,7 +86,7 @@ function accessChoice(x: Context, a: Action, source: string) {
       if ((!r.clicks && responseRisk(x, r.hand.length, after)) ||
           (v.accessing?.total && v.accessing.index < v.accessing.total && after < remainingFee(x)))
         return plan(-1, 'Reserve the credits for the next access or the Corp’s response.')
-      return plan(15, 'Remove this installed card for one credit and load Cupellation for HQ.')
+      return plan(15, 'Pay 1 credit to host this installed card on Cupellation for your next breach of HQ.')
     }
     return plan(1, 'Use the access ability.')
   }
@@ -427,7 +427,7 @@ function returnToHQ(x: Context, f: Face) {
       const read = (t: Face) => m.agendas?.includes(t.uid) || spec(t)?.type === 'agenda' ? 1 :
         unknown.includes(t) ? x.agendaProbability(site) / unknown.length : 0
       if (!ice && (counters(f) || read(f) >= 0.6))
-        return plan(10 + Math.min(4, counters(f)) + read(f), 'Return a scoring threat to HQ and remove its counters.')
+        return plan(10 + Math.min(4, counters(f)) + read(f), 'Return a potential agenda to HQ and remove its counters.')
       if (ice && v.active === 'runner' && v.runner.clicks > 0 && site.ice.length === 1 &&
           site.root.some(t => read(t) >= 0.6)) {
         const next = { ...x, v: { ...v, phase: 'action' as const, run: undefined } }

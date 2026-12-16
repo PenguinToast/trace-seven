@@ -1,3 +1,4 @@
+import { msg } from '../../engine/messages.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { isAgenda, left, plan, spec, type Plan } from '../shared.ts'
@@ -19,8 +20,8 @@ export function distinctPlay(x: Context, a: Action, ordinary: Plan) {
     return ordinary
   const type = actionType(a)
   if (!type || taken.includes(type) || ordinary.score <= 0) return ordinary
-  return { ...ordinary, score: ordinary.score + 2,
-    reason: ordinary.reason + ' Keep the first three actions different for Mirrormorph.' }
+  const reason = msg('{0} Keep the first three actions different for Mirrormorph.', ordinary.reasonMessage ?? msg(ordinary.reason))
+  return { ...ordinary, ...plan(ordinary.score + 2, reason) }
 }
 
 // The third action gives an extra advance only if none of the first

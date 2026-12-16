@@ -7,8 +7,7 @@ import { useCardArt } from '../cards/artwork.ts'
 import { fullArt } from '../cards/cardArt.ts'
 import { Glyph } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
-import { richText } from '../richText.tsx'
-import { proseSpaces } from '../linkedText.tsx'
+import { LessonText } from './LessonText.tsx'
 import { CardReading, MarkedArt, PrintZoom, readingNote } from './CardReading.tsx'
 
 export const examples: Reading[] = [
@@ -49,7 +48,6 @@ export function ReadingButton({ lesson, named, preview }: { lesson: Reading; nam
 // Show the printed location and the rule in readable type beside the next
 // real move. Expanding the card is for exploring other parts, never required.
 export function LessonReading({ lesson, children }: { lesson?: Reading; children: ReactNode }) {
-  const { t, locale } = useLanguage()
   const cardArt = useCardArt()
   const text = <p className="lessonText" id="lesson-instruction">{children}</p>
   if (!lesson) return text
@@ -60,7 +58,7 @@ export function LessonReading({ lesson, children }: { lesson?: Reading; children
       <div className="printedCue">
         {lesson.part === 'points' && <PrintZoom art={fullArt(cardArt(cards[lesson.card].art))}
           box={note.boxes[0]} value={String(cards[lesson.card].points)} />}
-        {richText(proseSpaces(t(note.cue ?? note.label), locale))}
+        <LessonText>{note.cue ?? note.label}</LessonText>
       </div>
       {text}
     </div>

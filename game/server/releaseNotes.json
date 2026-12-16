@@ -1130,5 +1130,12 @@
     "changes": [
       "In Heist raid briefings, you can now tap underlined terms like agenda and ice to see what they mean."
     ]
+  },
+  {
+    "id": "learn-story-glossary",
+    "title": "Learn and Story glossary",
+    "changes": [
+      "In Learn to play and Story, tap underlined terms in lesson summaries, mission goals and coaching tips to read their definitions."
+    ]
   }
 ]

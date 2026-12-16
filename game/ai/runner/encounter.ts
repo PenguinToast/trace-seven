@@ -129,7 +129,7 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
     if (!need || r.clicks < need) return skip
     const cost = price(x, blocker, x.server(v.run.server), x.m.runCard)
     const save = !x.easy && cost > 5 && !coverBranInstall(x, blocker, cost)
-    return plan(save ? 14 : 6, 'Spend a click to break an end-the-run subroutine on this bioroid.')
+    return plan(save ? 14 : 6, 'Spend a click to break this bioroid’s “End the run” subroutine.')
   }
   if (!hard && cardHints[id]?.discount?.kind === 'weaken' &&
       x.breakers.some((b) => supports(b.id!, blocker) && strength(b) < strength(blocker)))

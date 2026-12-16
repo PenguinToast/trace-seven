@@ -39,6 +39,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Learn to play, Story and glossary links · December 16, 2026
+
+Across successive builds and individual retries, the walkthroughs passed all 68 emulated layouts with isolated accounts. These include all 29 sizes in Chromium and WebKit, every iPhone Duo layout, short landscape phones, the eight Chromium display and safe-area overrides and both mixed-input cases.
+
+- In Learn to play, checked side selection, the course preview, the first race for agenda points, guided actions, Orders, lesson results, returning home and resuming. In Story, checked briefings, the journal, mission goals, route details, deck previews and choices and the chapter four result.
+- Checked format help, valid and invalid decks, Workshop recovery, room restrictions, the waiting room and Skirmish. Checked that hovering or holding a keyword inside a control revealed its definition and that tapping still activated the control. Used native Chromium touch input and scripted pointer holds in WebKit with ordinary taps and clicks.
+- Checked the Home puzzle, Field Guide, Free play, opening-hand coaching, the Palisade reading, advancement counters and the damage recap. Opened and dismissed definitions and checked rotation. Chromium at 669×867 and WebKit at 320×568 passed on individual retries.
+- Checked localized screens in all 12 languages. On the final build, loaded each pack in desktop Chromium and verified translated prompts and definitions. Checked 278 messages per pack against the translator, including 180 previously untranslated AI hints. All 245 expected matches for nine key glossary entries resolved in each pack. Checked six coaching scenarios in English and all 12 translations, including public card and server names and a hidden agenda.
+- The build, type, language and release checks and 82 focused tests passed. Verified the served script, styles and language packs on port 4310. The final AI wording and inflections received pack checks without replaying every AI action on every layout. No physical devices or native-speaker review.
+
 ## Rendering a new decision and ending a run · December 16, 2026
 
 ### Background hardware Chrome

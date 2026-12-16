@@ -7,7 +7,7 @@ export const aCityInTheDark: ChapterWriter = ({ betoAnswered }) => ({
   level: 0,
   mission: 'terms',
   strategy:
-    'Conduit rewards Iara for following the calls through R&D. Use its run ability to see an extra card for each virus counter on it.',
+    'Conduit rewards Iara for following the calls through R&D. Use its run ability to access an extra card for each virus counter on it.',
   debrief:
     'You can wait between breaches. If Haas adds another layer of ice, take time to find a breaker and build up credits.',
   title: 'A city in the dark',
@@ -96,14 +96,14 @@ export const aCityInTheDark: ChapterWriter = ({ betoAnswered }) => ({
         value: 'docklands',
         deck: 'docklands',
         label: 'On Foot · Focus on HQ',
-        note: 'Look for the number and agenda points in HQ. Telework Contract helps pay for repeat visits.',
+        note: 'Look for the number and agenda points in HQ. Telework Contract helps pay for repeat runs.',
         response: iara('I’ll go in through the staff directory. We want a name and a direct line.'),
       },
       {
         value: 'conduit',
         deck: 'conduit',
         label: 'Night Line · Search R&D too',
-        note: 'Use Conduit to find agenda points in R&D. You’ll still visit HQ for the number.',
+        note: 'Use Conduit to find agenda points in R&D. You’ll still need to breach HQ for the number.',
         response: iara('I’m bringing Conduit. I’d like to see what else they’re testing.'),
       },
     ],
