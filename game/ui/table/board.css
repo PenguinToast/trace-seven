@@ -434,7 +434,9 @@ button[data-aimed] {
   position: relative;
   padding: 0;
   border-radius: 6%;
-  box-shadow: 0 7px 11px #0008;
+  --shade-inset: 0px;
+  --card-shade: 0 7px 11px var(--shade-inset) #0008;
+  box-shadow: var(--card-shade);
   flex: none;
   display: block;
   border: 0;
@@ -511,18 +513,37 @@ button[data-aimed] {
   pointer-events: none;
 }
 .face.available {
-  box-shadow:
-    0 0 0 2px var(--c),
-    0 0 18px color-mix(in srgb, var(--c) 48%, transparent),
-    0 8px 18px #0007;
+  --card-edge: 0 0 0 2px var(--c);
+  --card-shade:
+    0 0 18px var(--shade-inset) color-mix(in srgb, var(--c) 48%, transparent),
+    0 8px 18px var(--shade-inset) #0007;
+  box-shadow: var(--card-edge), var(--card-shade);
 }
 :where(.rig, .hand) .face.available:where(:not(:hover, :focus-visible)) {
-  box-shadow:
-    0 0 0 1px var(--c),
-    0 0 9px color-mix(in srgb, var(--c) 24%, transparent),
-    0 5px 12px #0007;
+  --card-edge: 0 0 0 1px var(--c);
+  --card-shade:
+    0 0 9px var(--shade-inset) color-mix(in srgb, var(--c) 24%, transparent),
+    0 5px 12px var(--shade-inset) #0007;
+}
+/* Chrome can blur a rectangle cheaply, even across overlapping cards.
+   Tuck its corners under the print and spread back to the original size.
+   Keep the sharp rim on the rounded button. Grouped roots and stacked
+   copies share paint order and have their own raised artwork. */
+.cardShade { display: none; }
+:where(.arena) .face:has(> .cardShade):where(:not(.site[data-copy-group] .roots .face)) {
+  --shade-inset: 5px;
+  box-shadow: var(--card-edge, none);
+  & > .cardShade {
+    display: block;
+    position: absolute;
+    inset: var(--shade-inset);
+    z-index: -1;
+    pointer-events: none;
+    box-shadow: var(--card-shade);
+  }
 }
 .face:is(.lit, .encounter) {
+  --card-shade: none;
   box-shadow:
     0 0 0 3px #ffdd8d,
     0 0 20px #ffb147;
@@ -573,6 +594,7 @@ button[data-aimed] {
 /* Leave the button in place but move its lighting onto the turning art. */
 .arena .icebank .face:has(.iceReverse) {
   background: none;
+  --card-shade: none;
   box-shadow: none;
   transition: none;
 }

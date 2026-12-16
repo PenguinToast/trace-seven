@@ -83,6 +83,7 @@
 /* A forced encounter can be with ice behind the marker. */
 .cardWrap:where(:has(.encounter)) { z-index: 3; }
 .icebank [data-run-ice=current] .face:not(.lit, [data-guide], [data-aimed-card], :has(.iceReverse)) {
+  --card-shade: none;
   box-shadow: 0 0 0 1px #73f5d7;
 }
 /* The narrow rim changes with the action. Fade a brighter edge and

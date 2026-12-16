@@ -17,6 +17,7 @@
 .arena :is([data-ice-host], [data-rig-host]) .face { outline: 2px solid var(--c); }
 .arena [data-ice-host].dragOver .cardWrap { z-index: 6; }
 .arena :is([data-ice-host], [data-rig-host]).dragOver .face {
+  --card-shade: none;
   outline: 2px solid white;
   box-shadow: 0 0 22px var(--c);
 }

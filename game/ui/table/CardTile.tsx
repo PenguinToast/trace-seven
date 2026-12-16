@@ -86,6 +86,7 @@ export const CardTile = memo(function CardTile({ display, events, peekMouse, bad
         ) : (
           <Sleeve side={owner} back={back} />
         )}
+        {!inZone && !stack && !scoreRow && <span className="cardShade" aria-hidden="true" />}
         {fromPile && <span className="pileTitle">{name}</span>}
         {kept && <span className="cardChip keptCard" aria-hidden="true">{t('Stays')}</span>}
         {copyNumber && hostCaption === undefined && <span className="rigCopy" data-identify={identify || undefined} aria-hidden="true">#{copyNumber}</span>}

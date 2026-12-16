@@ -115,6 +115,7 @@
   filter: drop-shadow(0 0 6px #63dfffa3);
 }
 .table [data-linked] > .face, .table .ident[data-linked], .table [data-linked] > .siteFrame {
+  --card-shade: none;
   outline: 2px solid #80ebff;
   outline-offset: 1px;
   box-shadow: 0 0 15px #60deff9c;
