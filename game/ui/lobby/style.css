@@ -62,7 +62,7 @@
   bottom: 8px;
   padding-inline: 7px;
 }
-.mp h2, .mpSetup h2 { margin: 0 0 8px; }
+.mp h2 { margin: 0 0 8px; }
 .mpJoin { display: flex; gap: 8px; }
 .mpJoin button { flex: none; }
 .mpBrowse { display: flex; align-items: center; flex-wrap: wrap; gap: 0 18px; }
@@ -301,17 +301,89 @@
   .mpSignals { justify-content: flex-end; }
 }
 .mpListings h2 { font-size: 1.4rem; }
-.mpSetup h2 svg { color: var(--mint); margin-right: .14em; }
-.mpSetup h2 { padding-right: 32px; }
-.mpSetup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.mpSetup label, .mpEnter label { margin: 0; }
-.mpDirectoryNote { font-size: .86rem; color: var(--dim); margin-top: -4px; }
-/* Keep the travelling underline inside its new group during rotation. */
-.mpSetup [data-choices] { overflow: clip; overflow-clip-margin: 4px; }
+dialog:has(> div > :is(.mpSetup, .mpSetupOptions)) {
+  --pad: clamp(13px, 3vw, 25px);
+  padding: var(--pad);
+  border-top: 2px solid var(--mint);
+}
+.mpSetup, .mpSetupOptions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  overflow-wrap: anywhere;
+  container: setup / inline-size;
+}
+.mpSetupTitle {
+  margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0;
+  padding: 14px 60px 14px var(--pad);
+  background: linear-gradient(98deg, #102536 19%, #102536cf 56%, #1025368a),
+    url(/home-art/multiplayer-tile.webp) right 36% / 67% auto no-repeat, #102536;
+  border-bottom: 1px solid var(--line);
+}
+.mpSetupTitle small { color: var(--mint); }
+.mpSetupTitle h2 { font: 1.85rem/1.08 slant; margin: 3px 0 0; text-shadow: 0 2px 6px #09151d; }
+.mpSetup label, .mpSetupOptions label, .mpEnter label { margin: 0; }
+.mpDirectoryNote, :is(.mpAccessChoices, .mpOption) small { text-transform: none; letter-spacing: normal; }
+.mpDirectoryNote { font: .86rem/1.3 bar; color: var(--dim); }
 .mpSetup input { color: #f0f6f3; }
 .mpSetup input::placeholder { color: #93a9b9; }
-.mpSetup legend { padding: 0 0 6px; color: var(--dim); }
-.mpDecklists { grid-column: 1 / -1; }
+.mpBasics { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.mpBasics legend { padding: 0 0 6px; color: var(--dim); }
+/* Keep the travelling underline inside its new group during rotation. */
+.mpBasics [data-choices] { overflow: clip; overflow-clip-margin: 4px; }
+.mpBasics .formatPicker { width: 100%; min-height: 44px; }
+.mpBasics .formatPicker strong { margin: 0; font: inherit; }
+.mpBasics .formatPicker :is(small, .formatSummary) { display: none; }
+.mpOptions { border-block: 1px solid var(--line); }
+.mpOption {
+  width: 100%;
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 12px 4px;
+  background: none;
+  border: 0;
+  text-align: left;
+}
+.mpOption + .mpOption { border-top: 1px solid var(--line); }
+.mpOption > svg { width: 20px; height: 20px; color: var(--dim); }
+.mpOption > svg:last-child { color: var(--mint); width: 15px; }
+:is(.mpAccessChoices, .mpOption) strong { font: 1.15rem/1.15 cond; }
+:is(.mpAccessChoices, .mpOption) small { display: block; margin-top: 2px; color: var(--dim); font: .89rem/1.28 bar; }
+.mpAccessChoices.mpPair button { text-align: left; justify-content: start; padding: 9px 12px; }
+.mpAccessChoices button::before {
+  content: '';
+  flex: none;
+  width: 14px; height: 14px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.mpAccessChoices button[aria-pressed=true]::before { background: currentColor; box-shadow: inset 0 0 0 3px #102536; }
+.mpSetupOptions [aria-live]:empty { display: none; }
+.mpToggle { display: flex; align-items: center; gap: 6px; color: var(--dim); font: 1rem cond; }
+.mpToggle i { width: 34px; height: 19px; border: 1px solid currentColor; padding: 2px; border-radius: 12px; }
+.mpToggle i::before { content: ''; display: block; width: 13px; height: 13px; border-radius: 50%; background: currentColor; }
+.mpOption[aria-checked=true] :is(.mpPointerIcon, .mpToggle) { color: var(--mint); }
+.mpOption[aria-checked=true] i::before { margin-left: auto; }
+.mpCreate { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.mpCreate small { flex: 1 1 190px; }
+.mpCreate .primary { flex: 1 0 auto; max-width: 100%; }
+.mpSetupOptions .primary { justify-self: end; min-width: min(145px, 100%); }
+.mpPointerNote { display: block; margin-top: 5px; color: #e6eff7; font: .91rem/1.3 bar; }
+.mpPointerNote svg { width: 1.25em; vertical-align: -.27em; margin-right: .3em; color: var(--mint); }
+@container setup (max-width: 450px) {
+  .mpBasics { gap: 8px; }
+  .mpBasics .mpPair button { font-family: cond; }
+  .mpBasics .mpPair svg, .mpAccessChoices button::before { display: none; }
+  .mpAccessChoices.mpPair button { padding: 8px; }
+  .mpToggle { flex-direction: column-reverse; gap: 3px; }
+  .mpOption { padding: 10px 1px; gap: 9px; }
+}
+@container setup (max-width: 335px) {
+  .mpBasics { grid-template-columns: minmax(0, 1fr); }
+  .mpSetupTitle h2 { font-size: 1.5rem; }
+}
 .mpDecklistNote {
   display: block;
   margin-top: 5px;
@@ -343,16 +415,6 @@
 }
 .mpMeta .mpDecklistBadge { background: #091b26c9; }
 .mpDecklistSetting { margin-top: 10px; }
-.mpAccessNote { color: var(--dim); font-size: .94rem; line-height: 1.35; }
-.mpAccessNote > div:first-child { min-height: 2lh; }
-.mpAccessNote > div > span { display: block; }
-.mpPermissions { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 5px; }
-.mpPermissions label { min-height: 40px; color: #f0f6f3; cursor: pointer; }
-.mpPermissions input { margin: 0 2px 0 0; flex: none; }
-.mpSharing { grid-column: 1 / -1; }
-.mpSharing button:not(:first-child) { --c: var(--ember); }
-.mpSharing button:first-child { white-space: nowrap; }
-
 .mpFullBadge {
   color: #ffccac;
   font: .9rem cond;
@@ -361,11 +423,9 @@
   border: 1px solid #ffb88266;
   background: #ff9a5310;
 }
-.mpPlayer { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 10px; align-items: end; }
 .mpAccount, .mpEnter > span { color: var(--dim); }
 .mpAccount { align-self: center; overflow-wrap: anywhere; }
 .mpPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.mpViewers { grid-template-columns: .9fr 1fr 1.12fr; }
 .mpFullInfo { color: #ffc49e; }
 .mpPair > button { padding-inline: 4px; }
 .mpPair button[aria-pressed=true] {
@@ -504,7 +564,6 @@
   .mpReady { grid-template-columns: minmax(0, 1fr); font-size: .9rem; text-align: center; }
 }
 @media (max-width: 540px), (horizontal-viewport-segments: 2) {
-  .mpViewers button, .mpDecklists button { font-family: cond; }
   .mpHead { gap: 14px; }
   .mpHead .primary { padding-inline: 12px; font-size: 1.06rem; gap: 6px; }
   .mpHead h1 { font-size: clamp(1.62rem, 8vw, 2.24rem); }
@@ -518,7 +577,8 @@
   .mpViewing button { min-height: 38px; }
 }
 @media (max-height: 650px), (vertical-viewport-segments: 2) {
-  .mpSetup, .mpPlayer { row-gap: 6px; }
+  .mpSetup, .mpSetupOptions { row-gap: 8px; }
+  .mpSetupTitle { padding-block: 8px; }
   .mpSetup h2 { margin: 0; }
   .mpSetup legend { padding-bottom: 4px; }
   .mpSetup label { gap: 6px; }
@@ -527,11 +587,6 @@
   .mpRoom footer button { padding-inline: 4px; font-size: .94rem; }
   .mpRoom footer button svg { display: none; }
   .mpSeat [data-online] { font: .97rem cond; }
-}
-@media (min-width: 630px) and (max-height: 570px), (vertical-viewport-segments: 2) {
-  .mpSetup { grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr)); }
-  .mpSetup > :not(fieldset) { grid-column: 1 / -1; }
-  .mpViewers button { font-family: cond; }
 }
 @media (horizontal-viewport-segments: 2) {
   .lobbyPage .mp.sheet { width: calc(env(viewport-segment-width 0 0) - var(--safe-left) - 16px); margin-inline: 8px; }
@@ -563,7 +618,7 @@
     animation: mpTrace .42s ease-out both;
   }
   .mpSeat[data-ready]::after { background: var(--c); animation-name: mpReady; }
-  .mpSharing, .mpFullBadge, .mpAudience bdi, .mpIdentity, .mpSeat [data-online], .mpAccessNote span, .mpPermissions { animation: mpText .22s ease-out; }
+  .mpFullBadge, .mpAudience bdi, .mpIdentity, .mpSeat [data-online] { animation: mpText .22s ease-out; }
   .mpSeat [data-online] svg { animation: mpCheck .28s ease-out; }
   .mpListing:nth-of-type(2) .mpRow { animation-delay: 30ms; animation-fill-mode: backwards; }
   .mpListing:nth-of-type(3) .mpRow { animation-delay: 60ms; animation-fill-mode: backwards; }

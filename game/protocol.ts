@@ -106,6 +106,8 @@ export type RoomDefaults = {
   side: Side
   format: string
   openDecklists: boolean
+  /** Missing on legacy preferences. New room setup defaults to on. */
+  livePointers?: boolean
   isPublic: boolean
   /** Viewing choice for invite-only seats. Public seats always allow viewers. */
   audience: 'off' | 'link' | 'public'
@@ -122,6 +124,7 @@ export type RoomInfo = {
   lastActiveAt?: number
   /** Both seats share starting card counts at the deal. */
   openDecklists?: boolean
+  livePointers?: boolean
   /** Listing policy, independent of whether this address can be used to watch. */
   viewing?: 'off' | 'invite' | 'public'
   spectators?: boolean
@@ -292,7 +295,13 @@ export type LogPage = {
   steps: { step: number; board: import('./engine/playbackDelta.ts').Board; recordedAt?: number }[]
 }
 
+// Coordinates are integer percentages within an installed card or server.
+// The server assigns side from the authenticated seat, never from the input.
+export type PointerTarget = { kind: 'card' | 'server'; id: string; x: number; y: number }
+export type BoardPointer = { match: string; revision: number; target: PointerTarget | null; side: Side }
+
 export type Snapshot = {
+  livePointers?: boolean
   /** Admin observers use a separate read-only feed and log. */
   admin?: true
   cardBacks?: TableBacks

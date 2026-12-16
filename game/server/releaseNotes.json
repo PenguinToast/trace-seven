@@ -1066,5 +1066,12 @@
     "changes": [
       "The match log now names visible cards that change strength, subroutines, maximum hand size or memory limits."
     ]
+  },
+  {
+    "id": "multiplayer-live-pointers",
+    "title": "Live pointers",
+    "changes": [
+      "In multiplayer, a dot and outline show where your opponent points on the board. Spectators see both players’ pointers. Hosts can turn them off under In-game sharing."
+    ]
   }
 ]

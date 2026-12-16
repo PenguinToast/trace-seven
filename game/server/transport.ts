@@ -4,6 +4,7 @@ import { accountOrigin, clientAddress, host, publicOrigin } from './network.ts'
 import { isAssetPath, securityHeaders, serveAsset } from './files.ts'
 import type { CloseReason, GameTelemetry } from './telemetry.ts'
 import { routeFrame, type FrameRoute } from './commands.ts'
+import { isRecord, type Fields } from './validation.ts'
 import { traceDisconnected } from './tracing.ts'
 
 // Keep the accounting itself bounded. Expired buckets are at the front;
@@ -89,7 +90,8 @@ export function send(ws: WebSocket, value: unknown) {
   sendEncoded(ws, raw, Buffer.byteLength(raw))
 }
 
-export function sendEncoded(ws: WebSocket, raw: string, size: number) {
+export function sendEncoded(ws: WebSocket, raw: string, size: number, disposable = false) {
+  if (disposable && (ws.bufferedAmount || sending >= 64 * MiB)) return
   if (!socketActive(ws)) return
   // One replay can be large. Don't retain more tapes for slow readers.
   if (size + ws.bufferedAmount > 40 * MiB || size + sending > 72 * MiB) {
@@ -108,6 +110,7 @@ type Handlers = {
   http: (req: IncomingMessage, res: ServerResponse) => Promise<void>
   enqueue: (work: FrameRoute['work'], fn: () => Promise<void>) => Promise<void>
   message: (ws: WebSocket, req: IncomingMessage, raw: string, frame: unknown) => Promise<void>
+  pointer: (ws: WebSocket, frame: Fields) => void
   close: (ws: WebSocket) => void
   owner: (ws: WebSocket) => string | undefined
 }
@@ -117,6 +120,7 @@ export async function listen(port: number, handlers: Handlers) {
   const api = budget(60, 5)
   const upgrades = budget(20, 1)
   const messages = budget(publicOrigin ? 150 : 600, publicOrigin ? 30 : 200)
+  const pointers = budget(180, 90)
   const awaitingHello = new Set<WebSocket>()
   const accountRequests = new Set<Promise<void>>()
   let accepting = false
@@ -248,6 +252,17 @@ export async function listen(port: number, handlers: Handlers) {
     })
     ws.on('message', (raw, binary) => {
       if (!accepting || ws.readyState !== WebSocket.OPEN) return
+      // Tiny, unacknowledged pointer frames have their own address budget.
+      // They never wait behind a command or consume a move's queue slot.
+      let frame: unknown
+      if (!binary && Buffer.isBuffer(raw) && raw.length <= 512 && handlers.owner(ws)) {
+        try { frame = JSON.parse(raw.toString()) } catch { /* Reject below. */ }
+        if (isRecord(frame) && !('op' in frame) && !('id' in frame) &&
+            ('pointer' in frame || 'pointerWatch' in frame)) {
+          if (pointers(address)) handlers.pointer(ws, frame)
+          return
+        }
+      }
       const full = pending >= 12 || queued.size >= 128
       if (binary || full || !messages(address)) {
         forced.set(ws, binary ? 'protocol' : full ? 'capacity' : 'rate_limit')
@@ -255,8 +270,7 @@ export async function listen(port: number, handlers: Handlers) {
         return
       }
       const wire = raw.toString()
-      let frame: unknown
-      try { frame = JSON.parse(wire) } catch { /* Reject in order at dispatch. */ }
+      try { frame ??= JSON.parse(wire) } catch { /* Reject in order at dispatch. */ }
       const { op, work } = routeFrame(frame)
       const owner = handlers.owner(ws)
       // Reserve half the slots for live work, including when a socket

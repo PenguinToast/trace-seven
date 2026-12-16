@@ -21,7 +21,7 @@ import { LobbyChat } from './chat.tsx'
 import { RoomIdentity } from './identity.tsx'
 import { RoomSpectators } from './spectators.tsx'
 import { RoomDeck } from './decks.tsx'
-import { DecklistBadge, DecklistNote, RoomSettings, fullInfoWarning } from './RoomSettings.tsx'
+import { DecklistBadge, DecklistNote, PointerIcon, RoomSettings, fullInfoWarning, pointerNotice } from './RoomSettings.tsx'
 import { formatNote, usePlayer } from './setup.tsx'
 
 function Invite({ id }: { id: string }) {
@@ -149,6 +149,9 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
     }
   }
 
+  const pointers = r.livePointers && <span className="mpPointerNote">
+    <PointerIcon />{pointerNotice(!!r.spectators, t)}
+  </span>
   const consent = r.publicFullInfo ? 'Ready · Public full info' : r.fullInfo ? 'Allow full info & ready'
     : r.spectators ? 'Allow viewers & ready' : 'Ready'
   const status = !conn.online ? t('Reconnecting…')
@@ -209,6 +212,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
           <div>
             <div role="status">{status}</div>
             {r.openDecklists && <DecklistNote open />}
+            {pointers}
             <details className="mpReplay">
               <summary>{t(autoShareReplay ? 'Replay sharing on' : 'Replay sharing off')}</summary>
               {t(autoShareReplay
@@ -217,7 +221,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
             </details>
           </div>
           <button className={ready ? '' : 'primary'} disabled={disabled}
-            onClick={() => send('ready', { ready: !ready, cardBack: backs.current, openDecklists: r.openDecklists,
+            onClick={() => send('ready', { ready: !ready, cardBack: backs.current, openDecklists: r.openDecklists, livePointers: r.livePointers,
               spectators: r.spectators, publicSpectators: r.publicSpectators, fullInfo: r.fullInfo, publicFullInfo: r.publicFullInfo })}>
             {ready ? t('Cancel ready') : <><Glyph name="check" />{t(consent)}</>}
           </button>
@@ -230,7 +234,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
         <form className={'mpEnter ' + first} onSubmit={e => { e.preventDefault(); void send('join', { side: first, name }) }}>
           {field}
           <button className="primary" disabled={disabled}>{t('Join as {side}', { side: t(sideName(first)) })} <Glyph name="arrow" /></button>
-          <span>{t(formatNote(r.format))}{r.openDecklists && <DecklistNote open />}</span>
+          <span>{t(formatNote(r.format))}{r.openDecklists && <DecklistNote open />}{pointers}</span>
         </form>
       )}
     </div>

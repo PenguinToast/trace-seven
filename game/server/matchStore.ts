@@ -49,7 +49,7 @@ function timingOwner(m: Match, side: Side) {
 }
 
 export type MatchOptions = Partial<Pick<Match,
-  'room' | 'openDecklists' | 'messages' | 'allowSpectatorChat' | 'spectators' | 'publicSpectators' | 'publicFullInfo' | 'watchKey' | 'fullKey' | 'listed' |
+  'room' | 'openDecklists' | 'livePointers' | 'messages' | 'allowSpectatorChat' | 'spectators' | 'publicSpectators' | 'publicFullInfo' | 'watchKey' | 'fullKey' | 'listed' |
   'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'puzzle' | 'puzzlePlan' | 'heist' | 'heistSeed' | 'setup' | 'at'
 >>
 
