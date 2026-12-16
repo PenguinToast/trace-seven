@@ -3,6 +3,7 @@
 // PERF_CHROME can point to a full Chrome for Testing executable.
 // PERF_ACTION=payout or advance records three rapid presses as the Corp.
 // PERF_ACTION=damage or recap records the Corp view of an ambush.
+// PERF_ACTION=encounter compares the first run and two repeats with chat open.
 // PERF_GPU adds raster and shader diagnostics. Use separately from timing.
 // PERF_TRACE writes a DevTools trace. PERF_STACKS adds costly attribution.
 // PERF_WARM_INPUT=1 moves the mouse before recording. A fresh macOS renderer
@@ -17,7 +18,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const prefix = 'play:'
 const stacks = !!process.env.PERF_STACKS
 const action = process.env.PERF_ACTION ?? 'runner'
-assert(['runner', 'payout', 'advance', 'damage', 'recap'].includes(action), 'Unknown PERF_ACTION')
+assert(['runner', 'encounter', 'payout', 'advance', 'damage', 'recap'].includes(action), 'Unknown PERF_ACTION')
 const gpuDetails = process.env.PERF_GPU === '1'
 const losses = action === 'damage' ? 1 : action === 'recap' ? 2 : 0
 const warmInput = process.env.PERF_WARM_INPUT === '1'
@@ -58,6 +59,10 @@ function report(t, events) {
     const ms = us => +(us / 1000).toFixed(2)
     const result = { action: marks[i].name.slice(prefix.length), ms: ms(marks[i + 1].ts - marks[i].ts), ...counts }
     const main = renderer.filter(e => inside(e) && e.tid === marks[i].tid)
+    // Includes synchronous style/layout within the callback. Inspect
+    // PERF_STACKS separately to attribute it. This isn't click latency.
+    result.longestCallbackMs = ms(main.reduce((max, e) =>
+      e.name === 'FunctionCall' ? Math.max(max, e.dur ?? 0) : max, 0))
     for (const [name, key] of [['Layout', 'layout'], ['UpdateLayoutTree', 'style'], ['Paint', 'paint']]) {
       const samples = main.filter(e => e.name === name)
       result[key] = samples.length
@@ -90,7 +95,7 @@ async function fixture(server, t) {
     }
     return { id, peer: corp, view, ambush }
   }
-  if (action !== 'runner') {
+  if (action === 'payout' || action === 'advance') {
     const target = action === 'advance' ? 'send_a_message' : 'regolith_mining_license'
     const { id, corp, move, view } = await choiceMatch(server, t, 'localperf', {
       corp: { credits: 20, hand: ['palisade', 'hedge_fund', 'palisade', 'hedge_fund', 'palisade'] },
@@ -115,6 +120,10 @@ async function fixture(server, t) {
   })
   for (const key of ['continue', 'credit', 'credit', 'credit', 'end-turn']) await move(corp, key)
   await move(corp, (await view(corp)).actions[0].key) // Discard down to five.
+  if (action === 'encounter') {
+    for (const [i, text] of ['Ready when you are.', 'Good luck!', 'You too!', "I’ll keep.", 'Same here.', 'GLHF'].entries())
+      await (i % 2 ? runner : corp).send('chat', { match: id, text })
+  }
   return { id, peer: runner, view }
 }
 
@@ -175,6 +184,19 @@ test('Chrome gameplay frames and layout', async t => {
     await page.waitForFunction(rev => Number(document.querySelector('.table').dataset.revision) === rev, rev)
     await gap(1000)
   }
+  const daily = card(page, 'Daily Casts')
+  async function inspect() {
+    await daily.click({ modifiers: ['Shift'] })
+    await button(page.locator('.task'), 'Back').waitFor()
+    await gap(400)
+    await page.keyboard.press('Escape')
+    await gap(400)
+  }
+  if (action === 'encounter') {
+    const chat = page.locator('.chatRail .chatButton')
+    if (await chat.getAttribute('aria-expanded') !== 'true') await chat.click()
+    await inspect()
+  }
   const categories = ['devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'blink.user_timing']
   if (stacks) categories.push('disabled-by-default-devtools.timeline.stack')
   if (gpuDetails) categories.push('gpu', 'viz', 'cc', 'disabled-by-default-gpu.dawn',
@@ -210,7 +232,17 @@ test('Chrome gameplay frames and layout', async t => {
     }
   } else if (action === 'payout') await play('Regolith x3', card(page, 'Regolith'), 3)
   else if (action === 'advance') await play('Advance x3', card(page, 'Send a Message'), 3)
-  else {
+  else if (action === 'encounter') {
+    for (let run = 1; run <= 3; run++) {
+      await play('Run HQ ' + run, page.locator('[data-central=hq] .sitename'))
+      if (run === 3) break
+      await mark('End run ' + run)
+      await page.getByRole('button', { name: /Let Palisade/ }).click()
+      await credit.waitFor()
+      await gap(600)
+      rev = Number(await page.locator('.table').getAttribute('data-revision'))
+    }
+  } else {
     await mark('Hand hover')
     for (const el of await page.locator('.hand .face').all()) {
       await el.hover()
@@ -219,12 +251,7 @@ test('Chrome gameplay frames and layout', async t => {
     await page.mouse.move(10, 10)
     await gap(350)
     await mark('Inspect and back')
-    const daily = card(page, 'Daily Casts')
-    await daily.click({ modifiers: ['Shift'] })
-    await button(page.locator('.task'), 'Back').waitFor()
-    await gap(400)
-    await page.keyboard.press('Escape')
-    await gap(400)
+    await inspect()
     await play('Gain', credit)
     await play('Draw', page.locator('.basicCell[data-kind=draw]'))
     await play('Install', daily)
@@ -239,7 +266,8 @@ test('Chrome gameplay frames and layout', async t => {
   if (action === 'runner') {
     assert(end.rig.some(f => f.id === 'daily_casts'))
     assert.equal(end.run?.server, 'hq')
-  } else if (action === 'payout') assert.equal(end.corp.credits, 27)
+  } else if (action === 'encounter') assert.equal(end.run?.server, 'hq')
+  else if (action === 'payout') assert.equal(end.corp.credits, 27)
   else if (action === 'advance') assert.equal(end.servers.find(s => s.id === 'remote1').root[0].counters.advancement, 3)
   await page.close()
 })

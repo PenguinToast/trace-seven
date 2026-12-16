@@ -14,6 +14,10 @@ The table owns a permanent `.tableEffects` parent with `display: contents`. Use 
 
 Keep hit areas stable. Move a live pointer with a transform relative to its ring and fade transient highlights with opacity. Let the browser release those layers when motion ends. Trace a real sequence of moves and check layout, paint and compositing before adding layer hints.
 
+A pointer can enter a server and commit a run before the hover animation ends. Fade the fixed light on its frame. Switch the action label, resource colors and legal card outlines with the decision. Interpolating shadows and borders here requires main-thread paint during the change of phase. Mount the breaker tether and break signals inside the shared effects parent.
+
+Use a rectangular clip for the sweep inside each resolving subroutine. In hardware Chrome a rounded clip around this moving layer required additional GPU pipelines the first time the ice fired. Check the first invocation, repeats and a new match in the same browser. Use the [encounter benchmark](../../bench/play.mjs) with `PERF_ACTION=encounter`. Capture `PERF_GPU=1` and `PERF_STACKS=1` separately from timing. A fresh tab or game can still reuse browser and driver caches.
+
 [Repeated actions](repeatAction.ts) are independent of animation timing. Each extra press needs the previous command’s acknowledgement and the next undoable decision with the same legal offer. Keep animations interruptible even on a fast local connection.
 
 ### Keep local updates local

@@ -166,7 +166,7 @@ export function symbolTerm({ icon, unit }: Pick<GameSymbol, 'icon' | 'unit'>) {
 }
 
 type GlossaryLanguage = Pick<Language, 't' | 'name' | 'locale'>
-type Dictionary = { aliases: Map<string, Term[]>; pattern: RegExp; titles: Set<string> }
+type Dictionary = { aliases: Map<string, Term[]>; match: ReturnType<typeof phraseMatcher>; titles: Set<string> }
 
 // Search every meaning, including those that share one translated spelling.
 export function findTerms(query: string, language?: GlossaryLanguage) {
@@ -186,11 +186,42 @@ export function subtypeEntry(subtype: string) {
   return glossaryEntry(subtypes.get(subtype) ?? subtype)
 }
 
-// Match whole phrases before individual words. Skip card titles containing
-// a keyword, such as Cohort Guidance Program, including in generated advice.
-function alternatives(words: string[]) {
-  return words.sort((a, b) => b.length - a.length)
-    .map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+// Latin and Cyrillic names stop at word boundaries. Han and kana can
+// abut other terms or quantities (威胁3, プログラム1枚), unlike AP3.
+const wordStart = /(?<![\p{Script=Latin}\p{Script=Cyrillic}\p{N}\p{M}])\S/giu
+const wordEnd = /(?:(?![\p{Script=Latin}\p{Script=Cyrillic}\p{N}\p{M}])|(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー])(?=[\p{N}X]))/iyu
+
+// Compile only the boundary rules. A regexp containing every translated
+// phrase and card name is costly to compile again on the first two-byte caption.
+function phraseMatcher(words: string[]) {
+  const initials = new Map<string, string[]>()
+  for (const word of words.sort((a, b) => b.length - a.length)) {
+    const first = word[0]
+    const bucket = initials.get(first)
+    if (bucket) bucket.push(word)
+    else initials.set(first, [word])
+  }
+  return (text: string, link?: (phrase: string, index: number) => void) => {
+    // Lowercasing expands İ into two characters. Leave it intact
+    // to keep indices aligned and preserve its distinction from i.
+    const lower = text.includes('İ') ? text.split('İ').map(s => s.toLowerCase()).join('İ') : text.toLowerCase()
+    let consumed = 0
+    for (const { index } of text.matchAll(wordStart)) {
+      if (index < consumed) continue
+      const bucket = initials.get(lower[index])
+      if (!bucket) continue
+      for (const word of bucket) {
+        if (!lower.startsWith(word, index)) continue
+        wordEnd.lastIndex = index + word.length
+        if (!wordEnd.test(text)) continue
+        if (!link) return true
+        consumed = index + word.length
+        link(text.slice(index, consumed), index)
+        break
+      }
+    }
+    return consumed > 0
+  }
 }
 const allTitles = Object.values(cards).flatMap(card => [card.title, ...card.faces.map(face => face.title)])
 const dictionaries = new WeakMap<Language['t'], Dictionary>()
@@ -220,20 +251,14 @@ function glossary(language?: GlossaryLanguage) {
   // Han and kana need no spaces between a keyword and the surrounding text.
   // Consume whole names first, including roles such as 潛襲者 (Runner) that
   // begin with a shorter keyword such as 潛襲 (Run).
-  const word = '[\\p{Script=Latin}\\p{Script=Cyrillic}\\p{N}\\p{M}]'
-  // Quantities can follow a Chinese or Japanese term without a space
-  // (威胁3, プログラム1枚, 破解X条). Keep Latin names like AP3 intact.
-  const end = '(?:(?!' + word + ')|(?<=[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}ー])(?=[\\p{N}X]))'
-  const patternFor = (phrases: string[], flags: string) =>
-    new RegExp('(?<!' + word + ')(?:' + alternatives(phrases) + ')' + end, flags)
   const words = [...aliases.keys()]
-  const keyword = patternFor(words, 'iu')
+  const keyword = phraseMatcher(words)
   const candidates = language
     ? [...allTitles, ...allTitles.map(title => language.name(title) ?? title), language.t('Runner'), language.t('Corp')]
     : allTitles
   const titles = new Set<string>()
-  for (const title of candidates) if (keyword.test(title)) titles.add(title.toLowerCase())
-  const dictionary = { aliases, titles, pattern: patternFor([...titles, ...words], 'giu') }
+  for (const title of candidates) if (keyword(title)) titles.add(title.toLowerCase())
+  const dictionary = { aliases, titles, match: phraseMatcher([...titles, ...words]) }
   if (language) dictionaries.set(language.t, dictionary)
   else english = dictionary
   return dictionary
@@ -280,7 +305,7 @@ export function lessonTerms(text: string, seen = new Set<Term>(), language?: Glo
       seen.add(term)
       start = index + text.length
     }
-    for (const match of part.matchAll(matchers.pattern)) link(match[0], match.index)
+    matchers.match(part, link)
     if (start < part.length) parts.push({ text: part.slice(start) })
   }
   return parts

@@ -47,9 +47,12 @@ export const nameKey = (name: string) => name.replace(/[’ʼ]/g, "'")
 export function nameMatcher<T>(names: ReadonlyMap<string, T>) {
   // English titles and server codes can touch CJK prose or particles.
   // Keep boundaries within other scripts, including accented Latin words.
-  const titles = [...names.keys()].sort((a, b) => b.length - a.length)
+  let titles: string[] | undefined
   return (prose: string) => {
     const text = nameKey(prose)
+    // Decision headings often consist of one complete card title.
+    if (names.has(text)) return [{ text: prose, ref: names.get(text) }]
+    titles ??= [...names.keys()].sort((a, b) => b.length - a.length)
     const parts: { text: string; ref?: T }[] = []
     let end = 0
     for (const { index } of prose.matchAll(/(?:(?<![\p{L}\p{M}\p{N}])|(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]))\S/gu)) {
