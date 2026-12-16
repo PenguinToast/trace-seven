@@ -106,6 +106,7 @@ button.bare.timingHelp {
   translate: 0 -50%;
 }
 .face[data-aimed-card] {
+  --card-shade: none;
   box-shadow:
     0 0 0 3px white,
     0 0 26px var(--c);

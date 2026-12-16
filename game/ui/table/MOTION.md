@@ -16,6 +16,8 @@ Keep hit areas stable. Move a live pointer with a transform relative to its ring
 
 A pointer can enter a server and commit a run before the hover animation ends. Fade the fixed lights on the frame, current ice and available breaker. Keep the light through the change from aiming to running. Switch the action label, resource colors and legal card outlines with the decision. Interpolating shadows and borders here requires main-thread paint during the change of phase. Mount the breaker tether, break signals and installs inside the shared effects parent.
 
+On ordinary board cards, keep the crisp edge on the rounded button and the soft `--card-shade` on the rectangular `.cardShade` behind the print. Its inset and spread cancel. Chrome can redraw many overlapping shadows with far fewer GPU rendering passes. When a special state replaces the whole shadow, set `--card-shade: none` alongside its light. Keep the print first in the button for flight and flip detection. Stacked copies share paint order and keep their original shadows.
+
 [Run trails](runTrail.ts) share the same cubic control points in SVG and WebGPU. On entering a game with motion enabled, [prepare one pipeline](trailCanvas.ts) asynchronously. Keep it across matches in the same page. Use SVG immediately if it isn't ready or the device was lost. Retry after a device loss on the next match. Only coordinates and time go to the shader. Keep the canvas bounded to the path and its glow, follow the animation clock, and release the buffers and frame callback on completion or interruption. The card art, decisions and progress marker remain independent of the trail.
 
 The same pipeline draws the strike, ring and fragments when ice or a card stops the run. Sample the two edges or curved path once. If the source is offscreen, show only the marker breaking. The label and resolution stay in the DOM. Preserve the original SVG fallback and cancel the overlay if the board moves.
@@ -73,10 +75,13 @@ PERF_ACTION=payout PERF_TRACE=/tmp/payout.json ./with-bun ./postgres run node --
 PERF_ACTION=advance PERF_TRACE=/tmp/advance.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 PERF_ACTION=damage PERF_TRACE=/tmp/hit.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 PERF_ACTION=recap PERF_TRACE=/tmp/recap.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
+PERF_BUSY=1 PERF_ACTION=inspect ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 PERF_BUSY=1 PERF_WEBGPU=1 PERF_ACTION=encounter PERF_INSTALL_MS=225 PERF_END_MS=1220 ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 ```
 
 Use `PERF_BUSY=1` for eight servers with three ice each, five remote roots and eight installed Runner cards. Run both the default interaction sequence and the encounter preset. Add `PERF_PHONE=1` for a 390 × 844 touch viewport at 3× scale on the same computer. Check the first run after installing separately from repeat runs and stops.
+
+The Inspect preset opens and closes the same card eight times without advancing the game. Compare the first pair with the next seven. For runs, check the frame between the click and the server reply as well as the confirmed decision. If Chrome begins draws on time but delivers several together, compare `StartDrawToSwapStart` and `SwapEndToPresentationCompositorFrame`. Use a separate GPU trace to count raster passes and check waits for submission.
 
 For the 60 fps target, divide the sum of `over16_7ms` by the sum of `deliveryIntervals` across the actions of interest. [Compositor reporting](../../bench/compositor.mjs) measures time between deliveries, including partial updates and intervening dropped slots. It excludes gaps spanning idle or missing slots. A partial update can arrive on time. Report partial and dropped slots separately, alongside the worst gap. Compare warmed, alternating trials on the same machine without diagnostic hooks.
 

@@ -4,9 +4,10 @@
 // PERF_ACTION=payout or advance records three rapid presses as the Corp.
 // PERF_ACTION=damage or recap records the Corp view of an ambush.
 // PERF_ACTION=encounter compares the first run and two repeats. Desktop keeps chat open.
+// PERF_ACTION=inspect compares opening and closing one card eight times in a match.
 // PERF_BUSY=1 uses eight defended servers and eight installed Runner cards.
 // PERF_PHONE=1 taps the controls in an emulated 390×844 portrait viewport.
-// These two switches apply to the runner and encounter presets.
+// These two switches apply to the runner, encounter and inspect presets.
 // PERF_INSTALL_MS=225 runs the first encounter just after a confirmed install.
 // PERF_INSTALL_RUN=2 or 3 moves that install before a repeat encounter.
 // PERF_END_MS=1280 includes the whole stop effect before the next run.
@@ -27,14 +28,14 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const prefix = 'play:'
 const stacks = !!process.env.PERF_STACKS
 const action = process.env.PERF_ACTION ?? 'runner'
-assert(['runner', 'encounter', 'payout', 'advance', 'damage', 'recap'].includes(action), 'Unknown PERF_ACTION')
+assert(['runner', 'encounter', 'inspect', 'payout', 'advance', 'damage', 'recap'].includes(action), 'Unknown PERF_ACTION')
 const gpuDetails = process.env.PERF_GPU === '1'
 const losses = action === 'damage' ? 1 : action === 'recap' ? 2 : 0
 const warmInput = process.env.PERF_WARM_INPUT === '1'
 const foreground = process.env.PERF_FOREGROUND === '1'
 const busy = process.env.PERF_BUSY === '1'
 const phone = process.env.PERF_PHONE === '1'
-assert(!(busy || phone) || ['runner', 'encounter'].includes(action))
+assert(!(busy || phone) || ['runner', 'encounter', 'inspect'].includes(action))
 const installMs = process.env.PERF_INSTALL_MS === undefined ? undefined : Number(process.env.PERF_INSTALL_MS)
 assert(installMs === undefined || action === 'encounter' && Number.isFinite(installMs) && installMs >= 0)
 const endMs = process.env.PERF_END_MS === undefined ? undefined : Number(process.env.PERF_END_MS)
@@ -244,15 +245,18 @@ test('Chrome gameplay frames and layout', async t => {
     await gap(wait)
   }
   const daily = card(page, 'Daily Casts')
-  async function inspect() {
+  async function inspect(repeat) {
+    if (repeat) await mark('Inspect ' + repeat)
     if (phone) await button(page, 'Inspect Daily Casts').tap()
     else await daily.click({ modifiers: ['Shift'] })
     const back = button(page.locator('.task'), 'Back')
     await back.waitFor()
     await gap(400)
+    if (repeat) await mark('Back ' + repeat)
     if (phone) await back.tap()
     else await page.keyboard.press('Escape')
     await gap(400)
+    if (repeat) await back.waitFor({ state: 'hidden' })
   }
   if (action === 'encounter') {
     const chat = page.locator('.chatRail .chatButton')
@@ -320,12 +324,17 @@ test('Chrome gameplay frames and layout', async t => {
       await page.mouse.move(10, 10)
       await gap(350)
     }
-    await mark('Inspect and back')
-    await inspect()
-    await play('Gain', credit)
-    await play('Draw', page.locator('.basicCell[data-kind=draw]'))
-    await play('Install', daily)
-    await play('Run HQ', page.locator('[data-central=hq] .sitename'))
+    if (action === 'inspect') {
+      for (let i = 1; i <= 8; i++) await inspect(i)
+      assert.equal(Number(await page.locator('.table').getAttribute('data-revision')), rev)
+    } else {
+      await mark('Inspect and back')
+      await inspect()
+      await play('Gain', credit)
+      await play('Draw', page.locator('.basicCell[data-kind=draw]'))
+      await play('Install', daily)
+      await play('Run HQ', page.locator('[data-central=hq] .sitename'))
+    }
   }
   await mark('End')
   await gap(200)

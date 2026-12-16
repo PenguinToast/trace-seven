@@ -39,6 +39,51 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Card shadows during runs and inspection · December 16, 2026
+
+Compared the built clients `7bf6f094` and `83fe74d6` on the crowded board described below. Used background Chrome for Testing 149 on an Apple M3 Max with ANGLE Metal, GPU rasterization and compositing verified. All art loaded. Each encounter match used eight WebGPU effects. Desktop was 1482 × 861 at 2× scale with chat open. Touch was 390 × 844 at 3× scale on the same machine. The headless compositor normally delivered at 120 Hz. These checks measure offscreen delivery. Host load varied.
+
+### Changes and attribution
+
+Starting a run changes the legal actions in the hand and rig, the active server, ice and the decision panel. The click can repaint the board before the server confirms the new decision. Stopping reverses many of those changes. Repainting a tile can also redraw overlapping cards that didn't change. In the detailed traces the compositor continued to request draws while Chrome's GPU process rasterized shadows and waited to schedule commands. Several deliveries then arrived together.
+
+Tested removing shadows, using circular corners, giving the hand or server lights separate layers, and changing layout containment. The chosen change paints ordinary soft shadows behind the print on an inset rectangle. The print and sharp rim retain their original rounded corners. It adds one small, out-of-flow element per ordinary card, with no geometry reads or layer hints. Special lighting and shared stacks retain their original treatment. The glow can be slightly fuller at a corner. Timing and motion paths are unchanged.
+
+Separate GPU traces on desktop show the change in work. Across the two repeat starts, the median number of Graphite rendering passes in the raster worker fell from 416 to 146 across the same seven tiles while pending, and from 413.5 to 178.5 across 39 tiles on confirmation. Both stops redrew 37 tiles on confirmation, with a median of 470.5 → 205.5 passes. Counts for stops use the order of the GPU commands to split overlapping batches. These instrumented runs are excluded from the frame timings.
+
+### Run starts and forced stops
+
+One practice match preceded eight measured matches per viewport. Alternated builds in ABBA BAAB order on desktop and BAAB ABBA on touch. Installed a card, pressed Run HQ 225 ms after confirmation and repeated the same encounter twice. Allowed 1280 ms after each forced stop for cleanup. Counted active gaps strictly over 16.7 ms and excluded idle or unknown compositor slots. An action counts once even if more than one delivery was late.
+
+| Action | Before, actions with a gap | After | Before, late intervals | After |
+|---|---:|---:|---:|---:|
+| Desktop after install | 4/4 | 0/4 | 8/473 | 0/500 |
+| Desktop repeat | 8/8 | 0/8 | 15/946 | 0/985 |
+| Desktop stop | 8/8 | 1/8 | 19/1236 | 1/1279 |
+| Touch after install | 3/4 | 0/4 | 3/502 | 0/521 |
+| Touch repeat | 5/8 | 0/8 | 6/999 | 0/1013 |
+| Touch stop | 8/8 | 0/8 | 8/1270 | 0/1296 |
+
+On desktop all 12 starts previously had a gap while the command was pending. Nine also had one with the confirmed decision. All eight stops had one with the confirmed decision, followed by 11 more during the stop effect. For 41 of the 42 gaps, draws on either side started within 10 ms of one another. The new build had a single 25 ms gap with a confirmed stop.
+
+Median time from draw to swap start for the full confirmed desktop frame fell from 12.42 to 1.42 ms for repeats and from 17.60 to 4.21 ms for stops. The corresponding median renderer CPU times from the decision callback through layer creation were 20.81 → 21.68 ms and 21.28 → 20.99 ms. Partial slots across starts and stops stayed at 25 per build, with 16 → 17 marked as affecting smoothness. Drops went from one to zero. A compositor animation can advance while the renderer is preparing the new decision.
+
+On touch, median draw to swap start fell from 9.38 to 3.16 ms for repeats and from 12.84 to 2.14 ms for stops. Renderer CPU was 24.40 → 24.07 ms and 19.15 → 18.17 ms. There were 39 → 45 partials, with 38 → 42 flagged and no drops. The separate install window had one 25 ms gap per viewport on the new build. One old touch install stalled for 108 ms.
+
+### Inspect and Back
+
+First used three fresh Chrome processes and matches per layout on the old build. Inspected the same hand card eight times per match with a 400 ms pause on each side. Used Shift-click and Escape after hovering the fan on desktop, Inspect and Back taps on touch. No moves were made. Two 66.665 ms gaps occurred in the same first Inspect window on touch. The first began about 23 ms before the tap. Chrome reported a draw-to-swap delay of 113 ms. This does not establish that opening Inspect caused the entire stall or that the driver compiled a shader.
+
+Neither layout repeated a 50 ms gap in the 84 warmed actions. There were shorter gaps over 16.7 ms in 38 of 42 desktop and 37 of 42 touch actions. The maxima were 33.33 ms and 25 ms respectively.
+
+Then alternated the two builds with two matches per build and viewport, five Inspect and Back pairs per match. For warmed actions, desktop went from 15/16 with a late interval to 0/16. Touch went from 13/16 to 0/16. Across both layouts this was 28/1652 → 0/1695 intervals over 16.7 ms. All four desktop first opens and closes met the budget on the new build. Both first touch opens had one 25 ms gap each. Neither first touch close had a gap over budget. No slots dropped in these Inspect comparisons.
+
+### Responsive checks
+
+All 68 Chromium and WebKit cases above passed, including every Duo size, short landscape phones, safe areas, hinges and mixed input. Repeated 568 × 320, 390 × 844 and 1440 × 900 in both engines with reduced motion. Walked the hand with the pointer where applicable, inspected and dismissed a card, installed, ran HQ twice, stopped both runs, approached hidden ice on R&D, rezzed it from the Corp seat and stopped again. Verified the available breaker, marker placement, hidden artwork before rez, and the sidebar's return position. No covered controls or new sidebar overflow in 554 sampled frames. Checked the lighting for selection, aiming, links, guides, drag targets and grouped roots by temporarily applying their CSS states.
+
+Compared the resting hand and encounter in the same desktop and portrait views with both stylesheets. Compositing the soft shadow slightly darkens the ordinary playable rim. The encounter light keeps its original appearance. A pan still cuts short the ice-to-breaker trail on some compact boards. Seven of the 35 layouts with visible anchors on the first run showed this behavior. Physical phone and display timing remain untested. The local build, release history, language checks and 384 UI tests passed.
+
 ## Crowded boards and card positions · December 16, 2026
 
 ### Cost of remembering the board

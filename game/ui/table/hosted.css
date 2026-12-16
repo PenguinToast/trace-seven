@@ -77,7 +77,7 @@
 .rig .hostTab .hostArt:not(.hostRear) { transition: top .16s ease-out; }
 .rig .hostTab:is(:hover,:focus-visible) .hostArt:not(.hostRear) { top: -4px; box-shadow: 0 -1px 0 1px var(--mint); }
 .rig .cardWrap:has(.hostTab):is(:hover,:focus-within) { scale: none; }
-.rig .cardWrap:has(.hostTab) .face:hover { box-shadow: 0 0 0 2px var(--c); }
+.rig .cardWrap:has(.hostTab) .face:hover { --card-shade: none; box-shadow: 0 0 0 2px var(--c); }
 
 /* A socket stays upright on the exposed right corner of each rotated
    piece of ice. The host keeps its own strength and counters on the left. */
