@@ -35,7 +35,9 @@ With the [responsive browser setup](../../CHECKS.md#responsive-ui-checks), run f
 
 The [benchmark](../../bench/table.mjs) opens and dismisses the menu, inspects one card and takes three payouts on a populated board. Compare several runs on the same machine without other builds or browser tests. It reports Chromium script, style and layout time in milliseconds, layout counts and the 95th and 99th percentiles of animation-frame callback intervals. Callback intervals don’t measure display or GPU frame delivery. The [walkthrough](../../tests/audit/rapidActions.mjs) holds the first request so all the inputs land before the next decision. Each move still needs its own confirmation.
 
-For a [gameplay trace](../../bench/play.mjs), use a full Chrome window. Set `PERF_CHROME` to an installed Chrome for Testing executable if the default Chrome cannot run isolated profiles. Keep the window visible at the same size and display scale across runs.
+For a [gameplay trace](../../bench/play.mjs), the default runs full Chrome headless with an isolated profile, a 1482 × 861 viewport and 2× scale. It does not open a desktop window or take focus. Set `PERF_CHROME` to an installed Chrome for Testing executable if the default Chrome cannot run isolated profiles. The benchmark fails if hardware compositing or rasterization is unavailable. It never falls back to a visible window.
+
+Headless frame counts describe the offscreen compositor. To check delivery to a display, explicitly opt in with `PERF_FOREGROUND=1` when taking focus is acceptable. Keep the window fully visible at the same size and display scale across trials. Compare builds in the same mode and report the two modes separately.
 
 ```sh
 PERF_TRACE=/tmp/play.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs

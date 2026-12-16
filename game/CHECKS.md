@@ -8,6 +8,8 @@ The [restart test](tests/server/databaseRestart.test.ts) interrupted PostgreSQL 
 
 ## Responsive UI checks
 
+Run Chrome profiling in the background. The [gameplay benchmark](bench/play.mjs) uses headless Chrome and verifies hardware compositing and rasterization. Keep offscreen results separate from display measurements. Only opt into a visible window when the person using the machine requests it.
+
 For every UI change, walk through **each affected interaction** in Chromium and WebKit at the 29 sizes below. Use touch for phones and tablets, and pointer and keyboard for desktop. Repeat in Chromium with the eight display and safe-area overrides. Check all ten iPhone Duo sizes as ordinary windows too, since the browser may report no fold.
 
 | Layout | CSS viewport sizes |
