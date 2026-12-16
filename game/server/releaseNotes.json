@@ -1073,5 +1073,12 @@
     "changes": [
       "In multiplayer, a dot and outline show where your opponent points on the board. Spectators see both players’ pointers. Hosts can turn them off under In-game sharing."
     ]
+  },
+  {
+    "id": "multiplayer-seat-and-viewer-access",
+    "title": "Seats & spectators",
+    "changes": [
+      "Multiplayer hosts can now open seats to anyone and still limit spectators to a separate link or turn viewing off."
+    ]
   }
 ]

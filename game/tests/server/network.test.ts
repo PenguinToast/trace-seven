@@ -39,6 +39,16 @@ test('room defaults follow the account across replicas and reflect only successf
   const legacy = await tablet.send('room', { side: 'corp', format: 'starter' })
   assert.equal((await host.send('inspect', { room: legacy })).viewing, 'off')
   assert.deepEqual(await host.send('roomDefaults'), { ...publicDefaults, isPublic: false, audience: 'off', hidden: 'off', livePointers: false })
+
+  // Current clients make an explicit viewing choice even when both seats are open.
+  for (const room of [first, legacy]) await host.send('leave', { room })
+  const byLink = { ...open, spectators: 'link', publicFullInfo: false }
+  await host.send('room', byLink)
+  await assert.rejects(tablet.send('room', { ...byLink, publicFullInfo: true }))
+  await assert.rejects(tablet.send('room', { ...byLink, spectators: 'off' }))
+  assert.deepEqual(await tablet.send('roomDefaults'), { ...publicDefaults, audience: 'link', hidden: 'link', livePointers: false })
+  await tablet.send('room', { ...open, spectators: 'public' })
+  assert.deepEqual(await host.send('roomDefaults'), { ...publicDefaults, livePointers: false })
 })
 
 test('room identities track deck changes and departing seats without publishing private lists', async t => {

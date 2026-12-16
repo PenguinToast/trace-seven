@@ -18,7 +18,7 @@ import { lessons } from '../story/lessons.ts'
 import type { Frame, Side, View } from '../types.ts'
 import { version } from '../version.ts'
 import {
-  canRewindFree, canRewindTo, rewindRestriction, id, guidedLesson, isSolo, lessonStep, liveTiming, parseStoredMatch, privateBoard, rewindContext,
+  canRewindFree, canRewindTo, rewindRestriction, id, guidedLesson, isSolo, isWatchInvite, lessonStep, liveTiming, parseStoredMatch, privateBoard, rewindContext,
   type RoomProfile, type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, IncompatibleHeist, restoreGame, type Step } from './recording.ts'
@@ -49,7 +49,7 @@ function timingOwner(m: Match, side: Side) {
 }
 
 export type MatchOptions = Partial<Pick<Match,
-  'room' | 'openDecklists' | 'livePointers' | 'messages' | 'allowSpectatorChat' | 'spectators' | 'publicSpectators' | 'publicFullInfo' | 'watchKey' | 'fullKey' | 'listed' |
+  'room' | 'openDecklists' | 'livePointers' | 'messages' | 'allowSpectatorChat' | 'spectators' | 'publicSpectators' | 'publicFullInfo' | 'watchKey' | 'fullKey' | 'listed' | 'publicSeats' |
   'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'puzzle' | 'puzzlePlan' | 'heist' | 'heistSeed' | 'setup' | 'at'
 >>
 
@@ -107,14 +107,19 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   }
   // Resolve a directory alias only for spectator access. Never use it for
   // inspect, join or any command that can return the private invitation.
-  async function spectatorRoom(key: string): Promise<Room | undefined> {
+  async function spectatorRoom(key: string, profiles?: Map<string, RoomProfile>): Promise<Room | undefined> {
     const alias = /^private:([A-Za-z0-9_-]{43})$/.exec(key)
     if (!alias && !identifier(key)) return
     const { rows } = alias
       ? await db.query(`SELECT data FROM rooms WHERE data::json->>'publicSpectators'='true'
           AND sha256(convert_to(id, 'UTF8'))=$1`, [Buffer.from(alias[1], 'base64url')])
-      : await db.query('SELECT data FROM rooms WHERE id=$1', [key])
-    return rows[0] && JSON.parse(rows[0].data)
+      : isWatchInvite(key)
+        ? await db.query("SELECT data FROM rooms WHERE data::json->>'watchInvite'=$1", [key])
+        : await db.query('SELECT data FROM rooms WHERE id=$1', [key])
+    if (!rows[0]) return
+    const room: Room = JSON.parse(rows[0].data)
+    if (profiles) await refreshSeatNames(db, [room], profiles)
+    return room
   }
   async function save(m: Match) {
     await saveMatch(db, m)

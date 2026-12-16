@@ -109,7 +109,7 @@ export type RoomDefaults = {
   /** Missing on legacy preferences. New room setup defaults to on. */
   livePointers?: boolean
   isPublic: boolean
-  /** Viewing choice for invite-only seats. Public seats always allow viewers. */
+  /** Independent of seats. Older accounts stored the last invite-only choice here. */
   audience: 'off' | 'link' | 'public'
   hidden: 'off' | 'link' | 'public'
   allowSpectatorChat: boolean
@@ -127,7 +127,12 @@ export type RoomInfo = {
   livePointers?: boolean
   /** Listing policy, independent of whether this address can be used to watch. */
   viewing?: 'off' | 'invite' | 'public'
+  /** Whether this seat or address can use the spectator feed. */
   spectators?: boolean
+  /** Separate waiting-room invitation. Only seats receive it. */
+  watchInvite?: string
+  /** Inspection through a viewing invitation never grants a seat. */
+  watchOnly?: boolean
   /** Invite-only seats with public-card viewing from the directory. */
   publicSpectators?: boolean
   /** Spectators may always chat while waiting. This controls chat once play starts. */

@@ -190,7 +190,7 @@ function Listing({ room: r, nav, watch }: { room: RoomInfo; nav: Navigation; wat
   }
   const detail = format + ' · ' + playerName(corp) + ' ' + t('vs') + ' ' + playerName(runner)
   return <RoomRow table={r} side="lobby" detail={detail}
-    action={t(isLive(r) ? 'Viewing off' : 'Preparing')} />
+    action={t(!isLive(r) ? 'Preparing' : r.viewing === 'invite' ? 'Watch by link' : 'Viewing off')} />
 }
 
 function Directory({ conn, nav, error, report, showInactive, includeInactive }: Props & {
@@ -303,7 +303,9 @@ export function Lobby(props: Props) {
   const [retry, refresh] = useState(0)
   // Seats and public games already receive a complete live view. A visitor
   // opens a waiting room once to follow its seats beyond the directory.
-  const live = conn.lobby.rooms.find(r => r.id === target && (r.side || (!r.private && isLive(r))))
+  const live = target === undefined ? undefined : conn.lobby.rooms.find(r => r.side
+    ? r.id === target || r.watchInvite === target
+    : r.id === target && !r.private && isLive(r))
   const room = live ?? (preview?.id === target ? preview : undefined)
   useEffect(() => {
     if (target !== undefined) report('')
@@ -336,12 +338,14 @@ export function Lobby(props: Props) {
     } else if (room?.match && room.spectators)
       nav.spectate({ match: room.match, perspective: room.publicFullInfo ? 'omni' : 'public', watchKey: room.watchKey })
   }, [room?.id, room?.match, room?.side])
-  if (target === undefined) return <DirectoryClock online={conn.online}>
+  if (target === undefined || (room?.watchOnly && !room.match)) return <DirectoryClock online={conn.online}>
     <Directory {...props} error={error} report={report} showInactive={showInactive} includeInactive={includeInactive} />
+    {room?.watchOnly && <RoomSpectators room={room} conn={conn} nav={nav} close={() => nav.go('lobby')} />}
   </DirectoryClock>
   if (!room || room.match || room.status === 'playing') return (
     <main className="mp sheet">
-      <h2 role="status">{t(room && !room.match ? 'This game is in progress with viewing off.'
+      <h2 role="status">{t(room && !room.match ? room.viewing === 'invite'
+        ? 'You need a spectator link to watch this game.' : 'This game is in progress with viewing off.'
         : conn.online ? 'Opening table…' : 'Reconnecting…')}</h2>
       <button onClick={() => nav.go('lobby')}>{t('All rooms')}</button>
     </main>

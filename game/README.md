@@ -235,7 +235,7 @@ Choose **Create room**, your side and a format. Enter a **Room name** of up to 6
 
 The two rows under **Create room** summarize your choices. Open **Seats & spectators** to choose who can join, who can watch and which cards spectators can see. Open **In-game sharing** for starting decklists, live pointers and spectator chat. **Done** returns to the form. The menus fade in and out, and the form resizes as options appear or disappear. **Reduce motion** makes those changes immediate.
 
-Your account remembers the side, format and both groups of settings from the last room you created, even on another device. The name starts blank each time. Canceling or a failed creation leaves your saved settings alone. A setup saved before live pointers existed keeps its other choices and starts with pointers on the next time you create a room.
+Your account remembers the side, format and both groups of settings from the last room you created, even on another device. The name starts blank each time. Canceling or a failed creation leaves your saved settings alone. Older setups keep their saved spectator choice, even if it previously applied only to invite-only seats. Full information stays off if that audience doesn't allow the saved sharing mode. A setup saved before live pointers existed starts with pointers on.
 
 The directory lists waiting rooms and games in progress, including invite-only tables. Hover over a room or tap its info icon to check seat access, viewing, full information, in-game chat and live pointers. The same settings appear in the waiting room and in the game’s top bar or **Menu**. Use **Open seats** to find an opponent or **Watch live** to find a game to follow. The lock means you need an invite to take a seat.
 
@@ -289,13 +289,13 @@ Seats and readiness survive disconnects. Return with the same account. During pl
 
 In **Multiplayer**, choose **Watch** on a live game to follow its public board and log. Both hands, facedown cards, private choices and draw order stay hidden. Choose **Watch room** to join the chat before play starts. Leave that chat open to follow the deal automatically. If a public seat is open, open the room first and choose **Watch room** to follow without taking the seat.
 
-In **Seats & spectators**, choosing **Public seats** lets anyone in the lobby watch. Choose one of three **Invite only** options to reserve the seats. Your account remembers the last invite-only audience even if you create a public room in between.
+In **Seats & spectators**, set **Who can join** to **Anyone** or **Invite only**. Independently choose **Who can watch**. Both settings start at **Anyone**. Changing who can join leaves viewing and card visibility alone.
 
-- **Anyone can watch** lets people select **Watch room** before the deal and **Watch** during play. They still need an invite to take an invite-only seat.
-- **Watch by link** requires an invite or a separate watch link. Copy the watch link from **Room settings** at the table to keep your room code private.
-- **No spectators** closes ordinary spectator access. [Game administrators](#admin-dashboard) can still review the game.
+- **Anyone** lets people select **Watch room** before the deal and **Watch** during play. They still need an invite to take an invite-only seat.
+- **By link** gives players a **Copy spectator link** button before the deal. This link opens the room chat and follows the deal without granting a seat. You can reuse it for a rematch. If a player leaves the waiting room, share the replacement link. During play, use **Copy public cards link** in **Room settings**. In new rooms the player invite alone never grants link-only viewing.
+- **No one** closes ordinary spectator access. [Game administrators](#admin-dashboard) can still review the game.
 
-Under **Cards spectators can see**, choose **Public cards only** (the default), **Full info by separate link** or **Full info for anyone**. The last option requires public viewing and adds **Watch full** to the listing, even for invite-only seats. Both players must explicitly agree to full information before the deal. Either can copy a full-info link or revoke full access in **Room settings**. Revoking it disconnects full-info viewers and leaves public-card viewing available. Either player can close all viewing in an invite-only room.
+Under **Cards spectators can see**, choose **Public cards only** (the default), **Full info by separate link** or **Full info for anyone**. The last option requires public viewing and adds **Watch full** to the listing, even for invite-only seats. Both players must explicitly agree to full information before the deal. Either can copy a full-info link or revoke full access in **Room settings**. Revoking it disconnects full-info viewers and leaves public-card viewing available. In new rooms either player can close all viewing regardless of seat access.
 
 Use **Flip** to turn the board around. With full information, choose **Corp**, **Runner** or **Both**. In Both, inspect either deck to see its draw order. Spectators can follow the log for their selected perspective. Queued answers, saved ability orders and timing settings stay private to each player. They can use **Chat** when the host allows it. They cannot play or vote. A watch link also opens the final board until viewing closes or the players agree to a rematch.
 

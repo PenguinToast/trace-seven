@@ -5,7 +5,7 @@ import { rival, roomTitleLimit, roomVisitInterval, tableName, type ChatEvent, ty
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
-import { id, roomActivityMinute, seat, seatOwners, type Match, type Room, type Seat } from './model.ts'
+import { id, newWatchInvite, roomActivityMinute, roomViewing, seat, seatOwners, type Match, type Room, type Seat } from './model.ts'
 import { appendChat } from './chat.ts'
 import { check, cleanDeck, plain, selectCardBack, selectSide, type Fields } from './validation.ts'
 
@@ -27,48 +27,57 @@ export async function openRoom(db: Client, store: MatchStore, quota: Limits, pla
   check(p.private === undefined || typeof p.private === 'boolean')
   check(p.openDecklists === undefined || typeof p.openDecklists === 'boolean')
   check(p.livePointers === undefined || typeof p.livePointers === 'boolean')
-  check(p.spectators === undefined || typeof p.spectators === 'boolean')
+  // Old servers reject the string form, so a restricted public room
+  // cannot silently become watchable during a rolling deployment.
+  const independent = typeof p.spectators === 'string'
+  check(p.spectators === undefined || typeof p.spectators === 'boolean' ||
+    p.spectators === 'public' || p.spectators === 'link' || p.spectators === 'off')
   check(p.publicSpectators === undefined || typeof p.publicSpectators === 'boolean')
+  check(!independent || p.publicSpectators === undefined)
   check(p.allowSpectatorChat === undefined || typeof p.allowSpectatorChat === 'boolean')
   check(!p.publicSpectators || (p.private !== false && p.spectators === true))
   check(p.fullInfo === undefined || typeof p.fullInfo === 'boolean')
   check(p.publicFullInfo === undefined || typeof p.publicFullInfo === 'boolean')
-  const spectators = p.private === false || p.spectators === true
+  const isPublic = p.private === false
+  const audience = typeof p.spectators === 'string' ? p.spectators
+    : isPublic || p.publicSpectators ? 'public' : p.spectators ? 'link' : 'off'
+  const spectators = audience !== 'off'
   check(!p.fullInfo || spectators)
-  check(!p.publicFullInfo || (p.fullInfo && (p.private === false || p.publicSpectators)),
+  check(!p.publicFullInfo || (p.fullInfo && audience === 'public'),
     'Public full-information viewing requires public spectators and full information.')
   await quota.table([player.owner])
   const side = selectSide(p.side)
   const title = p.title?.trim()
   const host = newSeat(player, side, p.format)
   if (!title) host.namesTable = true
+  const watchInvite = independent && audience === 'link' ? newWatchInvite() : undefined
   const room: Room = {
     id: id(),
     lastActiveAt: Date.now(),
     seats: { [side]: host },
     title: title || tableName(player.name),
     format: p.format,
-    private: p.private ?? true,
+    private: !isPublic || audience !== 'public',
+    publicSeats: (independent && isPublic) || undefined,
     openDecklists: p.openDecklists || undefined,
     // Only clients that displayed the option may enable it.
     livePointers: p.livePointers,
-    spectators,
+    spectators: watchInvite ? undefined : spectators,
+    watchInvite,
     chatId: spectators ? id() : undefined,
-    publicSpectators: p.publicSpectators || undefined,
+    publicSpectators: (!isPublic && audience === 'public') || undefined,
     allowSpectatorChat: p.allowSpectatorChat !== false,
     fullInfo: p.fullInfo === true,
     publicFullInfo: p.publicFullInfo === true,
   }
   await store.saveRoom(room)
   const defaults: RoomDefaults = {
-    side, format: room.format, openDecklists: !!room.openDecklists, isPublic: !room.private,
-    audience: !room.private || room.publicSpectators ? 'public' : spectators ? 'link' : 'off',
+    side, format: room.format, openDecklists: !!room.openDecklists, isPublic, audience,
     hidden: room.publicFullInfo ? 'public' : room.fullInfo ? 'link' : 'off',
     allowSpectatorChat: !!room.allowSpectatorChat, livePointers: room.livePointers,
   }
-  // Public rooms have no viewer choice. Preserve the last private choice
-  // under the account row lock. Older browsers omit livePointers and
-  // must not erase an explicit choice made on another device.
+  // Older clients can't select an audience with public seats, and some
+  // omit live pointers. Preserve those saved choices under the account lock.
   await db.query(`
     UPDATE accounts SET room_defaults =
       jsonb_strip_nulls(jsonb_build_object('livePointers', room_defaults->'livePointers')) ||
@@ -76,7 +85,7 @@ export async function openRoom(db: Client, store: MatchStore, quota: Limits, pla
       WHEN $3 AND room_defaults->>'audience' IN ('off','link','public')
         THEN jsonb_set($2::jsonb, '{audience}', room_defaults->'audience')
       ELSE $2::jsonb END
-    WHERE owner=$1`, [player.owner, JSON.stringify(defaults), defaults.isPublic])
+    WHERE owner=$1`, [player.owner, JSON.stringify(defaults), isPublic && !independent])
   return { value: room.id, rooms: true }
 }
 
@@ -87,7 +96,10 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
   check(us.deck, 'Choose a legal deck first')
   check(typeof ready === 'boolean')
   check(ready || us.ready, 'You are already unready.')
+  const audience = roomViewing(room)
+  const spectators = audience !== 'off'
   const viewing = room.publicFullInfo ? 'lobbyFull'
+    : room.watchInvite && spectators ? (room.fullInfo ? 'inviteFull' : 'inviteBoard')
     : room.publicSpectators ? (room.fullInfo ? 'publicFull' : 'publicBoard')
     : room.fullInfo ? 'full' : room.spectators ? 'board' : undefined
   // A ready action on an older replica rewrites this same field, so it
@@ -96,7 +108,7 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
   const consent = room.livePointers ? `livePointers:${cards ?? 'off'}` as const : cards
   check(!ready || !room.livePointers || p.livePointers === true, 'Both players must agree to live pointers.')
   check(!ready || !room.openDecklists || p.openDecklists === true, 'Both players must agree to open decklists.')
-  check(!ready || !room.spectators || p.spectators === true, 'This room allows spectators. Refresh and review before you ready up.')
+  check(!ready || !spectators || p.spectators === true, 'This room allows spectators. Refresh and review before you ready up.')
   check(!ready || !room.publicSpectators || p.publicSpectators === true, 'Both players must agree to public spectators.')
   check(!ready || !room.publicFullInfo || (p.publicFullInfo === true && p.fullInfo === true),
     'Both players must agree to public full-information viewing.')
@@ -119,13 +131,13 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
   )
   await quota.start(us.owner, opponent.owner)
   const match = await store.create(room.seats as Record<Side, Seat>, room.title, {
-    room: room.id, spectators: room.spectators, listed: !room.private,
+    room: room.id, spectators, listed: !room.private, publicSeats: room.publicSeats,
     openDecklists: room.openDecklists, livePointers: room.livePointers,
     publicSpectators: room.publicSpectators,
     publicFullInfo: room.publicFullInfo,
     allowSpectatorChat: room.allowSpectatorChat,
     messages: room.messages,
-    watchKey: room.private && room.spectators && !room.publicSpectators ? id() : undefined,
+    watchKey: audience === 'invite' ? id() : undefined,
     fullKey: room.fullInfo ? id() : undefined,
   })
   // The ID lets a reconnecting tab carry its read marker over to this
@@ -179,7 +191,7 @@ export async function postRoomChat(store: MatchStore, room: Room, player: Seat, 
   await store.saveRoom(room)
   // Only refresh the whole directory when its displayed minute changes.
   const roomChat = previous === roomActivityMinute(room) ? seatOwners([room]) : undefined
-  return { rooms: true, roomChat, spectatorRoom: room.spectators ? room.id : undefined, value }
+  return { rooms: true, roomChat, spectatorRoom: roomViewing(room) !== 'off' ? room.id : undefined, value }
 }
 
 export async function changeRoom(
@@ -230,7 +242,10 @@ export async function changeRoom(
         }
         delete room.seats[side]
         delete room.messages
-        room.chatId = room.spectators ? id() : undefined
+        room.chatId = roomViewing(room) !== 'off' ? id() : undefined
+        // Taking and immediately leaving an open seat must never grant
+        // continued access to another pair's link-only game.
+        if (op === 'leave' && room.watchInvite) room.watchInvite = newWatchInvite()
         if (room.seats[other]) room.seats[other].ready = false
         break
       }
@@ -244,7 +259,7 @@ export async function changeRoom(
     } else markActive(room)
     await store.saveRoom(room)
   } else await store.deleteRoom(room.id)
-  const refreshViewers = room.spectators && (match || op === 'leave' || op === 'switch' || op === 'join')
+  const refreshViewers = roomViewing(room) !== 'off' && (match || op === 'leave' || op === 'switch' || op === 'join')
   return { rooms: true, match, starting: match?.room, value: room.id, roomEvent, spectatorRoom: refreshViewers ? room.id : undefined,
     seatedOwner: op === 'join' ? player.owner : undefined }
 }
@@ -261,7 +276,7 @@ export async function voteRematch(store: MatchStore, quota: Limits, m: Match) {
     await quota.table([m.seats.corp.owner, m.seats.runner.owner])
     delete room.match
     markActive(room)
-    if (!room.private) room.spectators = true
+    if (!room.private && !room.publicSeats) room.spectators = true // Legacy public table.
     delete room.messages
     room.chatId = id()
     if (m.swapSides) {

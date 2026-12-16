@@ -1,6 +1,32 @@
 import { messages } from './messages.ts'
 
 export const lobby = messages({
+  'Copy spectator link': [
+    'Copia l’enllaç d’espectador', 'Zuschauerlink kopieren', 'Copiar enlace de espectador', 'Copier le lien spectateur',
+    'Copia link spettatore', '観戦リンクをコピー', '관전 링크 복사', 'Kopiuj link dla widzów', 'Copiar link de espectador',
+    'Скопировать ссылку для зрителей', '复制观战链接', '複製觀戰連結',
+  ],
+  'You need a spectator link to watch this game.': [
+    'Necessites un enllaç d’espectador per mirar aquesta partida.', 'Zum Zuschauen brauchst du einen Zuschauerlink.',
+    'Necesitas un enlace de espectador para ver esta partida.', 'Un lien spectateur est nécessaire pour regarder cette partie.',
+    'Per assistere alla partita serve un link spettatore.', 'この対戦を見るには観戦リンクが必要です。', '이 게임을 보려면 관전 링크가 필요합니다.',
+    'Aby oglądać tę grę, potrzebujesz linku dla widzów.', 'Você precisa de um link de espectador para assistir a esta partida.',
+    'Чтобы посмотреть эту партию, нужна ссылка для зрителей.', '观看这场对局需要观战链接。', '觀看這場對局需要觀戰連結。',
+  ],
+  'Multiplayer hosts can now open seats to anyone and still limit spectators to a separate link or turn viewing off.': [
+    'En multijugador pots obrir les places a tothom i alhora exigir un enllaç a part per mirar la partida o no admetre espectadors.',
+    'Im Mehrspielermodus kannst du die Plätze für alle öffnen und das Zuschauen auf einen separaten Link beschränken oder ganz ausschalten.',
+    'En multijugador puedes abrir las plazas a cualquiera y aun así exigir un enlace aparte para ver la partida o no admitir espectadores.',
+    'En multijoueur, vous pouvez ouvrir les places à tous tout en réservant l’accès aux spectateurs munis d’un lien distinct ou en interdisant les spectateurs.',
+    'In multigiocatore puoi aprire i posti a tutti e richiedere un link separato per assistere alla partita o escludere gli spettatori.',
+    'マルチプレイでは、誰でも参加できるルームでも、観戦を専用リンクの所持者に限ったり、観戦を無効にしたりできるようになりました。',
+    '멀티플레이 방장은 누구나 참가할 수 있게 하면서도 별도의 링크가 있는 사람만 관전하게 하거나 관전을 끌 수 있습니다.',
+    'W grze wieloosobowej możesz otworzyć miejsca dla wszystkich, a oglądanie ograniczyć do osób z osobnym linkiem lub całkowicie wyłączyć.',
+    'No multijogador, você pode abrir as vagas para todos e ainda exigir um link separado para assistir à partida ou desativar a opção de assistir.',
+    'В сетевой игре можно открыть места для всех, а просмотр разрешить только по отдельной ссылке или отключить совсем.',
+    '多人游戏房主现在可以开放席位供任何人加入，同时要求观众使用单独的观战链接，或关闭观战。',
+    '多人遊戲房主現在可以開放席位供任何人加入，同時要求觀眾使用獨立的觀戰連結，或關閉觀戰。',
+  ],
   'Seats & spectators': [
     'Places i espectadors', 'Plätze und Zuschauer', 'Plazas y espectadores', 'Places et spectateurs', 'Posti e spettatori',
     '参加・観戦', '참가 및 관전', 'Miejsca i widzowie', 'Vagas e espectadores', 'Игроки и зрители',

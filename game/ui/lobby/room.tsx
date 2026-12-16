@@ -24,7 +24,7 @@ import { RoomDeck } from './decks.tsx'
 import { DecklistBadge, DecklistNote, PointerIcon, RoomSettings, fullInfoWarning, pointerNotice } from './RoomSettings.tsx'
 import { formatNote, usePlayer } from './setup.tsx'
 
-function Invite({ id }: { id: string }) {
+function Invite({ id, watch }: { id: string; watch?: boolean }) {
   const { t } = useLanguage()
   const [copied, setCopied] = useState(false)
   const [manual, show] = useState(false)
@@ -42,15 +42,16 @@ function Invite({ id }: { id: string }) {
       show(true)
     }
   }
+  const title = t(watch ? 'Watch by link' : 'Invite a player')
   return <>
-    <button onClick={copy} aria-live="polite">
-      <Glyph name={copied ? 'check' : 'copy'} />{t(copied ? 'Link copied' : 'Copy invite')}
+    <button onClick={e => { e.currentTarget.focus({ preventScroll: true }); void copy() }} aria-live="polite">
+      <Glyph name={copied ? 'check' : watch ? 'watch' : 'copy'} />{t(copied ? 'Link copied' : watch ? 'Copy spectator link' : 'Copy invite')}
     </button>
-    <button className="bare" onClick={() => show(true)}>{t('Show code')}</button>
-    {manual && <Modal label={t('Invite a player')} close={() => show(false)}>
-      <h2>{t('Invite a player')}</h2>
-      <label>{t('Invite link')}<input readOnly value={url} onFocus={e => e.target.select()} /></label>
-      <label>{t('Room code')}<input readOnly value={id} onFocus={e => e.target.select()} /></label>
+    {!watch && <button className="bare" onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(true) }}>{t('Show code')}</button>}
+    {manual && <Modal menu label={title} close={() => show(false)}>
+      <h2>{title}</h2>
+      <label>{t(watch ? 'Public cards only' : 'Invite link')}<input readOnly value={url} onFocus={e => e.target.select()} /></label>
+      {!watch && <label>{t('Room code')}<input readOnly value={id} onFocus={e => e.target.select()} /></label>}
     </Modal>}
   </>
 }
@@ -150,7 +151,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
   }
 
   const pointers = r.livePointers && <span className="mpPointerNote">
-    <PointerIcon />{pointerNotice(!!r.spectators, t)}
+    <PointerIcon />{pointerNotice(!!r.spectators || r.viewing === 'invite', t)}
   </span>
   const consent = r.publicFullInfo ? 'Ready · Public full info' : r.fullInfo ? 'Allow full info & ready'
     : r.spectators ? 'Allow viewers & ready' : 'Ready'
@@ -164,7 +165,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
     <section className="mpLead">
       <header className="mpBanner">
         <div className="mpAccess">
-          <small><Glyph name={r.private ? 'lock' : 'lobby'} /> {t(r.private ? 'Invite only' : 'Public room')}
+          <small><Glyph name={r.private ? 'lock' : 'lobby'} /> {t(r.private ? 'Invite only' : 'Public seats')}
           </small>
           <LobbySound />
         </div>
@@ -206,7 +207,10 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
       </aside>
       {error && <p role="alert">{diagnostic(error)}</p>}
       {r.side ? <>
-        {!opponent && <div className="mpInvite"><Invite id={r.id} /></div>}
+        {(!opponent || r.watchInvite) && <div className="mpInvite">
+          {!opponent && <Invite id={r.id} />}
+          {r.watchInvite && <Invite key={r.watchInvite} id={r.watchInvite} watch />}
+        </div>}
         {issues.length > 0 && <p role="alert">{t('Choose a new deck.')} {issues.map(translate).join(' ')}</p>}
         {(valid || ready) && <div className={'mpReady ' + first}>
           <div>

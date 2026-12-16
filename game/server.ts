@@ -46,7 +46,7 @@ import { clusterEvents, type Change, type GameUpdates } from './server/clusterEv
 import { commandPolicy, handleCommand, type PlayerConnection } from './server/commands.ts'
 import type { ChatEvent, SpectatorRoom } from './protocol.ts'
 import { opponentDelay } from './server/opponentDelay.ts'
-import { allowsSpectatorChat, isSolo, isViewer, publicFullViewing, seat, seatOwners, roomInfo, type RoomProfile, type Match, type Head } from './server/model.ts'
+import { allowsRoomViewing, isSolo, isViewer, publicFullViewing, seat, seatOwners, roomInfo, roomViewing, type RoomProfile, type Match, type Head } from './server/model.ts'
 import { check, identifier, Invalid, isRecord, report } from './server/validation.ts'
 
 if (!process.versions.bun) throw Error('The game server requires Bun. Start it with ./play or npm start.')
@@ -150,22 +150,22 @@ async function roomsChanged(initial?: WebSocket, starting?: string, roomChat?: s
       const c = connections.get(ws)
       if (!c) continue
       const rooms = all.map((r, i) => seat(r, c.owner) ? roomInfo(r, present, c.owner, viewers[i], profiles) : directory[i])
-      // Direct inspections use the real room ID. Keep the directory masked
-      // and end the preview on seating, closure or the start of play.
+      // Echo the inspected address, never the seat invite to a watch-only
+      // viewer. End previews on seating, revocation or the start of play.
       const id = c.inspectedRoom
       let roomPreview
       if (id) {
-        const i = all.findIndex(r => r.id === id)
+        const i = all.findIndex(r => r.id === id || (r.watchInvite === id && allowsRoomViewing(r, id)))
         if (i < 0 || all[i].match || rooms[i].side) {
           delete c.inspectedRoom
           roomPreview = { id }
-        } else roomPreview = { id, value: roomInfo(all[i], present, c.owner, viewers[i], profiles) }
+        } else roomPreview = { id, value: roomInfo(all[i], present, c.owner, viewers[i], profiles, id) }
       }
       send(ws, ws === initial ? { lobby: { games, rooms, publicOrigins } } : { rooms, roomPreview })
       if (event && waiting && c.user !== event.name) {
         const sub = c.spectatorRoom
         if (seat(waiting, c.owner)) send(ws, { spectatorEvent: event })
-        else if (sub?.room === waiting.id && allowsSpectatorChat(waiting, sub.id))
+        else if (sub?.room === waiting.id && allowsRoomViewing(waiting, sub.id))
           send(ws, { spectatorEvent: { ...event, room: sub.id } })
       }
     }
@@ -183,12 +183,12 @@ async function lobbyChatChanged() {
   const players = [...connections].filter(([, c]) => c.user && c.inLobby).map(([ws]) => ws)
   if (players.length) await store.read(async () => sendLobbyChat(await auth.authorizedSockets(players, db)))
 }
-// A waiting-room subscription ends at the deal. Only the real invitation
-// grants a private watch key. Live chat then follows the board subscription.
+// Exchange an authorized waiting-room subscription for a deal-specific
+// viewing grant. Live chat then follows the board subscription.
 async function sendSpectatorRoom(recipients: Iterable<WebSocket>, key: string, seatedOwner?: string) {
   const seated = new Set(seatedOwner ? [seatedOwner] : [])
   const room = await store.spectatorRoom(key)
-  const match = room?.match && room.spectators ? await store.get('matches', room.match) : undefined
+  const match = room?.match && roomViewing(room) !== 'off' ? await store.get('matches', room.match) : undefined
   for (const ws of recipients) {
     const c = connections.get(ws)
     if (!c?.spectatorRoom) continue
@@ -197,13 +197,13 @@ async function sendSpectatorRoom(recipients: Iterable<WebSocket>, key: string, s
     // The join is authoritative even if the player has already left by
     // the time this replica reads the room. Close all their watching tabs.
     if (room && seat(room, c.owner)) seated.add(c.owner)
-    if (!room || seated.has(c.owner) || !allowsSpectatorChat(room, id)) state.closed = true
+    if (!room || seated.has(c.owner) || !allowsRoomViewing(room, id)) state.closed = true
     else if (match) {
       if (match.room !== room.id || !match.spectators || replayExpired(match)) state.closed = true
       else {
         state.match = match.id
         if (publicFullViewing(match)) state.publicFullInfo = true
-        if (id === room.id && room.private && !room.publicSpectators) state.watchKey = match.watchKey
+        if (roomViewing(room) === 'invite') state.watchKey = match.watchKey
       }
     } else {
       c.spectatorRoom.room = room.id

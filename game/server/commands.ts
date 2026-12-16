@@ -13,7 +13,7 @@ import {
   type ArchiveOperation, type ArchiveReply,
 } from './archiveCommands.ts'
 import type { MatchStore } from './matchStore.ts'
-import { allowsSpectatorChat, rewindRestriction, guidedLesson, roomActivityMinute, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type RoomProfile, type Seat } from './model.ts'
+import { allowsRoomViewing, isWatchInvite, rewindRestriction, guidedLesson, roomActivityMinute, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type RoomProfile, type Seat } from './model.ts'
 import { changeRoom, openRoom, postRoomChat, readRoomDefaults, voteRematch } from './rooms.ts'
 import type { GameUpdates } from './clusterEvents.ts'
 import { appendChat, chatLines, spectatorChatEnabled } from './chat.ts'
@@ -321,7 +321,7 @@ export async function handleCommand(
       const sub = connection.spectatorRoom
       check(p.match === undefined && sub && sub.id === p.room, 'Open spectator chat first.')
       const room = await store.get('rooms', sub.room)
-      check(!room.match && !seat(room, owner) && allowsSpectatorChat(room, sub.id), roomUnavailable)
+      check(!room.match && !seat(room, owner) && allowsRoomViewing(room, sub.id), roomUnavailable)
       return postRoomChat(store, room, player, undefined, p.text)
     }
     case 'inspect':
@@ -338,23 +338,27 @@ export async function handleCommand(
         return {}
       }
       const profiles = op === 'inspect' ? new Map<string, RoomProfile>() : undefined
-      const room = await store.get('rooms', p.room, profiles)
-      check(!room.match || seat(room, owner) || (op === 'inspect' && room.spectators), roomUnavailable)
+      const watchOnly = op === 'inspect' && isWatchInvite(p.room)
+      const room = watchOnly ? await store.spectatorRoom(p.room, profiles) : await store.get('rooms', p.room, profiles)
+      check(room, roomUnavailable)
+      const side = seat(room, owner)
+      if (watchOnly) check(!side && allowsRoomViewing(room, p.room), roomUnavailable)
+      check(!room.match || side || (op === 'inspect' && allowsRoomViewing(room, p.room)), roomUnavailable)
       if (op === 'inspect') {
         const online = await context.present(seatOwners([room]))
-        const value = roomInfo(room, who => online.has(who), owner, context.spectatorNames(room.match ?? room.id), profiles)
-        // A room invitation also permits public-card viewing. Never put a
-        // private viewing key in the directory or disclose the full key.
+        const value = roomInfo(room, who => online.has(who), owner, context.spectatorNames(room.match ?? room.id), profiles, p.room)
+        // Exchange only an authorized viewer's address for a deal-specific
+        // public-card key. The full-information key stays with the seats.
         if (room.match) {
           const match = await store.get('matches', room.match)
           check(match.room === room.id, roomUnavailable)
           value.lastActiveAt = roomActivityMinute(match)
-          if (room.private && room.spectators && !value.side) {
+          if (!side) {
             check(match.spectators && !replayExpired(match), roomUnavailable)
-            value.watchKey = match.watchKey
+            if (value.viewing === 'invite') value.watchKey = match.watchKey
           }
         }
-        if (p.watch === true) connection.inspectedRoom = !room.match && !value.side ? room.id : undefined
+        if (p.watch === true) connection.inspectedRoom = !room.match && !side ? p.room : undefined
         return { value }
       }
       return changeRoom(store, quota, room, player, op, p)
@@ -399,8 +403,12 @@ export async function handleCommand(
       check(room.match === m.id, 'This room has moved on')
       check(p.scope === 'all' || (p.scope === 'full' && m.fullKey))
       if (p.scope === 'all') {
-        check(room.private, 'Public games always allow public-card viewing.')
+        check(room.private || room.publicSeats, 'Public games always allow public-card viewing.')
+        // Older replicas reopen public rooms on rematch. Preserve seat
+        // access separately and keep the legacy viewing grant closed.
+        room.private = true
         room.spectators = m.spectators = false
+        delete room.watchInvite
         delete room.publicSpectators
         delete m.publicSpectators
         delete m.watchKey
