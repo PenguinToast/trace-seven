@@ -5,9 +5,11 @@
 // PERF_ACTION=damage or recap records the Corp view of an ambush.
 // PERF_ACTION=encounter compares the first run and two repeats with chat open.
 // PERF_INSTALL_MS=225 runs the first encounter just after a confirmed install.
+// PERF_INSTALL_RUN=2 or 3 moves that install before a repeat encounter.
 // PERF_WEBGPU=0 uses the SVG fallback. PERF_WEBGPU=1 requires GPU trails.
 // PERF_GPU adds raster and shader diagnostics. Use separately from timing.
 // PERF_TRACE writes a DevTools trace. PERF_STACKS adds costly attribution.
+// PERF_INVALIDATIONS=1 records which elements dirtied layout. Diagnostic only.
 // PERF_WARM_INPUT=1 moves the mouse before recording. A fresh macOS renderer
 // can block on its first lookup of modifier keys during a synthetic mouse move.
 import assert from 'node:assert/strict'
@@ -27,6 +29,8 @@ const warmInput = process.env.PERF_WARM_INPUT === '1'
 const foreground = process.env.PERF_FOREGROUND === '1'
 const installMs = process.env.PERF_INSTALL_MS === undefined ? undefined : Number(process.env.PERF_INSTALL_MS)
 assert(installMs === undefined || action === 'encounter' && Number.isFinite(installMs) && installMs >= 0)
+const installRun = Number(process.env.PERF_INSTALL_RUN ?? 1)
+assert([1, 2, 3].includes(installRun) && (installRun === 1 || installMs !== undefined))
 const effects = process.env.PERF_WEBGPU
 assert(effects === undefined || action === 'encounter' && ['0', '1'].includes(effects))
 
@@ -77,7 +81,13 @@ function report(t, events, work) {
       const samples = main.filter(e => e.name === name)
       result[key] = samples.length
       result[key + 'Ms'] = ms(samples.reduce((sum, e) => sum + (e.dur ?? 0), 0))
-      if (key === 'layout') result.longestLayoutMs = ms(Math.max(0, ...samples.map(e => e.dur ?? 0)))
+      if (key === 'layout') {
+        const document = samples.filter(e => e.args.endData?.layoutRoots?.some(root => root.nodeName === '#document'))
+        result.documentLayouts = document.length
+        result.documentLayoutMs = ms(document.reduce((sum, e) => sum + (e.dur ?? 0), 0))
+        result.mostDirty = Math.max(0, ...samples.map(e => e.args.beginData?.dirtyObjects ?? 0))
+        result.longestLayoutMs = ms(Math.max(0, ...samples.map(e => e.dur ?? 0)))
+      }
       if (key === 'style') result.mostRestyled = Math.max(0, ...samples.map(e => e.args.elementCount ?? 0))
     }
     t.diagnostic(JSON.stringify(result))
@@ -230,6 +240,7 @@ test('Chrome gameplay frames and layout', async t => {
   }
   const categories = ['devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'blink.user_timing']
   if (stacks) categories.push('disabled-by-default-devtools.timeline.stack')
+  if (process.env.PERF_INVALIDATIONS === '1') categories.push('disabled-by-default-devtools.timeline.invalidationTracking')
   if (gpuDetails) categories.push('gpu', 'viz', 'cc', 'disabled-by-default-gpu.dawn',
     'disabled-by-default-gpu.graphite.dawn', 'disabled-by-default-skia.gpu')
   await browser.startTracing(page, { categories, path: process.env.PERF_TRACE })
@@ -264,14 +275,15 @@ test('Chrome gameplay frames and layout', async t => {
   } else if (action === 'payout') await play('Regolith x3', card(page, 'Regolith'), 3)
   else if (action === 'advance') await play('Advance x3', card(page, 'Send a Message'), 3)
   else if (action === 'encounter') {
-    if (installMs !== undefined) await play('Install', daily, 1, installMs)
     for (let run = 1; run <= 3; run++) {
+      if (installMs !== undefined && run === installRun) await play('Install', daily, 1, installMs)
       await play('Run HQ ' + run, page.locator('[data-central=hq] .sitename'))
       if (run === 3) break
       await mark('End run ' + run)
       await page.getByRole('button', { name: /Let Palisade/ }).click()
       await credit.waitFor()
-      await gap(600)
+      // Settle the outcome before testing an install on a warmed board.
+      await gap(run + 1 === installRun ? 1050 : 600)
       rev = Number(await page.locator('.table').getAttribute('data-revision'))
     }
   } else {
@@ -296,7 +308,7 @@ test('Chrome gameplay frames and layout', async t => {
   report(t, JSON.parse(trace).traceEvents, work)
   if (stats) {
     const gpuTrails = await page.evaluate(() => window.gpuTrails)
-    t.diagnostic(JSON.stringify({ gpuTrails, installMs }))
+    t.diagnostic(JSON.stringify({ gpuTrails, installMs, installRun }))
     // The desktop fixture shows both the run signal and the breaker tether.
     assert.equal(gpuTrails, effects === '1' ? 6 : 0)
   }

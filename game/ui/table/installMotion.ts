@@ -28,6 +28,11 @@ export function animateInstall(card: HTMLElement, event: InstallEvent, hand?: DO
   // The install replaces the ordinary new-card flip. The button and
   // its actions remain live even while the illustration is in transit.
   cancelCardFlip(art)
+  // These initial numbers stay hidden until landing. If the trip is
+  // interrupted, reveal their final values alongside the live change tally.
+  for (const number of card.querySelectorAll('.token > span'))
+    for (const move of number.getAnimations())
+      if (move instanceof CSSAnimation && move.animationName === 'counterChange') move.finish()
   return prepareFlight(card, () => {
     if (art.parentElement !== card) return
     const target = flightTile(card)

@@ -2,7 +2,6 @@ import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useEffectEvent, useLayoutEffect, useRef } from 'react'
 import type { RunTraversal } from '../../types.ts'
-import { observeResize } from './observeLayout.ts'
 import { runRoute } from './runRoute.ts'
 import './runTracer.css'
 
@@ -35,12 +34,17 @@ export function RunTracer({ count, progress, fromTop }: Props) {
     rail.querySelectorAll('b').forEach((mark, i) => { mark.style.top = stops[i] - top + 'px' })
   })
 
-  // A decision can spread out selectable ice within a fixed bank. Measure
-  // it before paint without restarting observation of the same server.
-  useLayoutEffect(() => { layout() }, [progress, count, fromTop, step])
+  // The first resize delivery has the settled geometry before paint.
+  // Only an existing rail needs to follow a decision within a fixed bank.
+  useLayoutEffect(() => {
+    if (ref.current!.hasAttribute('style')) layout()
+  }, [progress, count, fromTop, step])
   useLayoutEffect(() => {
     const site = ref.current!.parentElement!
-    return observeResize(layout, site, ...site.querySelectorAll(':scope > :is(.roots, .icebank)'))
+    // The absolute, size-contained rail can't resize these three boxes.
+    const observer = new ResizeObserver(layout)
+    for (const el of [site, ...site.querySelectorAll(':scope > :is(.roots, .icebank)')]) observer.observe(el)
+    return () => observer.disconnect()
   }, [])
 
   return (

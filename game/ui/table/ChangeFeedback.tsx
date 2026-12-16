@@ -128,11 +128,17 @@ export function useChangeFeedback({ snap, review, editor }: TableProps, { motion
       const batch = preparePulses(targets, rows, pulses.current)
       const clocks = view.winner ? [] : targets.map(t => t.clicks && prepareClicks(t.side, t.clicks))
       counters.show(targets, view.corp.discard)
-      pulseChanges(batch, cardArt, payouts.deposits)
-      for (const start of clocks) {
-        const stop = start?.()
-        if (stop) clicks.current.push(stop)
-      }
+      // The mat and opponent fan finish measuring after synchronous
+      // refits. Add decorative layers after those reads, before paint.
+      let stale = false
+      queueMicrotask(() => {
+        if (stale) return
+        pulseChanges(batch, cardArt, payouts.deposits)
+        for (const start of clocks) {
+          const stop = start?.()
+          if (stop) clicks.current.push(stop)
+        }
+      })
       if (!view.winner) for (const change of targets) {
         if (change.handLimit) {
           const stop = showHandLimit(change.side, change.handLimit)
@@ -147,6 +153,7 @@ export function useChangeFeedback({ snap, review, editor }: TableProps, { motion
       }
       const mark = targets.find(t => t.target === 'mark')
       if (mark?.server && !view.winner) stopMark.current = showMark(mark.server, !tape && !view.run && !view.prompt)
+      return () => { stale = true }
     } else counters.clear()
   }, [frame])
   // The result covers the live board. Final board resumes at this same

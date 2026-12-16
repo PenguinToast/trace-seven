@@ -78,6 +78,8 @@
 .basicValue .runSlot:empty { display: none; }
 .basicValue .runPass { margin-left: 1px; }
 .basicLabel { overflow-wrap: anywhere; max-width: 100%; text-wrap: balance; }
+/* Keep the same stacking context when the opacity fade ends. */
+.basicValue, .basicLabel { isolation: isolate; }
 html:not(.still) :is(.basicLabel, [data-totals] .basicValue) {
   animation: showBasicValue 160ms ease-out;
 }
@@ -91,7 +93,7 @@ html:not(.still) :is(.basicLabel, [data-totals] .basicValue) {
 }
 .table .desk button.basicCell:active:not(:disabled) { scale: none; background: #284f5c; }
 /* The value, keycap and focus ring stay sharp as the edge lights up. */
-.basicActions:not([data-totals]) button.basicCell:enabled:not([data-guide])::after {
+.basicActions:not([data-totals]) button.basicCell:not([data-guide])::after {
   content: "";
   position: absolute;
   inset: 1px;
@@ -100,6 +102,7 @@ html:not(.still) :is(.basicLabel, [data-totals] .basicValue) {
   opacity: 0;
   transition: opacity .14s ease-out;
 }
+.basicActions:not([data-totals]) button.basicCell:disabled::after { transition: none; }
 .basicActions[data-mouse] button.basicCell:enabled:hover:not([data-guide])::after,
 .basicActions button.basicCell:enabled:is(:focus-visible, :active):not([data-guide])::after { opacity: 1; }
 .table .desk button.basicCell[data-hint] { outline-offset: -3px; }

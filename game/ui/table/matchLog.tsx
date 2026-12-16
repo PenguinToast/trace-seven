@@ -1,4 +1,4 @@
-import { boardFlash } from './motionElements.ts'
+import { duration } from '../animationSpeed.ts'
 import { feedMotion, followPanel } from './panelMotion.ts'
 import { puzzleTurn } from '../../puzzles/types.ts'
 import { puzzleTurnMessage } from '../../puzzles/messages.ts'
@@ -165,9 +165,10 @@ function Inspect({ part, close }: { part: LogPart; close: () => void }) {
 
 // Keep the disclosure and card links separate so a tap on a title
 // always inspects the card, including when it is the entire caption.
-function EventLine({ entry, expanded, link, clock, children }: {
+function EventLine({ entry, expanded, link, clock, feedback, children }: {
   clock: LogClock
   entry: Entry
+  feedback?: boolean
   expanded: boolean
   link: ReceiptLink
   children: React.ReactNode
@@ -190,6 +191,7 @@ function EventLine({ entry, expanded, link, clock, children }: {
     })
   }
   return <li className={'eventLine ' + (event.side ?? '')} data-log-at={entry.at} data-kind={event.kind} data-tags={event.tagChange}>
+    {feedback && tint}
     <LogTime clock={clock} first={entry.firstTime} last={entry.lastTime} />
     {expandable ? <div className="eventCaption" ref={caption} onClick={e => {
       if (!(e.target as Element).closest('button')) toggle()
@@ -210,6 +212,10 @@ function EventLine({ entry, expanded, link, clock, children }: {
   </li>
 }
 
+// Only the short, following feed needs these. Lay them out with the
+// captions so starting and finishing a fade only changes opacity.
+const tint = <mark className="boardFlash" data-light="tint" data-motion-layer="" aria-hidden="true" />
+
 const Entries = memo(function Entries({
   groups,
   timed,
@@ -218,6 +224,7 @@ const Entries = memo(function Entries({
   preview,
   inspect,
   compact,
+  feedback,
   puzzle,
   showTurn,
 }: {
@@ -229,6 +236,7 @@ const Entries = memo(function Entries({
   inspect: (part: LogPart) => void
   puzzle?: boolean
   compact?: boolean
+  feedback?: boolean
   showTurn?: (turn: number) => void
 }) {
   const language = useLanguage()
@@ -283,13 +291,13 @@ const Entries = memo(function Entries({
       <ol>
         {entries.map((entry, i) => (
           <EventLine key={entry.at === undefined ? 'silent-' + i : entry.at + '/' + entry.receipt?.step + '/' + detailed}
-            entry={entry} clock={clock} expanded={detailed} link={receiptLink}>
+            entry={entry} clock={clock} expanded={detailed} feedback={feedback} link={receiptLink}>
             {entry.clickCost && <LogClickCost cost={entry.clickCost} />}
             <LogText parts={entry.display} source={entry.raw} link={captionLink} />
             {entry.cost && <LogCost cost={entry.cost} />}
             {entry.count > 1 && (
               <span className="eventRepeat" aria-label={language.translate({ key: '{0} times', args: { 0: entry.count } })}>
-                ×{entry.count}
+                {feedback && tint}×{entry.count}
               </span>
             )}
           </EventLine>
@@ -319,12 +327,11 @@ function clearTint(root: Element) {
 
 // Use the source positions after grouping. Older rows can remount as the
 // window rolls, and one new line can change just a count or a play note.
-function tintChanges(stream: HTMLElement, groups: Group[], batch: ChangeStep, side: Side) {
+function tintChanges(stream: HTMLElement, groups: Group[], batch: ChangeStep) {
   if (batch.logCount === undefined || !pickMotion(stream) || obscured(stream) ||
       stream.clientHeight < 26 || getComputedStyle(stream).visibility !== 'visible') return
   const first = batch.logCount - (batch.newLines ?? 0)
   const rows = stream.querySelectorAll('.eventLine')
-  const color = side === 'runner' ? 'var(--mint)' : 'var(--ember)'
   const highlights: Element[] = []
   groups.flatMap(g => g.entries).forEach((entry, index) => {
     const row = rows[index]
@@ -332,11 +339,12 @@ function tintChanges(stream: HTMLElement, groups: Group[], batch: ChangeStep, si
     const target = changed ? row : (entry.repeatedAt ?? -1) >= first ? row.querySelector('.eventRepeat') : null
     if (!target) return
     clearTint(row)
-    highlights.push(target)
+    const light = target.querySelector(':scope > .boardFlash')
+    if (light) highlights.push(light)
   })
-  // Finish querying previous animations before inserting any layers.
+  // Finish querying previous animations before starting new ones.
   for (const target of highlights)
-    boardFlash(target, { style: 'tint', color, ms: 315, easing: 'ease-in-out' }).id = 'boardFeedback'
+    target.animate({ opacity: [1, 0] }, { duration: duration(315), easing: 'ease-in-out' }).id = 'boardFeedback'
 }
 
 export const RecentLog = memo(function RecentLog({ view, history, liveStep, heist, replay, solver, open, detailed, timed, unread, hidden }: { hidden?: boolean; timed: boolean; solver?: Side; unread?: boolean; detailed: boolean; view: View; history: ChangeStep[]; liveStep?: ChangeStep; heist?: Heist; replay?: Playback; open: () => void }) {
@@ -348,7 +356,7 @@ export const RecentLog = memo(function RecentLog({ view, history, liveStep, heis
   const stream = useRef<HTMLDivElement>(null)
   const seen = useRef(liveStep)
   const position = useRef<ReturnType<typeof readingPosition>>(undefined)
-  const [held, hold] = useState<{ lines: StructuredLog[]; count: number; updates: number }>()
+  const [held, hold] = useState<{ lines: StructuredLog[]; count: number; updates: number; start: number }>()
   const earlier = useRef<HTMLSpanElement>(null)
   // Compact lines are at least 26px high. Cover a tall screen on the
   // first paint of a move, before the observer can load another batch.
@@ -369,10 +377,26 @@ export const RecentLog = memo(function RecentLog({ view, history, liveStep, heis
     return window.slice(-liveRows)
   }, [held, count, view.log, view.logMessages, !!replay])
   const { groups, more } = useMemo(() => {
-    if (!replay) return { groups: groupsOf(language, lines!, true, history, view, heist, undefined, solver), more: false }
+    if (!replay) {
+      const groups = groupsOf(language, lines!, true, history, view, heist, undefined, solver)
+      // The source window can still include the heading that just
+      // rolled offscreen. Keep its key on the remaining rows without
+      // displaying it. Keep that same key while reading history.
+      if (groups[0]?.start === 0) {
+        if (held) groups[0].start = held.start
+        else if (view.logMessages) {
+          for (let i = view.logMessages.length - lines!.length - 1; i >= 0; i--) {
+            if (view.logMessages[i].turn === undefined) continue
+            groups[0].start = count - view.logMessages.length + i + 1
+            break
+          }
+        }
+      }
+      return { groups, more: false }
+    }
     const tail = replayLogTail(replay.tape.views, replay.index, rows, true)
     return { groups: groupsOf(language, tail.lines, true, history, view, heist, replay, solver), more: tail.more }
-  }, [lines, view.logCount, view.side, history, replay?.tape.views, replay?.index, rows, heist, solver, language])
+  }, [lines, count, view.side, held?.start, history, replay?.tape.views, replay?.index, rows, heist, solver, language])
 
   function latest() {
     position.current = undefined
@@ -406,7 +430,7 @@ export const RecentLog = memo(function RecentLog({ view, history, liveStep, heis
     position.current = readingPosition(el)
     if (!anchor && position.current) {
       clearTint(el)
-      hold({ lines: lines!, count, updates: 0 })
+      hold({ lines: lines!, count, updates: 0, start: groups[0].start })
     }
   }
   useLayoutEffect(() => {
@@ -439,10 +463,10 @@ export const RecentLog = memo(function RecentLog({ view, history, liveStep, heis
       if (count < held.count || count - held.count > view.log.length) return latest()
       restore()
       if (count > held.count || next && liveStep && groups.some(g => g.entries.some(e => e.receipt?.step === liveStep.step)))
-        hold({ lines: lines!, count, updates: held.updates + 1 })
+        hold({ lines: lines!, count, updates: held.updates + 1, start: held.start })
     } else if (next) {
       el.scrollTop = 0
-      if (liveStep) tintChanges(el, groups, liveStep, view.side)
+      if (liveStep) tintChanges(el, groups, liveStep)
       else clearTint(el)
     }
   }, [liveStep, groups, lines, count, held, detailed, timed, view.side])
@@ -479,7 +503,7 @@ export const RecentLog = memo(function RecentLog({ view, history, liveStep, heis
         <div className="recentStream" ref={stream} onScroll={replay ? undefined : scrolled}>
           <div>
             {more && <span ref={earlier} className="earlierEvents" aria-hidden="true" />}
-            <Entries live={!replay && !view.winner} timed={timed} detailed={detailed} groups={groups} preview={preview} inspect={inspect} compact puzzle={!!solver} />
+            <Entries live={!replay && !view.winner} timed={timed} detailed={detailed} groups={groups} preview={preview} inspect={inspect} compact puzzle={!!solver} feedback={!replay && !held} />
           </div>
           {!groups.length && <p>{t('Waiting for opening hands.')}</p>}
         </div>

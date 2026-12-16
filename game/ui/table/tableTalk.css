@@ -354,6 +354,9 @@ dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
   pointer-events: none;
 }
 .chatRail > * { pointer-events: auto; }
+/* Keep the same containing blocks while the divider and composer slide.
+   Starting and finishing a translation won't lay them out again. */
+.chatRail :is(.chatGrip, .talk, .chatBody > *) { translate: 0; }
 .chatGrip {
   display: grid;
   place-content: center;
