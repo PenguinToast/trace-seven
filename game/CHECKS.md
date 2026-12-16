@@ -39,6 +39,51 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Card sizing and breaker trails · December 16, 2026
+
+### Where the renderer spent 21 ms
+
+Revisited the eight repeated desktop encounters on client `83fe74d6` below. From the start of the longest named callback after confirmation through Chrome’s next Layerize event, median renderer thread time was 21.68 ms. Splitting nested events into exclusive CPU time gives the following means.
+
+| Work | Time |
+|---|---:|
+| Layout | 6.49 ms |
+| Style recalculation | 4.29 ms |
+| JavaScript callbacks, excluding browser rendering | 7.85 ms |
+| Prepaint, paint and layers | 2.18 ms |
+| Other | 0.56 ms |
+| Total before rounding | 21.36 ms |
+
+Geometry reads during the callback accounted for 6.10 ms of layout and 2.09 ms of style. In separate production builds with React timing marks, four confirmed repeats spent 2.70–3.09 ms rendering, 0.76–1.00 ms mutating the DOM and 7.94–8.94 ms in effects including forced layout. A component count found 42 board card wrappers and 35 card tiles rendered when actions changed across eight servers, the rig and hand. The confirmed decision removed eight run offers and changed the action notes on 29 installed Corp cards. Keeping Inspect buttons mounted or retaining empty server tabs gave no clear benefit.
+
+A registered CSS length lets each row resolve its card sizing formula and pass the computed height to its descendants. It uses existing container sizes and introduces no position cache. In a separate test, replayed the DOM mutations from one repeat encounter forwards and backwards on the same live board with animations disabled. Alternated the complete stylesheets 24 times, taking the median of nine layout flushes per direction per batch after two warmups. Median forward time dropped from 6.35 to 4.25 ms on desktop and 7.25 to 4.30 ms on touch. Reverse time dropped from 7.05 to 4.60 ms and 8.15 to 4.95 ms, respectively. This measures only the browser’s work after the writes.
+
+### Live gameplay
+
+Compared `83fe74d6` and `2986311a` on the same crowded board, device emulations, warmup, alternating trial order and 225/1280 ms delays used below. Confirmed GPU compositing and rasterization in background Chrome 149 on the M3 Max. All eight WebGPU effects ran in each match. The table gives median renderer CPU in ms for the confirmed decision and the number of updates over 16.7 ms. First starts also include first use in each match.
+
+| Phase | Desktop median | Desktop over budget | Touch median | Touch over budget |
+|---|---:|---:|---:|---:|
+| First start after install | 23.79 → 20.15 | 4/4 → 4/4 | 24.79 → 17.94 | 4/4 → 4/4 |
+| Repeat start | 18.53 → 15.35 | 6/8 → 0/8 | 23.33 → 15.50 | 8/8 → 2/8 |
+| Forced stop | 18.03 → 15.09 | 6/8 → 2/8 | 17.84 → 15.51 | 5/8 → 4/8 |
+
+Mean style and layout CPU for the repeated desktop update fell from 10.13 to 7.03 ms. Every new desktop match had lower mean style and layout time for its two repeats than any old match. Deferring the breaker cue can also move some work past the first frame. Host load varied.
+
+The first encounter still costs more. With the new desktop build, mean callback CPU excluding rendering rose from 6.35 ms on repeats to 9.72 ms after the install, and layout rose from 3.82 to 5.12 ms. The test combines a recent install with the first encounter in the match. On touch, all four first stops exceeded the CPU budget and all four second stops fit.
+
+On touch, mean layout CPU for repeats dropped from 5.83 to 3.94 ms inside the callback and from 6.45 to 1.35 ms between the callback and layer creation. In one matched example, Chrome still marked 130, 31 and 12 objects dirty in the first three layouts. Those passes took 5.67, 3.18 and 3.06 ms before, and 3.21, 1.03 and 0.42 ms after. Over the whole repeat start, including the later breaker cue, median layout time went from 6.11 to 4.30 ms on desktop and 13.36 to 6.39 ms on touch.
+
+Across the 20 starts and stops per build on desktop, active compositor intervals over 16.7 ms went from 1/2781 to 0/2780. Partial frames went from 15 to 13, with 6 → 9 flagged as affecting smoothness. Neither build dropped a frame. On touch, over-budget intervals went from 1/2814 to 1/2821. The maximum gap went from 33.33 to 25 ms, partials from 35 to 23, flagged partials from 34 to 23 and drops from one to zero. In the new build’s single 25 ms gap, draws started 8.33 ms apart but their swaps ended 19.87 ms apart. The renderer used 14.71 ms for that confirmed decision. The separate install window had one 25 ms gap per build on desktop and one → zero on touch. Counts describe offscreen delivery. Gaps were already rare, so these trials provide stronger evidence for reduced CPU work than for a change in frame delivery.
+
+### Breaker cue and layout checks
+
+The automatic scroll invalidated viewport coordinates and immediately canceled the old breaker trail. The cue now measures the two visible cards after the pan, arrival and endpoint glides finish. A 60 fps comparison sampled both builds at matched animation times on a 390 × 844 view. In separate real-time GPU playback, the old cue lasted about 17 ms and the new one about 400 ms. Input stays live.
+
+Checked the built game in all 68 responsive configurations above, including both engines on the short landscape and ten Duo layouts. Ran two HQ encounters and forced stops, then rezzed ice on R&D and activated Cleaver with the expected payment. As Corp, selected ice on an empty board and installed it on a new remote. Across 400 comparisons of the two stylesheets including 60 live resizes, 9,456 card boxes and the other measured elements matched in size and integer offset. Computed margin differences were under 0.001 px. Three Corp checks passed on retry after targeting the exposed strip of the card at 320 px or waiting for fonts to reload on the folded layout.
+
+All 114 uninterrupted HQ encounters with both anchors in view played the full cue (median 410 ms). Neither endpoint drifted at the sampled midpoint. The other 22 correctly skipped the cue with an anchor offscreen. Unrezzed R&D ice stayed hidden through approach. Mixed inputs included taps, mouse clicks, inspection and Escape. On desktop and portrait in both engines, wheel, key and resize events suppressed queued cues. A manual scroll or resize during playback canceled the active cue. Six reduced-motion checks including short landscape kept active markers and payment controls without playing effects. Mid-trail motion preference changes and a simultaneous peer reply on the same ice were outside the walkthrough. Tested in emulation. No physical phone or display timing was available.
+
 ## Card shadows during runs and inspection · December 16, 2026
 
 Compared the built clients `7bf6f094` and `83fe74d6` on the crowded board described below. Used background Chrome for Testing 149 on an Apple M3 Max with ANGLE Metal, GPU rasterization and compositing verified. All art loaded. Each encounter match used eight WebGPU effects. Desktop was 1482 × 861 at 2× scale with chat open. Touch was 390 × 844 at 3× scale on the same machine. The headless compositor normally delivered at 120 Hz. These checks measure offscreen delivery. Host load varied.

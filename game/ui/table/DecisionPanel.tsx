@@ -265,7 +265,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     : windowAction || (attention?.pickVerb || attention?.dynamic === 'auto-pump-and-break' ? attention : undefined)
   const runnerTool = onMove && priority && !guide && !review && v.side === 'runner'
     ? (reviewAtIce ? chosen.uid : nextTool?.card) : undefined
-  useRunTether(runnerTool, encountered?.uid, !!chosen, controls.board.timeline)
+  useRunTether(runnerTool, encountered?.uid, !!chosen, controls.board.timeline, snap.brief.revision)
   const approach = onMove && !review && !scripted && !instruction && controls.board.actions.find(a =>
     a.passOnApproach && (!chosen || a.card === chosen.uid))
   const destination = list.some(a => a.kind === 'jack-out') ? movementDestination(v, !!approach) : undefined

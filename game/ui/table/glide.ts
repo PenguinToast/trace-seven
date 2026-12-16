@@ -4,6 +4,15 @@ export type Glide = { move: Animation; x: number; y: number; zoom: number; zoomY
 // Pointerdown only needs the pieces still moving, even on a crowded mat.
 const glides = new Map<Element, Glide>()
 
+// A fixed trail needs both endpoints at rest. Check just their ancestry,
+// without reading geometry or waiting for unrelated motion on the mat.
+export function gliding(el: Element) {
+  if (glides.size) for (let node: Element | null = el; node; node = node.parentElement) {
+    if (glides.has(node)) return true
+  }
+  return false
+}
+
 function remaining({ move }: Glide) {
   return 1 - (move.effect?.getComputedTiming().progress ?? 1)
 }
