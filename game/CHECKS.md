@@ -39,6 +39,38 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Encounter updates and first-use GPU work · December 16, 2026
+
+### Frame delivery
+
+Compared `e2d0a7a9` with `7ed3e9dd`. Used headless Chrome for Testing 149 with hardware rasterization and compositing on an M3 Max via ANGLE Metal, 1482 × 861 at 2×, about 120 Hz. Balanced six pairs of fresh games in one browser. Verified card art. Moved the pointer, opened chat with six messages, inspected a card and went Back. Made three runs into rezzed ice, letting the subroutines end the first two. Reproduce the sequence with `PERF_ACTION=encounter PERF_WARM_INPUT=1` in the [gameplay benchmark](bench/play.mjs). Stacks, React profiling and shader diagnostics were separate from timing.
+
+Counts deduplicate reports per frame. A partial can include a successful presentation and a late secondary update. Flagged counts the subset Chrome says affected smoothness. The callback column is the median longest main-thread JS callback, including time in synchronous style and layout. It excludes the wait for the server.
+
+| Action | Trials per build | Callback (ms) | Partial | Flagged | Dropped | Median paint events |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First HQ run | 6 | 22.04 → 16.78 | 20 → 6 | 17 → 0 | 0 → 0 | 368 → 256 |
+| Next two HQ runs | 12 | 10.89 → 9.55 | 1 → 4 | 1 → 2 | 0 → 0 | 391 → 256.5 |
+| End the run | 12 | 13.28 → 12.99 | 25 → 4 | 19 → 0 | 0 → 0 | 387 → 258.5 |
+
+- The server was still interpolating shadow, border and label colors when the confirmed decision arrived. Fading the frame and switching the label alone cut flagged partials from five to zero over two first runs per build, with the same 19.8 ms median callback. Leaving the server title caused the same overlap on run end. The ice and breaker outlines and resource colors also changed during the decision. Keep them synchronized with the actions. The curved run and outcome signals still use SVG stroke animation.
+- The first two-byte decision heading caused a second compilation of a large glossary expression. Index phrases by their first character, longest first, and keep the Unicode boundary rules small. Skip the symbol scan on plain text and look up exact card titles directly. In three separate profiling pairs the median first React render took 10.2 → 5.9 ms. Repeats took 4.5 → 4.6 ms. Compared glossary text and links on 147,370 English and translated catalog strings with no differences. An out-of-catalog spelling using a long s (`ſuccessful run`) can now link the word “run” alone.
+- The repeat results show little evidence of improved delivery. Both remaining flags fell within the update. In the first-run window, median layout count stayed at 98 and total layout took 7.25 → 7.53 ms. Time from the start of the callback to the following paint fell from 25.56 to 20.37 ms. In the separate standard Runner sequence, Draw and the first encounter after an install each still produced two flags. Three rapid advances produced one. No drops in those actions. Finishing existing fades early did not consistently eliminate partial frames. Their timing is unchanged.
+
+### GPU pipeline diagnostics
+
+On first firing the ice, Chrome compiled two Metal pipelines for the sweep clipped inside a rounded subroutine row. Elapsed initialization took 227 and 160 ms, with 233 and 175 ms presentation gaps. Relaunching the browser with the driver cache intact took about 1.3 ms per pipeline. Hidden, offscreen, transparent and visible isolated copies of the sweep failed to warm the two variants used in the live decision.
+
+Changing the inner clip to a rectangle eliminated both variants. In the new build the first run created 14 pipelines and firing the ice created one, with a maximum initialization time of 1.22 ms. Two repeats and a new match with different artwork loaded in the same tab and origin created none during either action. A separate light capture recorded one drop at the second run end. Reuse depends on browser and driver caches. No custom shaders or match-start warm-up were added.
+
+Separately compiled and drew a custom sweep on hardware WebGPU using [asynchronous pipeline creation](https://www.w3.org/TR/webgpu/#dom-gpudevice-createrenderpipelineasync). Under the same worker restriction as the game, the page call returned in 0.2 ms and completed in 84.3 ms with 10 animation callbacks in between. One pipeline rendered three different target sizes with pixel checks. Chrome also exposed [parallel compile status](https://registry.khronos.org/webgl/extensions/KHR_parallel_shader_compile/) on both WebGL contexts. These APIs apply to programs owned by the page. [Chromium’s own pipeline preparation](https://chromium.googlesource.com/chromium/src/%2B/master/gpu/command_buffer/service/shared_context_state.cc) runs inside the browser. The standalone experiment neither warms that cache nor measures gameplay frame delivery.
+
+### Walkthroughs
+
+- All 68 [responsive layouts](#responsive-ui-checks) passed on the new build in Chromium and WebKit. Checked title and tab hover with a mouse, focus, tapping or pressing the server, entering the encounter, the credit and hand counts, card outlines, firing the ice, two glossary links with descriptions and breaking with the installed tool. Repeated in reduced motion. No tether or break signals in reduced motion. With motion enabled, offscreen endpoints can suppress one or both signals. Verified that the visible signals mount under the shared effects parent.
+- In both engines, rotated a live 390 × 844 encounter to 844 × 390 and 568 × 320. Opened and dismissed the resolution glossary, started a fresh run, rotated back and broke with Cleaver. No stale signal. All 68 [repeated action walkthroughs](tests/audit/rapidActions.mjs) passed for both seats, including payout and undo, advancing up to a scoring opportunity, removing tags and repeating a paid ability in an encounter. The build, source and language checks and release history passed. All 3,140 game tests passed.
+- Compared Inspect, Back, run start and opening chat in the original sliding sidebar (`f52b04da`) and the 180 ms slide (`f42d8cc9`). Sampled the real animations at 60 frames per second. In this desktop layout the original height animation first moved the top edge 58 px on Inspect and 24 px on run start in the opposite direction as the toolbar changed size. The current transform starts at the previous edge. Gameplay measurements are offscreen and separate from animation samples. No physical phone or screen reader was tested.
+
 ## Sidebar motion, damage readout and repeated actions · December 16, 2026
 
 ### Game walkthroughs

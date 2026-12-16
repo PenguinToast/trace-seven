@@ -30,6 +30,7 @@ export function symbolWords({ label, count }: GameSymbol, phrase?: Phrase) {
 const tokens = /([+−-]?\b(?:\d+|X))?(₡|\[c\]|(?:\[click\])+|\[([\w-]+)\]| cr(?![\p{L}\p{M}\p{N}_]))/gu
 
 export function symbolParts(s: string) {
+  if (!s.includes('[') && !s.includes('₡') && !s.includes(' cr')) return
   const parts: (string | GameSymbol)[] = []
   let end = 0
   for (const match of s.matchAll(tokens)) {

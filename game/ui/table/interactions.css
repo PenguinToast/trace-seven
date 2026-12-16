@@ -294,8 +294,18 @@ html:not(:lang(en)) :is(.hand, .icebank) .cardChip.activation {
 .site.reachable small {
   cursor: pointer;
 }
-.site:is(.aimed, [data-aimed]) .siteFrame,
-.site.reachable:focus-within .siteFrame,
+/* The action can resolve while its highlight is still entering. Fade
+   a fixed light so the server doesn't repaint behind the new decision. */
+.siteFrame::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity .18s;
+}
+.site:is(.aimed, [data-aimed], .reachable:focus-within) .siteFrame::after { opacity: 1; }
+.siteFrame::after,
 .addSite[data-aimed],
 .commands button[data-aimed] {
   box-shadow:

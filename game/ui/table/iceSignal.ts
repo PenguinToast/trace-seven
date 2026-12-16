@@ -3,7 +3,7 @@ import { duration } from '../animationSpeed.ts'
 import { animateHalo } from './iceRez.ts'
 import { tether } from './runTether.ts'
 import { installedSelector, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
-import { clearOnInteraction } from './motionLifecycle.ts'
+import { appendEffect, clearOnInteraction } from './motionLifecycle.ts'
 
 function wash(row: Element, delay: number, moves: Animation[]) {
   moves.push(row.querySelector('.subSheen')!.animate([
@@ -42,7 +42,7 @@ export function animateBreak(hit: SubroutineBreak, moves: Animation[], delay: nu
   const svg = document.createElementNS(svgNS, 'svg')
   svg.classList.add('breakSignal')
   svg.setAttribute('aria-hidden', 'true')
-  document.querySelector('.table')!.append(svg)
+  appendEffect(document.querySelector('.table')!, svg)
   if (start && target) tether(svg, moves, start, target, 175, delay)
   rows.forEach(({ row, mark, badge, box }, i) => {
     const x = midX(badge), y = midY(badge)

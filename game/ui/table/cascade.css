@@ -34,9 +34,10 @@
   gap: 6px;
   margin-top: 3px;
   padding: 5px 6px;
+  /* Clip the moving sweep to a rectangle. Rounded clips here made
+     Chrome compile extra image shaders as the first subroutines fired. */
   overflow: hidden;
   background: #ff984816;
-  border-radius: 3px;
 }
 .cascade i {
   position: absolute;

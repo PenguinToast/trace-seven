@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react'
 import { duration } from '../animationSpeed.ts'
 import { installedSelector, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
-import { clearFlight } from './motionLifecycle.ts'
+import { appendEffect, clearFlight } from './motionLifecycle.ts'
 import './runTether.css'
 
 // Meet the facing edges. Both seats see the light travel from tool to ice.
@@ -47,7 +47,7 @@ export function useRunTether(source: string | undefined, ice: string | undefined
       const svg = document.createElementNS(svgNS, 'svg')
       svg.classList.add('breakSignal', 'runTether')
       svg.setAttribute('aria-hidden', 'true')
-      card.closest('.table')!.append(svg)
+      appendEffect(card.closest('.table')!, svg)
       const moves: Animation[] = []
       tether(svg, moves, start, end, 230)
       clear = clearFlight(svg, moves)
