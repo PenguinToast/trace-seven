@@ -190,7 +190,7 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
       const old = last.current
       if (!old?.panel) return
       old.panel.stop?.()
-      old.panel = fitPanel(arena, undefined, ms)
+      old.panel = fitPanel(arena)
     }
     // A fold can split the mat without changing the window size.
     const folds = [matchMedia('(horizontal-viewport-segments: 2)'), matchMedia('(vertical-viewport-segments: 2)')]
@@ -199,6 +199,7 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
     arena.addEventListener('scroll', panned)
     window.addEventListener('resize', resized)
     return () => {
+      last.current?.panel?.stop?.()
       row.removeEventListener('scroll', scrolled)
       arena.removeEventListener('scroll', panned)
       window.removeEventListener('resize', resized)
@@ -215,7 +216,13 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
     // decision without a new menu. Remeasure before the next paint.
     const observer = new MutationObserver(records => {
       if (records.every(motionOnly)) return
-      last.current?.panel?.stop?.()
+      // Changes confined to the sidebar cannot resize the mat.
+      const current = last.current
+      if (current?.panel?.sidebar) {
+        if (!row.closest('.still')) current.panel = fitPanel(row.parentElement!, current.panel)
+        return
+      }
+      current?.panel?.stop?.()
       measure()
     })
     function measure() {
@@ -240,8 +247,8 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
       const next: Mat = { key, timeline, scroll: row.scrollLeft, scrollTop: Math.min(bottom, arena.scrollTop), bottom,
         sites: new Map(), rows: new Map() }
       last.current = next
+      if (!current || still) old?.panel?.stop?.()
       if (!still) {
-        next.panel = fitPanel(arena, current?.panel, ms)
         for (const el of row.querySelectorAll<HTMLElement>('.sites > .site')) {
           const width = el.offsetWidth
           if (width) next.sites.set(el, layout(el, corp, width))
@@ -257,13 +264,14 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
             y: part.offsetTop + (part.matches('.hand') ? anchor?.offsetTop ?? 0 : 0), width: part.clientWidth,
           })
         }
+        next.panel = fitPanel(arena, current?.panel)
       }
       if (!old) {
         // On a cold open the fallback font can make every server wider.
         // Refresh the initial positions once, after the typefaces settle.
         if (!still && document.fonts.status === 'loading') void document.fonts.ready.then(() => {
           if (last.current !== next || !row.isConnected) return
-          if (next.panel) next.panel = fitPanel(arena, undefined, ms)
+          if (next.panel) next.panel = fitPanel(arena)
           for (const el of next.sites.keys()) next.sites.set(el, layout(el, corp))
           next.scroll = row.scrollLeft
         })
@@ -285,15 +293,17 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
     queueMicrotask(() => {
       measure()
       if (skip || !last.current?.panel || row.closest('[data-lesson]')) return
-      const task = row.parentElement!.parentElement!.querySelector('.desk > .task:not([hidden])')
-      if (task) observer.observe(task, { childList: true, subtree: true, characterData: true, attributeFilter: ['open'] })
+      observer.observe(last.current.panel.task, {
+        childList: true, subtree: true, characterData: true, attributeFilter: ['open'],
+      })
     })
     return () => {
       skip = true
       observer.disconnect()
-      // Remove the previous translation before the next layout effects pan
-      // to the highlighted move, even between rapid opponent actions.
-      last.current?.panel?.stop?.()
+      // On a shared mat, remove the translation before panning to the
+      // new target. A sidebar has its own stationary layout slot.
+      const panel = last.current?.panel
+      if (!panel?.sidebar) panel?.stop?.()
     }
   }, [siteRow, menu, timeline, v.side, stackCopies])
 }

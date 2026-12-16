@@ -2,7 +2,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Glyph } from '../icons.tsx'
 import { useStored } from '../storage.ts'
-import { feedMotion } from './panelMotion.ts'
+import { feedMotion, followPanel } from './panelMotion.ts'
 
 // Only the two scrolling bodies trade space. Keep both headers and the grip
 // reachable, even when the current decision leaves room for only one body.
@@ -30,22 +30,34 @@ export function ChatSplit({ dock, expanded, expand, children }: {
     const slide = feedMotion()
     let top = rail.offsetTop, height = rail.offsetHeight
     const update = () => measure(Math.max(0, streams.clientHeight - 2 * header - grip))
-    const observer = new ResizeObserver(() => {
+    const resize = () => {
       const y = rail.offsetTop, h = rail.offsetHeight
-      update()
-      slide(handle.current!, top - y)
-      slide(rail.querySelector<HTMLElement>('.talk')!, top - y)
+      if (y === top && h === height) return
+      // Move the lower clip with the decision. The header follows
+      // the divider, which travels only the log's share of the change.
+      slide(rail, top - y + height - h)
+      slide(handle.current!, h - height)
+      slide(rail.querySelector<HTMLElement>('.talk')!, h - height)
       // When reading history the messages follow the header. At the
       // newest end they travel with the composer at the opposite edge.
-      if (!rail.querySelector('.chatLines[data-reading]'))
-        for (const el of rail.querySelectorAll<HTMLElement>('.chatBody > *')) slide(el, height - h)
+      for (const el of rail.querySelectorAll<HTMLElement>('.chatBody > *')) {
+        if (!el.querySelector('.chatLines[data-reading]')) slide(el, height - h)
+      }
       top = y
       height = h
+    }
+    const stop = followPanel(rail, resize)
+    const observer = new ResizeObserver(() => {
+      update()
+      resize()
     })
     update()
     observer.observe(streams)
     observer.observe(rail)
-    return () => observer.disconnect()
+    return () => {
+      stop?.()
+      observer.disconnect()
+    }
   }, [dock])
 
   const split = space >= minLog + minChat
@@ -95,14 +107,17 @@ export function ChatSplit({ dock, expanded, expand, children }: {
     setDrag(undefined)
   }
 
-  return <div className="chatRail" style={{ height: size }}
-    data-dragging={drag !== undefined || undefined} data-log-hidden={!log || undefined}
-    data-chat-hidden={drag === 100 || undefined}>
-    {!log && <button className="bare expandLog" title={t('Expand match log')} aria-label={t('Expand match log')} onClick={() => {
+  // The log header stays put while the chat rail travels.
+  const expandLog = !log && (
+    <button className="bare expandLog" title={t('Expand match log')} aria-label={t('Expand match log')} onClick={() => {
       handle.current?.focus({ preventScroll: true })
       collapse(false)
       if (!split) expand(false)
-    }}><Glyph name="chevron" /></button>}
+    }}><Glyph name="chevron" /></button>
+  )
+  const rail = <div className="chatRail" style={{ height: size }}
+    data-dragging={drag !== undefined || undefined} data-log-hidden={!log || undefined}
+    data-chat-hidden={drag === 100 || undefined}>
     <div className="chatGrip" ref={handle} role="separator" tabIndex={0} aria-label={t('Resize match log and chat')}
       aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(log)}
       aria-valuetext={!log ? 'Match log collapsed' : log === 100 ? 'Chat collapsed' : Math.round(log) + '% match log'}
@@ -144,4 +159,5 @@ export function ChatSplit({ dock, expanded, expand, children }: {
       }} />
     {children}
   </div>
+  return <>{expandLog}{rail}</>
 }

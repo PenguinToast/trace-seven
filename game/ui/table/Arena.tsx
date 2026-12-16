@@ -51,16 +51,20 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
   const { editor } = controls
   const newRemote = menu.targets.get('new')
   const newPrice = newRemote && priceLabel(newRemote)
+  const layers = Math.max(0, ...sites.map(({ item }) => item.ice.length))
   const layout = {
     // Two slim columns take about the space of one ordinary server.
     '--count': sites.reduce((n, g) => n + (g.index === g.size - 1 ? 1 : .55), 0),
-    '--layers': Math.max(0, ...sites.map(({ item }) => item.ice.length)),
+    '--layers': layers,
   } as CSSProperties
   return (
     <div className="serverrow" ref={siteRow}>
       <ServerFlights key={controls.timeline} row={siteRow} view={v} />
       {side === 'corp' && play && <PlayTarget action={play} />}
-      <div className="sites" style={layout}>
+      {/* Keep row-wide layout selectors independent of changes inside a card. */}
+      <div className="sites" style={layout} data-iced={layers > 0 || undefined}
+        data-roots={sites.some(({ item }) => item.root.length) || undefined}
+        data-crowded={sites.length > 3 || undefined} data-drag={!!drag || undefined}>
         {sites.map(({ item: s, index, size }) => {
           const missionTarget = v.mission?.targets.includes(s.id) || goals?.includes(s.id)
           const dest = menu.targets.get(s.id)

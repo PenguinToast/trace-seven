@@ -150,7 +150,7 @@
   /* The open-hand lessons already show these clocks on the learner’s seat. */
   .guided .task .row:has(.peekHand):has(.hintTool) .clickCount { display: none; }
 }
-.guided .task:has(+ .basicActions) .lessonText { text-wrap: balance; }
+.guided .decisionSlot:has(+ .basicActions) .lessonText { text-wrap: balance; }
 .task .row .lessonSource.bare {
   min-width: 0;
   margin-left: auto;

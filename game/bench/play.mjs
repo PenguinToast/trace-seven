@@ -140,6 +140,13 @@ test('Chrome gameplay frames and layout', async t => {
   assert(renderer && !/swiftshader|llvmpipe|software/i.test(renderer))
   const page = await browser.newPage({ reducedMotion: 'no-preference',
     ...(foreground ? { viewport: null } : { viewport: { width: 1482, height: 861 }, deviceScaleFactor: 2 }) })
+  // A checkout with a symlinked art library can return a perfectly
+  // playable board but skip the GPU work of painting the card fronts.
+  const missing = new Set()
+  page.on('response', response => {
+    if (response.status() >= 400 && response.request().resourceType() === 'image')
+      missing.add(new URL(response.url()).pathname)
+  })
   page.setDefaultTimeout(5000)
   const [name, value] = peer.cookie.split('=')
   await page.context().addCookies([{ name, value, url: server.url() }])
@@ -186,8 +193,18 @@ test('Chrome gameplay frames and layout', async t => {
       await mark((losses === 1 ? 'Damage reveal ' : 'Damage recap ') + hit)
       await resolveDamage()
       await page.locator(losses === 1 ? '.lossReveal' : '.lossRecap').waitFor({ state: 'attached' })
-      // Include the return of the printed list and the end of the hit label.
-      await page.locator('.hitRegion').waitFor({ state: 'detached' })
+      // Mark removal in the renderer. A polling round trip can miss
+      // several presentations as Chrome retires the receipt's layers.
+      const receipt = page.locator('.hitRegion')
+      await receipt.evaluate((el, label) => {
+        const observer = new MutationObserver(() => {
+          if (el.isConnected) return
+          performance.mark(label)
+          observer.disconnect()
+        })
+        observer.observe(el.parentElement, { childList: true })
+      }, prefix + 'Readout expiry ' + hit)
+      await receipt.waitFor({ state: 'detached' })
       await gap(200)
       assert.equal((await view(peer)).events.findLast(e => e.kind === 'damage').lost.length, losses)
     }
@@ -215,7 +232,9 @@ test('Chrome gameplay frames and layout', async t => {
   }
   await mark('End')
   await gap(200)
-  report(t, JSON.parse(await browser.stopTracing()).traceEvents)
+  const trace = await browser.stopTracing()
+  assert.equal(missing.size, 0, 'Missing artwork: ' + [...missing].join(', '))
+  report(t, JSON.parse(trace).traceEvents)
   const end = await view(peer)
   if (action === 'runner') {
     assert(end.rig.some(f => f.id === 'daily_casts'))

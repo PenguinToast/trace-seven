@@ -78,7 +78,7 @@
      scroll in the same row without squeezing the cards to icon size. */
   .table .sites { --site-gap: 6px; --card-size: max(78px, min(var(--h), 32cqw - 17px)); }
   .tablePage .table .sites section.site,
-  .table .sites:has(.icebank > div) section.site {
+  .table .sites[data-iced] section.site {
     --h: var(--card-size);
     min-width: calc(var(--h) + 10px);
   }

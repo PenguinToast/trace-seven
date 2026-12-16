@@ -396,18 +396,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const solver = match.puzzle?.position.side ?? (b.puzzle ? b.side : undefined)
   const log = <RecentLog key={controls.board.timeline} hidden={logMode === 'hidden'} solver={solver} unread={!!recap.lines} timed={controls.options.timeMode === 'both'} detailed={controls.options.detailedLog} history={changes.history}
     liveStep={review ? undefined : changes.liveStep} view={v} heist={b.heist} open={openLog} />
-  return (
-    <aside ref={desk} className="desk" inert={covered}
-      data-log-mode={review?.playback ? 'replay' : logMode === 'hidden' ? undefined : logMode}
-      data-break-picker={!!picker || undefined}>
-      {!!recap.lines?.length && <LogRecap lines={recap.lines} open={() => open('log')} dismiss={recap.dismiss} />}
-      {puzzle}
-      {(dockChat || hasLog) && (
-        <div className={dockChat ? 'deskFeeds' : keepLog ? 'soloLog' : 'inlineLog'}>
-          {log}
-          {dockChat && <div className="chatDock" ref={chat.attach} />}
-        </div>
-      )}
+  const decisionSlot = (
+    <div className="decisionSlot">
       <div
         className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
         data-basic-turn={basicTurn && ((!trace && !funding) || opponentMove) || undefined}
@@ -758,6 +748,21 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           </div>
         )}
       </div>
+    </div>
+  )
+  return (
+    <aside ref={desk} className="desk" inert={covered}
+      data-log-mode={review?.playback ? 'replay' : logMode === 'hidden' ? undefined : logMode}
+      data-break-picker={!!picker || undefined}>
+      {!!recap.lines?.length && <LogRecap lines={recap.lines} open={() => open('log')} dismiss={recap.dismiss} />}
+      {puzzle}
+      {(dockChat || hasLog) && (
+        <div className={dockChat ? 'deskFeeds' : keepLog ? 'soloLog' : 'inlineLog'}>
+          {log}
+          {dockChat && <div className="chatDock" ref={chat.attach} />}
+        </div>
+      )}
+      {decisionSlot}
       {offers && <BasicActions board={controls.board} keyboard={keyboard} offers={offers} labels={labels} />}
       {discardOnly && coaching && <div className="task" role="status">{coaching}</div>}
       {review && <>

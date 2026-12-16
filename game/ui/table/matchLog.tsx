@@ -1,5 +1,5 @@
 import { boardFlash } from './motionElements.ts'
-import { feedMotion } from './panelMotion.ts'
+import { feedMotion, followPanel } from './panelMotion.ts'
 import { puzzleTurn } from '../../puzzles/types.ts'
 import { puzzleTurnMessage } from '../../puzzles/messages.ts'
 import type { Language } from '../i18n/translator.ts'
@@ -414,17 +414,22 @@ export const RecentLog = memo(function RecentLog({ view, history, liveStep, heis
     const el = stream.current!
     const slide = feedMotion()
     let previous = 0
-    const resize = new ResizeObserver(() => {
+    const follow = () => {
       const height = el.clientHeight
       // Older rows stay under the stationary header. When following,
       // the newest row moves with the bottom of the resized scrollport.
       if (position.current) restore()
       else if (height && previous) slide(el, previous - height)
       previous = height
-    })
+    }
+    const stop = followPanel(el, follow)
+    const resize = new ResizeObserver(follow)
     resize.observe(el)
     if (held) resize.observe(el.firstElementChild!)
-    return () => resize.disconnect()
+    return () => {
+      stop?.()
+      resize.disconnect()
+    }
   }, [!!held, !!replay])
   useLayoutEffect(() => {
     const next = seen.current !== liveStep

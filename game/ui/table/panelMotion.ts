@@ -1,19 +1,44 @@
 import { glide, type Glide } from './glide.ts'
 
-export type PanelSlot = { top: number; stop?: () => void }
+export type PanelSlot = { task: HTMLElement; sidebar: boolean; top: number; stop?: () => void }
 
-// Lay out the mat, feeds and buttons once. Give the replacement panel
-// a short entrance without moving new actions through the toolbar.
-export function fitPanel(arena: HTMLElement, old: PanelSlot | undefined, time: number) {
+// The two sides of the feed/decision boundary should travel together.
+const slideTime = 180
+
+// ResizeObserver can run a frame after the panel starts. Read and
+// start the adjacent feeds in the same turn when the panel moves.
+// The observers still handle independent resizes and divider drags.
+const feeds = new WeakMap<Element, Set<() => void>>()
+export function followPanel(el: HTMLElement, resize: () => void) {
+  const desk = el.closest('.desk')
+  if (!desk) return
+  const listeners = feeds.get(desk) ?? new Set<() => void>()
+  feeds.set(desk, listeners)
+  listeners.add(resize)
+  return () => { listeners.delete(resize) }
+}
+
+// Lay out at the final size. Where the sidebar supplies a stationary
+// clip, move the live panel the full distance behind the toolbar edge.
+// Compact layouts share a scrollport with the hand or pinned totals.
+export function fitPanel(arena: HTMLElement, old?: PanelSlot) {
   const table = arena.parentElement!
   if (table.matches('.replay, [data-viewing]')) return
-  const task = table.querySelector<HTMLElement>('.desk > .task:not([hidden])')
+  const task = table.querySelector<HTMLElement>('.desk .task:not([hidden])')
   if (!task) return
-  const top = task.getBoundingClientRect().top
-  const next: PanelSlot = { top }
-  const delta = old ? Math.max(-8, Math.min(8, old.top - top)) : 0
-  if (Math.abs(delta) < 1) return next
-  const move = glide(task, undefined, 0, delta, time)
+  const slot = task.closest<HTMLElement>('.decisionSlot')
+  const sidebar = !!slot?.clientHeight
+  // The slot gives the settled edge even during a slide. A tally,
+  // icon or late heading must not restart just one side of that slide.
+  const top = (sidebar ? slot : task).getBoundingClientRect().top
+  if (sidebar && old?.task === task && old.top === top) return old
+  old?.stop?.()
+  const next: PanelSlot = { task, sidebar, top }
+  if (!old || old.sidebar !== sidebar || Math.abs(old.top - top) < 2) return next
+  const distance = old.top - top
+  const delta = sidebar ? distance : Math.max(-4, Math.min(4, distance))
+  if (sidebar) feeds.get(task.closest('.desk')!)?.forEach(resize => resize())
+  const move = glide(task, undefined, 0, delta, slideTime)
   if (move) next.stop = () => {
     next.top = top + delta * (1 - (move.move.effect?.getComputedTiming().progress ?? 1))
     move.move.cancel()
@@ -33,7 +58,7 @@ export function feedMotion() {
       moves.delete(el)
       return
     }
-    const motion = glide(el, prior, 0, dy, 180)
+    const motion = glide(el, prior, 0, dy, slideTime)
     if (motion) moves.set(el, motion)
     else moves.delete(el)
   }

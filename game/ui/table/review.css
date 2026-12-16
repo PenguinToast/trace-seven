@@ -28,7 +28,7 @@
   background: linear-gradient(130deg, #122738, #0b1b27);
   padding: 0 9px;
 }
-.table.replay .desk .task:not([hidden]) ~ .scrub { margin-top: 0; }
+.table.replay .desk .decisionSlot:has(.task:not([hidden])) ~ .scrub { margin-top: 0; }
 .replayCaption, .replayTransport, .reviewTools, .moveFilter {
   display: flex;
   gap: 3px;

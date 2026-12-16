@@ -15,6 +15,7 @@ export function useFullArt(count: number) {
   return useCallback((grid: HTMLDivElement | null) => {
     if (!grid || !count) return
     const port = grid.closest<HTMLElement>('.discardScroll') ?? grid
+    let width = -1, height = -1
     const fit = () => {
       if (!grid.offsetWidth) return
       const { scrollLeft, scrollTop } = port
@@ -23,13 +24,19 @@ export function useFullArt(count: number) {
         grid.removeAttribute('data-full-art')
       port.scrollLeft = scrollLeft
       port.scrollTop = scrollTop
+      width = port.clientWidth
+      height = port.clientHeight
     }
     let frame = 0
     const resize = () => {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(fit)
     }
-    const observer = new ResizeObserver(resize)
+    // Mount and the first observer delivery often see the same space.
+    // Trying full art again would lay out every choice twice on overflow.
+    const observer = new ResizeObserver(() => {
+      if (port.clientWidth !== width || port.clientHeight !== height) resize()
+    })
     observer.observe(port)
     window.addEventListener('resize', resize)
     // Modal calls showModal after this ref mounts. Size the first frame

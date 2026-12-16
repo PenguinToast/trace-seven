@@ -77,19 +77,14 @@ export function holdGlides() {
   document.addEventListener('pointerdown', event => {
     if (!event.isPrimary) return
     resume()
-    const row = (event.target as Element).closest('.arena :is(.hand, .opponentHand, .rig, .serverrow), .desk .task')
+    const row = (event.target as Element).closest('.arena :is(.hand, .opponentHand, .rig, .serverrow), .desk .task, .deskFeeds')
     pressed = row && event.pointerType === 'touch' ? control(event) : null
     if (!row) return
-    if (row.matches('.task')) {
-      // On a short landscape screen a pinned action travels with the
-      // panel's bottom edge. Keep it under the pointer until the click.
-      const desk = row.parentElement!
-      held = [...row.getAnimations(), ...desk.getAnimations()]
-        .filter(move => move.id === 'boardMotion' && move.playState === 'running')
-    } else {
-      for (const [target, { move }] of glides)
-        if (row.contains(target) && move.playState === 'running') held.push(move)
-    }
+    // Hold both sides of the moving decision and chat boundary
+    // together. The feed must not pass a button held under a finger.
+    const region = row.closest('.desk') ?? row
+    for (const [target, { move }] of glides)
+      if (region.contains(target) && move.playState === 'running') held.push(move)
     for (const move of held) {
       const time = move.currentTime
       move.pause()

@@ -396,7 +396,7 @@
   color: var(--zone);
   cursor: pointer;
 }
-.sites:has(.roots > .cardWrap) .node {
+.sites[data-roots] .node {
   height: var(--h);
 }
 .node > span {
@@ -603,16 +603,16 @@ button[data-aimed] {
   .sites:has(.icebank > div:not(:last-child) .cardChip) {
     --expand: 0.27;
   }
-  .sites:has(> :where(section):nth-child(4)) {
+  .sites[data-crowded] {
     --site-gap: 9px;
     --slot: clamp(92px, calc((100cqw - 24px) / var(--count) - 26px), var(--h));
   }
-  .sites:has(> section:nth-child(4)) .sitename.bare {
+  .sites[data-crowded] .sitename.bare {
     padding: 4px 8px;
     letter-spacing: 0;
     gap: 4px;
   }
-  .sites:has(.icebank > div) .site {
+  .sites[data-iced] .site {
     --h: clamp(var(--min-ice, 80px), calc((100cqh - 72px - 2 * var(--tab-reach) - var(--choice-space, 0px)) / var(--depth)), var(--slot));
   }
   .sites .site {
