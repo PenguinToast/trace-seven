@@ -151,5 +151,5 @@
 .arena[data-lift=hover] .rigStack:hover,
 .arena[data-lift=focus] .rigStack:has(:focus-visible),
 .rigStack:has([data-identify], .picked, [data-aimed-card], [data-located]) {
-  .face:not([data-installing], [data-preparing]) .rigCopy { visibility: visible; }
+  .face:not([data-installing], [data-preparing]) .rigCopy { visibility: inherit; }
 }

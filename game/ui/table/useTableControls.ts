@@ -581,7 +581,9 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     const target = attention && isCardPick(attention) && attention.card
     const face = (uid: string) => document.querySelector<HTMLElement>('.arena .face[data-uid="' + CSS.escape(uid) + '"]')
     const button = (handChoice && handChoiceTarget(motion.table.current!)) || (target && face(target)) || face(reading.uid)
-    if (button) reveal(button, true)
+    // On short screens a trace reader occupies the whole mat. Leave
+    // its hidden cards where they were without measuring or panning.
+    if (button && getComputedStyle(button).visibility === 'visible') reveal(button, true)
   }, [reading])
   const eligible = zone?.discard && menu.piles[zone.discard]
   useEffect(() => {
