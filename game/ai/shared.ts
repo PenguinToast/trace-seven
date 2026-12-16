@@ -1,3 +1,4 @@
+import { english, type Message } from '../engine/messageFormat.ts'
 import { cards } from '../catalog.ts'
 import { cardHints } from '../registry.ts'
 import { central } from '../engine/state.ts'
@@ -6,6 +7,7 @@ import type { Action, Face, Server, View } from '../types.ts'
 export type Plan = {
   score: number
   reason: string
+  reasonMessage?: Message
   /** Points reachable from known cards with the priced runs and clicks. */
   prize?: number
   /** The last-resort affirmative score, after any card-specific vetoes. */
@@ -14,7 +16,11 @@ export type Plan = {
   install?: { agenda: Face; cover?: Face; reclaim?: { cost: number; tool: string } }
 }
 export type Pick = Plan & { action: Action }
-export const plan = (score: number, reason: string): Plan => ({ score, reason })
+// Analysis uses the canonical description. The hint panel can translate
+// parameterized reasons in the current language, even after a locale switch.
+export function plan(score: number, reason: string | Message): Plan {
+  return typeof reason === 'string' ? { score, reason } : { score, reason: english(reason), reasonMessage: reason }
+}
 export const skip = plan(-100, 'Keep your resources for the next window.')
 export const spec = (c?: Face) => cards[c?.id ?? '']
 

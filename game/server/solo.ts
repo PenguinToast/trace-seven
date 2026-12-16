@@ -4,7 +4,7 @@ import { availableRunners, signaturesFor } from '../heist/roster.ts'
 import { equipmentFor, runnerFor, validGear, validSideboard } from '../heist/kits.ts'
 import { chooseLender, isContact } from '../heist/contacts.ts'
 import { nextChoices } from '../heist/routes.ts'
-import { ended, planHeist, validCollection, recruited, supplyFor, emptyCollection, heistEdition, heistLevel, jobNames, leadsFor, nextHeist, offers, raidCount, usesEquipment, validSecurity, type Heist, type Prep } from '../heist/model.ts'
+import { ended, planHeist, validCollection, recruited, supplyFor, emptyCollection, heistEdition, heistLevel, jobName, leadsFor, nextHeist, offers, raidCount, usesEquipment, validSecurity, type Heist, type Prep } from '../heist/model.ts'
 import { drawOpponent } from '../heist/corp.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
@@ -148,7 +148,7 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
   const level = heistLevel(heist)
   player.deck = runner
   const bot = { owner: 'AI', ready: true, name: difficulty[level], deck: corp }
-  const match = await store.create({ runner: player, corp: bot }, 'Heist · ' + jobNames[heist.job], {
+  const match = await store.create({ runner: player, corp: bot }, 'Heist · ' + jobName(heist), {
     // Latest heist is ordered by start time, including retries of the
     // same attempt. Keep that order even if two starts share a millisecond.
     at: Math.max(Date.now(), (latest?.at ?? 0) + 1),

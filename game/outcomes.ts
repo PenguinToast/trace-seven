@@ -17,7 +17,7 @@ export const winLabels = {
   missionDeadline: 'Mission failed · Six o’clock',
   jeitinho: 'Three assassination agendas',
   ...cardWins,
-  projectScored: 'Project scored',
+  projectScored: 'Audit agenda scored',
   jobComplete: 'Job complete',
   bonusSecured: 'Bonus secured',
   lockdown: 'Lockdown',
@@ -36,6 +36,8 @@ const recorded = new Map<string, WinCondition>(
   Object.entries(winLabels).map(([id, label]) => [label, id as WinCondition]),
 )
 export function recordedWinMessage(text: string) {
+  // Historical log conversion must round-trip the recorded English caption.
+  if (text === 'Project scored') return msg(text)
   const condition = recorded.get(text)
   return condition && winMessage(condition)
 }
@@ -45,6 +47,7 @@ export function winCondition(result: Result | string | undefined): WinCondition 
   const value = typeof result === 'string' ? result : result?.reason
   if (!value) return
   if (Object.hasOwn(winLabels, value)) return value as WinCondition
+  if (value === 'Project scored') return 'projectScored'
   return recorded.get(value) ?? (value.startsWith('Mission failed · ') ? 'missionBreach' : undefined)
 }
 

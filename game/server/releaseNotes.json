@@ -1123,5 +1123,12 @@
     "changes": [
       "As the Corp, when damage trashes cards from the Runner’s grip, you now see a single card in full or several together in a recap."
     ]
+  },
+  {
+    "id": "heist-raid-glossary",
+    "title": "Heist terms",
+    "changes": [
+      "In Heist raid briefings, you can now tap underlined terms like agenda and ice to see what they mean."
+    ]
   }
 ]

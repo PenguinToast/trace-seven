@@ -215,7 +215,7 @@ export function RaidMap({ h, choices, collection, target, choose, preview, trace
       s.job === 'skyhook' && (path || available) ? 'lift' : undefined
     const detail = <span className="siteReport">
       <span>{offline ? t('Disconnected · System offline') : past ? t('Bypassed · System offline') : blocked ? t('Cut off on this route · Corp upgrade') :
-        (selected ? t(choose ? 'Selected' : 'In progress') : available ? t('Available now') : t('Raid') + ' ' + stage) + ' · ' + schedule(h, s.job, t)}{urgentAudit(h, s) && ' ' + t('· Advanced project')}</span>
+        (selected ? t(choose ? 'Selected' : 'In progress') : available ? t('Available now') : t('Raid') + ' ' + stage) + ' · ' + schedule(h, s.job, t)}{urgentAudit(h, s) && ' ' + t('· Advanced agenda')}</span>
       <span>{t(missionGoal(s))}</span>
       <span>{t('Loot ·')} {kitName(s.loot)}{newCard && ' ' + t('· New signature')}
         {available && !first && pinnedOpening(h) && !canDraft(h) && <><br />{lootSwap(h, s.loot, language)}</>}

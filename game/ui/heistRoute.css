@@ -159,10 +159,10 @@ button.watchChip[data-triggered] { color: var(--mint); }
 .raidEffect { display: flex; gap: 12px; text-align: left; align-items: center; }
 .raidEffect + .raidEffect { margin-top: 12px; }
 .raidEffect > svg { flex: none; width: 34px; height: 34px; padding: 6px; background: #07172786; }
-.raidEffect strong { font: 1.17rem cond; }
+.raidEffect > span > strong { font: 1.17rem cond; }
 .raidEffect small { font-size: .7rem; margin-left: 8px; color: inherit; }
-.raidEffect span > span { display: block; font: .96rem/1.25 bar; color: #c5d9e4; }
-.raidEffect span > span > b { color: #fff; }
+.raidEffect > span > span:not(.statTip) { display: block; font: .96rem/1.25 bar; color: #c5d9e4; }
+.raidEffect > span > span:not(.statTip) > b { color: #fff; }
 .raidNetwork { margin: 12px 0; padding-block: 14px; border-block: 1px solid var(--line); }
 
 /* Put the location and type above the name. A short label never competes

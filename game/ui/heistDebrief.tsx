@@ -4,9 +4,10 @@ import { firstTrial } from '../heist/drafts.ts'
 import { contactIds, network } from '../heist/contacts.ts'
 import { unlocks } from '../heist/kits.ts'
 import { nextLesson } from '../heist/lesson.ts'
-import { contacts, currentSignature, jobNames, maxSecurity, signatures, type Collection } from '../heist/model.ts'
+import { contacts, currentSignature, jobName, maxSecurity, signatures, type Collection } from '../heist/model.ts'
 import { divisionFor, opponent, planFor } from '../heist/plans.ts'
 import { stockLevel } from '../heist/roster.ts'
+import { winCondition } from '../outcomes.ts'
 import type { Brief } from '../protocol.ts'
 import { CardLink, HeistCard, useHeistText } from './heistCards.tsx'
 import { NewFavors } from './heistContracts.tsx'
@@ -14,12 +15,13 @@ import { Network } from './heistRoute.tsx'
 import { Recruitment } from './heistRunners.tsx'
 import { levels } from './heistSymbols.ts'
 import { identityName } from './shared.tsx'
+import { LessonContent } from './table/LessonText.tsx'
 import { Readout } from './table/Readout.tsx'
 
 function HeistRecord({ m, games, before }: { m: Brief; games: Brief[]; before: Collection }) {
   const { t, cardName, list } = useHeistText()
   const h = m.heist!, { heistReveal, score } = m
-  const plan = heistReveal && planFor({ ...h, dossier: heistReveal })
+  const plan = heistReveal && planFor({ ...h, dossier: heistReveal }, t)
   const prior = games.filter(g => !g.heistAbandoned && g.winner && g.score && g.heist?.job === 'hq' && g.heist.attempt < h.attempt &&
     g.heist.security === h.security && g.heist.runner === h.runner && divisionFor(g.heist) === divisionFor(h))
     .sort((a, b) => b.heist!.attempt - a.heist!.attempt)[0]
@@ -29,14 +31,14 @@ function HeistRecord({ m, games, before }: { m: Brief; games: Brief[]; before: C
     <h3>{m.winner === 'runner' ? t('Cleared security') + ' ' + levels[h.security - 1] : m.reason && t(m.reason)}</h3>
     {score && h.job === 'hq'
       ? <p>{t('Runner')} {score.runner} {t('· Corp')} {score.corp} {t('· Turn')} {score.turn}</p>
-      : <p>{t(jobNames[h.job])}{score && ' · ' + t('Turn') + ' ' + score.turn}</p>}
+      : <p>{t(jobName(h))}{score && ' · ' + t('Turn') + ' ' + score.turn}</p>}
     {prior && h.job === 'hq' && score && <p>{t('Last finale in this matchup · You')} {prior.score!.runner} {t('/ Corp')} {prior.score!.corp} {t('· Turn')} {prior.score!.turn}</p>}
     {plan && heistReveal && <section>
       <div className="debriefIntel">
-        <Readout className="heistTipLink" label={t('Corp plan') + ' · ' + t(plan.title)} help={t(plan.summary)}>
+        <Readout className="heistTipLink" label={t('Corp plan') + ' · ' + t(plan.title)} help={plan.summary}>
           {t(plan.title)} · {t(plan.focus)}
         </Readout>
-        <span>{t('Main ice ·')} {t(heistReveal.ice)}</span>
+        <span><LessonContent>{t('Main ice ·') + ' ' + t(heistReveal.ice)}</LessonContent></span>
       </div>
       {missed && <p>{t('Unscouted ·')} {missed}</p>}
       <small>{t('Your starting equipment')}</small>
@@ -83,7 +85,7 @@ export function Debrief({ match, games, before, after, options, picked, choose }
 }) {
   const { t, kitName } = useHeistText()
   const h = match.heist!
-  const lesson = nextLesson(match)
+  const lesson = nextLesson(match, t)
   const unlocked = unlocks.filter(step => step.count > stockLevel(before) && step.count <= stockLevel(after))
   const security = maxSecurity(after)
   const progress = useRewardReveal(picked)
@@ -113,7 +115,11 @@ export function Debrief({ match, games, before, after, options, picked, choose }
       <details className="heistReport">
         <summary>{t('Heist report')}{h.job === 'hq' && match.score && ' · ' + t('You') + ' ' + match.score.runner + ' / ' + t('Corp') + ' ' + match.score.corp}</summary>
         <HeistRecord m={match} games={games} before={before} />
-        {lesson && <div className="raidNewContact"><b>{t(lesson.title)}</b><span>{t(lesson.text)}</span></div>}
+        {lesson && <div className="raidNewContact">
+          {/* The finale deadline shares its name with the Lockdown operation subtype. */}
+          <b><LessonContent namesOnly={winCondition(match) === 'lockdown'}>{lesson.title}</LessonContent></b>
+          <span><LessonContent>{lesson.text}</LessonContent></span>
+        </div>}
         {h.sites?.some(s => s.result) && <Network h={h} summary />}
       </details>
     </section>

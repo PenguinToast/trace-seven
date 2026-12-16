@@ -218,7 +218,7 @@ export class HeistRules {
   beginRaid(g: Game) {
     if (!this.site?.audit) return
     this.project = g.servers.find(s => s.id === 'remote1')?.root.find(p => p.card.type === 'agenda')
-    if (!this.project) throw Error('Missing Audit project')
+    if (!this.project) throw Error('Missing Audit agenda')
     if (this.urgent) this.project.counters.advancement = 2
     this.projectStatus = 'remote1'
   }
@@ -240,7 +240,7 @@ export class HeistRules {
     }
     if (p !== this.project || this.projectStatus === 'stolen' || this.projectStatus === 'scored') return
     this.projectStatus = score ? 'scored' : 'stolen'
-    g.log(L.line(score ? 'corp' : 'runner', 'score', L.msg(score ? 'Corp scores the audit project' : 'Runner steals the audit project')))
+    g.log(L.line(score ? 'corp' : 'runner', 'score', L.msg(score ? 'Corp scores the Audit agenda' : 'Runner steals the Audit agenda')))
   }
   checkAudit(g: Game) {
     if (this.projectStatus === 'scored' && this.pushing) g.finish('corp', 'projectScored')
@@ -393,7 +393,7 @@ export class HeistRules {
     g.finish('runner', 'jobComplete')
   }
   private destination() {
-    if (this.project) return msg('the audit project')
+    if (this.project) return msg('the Audit agenda')
     if (this.job !== 'evidence') return serverMessage(serverName(theftTarget(this.site?.contract)))
     const missing = this.missingCentrals()
     return missing.length === 2 ? msg('HQ and R&D') : missing.length ? serverMessage(serverName(missing[0])) : msg('')
@@ -407,11 +407,11 @@ export class HeistRules {
       const loot = cards[this.site.loot]
       const systemName = msg(system.name)
       prompt = this.project
-        ? msg('Disable {0} and take {1} plus {2} finale credits. Or steal the project by turn {3} to take the card and choose {4} credits or 1 bad publicity. Miss and you lose the card. The Corp keeps {5}. Flatline ends the heist.',
+        ? msg('Disable {0} and take {1} plus {2} finale credits. Or steal the agenda by turn {3} to take the card and choose {4} credits or 1 bad publicity. Miss and you lose the card. The Corp keeps {5}. Flatline ends the heist.',
           systemName, cardName(loot), safeExitCredits, due, auditCredits, systemName)
         : msg('Disable {0} and take {1} plus {2} finale credits. Or forgo the cash and breach {3} by the end of turn {4} to take the card and the system. {5} Miss and you lose the card. The Corp keeps {6}. Flatline ends the heist.',
           systemName, cardName(loot), safeExitCredits, destinationMessage, due, system.boonMessage, systemName)
-      label = msg('Risk it for {0}', this.project ? msg('the project') : systemName)
+      label = msg('Risk it for {0}', this.project ? msg('the agenda') : systemName)
     } else {
       const [first, second, prize] = this.rewards!.cards.map(id => cards[id])
       prompt = this.rewards!.credits
@@ -453,7 +453,7 @@ export class HeistRules {
     ({ g, raid }: RaidChoice) => raid.exitOffer(g), HeistRules.onExit)
   private static readonly choosePayout = ask({ choose: 'audit-reward' },
     ({ g, raid }: RaidChoice) => g.choose('runner', raid.boardCards
-      ? msg('Choose the Audit project payout.') : msg('Audit secured. Choose your reward for Headquarters.'), [
+      ? msg('Choose the payout for the Audit agenda.') : msg('Audit secured. Choose your reward for Headquarters.'), [
       { value: 'sell', mode: 'sell', ...describe(msg('Sell · Start with {0} extra credits', auditCredits), {
         effect: msg('Sell'), detail: msg('Start with {0} extra credits', auditCredits),
       }) },

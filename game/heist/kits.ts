@@ -393,7 +393,7 @@ function loanRecipe(h: Loadout) {
         cards: [loan, loan, 'overclock', pichacao ? 'into_the_depths' : 'creative_commission',
           pichacao ? 'into_the_depths' : 'overclock', 'vrcation'],
         plan: lab ? 'Window installs a card and starts a run in one click. The install still costs credits.'
-          : 'Window installs a program or hardware and starts a run. It can derez a guard.',
+          : 'Window installs a program or hardware and starts a run. It can derez a piece of ice.',
       }
     }
     case 'journalist': {

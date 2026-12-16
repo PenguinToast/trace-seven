@@ -1,3 +1,4 @@
+import { formatMessage } from '../engine/messageFormat.ts'
 import { winCondition } from '../outcomes.ts'
 import type { Brief } from '../protocol.ts'
 import { breakerSlot, runnerFor, sideboardFor } from './kits.ts'
@@ -21,47 +22,51 @@ export function missingBreaker(h: Heist, ice = h.dossier?.ice) {
 
 // Keep the debrief anchored in the public result. A surviving upgrade or
 // a gap in the loadout is an observation, never a guessed cause of defeat.
-export function nextLesson(m: Pick<Brief, 'heist' | 'heistReveal' | 'winner' | 'winCondition' | 'reason' | 'score'>) {
+export function nextLesson(m: Pick<Brief, 'heist' | 'heistReveal' | 'winner' | 'winCondition' | 'reason' | 'score'>, t = formatMessage) {
   const h = m.heist
   const condition = winCondition(m)
   if (!h?.sites || m.winner !== 'corp' || condition === 'concession') return
   if (h.job !== 'hq') {
     if (condition !== 'flatline') return
-    return { title: 'Flatline', text: 'Damage exceeded the cards in your grip. A flatline ends the heist.' }
+    return { title: t('Flatline'), text: t('Damage exceeded the cards in your grip. A flatline ends the heist.') }
   }
   if (condition === 'lockdown' && timedFinale(h)) {
     const short = 7 - (m.score?.runner ?? 0)
     return {
-      title: 'Lockdown · ' + short + (short === 1 ? ' point' : ' points') + ' short',
-      text: 'The finale ended after ' + finaleTurns + ' Runner turns.',
+      title: t(short === 1 ? 'Lockdown · {0} point short' : 'Lockdown · {0} points short', { 0: short }),
+      text: t('The finale ended after {0} Runner turns.', { 0: finaleTurns }),
     }
   }
   const reveal = m.heistReveal
   if (!reveal) return
   const gap = missingBreaker(h, reveal.ice)
   if (gap) return {
-    title: '11 of 15 pieces of ice were ' + gap.against,
-    text: 'Your equipment and six editable cards had no permanent breaker for this class.' +
-      (h.dossier?.ice ? '' : ' The R&D report was missing.'),
+    title: t('11 of 15 pieces of ice were {0}', { 0: t(gap.against) }),
+    text: t(h.dossier?.ice
+      ? 'Your equipment and six editable cards had no permanent breaker for this class.'
+      : 'Your equipment and six editable cards had no permanent breaker for this class. The R&D report was missing.'),
   }
   const plan = planFor({ ...h, dossier: reveal })!
   if (!h.dossier?.plan) return {
-    title: 'HQ report missing', text: 'The Corp’s plan was ' + plan.title + '.',
+    title: t('HQ report missing'), text: t('The Corp’s plan was {0}.', { 0: t(plan.title) }),
   }
   if (condition === 'flatline' && reveal.plan === 'damage') return {
-    title: 'Retaliation', text: 'Six of nine agendas in this deck deal net damage when scored or stolen.',
+    title: t('Retaliation'), text: t('Six of nine agendas in this deck deal net damage when scored or stolen.'),
   }
   const threat = control(h).corp
   if (reveal.plan === 'assets' && threat.includes('salvage')) {
     const { name } = systems.salvage
-    return { title: `Clinic kept ${name}`, text: `At the end of your turn, ${name} pays the Corp 1₡ per occupied remote.` }
+    return { title: t(`Clinic kept ${name}`), text: t(`At the end of your turn, ${name} pays the Corp 1₡ per occupied remote.`) }
   }
   const lane = threat.includes('index') ? 'R&D' : threat.includes('switchboard') ? 'HQ' : undefined
   if (lane && (m.score?.runner ?? 7) < 5) {
-    const power = lane === 'R&D' ? 'Index' : 'Switchboard'
-    return { title: 'The Corp kept ' + power, text: 'Each turn without a ' + lane + ' breach pays the Corp 1₡ while the upgrade is active.' }
+    const power = lane === 'R&D' ? systems.index : systems.switchboard
+    return {
+      title: t('The Corp kept {0}', { 0: t(power.name) }),
+      text: t('Each turn without a {0} breach pays the Corp 1₡ while the upgrade is active.', { 0: t(lane) }),
+    }
   }
   if (!h.dossier?.ice)
-    return { title: 'R&D report missing', text: 'The main ice class was ' + reveal.ice + '.' }
+    return { title: t('R&D report missing'), text: t('The main ice class was {0}.', { 0: t(reveal.ice) }) }
   return undefined
 }

@@ -23,7 +23,7 @@ export function raidServer(id: string, t: Translate) {
 
 export function bonusGoal(view: View, t: Translate) {
   const names = bonusTargets(view.heist!).map(id => raidServer(id, t))
-  if (view.heist!.project) return names.length ? t('Steal the project from {server}', { server: names[0] }) : t('Find and steal the project')
+  if (view.heist!.project) return names.length ? t('Steal the Audit agenda from {server}', { server: names[0] }) : t('Find and steal the Audit agenda')
   return names.length ? t('Breach {servers}', { servers: names.join(' ' + t('and') + ' ') }) : t('Both centrals breached')
 }
 
@@ -63,7 +63,7 @@ export function liveGoal(view: View, jeitinho: boolean, t: Translate) {
   if (view.heist!.project) {
     if (progress === 2) return t('Both centrals breached')
     const missing = ['hq', 'rd'].filter(id => targets.includes(id)).map(id => raidServer(id, t))
-    return t('Breach {servers}', { servers: missing.join(' + ') }) + (view.heist!.project === 'stolen' ? ' · ' + t('Project stolen') : view.heist!.project === 'scored' ? ' · ' + t('Loot + credits') : '')
+    return t('Breach {servers}', { servers: missing.join(' + ') }) + (view.heist!.project === 'stolen' ? ' · ' + t('Agenda stolen') : view.heist!.project === 'scored' ? ' · ' + t('Loot + credits') : '')
   }
   if (progress === raidGoal(job)) return t('Objective met')
   if (job === 'exchange') return t('HQ or R&D · {n} accesses', { n: progress + '/' + raidGoal(job) })

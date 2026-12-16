@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { atRaid, toHeadquarters } from './finish.ts'
 import { decks } from '../../catalog.ts'
+import { winCondition } from '../../outcomes.ts'
 import { recommend } from '../../ai.ts'
 import { Match } from '../../engine.ts'
 import { heistDeal } from '../../heist/setup.ts'
@@ -81,7 +82,7 @@ test('Audit pays exactly one finale reward and suppresses the normal stolen syst
   }
 })
 
-test('Scored Audit projects close the bonus without denying an uncommitted safe exit', () => {
+test('Scored Audit agendas close the bonus without denying an uncommitted safe exit', () => {
   const { g, project } = fixture()
   project.counters.advancement = g.advancement(project)
   exercise(g.score(project))
@@ -120,7 +121,7 @@ test('A winning steal automatically publishes only a completed Audit', () => {
   }
 })
 
-test('Losing the project after committing forfeits both loot and payout', () => {
+test('Losing the Audit agenda after committing forfeits both loot and payout', () => {
   const { g, project } = fixture()
   run(g, 'hq')
   run(g, 'rd')
@@ -135,13 +136,14 @@ test('Losing the project after committing forfeits both loot and payout', () => 
     g.apply(v.side, a.key)
   }
   assert.equal(g.winner, 'corp')
-  assert.equal(g.reason, 'Project scored')
+  assert.equal(g.reason, 'Audit agenda scored')
+  assert.equal(winCondition('Project scored'), g.winCondition)
   assert.equal(view(g).bonus, false)
   assert.equal(view(g).payload, undefined)
   assert.equal(g.corp.points, 2)
 })
 
-test('Urgent Audit fronts the project race without granting a private scout report', () => {
+test('Urgent Audit fronts the agenda race without granting a private scout report', () => {
   const deal = (h: Heist) => {
     const seed = 'morning-cloud'
     const { runner, corp, setup } = heistDeal(h, seed)

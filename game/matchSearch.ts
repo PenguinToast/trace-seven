@@ -4,7 +4,13 @@ import { difficulty, openExpired, playerName, retiredChapter, type Brief } from 
 import { isCommunityPuzzle } from './puzzles/author.ts'
 import { getChapter } from './story/index.ts'
 import { exercise } from './story/course.ts'
+import { jobName, type Heist } from './heist/model.ts'
 import { normalize } from './searchText.ts'
+
+// Older Audit trail matches stored the name of the site they replaced.
+export function heistTitle(h: Heist, t: (label: string) => string) {
+  return t('Heist') + ' · ' + t(jobName(h))
+}
 
 export function matchTitle(b: Brief) {
   if (retiredChapter(b)) return 'The Last Address · ' + b.title
@@ -19,7 +25,7 @@ export function matchSummary(game: Brief, t: (label: string) => string = label =
   const chapter = !lesson && game.chapter && !retiredChapter(game) ? getChapter(game.chapter, game.storyFlags) : undefined
   const mode = game.room ? t('Multiplayer') + ' · ' + game.title
     : game.puzzle ? t('Puzzle') + ' · ' + (isCommunityPuzzle(game.puzzle) ? game.title : t(game.title))
-    : game.heist ? t(game.title)
+    : game.heist ? heistTitle(game.heist, t)
     : lesson ? t('Lesson') + ' · ' + t(matchTitle(game))
     : game.chapter ? t('Chapter') + ' ' + game.chapter + ' · ' + t(chapter?.title ?? matchTitle(game))
     : t('Skirmish')

@@ -1,3 +1,4 @@
+import { LessonContent } from './table/LessonText.tsx'
 import { useRef, useState, type ReactNode } from 'react'
 import { cards } from '../catalog.ts'
 import { contactIds, network, type Contact } from '../heist/contacts.ts'
@@ -24,7 +25,7 @@ function ContactBook({ c, initial, preview, close }: {
   const [id, select] = useState(initial)
   const { pair, missing, status, joined, live, loan } = districtInfo(c, id)
   const place = districts[id], spec = network[id], clear = c.favors?.[id]
-  const goal = !joined ? id === 'journalist' ? t('Publish the stolen project on the Audit trail to meet Vera.') :
+  const goal = !joined ? id === 'journalist' ? t('Publish the stolen agenda on the Audit trail to meet Vera.') :
     missing.length === 1 ? t('Keep {kit} at debrief to meet {name}.', { kit: kitName(missing[0]), name: place.person }) :
     t('Keep both signatures to meet {name}. You can keep one per heist.', { name: place.person }) :
     !loan ? t('Invite {name} before your first raid. Finish the job with the bonus to unlock the loan.', { name: place.person }) :
@@ -45,10 +46,10 @@ function ContactBook({ c, initial, preview, close }: {
         <button key={kit} onClick={() => preview(kit)}>
           <Glyph name={c.unlocked.includes(kit) ? 'check' : 'lock'} />{kitName(kit)}<Glyph name="chevron" />
         </button>)}</div>}
-      <p>{goal}</p>
+      <p><LessonContent>{goal}</LessonContent></p>
       <div className="lootBonus">
         <small>{t('Bonus')}{clear ? ' · ' + t('Cleared') + ' ' + levels[clear - 1] : ''}</small>
-        {contractGoal(id, t)}
+        <LessonContent>{contractGoal(id, t)}</LessonContent>
       </div>
       <div className="lootPair">
         <CardLink id={spec.stock} note={joined ? t('Deck choice · Any heist') : t('Deck choice when {name} joins', { name: place.person })} />

@@ -169,7 +169,7 @@ dialog.wide[open]:has(> div > .boardEditor) {
   text-align: left;
   gap: 8px;
 }
-.boardRow button span + span { padding: 5px 4px 5px 0; color: var(--dim); font: .85rem bar; }
+.boardRow button > span + span { padding: 5px 4px 5px 0; color: var(--dim); font: .85rem bar; }
 .boardRow strong { display: block; font: 1.06rem cond; color: white; }
 .boardRow[data-used] strong, .boardRow button:hover strong { color: var(--mint); }
 .boardEditor > header, .boardSave { display: flex; align-items: center; gap: 8px; }

@@ -1,3 +1,4 @@
+import { LessonText } from './table/LessonText.tsx'
 import { useLanguage } from './i18n/language.tsx'
 import { CardGallery, collectedArt, type ArtChoice } from './heistArt.tsx'
 import { systemIds } from '../heist/systems.ts'
@@ -19,12 +20,12 @@ export function Guide({ learn }: { learn?: () => void }) {
     <section>
       <h3><Glyph name="target" /> {t('How to win')}</h3>
       <p>{t('Win raids to add loot to your deck. After three raids, you face the Corp in the finale.')}</p>
-      <p>{t('Steal')} <b>{t('7 agenda points')}</b> {t('before the Corp scores 7.')}</p>
+      <p><LessonText>Steal 7 agenda points before the Corp scores 7.</LessonText></p>
     </section>
     <section>
       <h3><Glyph name="hq" /> {t('How to breach')}</h3>
-      <p>{t('Run a server. Getting past its ice and reaching the cards inside is a breach.')}</p>
-      <p><b>{t('Archives')}</b> {t('· Discard  ')} <b>{t('HQ')}</b> {t('· Hand  ')} <b>{t('R&D')}</b> {t('· Deck')}</p>
+      <p><LessonText>Run a server. Getting past its ice and reaching the cards inside is a breach.</LessonText></p>
+      <p><b><LessonText>Archives</LessonText></b> {t('· Discard  ')} <b><LessonText>HQ</LessonText></b> {t('· Hand  ')} <b><LessonText>R&D</LessonText></b> {t('· Deck')}</p>
     </section>
     {learn && <button className="bare heistLearn" onClick={learn}><Glyph name="guide" /> {t('New to Netrunner? Learn to play')} <Glyph name="arrow" /></button>}
     <details>
@@ -34,7 +35,7 @@ export function Guide({ learn }: { learn?: () => void }) {
     </details>
     <details>
       <summary>{t('How do raids help in the finale?')}</summary>
-      <p>{t('HQ breaches reveal the Corp’s plan. R&D breaches reveal its main ice type. The finale starts with two free installs.')}</p>
+      <p><LessonText>HQ breaches reveal the Corp’s plan. R&D breaches reveal its main ice type. The finale starts with two free installs.</LessonText></p>
       <p>{t('A raid win adds loot to your deck, plus either the site bonus or extra finale credits.')}</p>
     </details>
     <details>

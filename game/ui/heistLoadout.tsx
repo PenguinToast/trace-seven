@@ -16,6 +16,8 @@ import { currentMission, loanHelp } from './heistContracts.tsx'
 import { Readout } from './table/Readout.tsx'
 import { Glyph } from './icons.tsx'
 import { Details, Modal, identityName } from './shared.tsx'
+import { LessonText } from './table/LessonText.tsx'
+import { keywordText } from './table/keywordText.tsx'
 import { HeistTips } from './heistTips.tsx'
 import './heistLoadout.css'
 
@@ -134,7 +136,7 @@ const hints: Record<string, string> = {
   spec_work: 'Trash an installed program for credits and cards',
   take_a_dive: '1 bad publicity on HQ or R&D success if a subroutine fired',
   solidarity_badge: 'Trash a Corp card to bank a draw or clear a tag',
-  window_of_opportunity: 'Install and run. Derez one guard',
+  window_of_opportunity: 'Install and run. Derez a piece of ice',
   pennyshaver: 'Cash out credits from successful runs',
   virtuoso: 'Run your mark to reach HQ',
   eye_for_an_eye: 'HQ +1 access, take a tag. Trash from grip on access',
@@ -278,7 +280,7 @@ function Editor({ h, complete, additions, save, close }: { h: Heist; complete: b
               {t(matches(loan.cards) ? 'Loaded' : 'Replace all six')}
             </button>
           </div>
-          <span>{t(loan.plan)}</span>
+          <span><LessonText>{loan.plan}</LessonText></span>
           {cards[network[h.lender].card].subtypes.includes('console') &&
             (h.signature === 'swift' || h.loot.includes('swift')) && <span>{t('Uses Swift’s console slot.')}</span>}
         </div>}
@@ -287,9 +289,12 @@ function Editor({ h, complete, additions, save, close }: { h: Heist; complete: b
         </button>}
         {!incoming && !outgoing && browse && <>
           <div className="boardBrief">
-            <strong>{t(mission.name)}</strong> · {t(mission.goal)}
+            <strong>{t(mission.name)}</strong> · <LessonText>{mission.goal}</LessonText>
             {(plan || h.dossier?.ice) && <div>{t('Finale ·')} {[plan && t(plan.title) + ' · ' + t(plan.focus), h.dossier?.ice && t('Main ice') + ' · ' + t(h.dossier.ice) + ' (' + t('11 of 15') + ')'].filter(Boolean).join(' · ')}</div>}
-            {archives && <div>{t(watch?.triggered && watch.target === 'hq' ? 'HQ gets the Server 1 guard' : 'HQ starts open')} {t('· Archives')} {archives.ice ? '· ' + cardName(archives.ice) : t('guarded')}</div>}
+            {archives && <div>
+              <LessonText>{watch?.triggered && watch.target === 'hq' ? 'HQ gets the ice from Server 1' : 'HQ starts open'}</LessonText>
+              {' · '}{archives.ice ? <><LessonText>Archives</LessonText> · {cardName(archives.ice)}</> : <LessonText>Archives · Ice</LessonText>}
+            </div>}
             {!!rig.length && <div>{t('Installed ·')} {rig.map(cardName).join(' · ')}</div>}
           </div>
           <div className="boardIntro">{t('Use + to add or swap.')}{h.job !== 'hq' && ' ' + t('Your six cards carry over between jobs.')}</div>
@@ -325,7 +330,7 @@ function Editor({ h, complete, additions, save, close }: { h: Heist; complete: b
                     : card.subtypes.includes('console') && list.some(k => k !== id && cards[k].subtypes.includes('console'))
                       ? t('Only one console at a time')
                       : spares.includes(id) ? (rig.includes(id) ? t('Already installed') : guaranteed.includes(id) ? t('Already in hand') :
-                        [t(breakerLabel(h, id)) + ' · ' + card.cost + '₡', replaces ? t('Replaces {card}', { card: kitName(replaces) }) : breakerTips[id] && t(breakerTips[id])].filter(Boolean).join(' · ')) : hints[id] && t(hints[id])}</span>
+                        [t(breakerLabel(h, id)) + ' · ' + card.cost + '₡', replaces ? t('Replaces {card}', { card: kitName(replaces) }) : breakerTips[id] && t(breakerTips[id])].filter(Boolean).join(' · ')) : hints[id] && keywordText(hints[id], undefined, true)}</span>
               </button>
               {outgoing ? <button className="boardSwap" onClick={() => remove(outgoing, id)}
                 aria-label={t('Replace {old} with {new}', { old: kitName(outgoing), new: card.title })}>

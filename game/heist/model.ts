@@ -198,6 +198,11 @@ export function planHeist(signature: string, security: Security, career: Collect
 }
 
 export const raid = (h: Heist) => h.sites?.find(s => s.job === h.job)
+export const missionName = (site: Site) => site.audit ? 'Audit trail' : jobNames[site.job]
+export function jobName(h: Heist) {
+  const site = raid(h)
+  return site ? missionName(site) : jobNames[h.job]
+}
 // Both the invitation and the open route share the same public timetable.
 // It is independent of the Corp seed. The first natural Audit (5) is quiet.
 export const urgentAudit = (h: Pick<Heist, 'edition' | 'attempt'>, site?: Site) =>

@@ -658,7 +658,10 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         {!picker && !access && coach}
         {advice && (
           <div className="hint">
-            <b><LessonContent references={references} namesOnly>{language.parts(decisionMessage(v, advice.action))}</LessonContent></b> {prose(advice.reason)}
+            <b><LessonContent references={references} namesOnly>{language.parts(decisionMessage(v, advice.action))}</LessonContent></b>{' '}
+            {advice.reasonMessage
+              ? <LessonContent references={references} source={advice.reason}>{language.parts(advice.reasonMessage)}</LessonContent>
+              : prose(advice.reason)}
           </div>
         )}
         {basicTurn && !instruction && resolution}

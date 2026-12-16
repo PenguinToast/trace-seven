@@ -13,6 +13,7 @@ test('historical logs distinguish public puzzle titles, scouting clues and win c
     ['Scouted R&D · Main ice · sentry', ['Scouted {server}', 'Main ice', 'sentry']],
     ['runner wins · Mission complete', ['{0} wins', 'Mission complete']],
     ['corp wins · Agenda points', ['{0} wins', 'Agenda points']],
+    ['corp wins · Project scored', ['{0} wins', 'Project scored']],
   ] as const) {
     const entry = legacyLog(raw)
     const message = mappedReplayMessage(entry.message, 'log')
