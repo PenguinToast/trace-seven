@@ -8,6 +8,7 @@ import type { accounts, CheckedSockets } from './auth.ts'
 import { chatLines, spectatorChatEnabled } from './chat.ts'
 import type { Change } from './clusterEvents.ts'
 import type { PlayerConnection } from './commands.ts'
+import { grantPointers, pointerBoard } from './livePointers.ts'
 import type { MatchStore } from './matchStore.ts'
 import { isSolo, savedScorecards, seat, snapshot, type Head, type Match } from './model.ts'
 import { permitsViewing, viewingSnapshot } from './spectator.ts'
@@ -61,9 +62,11 @@ function deliver(m: Match, board: Board, recipients: Map<WebSocket, PlayerConnec
   const chatNumber = spectatorChatEnabled(m) ? m.messages?.at(-1)?.n : undefined
   let adminBoard: Snapshot | undefined
   let revoked = false
+  const pointers = pointerBoard(m, prev)
   for (const [ws, c] of recipients) {
     const s = seat(m, c.owner)
     if (s) {
+      grantPointers(c, pointers, s)
       const payload = seats.get(s)!
       sendEncoded(ws, payload.raw, payload.size)
       if (audienceEvent) send(ws, { spectatorEvent: audienceEvent })
@@ -89,6 +92,7 @@ function deliver(m: Match, board: Board, recipients: Map<WebSocket, PlayerConnec
       send(ws, { viewingClosed: m.id })
       continue
     }
+    grantPointers(c, pointers)
     if (audienceEvent && spectatorChatEnabled(m) && c.user !== audienceEvent.name)
       send(ws, { spectatorEvent: audienceEvent })
     // A viewing policy change refreshes the directory and may remove

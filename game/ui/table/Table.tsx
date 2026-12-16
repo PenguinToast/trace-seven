@@ -8,6 +8,7 @@ import { VictoryPulse } from './effects.tsx'
 import { MatchOpening } from './MatchOpening.tsx'
 import { reframeBoard } from './focus.ts'
 import { useChoiceEcho } from './choiceEcho.ts'
+import { useLivePointers } from './livePointers.ts'
 import { Arena } from './Arena.tsx'
 import { useOpponentHand } from './OpponentHand.tsx'
 import { ChoiceReader } from './ChoiceReader.tsx'
@@ -40,6 +41,7 @@ export function Table(match: TableProps) {
   const { keyboardMove, motion, covered, decision, board } = controls
   const { v, guide, cancel } = board
   useChoiceEcho(board, motion.table)
+  useLivePointers(match, controls, motion.table)
   const lessonBoard = review ? undefined : match.snap.lessonBoard
   const opponent = useOpponentHand(motion.table, board, !lessonBoard && !match.editor, match.snap)
   const side = v.side

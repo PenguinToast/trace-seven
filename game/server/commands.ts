@@ -1,3 +1,4 @@
+import { grantPointers, pointerBoard } from './livePointers.ts'
 import type { Client } from 'pg'
 import { ended } from '../heist/model.ts'
 import { playbackTape } from '../engine/playback.ts'
@@ -382,10 +383,12 @@ export async function handleCommand(
   if (op === 'spectate') {
     checkSpectator(m, side)
     const sub = subscribe(m, p)
-    const value = viewingSnapshot(m, await store.head(m), sub)
+    const head = await store.head(m)
+    const value = viewingSnapshot(m, head, sub)
     value.portraits = await store.portraits.get(m)
     if (value.allowSpectatorChat) value.chat = chatLines(m, owner)
     connection.following = sub
+    grantPointers(connection, pointerBoard(m, head))
     return { value }
   }
   check(side, 'Table unavailable', 'table_unavailable')
@@ -416,6 +419,7 @@ export async function handleCommand(
       context.schedule(m, head)
       const value = snapshot(m, side, head, store.botErrors.get(m.id), context.spectatorNames(m.id))
       value.portraits = await store.portraits.get(m)
+      grantPointers(connection, pointerBoard(m, head), side)
       return { value }
     }
     case 'replayLink':

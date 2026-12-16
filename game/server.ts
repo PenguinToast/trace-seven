@@ -20,6 +20,7 @@ import { storageUsage } from './server/storageUsage.ts'
 import { openReplica, openStorage } from './server/storage.ts'
 import { accounts } from './server/auth.ts'
 import { isAdmin } from './server/adminRole.ts'
+import { pointerRelay } from './server/livePointers.ts'
 import { boardPublisher } from './server/boardPublisher.ts'
 import { digest } from './server/accounts/credentials.ts'
 import { clientNetwork, publicOrigin, publicOrigins } from './server/network.ts'
@@ -58,6 +59,7 @@ process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)
 if (process.env.DB) throw Error('Set DATABASE_URL to the PostgreSQL database and unset DB.')
 const connections = new Map<WebSocket, PlayerConnection>()
+const pointers = pointerRelay(connections)
 // Session locks, presence and revocation subscriptions belong together.
 // Let Kubernetes start a clean process. A normal drain could acknowledge
 // queued work using a session that no longer owns its locks.
@@ -242,6 +244,10 @@ async function publishDirectory(update: GameUpdates | Change, resync = false) {
 }
 
 async function publishCommitted(update: GameUpdates | Change) {
+  if (update.match && !update.privateTo) {
+    if (typeof update.match === 'string') pointers.invalidate(update.match)
+    else if (update.match.livePointers) pointers.invalidate(update.match.id)
+  }
   try {
     await publishDirectory(update)
   } catch (error) {
@@ -378,7 +384,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
       const connectionId = randomUUID()
       connections.set(ws, { connectionId, owner: player.owner, user: player.user, speed: playSpeed(p.playSpeed), speedSetAt: performance.now() })
       const role = player.user && await isAdmin(db, player.owner) ? 'admin' : 'player'
-      traceSync('ws.reply', () => send(ws, { hello: version, release, heistEdition, connectionId, role }))
+      traceSync('ws.reply', () => send(ws, { hello: version, release, heistEdition, connectionId, role, livePointers: true }))
       if (player.user) await roomsChanged(ws)
       else await store.read(async () => {
         if ((await traceStep('ws.authorize', () => auth.authorizedSockets([ws], db))).has(ws))
@@ -516,6 +522,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
 
 const cluster = await clusterEvents(db, change => {
   if (!connections.size && !change.portraitOwner) return
+  if (change.match && !change.privateTo) pointers.invalidate(change.match)
   enqueue('cluster', async () => {
     if (change.audienceEvent) {
       const { room, match } = change.audienceEvent
@@ -547,6 +554,7 @@ let release: ReleaseInfo
 const stopListening = await listen(port, {
   async onBound() { release = await servingRelease(multiActive ? db : undefined) },
   http: auth.http, enqueue: scheduleJob, message, telemetry,
+  pointer: pointers.receive,
   owner: ws => connections.get(ws)?.owner,
   close(ws) {
     const player = connections.get(ws)

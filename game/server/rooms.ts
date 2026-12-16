@@ -26,6 +26,7 @@ export async function openRoom(db: Client, store: MatchStore, quota: Limits, pla
     msg('Use up to {0} characters for the room name, without control characters.', roomTitleLimit))
   check(p.private === undefined || typeof p.private === 'boolean')
   check(p.openDecklists === undefined || typeof p.openDecklists === 'boolean')
+  check(p.livePointers === undefined || typeof p.livePointers === 'boolean')
   check(p.spectators === undefined || typeof p.spectators === 'boolean')
   check(p.publicSpectators === undefined || typeof p.publicSpectators === 'boolean')
   check(p.allowSpectatorChat === undefined || typeof p.allowSpectatorChat === 'boolean')
@@ -49,6 +50,8 @@ export async function openRoom(db: Client, store: MatchStore, quota: Limits, pla
     format: p.format,
     private: p.private ?? true,
     openDecklists: p.openDecklists || undefined,
+    // Only clients that displayed the option may enable it.
+    livePointers: p.livePointers,
     spectators,
     chatId: spectators ? id() : undefined,
     publicSpectators: p.publicSpectators || undefined,
@@ -61,12 +64,15 @@ export async function openRoom(db: Client, store: MatchStore, quota: Limits, pla
     side, format: room.format, openDecklists: !!room.openDecklists, isPublic: !room.private,
     audience: !room.private || room.publicSpectators ? 'public' : spectators ? 'link' : 'off',
     hidden: room.publicFullInfo ? 'public' : room.fullInfo ? 'link' : 'off',
-    allowSpectatorChat: !!room.allowSpectatorChat,
+    allowSpectatorChat: !!room.allowSpectatorChat, livePointers: room.livePointers,
   }
   // Public rooms have no viewer choice. Preserve the last private choice
-  // under the account row lock, even across concurrent tabs and replicas.
+  // under the account row lock. Older browsers omit livePointers and
+  // must not erase an explicit choice made on another device.
   await db.query(`
-    UPDATE accounts SET room_defaults = CASE
+    UPDATE accounts SET room_defaults =
+      jsonb_strip_nulls(jsonb_build_object('livePointers', room_defaults->'livePointers')) ||
+      CASE
       WHEN $3 AND room_defaults->>'audience' IN ('off','link','public')
         THEN jsonb_set($2::jsonb, '{audience}', room_defaults->'audience')
       ELSE $2::jsonb END
@@ -86,7 +92,9 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
     : room.fullInfo ? 'full' : room.spectators ? 'board' : undefined
   // A ready action on an older replica rewrites this same field, so it
   // cannot preserve stale consent to share a previous deck.
-  const consent = room.openDecklists ? `openDecklists:${viewing ?? 'off'}` as const : viewing
+  const cards = room.openDecklists ? `openDecklists:${viewing ?? 'off'}` as const : viewing
+  const consent = room.livePointers ? `livePointers:${cards ?? 'off'}` as const : cards
+  check(!ready || !room.livePointers || p.livePointers === true, 'Both players must agree to live pointers.')
   check(!ready || !room.openDecklists || p.openDecklists === true, 'Both players must agree to open decklists.')
   check(!ready || !room.spectators || p.spectators === true, 'This room allows spectators. Refresh and review before you ready up.')
   check(!ready || !room.publicSpectators || p.publicSpectators === true, 'Both players must agree to public spectators.')
@@ -112,7 +120,7 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
   await quota.start(us.owner, opponent.owner)
   const match = await store.create(room.seats as Record<Side, Seat>, room.title, {
     room: room.id, spectators: room.spectators, listed: !room.private,
-    openDecklists: room.openDecklists,
+    openDecklists: room.openDecklists, livePointers: room.livePointers,
     publicSpectators: room.publicSpectators,
     publicFullInfo: room.publicFullInfo,
     allowSpectatorChat: room.allowSpectatorChat,

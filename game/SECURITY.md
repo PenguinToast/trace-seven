@@ -177,21 +177,29 @@ A linked report preserves the available recorded path across future rewinds with
 
 Multiplayer defaults to closed lists. An open room requires both seats to acknowledge the setting with their current viewing policy when they ready up. Only the two players receive opposing starting counts when the match begins. Every Skirmish player receives the bot’s starting counts. The server sends a sorted map of card IDs to quantities, without the custom deck name, deck order or private locations. The inspector derives locations from cards identified in the player’s current view. The setting grants no extra access to spectators, saved replays or lobby visitors.
 
+## Live pointers
+
+In **Create room → In-game sharing**, **Live pointers** is on by default unless the host previously turned it off. Both seats acknowledge the policy at Ready, including on rematches. An older room or client that omits the setting cannot enable sharing or erase a previously saved choice. Public pointing can reveal intent, even before either player takes an action.
+
+The [relay](server/livePointers.ts) derives the side from an authenticated seat. It accepts only the current match revision, a server or installed card handle common to the board views, and integer percentages within that target. A facedown slot can be marked. The card’s identity, hand positions, prompt choices and raw screen coordinates are excluded. Only the opponent and authorized live spectators subscribed to that table receive updates. Spectators never publish pointers, even in a full-information view.
+
+Pointer traffic is temporary and has separate limits from game commands. It does not update the lobby clock, save a move or enter a recording. The relay uses the game process serving the socket. Players and spectators connected to different replicas during a rollout may miss pointers until they reconnect to the same one.
+
 ## Live spectators
 
 The creation form starts with public seats. A successful creation saves the host’s settings on their account, including hidden-card sharing and the last viewer choice for invite-only seats. It stores no room name, invite or viewing key in those preferences. Existing rooms and invitations keep their policies. Legacy requests that omit both seat and viewing permissions still create invite-only rooms with viewing off.
 
 The host chooses a viewing policy for ordinary spectators when creating a room. [Admin viewing](#admin-access) is independent of this policy. Both seats must accept it when they ready up. Watching requires the same server access as playing. Viewers cannot act, vote, inspect rewind requests or open seat replays.
 
-- **Off** disables the spectator feed for invite-only rooms.
-- **By link** requires the room invitation or a separate watch link for public-card viewing. Copy the public cards link from **Room settings** to keep the room code private.
-- **Anyone** lets signed-in players watch from the directory. This is required for public rooms and the initial choice for invite-only seats. The listing keeps the seat invitation private. Previously saved viewing choices still apply.
+- **No spectators** disables the spectator feed for invite-only rooms.
+- **Watch by link** requires the room invitation or a separate watch link for public-card viewing. Copy the public cards link from **Room settings** to keep the room code private.
+- **Anyone can watch** lets signed-in players watch from the directory. This is required for public rooms and the initial choice for invite-only seats. The listing keeps the seat invitation private. Previously saved viewing choices still apply.
 
 The server records a public view and log with their own event numbering. Both hands, decklists, draw order, unrevealed cards and private choices stay hidden. Public reveals and access titles known to both players can appear in the log.
 
-Players and authorized spectators share room chat before the deal. **Allow spectator chat during play** defaults to on. When disabled, only seats can read or send messages during play, including when someone watches with a full-info link. A viewer needs an active subscription to send messages. The server checks their access on each send and update. Messages are excluded from recordings and watch permissions end when viewing closes or the players accept a rematch.
+Players and authorized spectators share room chat before the deal. **In-game sharing → Spectator chat** defaults to on. When disabled, only seats can read or send messages during play, including when someone watches with a full-info link. A viewer needs an active subscription to send messages. The server checks their access on each send and update. Messages are excluded from recordings and watch permissions end when viewing closes or the players accept a rematch.
 
-**Who can see hidden cards** defaults to **No one**. **By link** gives the seats a separate secret link. **Anyone** also grants full access from the lobby without a key. This requires public viewing and both seats must explicitly approve the wider audience before the deal. The public cards link still opens the redacted perspective. The server validates each perspective request independently. A match ID or perspective parameter alone cannot unlock a link-only game.
+**Cards spectators can see** defaults to **Public cards only**. **Full info by separate link** gives the seats a separate secret link. **Full info for anyone** also grants full access from the lobby without a key. This requires public viewing and both seats must explicitly approve the wider audience before the deal. The public cards link still opens the redacted perspective. The server validates each perspective request independently. A match ID or perspective parameter alone cannot unlock a link-only game.
 
 Full access reveals either player’s perspective or both hands, unrevealed cards, decks in draw order and private game events together. Anyone receiving a forwarded full-info link can use it. Seat accounts cannot spectate their own game, but a second account or a trusted observer could relay hidden information. Leave full information off for competitive play.
 

@@ -19,11 +19,12 @@ import { chatLines, spectatorChatEnabled, type ChatMessage } from './chat.ts'
 // Publish only the requesting seat's fields in lobby, history and board views.
 export const id = () => randomBytes(18).toString('base64url')
 type ViewingConsent = 'board' | 'full' | 'publicBoard' | 'publicFull' | 'lobbyFull'
+type RoomConsent = ViewingConsent | `openDecklists:${ViewingConsent | 'off'}`
 export type Seat = {
   owner: string; name: string; account?: boolean; ready: boolean; deck?: Deck
   namesTable?: true
   cardBack?: CardBack
-  viewingConsent?: ViewingConsent | `openDecklists:${ViewingConsent | 'off'}`
+  viewingConsent?: RoomConsent | `livePointers:${RoomConsent | 'off'}`
 }
 export type Room = {
   id: string
@@ -33,6 +34,7 @@ export type Room = {
   title: string
   private: boolean
   openDecklists?: boolean
+  livePointers?: boolean
   spectators?: boolean
   publicSpectators?: boolean
   fullInfo?: boolean
@@ -57,6 +59,7 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   // Invalidate cached delta bases after an in-place recording migration.
   recordingEpoch?: number
   openDecklists?: boolean
+  livePointers?: boolean
   spectators?: boolean
   listed?: boolean
   publicSpectators?: boolean
@@ -415,7 +418,7 @@ export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: st
     id: masked ? privateRoomId(r.id) : r.id,
     lastActiveAt: roomActivityMinute(r),
     title: r.title, format: r.format, private: r.private, status, identities, spectatorCount, seats: {},
-    openDecklists: r.openDecklists,
+    openDecklists: r.openDecklists, livePointers: r.livePointers,
     viewing, fullInfo: !!(r.spectators && r.fullInfo),
     publicFullInfo: !!(viewing === 'public' && r.fullInfo && r.publicFullInfo),
     allowSpectatorChat: spectatorChatEnabled(r),
@@ -495,7 +498,7 @@ export function publicFullViewing(m: Match) {
   return !!(m.spectators && (m.listed || m.publicSpectators) && m.publicFullInfo && m.fullKey)
 }
 
-export function matchViewing(m: Match): Pick<Snapshot, 'private' | 'viewing' | 'fullInfo' | 'publicFullInfo' | 'allowSpectatorChat'> {
+export function matchViewing(m: Match): Pick<Snapshot, 'private' | 'viewing' | 'fullInfo' | 'publicFullInfo' | 'allowSpectatorChat' | 'livePointers'> {
   if (!m.room) return {}
   return {
     private: !m.listed,
@@ -503,6 +506,7 @@ export function matchViewing(m: Match): Pick<Snapshot, 'private' | 'viewing' | '
     fullInfo: !!(m.spectators && m.fullKey),
     publicFullInfo: publicFullViewing(m),
     allowSpectatorChat: spectatorChatEnabled(m),
+    livePointers: m.livePointers,
   }
 }
 

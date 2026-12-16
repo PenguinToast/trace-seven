@@ -5,7 +5,7 @@ import type { RoomInfo } from '../../protocol.ts'
 import { Glyph } from '../icons.tsx'
 import './roomSettings.css'
 
-type Policy = Partial<Pick<RoomInfo, 'private' | 'viewing' | 'fullInfo' | 'publicFullInfo' | 'allowSpectatorChat'>>
+type Policy = Partial<Pick<RoomInfo, 'private' | 'viewing' | 'fullInfo' | 'publicFullInfo' | 'allowSpectatorChat' | 'livePointers'>>
 
 export function DecklistBadge({ open }: { open: boolean }) {
   const { t } = useLanguage()
@@ -19,6 +19,19 @@ export function DecklistNote({ open }: { open: boolean }) {
   return <span className="mpDecklistNote">{t(open
     ? 'Both players can see each other’s starting list before mulligans.'
     : 'Each player can see only their own starting list.')}</span>
+}
+
+export function PointerIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true" className="mpPointerIcon">
+    <rect x="3" y="2" width="15" height="20" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" />
+    <circle cx="18" cy="10" r="4.5" fill="currentColor" stroke="#112737" strokeWidth="1.5" />
+  </svg>
+}
+
+export function pointerNotice(spectators: boolean, t: Translate) {
+  return t(spectators
+    ? 'A dot and outline show your opponent and spectators where you point on the public board.'
+    : 'A dot and outline show your opponent where you point on the public board.')
 }
 
 export function RoomSettings({ room }: { room: Policy }) {
@@ -41,6 +54,10 @@ export function RoomSettings({ room }: { room: Policy }) {
     <div>
       <dt><Glyph name="chat" />{t('In-game chat')}</dt>
       <dd>{t(shared ? 'Shared' : 'Players only')}</dd>
+    </div>
+    <div>
+      <dt><PointerIcon />{t('Live pointers')}</dt>
+      <dd>{t(room.livePointers ? 'On' : 'Off')}</dd>
     </div>
   </dl>
 }

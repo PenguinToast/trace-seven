@@ -11,11 +11,33 @@ import { guestToken, local, uid } from './storage.ts'
 import type { SessionControl } from './profile.ts'
 import {
   currentGames, matchErrors,
-  type Brief, type Lobby, type ReleaseInfo, type RoomInfo, type Snapshot, type SpectatorRoom, type WatchTarget,
+  type BoardPointer, type Brief, type Lobby, type ReleaseInfo, type RoomInfo, type Snapshot, type SpectatorRoom, type WatchTarget,
 } from '../protocol.ts'
 
 let socket: WebSocket, connectionId: string | undefined,
   ready = false
+let pointerSocket: WebSocket | undefined
+let receivePointer: ((pointer: BoardPointer) => void) | undefined
+
+// Disposable updates belong to the live socket. Never queue them behind
+// moves, retry them after reconnect or fold them into a saved board.
+export function followPointers(match: string, receive: (pointer: BoardPointer) => void) {
+  const ws = pointerSocket
+  if (!ws || ws.readyState !== WebSocket.OPEN) return
+  receivePointer = receive
+  ws.send(JSON.stringify({ pointerWatch: match }))
+  return () => {
+    if (receivePointer !== receive) return
+    receivePointer = undefined
+    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ pointerWatch: null }))
+  }
+}
+
+export function pointAt(pointer: Omit<BoardPointer, 'side'>) {
+  const ws = pointerSocket
+  if (ws?.readyState === WebSocket.OPEN && ws.bufferedAmount < 4096)
+    ws.send(JSON.stringify({ pointer }))
+}
 // Reauthorization, not the handshake, makes spectator history readable.
 // Follow snapshots by their brief since WatchScreen reorients the view.
 const spectatorSessions = new WeakMap<Brief, string>()
@@ -147,6 +169,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
       }
       ws.onclose = (e) => {
         if (stopped) return
+        pointerSocket = undefined
         setOnline((ready = false))
         // Watching belongs to this socket. Navigation will resubscribe if
         // the viewer is still at the table when the connection returns.
@@ -185,6 +208,10 @@ export function useConnection({ session, check: changed }: SessionControl) {
       ws.onmessage = (e) => {
         if (stopped) return
         const msg = JSON.parse(e.data)
+        if (msg.pointer) {
+          if (ws === pointerSocket) receivePointer?.(msg.pointer)
+          return
+        }
         if (msg.auth) {
           if (msg.auth === 'claimed' && token === local.get('seatToken')) local.set('seatToken', uid())
           changed()
@@ -196,6 +223,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
         if (feed && msg.adminBoard?.brief.id === feed.match) feed.receive(msg.adminBoard)
         if (feed && msg.adminClosed === feed.match) feed.receive()
         if (msg.hello) {
+          pointerSocket = msg.livePointers ? ws : undefined
           connectionId = msg.connectionId
           setRelease(msg.release)
           setHeistProblem(msg.heistEdition === heistEdition ? undefined :
@@ -248,6 +276,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
     return () => {
       stopped = true
       ready = false
+      pointerSocket = undefined
       cancelRetry?.()
       socket.close()
       window.removeEventListener('unhandledrejection', reject)
