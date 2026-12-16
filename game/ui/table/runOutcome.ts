@@ -6,6 +6,7 @@ import { midX, midY, visibleBox } from './motionElements.ts'
 import { afterBoardScroll } from './motionLifecycle.ts'
 import { animateHalo } from './iceRez.ts'
 import { runCard, runLight, runnerBox, runStop } from './runLight.ts'
+import { stopTrail, type Strike } from './runTrail.ts'
 
 type Light = ReturnType<typeof runLight>
 const colors = { success: '#73f5d7', jack: '#b5c8ff', ice: '#ff896f', stop: '#a8daff' }
@@ -35,7 +36,14 @@ function withdraw(light: Light, x: number, y: number, edge: number, top: number,
   light.streak(route, 514, delay, true)
 }
 
-function shatter(light: Light, x: number, y: number, delay: number) {
+function shatter(light: Light, kind: 'ice' | 'stop', x: number, y: number, delay: number, source?: Strike) {
+  const strike = stopTrail(kind, x, y, delay, source)
+  if (strike) return strike
+  if (source) {
+    const { x: sx, y: sy, near } = source
+    const bend = near === undefined ? `Q${sx} ${y}` : `H${near} L`
+    light.streak(`M${sx} ${sy} ${bend} ${x} ${y}`, 222, delay)
+  }
   light.ring(x, y, delay + 120, 300)
   // Keep the marker at the actual stopping point, even if the card
   // that stopped the run is elsewhere on the board or out of view.
@@ -77,17 +85,13 @@ function illustrate(light: Light, table: Element, result: RunOutcome, viewer: Si
       // A forced encounter can strike from either side of the attacked
       // server. Sweep toward the marker without doubling back over the ice.
       const [far, near] = x > midX(box) ? [box.left, box.right] : [box.right, box.left]
-      light.streak(`M${far} ${edge} H${near} L${x} ${y}`, 222, delay)
+      return shatter(light, 'ice', x, y, delay, { x: far, y: edge, near })
     }
-    shatter(light, x, y, delay)
+    return shatter(light, 'ice', x, y, delay)
   } else {
     const source = runCard(table, result.sourceUid)
-    if (source) {
-      const sx = midX(source.box), sy = midY(source.box)
-      if (!source.element.closest('.ident')) animateHalo(source.element, colors.stop, delay, light.moves)
-      light.streak(`M${sx} ${sy} Q${sx} ${y} ${x} ${y}`, 222, delay)
-    }
-    shatter(light, x, y, delay)
+    if (source && !source.element.closest('.ident')) animateHalo(source.element, colors.stop, delay, light.moves)
+    return shatter(light, 'stop', x, y, delay, source && { x: midX(source.box), y: midY(source.box) })
   }
 }
 
@@ -98,11 +102,12 @@ export function animateRunOutcome(result: RunOutcome, caption: Message | undefin
     const light = runLight('runOutcome')
     light.svg.dataset.outcome = result.kind
     light.svg.style.color = colors[result.kind]
-    illustrate(light, divider.closest('.table')!, result, viewer, delay)
+    const strike = illustrate(light, divider.closest('.table')!, result, viewer, delay)
+    if (strike) light.moves.push(strike.clock)
     // An active replacement already labels the success. Keep its source
     // visible and inspectable as the light travels from the server.
     if (!caption) {
-      if (light.moves.length) return light.finish()
+      if (light.moves.length) return light.finish(() => strike?.canvas.remove())
       light.svg.remove()
       return
     }
@@ -115,6 +120,9 @@ export function animateRunOutcome(result: RunOutcome, caption: Message | undefin
     light.moves.push(label.animate([
       { opacity: 1 }, { opacity: 1, offset: .85 }, { opacity: 0 },
     ], duration(660 + delay)))
-    return light.finish(() => label.remove())
+    return light.finish(() => {
+      strike?.canvas.remove()
+      label.remove()
+    })
   })
 }

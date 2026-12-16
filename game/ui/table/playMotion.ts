@@ -156,8 +156,8 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
     { opacity: 0, transform: `scale(${relay.width / card.offsetWidth})` },
   ] : [
     { ...takeoff, easing: 'ease' },
-    { opacity: 1, transform: 'scale(1.035)', offset: .286, easing: 'ease' },
-    { transform: 'none', offset: .4 }, {},
+    { opacity: 1, transform: `scale(${cardReveal.peakScale})`, offset: cardReveal.peak / holdTime, easing: 'ease' },
+    { transform: 'none', offset: cardReveal.settle / holdTime }, {},
   ], duration(holdTime))
   moves.push(hold)
   if (hidden && image)
@@ -206,7 +206,7 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
     // Let the outgoing card land underneath the incoming one, but only
     // once the face is visible and the engine has confirmed its destination.
     handoff(replace: boolean) {
-      if (replace && (hold.effect!.getComputedTiming().progress ?? 1) >= .4) finish(true)
+      if (replace && (hold.effect!.getComputedTiming().progress ?? 1) >= cardReveal.settle / cardReveal.release) finish(true)
       const outgoing = landing
       landing = undefined
       return outgoing

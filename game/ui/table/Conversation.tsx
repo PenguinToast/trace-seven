@@ -30,6 +30,15 @@ export function ChatByline({ line, audience, clock }: { line: ChatLine; audience
   </div>
 }
 
+// Incoming snapshots contain new copies of the same messages. Keep
+// each timestamp, byline and text until a visible field actually changes.
+const ChatMessage = memo(function ChatMessage({ clock, ...line }: ChatLine & { clock: LogClock }) {
+  return <div className={'chatLine ' + (line.side ?? 'audience')} data-own={line.mine || undefined}>
+    <ChatByline line={line} clock={clock} />
+    <p dir="auto">{line.text}</p>
+  </div>
+})
+
 export const Conversation = memo(function Conversation({ snap, offline, opponentOnline, docked, unread, read }: ConversationProps) {
   const { t } = useLanguage()
   const { brief, chat = [], rewind } = snap
@@ -48,10 +57,7 @@ export const Conversation = memo(function Conversation({ snap, offline, opponent
       {entries.length ? (
         <ChatLog label={t('Table messages')} latest={last?.n} activity={activity} own={last?.mine} unread={unread} read={read}>
           {entries.map(m => 'joined' in m ? <ChatEventLine key={m.key} event={m} /> : (
-            <div className={'chatLine ' + (m.side ?? 'audience')} key={m.n} data-own={m.mine || undefined}>
-              <ChatByline line={m} clock={clock} />
-              <p dir="auto">{m.text}</p>
-            </div>
+            <ChatMessage key={m.n} clock={clock} {...m} />
           ))}
         </ChatLog>
       ) : !rewind && <p className="chatEmpty">{t('Say hello or discuss a move.')}</p>}

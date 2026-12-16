@@ -326,6 +326,8 @@ dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
   --log-latest: none;
   --log-visibility: hidden;
   --log-reserve: 36px;
+  --log-opacity: .55;
+  --log-fade: none;
 }
 .deskFeeds .recentStream { visibility: var(--log-visibility, inherit); }
 .deskFeeds .logLink { margin-right: var(--log-reserve, 0); }
@@ -423,15 +425,16 @@ dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
 @media (prefers-reduced-motion: no-preference) {
   :root:not(.still) .chatBody { animation: chatPanelIn .22s cubic-bezier(.18,.68,.28,1); }
   .chatGrip, .chatRail .chatButton svg { transition: color .16s, background .16s, rotate .2s; }
-  :root:not(.still) .deskFeeds:has(.chatBar) { --log-entry: chatLogIn .18s ease-out; }
-  .deskFeeds .recentStream { animation: var(--log-entry, none); }
+  /* Fade in only when the log was hidden. Visible rows glide with the
+     divider and stay readable as the conversation opens or closes. */
+  :root:not(.still) .deskFeeds .recentStream {
+    opacity: var(--log-opacity, 1);
+    transition: var(--log-fade, opacity .18s ease-out);
+  }
   .chatButton { transition: background-color .18s, border-color .18s, color .18s; }
 }
 @keyframes chatPanelIn {
   from { opacity: .55; }
-}
-@keyframes chatLogIn {
-  from { opacity: .4; translate: 0 4px; }
 }
 .chatSeat, .chatFoot {
   display: flex;

@@ -1,4 +1,5 @@
-// The first vec4 holds the encounter flag and the server's right edge.
+// The first vec4 holds the effect (launch, encounter, ice stop or card stop)
+// and, for a launch, the server's right edge.
 // The rest are (x, y, distance along the curve, unused), in canvas coordinates.
 // One short quad per curve segment. Its fragment shader needs only the local
 // coordinates and head/tail distances, even for a trail across a large board.
@@ -17,6 +18,10 @@ const line = 0u;
 const tip = 1u;
 const ring = 2u;
 const sweep = 3u;
+const fragments = 4u;
+const tether = 1.;
+const iceStop = 2.;
+const cardStop = 3.;
 const mint = vec3f(115,245,215)/255.;
 const bright = vec3f(237,255,252)/255.;
 
@@ -57,8 +62,11 @@ fn vertex(p:vec2f, local:vec2f, shape:u32, params:vec3f) -> Vertex {
   let quad = id/6u;
   let last = arrayLength(&points)-1u;
   let end = points[last];
-  let encounter = points[0].x>0.;
-  let t = screen.z;
+  let mode = points[0].x;
+  let encounter = mode==tether;
+  let stopped = mode>=iceStop;
+  // The 222 ms strike and 300 ms ring share the 465 ms shatter clock.
+  let t = select(screen.z,screen.z*465./222.,stopped);
   let path = travel(t,encounter)*vec3f(end.z,end.z,1);
   if (quad>0u && quad<last) {
     let i = quad+select(0u,1u,corner.x>0.);
@@ -70,6 +78,8 @@ fn vertex(p:vec2f, local:vec2f, shape:u32, params:vec3f) -> Vertex {
     return vertex(pos,vec2f(p.z+cap,side),line,path);
   }
   if (quad==last) {
+    // If the source is offscreen, show only the marker's ring and fragments.
+    if (last==1u) { return vertex(vec2f(0),vec2f(0),tip,vec3f(0)); }
     // Locate the head by arc length only for the six tip vertices.
     var lo = 1u;
     var hi = last;
@@ -85,8 +95,18 @@ fn vertex(p:vec2f, local:vec2f, shape:u32, params:vec3f) -> Vertex {
     return vertex(center+p,p,tip,vec3f(0,0,opacity));
   }
 
+  if (stopped) {
+    if (quad==0u) { return vertex(vec2f(0),vec2f(0),ring,vec3f(0)); }
+    if (quad==last+2u) {
+      let burst = easeOut(clamp((screen.z-.26)/.74,0.,1.));
+      let flash = easeOut(clamp((screen.z-.26)/.27,0.,1.));
+      let p = corner*(17.+27.*burst);
+      return vertex(end.xy+p,p,fragments,vec3f(burst,flash,screen.z));
+    }
+  }
   let origin = quad==0u;
-  let elapsed = select((425.*t-225.)/200.,425.*t/178.,origin);
+  let elapsed = select(select((425.*t-225.)/200.,425.*t/178.,origin),
+                       (465.*screen.z-120.)/300.,stopped);
   if (encounter || elapsed<0. || elapsed>1.) {
     return vertex(vec2f(0),vec2f(0),ring,vec3f(0));
   }
@@ -114,7 +134,27 @@ fn over(top:vec4f, base:vec4f) -> vec4f { return top+base*(1.-top.a); }
   let h = v.params.x;
   let tail = v.params.y;
   let alpha = v.params.z;
-  let encounter = points[0].x>0.;
+  let mode = points[0].x;
+  let encounter = mode==tether;
+  var color = mint;
+  if (mode==iceStop) { color=vec3f(255,137,111)/255.; }
+  if (mode==cardStop) { color=vec3f(168,218,255)/255.; }
+  if (v.shape==fragments) {
+    // Fold the four mirrored V-shaped chips into one rounded line segment.
+    let burst = v.params.x;
+    let flash = v.params.y;
+    let t = v.params.z;
+    let size = 1.-.45*t;
+    let r = 7.5+27.*burst+2.5*size;
+    let q = abs(p);
+    let local = vec2f(max(q.x,q.y)-r,min(q.x,q.y));
+    let nearest = clamp((local.y-local.x)*.5,0.,5.*size);
+    let d = length(local-vec2f(-nearest,nearest));
+    let glow = .33*exp(-d*d/15.);
+    let lit = mix(mix(mint,bright,min(1.,t/.26)),color,flash);
+    let fade = select(1.-.12*flash, .88*(1.-t)/.47, t>.53);
+    return fade*over(ink(lit,cover(d-1.25*size)),ink(color,glow));
+  }
   if (v.shape==line) {
     if (encounter) {
       let glow = .24*alpha*stroke(p,tail,h,3.5);
@@ -124,7 +164,7 @@ fn over(top:vec4f, base:vec4f) -> vec4f { return top+base*(1.-top.a); }
     let glow = .19*alpha*stroke(p,tail,h,4.5);
     let body = .88*alpha*stroke(p,mix(h,tail,.9),h,1.8);
     let core = alpha*stroke(p,mix(h,tail,.42),h,.75);
-    return over(ink(bright,core),ink(mint,body+glow*(1.-body)));
+    return over(ink(bright,core),ink(color,body+glow*(1.-body)));
   }
   if (v.shape==sweep) { return ink(bright,alpha*stroke(p,0.,h,.85)); }
   if (v.shape==tip && encounter) {
@@ -139,6 +179,6 @@ fn over(top:vec4f, base:vec4f) -> vec4f { return top+base*(1.-top.a); }
   if (v.shape==tip) {
     return ink(bright,alpha*select(cover(edge-.5),1.,q.x+q.y<=4.));
   }
-  return ink(mint,alpha*cover(edge-.8));
+  return ink(color,alpha*cover(edge-.8));
 }
 `

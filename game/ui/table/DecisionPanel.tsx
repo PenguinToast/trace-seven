@@ -494,7 +494,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
               <small><IceStats ice={picker} /></small>
             </div>
           )}
-          {basicTurn && <ClickReadout side={v.side} controls={controls.board} dock />}
+          {basicTurn && <ClickReadout side={v.side} clicks={v[v.side].clicks} setup={controls.board.editor?.setup} dock />}
           {opponentMove && responses && (
             <button className="respondNow" {...keyboard.button('respond')} data-action="respond" title={respondHint} aria-description={respondHint}
               disabled={disabled} onClick={() => pressed('respond')}>{t('Respond')}</button>

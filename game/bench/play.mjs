@@ -6,6 +6,7 @@
 // PERF_ACTION=encounter compares the first run and two repeats with chat open.
 // PERF_INSTALL_MS=225 runs the first encounter just after a confirmed install.
 // PERF_INSTALL_RUN=2 or 3 moves that install before a repeat encounter.
+// PERF_END_MS=1280 includes the whole stop effect before the next run.
 // PERF_WEBGPU=0 uses the SVG fallback. PERF_WEBGPU=1 requires GPU trails.
 // PERF_GPU adds raster and shader diagnostics. Use separately from timing.
 // PERF_TRACE writes a DevTools trace. PERF_STACKS adds costly attribution.
@@ -29,6 +30,8 @@ const warmInput = process.env.PERF_WARM_INPUT === '1'
 const foreground = process.env.PERF_FOREGROUND === '1'
 const installMs = process.env.PERF_INSTALL_MS === undefined ? undefined : Number(process.env.PERF_INSTALL_MS)
 assert(installMs === undefined || action === 'encounter' && Number.isFinite(installMs) && installMs >= 0)
+const endMs = process.env.PERF_END_MS === undefined ? undefined : Number(process.env.PERF_END_MS)
+assert(endMs === undefined || action === 'encounter' && Number.isFinite(endMs) && endMs >= 0)
 const installRun = Number(process.env.PERF_INSTALL_RUN ?? 1)
 assert([1, 2, 3].includes(installRun) && (installRun === 1 || installMs !== undefined))
 const effects = process.env.PERF_WEBGPU
@@ -283,7 +286,7 @@ test('Chrome gameplay frames and layout', async t => {
       await page.getByRole('button', { name: /Let Palisade/ }).click()
       await credit.waitFor()
       // Settle the outcome before testing an install on a warmed board.
-      await gap(run + 1 === installRun ? 1050 : 600)
+      await gap(endMs ?? (run + 1 === installRun ? 1050 : 600))
       rev = Number(await page.locator('.table').getAttribute('data-revision'))
     }
   } else {
@@ -308,9 +311,9 @@ test('Chrome gameplay frames and layout', async t => {
   report(t, JSON.parse(trace).traceEvents, work)
   if (stats) {
     const gpuTrails = await page.evaluate(() => window.gpuTrails)
-    t.diagnostic(JSON.stringify({ gpuTrails, installMs, installRun }))
-    // The desktop fixture shows both the run signal and the breaker tether.
-    assert.equal(gpuTrails, effects === '1' ? 6 : 0)
+    t.diagnostic(JSON.stringify({ gpuTrails, installMs, installRun, endMs }))
+    // Three run signals, three breaker tethers and two ice strikes.
+    assert.equal(gpuTrails, effects === '1' ? 8 : 0)
   }
   const end = await view(peer)
   if (action === 'runner') {

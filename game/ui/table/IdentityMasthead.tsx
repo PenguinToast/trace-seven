@@ -1,5 +1,5 @@
 import { useLanguage } from '../i18n/language.tsx'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useRef, useState } from 'react'
 import { observeLayout } from './observeLayout.ts'
 import type { Face, Side } from '../../types.ts'
 import { isPortrait } from '../../appearance.ts'
@@ -38,7 +38,7 @@ const aliases: Record<string, string> = {
 
 // Keep the long form whenever the actual type fits. Observing its intrinsic
 // width also handles the webfont finishing after the board has mounted.
-function FittedLabel({ wide, short }: { wide: string; short?: string }) {
+const FittedLabel = memo(function FittedLabel({ wide, short }: { wide: string; short?: string }) {
   const ref = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
     const line = ref.current
@@ -50,9 +50,9 @@ function FittedLabel({ wide, short }: { wide: string; short?: string }) {
   }, [wide, short])
   if (!short || short === wide) return <>{wide}</>
   return <span className="seatFit" ref={ref}><span>{wide}</span><span>{short}</span></span>
-}
+})
 
-function SeatPortrait({ portrait, name, role, identity }: {
+const SeatPortrait = memo(function SeatPortrait({ portrait, name, role, identity }: {
   portrait: string; name: string; role: string; identity: string
 }) {
   const { t } = useLanguage()
@@ -77,7 +77,7 @@ function SeatPortrait({ portrait, name, role, identity }: {
       </div>
     </Modal>}
   </>
-}
+})
 
 type Props = {
   side: Side

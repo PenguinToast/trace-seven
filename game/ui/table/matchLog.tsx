@@ -10,7 +10,7 @@ import { cards } from '../../catalog.ts'
 import { raid, type Heist } from '../../heist/model.ts'
 import { boardRaid, formerSystemTitles, prizeId, systemId } from '../../heist/physical.ts'
 import { control } from '../../heist/systems.ts'
-import { displayLog, type MessagePart } from '../i18n/log.ts'
+import { displayLog } from '../i18n/log.ts'
 import type { StructuredLog, LogEvent, LogPart } from '../../engine/logMessages.ts'
 import { collectLog, logWindow, replayLogTail } from '../../logEvents.ts'
 import type { Snapshot } from '../../protocol.ts'
@@ -43,7 +43,7 @@ import { LogClickCost } from './LogClickCost.tsx'
 import { clickCaptions, clickCostLabel, logReceipts, playCaptions, type Receipt } from './logReceipts.ts'
 import './matchLog.css'
 
-type Entry = { firstTime?: number; lastTime?: number; at?: number; repeatedAt?: number; notedAt?: number; clickCost?: number; cost?: Message; original?: StructuredLog[]; raw: string; event: LogEvent; display: MessagePart[]; count: number; receipt?: Receipt }
+type Entry = { firstTime?: number; lastTime?: number; at?: number; repeatedAt?: number; notedAt?: number; clickCost?: number; cost?: Message; original?: StructuredLog[]; raw: string; event: LogEvent; count: number; receipt?: Receipt }
 type Group = { start: number; turn?: number; side?: Side; entries: Entry[] }
 const highlights = new Set(['score', 'damage', 'tags', 'result'])
 const fold = (term: string) => term.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -86,7 +86,7 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
       const prev = group.entries.at(-1)
       if (at && !receipt.standalone && prev && !prev.receipt) prev.receipt = pricedReceipt(receipt, lines[at - 1].message)
       else group.entries.push({
-        raw: '', display: [], count: 1, receipt,
+        raw: '', count: 1, receipt,
         event: { kind: 'other', parts: [] },
       })
     }
@@ -104,7 +104,7 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
       const display = language.parts(action, systems)
       const last = ordinal - 1 + (children.at(-1) ?? index) - index
       group.entries.push({ at: ordinal - 1, notedAt: last, repeatedAt: last, count: 1,
-        event: { kind: line.kind, side: line.side, parts: display }, display, raw: english(action),
+        event: { kind: line.kind, side: line.side, parts: display }, raw: english(action),
         cost, original: [line, ...children.map(i => lines[i])], receipt })
       continue
     }
@@ -130,7 +130,7 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
       } else {
         const display = displayLog(entry, language, systems)
         const event = { kind: entry.kind, tagChange: entry.tagChange, side, parts: display }
-        group.entries.push({ at: ordinal - 1, original: summary?.original, raw, clickCost, event, display, count: 1 })
+        group.entries.push({ at: ordinal - 1, original: summary?.original, raw, clickCost, event, count: 1 })
       }
       lastCaption = entry
       if (play) played.set(ordinal, group.entries.at(-1)!)
@@ -149,10 +149,10 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
 
 function useLogArt() {
   const cardArt = useCardArt()
-  return (part: LogPart) => {
+  return useCallback((part: LogPart) => {
     const c = cards[part.id!]
     return fullArt(cardArt(part.face ? c.faces[part.face - 1].art : c.art))
-  }
+  }, [cardArt])
 }
 
 function Inspect({ part, close }: { part: LogPart; close: () => void }) {
@@ -165,15 +165,16 @@ function Inspect({ part, close }: { part: LogPart; close: () => void }) {
 
 // Keep the disclosure and card links separate so a tap on a title
 // always inspects the card, including when it is the entire caption.
-function EventLine({ entry, expanded, link, clock, feedback, children }: {
+const EventLine = memo(function EventLine({ entry, expanded, cardLink, clock, feedback }: {
   clock: LogClock
   entry: Entry
   feedback?: boolean
   expanded: boolean
-  link: ReceiptLink
-  children: React.ReactNode
+  cardLink: (part: LogPart, className: string, key?: string) => React.ReactNode
 }) {
-  const { event, display, receipt } = entry
+  const { event, receipt } = entry
+  const display = event.parts
+  const language = useLanguage()
   const [open, setOpen] = useState(expanded)
   const caption = useRef<HTMLDivElement>(null)
   const expandable = !!receipt && !!display.length
@@ -190,18 +191,30 @@ function EventLine({ entry, expanded, link, clock, feedback, children }: {
       if (reveal > 0) stream.scrollTop += reveal
     })
   }
+  const captionLink = (part: LogPart) => cardLink(part, 'eventCard')
+  const link: ReceiptLink = (part, key) => cardLink(part, 'card-mention', key)
+  const contents = <>
+    {entry.clickCost && <LogClickCost cost={entry.clickCost} />}
+    <LogText parts={display} source={entry.raw} link={captionLink} />
+    {entry.cost && <LogCost cost={entry.cost} />}
+    {entry.count > 1 && (
+      <span className="eventRepeat" aria-label={language.translate({ key: '{0} times', args: { 0: entry.count } })}>
+        {feedback && tint}×{entry.count}
+      </span>
+    )}
+  </>
   return <li className={'eventLine ' + (event.side ?? '')} data-log-at={entry.at} data-kind={event.kind} data-tags={event.tagChange}>
     {feedback && tint}
     <LogTime clock={clock} first={entry.firstTime} last={entry.lastTime} />
     {expandable ? <div className="eventCaption" ref={caption} onClick={e => {
       if (!(e.target as Element).closest('button')) toggle()
     }}>
-      {children}
+      {contents}
       <button className="bare eventExpand" aria-expanded={open} onClick={toggle}
         aria-label={display.map(p => p.text).join('')}>
         <Glyph name="chevron" />
       </button>
-    </div> : children}
+    </div> : contents}
     {receipt && (!expandable || open) && <div className="eventReceipt">
       {receipt.cascades?.map(c => <IceCascade key={c.seq} cascade={c} />)}
       {receipt.rows.map((row, j) => (
@@ -210,6 +223,21 @@ function EventLine({ entry, expanded, link, clock, feedback, children }: {
       ))}
     </div>}
   </li>
+}, (a, b) => a.expanded === b.expanded && a.feedback === b.feedback &&
+  a.clock === b.clock && a.cardLink === b.cardLink && sameEntry(a.entry, b.entry))
+
+// Regrouping creates fresh captions and receipt wrappers on each move.
+// Compare the small caption once and use identity for the detailed rows.
+function sameItems<T>(a?: readonly T[], b?: readonly T[]) {
+  return a === b || !!a && !!b && a.length === b.length && a.every((item, i) => item === b[i])
+}
+
+function sameEntry(a: Entry, b: Entry) {
+  return a === b || a.at === b.at && a.count === b.count && a.raw === b.raw &&
+    a.firstTime === b.firstTime && a.lastTime === b.lastTime &&
+    a.clickCost === b.clickCost && sameJSON(a.cost, b.cost) &&
+    sameJSON(a.event, b.event) &&
+    sameItems(a.receipt?.rows, b.receipt?.rows) && sameItems(a.receipt?.cascades, b.receipt?.cascades)
 }
 
 // Only the short, following feed needs these. Lay them out with the
@@ -243,7 +271,7 @@ const Entries = memo(function Entries({
   const { title, t, locale } = language
   const clock = useLogClock(timed, live)
   const art = useLogArt()
-  function cardLink(p: LogPart, className: string, key?: string | number) {
+  const cardLink = useCallback(function cardLink(p: LogPart, className: string, key?: string) {
     if (!p.id || !cards[p.id]) return <span key={key}>{p.text}</span>
     const image = art(p)
     const withNotes = systemPrintingForId(p.id) || previewTranslation(image, language)
@@ -268,9 +296,7 @@ const Entries = memo(function Entries({
         {title(p)}
       </button>
     )
-  }
-  const captionLink = (part: LogPart) => cardLink(part, 'eventCard')
-  const receiptLink: ReceiptLink = (part, key) => cardLink(part, 'card-mention', key)
+  }, [art, language, compact, preview, inspect])
   // A burst of run events can evict the oldest turn from the recent
   // log. Preserve the other turns and their receipts as the window rolls.
   return groups.map(({ start, turn, side, entries }) => (
@@ -291,16 +317,7 @@ const Entries = memo(function Entries({
       <ol>
         {entries.map((entry, i) => (
           <EventLine key={entry.at === undefined ? 'silent-' + i : entry.at + '/' + entry.receipt?.step + '/' + detailed}
-            entry={entry} clock={clock} expanded={detailed} feedback={feedback} link={receiptLink}>
-            {entry.clickCost && <LogClickCost cost={entry.clickCost} />}
-            <LogText parts={entry.display} source={entry.raw} link={captionLink} />
-            {entry.cost && <LogCost cost={entry.cost} />}
-            {entry.count > 1 && (
-              <span className="eventRepeat" aria-label={language.translate({ key: '{0} times', args: { 0: entry.count } })}>
-                {feedback && tint}×{entry.count}
-              </span>
-            )}
-          </EventLine>
+            entry={entry} clock={clock} expanded={detailed} feedback={feedback} cardLink={cardLink} />
         ))}
       </ol>
     </section>
@@ -520,9 +537,9 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
 }) {
   const language = useLanguage()
   const { t, title, card } = language
-  const [defaultMode, setDefaultMode] = useState<LogTimeMode>('off')
+  const [defaultMode, setDefaultMode] = useState<LogTimeMode>()
   const mode = timeMode ?? defaultMode
-  const timed = mode !== 'off'
+  const timed = !!mode && mode !== 'off'
   const { history, failed, retry } = log
   const partial = !replay && log.partial
   const lines = useMemo(() => replay ? collectLog(replay.tape.views.slice(0, replay.index + 1), true) : log.lines,
@@ -550,13 +567,13 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
       .map((g) => ({
         ...g,
         entries: g.entries.filter(
-          ({ raw, original, clickCost, cost, event, display, receipt }) =>
+          ({ raw, original, clickCost, cost, event, receipt }) =>
             (!only || highlights.has(event.kind)) &&
             (!term || fold(text(raw)).includes(term) ||
               (clickCost && (fold(english(clickCostLabel(clickCost))).includes(term) ||
                 fold(language.translate(clickCostLabel(clickCost))).includes(localTerm))) ||
               (cost && (fold(english(cost)).includes(term) || fold(language.translate(cost)).includes(localTerm))) ||
-              fold(language.text(display.map(p => p.text).join(''))).includes(localTerm) ||
+              fold(language.text(event.parts.map(p => p.text).join(''))).includes(localTerm) ||
               original?.some(line => fold(text(line.raw)).includes(term) ||
                 fold(language.text(language.translate(line.message))).includes(localTerm)) ||
               receipt?.rows.some(row => fold(describeChange(row)).includes(term) || fold(receiptText(row, language)).includes(localTerm)) ||
@@ -591,15 +608,17 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
     highlight(false)
   }
   const bottom = () => {
+    if (!mode) return
     const el = stream.current!
     el.scrollTop = el.scrollHeight
     preview(undefined)
   }
-  // Modal has opened by the time this layout effect runs. Measure the
-  // events alone and keep this choice through rotation and preview changes.
+  // The pane reserves its scrollbar and the card preview has its own width.
+  // Measure before mounting the rows so their first render uses the right
+  // clock. Keep this choice through rotation and preview changes.
   useLayoutEffect(() => {
-    if (timeMode === undefined && stream.current!.clientWidth >= 480) setDefaultMode('full')
-  }, [])
+    if (!mode) setDefaultMode(stream.current!.clientWidth >= 480 ? 'full' : 'off')
+  }, [mode])
   useEffect(bottom, [])
   useLayoutEffect(() => {
     preview(undefined)
@@ -608,7 +627,7 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
   }, [turn, term, only, partial, failed])
   useLayoutEffect(() => {
     if (!turn && !away) bottom()
-  }, [lines, history, detailed, timed])
+  }, [lines, history, detailed, timed, !!mode])
   return (
     <Modal close={close} wide>
       <section className="matchEvents">
@@ -621,7 +640,7 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
           </div>
           <label className="eventTimePicker">
             {t('Timestamps')}
-            <Select className="eventTimeMode" value={mode} onChange={e => setTimeMode(e.target.value as LogTimeMode)}>
+            <Select className="eventTimeMode" value={mode ?? 'off'} onChange={e => setTimeMode(e.target.value as LogTimeMode)}>
               <option value="off">{t('Off')}</option>
               <option value="full">{t('Full log only')}</option>
               <option value="both">{t('Board and full log')}</option>
@@ -677,7 +696,7 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
                 setAway(el.scrollHeight - el.scrollTop - el.clientHeight > 48)
               }
             >
-              <Entries
+              {mode && <Entries
                 live={!replay && !snap.view.winner}
                 timed={timed}
                 detailed={detailed || !!term}
@@ -686,7 +705,7 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
                 preview={preview}
                 inspect={inspect}
                 showTurn={term || only ? showTurn : undefined}
-              />
+              />}
               {!filtered.length && (
                 <div className="eventEmpty">
                   {term || only || turn ? (

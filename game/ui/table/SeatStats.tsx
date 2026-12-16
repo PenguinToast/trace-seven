@@ -4,7 +4,6 @@ import { Readout } from './Readout.tsx'
 import { maxMemoryBanks } from './memoryMotion.ts'
 import type { Player, Side } from '../../types.ts'
 import { Icon } from '../shared.tsx'
-import { alwaysReviewPrograms } from '../../engine/timing.ts'
 import { gameTips } from '../../gameTips.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './seatStats.css'
@@ -34,14 +33,14 @@ function Badge({ stat, children, label, warning, open, armed, detail }: {
   )
 }
 
-type MemoryControls = Pick<BoardControls, 'v' | 'open'>
+type MemoryControls = Pick<BoardControls, 'open'> & { armed?: boolean; always: boolean }
 
 function Memory({ used, limit, controls }: { used: number; limit: number; controls?: MemoryControls }) {
   const { t } = useLanguage()
   const banks = limit > 0 && limit <= maxMemoryBanks && used >= 0
-  const armed = controls?.v.reviewPrograms
+  const armed = controls?.armed
   const label = t('{0} of {1} memory units used', { 0: used, 1: limit })
-  const hint = controls && (alwaysReviewPrograms(controls.v)
+  const hint = controls && (controls.always
     ? 'Timing already reviews every install where you can trash programs.'
     : armed ? undefined : 'Tap the meter to review your next program install.')
   return <Badge stat="memory" armed={armed}
@@ -62,11 +61,12 @@ function Memory({ used, limit, controls }: { used: number; limit: number; contro
   </Badge>
 }
 
-export function SeatStats({ player, side, editTags, memoryControls }: {
-  player: Player; side: Side; editTags?: () => void; memoryControls?: MemoryControls
+type Stats = Pick<Player, 'memory' | 'maxMemory' | 'tags' | 'badPub'>
+
+export function SeatStats({ memory = 0, maxMemory = 0, tags = 0, badPub = 0, side, editTags, memoryControls }: Stats & {
+  side: Side; editTags?: () => void; memoryControls?: MemoryControls
 }) {
   const { t } = useLanguage()
-  const { memory = 0, maxMemory = 0, tags = 0, badPub = 0 } = player
   return <div className="seatStats">
     {side === 'corp' ? (
       <Badge stat="badPub" label={t('{0} bad publicity', { 0: badPub })} warning={badPub > 0}>

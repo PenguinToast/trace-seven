@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { duration } from '../animationSpeed.ts'
 import { revealServer } from './lessonMotion.ts'
 import { fitPanel, type PanelSlot } from './panelMotion.ts'
-import { boardPanning } from './focus.ts'
+import { boardPanning, clampPan } from './focus.ts'
 import { glide, type Glide } from './glide.ts'
 import type { BoardControls } from './useTableControls.ts'
 
@@ -238,6 +238,7 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
       // an interrupted slide the old transform can still extend scrollHeight.
       const mobile = !row.closest('[data-lesson], .replay, [data-viewing]') && getComputedStyle(arena).overflowY === 'auto'
       const bottom = mobile ? matBottom(arena) : arena.scrollHeight - arena.clientHeight
+      if (mobile) clampPan(arena, bottom)
       // If the whole mat fit before a lockdown, keep the Runner's
       // server names in view when the dock takes space above them.
       const keepServers = lockdown && !corp && previous?.scrollTop === 0

@@ -3,6 +3,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { memo, useCallback, useState } from 'react'
 import { useShallowStable } from './useTableEvents.ts'
 import { puzzleTurn } from '../../puzzles/types.ts'
+import { alwaysReviewPrograms } from '../../engine/timing.ts'
 import type { DamageHit, Player, Side } from '../../types.ts'
 import { rival } from '../../protocol.ts'
 import { identityName, richText, two } from '../shared.tsx'
@@ -14,7 +15,7 @@ import { HeistTracker } from '../heist.tsx'
 import { useFaceArt } from './presentation.ts'
 import { identityMove } from './commandLabels.ts'
 import { identityButtonActions, identityOffers } from './board.ts'
-import { ExtraPiles, SeatResources } from './SeatResources.tsx'
+import { ExtraPiles, SeatResources, useSeatPiles } from './SeatResources.tsx'
 import { SeatStats } from './SeatStats.tsx'
 import { ScoreArea, useScoreSpace } from './ScoreArea.tsx'
 import { OpenHand } from './OpenHand.tsx'
@@ -101,6 +102,8 @@ export function Players({ controls, match, covered, hitRevision, hitType }: Prop
   const [expanded, expand] = useState(false)
   const toggle = useCallback(() => expand(show => !show), [])
   const resources = useShallowStable({ v, open, inspect: controls.inspect, editor: controls.editor, lockdown: controls.lockdown })
+  const piles = useSeatPiles(resources)
+  const memory = useShallowStable({ open, armed: v.reviewPrograms, always: alwaysReviewPrograms(v) })
   const side = v.side
   const them = rival(side)
   function pilot(s: Side) {
@@ -125,12 +128,14 @@ export function Players({ controls, match, covered, hitRevision, hitType }: Prop
           {passiveRow && <div className="identityAbilityStatus">{t(passiveRow)}</div>}
         </div>}
         <ScoreArea controls={controls} side={s} scores={scores} />
-        <Resources side={s} controls={resources} available={controls.menu.piles[s].size}
+        <Resources side={s} piles={piles} setup={controls.editor?.setup} available={controls.menu.piles[s].size}
+          clicks={p.clicks} credits={p.credits} runCredits={runner ? v.run?.credits ?? 0 : 0}
+          handCount={p.hand.length} handSize={p.handSize} deckCount={p.deck} discardCount={p.discard.length}
           guided={controls.guidedPile === s && (runner || controls.menu.targets.has('archives'))}
           openList={s === them && !match.review && !!match.snap.opponentDecklist} />
         {!intro && <div className="seatInfo">
-          <Stats player={p} side={s} editTags={controls.editor?.setup}
-            memoryControls={runner && ownLiveSeat && controls.memoryControls ? resources : undefined} />
+          <Stats side={s} memory={p.memory} maxMemory={p.maxMemory} tags={p.tags} badPub={p.badPub}
+            editTags={controls.editor?.setup} memoryControls={runner && ownLiveSeat && controls.memoryControls ? memory : undefined} />
           <Piles side={s} controls={resources} />
         </div>}
       </section>

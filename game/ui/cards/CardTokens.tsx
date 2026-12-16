@@ -1,6 +1,8 @@
+import { memo } from 'react'
 import { keywordText } from '../table/keywordText.tsx'
 import { cards } from '../../catalog.ts'
 import { msg } from '../../engine/messages.ts'
+import { sameJSON } from '../../engine/playbackDelta.ts'
 import type { Face } from '../../types.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { definitionText, glossaryEntry } from '../table/lessonTerms.ts'
@@ -61,7 +63,9 @@ export function StatGlyph({ kind }: { kind: string }) {
   )
 }
 
-export function CardTokens({ stats }: { stats: CardStat[] }) {
+// A new action or destination can change a card's button without
+// changing its counters. Compare only their labels, values and kinds.
+export const CardTokens = memo(function CardTokens({ stats }: { stats: CardStat[] }) {
   if (!stats.length) return null
   return (
     <span className="tokens" aria-hidden="true">
@@ -74,7 +78,7 @@ export function CardTokens({ stats }: { stats: CardStat[] }) {
       ))}
     </span>
   )
-}
+}, (a, b) => sameJSON(a.stats, b.stats))
 
 // The engine supplies the visible causes. Older recordings only have a
 // total. Never infer card abilities or hidden sources from the board.

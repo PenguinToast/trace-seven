@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { memo, type CSSProperties } from 'react'
 import creditPath from '../data/creditPath.json' with { type: 'json' }
 
 const clickFace = 'M4.2 19.8a11 8 -45 1 1 15.6-15.6 11 8 -45 1 1-15.6 15.6Z'
@@ -98,16 +98,16 @@ function Shape({ name }: { name: IconName }) {
     : <path d={paths[name]} />
 }
 
-export function Icon({ name }: { name: IconName }) {
+export const Icon = memo(function Icon({ name }: { name: IconName }) {
   return (
     <svg data-icon={name} aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"
       fill={name === 'diamond' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">
       <Shape name={name} />
     </svg>
   )
-}
+})
 
-export function Glyph({ name }: { name: IconName }) {
+export const Glyph = memo(function Glyph({ name }: { name: IconName }) {
   const solid = name === 'diamond' || name === 'bolt' || name === 'play'
   return (
     <svg className="glyph" aria-hidden="true" width="1em" height="1em" viewBox="0 0 24 24"
@@ -116,7 +116,7 @@ export function Glyph({ name }: { name: IconName }) {
       <Shape name={name} />
     </svg>
   )
-}
+})
 
 export function ClickPips({ remaining, total }: { remaining: number; total: number }) {
   const slots = Math.max(total, remaining)
