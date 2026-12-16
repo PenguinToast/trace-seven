@@ -2,6 +2,7 @@ import { useLanguage } from './i18n/language.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { canDraft } from '../heist/drafts.ts'
 import { SiteScene } from './art/SiteScene.tsx'
+import { LessonContent, LessonText } from './table/LessonText.tsx'
 import { Readout } from './table/Readout.tsx'
 import { Select } from './Select.tsx'
 import { useState, type ReactNode } from 'react'
@@ -49,7 +50,7 @@ function SecurityPicker({ h, playable, level }: { h: Heist; playable: Security; 
     {open && <Modal label={t('Security')} close={close}>
       <section className="securityPicker">
         <h2>{t('Security')} · {t('Headquarters')}</h2>
-        <p>{t('The Corp is revealed on entry. Security changes the finale. Raid defenses stay the same.')}</p>
+        <p><LessonText>You meet the Corp in the first raid. Security changes the finale. The ice in raids stays the same.</LessonText></p>
         <div className="securityOptions" role="group" aria-label={t('Security')}>
           {levels.map((rank, i) => <button key={rank} disabled={i >= playable} aria-pressed={i + 1 === h.security}
             aria-label={t('Security {0}', { 0: rank })} onClick={() => level(i + 1 as Security)}>
@@ -57,9 +58,9 @@ function SecurityPicker({ h, playable, level }: { h: Heist; playable: Security; 
         </div>
         <div className="securitySetup" aria-live="polite">
           <strong><Glyph name="corp" /> {t('Corp')} · {setup}</strong>
-          <span>{t('Ice protecting {0}', { 0: guards.join(' + ') })}</span>
-          {r && <span>{watchText(raidServer(r.target, t), t)}</span>}
-          {h.security === 4 && <span>{t('At Security IV, a commander takes over the finale.')} {t('One piece of ice starts rezzed.')}</span>}
+          <span><LessonText values={{ 0: guards.join(' + ') }}>{'Ice protecting {0}'}</LessonText></span>
+          {r && <span><LessonContent>{watchText(raidServer(r.target, t), t)}</LessonContent></span>}
+          {h.security === 4 && <span>{t('At Security IV, a commander takes over the finale.')} <LessonText>One piece of ice starts rezzed.</LessonText></span>}
         </div>
         {playable !== 4 && <p>{t('Win a finale on Security {current} to unlock Security {next}.',
           { current: levels[playable - 1], next: levels[playable] })}</p>}
@@ -176,7 +177,7 @@ function Warehouse({ h, site, opening }: { h: Heist; site: Site; opening: ReactN
         <p>{t('If stolen before the raid ends,')} {t(system.name)} {t('starts installed in later games instead.')}</p>
         <p>{lootSwap(h, site.loot, language)}</p>
         {opening}
-        <p>{t('HQ breaches reveal the finale plan. R&D breaches reveal the main ice type.')}</p>
+        <p><LessonText>HQ breaches reveal the finale plan. R&D breaches reveal the main ice type.</LessonText></p>
       </section>
     </Modal>}
   </>
@@ -191,12 +192,13 @@ function Objective({ h, active, preview }: { h: Heist; active: boolean; preview?
     <small>{preview ? t('Preview {name}', { name: t(missionName(site)) }) + ' · ' + t('Raid') + ' ' + h.stage : t(missionName(site))}{urgentAudit(h, site) && ' ' + t('· Urgent')}{site.contract && ' · ' + network[site.contract].person}
       <span><Glyph name={job === 'relay' ? 'lock' : 'corp'} /> {schedule(h, job, t)}</span>
     </small>
-    <h2>{t(missionGoal(site))}</h2>
-    {job === 'switchyard' && <span>{t('Any order. Two ice guard Server 1.')}</span>}
-    {job === 'skyhook' && <span>{t('Any number of turns. Two ice guard Server 1.')}</span>}
-    {job === 'sluice' && <span>{t('Server 1 has two ice. Server 2 has one.')}</span>}
-    {job === 'vault' && <span>{t('Two ice guard Server 1. Servers 2 and 3 have one each.')}</span>}
-    {job === 'evidence' && site.audit && <span>{t(urgentAudit(h, site) ? 'Server 1 starts with 2 advancements.' : 'The project starts in Server 1.')}</span>}
+    <h2><LessonText>{missionGoal(site)}</LessonText></h2>
+    {job === 'switchyard' && <span><LessonText>Any order. Two pieces of ice protect Server 1.</LessonText></span>}
+    {job === 'skyhook' && <span><LessonText>Any number of turns. Two pieces of ice protect Server 1.</LessonText></span>}
+    {job === 'sluice' && <span><LessonText>Server 1 has two pieces of ice. Server 2 has one.</LessonText></span>}
+    {job === 'vault' && <span><LessonText>Two pieces of ice protect Server 1. Servers 2 and 3 have one each.</LessonText></span>}
+    {job === 'evidence' && site.audit && <span><LessonText>{urgentAudit(h, site)
+      ? 'The agenda in Server 1 starts with 2 advancement counters.' : 'Server 1 starts with an agenda.'}</LessonText></span>}
   </div>
 }
 
@@ -211,13 +213,13 @@ function RaidTerms({ h, active, collection, borrow }: {
   const { name, boon } = systems[system]
   const lane = prizeLane(site)
   const remote = lane === 'remote1'
-  const guard = theftWarning(h, site)
+  const guard = theftWarning(h, site, undefined, t)
   const wall = raidGuard(h, site)
   const fresh = !collection.unlocked.includes(site.loot)
   const prize = site.audit ? <div className="raidEffect" data-side="runner">
     <Glyph name="archives" />
-    <span><strong>{t('Optional · Audit project')}</strong>
-      <span>{!site.contract && bonusText(site, t) + ' '}{payloadText(undefined, t)}.</span></span>
+    <span><strong><LessonText>Optional · Audit agenda</LessonText></strong>
+      <span>{!site.contract && <><LessonContent>{bonusText(site, t)}</LessonContent>{' '}</>}<LessonContent>{payloadText(undefined, t)}</LessonContent>.</span></span>
   </div> : <div className="raidSystem" data-side="runner">
     <HeistCard id={prizeId(site)} tipKey={boon}
       note={site.contract ? t('Hardware') + ' ' + t('· This heist')
@@ -227,16 +229,16 @@ function RaidTerms({ h, active, collection, borrow }: {
     {job === 'relay' && <Relay h={h} borrow={borrow} />}
     {!random && site.contract && ['courier', 'technician'].includes(site.contract) &&
       <span className="raidWatch">{t('Your contact puts the bonus breaker in hand. Pay to install it.')}</span>}
-    {site.contract === 'dockworker' && <span className="raidWatch">{t('HQ and Archives start with the same guard.')}</span>}
+    {site.contract === 'dockworker' && <span className="raidWatch"><span><LessonText>HQ and Archives start with copies of the same ice.</LessonText></span></span>}
     {patch && <span className="raidWatch">{t('Ghost Probe · Active while')} {kitName(patch)} {t('is installed.')}</span>}
     <div className="raidRewards">
       <HeistCard h={h} id={site.loot} unlock={site.loot} note={t(fresh ? 'Loot · New' : 'Loot · Owned')} />
       {site.contract ? <ContactBonus c={collection} id={site.contract} prize={prize}
         inDeck={h.lender === site.contract && h.sideboard?.includes(network[site.contract].card)} /> : prize}
     </div>
-    {wall && <span className="raidGuard">{wall.id ? <CardLink id={wall.id} note={t('Rezzed') + ' ' + t(wall.type)} /> : t('Guard') + ' · ' + t('Rezzed') + ' ' + t(wall.type)}</span>}
-    <p className="raidPayout">{t('Win without')} {t(site.audit ? 'the project' : name)} · <b>+{safeExitCredits}{t('₡ in the finale')}</b></p>
-    {guard && <span className="guardCost">{t('On theft ·')} {t(guard)}</span>}
+    {wall && <span className="raidGuard">{wall.id ? <CardLink id={wall.id} note={t('Rezzed') + ' ' + t(wall.type)} /> : <LessonContent>{t('Ice') + ' · ' + t('Rezzed') + ' ' + t(wall.type)}</LessonContent>}</span>}
+    <p className="raidPayout">{site.audit ? <LessonText>Win without stealing the agenda</LessonText> : <>{t('Win without')} {t(name)}</>} · <b>+{safeExitCredits}{t('₡ in the finale')}</b></p>
+    {guard && <span className="guardCost">{t('On theft ·')} <LessonContent>{guard}</LessonContent></span>}
     {canDraft(h) ? <p className="raidCarry">{t('Win · Site loot or a trial kit')}</p> :
       !random && <p className="raidCarry">{t('Loot starts in hand next job.')}</p>}
   </div>
@@ -269,9 +271,9 @@ export function Briefing({ h, choices, collection, target, choose, borrow, intel
         {perfect && <span className="raidWatch">{t('Perfect heist ·')} {previous.length}/{count} {t('raid bonuses secured.')}</span>}
         {previous.length ? <FinaleIntel h={h} open={() => read(true)} /> : !first &&
           <div className="mapScout">
-            <Readout className="heistTipLink" label={t('Scout HQ')} help="An HQ breach reveals the Corp’s plan for the finale.">
+            <Readout className="heistTipLink" label={t('Scout HQ')} help={t('Breach HQ to learn the Corp’s plan for the finale.')}>
               <Glyph name="hq" /> {t('HQ reveals finale plan')}</Readout>
-            <Readout className="heistTipLink" label={t('Scout R&D')} help="An R&D breach reveals which ice type makes up 11 of the 15 defenses in the finale.">
+            <Readout className="heistTipLink" label={t('Scout R&D')} help={t('Breach R&D to learn which type of ice accounts for 11 of the 15 pieces of ice in the finale deck.')}>
               <Glyph name="rd" /> {t('R&D reveals main ice')}</Readout>
           </div>}
         {reading && <Modal label={t('Finale intel')} close={() => read(false)}>{intel}</Modal>}

@@ -1,3 +1,4 @@
+import type { Message } from '../../engine/messageFormat.ts'
 import { afterRunIncome } from '../runEconomy.ts'
 import { repeatsStop } from './retries.ts'
 import { breakPool, spend } from '../breakDiscounts.ts'
@@ -169,7 +170,7 @@ function targetValue(x: Context, s: Server, via: string) {
   const fee = contract && !has(v.rig, 'gourmand') ? spec(contract).trash! : knownTrash ?? evidenceCost
   const trashCost = fee ? Math.max(0, fee - bank(v, 'azimat') - (systemReady(v, 'salvage') ? salvageDiscount : 0)) : 0
   let reward: number,
-    reason: string,
+    reason: string | Message,
     risk = 0
   if (pile === 'rd' || pile === 'hq') {
     const matchPoint = r.points >= r.goal - 2 || c.points >= c.goal - 2
@@ -286,7 +287,7 @@ function targetValue(x: Context, s: Server, via: string) {
   }
   if (mission && mission.score >= reward) {
     reward = mission.score + (extra ? 0.45 : 0)
-    reason = mission.reason
+    reason = mission.reasonMessage ?? mission.reason
   }
   if (v.heist?.job === 'hq' && !repeat && !remote(s)) {
     const wake = v.rig.find(f => f.id === 'wake_implant_v2a_jrj')

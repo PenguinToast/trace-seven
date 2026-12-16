@@ -211,9 +211,9 @@ export function Readout({ icon, label, localizedLabel, heading, help, onTipChang
           hide()
         }, { signal })
         window.addEventListener('resize', hide, { signal })
-        // Tab can scroll a dialog row or server tab before or after focus. Bring it
-        // into view first and ignore the queued scroll if it hasn't moved.
-        const focusedRow = (panel || anchor.closest('.siteEdge')) && anchor.matches(':focus-visible')
+        // Tab can scroll before or after focus. Bring the anchor into view
+        // and ignore queued scroll events while its position is unchanged.
+        const focusedRow = (panel || anchor.closest('.siteEdge, .heistReport')) && anchor.matches(':focus-visible')
         if (focusedRow) anchor.scrollIntoView({ block: 'nearest', inline: 'nearest' })
         const start = focusedRow && anchor.getBoundingClientRect()
         window.addEventListener('scroll', e => {

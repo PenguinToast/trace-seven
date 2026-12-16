@@ -209,18 +209,18 @@ export function nightmareArchives(h: Heist) {
   return edition >= 22 || (edition >= 6 && h.security >= 3)
 }
 
-export function planFor(h: Heist) {
+export function planFor(h: Heist, t: (key: string) => string = key => key) {
   const id = h.dossier?.plan
   if (!id) return
   const boss = bossFor(h)
-  if (h.edition === 3 && (id === 'assets' || id === 'damage' || id === 'rush')) return legacyPlans[id]
+  if (h.edition === 3 && (id === 'assets' || id === 'damage' || id === 'rush')) return { ...legacyPlans[id], summary: t(legacyPlans[id].summary) }
   const plan = corpPlans[id]
   const identity = boss?.identity ?? (h.division ? opponent(h).identity : plan.identity)
   const threat = id === 'overwrite' && nightmareArchives(h)
     ? 'Nightmare Archive costs 1 core damage or 1 agenda point, even in Archives. Core damage lowers the cost to score Ontological Dependence.'
     : plan.summary
-  const guards = pairedCentrals(h) ? 'HQ and R&D start behind matching ice outside the main class. ' : ''
-  return { ...plan, identity, summary: guards + threat }
+  const guards = pairedCentrals(h) ? t('HQ and R&D start behind matching ice outside the main class.') + ' ' : ''
+  return { ...plan, identity, summary: guards + t(threat) }
 }
 
 // At III and IV these plans trade HQ ice for Archives protection. Knowing the plan

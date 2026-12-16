@@ -1,5 +1,6 @@
 // Hints use the player's board view. Hard Skirmish bots can additionally
 // consult the registered opponent list without changing that view.
+import type { Message } from './engine/messageFormat.ts'
 import type { OpponentList } from './ai/opponent.ts'
 import type { Action, View } from './types.ts'
 import { context } from './ai/context.ts'
@@ -13,7 +14,7 @@ export type { Difficulty, Memory } from './ai/memory.ts'
 export { price } from './ai/encounters.ts'
 
 /** A hint has no access to the bot's memory and cannot modify it. */
-export function recommend(view: View): { action: Action; reason: string } | undefined {
+export function recommend(view: View): { action: Action; reason: string; reasonMessage?: Message } | undefined {
   const memory = view.side === 'corp' ? { corpStyle: corpStyle(view) } : {}
   return rank(context(view, 'hard', memory))
 }

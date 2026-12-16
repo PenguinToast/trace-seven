@@ -1,3 +1,4 @@
+import { LessonContent } from './table/LessonText.tsx'
 import { Readout } from './table/Readout.tsx'
 import { raidServer } from './table/raidGoals.ts'
 import type { Translate } from './i18n/messages.ts'
@@ -7,14 +8,14 @@ import { useState, type ReactNode } from 'react'
 import { changeLender, runnerKitFor } from '../heist/kits.ts'
 import { Modal } from './shared.tsx'
 import { network, contactIds, beacon, chooseLender, lenders, outpost, type Contact } from '../heist/contacts.ts'
-import { contacts, dealSites, jobNames, recruited, raid, raidCount, type Collection, type Heist, type Site, type Central } from '../heist/model.ts'
+import { contacts, dealSites, jobNames, missionName, recruited, raid, raidCount, type Collection, type Heist, type Site, type Central } from '../heist/model.ts'
 import { auditCredits } from '../heist/rules.ts'
 import { responseFor } from '../heist/response.ts'
 import { CardLink, goals, useHeistText } from './heistCards.tsx'
 import { levels } from './heistSymbols.ts'
 import { Glyph } from './icons.tsx'
 
-export const missionName = (site: Site) => site.audit ? 'Audit trail' : jobNames[site.job]
+export { missionName }
 export const missionGoal = (site: Site) => site.audit ? 'Breach HQ and R&D.' : goals[site.job]
 
 // Legacy jobs and the finale have no site. Keep the canonical keys so
@@ -28,16 +29,16 @@ export const contractSite = (id: Contact) => id === 'journalist' ? 'Audit trail'
 export function invitationEffect(id: Contact, naturalAudit: boolean, t: Translate) {
   const { person: name, target } = network[id]
   if (id === 'journalist') return naturalAudit
-    ? t('With {name}, selling the project also counts for her bonus.', { name })
+    ? t('With {name}, selling the agenda also counts for her bonus.', { name })
     : t('{name} replaces the {site} with the Audit trail.', { name, site: t(jobNames.evidence) })
   return t('{name} swaps Server 1’s agenda for an {server} upgrade.', { name, server: raidServer(target, t) })
 }
 export const contractTask = (id: Contact, t: Translate) => id === 'journalist'
-  ? t('Steal the project before you finish breaching HQ and R&D.')
+  ? t('Steal the original agenda before you finish breaching HQ and R&D.')
   : t('Trash the upgrade in {server} before finishing the job.', { server: raidServer(network[id].target, t) })
 
 export const bonusText = (site: Site, t: Translate) => site.contract ? contractTask(site.contract, t)
-  : site.audit ? t('Steal the project before finishing the central breaches.')
+  : site.audit ? contractTask('journalist', t)
   : site.job === 'vault' || site.job === 'sluice' ? t('Steal the agenda in Server 1. That breach counts toward the job.')
   : t('Steal the agenda in Server 1 before finishing the job.')
 
@@ -56,22 +57,22 @@ export function Response({ h, scouted, planning }: { h: Heist; scouted?: Central
   const central = raidServer(r.target, t)
   const noResponse = h.job === 'hq' || (h.stage === raidCount(h) && !r.first)
   const active = !r.triggered && !noResponse
-  const status = r.triggered ? t('Guard diverted to {server}', { server: central }) : noResponse ? t('No response')
+  const status = r.triggered ? t('Ice diverted to {server}', { server: central }) : noResponse ? t('No response')
     : t('{server} watched · {n}/2 raids', { server: central, n: r.first ? 1 : 0 })
-  const detail = r.triggered ? t('Server 1 starts open. Its guard moves to the outside of {server}.', { server: central })
-    : noResponse ? t('Server 1 keeps its guard.') : watchText(central, t)
+  const detail = r.triggered ? t('Server 1 starts open. Its ice moves to the outermost position protecting {server}.', { server: central })
+    : noResponse ? t('Server 1 keeps its ice.') : watchText(central, t)
   if (planning) return <Readout className="routeChip watchChip" label={status} localizedLabel help={detail}
     data-heist-tip={active ? 'watch' : undefined} data-heist-value={r.target} data-triggered={r.triggered || undefined}>
     <Glyph name="watch" />{status}<Glyph name="info" />
   </Readout>
   return <div className="raidWatch" data-triggered={r.triggered || undefined}>
-    <Glyph name="corp" /><span><b>{status}</b> · {detail}</span>
+    <Glyph name="corp" /><span><b><LessonContent>{status}</LessonContent></b> · <LessonContent>{detail}</LessonContent></span>
   </div>
 }
 
 export function contractGoal(id: Contact, t: Translate) {
   const spec = network[id]
-  return id === 'journalist' ? t('Audit trail · Steal the project and breach both centrals.')
+  return id === 'journalist' ? t('Audit trail · Steal the agenda and breach HQ and R&D.')
     : t(jobNames[spec.job]) + ' · ' + t('Trash the upgrade in {server}.', { server: raidServer(spec.target, t) })
 }
 
@@ -113,7 +114,7 @@ export function ContactBonus({ c, id, facility, inDeck, prize }: {
         {progress} <Glyph name="info" />
       </Readout>}
     </div>
-    <span>{contractTask(id, t)}</span>
+    <span><LessonContent>{contractTask(id, t)}</LessonContent></span>
     {prize}
     <LoanCard id={spec.card} note={loan + (inDeck ? ' · ' + t('In deck') : '')} />
   </div>
@@ -154,8 +155,8 @@ export function Invite({ c, h, contact, sponsor, set }: InviteProps) {
             {available.map(id => <option key={id} value={id}>{network[id].person} · {t(network[id].name)} · {site(id)}</option>)}
           </Select>
         </label>
-        <p>{offered ? invitationEffect(offered, offered === 'journalist' &&
-          dealSites(h.attempt, h.signature, 3, c.citySeed).some(site => site.audit), t) : t(invitationHelp)}</p>
+        <p><LessonContent>{offered ? invitationEffect(offered, offered === 'journalist' &&
+          dealSites(h.attempt, h.signature, 3, c.citySeed).some(site => site.audit), t) : t(invitationHelp)}</LessonContent></p>
         {offered && <div aria-live="polite">
           <ContactBonus c={c} id={offered} inDeck={lender === offered && sideboard?.includes(network[offered].card)} />
         </div>}
@@ -198,7 +199,7 @@ export function NewFavors({ c, next, partner }: { c: Collection; next: Collectio
       {newly && <CardLink id={stock} note={t('Deck choice · Any heist')} />}
       {opened ? <span>{t('Borrow')} {kitName(card)} {t('on any route. Choose a lender when planning.')}</span> :
         unlock ? <span>{t('Invite next heist to borrow')} {kitName(card)}{t('. Earn the bonus with another Runner to open an outpost.')}</span>
-        : newly ? <span>{t('Invite next heist for')} {contractGoal(id, t)}</span> : null}
+        : newly ? <span><LessonContent>{t('Invite next heist for {goal}', { goal: contractGoal(id, t) })}</LessonContent></span> : null}
     </div>
   })
   if (!preview || !partner) return changes
@@ -212,7 +213,7 @@ export function NewFavors({ c, next, partner }: { c: Collection; next: Collectio
       <div key={preview} className={ready ? 'raidNewContact' : 'kitPartner'}>
         <b>{network[preview].person} · {t(name)} · {ready ? t('Recruited') : '1/2 ' + t('signatures')}</b>
         <CardLink id={stock} note={t(ready ? 'Deck choice · Any heist' : 'Locked')} />
-        <span>{ready ? t('Invite next heist for {goal}', { goal: contractGoal(preview, t) })
+        <span>{ready ? <LessonContent>{t('Invite next heist for {goal}', { goal: contractGoal(preview, t) })}</LessonContent>
           : t('Keep {card} in a later heist to recruit this contact.', { card: kitName(partner) })}</span>
       </div>
     </div>

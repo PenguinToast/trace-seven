@@ -1,3 +1,4 @@
+import { LessonContent } from './table/LessonText.tsx'
 import { useRef, useState } from 'react'
 import { Modal } from './shared.tsx'
 import { beacon, contactIds, network, outpost, type Contact } from '../heist/contacts.ts'
@@ -68,7 +69,7 @@ export function City({ c, attempt, signature, plan }: { c: Collection; attempt: 
   const hit = contractTask(pick, t)
   const naturalAudit = sites.some(site => site.audit)
   const goal = joined ? t(job) + ' · ' + hit :
-    pick === 'journalist' ? t('Publish a stolen project on the Audit trail to meet Vera.') :
+    pick === 'journalist' ? t('Publish the stolen agenda on the Audit trail to meet Vera.') :
     missing.length === 1 ? t('Keep {kit} at debrief to meet {name}.', { kit: kitName(missing[0]), name: place.person }) :
     t('Keep both signatures to meet {name}. You can keep one per heist.', { name: place.person })
   const count = contactIds.filter(id => outpost(c, id)).length
@@ -109,7 +110,7 @@ export function City({ c, attempt, signature, plan }: { c: Collection; attempt: 
         <CardLink id={spec.stock} note={t('Deck choice · Any heist')} />
         <ContactBonus c={c} id={pick} facility={place.facility} />
       </> : <>
-        <p>{goal}</p>
+        <p><LessonContent>{goal}</LessonContent></p>
         <CardLink thumbnail id={spec.stock} note={t('Deck choice when {name} joins', { name: place.person })} />
       </>}
       {!joined && plan && (!site || missing.length > 1 || !c.attempts) && <p className="cityOffer">{site ?

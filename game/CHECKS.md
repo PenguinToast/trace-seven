@@ -39,6 +39,17 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Heist terminology and glossary · December 16, 2026
+
+Used the shared responsive runner with isolated accounts. The 68 emulated cases include the 29 ordinary sizes in both Chromium and WebKit, all ten iPhone Duo layouts, short landscape phones, the Chromium hinge, fold and safe-area overrides, and both mixed-input modes.
+
+- Across successive builds and retries, all 68 cases passed for the Safehouse, contacts, Corp files, the guide, Security, scout help, Vault, Dockworker, normal and urgent Audit, deck inspection, the raid tracker and briefing, guest Warehouse and the debrief. Checked rotation with Security open on ordinary layouts. Chromium touch cases included holding a keyword in the tracker.
+- Repeated the debrief check on the final build in all 68 layouts. In desktop WebKit, a focus scroll had dismissed the R&D definition. Verified direct focus, Tab from the preceding term (Option+Tab in WebKit), click or tap and Escape. The definition stayed visible on focus and dismissing it left the report open.
+- Finale intel, the guide and the deck editor passed across the matrix after rerunning timeouts. Checked the watched central and diverted ice, inner ice and open servers, localized ice types, glossary definitions, loan text, card inspection and returning to the editor. Checked text wrapping, scrolling, rotation and dismissal.
+- Hovering or holding a deck keyword showed its definition without a card preview. Tapping it still opened Inspect. Hovering and holding the card title still showed its preview. Used Chromium touch input and scripted WebKit holds in the deck editor with normal WebKit taps. WebKit tracker holds were not tested. In both mixed-input cases, a stationary mouse over the popup could dismiss it on touch release. It remained readable throughout the hold, matching the existing subroutine help in Runner Breakers.
+- Ran desktop Chromium walkthroughs in all 12 translated languages. Checked 125 Heist strings, 37 hint variants and 11 debrief outcomes against all 12 translation packs. Verified the Audit title and localized server names, plus active keyword definitions in English, Spanish and Simplified Chinese hints.
+- The build, type, language and release checks passed, along with 57 focused tests covering Heist, hints, saved outcomes, solo play and replay links. Verified the served scripts, styles and language packs on port 4310. No physical devices or native-speaker review.
+
 ## Layout during encounter updates · December 16, 2026
 
 ### Background Chrome profiles

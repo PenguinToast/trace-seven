@@ -10,7 +10,7 @@ import { Glyph } from './icons.tsx'
 import { connectionWarning, Frame, PlayNavigation, type SessionFrame } from './Frame.tsx'
 import { useTableAudio } from './audio.ts'
 import { boardCommand } from './client.ts'
-import { matchTitle } from './navigation.ts'
+import { heistTitle, matchTitle } from '../matchSearch.ts'
 import { useReplayAddress } from './useReplayAddress.ts'
 import { usePuzzleDay } from './puzzles.tsx'
 import { isCommunityPuzzle } from '../puzzles/author.ts'
@@ -138,7 +138,7 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
     { camp: 'Campaign', puzzles: 'Puzzles', home: 'Home', lobby: 'Multiplayer', archive: 'Match history', profile: 'Player profile', safehouse: 'Safehouse' }[backPage]
   const name = puzzle?.title ?? chapter?.title ?? matchTitle(b)
   const title = (playback?.solution ? t('Solution') + ' · ' : '') + (chapter && b.chapter ? two(b.chapter) + '　/　' : '') +
-    (puzzle ? puzzleTitle(puzzle, t) : chapter || b.runId === 'lessons' || b.heist ? t(name) : name)
+    (puzzle ? puzzleTitle(puzzle, t) : b.heist ? heistTitle(b.heist, t) : chapter || b.runId === 'lessons' ? t(name) : name)
 
   function back() {
     if (review.active && (review.returnSpot.current || puzzleStats || !fromHistory)) return review.closeReview()

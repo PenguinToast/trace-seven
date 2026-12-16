@@ -8,6 +8,7 @@ import { contractSite, contractTask, invitationEffect, invitationHelp, loanHelp,
 import { useHeistText, type HeistText } from './heistCards.tsx'
 import { isContact, network } from '../heist/contacts.ts'
 import { raidServer } from './table/raidGoals.ts'
+import { LessonContent } from './table/LessonText.tsx'
 import { Readout } from './table/Readout.tsx'
 import './heistTips.css'
 
@@ -23,7 +24,7 @@ const lessons = {
   outpost: ['Outpost'],
   invite: ['Invite'],
   watch: ['Corp response', watchText],
-  level: ['Security', 'Choose the Corp’s starting ice and credits at Headquarters. Raid defenses stay the same.'],
+  level: ['Security', 'Choose the Corp’s starting ice and credits at Headquarters. The ice in raids stays the same.'],
   contract: ['Contacts', invitationHelp],
 } as const
 type Lesson = keyof typeof lessons
@@ -50,7 +51,7 @@ function lessonText(lesson: Lesson, target: HTMLElement, { t, kitName, list }: H
       return [
         <>{site} · <Readout className="lessonTerm" label="Optional bonus"
           help={contractTask(value, t)}>{t('Optional bonus')}</Readout></>,
-        <>{invitationEffect(value, !!target.dataset.naturalAudit, t)} <BorrowTip card={loan} earned={state === 'Loan'} /></>,
+        <><LessonContent>{invitationEffect(value, !!target.dataset.naturalAudit, t)}</LessonContent> <BorrowTip card={loan} earned={state === 'Loan'} /></>,
       ]
     }
     const heading = t(title) + ' · ' + name
@@ -59,7 +60,7 @@ function lessonText(lesson: Lesson, target: HTMLElement, { t, kitName, list }: H
     if (state !== 'Unknown' && state !== '1/2')
       return [heading, t('You can add {card} to any heist deck. Invite {name} for an optional bonus at {site}.', { card: kitName(stock), name, site })]
     const missing = heistMissing ? heistMissing.split(' ').map(kitName) : []
-    const goal = value === 'journalist' ? t('Publish a stolen project on the Audit trail to meet Vera.')
+    const goal = value === 'journalist' ? t('Publish the stolen agenda on the Audit trail to meet Vera.')
       : t('Keep {kit} at debrief to meet {name}.', { kit: list(missing), name })
     return [heading, [goal, missing.length > 1 && t('Keep one per heist, even after a loss.'),
       t('This unlocks {card} for every heist.', { card: kitName(stock) })].filter(Boolean).join(' ')]
@@ -176,7 +177,7 @@ function Spotlight({ target, lesson, close }: {
     <section className="heistCallout">
       <div>
         <h2 id={id}>{title}</h2>
-        <p id={id + '-body'}>{body}</p>
+        <p id={id + '-body'}>{typeof body === 'string' ? <LessonContent>{body}</LessonContent> : body}</p>
         <div className="heistTipActions">
           <button className="primary" onClick={() => close('dismiss')}>{t('Got it')}</button>
           <button className="bare" onClick={() => close('skip')}>{t('Skip all tips')}</button>

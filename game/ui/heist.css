@@ -232,7 +232,8 @@
 .heistSignals strong::first-letter { text-transform: uppercase; }
 .heistSignals small { color: var(--dim); letter-spacing: 0; font-size: .69rem; }
 .heistGuards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.heistGuards > * { display: grid; justify-content: start; text-align: left; gap: 2px; padding: 6px 10px; }
+.heistGuards > * { text-align: left; padding: 6px 10px; }
+.heistGuards .heistLink { display: grid; justify-content: start; gap: 2px; }
 .heistIceList { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 154px), 1fr)); }
 .heistIceList .heistLink { display: grid; justify-items: start; padding: 6px 8px; }
 .heistIceList .heistLink > span { font-size: .84rem; }

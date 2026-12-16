@@ -56,7 +56,7 @@ export function heistRedraw(v: View) {
       return { redraw: false, reason: 'Keep the early funding for your runs and installs.' }
     if (route)
       return { redraw: false, reason: h.job === 'relay' && !lanes
-        ? 'Keep a decoder as another option while the central guards are unknown.'
+        ? 'Keep a decoder until you know which ice protects the central servers.'
         : 'Keep the breaker that covers a lane your pin leaves open.' }
     return { redraw: true, reason: 'Redraw for immediate funding or a breaker you can use on this job.' }
   }

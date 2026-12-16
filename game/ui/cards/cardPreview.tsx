@@ -280,8 +280,10 @@ export function CardPreview() {
         changes.observe(el, { attributeFilter: ['data-preview', 'data-seen', 'data-description', 'data-stat', 'data-action-note', 'data-limit-note'], subtree: true })
       }, touch ? 375 : 170)
     }
+    // Inline definitions inside an inspect button own hover and long press.
     const cardAt = (e: PointerEvent, selector: string) =>
-      e.target instanceof Element ? e.target.closest<HTMLElement>(selector) : null
+      e.target instanceof Element && !e.target.closest('.lessonTerm, .statTip')
+        ? e.target.closest<HTMLElement>(selector) : null
     const enter = (e: PointerEvent) => {
       if (dialog) return
       if (press) {

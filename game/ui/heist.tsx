@@ -16,7 +16,7 @@ import { CorpBrief, RivalName } from './heistOpposition.tsx'
 import { FinaleIntel, iceName } from './heistIntel.tsx'
 import { boardCommand } from './client.ts'
 import {
-  bank, recruited, supplyFor, currentSignature, ended, featuredSignature, planHeist, raid, raidCount, trainingRaid, urgentAudit, heistEdition, jobNames, leadFor, leadsFor, maxSecurity, nextHeist, offers,
+  bank, recruited, supplyFor, currentSignature, ended, featuredSignature, planHeist, raid, raidCount, trainingRaid, urgentAudit, heistEdition, jobName, jobNames, leadFor, leadsFor, maxSecurity, nextHeist, offers,
   usesRoster, rules, signatures, souvenirs, totalKits, usesEquipment, type Collection, type Heist, type Job, type RunnerKey,
 } from '../heist/model.ts'
 import { alternateFor, breakerSlot, choiceGains, equipmentFor, nextUnlock, rigFor, runnerFor, sideboardFor, spareBreakers, validGear, validSideboard } from '../heist/kits.ts'
@@ -44,7 +44,7 @@ import { routePreview } from './raidMap.tsx'
 import { Crew, Briefing, Network } from './heistRoute.tsx'
 import { levels } from './heistSymbols.ts'
 import { identityName, Modal, two } from './shared.tsx'
-import { LessonText } from './table/LessonText.tsx'
+import { LessonContent, LessonText } from './table/LessonText.tsx'
 import { Readout } from './table/Readout.tsx'
 import { RaidTrack, RaidBriefing, RaidResult } from './table/RaidBoard.tsx'
 import { ObjectiveRoute } from './table/ObjectiveRoute.tsx'
@@ -200,12 +200,12 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
   const { t } = language
   const earned = view?.heist
   if (earned?.scouts) h = { ...h, scouts: earned.scouts, dossier: { plan: earned.plan, ice: earned.ice } }
-  const plan = planFor(h)
+  const plan = planFor(h, t)
   const archives = archiveGuard(h)
   const ice = h.dossier?.ice
   const boss = bossFor(h)
   const response = responseFor(h, view?.heist?.scouted)
-  const moved = response?.triggered && raidServer(response.target, t)
+  const moved = response?.triggered && response.target
   const security = !h.sites && fitting && h.security > 1
   const ids = [...new Set([...h.intel, ...(view?.heist?.intel ?? []), ...Object.values(h.scouts ?? {}).filter(id => id !== null)])]
   const status = (s: 'hq' | 'rd') => view?.heist?.scouted?.includes(s) ? 'Report pending' :
@@ -224,24 +224,24 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
     {usesEquipment(h) && <div className="heistSignals">
       <span><small>{t('Corp plan')}</small><strong>{t(plan?.title ?? status('hq'))}</strong>
         {plan && t(plan.focus)}</span>
-      <span><small>{t('Main ice')}</small><strong>{t(ice ?? status('rd'))}</strong>
-        {ice && <>{t('11 of 15 · Starts on')} {moved || raidServer('remote1', t)}</>}</span>
+      <span><small><LessonText>Main ice</LessonText></small><strong>{t(ice ?? status('rd'))}</strong>
+        {ice && <>{t('11 of 15 · Starts on')} {raidServer(moved || 'remote1', t)}</>}</span>
     </div>}
     {h.edition && (h.security > 1 || reinforced(h, 'hq') || reinforced(h, 'rd')) && <div className="heistLinks heistGuards" aria-label={t("Starting ice")}>
       {(['hq', 'rd'] as const).map(server => {
         const name = server === 'hq' ? 'HQ' : 'R&D', id = knownDefense(h, server)
-        return id ? <CardLink key={server} id={id} note={t(name) + (moved === name ? ' ' + t('inner') : '') + ' · ' + t(cards[id].subtypes[0])} /> :
-          <span key={server}>{t(name)} · {t(id === null ? (moved === name ? 'Diverted guard only' : 'No ice') : view?.heist?.scouted?.includes(server) ? 'Pending' : 'Unknown')}</span>
+        return id ? <CardLink key={server} id={id} note={t(name) + (moved === server ? ' ' + t('inner') : '') + ' · ' + t(cards[id].subtypes[0])} /> :
+          <span key={server}><LessonContent>{t(name) + ' · ' + t(id === null ? (moved === server ? 'Diverted ice only' : 'No ice') : view?.heist?.scouted?.includes(server) ? 'Pending' : 'Unknown')}</LessonContent></span>
       })}
       {archives && (archives.ice
         ? <CardLink id={archives.ice} note={t('Archives') + ' · ' + t(cards[archives.ice].subtypes[0])} />
-        : <span>{t('Archives · Guarded')}</span>)}
+        : <span><LessonText>Archives · Ice</LessonText></span>)}
     </div>}
     {!usesEquipment(h) && h.security === 1 && <p>{t('No starting ice. The same ice can appear at every site.')}</p>}
     {(!!ids.length || plan || security) && <section>
       <h3>{[security && t(rules[h.rule].title), plan && t('Corp plan'), !!ids.length && t('Known ice')].filter(Boolean).join(' · ')}</h3>
       {security && <SecurityRule h={h} />}
-      {plan && <p>{t(plan.summary)}</p>}
+      {plan && <p><LessonContent>{plan.summary}</LessonContent></p>}
       <div className={'heistLinks' + (fitting ? ' heistIceList' : '')}>{ids.map(id => {
         const card = cards[id]
         // Printed values only. The Corp can still advance or modify the ice.
@@ -657,7 +657,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const routeTitle = map !== 'river' ? districts[map].name : trainingRaid(h) ? 'Your first heist' :
     h.stage === 1 ? 'Plot your route' : h.stage === raidCount(h) ? 'Last target' : 'Next target'
   const heading = done ? debrief(match) : fitting ? (h.sites ? 'Headquarters' : 'Choose equipment') :
-    choosing ? 'Choose one loot card' : h.sites && !resume && h.job !== 'hq' ? routeTitle : jobNames[h.job]
+    choosing ? 'Choose one loot card' : h.sites && !resume && h.job !== 'hq' ? routeTitle : jobName(h)
   const choices = choosing && <div className="heistChoices" role="group" aria-label={t("Loot")}>
     {options.map(id => {
       const kit = unlockFor(id)

@@ -1,3 +1,4 @@
+import { formatMessage } from '../engine/messageFormat.ts'
 import { theftTarget } from './contacts.ts'
 import type { Central, Heist, Site } from './model.ts'
 import type { CorpKey } from './plans.ts'
@@ -38,13 +39,14 @@ export function reinforced(h: Heist, lane: Central) {
 
 // Use only the reports earned so far for the player-facing forecast.
 // An unknown Security II slot could already contain a guard.
-export function theftWarning(h: Heist, site: Site, scouts = h.scouts) {
+export function theftWarning(h: Heist, site: Site, scouts = h.scouts, t = formatMessage) {
   const lane = h.stage === 1 ? 'hq' : 'rd'
   const guard = theftGuard(h, lane)
   if (h.job === 'hq' || site.audit || !guard || scouts?.[lane] || reinforced(h, lane)) return
   const zone = lane === 'hq' ? 'HQ' : 'R&D'
   const conditional = h.security === 2 && scouts?.[lane] === undefined
-  return zone + ' starts the finale with a ' + guard.type + (conditional ? ' if unguarded.' : '.')
+  return t(conditional ? '{0} starts the finale with a {1} if unguarded.' : '{0} starts the finale with a {1}.',
+    { 0: t(zone), 1: t(guard.type) })
 }
 
 // A scouted report describes base ice. Apply a successful theft when

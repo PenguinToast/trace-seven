@@ -3,7 +3,7 @@ import { useLanguage } from './i18n/language.tsx'
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cards } from '../catalog.ts'
 import { gameTips } from '../gameTips.ts'
-import { jobNames, raidCount } from '../heist/model.ts'
+import { jobName, raidCount } from '../heist/model.ts'
 import { usePuzzleCatalog } from './puzzleCatalog.ts'
 import { playerName, rival, type Brief } from '../protocol.ts'
 import { puzzleGoalMessage } from '../puzzles/messages.ts'
@@ -122,7 +122,7 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
       const label = heist ? heistNext(heist, profile.heist, t) : 'Plan a heist'
       return {
         title: 'Heist',
-        subtitle: h && t('Heist') + ' ' + two(h.attempt) + ' · ' + stage + ' · ' + t(jobNames[h.job]),
+        subtitle: h && t('Heist') + ' ' + two(h.attempt) + ' · ' + stage + ' · ' + t(jobName(h)),
         description: live ? score(live, t) : heist ? t(heist.reason ?? 'Your crew is ready for the next step.')
           : t('Raid three sites, build your rig with stolen gear, then take on the Corp at headquarters.'),
         action: live ? resume(live, 'Resume heist') : { label, run: () => nav.go('heist') },

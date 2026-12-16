@@ -21,7 +21,7 @@ export function GridReport({ h, compact }: { h: Heist; compact?: boolean }) {
     <span>{cut} <b>−{gridStrength}</b></span>
   </span>
   return <Readout className="heistTipLink" label={t('Finale ice strength')}
-    help="Your last raid diverted power to the other connected site. The strength change lasts for the whole finale, even if the Corp loses its upgrade.">
+    help={t('Your last raid diverted power to the other connected site. The strength change lasts for the whole finale, even if the Corp loses its upgrade.')}>
     <Glyph name="runner" />{cut} −{gridStrength} · {boosted} +{gridStrength} {t('strength')}
   </Readout>
 }
@@ -32,7 +32,7 @@ export function iceReport(ice: IceClass, t: Translate) {
 
 export function FinaleIntel({ h, open }: { h: Heist; open?: () => void }) {
   const { t } = useLanguage()
-  const plan = planFor(h)
+  const plan = planFor(h, t)
   const ice = h.dossier?.ice
   const scout = h.job !== 'hq'
   if (!open && !plan && !ice && !scout && !gridShift(h)) return null
@@ -41,7 +41,7 @@ export function FinaleIntel({ h, open }: { h: Heist; open?: () => void }) {
       {t('View finale intel')} <Glyph name="arrow" /></button> : <small>{t('Finale intel')}</small>}
     <div className="intelReports">
       {plan ? <Readout className="heistTipLink" label={t('Corp plan') + ' · ' + t(plan.title)}
-        help={t('HQ report.') + ' ' + t(plan.summary)}>
+        help={t('HQ report.') + ' ' + plan.summary}>
         <Glyph name="hq" />{t(plan.title)} · {t(plan.focus)}
       </Readout> : <span className="intelUnknown"><Glyph name="hq" />{t(scout ? 'HQ breach reveals plan' : 'Plan unknown')}</span>}
       {ice ? <Readout className="heistTipLink" label={t('Main ice') + ' · ' + t(iceName(ice).toLowerCase())} help={iceReport(ice, t)}>
