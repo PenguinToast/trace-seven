@@ -37,6 +37,41 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## R&D trashes, card readers and the live decision panel · December 16, 2026
+
+- Ran [the responsive matrix](#responsive-ui-checks) in Chromium and WebKit, including all ten Duo sizes, short landscape, folds, safe areas and mixed input. Used isolated two-seat matches. Checked one faceup R&D trash on access, one facedown R&D trash with three chosen HQ cards, four facedown cards together, and a stationary recap with reduced motion. Checked names, agenda points, the orientation of the cut, clearance from the controls and seats, the Runner’s projection and dismissal on Escape or rotation. The recap stayed clear of the hand. The large single reveal can temporarily cover it. On phone and desktop a subsequent credit action preserved the reading time, and input interrupted the effect.
+- Separately tested long titles and agenda points in English and all 12 translations with the game font and placeholder images in Chromium and WebKit at 320 × 568, 382 × 580, 390 × 844, 568 × 320, 594 × 368 and 669 × 867. Very long names can replace a thumbnail with a striped or solid edge. Recaps page by visibility and fit, display at most 12 names and report the total. Older individual trash events without orientation keep their original effect.
+- Held original image requests open during card and log previews and inspection in all 68 layouts. Checked the exact thumbnail, the switch to a decoded original without resizing the image, and a failed request falling back to the thumbnail. Used real clicks, taps and keyboard selection and simulated a held touch for the pinned preview.
+- Checked long logs and chats across all 68 layouts, both at the newest entry and while reading history. Exercised card inspection, Back, Escape, interrupted slides, incoming messages, unread jumps, scroll limits, tablet rotation and divider controls where available. WebKit rounded the newest log position by up to one pixel. The log header stays still. Feed rows can move out of view as their space shrinks.
+- Ran HQ into rezzed ice across all 68 layouts and checked both players’ turn banners. Passed priority, rotated ordinary touch windows and checked the Corp with reduced motion. Opened and dismissed card menus by context-menu event, hovered with desktop pointers and checked preview suppression with stacked tips and menus in both browsers.
+- One Chromium check at 385 × 571 missed the single reveal on the preceding build. It passed on retry, eight more reveals and the final build. At 844 × 390 the test once timed out waiting for the initial board during a rebuild. All four trash cases passed twice there on retry. Traced another 78 single reveals across the Chromium layouts on the final build. All were still present when sampled and dismissed on Escape or rotation.
+- The full 3,140-test suite passed at six concurrent files. An earlier concurrent run exhausted local PostgreSQL connections. Checked the release catalog, all translation packs and the production build. Device and fold checks used emulation. Physical phones and assistive technology were not exercised.
+
+
+### Foreground Chrome profile
+
+Compared three trials on the same fixtures as the [previous profile](#gpu-accelerated-chrome-gameplay--december-15-2026). Used Chrome for Testing 149.0.7827.55 at 1482 × 861, 2× display scale and about 120 Hz. Chrome reported ANGLE Metal on Apple M3 Max, with GPU compositing and rasterization enabled. The managed Chrome profile was untouched. The original build was `62efb3c2`. The common actions used `81a3b63a`. The final version `d231eef6` changes only the arrow in the heading of the new Archives animation.
+
+Pooled compositor frame reports across trials, counting each requested refresh once. A partial or late presentation got an update. A dropped update had no presentation. These counts include settling time and do not measure the physical display. Layout counts and total layout time per trial are medians.
+
+| Action | Full | Partial or late | Dropped | Layout passes | Layout (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Idle | 362 | 0 | 0 | 0 | 0 |
+| Hover over five cards in hand | 535 | 14 | 0 | 24 | 1.7 |
+| Inspect a card and back out | 319 | 0 | 0 | 9 | 4.1 |
+| Gain | 379 | 6 | 0 | 9 | 1.9 |
+| Draw | 368 | 19 | 0 | 14 | 3.3 |
+| Install | 372 | 15 | 0 | 19 | 5.7 |
+| Run HQ into rezzed ice | 381 | 12 | 0 | 101 | 9.0 |
+| Corp, three rapid payouts | 398 | 24 | 0 | 37 | 33.5 |
+| One faceup R&D trash on access | 1239 | 4 | 0 | 14 | 6.7 |
+| Four facedown R&D trashes from sabotage | 1464 | 9 | 0 | 20 | 9.6 |
+
+- Inspection fell from 30 missed updates to zero, 51 layout passes to 9 and 19.8 ms of paint to 6.9 ms. The panel resizes once, and the adjacent feeds use translations. An incoming turn keeps its own log key when the previous turn leaves the window.
+- Runs fell from 13 missed updates to zero. Median total layout fell from 19.6 to 9.0 ms and the longest individual layout from 11.66 to 3.15 ms. Chrome previously used PingFang SC for four spaces in an otherwise Menlo banner. After replacing them with em spaces, the whole string used Menlo. The median document layout count fell from 39 to 20. SVG roots accounted for 81 of the new 101 passes and about 2 ms together.
+- The two menu and tip rules now pass visibility to the preview through a CSS variable. Across five hovers, median style time fell from 107.4 to 55.7 ms. Style updates affecting over 400 elements fell from nine to zero. Partial or late presentations rose from 5 to 14 in this sample. Gain, Draw, Install and Run still had some broad style updates. All 24 partial or late presentations during the rapid payouts were in the first quarter second.
+- The initial Archives version used Lucida Grande for the arrow in the heading. Its longest layout reached 18.1 ms on a single trash and 51.3 ms on a group. Those three trials dropped 23 and 11 updates respectively. The final arrow is a static shape. With that change the longest layout was 2.6 ms for the single reveal and 4.3 ms for the recap. Neither dropped an update. Measured each new effect through the end of the flight plus 220 ms. The previous profile recorded shorter animations, so the frame totals cover different intervals.
+
 ## GPU-accelerated Chrome gameplay · December 15, 2026
 
 Used [the gameplay benchmark](bench/play.mjs) on build `62efb3c2` with a foreground Chrome for Testing 149.0.7827.55 window at 1482 × 861 CSS pixels, 2× display scale and about 120 Hz. Chrome reported ANGLE Metal on an Apple M3 Max with GPU compositing and rasterization enabled. The regular managed Chrome profile was untouched. The game kept its tinted match dialogs.

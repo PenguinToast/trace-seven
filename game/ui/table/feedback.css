@@ -1,4 +1,8 @@
+/* Both dialogs portal to body. Keep body the subject of :has() so adding
+   or removing a preview doesn't invalidate styles across the board. */
+body:has(> :is(.cardQuickMenu, .tipLayer)[open]) { --preview-visibility: hidden; }
 .hoverPreview {
+  visibility: var(--preview-visibility, inherit);
   pointer-events: none;
   position: fixed;
   inset: auto;

@@ -14,7 +14,6 @@ dialog.cardQuickMenu[open][data-side] {
 dialog.cardQuickMenu[open][data-side=corp] { --c: #ffb48c; }
 dialog.cardQuickMenu[open]::after { content: none; }
 dialog.cardQuickMenu::backdrop { background: transparent; backdrop-filter: none; }
-body:has(.cardQuickMenu[open]) .hoverPreview { visibility: hidden; }
 .cardQuickMenu :is(.quickInspect, .quickMove) {
   display: flex;
   align-items: center;

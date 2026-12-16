@@ -3,7 +3,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { useEffect } from 'react'
 import { isHoverMove } from '../device.ts'
 import type { Language } from '../i18n/translator.ts'
-import { cardSurface, fullArt, previewTranslation } from './cardArt.ts'
+import { cardSurface, fullArt, previewTranslation, rememberCardPrint, showLoadedPrint } from './cardArt.ts'
 import { useCardArt } from './artwork.ts'
 import { systemPrintingForArt } from './systemArt.ts'
 import { systemPreview } from './SystemRules.tsx'
@@ -244,7 +244,9 @@ export function CardPreview() {
           img.draggable = false
           img.className = 'hoverArt'
           const art = el.hasAttribute('data-printing') ? thumb : cardArt(thumb)
+          img.decoding = 'async'
           img.src = fullArt(art)
+          showLoadedPrint(img)
           preview.append(img)
           const print = systemPrintingForArt(thumb)
           const notes = print ? systemPreview(print, language) : translatedPreview(art, language)
@@ -333,6 +335,7 @@ export function CardPreview() {
     }
     const events = new AbortController()
     const options = { signal: events.signal, capture: true }
+    document.addEventListener('load', rememberCardPrint, options)
     document.addEventListener('pointermove', enter, options)
     document.addEventListener('focusin', e => {
       if (dialog || press || !(e.target instanceof Element) || !e.target.matches(':focus-visible')) return

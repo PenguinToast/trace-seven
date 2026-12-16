@@ -1,3 +1,5 @@
+import type { ArchiveLoss } from './archiveLoss.ts'
+import { readArchive, recapArchive, revealArchive } from './archiveMotion.ts'
 import { msg, serverName } from '../../engine/messages.ts'
 import { motionText } from './motionText.ts'
 import type { Artwork } from '../cards/artwork.ts'
@@ -121,10 +123,20 @@ function raisedCard(slot: HandSlot, mat: DOMRect, far: boolean) {
   return new DOMRect(x, top, width, height)
 }
 
-export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: View, after: View, positions: Map<string, DOMRect>,
+export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: ArchiveLoss[], before: View, after: View, positions: Map<string, DOMRect>,
   cardArt: Artwork, payment?: ReturnType<typeof handPicks>) {
   const table = document.querySelector<HTMLElement>('.table')!
   const arena = table.querySelector('.arena')!
+  if (document.documentElement.classList.contains('still')) {
+    if (!named.length) return
+    const mat = arena.getBoundingClientRect()
+    const overlay = cardFlight('trashFlight', { fill: 'none' })
+    overlay.layer.dataset.stationary = ''
+    overlay.layer.dataset.motionLayer = ''
+    const receipt = recapArchive(overlay, table, mat, pileDestination(table, 'corp', mat, 'discard'), named, cardArt, 0, true)
+    table.append(overlay.layer)
+    return readArchive(overlay, arena, mat, [arena], receipt, true)
+  }
   const chosen = sabotagedHQ(events, before.corp.hand, after.corp.hand)
     .flatMap(face => previousHandSlot(positions, face.uid) ?? []).slice(0, 5)
   const lostHQ = events.reduce((n, e) => n + (e.kind === 'sabotage' ? e.hq : 0), 0)
@@ -138,7 +150,9 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
     const mat = arena.getBoundingClientRect()
     const overlay = cardFlight('trashFlight')
     const { layer, moves, fx } = overlay
+    layer.dataset.motionLayer = ''
     const anchors = [arena]
+    let receipt: ReturnType<typeof recapArchive> | undefined
     const shown = new Set<string>()
     const old = [...before.rig, ...before.servers.flatMap(s => [...s.root, ...s.ice])]
     for (const side of new Set(events.map(e => e.side))) {
@@ -149,6 +163,8 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
         losses.hq += e.hq
         losses.rd += e.rd
       }
+      const archives = side === 'corp' ? named : []
+      const single = archives.length === 1 && losses.rd + batch.filter(e => e.zone === 'deck').length === 1
       const lost = losses.hq + losses.rd
       const sites = lost ? sabotageSites(table, mat, pile) : undefined
       const end = sites?.end ?? pile
@@ -159,7 +175,7 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
         const cuts = hqCuts(chosen, before, mat, sites)
         for (const key of ['hq', 'rd'] as const) {
           const amount = losses[key]
-          if (!amount) continue
+          if (!amount || (single && key === 'rd')) continue
           const source = sites[key]
           if (source.el) anchors.push(source.el)
           const arc = losses.hq && losses.rd ? (key === 'hq' ? -18 : 18) : 0
@@ -188,6 +204,7 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
         }
       }
       for (const e of batch) {
+        if (single && e.zone === 'deck') continue
         const slot = departing.get(e)
         const lift = slot && !slot.surface.matches('.choiceTile')
         const box = lift ? raisedCard(slot, mat, side !== before.side) :
@@ -202,7 +219,7 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
         // A facedown replacement has no ID for the Runner. A paid trash
         // during access, by contrast, can reveal the face to both players.
         const face = e.id && prior?.id === e.id ? prior : { id: e.id, uid: e.uid ?? '' }
-        const image = slot ? departingArt(slot) : previousFace(side, face, cardArt)
+        const image = slot ? departingArt(slot) : previousFace(side, e.facedown ? undefined : face, cardArt)
         const reveal = slot?.back && e.id ? previousFace(side, face, cardArt) : undefined
         arrival = Math.max(arrival, sever(overlay, box, end, image, side, count * stagger, batch.length > 1,
           lift ? { slot, ms: reveal ? 175 : 140, reveal } : undefined))
@@ -219,6 +236,14 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
           layer.append(label)
           fx(label, [{ opacity: 1 }, { opacity: 1, offset: .72 }, { opacity: 0 }], 410)
         }
+      }
+      if (single) {
+        const source = sites?.rd ?? pileDestination(table, 'corp', mat, 'deck')
+        if (source.el) anchors.push(source.el)
+        // Let any chosen HQ cards complete their own cuts first.
+        arrival = revealArchive(overlay, mat, source, end, archives[0], cardArt, arrival)
+      } else if (archives.length) {
+        receipt = recapArchive(overlay, table, mat, end, archives, cardArt, arrival + 85)
       }
       if (arrival) fx(part(layer, 'trashImpact', end.x, end.y), [
         { opacity: 0, scale: '.32' }, { opacity: .95, scale: '.49', offset: .18 }, { opacity: 0, scale: '1.28' },
@@ -242,7 +267,7 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
     }
     if (!moves.length) return
     table.append(layer)
-    return finishDeparture(layer, moves, ...anchors)
+    return named.length ? readArchive(overlay, arena, mat, anchors, receipt) : finishDeparture(layer, moves, ...anchors)
   }
   // A fixed mat needs no pan. Replace the chosen cards before the first
   // paint, while their neighbors start closing the gaps.

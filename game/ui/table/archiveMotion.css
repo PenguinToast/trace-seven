@@ -1,0 +1,155 @@
+.archiveTint {
+  background: #0813217d;
+  border-radius: 12px;
+}
+.archiveCut > *, .archiveReveal > * { position: absolute; }
+.archiveCard { inset: 0; perspective: 720px; }
+:is(.archiveReveal, .archiveRecap) {
+  --visibility: #87ecd0;
+  --rim: var(--visibility);
+  font: 18px/1.1 cond;
+  color: #f4f9ff;
+}
+:is(.archiveReveal, .archiveRecap)[data-private=true] {
+  --visibility: #ffd49b;
+  --rim: repeating-linear-gradient(55deg, #db986a 0 3px, #292333 3px 6px);
+}
+.archiveCard .cardart, .archiveThumb {
+  border: 3px solid transparent;
+  background: var(--rim);
+}
+.archiveReveal > :is(.archiveTitle, .archiveRoute), .archiveRecap {
+  border: 1px solid #928acc;
+  border-radius: 7px;
+  background: linear-gradient(110deg, #0d2434, #151e35 72%);
+  box-shadow: 0 4px 14px #010711bd;
+}
+.archiveReveal > :is(.archiveTitle, .archiveRoute) {
+  left: 50%;
+  translate: -50%;
+  width: max-content;
+  max-width: var(--room);
+}
+.archiveReveal > .archiveRoute { bottom: calc(100% + 6px); }
+.archiveReveal > .archiveTitle {
+  top: calc(100% - 2px);
+  min-width: 100%;
+  text-align: center;
+  padding: 5px 9px;
+}
+.archiveRoute {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 3px 10px;
+  padding: 5px 7px;
+  font-size: 15px;
+}
+.archivePath { color: #c9d5ff }
+/* Barlow has no arrow. Avoid a cold fallback font during the lift. */
+.archivePath > span {
+  display: inline-block;
+  width: .88em;
+  height: .62em;
+  vertical-align: .02em;
+  margin-inline: .26em;
+  background: currentColor;
+  clip-path: polygon(0 42%, 77% 42%, 53% 11%, 61% 0, 100% 50%, 61% 100%, 53% 89%, 77% 58%, 0 58%);
+}
+.archiveVisibility {
+  display: flex;
+  align-items: center;
+  position: relative;
+  gap: 6px;
+  color: var(--visibility);
+}
+.archiveVisibility::before {
+  content: '';
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid;
+  border-radius: 85% 15%;
+  transform: scaleY(.75) rotate(45deg);
+  background: radial-gradient(circle, currentColor 2px, transparent 2.5px);
+}
+[data-private=true] .archiveVisibility::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  width: 2px;
+  height: 18px;
+  background: currentColor;
+  box-shadow: 0 0 0 1px #151e35;
+  rotate: -45deg;
+}
+.archivePoints { color: #ffe19d; font-size: .85em; }
+.archiveReveal .archivePoints { display: inline-block; margin-left: 7px; }
+.archiveTitle { overflow-wrap: anywhere; text-wrap: balance; }
+.archiveKind { color: #bbcfdf; font-size: .81em; }
+.archiveRecap {
+  translate: -50% -50%;
+  border-left: 3px solid #bbaaf8;
+  z-index: 3;
+  opacity: 0;
+}
+.archiveRows { display: grid; }
+.archiveRecap[data-layout=tiles] .archiveRows { grid-template-columns: 1fr 1fr; }
+.archiveRecap[data-layout=tiles] .archiveRow:nth-child(even) { border-left: 1px solid #425065; }
+.archiveRow {
+  min-height: var(--row);
+  min-width: 0;
+  padding: 2px 6px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-top: 1px solid #425065;
+}
+.archiveRow:only-child { grid-column: 1 / -1; }
+.archiveThumb {
+  overflow: hidden;
+  border-width: 2px;
+  border-radius: 4px;
+  height: calc(var(--row) - 9px);
+  width: min(42px, calc(var(--row) - 5px));
+  flex: none;
+}
+.archiveThumb img {
+  object-fit: cover;
+  object-position: 50% 24%;
+  transform: scale(1.5);
+  transform-origin: 50% 24%;
+  animation: none;
+}
+.archiveThumb[data-ice] img { object-position: center 80%; transform-origin: 50% 74%; }
+.archiveRecap[data-compact][data-layout=list] .archiveKind { display: none; }
+.archiveRecap[data-compact] .archivePoints { display: inline-block; margin-left: 4px; }
+.still .trashFlight[data-stationary] { display: block; }
+@media (max-width: 700px), (max-height: 500px) {
+  .archiveRecap, .archiveReveal { font-size: 16px; line-height: 1.05; }
+  .archiveRoute { font-size: 14px; }
+  .archiveRecap[data-compact] .archiveRoute { font-size: 13px; padding: 4px; }
+  .archiveRow { padding-inline: 5px; gap: 5px; }
+}
+@media (max-width: 350px), (max-height: 350px) {
+  .archiveRecap { font-size: 14px; }
+  .archiveThumb { width: 32px; }
+}
+@media (max-height: 350px) {
+  .archiveReveal > .archiveRoute {
+    bottom: calc(100% + 4px);
+    font-size: 13px;
+    padding: 4px 6px;
+    gap: 2px 8px;
+  }
+}
+.archiveRecap[data-tight] .archiveTitle { font-size: 13px; line-height: 1.07; }
+.archiveRecap[data-tight] .archiveRow { padding: 1px 4px; gap: 4px; }
+.archiveRecap[data-tight] .archiveKind { display: none; }
+.archiveRecap[data-tight] .archiveThumb { width: 24px; height: min(30px, calc(var(--row) - 5px)); }
+.archiveRecap[data-tight] .archivePoints { display: inline; margin-left: 4px; }
+/* On a tiny mat with long titles, keep the striped or solid edge. */
+@media (max-width: 400px) {
+  .archiveRecap[data-tight][data-compact][data-layout=tiles] .archiveThumb { width: 4px; }
+}

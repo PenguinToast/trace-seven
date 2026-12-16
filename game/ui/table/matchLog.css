@@ -244,6 +244,13 @@ button.eventCard:is(:hover, :focus-visible) {
 }
 .tape .recentLatest[data-new] { background: color-mix(in srgb, var(--c) 12%, transparent); }
 .deskFeeds:has([data-log-hidden]) .recentLatest { display: none; }
+.recentWindow {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: clip;
+}
+[data-playback] .recentWindow { display: contents; }
 .recentStream,
 .eventStream {
   min-height: 0;
@@ -327,6 +334,7 @@ button.eventWhen:focus-visible { outline-offset: -3px; }
   color: white;
 }
 .eventHover {
+  aspect-ratio: 5/7;
   position: absolute;
   pointer-events: none;
   width: min(294px, 30vw, 48vh);
@@ -513,6 +521,9 @@ button.bare.eventExpand {
   background: none;
 }
 .eventPreview img {
+  /* Don't let the arrival of a larger print resize the preview. */
+  contain: size;
+  contain-intrinsic-size: 500px 700px;
   width: auto;
   max-width: 100%;
   max-height: calc(100% - 42px);

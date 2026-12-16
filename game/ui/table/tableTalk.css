@@ -336,7 +336,9 @@ dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
   flex-direction: column;
   min-height: 0;
 }
-.chatRail { flex: 0 1 auto; }
+/* The header can travel through the log's vacated space above the
+   divider. Keep moving messages out of the decision controls below. */
+.chatRail { flex: 0 1 auto; clip-path: inset(-100vh -2px 0); }
 .chatGrip {
   display: grid;
   place-content: center;
@@ -399,7 +401,6 @@ dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
 .chatPanel :is([role=alert], small) { margin: 0; padding: 0 8px 6px; font-size: .88rem; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not(.still) .chatBody { animation: chatPanelIn .22s cubic-bezier(.18,.68,.28,1); }
-  :root:not(.still) .chatRail:not([data-dragging]) { transition: height .18s ease-out; }
   .chatGrip, .chatRail .chatButton svg { transition: color .16s, background .16s, rotate .2s; }
   :root:not(.still) .deskFeeds:has(.chatBar) .recentStream { animation: chatLogIn .18s ease-out; }
   .chatButton { transition: background-color .18s, border-color .18s, color .18s; }

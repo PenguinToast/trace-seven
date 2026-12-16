@@ -15,7 +15,6 @@ body dialog.tipLayer[open] {
 }
 dialog.tipLayer[open]::after { content: none; }
 dialog.tipLayer::backdrop { background: transparent; backdrop-filter: none; }
-body:has(.tipLayer[open]) .hoverPreview { visibility: hidden; }
 /* Keep the next card in the fan from obscuring the highlighted copy. */
 .table .hand .cardWrap[data-tip-card] { z-index: 8; }
 .tipShade { position: absolute; inset: 0; pointer-events: none; }

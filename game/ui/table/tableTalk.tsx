@@ -117,14 +117,17 @@ function ChatPreview({ recent, shared, inline, dismiss, reply }: {
 // Wide desks can keep the match log in view even in solo play. Touch
 // layouts and split screens need the space for choices and the keyboard.
 export function useChatDock() {
-  const [layout, setLayout] = useState<'compact' | 'log' | 'chat'>('compact')
+  const [layout, setLayout] = useState<'compact' | 'inline' | 'log' | 'chat'>('compact')
   const [dock, attach] = useState<HTMLDivElement | null>(null)
   useLayoutEffect(() => {
     const compact = matchMedia('(max-width: 1080px), (max-height: 559px), (orientation: portrait), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2)')
+    // Smaller phones only have the log dialog. Skip building an
+    // invisible second history on each move. CSS fits it on larger mats.
+    const inline = matchMedia('(min-width: 680px) and (min-height: 651px), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2)')
     const hover = matchMedia('(hover: hover)')
-    const update = () => setLayout(compact.matches ? 'compact' : hover.matches ? 'chat' : 'log')
+    const update = () => setLayout(compact.matches ? (inline.matches ? 'inline' : 'compact') : hover.matches ? 'chat' : 'log')
     update()
-    const queries = [compact, hover]
+    const queries = [compact, inline, hover]
     for (const query of queries) query.addEventListener('change', update)
     return () => { for (const query of queries) query.removeEventListener('change', update) }
   }, [])

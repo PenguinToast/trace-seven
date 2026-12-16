@@ -13,6 +13,7 @@ import { runReminder, runSourceFace } from './runReminder.ts'
 import { runWarning } from './board.ts'
 import type { View } from '../../types.ts'
 import type { BoardControls } from './useTableControls.ts'
+import { stageSeparator } from './presentation.ts'
 import './relay.css'
 
 type Props = { controls: BoardControls; stage: Message }
@@ -66,7 +67,7 @@ export function TurnRibbon({ controls, stage, handOnly }: Props & { handOnly: bo
   if (handOnly) return <div className={'divider ' + v.side}><small>{t('Your hand')}</small></div>
   const turn = v.phase === 'mulligan' ? t('Opening hands')
     : v.phase === 'start-window' || v.phase === 'end-window' ? translate(stage)
-    : t(v.active === 'corp' ? 'Corp turn' : 'Runner turn') + (v.phase === 'action' || v.phase === 'choice' ? '' : '　/　' + translate(stage))
+    : t(v.active === 'corp' ? 'Corp turn' : 'Runner turn') + (v.phase === 'action' || v.phase === 'choice' ? '' : stageSeparator + translate(stage))
   // A local selection can preview the run before payment. Only the
   // public projection supplies the source once the card is played.
   const source = v.run?.replacement?.source ?? v.runSource ?? (!v.run && chosen?.id &&
@@ -77,7 +78,7 @@ export function TurnRibbon({ controls, stage, handOnly }: Props & { handOnly: bo
     {source && cards[source.id] ? <Relay key={source.uid} source={source} controls={controls} stage={stage} /> :
       <small className={v.run ? 'runphase' : ''}>
         {v.run
-          ? <>{v.run.traversal !== null && <><Glyph name="bolt" /> {t('Run')}　/　</>}{displayKeywords(translate(stage), undefined, language, english(stage))}</>
+          ? <>{v.run.traversal !== null && <><Glyph name="bolt" /> {t('Run') + stageSeparator}</>}{displayKeywords(translate(stage), undefined, language, english(stage))}</>
           : <span className="turnTitle">{turn}</span>}
       </small>}
     <span className="turnRail" aria-hidden />

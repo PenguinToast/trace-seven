@@ -7,7 +7,7 @@ import { cardStats } from './cards/cardStats.ts'
 import { TokenSummary } from './cards/CardTokens.tsx'
 import { AbilityLimitDetails } from './cards/AbilityLimits.tsx'
 import { useCardArt } from './cards/artwork.ts'
-import { fullArt } from './cards/cardArt.ts'
+import { CardPrint } from './cards/CardPrint.tsx'
 import { supported } from '../registry.ts'
 import type { Face } from '../types.ts'
 import { playSpeeds } from '../playSpeed.ts'
@@ -176,7 +176,7 @@ function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
         return <section key={i} data-active-face={i === current || undefined}>
           <button className="bare" data-preview={cardArt(side.art)} onClick={() => show(i)}
             aria-label={t('View full card') + ' · ' + side.title} aria-haspopup="dialog">
-            <img src={fullArt(cardArt(side.art))} alt={side.title} />
+            <CardPrint art={cardArt(side.art)} alt={side.title} />
           </button>
           <div>
             <small>{t(i === current ? face ? 'Active face' : 'Starting face' : 'Other face')}</small>
@@ -195,7 +195,7 @@ function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
       })}
     </div>
     {zoom != null && faces[zoom] && <Modal close={() => show(undefined)} label={faces[zoom].title}>
-      <img className="identityZoom" src={fullArt(cardArt(faces[zoom].art))} alt={faces[zoom].title} />
+      <CardPrint className="identityZoom" art={cardArt(faces[zoom].art)} alt={faces[zoom].title} />
     </Modal>}
   </>
 }
@@ -222,7 +222,7 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
         {zoom && <Modal close={() => enlarge(false)} label={localized?.title}>
           <img className="printZoom" src={art} alt={localized?.title} />
         </Modal>}
-      </> : <img src={fullArt(art)} alt={localized?.title} />)}
+      </> : <CardPrint art={art} alt={localized?.title} />)}
       <div>
         <small>{c ? <>{statText(t(c.type), c.type)}{subtypeText(c.subtypes)}</> : t('Encrypted')}</small>
         {multiple && c ? <IdentityFaces key={c.id} card={c} face={face} /> : <h2>{localized?.title || t('Facedown')}</h2>}

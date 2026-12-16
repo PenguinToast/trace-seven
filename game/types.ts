@@ -345,6 +345,8 @@ export type TrashEvent = Partial<ActionLink> & {
   uid?: string
   id?: string
   removed?: boolean
+  // Corp view of R&D entering Archives, before any subsequent reveal.
+  facedown?: boolean
 }
 export type SabotageEvent = {
   kind: 'sabotage'

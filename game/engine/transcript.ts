@@ -467,6 +467,8 @@ export class Transcript {
       if (from) event.from = from
       if (after.zone === 'other') event.removed = true
       if (isVisible(viewer, after)) event.id = before.id
+      if (side === 'corp' && zone === 'deck' && after.zone === 'discard' && history.hasSeatView(side))
+        event.facedown = !after.faceup
       if (zone === 'installed' || zone === 'hosted' || (zone === 'hand' && history.hasSeatView(side)))
         event.uid = before.uid
       history.push(text, event, receipt ? { entry: receipt.owner } : cause)

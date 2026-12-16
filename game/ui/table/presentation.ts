@@ -121,6 +121,10 @@ export function pileOf(menu: Menu, a?: Action) {
   return f && sides.find((s) => menu.piles[s].has(f))
 }
 
+// Standard em spaces avoid a cold CJK font fallback on an otherwise
+// Latin-script run ribbon, including the separator inside the stage.
+export const stageSeparator = '\u2003/\u2003'
+
 const runPhases: Record<string, string> = {
   initiation: 'Run begins',
   'approach-ice': 'Approach ice',
@@ -142,7 +146,7 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
   const attacked = serverName(v.servers.find(s => s.id === v.run?.server)?.label ?? 'Former remote')
   const stage = !v.run ? phase
     : v.run.replacement && ['success', 'breach', 'access'].includes(v.run.phase) ? joinMessages([attacked, msg('Success')])
-    : joinMessages([attacked, phase], v.runSource ? ' · ' : '　/　')
+    : joinMessages([attacked, phase], v.runSource ? ' · ' : stageSeparator)
   const autoFocus = v.focus?.id ? v.focus : undefined
   const focus = chosen || autoFocus || (v.pickGroup ? resolvingCard(v) : undefined)
   // A decision before passing can be easy to miss when the card is offscreen.

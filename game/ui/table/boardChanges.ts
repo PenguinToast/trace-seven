@@ -1,3 +1,4 @@
+import { rdFacedown } from './archiveLoss.ts'
 import { cardMotion, iceTypes, recordedMotion, signed, statFeedback, statLabel, statRange, statReasons, statSource, type NumericStat } from './statFeedback.ts'
 import { appendLabel, cardAlias, cardMention, cardName, english, joinMessages as join, labeled, msg, named, serverName, serverSlot, type Message } from '../../engine/messages.ts'
 import * as L from '../../engine/logMessages.ts'
@@ -25,6 +26,7 @@ export type ClickMotion = { from: number; to: number; effects?: ClickChange[] }
 export type MemoryMotion = { from: number; to: number; oldLimit: number; limit: number; filled: boolean }
 export type HandLimitMotion = { from: number; to: number; source?: { id: string; uid?: string }; damageAt?: number }
 export type BoardChange = {
+  archiveFacedown?: boolean
   inlineMessage?: Message
   labelMessage?: Message
   compactMessage?: Message
@@ -588,6 +590,7 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         const summary = named('Sabotage {n}', { n: split })
         changes.push({ side, target: 'discard', ...receipt(logMessage, summary), ...compact(summary),
           faces: ids?.map((id, i) => ({ id, uid: 'sabotage-' + i })) })
+        if (rdFacedown(event, current.side)) changes.at(-1)!.archiveFacedown = true
         break
       }
       case 'trash': {
@@ -595,6 +598,8 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         if (event.removed) pulse('removed', trash ? join([trash, msg('Removed from game')]) : msg('Removed from game'))
         else if (event.id) pulse('discard', trash)
         else fromLog('discard')
+        const facedown = rdFacedown(event, current.side)
+        if (facedown !== undefined) changes.at(-1)!.archiveFacedown = facedown
         if (event.owner && event.role && !event.removed)
           changes.at(-1)!.movement = { owner: event.owner, role: event.role,
             card: event.id && event.uid ? { id: event.id, uid: event.uid } : undefined }

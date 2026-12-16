@@ -297,7 +297,7 @@ export function Arena({ controls: live, intro, covered, stage, opponentHand }: P
       ) : (
         controls.editor
           ? <button className="bare" aria-haspopup="dialog" onClick={() => controls.editor?.zone('rig')}>＋ {t('Runner rig')}</button>
-          : <small>—　{t('Runner rig')}　—</small>
+          : <small>{'—\u2003'}{t('Runner rig')}{'\u2003—'}</small>
       )}
     </div>
   )
