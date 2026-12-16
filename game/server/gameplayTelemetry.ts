@@ -77,6 +77,11 @@ export function gameplayMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
     description: 'Successful live engine rebuilds including storage and any failed incremental attempt.', unit: 's',
     advice: { explicitBucketBoundaries: [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 15] },
   })
+  const commits = meter.createHistogram('trace7_postgres_commit_duration_seconds', {
+    description: 'Game write COMMIT round trips, including attempts without an acknowledgement.', unit: 's',
+    advice: { explicitBucketBoundaries: [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1] },
+  })
+  seedHistogram(commits)
   const adaptive = meter.createCounter('trace7_adaptive_decisions_total')
   const duration = meter.createHistogram('trace7_match_duration_seconds', {
     description: 'Wall time from deal to first finish, including time away from the table.', unit: 's',
@@ -148,6 +153,7 @@ export function gameplayMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
     }
   }
   return {
+    commit(ms: number) { commits.record(ms / 1000) },
     started(m: Match, view: View) {
       started.add(1, { mode: modeOf(m) })
       firstResult(m, view)

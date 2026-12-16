@@ -99,9 +99,13 @@ export function commandPolicy(value: unknown, guest: boolean, frame?: Fields) {
   return { op, ...operations[op], cost, admin: Object.hasOwn(adminOperations, op) }
 }
 
-function checkBoard(m: Match, p: Fields) {
+// Concede and Abandon remain valid as play advances on the same branch.
+// A rewind or reopening creates a different branch and invalidates both.
+function checkBoard(m: Match, p: Fields, allowAdvance = false) {
+  const { revision } = p
   check(
-    p.revision === m.revision && p.branch === m.branch,
+    p.branch === m.branch && (revision === m.revision || (allowAdvance && typeof revision === 'number' &&
+      Number.isSafeInteger(revision) && revision >= 0 && revision < m.revision)),
     'The board changed. Select the action again.',
     'stale_board',
   )
@@ -128,7 +132,7 @@ function vote(votes: Side[], side: Side, accept: unknown) {
 async function decide(
   { store, quota }: CommandContext, m: Match, side: Side, op: 'move' | 'rewind' | 'answer', p: Fields,
 ) {
-  checkBoard(m, p)
+  checkBoard(m, p, op === 'move' && p.key === 'concede')
   const finished = !!m.winner
   const previousActivity = roomActivityMinute(m)
   if (m.winner) {
@@ -285,7 +289,7 @@ export async function handleCommand(
       const m = await store.get('matches', latest.id)
       check(m.heist && !m.room && m.seats.runner.owner === owner && m.seats.corp.owner === 'AI',
         'This is not your solo heist.')
-      checkBoard(m, p)
+      checkBoard(m, p, true)
       check(!m.heistAbandoned && !ended(m), 'This heist has already ended.', 'heist_ended')
       // The last raid may already be complete. Its recorded outcome
       // stays intact. Only a live board needs a terminal move.

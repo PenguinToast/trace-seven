@@ -8,6 +8,7 @@ import { queueLane, queueWork, type QueueJob, type QueueWork } from './queues.ts
 import { seedHistogram } from './histogram.ts'
 import { storageTables, type storageUsage } from './storageUsage.ts'
 import { gameplayMetrics, type GameplayTelemetry } from './gameplayTelemetry.ts'
+import type { Rejection } from './validation.ts'
 
 const routes = ['health', 'api', 'asset', 'other'] as const
 const outcomes = ['ok', 'rejected', 'error', 'disconnected'] as const
@@ -22,6 +23,17 @@ export type HttpRoute = (typeof routes)[number]
 export type MeasuredCommand = 'hello' | 'invalid' | ReturnType<typeof commandPolicy>
 export type CommandOutcome = (typeof outcomes)[number]
 
+// Both replicas share a 6,000-sample scrape during rollout. Seed a small
+// set of useful pairs so even the first rejection after an idle scrape
+// counts. Tempo keeps the exact operation and validation details.
+const rejectionReasons = {
+  move: ['stale_board', 'match_over', 'unavailable_action', 'session', 'missing_receipt', 'rate_limit', 'receipt_conflict'],
+  solo: ['open_limit', 'missing_receipt', 'rate_limit'],
+  rewind: ['stale_board', 'open_limit', 'missing_receipt'],
+  abandonHeist: ['stale_board', 'heist_changed', 'heist_ended', 'missing_receipt'],
+  other: ['open_limit', 'session', 'missing_receipt', 'rate_limit'],
+} satisfies Record<string, Rejection[]>
+
 export interface GameTelemetry {
   gameplay?: GameplayTelemetry
   queued(work: QueueJob, run: Job, prior?: FrameRoute['op']): Job
@@ -32,7 +44,7 @@ export interface GameTelemetry {
   socketUpgrade(outcome: (typeof upgrades)[number]): void
   socketClosed(reason: CloseReason): void
   queueWait(durationMs: number, work?: FrameRoute['work']): void
-  command(request: MeasuredCommand, outcome: CommandOutcome, durationMs: number): void
+  command(request: MeasuredCommand, outcome: CommandOutcome, durationMs: number, rejection?: Rejection): void
   shutdown(): Promise<void>
 }
 
@@ -110,9 +122,9 @@ export function createTelemetry(env: NodeJS.ProcessEnv = process.env): GameTelem
       metrics.http(method, route, status, ms)
       if (Number.isFinite(ms) && ms >= 0) traces.http(httpLabels(method, route, status), ms, status, request)
     },
-    command(request, outcome, ms) {
-      metrics.command(request, outcome, ms)
-      traces.command(request, outcome)
+    command(request, outcome, ms, rejection) {
+      metrics.command(request, outcome, ms, rejection)
+      traces.command(request, outcome, rejection)
     },
     shutdown() {
       stopping ??= Promise.all([metrics.shutdown(), traces.shutdown()]).then(() => {})
@@ -182,6 +194,11 @@ function createMetrics(env: NodeJS.ProcessEnv): GameTelemetry {
   for (const kind of ['hello', 'invalid', 'read', 'write'])
     for (const outcome of outcomes) seedHistogram(command, { kind, outcome })
   for (const path of ['hello', 'invalid', ...commandNames]) seedHistogram(operation, { path })
+  const rejected = meter.createCounter('trace7_websocket_write_rejections_total', {
+    description: 'Rejected writes by operation and common reason, independent of trace delivery.',
+  })
+  for (const [path, reasons] of Object.entries(rejectionReasons))
+    for (const reason of [...reasons, 'other']) rejected.add(0, { path, reason })
 
   const handshakes = meter.createCounter('trace7_websocket_upgrades_total', {
     description: 'HTTP upgrades accepted or refused before the game hello.',
@@ -241,13 +258,18 @@ function createMetrics(env: NodeJS.ProcessEnv): GameTelemetry {
     queueWait(ms, work = 'command') {
       if (Number.isFinite(ms) && ms >= 0) wait.record(ms / 1000, { work: queueLane(work) })
     },
-    command(request, outcome, ms) {
+    command(request, outcome, ms, rejection) {
       if (!Number.isFinite(ms) || ms < 0) return
       // The dispatcher passes the allowlisted policy, never the raw wire operation.
       const kind = typeof request === 'string' ? request : request.access
       const path = typeof request === 'string' ? request : request.op
       command.record(ms / 1000, { kind, outcome: outcomes.includes(outcome) ? outcome : 'error' })
       operation.record(ms / 1000, { path })
+      if (kind === 'write' && outcome === 'rejected') {
+        const op = Object.hasOwn(rejectionReasons, path) ? path as keyof typeof rejectionReasons : 'other'
+        const reasons: Rejection[] = rejectionReasons[op]
+        rejected.add(1, { path: op, reason: rejection && reasons.includes(rejection) ? rejection : 'other' })
+      }
     },
     shutdown() {
       // Readiness and graceful socket drain take priority over a final batch.

@@ -3,7 +3,6 @@ import type { BoardPointer, PointerTarget } from '../protocol.ts'
 import type { Side, View } from '../types.ts'
 import type { PlayerConnection } from './commands.ts'
 import type { Head, Match } from './model.ts'
-import { budget, sendEncoded, socketActive } from './transport.ts'
 import { identifier, isRecord, type Fields } from './validation.ts'
 
 function locations(v: View) {
@@ -60,7 +59,11 @@ function readTarget(value: unknown, ids: Set<string>): PointerTarget | null | un
       ids.has(kind + ':' + id) && percent(x) && percent(y)) return { kind, id, x, y }
 }
 
-export function pointerRelay(connections: Map<WebSocket, PlayerConnection>) {
+// Command policy and telemetry also load the board helpers in Node. Only
+// the running server needs the WebSocket transport supplied by Bun.
+type PointerTransport = Pick<typeof import('./transport.ts'), 'budget' | 'sendEncoded' | 'socketActive'>
+
+export function pointerRelay(connections: Map<WebSocket, PlayerConnection>, { budget, sendEncoded, socketActive }: PointerTransport) {
   const limit = budget(20, 12)
   return {
     // Fail closed between a committed policy/board change and its checked

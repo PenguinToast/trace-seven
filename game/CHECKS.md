@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Interrupted moves and write diagnostics · December 16, 2026
+
+All 68 [responsive layouts](#responsive-ui-checks) passed with reduced motion, including short landscape phones, every iPhone Duo size, fold and safe-area overrides, and both mixed-input modes. In the local game, opened and read What’s new, dropped an opening-hand decision before delivery, reconnected and verified one saved decision. Held an off-turn concession until the opponent took a credit and verified one result. Dropped a Heist abandonment and verified the reconnect ended the attempt. WebKit timed out loading the home page at 540×720 and 720×540 during the initial run. Both passed the same walkthrough on rerun. Used disposable PostgreSQL schemas and simulated socket interruptions. Physical devices and screen readers were untested.
+
+The [restart test](tests/server/databaseRestart.test.ts) interrupted PostgreSQL after the board write and before the receipt insert. The recovered move committed once. The [replica tests](tests/server/replicas.test.ts) covered concurrent recovery, receipt eviction and an off-turn setting that leaves the revision unchanged. The [telemetry test](tests/server/gameTelemetry.test.ts) delayed commit by 600 ms with a deferred trigger. The observer reported the PostgreSQL wait as `Timeout` / `PgSleep` and the write succeeded. The [tracing tests](tests/server/tracing.test.ts) exercised recovery and rejection sampling with the ordinary queue full.
+
 ## Responsive UI checks
 
 For every UI change, walk through **each affected interaction** in Chromium and WebKit at the 29 sizes below. Use touch for phones and tablets, and pointer and keyboard for desktop. Repeat in Chromium with the eight display and safe-area overrides. Check all ten iPhone Duo sizes as ordinary windows too, since the browser may report no fold.

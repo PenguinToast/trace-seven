@@ -374,7 +374,7 @@ test('Only the owner can end a heist with incompatible earlier rules and keep th
   assert.equal((await store.get('matches', retry)).version, compatible.version)
 })
 
-test('Abandon retires only the current heist and allows a fresh deal at the same attempt', async t => {
+test('Abandon follows play on the current raid and allows a fresh deal at the same attempt', async t => {
   const { db, peer } = await localServer(t)
   const owner = await peer('a'), other = await peer('b')
   const plan = { edition: heistEdition, signature: 'docklands_pass', security: 1, job: 'warehouse', attempt: 1 }
@@ -384,16 +384,21 @@ test('Abandon retires only the current heist and allows a fresh deal at the same
   const raid = { previous: first.id, reward: offers(first.heist!)[0], job: 'lab' }
   const lab = await owner.send('solo', { heist: raid })
   const game = session(lab)
-  const stale = game.stamp(await game.watch(owner))
+  const reviewed = game.stamp(await game.watch(owner))
   await game.move(owner, 'keep')
   await game.move(owner, 'credit')
-  await assert.rejects(owner.send('abandonHeist', stale), /board changed/)
   const live = game.stamp(await game.watch(owner))
-  await assert.rejects(other.send('abandonHeist', live), /current heist/)
-  await owner.send('abandonHeist', live)
+  assert.ok(live.revision > reviewed.revision)
+  for (const revision of [undefined, '0', -1, 0.5, live.revision + 1])
+    await assert.rejects(owner.send('abandonHeist', { ...reviewed, revision }), /board changed/)
+  await assert.rejects(owner.send('abandonHeist', { ...reviewed, branch: live.branch + 1 }), /board changed/)
+  await assert.rejects(other.send('abandonHeist', reviewed), /current heist/)
+  await owner.send('abandonHeist', reviewed)
   const after = (await game.watch(owner)).brief
+  assert.equal(after.revision, live.revision + 1)
   assert.equal(after.heistAbandoned, true)
   assert.equal(after.winner, 'corp')
+  await assert.rejects(owner.send('abandonHeist', reviewed), /already ended/)
   assert.equal(bank(emptyCollection, after, raid.reward), emptyCollection)
   const results = await store.archive.page(first.seats.runner.owner, 'abandoned', 0, 0, true)
   assert.deepEqual(results.games.map(g => g.id), [lab])

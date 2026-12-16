@@ -36,6 +36,7 @@ import { guestLifetime, openDeadline, replayLifetime } from './replayRetention.t
 import { check, identifier, Invalid } from './validation.ts'
 import { saveMatch, type MatchRow } from './saveMatch.ts'
 import { pipeline } from './pipeline.ts'
+import { gameCommit } from './gameCommit.ts'
 import type { AuthorizedWrite, Receipt } from './receipts.ts'
 import { initializeAdaptive, restoreCheckpoint, trackAdaptive } from './adaptive.ts'
 import type { GameplayTelemetry, RestoreOutcome } from './gameplayTelemetry.ts'
@@ -276,7 +277,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     live.set(m.id, { ...position, branch: m.branch, recordingEpoch: m.recordingEpoch })
     if (live.size > 64) release(live.keys().next().value!)
   }
-  const commit = () => db.query('COMMIT')
+  const commit = gameCommit(db, gameplay)
   const rollback = () => db.query('ROLLBACK')
   type Writer = {
     authorize: () => Promise<AuthorizedWrite | undefined>

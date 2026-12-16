@@ -77,9 +77,16 @@ test('public HTTP and guest commands export reproduction keys only on failures a
   await player.send('playSpeed', { speed: 1 })
   await assert.rejects(player.send('rewind', { match: privateInput }), /unavailable|not found|invalid/i)
   await assert.rejects(player.send(privateInput), /Unknown request/)
+  // Only COMMIT runs this deferred trigger. The game must still acknowledge
+  // the write while an independent observer identifies the backend wait.
+  await game.db.query(`CREATE FUNCTION delay_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN PERFORM pg_sleep(0.6); RETURN NEW; END $$;
+    CREATE CONSTRAINT TRIGGER delay_commit AFTER INSERT ON matches
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION delay_commit()`)
   const match = await player.send('solo', {
     side: 'corp', level: adaptiveLevel, deck: decks['starter-corp'], enemy: decks['starter-runner'],
   })
+  await game.db.query('DROP TRIGGER delay_commit ON matches')
   const owner = (await game.db.query('SELECT c FROM matches WHERE id=$1', [match])).rows[0].c
   const botMove = nextRevision(player.ws, match, 2)
   const opening = await session(match).watch(player)
@@ -117,7 +124,7 @@ test('public HTTP and guest commands export reproduction keys only on failures a
     'trace7_websocket_queue_wait_seconds', 'trace7_websocket_command_duration_seconds',
     'trace7_websocket_operation_duration_seconds', 'playSpeed', 'rewind', 'move',
     'trace7_websocket_upgrades_total', 'trace7_websocket_closes_total',
-    'trace7_queue_busy_seconds_total', 'trace7_queue_waiting', 'trace7_restores_total',
+    'trace7_queue_busy_seconds_total', 'trace7_queue_waiting', 'trace7_restores_total', 'trace7_postgres_commit_duration_seconds',
     'trace7_ai_think_seconds', 'trace7_ai_attempts_total', 'trace7_match_duration_seconds',
     'hello', 'read', 'write', 'invalid', 'rejected']) {
     assert.ok(exported.includes(field), `Missing OTLP field: ${field}`)
@@ -131,6 +138,7 @@ test('public HTTP and guest commands export reproduction keys only on failures a
     assert.equal(body.includes('192.0.2.1'), false)
     assert.equal(body.includes(account.guestCookie.split('=')[1]), false)
     assert.equal(body.includes('WITH RECURSIVE'), false)
+    assert.equal(body.includes('pg_stat_activity'), false)
   }
 
   type Attributes = { attributes?: { key: string; value: { stringValue?: string; intValue?: string } }[] }
@@ -171,6 +179,14 @@ test('public HTTP and guest commands export reproduction keys only on failures a
   // The same saved branch should produce a cold read and a cache hit in
   // separate traces. Only the first request should expand archived boards.
   const roots = spans.filter(s => s.name === 'ws.command')
+  const solo = roots.find(s => labels(s).operation === 'solo')!
+  assert.equal(labels(solo).slow_commit, '1')
+  assert.equal(labels(solo).write_result, 'committed')
+  const commit = labels(child(child(solo, 'db.transaction'), 'db.commit'))
+  assert.equal(commit.commit_probe, 'active')
+  assert.equal(commit.wait_event_type, 'Timeout')
+  assert.equal(commit.wait_event, 'PgSleep')
+  assert.ok(Number(commit.server_us) > 0 && Number(commit.probe_lag_us) >= 0 && Number(commit.probe_elapsed_us) > 0)
   for (const span of spans) {
     const data = labels(span)
     if (span.name !== 'ws.command' || data.outcome === 'ok') {
@@ -307,6 +323,10 @@ test('only committed decisions and the first result count across a rollback and 
     return metric.dataPoints.filter(p => p.value).map(p => ({ ...p.attributes, count: p.value }))
   }
   const mode = 'skirmish'
+  const commits = metrics.find(metric => metric.descriptor.name === 'trace7_postgres_commit_duration_seconds')
+  assert.ok(commits?.dataPointType === DataPointType.HISTOGRAM)
+  // Five game write commits. Read transactions and the rollback stay out.
+  assert.deepEqual(commits.dataPoints.map(p => p.value.count), [5])
   const restores = metrics.find(metric => metric.descriptor.name === 'trace7_restores_total')
   assert.ok(restores?.dataPointType === DataPointType.SUM)
   const counts = Object.fromEntries(restores.dataPoints.map(p => [String(p.attributes.outcome), p.value]))

@@ -3,7 +3,7 @@ import test from 'node:test'
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { DataPointType, type ResourceMetrics } from '@opentelemetry/sdk-metrics'
 import { createTelemetry, type HttpRoute } from '../../server/telemetry.ts'
-import { commandPolicy } from '../../server/commands.ts'
+import { commandNames, commandPolicy } from '../../server/commands.ts'
 import {
   annotateCommand, annotateStep, archiveYield, attachWorkerTrace, captureWorkerTrace,
   createTracing, sampleCommand, sampleHttp, traceDisconnected, traceException, traceMatch, traceOwner, traceRequest,
@@ -24,12 +24,11 @@ test('tail sampling separates slow work, queue delays, rare failures and routine
   assert.equal(sampleCommand('invalid', 'rejected', 0, 0, 0.01), false)
   assert.equal(sampleCommand('invalid', 'rejected', 0, 0, 0.0099), true)
   assert.equal(sampleCommand('move', 'error', 0, 0, 0.99), true)
-  for (const op of ['move', 'solo', 'answer', 'abandonHeist', 'watch', 'replay']) {
+  for (const op of commandNames) {
     assert.ok(sampleCommand(op, 'rejected', 1, 1, 0.99))
     assert.ok(sampleCommand(op, 'disconnected', 1, 1, 0.99))
-    assert.equal(sampleCommand(op, 'ok', 1, 1, 0.99), false)
+    assert.equal(sampleCommand(op, 'ok', 1, 1, 0.99), ['history', 'log', 'rewind'].includes(op))
   }
-  for (const op of ['history', 'log', 'rewind']) assert.ok(sampleCommand(op, 'ok', 1, 1, 0.99))
   assert.equal(sampleHttp('health', '2xx', 1000, 0), false)
   assert.equal(sampleHttp('health', '5xx', 1, 0.99), true)
   assert.equal(sampleHttp('api', 'aborted', 1, 0.99), true)
@@ -37,6 +36,76 @@ test('tail sampling separates slow work, queue delays, rare failures and routine
   assert.equal(sampleHttp('api', '2xx', 250.01, 0.99), true)
   assert.equal(sampleHttp('api', '4xx', 1, 0.01), false)
   assert.equal(sampleHttp('api', '4xx', 1, 0.0099), true)
+})
+
+test('rejected writes and successful recoveries survive a full queue of ordinary samples', async t => {
+  let body = ''
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    body = String(init.body)
+    return Response.json({})
+  })
+  const tracing = createTelemetry(env)
+  for (let i = 0; i < 256; i++) tracing.http('GET', 'asset', 200, 300)
+  await tracing.queued('command', async () => {
+    traceRequest({ op: 'solo', puzzle: 'private-puzzle', puzzleKey: 'private-link' })
+    annotateCommand({ write_result: 'rolled_back' })
+    tracing.command(commandPolicy('solo', true), 'rejected', 1, 'open_limit')
+  })()
+  await tracing.queued('command', async () => {
+    traceException(Error('Comment too long'))
+    tracing.command(commandPolicy('postPuzzleComment', false), 'rejected', 1)
+  })()
+  for (const write_result of ['replayed', 'committed'] as const) {
+    await tracing.queued('command', async () => {
+      traceOwner('b'.repeat(64))
+      traceRequest({ op: 'move', key: '1.8', revision: 29 })
+      if (write_result === 'committed') annotateCommand({ reconnect: 'retry' })
+      annotateCommand({ write_result })
+      tracing.command(commandPolicy('move', true), 'ok', 1)
+    })()
+  }
+  await tracing.shutdown()
+  assert.doesNotMatch(body, /private-puzzle|private-link|user_id|move_action|requested_revision/)
+  type Span = { name: string; attributes: { key: string; value: { stringValue?: string } }[] }
+  const spans: Span[] = JSON.parse(body).resourceSpans[0].scopeSpans[0].spans
+  const roots = spans.filter(s => s.name === 'ws.command').map(s =>
+    Object.fromEntries(s.attributes.map(a => [a.key, a.value.stringValue])))
+  assert.deepEqual(roots.map(s => s.operation), ['solo', 'postPuzzleComment', 'move', 'move'])
+  assert.equal(roots[0].solo_mode, 'puzzle')
+  assert.equal(roots[0].rejection, 'open_limit')
+  assert.equal(roots[1].rejection, 'validation')
+  assert.equal(roots[1]['exception.message'], 'Comment too long')
+  assert.equal(roots[2].write_result, 'replayed')
+  assert.equal(roots[3].write_result, 'committed')
+  assert.equal(roots[3].reconnect, 'retry')
+})
+
+test('rejected write counts keep a fixed label set without a trace exporter', async t => {
+  const metrics: ResourceMetrics[] = []
+  t.mock.method(OTLPMetricExporter.prototype, 'export', (...[batch, done]: Parameters<OTLPMetricExporter['export']>) => {
+    metrics.push(batch)
+    done({ code: 0 })
+  })
+  const telemetry = createTelemetry({ OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: 'http://127.0.0.1:4318/v1/metrics' })
+  await new Promise<void>(done => setImmediate(done))
+  telemetry.command(commandPolicy('move', true), 'rejected', 1, 'stale_board')
+  telemetry.command(commandPolicy('solo', true), 'rejected', 1, 'open_limit')
+  telemetry.command(commandPolicy('abandonHeist', true), 'rejected', 1, 'heist_changed')
+  telemetry.command(commandPolicy('postPuzzleComment', false), 'rejected', 1)
+  telemetry.command(commandPolicy('move', true), 'ok', 1)
+  telemetry.command(commandPolicy('watch', true), 'rejected', 1, 'session')
+  await telemetry.shutdown()
+  const counts = (batch: ResourceMetrics) => {
+    const metric = batch.scopeMetrics.flatMap(s => s.metrics)
+      .find(m => m.descriptor.name === 'trace7_websocket_write_rejections_total')
+    assert.ok(metric?.dataPointType === DataPointType.SUM)
+    return metric.dataPoints.map(p => [p.attributes.path, p.attributes.reason, p.value].join('/')).sort()
+  }
+  const final = counts(metrics.at(-1)!)
+  assert.deepEqual(counts(metrics[0]), final.map(row => row.replace(/\d+$/, '0')))
+  assert.deepEqual(final.filter(row => !row.endsWith('/0')), [
+    'abandonHeist/heist_changed/1', 'move/stale_board/1', 'other/other/1', 'solo/open_limit/1',
+  ])
 })
 
 test('post-commit delivery, pre-dispatch disconnects and bot failures retain independent context', async t => {

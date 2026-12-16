@@ -114,6 +114,41 @@ The [infrastructure trace contract](https://github.com/PenguinToast/penguintoast
 
 The release build runs the [tracing tests](../tests/server/tracing.test.ts) directly in Bun. To repeat them from `game/`, run `./with-bun bun test --no-env-file --no-install --isolate tests/server/tracing.test.ts`. The Node server suite also runs these tests and [checks a real Bun server against a local OTLP receiver](../tests/server/gameTelemetry.test.ts).
 
+### Rejected writes and reconnects
+
+In **Commands and recovery → Queue and failures**, compare **Rejected writes by reason** with **Failures and queue errors**. The counter runs independently of trace export. Multiple rejected attempts can belong to one player action. This Explore query groups the last hour’s rejections by operation and reason.
+
+```promql
+sum by (path, reason) (
+  increase(trace7_websocket_write_rejections_total{job="trace7-game",cluster="trace7-production"}[1h] anchored)
+) > 0
+```
+
+The [counter](../server/telemetry.ts) separates `move`, `solo`, `rewind` and `abandonHeist`. Less frequent operations and reasons outside each operation's fixed list use `other`. For individual attempts, search Tempo for `{ resource.service.name = "trace7" && name = "ws.command" && span.kind = "write" && span.outcome = "rejected" }`. Inspect `operation`, `rejection` and `exception.message`. Checks without a specific rejection code use `validation`. A rejected solo start can have `solo_mode` even when no match exists.
+
+To check recoveries, replace the outcome condition with `(span.reconnect = "retry" || span.write_result = "replayed")`. A retry with `write_result=committed` applied the request after reconnect. A replay returned a saved receipt. Successful recoveries omit player and match identifiers.
+
+### Slow game commits
+
+In **Commands and recovery → Queue and failures**, compare **Slow database commits** with **Slow move commands**. The commit histogram measures each game write's wait for PostgreSQL to acknowledge `COMMIT`, including bot turns, maintenance and attempts ending in an error. Reads, account transactions and writes rolled back before commit stay out. The histogram has no per-operation labels. In Explore, subtract the 100 ms bucket from the total to count longer waits over a window.
+
+```promql
+sum(increase(trace7_postgres_commit_duration_seconds_count{job="trace7-game",cluster="trace7-production"}[1h] anchored)
+  - ignoring (le) increase(trace7_postgres_commit_duration_seconds_bucket{job="trace7-game",cluster="trace7-production",le="0.1"}[1h] anchored))
+```
+
+With tracing enabled, a game commit taking at least 100 ms selects its enclosing request or background job for export. Search Tempo for `{ resource.service.name = "trace7" && span.slow_commit = 1 }` and inspect the `db.commit` child. Its duration includes the network round trip and time waiting for the game runtime to resume. The game starts one independent, time-limited read of the writer's `pg_stat_activity` entry after 100 ms and never waits for monitoring to finish. Only one probe can run at a time per writer.
+
+| `commit_probe` | Interpretation |
+| --- | --- |
+| `active` | PostgreSQL was still processing this commit. `server_us` gives its age at sampling. Check `wait_event_type` and `wait_event` for a built-in wait such as `IO` and `WALSync`. A single sample cannot establish how long that wait lasted. |
+| `finished` | PostgreSQL had already returned to idle. Compare its elapsed `server_us` with the span duration to investigate response delivery or runtime scheduling. |
+| `other` | No matching commit was visible to the probe. |
+| `late`, `pending` | The write returned before the timer ran or before the observer finished, respectively. |
+| `busy`, `unavailable` | Another probe was in flight or the observation failed, respectively. |
+
+`probe_lag_us` measures how late the game ran the timer. `probe_elapsed_us` includes connecting to PostgreSQL and reading the sample. The trace excludes SQL, backend IDs and observer errors. Check `write_result` separately for the transaction outcome.
+
 ### Reproducing a failure
 
 Search for failing roots with `{ resource.service.name = "trace7" && span.trace7.synthetic = nil && (span.outcome = "error" || span.outcome = "rejected" || span.outcome = "disconnected" || span.delivery_failure = 1 || (status = error && (name = "game.job" || name = "http.request"))) }`. Narrow to a command with `&& span.operation = "move"`. A disconnected command with no dispatch step may have been queued when the socket closed. Check the write result before assuming a retry is safe.
@@ -133,13 +168,15 @@ WHERE (c = $1 OR r = $1)
 
 ### Sampling and delivery
 
-Decisions use completed timings. The game selects every command with a handler error, over 250 ms of handling or over 100 ms of queue wait, plus every validated `history`, `log` and `rewind` request. It selects every rejected or disconnected recognized game operation, every failed post-commit delivery, and failed background jobs such as bots as `game.job`. It selects all 5xx and aborted HTTP requests and non-health HTTP requests over 250 ms. Other health probes are skipped. Remaining handshake and malformed command rejections and HTTP 4xx responses have a 1% sample rate. Other traffic has a 0.5% sample rate. Use Prometheus for traffic volume and percentiles because these traces deliberately favor slower requests.
+Decisions use completed timings. The game selects every command with a handler error, over 250 ms of handling or over 100 ms of queue wait, plus every validated `history`, `log` and `rewind` request. It selects every rejected or disconnected recognized game operation, failed post-commit delivery, reconnect retry and receipt replay. Background jobs such as bot moves appear as `game.job` on failure. A game commit of at least 100 ms also selects the enclosing command or job.
+
+The game selects all 5xx and aborted HTTP requests and non-health HTTP requests over 250 ms. Other health probes are skipped. Remaining handshake and malformed command rejections and HTTP 4xx responses have a 1% sample rate. Other traffic has a 0.5% sample rate. Use Prometheus for traffic volume and percentiles because these traces deliberately favor slower requests.
 
 Set the full `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, a lowercase UUID `POD_UID`, positive `GAME_RELEASE_NUMBER` and `deployment.environment.name=production` in `OTEL_RESOURCE_ATTRIBUTES`. The metrics endpoint is independent. Only failure roots carry reproduction keys and exception details. The [exception filter](../server/errorDetails.ts) redacts messages before splitting them. The cloud collector and home puller independently check the reassembled text for credentials, cookies, private links and tokens. The stack keeps original application, library and runtime frames separately.
 
 Keep raw commands, SQL statements, PostgreSQL detail fields, headers and error objects out of telemetry. Exception messages can still mention player data or contain an unrecognized secret. Keep credentials out of error messages at the source and inspect the trace before sharing it.
 
-Each request can contribute up to 32 spans. A `truncated=1` root indicates omitted child spans. Every five seconds the exporter can send one batch of up to 256 spans (512 KiB), with room reserved for errors. Messages and stacks share 192 KiB per batch to preserve IDs and outcomes during a burst. The exporter prioritizes messages and sends earlier parts first. At most one batch can be in flight while the next fills. Full queues discard whole traces. Exports have a 1.8-second deadline and no retries. Shutdown allows up to 350 ms to flush in parallel with metrics.
+Each request can contribute up to 32 spans. A `truncated=1` root indicates omitted child spans. Every five seconds the exporter can send one batch of up to 256 spans (512 KiB). Ordinary samples leave 64 spans free. Rejected or disconnected writes, retries, replays and slow commits can use the first 32 of those. The last 32 are reserved for errors and failed deliveries. Messages and stacks share 192 KiB per batch to preserve IDs and outcomes during a burst. The exporter prioritizes messages and sends earlier parts first. At most one batch can be in flight while the next fills. Full queues discard whole traces. Exports have a 1.8-second deadline and no retries. Shutdown allows up to 350 ms to flush in parallel with metrics.
 
 ### Is Tempo caught up?
 
@@ -195,7 +232,7 @@ The game starts a best-effort OTLP export before opening the listener, then expo
 
 Histogram queries use [anchored range selectors](https://prometheus.io/docs/prometheus/latest/querying/basics/#anchored) on each series before combining replicas. They use observed endpoint differences with counter reset handling, so the bucket, sum and count changes share the same sampling convention. The endpoints are scrape observations, not exact request timestamps. Other counters using ordinary [increase](https://prometheus.io/docs/prometheus/latest/querying/functions/#increase) can still have fractional estimates because Prometheus extrapolates to the window edges. Displayed counts are rounded. Medians and p95 use bucket interpolation.
 
-HTTP latency groups by route and status class. Use `trace7_http_requests_total` for counts by method, route and status class. Keeping method off the buckets bounds the cost of exporting idle histograms. In a full-label collector rehearsal with 38 worker and disk samples, two replicas used 5,086 samples, and an overlap with release 198 used 5,937. Both fit the 6,000-sample and 2 MiB limits. Recheck both limits before adding labels, buckets or replicas. A third process identity during the collector’s 90-second expiry interval can exceed the current budget.
+HTTP latency groups by route and status class. Use `trace7_http_requests_total` for counts by method, route and status class. Keeping method off the buckets bounds the cost of exporting idle histograms. The commit histogram adds 12 samples per replica and the rejection counter adds 26. With all seeded metrics and storage series, the SDK projects 2,961 samples per game replica. Two replicas plus 38 worker and disk samples come to 5,960. Recheck both the 6,000-sample and 2 MiB limits before adding labels, buckets or replicas. A third process identity during the collector’s 90-second expiry interval can exceed the current budget.
 
 ## Verify after rollout
 

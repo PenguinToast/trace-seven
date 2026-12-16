@@ -207,7 +207,7 @@ test('the 16-game cap identifies the full player and one expired table frees bot
   assert.ok((await runner.send('inspect', { room })).match)
 })
 
-test('either waiting seat can concede, but never from an outdated selection', async t => {
+test('either waiting seat can concede across moves and pending votes, but never across a rewind', async t => {
   const { peer } = await localServer(t)
   const corp = await peer('Dealer'), runner = await peer('Rook')
   for (const waiting of [runner, corp]) {
@@ -216,19 +216,30 @@ test('either waiting seat can concede, but never from an outdated selection', as
     for (const p of [corp, runner]) await p.send('ready', { room, ready: true })
     const { match } = await corp.send('inspect', { room })
     const game = session(match)
-    const initial = await game.watch(waiting)
+    let reviewed = game.stamp(await game.watch(waiting))
+    await game.move(corp, 'keep')
     if (waiting === corp) {
-      await game.move(corp, 'keep')
-      await assert.rejects(corp.send('move', { ...game.stamp(initial), key: 'concede' }), /board changed/)
       await runner.send('rewind', { ...game.stamp(await game.watch(runner)), to: 0 })
+    } else {
+      await game.move(runner, 'keep')
+      await game.move(corp, 'credit')
+      await game.move(corp, 'undo')
+      await assert.rejects(runner.send('move', { ...reviewed, key: 'concede' }), /board changed/)
+      reviewed = game.stamp(await game.watch(runner))
+      await game.move(corp, 'credit')
     }
     const snap = await game.watch(waiting)
     const winner = waiting === corp ? 'runner' : 'corp'
     assert.equal(snap.view.decision, winner)
     assert.equal(!!snap.rewind, waiting === corp)
-    await waiting.send('move', { ...game.stamp(snap), key: 'concede' })
+    assert.ok(snap.brief.revision > reviewed.revision)
+    await assert.rejects(waiting.send('move', { ...reviewed, key: 'undo' }), /board changed/)
+    await assert.rejects(waiting.send('move', { ...reviewed, key: 'concede', revision: snap.brief.revision + 1 }), /board changed/)
+    await waiting.send('move', { ...reviewed, key: 'concede' })
+    await assert.rejects(waiting.send('move', { ...reviewed, key: 'concede' }), /match is over/)
     for (const p of [corp, runner]) {
       const done = await game.watch(p)
+      assert.equal(done.brief.revision, snap.brief.revision + 1)
       assert.equal(done.brief.winner, winner)
       assert.equal(done.brief.winCondition, 'concession')
       assert.equal(done.rewind, undefined)

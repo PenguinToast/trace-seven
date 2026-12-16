@@ -47,7 +47,7 @@ import { commandPolicy, handleCommand, type PlayerConnection } from './server/co
 import type { ChatEvent, SpectatorRoom } from './protocol.ts'
 import { opponentDelay } from './server/opponentDelay.ts'
 import { allowsRoomViewing, isSolo, isViewer, publicFullViewing, seat, seatOwners, roomInfo, roomViewing, type RoomProfile, type Match, type Head } from './server/model.ts'
-import { check, identifier, Invalid, isRecord, report } from './server/validation.ts'
+import { check, identifier, Invalid, isRecord, report, type Rejection } from './server/validation.ts'
 
 if (!process.versions.bun) throw Error('The game server requires Bun. Start it with ./play or npm start.')
 const port = Number(process.env.PORT || 4310)
@@ -59,7 +59,7 @@ process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)
 if (process.env.DB) throw Error('Set DATABASE_URL to the PostgreSQL database and unset DB.')
 const connections = new Map<WebSocket, PlayerConnection>()
-const pointers = pointerRelay(connections)
+const pointers = pointerRelay(connections, { budget, sendEncoded, socketActive })
 // Session locks, presence and revocation subscriptions belong together.
 // Let Kubernetes start a clean process. A normal drain could acknowledge
 // queued work using a session that no longer owns its locks.
@@ -346,10 +346,13 @@ async function archiveMessage(ws: WebSocket, op: ArchiveOperation, id: string, w
   }
 }
 
+const missingReceipt = 'Could not confirm the previous request. Check the table before trying again.'
+
 async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unknown) {
   const started = performance.now()
   let operation: MeasuredCommand = 'invalid'
   let outcome: CommandOutcome = 'disconnected'
+  let rejection: Rejection | undefined
   let requestId: string | undefined
   try {
     if (p === undefined) throw new SyntaxError()
@@ -456,13 +459,24 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
         }
         return { response }
       }
-      // New clients resend the original connection ID. A missing receipt on
-      // reconnect is ambiguous, so fail closed even after time/volume eviction.
-      check(p.connectionId === undefined || p.connectionId === connection.connectionId,
-        'Could not confirm the previous request. Check the table before trying again.', 'missing_receipt')
+      // A missing receipt can mean the original never arrived, rolled back,
+      // or committed long enough ago to be pruned. Only retry operations
+      // whose locked board checks prevent repeating a committed effect.
+      const recovering = p.connectionId !== undefined && p.connectionId !== connection.connectionId
+      if (recovering) {
+        check(typeof p.connectionId === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(p.connectionId) &&
+          (command.op === 'move' || command.op === 'rewind' || command.op === 'answer' || command.op === 'abandonHeist'),
+          missingReceipt, 'missing_receipt')
+        annotateCommand({ reconnect: 'retry' })
+      }
       check(socketActive(ws), 'Seat disconnected', 'session')
       check(!publicOrigin || !command.lobby || refreshes(o), 'Too many table changes. Please wait.', 'rate_limit')
       const reply = await traceStep('ws.dispatch', () => handleCommand(commands, command.op, p, connection))
+      // Some moves (e.g. off-turn toggles) leave the same revision eligible
+      // for a second application. Roll those back before recording a receipt.
+      // Abandonment between raids is guarded by a permanent flag instead.
+      if (recovering) check(reply.match && (command.op === 'abandonHeist' ? reply.match.heistAbandoned :
+        typeof p.revision === 'number' && reply.match.revision > p.revision), missingReceipt, 'missing_receipt')
       // Only new solo boards consume a guest slot. Retries have already
       // returned their receipt and reopening a puzzle returns only its ID.
       if (publicOrigin && !connection.user && reply.match &&
@@ -485,7 +499,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
       authorize: () => traceStep('ws.authorize', () => auth.authorizeWrite(ws, db, id)),
       // The account lock orders revocations. After dispatch a disconnect
       // can lose the reply, but the player can retry using the receipt.
-      canCommit: () => command.op === 'move' ? sessionUnexpired(ws) : socketActive(ws),
+      canCommit: () => command.op === 'move' || command.op === 'abandonHeist' ? sessionUnexpired(ws) : socketActive(ws),
     })
     const { reply, response } = result
     if (reply && command.op === 'reportBug') reportMail?.wake()
@@ -503,7 +517,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
     if (outcome === 'error' || operation !== 'invalid') traceException(e)
     annotateCommand({ error_type: invalid ? 'validation' : e instanceof SyntaxError ? 'syntax' :
       e instanceof DatabaseError ? 'database' : 'internal' })
-    if (e instanceof Invalid && e.rejection) annotateCommand({ rejection: e.rejection })
+    if (e instanceof Invalid) rejection = e.rejection
     if (!requestId) {
       ws.close(1008, 'Invalid request')
       return
@@ -516,7 +530,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
     })
   } finally {
     if (outcome === 'ok' && ws.readyState !== WebSocket.OPEN) outcome = 'disconnected'
-    telemetry.command(operation, outcome, performance.now() - started)
+    telemetry.command(operation, outcome, performance.now() - started, rejection)
   }
 }
 
