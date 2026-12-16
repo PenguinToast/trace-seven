@@ -69,6 +69,14 @@ On build `757a9846` all 68 configurations above passed the encounter and install
 - Additionally checked hardware Chrome in all 39 Chromium configurations. Held compilation pending through one attack, enabled the pipeline for a repeat, stepped both effects and interrupted them with reduced motion. Both paths showed the uplink in all 39. Both showed the shorter tether in 21 where its anchors were visible. Verified reuse of a single pipeline through the lobby into a second game in the same document, SVG after device loss and refused compilation, and both seats including an event-initiated run on desktop and phone. Hardware rendering on mobile browsers remains unmeasured.
 - A separate 390 × 844 Corp check found that the first attack could aim below the marker in both paths. The Runner targets matched across the matrix. The build, language and packaging checks, release-note history and all 3,140 tests passed.
 
+### Corp trail landing on stacked boards
+
+On a 390 × 844 Corp board the encounter took away the space for the opponent's Grip. The resize observer removed the 46 px fan just after both renderers had sampled the server position. In `960dde2e` the stacked Corp hand fit updates on entering or leaving a run. The row glides to the new slot and the signal targets the final marker. No repeated geometry reads are needed along the curve. The player's own hand sizing rules are unchanged.
+
+The profile table above uses the preceding build. Rechecked this build with the Runner benchmark during other validation. Excluded those timings from the comparison. Both WebGPU repeats had 19 layout events. SVG had 107 and 103. Neither path reported a partial on those repeats. The immediate post-install encounter still had two with WebGPU and one with SVG.
+
+Checked 136 live arrivals, both seats across all 68 configurations. At 450 ms after launch, compared the trail endpoint with the actual marker. All 78 hardware Chrome and 58 WebKit SVG signals landed within 0.5 CSS px on each axis. The player's own hand height stayed stable throughout. In the original 390 × 844 case the fan correctly stayed hidden until the result cleared and enough space returned. Repeated the build, packaging and language checks, release-note check and all 3,140 tests successfully.
+
 ## Encounter updates and first-use GPU work · December 16, 2026
 
 ### Frame delivery
