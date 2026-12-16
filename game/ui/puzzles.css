@@ -378,11 +378,11 @@
 }
 :is(.puzzleDesk, .puzzleNotes) .card-mention:is(:hover, :focus-visible) { color: var(--c); }
 /* Keep the encounter rows steady when the brief rewind notice expires. */
-.desk:has(.puzzleDesk):has(.breakPicker) small.tableNote { position: absolute; clip-path: inset(50%); }
+.desk[data-break-picker]:has(.puzzleDesk) small.tableNote { position: absolute; clip-path: inset(50%); }
 @media (max-height: 900px) {
-  .desk:has(.breakPicker) .puzzleIntel { display: none; }
-  .desk:has(.breakPicker) .compactIntel { display: inline; }
-  .desk:has(.breakPicker) .puzzleActions button { gap: 0; display: block; }
+  .desk[data-break-picker] .puzzleIntel { display: none; }
+  .desk[data-break-picker] .compactIntel { display: inline; }
+  .desk[data-break-picker] .puzzleActions button { gap: 0; display: block; }
 }
 .puzzleDesk[data-solved] { border-color: var(--c); }
 .puzzleResult h2 .glyph { animation: puzzleCheck .42s ease-out; vertical-align: -.09em; }

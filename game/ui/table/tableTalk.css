@@ -317,7 +317,7 @@ dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
   flex: 1 1 0;
   max-height: none;
 }
-.table .desk:has(.deskFeeds .tape) .compactLog { display: none; }
+.table .desk[data-log-mode=chat] .compactLog { display: none; }
 .deskFeeds:has([data-log-hidden]) .recentStream { visibility: hidden; }
 .deskFeeds:has([data-log-hidden]) .logLink { margin-right: 36px; }
 .chatRail .expandLog {

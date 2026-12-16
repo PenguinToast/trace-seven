@@ -23,7 +23,7 @@
   .breakHeading .markAll span:last-child { display: inline; }
   .breakHeading .markAll svg { width: .8em; height: .8em; vertical-align: -.1em; }
 }
-.desk:has(.breakPicker) .tape { flex: 1 1 38px; }
+.desk[data-break-picker] .tape { flex: 1 1 38px; }
 .task[data-ice] { animation: none; }
 .subRow {
   position: relative;
@@ -279,7 +279,7 @@ button.subNumber {
 /* Keep Continue visible beneath paid options on short portrait phones.
    Landscape screens use a separate full-height column. */
 @media (orientation: portrait) and (max-height: 640px) {
-  .tablePage .table .desk:has(.task .breakPicker):has(.runAbility, .breakOffers.multi) {
+  .tablePage .table .desk[data-break-picker]:has(.task :is(.runAbility, .breakOffers.multi)) {
     max-height: calc(var(--mat-height) * .65);
   }
 }

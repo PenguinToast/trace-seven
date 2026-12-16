@@ -369,9 +369,9 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     inspect={cascadeFocus ? () => open('detail') : undefined} />
   const hasLog = chat.layout !== 'compact' && !review?.playback && !puzzle && (!scripted || review)
   const showLog = hasLog && (keepLog || (!focus && !funding))
+  const logMode = dockChat ? 'chat' : !showLog ? 'hidden' : keepLog ? 'solo' : 'inline'
   const recap = useLogRecap(desk, review || snap.spectator || scripted || v.winner ? undefined : changes.incoming,
-    controls.board.timeline, controls.logOpen || !!v.winner,
-    dockChat ? 'chat' : !showLog ? 'hidden' : keepLog ? 'solo' : 'inline')
+    controls.board.timeline, controls.logOpen || !!v.winner, logMode)
   const compactLog = !review && (
     <button className="bare compactLog" data-unread={!!recap.lines || undefined} aria-haspopup="dialog" aria-label={t('Match log')}
       title={t('Match log')} aria-keyshortcuts={keyboard.binding('log')} onClick={() => open('log')}>
@@ -394,10 +394,12 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     </button>
   )
   const solver = match.puzzle?.position.side ?? (b.puzzle ? b.side : undefined)
-  const log = <RecentLog key={controls.board.timeline} hidden={!dockChat && !showLog} solver={solver} unread={!!recap.lines} timed={controls.options.timeMode === 'both'} detailed={controls.options.detailedLog} history={changes.history}
+  const log = <RecentLog key={controls.board.timeline} hidden={logMode === 'hidden'} solver={solver} unread={!!recap.lines} timed={controls.options.timeMode === 'both'} detailed={controls.options.detailedLog} history={changes.history}
     liveStep={review ? undefined : changes.liveStep} view={v} heist={b.heist} open={openLog} />
   return (
-    <aside ref={desk} className="desk" inert={covered}>
+    <aside ref={desk} className="desk" inert={covered}
+      data-log-mode={review?.playback ? 'replay' : logMode === 'hidden' ? undefined : logMode}
+      data-break-picker={!!picker || undefined}>
       {!!recap.lines?.length && <LogRecap lines={recap.lines} open={() => open('log')} dismiss={recap.dismiss} />}
       {puzzle}
       {(dockChat || hasLog) && (
