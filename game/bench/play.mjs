@@ -3,7 +3,10 @@
 // PERF_CHROME can point to a full Chrome for Testing executable.
 // PERF_ACTION=payout or advance records three rapid presses as the Corp.
 // PERF_ACTION=damage or recap records the Corp view of an ambush.
-// PERF_ACTION=encounter compares the first run and two repeats with chat open.
+// PERF_ACTION=encounter compares the first run and two repeats. Desktop keeps chat open.
+// PERF_BUSY=1 uses eight defended servers and eight installed Runner cards.
+// PERF_PHONE=1 taps the controls in an emulated 390×844 portrait viewport.
+// These two switches apply to the runner and encounter presets.
 // PERF_INSTALL_MS=225 runs the first encounter just after a confirmed install.
 // PERF_INSTALL_RUN=2 or 3 moves that install before a repeat encounter.
 // PERF_END_MS=1280 includes the whole stop effect before the next run.
@@ -18,6 +21,7 @@ import test from 'node:test'
 import { gameTips } from '../gameTips.ts'
 import { localServer } from '../tests/server/testServer.ts'
 import { button, card, choiceMatch } from '../tests/audit/choiceMatch.mjs'
+import { compositor, gapStats } from './compositor.mjs'
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const prefix = 'play:'
@@ -28,6 +32,9 @@ const gpuDetails = process.env.PERF_GPU === '1'
 const losses = action === 'damage' ? 1 : action === 'recap' ? 2 : 0
 const warmInput = process.env.PERF_WARM_INPUT === '1'
 const foreground = process.env.PERF_FOREGROUND === '1'
+const busy = process.env.PERF_BUSY === '1'
+const phone = process.env.PERF_PHONE === '1'
+assert(!(busy || phone) || ['runner', 'encounter'].includes(action))
 const installMs = process.env.PERF_INSTALL_MS === undefined ? undefined : Number(process.env.PERF_INSTALL_MS)
 assert(installMs === undefined || action === 'encounter' && Number.isFinite(installMs) && installMs >= 0)
 const endMs = process.env.PERF_END_MS === undefined ? undefined : Number(process.env.PERF_END_MS)
@@ -35,28 +42,18 @@ assert(endMs === undefined || action === 'encounter' && Number.isFinite(endMs) &
 const installRun = Number(process.env.PERF_INSTALL_RUN ?? 1)
 assert([1, 2, 3].includes(installRun) && (installRun === 1 || installMs !== undefined))
 const effects = process.env.PERF_WEBGPU
-assert(effects === undefined || action === 'encounter' && ['0', '1'].includes(effects))
+assert(effects === undefined || ['runner', 'encounter'].includes(action) && ['0', '1'].includes(effects))
 
 function report(t, events, work) {
   const marks = events.filter(e => e.name.startsWith(prefix)).sort((a, b) => a.ts - b.ts)
   assert(marks.length > 1)
   const renderer = events.filter(e => e.pid === marks[0].pid)
-  const frames = new Map()
-  for (const e of renderer) {
-    const frame = e.args?.frame_reporter
-    if (e.name !== 'PipelineReporter' || !frame) continue
-    // Chrome may fork a second report for the same vsync. An update
-    // arriving on either path is different from nothing being presented.
-    const id = [frame.layer_tree_host_id, frame.frame_source, frame.frame_sequence].join('/')
-    if (!frames.has(id)) frames.set(id, { ts: e.ts, states: new Set() })
-    frames.get(id).states.add(frame.state)
-    if (frame.affects_smoothness) frames.get(id).affectsSmoothness = true
-  }
-  assert(frames.size, 'Missing compositor reports')
+  const { frames, gaps } = compositor(renderer)
+  assert(frames.length && gaps.length, 'Missing compositor reports or presentation timestamps')
   for (let i = 0; i < marks.length - 1; i++) {
     const inside = e => e.ts >= marks[i].ts && e.ts < marks[i + 1].ts
     const counts = { full: 0, partial: 0, dropped: 0, partialAffectsSmoothness: 0 }
-    for (const frame of frames.values()) {
+    for (const frame of frames) {
       if (!inside(frame)) continue
       const all = frame.states.has('STATE_PRESENTED_ALL')
       const dropped = frame.states.has('STATE_DROPPED')
@@ -70,7 +67,8 @@ function report(t, events, work) {
       } else if (dropped) counts.dropped++
     }
     const ms = us => +(us / 1000).toFixed(2)
-    const result = { action: marks[i].name.slice(prefix.length), ms: ms(marks[i + 1].ts - marks[i].ts), ...counts }
+    const result = { action: marks[i].name.slice(prefix.length), ms: ms(marks[i + 1].ts - marks[i].ts),
+      ...counts, ...gapStats(gaps.filter(inside)) }
     if (work.length) {
       result.rendererTaskMs = ms((work[i + 1].TaskDuration - work[i].TaskDuration) * 1e6)
       result.scriptMs = ms((work[i + 1].ScriptDuration - work[i].ScriptDuration) * 1e6)
@@ -133,16 +131,31 @@ async function fixture(server, t) {
     }
     return { id, peer: corp, view }
   }
+  const sites = ['hq', 'rd', 'archives', 'remote1']
+  const rig = ['cleaver', 'buzzsaw', 'docklands_pass']
+  if (busy) {
+    sites.push('remote2', 'remote3', 'remote4', 'remote5')
+    rig.push('carnivore', 'dzmz_optimizer', 't400_memory_diamond', 'verbal_plasticity', 'smartware_distributor')
+  }
+  // Keep Palisade outermost on HQ and use at most three copies of each ice.
+  const ice = ['karuna', 'diviner', 'palisade', 'tithe', 'ping', 'whitespace', 'funhouse', 'ballista']
   const { id, corp, runner, move, view } = await choiceMatch(server, t, 'playbench', {
     corp: { credits: 20, hand: ['hedge_fund'], readyIce: 'hq' },
     runner: { credits: 12, hand: ['daily_casts', 'sure_gamble', 'overclock', 'fermenter', 'mayfly'] },
-    rig: ['cleaver', 'buzzsaw', 'docklands_pass'],
-    servers: ['hq', 'rd', 'archives', 'remote1'].map(id => ({
-      id, ice: ['palisade'], root: id === 'remote1' ? ['regolith_mining_license'] : [],
+    rig,
+    servers: sites.map((id, i) => ({
+      id, ice: busy ? [0, 1, 2].map(step => ice[(i + step) % ice.length]) : ['palisade'],
+      root: i < 3 ? [] : [i % 2 ? 'regolith_mining_license' : 'spin_doctor'],
     })),
   })
   for (const key of ['continue', 'credit', 'credit', 'credit', 'end-turn']) await move(corp, key)
   await move(corp, (await view(corp)).actions[0].key) // Discard down to five.
+  if (busy) {
+    const board = await view(runner)
+    assert.equal(board.rig.length, rig.length)
+    assert.equal(board.servers.length, sites.length)
+    assert(board.servers.every(s => s.ice.length === 3))
+  }
   if (action === 'encounter') {
     for (const [i, text] of ['Ready when you are.', 'Good luck!', 'You too!', "I’ll keep.", 'Same here.', 'GLHF'].entries())
       await (i % 2 ? runner : corp).send('chat', { match: id, text })
@@ -171,7 +184,8 @@ test('Chrome gameplay frames and layout', async t => {
   assert.match(rasterization, /^enabled/)
   assert(renderer && !/swiftshader|llvmpipe|software/i.test(renderer))
   const page = await browser.newPage({ reducedMotion: 'no-preference',
-    ...(foreground ? { viewport: null } : { viewport: { width: 1482, height: 861 }, deviceScaleFactor: 2 }) })
+    ...(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }
+      : foreground ? { viewport: null } : { viewport: { width: 1482, height: 861 }, deviceScaleFactor: 2 }) })
   // A checkout with a symlinked art library can return a perfectly
   // playable board but skip the GPU work of painting the card fronts.
   const missing = new Set()
@@ -206,7 +220,7 @@ test('Chrome gameplay frames and layout', async t => {
   if (warmInput) await page.mouse.move(10, 10)
   await gap(1200)
   const viewport = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])
-  t.diagnostic(JSON.stringify({ viewport, build: await page.locator('[name=game-build]').getAttribute('content') }))
+  t.diagnostic(JSON.stringify({ viewport, busy, phone, build: await page.locator('[name=game-build]').getAttribute('content') }))
   const work = []
   async function mark(action) {
     if (stats) {
@@ -221,24 +235,31 @@ test('Chrome gameplay frames and layout', async t => {
     }, { label: prefix + action, viewport })
   }
   let rev = Number(await page.locator('.table').getAttribute('data-revision'))
+  const press = (target, clickCount = 1) => phone ? target.tap() : target.click({ clickCount })
   async function play(name, target, clickCount = 1, wait = 1000) {
     await mark(name)
-    await target.click({ clickCount })
+    await press(target, clickCount)
     rev += clickCount
     await page.waitForFunction(rev => Number(document.querySelector('.table').dataset.revision) === rev, rev)
     await gap(wait)
   }
   const daily = card(page, 'Daily Casts')
   async function inspect() {
-    await daily.click({ modifiers: ['Shift'] })
-    await button(page.locator('.task'), 'Back').waitFor()
+    if (phone) await button(page, 'Inspect Daily Casts').tap()
+    else await daily.click({ modifiers: ['Shift'] })
+    const back = button(page.locator('.task'), 'Back')
+    await back.waitFor()
     await gap(400)
-    await page.keyboard.press('Escape')
+    if (phone) await back.tap()
+    else await page.keyboard.press('Escape')
     await gap(400)
   }
   if (action === 'encounter') {
     const chat = page.locator('.chatRail .chatButton')
-    if (await chat.getAttribute('aria-expanded') !== 'true') await chat.click()
+    if (phone) {
+      const dismiss = button(page, 'Dismiss message preview')
+      if (await dismiss.isVisible()) await dismiss.tap()
+    } else if (await chat.getAttribute('aria-expanded') !== 'true') await chat.click()
     await inspect()
   }
   const categories = ['devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'blink.user_timing']
@@ -283,20 +304,22 @@ test('Chrome gameplay frames and layout', async t => {
       await play('Run HQ ' + run, page.locator('[data-central=hq] .sitename'))
       if (run === 3) break
       await mark('End run ' + run)
-      await page.getByRole('button', { name: /Let Palisade/ }).click()
+      await press(page.getByRole('button', { name: /Let Palisade/ }))
       await credit.waitFor()
       // Settle the outcome before testing an install on a warmed board.
       await gap(endMs ?? (run + 1 === installRun ? 1050 : 600))
       rev = Number(await page.locator('.table').getAttribute('data-revision'))
     }
   } else {
-    await mark('Hand hover')
-    for (const el of await page.locator('.hand .face').all()) {
-      await el.hover()
-      await gap(200)
+    if (!phone) {
+      await mark('Hand hover')
+      for (const el of await page.locator('.hand .face').all()) {
+        await el.hover()
+        await gap(200)
+      }
+      await page.mouse.move(10, 10)
+      await gap(350)
     }
-    await page.mouse.move(10, 10)
-    await gap(350)
     await mark('Inspect and back')
     await inspect()
     await play('Gain', credit)
@@ -312,8 +335,9 @@ test('Chrome gameplay frames and layout', async t => {
   if (stats) {
     const gpuTrails = await page.evaluate(() => window.gpuTrails)
     t.diagnostic(JSON.stringify({ gpuTrails, installMs, installRun, endMs }))
-    // Three run signals, three breaker tethers and two ice strikes.
-    assert.equal(gpuTrails, effects === '1' ? 8 : 0)
+    // Each run has a signal and a breaker tether. Encounter also shows two ice strikes.
+    const expected = action === 'encounter' ? 8 : 2
+    assert.equal(gpuTrails, effects === '1' ? expected : 0)
   }
   const end = await view(peer)
   if (action === 'runner') {

@@ -1,6 +1,6 @@
 import { rigLandings } from './rigDrag.ts'
 import { glide, type Glide } from './glide.ts'
-import { cancelCardFlip } from './motionElements.ts'
+import { cancelCardFlip, flightTile } from './motionElements.ts'
 
 type Slot = {
   piece: HTMLElement
@@ -33,6 +33,19 @@ export class CardRows {
     for (const slot of this.slots.values()) slot.glide?.move.cancel()
     this.slots.clear()
     this.scrolls.clear()
+  }
+
+  origins(arena: HTMLElement, elements: HTMLElement[]) {
+    const hand = arena.querySelector('.hand')
+    const boxes = new Map<string, DOMRect>()
+    for (const el of elements) {
+      const id = el.dataset.uid!
+      // Hand motion records the lift and clip after fitting the fan.
+      // Only a card crossing into that row needs an earlier destination.
+      if (hand && this.slots.get(id)?.row === hand && hand.contains(el)) continue
+      boxes.set(id, flightTile(el).getBoundingClientRect())
+    }
+    return boxes
   }
 
   update(elements: HTMLElement[], animate: boolean) {
