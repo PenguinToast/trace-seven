@@ -1,0 +1,140 @@
+// Hardware Chrome benchmark for live gameplay. Keep the window in front.
+// PERF_CHROME can point to a full Chrome for Testing executable.
+// PERF_TRACE writes a DevTools trace. PERF_STACKS adds costly attribution.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { gameTips } from '../gameTips.ts'
+import { localServer } from '../tests/server/testServer.ts'
+import { button, card, choiceMatch } from '../tests/audit/choiceMatch.mjs'
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
+const prefix = 'play:'
+const stacks = !!process.env.PERF_STACKS
+
+function report(t, events) {
+  const marks = events.filter(e => e.name.startsWith(prefix)).sort((a, b) => a.ts - b.ts)
+  assert(marks.length > 1)
+  const renderer = events.filter(e => e.pid === marks[0].pid)
+  const frames = new Map()
+  for (const e of renderer) {
+    const frame = e.args?.frame_reporter
+    if (e.name !== 'PipelineReporter' || !frame) continue
+    // Chrome may fork a second report for the same vsync. An update
+    // arriving on either path is different from nothing being presented.
+    const id = [frame.layer_tree_host_id, frame.frame_source, frame.frame_sequence].join('/')
+    if (!frames.has(id)) frames.set(id, { ts: e.ts, states: new Set() })
+    frames.get(id).states.add(frame.state)
+    if (frame.affects_smoothness) frames.get(id).late = true
+  }
+  assert(frames.size, 'Missing compositor reports')
+  for (let i = 0; i < marks.length - 1; i++) {
+    const inside = e => e.ts >= marks[i].ts && e.ts < marks[i + 1].ts
+    const counts = { full: 0, partial: 0, dropped: 0 }
+    for (const frame of frames.values()) {
+      if (!inside(frame)) continue
+      const all = frame.states.has('STATE_PRESENTED_ALL')
+      const dropped = frame.states.has('STATE_DROPPED')
+      // A partial or late fork can coexist with a successful presentation.
+      // Count one result per vsync, excluding slots with no update desired.
+      if (all && !dropped && !frame.late) counts.full++
+      else if (all || frame.states.has('STATE_PRESENTED_PARTIAL')) counts.partial++
+      else if (dropped) counts.dropped++
+    }
+    const ms = us => +(us / 1000).toFixed(2)
+    const result = { action: marks[i].name.slice(prefix.length), ms: ms(marks[i + 1].ts - marks[i].ts), ...counts }
+    const main = renderer.filter(e => inside(e) && e.tid === marks[i].tid)
+    for (const [name, key] of [['Layout', 'layout'], ['UpdateLayoutTree', 'style'], ['Paint', 'paint']]) {
+      const samples = main.filter(e => e.name === name)
+      result[key] = samples.length
+      result[key + 'Ms'] = ms(samples.reduce((sum, e) => sum + (e.dur ?? 0), 0))
+      if (key === 'layout') result.longestLayoutMs = ms(Math.max(0, ...samples.map(e => e.dur ?? 0)))
+      if (key === 'style') result.mostRestyled = Math.max(0, ...samples.map(e => e.args.elementCount ?? 0))
+    }
+    t.diagnostic(JSON.stringify(result))
+  }
+}
+
+test('Chrome gameplay frames and layout', async t => {
+  const server = await localServer(t)
+  const { id, corp, runner, move, view } = await choiceMatch(server, t, 'playbench', {
+    corp: { credits: 20, hand: ['hedge_fund'], readyIce: 'hq' },
+    runner: { credits: 12, hand: ['daily_casts', 'sure_gamble', 'overclock', 'fermenter', 'mayfly'] },
+    rig: ['cleaver', 'buzzsaw', 'docklands_pass'],
+    servers: ['hq', 'rd', 'archives', 'remote1'].map(id => ({
+      id, ice: ['palisade'], root: id === 'remote1' ? ['regolith_mining_license'] : [],
+    })),
+  })
+  await server.db.query('UPDATE accounts SET profile=$1 WHERE username=$2',
+    [JSON.stringify({ seenTips: Object.keys(gameTips) }), runner.token])
+  for (const key of ['continue', 'credit', 'credit', 'credit', 'end-turn']) await move(corp, key)
+  await move(corp, (await view(corp)).actions[0].key) // Discard down to five.
+  const browser = await chromium.launch({
+    headless: false, channel: 'chrome', executablePath: process.env.PERF_CHROME, timeout: 15000,
+    args: ['--mute-audio', '--window-size=1366,850'],
+  })
+  t.after(() => browser.close())
+  const cdp = await browser.newBrowserCDPSession()
+  const { gpu } = await cdp.send('SystemInfo.getInfo')
+  const { gpu_compositing, rasterization } = gpu.featureStatus
+  const renderer = gpu.auxAttributes.glRenderer
+  t.diagnostic(JSON.stringify({ chrome: browser.version(), renderer, gpu_compositing, rasterization, stacks }))
+  assert.match(gpu_compositing, /^enabled/)
+  assert.match(rasterization, /^enabled/)
+  assert(renderer && !/swiftshader|llvmpipe|software/i.test(renderer))
+  const page = await browser.newPage({ viewport: null, reducedMotion: 'no-preference' })
+  page.setDefaultTimeout(5000)
+  const [name, value] = runner.cookie.split('=')
+  await page.context().addCookies([{ name, value, url: server.url() }])
+  await page.addInitScript({ path: import.meta.dirname + '/../tests/audit/muteAudio.js' })
+  await page.goto(new URL('/match/' + id, server.url()).href)
+  const credit = page.locator('.basicCell[data-kind=credit]')
+  await credit.waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  await page.bringToFront()
+  const gap = n => page.waitForTimeout(n)
+  await gap(1200)
+  const viewport = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])
+  t.diagnostic(JSON.stringify({ viewport, build: await page.locator('[name=game-build]').getAttribute('content') }))
+  const mark = action => page.evaluate(({ label, viewport }) => {
+    if (document.hidden || !document.hasFocus()) throw Error('Game tab must remain in front')
+    if (String([innerWidth, innerHeight, devicePixelRatio]) !== String(viewport)) throw Error('Window resized')
+    performance.mark(label)
+  }, { label: prefix + action, viewport })
+  let rev = Number(await page.locator('.table').getAttribute('data-revision'))
+  async function play(name, target) {
+    await mark(name)
+    await target.click()
+    await page.waitForFunction(rev => Number(document.querySelector('.table').dataset.revision) === rev, ++rev)
+    await gap(1000)
+  }
+  const categories = ['devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'blink.user_timing']
+  if (stacks) categories.push('disabled-by-default-devtools.timeline.stack')
+  await browser.startTracing(page, { categories, path: process.env.PERF_TRACE })
+  await mark('Idle')
+  await gap(1000)
+  await mark('Hand hover')
+  for (const el of await page.locator('.hand .face').all()) {
+    await el.hover()
+    await gap(200)
+  }
+  await page.mouse.move(10, 10)
+  await gap(350)
+  await mark('Inspect and back')
+  const daily = card(page, 'Daily Casts')
+  await daily.click({ modifiers: ['Shift'] })
+  await button(page.locator('.task'), 'Back').waitFor()
+  await gap(400)
+  await page.keyboard.press('Escape')
+  await gap(400)
+  await play('Gain', credit)
+  await play('Draw', page.locator('.basicCell[data-kind=draw]'))
+  await play('Install', daily)
+  await play('Run HQ', page.locator('[data-central=hq] .sitename'))
+  await mark('End')
+  await gap(200)
+  report(t, JSON.parse(await browser.stopTracing()).traceEvents)
+  const end = await view(runner)
+  assert(end.rig.some(f => f.id === 'daily_casts'))
+  assert.equal(end.run?.server, 'hq')
+  await page.close()
+})
