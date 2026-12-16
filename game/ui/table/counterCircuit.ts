@@ -21,6 +21,9 @@ function signed(amount: number, repeats: number) {
 // Both halves light up toward the counter corner. Normalized coordinates
 // keep the paths on the card during hover, scroll and ice rotation.
 function edges(layer: HTMLElement, kind: string, delay = 0, incoming?: 'left' | 'right') {
+  // Repeated payments update one tally while its outline is still
+  // lighting up. Avoid painting several identical dashed paths at once.
+  if (!incoming && layer.querySelector(':scope > svg[data-stat="' + CSS.escape(kind) + '"]')) return
   const svg = document.createElementNS(svgNS, 'svg')
   svg.setAttribute('viewBox', '0 0 100 100')
   svg.setAttribute('preserveAspectRatio', 'none')
@@ -88,7 +91,16 @@ function advanceTrail(circuit: Circuit, source: Source, archives: Face[]) {
     const svg = document.createElementNS(svgNS, 'svg')
     svg.classList.add('advanceTrail')
     svg.setAttribute('aria-hidden', 'true')
-    table.append(svg)
+    // Removing an overlapping trail directly from the table can make Chrome
+    // restyle the whole board. Share one parent without adding a layout box.
+    let routes = table.querySelector<HTMLElement>(':scope > .advanceTrails')
+    if (!routes) {
+      routes = document.createElement('div')
+      routes.className = 'advanceTrails'
+      routes.style.display = 'contents'
+      table.append(routes)
+    }
+    routes.append(svg)
     const moves: Animation[] = []
     trace(svg, moves, path, 0, 207)
     trails.add(finishDeparture(svg, moves))
@@ -149,16 +161,15 @@ export class CounterMotion {
         : document.querySelector('.table :is(.arena, .pilot) [data-uid="' + key + '"]') ??
           document.querySelector('.table [data-run-source="' + key + '"] .relayArt')
       let circuit = this.active.get(uid)
-      if (!card || !visibleBox(card)) {
-        // A quick second payment can arrive while the mat pans away.
-        // Don't leave the old value on the source as it scrolls back in.
-        if (circuit) {
-          circuit.trails?.()
-          remove(circuit.layer)
-          this.active.delete(uid)
-        }
-        continue
+      if (circuit && circuit.layer.parentElement !== card) {
+        circuit.trails?.()
+        remove(circuit.layer)
+        this.active.delete(uid)
+        circuit = undefined
       }
+      // The last click can pan a short mat. A live tally follows its
+      // card through the pan, even if its center briefly leaves view.
+      if (!card || (!circuit && !visibleBox(card))) continue
       if (!circuit) {
         const layer = document.createElement('span')
         layer.className = 'counterCircuit'
@@ -179,7 +190,8 @@ export class CounterMotion {
     const at = performance.now()
     const last = stamps.get(kind)
     const repeats = last && last.amount === amount && at - last.at < rapidMs ? last.repeats + 1 : 1
-    const el = counterStamp(kind, signed(amount, repeats))
+    const value = signed(amount, repeats)
+    const el = last?.el ?? counterStamp(kind, value)
     // Keep this kind in the same row and resume its rise, even when
     // the previous value was still waiting on the incoming light.
     let start: Keyframe = { opacity: 0, translate: '0 5px', scale: 1 }
@@ -187,7 +199,7 @@ export class CounterMotion {
       const { opacity, translate, scale } = getComputedStyle(last.el)
       start = { opacity, translate, scale }
       last.rise.cancel()
-      last.el.replaceWith(el)
+      el.lastChild!.nodeValue = value
     } else layer.append(el)
     const rise = el.animate([
       start,
@@ -199,7 +211,7 @@ export class CounterMotion {
     stamps.set(kind, { amount, el, repeats, at, rise })
     rise.id = 'boardMotion'
     rise.onfinish = rise.oncancel = () => {
-      if (stamps.get(kind)?.el !== el) return
+      if (stamps.get(kind)?.rise !== rise) return
       el.remove()
       stamps.delete(kind)
       if (!stamps.size && this.active.get(uid)?.layer === layer) {

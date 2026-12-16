@@ -96,7 +96,7 @@
   /* A profile conflict can open an account dialog inside the bar. */
   .tablePage > nav:has(~ .table > .desk:not([inert]) > .tools:not([hidden]) > .playMenu) {
     display: contents;
-    > :not(dialog) { display: none; }
+    > :is(.bare, .context, .signal, .boardJumps, .grow) { display: none; }
   }
   .tablePage > .table > .desk:not([inert]) > .tools:not([hidden]):has(> .playMenu) {
     .matchOptions { display: none; }
@@ -327,9 +327,9 @@ dialog[open] > div:has(> .guidePages) { flex: 1; }
 .guidePages .corpColumn { color: var(--ember); }
 .guidePages .runnerColumn { color: var(--mint); }
 @media (max-height: 540px) and (min-width: 500px), (vertical-viewport-segments: 2) {
-  .accountPanel:has(form) { grid-template-columns: 1fr 1fr; gap: 6px; }
-  .accountPanel:has(form) > :not(button),
-  .accountPanel:has(form) > button:only-of-type { grid-column: 1 / -1; }
+  .accountPanel:has(form) { grid-template-columns: 1fr 1fr; gap: 6px; --account-column: 1 / -1; }
+  .accountPanel > :not(button),
+  .accountPanel > button:only-of-type { grid-column: var(--account-column, auto); }
   .accountPanel:has(form) > p { line-height: 1.25; }
   .accountPanel form:has(> label + label) {
     grid-template-columns: 1fr 1fr;

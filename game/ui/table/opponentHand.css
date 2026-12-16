@@ -199,8 +199,8 @@
 .tablePage > nav:has(~ .table[data-hand-grid]) {
   background: transparent;
   pointer-events: none;
-  > :not(.grow) { pointer-events: auto; }
 }
+.tablePage > nav > :not(.grow) { pointer-events: auto; }
 /* Bound the title before Auto measures the gap. The name and the room
    controls keep their place even when either hand is empty. */
 @media (min-width: 1081px) and (min-height: 651px) and (orientation: landscape) and (not (horizontal-viewport-segments: 2)) {

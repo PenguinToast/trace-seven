@@ -67,7 +67,7 @@
   top: calc(14.25% + var(--below) - 1px);
   max-width: var(--h);
 }
-.table .icebank > div:has(.choiceBadge):has(.peek):not(:has(.cardChip)) .peek {
+.table .icebank > div .cardWrap:not(:has(.cardChip)) > .choiceBadge ~ .peek {
   top: calc(14.25% - 1px);
   left: calc(-.1425 * var(--h) + clamp(19px, .19 * var(--h), 27px) + 2px);
   --peek-size: 24px;

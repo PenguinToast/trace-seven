@@ -45,7 +45,7 @@ import { flightTile, installedSelector, visibleBox } from './motionElements.ts'
 import { holdGlides } from './glide.ts'
 import type { SleevePlan } from './sleeveMotion.ts'
 import { departingAccess } from './hqReturn.ts'
-import { handOrigin, prepareSleeves, previousHandSlot, rememberArrivals, rememberHands, takeHandSlot, type HandSlot } from './handOrigins.ts'
+import { handOrigin, prepareSleeves, previousHandSlot, rememberArrivals, rememberHandCard, rememberHands, takeHandSlot, type HandSlot } from './handOrigins.ts'
 
 // A click and its resulting frame arrive separately. Preserve the originating
 // card rectangle across both steps so installs can fly from their actual seat.
@@ -435,14 +435,12 @@ export function useHandMotion(motion: ReturnType<typeof useTableMotion>, board: 
     const hand = el.querySelector<HTMLElement>('.hand')
     let stale = false
     let pending = 0
-    const remeasure = () => {
-      if (!pending) pending = requestAnimationFrame(() => {
-        pending = 0
-        locate()
-      })
-    }
     const tilted = (event: TransitionEvent) => {
-      if (event.propertyName === 'transform' || event.propertyName === 'scale') remeasure()
+      // A tilt moves just this slot. Crossing the fan can finish both
+      // transitions on several cards without changing either row's layout.
+      if (event.propertyName !== 'transform' && event.propertyName !== 'scale') return
+      const card = (event.target as Element).querySelector<HTMLElement>(':scope > .face[data-uid]')
+      if (card) rememberHandCard(card, mat.getBoundingClientRect(), positions.current)
     }
     // A sideways pan of the rig or server row cannot move either fan.
     const scrolled = (e: Event) => {
@@ -458,7 +456,7 @@ export function useHandMotion(motion: ReturnType<typeof useTableMotion>, board: 
         const glides = el.querySelector('.opponentHand')?.getAnimations({ subtree: true })
           .filter(move => move.id === 'boardMotion')
         if (glides?.length) void Promise.allSettled(glides.map(move => move.finished)).then(() => {
-          if (!stale) remeasure()
+          if (!stale) pending = requestAnimationFrame(locate)
         })
       })
     }

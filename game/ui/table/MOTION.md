@@ -8,6 +8,8 @@ Use the decision’s events, receipts and stat changes to choose the effect and 
 
 Keep the desktop grid row explicit. An implicit auto row makes the browser measure the hand to size the table even when only a balance changes. Scope relational CSS selectors to the part that needs to change. A selector that checks the entire table before styling a descendant can make adding or removing a single badge invalidate hundreds of styles. Use the existing board state when it already answers the question.
 
+Avoid wildcard descendants of `:has()`, including nested rules, negative selectors and rules on other screens in the same stylesheet. Chromium can combine their invalidation rules. A change in one card can then force it to recalculate styles across the desk. Prefer a property set on the subject, a named child or an attribute derived from the condition that renders the control.
+
 Keep hit areas stable. Move a live pointer with a transform relative to its ring and fade transient highlights with opacity. Let the browser release those layers when motion ends. Trace a real sequence of moves and check layout, paint and compositing before adding layer hints.
 
 [Repeated actions](repeatAction.ts) are independent of animation timing. Each extra press needs the previous command’s acknowledgement and the next undoable decision with the same legal offer. Keep animations interruptible even on a fast local connection.
@@ -20,6 +22,7 @@ Keep hit areas stable. Move a live pointer with a transform relative to its ring
 - [useTableEvents](useTableEvents.ts) forwards events to the most recently committed handlers. Never use it to derive labels, enabled states or other render inputs. Use explicit dependencies for computations. Use `useShallowStable` only with a fixed set of fields in a fixed order.
 - [CardPrint](../cards/CardPrint.tsx) and [hover previews](../cards/cardPreview.tsx) share the printing lookup. Only a successful thumbnail load registers an original URL. Preserve the print’s aspect ratio and key each image by its resolved URL so a late response can’t replace another face.
 - Take geometry measurements on changes to layout inputs, resize, or scroll that moves the measured items. Collect visibility and slot measurements before adding feedback. Mark out-of-flow lights with `data-motion-layer` so mounting or removing them won’t trigger another measurement of the whole mat. Never apply that marker to an element that takes up space.
+- After a hand card finishes tilting, update just its departure slot. Read a preview’s anchor before mounting at its final width. Measure wrapped notes and counters only when present. Translate the preview when the anchor scrolls.
 
 ### Profile changes
 
@@ -36,9 +39,13 @@ For a [gameplay trace](../../bench/play.mjs), use a full Chrome window. Set `PER
 
 ```sh
 PERF_TRACE=/tmp/play.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
+PERF_ACTION=payout PERF_TRACE=/tmp/payout.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
+PERF_ACTION=advance PERF_TRACE=/tmp/advance.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 ```
 
 The benchmark checks GPU compositing and rasterization, then records idle, five hand hovers, card inspection and return, Gain, Draw, an install and a run into rezzed ice. Compare Chrome’s full, partial and dropped frame reports with layout and style time in each action window. The counts exclude refreshes with no update requested. Import the optional trace into the DevTools Performance panel and look for the `play:` timing marks. Run separately with `PERF_STACKS=1` to identify the code that forced a layout. Collecting stacks changes the timings. A read can flush work caused by an earlier mutation.
+
+The two Corp presets press the same card three times and check the result. `partialAffectsSmoothness` counts the subset of partial or late updates Chrome flagged as affecting smoothness. Compare both fresh windows and `PERF_WARM_INPUT=1`, which moves the pointer once before tracing. On macOS the first synthesized mouse move in a new renderer can wait for the system modifier-key lookup. Keep that first-use cost separate from the work of opening a preview.
 
 ## Choose the lifetime
 
@@ -72,7 +79,7 @@ When a flight uses the mat itself as an anchor, the browser can adjust the scrol
 
 ## Replace feedback in place
 
-For a [counter](counterCircuit.ts), sample the outgoing badge's opacity, scale and translation before replacing it in the same row. Let a credit already in flight finish.
+For a [counter](counterCircuit.ts), keep the permanent number and the running tally in place. Sample opacity, scale and translation before restarting the tally. Match cleanup to its animation so a canceled rise cannot remove a later value. Reuse an active payment outline. Keep overlapping advancement trails inside one parent and let each credit in flight finish. The card fixes the tally layer’s dimensions, so it can contain layout without clipping the glow.
 
 Lay out the [decision panel](panelMotion.ts) and its neighbors at their final sizes. Translate the new panel a few pixels and animate the feed surfaces from their previous positions. Keep the log header still. Anchor older entries to the top and the latest entries to the bottom. Preserve the reader’s saved position if the resized scrollport temporarily clamps it. Refit on resize or fold even if the menu is unchanged. Discard obsolete coordinates for the mat independently.
 

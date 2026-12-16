@@ -37,6 +37,43 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Hand hover and repeated actions · December 16, 2026
+
+Ran the [gameplay benchmark](bench/play.mjs) on `d231eef6` and `f422a53b` with the same foreground Chrome for Testing, Apple M3 Max and 120 Hz display as the [prior profile](#rd-trashes-card-readers-and-the-live-decision-panel--december-16-2026). Verified hardware compositing and rasterization, a 1482 × 861 viewport and 2× display scale. Randomized and balanced the order of eight matched pairs per preset. Four pairs used a fresh window without prior input. Four moved the mouse once before recording. No cards were opened in advance. Used 350 ms of idle and recorded timestamps for each confirmed revision reaching the DOM. Each burst completed all three moves.
+
+### What held up the next frame
+
+- Thirteen of fourteen partial updates in the previous five-card hover samples were on the first preview. In a fresh renderer a synthesized mouse move blocked inside the macOS modifier-key lookup. Native sampling found the renderer waiting for system display and input services. Reproduced the wait by moving a plain box under the pointer in an otherwise empty document. The first main frame took 49.56 ms elapsed with 0.89 ms of CPU time. Repeating the change took 0.03 ms. Both builds still pay first-use costs, including audio activation on the first press.
+- The hand glow repainted a blurred shadow throughout each lift. Transition completion remeasured both fans. Switch the shadow immediately, animate the lift and update only the moving card’s saved position. Mount previews at their final width and translate them to follow scrolling. A separate headless comparison of five hovers counted 115 → 20 hand-card measurements.
+- Chromium's style invalidation trace associated adding feedback with wildcard descendants of `:has()` across the stylesheet. Changing just the four top-level rules had little effect. Narrowing the nested rules as well kept recalculations off unrelated controls. Removing overlapping SVG trails directly under the table caused two further broad recalculations after the last advance. A shared parent eliminated these in the controlled comparison.
+- Replacing counter numbers and successive tallies relaid out the card stack. Keep both elements, contain layout in the tally, let one payment outline finish and measure click indicators before mounting feedback. This also keeps the tally current through an automatic pan on short screens.
+- The earlier Run HQ change addressed two different parts of the transition. The English banner previously used PingFang SC for four spaces. Using Menlo throughout lowered the first layout peak. All 13 drops in that comparison came later, 180–357 ms after the benchmark mark. Replacing a height animation with a single resize and translations coincided with 19 → 5 document layouts and 12.03 → 5.37 ms of paint in the 150–400 ms window. The combined change was measured. Individual contributions to the frame count were not isolated.
+
+### Matched GPU results
+
+Counts below pool eight trials. Each partial or late update included a presentation. The flagged column counts the subset Chrome marked as affecting smoothness. Drops had no presentation. Counts include settling time. Time spent in layout, style and paint is the median per whole action in milliseconds. Arrows show the old and new builds in that order.
+
+| Action | Full | Partial | Flagged | Dropped | Layout | Style | Paint |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Hand hover | 1435 → 1439 | 14 → 9 | 14 → 0 | 0 → 0 | 1.7 → 2.3 | 52.9 → 20.2 | 14.5 → 5.4 |
+| Regolith x3 | 1050 → 1056 | 46 → 33 | 11 → 2 | 0 → 0 | 30.9 → 12.7 | 58.5 → 55.6 | 15.1 → 13.6 |
+| Advance x3 | 1048 → 1050 | 51 → 40 | 17 → 8 | 0 → 0 | 26.6 → 18.4 | 74.9 → 61.6 | 12.1 → 13.6 |
+| Gain | 1007 → 1001 | 19 → 7 | 19 → 7 | 0 → 0 | 2.0 → 1.8 | 39.2 → 18.7 | 3.7 → 2.9 |
+| Draw | 979 → 979 | 43 → 28 | 40 → 27 | 0 → 0 | 2.8 → 2.5 | 72.5 → 27.2 | 7.7 → 6.7 |
+| Install | 996 → 994 | 35 → 18 | 32 → 14 | 0 → 2 | 6.8 → 6.0 | 86.8 → 47.6 | 9.6 → 10.7 |
+| Inspect and back | 853 → 853 | 10 → 2 | 6 → 0 | 0 → 0 | 4.3 → 4.4 | 22.8 → 11.5 | 7.0 → 3.9 |
+| Run HQ | 997 → 1003 | 38 → 22 | 30 → 16 | 0 → 0 | 7.8 → 7.4 | 71.8 → 37.0 | 11.9 → 11.6 |
+
+Across the eight interactions, recalculations affecting over 400 elements fell from 404 to zero. Warm hover had no partial updates on either build. All nine remaining partial updates came from fresh windows. Warm payout partials fell from 13 to 6 and the flagged subset from 4 to 1. The median time from the first pointer press to the third confirmed payout reaching the DOM went from 97.8 to 84.5 ms with warm input and from 123.5 to 120.0 ms with cold input. These are local timings, excluding display presentation.
+
+Install still exceeded the 8.33 ms refresh interval when it processed the new board. That task lasted 24.8–36.1 ms before and 11.3–16.9 ms after. In two of the eight new trials Chrome reported one drop each during the first 65 ms. The table includes both. An unflagged partial update can still be perceptible.
+
+### Responsive checks
+
+- Exercised [all 68 cases](#responsive-ui-checks) in Chromium and WebKit, including the ten Duo sizes, both primary pointers in mixed input, short landscape, safe areas and both hinge orientations. Checked hover, keyboard and pinned previews, the hand lift, drag cancellation, card selection, rotation, scrolling and updated notes and counters. WebKit touch hold used simulated pointer events and passed at 669 × 902 on retry.
+- Ran the [rapid-action walkthrough](tests/audit/rapidActions.mjs) with extra observations. The same number remained on the card, the final change read `−3 ×3`, and there was at most one payment outline. When the final click panned the mat on short layouts the first version removed the tally early. After updating the live tally through the pan, all 68 cases passed. Checked undo, the stop before scoring an agenda, repeated tag removal and an ability at zero clicks. Repeated the walkthrough to check that all advancement trails shared a parent and remained inside the viewport. Caught overlapping trails in 67 of 68 cases.
+- Checked guest sign-in and recovery, navigation, settings, the opponent hand modes, a grouped remote's install management, drag replacement and ordinary install, turns, inspection, Gain and a run with pass and jack out. Compared the old and new compact spacing. Used synthetic controls in the live panel for paired commands, choice badges on ice and an account conflict dialog. WebKit used mouse drag in touch contexts. Restarted one stalled WebKit run and completed the outstanding layouts. No physical devices were tested.
+
 ## R&D trashes, card readers and the live decision panel · December 16, 2026
 
 - Ran [the responsive matrix](#responsive-ui-checks) in Chromium and WebKit, including all ten Duo sizes, short landscape, folds, safe areas and mixed input. Used isolated two-seat matches. Checked one faceup R&D trash on access, one facedown R&D trash with three chosen HQ cards, four facedown cards together, and a stationary recap with reduced motion. Checked names, agenda points, the orientation of the cut, clearance from the controls and seats, the Runner’s projection and dismissal on Escape or rotation. The recap stayed clear of the hand. The large single reveal can temporarily cover it. On phone and desktop a subsequent credit action preserved the reading time, and input interrupted the effect.

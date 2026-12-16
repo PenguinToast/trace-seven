@@ -25,7 +25,7 @@ import { awardMessage } from './agendaFeedback.ts'
 import { preparePulses, pulseChanges } from './changeMotion.ts'
 import { showMark } from './ServerMark.tsx'
 import { showShift } from './turnShift.ts'
-import { showClicks } from './clickMotion.ts'
+import { prepareClicks } from './clickMotion.ts'
 import { showHandLimit } from './handLimitMotion.ts'
 import { showSplice } from './subroutineMotion.ts'
 import { identityCues } from './identityFeedback.ts'
@@ -126,13 +126,14 @@ export function useChangeFeedback({ snap, review, editor }: TableProps, { motion
       // Check visibility before counters add layers. Once the counters
       // are in place the remaining surfaces can pulse without a reflow.
       const batch = preparePulses(targets, rows, pulses.current)
+      const clocks = view.winner ? [] : targets.map(t => t.clicks && prepareClicks(t.side, t.clicks))
       counters.show(targets, view.corp.discard)
       pulseChanges(batch, cardArt, payouts.deposits)
+      for (const start of clocks) {
+        const stop = start?.()
+        if (stop) clicks.current.push(stop)
+      }
       if (!view.winner) for (const change of targets) {
-        if (change.clicks) {
-          const stop = showClicks(change.side, change.clicks)
-          if (stop) clicks.current.push(stop)
-        }
         if (change.handLimit) {
           const stop = showHandLimit(change.side, change.handLimit)
           if (stop) limits.current.push(stop)

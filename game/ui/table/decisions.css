@@ -89,9 +89,12 @@
 }
 .table:not(.guided) .commands:has([data-kind=credit]):has([data-kind=draw]) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  --other-action-column: 1 / -1;
 }
-.table:not(.guided) .commands:has([data-kind=credit]):has([data-kind=draw]) > :not([data-kind=credit], [data-kind=draw]) {
-  grid-column: 1 / -1;
+/* Keep :has() on the grid. A wildcard descendant makes unrelated
+   :has() checks invalidate whole subtrees in Chromium. */
+:where(.commands > :not([data-kind=credit], [data-kind=draw])) {
+  grid-column: var(--other-action-column, auto);
 }
 .commands button:is([data-kind=credit], [data-kind=draw]) {
   gap: 6px;
@@ -204,7 +207,7 @@
 .movementNotice > div > span { display: block; color: #f0f6f3; font: .9rem/1.25 bar; margin-top: 3px; }
 /* Keep any additional commands above the row of basic actions. */
 @container style(--action-anchor: bottom) {
-  .desk .task:has(.clickCount):not([hidden]) {
+  .desk .task[data-basic-turn]:not([hidden]) {
     display: flex;
     flex-direction: column;
     > * { flex: none; }

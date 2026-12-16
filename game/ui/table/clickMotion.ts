@@ -93,7 +93,7 @@ function ripple(slot: HTMLElement, gain: boolean, delay: number, moves: Animatio
   return light
 }
 
-export function showClicks(side: Side, { from, to, effects }: ClickMotion) {
+export function prepareClicks(side: Side, { from, to, effects }: ClickMotion) {
   if (document.documentElement.classList.contains('still')) return
   // Imported and fast-forwarded positions can span far more than a
   // turn's worth of clicks. Always bound the number of moving parts.
@@ -101,7 +101,9 @@ export function showClicks(side: Side, { from, to, effects }: ClickMotion) {
   const table = document.querySelector('.table')
   const row = table?.querySelector<HTMLElement>('.pilot.' + side + ' .clickPips')
   if (!table || !row || table.hasAttribute('data-seek')) return
-  const start = () => {
+  // Resolve the visible clocks with the other readouts before mounting
+  // their animations. Card transfers still wait for the board to pan.
+  const read = () => {
     if (row.checkVisibility?.({ visibilityProperty: true }) === false) return
     const slots = clocks(row)
     if (!slots.length) return
@@ -109,6 +111,13 @@ export function showClicks(side: Side, { from, to, effects }: ClickMotion) {
     // Mirror its timing on the turn header while that counter is present.
     const mirror = table.querySelector<HTMLElement>('.clickCount[data-click-side=' + side + '] .clickPips')
     const copies = mirror && clocks(mirror)
+    return { slots, copies }
+  }
+  const initial = effects ? undefined : read()
+  const start = () => {
+    const clocks = effects ? read() : initial
+    if (!clocks) return
+    const { slots, copies } = clocks
     const moves: Animation[] = []
     const nodes: Element[] = []
     const anchors: Element[] = [row]
@@ -162,5 +171,5 @@ export function showClicks(side: Side, { from, to, effects }: ClickMotion) {
     }
     return clearFlight(nodes, moves, ...anchors)
   }
-  return effects ? afterBoardScroll(row, start) : start()
+  return effects ? () => afterBoardScroll(row, start) : start
 }

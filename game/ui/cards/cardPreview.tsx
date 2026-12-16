@@ -78,9 +78,19 @@ function place(preview: HTMLElement, source: HTMLElement) {
   const w = document.documentElement.clientWidth, h = window.innerHeight
   const gap = 12, ratio = 5 / 7
   const space = (n: number) => Math.max(0, n - gap * 2)
+  // Read the anchor first, then mount at the final wrapping width.
+  // Only previews with notes or counters need a layout to measure text.
+  function show(width: string) {
+    preview.style.width = width
+    if (preview.isConnected) return
+    const parent = source.closest('dialog') ?? document.body
+    parent.append(preview)
+    preview.showPopover?.()
+  }
   const position = (x: number, y: number, width: number, height: number) => {
-    preview.style.left = Math.max(gap, Math.min(w - gap - width, x)) + 'px'
-    preview.style.top = Math.max(gap, Math.min(h - gap - height, y)) + 'px'
+    x = Math.max(gap, Math.min(w - gap - width, x))
+    y = Math.max(gap, Math.min(h - gap - height, y))
+    preview.style.translate = `${x}px ${y}px`
   }
   // Leave a highlighted counterpart and its connecting line readable
   // whenever the preview has room on both sides of its source.
@@ -99,7 +109,7 @@ function place(preview: HTMLElement, source: HTMLElement) {
   const art = preview.querySelector('img')
   if (!art) {
     // Keep a counters-only tooltip adjacent to the face-down card.
-    preview.style.width = 'max-content'
+    show('max-content')
     const { offsetWidth: width, offsetHeight: height } = preview
     const x = (left + right - width) / 2
     if (here && Math.max(space(left), space(w - right)) >= width) {
@@ -137,13 +147,13 @@ function place(preview: HTMLElement, source: HTMLElement) {
   const vertical = !notes && !nearLeft && !nearRight && beside < size && Math.max(above, below) * ratio > beside
   const room = notes ? Math.max(beside, Math.min(320, space(w))) : vertical ? space(w) : beside
   const width = Math.min(art.nextElementSibling ? 375 : size, room)
-  preview.style.width = width + 'px'
+  show(width + 'px')
   // Measure the wrapped summary at its final width. Shrink only the art
   // if needed so wrapping cannot repeatedly change the available height.
   const extra = art.nextElementSibling ? preview.offsetHeight - art.offsetHeight : 0
   const maxHeight = vertical ? Math.max(above, below) : space(h - inset)
   const artWidth = Math.max(0, Math.min(width, (maxHeight - extra) * ratio))
-  art.style.width = artWidth + 'px'
+  art.style.width = artWidth < width ? artWidth + 'px' : ''
   const height = artWidth / ratio + extra
   // Leave the rest of the hand visible while moving across the fan.
   if (vertical || (above >= height && source.closest('.hand'))) {
@@ -264,9 +274,6 @@ export function CardPreview() {
         } else {
           preview.setAttribute('popover', 'manual')
           preview.setAttribute('aria-hidden', 'true')
-          const parent = el.closest('dialog') ?? document.body
-          parent.append(preview)
-          preview.showPopover?.()
           place(preview, el)
         }
         changes.observe(document.body, { childList: true, subtree: true })

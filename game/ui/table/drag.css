@@ -56,12 +56,12 @@
 .dragOver .rigDropLabel { color: #071923; background: var(--c); }
 /* The exposed center selects this copy. Its edges, counters and the rest
    of the rig still drop on the normal install surface underneath. */
-.table .arena .rig .cardWrap:has(> .programTarget) {
+.table .arena .rig .cardWrap[data-program-drop] {
   z-index: 13;
   scale: none;
   pointer-events: none;
 }
-.table .arena .rig .rigCards .cardWrap:has(> .programTarget) :not(.programTarget) { pointer-events: none; }
+.table .arena .rig .rigCards .cardWrap[data-program-drop] :not(.programTarget) { pointer-events: none; }
 .rig:has(.programTarget) .playDrop > span { visibility: hidden; }
 .programTarget {
   position: absolute;
