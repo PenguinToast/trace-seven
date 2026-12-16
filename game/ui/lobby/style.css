@@ -250,34 +250,7 @@
   background: #081622a6;
   border-top: 1px solid #34506699;
 }
-.mpSignals {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px 13px;
-  font: .85rem/1.2 bar;
-  font-variant-numeric: tabular-nums;
-  color: var(--dim);
-}
-.mpSignals:empty { display: none; }
-.mpSignals > *, .mpRow b {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.mpSignals svg, .mpRow b svg { flex: none; }
-.mpOnline { color: var(--mint); }
-.mpOnline::before {
-  content: '';
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.mpOnline[data-count="0"] { color: var(--dim); }
-.mpOnline[data-count="0"]::before { background: none; box-shadow: inset 0 0 0 1px currentColor; }
-.mpRow b { margin-left: auto; color: var(--c); font: 1.1rem/1.1 cond; }
+.mpRow b { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: var(--c); font: 1.1rem/1.1 cond; }
 @container listings (max-width: 300px) {
   .mpSummary, .mpBar { padding-inline: 9px; }
   .mpBar, .mpSignals { column-gap: 8px; }

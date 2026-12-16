@@ -80,6 +80,10 @@ test('private admin spectating is read-only, follows across replicas, and stops 
     await corp.send('chat', { match, text: 'Ready?' })
     const before = await watch(corp), seats = [observe(corp), observe(runner)], feed = observe(admin)
     await db.query("INSERT INTO admin_accounts SELECT owner FROM accounts WHERE username='Inspector'")
+    const { games } = await admin.send('adminDirectory', { section: 'live', page: 0, query: match })
+    assert.equal(games[0].online, 2)
+    assert.equal(Math.floor(games[0].lastActiveAt / 60_000) * 60_000,
+      (await corp.send('inspect', { room })).lastActiveAt)
     await assert.rejects(admin.send('spectate', { match, perspective: 'omni', admin: true }), /unavailable/)
     await assert.rejects(admin.send('adminLog', stamp(before)), /live board/)
     const initial: Snapshot = await admin.send('adminSpectate', { match })
@@ -159,6 +163,10 @@ test('an elevated observer follows a guest solo game through the result without 
     side: 'corp', level: 0, deck: decks['starter-corp'], enemy: decks['starter-runner'],
   })
   await db.query("INSERT INTO admin_accounts SELECT owner FROM accounts WHERE username='Observer'")
+  const { games } = await admin.send('adminDirectory', { section: 'live', page: 0, query: match })
+  // Guests have no cluster presence lease and the bot is never a connected player.
+  assert.equal(games[0].online, undefined)
+  assert.ok(games[0].lastActiveAt >= games[0].at)
   const feed = observe(admin)
   fullBoard(await admin.send('adminSpectate', { match }))
   await session(match).move(player, 'concede')

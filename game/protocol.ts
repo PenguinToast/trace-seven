@@ -101,6 +101,8 @@ export function playerName(seat: Pick<SeatInfo, 'name' | 'account'>) {
 }
 export const roomTitleLimit = 64
 export const roomVisitInterval = 5 * 60_000
+// Allow two missed visits, and the same thinking time between moves.
+export const recentActivityWindow = 15 * 60_000
 export const tableName = (name: string) => name + '’s table'
 export type RoomDefaults = {
   side: Side

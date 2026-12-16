@@ -64,12 +64,14 @@ The private report in the game also includes the page name, build and window siz
 
 Existing and new accounts start as players. After an operator [grants admin access](SECURITY.md#admin-access), refresh the game and choose **Admin** on Home or open `/admin`.
 
-- **Reports** shows open and closed reports. Search by receipt, text, player or match. **Reported move** opens the linked board with both sides visible. The bug icon above the timeline jumps back to that move. **Watch live** follows the current game. Closing a report keeps it in **Closed**.
-- **Replays** includes saved solo, guest and multiplayer games, even when replay sharing is off. Inspect both hands, facedown cards, deck order and the match log. Use **Flip board** to change ends.
-- **Live games** includes private games with spectating off. **Watch live** is read-only and silent. It leaves the spectator count, roster and chat alone.
-- **Users** lists accounts and roles. Open **History** or select a player name in a report or game to see that account’s games. Finished results can remain after replay expiry.
+- **Reports** shows open and closed reports. Search by receipt, text, player, screen or match. Filter for reports with or without a match and sort by submission date. **Reported move** opens the linked board with both sides visible. The bug icon above the timeline jumps back to that move. **Watch live** follows the current game. Closing a report keeps it in **Closed**.
+- **Replays** includes saved solo, guest and multiplayer games, even when replay sharing is off. Inspect both hands, facedown cards, deck order and the match log. Filter by game type and status, then sort by start time or latest activity. Use **Flip board** to change ends.
+- **Live games** puts the most recently active games first, including private games with spectating off. Filter by game type or activity in the last 15 minutes. The clock shows time since the deal, a move, an applied rewind or a seated chat message during play. Older games without an activity time use their start time. The online count shows signed-in players connected to Trace Seven, even if they’re on another screen. Guest games have no presence indicator. **Watch live** is read-only and silent. It leaves the spectator count, roster and chat alone.
+- **Users** lists accounts by join date or name. Filter by role. Open **History** or select a player name in a report or game to see that account’s games. Finished results can remain after replay expiry.
 
-Each dashboard list shows 20 results per page. Use the arrows or select the page number to jump. Search covers all pages. **All users** returns to the same filtered page after you inspect a player’s history. New entries wait until you choose **Refresh** or change filters so they won’t push rows onto the next page while you browse. Closed reports, ended games and expired recordings can still leave the list. If the last page empties, you land on the last remaining page.
+PostgreSQL applies the search, filters and sort before selecting 20 results per page. Use the arrows or select the page number to jump. **Reset filters** restores the defaults. Searches and selections stay in the URL fragment. **All users** returns to the same filtered page after you inspect a player’s history. Hover, focus or tap the info button beside a game list’s heading for viewing details.
+
+At the top of the first **Live games** page, the list refreshes every minute while visible. It pauses when you scroll down, focus a result or hover over a result button. The refresh button shows the last update time. Elsewhere, new entries wait until you refresh or change filters. New activity can move existing games between pages. Closed reports, ended games and expired recordings can still leave the list. If the last page empties, you land on the last remaining page.
 
 ## Start
 

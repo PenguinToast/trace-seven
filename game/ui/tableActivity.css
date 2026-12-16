@@ -1,0 +1,27 @@
+.mpSignals {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 13px;
+  font: .85rem/1.2 bar;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+.mpSignals:empty { display: none; }
+.mpSignals > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.mpSignals svg { flex: none; }
+.mpOnline { color: var(--mint); }
+.mpOnline::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.mpOnline[data-count="0"] { color: var(--dim); }
+.mpOnline[data-count="0"]::before { background: none; box-shadow: inset 0 0 0 1px currentColor; }

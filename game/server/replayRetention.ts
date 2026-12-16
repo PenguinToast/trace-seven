@@ -66,6 +66,8 @@ function historyOnly(m: Match): Match {
     // recording expires. Keep the private package seed for the next job.
     ...(m.heist && m.winner && m.heist.job !== 'hq' && { heistSeed: m.heistSeed }),
     ...result, replayExpired: true, version: m.version,
+    // Preserve the finish time and seat category for admin history.
+    lastActiveAt: m.winner ? m.lastActiveAt : undefined, publicSeats: m.listed || m.publicSeats,
     puzzleRewinds: m.puzzleRewinds, puzzleRestarts: m.puzzleRestarts,
     scorecards: savedScorecards(m),
     seats: { corp: player(m.seats.corp), runner: player(m.seats.runner) },

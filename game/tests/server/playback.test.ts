@@ -235,16 +235,20 @@ test('new decisions keep their original time through reconnect, rewind and repla
   await store.move(game, 'corp', keep.key)
   const target = game.head
   assert.equal(snapshot(game, 'corp', await store.head(game)).recordedAt, start)
+  assert.equal(game.lastActiveAt, now)
   now += 5000
   await store.move(game, 'runner', 'hold')
   assert.equal((await store.head(game)).recordedAt, undefined)
+  assert.equal(game.lastActiveAt, now - 5000)
   await store.move(game, 'runner', 'concede')
   assert.equal((await matchStore(db).head(game)).recordedAt, start + 5000)
   const first = await store.playback(game, 'corp', 'corp')
   assert.deepEqual(restorePlayback(first).recordedAt, [null, start, start + 5000])
+  now += 1000
   await store.write(() => store.requestRewind(game, 'corp', target))
   assert.equal((await matchStore(db).head(game)).recordedAt, start)
-  now += 4000
+  assert.equal((await store.get('matches', game.id)).lastActiveAt, now)
+  now += 3000
   await store.move(game, 'corp', 'concede')
   const page = await store.logPage(game, 'corp', game.head)
   assert.deepEqual(page.steps.map(s => s.recordedAt), [undefined, start, start + 9000])

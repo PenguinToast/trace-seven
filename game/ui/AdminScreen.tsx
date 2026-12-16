@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { adminPageSize, type AdminGame, type AdminPage, type AdminReport, type AdminRequest, type AdminUser } from '../admin.ts'
-import { matchQueryLimit, type ReplayResponse, type Snapshot } from '../protocol.ts'
+import type { ReplayResponse, Snapshot } from '../protocol.ts'
+import { SettingsHelp } from './SettingsHelp.tsx'
+import { AdminFilters } from './AdminFilters.tsx'
+import { DirectoryClock, TableActivity } from './TableActivity.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { Frame, SignInPrompt, type SessionFrame } from './Frame.tsx'
 import { WatchScreen } from './MatchScreen.tsx'
@@ -19,12 +22,7 @@ const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle
 const tabs = [
   ['reports', 'bug', 'Reports'], ['replays', 'replay', 'Replays'], ['live', 'watch', 'Live games'], ['users', 'account', 'Users'],
 ] as const
-const prompts = {
-  reports: 'Report, player or match',
-  replays: 'Match ID, title or player',
-  live: 'Match ID, title or player',
-  users: 'Player name',
-}
+const time = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
 
 export function AdminScreen({ frame, filter = inbox, table }: {
   frame: SessionFrame; filter?: AdminRequest; table?: AdminTable
@@ -104,8 +102,7 @@ function AdminPages({ results: { page, total, more }, busy, select }: {
 
 function Directory({ frame: { nav }, filter }: { frame: SessionFrame; filter: AdminRequest }) {
   const { section, closed, user } = filter
-  const [query, edit] = useState(filter.query)
-  const [loaded, setLoaded] = useState<{ filter: AdminRequest; data: AdminPage }>()
+  const [loaded, setLoaded] = useState<{ filter: AdminRequest; data: AdminPage; checked: number }>()
   const [error, fail] = useState('')
   const [version, refresh] = useState(0)
   const [busy, loading] = useState(false)
@@ -115,7 +112,6 @@ function Directory({ frame: { nav }, filter }: { frame: SessionFrame; filter: Ad
   const restore = useRef<string | undefined>(undefined)
   const focusPages = useRef(false)
   useLayoutEffect(() => {
-    edit(filter.query)
     announce('')
     fail('')
     restore.current = history.state?.adminRow
@@ -124,16 +120,34 @@ function Directory({ frame: { nav }, filter }: { frame: SessionFrame; filter: Ad
   }, [filter])
   useEffect(() => {
     let current = true
-    loading(true)
-    fail('')
-    // A close updates the current page. Only a new filter or an explicit
-    // refresh starts a new walk and lets newly filed reports into it.
-    const asOf = loaded?.filter === filter ? loaded.data.asOf : filter.asOf
-    rpc<AdminPage>('adminDirectory', { ...filter, asOf }).then(
-      data => { if (current) setLoaded({ filter, data }) },
-      e => { if (current) fail(e.message) },
-    ).finally(() => { if (current) loading(false) })
-    return () => { current = false }
+    let pending = false
+    async function load(asOf?: number, background = false) {
+      pending = true
+      if (!background) loading(true)
+      try {
+        const data = await rpc<AdminPage>('adminDirectory', { ...filter, asOf })
+        if (!current || (background && reading())) return
+        fail('')
+        setLoaded({ filter, data, checked: Date.now() })
+      } catch (e) {
+        if (current) fail((e as Error).message)
+      } finally {
+        pending = false
+        if (current) loading(false)
+      }
+    }
+    // Closing a report keeps the current cutoff. Refresh starts a new walk.
+    void load(results?.asOf ?? filter.asOf)
+    // Keep the first live page current while it's visible. Avoid shifting a
+    // row under the pointer, keyboard focus or a reader further down the list.
+    function reading() {
+      return document.hidden || !!main.current?.querySelector('.adminRows:focus-within, .adminRows button:hover') ||
+        Math.max(window.scrollY, main.current?.scrollTop ?? 0) > 0
+    }
+    const timer = section === 'live' && !filter.page
+      ? setInterval(() => { if (!pending && !reading()) void load(undefined, true) }, 60_000)
+      : undefined
+    return () => { current = false; clearInterval(timer) }
   }, [filter, version])
   useLayoutEffect(() => {
     if (!results) return
@@ -158,47 +172,43 @@ function Directory({ frame: { nav }, filter }: { frame: SessionFrame; filter: Ad
     open: (table, row) => nav.browseAdmin(position, table, row),
   }
   const tab = user ? 'users' : section
-  const find = (value: string, resolved = closed) => nav.browseAdmin({
-    section, user, closed: resolved, query: value.trim(), page: 0,
-  })
+  const heading = user ? 'Match history' : tabs.find(([id]) => id === section)![2]
+  const narrowed = !!(filter.kind || filter.outcome || filter.recent)
+  const changed = narrowed || filter.query || filter.closed || filter.sort
   const pages = results && <AdminPages results={results} busy={busy} select={page => {
     focusPages.current = true
     nav.browseAdmin({ ...position, page })
   }} />
   return <main className="adminDesk" ref={main}>
-    <header>
-      <h1>Admin dashboard</h1>
-      <button className="bare" aria-label="Refresh results" title="Refresh results"
-        disabled={busy} onClick={() => nav.browseAdmin({ ...position, asOf: undefined })}><Glyph name="retry" /><span>Refresh</span></button>
-    </header>
     <ChoiceGroup className="adminTabs" value={tab} role="group" aria-label="Admin sections">
       {tabs.map(([id, icon, label]) =>
         <button key={id} aria-pressed={tab === id} onClick={() => nav.browseAdmin({ section: id, query: '', page: 0 })}>
           <Icon name={icon} />{label}
         </button>)}
     </ChoiceGroup>
-    {user && <div className="adminHistory">
-      <button className="bare" onClick={nav.returnToUsers}>
-        <Glyph name="back" />All users
-      </button>
-      {results?.account && <h2>Match history · <bdi>@{results.account.name}</bdi></h2>}
-    </div>}
-    <div className="adminFilters">
-      {section === 'reports' && <ChoiceGroup value={!!closed} role="group" aria-label="Report status">
-        <button aria-pressed={!closed} onClick={() => find(filter.query, false)}>Open</button>
-        <button aria-pressed={!!closed} onClick={() => find(filter.query, true)}>Closed</button>
-      </ChoiceGroup>}
-      <form role="search" onSubmit={e => { e.preventDefault(); find(query) }}>
-        <div className="ws-search">
-          <input type="search" aria-label="Search dashboard" placeholder={prompts[section]} value={query}
-            maxLength={matchQueryLimit} onChange={e => edit(e.target.value)} />
-          {(query || filter.query) && <button type="button" aria-label="Clear search" onClick={() => find('')}><Glyph name="close" /></button>}
-        </div>
-        <button type="submit" aria-label="Search"><Glyph name="search" /><span>Search</span></button>
-      </form>
-    </div>
-    {section === 'live' && <p className="adminNote">Watch both sides silently. Players won’t see you in chat or the spectator count.</p>}
-    {section === 'replays' && <p className="adminNote">Replays show both sides, including hands, facedown cards and deck order.</p>}
+    {user && <button className="bare adminBack" onClick={nav.returnToUsers}><Glyph name="back" />All users</button>}
+    <header>
+      <h1>{heading}{results?.account && <> · <bdi>@{results.account.name}</bdi></>}</h1>
+      {results?.total !== undefined && <span className="adminCount" role="status" aria-label="Matching results">
+        {results.total.toLocaleString()}
+      </span>}
+      {(section === 'live' || section === 'replays') && <SettingsHelp id="admin-view" label={heading}
+        help={section === 'live'
+          ? 'Watch both sides silently. Players won’t see you in chat or the spectator count. Online counts seated players connected to Trace Seven. The clock shows when the game was last active.'
+          : 'Replays show both sides, including hands, facedown cards and deck order.'} />}
+      <div className="adminTools">
+        {changed && <button className="bare" aria-label="Reset filters" onClick={() => nav.browseAdmin({ section, user, query: '', page: 0 })}>
+          Reset<span> filters</span>
+        </button>}
+        <button className="bare" aria-label="Refresh results" title="Refresh results" disabled={busy}
+          onClick={() => nav.browseAdmin({ ...position, asOf: undefined })}><Glyph name="retry" />
+          {section === 'live' && results && loaded
+            ? <time dateTime={new Date(loaded.checked).toISOString()}><span>Updated </span>{time.format(loaded.checked)}</time>
+            : <span>Refresh</span>}
+        </button>
+      </div>
+    </header>
+    <AdminFilters filter={filter} select={nav.browseAdmin} />
     {error && <p role="alert">{error} <button onClick={() => refresh(n => n + 1)}>Try again</button></p>}
     {notice && <p className="adminNotice" role="status">{notice}</p>}
     {!results && !error && <p role="status">Loading…</p>}
@@ -209,10 +219,12 @@ function Directory({ frame: { nav }, filter }: { frame: SessionFrame; filter: Ad
         refresh(n => n + 1)
       }} />)}
       {results.users.map(player => <User key={player.id} user={player} browse={browse} />)}
-      {results.games.map(game => <Game key={game.id} game={game} browse={browse} selected={user} />)}
+      {results.games.length > 0 && <DirectoryClock online>
+        {results.games.map(game => <Game key={game.id} game={game} browse={browse} selected={user} />)}
+      </DirectoryClock>}
       {!results.reports.length && !results.games.length && !results.users.length &&
-        <p className="adminEmpty" role="status">{filter.query ? 'No results for “' + filter.query + '”.' :
-          section === 'reports' ? closed ? 'No closed reports.' : 'No open reports.' :
+        <p className="adminEmpty" role="status" tabIndex={-1}>{filter.query ? 'No results for “' + filter.query + '”.' :
+          narrowed ? 'No results match these filters.' : section === 'reports' ? closed ? 'No closed reports.' : 'No open reports.' :
           user ? 'No games saved for this player.' : section === 'live' ? 'No live games.' :
           section === 'replays' ? 'No recordings available.' : 'No users.'}</p>}
       {pages}
@@ -222,7 +234,7 @@ function Directory({ frame: { nav }, filter }: { frame: SessionFrame; filter: Ad
 
 function User({ user, browse }: { user: AdminUser; browse: Browse }) {
   return <article id={'admin-' + user.id} tabIndex={-1} className="adminUser">
-    <div><h3><bdi>@{user.name}</bdi></h3><small>{user.role}</small></div>
+    <div><h3><bdi>@{user.name}</bdi></h3><small data-role={user.role}>{user.role}</small></div>
     <span>Joined {date.format(user.created)}</span>
     <span>{user.games} {user.games === 1 ? 'game' : 'games'}</span>
     <button onClick={() => browse.history(user.id, user.id)}><Glyph name="archive" />History</button>
@@ -233,7 +245,10 @@ function Game({ game: g, browse, selected }: { game: AdminGame; browse: Browse; 
   return <article id={'admin-' + g.id} tabIndex={-1} className="adminGame">
     <header>
       <small>{g.solo ? 'Solo' : g.private ? 'Private' : 'Public'}</small>
-      <time>{date.format(g.at)}</time>
+      <span className="mpSignals" title={g.lastActiveAt === undefined ? undefined : 'Last active ' + date.format(g.lastActiveAt)}>
+        <TableActivity count={g.winner ? undefined : g.online} at={g.lastActiveAt} />
+      </span>
+      <time dateTime={new Date(g.at).toISOString()}>Started {date.format(g.at)}</time>
     </header>
     <div className="adminMatch">
       <h3><bdi>{g.title}</bdi></h3>
@@ -250,12 +265,12 @@ function Game({ game: g, browse, selected }: { game: AdminGame; browse: Browse; 
       })}
     </div>
     <div className="adminResult">
-      <strong>{g.winner ? sideName(g.winner) + ' won' : 'In progress'}</strong>
+      <strong className={g.winner}>{g.winner ? sideName(g.winner) + ' won' : 'In progress'}</strong>
       <span>{g.reason || 'Revision ' + g.revision}</span>
     </div>
     {g.expired ? <span>Replay expired</span> : <div className="adminActions">
       <button onClick={() => browse.open({ mode: 'replay', match: g.id }, g.id)}><Glyph name="replay" />Replay</button>
-      {!g.winner && <button onClick={() => browse.open({ mode: 'live', match: g.id }, g.id)}><Glyph name="watch" />Watch live</button>}
+      {!g.winner && <button className="adminWatch" onClick={() => browse.open({ mode: 'live', match: g.id }, g.id)}><Glyph name="watch" />Watch live</button>}
     </div>}
   </article>
 }

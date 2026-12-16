@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Admin lists and live activity · December 15, 2026
+
+- The build, release history, language checks, 43 focused tests and all 535 server tests passed. After sharing the 15-minute window with multiplayer, repeated the directory, tooltip and timer walkthroughs in both browsers at 320 × 568, 568 × 320 and 1440 × 900 on final build `a9cb6536`.
+- On browser build `d4916578`, checked search, filters, sort order, result counts, reset, page jumps, empty lists, refresh and return to the selected row in all 68 Chromium and WebKit emulations. Checked user histories, report closure, live and replay links, rotation, Back, Forward, reload and fresh tabs. Fixed dropdown options crossing a stacked hinge or the bottom safe area. Three Chromium timeouts and two database connection failures passed on retry.
+- Checked live, replay and history tooltips by touch, hover and keyboard across the same layouts. WebKit on Mac used Option–Tab to focus buttons. Triggered the minute timer to verify that fresh activity could bring a game from a later page to the top, preserving a search draft and leaving a focused result alone. Compared the player count and clock with the multiplayer listing. Two Chromium desktop runs hit the local connection limit and passed separately.
+- Across the initial and compact layouts, all 68 passed the admin access and playback walkthrough. Checked guest and player restrictions, role removal, long names, report details, missing recordings, recorded moves and silent live viewing. Physical devices and screen readers remain untested.
+
 ## Playmat picker wording · December 15, 2026
 
 - Opened guest Settings and My profile → Personalize in all 68 emulated Chromium and WebKit layouts. The explanation stayed readable through rotation. Plain removed the artwork on the guest’s match board. Checked both seat previews, Save, Cancel and reload in the profile editor.

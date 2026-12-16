@@ -250,7 +250,7 @@ export async function handleCommand(
       return { value: communityListing(p.puzzle, edition, await isPublicPuzzle(context.db, p.puzzle)) }
     }
     case 'adminDirectory':
-      return { value: await adminDirectory(context.db, p) }
+      return { value: await adminDirectory(context.db, p, context.present) }
     case 'adminCloseReport':
       return { value: await closeReport(context.db, p) }
     case 'reportBug':
