@@ -218,7 +218,7 @@ function HiddenHand({ controls, fan, capacity }: {
     style={{ '--intervals': Math.max(1, slots - 1) } as CSSProperties}>
     <button className="bare opponentFan" aria-label={t(title) + ' · ' + quantity(faces.length, 'card')}
       aria-haspopup="dialog" onClick={() => controls.inspect({ title, faces, side })}>
-      {Array.from({ length: shown }, (_, i) => <FanBack key={i} index={i} count={slots} controls={controls} />)}
+      {Array.from({ length: shown }, (_, i) => <FanBack key={i} index={i} count={slots} side={side} back={controls.cardBacks?.[side]} />)}
       {shown < faces.length && <span className="fanExtra"><span>+{faces.length - shown}</span></span>}
     </button>
   </div>

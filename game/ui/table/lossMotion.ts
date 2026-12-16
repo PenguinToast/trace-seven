@@ -74,7 +74,7 @@ export function revealLoss(
   const x = midX(area) - (beside ? (room + 8) / 2 : 0)
   const y = beside ? midY(area) : clamp(end.y - height / 2 - 60, area.top + height / 2 + gap, midY(area))
   const box = new DOMRect(x - width / 2, y - height / 2, width, height)
-  const { turn, edge, face: lift, release } = cardReveal
+  const { turn, edge, peak, face: lift, settle, release, peakScale } = cardReveal
   const read = release + (loss.facedown ? 145 : 0)
   const tint = part(layer, 'lossTint', area.x, area.y)
   Object.assign(tint.style, { width: area.width + 'px', height: area.height + 'px' })
@@ -93,7 +93,9 @@ export function revealLoss(
   sheet.append(back, face)
   fx(piece, [
     { ...pose(source.x - x, source.y - y, -8, .22, 0), easing: 'cubic-bezier(.2,.7,.3,1)' },
-    { opacity: 1, offset: turn / read }, { ...pose(0, 0, 0, 1), offset: lift / read },
+    { opacity: 1, offset: turn / read },
+    { ...pose(0, 0, 0, peakScale), offset: peak / read, easing: 'ease' },
+    { ...pose(0, 0, 0, 1), offset: settle / read },
     { opacity: 1, offset: 1 }, { opacity: 0, offset: 1 },
   ], read, start)
   const up = { transform: 'rotateY(-180deg)' }, down = { transform: 'rotateY(0deg)' }
@@ -206,7 +208,13 @@ export function recapLosses(
     }
     const span = hold(1600 + 270 * (endIndex - i))
     if (still) batch.fx(receipt, [{ opacity: 1 }, { opacity: 1 }], span, start)
-    else fade(batch, receipt, start, span)
+    // Move the page as a unit. Leave its centering translate intact.
+    else batch.fx(receipt, [
+      { opacity: 0, transform: 'translateY(5px)', easing: 'ease-out' },
+      { opacity: 1, transform: 'none', offset: .09 },
+      { opacity: 1, transform: 'none', offset: .93, easing: 'ease-in' },
+      { opacity: 0, transform: 'translateY(-3px)' },
+    ], span, start)
     start += span
     i = endIndex
   }

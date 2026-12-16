@@ -2,9 +2,9 @@ import { duration } from '../animationSpeed.ts'
 import { settledCenter } from './glide.ts'
 import { visibleBox } from './motionElements.ts'
 
-// Milliseconds from takeoff for a played card or a single trash reveal.
+// Shared lift and times in milliseconds from takeoff for a played card or a single trash reveal.
 // Both animation paths apply the player's speed and replay rate once.
-export const cardReveal = { turn: 68, edge: 165, face: 286, release: 830 } as const
+export const cardReveal = { turn: 68, edge: 165, peak: 237, face: 286, settle: 332, release: 830, peakScale: 1.035 } as const
 
 // Build the overlay off the board. Attach after measuring the real slots,
 // before laying out any captions that need to avoid other flights.

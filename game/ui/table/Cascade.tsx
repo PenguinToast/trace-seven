@@ -12,6 +12,7 @@ import { useCardArt } from '../cards/artwork.ts'
 import { Glyph } from '../icons.tsx'
 import { boardFlash } from './motionElements.ts'
 import { pileAnchor } from './pileAnchor.ts'
+import { observeResize } from './observeLayout.ts'
 import './cascade.css'
 
 function outcome(effect: CascadeEffect) {
@@ -70,9 +71,19 @@ export function IceCascade({ cascade: c, inspect, alsoFired, runContinues }: {
   const { card: localize, t } = useLanguage()
   const card = localize(cards[c.ice.id])
   const preview = useCardArt()(card.art)
+  const summary = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const el = summary.current!
+    if (!el.closest('.task')) return
+    // Once the recap reaches its height limit, only the rows may grow.
+    // Keep it scrollable until we've measured all the visible content.
+    return observeResize(() => {
+      el.toggleAttribute('data-fits', el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)
+    }, el, ...el.children)
+  }, [c.seq, alsoFired?.length])
   const fired = c.rows.flatMap((r, i) => r.status === 'fired' ? ['#' + (i + 1)] : [])
   const recap = c.complete && !c.standalone && fired.length ? t('Fired') + ' ' + fired.join(' → ') : ''
-  return <section className="cascade" aria-label={card.title + ' · ' + t('Subroutines')}>
+  return <section ref={summary} className="cascade" aria-label={card.title + ' · ' + t('Subroutines')}>
     <header>
       {inspect
         ? <button className="bare" data-preview={preview} onClick={inspect}>{card.title} <Glyph name="launch" /></button>

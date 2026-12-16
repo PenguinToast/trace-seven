@@ -11,6 +11,7 @@ import { departingHQ } from './agendaFeedback.ts'
 import { sever, shred } from './trashCut.ts'
 import { boardFlash, midX, midY, previousFace } from './motionElements.ts'
 import { afterBoardScroll, finishDeparture } from './motionLifecycle.ts'
+import { boardPanning } from './focus.ts'
 import { settledCenter } from './glide.ts'
 import { discardName } from './presentation.ts'
 import { departingSleeves, previousHandSlot, takeHandSlot, type HandSlot } from './handOrigins.ts'
@@ -270,9 +271,10 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: Card
     table.append(layer)
     return named.length ? readLosses(overlay, arena, mat, anchors, { recap }) : finishDeparture(layer, moves, ...anchors)
   }
-  // A fixed mat needs no pan. Replace the chosen cards before the first
-  // paint, while their neighbors start closing the gaps.
+  // Replace the chosen cards before the first paint on a settled mat.
+  // A grid can still be panning to the attacked server. Its next scroll
+  // would cancel the cut and the R&D reveal before either was visible.
   const slots = [...chosen, ...sleeves, ...departing.values()]
-  return slots.length && getComputedStyle(arena).display === 'grid' ? start() :
+  return slots.length && !boardPanning() && getComputedStyle(arena).display === 'grid' ? start() :
     afterBoardScroll(table, start, { receipt: !!named.length, hold: holdHand(slots) })
 }

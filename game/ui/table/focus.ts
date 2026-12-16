@@ -177,6 +177,14 @@ let pan: { stop: () => void; destination: ReturnType<typeof scrollPorts> } | und
 export const boardPanning = () => !!pan
 export const stopPan = () => pan?.stop()
 
+// A decision can shrink the mat during a pan. The hand's glide still
+// extends scrollHeight. Aim at the new layout edge so the browser won't
+// keep clamping scrollTop after the pan and cancel the next card flight.
+export function clampPan(arena: HTMLElement, bottom: number) {
+  const target = pan?.destination.find(p => p.el === arena)
+  if (target) target.y = Math.min(target.y, bottom)
+}
+
 // Replays have no next action to focus. Only pan if the event's actual
 // card or server is out of sight, and never move the page or transport.
 export function followReplay(target: HTMLElement, speed: number) {
@@ -233,12 +241,12 @@ function panBoard(table: HTMLElement, position: () => void, speed = 1) {
   // Measure the clamped destination with sticky titles and nested rows in
   // their final positions. Restore the previous view before the first paint.
   position()
-  const moves = ports.map(p => ({ ...p, dx: p.el.scrollLeft - p.x, dy: p.el.scrollTop - p.y }))
-    .filter(p => Math.max(Math.abs(p.dx), Math.abs(p.dy)) > 4)
+  const destination = ports.map(({ el }) => ({ el, x: el.scrollLeft, y: el.scrollTop }))
+  const moves = ports.map((p, i) => ({ ...p, to: destination[i] }))
+    .filter(p => Math.max(Math.abs(p.to.x - p.x), Math.abs(p.to.y - p.y)) > 4)
   if (!moves.length) return
-  const destination = scrollPorts(table)
   const place = (t: number) => {
-    for (const { el, x, y, dx, dy } of moves) el.scrollTo(x + dx * t, y + dy * t)
+    for (const { el, x, y, to } of moves) el.scrollTo(x + (to.x - x) * t, y + (to.y - y) * t)
   }
   place(0)
   const input = new AbortController()
@@ -251,7 +259,7 @@ function panBoard(table: HTMLElement, position: () => void, speed = 1) {
   for (const event of ['pointerdown', 'keydown', 'wheel', 'resize'])
     window.addEventListener(event, stop, { capture: true, passive: true, signal: input.signal })
   const start = performance.now()
-  const ms = Math.min(260, 125 + Math.max(...moves.map(p => Math.hypot(p.dx, p.dy))) / 2) / speed
+  const ms = Math.min(260, 125 + Math.max(...moves.map(p => Math.hypot(p.to.x - p.x, p.to.y - p.y))) / 2) / speed
   function step() {
     if (!table.isConnected) return stop()
     const t = table.closest('.still') ? 1 : Math.min(1, (performance.now() - start) / ms)

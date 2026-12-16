@@ -95,6 +95,9 @@
   max-height: clamp(82px, 22dvh, 280px);
   overflow: auto;
 }
+/* Even without a scrollbar, an auto scroller makes Chrome repaint
+   the decision panel on every frame of the moving row highlight. */
+.task:has(.clickCount) .cascade[data-fits] { overflow: hidden; }
 @media (max-height: 520px) and (orientation: landscape) {
   .table .task:has(.cascade) .commands[data-pair] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .task:has(.cascade [data-status="resolving"]) .iceStats { display: none; }

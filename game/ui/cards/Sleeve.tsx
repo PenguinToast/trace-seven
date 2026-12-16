@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { memo, type CSSProperties } from 'react'
 import { sleeveArt } from '../../appearance.ts'
 import { mediaUrl } from '../../mediaUrl.ts'
 import { defaultCardBack, isCardBack, type CardBack } from '../../protocol.ts'
@@ -14,7 +14,7 @@ function OriginalMark() {
   )
 }
 
-export function Sleeve({ side = 'corp', back }: { side?: Side; back?: CardBack }) {
+export const Sleeve = memo(function Sleeve({ side = 'corp', back }: { side?: Side; back?: CardBack }) {
   const design = isCardBack(back) ? back : defaultCardBack
   const image = design !== 'Classic' && design !== 'Trace' && sleeveArt[design]
   return (
@@ -23,4 +23,4 @@ export function Sleeve({ side = 'corp', back }: { side?: Side; back?: CardBack }
       {design === 'Trace' ? <Mark /> : <OriginalMark />}
     </span>
   )
-}
+})

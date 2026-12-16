@@ -1,9 +1,9 @@
-import type { CSSProperties, RefObject } from 'react'
+import { memo, type CSSProperties, type RefObject } from 'react'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { cards } from '../../catalog.ts'
-import { rival } from '../../protocol.ts'
-import type { Face } from '../../types.ts'
+import { rival, type CardBack } from '../../protocol.ts'
+import type { Face, Side } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { joinMessages, msg } from '../../engine/messages.ts'
 import { useFaceArt } from './presentation.ts'
@@ -17,13 +17,14 @@ export function AgendaValue({ face }: { face: Face }) {
   return isAgenda(face) && <span className="openHandValue"><Glyph name="points" />{cards[face.id!].points}</span>
 }
 
-export function FanBack({ index, count, controls }: { index: number; count: number; controls: BoardControls }) {
-  const side = rival(controls.v.side)
+export const FanBack = memo(function FanBack({ index, count, side, back }: {
+  index: number; count: number; side: Side; back?: CardBack
+}) {
   const angle = ((count - 1) / 2 - index) * Math.min(4, 16 / Math.max(1, count - 1))
   return <span ref={trackSleeve} className="fanBack" style={{ '--hq-index': index, transform: `translateY(${-(angle ** 2) / 8}%) rotate(${angle}deg)` } as CSSProperties}>
-    <Sleeve side={side} back={controls.cardBacks?.[side]} />
+    <Sleeve side={side} back={back} />
   </span>
-}
+})
 
 type Props = {
   controls: BoardControls
@@ -74,7 +75,7 @@ export function OpenHand({ controls, compact, slots, access, fan }: Props) {
     {shown.map((f, i) => {
       if (access && !f.id) return <button key={i} className="bare hqSleeve" style={{ zIndex: i + 1 }} aria-label={t('View') + ' ' + heading}
         aria-haspopup="dialog" onClick={() => peek()}>
-        <FanBack index={i} count={count} controls={controls} />
+        <FanBack index={i} count={count} side={opponent} back={controls.cardBacks?.[opponent]} />
       </button>
       const art = <><img src={faceArt(f)} alt="" /><AgendaValue face={f} /></>
       return <button key={access ? i + '/' + f.id : f.uid} className="bare" data-uid={slots ? undefined : f.uid}
