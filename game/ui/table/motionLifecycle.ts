@@ -70,7 +70,7 @@ export function prepareFlight(target: Target, start: Start, ready?: () => boolea
 // A new decision can shrink the mat or scroll a guided target into view.
 // Wait for that scroll, but handle early input just as during flight.
 export function afterBoardScroll(target: Target, start: Start, options: {
-  prepare?: boolean; ready?: () => boolean; hold?: HTMLElement; receipt?: boolean
+  prepare?: boolean; ready?: () => boolean; hold?: HTMLElement; receipt?: boolean; cancelOnReframe?: boolean
 } = {}) {
   const still = () => document.documentElement.classList.contains('still')
   const stationary = still()
@@ -82,8 +82,14 @@ export function afterBoardScroll(target: Target, start: Start, options: {
   if (hold && table) appendEffect(table, hold)
   let clear: FlightStop | undefined
   const stopWaiting = watch(stop)
+  // Optional cues can wait for automatic pans but yield to a new
+  // viewport or manual wheel. Pointer and keyboard input already stop them.
+  const reframe = options.cancelOnReframe ? new AbortController() : undefined
+  if (reframe) for (const type of ['wheel', 'resize'])
+    window.addEventListener(type, stop, { capture: true, passive: true, signal: reframe.signal })
   function release() {
     if (!stopWaiting()) return
+    reframe?.abort()
     cancelAnimationFrame(frame)
     hold?.remove()
     if (prepare) for (const el of elements) delete el.dataset.preparing

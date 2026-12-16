@@ -76,10 +76,14 @@
   .table .serverrow { container-type: inline-size; max-height: none; }
   /* Size the centrals from the actual board width. Extra remotes can
      scroll in the same row without squeezing the cards to icon size. */
-  .table .sites { --site-gap: 6px; --card-size: max(78px, min(var(--h), 32cqw - 17px)); }
+  .table .sites {
+    --site-gap: 6px;
+    --card-size: max(78px, min(var(--h), 32cqw - 17px));
+    --card-height: var(--card-size);
+  }
   .tablePage .table .sites section.site,
   .table .sites[data-iced] section.site {
-    --h: var(--card-size);
+    --h: var(--card-height);
     min-width: calc(var(--h) + 10px);
   }
   .sites .sitename.bare { padding: 4px 6px; letter-spacing: 0; gap: 4px; }

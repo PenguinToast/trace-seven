@@ -1,7 +1,8 @@
-import { useLayoutEffect } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { duration } from '../animationSpeed.ts'
+import { gliding } from './glide.ts'
 import { installedSelector, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
-import { appendEffect, clearFlight } from './motionLifecycle.ts'
+import { afterBoardScroll, appendEffect, clearFlight } from './motionLifecycle.ts'
 import { type Curve, runCurve, runTrail } from './runTrail.ts'
 import './runTether.css'
 
@@ -33,39 +34,41 @@ export function tether(svg: SVGSVGElement, moves: Animation[], from: DOMRect, to
 
 // Don't repeat the cue as the same tool pumps or pays. A new breaker
 // gets its cue on landing, without delaying input or the next decision.
-export function useRunTether(source: string | undefined, ice: string | undefined, reviewing: boolean, timeline: string) {
+export function useRunTether(source: string | undefined, ice: string | undefined, reviewing: boolean, timeline: string, revision: number) {
+  const cancel = useRef<(() => void) | undefined>(undefined)
+  // A reply in the same encounter can supersede a cue before launch.
+  useLayoutEffect(() => () => cancel.current?.(), [revision])
   useLayoutEffect(() => {
     if (!source || !ice || source === ice || document.documentElement.classList.contains('still')) return
     const card = document.querySelector<HTMLElement>('.arena .rig ' + installedSelector(source))
-    const target = document.querySelector('.icebank .face.encounter[data-uid="' + CSS.escape(ice) + '"]')
+    const target = document.querySelector<HTMLElement>('.icebank .face.encounter[data-uid="' + CSS.escape(ice) + '"]')
     if (!card || !target) return
-    let clear: (() => void) | undefined
-    const show = () => {
-      if (card.matches('[data-installing], [data-preparing]')) {
-        arrival.observe(card, { attributeFilter: ['data-installing', 'data-preparing'] })
-        return
-      }
-      arrival.disconnect()
-      if (document.documentElement.classList.contains('still') || document.querySelector('dialog[open]')) return
+    // A compact board pans to the encounter and can move both rows.
+    // Sample once after they settle, so the first scroll doesn't cut
+    // the light short and an offscreen anchor never starts a trail.
+    const stop = afterBoardScroll([card, target], () => {
+      if (document.querySelector('dialog[open]')) return
       const start = visibleBox(card), end = visibleBox(target)
       if (!start || !end) return
       const table = card.closest('.table')!
-      clear = runTrail(route(start, end), table, 230)
-      if (clear) return
+      const clear = runTrail(route(start, end), table, 230)
+      if (clear) return clear
       const svg = document.createElementNS(svgNS, 'svg')
       svg.classList.add('breakSignal', 'runTether')
       svg.setAttribute('aria-hidden', 'true')
       appendEffect(table, svg)
       const moves: Animation[] = []
       tether(svg, moves, start, end, 230)
-      clear = clearFlight(svg, moves)
-    }
-    const arrival = new MutationObserver(show)
-    const frame = requestAnimationFrame(show)
+      return clearFlight(svg, moves)
+    }, {
+      cancelOnReframe: true,
+      ready: () => !card.isConnected || !target.isConnected ||
+        (!card.matches('[data-installing], [data-preparing]') && !gliding(card) && !gliding(target)),
+    })
+    cancel.current = stop
     return () => {
-      cancelAnimationFrame(frame)
-      arrival.disconnect()
-      clear?.()
+      stop?.()
+      cancel.current = undefined
     }
   }, [timeline, ice, source, reviewing])
 }

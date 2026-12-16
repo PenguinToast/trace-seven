@@ -1,3 +1,11 @@
+/* Resolve container math once at the row. Cards, counters and hit
+   areas inherit a length when a decision changes their labels. */
+@property --card-height {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 150px;
+}
+
 .tablePage {
   background:
     var(--playmat-shade, linear-gradient(#05101dce, #030e1ae6)),
@@ -621,6 +629,7 @@ button[data-aimed] {
   }
   .sites {
     --slot: var(--h);
+    --card-height: var(--slot);
     /* Fit the root, a full layer and the exposed edge of each extra layer.
        Once cards reach a legible minimum, let the server row scroll. */
     --depth: calc(1.72 + 0.26 * max(0, var(--layers) - 1) + var(--expand, 0));
@@ -637,11 +646,11 @@ button[data-aimed] {
     letter-spacing: 0;
     gap: 4px;
   }
-  .sites[data-iced] .site {
-    --h: clamp(var(--min-ice, 80px), calc((100cqh - 72px - 2 * var(--tab-reach) - var(--choice-space, 0px)) / var(--depth)), var(--slot));
+  .sites:where([data-iced]) {
+    --card-height: clamp(var(--min-ice, 80px), calc((100cqh - 72px - 2 * var(--tab-reach) - var(--choice-space, 0px)) / var(--depth)), var(--slot));
   }
   .sites .site {
-    --h: var(--slot);
+    --h: var(--card-height);
     min-width: calc(var(--slot) + 15px);
   }
 }
@@ -757,7 +766,8 @@ button[data-aimed] {
 .rigStack:has(.rigCopy) { padding-top: 9px; }
 @container rig (height > 0px) {
   .rigGroups {
-    --h: clamp(var(--rig-min), (100cqh - var(--rig-clearance)) / var(--rig-rows), var(--rig-max, var(--normal-height)));
+    --h: var(--card-height);
+    --card-height: clamp(var(--rig-min), (100cqh - var(--rig-clearance)) / var(--rig-rows), var(--rig-max, var(--normal-height)));
   }
   .rig:not([data-dense]) .rigGroups {
     /* Keep up to six cards on one line even on a nearly square mat.
