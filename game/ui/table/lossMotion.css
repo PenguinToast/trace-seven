@@ -21,8 +21,7 @@
 .lossReveal :is(.lossTitle, .lossRoute), .lossRecap {
   border: 1px solid #928acc;
   border-radius: 7px;
-  background: linear-gradient(110deg, #0d2434, #151e35 72%);
-  box-shadow: 0 4px 14px #010711bd;
+  background: #122034;
 }
 .shockline :is(.lossRoute, .lossTitle, .lossRecap) { border-color: var(--hit); }
 .lossBeside {
@@ -74,15 +73,22 @@
   gap: 6px;
   color: var(--visibility);
 }
-.lossVisibility::before {
-  content: '';
+.lossVisibility > i {
+  display: grid;
+  place-items: center;
   flex: none;
   width: 11px;
   height: 11px;
   border: 1.5px solid;
   border-radius: 85% 15%;
   transform: scaleY(.75) rotate(45deg);
-  background: radial-gradient(circle, currentColor 2px, transparent 2.5px);
+}
+.lossVisibility > i::before {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
 }
 [data-private=true] .lossVisibility::after {
   content: '';

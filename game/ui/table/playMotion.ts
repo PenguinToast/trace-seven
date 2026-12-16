@@ -4,7 +4,7 @@ import type { BoardEvent, Side, View } from '../../types.ts'
 import { sides } from '../../protocol.ts'
 import { cards } from '../../catalog.ts'
 import { duration } from '../animationSpeed.ts'
-import { cardFlight, type CardFlight } from './cardFlight.ts'
+import { cardFlight, cardReveal, type CardFlight } from './cardFlight.ts'
 import { midX, midY, previousFace, visibleBox } from './motionElements.ts'
 import { afterBoardScroll, groupFlights, trackFlight } from './motionLifecycle.ts'
 import { departureBox } from './pileAnchor.ts'
@@ -55,10 +55,11 @@ function fitFlash(flash: HTMLElement) {
 }
 
 function turnOver(batch: CardFlight, image: HTMLElement, back: HTMLElement, rate = 1) {
+  const { turn, edge, face } = cardReveal
   image.before(back)
   batch.fx(back, [{ rotate: 'y 0deg', opacity: 1 }, { rotate: 'y -90deg', opacity: 1 }],
-    97 * rate, 68 * rate, 'ease-in')
-  batch.fx(image, [{ rotate: 'y 90deg' }, { rotate: 'y 0deg' }], 121 * rate, 165 * rate, 'ease-out')
+    (edge - turn) * rate, turn * rate, 'ease-in')
+  batch.fx(image, [{ rotate: 'y 90deg' }, { rotate: 'y 0deg' }], (face - edge) * rate, edge * rate, 'ease-out')
 }
 
 // An effect that needs the center of the mat gets only a caption. Carry
@@ -143,7 +144,7 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
     opacity: lifted ? 1 : relay ? .5 : 0,
     transform: `translate(${dx}px,${dy}px) scale(${scale}) rotate(${angle}deg)`,
   }
-  const holdTime = relay ? relayArrival + 80 : 830
+  const holdTime = relay ? relayArrival + 80 : cardReveal.release
   const docked = !relay && play.side === 'corp' && dockLockdown(tile, card, title, moves, holdTime)
   if (lifted) {
     liftHand(flight, lifted, 0).append(tile)
@@ -162,7 +163,7 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
   if (hidden && image)
     turnOver(flight, image, lifted?.back ? departingArt(lifted) : previousFace(play.side), relay ? .65 : 1)
   if ((hidden || lifted) && !tile.hasAttribute('data-compact'))
-    fx(title, [{ opacity: 0 }, { opacity: 1 }], 105, hidden ? 165 : 100)
+    fx(title, [{ opacity: 0 }, { opacity: 1 }], 105, hidden ? cardReveal.edge : 100)
   if (!relay && !docked) moves.push(tile.animate([{}, { opacity: 0, transform: 'translateY(-12px) scale(.93)' }],
     { delay: duration(holdTime), duration: duration(250), easing: 'ease', fill: 'forwards' }))
   const stop = trackFlight(moves, () => {

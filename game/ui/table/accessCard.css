@@ -177,20 +177,19 @@
 }
 .task[data-accessing] .commands [data-access=leave]:first-child:hover:not(:disabled):not(:has(+ [data-access=steal])) { background: white; }
 .accessBeam {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
   z-index: 4;
-  pointer-events: none;
-  fill: none;
-  stroke: var(--mint);
-  stroke-linejoin: round;
-  stroke-linecap: round;
+  color: #d8fff4;
+  --beam-halo: color-mix(in srgb, var(--mint) 24%, transparent);
 }
-.accessBeam path { stroke-dasharray: 100 102; opacity: 0; }
-.accessBeam path[stroke-width="2"] { stroke: #d8fff4; }
-.accessBeam circle { opacity: 0; stroke-width: 1.5; }
+.accessRing {
+  position: absolute;
+  width: 80px;
+  height: 80px;
+  translate: -50% -50%;
+  border: 3px solid var(--mint);
+  border-radius: 50%;
+  opacity: 0;
+}
 .hqPulse, .hqReturn {
   position: fixed;
   inset: 0;

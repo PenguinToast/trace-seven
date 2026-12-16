@@ -10,8 +10,9 @@ import { fullArt } from '../cards/cardArt.ts'
 import { duration } from '../animationSpeed.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../richText.tsx'
-import { boardFlash, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
-import { afterBoardScroll, prepareFlight, clearFlight } from './motionLifecycle.ts'
+import { boardFlash, midX, midY, visibleBox } from './motionElements.ts'
+import { beam } from './beam.ts'
+import { afterBoardScroll, appendEffect, prepareFlight, clearFlight } from './motionLifecycle.ts'
 import { accessSweep, hqArrival, hqLift, linkHQ, pulseHQ } from './hqPulse.ts'
 import { useFaceArt, spec } from './presentation.ts'
 import { bridgeArrival } from './runBridge.ts'
@@ -56,24 +57,22 @@ function scan(card: Element, uid: string | undefined, from: string | undefined, 
   // The decision and card art arrive immediately. Only the outgoing beam
   // and sweep wait for the incoming signal when both happen in one step.
   const delay = (origin || pulse) && bridge ? bridgeArrival : 0
-  let beam: SVGSVGElement | undefined
+  let route: HTMLElement | undefined
   if (origin) {
-    beam = document.createElementNS(svgNS, 'svg')
-    beam.classList.add('accessBeam')
-    beam.setAttribute('aria-hidden', 'true')
     const gutter = Math.max(4, target.left - 24)
     const x = midX(origin), y = midY(origin)
     // Leave the server row before turning toward the panel so the beam
     // doesn't appear to originate from a neighboring central.
     const row = server!.closest('.serverrow')?.getBoundingClientRect() ?? origin
     const lane = midY(target) < midY(row) ? Math.max(4, row.top - 2) : Math.min(innerHeight - 4, row.bottom + 2)
-    trace(beam, moves, `M${x} ${y} V${lane} H${gutter} V${midY(target)} H${target.left}`, delay, 218)
+    route = beam('accessBeam', moves, [[x, y], [x, lane], [gutter, lane],
+      [gutter, midY(target)], [target.left, midY(target)]], delay, 218)
     if (!bridge) {
-      const ring = document.createElementNS(svgNS, 'circle')
-      ring.setAttribute('cx', String(x))
-      ring.setAttribute('cy', String(y))
-      beam.append(ring)
-      moves.push(ring.animate([{ r: '13px', opacity: .82 }, { r: '40px', opacity: 0 }], duration(270)))
+      const ring = document.createElement('i')
+      ring.className = 'accessRing'
+      Object.assign(ring.style, { left: x + 'px', top: y + 'px' })
+      route.append(ring)
+      moves.push(ring.animate([{ scale: 13 / 40, opacity: .82 }, { scale: 1, opacity: 0 }], duration(270)))
     }
   }
   // On consecutive accesses, carry the printing down the edge of
@@ -111,8 +110,8 @@ function scan(card: Element, uid: string | undefined, from: string | undefined, 
     { opacity: 0, translate: '0' }, { opacity: 1, offset: .14 },
     { opacity: .72, offset: .72 }, { opacity: 0, translate: target.width + 'px' },
   ], timing))
-  if (beam) table.append(beam)
-  const clear = clearFlight(beam ?? [], moves)
+  if (route) appendEffect(table, route)
+  const clear = clearFlight(route ?? [], moves)
   return () => { clear(); unlink?.() }
 }
 
