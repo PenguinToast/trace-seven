@@ -64,6 +64,7 @@ function clocks(row: HTMLElement) {
 function ripple(slot: HTMLElement, gain: boolean, delay: number, moves: Animation[]) {
   const light = document.createElement('span')
   light.className = 'clickRipple'
+  light.dataset.motionLayer = ''
   // Several clicks may land on the same clock. Don't let a later flash
   // cover the earlier ones while it waits for its turn.
   const fill = slot.querySelector('.clickRipple') ? 'none' : 'backwards'
@@ -99,8 +100,9 @@ export function showClicks(side: Side, { from, to, effects }: ClickMotion) {
   if ((effects?.reduce((sum, step) => sum + Math.abs(step.amount), 0) ?? Math.abs(to - from)) > 10) return
   const table = document.querySelector('.table')
   const row = table?.querySelector<HTMLElement>('.pilot.' + side + ' .clickPips')
-  if (!table || !row || table.hasAttribute('data-seek') || row.checkVisibility?.({ visibilityProperty: true }) === false) return
+  if (!table || !row || table.hasAttribute('data-seek')) return
   const start = () => {
+    if (row.checkVisibility?.({ visibilityProperty: true }) === false) return
     const slots = clocks(row)
     if (!slots.length) return
     // Only the persistent seat receives card transfers and receipts.

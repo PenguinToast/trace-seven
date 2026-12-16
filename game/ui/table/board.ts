@@ -173,7 +173,26 @@ function cardTargets(v: View, targets: Map<string, Action>) {
   return { faces, discards }
 }
 
-export function board(v: View, actions: Action[], chosen?: Face, guided = false) {
+// Selecting or dragging a card changes the routes, but not the offers
+// on each copy. Keep those arrays for the lifetime of the decision.
+export function cardOffers(actions: Action[]) {
+  const plays = new Map<string, Action[]>()
+  const warnedCards = new Set<string>()
+  for (const a of actions) {
+    // Keep warned plays available for explicit review, never a direct tap.
+    if (a.card && a.playWarning) warnedCards.add(a.card)
+    // Card affordances need all visible actions on this copy, including
+    // installs routed to a server and actions shown in the panel.
+    if (a.card && !a.secondary) {
+      const options = plays.get(a.card)
+      if (options) options.push(a)
+      else plays.set(a.card, [a])
+    }
+  }
+  return { plays, warnedCards }
+}
+
+export function board(v: View, actions: Action[], chosen?: Face, guided = false, offers = cardOffers(actions)) {
   const targets = serverTargets(v, actions, chosen, guided)
   const routed = new Set(targets.values())
   // Keep a combined prompt focused on the decision. Inspecting the
@@ -186,21 +205,11 @@ export function board(v: View, actions: Action[], chosen?: Face, guided = false)
   const direct = v.phase !== 'access' && actions.length ? cardTargets(v, targets) : undefined
   const piles = { corp: new Set<Face>(), runner: new Set<Face>() }
   const cards = new Map<Action, Face>()
-  const plays = new Map<string, Action[]>()
-  const warnedCards = new Set<string>()
+  const { plays, warnedCards } = offers
   const primary: Action[] = [],
     extra: Action[] = []
   let emptyPurge: Action | undefined
   for (const a of actions) {
-    // Keep warned plays available for explicit review, never a direct tap.
-    if (a.card && a.playWarning) warnedCards.add(a.card)
-    // Card affordances need all visible actions on this copy, including
-    // installs routed to a server and actions shown in the panel.
-    if (a.card && !a.secondary) {
-      const options = plays.get(a.card)
-      if (options) options.push(a)
-      else plays.set(a.card, [a])
-    }
     // Inspecting the source still offers its ordinary activation. Picking
     // a destination on the board is an optional shortcut to that play.
     if (routed.has(a) && !a.runTargets) continue

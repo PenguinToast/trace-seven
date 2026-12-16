@@ -1,8 +1,9 @@
-import { useLayoutEffect, useMemo, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
 import { useStored } from '../storage.ts'
 import { focusTarget } from './focus.ts'
 import { readBindings, serverShortcut, shortcutForKey, shortcutKey, slots, type Bindings, type Shortcut } from './shortcuts.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
+import { useShallowStable, useTableEvents } from './useTableEvents.ts'
 
 type Group = 'servers' | 'actions' | 'board' | 'subs'
 type Area = Group | 'prepare'
@@ -76,11 +77,16 @@ export function showKeys(table: HTMLElement, keys: Bindings, group: Area | undef
           labels.set(button, (group ? '' : keyLabel(keys[area]) + ' ') + keyLabel(keys[id]))
       })
     }
-    clear()
+    const removed = new Set(marked)
     for (const [button, label] of labels) {
       const anchor = button.closest<HTMLElement>('.cardWrap') ?? button
-      anchor.dataset.keycap = label
+      if (anchor.dataset.keycap !== label) anchor.dataset.keycap = label
       marked.add(anchor)
+      removed.delete(anchor)
+    }
+    for (const anchor of removed) {
+      delete anchor.dataset.keycap
+      marked.delete(anchor)
     }
   }
   update()
@@ -111,7 +117,7 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
   const playing = live && (onMove || !!board.responses) && !disabled && !drag
   const group = enabled && playing ? prefix?.area : undefined
   const hints = live && enabled && show
-  const cancel = () => setPrefix(undefined)
+  const cancel = useCallback(() => setPrefix(undefined), [])
   const toggle = () => {
     if (!show) board.learnTip?.('keyboard-hints')
     cancel()
@@ -119,13 +125,14 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
   }
   useLayoutEffect(cancel, [decisionId, chosen, board.reading, playing, controls.popup, enabled, board.planning])
   useLayoutEffect(() => setPreparing(false), [decisionId, v.prepared, chosen, board.reading, live])
+  const area = preparing && enabled && (keyboardMove.current || hints) ? 'prepare' : group
   useLayoutEffect(() => {
-    const area = preparing && enabled && (keyboardMove.current || hints) ? 'prepare' : group
     if (area || hints) return showKeys(motion.table.current!, keys, area, playing)
-  })
-  useLayoutEffect(() => {
-    const table = motion.table.current!
-    function keysDown(e: KeyboardEvent) {
+  }, [keys, area, hints, playing, board, options.more])
+  const events = useTableEvents({
+    toggle,
+    keysDown(e: KeyboardEvent) {
+      const table = motion.table.current!
       const target = e.target
       if (!(target instanceof HTMLElement) || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey ||
           e.altKey || target.isContentEditable || target.closest('input, textarea, select, [role=textbox], [role=combobox], [role=separator]') ||
@@ -213,8 +220,9 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
         open('log')
         return
       }
-      const repeatCredit = id === 'credit' && board.repeatOffer?.kind === 'credit'
-      if (!live || (!repeatCredit && (disabled || ((!playing || preparing) && !waitingKeys.includes(id))))) return
+      const repeatBasic = disabled && ((id === 'credit' && board.repeatOffer?.kind === 'credit') ||
+        (id === 'removeTag' && board.repeatOffer?.kind === 'remove-tag'))
+      if (!live || (!repeatBasic && (disabled || ((!playing || preparing) && !waitingKeys.includes(id))))) return
       if (group === 'subs' && id === 'subs') return cancel()
       if (id === 'servers' || id === 'board' || id === 'actions' || id === 'subs') {
         e.preventDefault()
@@ -239,11 +247,14 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
       e.preventDefault()
       if (id === 'prepare') focusTarget(button)
       button.click()
-    }
-    function clicked(e: MouseEvent) {
+    },
+    clicked(e: MouseEvent) {
       if (group === 'subs' && e.target instanceof Element && e.target.closest(locations.subs)) return
       cancel()
-    }
+    },
+  })
+  useLayoutEffect(() => {
+    const { keysDown, clicked } = events
     window.addEventListener('keydown', keysDown)
     window.addEventListener('blur', cancel)
     window.addEventListener('click', clicked, true)
@@ -252,11 +263,11 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
       window.removeEventListener('blur', cancel)
       window.removeEventListener('click', clicked, true)
     }
-  })
-  const binding = (id?: Shortcut) => id && enabled && keys[id] ? keys[id] : undefined
-  const button = (id?: Shortcut) => ({ 'data-shortcut': id, 'aria-keyshortcuts': binding(id) })
-  return { keys, bind, enabled, enable, binding, button, hints, toggle, group, empty: prefix?.empty, live, preparing, setPreparing,
-    hintKey: navigated && !show && !group && !preparing ? binding('hints') : undefined }
+  }, [events, cancel])
+  const binding = useCallback((id?: Shortcut) => id && enabled && keys[id] ? keys[id] : undefined, [enabled, keys])
+  const button = useCallback((id?: Shortcut) => ({ 'data-shortcut': id, 'aria-keyshortcuts': binding(id) }), [binding])
+  return useShallowStable({ keys, bind, enabled, enable, binding, button, hints, toggle: events.toggle, group, empty: prefix?.empty, live, preparing, setPreparing,
+    hintKey: navigated && !show && !group && !preparing ? binding('hints') : undefined })
 }
 
 export type TableShortcuts = ReturnType<typeof useTableShortcuts>

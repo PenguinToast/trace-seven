@@ -10,22 +10,23 @@ type Slot = {
   y: number
   width: number
   height: number
-  viewport: number
   glide?: Glide
 }
+type Scroll = { left: number; width: number }
 
 // offsetLeft tracks the layout slot without the hand fan, hover lift
 // or a glide already in progress.
 export class CardRows {
   private slots = new Map<string, Slot>()
-  private scrolls = new Map<HTMLElement, number>()
+  private scrolls = new Map<HTMLElement, Scroll>()
   private height = 0
 
   // Follow the player's scrolling between decisions. The difference at
   // commit is then the automatic scroll to a draw or the clamp as cards leave.
   scrolled = (event: Event) => {
     const row = event.target as HTMLElement
-    if (this.scrolls.has(row)) this.scrolls.set(row, row.scrollLeft)
+    const scroll = this.scrolls.get(row)
+    if (scroll) scroll.left = row.scrollLeft
   }
 
   clear() {
@@ -37,7 +38,7 @@ export class CardRows {
   update(elements: HTMLElement[], animate: boolean) {
     const height = innerHeight
     const next = new Map<string, Slot>()
-    const scrolls = new Map<HTMLElement, number>()
+    const scrolls = new Map<HTMLElement, Scroll>()
     const handled = new Set<string>()
     for (const el of elements) {
       const row = el.closest<HTMLElement>('.hand, .rig, .serverrow, .discardHand')
@@ -54,9 +55,10 @@ export class CardRows {
       // Preserve flips for a genuinely new face and any already in progress.
       const art = rig || el.closest('.roots') ? el.firstElementChild : null
       if (art && art === old?.art) cancelCardFlip(art, true)
-      next.set(id, { piece, art, row, x: piece.offsetLeft, y: rig ? piece.offsetTop : 0, viewport: row.clientWidth,
+      const moving = rig || row.matches('.hand')
+      next.set(id, { piece, art, row, x: moving ? piece.offsetLeft : 0, y: rig ? piece.offsetTop : 0,
         width: rig ? piece.offsetWidth : 0, height: rig ? piece.offsetHeight : 0 })
-      if (!scrolls.has(row)) scrolls.set(row, row.scrollLeft)
+      if (moving && !scrolls.has(row)) scrolls.set(row, { left: row.scrollLeft, width: row.clientWidth })
     }
 
     for (const [id, old] of this.slots) {
@@ -65,8 +67,9 @@ export class CardRows {
       if (slot && landing) rigLandings.delete(slot.piece)
       // Servers have their own layout motion. A resize or rewind
       // shouldn't send the row back across the mat either.
-      if (!animate || height !== this.height || !slot || slot.row !== old.row || !slot.row.matches('.hand, .rig') ||
-          slot.piece !== old.piece || slot.viewport !== old.viewport) {
+      const scroll = scrolls.get(old.row), prior = this.scrolls.get(old.row)
+      if (!animate || height !== this.height || !slot || slot.row !== old.row ||
+          slot.piece !== old.piece || !scroll || !prior || scroll.width !== prior.width) {
         old.glide?.move.cancel()
         continue
       }
@@ -77,7 +80,7 @@ export class CardRows {
           landing.y - end.y + (landing.height - end.height) / 2, 145, landing.height / end.height)
         continue
       }
-      const shift = scrolls.get(slot.row)! - this.scrolls.get(slot.row)!
+      const shift = scroll.left - prior.left
       // The first or last hosted strip can also resize the entire rig.
       // Scale around each card's center, keeping the leading edge of a
       // duplicate in place even when its exposed strip changes width.

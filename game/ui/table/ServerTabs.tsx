@@ -61,7 +61,7 @@ type Props = {
 // the same action to keyboard users. Tooltip taps never select the site.
 export function ServerTabs({ controls, name, dest, install, pile, status, compact, help, prohibited }: Props) {
   const { t, translate } = useLanguage()
-  const { chooseInstall, zone, v } = controls
+  const { chooseInstall, choosingArchives, v } = controls
   if (dest && install) {
     const manage = install.manageMessage && translate(install.manageMessage)
     const secondary = install.secondaryMessage && translate(install.secondaryMessage)
@@ -101,7 +101,7 @@ export function ServerTabs({ controls, name, dest, install, pile, status, compac
   return <div className="siteEdge" aria-hidden="true">
     {dest ? <span className="siteVerb">{destinationLabel(dest, t, compact)}</span>
       : pile ? <span className="siteVerb discardCue">
-          {zone?.discard === 'corp' ? t('Choosing') : (
+          {choosingArchives ? t('Choosing') : (
             <span>{v.phase === 'choice' ? t('Choose') : t('Plays')} <Glyph name="launch" /></span>
           )}
         </span>

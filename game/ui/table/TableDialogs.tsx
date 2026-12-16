@@ -38,7 +38,7 @@ import { commandLabels } from './commandLabels.ts'
 
 type Props = {
   match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'review' | 'waiting' | 'navigation' | 'editor' | 'puzzle'>
-  controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'popup' | 'replace' | 'setReplace' | 'runPrompt' | 'busy' | 'covered' | 'motion'>
+  controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'zone' | 'popup' | 'replace' | 'setReplace' | 'runPrompt' | 'busy' | 'covered' | 'motion'>
 }
 
 function TimingDialog({ match, controls }: Props) {
@@ -208,9 +208,9 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
   const { snap, chapter, review, waiting } = match
   const lesson = exercise(snap.brief)
   const { brief: b } = snap
-  const { popup, setReplace, busy, covered } = controls
+  const { popup, zone, setReplace, busy, covered } = controls
   const replace = controls.replace?.action
-  const { v, open, zone, inspect, actions, pressed } = controls.board
+  const { v, open, inspect, actions, pressed } = controls.board
   const zoneTitle = !zone ? '' : zone.host ? t('Hosted on {0}', { 0: title(zone.host) })
     : typeof zone.title === 'string' ? t(zone.title) : translate(zone.title)
   const { picking, picks, decisionId, eligible, showPicks, grip, closeGrip } = controls.picker
@@ -227,7 +227,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
   const reading = controls.lesson.instruction?.reading
   const example = lesson && (reading?.card === focus?.id ? reading : examples.find(e => e.card === focus?.id))
   const card = (f: Face) =>
-    <BoardCard key={f.uid} face={f} controls={controls.board} owner={zone?.side ?? zone?.discard} inZone />
+    <BoardCard key={f.uid} face={f} controls={controls.board} owner={zone?.side ?? zone?.discard} zone={zone} />
   return (
     <>
       {popup === 'free' && (
@@ -280,7 +280,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
             <ChoiceInspector group={controls.board.links.groups.get(zone.links)}
               read={detail => inspect({ ...zone, detail })} />
           ) : zone.host ? (
-            <HostInspector host={zone.host} controls={controls.board} />
+            <HostInspector host={zone.host} zone={zone} controls={controls.board} />
           ) : eligible?.size ? (
             <>
               <p>{v.prompt ? richText(v.promptMessage ? translate(v.promptMessage) : v.prompt) : t('Available cards')}</p>

@@ -3,6 +3,7 @@ import { rival } from '../../protocol.ts'
 import type { View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import type { SleevePlan } from './sleeveMotion.ts'
+import type { OpponentFit } from './OpponentHand.tsx'
 import { trackGlide } from './glide.ts'
 
 type Slot = { el: HTMLElement; x: number; y: number; height: number; pose: string; move?: Animation }
@@ -57,7 +58,8 @@ function settle(old: Fan, next: Fan, hidden: boolean, preparing: boolean, plan?:
   }
 }
 
-export function useOpponentMotion(table: RefObject<HTMLElement | null>, timeline: string, v: View, change: RefObject<SleevePlan | undefined>) {
+export function useOpponentMotion(table: RefObject<HTMLElement | null>, timeline: string, v: View,
+  change: RefObject<SleevePlan | undefined>, fit: OpponentFit | undefined, reduce: boolean) {
   const last = useRef<Fan | undefined>(undefined)
   useLayoutEffect(() => {
     // A count change first renders at the old card size. Wait for the
@@ -67,9 +69,14 @@ export function useOpponentMotion(table: RefObject<HTMLElement | null>, timeline
       if (stale) return
       const plan = change.current
       change.current = undefined
+      const old = last.current
+      if (reduce) {
+        for (const card of old?.slots ?? []) card.move?.cancel()
+        last.current = undefined
+        return
+      }
       const root = table.current!
       const row = root.querySelector<HTMLElement>('.opponentHand:not([data-hq-access])')
-      const old = last.current
       const key = [timeline, innerWidth, innerHeight].join('/')
       const count = v[rival(v.side)].hand.length
       const width = row?.offsetWidth ?? 0
@@ -78,8 +85,7 @@ export function useOpponentMotion(table: RefObject<HTMLElement | null>, timeline
       // depth of the backs, even when no cards leave this hand.
       const depth = hidden ? row.offsetHeight : 0
       const elements = row ? [...row.querySelectorAll<HTMLElement>(hidden ? '.opponentFan > span' : ':scope > button')] : []
-      const still = root.closest('.still')
-      if (!still && !plan && old && old.row === row && old.key === key && old.count === count && old.width === width && old.depth === depth &&
+      if (!plan && old && old.row === row && old.key === key && old.count === count && old.width === width && old.depth === depth &&
           old.slots.length === elements.length && old.slots.every((s, i) => s.el === elements[i] && s.height === s.el.offsetHeight)) return
       for (const card of old?.slots ?? []) {
         // A quick follow-up can interrupt a glide. Its painted transform
@@ -88,12 +94,12 @@ export function useOpponentMotion(table: RefObject<HTMLElement | null>, timeline
         card.move?.cancel()
       }
       last.current = undefined
-      if (still || !row && count) return
+      if (!row && count) return
       const next = { row, key, width, depth, count, slots: row ? elements.map(el => slot(row, el, hidden)) : [] }
       last.current = next
       if (row && old?.key === key && (old.count !== count || plan || old.depth !== depth) && (old.row === row || !old.count))
         settle(old, next, hidden, root.hasAttribute('data-preparing'), plan)
     })
     return () => { stale = true }
-  })
+  }, [table, timeline, v, change, fit, reduce])
 }

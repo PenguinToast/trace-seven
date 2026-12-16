@@ -46,6 +46,7 @@ type Flash = {
 export function boardFlash(target: Element, { color, style = 'wash', ms, delay = 0, peak, easing }: Flash) {
   const light = document.createElement('mark')
   light.className = 'boardFlash'
+  light.dataset.motionLayer = ''
   light.setAttribute('aria-hidden', 'true')
   light.dataset.light = style
   light.style.setProperty('--flash-color', color)

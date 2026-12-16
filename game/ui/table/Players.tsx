@@ -1,6 +1,7 @@
 import { useUnavailable, UnavailableButton } from '../cards/Unavailable.tsx'
 import { useLanguage } from '../i18n/language.tsx'
-import { useState } from 'react'
+import { memo, useCallback, useState } from 'react'
+import { useShallowStable } from './useTableEvents.ts'
 import { puzzleTurn } from '../../puzzles/types.ts'
 import type { Player, Side } from '../../types.ts'
 import { rival } from '../../protocol.ts'
@@ -84,6 +85,11 @@ function IdentityAbility({ controls, player }: { controls: BoardControls; player
   )
 }
 
+const Masthead = memo(IdentityMasthead)
+const Resources = memo(SeatResources)
+const Stats = memo(SeatStats)
+const Piles = memo(ExtraPiles)
+
 export function Players({ controls, match, covered, hitRevision }: Props) {
   const { t } = useLanguage()
   const { v, select, open } = controls
@@ -92,6 +98,8 @@ export function Players({ controls, match, covered, hitRevision }: Props) {
   const intro = !match.review && match.snap.lessonBoard
   const scores = useScoreSpace(controls)
   const [expanded, expand] = useState(false)
+  const toggle = useCallback(() => expand(show => !show), [])
+  const resources = useShallowStable({ v, open, inspect: controls.inspect, editor: controls.editor, lockdown: controls.lockdown })
   const side = v.side
   const them = rival(side)
   function pilot(s: Side) {
@@ -109,19 +117,20 @@ export function Players({ controls, match, covered, hitRevision }: Props) {
       <section className={'pilot ' + s + (active ? ' active' : '')}>
         {runner && hitRevision !== undefined && <i className="hitPulse" key={hitRevision} aria-hidden="true" />}
         {intro ? <div className="introSeat">{t(s === 'corp' ? 'Corp' : 'Runner')} · {player ? t('You') : t('Opponent')}</div> : <div className="seatHead">
-          <IdentityMasthead side={s} identity={p.identity} match={match} prepared={controls.preparedCard === p.identity.uid}
+          <Masthead side={s} identity={p.identity} match={match} prepared={controls.preparedCard === p.identity.uid}
             choice={controls.links.groups.get(p.identity.uid)?.note} hasActionRow={showAbility || !!passiveRow}
-            active={active} ready={ready} expanded={expanded} toggle={() => expand(!expanded)} select={select} />
+            active={active} ready={ready} expanded={expanded} toggle={toggle} select={select} />
           {showAbility && <IdentityAbility controls={controls} player={p} />}
           {passiveRow && <div className="identityAbilityStatus">{t(passiveRow)}</div>}
         </div>}
         <ScoreArea controls={controls} side={s} scores={scores} />
-        <SeatResources side={s} controls={controls}
+        <Resources side={s} controls={resources} available={controls.menu.piles[s].size}
+          guided={controls.guidedPile === s && (runner || controls.menu.targets.has('archives'))}
           openList={s === them && !match.review && !!match.snap.opponentDecklist} />
         {!intro && <div className="seatInfo">
-          <SeatStats player={p} side={s} editTags={controls.editor?.setup}
-            memoryControls={runner && ownLiveSeat && controls.memoryControls ? controls : undefined} />
-          <ExtraPiles side={s} controls={controls} />
+          <Stats player={p} side={s} editTags={controls.editor?.setup}
+            memoryControls={runner && ownLiveSeat && controls.memoryControls ? resources : undefined} />
+          <Piles side={s} controls={resources} />
         </div>}
       </section>
     )

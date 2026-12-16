@@ -6,7 +6,8 @@ import { useLanguage } from '../i18n/language.tsx'
 import { IceCascade, useIceCascade } from './Cascade.tsx'
 import { PsiPanel, PsiResult } from './PsiPanel.tsx'
 import type { Feedback } from './ChangeFeedback.tsx'
-import { useId, useLayoutEffect } from 'react'
+import { memo, useCallback, useId, useLayoutEffect } from 'react'
+import { useShallowStable, useTableEvents } from './useTableEvents.ts'
 import { IncomingDamage } from './DamageFeedback.tsx'
 import { FundingPanel } from './FundingPanel.tsx'
 import { TracePanel } from './TracePanel.tsx'
@@ -92,7 +93,31 @@ type Props = {
   controls: Pick<TableControls, 'board' | 'popup' | 'decision' | 'lesson' | 'options' | 'picker' | 'covered' | 'busy' | 'onMove' | 'back'>
 }
 
-export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
+// Menus, tip claims and full log requests have separate lifetimes from
+// the current decision. Pass only the state the desk actually displays.
+function useDeskProps({ match, controls, changes, keyboard }: Props) {
+  const { snap, chapter, waiting, review, puzzle, editor, opponentOnline, viewingControls } = match
+  const { board, decision, lesson, options, covered, busy, onMove, back } = controls
+  const { picks, showPicks } = controls.picker
+  const { latest, liveStep, incoming } = changes
+  const { retry } = useTableEvents({ retry: () => match.retry?.() })
+  return {
+    keyboard,
+    match: useShallowStable({ snap, chapter, waiting, review, puzzle, editor, opponentOnline, viewingControls,
+      retry: match.retry && retry, command: !!match.command, navigation: !!match.navigation, warning: match.navigation?.warning }),
+    controls: useShallowStable({ board, decision, lesson, options, covered, busy, onMove, back, picks, showPicks,
+      logOpen: controls.popup === 'log' }),
+    changes: useShallowStable({ latest, liveStep, incoming, history: changes.log.history }),
+  }
+}
+
+export function DecisionPanel(props: Props) {
+  return <Desk {...useDeskProps(props)} />
+}
+
+const Desk = memo(DecisionDesk)
+
+function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof useDeskProps>) {
   const language = useLanguage()
   const { t, title, locale, text, translate } = language
   const faceArt = useFaceArt()
@@ -103,13 +128,14 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const { instruction, scripted, tip, practiceHint, toggleHint } = controls.lesson
   const { more, setMore, advice, requestHint } = controls.options
   const draft = controls.board.selection
-  const { picks, showPicks } = controls.picker
+  const { picks, showPicks } = controls
   const { priority, phase, stage, focus, attention, choosingSite, pointer, pileCues, opportunity } = controls.decision
   const hasCue = !!pointer || pileCues.length > 0
   const {
     v, responses, chosen, guide, taught, menu, preview, control,
     pressed, select, cancel, open, planning, togglePlan, nextAction, turnPasses,
   } = controls.board
+  const openLog = useCallback(() => open('log'), [open])
   const desk = useIceCascade(v, controls.board.timeline)
   const chat = useChatDock()
   const dockChat = chat.layout === 'chat' && !review && (snap.spectator ? snap.allowSpectatorChat : command && b.room)
@@ -343,7 +369,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     inspect={cascadeFocus ? () => open('detail') : undefined} />
   const showLog = !review?.playback && !puzzle && (!scripted || review) && (keepLog || (!focus && !funding))
   const recap = useLogRecap(desk, review || snap.spectator || scripted || v.winner ? undefined : changes.incoming,
-    controls.board.timeline, controls.popup === 'log' || !!v.winner,
+    controls.board.timeline, controls.logOpen || !!v.winner,
     dockChat ? 'chat' : !showLog ? 'hidden' : keepLog ? 'solo' : 'inline')
   const compactLog = !review && (
     <button className="bare compactLog" data-unread={!!recap.lines || undefined} aria-haspopup="dialog" aria-label={t('Match log')}
@@ -367,8 +393,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     </button>
   )
   const solver = match.puzzle?.position.side ?? (b.puzzle ? b.side : undefined)
-  const log = <RecentLog key={controls.board.timeline} solver={solver} unread={!!recap.lines} timed={controls.options.timeMode === 'both'} detailed={controls.options.detailedLog} history={changes.log.history}
-    liveStep={review ? undefined : changes.liveStep} view={v} heist={b.heist} open={() => open('log')} />
+  const log = <RecentLog key={controls.board.timeline} solver={solver} unread={!!recap.lines} timed={controls.options.timeMode === 'both'} detailed={controls.options.detailedLog} history={changes.history}
+    liveStep={review ? undefined : changes.liveStep} view={v} heist={b.heist} open={openLog} />
   return (
     <aside ref={desk} className="desk" inert={covered}>
       {!!recap.lines?.length && <LogRecap lines={recap.lines} open={() => open('log')} dismiss={recap.dismiss} />}
@@ -599,11 +625,11 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             const copy = copies?.get(face.uid)
             const name = title(face) + (copy ? ' #' + copy : '')
             return (
-              <button className="runAbility" key={face.uid} disabled={disabled || selecting} data-run-ability={face.uid}
+              <button className="runAbility" key={face.uid} disabled={selecting || (disabled && controls.board.repeatOffer !== a)}
+                data-run-ability={face.uid} {...control(a)}
                 data-preview={faceArt(face)} {...preview.link(undefined, face.uid)}
                 onClick={e => {
-                  if (e.detail > 1 && !e.currentTarget.dataset.repeat) return
-                  if (a.quickAbility?.repeat) e.currentTarget.dataset.repeat = 'true'
+                  if (e.detail > 1 && controls.board.repeatOffer !== a) return
                   pressed(a.key)
                 }}>
                 <b>{name}</b><span>{richText(language.label(a))}</span>
@@ -730,7 +756,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
       {offers && <BasicActions board={controls.board} keyboard={keyboard} offers={offers} labels={labels} />}
       {discardOnly && coaching && <div className="task" role="status">{coaching}</div>}
       {review && <>
-        {review.playback && <RecentLog solver={solver} timed={controls.options.timeMode === 'both'} detailed={controls.options.detailedLog} history={changes.log.history} view={v} heist={b.heist} replay={review.playback} open={() => open('log')} />}
+        {review.playback && <RecentLog solver={solver} timed={controls.options.timeMode === 'both'} detailed={controls.options.detailedLog} history={changes.history} view={v} heist={b.heist} replay={review.playback} open={openLog} />}
         {snap.rewind && <TableTalk snap={snap} offline={waiting} />}
         <ReviewControls b={b} online={!waiting} review={review} log={() => open('log')} references={references} />
       </>}
@@ -777,8 +803,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         )}
         {keyboard.live && <ShortcutGuide keyboard={keyboard} breakers={breaks.sources.length} edit={() => open('shortcuts')} />}
         {match.navigation && (
-          <button className="playMenu" aria-label={t('Menu')} aria-haspopup="dialog" title={match.navigation.warning && t(match.navigation.warning)}
-            aria-description={match.navigation.warning && t(match.navigation.warning)}
+          <button className="playMenu" aria-label={t('Menu')} aria-haspopup="dialog" title={match.warning && t(match.warning)}
+            aria-description={match.warning && t(match.warning)}
             onClick={e => { e.currentTarget.focus({ preventScroll: true }); open('menu') }}>
             <span>{t('Menu')}</span><ViewerCount snap={snap} offline={waiting} />
           </button>

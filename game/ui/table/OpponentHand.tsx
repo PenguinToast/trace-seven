@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { rival, type Snapshot } from '../../protocol.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useOpponentHandPreference } from '../opponentHandPreference.tsx'
@@ -9,7 +9,7 @@ import { flipHQ, hqFan, type Fan } from './hqFlip.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './opponentHand.css'
 
-type Fit = {
+export type OpponentFit = {
   height: number; footprint: number; extra: number; width: number; above: number; slots: number
   grid: boolean; tuckLog: boolean; hqClearance?: number
 }
@@ -18,7 +18,7 @@ type Fit = {
 const fanScale = 1.12
 const fanPadding = 8
 
-function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: boolean, always: boolean, privateHQ: boolean): Fit | undefined {
+function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: boolean, always: boolean, privateHQ: boolean): OpponentFit | undefined {
   const table = arena.parentElement!
   const playback = table.hasAttribute('data-playback')
   const layout = getComputedStyle(arena)
@@ -140,7 +140,7 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
   const privateHQ = v.side === 'runner' && snap.perspective !== 'omni'
   const open = faces.every(f => !!f.id)
   const hosted = v.side === 'corp' && v.rig.some(f => f.hosted?.length)
-  const [fit, setFit] = useState<Fit>()
+  const [fit, setFit] = useState<OpponentFit>()
   useLayoutEffect(() => {
     const arena = table.current?.querySelector<HTMLElement>('.arena')
     if (!count || !arena) {
@@ -160,25 +160,28 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
         next.grid === prev.grid && next.tuckLog === prev.tuckLog ? prev : next)
     }, arena, ...rows, ...arena.querySelectorAll('.sites, .rigGroups, .rig > small'), ...replay, ...(gap ? [gap] : []))
   }, [table, count, open, privateHQ, mode, hosted, !!v.rig.length, !!discard, !!lockdown, !!reading, controls.timeline, v.phase === 'access'])
-  if (!count || !fit) return
-  const access = privateHQ && fit.slots > 0
-  const visible = access ? faces.some(f => f.id) : open && !privateHQ
-  return {
-    kind: visible ? open ? 'open' : 'mixed' : 'hidden',
-    grid: fit.grid,
-    tuckLog: fit.tuckLog,
-    style: {
-      '--opponent-height': fit.height + 'px',
-      '--opponent-space': fit.footprint + 'px',
-      '--opponent-extra': fit.extra + 'px',
-      '--hq-clearance': fit.hqClearance && fit.hqClearance + 'px',
-      '--opponent-width': fit.width + 'px',
-      '--opponent-above': fit.above + 'px',
-    },
-    hand: access ? <RunnerHQ key={controls.timeline + '/' + fit.slots} controls={controls} slots={fit.slots} matchId={snap.brief.id} />
-      : visible ? <OpenHand controls={controls} slots={fit.slots} />
-      : <HiddenHand controls={controls} />,
-  }
+  return useMemo(() => {
+    if (!count || !fit) return
+    const access = privateHQ && fit.slots > 0
+    const visible = access ? faces.some(f => f.id) : open && !privateHQ
+    return {
+      fit,
+      kind: visible ? open ? 'open' : 'mixed' : 'hidden',
+      grid: fit.grid,
+      tuckLog: fit.tuckLog,
+      style: {
+        '--opponent-height': fit.height + 'px',
+        '--opponent-space': fit.footprint + 'px',
+        '--opponent-extra': fit.extra + 'px',
+        '--hq-clearance': fit.hqClearance && fit.hqClearance + 'px',
+        '--opponent-width': fit.width + 'px',
+        '--opponent-above': fit.above + 'px',
+      },
+      hand: access ? <RunnerHQ key={controls.timeline + '/' + fit.slots} controls={controls} slots={fit.slots} matchId={snap.brief.id} />
+        : visible ? <OpenHand controls={controls} slots={fit.slots} />
+        : <HiddenHand controls={controls} />,
+    }
+  }, [controls, count, fit, faces, privateHQ, open, snap.brief.id])
 }
 
 function RunnerHQ({ controls, slots, matchId }: { controls: BoardControls; slots: number; matchId: string }) {

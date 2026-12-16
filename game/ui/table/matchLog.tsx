@@ -335,7 +335,7 @@ function tintChanges(stream: HTMLElement, groups: Group[], batch: ChangeStep, si
     boardFlash(target, { style: 'tint', color, ms: 315, easing: 'ease-in-out' }).id = 'boardFeedback'
 }
 
-export function RecentLog({ view, history, liveStep, heist, replay, solver, open, detailed, timed, unread }: { timed: boolean; solver?: Side; unread?: boolean; detailed: boolean; view: View; history: ChangeStep[]; liveStep?: ChangeStep; heist?: Heist; replay?: Playback; open: () => void }) {
+export const RecentLog = memo(function RecentLog({ view, history, liveStep, heist, replay, solver, open, detailed, timed, unread }: { timed: boolean; solver?: Side; unread?: boolean; detailed: boolean; view: View; history: ChangeStep[]; liveStep?: ChangeStep; heist?: Heist; replay?: Playback; open: () => void }) {
   const language = useLanguage()
   const { t } = language
   const art = useLogArt()
@@ -470,7 +470,7 @@ export function RecentLog({ view, history, liveStep, heist, replay, solver, open
       {detail && <Inspect part={detail} close={() => inspect(undefined)} />}
     </section>
   )
-}
+})
 
 export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.side : undefined, replay, close, detailed, setDetailed, timeMode, setTimeMode }: {
   timeMode?: LogTimeMode; setTimeMode: (value: LogTimeMode) => void

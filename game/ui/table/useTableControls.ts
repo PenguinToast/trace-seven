@@ -1,3 +1,4 @@
+import { useShallowStable, useTableEvents } from './useTableEvents.ts'
 import { adjustSplit, paymentRanges, type Split } from './fundingSplit.ts'
 import { useState, useEffect, useContext, useRef, useMemo, useLayoutEffect, useCallback, type ReactNode } from 'react'
 import { msg, type Message } from '../../engine/messages.ts'
@@ -8,7 +9,7 @@ import { choiceLinks } from './choiceLinks.ts'
 import { activeLockdown } from './lockdown.ts'
 import { pickDraft } from '../cards/pickDraft.ts'
 import { identityChoice } from './choiceLabels.ts'
-import { board, canKeepAll, cardChoices, discardPrompt, isCardPick, nextActionView, runConfirmation } from './board.ts'
+import { board, canKeepAll, cardChoices, cardOffers, discardPrompt, isCardPick, nextActionView, runConfirmation } from './board.ts'
 import { useActionPreview } from './actionPreview.ts'
 import { useBreakSelection } from './Subroutines.tsx'
 import type { Action, Face, Side } from '../../types.ts'
@@ -27,7 +28,7 @@ import { useTableMotion } from './motion.tsx'
 import type { GameTipId } from '../../gameTips.ts'
 import { useBoardGestureTips } from './useBoardGestureTips.ts'
 import { optionalProgramReview } from './installIntent.ts'
-import { canBuffer, nextRepeat } from './repeatAction.ts'
+import { canBuffer, nextRepeat, repeatLimit } from './repeatAction.ts'
 
 type Pending = { decision: string; repeat?: { from: Snapshot; action: Action }; accepted?: boolean }
 
@@ -84,7 +85,9 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const v = planning ? quoted : view
   const coaching = !retiredChapter(b) && (v.mission || learning)
   const language = useLanguage()
-  const tip = tutorial && command && !instruction && coaching ? coach({ ...v, decklist: snap.decklist }, language.t) : undefined
+  const showTip = tutorial && !!command && !instruction && !!coaching
+  const tip = useMemo(() => showTip ? coach({ ...v, decklist: snap.decklist }, language.t) : undefined,
+    [showTip, v, snap.decklist, language])
   const [selected, setSelected] = useState<Face>(),
     [zone, inspect] = useState<{ title: string | Message; faces: Face[]; side?: Side; discard?: Side; detail?: Face; host?: Face; links?: string }>()
   const [more, setMore] = useState(false),
@@ -143,7 +146,9 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const reading = selected && live && v.decision === side && v.phase === 'choice' && !discard &&
     !actions.some(a => a.card === selected.uid) ? selected : undefined
   const chosen = reading ? undefined : selected
-  const menu = useMemo(() => board(v, actions, chosen, !!instruction), [v, actions, chosen, !!instruction])
+  const offers = useMemo(() => cardOffers(actions), [actions])
+  const installed = useMemo(() => new Set(v.servers.flatMap(s => [...s.ice, ...s.root])), [v.servers])
+  const menu = useMemo(() => board(v, actions, chosen, !!instruction, offers), [v, actions, chosen, !!instruction, offers])
   const lockdown = useMemo(() => activeLockdown(v), [v])
   const links = useMemo(() => choiceLinks(v, language, lockdown?.face), [v, language, lockdown])
   const preview = useActionPreview(menu, drag)
@@ -151,11 +156,15 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const buffer = live && !waiting && !editor && !planning && !snap.rewind
   const repeat = buffer && pending?.repeat
   const sameDecision = pending?.decision === decisionId
-  const repeatOffer = !repeat ? undefined : sameDecision
-    ? v === repeat.from.view ? repeat.action : undefined
-    : queued.current > 0 ? nextRepeat(repeat.from, repeat.action, snap) : undefined
-  const busy = sameDecision || !!repeatOffer
-  if (pending && (!busy || (pending.repeat && !repeatOffer))) setPending(undefined)
+  // Keep the matching offer after the receipt too. A double click can
+  // arrive on either side of a board update and must obey the same guard.
+  const repeatOffer = useMemo(() => {
+    if (!repeat) return
+    if (sameDecision) return v === repeat.from.view ? repeat.action : undefined
+    return nextRepeat(repeat.from, repeat.action, snap)
+  }, [repeat, sameDecision, v, snap])
+  const busy = sameDecision || (!!repeatOffer && (!pending?.accepted || queued.current > 0))
+  if (pending && (pending.repeat ? !repeatOffer : !sameDecision)) setPending(undefined)
   // An install picker can request review for just this decision.
   const [editDecision, setEditDecision] = useState<string>()
   const editInstall = editDecision === decisionId
@@ -163,13 +172,14 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const [draft, setDraft] = useState<{ decision: string; keys: string[] }>()
   const draftKeys = draft?.decision === decisionId ? draft.keys : undefined
   const editDraft = (keys: string[]) => setDraft({ decision: decisionId, keys })
-  const selection = pickDraft(v, picks, draftKeys, editDraft)
+  const selection = useMemo(() => pickDraft(v, picks, draftKeys, editDraft), [v, picks, draftKeys, decisionId])
   const [picker, setPicker] = useState<{ decision: string; shown: boolean }>()
   const showPicks = (shown: boolean) => setPicker({ decision: decisionId, shown })
   const picking = picks && !chosen && !zone && !popup && !snap.rewind &&
     (picker?.decision === decisionId ? picker.shown : picks.automatic)
   const memoryControls = live && side === 'runner' && !editor?.position
-  const canReviewPrograms = (a: Action) => memoryControls && !editInstall && optionalProgramReview(v, a)
+  const canReviewPrograms = useCallback((a: Action) => memoryControls && !editInstall && optionalProgramReview(v, a),
+    [memoryControls, editInstall, v])
   // Free play inside a lesson is still part of the tutorial, even with coaching off.
   const tipsEnabled = live && !editor && !learning && !b.lesson && !snap.rewind && !result
   const [usedTips, setUsedTips] = useState<GameTipId[]>([])
@@ -192,18 +202,18 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const breakActions = useMemo(() => canPickGrip
     ? actions.map(a => a.gripBreak ? { ...a, breakQuote: a.gripBreak } : a)
     : actions, [actions, canPickGrip])
-  const breaks = useBreakSelection(instruction && !instruction.practice ? [] : breakActions, chosen)
+  const breaks = useBreakSelection(instruction && !instruction.practice ? undefined : breakActions, chosen)
   const [grip, setGrip] = useState<{ decision: string; source: Action; subs: number[] }>()
   const startGrip = (source: Action, subs: number[]) => {
     if (canPickGrip && !busy && !waiting && !snap.rewind)
       setGrip({ decision: decisionId, source, subs })
   }
-  const fullGrip = (a: Action) => {
+  const fullGrip = useCallback((a: Action) => {
     if (!canPickGrip || !a.gripBreak) return false
     const ice = v.servers.flatMap(s => s.ice).find(f => f.uid === v.run?.ice)
     const remaining = ice?.subs?.flatMap((s, i) => s.fired || s.broken ? [] : [i])
     return !!remaining && canBreak(a.gripBreak, remaining)
-  }
+  }, [canPickGrip, v])
   const [hintAt, setHintAt] = useState<string>()
   const practiceHint = hintAt === decisionId
   const [returnZone, setReturnZone] = useState<typeof zone>()
@@ -237,7 +247,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     if (!command || waiting || (snap.rewind && key !== 'concede')) return
     if (busy) {
       if (repeatOffer?.key === key && !Object.keys(plan).length &&
-          queued.current < v[side].clicks - Number(sameDecision)) queued.current++
+          queued.current < repeatLimit(v, repeatOffer) - Number(sameDecision)) queued.current++
       return
     }
     const a = allActions.find((a) => a.key === key)
@@ -268,7 +278,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     }
     send(key, a, plan, drop)
   }
-  const send = (key: string, a: Action | undefined, plan: BoardPlan, drop?: DOMRect, remaining = 0) => {
+  const send = (key: string, a: Action | undefined, plan: BoardPlan, drop?: DOMRect, remaining?: number) => {
     if (!command) return
     if (a && keyboardMove.current) {
       const origin = document.activeElement
@@ -278,11 +288,12 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     }
     if (a) gestures.moved(a, plan.runServer, !!drop)
     if (plan.reviewPrograms || (key === 'review-programs' && !v.reviewPrograms)) learn?.('program-install')
-    if (!planning) motion.rememberPlay(a, plan, drop)
+    // A queued press already has origins from the new board's layout effect.
+    if (!planning && remaining === undefined) motion.rememberPlay(a, plan, drop)
     const request: Pending = { decision: decisionId }
     if (buffer && a && canBuffer(v, a) && !Object.keys(plan).length)
       request.repeat = { from: snap, action: a }
-    queued.current = remaining
+    queued.current = remaining ?? 0
     setPending(request)
     // Hold the selected destination layout until its replacement arrives.
     // Clearing it here collapses New remote and the hand between frames.
@@ -344,7 +355,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const onMove = !snap.spectator && v.decision === side
   const payment = v.funding
   const recorded = editor?.recordedPayment
-  const paymentId = payment && JSON.stringify([decisionId, payment.sources, recorded])
+  const paymentId = useMemo(() => payment && JSON.stringify([decisionId, payment.sources, recorded]), [payment, decisionId, recorded])
   const [funds, setFunds] = useState<{ id: string; split?: Split; focus?: string }>()
   // Editing starts from the saved amounts. Suggested can still clear that
   // selection and return to the engine's normal payment order.
@@ -359,20 +370,27 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   function editPayment(split?: Split, focus?: string) {
     setFunds(paymentId ? { id: paymentId, split, focus } : undefined)
   }
-  const payCards = new Map<string, { amount: number; full: boolean; add(): void }>()
-  if (live && onMove && payment && !busy && !waiting && !snap.rewind) {
+  const events = useTableEvents({
+    cancel, select, pressed, playAt, chooseInstall, editPayment, setEditInstall, breakSelected, startGrip,
+    commitPicks, reviewPrograms, mouseInspected, orderRig,
+  })
+  const payable = live && onMove && !!payment && !busy && !waiting && !snap.rewind
+  const payCards = useMemo(() => {
+    const payCards = new Map<string, { amount: number; full: boolean; add(): void }>()
+    if (!payable || !payment) return payCards
     const split = paymentDraft?.split ?? { amounts: payment.sources.map(s => s.assigned ?? s.suggested ?? 0), edited: [] }
     const ranges = paymentRanges(payment, split)
     payment.sources.forEach((s, i) => {
       if (!s.uid || s.suggested == null) return
       const amount = split.amounts[i]
       payCards.set(s.uid, { amount, full: amount === ranges[i].max, add() {
-        cancel()
+        events.cancel()
         inspect(undefined)
         editPayment(adjustSplit(payment, split, i, amount + 1), s.uid)
       } })
     })
-  }
+    return payCards
+  }, [payable, payment, paymentDraft, paymentId, events])
   const handChoice = live && onMove && !chosen && !!picks?.hand
   const covered = !!result && !review
   useLayoutEffect(() => {
@@ -442,7 +460,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   // A hint suggests one route. Keep the lesson visible if the learner
   // selects a different card that also has a permitted move.
   const practiceCard = instruction?.practice && chosen && actions.some(a => a.card === chosen.uid)
-  const guide: GuidePoint | undefined =
+  const guide = useMemo((): GuidePoint | undefined =>
     taught &&
     (practiceCard && chosen.uid !== taught.card ? {}
       : instruction?.practice && !practiceHint
@@ -451,21 +469,22 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
       ? { hint: msg(discard.count === 1 ? 'Mark {0} card, then confirm.' : 'Mark {0} cards, then confirm.', discard.count) }
       : guidedPile
       ? { card: taught.card, hint: msg('Choose {0} in {1}', titleMessage(menu.cards.get(taught)!), msg(discardName(guidedPile))) }
-      : guidePoint(v, taught, chosen, site))
+      : guidePoint(v, taught, chosen, site)),
+    [taught, practiceCard, instruction, practiceHint, chosen, discard, guidedPile, menu, v, site])
   // A positional shortcut can choose between breakers. A single key can
   // only use an unambiguous offer, including an inspected card's own menu.
-  const full = !breaks.picked.length && actions.filter(a => (a.dynamic === 'auto-pump-and-break' || (!chosen && quick && fullGrip(a))) &&
-    (!chosen || a.card === chosen.uid))
-  function runKey(a?: Action) {
+  const full = useMemo(() => !breaks.picked.length && actions.filter(a => (a.dynamic === 'auto-pump-and-break' || (!chosen && quick && fullGrip(a))) &&
+    (!chosen || a.card === chosen.uid)), [breaks.picked.length, actions, chosen, quick, fullGrip])
+  const runKey = useCallback((a?: Action) => {
     if (!a || !onMove) return
     if (full && full.length === 1 && full[0] === a && !a.gripPump) return 'break' as const
     if (a.kind === 'rez' && a.card && a.card === (chosen?.uid ?? (v.window === 'approach-ice' && v.run?.ice)))
       return 'rez' as const
-  }
-  const control = (a?: Action) => ({
+  }, [onMove, full, chosen, v])
+  const control = useCallback((a?: Action) => ({
     'data-action': a?.key,
     'data-hint': a && a.key === advice?.action.key ? true : undefined,
-  })
+  }), [advice])
   useLayoutEffect(() => {
     if (!guide || drag || busy || waiting) return
     if (document.querySelector('dialog[open]')) return reframeBoard()
@@ -488,8 +507,11 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     if (title) followPlay(title)
   }, [newestCentral])
 
-  const signature = !instruction && (onMove || review) ? identityChoice(v) : undefined
-  const decision = { ...describeBoard(v, menu, chosen), signature }
+  const showSignature = !instruction && (onMove || !!review)
+  const decision = useMemo(() => ({
+    ...describeBoard(v, menu, chosen), signature: showSignature ? identityChoice(v) : undefined,
+  }), [v, menu, chosen, showSignature])
+  const { signature } = decision
   // One arrival per resolving identity. Moving between the picker, board
   // and card details (or choosing a second target) keeps the header still.
   useLayoutEffect(() => {
@@ -575,34 +597,44 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     }
   }, [zone?.faces, chosen])
 
+  const panel = useTableEvents({
+    back, setTimeMode, showPicks, requestHint,
+    togglePlan: () => planAt(planning ? undefined : decisionId),
+    toggleHint: () => setHintAt(practiceHint ? undefined : decisionId),
+  })
+  // A same-decision update can carry newly decoded sleeve preferences.
+  const cardBacks = useMemo(() => snap.cardBacks, [snap.cardBacks?.corp, snap.cardBacks?.runner])
+  const program = useMemo(() => tipsEnabled && (chosen ? menu.primary : actions).some(canReviewPrograms),
+    [tipsEnabled, chosen, menu, actions, canReviewPrograms])
   const nextAction = live ? view.nextAction : undefined
   const preparedCard = nextAction?.card ?? (v.prepared && (v.prepare?.actions.find(a => a.key === v.prepared)?.card ?? v.prepare?.ice))
   return {
-    board: {
+    board: useShallowStable({
+      ...events,
       editor: editor?.position,
       preparedCard, nextAction, planning, turnPasses: live ? view.turnPasses : undefined,
-      togglePlan: quoted ? () => planAt(planning ? undefined : decisionId) : undefined,
-      v, actions, responses, menu, chosen, reading, zone, links, lockdown, quick, stackCopies, groupRig, rigOrder, orderRig, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
-      discard, selection, handChoice, decisionId, repeatOffer, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected, startGrip, fullGrip,
-      guide, taught, guidedPile, control, runKey, siteRow,
-      payCards, paymentDraft, editPayment, pressed, playAt, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,
-      memoryControls, canReviewPrograms, reviewPrograms, commitPicks,
-      mouseInspected, learnTip: learn, onJumpTip: gestures.onJumpTip,
-    },
+      togglePlan: quoted ? panel.togglePlan : undefined,
+      v, actions, responses, menu, installed, chosen, reading, links, lockdown, quick, stackCopies, groupRig, rigOrder, preview, timeline: motion.timeline, cardBacks,
+      discard, selection, handChoice, decisionId, repeatOffer, disabled: !!(busy || waiting || snap.rewind), drag, breaks, fullGrip,
+      guide, taught, guidedPile: zone ? undefined : guidedPile, control, runKey, siteRow,
+      choosingArchives: zone?.discard === 'corp' && menu.piles.corp.size > 0,
+      payCards, paymentDraft, editInstall, inspect, open, setDrag,
+      memoryControls, canReviewPrograms, learnTip: learn, onJumpTip: gestures.onJumpTip,
+    }),
     decision,
-    lesson: { tutorial, setTutorial, coaching, tip, instruction, scripted, practiceHint,
-      toggleHint: () => setHintAt(practiceHint ? undefined : decisionId) },
-    options: { detailedLog, setDetailedLog, timeMode, setTimeMode, advice, setAdvice, requestHint, more, setMore, setQuick, setStackCopies, setGroupRig },
+    lesson: useShallowStable({ tutorial, setTutorial, coaching, tip, instruction, scripted, practiceHint, toggleHint: panel.toggleHint }),
+    options: useShallowStable({ detailedLog, setDetailedLog, timeMode, setTimeMode: panel.setTimeMode, advice, setAdvice,
+      requestHint: panel.requestHint, more, setMore, setQuick, setStackCopies, setGroupRig }),
     picker: {
-      picks, picking, decisionId, eligible, showPicks,
+      picks, picking, decisionId, eligible, showPicks: panel.showPicks,
       grip: canPickGrip && !snap.rewind && grip?.decision === decisionId ? grip : undefined,
       closeGrip: () => setGrip(undefined),
     },
-    popup, replace, setReplace, runPrompt, covered, keyboardMove, motion, busy, onMove, back,
+    popup, zone, replace, setReplace, runPrompt, covered, keyboardMove, motion, busy, onMove, back: panel.back,
     tips: {
       used: usedTips,
       ready: tipsEnabled && !busy && !waiting && !popup && !zone && !replace && !runPrompt && !drag,
-      program: (chosen ? menu.primary : actions).some(canReviewPrograms),
+      program,
       menu: inspected.current.distinct,
       inspected: inspected.current.last,
       jumps: gestures.jumps,

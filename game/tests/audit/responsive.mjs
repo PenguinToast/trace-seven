@@ -42,7 +42,7 @@ async function checkLayout(page, [width, height, feature]) {
   }
 }
 
-async function run(t, browser, layout, walk, mixedPrimary) {
+export async function walkLayout(t, browser, layout, walk, mixedPrimary) {
   const [width, height, feature] = layout
   const viewport = { width, height }
   const touch = width < 1280
@@ -113,7 +113,7 @@ export function responsive(name, walk) {
       t.after(() => browser.close())
       const layouts = engine === 'chromium' ? sizes.concat(overrides) : sizes
       await Promise.all(layouts.map(layout =>
-        t.test(layout.join(' × '), { timeout: 60000 }, sub => run(sub, browser, layout, walk))))
+        t.test(layout.join(' × '), { timeout: 60000 }, sub => walkLayout(sub, browser, layout, walk))))
     })
   }
   // Playwright's hasTouch switches Chromium to touch-only. Set Blink's
@@ -126,7 +126,7 @@ export function responsive(name, walk) {
         args: ['--blink-settings=' + input + ',availablePointerTypes=6,availableHoverTypes=2,maxTouchPoints=2'],
       })
       t.after(() => browser.close())
-      await run(t, browser, [1440, 900], walk, primary)
+      await walkLayout(t, browser, [1440, 900], walk, primary)
     })
   }
 }

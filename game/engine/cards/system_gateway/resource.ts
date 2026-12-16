@@ -44,7 +44,6 @@ export const resourceCards: Record<string, Definition> = {
     abilities: takeByClick(3, needUnused),
   },
   smartware_distributor: {
-    quickAbility: { repeat: true },
     abilities: click(
       { effect: msg('Place {0}₡', smartwareDeposit), detail: msg('When your turn begins, take 1[credit] from this resource.') },
       msg('Place {0}₡', smartwareDeposit), load(smartwareDeposit, 'click'),

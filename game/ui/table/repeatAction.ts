@@ -1,6 +1,7 @@
 import { sameJSON } from '../../engine/playbackDelta.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Action, View } from '../../types.ts'
+import { corpShortcut } from './board.ts'
 import { quickAbility } from './cardIntent.ts'
 
 // Keys belong to a single decision. Match the copy, mode and complete
@@ -9,16 +10,43 @@ export function sameOffer(a: Action, b: Action) {
   return a === b || (a.kind === b.kind && a.card === b.card && sameJSON({ ...a, key: b.key }, b))
 }
 
+// Only unambiguous board shortcuts can accept more presses while waiting.
+// Even these must come back undoable and still direct before the next play.
 export function canBuffer(v: View, a: Action) {
-  return v.phase === 'action' && v.decision === v.side && v.active === v.side &&
-    (a.kind === 'credit' || (a.singleClick && quickAbility(v, a)?.repeat))
+  if (v.decision !== v.side || a.secondary || a.playWarning || a.runTargets || a.replaces?.length) return false
+  if (a.quickAbility?.repeat) return !!quickAbility(v, a)
+  if (v.phase !== 'action' || v.active !== v.side) return false
+  if (a.kind === 'advance') return corpShortcut(v.actions.filter(o => o.card === a.card && !o.secondary)) === a
+  if (a.kind === 'ability') return !!a.singleClick && !!a.card && !v.actions.some(o => o.card === a.card && o !== a)
+  return a.kind === 'credit' || a.kind === 'remove-tag'
+}
+
+function clicks(a: Action) {
+  return a.clickCost ?? (a.kind === 'ability' && !a.singleClick ? 0 : 1)
+}
+
+export function repeatLimit(v: View, a: Action) {
+  const cost = clicks(a)
+  if (cost) return Math.floor(v[v.side].clicks / cost)
+  const spend = a.quickAbility?.spend
+  if (spend) {
+    const balance = v.rig.find(f => f.uid === a.card)?.counters?.[spend.type]
+    if (balance !== undefined) return Math.floor(balance / spend.count)
+  }
+  // Paid abilities can use several credit sources. Bound the burst and
+  // let the next offer determine whether another payment is possible.
+  return 8
 }
 
 export function nextRepeat(from: Snapshot, action: Action, to: Snapshot) {
   const { view: v, brief: b } = to
+  const old = from.view
   if (!to.undo || to.rewind || b.id !== from.brief.id || b.branch !== from.brief.branch ||
       b.revision !== from.brief.revision + 1 || to.step !== b.revision || to.lastDecisionBy !== v.side ||
-      v.side !== from.view.side || v.turn !== from.view.turn || v[v.side].clicks !== from.view[v.side].clicks - 1)
+      v.side !== old.side || v.turn !== old.turn || v.active !== old.active ||
+      v.phase !== old.phase || v.window !== old.window || v.focus?.uid !== old.focus?.uid ||
+      v.run?.server !== old.run?.server || v.run?.ice !== old.run?.ice || v.run?.position !== old.run?.position ||
+      v[v.side].clicks !== old[v.side].clicks - clicks(action))
     return
   const next = v.actions.find(a => sameOffer(action, a))
   return next && canBuffer(v, next) ? next : undefined

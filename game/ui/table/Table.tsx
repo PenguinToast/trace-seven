@@ -1,5 +1,5 @@
 import { Unavailable } from '../cards/Unavailable.tsx'
-import { useInsertionEffect, useLayoutEffect, type CSSProperties } from 'react'
+import { memo, useInsertionEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import { bindMotionText } from './motionText.ts'
 import { sides } from '../../protocol.ts'
@@ -11,6 +11,7 @@ import { useChoiceEcho } from './choiceEcho.ts'
 import { useLivePointers } from './livePointers.ts'
 import { Arena } from './Arena.tsx'
 import { useOpponentHand } from './OpponentHand.tsx'
+import { useHandMotion } from './motion.tsx'
 import { ChoiceReader } from './ChoiceReader.tsx'
 import { DecisionPanel } from './DecisionPanel.tsx'
 import { Players } from './Players.tsx'
@@ -22,9 +23,14 @@ import { TableTip } from './TableTip.tsx'
 import { useGameTip } from './useGameTip.ts'
 import { ShortcutDialog } from './Shortcuts.tsx'
 import { useTableControls, type TableProps } from './useTableControls.ts'
+import { canBuffer } from './repeatAction.ts'
+import { useShallowStable } from './useTableEvents.ts'
 import './guide.css'
 import './discard.css'
 import '../cards/choices.css'
+
+const Seats = memo(Players)
+const Mat = memo(Arena)
 
 export function Table(match: TableProps) {
   const {
@@ -40,10 +46,16 @@ export function Table(match: TableProps) {
   const gameTip = useGameTip(match, controls, keyboard)
   const { keyboardMove, motion, covered, decision, board } = controls
   const { v, guide, cancel } = board
+  const lastTap = useRef<{ x: number; y: number; at: number }>(undefined)
   useChoiceEcho(board, motion.table)
   useLivePointers(match, controls, motion.table)
   const lessonBoard = review ? undefined : match.snap.lessonBoard
   const opponent = useOpponentHand(motion.table, board, !lessonBoard && !match.editor, match.snap)
+  useHandMotion(motion, board, opponent?.fit)
+  const seats = useShallowStable({
+    snap: match.snap, chapter: match.chapter, opponentOnline: match.opponentOnline,
+    waiting: match.waiting, review, puzzle: match.puzzle,
+  })
   const side = v.side
   const changes = useChangeFeedback(match, controls)
   useLayoutEffect(() => motion.plays.fit(), [motion.plays, v])
@@ -84,6 +96,27 @@ export function Table(match: TableProps) {
       onPointerDownCapture={() => {
         keyboardMove.current = false
       }}
+      onClickCapture={e => {
+        // Touch and replaced buttons can restart the browser's click count.
+        // Don't let a burst spill into a new action at the same location.
+        const previous = lastTap.current
+        lastTap.current = undefined
+        if (!e.detail || e.shiftKey || e.ctrlKey || !match.command || match.editor || review ||
+            board.planning || guide || controls.lesson.scripted) return
+        const button = (e.target as Element).closest('button')
+        if (!button) return
+        const key = button.dataset.action
+        const tap = { x: e.clientX, y: e.clientY, at: e.timeStamp }
+        if (previous && tap.at - previous.at < 350 && Math.hypot(tap.x - previous.x, tap.y - previous.y) < 12 &&
+            (!key || key !== board.repeatOffer?.key)) {
+          lastTap.current = tap
+          e.preventDefault()
+          e.stopPropagation()
+          return
+        }
+        const action = key && v.actions.find(a => a.key === key)
+        if (action && canBuffer(v, action)) lastTap.current = tap
+      }}
       className={'table ' + side + (review ? ' replay' : '') + (guide ? ' guided' : '')}
       onClick={(e) => {
         if (!(e.target as Element).closest('button,aside,dialog,.overlay,input,select')) cancel()
@@ -95,9 +128,9 @@ export function Table(match: TableProps) {
       {(!match.boundary || review) && <VictoryPulse view={v} timeline={motion.timeline} />}
       {!covered && <DamageFeedback impact={impact} />}
       <ChangeAnnouncement changes={changes} />
-      <Players controls={board} match={match} hitRevision={impact?.revision} covered={covered} />
+      <Seats controls={board} match={seats} hitRevision={impact?.revision} covered={covered} />
       {board.reading && <ChoiceReader key={board.reading.uid} face={board.reading} board={board} close={controls.back} />}
-      <Arena intro={lessonBoard} controls={board} stage={decision.stage} covered={covered} opponentHand={opponent?.hand} />
+      <Mat intro={lessonBoard} controls={board} stage={decision.stage} covered={covered} opponentHand={opponent?.hand} />
       {match.editor?.panel ?? <DecisionPanel keyboard={keyboard} match={match} controls={controls} changes={changes} />}
       {controls.popup === 'shortcuts' && <ShortcutDialog keyboard={keyboard} close={() => board.open('')} />}
       <TableDialogs changes={changes} match={match} controls={controls} keyboard={keyboard} />
