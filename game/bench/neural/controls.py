@@ -13,6 +13,24 @@ SCRIPTED = {'easy', 'medium', 'hard', 'guarded'}
 SIDES = ('corp', 'runner')
 
 
+def validate_profiles(config):
+    """Only the challenger can vary its observation profile on a dev panel.
+
+    The offline scorecard uses this check without importing PyTorch. A full
+    panel (including pre-profile logs) omits the field altogether.
+    """
+    profiles = config['profiles']
+    if (not isinstance(profiles, dict) or set(profiles) != {'net'}
+            or not isinstance(profiles['net'], str)
+            or not re.fullmatch(r'manual-compact-[23](?:-pass)?', profiles['net'])):
+        raise ValueError('Expected one supported compact challenger profile and a full Past')
+    if (config.get('pool') != 'dev' or type(config.get('version')) is not int or config['version'] != 2
+            or config.get('manual') is not True or config.get('selective', False) is not False
+            or config.get('search', 0) != 0 or config.get('routes', False) is not False
+            or config.get('refinement') is not None or config.get('registrationPrefix')):
+        raise ValueError('Compact evaluation requires a manual v2 development panel without search or selective play')
+
+
 def _encode(value):
     return json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
 
@@ -65,6 +83,10 @@ class ControlCache:
         self.key = self.checksum = None
         self.hits = 0
         self.path = self.pending = None
+        if 'profiles' in config:
+            validate_profiles(config)
+            if directory is None:
+                raise ValueError('Compact evaluation requires a control cache')
         if directory is None:
             return
         self.pool = config.get('pool')
@@ -114,7 +136,9 @@ class ControlCache:
         # The reference covers the rules, deck generator, pilots and card data.
         # Temperature here belongs only to the challenger. Past's sampling
         # temperature and numeric settings are in its inference fingerprint.
-        settings = {k: v for k, v in config.items() if k not in ('temperature', 'profile')}
+        # The validated profiles map contains only net. Neither hard nor
+        # full-v2 Past uses the challenger's encoder in the isolated batch.
+        settings = {k: v for k, v in config.items() if k not in ('temperature', 'profile', 'profiles')}
         self.key = _digest(dict(format=3, reference=reference, runtime=self.runtime,
                                 config=settings, jobs=jobs, seed=seed, sample=sample,
                                 past=past, inference=inference if past else None))

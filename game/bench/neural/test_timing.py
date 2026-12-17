@@ -1,8 +1,19 @@
 import unittest
-from timing import assignments, summary
+from timing import PROFILES, assignments, summary, timing_probe
 
 
 class TimingTests(unittest.TestCase):
+    def test_live_ice_only_changes_compact_inputs_and_preserves_pass_control(self):
+        for name, (manual, selective, compact, skip) in PROFILES.items():
+            old = dict(compact=compact, forcedPasses=skip)
+            self.assertEqual(timing_probe(compact, skip), old)
+            current = timing_probe(compact, skip, live_ice=True)
+            if name in ('compact', 'passes'):
+                self.assertEqual((manual, selective), (True, False))
+                self.assertEqual(current, dict(compact=True, forcedPasses=name == 'passes', liveIce=True))
+            else:
+                self.assertEqual(current, old)
+
     def test_paired_results_keep_wins_losses_and_seats_separate(self):
         jobs = assignments(8)
         ref = [dict(winner='corp', timing=dict(prompts=10, choices=5, passes=0),

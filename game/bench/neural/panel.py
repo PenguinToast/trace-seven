@@ -16,6 +16,25 @@ def digest(file):
     return hashlib.sha256(file.read_bytes()).hexdigest()
 
 
+def pilot_profiles(args):
+    """Check both checkpoints before creating output or spending a confirmation deal."""
+    from model import COMPACT_PROFILES, checkpoint_profile, checkpoint_version
+    compact = getattr(args, 'compact', False)
+    if compact and (args.confirm or not args.manual or args.selective or args.search
+                    or args.routes or args.refine_worlds or args.generator):
+        raise ValueError('--compact needs --manual on development deals without selective play or search')
+    profile = checkpoint_profile(args.checkpoint)
+    if checkpoint_profile(args.past) is not None:
+        raise ValueError('Use a full checkpoint as Past')
+    if profile is None and not compact:
+        return None
+    if not compact or profile not in COMPACT_PROFILES:
+        raise ValueError('Specify --compact only with a supported compact challenger')
+    if checkpoint_version(args.past) != 2:
+        raise ValueError('Compact evaluation requires full v2 Past')
+    return {'net': profile}
+
+
 def run(args):
     from train import arguments, main
     from workers import WorkerPool
@@ -29,6 +48,7 @@ def run(args):
         raise ValueError('Specify --refine-worlds for a learned sampler')
     if args.refine_worlds and (confirm or args.binary or args.search or args.refine_worlds > args.proposals):
         raise ValueError('Use compatible development settings for frozen-policy search')
+    profiles = pilot_profiles(args)
     checkpoint = digest(args.checkpoint)
     frozen = digest(args.past)
     if checkpoint == frozen:
@@ -53,6 +73,9 @@ def run(args):
         if getattr(args, flag):
             common.append('--' + flag)
     plan = dict(opponents=FINAL, common=common, checkpoint=checkpoint, past=frozen)
+    if profiles:
+        common.append('--compact')
+        plan['profiles'] = profiles
     (folder / 'plan.json').write_text(json.dumps(plan, indent=2), encoding='utf8')
     files = []
     # Run independent styles before revealing the Hard comparison. Do not
@@ -69,7 +92,8 @@ def run(args):
             files.append(path)
             print(f'Finished {opponent}', flush=True)
     report = evaluate(read_rows(files), games=games, final=confirm, details=True)
-    if report['settings']['checkpoint'] != checkpoint or report['settings']['past'] != frozen:
+    if (report['settings']['checkpoint'] != checkpoint or report['settings']['past'] != frozen
+            or report['settings'].get('profiles') != profiles):
         raise ValueError('A pilot changed relative to the original plan')
     (folder / 'report.json').write_text(json.dumps(report, indent=2, allow_nan=False), encoding='utf8')
     if 'capped_nonwins' in report:
@@ -81,7 +105,7 @@ def run(args):
     return int(report['verdict'] == 'fail')
 
 
-if __name__ == '__main__':
+def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
     parser.add_argument('--checkpoint', type=Path, required=True)
@@ -100,6 +124,12 @@ if __name__ == '__main__':
     parser.add_argument('--generator', type=Path)
     parser.add_argument('--deals', help='repeat a prefix on the development field')
     parser.add_argument('--confirm', action='store_true', help='consume the independent confirmation field')
+    parser.add_argument('--compact', action='store_true',
+                        help='evaluate a compact challenger on manual development deals against full-v2 Past')
     for name in ('routes', 'sample', 'manual', 'selective', 'binary', 'profile', 'headless', 'deterministic'):
         parser.add_argument('--' + name, action='store_true')
-    raise SystemExit(run(parser.parse_args()))
+    return parser.parse_args(argv)
+
+
+if __name__ == '__main__':
+    raise SystemExit(run(arguments()))

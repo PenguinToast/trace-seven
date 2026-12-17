@@ -1,15 +1,43 @@
 """Choice diagnostics must hold history fixed and keep pointers in their own layout."""
+from io import BytesIO
+from pathlib import Path
+import struct
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import torch
 
-from input_probe import hidden_states, parts, restore
+from input_probe import hidden_states, parts, replay, restore
 from model import batch_rows
 from test_belief_loss import learner, seat
 
 
 class ProbeTests(unittest.TestCase):
+    def test_replay_keeps_seats_split_and_selects_student_independently_of_archive(self):
+        frames = bytearray()
+        for side in (1, 0, 1):
+            row = seat(side, labels=False).rows[0]
+            row[2] = -1
+            compact = row.copy()
+            parts(compact)[1][0, 12] = 3
+            frames.extend(struct.pack('<3I', 0, len(row), len(compact)) + row.tobytes() + compact.tobytes())
+        for flags in ([], ['--forced-passes'], ['--live-ice'], ['--forced-passes', '--live-ice']):
+            args = SimpleNamespace(runtime='node', trace=Path('archive'), games=1,
+                                   **{flag[2:].replace('-', '_'): True for flag in flags})
+            with patch('input_probe.subprocess.Popen') as launch:
+                child = launch.return_value.__enter__.return_value
+                child.stdout = BytesIO(frames)
+                child.wait.return_value = 0
+                seats = replay(args)
+                self.assertEqual(launch.call_args.args[0][-3-len(flags):],
+                                 [args.trace/'0000.json', args.trace/'0000.choices.json', '1', *flags])
+            self.assertEqual({k: len(v) for k,v in seats.items()}, {(0, 1): 2, (0, 0): 1})
+            for full, small in seats[0, 1]:
+                self.assertEqual(parts(small)[1][0, 12], 3)
+                self.assertEqual(parts(full)[1][0, 12], 0)
+
     @torch.inference_mode()
     def test_history_is_before_the_move_even_across_chunks(self):
         torch.set_num_threads(1)

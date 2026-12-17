@@ -9,7 +9,7 @@ import unittest
 
 import numpy as np
 
-from native import Driver, HEADER, END, ROW, POLICY_MAGIC, PROFILE, initialize
+from native import Driver, HEADER, END, ROW, POLICY_MAGIC, PROFILE, LIVE_PROFILE, initialize
 from native_audit import audit_games, replace_games
 
 
@@ -46,6 +46,22 @@ class ManualTests(unittest.TestCase):
             with patch('native.torch.load', return_value=dict(schema=old)):
                 args = SimpleNamespace(checkpoint='old.pt', transfer=True)
                 self.assertRaises(ValueError, initialize, args, current, 'cpu')
+
+    def test_live_observations_are_separated_on_the_wire_and_in_weights(self):
+        rows = frame([(0, observation(0)), (1, observation(1))])
+        live = HEADER.pack(POLICY_MAGIC + 4, len(rows)-16, 2, 0) + rows[16:]
+        for enabled in (False, True):
+            d = driver(rows if enabled else live)
+            d.live_ice = enabled
+            self.assertRaises(ValueError, d.receive, 0)
+            src, dest = (PROFILE, LIVE_PROFILE) if enabled else (LIVE_PROFILE, PROFILE)
+            with patch('native.torch.load', return_value=dict(schema=dict(profile=src))):
+                args = SimpleNamespace(checkpoint='other.pt', transfer=True)
+                self.assertRaises(ValueError, initialize, args, dict(profile=dest), 'cpu')
+        d = driver(live)
+        d.live_ice = True
+        d.receive(0)
+        d.send(0, [0, 0])
 
     def test_count_only_non_bypassed_steps_in_trace(self):
         first = frame([(0, observation(0)), (1, observation(1))])

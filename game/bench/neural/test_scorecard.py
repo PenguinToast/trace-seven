@@ -32,9 +32,9 @@ def confirmation_schedule():
         cwd=Path(__file__).resolve().parent))
 
 
-def fixtures(n, opponents=('hard',), pool='dev', transfer_loss=False, start=0):
+def fixtures(n, opponents=('hard',), pool='dev', transfer_loss=False, start=0, cached=False):
     rows = _fixtures(n, opponents, pool, transfer_loss, start)
-    if pool != 'confirm':
+    if pool != 'confirm' and not cached:
         # Original development panels predate verifiable control exports.
         yield from rows
         return
@@ -76,6 +76,55 @@ def _fixtures(n, opponents, pool, transfer_loss, start):
 
 
 class ScoreTest(unittest.TestCase):
+    def test_compact_diagnostic_keeps_full_past_and_the_control_reference(self):
+        rows = [dict(r, manual=True, binary=True) for r in fixtures(3, FINAL, cached=True)]
+        original = evaluate(rows)
+        self.assertNotIn('profiles', original['settings'])
+        for version in (2, 3):
+            for suffix in ('', '-pass'):
+                profiles = {'net': f'manual-compact-{version}{suffix}'}
+                diagnostic = evaluate(dict(r, profiles=profiles) for r in rows)
+                self.assertEqual(diagnostic['verdict'], 'diagnostic')
+                self.assertEqual(diagnostic['settings'], dict(original['settings'], profiles=profiles))
+                self.assertEqual(diagnostic['seats'], original['seats'])
+
+    def test_compact_cannot_enter_confirmation_or_mix_encoders_within_a_panel(self):
+        rows = [dict(r, manual=True, profiles={'net': 'manual-compact-3'})
+                for r in fixtures(2, FINAL, cached=True)]
+        with self.assertRaisesRegex(ValueError, 'development'):
+            evaluate(rows, final=True)
+        for flags in (dict(pool='confirm'), dict(version=1), dict(profiles={}), dict(profiles=None),
+                      dict(profiles={'net': 'manual-compact-1'}), dict(profiles={'net': 'manual-compact-2-passx'}),
+                      dict(profiles={'net': 'manual-compact-3', 'past': 'manual-compact-2'}),
+                      dict(manual=False), dict(selective=True), dict(routes=True), dict(search=3),
+                      dict(refinement={'count': 2}), dict(split_controls=False), dict(control_key=None)):
+            with self.subTest(flags=flags), self.assertRaises(ValueError):
+                evaluate(dict(row, **flags) for row in rows)
+        for i in (0, 2, -1):
+            mixed = list(rows)
+            mixed[i] = dict(rows[i], profiles={'net': 'manual-compact-2'})
+            with self.assertRaisesRegex(ValueError, 'profiles'):
+                evaluate(mixed)
+            del mixed[i]['profiles']
+            with self.assertRaisesRegex(ValueError, 'profiles'):
+                evaluate(mixed)
+
+    def test_pairing_rejects_legacy_vs_compact_in_both_directions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base, compact = Path(temp, 'base'), Path(temp, 'compact')
+            for folder in (base, compact):
+                folder.mkdir()
+                for rival in FINAL:
+                    with (folder / (rival + '.jsonl')).open('w') as out:
+                        for row in fixtures(3, (rival,), cached=True):
+                            row['manual'] = True
+                            if folder == compact:
+                                row.update(profiles={'net': 'manual-compact-3-pass'}, checkpoint='9'*64)
+                            print(json.dumps(row), file=out)
+            for current, earlier in ((base, compact), (compact, base)):
+                with self.assertRaisesRegex(ValueError, 'Vary only'):
+                    compare_panels(current, earlier)
+
     def test_capped_challenger_stays_in_development_denominator_only(self):
         rows = list(fixtures(144))
         def cap(row):

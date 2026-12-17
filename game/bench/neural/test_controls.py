@@ -52,6 +52,39 @@ class ControlTest(unittest.TestCase):
                 with self.subTest(pool=pool, opponent=opponent):
                     self.check_reuse(pool, opponent)
 
+    def test_compact_and_full_challengers_share_only_isolated_full_controls(self):
+        for rival in ('hard', 'past'):
+            jobs = schedule(rival)
+            kwargs = dict(manual=True, version=2, binary=True)
+            if rival == 'past':
+                kwargs.update(past=PAST, inference=INFERENCE)
+            live = [j for j in jobs if 'net' in j.values()]
+            baseline = [j for j in jobs if 'net' not in j.values()]
+            first = self.cache(jobs, profiles={'net': 'manual-compact-2'}, **kwargs)
+            cold = []
+            first.run(lambda batch: cold.append(batch) or play(batch))
+            first.commit()
+            self.assertEqual(cold, [baseline, live])
+            for flags in ({}, {'profiles': {'net': 'manual-compact-3-pass'}}):
+                other = self.cache(jobs, **kwargs, **flags)
+                calls = []
+                rows = other.run(lambda batch: calls.append(batch) or play(batch))
+                self.assertEqual(rows, play(jobs))
+                self.assertEqual((first.key, first.checksum), (other.key, other.checksum))
+                self.assertEqual(calls, [live])
+                self.assertEqual(other.hits, len(baseline))
+            self.assertNotEqual(first.key, self.cache(jobs, **dict(kwargs, binary=False)).key)
+
+    def test_refuse_to_ignore_any_non_challenger_profile_or_unsafe_compact_configuration(self):
+        config = dict(self.config, profiles={'net': 'manual-compact-2'}, manual=True, version=2)
+        for update in (dict(profiles={}), dict(profiles={'past': 'manual-compact-3'}),
+                       dict(profiles={'net': 'manual-compact-2', 'past': 'manual-compact-2'}),
+                       dict(pool='confirm'), dict(registrationPrefix=True), dict(selective=True)):
+            with self.subTest(update=update), self.assertRaisesRegex(ValueError, 'compact|Compact'):
+                self.cache(**dict(config, **update))
+        with self.assertRaisesRegex(ValueError, 'control cache'):
+            ControlCache(None, config, schedule(), 'b'*64, 7, True)
+
     def check_reuse(self, pool, opponent):
         jobs = schedule(opponent)
         controls = [j for j in jobs if 'net' not in j.values()]
