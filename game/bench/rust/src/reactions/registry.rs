@@ -24,6 +24,7 @@ pub(crate) struct Triggers {
     pub trash: bool,
     pub stolen_active: bool,
     pub on_steal: bool,
+    pub on_turn_end: bool,
     pub when_steal: bool,
 }
 
@@ -41,6 +42,7 @@ static INDEX: LazyLock<Vec<Triggers>> = LazyLock::new(|| {
     mark(&rules.trash, |t| t.trash = true);
     mark(&rules.stolen_active, |t| t.stolen_active = true);
     mark(&rules.on["steal"], |t| t.on_steal = true);
+    mark(&rules.on["turnEnd"], |t| t.on_turn_end = true);
     mark(&rules.when["steal"], |t| t.when_steal = true);
     index
 });

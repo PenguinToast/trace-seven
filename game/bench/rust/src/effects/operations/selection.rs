@@ -122,10 +122,6 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
             }
         }
         "simulation_reset" => {
-            if crate::identity::hq_trash::ordering(g) {
-                out.extend(crate::identity::hq_trash::choices(g));
-                return;
-            }
             let recycle = g.effect.mode.is_some();
             let pile = if recycle {
                 &g.discard[0]
@@ -289,10 +285,6 @@ fn collect(g: &mut Game, name: &str) -> bool {
 }
 
 fn reset(g: &mut Game, a: Action) -> Result<bool, &'static str> {
-    if crate::identity::hq_trash::ordering(g) {
-        crate::identity::hq_trash::choose(g, a)?;
-        return Ok(true);
-    }
     if g.effect.mode.is_none() {
         if let Some(i) = a.hand {
             g.effect.selected.push(i);
@@ -305,18 +297,12 @@ fn reset(g: &mut Game, a: Action) -> Result<bool, &'static str> {
             shuffle(g);
             return Ok(false);
         }
-        let start = g.discard[0].len();
-        let mut slots = std::mem::take(&mut g.effect.selected);
+        let slots = std::mem::take(&mut g.effect.selected);
         g.modes_left = slots.len();
-        for &i in &slots {
-            g.archive(g.deal.corp.hand[i], false);
-        }
-        slots.sort_unstable();
-        for i in slots.into_iter().rev() {
-            g.deal.corp.hand.remove(i);
-        }
-        crate::identity::hq_trash::collect(g, start)?;
-        g.effect.mode = Some("recycle");
+        crate::reactions::hq::trash(g, &slots, false, |g| {
+            g.effect.mode = Some("recycle");
+            Ok(())
+        })?;
         return Ok(true);
     }
     g.effect.selected.push(a.archives.unwrap());

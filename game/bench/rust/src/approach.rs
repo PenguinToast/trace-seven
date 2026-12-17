@@ -147,19 +147,19 @@ fn grant(g: &mut Game, instance: u32) -> Result<(), &'static str> {
 
 // A Laboratory rez happens before the Runner receives initiation priority.
 // Its printed ability may suspend the remaining simultaneous rez listeners.
-fn interrupt_lab(g: &mut Game, site: Site) -> bool {
-    if g.phase != Phase::Initiation
-        || g.side != Side::Runner
-        || g.run.as_ref().is_none_or(|r| r.server != site.0)
-        || !g
-            .identity
+fn laboratory_rez(g: &Game, site: Site) -> bool {
+    g.phase == Phase::Initiation
+        && g.side == Side::Runner
+        && g.run.as_ref().is_some_and(|r| r.server == site.0)
+        && g.identity
             .agendas
             .lab
             .iter()
             .any(|(_, s)| *s == Some(site.0))
-        || g.servers.rez_offer.is_some()
-        || g.servers.rez_resume.is_some()
-    {
+}
+
+fn interrupt_lab(g: &mut Game, site: Site) -> bool {
+    if !laboratory_rez(g, site) || g.servers.rez_offer.is_some() || g.servers.rez_resume.is_some() {
         return false;
     }
     g.servers.rez_resume = Some(g.phase);
@@ -197,7 +197,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
         return Ok(());
     }
     crate::rig::hosts::saci(g, site);
-    let trust = crate::servers::trust_rez(g);
+    let free = crate::servers::trust_rez(g) || laboratory_rez(g, site);
     let p = g.servers.get_mut(site).ok_or("Missing rezzed ice")?;
     let name = card(p.id).id.as_str();
     // Stavka's trash is optional even when rezzed away from the attacked
@@ -218,10 +218,10 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
                 return Err("Unsupported Trebuchet publicity prevention");
             }
         }
-        // Send a Message and Trust Operation waive liability costs.
+        // Send a Message, Trust Operation and Laboratory waive liability costs.
         "piranhas" | "valentao"
             if !matches!(g.phase, Phase::ApproachIce | Phase::Agenda)
-                && !trust
+                && !free
                 && g.identity.ob_rez.is_none() =>
         {
             if crate::identity::editorial::bad_pub(g) {
@@ -363,17 +363,8 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     Ok(())
 }
 
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum IceTrash {
-    Order(usize),
-    Disable,
-}
-
 pub(crate) fn rez_focus(g: &Game) -> Value {
-    if thunder_prompt(g).is_some()
-        || harmonic::ordering(g)
-        || matches!(g.servers.ice_trash, Some(IceTrash::Order(_)))
-    {
+    if thunder_prompt(g).is_some() || harmonic::ordering(g) || crate::reactions::ordering(g) {
         return Value::Null;
     }
     if let Some(prompt) = mitra::current(g) {
@@ -557,26 +548,7 @@ pub(crate) fn rez_options(g: &Game, out: &mut Vec<Action>) {
         }));
         return;
     }
-    if let Some(IceTrash::Order(slot)) = g.servers.ice_trash {
-        let source = Action {
-            kind: "choice",
-            purpose: Some("order"),
-            trigger: Some("trash"),
-            archives: Some(slot),
-            id: Some(g.discard[0][slot]),
-            ..Action::default()
-        };
-        out.extend([
-            source,
-            Action {
-                archives: None,
-                id: Some(g.identities[0]),
-                ..source
-            },
-        ]);
-        return;
-    }
-    if let Some(IceTrash::Disable) = g.servers.ice_trash {
+    if g.servers.hafrun_disable {
         out.extend(g.rig.pieces.iter().enumerate().map(|(i, p)| Action {
             kind: "select",
             id: Some(p.id),
@@ -729,30 +701,24 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.credits[1] += 2;
     } else if let Some(slot) = a.rig {
         g.run.as_mut().unwrap().no_break.push(slot);
-        g.servers.ice_trash = None;
-    } else if a.hand.is_some() || matches!(g.servers.ice_trash, Some(IceTrash::Order(_))) {
-        let clones = crate::identity::corp(g) == "au_co_the_gold_standard_in_clones";
-        if let Some(hand) = a.hand {
-            let id = g.deal.corp.hand.remove(hand);
-            g.archive(id, false);
-            // These trash abilities are inert when the Corp trashes from HQ.
-            // They still enter the manual order alongside AU Co.'s counter.
-            if clones && crate::reactions::triggers(id).trash {
-                g.servers.ice_trash = Some(IceTrash::Order(g.discard[0].len() - 1));
-                return Ok(());
-            }
-        }
-        // Either ordering resolves both effects before the ice continues.
-        g.servers.ice_trash = None;
-        if clones {
-            g.servers.clone_power += 1;
-        }
-        if card(g.servers.get(site).unwrap().id).id == "hafrun" {
+        g.servers.hafrun_disable = false;
+    } else if let Some(hand) = a.hand {
+        return crate::reactions::hq::trash(g, &[hand], false, after_hq_trash);
+    }
+    finish_ice_prompt(g)
+}
+
+fn after_hq_trash(g: &mut Game) -> Result<(), &'static str> {
+    let site = g.servers.rez_offer.ok_or("Missing HQ-trash ice")?;
+    let ice = g.servers.get(site).ok_or("Missing rezzed ice")?;
+    match card(ice.id).id.as_str() {
+        "hafrun" => {
             if !g.rig.pieces.is_empty() {
-                g.servers.ice_trash = Some(IceTrash::Disable);
+                g.servers.hafrun_disable = true;
                 return Ok(());
             }
-        } else {
+        }
+        "anemone" => {
             let phase = g.servers.rez_resume.unwrap_or(Phase::ApproachIce);
             if crate::encounter::take(
                 g,
@@ -764,6 +730,7 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return Ok(());
             }
         }
+        _ => return Err("Unexpected HQ-trash ice"),
     }
     finish_ice_prompt(g)
 }
@@ -1518,7 +1485,8 @@ mod tests {
         assert_eq!(g.credits, [credits[0] + 1, credits[1] - 1]);
         assert_eq!(g.rig.pieces.len(), 1);
         assert!(g.servers.get(site).unwrap().rezzed);
-        g.finish_turn();
+        g.phase = Phase::End;
+        crate::servers::roots::turn::end(&mut g).unwrap();
         let p = g.servers.get(site).unwrap();
         assert!(!p.rezzed && p.seen);
         assert_eq!(p.extra.lycian_types, 0);
@@ -2573,7 +2541,7 @@ mod tests {
                     (branch.phase, branch.side),
                     (Phase::ApproachIce, Side::Corp)
                 );
-                assert!(branch.servers.ice_trash.is_none() && branch.servers.rez_offer.is_none());
+                assert!(!branch.servers.hafrun_disable && branch.servers.rez_offer.is_none());
             }
         }
     }

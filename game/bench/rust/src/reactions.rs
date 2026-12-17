@@ -7,6 +7,7 @@ use crate::deal::CardId;
 use crate::game::{Action, Game, Phase, TriggerSubject};
 use crate::servers::Site;
 
+pub(crate) mod hq;
 mod registry;
 pub(crate) use registry::triggers;
 #[cfg(test)]

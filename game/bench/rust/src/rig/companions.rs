@@ -127,7 +127,7 @@ pub(super) fn score_trigger(g: &mut Game, i: usize) -> Result<(), &'static str> 
 }
 
 pub(super) fn trigger(g: &mut Game, slot: usize) {
-    if !g.rig.ending_turn {
+    if !ending_turn(g) {
         g.rig.pieces[slot].credit += 1;
         return;
     }
@@ -164,7 +164,7 @@ pub(super) fn options(g: &Game, slot: usize, out: &mut Vec<Action>) {
 }
 
 pub(crate) fn ending_turn(g: &Game) -> bool {
-    g.rig.ending_turn
+    crate::reactions::resolving(g, "turnEnd")
 }
 
 pub(crate) fn resume(g: &mut Game) -> Result<(), &'static str> {

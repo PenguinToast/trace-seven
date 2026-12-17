@@ -15,7 +15,7 @@ pub(crate) mod detached;
 pub(crate) mod humanoid;
 pub(crate) mod nanisivik;
 pub(crate) mod rewards;
-mod rez;
+pub(crate) mod rez;
 pub(crate) mod utility;
 pub(crate) use contests::{after_letheia, approach_psi, success_psi};
 pub(crate) use rez::mixed_echo;

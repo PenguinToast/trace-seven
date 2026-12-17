@@ -267,7 +267,7 @@ pub struct Servers {
     pub(crate) echo_order: Vec<Site>,
     pub(crate) first_faction_trash: Option<u32>,
     pub(crate) drago: Option<crate::game::Phase>,
-    pub(crate) ice_trash: Option<crate::approach::IceTrash>,
+    pub(crate) hafrun_disable: bool,
     pub(crate) wave_search: bool,
     pub(crate) barrier_source: Option<(bool, usize)>,
     pub(crate) nihilo: Option<Site>,
@@ -323,7 +323,7 @@ impl Default for Servers {
             echo_order: Vec::new(),
             first_faction_trash: None,
             drago: None,
-            ice_trash: None,
+            hafrun_disable: false,
             wave_search: false,
             barrier_source: None,
             nihilo: None,
@@ -591,7 +591,7 @@ pub(crate) fn trust_rez(g: &Game) -> bool {
             .is_some_and(|id| card(id).id == "trust_operation")
 }
 
-pub(crate) fn check_ice_rez(g: &Game, id: CardId) -> Result<(), &'static str> {
+pub(crate) fn supported_ice(id: CardId) -> Result<(), &'static str> {
     let c = card(id);
     if !matches!(
         c.id.as_str(),
@@ -691,6 +691,12 @@ pub(crate) fn check_ice_rez(g: &Game, id: CardId) -> Result<(), &'static str> {
     ) {
         return Err("Unsupported ice rez");
     }
+    Ok(())
+}
+
+pub(crate) fn check_ice_rez(g: &Game, id: CardId) -> Result<(), &'static str> {
+    supported_ice(id)?;
+    let c = card(id);
     // Trust Operation waives all costs, including the optional
     // forfeit discount, Bloop's harmonic and both liability choices.
     if trust_rez(g) {

@@ -446,7 +446,7 @@ pub(super) fn corp_memory(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(super) fn upkeep_memory(g: &mut Game) -> Result<(), &'static str> {
-    if g.rig.nested.resume.is_some() || !g.rig.ending_turn {
+    if g.rig.nested.resume.is_some() || !super::companions::ending_turn(g) {
         return Err("Unsupported nested upkeep memory selection");
     }
     free_memory(g, AfterMemory::Upkeep)
