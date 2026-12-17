@@ -9,8 +9,9 @@ type Result = { i: number; targets?: Record<Side, Buffer> }
 // before we read the next actions or reuse a byte of its storage.
 let frame = Buffer.alloc(0)
 
-export function writeReply(binary: boolean, batch: readonly Request[], results: readonly Result[]) {
+export function writeReply(binary: boolean, batch: readonly Request[], results: readonly Result[], registrationPrefix = false) {
   if (!binary) {
+    if (registrationPrefix) throw Error('Registration prefix transport requires binary frames')
     console.log(JSON.stringify({
       batch: batch.map(r => 'row' in r ? { ...r, row: r.row.toString('base64') } : r),
       results: results.map(r => r.targets ? { ...r, targets: {
@@ -20,7 +21,8 @@ export function writeReply(binary: boolean, batch: readonly Request[], results: 
     return
   }
   // Length, magic, batch count and result JSON length. Each request has
-  // a ten-byte header followed by the unmodified little-endian int16 row.
+  // a ten-byte header followed by the little-endian int16 row. NRW2 omits
+  // the dummy target tail and, after each job's first request, both lists.
   // Only completed results can carry targets, after the result metadata.
   let bytes = 16
   for (const item of batch) {
@@ -36,7 +38,7 @@ export function writeReply(binary: boolean, batch: readonly Request[], results: 
   bytes += metadata?.length ?? 0
   if (frame.length < bytes) frame = Buffer.allocUnsafe(Math.ceil(bytes / 65536) * 65536)
   frame.writeUInt32LE(bytes - 8, 0)
-  frame.write('NRW1', 4)
+  frame.write(registrationPrefix ? 'NRW2' : 'NRW1', 4)
   frame.writeUInt32LE(batch.length, 8)
   frame.writeUInt32LE(metadata?.length ?? 0, 12)
   let at = 16

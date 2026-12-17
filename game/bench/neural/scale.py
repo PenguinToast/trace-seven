@@ -157,6 +157,8 @@ def run(args):
     root = args.directory.resolve()
     if bool(args.from_run) != bool(args.at) or (args.from_run and args.from_run.resolve() == root):
         raise ValueError('Branch with --from-run and --at into a separate directory')
+    if args.registration_prefix and not args.binary:
+        raise ValueError('--registration-prefix requires --binary')
     if args.new_rival and not args.from_run:
         raise ValueError('Use --new-rival only when branching from a parent study')
     if args.initial_panels and (not args.at or args.initial_panels.resolve() == root):
@@ -201,6 +203,8 @@ def run(args):
         fixed['lane'] = args.lane
     if args.resident:
         fixed['resident'] = True
+    if args.registration_prefix:
+        fixed['registration_prefix'] = True
     if args.imitation_lr_scale != 1.:
         fixed['imitation_lr_scale'] = args.imitation_lr_scale
     if args.scratch_style:
@@ -333,6 +337,8 @@ def run(args):
                 train.append('--cuda-graphs')
             if args.resident:
                 train.append('--resident')
+            if args.registration_prefix:
+                train.append('--registration-prefix')
             if args.bucket:
                 train.append('--bucket')
             if args.persistent:
@@ -434,6 +440,8 @@ def arguments(argv=None):
     parser.add_argument('--parallel', type=positive, default=192)
     parser.add_argument('--runtime', default='node')
     parser.add_argument('--binary', action='store_true')
+    parser.add_argument('--registration-prefix', action='store_true',
+                        help='send each registered pair once during training only (requires --binary)')
     parser.add_argument('--groups', type=positive, default=1)
     parser.add_argument('--bf16', action='store_true')
     parser.add_argument('--cuda-graphs', action='store_true')

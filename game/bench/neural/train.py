@@ -90,6 +90,10 @@ def arena_config(args):
                   # The baseline ignores them in the optimizer.
                   supervise=getattr(args, 'beliefs', False) or getattr(args, 'belief_mode', None) is not None,
                   routes=getattr(args, 'routes', False))
+    if getattr(args, 'registration_prefix', False):
+        if not args.binary or args.version != 2:
+            raise ValueError('Registration prefix transport requires full v2 binary observations')
+        config['registrationPrefix'] = True
     if args.decks:
         config['decks'] = json.loads(args.decks.read_text(encoding='utf8'))
     return config
@@ -310,6 +314,8 @@ def main(args, eval_pool=None):
         args.version = checkpoint_version(args.checkpoint)
     elif args.mode == 'fit':
         args.version = json.loads((args.data / 'collection.json').read_text(encoding='utf8')).get('version', 1)
+    if getattr(args, 'registration_prefix', False) and args.version != 2:
+        raise ValueError('Registration prefix transport requires a v2 checkpoint')
     if getattr(args, 'bf16', False) and (device.type != 'cuda' or not torch.cuda.is_bf16_supported()):
         raise ValueError('Mixed precision PPO requires CUDA with bfloat16')
     spec = schema(args.version, args.runtime)
@@ -456,6 +462,8 @@ def arguments(argv=None):
             p.add_argument('--max-steps', type=positive, default=3000)
             levels = ['easy', 'medium', 'hard', 'guarded']
             if mode == 'ppo':
+                p.add_argument('--registration-prefix', action='store_true',
+                               help='send the two deck registrations once per job with --binary and v2')
                 p.add_argument('--resident', action='store_true', help='stage the frozen PPO rollout once per update')
                 p.add_argument('--cuda-graphs', action='store_true', help='reuse fixed-shape rollout inference graphs')
                 p.add_argument('--version', type=int, choices=[1, 2], default=2, help='when starting from scratch')
@@ -501,6 +509,8 @@ def arguments(argv=None):
                 p.add_argument('--results', type=Path, help='new file for per-deal results')
                 p.add_argument('--control-cache', type=Path, help='fixed reference store for dev or confirm')
     args = parser.parse_args(argv)
+    if args.mode == 'ppo' and args.registration_prefix and (not args.binary or args.version != 2):
+        parser.error('--registration-prefix requires --binary and --version 2')
     if args.mode == 'ppo' and args.beliefs and args.belief_mode:
         parser.error('Use --belief-mode alone. --beliefs means --belief-mode shared.')
     return args

@@ -72,6 +72,13 @@ class _Rollout:
         self._procs = procs
         self._readers = readers
         self._binary = config.get('binary', False)
+        prefix = config.get('registrationPrefix', False)
+        if prefix and (not self._binary or config.get('version') != 2 or config.get('file')
+                       or config.get('search') or config.get('refinement') or config.get('timingProbe')):
+            raise ValueError('Registration prefix transport requires full v2 binary observations')
+        # Local IDs can collide across processes and restart from zero on
+        # every command, including in a persistent pool.
+        self._prefixes = [{} if prefix else None for _ in procs]
         self._jobs = jobs
         self._done = set()
         self._inflight = {}
@@ -93,7 +100,7 @@ class _Rollout:
 
     def _request(self, w):
         if self._readers:
-            self._inflight[w] = self._readers.submit(read_reply, self._procs[w].stdout, self._binary)
+            self._inflight[w] = self._readers.submit(read_reply, self._procs[w].stdout, self._binary, self._prefixes[w])
 
     def ready(self, target, delay):
         """Collect available replies. Bound only the delay after the first.
@@ -118,7 +125,7 @@ class _Rollout:
         if self._closed or not self.remaining[w] or w in self._pending:
             raise RuntimeError(f'Unexpected read from simulator {w}')
         reply = (self._inflight.pop(w).result() if self._readers
-                 else read_reply(self._procs[w].stdout, self._binary))
+                 else read_reply(self._procs[w].stdout, self._binary, self._prefixes[w]))
         if reply is None:
             raise RuntimeError(f'Simulator {w} stopped with {self.remaining[w]} games remaining')
         batch, results = reply['batch'], reply['results']

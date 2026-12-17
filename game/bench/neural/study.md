@@ -584,3 +584,17 @@ foreach ($lane in 'scratch','imitation') {
 Count all offered basic-run destinations across the observed positions, including every remote separately. These are opportunity-weighted exposure measures. The games can differ in length. The treatment changed which sites were protected, but making one opponent more predictable can also make it easier to beat. Test learning separately with matched league forks and the unmodified development panel.
 
 For `scale.py` use `--scratch-routes --imitation-routes` in one fork and `--scratch-ice 2 --imitation-ice 2` in another. Use one unchanged baseline, identical seed, optimizer, checkpoint, game budget, cached controls and initial panels. Compare each treatment with `fork_curve.py`. The first route rollout must be identical before learning. Changing an opponent can affect the first rollout. Six 16-game CPU smoke runs at 49,152 preserved the initial trajectory hash for each lane when adding the weights, changed both when varying the opponent, and completed one PPO epoch each. They do not establish a strength gain.
+
+### Sending registered deck lists once per game
+
+For full v2 binary training, `train.py ppo --binary --registration-prefix` opts into the NRW2 worker protocol. The first request for each game carries both registrations in their normal sorted order and every later request omits those rows. The receiver reconstructs the original input before batching or saving a trajectory. Positions and links still refer to the full board. Caches belong to one worker and one command and expire on game end. We retain raw input bytes only. The checkpoint encoder, learned embeddings and evaluation cache are unchanged. Hidden targets are recomputed each step and still travel separately at game end. The default remains NRW1. Native, compact and search paths do not use this option.
+
+```powershell
+python -B bench/neural/runtime_bench.py --bun .neural/runtime/node_modules/@oven/bun-windows-x64/bin/bun.exe --binary --headless --compare-prefix --games 32 --warmup 8 --parallel 8 --repeat 4
+# Run once as written and again with --registration-prefix for each lane.
+python -B bench/neural/ppo_bench.py --checkpoint .neural/scale-b/scratch-032768.pt --past .neural/scale-b/scratch-030720.pt --device cpu --games 3 --workers 2 --parallel 3 --batches 64 --runtime bun --deals wire-ppo-a
+```
+
+The reversed pairs on Node 26.2.0 and Bun 1.4.4 matched on observations, menus, choices, outcomes and delayed labels across 16 commands, each with 7,278 observations and 5,571 decisions with alternatives including warmup. Reply bytes fell from 43,868,635 to 23,455,945 per command (46.5%). Median warm time for 4,590 steps went from 2.148 to 2.136 seconds for Node and from 3.287 to 2.858 seconds for Bun. CPU load varied during the test. These figures do not establish an end-to-end speedup on the GPU.
+
+On each lane the CPU PPO comparison matched rollout digests, metrics and model plus optimizer hashes in all six host and resident trials. Scratch hashes started with `08e3625e` and `2dea99f8`, imitation with `a2dca2f3` and `fc1a3347`. A separate check with nonzero route weights and 735 live observations found no answer, result or hidden target in any live row. It matched all 20 Corp and 94 Runner delayed milestone labels.

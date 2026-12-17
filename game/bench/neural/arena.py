@@ -2,6 +2,7 @@
 import json
 import random
 from contextlib import ExitStack
+from inspect import unwrap
 from time import perf_counter
 
 import numpy as np
@@ -211,6 +212,11 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
         raise ValueError('All arena pilots must use the same observation version')
     if versions:
         config = dict(config, version=versions.pop())
+    # Compact manual profiles also report v2 and have the same row widths.
+    # Only the full TS simulator builds the sorted registration prefix.
+    if config.get('registrationPrefix') and (unwrap(simulator) is not unwrap(rollout)
+            or any(net.spec.get('profile') for net in networks.values())):
+        raise ValueError('Registration prefix transport requires the full v2 simulator and policies')
     parallel = min(config['parallel'], len(jobs))
     workers = min(config.get('workers', 1), parallel)
     if config.get('groups', 1) < 1:
