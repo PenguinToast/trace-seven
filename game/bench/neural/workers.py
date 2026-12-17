@@ -1,9 +1,10 @@
 """Simulator process lifetimes. Every rollout has fresh routing and pipe reads."""
 import json
 import subprocess
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from itertools import chain
+from time import perf_counter
 
 from wire import read_reply
 
@@ -93,6 +94,25 @@ class _Rollout:
     def _request(self, w):
         if self._readers:
             self._inflight[w] = self._readers.submit(read_reply, self._procs[w].stdout, self._binary)
+
+    def ready(self, target, delay):
+        """Collect available replies. Bound only the delay after the first.
+
+        Include all ready workers at dispatch so a large reply or a slowly
+        draining final game cannot starve behind faster workers.
+        """
+        if not self._readers or self._pending or not self._inflight:
+            raise RuntimeError('Ready batching requires multiple workers with all replies requested')
+        futures = set(self._inflight.values())
+        if not any(f.done() for f in futures):
+            wait(futures, return_when=FIRST_COMPLETED)
+        deadline = perf_counter() + delay
+        while True:
+            pending = {f for f in futures if not f.done()}
+            left = deadline - perf_counter()
+            if not pending or len(futures) - len(pending) >= target or left <= 0:
+                return tuple(sorted(w for w, f in self._inflight.items() if f.done()))
+            wait(pending, timeout=left, return_when=FIRST_COMPLETED)
 
     def receive(self, w):
         if self._closed or not self.remaining[w] or w in self._pending:
