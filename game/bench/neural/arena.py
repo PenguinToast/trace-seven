@@ -79,7 +79,7 @@ def _refine(batch, requests, net, answers, memory):
 
 
 def _decide(batch, networks, memory, pending, generators, record, stats, bf16, temperature, graphs=None,
-            refinement=False, styles=None, record_menu=False):
+            refinement=False, styles=None, record_menu=False, ice_style=None):
     # The simulator interleaves opponents. Return answers in its original order.
     answers = [None] * len(batch)
     if any('search' in item for item in batch):
@@ -116,6 +116,8 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
         inferred = perf_counter()
         width = logits.size(1)
         menu = output[:, :width]
+        if pilot == 'past' and ice_style is not None:
+            menu = ice_style.adjust(menu, seats, rows)
         moves = (_sample(menu, seats, generators) if generators is not None
                  else menu.argmax(axis=1).tolist())
         for i, move in zip(indices, moves):
@@ -184,8 +186,15 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
     if temperature != 1. and (record or not sample or not np.isfinite(temperature) or temperature <= 0):
         raise ValueError('Use a positive challenger temperature only in sampled evaluation')
     config = dict(config, training=record, supervise=record and config.get('supervise', False))
-    styles = None
+    styles = ice_style = None
     amount = config.pop('pastStyle', 0.)
+    ice_amount = config.pop('pastIceStyle', 0.)
+    if ice_amount:
+        if (amount or not record or not sample or 'past' not in networks or 'net' not in networks
+                or networks['net'] is networks['past']):
+            raise ValueError('ICE styles require sampled training with a separate frozen opponent and no other style')
+        from styles import IceStyles
+        ice_style = IceStyles(networks['past'], jobs, config['seed'], ice_amount)
     if amount:
         if not record or not sample or 'past' not in networks:
             raise ValueError('Opponent styles require training with a frozen opponent')
@@ -264,7 +273,7 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
             if batch:
                 answers = _decide(batch, networks, memory, pending, generators, record, stats,
                                   config.get('bf16', False), temperature, graphs, bool(config.get('refinement')), styles,
-                                  record_menu)
+                                  record_menu, ice_style)
                 for w, offset, size in routes:
                     sim.send(w, answers[offset:offset+size])
             turn = (turn + 1) % groups

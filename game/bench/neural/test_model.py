@@ -35,6 +35,44 @@ class RelationsTest(unittest.TestCase):
         return np.concatenate([np.array([4, 2, 0, 0], dtype=np.int16), np.zeros(48, dtype=np.int16),
                                board.ravel(), actions.ravel(), np.full(4, -1, dtype=np.int16)])
 
+    def test_enable_routes_preserves_optimizer_state_and_survives_checkpoint_reload(self):
+        import tempfile
+        from types import SimpleNamespace
+        from model import save, load
+        from train import make_optimizer
+
+        for split in (None, 'shared'):
+            args = SimpleNamespace(lr=.001, reset_optimizer=False, route_features=False, belief_mode=split)
+            net = Policy(self.net.spec, width=16, depth=1)
+            start = make_optimizer(net, None, args)
+            # Include parameters before, within and after the isolated belief group.
+            sum(p.sum() * (i + 1) for i, p in enumerate(net.parameters())).backward()
+            start.step()
+            moments = {p: start.state[p]['exp_avg'].clone() for p in net.parameters()}
+            x = batch_rows([self.position(1)], 'cpu', net.spec)
+            hidden = torch.zeros(1, net.width)
+            base = net(*x, hidden=hidden)
+            before = torch.get_rng_state()
+            args.route_features = True
+            opt = make_optimizer(net, dict(optimizer=start.state_dict()), args)
+            torch.testing.assert_close(torch.get_rng_state(), before)
+            for a, b in zip(base, net(*x, hidden=hidden)):
+                torch.testing.assert_close(a, b, atol=0, rtol=0)
+            for p, moment in moments.items():
+                torch.testing.assert_close(opt.state[p]['exp_avg'], moment)
+            opt.zero_grad()
+            net.routes.weight.sum().backward()
+            opt.step()
+            self.assertTrue(net.routes.weight.ne(0.).all())
+            with tempfile.TemporaryDirectory() as d:
+                path = Path(d) / 'resumed.pt'
+                save(path, net, opt, 1)
+                other, checkpoint = load(path, net.spec, 'cpu')
+                resumed = make_optimizer(other, checkpoint, args)
+                for p, q in zip(net.parameters(), other.parameters(), strict=True):
+                    torch.testing.assert_close(p, q)
+                    torch.testing.assert_close(opt.state[p], resumed.state[q])
+
     def test_destination_follows_members_after_renumbering(self):
         positions = [self.position(1), self.position(2), self.position(1, swapped=True)]
         x = batch_rows(positions, 'cpu', self.net.spec)

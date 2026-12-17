@@ -138,6 +138,34 @@ class ForkTest(unittest.TestCase):
         write(file, plan)
         self.assertEqual(list(compare(self.base, self.fork)['lanes']), ['imitation'])
 
+    def test_ice_can_change_the_first_opponent_but_route_weights_must_start_neutral(self):
+        other = self.base.parent / 'routing'
+        self.study(other, False)
+        plan = read(other / 'experiment.json')
+        plan['fixed'].update(scratch_routes=True, imitation_ice=2.)
+        for step in plan['steps']:
+            lane = step['lane']
+            update = dict(route_features=True) if lane == 'scratch' else dict(past_ice_style=2.)
+            step.update(update)
+            for directory in (self.base, other):
+                path = directory / f"{lane}-{step['end']:06d}.json"
+                block = read(path)
+                if directory == other:
+                    block.update(update)
+                block['log'] = path.stem + '.log'
+                write(path, block)
+                first = '1' if lane == 'scratch' or directory == self.base else '2'
+                (directory / block['log']).write_text(json.dumps(dict(rollout_sha256=first*64)) + '\n'
+                                                      + json.dumps(dict(rollout_sha256='3'*64)) + '\n')
+        write(other / 'experiment.json', plan)
+        lanes = compare(self.base, other)['lanes']
+        self.assertEqual(lanes['scratch']['initial_rollout'], '1'*64)
+        self.assertNotIn('initial_rollout', lanes['imitation'])
+        path = other / 'imitation-000024.json'
+        write(path, dict(read(path), past_ice_style=1.))
+        with self.assertRaises(ValueError):
+            compare(self.base, other)
+
     def test_gae_change_requires_matching_first_rollout_and_verified_credit_settings(self):
         other = self.base.parent / 'gae'
         self.study(other, False)
