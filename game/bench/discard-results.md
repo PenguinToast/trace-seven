@@ -1,5 +1,7 @@
 # End-of-turn discard spread
 
+This report records the original implementation. See [the follow-up](discard-mount.md) for the current layout, profile and correction to the CPU comparison.
+
 ## Does it meet 60 fps?
 
 While cards were moving, **99.74%** of delivered frame intervals met 16.7 ms (99.46% before). The longest was 25 ms. Chrome flagged zero partial updates during that movement. From the turn update through cleanup, **99.63%** met the target (99.58% before). These comparisons use warmed repeats. The p95 interval for the whole transition held at 16.67 ms in both layouts on both builds.
@@ -13,9 +15,11 @@ While cards were moving, **99.74%** of delivered frame intervals met 16.7 ms (99
 
 The new effect gives you longer to read without delaying your next action. That also means more frames per discard. The moving-card counts exclude the stationary pause. All counts exclude idle intervals when Chrome needed no new frame.
 
-Mounting the spread adds work after the board updates. Median main-thread time there was 7.3 ms on desktop and 4.3 ms on the emulated phone. Chrome could composite the cards, labels and tint directly. The shared crop as a card leaves the hand still paints on the main thread.
+Chrome could composite the cards, labels and tint directly. The shared crop as a card leaves the hand still paints on the main thread.
 
-We repeated four scene pairs in reverse order. The 108 ms desktop gap started after the overlay disappeared, with only 0.28 ms of renderer CPU in that interval. It didn’t reproduce. Neither did the slower facedown takeoffs. The cost of showing public discards on desktop **did** repeat. Through the point where cards first appear, median CPU was 12.0 → 18.9 ms in the primary comparison and 18.5 → 22.6 ms in reverse. This spans two layer updates. The board update itself got slightly cheaper, then the spread appeared in a second update. There were occasional late frames during that appearance in both orders.
+We repeated four scene pairs in reverse order. The 108 ms desktop gap started after the overlay disappeared, with only 0.28 ms of renderer CPU in that interval. It didn’t reproduce. Neither did the slower facedown takeoffs.
+
+**Correction to the original 4–7 ms estimate.** We counted through the first layer update containing the cards. The old flight appeared in update 1 and the spread in update 2, so only the spread was charged for two updates. With equal endpoints, desktop public-discard CPU through update 2 was 18.9 → 18.9 ms in these same traces (29.9 → 22.6 ms in reverse). The traces establish later appearance. They don’t establish 4–7 ms of additional CPU.
 
 An eight-card public discard at 667×320 took 8.6 s across three pages at the default speed. Changing pages on a warm repeat incurred no layouts or paints. One of 253 intervals took 33 ms. The first exposure met 16.7 ms throughout both page turns.
 

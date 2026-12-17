@@ -6,9 +6,9 @@ import { cardFlight, cardReveal, pose, type CardFlight } from './cardFlight.ts'
 import { handOrigin, takeHandSlot, type HandSlot } from './handOrigins.ts'
 import { holdHand, liftHand, part } from './handPickup.ts'
 import { boardFlash, midX, midY, previousFace } from './motionElements.ts'
-import { afterBoardScroll, appendEffect, trackReceipt } from './motionLifecycle.ts'
+import { afterBoardScroll, appendEffect, measureFlightMat, trackReceipt } from './motionLifecycle.ts'
 import { motionCard, motionText } from './motionText.ts'
-import { pileDestination, pilePath, receiptArea } from './pileAnchor.ts'
+import { pileDestination, pilePath } from './pileAnchor.ts'
 import type { DiscardMove } from './zoneMoves.ts'
 import './opponentDiscard.css'
 
@@ -82,18 +82,29 @@ export function opponentDiscard(table: HTMLElement, side: Side, group: DiscardMo
   const hold = holdHand(slots.filter(slot => !!slot))
   return afterBoardScroll(table, () => {
     const arena = table.querySelector<HTMLElement>('.arena')!
-    const mat = arena.getBoundingClientRect(), area = receiptArea(mat, 240)
+    const stage = measureFlightMat(arena), mat = stage.box
+    const seats = table.querySelector('.players')!.getBoundingClientRect()
     const pile = pileDestination(table, side, mat, 'discard')
     const batch = cardFlight('opponentDiscard', { fill: still ? 'none' : 'both' })
     const { layer, fx } = batch
+    // Seats are above the mat or to its left. Let cards cross the
+    // gutter and tuck behind the seat without covering its counters.
+    layer.style.clipPath = seats.right <= mat.left
+      ? `inset(0 0 0 ${seats.right}px)` : `inset(${seats.bottom}px 0 0)`
+    const compact = mat.height < 240
+    if (compact) layer.dataset.compact = mat.height < 172 ? 'tiny' : ''
     layer.dataset.side = side
     const light = hidden ? '#ffb879' : '#73f5d7'
     layer.style.setProperty('--light', light)
-    const tint = part(layer, 'discardTint', area.x, area.y)
-    Object.assign(tint.style, { width: area.width + 'px', height: area.height + 'px' })
+    const tint = part(layer, 'discardTint', mat.x, mat.y)
+    Object.assign(tint.style, { width: mat.width + 'px', height: mat.height + 'px' })
     // Folded seats have no fan. Read the fallback hand anchor only once.
     const hand = !still && !fan && slots.some(s => !s) ? pileDestination(table, side, mat, 'hand') : undefined
-    const room = area.width - 8, cx = midX(area)
+    const room = mat.width - 8, cx = midX(mat)
+    // On tiny mats, reserve a line for the caption and let the name
+    // cover the print's rules text so its artwork stays recognizable.
+    const captionHeight = 25
+    const height = compact ? Math.min(138, mat.height - captionHeight - 4) : mat.height - 102
     const total = group.length
     // One short fan and an exact count for hidden discards. Public ones
     // paginate in choice order so even a whole grip has readable titles.
@@ -115,14 +126,16 @@ export function opponentDiscard(table: HTMLElement, side: Side, group: DiscardMo
       const page = part(layer, 'discardPage', 0, 0)
       const titles = part(page, 'discardNames', 0, 0)
       const step = Math.min(190, room / n)
-      const width = Math.min(hidden ? 90 : n === 1 ? 169 : 138, step - 6, (area.height - 102) * .715)
-      const half = width / .715 / 2, y = midY(area) - 13
-      titles.style.setProperty('--name-space', (area.bottom - y - half - 6) + 'px')
-      const header = part(page, 'discardHeading', cx, y - half - 19)
+      const width = Math.max(1, Math.min(hidden ? 90 : n === 1 ? 169 : 138, step - 6, height * .715))
+      const half = width / .715 / 2
+      const y = compact ? Math.max(midY(mat), mat.top + captionHeight + half) : midY(mat) - 13
+      titles.style.setProperty('--name-space', (mat.bottom - y - half - 6) + 'px')
+      const header = part(page, 'discardHeading', cx, y - half - (compact ? 13 : 19))
       header.style.maxWidth = room + 'px'
       header.textContent = motionText(msg('Discarded {0}', total))
-      if (shown > perPage) header.textContent += ' · ' + (i + 1) + '–' + (i + n)
-      pilePath(header, hidden ? 'HQ' : 'Grip')
+      if (shown > perPage) header.append(' · ' + (i + 1) + '–' + (i + n))
+      const canWrap = !compact && y - half - mat.top >= 50
+      pilePath(header, hidden ? 'HQ' : 'Grip', { showOrigin: canWrap || room >= 400 })
       const start = arrival
       const leave = start + (hidden ? 470 + 75 * (n - 1) : n === 1 ? release : release + 160 * n)
       arrival = leave + (still ? 0 : 255 + 22 * (n - 1))
@@ -162,6 +175,6 @@ export function opponentDiscard(table: HTMLElement, side: Side, group: DiscardMo
     if (pile.el && !still)
       batch.moves.push(boardFlash(pile.el, { color: light, style: 'halo', ms: 263, delay: arrival, peak: .24 }))
     appendEffect(table, layer)
-    return trackReceipt(batch, new Map([[arena, mat]]), pile.el ? [pile.el] : [], still)
+    return trackReceipt(batch, stage, { anchors: pile.el ? [pile.el] : [], still })
   }, { receipt: true, hold })
 }

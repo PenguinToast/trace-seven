@@ -12,6 +12,8 @@ Resolve a shared card size on the row inside its sizing container. [`--card-heig
 
 Avoid wildcard descendants of `:has()`, including nested rules, negative selectors and rules on other screens in the same stylesheet. Chromium can combine their invalidation rules. A change in one card can then force it to recalculate styles across the desk. Prefer a property set on the subject, a named child or an attribute derived from the condition that renders the control.
 
+Scope a changing CSS variable to the smallest subtree that uses it. Only the far row cares how much room the opponent's hand reserves. The fan owns its remaining dimensions. See [what happened when a fan grew by five pixels](../../bench/gachapon.md).
+
 The table owns a permanent `.tableEffects` parent with `display: contents`. Use `appendEffect` for transient, out-of-flow siblings such as held cards and credit trails. The damage readout shares this parent and still uses the arena’s grid cell. Removing one effect keeps the arena and decision panel out of the affected sibling list. Keep temporary colors on their individual cues. The end of the game can tint the result at table level.
 
 Keep hit areas stable. Move a live pointer with a transform relative to its ring and fade transient highlights with opacity. Let the browser release those layers when motion ends. Trace a real sequence of moves and check layout, paint and compositing before adding layer hints.
@@ -81,6 +83,7 @@ PERF_ACTION=payout PERF_TRACE=/tmp/payout.json ./with-bun ./postgres run node --
 PERF_ACTION=advance PERF_TRACE=/tmp/advance.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 PERF_ACTION=damage PERF_TRACE=/tmp/hit.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 PERF_ACTION=recap PERF_TRACE=/tmp/recap.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
+PERF_ACTION=discard PERF_BUSY=1 PERF_TRACE=/tmp/discard.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 PERF_BUSY=1 PERF_ACTION=inspect ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 PERF_BUSY=1 PERF_WEBGPU=1 PERF_ACTION=encounter PERF_INSTALL_MS=225 PERF_END_MS=1220 ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 ```
@@ -112,21 +115,29 @@ Use [motionLifecycle.ts](motionLifecycle.ts) for Web Animations on the board. Re
 
 For viewport effects, pass the elements whose scrolling would invalidate the coordinates. Use `afterBoardScroll` to wait for a pan and `prepareFlight` when the destination must stay hidden until takeoff. A pending flight can be canceled before it has painted. A local effect must move with its container.
 
+For a batch of zone transfers, mark the table as preparing only if at least one card enters a hand. The fan might mount mid-flight and needs to hide the incoming sleeve. Transfers between piles can wait for the same pan without marking anything.
+
 [Retarget an automatic pan](focus.ts) when the mat’s measured layout height shrinks. A moving hand can briefly inflate the scroll range. Aiming past its resting position lets the browser clamp the scroll on every frame of the glide, which interrupts flights starting during that glide. Use the bottom measured for the board update, without reading geometry during the pan.
 
 When a flight uses the mat itself as an anchor, the browser can adjust the scroll position as a hand closes a gap. Allow a queued event at the original position or a shift up by at most one pixel if the vertical scroll range shrank. Measure from takeoff so several small scrolls can’t accumulate. Horizontal scrolling still clears the flight. Check this by confirming sabotage with the Corp hand scrolled fully into view on a short phone.
 
 When keeping the bottom of the hand in view, skip scroll writes of one pixel or less. Otherwise, rounding a hand offset can dispatch a scroll on a stationary board and dismiss a receipt. Keep this tolerance at the source of the write so deliberate scrolling still interrupts the flight.
 
+Call `measureFlightMat` with the other takeoff measurements. Pass the result to `trackReceipt` or as an anchor to `finishDeparture`. This avoids reading layout just after overlay insertion on a board at its scroll origin. If the board is already scrolled, the tracker needs the range after the hand starts moving so it can distinguish a clamp from player input.
+
 `trackFlight` owns all animations in the batch. It cleans up on completion or cancellation of the longest animation, or an explicit `end`. Use `startTogether` when two surfaces have to match frame for frame. `input: 'finish'` accelerates a running batch without seeking it. Supply `advance` only if you can check that the destination remains valid. Use `groupFlights` to keep ownership of effects still finishing across revisions.
 
 ### Show end-of-turn discards
+
+The discard benchmark watches three consecutive Runner turns as Corp. Compare the first discard with the next two. Each “Public discard” sample includes a 200 ms wait after the spread layer disappears. To compare launch CPU in DevTools, count the same number of board layer updates on both builds. Stopping when the cards appear can charge one build for an extra update.
 
 As Corp, you see an anonymous sleeve leave the Grip before the discarded card turns faceup in the [spread](opponentDiscard.ts). As Runner, you see a fan of Corp sleeves and the number going to Archives. Gather cards intact and pulse the destination. Reserve the cut and sparks for trashing. The discarding player keeps the [flight from their picker](discardMotion.ts).
 
 Use each confirmed hand-to-pile transfer once, in selection order. It carries the public Runner printing. Its original Grip slot stays private. A discard trigger can install that card before the count reaches the log, so reading the top of the Heap could reveal a different card. Older tapes without those public printings keep their existing count-only flight.
 
-On narrow mats, split public discards into pages so names stay legible. For a hidden batch, show the exact count with at most five sleeves. Reduced motion shows stationary pages.
+For HQ trashes, `launchHandFlight` replaces the departing sleeve immediately on a settled grid and holds it through any pan. End-of-turn discards already update most of the board, so even on desktop give the turn update a chance to paint first. Damage waits for its readout to mount.
+
+On narrow mats, split public discards into pages so names stay legible. On shallow mats, give the caption one line inside the mat and let the cards return behind the player panels. Keep the discard verb, total and destination visible. For a hidden batch, show the exact count with at most five sleeves. Reduced motion shows stationary pages.
 
 Keep the public artwork paintable under the opaque sleeve and hide the sleeve when it turns edge-on. Check both sides of a flip in Chromium and WebKit. An animation that relies on backface culling can look correct at rest while showing a mirrored surface in flight. A hidden HQ discard should never have a face under its sleeve.
 

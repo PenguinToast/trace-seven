@@ -6,12 +6,11 @@ import type { Artwork } from '../cards/artwork.ts'
 import type { handPicks } from '../cards/pickMotion.ts'
 import type { SabotageEvent, TrashEvent, View } from '../../types.ts'
 import { cardFlight, type CardFlight } from './cardFlight.ts'
-import { departingArt, holdHand, part } from './handPickup.ts'
+import { departingArt, launchHandFlight, part } from './handPickup.ts'
 import { departingHQ } from './agendaFeedback.ts'
 import { sever, shred } from './trashCut.ts'
 import { boardFlash, midX, midY, previousFace } from './motionElements.ts'
-import { afterBoardScroll, finishDeparture } from './motionLifecycle.ts'
-import { boardPanning } from './focus.ts'
+import { finishDeparture, measureFlightMat } from './motionLifecycle.ts'
 import { settledCenter } from './glide.ts'
 import { discardName } from './presentation.ts'
 import { departingSleeves, previousHandSlot, takeHandSlot, type HandSlot } from './handOrigins.ts'
@@ -127,17 +126,17 @@ function raisedCard(slot: HandSlot, mat: DOMRect, far: boolean) {
 export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: CardLoss[], before: View, after: View, positions: Map<string, DOMRect>,
   cardArt: Artwork, payment?: ReturnType<typeof handPicks>) {
   const table = document.querySelector<HTMLElement>('.table')!
-  const arena = table.querySelector('.arena')!
+  const arena = table.querySelector<HTMLElement>('.arena')!
   if (document.documentElement.classList.contains('still')) {
     if (!named.length) return
-    const mat = arena.getBoundingClientRect()
+    const stage = measureFlightMat(arena), mat = stage.box
     const overlay = cardFlight('trashFlight', { fill: 'none' })
     overlay.layer.dataset.stationary = ''
     overlay.layer.dataset.motionLayer = ''
     const end = pileDestination(table, 'corp', mat, 'discard')
     const recap = recapLosses(overlay, { side: 'corp', mat, end, art: cardArt }, table, named, 0, true)
     table.append(overlay.layer)
-    return readLosses(overlay, arena, mat, [arena], { recap, still: true })
+    return readLosses(overlay, stage, [], { recap, still: true })
   }
   const chosen = sabotagedHQ(events, before.corp.hand, after.corp.hand)
     .flatMap(face => previousHandSlot(positions, face.uid) ?? []).slice(0, 5)
@@ -149,11 +148,11 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: Card
     if (slot) departing.set(e, slot)
   }
   const start = () => {
-    const mat = arena.getBoundingClientRect()
+    const stage = measureFlightMat(arena), mat = stage.box
     const overlay = cardFlight('trashFlight')
     const { layer, moves, fx } = overlay
     layer.dataset.motionLayer = ''
-    const anchors = [arena]
+    const anchors: Element[] = []
     let recap: ReturnType<typeof recapLosses> | undefined
     const shown = new Set<string>()
     const old = [...before.rig, ...before.servers.flatMap(s => [...s.root, ...s.ice])]
@@ -269,12 +268,8 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: Card
     }
     if (!moves.length) return
     table.append(layer)
-    return named.length ? readLosses(overlay, arena, mat, anchors, { recap }) : finishDeparture(layer, moves, ...anchors)
+    return named.length ? readLosses(overlay, stage, anchors, { recap }) : finishDeparture(layer, moves, stage, ...anchors)
   }
-  // Replace the chosen cards before the first paint on a settled mat.
-  // A grid can still be panning to the attacked server. Its next scroll
-  // would cancel the cut and the R&D reveal before either was visible.
   const slots = [...chosen, ...sleeves, ...departing.values()]
-  return slots.length && !boardPanning() && getComputedStyle(arena).display === 'grid' ? start() :
-    afterBoardScroll(table, start, { receipt: !!named.length, hold: holdHand(slots) })
+  return launchHandFlight(arena, slots, start, { receipt: !!named.length })
 }

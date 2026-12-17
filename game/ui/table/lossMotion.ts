@@ -8,7 +8,7 @@ import { lossVisibility, type CardLoss } from './cardLoss.ts'
 import { type CardFlight, cardReveal, pose } from './cardFlight.ts'
 import { part } from './handPickup.ts'
 import { midX, midY, previousFace } from './motionElements.ts'
-import { trackReceipt } from './motionLifecycle.ts'
+import { trackReceipt, type FlightMat } from './motionLifecycle.ts'
 import { motionCard, motionText } from './motionText.ts'
 import { pilePath, receiptArea } from './pileAnchor.ts'
 import { sever } from './trashCut.ts'
@@ -31,7 +31,7 @@ function block(parent: HTMLElement, name: string, text?: string) {
 
 function heading(parent: HTMLElement, side: Side, loss: CardLoss, count = '') {
   const header = block(parent, 'lossRoute')
-  pilePath(header, side === 'corp' ? 'R&D' : 'Grip', count)
+  pilePath(header, side === 'corp' ? 'R&D' : 'Grip', { suffix: count })
   block(header, 'lossVisibility', motionText(lossVisibility(loss.facedown))).prepend(document.createElement('i'))
   return header
 }
@@ -221,15 +221,14 @@ export function recapLosses(
 // A confirmed loss stays readable through automatic moves. User input
 // finishes the cut, while reduced motion dismisses the stationary recap.
 // Only a live receipt needs these geometry checks on the next decision.
-export function readLosses(batch: CardFlight, arena: Element, mat: DOMRect, anchors: Element[],
+export function readLosses(batch: CardFlight, mat: FlightMat, anchors: Element[],
   { recap, still, titles }: { recap?: ReturnType<typeof recapLosses>; still?: boolean; titles?: HTMLElement }) {
-  const bounds = recap?.bounds ?? new Map<Element, DOMRect>()
-  bounds.set(arena, mat)
   // The live region still announces the names. Restore its text fallback
   // even if a resize, input or modal cuts the artwork short.
   if (titles) titles.dataset.illustrated = ''
-  const stop = trackReceipt(batch, bounds, anchors, still, () => {
-    if (titles) delete titles.dataset.illustrated
+  const stop = trackReceipt(batch, mat, {
+    anchors, bounds: recap?.bounds, still,
+    restore() { if (titles) delete titles.dataset.illustrated },
   })
   recap?.fit()
   return stop

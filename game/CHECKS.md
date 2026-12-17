@@ -43,6 +43,10 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 
 See the [discard report](bench/discard-results.md) for both opponent views, the responsive matrix and measurements from background Chrome. When checking this interaction, watch the card through the midpoint of its flip and try starting the next turn while the cards are on screen. The Runner’s cards should show readable names. HQ discards must stay anonymous, including in announcements and replay.
 
+On short layouts, watch both players’ counters until the last card reaches the pile. A spread can fit at rest and still cover the credits on its way to Archives. The [follow-up measurements](bench/discard-mount.md) include these checks and correct the original CPU comparison.
+
+[Check a hand resize during Gachapon](bench/gachapon.md) to catch board-wide style recalculation. Compare the two seats before opening Set aside as Corp. The install prompt, the automatic animation and inspecting the pile each show different subsets of the public cards.
+
 ## Connecting screen and public guides · December 17, 2026
 
 Walked through all 68 [responsive layouts](#responsive-ui-checks) in Chromium and WebKit, including short landscape phones, all ten iPhone Duo sizes, fold and safe-area overrides and both mixed-input modes. Held the initial connection and the lobby response separately. Checked that the guide links disappear when the game is ready and that the original mode buttons still work. Followed each link, reloaded the guide, opened lessons, Skirmish setup or the multiplayer sign-in prompt, went Back and used the wordmark to return home.

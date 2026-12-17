@@ -6,10 +6,19 @@ export function appendEffect(table: Element, layer: Element) {
   table.querySelector(':scope > .tableEffects')!.append(layer)
 }
 
+// Read with the takeoff rectangle so registering the overlay doesn't
+// have to force layout on a board that's at its scroll origin.
+export function measureFlightMat(arena: Element) {
+  return { arena, box: arena.getBoundingClientRect(), scrolled: arena.scrollTop !== 0 || arena.scrollLeft !== 0 }
+}
+export type FlightMat = ReturnType<typeof measureFlightMat>
+type Anchor = Element | FlightMat
+const element = (anchor: Anchor) => anchor instanceof Element ? anchor : anchor.arena
+
 // A single decision can launch several independent flights. Keep one set
 // of listeners for the active batch, including the wait for a board pan.
 type Stop = (event?: Event) => void
-const watching = new Map<Stop, readonly Element[] | undefined>()
+const watching = new Map<Stop, readonly Anchor[] | undefined>()
 const inputs = ['pointerdown', 'keydown', 'resize', 'scroll']
 
 function interrupt(event: Event) {
@@ -20,13 +29,13 @@ function interrupt(event: Event) {
     if (event.type === 'scroll' && el instanceof Element) {
       // Auto-scrolling recent events can arrive a frame after a draw in
       // WebKit. Only interrupt a flight actually anchored inside that log.
-      if (anchors?.length ? !anchors.some(a => el.contains(a)) : el.matches('.recentStream')) continue
+      if (anchors?.length ? !anchors.some(a => el.contains(element(a))) : el.matches('.recentStream')) continue
     }
     stop(event)
   }
 }
 
-function watch(stop: Stop, anchors?: readonly Element[]) {
+function watch(stop: Stop, anchors?: readonly Anchor[]) {
   if (!watching.size) for (const name of inputs) window.addEventListener(name, interrupt, true)
   watching.set(stop, anchors)
   return () => {
@@ -91,11 +100,11 @@ export function afterBoardScroll(target: Target, start: Start, options: {
     if (!stopWaiting()) return
     reframe?.abort()
     cancelAnimationFrame(frame)
-    hold?.remove()
     if (prepare) for (const el of elements) delete el.dataset.preparing
   }
   function stop() {
     release()
+    hold?.remove()
     clear?.()
     clear = undefined
   }
@@ -111,7 +120,11 @@ export function afterBoardScroll(target: Target, start: Start, options: {
     frame = requestAnimationFrame(() => {
       if (waiting()) return settled()
       release()
-      if (still() === stationary && elements.every(el => el.isConnected)) clear = start()
+      // The hold is outside board layout. Leave it in place through
+      // the anchor reads so its removal paints with the new flight.
+      try {
+        if (still() === stationary && elements.every(el => el.isConnected)) clear = start()
+      } finally { hold?.remove() }
     })
   }
   let frame = requestAnimationFrame(settled)
@@ -128,7 +141,7 @@ export function clearFlight(layer: Element | Element[], moves: Animation[], ...a
 
 // These cards have left play. A new decision can shorten their inert
 // trip to the pile without cutting a card or its destination flash off.
-export function finishDeparture(layer: Element, moves: Animation[], ...anchors: Element[]) {
+export function finishDeparture(layer: Element, moves: Animation[], ...anchors: Anchor[]) {
   return trackFlight(moves, () => layer.remove(), anchors, { input: 'finish', advance: () => layer.isConnected })
 }
 
@@ -147,23 +160,25 @@ export function startTogether(moves: Animation[]) {
 
 // Automatic moves can leave a readable receipt in place. A reframe
 // invalidates its screen coordinates even if the same cards are present.
-export function trackReceipt({ layer, moves }: { layer: Element; moves: Animation[] },
-  bounds: Map<Element, DOMRect>, anchors: Element[], still?: boolean, restore?: () => void) {
+export function trackReceipt({ layer, moves }: { layer: Element; moves: Animation[] }, mat: FlightMat,
+  { bounds, anchors, still, restore }: { bounds?: Map<Element, DOMRect>; anchors: Element[]; still?: boolean; restore?: () => void }) {
   if (!still) startTogether(moves)
   const stop = trackFlight(moves, () => {
     layer.remove()
     restore?.()
-  }, [...bounds.keys(), ...anchors], { input: still ? undefined : 'finish' })
+  }, [mat, ...(bounds?.keys() ?? []), ...anchors], { input: still ? undefined : 'finish' })
   stop.advance = () => {
-    if (!layer.isConnected) return false
-    for (const [el, box] of bounds) {
-      const now = el.getBoundingClientRect()
-      if (Math.abs(box.top - now.top) >= 1 || Math.abs(box.left - now.left) >= 1 ||
-          Math.abs(box.width - now.width) >= 1 || Math.abs(box.height - now.height) >= 1) return false
-    }
+    if (!layer.isConnected || reframed(mat.arena, mat.box)) return false
+    if (bounds) for (const [el, box] of bounds) if (reframed(el, box)) return false
     return true
   }
   return stop
+}
+
+function reframed(el: Element, box: DOMRect) {
+  const now = el.getBoundingClientRect()
+  return Math.abs(box.top - now.top) >= 1 || Math.abs(box.left - now.left) >= 1 ||
+    Math.abs(box.width - now.width) >= 1 || Math.abs(box.height - now.height) >= 1
 }
 
 // Some sequences have a designated end cue (e.g. the face of a run
@@ -174,7 +189,7 @@ type FlightOptions = {
   advance?: () => boolean
 }
 
-export function trackFlight(moves: Animation[], remove: () => void, anchors: Element[] | undefined,
+export function trackFlight(moves: Animation[], remove: () => void, anchors: Anchor[] | undefined,
   { end, input, advance }: FlightOptions = {}): FlightStop {
   let last = end
   let longest = -1
@@ -223,14 +238,20 @@ export function clearOnInteraction(last: Animation, remove: () => void, ...ancho
   return watchFlight(last, remove, anchors)
 }
 
-function watchFlight(last: Animation, remove: () => void, anchors: Element[] | undefined, keepInput?: (event: Event) => boolean) {
-  const mat = anchors?.find(el => el.classList.contains('arena'))
-  const start = mat && { top: mat.scrollTop, left: mat.scrollLeft, range: mat.scrollHeight - mat.clientHeight }
+const origin = { top: 0, left: 0, range: 0 }
+function watchFlight(last: Animation, remove: () => void, anchors: Anchor[] | undefined, keepInput?: (event: Event) => boolean) {
+  const stage = anchors?.find((a): a is FlightMat => !(a instanceof Element))
+  const mat = stage?.arena
+  // Only a scrolled mat can clamp upward. Its final range can still
+  // change as the other animations start, especially on short phones.
+  const start = mat && stage?.scrolled
+    ? { top: mat.scrollTop, left: mat.scrollLeft, range: mat.scrollHeight - mat.clientHeight }
+    : origin
   const unwatch = watch(event => {
     // WebKit can clamp the mat up a pixel while the hand closes a gap.
     // The animation still adds to scrollHeight, so its reported range
     // can exceed the new bottom. Bound total displacement from takeoff.
-    if (event?.type === 'scroll' && mat && start && event.target === mat && mat.scrollLeft === start.left) {
+    if (event?.type === 'scroll' && mat && event.target === mat && mat.scrollLeft === start.left) {
       const shift = start.top - mat.scrollTop
       if (!shift) return // queued before takeoff
       if (shift > 0 && shift <= 1 && mat.scrollHeight - mat.clientHeight < start.range) return
