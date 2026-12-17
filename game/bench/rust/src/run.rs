@@ -10,7 +10,10 @@ pub(crate) use breach_cards::{after_steal, corp_reactions};
 pub struct Run {
     pub server: &'static str,
     pub position: usize,
-    // Supported runs move inward only and cannot pass the same ice twice.
+    // A redirect changes the attacked server now, but restarts approach
+    // only after the current priority window has finished.
+    pub(crate) redirected: bool,
+    pub(crate) derezzed_ice: bool,
     pub(crate) passed_ice: usize,
     // Unrezzed passes do not consume S-Dobrado's first or second encounter.
     pub(crate) encounters: usize,
@@ -41,6 +44,9 @@ pub struct Run {
     // The active Flagship still limits the breach after the Runner trashes
     // it. Its own physical copy is exempt from the one-other-card limit.
     pub(crate) flagship: Option<u32>,
+    // A scored Transport Monopoly may prevent success in any paid run
+    // window, even if the run ends before reaching the server.
+    pub(crate) no_success: bool,
     pub(crate) pass_click: Option<usize>,
     pub(crate) echo_order: Vec<crate::servers::Site>,
     pub(crate) pending_grid: Option<u32>,
@@ -89,6 +95,9 @@ pub struct Run {
     removed_daniela: Option<&'static str>,
     pub(crate) roots: Vec<usize>,
     pub(crate) central: usize,
+    // Unused HQ accesses beyond the current number of unvisited cards.
+    // A recovery or draw during this breach may make them available.
+    deferred_hq: usize,
     pub(crate) broke: bool,
     hidden: Vec<usize>,
     // Visibility follows physical copies independently of the remaining
@@ -106,7 +115,9 @@ pub struct Run {
     pub(crate) recovering: bool,
     pub(crate) protected: Vec<CardId>,
     pub(crate) no_break: Vec<usize>,
-    pub(crate) restricted_ice: Option<crate::servers::Site>,
+    // Each paid Tsarevna keeps its own one-break limit for the entire run.
+    // The restriction follows the copy when a different ice leaves the row.
+    pub(crate) restricted_ice: Vec<u32>,
     // Store each affected physical copy per ezaM activation. A later install
     // at the same position cannot inherit a previous piece's bonus.
     pub(crate) boosted_ice: Vec<u32>,
@@ -202,8 +213,13 @@ impl Run {
             true
         };
         self.accessed_hq.retain_mut(|(i, _)| rebase(i));
-        self.hidden.retain_mut(rebase);
-        self.central = self.central.min(self.hidden.len());
+        if !self.hidden.is_empty() {
+            self.hidden.retain_mut(rebase);
+            if self.flagship.is_none() {
+                self.deferred_hq += self.central.saturating_sub(self.hidden.len());
+            }
+            self.central = self.central.min(self.hidden.len());
+        }
         if !self.root
             && let Some(i) = &mut self.slot
             && !rebase(i)
@@ -416,9 +432,10 @@ fn begin(g: &mut Game, server: &'static str, free: bool) -> Result<(), &'static 
             .checked_sub(crate::servers::roots::run_clicks(g, server))
             .ok_or("Cannot pay Cold Site Server clicks")?;
         let fee = crate::identity::run_cost(g, server);
+        // Concerto, Trick Shot and Overclock fund the run only after
+        // initiation. Aircheck freezes the pool and needs its own payment.
         if fee > 0
-            && (g.credits[1] < fee
-                || (credits > 0 && !g.resolving.is_some_and(|id| card(id).id == "overclock")))
+            && (g.credits[1] < fee || g.resolving.is_some_and(|id| card(id).id == "aircheck"))
         {
             return Err("Unsupported identity run fee payment");
         }
@@ -656,6 +673,14 @@ pub(crate) fn next(g: &mut Game) -> Result<(), &'static str> {
         finish(g);
         return Ok(());
     }
+    if r.deferred_hq > 0 {
+        // The current access keeps its original total through its reactions.
+        // Recount only as the next access is offered.
+        let remaining = r.central + r.deferred_hq;
+        r.central = remaining.min(r.hidden.len());
+        r.deferred_hq = remaining - r.central;
+        r.total = r.index + r.roots.len() + r.central;
+    }
     match r.remaining.len() + r.roots.len() + usize::from(r.central > 0) {
         0 => finish(g),
         1 => return choose(g, 0),
@@ -747,6 +772,9 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
             .find(|p| p.rezzed && card(p.id).id == "flagship")
     {
         r.flagship = Some(active.instance);
+        r.no_success = true;
+    }
+    if r.no_success {
         r.central = 1;
         // Reaching the server still causes a breach. Only the success
         // window and the effects conditional on success are skipped.
@@ -755,15 +783,6 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
     let mut n = 1 + g.rig.bonus_access();
     if g.resolving.is_some_and(|id| card(id).id == "jailbreak") {
         n += 1;
-    }
-    if server == "hq"
-        && !g.rig.hq_success()
-        && g.rig
-            .pieces
-            .iter()
-            .any(|p| card(p.id).id == "docklands_pass")
-    {
-        n += 1
     }
     g.run.as_mut().unwrap().central = n;
     g.run.as_mut().unwrap().successful = true;
@@ -952,6 +971,7 @@ pub(crate) fn access_counted(g: &mut Game) -> Result<(), &'static str> {
     }
     let n = r.central;
     r.hidden.clear();
+    r.deferred_hq = 0;
     r.accessed_hq.clear();
     match r.access_server() {
         "hq" => r.hidden.extend(0..g.deal.corp.hand.len()),
@@ -975,6 +995,9 @@ pub(crate) fn access_counted(g: &mut Game) -> Result<(), &'static str> {
         r.central = r.central.min(1);
         r.total = 0;
     } else {
+        if r.access_server() == "hq" && r.adrian != Some(true) {
+            r.deferred_hq = n - r.central;
+        }
         r.total = r.remaining.len() + r.roots.len() + r.central;
     }
     next(g)
@@ -1735,6 +1758,9 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.side = g.side.other();
             g.passed = !g.passed;
             if !g.passed && !finish_if_vanished(g) {
+                if crate::corp::score_ice::restart(g) {
+                    return Ok(());
+                }
                 g.side = Side::Runner;
                 match g.phase {
                     Phase::Initiation => crate::approach::start(g),
@@ -1761,6 +1787,36 @@ mod tests {
             .find(|a| f(a))
             .unwrap_or_else(|| panic!("Missing {:?} action: {rows:?}", g.phase));
         g.apply(action).unwrap();
+    }
+
+    #[test]
+    fn basalt_recovery_reopens_an_unspent_hq_access_but_never_adds_one() {
+        let spire = id("the_basalt_spire").unwrap();
+        let recovered = id("the_holo_man").unwrap();
+        for budget in [1, 2, 3] {
+            let mut g = test_game(Side::Runner, &[], 3, 5);
+            g.deal.corp.hand = vec![spire];
+            g.archive(recovered, true);
+            g.run = Some(Run {
+                server: "hq",
+                central: budget,
+                ..Run::default()
+            });
+            g.samples = Some(Vec::new());
+            begin_access(&mut g).unwrap();
+            assert_eq!(g.run.as_ref().unwrap().total, 1);
+            pick(&mut g, |a| a.access == Some("steal"));
+            pick(&mut g, |a| a.answer == Some(true));
+            pick(&mut g, |a| a.archives == Some(0));
+            if budget > 1 {
+                let r = g.run.as_ref().unwrap();
+                assert_eq!((r.index, r.total, r.focused(&g)), (2, 2, Some(recovered)));
+                pick(&mut g, |a| a.access == Some("leave"));
+            }
+            assert!(g.run.is_none());
+            assert_eq!(g.samples.unwrap(), vec![1; budget.min(2)]);
+            assert_eq!(g.deal.corp.hand, [recovered]);
+        }
     }
 
     #[test]

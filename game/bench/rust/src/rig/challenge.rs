@@ -540,6 +540,9 @@ impl Choice {
                 let target = g.servers.get_mut(site).unwrap();
                 target.rezzed = false;
                 target.seen = true;
+                if site.1 {
+                    super::hosts::saci(g, site);
+                }
             }
             Self::Baklan(i) => {
                 let e = g.run.as_ref().unwrap().encounter.as_ref().unwrap();
@@ -548,6 +551,7 @@ impl Choice {
                 trash_source(g, i);
                 if derez {
                     g.servers.get_mut(site).unwrap().rezzed = false;
+                    super::hosts::saci(g, site);
                 }
                 g.phase = Phase::EncounterIce;
                 if crate::identity::take_tag(g)? {

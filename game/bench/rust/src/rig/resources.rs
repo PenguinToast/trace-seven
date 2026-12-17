@@ -263,6 +263,9 @@ pub(super) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
     if let Some(ob) = g.rig.shelter_ob.take() {
         return crate::identity::ob::after_install(g, ob);
     }
+    if crate::corp::agendas::powers(g) {
+        return crate::corp::agendas::after_install(g);
+    }
     if crate::servers::roots::humanoid::between_installs(g) {
         g.phase = Phase::RootChoice;
         return Ok(());

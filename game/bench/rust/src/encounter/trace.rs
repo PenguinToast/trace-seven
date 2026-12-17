@@ -19,14 +19,14 @@ fn switches(g: &Game) -> impl Iterator<Item = usize> + '_ {
         .filter_map(|(i, p)| (card(p.id).id == "flip_switch").then_some(i))
 }
 
-pub(super) fn start(g: &mut Game, row: u8) -> Result<(), &'static str> {
+pub(super) fn start(g: &mut Game, site: Site, row: u8) -> Result<(), &'static str> {
     let interrupt = g.active == Side::Runner && switches(g).next().is_some();
     let prompt = if interrupt {
         Bid::Switch(row)
     } else {
         Bid::Corp(row, false)
     };
-    ask(g, Pending::Trace(prompt))?;
+    ask(g, Pending::Trace(site, prompt))?;
     if interrupt {
         g.side = Side::Runner;
     }
@@ -86,7 +86,7 @@ impl Bid {
         }));
     }
 
-    pub(super) fn choose(self, g: &mut Game, a: Action) -> Result<(), &'static str> {
+    pub(super) fn choose(self, g: &mut Game, site: Site, a: Action) -> Result<(), &'static str> {
         let mut menu = Vec::new();
         self.options(g, &mut menu);
         if !menu.contains(&a) {
@@ -100,12 +100,12 @@ impl Bid {
                 if let Some(i) = slot {
                     crate::rig::trash_source(g, i);
                 }
-                return ask(g, Pending::Trace(Self::Corp(i, slot.is_some())));
+                return ask(g, Pending::Trace(site, Self::Corp(i, slot.is_some())));
             }
             Self::Corp(i, flip) => {
                 let amount = a.contribution.unwrap();
                 g.credits[0] -= amount;
-                current_mut(g).pending = Pending::Trace(Self::Runner(i, flip, amount));
+                current_mut(g).pending = Pending::Trace(site, Self::Runner(i, flip, amount));
                 g.side = Side::Runner;
                 return Ok(());
             }
@@ -113,14 +113,22 @@ impl Bid {
             Self::Funding(i, flip, amount, n) => (i, flip, amount, n, a.contribution),
         };
         if !credits::pay_toll(g, spend, funding)? {
-            current_mut(g).pending = Pending::Trace(Self::Funding(row, flipped, boost, spend));
+            current_mut(g).pending =
+                Pending::Trace(site, Self::Funding(row, flipped, boost, spend));
             return Ok(());
         }
-        result(g, row, flipped, boost, spend)
+        result(g, site, row, flipped, boost, spend)
     }
 }
 
-fn result(g: &mut Game, i: u8, flipped: bool, boost: i16, spend: i16) -> Result<(), &'static str> {
+fn result(
+    g: &mut Game,
+    site: Site,
+    i: u8,
+    flipped: bool,
+    boost: i16,
+    spend: i16,
+) -> Result<(), &'static str> {
     current_mut(g).pending = Pending::None;
     let link = if g.identity.digital {
         1
@@ -132,7 +140,7 @@ fn result(g: &mut Game, i: u8, flipped: bool, boost: i16, spend: i16) -> Result<
         .iter()
         .filter(|p| card(p.id).id == "cybertrooper_talut")
         .count() as i16;
-    let trebuchet = card(current(g).ice).id == "trebuchet";
+    let trebuchet = card(g.servers.get(site).ok_or("Missing trace source")?.id).id == "trebuchet";
     let base = if flipped {
         0
     } else if trebuchet {
@@ -145,8 +153,12 @@ fn result(g: &mut Game, i: u8, flipped: bool, boost: i16, spend: i16) -> Result<
     if base + i32::from(boost) > i32::from(spend) + i32::from(link) {
         match i {
             _ if trebuchet => g.run.as_mut().unwrap().access_lock = true,
-            0 if g.rig.has_kind(Kind::Program) => return ask(g, Pending::TrashProgram),
-            1 if g.rig.has_kind(Kind::Hardware) => return ask(g, Pending::TrashHardware),
+            0 if g.rig.has_kind(Kind::Program) => {
+                return ask(g, Pending::Trash(site, Kind::Program));
+            }
+            1 if g.rig.has_kind(Kind::Hardware) => {
+                return ask(g, Pending::Trash(site, Kind::Hardware));
+            }
             2 => {
                 return crate::rig::Stop::Fire.attempt(g);
             }

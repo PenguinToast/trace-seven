@@ -6,13 +6,47 @@ use crate::servers;
 #[derive(Clone, Copy, Debug)]
 pub(super) enum State {
     Rez(Site),
+    Stavka(Site),
     Copy(Site, u8),
     Row(Site),
     Draw(Site, usize),
+    Horizon(Site, u8),
 }
 
-fn rows(p: &Installed) -> u8 {
+const HORIZON_COST: i16 = 3;
+
+pub(crate) fn offer_stavka(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    let e = g
+        .run
+        .as_ref()
+        .and_then(|r| r.encounter.as_ref())
+        .ok_or("Missing Mycoweb during Stavka rez")?;
+    if card(e.ice).id != "mycoweb" || e.fired == 0 || e.outer.is_some() {
+        return Err("Unsupported nested Stavka rez");
+    }
+    ask(
+        g,
+        Pending::Printed(printed::Prompt::Mycoweb(State::Stavka(site))),
+    )
+}
+
+fn resolve_horizon(g: &mut Game, site: Site, row: u8) -> Result<bool, &'static str> {
+    if row == 1 {
+        crate::rig::Stop::Fire.attempt(g)?;
+    } else if g.rig.has_kind(Kind::Program) {
+        ask(g, Pending::Trash(site, Kind::Program))?;
+    } else {
+        return Ok(false);
+    }
+    Ok(true)
+}
+
+fn rows(g: &Game, site: Site, p: &Installed) -> u8 {
+    if crate::rig::hosts::attached(g, site, "hush") {
+        return card(p.id).printed.rows;
+    }
     match card(p.id).id.as_str() {
+        "winchester" if site.0 == "hq" => 3,
         "envelopment" => p.power.saturating_add(1),
         "echo" => p.power,
         _ => card(p.id).printed.rows,
@@ -22,7 +56,12 @@ fn rows(p: &Installed) -> u8 {
 impl State {
     pub(super) fn focus(self, g: &Game) -> Option<Value> {
         let site = match self {
-            Self::Rez(s) | Self::Copy(s, _) | Self::Row(s) | Self::Draw(s, _) => s,
+            Self::Rez(s)
+            | Self::Stavka(s)
+            | Self::Copy(s, _)
+            | Self::Row(s)
+            | Self::Draw(s, _)
+            | Self::Horizon(s, _) => s,
         };
         if site == current(g).site {
             return None;
@@ -45,7 +84,7 @@ impl State {
                                 || p.extra.lycian_types & (if row == 2 { 4 } else { 2 }) != 0
                                 || crate::rig::hosts::attached(g, site, "chromatophores")
                         };
-                        p.rezzed && ty && (row == 2 || site != source) && rows(p) > 0
+                        p.rezzed && ty && (row == 2 || site != source) && rows(g, site, p) > 0
                     }
                     _ => false,
                 };
@@ -60,10 +99,22 @@ impl State {
     }
 
     pub(super) fn options(self, g: &Game, out: &mut Vec<Action>) {
+        if let Self::Stavka(site) = self {
+            return crate::approach::sacrifice::options(g, site, out);
+        }
         let a = Action {
             kind: "choice",
             ..Default::default()
         };
+        if matches!(self, Self::Horizon(..)) {
+            out.extend(["pay", "resolve"].map(|mode| Action {
+                mode: Some(mode),
+                purpose: Some("mode"),
+                credit_cost: (mode == "pay").then_some(HORIZON_COST),
+                ..a
+            }));
+            return;
+        }
         if matches!(self, Self::Draw(..)) {
             out.extend([true, false].map(|answer| Action {
                 purpose: Some("draw"),
@@ -73,11 +124,13 @@ impl State {
             return;
         }
         if let Self::Row(site) = self {
-            out.extend((0..rows(g.servers.get(site).unwrap())).map(|i| Action {
-                purpose: Some("fireSub"),
-                contribution: Some(i.into()),
-                ..a
-            }));
+            out.extend(
+                (0..rows(g, site, g.servers.get(site).unwrap())).map(|i| Action {
+                    purpose: Some("fireSub"),
+                    contribution: Some(i.into()),
+                    ..a
+                }),
+            );
             return;
         }
         out.extend(self.targets(g));
@@ -91,6 +144,25 @@ impl State {
 
     pub(super) fn choose(self, g: &mut Game, a: Action) -> Result<bool, &'static str> {
         match self {
+            Self::Stavka(site) => {
+                let Some(target) = a.site else {
+                    return Ok(false);
+                };
+                if target == current(g).site {
+                    return Err("Unsupported Stavka sacrifice of firing Mycoweb");
+                }
+                crate::approach::sacrifice::choose(g, site, a)?;
+                return Ok(true);
+            }
+            Self::Horizon(site, row) => {
+                if a.mode == Some("pay") {
+                    // pay resumes the original encounter, even when the
+                    // borrowed toll requires multiple funding selections.
+                    pay(g, HORIZON_COST, None)?;
+                    return Ok(true);
+                }
+                return resolve_horizon(g, site, row);
+            }
             Self::Rez(_) => {
                 if let Some(site) = a.site {
                     let id = g.servers.get(site).unwrap().id;
@@ -116,6 +188,11 @@ impl State {
                     g.credits[0] -= cost;
                     g.servers.get_mut(site).unwrap().rezzed = true;
                     servers::after_ice_rez(g, site)?;
+                    if g.phase == Phase::EncounterChoice
+                        && matches!(current(g).pending, Pending::Printed(printed::Prompt::Mycoweb(Self::Stavka(s))) if s == site)
+                    {
+                        return Ok(true);
+                    }
                     if g.phase != Phase::EncounterIce || g.servers.rez_offer.is_some() {
                         return Err("Unsupported nested Mycoweb rez choice");
                     }
@@ -141,6 +218,34 @@ impl State {
                 let name = card(g.servers.get(site).unwrap().id).id.as_str();
                 if name == "mycoweb" {
                     return begin(g, site, i);
+                }
+                if name == "winchester" {
+                    trace::start(g, site, i)?;
+                    return Ok(true);
+                }
+                if name == "stavka" && i < 2 {
+                    if !g.rig.has_kind(Kind::Program) {
+                        return Ok(false);
+                    }
+                    ask(g, Pending::Trash(site, Kind::Program))?;
+                    return Ok(true);
+                }
+                if name == "sleipnir" && i == 1 {
+                    if g.deal.corp.hand.is_empty() && g.discard[0].is_empty() {
+                        return Ok(false);
+                    }
+                    ask(g, Pending::Recycle(site))?;
+                    return Ok(true);
+                }
+                if name == "event_horizon" && i < 2 {
+                    use crate::rig::credits::{Purpose, money};
+                    if money(g, Purpose::Other) < HORIZON_COST {
+                        return resolve_horizon(g, site, i);
+                    }
+                    let prompt = printed::Prompt::Mycoweb(Self::Horizon(site, i));
+                    ask(g, Pending::Printed(prompt))?;
+                    g.side = Side::Runner;
+                    return Ok(true);
                 }
                 let draw = match (name, i) {
                     ("sleipnir" | "piranhas", 0) => 1,

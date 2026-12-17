@@ -274,8 +274,7 @@ impl Prompt {
                 };
                 if matches!(
                     card(id).id.as_str(),
-                    "muse"
-                        | "boomerang"
+                    "boomerang"
                         | "read_write_share"
                         | "borrowed_goods"
                         | "valentina_ferreira_carvalho"
@@ -566,6 +565,37 @@ mod tests {
         assert_eq!(g.deal.runner.deck.len(), 2);
         assert_eq!(g.rig.pieces[1].id, daily);
         assert_eq!(g.rig.pieces[1].credit, 8);
+    }
+
+    #[test]
+    fn world_tree_finishes_muse_and_its_hosted_install_before_access() {
+        let mut g = test_game(Side::Runner, &["mayfly", "world_tree"], 4, 20);
+        play(&mut g);
+        play(&mut g);
+        let muse = id("muse").unwrap();
+        let propeller = id("propeller").unwrap();
+        g.deal.runner.deck = vec![muse, propeller];
+        g.deal.corp.deck = vec![id("hedge_fund").unwrap()];
+        run(&mut g, "rd");
+        pick(&mut g, |a| a.purpose == Some("trash") && a.rig == Some(0));
+        pick(&mut g, |a| a.id == Some(muse));
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert!(g.rig.tree_install && g.rig.nested.active());
+        for search in [false, true] {
+            let mut branch = g.clone();
+            // Empty grip or install an actual program from the stack.
+            pick(&mut branch, |a| a.first_option == search.then_some(true));
+            if search {
+                pick(&mut branch, |a| a.id == Some(propeller));
+                pick(&mut branch, |a| a.mode == Some("decline"));
+                assert_eq!(branch.rig.nested.child(1), Some(2));
+                assert_eq!(branch.rig.pieces[2].power, Some(4));
+            }
+            assert!(!branch.rig.tree_install && !branch.rig.nested.active());
+            assert_eq!(branch.phase, Phase::Access);
+            pick(&mut branch, |a| a.access == Some("leave"));
+            assert!(branch.success && branch.run.is_none());
+        }
     }
 
     #[test]

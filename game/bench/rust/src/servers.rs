@@ -267,7 +267,7 @@ pub struct Servers {
     root_installs: Vec<(&'static str, u32)>,
     pub(crate) holo_used: Option<u32>,
     pub(crate) first_run: Option<u32>,
-    pub(crate) subscriptions: Vec<Site>,
+    pub(crate) subscriptions: Vec<crate::corp::score_ice::Source>,
     pub(crate) first_archives: Option<u32>,
     pub(crate) last_success: Vec<(&'static str, u32)>,
     pub(crate) installed_trash: Option<u32>,
@@ -476,7 +476,7 @@ impl Servers {
     }
 }
 
-fn has_subtype(c: &Card, name: &str) -> bool {
+pub(crate) fn has_subtype(c: &Card, name: &str) -> bool {
     c.subtypes.iter().any(|s| s == name)
 }
 
@@ -1110,9 +1110,6 @@ fn finish(g: &mut Game, mut pending: Pending) {
     let bangun = crate::identity::text(g, Side::Corp) == crate::identity::BANGUN;
     let s = &mut g.servers.sites[pending.site];
     let faceup = card(pending.id).id == "sacrifice_zone_expansion";
-    if faceup {
-        g.servers.sacrifice_bonus.retain(|&(site, _)| site != s.id);
-    }
     let row = if pending.ice { &mut s.ice } else { &mut s.root };
     for &i in pending.trash.iter().rev() {
         row.remove(i);
@@ -1212,25 +1209,10 @@ fn finish(g: &mut Game, mut pending: Pending) {
         g.identity.bangun = Some((server, false, row.len() - 1));
         g.phase = Phase::Identity;
     }
-    // The first root install counts even when the Grid was still unrezzed.
-    if !pending.ice && !g.servers.root_installs.contains(&(server, g.serial)) {
-        crate::rig::resources::root_install(&mut g.rig, g.serial);
-        g.servers
-            .root_installs
-            .retain(|&(_, turn)| turn == g.serial);
-        g.servers.root_installs.push((server, g.serial));
-        if let Some(i) = s
-            .root
-            .iter()
-            .position(|p| p.rezzed && card(p.id).id == "tranquility_home_grid")
-        {
-            roots::tranquility(g, (server, false, i));
-        }
-    }
-    if card(pending.id).id == "calvin_b4l3y" {
-        g.servers
-            .calvin_used
-            .retain(|&(name, turn)| name != server && turn == g.serial);
+    if !pending.ice
+        && let Some(grid) = note_root(g, pending.site, pending.id)
+    {
+        roots::tranquility(g, grid);
     }
     if pending.site < 3 || card(g.identities[0]).id != "a_teia_ip_recovery" {
         return;
@@ -1275,6 +1257,32 @@ fn finish(g: &mut Game, mut pending: Pending) {
     }
 }
 
+// An in-place swap also counts as an install. Record the first root even
+// when its upgrade is not rezzed and let the caller resume after reactions.
+pub(crate) fn note_root(g: &mut Game, index: usize, id: CardId) -> Option<Site> {
+    let s = &g.servers.sites[index];
+    if card(id).id == "sacrifice_zone_expansion" {
+        g.servers.sacrifice_bonus.retain(|&(site, _)| site != s.id);
+    }
+    if card(id).id == "calvin_b4l3y" {
+        g.servers
+            .calvin_used
+            .retain(|&(name, turn)| name != s.id && turn == g.serial);
+    }
+    if g.servers.root_installs.contains(&(s.id, g.serial)) {
+        return None;
+    }
+    crate::rig::resources::root_install(&mut g.rig, g.serial);
+    g.servers
+        .root_installs
+        .retain(|&(_, turn)| turn == g.serial);
+    g.servers.root_installs.push((s.id, g.serial));
+    s.root
+        .iter()
+        .position(|p| p.rezzed && card(p.id).id == "tranquility_home_grid")
+        .map(|i| (s.id, false, i))
+}
+
 pub(crate) fn eminent_fee(g: &Game) -> Option<i16> {
     let p = g.servers.pending.as_ref()?;
     (p.split_discount == 5).then(|| {
@@ -1300,7 +1308,7 @@ pub(crate) fn eminent_install(g: &mut Game, discount: i16) -> Result<Site, &'sta
     Ok(site)
 }
 
-fn teia_eligible(id: CardId, server: &str) -> bool {
+pub(crate) fn teia_eligible(id: CardId, server: &str) -> bool {
     let c = card(id);
     matches!(
         c.kind,

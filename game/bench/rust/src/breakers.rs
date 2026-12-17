@@ -1000,9 +1000,14 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if lethe
         && let Some(e) = g.run.as_ref().and_then(|r| r.encounter.as_ref())
         && e.broken.count_ones() == u32::from(e.count)
-        && (g.rig.pending_break.is_some() || crate::identity::take_tag(g)?)
+        && !crate::rig::hosts::attached(g, e.site, "hush")
     {
-        return Err("Unsupported simultaneous Lethe full-break tag reaction");
+        if g.rig.pending_break.is_some() || g.phase != Phase::EncounterIce {
+            return Err("Unsupported simultaneous Lethe full-break tag reaction");
+        }
+        // The break is complete. Reality Plus (and other tag reactions) can
+        // use the normal after_tag continuation back to Runner priority.
+        crate::identity::take_tag(g)?;
     }
     Ok(())
 }
@@ -1869,6 +1874,40 @@ mod tests {
             strength(&ai, 1),
             card(ai.rig.pieces[1].id).strength.unwrap()
         );
+    }
+
+    #[test]
+    fn lethe_full_break_resumes_runner_priority_after_either_reality_reward() {
+        let mut g = encounter("lethe", &["carmen"]);
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        let credits = g.credits[0];
+        let cards = g.deal.corp.hand.len();
+        take(&mut g, "dynamic-ability");
+        assert_eq!((g.phase, g.side, g.tags), (Phase::Identity, Side::Corp, 1));
+        assert_eq!(current(&g).broken, 3);
+        for choice in ["draw", "gain"] {
+            let mut branch = g.clone();
+            let a = menu(&branch)
+                .into_iter()
+                .find(|a| a.mode == Some(choice))
+                .unwrap();
+            branch.apply(a).unwrap();
+            assert_eq!(
+                (branch.phase, branch.side),
+                (Phase::EncounterIce, Side::Runner)
+            );
+            assert_eq!(
+                branch.credits[0] - credits,
+                if choice == "gain" { 2 } else { 0 }
+            );
+            assert_eq!(
+                branch.deal.corp.hand.len() - cards,
+                if choice == "draw" { 2 } else { 0 }
+            );
+            take(&mut branch, "continue");
+            take(&mut branch, "continue");
+            assert_eq!((branch.phase, branch.tags), (Phase::Movement, 1));
+        }
     }
 
     #[test]

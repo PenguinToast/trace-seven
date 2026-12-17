@@ -7,6 +7,7 @@ use crate::servers::{Installed, Site};
 use serde_json::{Value, json};
 mod entry;
 mod mycoweb;
+pub(crate) use mycoweb::offer_stavka;
 mod printed;
 pub(crate) mod psi;
 mod trace;
@@ -67,10 +68,9 @@ enum Pending {
     Weaken,
     Crew(usize),
     Capybara(usize),
-    Funding,
-    Trace(trace::Bid),
-    TrashProgram,
-    TrashHardware,
+    Funding(i16),
+    Trace(Site, trace::Bid),
+    Trash(Site, Kind),
     // The program stays installed until the Corp has picked the resource.
     Colossus(Option<usize>),
     TrashAny,
@@ -92,7 +92,7 @@ enum Pending {
     Draw,
     InspectTop,
     ReturnToDeck,
-    Recycle,
+    Recycle(Site),
     Advance,
     Protect,
     PassTag,
@@ -113,6 +113,42 @@ struct Install {
 
 pub fn strength(e: &Encounter) -> i16 {
     card(e.ice).strength.unwrap_or(0) + e.bonus - e.reduction
+}
+
+/// Counter placement is not a basic advance action. Keep the live strength
+/// delta (including Isaac's first-counter boost) without losing run modifiers.
+pub(crate) fn place_advancement(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    let bonus = |g: &Game| {
+        g.servers
+            .iter()
+            .find(|s| s.id == site.0)
+            .unwrap()
+            .ice_bonus(g, site.2)
+    };
+    let live = site.1 && g.run.as_ref().is_some_and(|r| r.encounter.is_some());
+    let before = live.then(|| bonus(g));
+    let ice = g.servers.get_mut(site).ok_or("Missing installed card")?;
+    ice.advancement = ice.advancement.checked_add(1).ok_or("Too many counters")?;
+    if let Some(before) = before {
+        let limit = card(ice.id).id == "akhet"
+            && ice.advancement == 3
+            && !crate::rig::hosts::attached(g, site, "hush");
+        let delta = bonus(g) - before;
+        let mut layer = g.run.as_mut().unwrap().encounter.as_mut();
+        while let Some(e) = layer {
+            if e.site == site {
+                e.bonus += delta;
+                if limit {
+                    e.printed_limit = Some(1);
+                }
+            }
+            layer = match &mut e.outer {
+                Some(Outer::Priority(outer) | Outer::Movement(outer)) => Some(outer),
+                None => None,
+            };
+        }
+    }
+    Ok(())
 }
 
 fn current(g: &Game) -> &Encounter {
@@ -145,6 +181,13 @@ pub(crate) fn resolving_pass(g: &Game) -> bool {
                 Pending::PassTag | Pending::Printed(printed::Prompt::Swap)
             )
         })
+}
+
+pub(crate) fn nested(g: &Game) -> bool {
+    g.run
+        .as_ref()
+        .and_then(|r| r.encounter.as_ref())
+        .is_some_and(|e| e.outer.is_some())
 }
 
 /// Overlay the encounter-specific part of an already projected server list.
@@ -194,9 +237,12 @@ pub fn focus(g: &Game) -> Value {
         Pending::Zato(p) => return p.focus(g),
         Pending::Entry(q) => return q.focus(g),
         Pending::Capybara(i) => return crate::rig::credits::installed_focus(g, *i),
-        Pending::Trace(bid) => {
+        Pending::Trace(site, bid) => {
             if let Some(face) = bid.focus(g) {
                 return face;
+            }
+            if *site != e.site {
+                return standalone_focus(g, *site);
             }
         }
         Pending::InspectTop => {
@@ -207,7 +253,10 @@ pub fn focus(g: &Game) -> Value {
             }
             return face;
         }
-        Pending::Funding | Pending::Crew(_) => {
+        Pending::Recycle(site) | Pending::Trash(site, _) if *site != e.site => {
+            return standalone_focus(g, *site);
+        }
+        Pending::Funding(_) | Pending::Crew(_) => {
             return crate::rig::credits::focus(g, || Value::Null);
         }
         Pending::Replace(p) => {
@@ -313,7 +362,7 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
         settled_no_end: 0,
         settled_bankhar: 0,
         no_end: false,
-        printed_limit: if g.run.as_ref().unwrap().restricted_ice == Some(site)
+        printed_limit: if g.run.as_ref().unwrap().restricted_ice.contains(&p.instance)
             || !suppressed && name == "akhet" && p.advancement >= 3
         {
             Some(1)
@@ -356,7 +405,7 @@ fn toll(g: &Game) -> i16 {
 }
 
 pub(crate) fn native_payment(g: &mut Game) -> Result<(), &'static str> {
-    pay(g, None)
+    pay(g, toll(g), None)
 }
 
 fn bran_options(g: &Game, out: &mut Vec<Action>) {
@@ -532,7 +581,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             }));
             return;
         }
-        if let Pending::Trace(bid) = current(g).pending {
+        if let Pending::Trace(_, bid) = current(g).pending {
             return bid.options(g, out);
         }
         if matches!(
@@ -555,49 +604,33 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 | Pending::Sorocaban(_)
                 | Pending::Biawak(_)
                 | Pending::Bounce
-                | Pending::Recycle
+                | Pending::Recycle(_)
                 | Pending::Install
                 | Pending::Destination { .. }
         ) {
             printed_options(g, out);
-        } else if card(current(g).ice).id == "ballista"
-            || matches!(
-                current(g).pending,
-                Pending::TrashProgram | Pending::TrashHardware
-            )
-        {
-            if matches!(
-                current(g).pending,
-                Pending::TrashProgram | Pending::TrashHardware
-            ) {
-                let kind = if matches!(current(g).pending, Pending::TrashHardware) {
-                    Kind::Hardware
-                } else {
-                    Kind::Program
-                };
-                for (i, p) in g.rig.pieces.iter().enumerate() {
-                    if card(p.id).kind == kind && (kind != Kind::Program || program_target(g, p.id))
-                    {
-                        out.push(Action {
-                            kind: "select",
-                            id: Some(p.id),
-                            rig: Some(i),
-                            purpose: Some("trash"),
-                            ..Action::default()
-                        });
-                    }
+        } else if let Pending::Trash(_, kind) = current(g).pending {
+            for (i, p) in g.rig.pieces.iter().enumerate() {
+                if card(p.id).kind == kind && (kind != Kind::Program || program_target(g, p.id)) {
+                    out.push(Action {
+                        kind: "select",
+                        id: Some(p.id),
+                        rig: Some(i),
+                        purpose: Some("trash"),
+                        ..Action::default()
+                    });
                 }
-            } else {
-                out.extend(["end", "trash"].map(|mode| Action {
-                    kind: "choice",
-                    mode: Some(mode),
-                    purpose: Some("mode"),
-                    ..Action::default()
-                }));
             }
+        } else if card(current(g).ice).id == "ballista" {
+            out.extend(["end", "trash"].map(|mode| Action {
+                kind: "choice",
+                mode: Some(mode),
+                purpose: Some("mode"),
+                ..Action::default()
+            }));
         } else if g.side == Side::Corp {
             bran_options(g, out);
-        } else if matches!(current(g).pending, Pending::Funding | Pending::Crew(_)) {
+        } else if matches!(current(g).pending, Pending::Funding(_) | Pending::Crew(_)) {
             out.extend(crate::rig::credits::choices(g).map(|n| Action {
                 kind: "choice",
                 contribution: Some(n),
@@ -608,7 +641,11 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         }
         return;
     }
-    if g.side == Side::Runner && g.run.as_ref().unwrap().encounter.is_none() {
+    if g.side == Side::Runner
+        && g.run
+            .as_ref()
+            .is_some_and(|r| r.encounter.is_none() || r.redirected)
+    {
         crate::rig::priority(g, out);
     } else if g.side == Side::Runner {
         crate::rig::arissana(g, out);
@@ -641,6 +678,10 @@ fn ask(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
     g.phase = Phase::EncounterChoice;
     g.side = Side::Corp;
     Ok(())
+}
+
+fn ask_program(g: &mut Game) -> Result<(), &'static str> {
+    ask(g, Pending::Trash(current(g).site, Kind::Program))
 }
 
 fn printed_options(g: &Game, out: &mut Vec<Action>) {
@@ -845,7 +886,7 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
             }));
             return;
         }
-        Pending::Recycle => {
+        Pending::Recycle(_) => {
             pick.purpose = Some("recycle");
             for (archives, row) in [(false, &g.deal.corp.hand), (true, &g.discard[0])] {
                 for (i, &id) in row.iter().enumerate() {
@@ -1072,7 +1113,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return ask(g, Pending::Install);
             }
         }
-        Pending::Recycle => {
+        Pending::Recycle(_) => {
             if let Some(id) = a.id {
                 if let Some(i) = a.hand {
                     g.deal.corp.hand.remove(i);
@@ -1092,12 +1133,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 if card(current(g).ice).id == "vasilisa" {
                     g.credits[0] -= 1;
                 }
-                let p = g.servers.get_mut(site).unwrap();
-                p.advancement = p.advancement.checked_add(1).ok_or("Too many counters")?;
-                if card(p.id).id == "akhet" && p.advancement == 3 && site == current(g).site {
-                    current_mut(g).bonus += 3;
-                    current_mut(g).printed_limit = Some(1);
-                }
+                place_advancement(g, site)?;
             } else if let Some(i) = a.rig {
                 let p = &mut g.rig.pieces[i];
                 p.advancement = p.advancement.checked_add(1).ok_or("Too many counters")?;
@@ -1127,12 +1163,6 @@ pub(crate) fn placing(g: &Game) -> bool {
 /// Removing the current ice itself leaves its empty position until movement.
 pub(crate) fn outer_install(g: &mut Game, server: &str, trash: &[usize]) {
     let Some(r) = &mut g.run else { return };
-    if let Some((name, _, i)) = r.restricted_ice
-        && name == server
-    {
-        r.restricted_ice = (!trash.contains(&i))
-            .then(|| (name, true, i - trash.iter().filter(|&&j| j < i).count()));
-    }
     let Some(e) = &mut r.encounter else { return };
     if e.site.0 != server {
         return;
@@ -1336,7 +1366,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             }
             ("hagen", 0) | ("stavka", _) | ("hammer", 2) => {
                 if g.rig.pieces.iter().any(|q| program_target(g, q.id)) {
-                    return ask(g, Pending::TrashProgram);
+                    return ask_program(g);
                 }
             }
             ("empiricist", 0) => {
@@ -1366,7 +1396,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::TrashAny);
                 }
             }
-            ("winchester" | "trebuchet", _) => return trace::start(g, i),
+            ("winchester" | "trebuchet", _) => return trace::start(g, current(g).site, i),
             ("flywheel", _) => {
                 g.credits[0] += 1;
                 return ask(g, Pending::Draw);
@@ -1425,7 +1455,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             }
             ("bloop", 1 | 2) => {
                 if g.rig.has_kind(Kind::Program) {
-                    return ask(g, Pending::TrashProgram);
+                    return ask_program(g);
                 }
             }
             ("pulse", 1) => {
@@ -1470,7 +1500,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                             g.clicks[1] = g.clicks[1].saturating_sub(1);
                             crate::rig::credits::corp_loss(g, 1);
                         }
-                        1 if g.rig.has_kind(Kind::Program) => return ask(g, Pending::TrashProgram),
+                        1 if g.rig.has_kind(Kind::Program) => return ask_program(g),
                         2 => {
                             g.credits[0] += 1;
                             end = true;
@@ -1523,7 +1553,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             }
             ("colossus", 1) => {
                 if g.rig.has_kind(Kind::Program) {
-                    return ask(g, Pending::TrashProgram);
+                    return ask_program(g);
                 }
                 if g.servers.get(current(g).site).unwrap().advancement >= 3
                     && g.rig.has_kind(Kind::Resource)
@@ -1583,7 +1613,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             }
             ("bumi_1_0", 0) => {
                 if g.rig.has_kind(Kind::Program) {
-                    return ask(g, Pending::TrashProgram);
+                    return ask_program(g);
                 }
             }
             ("doomscroll" | "piranhas", 1)
@@ -1601,7 +1631,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             ("sleipnir" | "piranhas", 0) => return ask(g, Pending::Draw),
             ("sleipnir", 1) => {
                 if !(g.deal.corp.hand.is_empty() && g.discard[0].is_empty()) {
-                    return ask(g, Pending::Recycle);
+                    return ask(g, Pending::Recycle(current(g).site));
                 }
             }
             ("m_i_c", 0 | 1) => g.clicks[1] = g.clicks[1].saturating_sub(1),
@@ -1683,7 +1713,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 {
                     end = true;
                 } else if g.rig.has_kind(Kind::Program) {
-                    return ask(g, Pending::TrashProgram);
+                    return ask_program(g);
                 }
             }
             ("semak_samun", 0) => {
@@ -1810,6 +1840,7 @@ pub(crate) fn encounter_end(g: &mut Game) {
         let ice = g.servers.get_mut(site).unwrap();
         ice.rezzed = false;
         ice.seen = true;
+        crate::rig::hosts::saci(g, site);
     }
 }
 
@@ -2011,9 +2042,9 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
     resolve(g)
 }
 
-fn pay(g: &mut Game, n: Option<i16>) -> Result<(), &'static str> {
-    if !crate::rig::credits::pay_toll(g, toll(g), n)? {
-        current_mut(g).pending = Pending::Funding;
+fn pay(g: &mut Game, cost: i16, n: Option<i16>) -> Result<(), &'static str> {
+    if !crate::rig::credits::pay_toll(g, cost, n)? {
+        current_mut(g).pending = Pending::Funding(cost);
         g.phase = Phase::EncounterChoice;
         return Ok(());
     }
@@ -2167,15 +2198,15 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if matches!(current(g).pending, Pending::Entry(_)) {
         return entry::take_queue(g)?.choose(g, a);
     }
-    if let Pending::Trace(bid) = current(g).pending {
-        return bid.choose(g, a);
+    if let Pending::Trace(site, bid) = current(g).pending {
+        return bid.choose(g, site, a);
     }
     if matches!(
         current(g).pending,
         Pending::Draw
             | Pending::InspectTop
             | Pending::ReturnToDeck
-            | Pending::Recycle
+            | Pending::Recycle(_)
             | Pending::Recover
             | Pending::RemoveHeap
             | Pending::Lethe
@@ -2196,12 +2227,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
     ) {
         return printed_choice(g, a);
     }
-    if card(current(g).ice).id == "ballista"
-        || matches!(
-            current(g).pending,
-            Pending::TrashProgram | Pending::TrashHardware
-        )
-    {
+    if card(current(g).ice).id == "ballista" || matches!(current(g).pending, Pending::Trash(..)) {
         let mut valid = Vec::new();
         options(g, &mut valid);
         if !valid.contains(&a) {
@@ -2212,7 +2238,9 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.side = Side::Runner;
                 return crate::rig::Stop::Fire.attempt(g);
             }
-            Some("trash") => current_mut(g).pending = Pending::TrashProgram,
+            Some("trash") => {
+                current_mut(g).pending = Pending::Trash(current(g).site, Kind::Program)
+            }
             _ => {
                 if card(current(g).ice).id == "colossus"
                     && g.servers.get(current(g).site).unwrap().advancement >= 3
@@ -2236,7 +2264,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     // Keep their settled status and resume the same encounter.
                     let p = g.servers.get(site).ok_or("Missing Winchester")?;
                     let (count, after) = installed_rows(g, site, p, false)?;
-                    let limited = g.run.as_ref().unwrap().restricted_ice == Some(site);
+                    let limited = g.run.as_ref().unwrap().restricted_ice.contains(&p.instance);
                     let e = current_mut(g);
                     e.count = count;
                     e.after = after;
@@ -2252,8 +2280,8 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if g.side == Side::Corp {
         return bran(g, a);
     }
-    if matches!(current(g).pending, Pending::Funding) {
-        return pay(g, a.contribution);
+    if let Pending::Funding(cost) = current(g).pending {
+        return pay(g, cost, a.contribution);
     }
     if let Pending::Crew(slot) = current(g).pending {
         return pay_crew(g, slot, a.contribution);
@@ -2318,7 +2346,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
             return crate::rig::Stop::Fire.attempt(g);
         }
         if g.rig.has_kind(Kind::Program) {
-            return ask(g, Pending::TrashProgram);
+            return ask_program(g);
         }
     }
     if a.mode == Some("pay") {
@@ -2332,7 +2360,10 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return choose(g, a);
     }
     if a.kind != "continue" {
-        if g.run.as_ref().unwrap().encounter.is_none() {
+        if g.run
+            .as_ref()
+            .is_some_and(|r| r.encounter.is_none() || r.redirected)
+        {
             crate::rig::pay(g, a)?;
         } else {
             crate::breakers::apply(g, a)?;
@@ -2347,6 +2378,14 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     g.side = Side::Runner;
     g.passed = false;
+    if g.run.as_ref().unwrap().redirected {
+        if g.run.as_ref().unwrap().encounter.is_some() {
+            encounter_end(g);
+            crate::breakers::pass_ice(g);
+        }
+        crate::corp::score_ice::restart(g);
+        return Ok(());
+    }
     if g.run.as_ref().unwrap().encounter.is_none() {
         // The paid window still has to close. A trashed ice is never passed.
         if !crate::run::finish_if_vanished(g) {
@@ -2428,6 +2467,33 @@ mod tests {
         assert_eq!((g.phase, g.side), (Phase::EncounterIce, Side::Runner));
         pass(g);
         pass(g);
+    }
+
+    #[test]
+    fn remastered_edition_updates_an_ongoing_encounter_before_priority_resumes() {
+        let mut g = equipped("akhet", &["cleaver"]);
+        g.servers.sites[0].ice[0].advancement = 2;
+        g.scored[0].push(id("remastered_edition").unwrap());
+        crate::corp::agendas::load_counters(&mut g, 1);
+        let mut g = begin(g);
+        let before = strength(current(&g));
+        pass(&mut g);
+        select(&mut g, |a| a.corp_score == Some(0));
+        let choices = menu(&g);
+        assert_eq!(choices.len(), 2);
+        assert_eq!(choices[0].site, Some(("hq", true, 0)));
+        assert_eq!(choices[1].rig, Some(0));
+        let mut other = g.clone();
+        other.apply(choices[1]).unwrap();
+        assert_eq!(other.rig.pieces[0].advancement, 1);
+        assert_eq!(strength(current(&other)), before);
+        g.apply(choices[0]).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::EncounterIce, Side::Corp));
+        assert!(!g.passed);
+        assert_eq!(strength(current(&g)), before + 3);
+        assert_eq!(current(&g).printed_limit, Some(1));
+        pass(&mut g);
+        assert_eq!((g.phase, g.side), (Phase::EncounterIce, Side::Runner));
     }
 
     #[test]
@@ -2967,6 +3033,49 @@ mod tests {
     }
 
     #[test]
+    fn hush_suppresses_bathynomus_archives_strength_on_rez_but_preserves_damage() {
+        let mut g = before_run("bathynomus", &["hush"]);
+        let mut ice = g.servers.sites[0].ice.pop().unwrap();
+        let base = card(ice.id).strength.unwrap();
+        ice.rezzed = false;
+        g.servers.sites[2].ice.push(ice);
+        assert_eq!(g.servers.sites[2].ice_strength(&g, 0, 0), base + 3);
+        let site = ("archives", true, 0);
+        select(&mut g, |a| a.kind == "play");
+        select(&mut g, |a| a.site == Some(site));
+        pass(&mut g);
+        pass(&mut g);
+        g.deal.runner.hand = vec![id("sure_gamble").unwrap(); 3];
+        g.credits[0] = 10;
+        select(&mut g, |a| a.kind == "run" && a.server == Some("archives"));
+        for _ in 0..3 {
+            pass(&mut g);
+        }
+        select(&mut g, |a| a.kind == "rez" && a.site == Some(site));
+        pass(&mut g);
+        pass(&mut g);
+        assert_eq!((strength(current(&g)), current(&g).count), (base, 1));
+        fire(&mut g);
+        assert_eq!(g.discard[1], [id("sure_gamble").unwrap(); 3]);
+        assert_eq!(g.phase, Phase::Movement);
+    }
+
+    #[test]
+    fn hush_on_rezzed_tocsin_keeps_credit_loss_and_end_the_run() {
+        let mut g = before_run("tocsin", &["hush"]);
+        select(&mut g, |a| a.kind == "play");
+        select(&mut g, |a| a.site == Some(("hq", true, 0)));
+        pass(&mut g);
+        pass(&mut g);
+        let mut g = begin(g);
+        assert_eq!(current(&g).count, 3);
+        let credits = g.credits[1];
+        fire(&mut g);
+        assert_eq!(g.credits[1], credits - 2);
+        assert!(g.run.is_none());
+    }
+
+    #[test]
     fn hush_suppresses_capacitor_strength_but_preserves_its_printed_payout() {
         let mut g = before_run("capacitor", &["hush"]);
         let base = card(id("capacitor").unwrap()).strength.unwrap();
@@ -3184,6 +3293,7 @@ mod tests {
             ("botulus", "hq", 0),
             ("botulus", "archives", 0),
             ("monkeywrench", "hq", -2),
+            ("hush", "hq", 0),
         ] {
             let mut g = before_run("f2p", &[program]);
             if server == "archives" {
@@ -3200,6 +3310,9 @@ mod tests {
             pass(&mut g);
             let mut g = begin(g);
             assert_eq!(current(&g).bonus, bonus);
+            if program == "hush" {
+                assert!(menu(&g).iter().all(|a| a.kind != "runner-ability"));
+            }
             fire(&mut g);
             select(&mut g, |a| a.rig == Some(0));
             assert_eq!((g.phase, g.tags), (Phase::Movement, 1));
@@ -3282,6 +3395,23 @@ mod tests {
         assert_eq!(g.run.as_ref().unwrap().credits, 1);
         assert_eq!(g.credits, [0, 0]);
         assert_eq!(g.side, Side::Corp);
+    }
+
+    #[test]
+    fn ansel_regains_strength_when_it_trashes_its_own_chisel() {
+        let mut g = before_run("ansel_2_0", &["chisel"]);
+        select(&mut g, |a| a.kind == "play");
+        select(&mut g, |a| a.site == Some(("hq", true, 0)));
+        if g.phase == Phase::Program {
+            select(&mut g, |a| a.kind == "choice");
+        }
+        pass(&mut g);
+        pass(&mut g);
+        let mut g = begin(g);
+        assert_eq!(g.rig.pieces[0].virus, Some(1));
+        let original = strength(current(&g));
+        crate::servers::roots::corp_trash(&mut g, 0).unwrap();
+        assert_eq!(strength(current(&g)), original + 1);
     }
 
     #[test]
@@ -3884,6 +4014,134 @@ mod tests {
         assert_eq!(g.servers.clone_power, 0);
         assert_eq!(g.deal.runner.hand.len(), 1);
         assert!(g.samples.unwrap().is_empty());
+    }
+
+    #[test]
+    fn mycoweb_copies_sleipnir_recycle_without_firing_its_end_row() {
+        let mut g = before_run("mycoweb", &[]);
+        let mut copy = g.servers.sites[0].ice[0].clone();
+        copy.instance = 2;
+        copy.id = id("sleipnir").unwrap();
+        g.servers.sites[1].ice.push(copy);
+        let mut g = begin(g);
+        let hedge = id("hedge_fund").unwrap();
+        g.deal.corp.hand = vec![hedge];
+        g.deal.corp.deck = vec![id("ping").unwrap(), id("tithe").unwrap()];
+        g.archive(hedge, false);
+        fire(&mut g);
+        select(&mut g, |a| a.id == id("sleipnir").ok());
+        select(&mut g, |a| a.contribution == Some(1));
+        assert_eq!(focus(&g)["id"], "sleipnir");
+        let mut decline = g.clone();
+        select(&mut decline, |a| a.mode == Some("decline"));
+        assert!(decline.samples.unwrap().is_empty());
+        select(&mut g, |a| a.archives == Some(0));
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(current(&g).fired, 0b1111);
+        assert_eq!(g.deal.corp.hand, [hedge]);
+        assert!(g.discard[0].is_empty() && g.archives_public.is_empty());
+        assert_eq!(g.samples.unwrap(), [3, 2]);
+    }
+
+    #[test]
+    fn mycoweb_copies_event_horizon_toll_and_resumes_once_after_the_decision() {
+        let mut g = equipped("mycoweb", &["cleaver"]);
+        let mut copy = g.servers.sites[0].ice[0].clone();
+        copy.instance = 2;
+        copy.id = id("event_horizon").unwrap();
+        g.servers.sites[1].ice.push(copy);
+        let mut g = begin(g);
+        fire(&mut g);
+        select(&mut g, |a| a.id == id("event_horizon").ok());
+        let mut stop = g.clone();
+        stop.credits[1] = 2;
+        select(&mut stop, |a| a.contribution == Some(1));
+        assert!(stop.run.is_none());
+        select(&mut g, |a| a.contribution == Some(0));
+        assert_eq!(g.side, Side::Runner);
+        assert_eq!(menu(&g)[0].credit_cost, Some(3));
+        assert_eq!(focus(&g)["id"], "event_horizon");
+        let mut pay = g.clone();
+        let before = pay.credits[1];
+        pay.run.as_mut().unwrap().publicity = 1;
+        pay.run.as_mut().unwrap().credits = 1;
+        select(&mut pay, |a| a.mode == Some("pay"));
+        select(&mut pay, |a| a.contribution == Some(1));
+        assert_eq!(pay.credits[1], before - 2);
+        assert_eq!(pay.phase, Phase::Movement);
+        assert_eq!(pay.rig.pieces.len(), 1);
+        select(&mut g, |a| a.mode == Some("resolve"));
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(focus(&g)["id"], "event_horizon");
+        select(&mut g, |a| a.rig == Some(0));
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(current(&g).fired, 0b1111);
+        assert_eq!(g.discard[1], [id("cleaver").unwrap()]);
+    }
+
+    #[test]
+    fn mycoweb_trace_keeps_the_borrowed_ice_through_both_bids_and_trash() {
+        let mut g = equipped("mycoweb", &["simulchip"]);
+        let mut target = g.servers.sites[0].ice[0].clone();
+        target.instance = 2;
+        target.id = id("winchester").unwrap();
+        g.servers.sites[1].ice.push(target);
+        let mut g = begin(g);
+        fire(&mut g);
+        select(&mut g, |a| a.id == id("winchester").ok());
+        assert_eq!(menu(&g).len(), 2); // R&D, not the attacked HQ
+        select(&mut g, |a| a.contribution == Some(1));
+        for side in [Side::Corp, Side::Runner] {
+            assert_eq!(g.side, side);
+            assert_eq!(focus(&g)["id"], "winchester");
+            select(&mut g, |a| a.contribution == Some(0));
+        }
+        assert_eq!(focus(&g)["id"], "winchester");
+        select(&mut g, |a| a.rig == Some(0));
+        assert_eq!(g.discard[1], [id("simulchip").unwrap()]);
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(current(&g).ice, id("mycoweb").unwrap());
+        assert_eq!(current(&g).fired, 0b1111);
+    }
+
+    #[test]
+    fn mycoweb_waits_for_stavka_and_ob_then_can_copy_either_trash_row() {
+        let mut g = equipped("mycoweb", &["cleaver"]);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        g.credits[0] = 10;
+        let mut target = g.servers.sites[0].ice[0].clone();
+        target.instance = 2;
+        target.id = id("stavka").unwrap();
+        target.rezzed = false;
+        g.servers.sites[1].ice.push(target.clone());
+        target.instance = 3;
+        target.id = id("svyatogor_excavator").unwrap();
+        target.rezzed = true;
+        g.servers.sites[2].root.push(target);
+        let mut g = begin(g);
+        fire(&mut g);
+        select(&mut g, |a| a.id == id("stavka").ok());
+        assert_eq!(focus(&g)["id"], "stavka");
+        assert_eq!(current(&g).fired, 0b0011);
+        let mut declined = g.clone();
+        select(&mut declined, |a| a.mode == Some("decline"));
+        assert_eq!(current(&declined).fired, 0b0111);
+        assert!(declined.run.unwrap().boosted_ice.is_empty());
+        select(&mut g, |a| a.id == id("svyatogor_excavator").ok());
+        assert!(g.identity.ob.is_some());
+        assert_eq!(current(&g).fired, 0b0011);
+        select(&mut g, |a| a.answer == Some(false));
+        assert_eq!(current(&g).fired, 0b0111);
+        assert_eq!(g.run.as_ref().unwrap().boosted_ice, [2; 5]);
+        select(&mut g, |a| a.id == id("stavka").ok());
+        for row in 0..2 {
+            let mut branch = g.clone();
+            select(&mut branch, |a| a.contribution == Some(row));
+            assert_eq!(focus(&branch)["id"], "stavka");
+            select(&mut branch, |a| a.rig == Some(0));
+            assert_eq!(branch.discard[1], [id("cleaver").unwrap()]);
+            assert_eq!(branch.phase, Phase::Movement);
+        }
     }
 
     #[test]

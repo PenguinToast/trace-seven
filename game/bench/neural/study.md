@@ -968,3 +968,38 @@ Both start from 131,072. The control uses 129,024, 131,072, 133,120 and 135,168.
 ### Profiling PPO
 
 Use `ppo_bench.py --profile-batches 10` with the existing benchmark arguments to trace ten resident updates after three warm-up batches. Profiling is an extra trial outside the timed comparisons. Reject it if weights, optimizer state or learning metrics differ. Report the 15 most expensive operations by self time separately for CPU and device. Operator time can overlap across streams and does not measure wall time or utilization. The eight-game CPU check at 98,304 matched in both host and resident modes with a two-batch trace. Use `--games 128 --parallel 128 --workers 8 --batches 1024` for the two GPU profiles.
+
+### Continuing both lineages to 114,688
+
+These are the same 144 development openings, with the fixed Hard controls scoring 332/432 as Corp and 289/432 as Runner against Medium, Guarded and Past. Each Hard comparison below is head-to-head. Changes and approximate paired 95% intervals in percentage points use the 98,304 checkpoint of the same lane as reference.
+
+| Learner | Seat | Medium | Guarded | Past | Three opponents | Change | Hard | Change |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scratch | Corp | 69 | 80 | 62 | 211/432 | +6.0 [0.1, 11.9] | 30/144 | +4.2 [−4.0, 12.3] |
+| Scratch | Runner | 55 | 60 | 72 | 187/432 | +2.5 [−3.4, 8.5] | 34/144 | +6.9 [−0.7, 14.6] |
+| Imitation | Corp | 94 | 100 | 100 | 294/432 | +8.6 [3.3, 13.8] | 62/144 | −4.2 [−13.2, 4.9] |
+| Imitation | Runner | 73 | 93 | 85 | 251/432 | +2.8 [−2.5, 8.1] | 61/144 | +12.5 [3.3, 21.7] |
+
+Imitation Corp recovered its earlier transfer loss. Imitation Runner improved against Hard while its change against the other opponents since 65,536 is still only +1.4 points [−4.2, 7.0]. Scratch gained 18.3 points [12.3, 24.3] as Corp and 9.3 [4.2, 14.3] as Runner against the three opponents over that span. Continue both and keep the next development point fixed. These repeated comparisons cannot establish a confirmation result.
+
+### Transferring public captions
+
+On the original 24 development openings with manual timing, compact 5 restored more of the full observation's text features. Each entry shows wins out of 72 against Medium, Guarded and Past followed by wins out of 24 against Hard.
+
+| Encoder | Scratch Corp | Scratch Runner | Imitation Corp | Imitation Runner |
+| --- | ---: | ---: | ---: | ---: |
+| Compact 5 | 20 / 3 | 22 / 4 | 41 / 8 | 34 / 3 |
+| Compact 5 with sole Continue bypass | 26 / 3 | 22 / 4 | 39 / 7 | 34 / 4 |
+
+Compared with compact 4, Imitation improved by 12.5 points [0.2, 24.8] as Corp and 9.7 [−3.6, 23.0] as Runner across the three other opponents. With bypass, Imitation Runner went from 25 to 34 wins, +12.5 [3.9, 21.1]. Each treatment played 192 live games with 168 fixed controls. The sample is small. Use compact 5 for native trials while retaining the full encoder comparison.
+
+### Following an installation
+
+On the 98,304 Runner and 96,256 Corp, all 3,072 games in `plans-c` finished. The contrast in the last column isolates following through with the attack after the same installation. It includes unchanged deals and fallbacks.
+
+| Learner | Eligible | Normal | Install only | Install and attack | Attack after install, points |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scratch | 207/512 | 299 | 291 | 303 | +2.34 [0.00, 4.69] |
+| Imitation | 197/512 | 271 | 261 | 266 | +0.98 [−0.98, 2.93] |
+
+The combination changed wins versus **normal** play by +0.78 points [−2.15, 3.91] and −0.98 [−3.71, 1.76]. With only unrezzed ice, installing alone lost 10 net wins in 146 eligible Scratch games and 11 in 138 Imitation games. Following through recovered eight and nine respectively. Simply biasing installation decisions may leave the Runner with less tempo and no payoff. There is no consistent gain over ordinary play yet. Keep the manual overrides diagnostic.

@@ -233,7 +233,7 @@ def run(args):
         start = perf_counter()
         if args.stream_audit:
             from native_audit import StreamAudit
-            verifier = StreamAudit(file, args.runtime, args.audit_workers)
+            verifier = StreamAudit(file, args.runtime, args.audit_workers, report_mismatch=args.repair_mismatches)
         else:
             verifier = nullcontext()
         with verifier as audit:
@@ -248,29 +248,59 @@ def run(args):
             if args.audit_workers:
                 native_seconds = perf_counter() - start
                 retired = [j for j, result in enumerate(results) if result['winner'] is None]
-                if retired:
-                    # Re-run entire games with fresh recurrent states, the same weights,
-                    # global deal IDs and seat RNG streams, before the first optimizer step.
-                    choices.rename(file.with_suffix('.provisional.json'))
-                    subset = file.with_suffix('.retry.json')
-                    width = min(len(retired), info['parallel'])
-                    retry_spec = dict(info, games=len(retired), parallel=width, ordinals=retired,
-                                      pairs=[info['pairs'][j % len(info['pairs'])] for j in retired])
+                def replay(ids, tag, stream):
+                    # Re-run both seats before updating weights. The subset's
+                    # local indices address buffers, its ordinals seed games.
+                    subset = file.with_suffix(f'.{tag}.json')
+                    width = min(len(ids), info['parallel'])
+                    retry_spec = dict(info, games=len(ids), parallel=width, ordinals=ids,
+                                      pairs=[info['pairs'][j % len(info['pairs'])] for j in ids])
                     subset.write_text(json.dumps(retry_spec), encoding='utf8')
-                    retry = Manual(subset, args.exe, True, retry=retired, audit=audit)
-                    recovered, fresh = play(dict(settings, parallel=width), [jobs[j] for j in retired],
+                    retry = Manual(subset, args.exe, True, retry=ids, audit=stream)
+                    recovered, fresh = play(dict(settings, parallel=width), [jobs[j] for j in ids],
                                             {'net': model}, sample=True, record=True, simulator=retry, graphs=graphs)
-                    trajectories = replace_games(results, trajectories, sim, recovered, fresh, retry)
+                    return recovered, fresh, retry
+
+                if retired:
+                    choices.rename(file.with_suffix('.provisional.json'))
+                    trajectories = replace_games(results, trajectories, sim, *replay(retired, 'retry', audit))
                     choices.write_text(json.dumps(sim.trace), encoding='utf8')
+                differences = {}
+                repair_seconds = 0.
+
+                def repair(disputed):
+                    nonlocal trajectories, repair_seconds
+                    if set(disputed).intersection(retired):
+                        raise ValueError('Reference recovery failed independent audit')
+                    begin = perf_counter()
+                    # Preserve the original complete transcript and conflicting
+                    # evidence, including failures that only changed the digest.
+                    evidence = {j: dict(referee=ref, native=results[j], digest=sim.digests[j])
+                                for j, ref in disputed.items()}
+                    file.with_suffix('.disputes.json').write_text(json.dumps(evidence), encoding='utf8')
+                    choices.rename(file.with_suffix('.disputed.json'))
+                    ids = sorted(disputed)
+                    kept = [t for j, t in enumerate(trajectories) if j//2 not in disputed]
+                    for j in ids:
+                        results[j] = dict(results[j], winner=None)
+                    trajectories = replace_games(results, kept, sim, *replay(ids, 'referee', None))
+                    choices.write_text(json.dumps(sim.trace), encoding='utf8')
+                    differences.update(evidence)
+                    repair_seconds = perf_counter()-begin
+
                 before_check = perf_counter()
-                report = (audit.finish(results, sim.trace, sim.digests) if audit else
+                report = (audit.finish(results, sim.trace, sim.digests,
+                                       repair=repair if args.repair_mismatches else None) if audit else
                           audit_games(file, args.runtime, args.audit_workers, results, sim.trace, sim.digests))
                 if json.loads(file.read_bytes()) != sim.spec:
                     raise ValueError('Manual schedule changed during replay')
-                checked = dict(native_s=native_seconds, replayed=retired, checked=report, streamed=bool(audit),
-                               recovery_s=before_check-start-native_seconds, audit_s=perf_counter()-before_check)
+                checked = dict(native_s=native_seconds, replayed=sorted(retired+list(differences)),
+                               disputed=list(differences), checked=report, streamed=bool(audit),
+                               recovery_s=before_check-start-native_seconds+repair_seconds,
+                               audit_s=perf_counter()-before_check-repair_seconds)
                 file.with_suffix('.audit.json').write_text(json.dumps(checked), encoding='utf8')
-                print(json.dumps(dict(native_s=native_seconds, replayed=retired, verified=len(report), streamed=bool(audit),
+                print(json.dumps(dict(native_s=native_seconds, replayed=checked['replayed'], verified=len(report),
+                                      disputed=checked['disputed'], streamed=bool(audit),
                                       recovery_s=checked['recovery_s'], audit_s=checked['audit_s'])), flush=True)
         elapsed = perf_counter() - start
         if graphs:
@@ -317,6 +347,8 @@ if __name__ == '__main__':
                       help='Use the provisional mixed-deck simulator and require TS verification of every game')
     p.add_argument('--stream-audit', action='store_true',
                    help='Start verifying each complete deal during rollout. Requires --audit-workers')
+    p.add_argument('--repair-mismatches', action='store_true',
+                   help='Replace disputed native games from turn zero and verify again before PPO')
     p.add_argument('--pump-gae', action='store_true',
                    help='Keep full actor credit across Runner pump-only menus outside encounters')
     p.add_argument('--live-ice', action='store_true',
@@ -345,7 +377,8 @@ if __name__ == '__main__':
     p.set_defaults(entropy=.005, kl_penalty=0., profile=True, bucket=True, belief_mode='none')
     opt = p.parse_args()
     if (min(opt.batch, opt.length, opt.iterations) < 1 or opt.audit_workers < 0 or opt.epochs < 0 or opt.lr <= 0 or
-            (opt.stream_audit and not opt.audit_workers) or (opt.compact_graphs and not opt.cuda_graphs) or
+            (opt.stream_audit and not opt.audit_workers) or (opt.repair_mismatches and not opt.stream_audit) or
+            (opt.compact_graphs and not opt.cuda_graphs) or
             (opt.cuda_graphs and opt.device != 'cuda') or (opt.transfer and not opt.checkpoint)):
         p.error('Check batch, sequence, optimizer, checkpoint and device settings')
     os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')

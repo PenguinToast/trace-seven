@@ -1066,6 +1066,25 @@ pub(super) fn choices(g: &Game, p: Prompt, q: Question, out: &mut Vec<Action>) {
     }
 }
 
+// Lotus Haze and the end-of-turn upgrades share the actual move. The
+// follow-up prompt must return to the timing window that initiated it.
+pub(super) fn move_upgrade(g: &mut Game, p: Prompt, dest: &str, follow: Step) {
+    let site = p.site.unwrap();
+    forget(g, site);
+    let old = g.servers.remove_root(site, true);
+    let target = g.servers.sites.iter_mut().find(|s| s.id == dest).unwrap();
+    let site = (target.id, false, target.root.len());
+    target.root.push(old);
+    if card(p.id).id == "isaac_liberdade" && target.ice.iter().any(|p| p.advancement == 0) {
+        Prompt {
+            site: Some(site),
+            step: follow,
+            ..p
+        }
+        .open(g);
+    }
+}
+
 pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<(), &'static str> {
     let yes = a.answer == Some(true);
     p.restore(g);
@@ -1197,24 +1216,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
         Question::Move => {
             let dest = a.mode.unwrap();
             if dest != "decline" {
-                let site = p.site.unwrap();
-                forget(g, site);
-                let old = g.servers.remove_root(site, true);
-                let target = g.servers.sites.iter_mut().find(|s| s.id == dest).unwrap();
-                let site = (target.id, false, target.root.len());
-                target.root.push(old);
-                if card(p.id).id == "isaac_liberdade"
-                    && target.ice.iter().any(|p| p.advancement == 0)
-                {
-                    ask(
-                        g,
-                        Prompt {
-                            site: Some(site),
-                            ..p
-                        },
-                        Question::Isaac,
-                    );
-                }
+                move_upgrade(g, p, dest, Step::Turn(Question::Isaac));
             }
         }
         Question::Isaac | Question::Cayambe => {

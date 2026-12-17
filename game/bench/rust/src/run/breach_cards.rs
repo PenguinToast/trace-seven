@@ -360,11 +360,10 @@ fn ganked(g: &mut Game, a: Action) -> Result<(), &'static str> {
     {
         return Err("Unsupported off-server Ganked encounter");
     }
-    // A forced encounter never passes a layer. Event Horizon's payment
-    // choices may trash a Runner program or end the run, but neither
-    // moves a suspended breach target if the run continues.
+    // Neither Event Horizon nor Ballista moves a suspended breach
+    // target when its trash choice lets the run continue.
     let ice = card(a.id.unwrap());
-    if ice.id != "event_horizon"
+    if !matches!(ice.id.as_str(), "event_horizon" | "ballista")
         && (ice.printed.rows == 0
             || (0..ice.printed.rows)
                 .any(|i| crate::encounter::zato::Arrow::printed(&ice.id, i).is_none()))

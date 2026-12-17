@@ -24,6 +24,16 @@ export function schedule(seed: string, perPool: number): Schedule {
   return { seed, games: pairs.length, parallel: Math.min(128, pairs.length), pairs }
 }
 
+/** Interleave the two registration pools across memory-bounded batches.
+ * Use the same shard count and seed for every learner under comparison. */
+export function fullSchedule(seed: string, shards: number, shard: number): Schedule {
+  const all = [...matchups('standard'), ...matchups('varied')]
+  if (!seed || !Number.isSafeInteger(shards) || shards < 1 || shards > all.length ||
+      !Number.isSafeInteger(shard) || shard < 0 || shard >= shards) throw Error('Invalid registration shard')
+  const pairs = all.filter((_, i) => i % shards === shard)
+  return { seed: seed + '/' + shard, games: pairs.length, parallel: Math.min(128, pairs.length), pairs }
+}
+
 export function* replay(work: Schedule, choices: number[][]) {
   const { seed, games, pairs } = work
   if (work.forced_passes || !seed || !Number.isSafeInteger(games) || games <= 0 || pairs.length !== games ||
@@ -46,10 +56,15 @@ export function* replay(work: Schedule, choices: number[][]) {
 
 if (import.meta.main) {
   const { values } = parseArgs({ options: {
-    seed: { type: 'string', default: 'policy-a' }, 'per-pool': { type: 'string', default: '48' },
+    seed: { type: 'string', default: 'policy-a' }, 'per-pool': { type: 'string' },
+    shards: { type: 'string' }, shard: { type: 'string' },
     workload: { type: 'string' }, choices: { type: 'string' },
   } })
-  if (values.workload && values.choices) {
+  if (values.shards !== undefined || values.shard !== undefined) {
+    if (values.workload || values.choices || values['per-pool'] !== undefined)
+      throw Error('Use shards only for a full registration schedule')
+    console.log(JSON.stringify(fullSchedule(values.seed, Number(values.shards), Number(values.shard))))
+  } else if (values.workload && values.choices) {
     const work = JSON.parse(readFileSync(values.workload, 'utf8'))
     const choices = JSON.parse(readFileSync(values.choices, 'utf8'))
     for (const row of replay(work, choices)) {
@@ -57,5 +72,5 @@ if (import.meta.main) {
     }
   } else if (values.workload || values.choices) {
     throw Error('Supply both --workload and --choices')
-  } else console.log(JSON.stringify(schedule(values.seed, Number(values['per-pool']))))
+  } else console.log(JSON.stringify(schedule(values.seed, Number(values['per-pool'] ?? '48'))))
 }

@@ -75,7 +75,7 @@ fn trash(g: &mut Game, site: crate::servers::Site) -> Result<(), &'static str> {
                     )
             })
         })
-        || card(g.identities[0]).id.starts_with("ob_")
+    // The Runner trashes this card. Ob requires a Corp trash.
     {
         return Err("Unsupported installed trash trigger from event");
     }

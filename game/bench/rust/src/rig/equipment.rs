@@ -193,6 +193,22 @@ pub(super) fn installed(
                 && !lily)
             || g.rig.offer.is_some_and(|offer| {
                 let source = card(offer.source).id.as_str();
+                // These paid abilities both retain their exact window in
+                // the offer. With no install effect on the entering program,
+                // only Testing and the optional first-program draw can
+                // interrupt it. The ordinary install queue owns their order.
+                if matches!(source, "self_modifying_code" | "simulchip")
+                    && offer.resume.window().is_some()
+                    && card(id).kind == Kind::Program
+                    && !virus_trigger
+                    && talut.is_none()
+                    && !matches!(card(id).id.as_str(), "muse" | "hush" | "read_write_share")
+                    && g.rig.pieces.last().is_some_and(|p| {
+                        p.host.is_none() && p.power.is_none() && p.virus.is_none() && p.credit == 0
+                    })
+                {
+                    return true;
+                }
                 match card(id).id.as_str() {
                     "azimat" => source.starts_with("arissana_") || source == "simulchip",
                     "cupellation" | "coalescence" | "revolver" => source == "simulchip",

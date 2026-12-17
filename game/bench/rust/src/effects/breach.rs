@@ -37,6 +37,17 @@ impl Queue {
 }
 
 pub(crate) fn begin(g: &mut Game) -> Result<(), &'static str> {
+    // Docklands Pass checks the first actual breach, even if Transport
+    // Monopoly prevented success or an earlier success replaced the breach.
+    if g.run.as_ref().unwrap().access_server() == "hq"
+        && g.rig.first_hq_breach.replace(g.serial) != Some(g.serial)
+        && g.rig
+            .pieces
+            .iter()
+            .any(|p| card(p.id).id == "docklands_pass")
+    {
+        g.run.as_mut().unwrap().central += 1;
+    }
     let mercury = crate::identity::before_breach(g);
     let run = g.run.as_ref().unwrap();
     let server = run.access_server();

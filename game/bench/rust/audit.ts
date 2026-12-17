@@ -27,6 +27,16 @@ const timing = { corp: { manualWindows: true }, runner: { manualWindows: true } 
 const bigEndian = endianness() === 'BE'
 const limit = 6000
 
+// Only disagreements between an otherwise valid transcript and the referee
+// are recoverable. Bad input and engine exceptions must still stop the worker.
+class TranscriptMismatch extends Error {
+  step: number
+  constructor(message: string, step: number) {
+    super(message)
+    this.step = step
+  }
+}
+
 /** Check the registrations once per worker, then replay each global deal
  * independently. No batches, seeds or referee state enter the policy bytes. */
 export function auditor(spec: Workload) {
@@ -57,11 +67,12 @@ export function auditor(spec: Workload) {
     const word = Buffer.allocUnsafe(4)
     let steps = 0, passes = 0, view: View | undefined
     for (const choice of choices) {
-      if (game.winner) throw Error('Extra choice after terminal for deal ' + deal)
+      if (game.winner) throw new TranscriptMismatch('Extra choice after terminal for deal ' + deal, steps)
       if (steps >= limit) throw Error('Audit step limit for deal ' + deal)
       const side = game.actingSeat, v = view ?? game.project(side)
-      if (!Number.isSafeInteger(choice) || choice < 0 || choice >= v.actions.length)
-        throw Error('Invalid audit choice for deal ' + deal + ' at step ' + steps)
+      if (!Number.isSafeInteger(choice) || choice < 0) throw Error('Invalid audit choice for deal ' + deal)
+      if (choice >= v.actions.length)
+        throw new TranscriptMismatch('Invalid audit choice for deal ' + deal + ' at step ' + steps, steps)
       const row = observation(v, side === 'corp' ? runner.cards : corp.cards, previous[side], spec.live_ice, spec.subroutines, spec.captions)
       const packed = words(row)
       const bytes = Buffer.from(packed.buffer, packed.byteOffset, packed.byteLength)
@@ -80,15 +91,24 @@ export function auditor(spec: Workload) {
         view = next.view
       }
     }
-    if (complete && !game.winner) throw Error('Incomplete audit game ' + deal)
+    if (complete && !game.winner) throw new TranscriptMismatch('Incomplete audit game ' + deal, steps)
     return { deal, digest: hash.digest('hex'), steps, passes, winner: game.winner ?? null }
   }
 }
 
 if (import.meta.main) {
-  if (process.argv.length !== 3) throw Error('Expected audit.ts WORKLOAD.json')
+  const report = process.argv.length === 4 && process.argv[3] === '--report-mismatch'
+  if (!report && process.argv.length !== 3) throw Error('Expected audit.ts WORKLOAD.json [--report-mismatch]')
   const check = auditor(JSON.parse(readFileSync(process.argv[2], 'utf8').replace(/^\uFEFF/, '')))
-  const answer = (line: string) => writeFileSync(1, JSON.stringify(check(JSON.parse(line))) + '\n')
+  const answer = (line: string) => {
+    const request = JSON.parse(line)
+    try {
+      writeFileSync(1, JSON.stringify(check(request)) + '\n')
+    } catch (error) {
+      if (!(report && error instanceof TranscriptMismatch && request.complete === true)) throw error
+      writeFileSync(1, JSON.stringify({ deal: request.deal, mismatch: error.step }) + '\n')
+    }
+  }
   const decoder = new StringDecoder('utf8')
   const chunk = Buffer.allocUnsafe(65536)
   let rest = ''

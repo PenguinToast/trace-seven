@@ -134,6 +134,7 @@ pub struct Rig {
     tool: Option<breach_tools::Prompt>,
     pub(crate) unsupported_purge: bool,
     purging: bool,
+    last_purge: Option<u32>,
     tree_install: bool,
     pub(crate) run_click: Option<u32>,
     conduit_at_end: Option<usize>,
@@ -181,6 +182,7 @@ pub struct Rig {
     ending_action: bool,
     pub(crate) stolen_at: Option<u32>,
     pub(crate) next_main: usize,
+    pub(crate) first_hq_breach: Option<u32>,
     pub(crate) charge: Option<(CardId, Phase, bool)>,
     hosting: Option<usize>,
     rehost: Option<usize>,
@@ -917,15 +919,6 @@ fn finish_paid_install(g: &mut Game, pending: PendingProgram) -> Result<(), &'st
         // The suspended damage reaction owns the install continuation.
         return Ok(());
     }
-    if g.rig.tree_install {
-        if g.winner.is_some() {
-            return Ok(());
-        }
-        if g.rig.nested.active() || g.rig.install_triggers.is_some() || g.phase != Phase::Trigger {
-            return Err("Unsupported nested World Tree trigger");
-        }
-        return breach_tools::resume(g);
-    }
     if nested::after_install(g)? {
         return Ok(());
     }
@@ -1393,6 +1386,7 @@ pub(crate) fn mute(g: &mut Game, slot: usize) -> Result<(), &'static str> {
             | "lago_paranoa_shelter"
             | "arruaceiras_crew"
             | "smartware_distributor"
+            | "daily_casts"
             | "the_class_act"
             | "the_twinning"
             | "dreamnet"
@@ -1650,7 +1644,7 @@ pub(crate) fn pump(g: &Game, slot: usize, p: &Installed) -> Option<Action> {
     }
     if let Some(change) = programs::stealth_change(p.id) {
         if change < 0 {
-            if g.phase != Phase::EncounterIce {
+            if g.phase != Phase::EncounterIce || g.run.as_ref()?.redirected {
                 return None;
             }
             let ice = g.run.as_ref()?.encounter.as_ref()?.ice;
@@ -1721,9 +1715,13 @@ pub(crate) fn paid_abilities(g: &Game, slot: usize, p: &Installed) -> impl Itera
         credits::Purpose::Ability
     };
     let ability_pool = credits::money(g, purpose);
+    let encountering = g.phase == Phase::EncounterIce
+        && g.run
+            .as_ref()
+            .is_some_and(|r| !r.redirected && r.encounter.is_some());
     let legal = match card(p.id).id.as_str() {
         "banner" => {
-            g.phase == Phase::EncounterIce
+            encountering
                 && ability_pool >= 2
                 && g.run
                     .as_ref()
@@ -1752,9 +1750,7 @@ pub(crate) fn paid_abilities(g: &Game, slot: usize, p: &Installed) -> impl Itera
             base.credit_cost = Some(2);
             ability_pool >= 2
         }
-        "pelangi" => {
-            g.phase == Phase::EncounterIce && p.used != Some(g.serial) && p.virus.unwrap_or(0) > 0
-        }
+        "pelangi" => encountering && p.used != Some(g.serial) && p.virus.unwrap_or(0) > 0,
         "madani" => {
             mode = Some("install");
             p.used != Some(g.serial) && g.rig.madani.iter().any(|&id| can_install(g, id))
@@ -1762,9 +1758,7 @@ pub(crate) fn paid_abilities(g: &Game, slot: usize, p: &Installed) -> impl Itera
         "prognostic_q_loop" => {
             p.used != Some(g.serial) && ability_pool >= 1 && !g.deal.runner.deck.is_empty()
         }
-        "baklan_bochkin" => {
-            g.phase == Phase::EncounterIce && g.run.as_ref().is_some_and(|r| r.encounter.is_some())
-        }
+        "baklan_bochkin" => encountering,
         "flip_switch" if g.active == Side::Runner => {
             mode = Some("jack-out");
             if g.tags > 0 {
@@ -2491,7 +2485,11 @@ pub(crate) fn audrey_paid(g: &mut Game) -> Result<(), &'static str> {
     let (slot, resume) = g.rig.audrey.take().ok_or("Missing Audrey activation")?;
     // A paid window can still have a run, or even a just-passed ICE.
     // Only the currently active encounter retains this strength change.
-    if resume == Phase::EncounterIce && g.run.as_ref().is_some_and(|r| r.encounter.is_some()) {
+    if resume == Phase::EncounterIce
+        && g.run
+            .as_ref()
+            .is_some_and(|r| !r.redirected && r.encounter.is_some())
+    {
         if g.rig
             .pieces
             .get(slot)
@@ -2722,7 +2720,7 @@ pub fn run_end(g: &mut Game) -> bool {
             .is_some_and(|r| g.identity.mark == Some(r.server))
             && g.rig.mark_ended.replace(g.serial) != Some(g.serial);
         let failed = g.run.as_ref().is_some_and(|r| {
-            !r.successful && r.flagship.is_none() && g.servers.iter().any(|s| s.id == r.server)
+            !r.successful && !r.no_success && g.servers.iter().any(|s| s.id == r.server)
         });
         for (i, p) in g.rig.pieces.iter().enumerate() {
             if p.trash_at_run_end
@@ -2923,6 +2921,11 @@ pub(crate) fn trash_source(g: &mut Game, i: usize) {
 
 /// A Corp trash and a return to the stack do not discount Boi-Tatá.
 pub(crate) fn lose_to_corp(g: &mut Game, i: usize) {
+    // An ice subroutine can trash a program modifying that same
+    // encounter. Its cached strength must reflect the new attachments.
+    if let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut()) {
+        e.bonus -= hosts::contribution(&g.rig.pieces[i], e.site);
+    }
     forced_trash(g, i);
 }
 
@@ -4037,6 +4040,63 @@ mod tests {
                 usize::from(a.answer.unwrap())
             );
             assert!(branch.rig.shelter_ob.is_none());
+        }
+    }
+
+    #[test]
+    fn shelter_pauses_powers_install_until_mill_and_draw_before_next_score_trigger() {
+        let mut g = crate::menu::test_game(
+            Side::Corp,
+            &[
+                "the_powers_that_be",
+                "offworld_office",
+                "tiered_subscription",
+            ],
+            3,
+            10,
+        );
+        let choose = |g: &mut Game, find: fn(&Action) -> bool| {
+            let mut menu = vec![];
+            g.actions(&mut menu);
+            let a = menu.into_iter().find(find).unwrap();
+            g.apply(a).unwrap();
+        };
+        choose(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        for _ in 0..2 {
+            g.apply(action(&g, "continue")).unwrap();
+        }
+        choose(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        g.servers.sites[3].root[0].rezzed = true;
+        g.servers.sites[4].root[0].advancement = 4;
+        g.serial += 2;
+        place(&mut g, id("lago_paranoa_shelter").unwrap(), 0, None).unwrap();
+        g.deal.runner.hand.clear();
+        g.deal.runner.deck = vec![id("strike_fund").unwrap(), id("sure_gamble").unwrap()];
+        let credits = g.credits[0];
+        g.apply(action(&g, "score")).unwrap();
+        choose(&mut g, |a| a.id == id("the_powers_that_be").ok());
+        choose(&mut g, |a| a.id == id("tiered_subscription").ok());
+        choose(&mut g, |a| a.server == Some("new"));
+        assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Runner));
+        assert_eq!(g.credits[0], credits);
+        for accept in [true, false] {
+            let mut branch = g.clone();
+            let mut options = vec![];
+            branch.actions(&mut options);
+            let pick = options
+                .into_iter()
+                .find(|a| a.answer == Some(accept))
+                .unwrap();
+            branch.apply(pick).unwrap();
+            if accept {
+                assert_eq!(branch.phase, Phase::Damage);
+                assert_eq!(branch.credits[0], credits);
+                choose(&mut branch, |a| a.answer == Some(true));
+            }
+            assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Corp));
+            assert_eq!(branch.credits[0], credits + 7);
+            assert_eq!(branch.deal.runner.hand.len(), usize::from(accept));
+            assert!(branch.servers.agenda_id().is_none());
         }
     }
 
@@ -5976,6 +6036,58 @@ mod tests {
     }
 
     #[test]
+    fn simulchip_resumes_after_both_testing_orders_and_lilypad_only_draws_once() {
+        let mut g = game(&[
+            "environmental_testing",
+            "self_modifying_code",
+            "simulchip",
+            "lilypad",
+        ]);
+        g.clicks[RUNNER] = 5;
+        for _ in 0..4 {
+            play(&mut g, "play");
+        }
+        assert_eq!(g.rig.pieces[0].power, Some(3));
+        g.serial += 2;
+        g.credits[RUNNER] = 0;
+        g.deal.runner.deck = vec![id("tremolo").unwrap(); 3];
+        g.apply(action(&g, "run")).unwrap();
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        let chip = menu.iter().find(|a| a.id == id("simulchip").ok()).unwrap();
+        g.apply(*chip).unwrap();
+        for purpose in ["trash", "install"] {
+            let pick = action(&g, "select");
+            assert_eq!(pick.id, id("self_modifying_code").ok());
+            assert_eq!(pick.purpose, Some(purpose));
+            g.apply(pick).unwrap();
+        }
+        g.actions(&mut menu);
+        assert_eq!(menu.len(), 2);
+        for order in menu {
+            let mut branch = g.clone();
+            branch.apply(order).unwrap();
+            let paid = order.id == id("environmental_testing").ok();
+            assert_eq!(branch.credits[RUNNER], if paid { 9 } else { 0 });
+            let draw = action(&branch, "choice");
+            assert_eq!(draw.answer, Some(true));
+            branch.apply(draw).unwrap();
+            assert_eq!(branch.phase, Phase::Initiation);
+            assert_eq!(branch.credits[RUNNER], 9);
+            assert_eq!(branch.deal.runner.hand.len(), 1);
+
+            // Spend the payout through the reinstalled SMC. A second
+            // program this turn cannot offer another LilyPAD draw.
+            branch.apply(action(&branch, "ability")).unwrap();
+            branch.apply(action(&branch, "select")).unwrap();
+            assert_eq!(branch.phase, Phase::Initiation);
+            assert_eq!(branch.credits[RUNNER], 4);
+            assert_eq!(branch.deal.runner.hand.len(), 1);
+            assert_eq!(branch.rig.pieces[1].id, id("tremolo").unwrap());
+        }
+    }
+
+    #[test]
     fn simulchip_rebases_after_cost_and_can_reinstall_the_trashed_program() {
         let mut g = game(&["leech", "simulchip"]);
         play(&mut g, "play");
@@ -7032,6 +7144,35 @@ mod tests {
         tags::removed(&mut g);
         assert_eq!(g.credits[RUNNER], before + 1);
         assert_eq!(basic_draw(&mut g), 2);
+    }
+
+    #[test]
+    fn klevetnik_delays_only_the_targeted_daily_casts_final_payment() {
+        let mut g = game(&["daily_casts", "daily_casts"]);
+        for i in 0..2 {
+            play(&mut g, "play");
+            g.rig.pieces[i].credit = 2;
+        }
+        g.serial += 1;
+        g.active = Side::Corp;
+        let before = g.credits[RUNNER];
+        mute(&mut g, 1).unwrap();
+        assert_eq!(g.credits[RUNNER], before + 2);
+
+        g.serial += 1;
+        g.active = Side::Runner;
+        runner_start(&mut g).unwrap();
+        assert_eq!(g.credits[RUNNER], before + 4);
+        assert_eq!(g.discard[RUNNER], [id("daily_casts").unwrap()]);
+        assert_eq!(g.rig.pieces.len(), 1);
+        assert!(muted(&g, 0));
+        assert_eq!(g.rig.pieces[0].credit, 2);
+
+        g.serial += 2;
+        runner_start(&mut g).unwrap();
+        assert_eq!(g.credits[RUNNER], before + 6);
+        assert!(g.rig.pieces.is_empty());
+        assert_eq!(g.discard[RUNNER], [id("daily_casts").unwrap(); 2]);
     }
 
     #[test]

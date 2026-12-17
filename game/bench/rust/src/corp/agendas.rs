@@ -12,9 +12,13 @@ pub(super) mod search;
 pub(crate) struct State {
     pub(crate) lab: Vec<(usize, Option<&'static str>)>,
     pub(crate) sisyphus: Option<u32>,
+    pub(crate) stegodon: Vec<(usize, u32)>,
     // One counter per scored or stolen Next Big Thing. A spent copy stays
     // in the score area but cannot pay for the ability again.
     charged: Vec<(Side, usize)>,
+    // Paid abilities on scored Corp cards. Keep the counter and last-use
+    // turn with the individual score slot, including across forfeitures.
+    counters: Vec<(usize, u8, Option<u32>)>,
     // Score slots distinguish simultaneous copies. The Corp controls these
     // stolen-active triggers after the Runner's start-of-turn abilities.
     pub(crate) vacheron: Vec<(usize, u8)>,
@@ -325,6 +329,13 @@ pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
     if !matches!(g.phase, Phase::Effect | Phase::Agenda | Phase::Response) {
         return Err("Unsupported nested agenda install trigger");
     }
+    // Preserve both the agenda and the unresolved score queue. The first
+    // root installation interrupts The Powers That Be before the next
+    // score trigger, even when the Runner declines Shelter.
+    if powers(g) && crate::rig::resources::waits(g) {
+        g.phase = Phase::Response;
+        return Ok(());
+    }
     let (id, resume) = g
         .servers
         .agenda
@@ -351,9 +362,54 @@ pub(crate) fn charge(g: &mut Game, side: Side) {
     g.identity.agendas.charged.push((side, i));
 }
 
+pub(crate) fn load_counters(g: &mut Game, count: u8) {
+    let slot = g.scored[0].len() - 1;
+    g.identity.agendas.counters.push((slot, count, None));
+}
+
+pub(crate) fn can_spend(g: &Game, slot: usize) -> bool {
+    g.identity
+        .agendas
+        .counters
+        .iter()
+        .any(|&(i, n, used)| i == slot && n > 0 && used != Some(g.serial))
+}
+
+pub(crate) fn spend(g: &mut Game, slot: usize) -> Result<u8, &'static str> {
+    let (_, n, used) = g
+        .identity
+        .agendas
+        .counters
+        .iter_mut()
+        .find(|(i, n, used)| *i == slot && *n > 0 && *used != Some(g.serial))
+        .ok_or("Unavailable agenda counter")?;
+    // Project Yagi-Uda and Lotus Haze can spend additional counters in the same paid window.
+    *used = (!matches!(
+        card(g.scored[0][slot]).id.as_str(),
+        "project_yagi_uda" | "lotus_haze"
+    ))
+    .then_some(g.serial);
+    *n -= 1;
+    Ok(*n)
+}
+
 pub(crate) fn removed(g: &mut Game, side: Side, i: usize) {
     if side == Side::Corp {
+        g.identity.agendas.counters.retain_mut(|(slot, _, _)| {
+            if *slot == i {
+                return false;
+            }
+            *slot -= usize::from(*slot > i);
+            true
+        });
         g.identity.agendas.lab.retain_mut(|(slot, _)| {
+            if *slot == i {
+                return false;
+            }
+            *slot -= usize::from(*slot > i);
+            true
+        });
+        g.identity.agendas.stegodon.retain_mut(|(slot, _)| {
             if *slot == i {
                 return false;
             }

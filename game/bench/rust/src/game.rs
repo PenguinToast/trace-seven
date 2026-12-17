@@ -609,8 +609,7 @@ impl Game {
             if self.servers.plutus == Some(id) {
                 self.servers.removed.push(id);
             } else {
-                self.archives_public.push(true);
-                self.discard[player].push(id);
+                self.archive(id, true);
             }
         } else {
             self.deal.runner.hand.remove(slot);

@@ -20,6 +20,15 @@ impl AfterTrash {
             Self::Mitra => return mitra::after_trash(g),
             Self::Stavka(instance) => {
                 run.boosted_ice.extend([instance; 5]);
+                // Mycoweb rezzed this copy while its second arrow was firing.
+                // Ob may have paused that arrow across a search and install.
+                if g.phase == Phase::EncounterIce {
+                    if run.encounter.is_none() {
+                        return Err("Unsupported removal of Mycoweb during Ob install");
+                    }
+                    g.side = Side::Runner;
+                    return crate::encounter::prevented(g);
+                }
                 g.side = Side::Corp;
                 g.phase = Phase::ApproachIce;
             }
@@ -96,6 +105,13 @@ pub(crate) fn available(g: &Game, site: Site) -> bool {
 
 pub(super) fn offer(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if available(g, site) {
+        if g.phase == Phase::EncounterIce
+            && g.identity.ob.is_none()
+            && g.run.as_ref().is_some_and(|r| r.ob_rez.is_none())
+            && card(g.servers.get(site).unwrap().id).id == "stavka"
+        {
+            return crate::encounter::offer_stavka(g, site);
+        }
         if (g.phase != Phase::ApproachIce
             && g.identity.ob_rez.is_none()
             && g.run.as_ref().is_none_or(|r| r.ob_rez.is_none()))

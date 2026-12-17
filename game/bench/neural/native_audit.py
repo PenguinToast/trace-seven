@@ -64,7 +64,7 @@ def _verify(i, row, result, digest):
         raise ValueError(f'TS disagreement on deal {i} in {fields}')
 
 
-def audit_games(file, runtime, workers, results, choices, digests):
+def audit_games(file, runtime, workers, results, choices, digests, *, only=None):
     """Verify raw rows before labels, acting seats, chosen indices and outcomes.
 
     Workers receive the original registration pairs and global deal IDs, never
@@ -73,8 +73,13 @@ def audit_games(file, runtime, workers, results, choices, digests):
     _, n, width, command = _schedule(file, runtime, workers)
     _complete(n, results, choices, digests)
 
+    selected = range(n) if only is None else tuple(only)
+    if not selected or len(set(selected)) != len(selected) or any(type(i) is not int or not 0 <= i < n for i in selected):
+        raise ValueError('Invalid replay subset')
+    width = min(width, len(selected))
+
     def check(start):
-        deals = range(start, n, width)
+        deals = selected[start::width]
         requests = ''.join(json.dumps(dict(deal=i, choices=choices[i], complete=True))+'\n' for i in deals)
         out = subprocess.run(command, input=requests.encode(), stdout=subprocess.PIPE, check=True)
         rows = [json.loads(line) for line in out.stdout.splitlines()]
@@ -88,12 +93,29 @@ def audit_games(file, runtime, workers, results, choices, digests):
         return sorted((r for chunk in pool.map(check, range(width)) for r in chunk), key=lambda r: r['deal'])
 
 
+def _can_replace(deal, row):
+    """Allow a declared divergence or valid evidence that contradicts Rust."""
+    if not isinstance(row, dict) or type(row.get('deal')) is not int or row['deal'] != deal:
+        return False
+    if set(row) == {'deal', 'mismatch'}:
+        return type(row['mismatch']) is int and 0 <= row['mismatch'] <= 6000
+    return (set(row) == {'deal', 'winner', 'steps', 'passes', 'digest'}
+            and row['winner'] in ('corp', 'runner') and type(row['steps']) is int
+            and type(row['passes']) is int and 0 <= row['passes'] < row['steps'] <= 6000
+            and isinstance(row['digest'], str) and len(row['digest']) == 64
+            and all(c in '0123456789abcdef' for c in row['digest']))
+
+
 class StreamAudit:
     """Replay completed deals during rollout. Only finish() can accept the batch."""
 
-    def __init__(self, file, runtime, workers):
+    def __init__(self, file, runtime, workers, *, report_mismatch=False):
+        self.runtime = runtime
+        self.report_mismatch = report_mismatch
         self.file = file
         self.raw, self.n, self.width, self.command = _schedule(file, runtime, workers)
+        if report_mismatch:
+            self.command.append('--report-mismatch')
         self._resources = ExitStack()
         self._processes = []
         self._available, self._done = SimpleQueue(), SimpleQueue()
@@ -164,13 +186,17 @@ class StreamAudit:
         self._sent[deal] = frozen
         self._pool.submit(self._replay, deal, frozen).add_done_callback(self._done.put)
 
-    def finish(self, results, choices, digests):
+    def finish(self, results, choices, digests, *, repair=None):
+        """Optionally replace entire disputed games, then require fresh strict evidence."""
+        if self.report_mismatch != (repair is not None):
+            raise ValueError('Mismatch recovery requires an explicit replay handler')
         if self._pool is None or self._sealed:
             raise RuntimeError('Expected an active streaming audit')
         self._sealed = True
         _complete(self.n, results, choices, digests)
         if len(self._sent) != self.n:
             raise ValueError('Missing submitted replay')
+        disputed = {}
         rows = [None] * self.n
         for _ in range(self.n):
             try:
@@ -178,7 +204,12 @@ class StreamAudit:
             except Empty as error:
                 raise TimeoutError('Stalled streaming replay') from error
             deal, row = future.result()
-            _verify(deal, row, results[deal], digests[deal])
+            try:
+                _verify(deal, row, results[deal], digests[deal])
+            except ValueError:
+                if not self.report_mismatch or not _can_replace(deal, row):
+                    raise
+                disputed[deal] = row
             rows[deal] = row
         for proc in self._processes:
             proc.stdin.close()
@@ -191,5 +222,18 @@ class StreamAudit:
             raise ValueError('Replay choices changed after submission')
         if self.file.read_bytes() != self.raw:
             raise ValueError('Manual schedule changed during replay')
+        if disputed:
+            repair(dict(sorted(disputed.items())))
+            # Keep the global deal and both deck lists. A second disagreement,
+            # including on a replacement, is always fatal.
+            for row in audit_games(self.file, self.runtime, self.width, results, choices, digests,
+                                   only=sorted(disputed)):
+                rows[row['deal']] = row
+            if self.file.read_bytes() != self.raw:
+                raise ValueError('Manual schedule changed during recovery')
+            for i, row in enumerate(rows):
+                if i not in disputed and tuple(choices[i]) != self._sent[i]:
+                    raise ValueError('Unrelated choices changed during recovery')
+                _verify(i, row, results[i], digests[i])
         self._finished = True
         return rows
