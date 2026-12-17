@@ -132,7 +132,7 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
     }
     obs.push(server(g.run.as_ref().map(|r| r.server)));
     if let Some(r) = &g.run {
-        let private_rd = g.side.is_corp() && r.server == "rd" && !r.root;
+        let private_rd = g.side.is_corp() && r.access_server() == "rd" && !r.root;
         let shown = if g.phase == Phase::AccessChoice
             || r.stolen_focus.is_some()
             || (!g.side.is_corp() && matches!(g.phase, Phase::Access | Phase::Funding))
@@ -246,7 +246,7 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
     // The suffix can be read without traversing the variable-length zones.
     // These counters affect legal costs, scoring damage, and optional triggers.
     obs.extend([
-        g.hand_limit(Side::Runner) as i32,
+        i32::from(g.hand_size(Side::Runner)),
         i32::from(g.scored_this_turn),
         i32::from(g.identity.runner_used_this_turn(g.serial)),
     ]);

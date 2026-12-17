@@ -119,6 +119,8 @@ pub struct Action {
     pub answer: Option<bool>,
     // Ordered text-only choices with no public mode or answer field.
     pub(crate) first_option: Option<bool>,
+    // Pelangi's public choices carry a label only in the TS oracle.
+    pub(crate) ice_type: Option<u8>,
     pub contribution: Option<i16>,
     pub break_count: Option<u16>,
     pub sub_index: Option<u8>,
@@ -158,6 +160,7 @@ pub struct Game {
     pub clicks: [u8; 2],
     pub points: [i16; 2],
     pub(crate) scored_this_turn: u8,
+    pub(crate) scored_older: bool,
     pub(crate) acted: bool,
     pub discard: [Vec<CardId>; 2],
     pub goals: [u8; 2],
@@ -201,6 +204,7 @@ impl Game {
             clicks: [0; 2],
             points: [0; 2],
             scored_this_turn: 0,
+            scored_older: false,
             acted: false,
             goals: [corp.goal, runner.goal],
             identities: [corp.identity, runner.identity],
@@ -328,7 +332,9 @@ impl Game {
                 } else {
                     for server in self.servers.iter() {
                         let price = crate::identity::run_cost(self, server.id);
+                        let tax = crate::servers::roots::run_clicks(self, server.id);
                         if self.credits[1] < price
+                            || self.clicks[1] <= tax
                             || !crate::servers::roots::can_run(self, server.id)
                         {
                             continue;
@@ -336,6 +342,7 @@ impl Game {
                         out.push(Action {
                             server: Some(server.id),
                             credit_cost: (price > 0).then_some(price),
+                            click_cost: (tax > 0).then(|| tax + 1),
                             ..basic("run")
                         });
                     }
@@ -371,6 +378,7 @@ impl Game {
     fn start(&mut self, side: Side) {
         self.deal.runner_drawn = false;
         self.scored_this_turn = 0;
+        self.scored_older = false;
         self.acted = false;
         if side == Side::Runner {
             self.success = false
@@ -423,7 +431,10 @@ impl Game {
                     if self.winner.is_some()
                         || matches!(
                             self.phase,
-                            Phase::CorpTrigger | Phase::RootChoice | Phase::Identity
+                            Phase::CorpTrigger
+                                | Phase::RootChoice
+                                | Phase::Identity
+                                | Phase::Damage
                         )
                     {
                         return Ok(());
@@ -452,9 +463,15 @@ impl Game {
 
     pub(crate) fn after_action_end(&mut self) {
         crate::identity::action_end(self);
-        self.phase = if self.hand(self.side).len() > self.hand_limit(self.side)
-            && self.servers.skip_discard_turn != Some(self.serial)
-        {
+        let size = self.hand_size(self.side);
+        let discard = self.servers.skip_discard_turn != Some(self.serial);
+        // A negative maximum is visible during the turn. It flatlines the
+        // Runner only at the start of their discard phase, even with no grip.
+        self.phase = if discard && self.side == Side::Runner && size < 0 {
+            self.winner = Some(Side::Corp);
+            self.reason = Some("flatline");
+            Phase::Finished
+        } else if discard && self.hand(self.side).len() > size.max(0) as usize {
             Phase::Discard
         } else {
             Phase::End
@@ -503,14 +520,20 @@ impl Game {
     }
 
     pub fn hand_limit(&self, side: Side) -> usize {
+        self.hand_size(side).max(0) as usize
+    }
+
+    pub(crate) fn hand_size(&self, side: Side) -> i16 {
         if side.is_corp() {
-            crate::corp::hand_limit(self)
+            crate::corp::hand_limit(self) as i16
         } else {
-            self.rig.hand_limit().saturating_sub(usize::from(self.core))
+            self.rig.hand_limit() as i16
+                - i16::from(self.core)
+                - crate::servers::roots::hand_penalty(self) as i16
         }
     }
 
-    pub(crate) fn operation(&mut self, a: Action) -> Result<(), &'static str> {
+    pub(crate) fn operation(&mut self, mut a: Action) -> Result<(), &'static str> {
         let player = self.side as usize;
         if a.dynamic == Some("discard-action") {
             let slot = a.archives.ok_or("Missing Archives slot")?;
@@ -529,6 +552,24 @@ impl Game {
             self.credits[0] += 5 - cost;
             crate::identity::operation(self);
             return Ok(());
+        }
+        if let Some(j) = a.rig_hosted {
+            if self.side != Side::Runner
+                || a.hand.is_some()
+                || a.rig
+                    .and_then(|i| self.rig.pieces.get(i))
+                    .is_none_or(|p| card(p.id).id != "bling")
+                || self.rig.bling.get(j).copied() != a.id
+                || a.id.is_none()
+            {
+                return Err("Invalid Bling play");
+            }
+            // Reuse the ordinary payment path. This temporary slot is
+            // consumed before any subsequent prompt or damage.
+            a.rig_hosted = None;
+            a.rig = None;
+            a.hand = Some(self.deal.runner.hand.len());
+            self.deal.runner.hand.push(self.rig.bling.remove(j));
         }
         let slot = a.hand.ok_or("Missing play slot")?;
         let id = *self.hand(self.side).get(slot).ok_or("Invalid play slot")?;
@@ -588,6 +629,11 @@ impl Game {
             self.servers.pending_prototype = false;
             crate::servers::roots::note_rez(self)?;
         }
+        // The active Runner's run-start reactions can take several actions.
+        // Offer Corp triggers only after priority returns to initiation.
+        if self.phase == Phase::Initiation && !self.servers.subscriptions.is_empty() {
+            crate::servers::roots::subscription_order(self)?;
+        }
         crate::rig::resources::after_install(self)?;
         crate::identity::mirror::finish(self);
         Ok(())
@@ -607,7 +653,7 @@ impl Game {
             && let Some(offer) = self.identity.ob
         {
             crate::servers::replace(self, a)?;
-            if self.phase != Phase::Replace {
+            if !matches!(self.phase, Phase::Replace | Phase::RootChoice) {
                 return crate::identity::ob::after_install(self, offer);
             }
             return Ok(());
@@ -768,6 +814,9 @@ impl Game {
             }
             (Phase::Replace, _) => {
                 crate::servers::replace(self, a)?;
+                if self.phase == Phase::RootChoice {
+                    return Ok(());
+                }
                 if crate::servers::roots::humanoid::after_replacement(self) {
                     return Ok(());
                 }

@@ -262,3 +262,26 @@ The next pass added Corp operation chains with installation and recovery, Runner
 There were no reported state, menu, chance, winner or input differences over the supported prefixes. The previous five groups improved from 572 to 663 completions out of 960. Across all six groups Rust finished 784/1,152, stopped at 367 unsupported effects and reached one oracle limit. The verifier compared 580,251 inputs, including the last menu before each unsupported choice. All 576 starter and Gateway regressions and 433 Corp install probes still pass. Runner install probes match 146/188 complete prefixes and 4,807/4,975 transitions.
 
 The fixed-list gate remains. Some event openings now work even where later choices still require TypeScript. Examples include a Corp stop requiring Shred payment, accepting the second run from Always Have a Backup Plan, a live Charm Offensive trash target and a forced Ganked encounter. Other explicit stops include nested triggers, optional installs, access replacements and still-unimplemented prints. Do not train by keeping only the games Rust happens to finish.
+
+### Targeted plays, rez choices and the seventh mixed group
+
+The two additional probe generators use shuffled Open decks, both registrations and ordinary player actions, including cards outside current Standard legality. Each generator accepts repeated `--card ID` arguments. Omit `--verify` to stream the reference JSONL. A check exits nonzero on a gap, so inspect its counts and first failure even for an expected unsupported interaction.
+
+```powershell
+node --experimental-strip-types bench/rust/play_probe.ts --tensors --verify $sim
+node --experimental-strip-types bench/rust/rez_probe.ts --tensors --verify $sim
+node --experimental-strip-types --test bench/rust/play_probe.test.ts bench/rust/rez_probe.test.ts
+```
+
+The play probes reached all 63 Runner events and 65 Corp operations, including six banned prints. The targeted paths include paying costs, preparing targets, scoring an agenda installed on a previous turn, and later windows for persistent effects. The rez probes reached 93 ice, 35 upgrades and 60 assets. These continue through rez choices and into the next decision with alternatives. Reaching the target in the oracle, matching that transition and completing the prefix are distinct checks.
+
+| Oracle probe | Full prefixes | Unsupported | Matched transitions | Checked inputs |
+|---|---:|---:|---:|---:|
+| Event or operation | 92/128 | 36 | 4,383/4,788 | 4,419 |
+| Rez | 144/188 | 44 | 4,436/4,745 | 4,480 |
+
+Both comparisons had zero rule or input discrepancies. The probes identified missing Myoshu eligibility, Blueberry Diesel's ordering of stack positions, simultaneous install triggers from In the Groove and a missing hosted program in Bumi's rez prompt. The sixth-group regression set now finishes 871/1,152 games. The fresh `port-k` group added 64 Standard and 70 varied completions with 58 unsupported. After corrections all seven groups matched through 721,366 transitions and 721,703 model inputs. Rust completed 1,005/1,344, stopped explicitly in 337, and reached two oracle limits. The 576 starter and Gateway matches and 433 Corp installation prefixes passed. Runner installs reached 148/188 full prefixes, 4,815/4,975 matching transitions.
+
+The verifier now reports `registeredGames` and `cardActions`. The former counts games per registered design regardless of copies. The latter counts selected, named plays, rezzes and activations in the full oracle trajectory and how often Rust also matched their successor state. The seven groups registered 532 designs. Across the three action categories, 477 distinct designs were selected, 442 matched at least once and 45,997 of 54,111 transitions matched. This excludes passive triggers, identities without named actions, and actions with no print in the menu. An early unsupported effect can prevent many later checks, including those for working cards. Keep the unrestricted training gate closed.
+
+Additional native support covers paid and hosted installs, interrupted stack and heap reactions, temporary ice subtypes, replacement breaches, suspended damage during access, turn-start and encounter sequences, run taxes, and ordered Corp installation and rez effects. A returned card can cancel its pending trash trigger. A card hosted by Bling stays outside the grip for damage and hand size.

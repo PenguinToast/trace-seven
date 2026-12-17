@@ -97,12 +97,11 @@ pub(super) fn resolve(g: &mut Game, slot: usize, a: Action) -> Result<(), &'stat
                 let id = g.deal.runner.deck.remove(0);
                 let heap = g.discard[RUNNER].len();
                 g.discard[RUNNER].push(id);
-                if matches!(card(id).id.as_str(), "steelskin_scarring" | "strike_fund") {
-                    crate::encounter::reactions::grip_trash(
-                        g,
-                        heap,
-                        crate::encounter::Resume::Shelter,
-                    );
+                if crate::encounter::reactions::grip_trash(
+                    g,
+                    heap,
+                    crate::encounter::Resume::Shelter,
+                )? {
                     return Ok(());
                 }
                 return after_mill(g);

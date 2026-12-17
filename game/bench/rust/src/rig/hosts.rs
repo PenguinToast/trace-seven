@@ -226,13 +226,17 @@ pub(crate) fn projection(g: &Game, servers: &mut Value, rig: &mut Value) {
         for i in 0..server.ice.len() {
             let site = (server.id, true, i);
             let face = &mut servers[s]["ice"][i];
-            if let Some(strength) = face["strength"].as_i64() {
-                face["strength"] = json!(strength + i64::from(modifier(g, site)));
-            }
-            attach(g, site, face, rig);
+            project_ice(g, site, face, rig);
         }
     }
     rig.as_array_mut().unwrap().retain(|row| !row.is_null());
+}
+
+pub(crate) fn project_ice(g: &Game, site: Site, face: &mut Value, rig: &mut Value) {
+    if let Some(strength) = face["strength"].as_i64() {
+        face["strength"] = json!(strength + i64::from(modifier(g, site)));
+    }
+    attach(g, site, face, rig);
 }
 
 pub(crate) fn attach(g: &Game, site: Site, face: &mut Value, rig: &mut Value) {

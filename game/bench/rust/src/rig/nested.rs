@@ -5,6 +5,8 @@ use super::*;
 #[derive(Clone, Copy, Debug)]
 enum Choice {
     MarkIce(usize),
+    Bling(usize),
+    Knickknack(usize),
     ReturnCopy(CardId),
     Madani(usize),
     GachaInstall,
@@ -49,6 +51,8 @@ impl State {
         match self.choice {
             Some(
                 Choice::MarkIce(i)
+                | Choice::Bling(i)
+                | Choice::Knickknack(i)
                 | Choice::Madani(i)
                 | Choice::Share(i, _)
                 | Choice::Lilypad(i)
@@ -136,6 +140,17 @@ impl State {
             rig[host]["hosted"] = json!([{"id":card(id).id}]);
         }
     }
+}
+
+pub(super) fn knickknack(g: &mut Game, i: usize) {
+    if g.rig.pieces.len() > 1 {
+        g.rig.starting_run = true;
+        offer(g, Choice::Knickknack(i));
+    }
+}
+
+pub(super) fn bling(g: &mut Game, i: usize) {
+    offer(g, Choice::Bling(i));
 }
 
 pub(super) fn mark_ice(g: &mut Game, i: usize) {
@@ -362,7 +377,26 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
                 ..Default::default()
             });
         }
-        Choice::Lilypad(_) => {
+        Choice::Knickknack(source) => {
+            for (i, p) in g.rig.pieces.iter().enumerate() {
+                if i != source {
+                    out.push(Action {
+                        kind: "select",
+                        purpose: Some("trash"),
+                        id: Some(p.id),
+                        rig: Some(i),
+                        ..Default::default()
+                    });
+                }
+            }
+            out.push(Action {
+                kind: "choice",
+                purpose: Some("trash"),
+                mode: Some("decline"),
+                ..Default::default()
+            });
+        }
+        Choice::Lilypad(_) | Choice::Bling(_) => {
             out.extend([true, false].map(|answer| Action {
                 kind: "choice",
                 answer: Some(answer),
@@ -452,6 +486,25 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     let choice = g.rig.nested.choice.take().unwrap();
     let (id, discount) = match choice {
+        Choice::Knickknack(_) => {
+            if let Some(i) = a.rig {
+                let printed = card(g.rig.pieces[i].id).cost.unwrap_or(0);
+                trash_source(g, i);
+                if g.rig.memory() > g.rig.max_memory() {
+                    return Err("Unsupported memory overflow after Knickknack trash");
+                }
+                g.credits[RUNNER] += printed;
+                g.deal.draw(false, 1)?;
+            }
+            g.phase = Phase::Initiation;
+            return resume_triggers(g);
+        }
+        Choice::Bling(_) => {
+            if a.answer == Some(true) {
+                g.rig.bling.push(g.deal.runner.deck.remove(0));
+            }
+            return resume(g, false);
+        }
         Choice::MarkIce(i) => {
             // Follow the physical ice if it moves, never a replacement in its slot.
             g.rig.pieces[i].boomerang = Some(g.servers.get(a.site.unwrap()).unwrap().instance);

@@ -46,6 +46,7 @@ pub(super) fn supported(name: &str) -> bool {
                 | "key_performance_indicators"
                 | "armed_asset_protection"
                 | "backroom_machinations"
+                | "myoshu"
                 | "end_of_the_line"
                 | "measured_response"
                 | "shipment_from_vladisibirsk"
@@ -134,13 +135,15 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
                 g.credits[0] += 2;
             }
         }
-        "backroom_machinations" => {
-            remove_tags(g, 1)?;
+        "backroom_machinations" | "myoshu" => {
+            if name == "backroom_machinations" {
+                remove_tags(g, 1)?;
+            }
             // Added directly to score. This neither scores an installed
             // agenda nor triggers "when scored" or Neurospike.
-            let id = g.resolving.take().ok_or("Missing Backroom Machinations")?;
+            let id = g.resolving.take().ok_or("Missing scoring operation")?;
             g.scored[0].push(id);
-            g.points[0] += 1;
+            g.points[0] += if name == "myoshu" { 2 } else { 1 };
             if g.points[0] >= i16::from(g.goals[0]) {
                 g.phase = Phase::Finished;
                 g.winner = Some(Side::Corp);

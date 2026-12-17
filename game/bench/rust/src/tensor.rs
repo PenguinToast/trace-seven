@@ -111,7 +111,10 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         Phase::IceRez => g.servers.mic.map_or("approach-ice", |p| p.name()),
         Phase::ApproachIce if crate::approach::vacant(g) => "movement",
         _ if g.servers.rez_offer.is_some() => "approach-ice",
-        Phase::BreakerFunding => crate::breakers::funding_phase(g).name(),
+        Phase::BreakerFunding => match crate::breakers::funding_phase(g) {
+            Phase::ApproachIce if crate::approach::vacant(g) => "movement",
+            phase => phase.name(),
+        },
         _ if let Some(p) = g.servers.prompt => match p.resume {
             Phase::Access => "breach",
             phase => phase.name(),
@@ -250,7 +253,7 @@ impl Encoder {
                 i16::from(g.goals[i]) - g.points[i],
                 g.piles(s).deck.len() as i16,
                 g.hand(s).len() as i16,
-                g.hand_limit(s) as i16,
+                g.hand_size(s),
             ]);
             identity[i] = board.len() as i16 + 1;
             let mut identity_face = face(Some(g.identities[i]), 3 + j);
@@ -397,6 +400,15 @@ impl Encoder {
                     row[9] = p.power as i16;
                     row[10] = p.extra.virus.unwrap_or(0) as i16;
                     row[21] = slot as i16 + 1;
+                    if zone == 15
+                        && public
+                        && let Some(e) = g.run.as_ref().and_then(|r| r.encounter.as_ref())
+                        && e.site == (s.id, true, k)
+                    {
+                        for i in 0..3 {
+                            row[23 + i] |= ((e.gained_types >> i) & 1) as i16;
+                        }
+                    }
                     board.push(row);
                     if zone == 15 {
                         if hosted {
@@ -457,9 +469,10 @@ impl Encoder {
             state[24] = phase(run_phase(g, r));
             state[26] = r.position as i16;
             state[27] = r.credits;
-            let shown = if g.phase == Phase::Agenda && (r.server != "rd" || r.root) {
+            let shown = if g.phase == Phase::Agenda && (r.access_server() != "rd" || r.root) {
                 g.servers.agenda_id()
             } else if g.phase == Phase::AccessChoice
+                || (g.phase == Phase::Damage && run_phase(g, r) == "breach")
                 || g.identity.access_reality
                 || r.stolen_focus.is_some()
                 || (g.side == Side::Runner && matches!(g.phase, Phase::Access | Phase::Funding))
@@ -502,7 +515,7 @@ impl Encoder {
             } else {
                 a.purpose.or(a
                     .archives
-                    .filter(|_| a.dynamic != Some("discard-action"))
+                    .filter(|_| g.phase == Phase::SelectAccess)
                     .map(|_| "access"))
             };
             row[1] = if let Some(k) = a.access {

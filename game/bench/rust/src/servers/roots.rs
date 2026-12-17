@@ -14,12 +14,15 @@ enum Step {
     SwapIce,
     Humanoid(humanoid::Choice),
     Mercia,
+    MerciaSite(usize),
+    Cayambe(i16),
     Leo,
     Hype,
     Trieste,
     Turn(turn::Question),
-    Tranquility,
+    Tranquility(AfterGrid),
     PhatOrder(usize),
+    Tiered,
     PowerOrder(rewards::Agenda),
     Phat(usize),
     RezOrder(Site),
@@ -44,6 +47,9 @@ pub(crate) struct Prompt {
 
 impl Prompt {
     pub fn focus(self, g: &Game) -> Value {
+        if matches!(self.step, Step::MerciaSite(_)) {
+            return json!({"id":card(self.id).id});
+        }
         if matches!(self.step, Step::SwapIce) {
             let site = self.site.unwrap();
             let mut face = g
@@ -59,12 +65,19 @@ impl Prompt {
         }
         if matches!(
             self.step,
-            Step::PhatOrder(_) | Step::PowerOrder(_) | Step::RezOrder(_) | Step::Hype
+            Step::PhatOrder(_)
+                | Step::PowerOrder(_)
+                | Step::RezOrder(_)
+                | Step::Hype
+                | Step::Tiered
         ) {
             return Value::Null;
         }
         if let Step::Turn(q) = self.step {
-            if matches!(q, turn::Question::Costa | turn::Question::Holo) {
+            if matches!(
+                q,
+                turn::Question::Costa | turn::Question::Holo | turn::Question::Cayambe
+            ) {
                 return Value::Null;
             }
             if matches!(q, turn::Question::Reveal) {
@@ -162,6 +175,15 @@ pub(super) fn order_rez(g: &mut Game, site: Site) -> Result<bool, &'static str> 
     }
     .open(g);
     Ok(true)
+}
+
+fn load_nihilo(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    let source = g.servers.get_mut(site).ok_or("Missing Nihilo Agent")?;
+    source.power = source
+        .power
+        .checked_add(3)
+        .ok_or("Too many Nihilo power counters")?;
+    Ok(())
 }
 
 pub(crate) fn note_rez(g: &mut Game) -> Result<(), &'static str> {
@@ -286,6 +308,12 @@ pub(crate) fn rez(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static
         | "the_powers_that_be"
         | "tranquility_home_grid"
         | "tiered_subscription"
+        | "janaina_jk_dumont_kindelan"
+        | "cold_site_server"
+        | "isaac_liberdade"
+        | "dr_vientiane_keeling"
+        | "cayambe_grid"
+        | "cybersand_harvester"
         | "daily_quest"
         | "brasilia_government_grid"
         | "daniela_jorge_inacio"
@@ -307,8 +335,11 @@ pub(crate) fn rez(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static
         p.credit += stored;
     }
     p.power = match c.id.as_str() {
-        "nihilo_agent" => 3,
-        "perfect_recall" => 1,
+        "nihilo_agent" => p.power,
+        "perfect_recall" | "dr_vientiane_keeling" => {
+            p.power.checked_add(1).ok_or("Too many power counters")?
+        }
+        "cold_site_server" => p.power,
         _ => 0,
     };
     if c.id == "trieste_model_bioroids" {
@@ -331,6 +362,12 @@ pub(crate) fn rez(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static
         }
         .open(g);
     }
+    if c.id == "nihilo_agent" {
+        if order_rez(g, site)? {
+            return Ok(());
+        }
+        load_nihilo(g, site)?;
+    }
     if c.id == "spin_doctor" {
         if order_rez(g, site)? {
             return Ok(());
@@ -348,6 +385,7 @@ pub(crate) fn click(g: &Game, site: Site, p: &Installed) -> bool {
         "ezam" => g.servers.ice_count() > 1,
         "regolith_mining_license" => p.credit > 0,
         "bass_ch1r180g4" => true,
+        "janaina_jk_dumont_kindelan" | "cold_site_server" => true,
         "calvin_b4l3y" => !g.servers.calvin_used.contains(&(site.0, g.serial)),
         "humanoid_resources" => g.clicks[0] >= 3,
         "the_holo_man" => g.credits[0] >= 4 && g.servers.holo_used != Some(g.serial),
@@ -358,7 +396,7 @@ pub(crate) fn click(g: &Game, site: Site, p: &Installed) -> bool {
 
 fn paid(g: &Game, site: Site, p: &Installed) -> Option<Action> {
     let enabled = match card(p.id).id.as_str() {
-        "moon_pool" | "spin_doctor" | "mavirus" => true,
+        "moon_pool" | "spin_doctor" | "mavirus" | "cybersand_harvester" => true,
         "perfect_recall" => p.power > 0 && g.run.is_some() && !g.deal.corp.hand.is_empty(),
         "charlotte_cacador" => p.advancement > 0,
         "b_1001" => g.tags > 0 && g.run.as_ref().is_some_and(|r| r.server != site.0),
@@ -485,6 +523,20 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let name = card(id).id.as_str();
     if g.phase == Phase::Action {
         // Click quotes have already been checked by corp::apply.
+        if name == "cold_site_server" {
+            let power = &mut g.servers.get_mut(site).unwrap().power;
+            *power = power.checked_add(1).ok_or("Too many power counters")?;
+            g.clicks[0] -= 1;
+            return Ok(());
+        }
+        if name == "janaina_jk_dumont_kindelan" {
+            g.clicks[0] -= 1;
+            let previous = g.servers.remove_root(site, true);
+            g.credits[0] += i16::from(previous.credit);
+            g.deal.corp.hand.push(id);
+            humanoid::offer(g, id, 0);
+            return Ok(());
+        }
         if name == "humanoid_resources" {
             g.clicks[0] -= 3;
             g.servers.remove_root(site, true);
@@ -580,11 +632,12 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         crate::run::finish(g);
         return Ok(());
     }
+    let stored = p.credit;
     let step = match name {
         "spin_doctor" => Step::Recycle,
         "moon_pool" => Step::Trash,
         "mavirus" => Step::Recycle, // trashes itself, no selection
-        "charlotte_cacador" => Step::Recycle,
+        "charlotte_cacador" | "cybersand_harvester" => Step::Recycle,
         _ => return Err("Unsupported Corp paid ability"),
     };
     if g.run.as_ref().is_some_and(|r| r.server == site.0)
@@ -597,6 +650,17 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     g.servers.remove_root(site, true);
     g.passed = false;
+    if name == "cybersand_harvester" {
+        if (card(g.identities[0]).id == "ob_superheavy_logistics_extract_export_excel"
+            && g.identity.corp_used != Some(g.serial))
+            || (stored > 0 && card(g.identities[0]).id == "the_zwicky_group_invisible_hands")
+        {
+            return Err("Unsupported Cybersand trash or income reaction");
+        }
+        g.archive(id, true);
+        g.credits[0] += i16::from(stored);
+        return Ok(());
+    }
     if name == "charlotte_cacador" {
         g.archive(id, true);
         if crate::identity::ob::pause(g, id) {
@@ -631,12 +695,45 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 pub(crate) mod turn;
 
+#[derive(Debug, Clone, Copy)]
+enum AfterGrid {
+    Basic,
+    Operation,
+    Encounter,
+    Ob(crate::identity::ob::Offer),
+    Install(CardId, u8),
+}
+
 pub(super) fn tranquility(g: &mut Game, site: Site) {
+    // A retained Grid fires after replacements and before the source of
+    // the install continues. Ob's card is installed, no longer set aside.
+    let after = if let Some(offer) = g.identity.ob.take() {
+        AfterGrid::Ob(offer)
+    } else if crate::encounter::placing(g) {
+        AfterGrid::Encounter
+    } else if let Some(Prompt {
+        step: Step::Humanoid(humanoid::Choice::Server { source, count, .. }),
+        ..
+    }) = g.servers.prompt
+    {
+        AfterGrid::Install(source, count + 1)
+    } else if g
+        .resolving
+        .is_some_and(|id| card(id).kind == Kind::Operation)
+    {
+        AfterGrid::Operation
+    } else {
+        AfterGrid::Basic
+    };
     Prompt {
         id: g.servers.get(site).unwrap().id,
-        resume: Phase::Response,
+        resume: if matches!(after, AfterGrid::Encounter) {
+            Phase::EncounterIce
+        } else {
+            Phase::Response
+        },
         site: Some(site),
-        step: Step::Tranquility,
+        step: Step::Tranquility(after),
         first: None,
     }
     .open(g);
@@ -721,14 +818,31 @@ fn phat_damage(g: &mut Game, p: Prompt, spend: u8, later: usize) -> Result<(), &
         source.power -= spend;
         source.extra.spent_power = true;
     }
-    crate::encounter::damage(g, 1 + usize::from(spend))?;
-    if later > 0 && g.winner.is_none() {
-        crate::encounter::damage(g, later)?;
-    }
-    if g.winner.is_some() {
+    if crate::encounter::take(
+        g,
+        1 + usize::from(spend),
+        false,
+        Side::Corp,
+        crate::encounter::Resume::Phat(p.resume, later),
+    )? {
         return Ok(());
     }
-    if p.resume == Phase::Access {
+    after_phat(g, p.resume, later)
+}
+
+pub(crate) fn after_phat(g: &mut Game, resume: Phase, later: usize) -> Result<(), &'static str> {
+    if later > 0
+        && crate::encounter::take(
+            g,
+            later,
+            false,
+            Side::Corp,
+            crate::encounter::Resume::Phat(resume, 0),
+        )?
+    {
+        return Ok(());
+    }
+    if resume == Phase::Access {
         g.side = Side::Runner;
         crate::run::next(g)
     } else {
@@ -740,6 +854,19 @@ pub(crate) fn can_run(g: &Game, server: &str) -> bool {
     !server.starts_with("remote")
         || g.servers.first_run == Some(g.serial)
         || !active(g, None, "front_company")
+}
+
+pub(crate) fn run_clicks(g: &Game, server: &str) -> u8 {
+    sources(g)
+        .filter(|(s, p)| s.0 == server && card(p.id).id == "cold_site_server")
+        .fold(0u8, |n, (_, p)| n.saturating_add(p.power))
+}
+
+pub(crate) fn hand_penalty(g: &Game) -> usize {
+    sources(g)
+        .filter(|(_, p)| card(p.id).id == "dr_vientiane_keeling")
+        .map(|(_, p)| usize::from(p.power))
+        .sum()
 }
 
 pub(crate) fn run_start(g: &mut Game) -> Result<(), &'static str> {
@@ -773,13 +900,57 @@ pub(crate) fn run_start(g: &mut Game) -> Result<(), &'static str> {
     if !first {
         return Ok(());
     }
-    let n = sources(g)
+    g.servers.subscriptions = sources(g)
         .filter(|(_, p)| card(p.id).id == "tiered_subscription")
-        .count();
-    if n > 1 {
-        return Err("Unsupported multiple Tiered Subscription triggers");
+        .map(|(site, _)| site)
+        .collect();
+    Ok(())
+}
+
+pub(crate) fn subscription_order(g: &mut Game) -> Result<(), &'static str> {
+    if g.servers.subscriptions.len() > 1 {
+        if g.phase != Phase::Initiation {
+            return Err("Unsupported Runner run-start choice before Tiered Subscriptions");
+        }
+        let site = g.servers.subscriptions[0];
+        Prompt {
+            id: g.servers.get(site).unwrap().id,
+            site: None,
+            resume: Phase::Initiation,
+            first: None,
+            step: Step::Tiered,
+        }
+        .open(g);
+    } else if g.servers.subscriptions.pop().is_some() {
+        g.credits[0] += 1;
     }
-    g.credits[0] += n as i16;
+    Ok(())
+}
+
+pub(crate) fn cayambe(g: &mut Game) -> Result<(), &'static str> {
+    use crate::rig::credits::{Purpose, money};
+    let server = g.run.as_ref().ok_or("Missing approach")?.server;
+    let Some((site, id)) = sources(g)
+        .find(|(s, p)| s.0 == server && card(p.id).id == "cayambe_grid")
+        .map(|(s, p)| (s, p.id))
+    else {
+        return Ok(());
+    };
+    let s = g.servers.iter().find(|s| s.id == server).unwrap();
+    let toll = 2 * s.ice.iter().filter(|p| p.advancement > 0).count() as i16;
+    if money(g, Purpose::Other) < toll {
+        crate::run::finish(g);
+        return Ok(());
+    }
+    Prompt {
+        id,
+        site: Some(site),
+        first: None,
+        resume: Phase::ApproachServer,
+        step: Step::Cayambe(toll),
+    }
+    .open(g);
+    g.side = Side::Runner;
     Ok(())
 }
 
@@ -878,6 +1049,23 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             return;
         }
         Step::Humanoid(q) => return humanoid::choices(g, p, q, out),
+        Step::MerciaSite(_) => {
+            super::quotes(
+                g,
+                Action {
+                    kind: "choice",
+                    purpose: Some("install"),
+                    id: Some(p.id),
+                    ..Default::default()
+                },
+                out,
+            );
+            for a in out {
+                a.id = None;
+                a.credit_cost = a.credit_cost.map(|c| (c - 1).max(0));
+            }
+            return;
+        }
         Step::Mercia => {
             pick.purpose = Some("install");
             for (i, &id) in g.deal.corp.hand.iter().enumerate() {
@@ -941,6 +1129,17 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             return;
         }
         Step::PowerOrder(agenda) => return rewards::choices(g, p, agenda, out),
+        Step::Tiered => {
+            out.extend(g.servers.subscriptions.iter().map(|&site| Action {
+                kind: "choice",
+                purpose: Some("order"),
+                trigger: Some("runStart"),
+                site: Some(site),
+                id: Some(g.servers.get(site).unwrap().id),
+                ..Default::default()
+            }));
+            return;
+        }
         Step::PhatOrder(_) => {
             let option = Action {
                 kind: "choice",
@@ -969,7 +1168,15 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             }));
             return;
         }
-        Step::Tranquility => {
+        Step::Cayambe(_) => {
+            out.extend([true, false].map(|yes| Action {
+                kind: "choice",
+                answer: Some(yes),
+                ..Default::default()
+            }));
+            return;
+        }
+        Step::Tranquility(_) => {
             out.extend([true, false].map(|first| Action {
                 kind: "choice",
                 first_option: Some(first),
@@ -1179,11 +1386,31 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             p.restore(g);
         }
         Step::Mercia => {
-            if a.hand.is_some() {
-                return Err("Unsupported Mercia discounted ice installation and movement");
+            if let Some(hand) = a.hand {
+                Prompt {
+                    id: g.deal.corp.hand[hand],
+                    step: Step::MerciaSite(hand),
+                    ..p
+                }
+                .open(g);
+            } else {
+                p.restore(g);
+                g.after_action_end();
             }
+        }
+        Step::MerciaSite(hand) => {
             p.restore(g);
-            g.after_action_end();
+            g.phase = Phase::Effect;
+            return super::install_from_pile(
+                g,
+                Action {
+                    id: Some(p.id),
+                    hand: Some(hand),
+                    ..a
+                },
+                false,
+                p.site,
+            );
         }
         Step::Leo => {
             p.restore(g);
@@ -1211,6 +1438,8 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             let site = p.site.unwrap();
             if site.1 {
                 crate::approach::on_rez(g, site)?;
+            } else if card(p.id).id == "nihilo_agent" {
+                load_nihilo(g, site)?;
             } else {
                 draw(g, 2);
             }
@@ -1223,6 +1452,13 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
         }
         Step::PowerOrder(agenda) => return rewards::resolve(g, p, agenda, a),
+        Step::Tiered => {
+            g.servers.subscriptions.retain(|&s| Some(s) != a.site);
+            g.credits[0] += 1;
+            p.restore(g);
+            g.side = Side::Runner;
+            return subscription_order(g);
+        }
         Step::PhatOrder(n) => {
             p.restore(g);
             if a.runner_score.is_some() {
@@ -1235,12 +1471,29 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             return phat_offer(g, p, n);
         }
         Step::Phat(later) => return phat_damage(g, p, a.contribution.unwrap() as u8, later),
-        Step::Tranquility => {
+        Step::Cayambe(toll) => {
+            p.restore(g);
+            if a.answer == Some(false) {
+                crate::run::finish(g);
+            } else if toll > 0 && !crate::rig::credits::pay_toll(g, toll, None)? {
+                return Err("Unsupported split Cayambe Grid toll");
+            }
+        }
+        Step::Tranquility(after) => {
             p.restore(g);
             if a.first_option == Some(true) {
                 g.credits[0] += 2;
             } else {
                 draw(g, 1);
+            }
+            if g.winner.is_none() {
+                match after {
+                    AfterGrid::Basic => {}
+                    AfterGrid::Encounter => return crate::encounter::resume_install(g),
+                    AfterGrid::Operation => return crate::effects::after_corp_install(g),
+                    AfterGrid::Install(source, count) => humanoid::offer(g, source, count),
+                    AfterGrid::Ob(offer) => return crate::identity::ob::after_install(g, offer),
+                }
             }
         }
         Step::ReturnResource => {
@@ -1773,7 +2026,10 @@ mod tests {
         assert_eq!(choices.len(), 2);
         assert_eq!(choices[0].hand, Some(1));
         assert_eq!(choices[1].mode, Some("decline"));
-        assert!(g.clone().apply(choices[0]).is_err());
+        let mut install = g.clone();
+        install.apply(choices[0]).unwrap();
+        assert!(options(&install).iter().any(|a| a.server == Some("new")));
+        assert_eq!(install.deal.corp.hand, g.deal.corp.hand);
         g.apply(choices[1]).unwrap();
         assert_eq!(g.phase, Phase::End);
         assert_eq!(g.deal.corp.hand.len(), 2);
@@ -1801,6 +2057,270 @@ mod tests {
         assert_eq!((g.discard[1].len(), g.servers.clone_power), (1, 0));
         crate::encounter::damage(&mut g, 2).unwrap();
         assert_eq!(g.servers.clone_power, 1);
+    }
+
+    #[test]
+    fn keeling_flatlines_only_on_reaching_the_runners_discard_with_negative_hand_size() {
+        let mut g = remote(&["dr_vientiane_keeling"]);
+        assert_eq!(g.hand_size(Side::Runner), 4);
+        g.servers.sites[3].root[0].power = 5;
+        g.phase = Phase::Start;
+        turn::start(&mut g).unwrap();
+        assert_eq!(g.hand_size(Side::Runner), -1);
+        assert!(g.winner.is_none());
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::Action;
+        g.clicks[1] = 0;
+        g.deal.runner.hand.clear();
+        let mut safe = g.clone();
+        safe.servers.sites[3].root[0].rezzed = false;
+        pick(&mut safe, "end-turn");
+        assert_eq!((safe.phase, safe.winner), (Phase::End, None));
+        pick(&mut g, "end-turn");
+        assert_eq!(
+            (g.phase, g.winner, g.reason),
+            (Phase::Finished, Some(Side::Corp), Some("flatline"))
+        );
+    }
+
+    #[test]
+    fn janaina_returns_to_hq_then_reinstalls_herself_for_only_one_click() {
+        let mut g = remote(&["janaina_jk_dumont_kindelan"]);
+        g.phase = Phase::Start;
+        turn::start(&mut g).unwrap();
+        assert_eq!(g.servers.sites[3].root[0].credit, 3);
+        let credits = g.credits[0];
+        g.phase = Phase::Action;
+        g.clicks[0] = 3;
+        pick(&mut g, "ability");
+        assert_eq!(g.credits[0], credits + 3);
+        assert_eq!(g.servers.sites.len(), 3);
+        assert_eq!(
+            g.deal.corp.hand.last(),
+            Some(&id("janaina_jk_dumont_kindelan").unwrap())
+        );
+        answer(&mut g, |a| a.id == id("janaina_jk_dumont_kindelan").ok());
+        answer(&mut g, |a| a.server == Some("new"));
+        assert_eq!((g.phase, g.clicks[0]), (Phase::Response, 2));
+        let placed = &g.servers.sites[3].root[0];
+        assert!(!placed.rezzed);
+        assert_eq!(placed.credit, 0);
+        assert!(g.discard[0].is_empty());
+    }
+
+    #[test]
+    fn tiered_subscription_pays_each_copy_once_then_restores_runner_priority() {
+        let mut g = remote(&["tiered_subscription"]);
+        let mut second = g.servers.sites[3].root[0].clone();
+        second.instance = 2;
+        g.servers.sites[3].root.push(second);
+        let credits = g.credits[0];
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::Action;
+        g.clicks[1] = 4;
+        answer(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        let order = options(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(g.credits[0], credits);
+        for a in order {
+            assert_eq!((a.trigger, a.purpose), (Some("runStart"), Some("order")));
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            assert_eq!(
+                (branch.phase, branch.side),
+                (Phase::Initiation, Side::Runner)
+            );
+            assert_eq!(branch.credits[0], credits + 2);
+            crate::run::finish(&mut branch);
+            branch.phase = Phase::Action;
+            answer(&mut branch, |a| a.kind == "run" && a.server == Some("rd"));
+            assert_eq!(branch.phase, Phase::Initiation);
+            assert_eq!(branch.credits[0], credits + 2);
+        }
+    }
+
+    #[test]
+    fn cold_site_requires_both_resources_and_only_taxes_its_own_server() {
+        let mut g = remote(&["cold_site_server"]);
+        g.phase = Phase::Action;
+        pick(&mut g, "ability");
+        assert_eq!(g.servers.sites[3].root[0].power, 1);
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::Action;
+        g.clicks[1] = 1;
+        g.credits[1] = 1;
+        let quote = |g: &Game| {
+            options(g)
+                .into_iter()
+                .find(|a| a.kind == "run" && a.server == Some("remote1"))
+        };
+        assert!(quote(&g).is_none());
+        assert!(
+            options(&g)
+                .iter()
+                .any(|a| a.kind == "run" && a.server == Some("hq"))
+        );
+        g.clicks[1] = 2;
+        g.credits[1] = 0;
+        assert!(quote(&g).is_none());
+        g.credits[1] = 1;
+        let run = quote(&g).unwrap();
+        assert_eq!((run.click_cost, run.credit_cost), (Some(2), Some(1)));
+        g.apply(run).unwrap();
+        assert_eq!((g.clicks[1], g.credits[1]), (0, 0));
+    }
+
+    #[test]
+    fn cold_site_rechecks_clicks_after_playing_a_run_event() {
+        let mut g = remote(&["cold_site_server"]);
+        let mut tax = g.servers.remove_root(("remote1", false, 0), true);
+        tax.power = 1;
+        g.servers.sites[0].root.push(tax);
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::Action;
+        g.clicks[1] = 1;
+        g.credits[1] = 5;
+        let event = id("transfer_of_wealth").unwrap();
+        g.deal.runner.hand = vec![event];
+        let mut enough = g.clone();
+        enough.clicks[1] = 2;
+        for branch in [&mut g, &mut enough] {
+            answer(branch, |a| a.kind == "play" && a.id == Some(event));
+            assert_eq!(branch.phase, Phase::Effect);
+        }
+        assert_eq!(options(&g).len(), 1);
+        pick(&mut g, "choice");
+        assert!(g.run.is_none());
+        assert_eq!(g.discard[1], [event]);
+        assert_eq!(g.credits[1], 5);
+        answer(&mut enough, |a| a.answer == Some(true));
+        assert_eq!(
+            (enough.phase, enough.clicks[1], enough.credits[1]),
+            (Phase::Initiation, 0, 4)
+        );
+    }
+
+    #[test]
+    fn isaac_moves_before_offering_a_first_advancement_and_only_boosts_advanced_ice() {
+        let mut g = remote(&["isaac_liberdade"]);
+        let mut ice = g.servers.sites[3].root[0].clone();
+        ice.instance = 2;
+        ice.id = id("anvil").unwrap();
+        ice.advancement = 2;
+        g.servers.sites[0].ice.push(ice.clone());
+        ice.instance = 3;
+        ice.advancement = 0;
+        g.servers.sites[0].ice.push(ice);
+        g.phase = Phase::End;
+        turn::end(&mut g).unwrap();
+        answer(&mut g, |a| a.mode == Some("hq"));
+        assert_eq!(g.servers.sites.len(), 3);
+        assert_eq!(g.servers.sites[0].ice_bonus(&g, 0), 2);
+        assert_eq!(g.servers.sites[0].ice_bonus(&g, 1), 0);
+        let menu = options(&g);
+        assert_eq!(menu.len(), 2);
+        assert_eq!(menu[0].site, Some(("hq", true, 1)));
+        assert_eq!(menu[1].mode, Some("decline"));
+        g.apply(menu[0]).unwrap();
+        assert_eq!(g.servers.sites[0].ice[1].advancement, 1);
+        assert_eq!(g.servers.sites[0].ice_bonus(&g, 1), 2);
+        assert_eq!(g.active, Side::Runner);
+    }
+
+    #[test]
+    fn cayambe_charges_per_advanced_ice_not_per_counter_and_returns_to_approach() {
+        let mut g = remote(&["cayambe_grid"]);
+        let mut ice = g.servers.sites[3].root[0].clone();
+        ice.instance = 2;
+        ice.id = id("anvil").unwrap();
+        ice.advancement = 3;
+        g.servers.sites[3].ice.push(ice.clone());
+        ice.instance = 3;
+        ice.advancement = 0;
+        g.servers.sites[3].ice.push(ice);
+        let mut run = crate::run::Run::default();
+        run.server = "remote1";
+        run.position = 1;
+        g.run = Some(run);
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.credits[1] = 2;
+        crate::approach::inward(&mut g).unwrap();
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::RootChoice));
+        let mut decline = g.clone();
+        answer(&mut decline, |a| a.answer == Some(false));
+        assert_eq!(decline.credits[1], 2);
+        assert!(decline.run.is_none());
+        answer(&mut g, |a| a.answer == Some(true));
+        assert_eq!((g.phase, g.credits[1]), (Phase::ApproachServer, 0));
+        assert_eq!(g.run.as_ref().unwrap().position, 0);
+    }
+
+    #[test]
+    fn cybersand_harvests_a_rez_then_trashes_for_the_hosted_amount() {
+        let mut g = remote(&["cybersand_harvester"]);
+        let mut ice = g.servers.sites[3].root[0].clone();
+        ice.id = id("palisade").unwrap();
+        ice.instance = 2;
+        g.servers.sites[0].ice.push(ice);
+        let credits = g.credits[0];
+        crate::servers::after_ice_rez(&mut g, ("hq", true, 0)).unwrap();
+        assert_eq!(g.servers.sites[3].root[0].credit, 2);
+        pick(&mut g, "ability");
+        assert_eq!(g.credits[0], credits + 2);
+        assert_eq!(g.servers.sites.len(), 3);
+        assert_eq!(g.discard[0], [id("cybersand_harvester").unwrap()]);
+    }
+
+    #[test]
+    fn tranquility_only_pays_if_retained_through_the_entire_nested_install() {
+        let mut g = remote(&["tranquility_home_grid", "spin_doctor"]);
+        g.serial += 2;
+        humanoid::offer(&mut g, id("humanoid_resources").unwrap(), 0);
+        answer(&mut g, |a| a.hand == Some(0));
+        answer(&mut g, |a| a.server == Some("remote1"));
+        assert_eq!(g.phase, Phase::Replace);
+        let mut trash = g.clone();
+        answer(&mut trash, |a| a.kind == "select");
+        assert_eq!(trash.phase, Phase::Response);
+        answer(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!(g.phase, Phase::RootChoice);
+        answer(&mut g, |a| a.first_option == Some(true));
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.credits[0], trash.credits[0] + 2);
+        assert_eq!(g.servers.sites[3].root.len(), 2);
+    }
+
+    #[test]
+    fn mercia_discount_is_recomputed_after_selecting_replacements() {
+        let mut g = remote(&["mercia_b4ll4rd", "palisade"]);
+        let mut ice = g.servers.sites[3].root[0].clone();
+        ice.instance = 5;
+        ice.id = id("anvil").unwrap();
+        g.servers.sites[0].ice.push(ice.clone());
+        ice.instance = 6;
+        g.servers.sites[0].ice.push(ice);
+        g.phase = Phase::Action;
+        g.clicks[0] = 0;
+        g.credits[0] = 0;
+        pick(&mut g, "end-turn");
+        answer(&mut g, |a| a.hand == Some(0));
+        answer(&mut g, |a| {
+            a.server == Some("hq") && a.credit_cost == Some(1)
+        });
+        assert!(!options(&g).iter().any(|a| a.mode == Some("decline")));
+        answer(&mut g, |a| a.site == Some(("hq", true, 0)));
+        answer(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!(g.phase, Phase::End);
+        assert_eq!(g.credits[0], 0);
+        assert_eq!(g.servers.sites.len(), 3);
+        assert_eq!(g.servers.sites[0].ice.len(), 2);
+        assert_eq!(g.servers.sites[0].root[0].id, id("mercia_b4ll4rd").unwrap());
     }
 
     #[test]

@@ -36,8 +36,11 @@ pub(crate) fn after_trash(g: &mut Game, id: CardId) {
     }
 }
 
-fn offer(g: &mut Game, id: CardId, count: u8) {
-    let next = if count < 2
+pub(super) fn offer(g: &mut Game, id: CardId, count: u8) {
+    // Janaína returns to HQ and can install herself. Unlike Humanoid
+    // Resources, her single install has no follow-up operation.
+    let single = card(id).id == "janaina_jk_dumont_kindelan";
+    let next = if count < if single { 1 } else { 2 }
         && g.deal
             .corp
             .hand
@@ -45,6 +48,9 @@ fn offer(g: &mut Game, id: CardId, count: u8) {
             .any(|&id| servers::can_install(g, id))
     {
         Choice::Card(count)
+    } else if single {
+        g.phase = Phase::Response;
+        return;
     } else {
         let mut options = Vec::new();
         effects::operation_options(g, &mut options, true);

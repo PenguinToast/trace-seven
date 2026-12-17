@@ -153,7 +153,7 @@ pub fn before_breach(g: &mut Game) -> bool {
         && g.identity.runner_used != Some(g.serial)
         && g.run
             .as_ref()
-            .is_some_and(|r| matches!(r.server, "rd" | "hq") && !r.broke)
+            .is_some_and(|r| matches!(r.access_server(), "rd" | "hq") && !r.broke)
     {
         g.phase = Phase::Identity;
         return true;
@@ -294,6 +294,9 @@ pub(crate) fn ask_reality(g: &mut Game) {
 }
 
 pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
+    if g.rig.eru_cost {
+        return crate::rig::replacement::launch(g);
+    }
     if crate::rig::companions::ending_turn(g) {
         return crate::rig::companions::resume(g);
     }
@@ -518,14 +521,16 @@ pub fn activate(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub fn run_cost(g: &Game, server: &str) -> i16 {
+    let cold_site = i16::from(crate::servers::roots::run_clicks(g, server));
     if corp(g) != EARTH {
-        return 0;
+        return cold_site;
     }
-    if g.identity.flipped {
-        if server.starts_with("remote") { 6 } else { 0 }
-    } else {
-        i16::from(server == "hq")
-    }
+    cold_site
+        + if g.identity.flipped {
+            if server.starts_with("remote") { 6 } else { 0 }
+        } else {
+            i16::from(server == "hq")
+        }
 }
 
 pub fn success(g: &mut Game, server: &str) {
@@ -803,8 +808,8 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 if g.run.as_ref().is_some_and(|r| {
                     ((r.stolen_focus.is_some() || g.identity.access_reality)
                         && r.central > 0
-                        && matches!(r.server, "hq" | "rd"))
-                        || (g.identity.access_reality && r.server == "rd" && !r.root)
+                        && matches!(r.access_server(), "hq" | "rd"))
+                        || (g.identity.access_reality && r.access_server() == "rd" && !r.root)
                 }) {
                     return Err("Unsupported Reality Plus draw during central multiaccess");
                 }

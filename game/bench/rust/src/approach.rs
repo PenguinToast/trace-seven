@@ -37,7 +37,8 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     }
     match name {
         "envelopment" => p.power = 4,
-        "piranhas" if g.phase != Phase::ApproachIce => {
+        // Send a Message explicitly waives all costs, including liability.
+        "piranhas" | "valentao" if !matches!(g.phase, Phase::ApproachIce | Phase::Agenda) => {
             if crate::identity::editorial::available(g) {
                 return Err("Unsupported Editorial Division nested Piranhas rez");
             }
@@ -129,10 +130,13 @@ pub(crate) fn rez_focus(g: &Game) -> Value {
         return serde_json::json!({"id":"m_i_c"});
     }
     let site = g.servers.rez_offer.unwrap();
-    g.servers
+    let mut face = g
+        .servers
         .get(site)
         .unwrap()
-        .projection(site.0.starts_with("remote"), Some(Side::Corp))
+        .projection(site.0.starts_with("remote"), Some(Side::Corp));
+    crate::rig::hosts::project_ice(g, site, &mut face, &mut g.rig.projection());
+    face
 }
 
 fn trojans(g: &Game) -> Vec<Action> {
@@ -171,6 +175,14 @@ pub(crate) fn rez_options(g: &Game, out: &mut Vec<Action>) {
         return;
     }
     let site = g.servers.rez_offer.unwrap();
+    if liability(g, site) {
+        out.extend([true, false].map(|publicity| Action {
+            kind: "choice",
+            first_option: Some(publicity),
+            ..Default::default()
+        }));
+        return;
+    }
     if matches!(
         card(g.servers.get(site).unwrap().id).id.as_str(),
         "stavka" | "hakarl_1_0"
@@ -250,6 +262,15 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Ok(());
     }
     let site = g.servers.rez_offer.unwrap();
+    if liability(g, site) {
+        g.servers.rez_offer = None;
+        g.phase = Phase::ApproachIce;
+        let fee = quote(g, site, g.servers.get(site).unwrap())
+            .and_then(|a| a.credit_cost)
+            .ok_or("Missing liability rez cost")?;
+        g.credits[0] -= fee;
+        return finish_rez(g, site, a.first_option.unwrap());
+    }
     if matches!(
         card(g.servers.get(site).unwrap().id).id.as_str(),
         "stavka" | "hakarl_1_0"
@@ -362,6 +383,9 @@ pub fn inward(g: &mut Game) -> Result<(), &'static str> {
     {
         return Err("Unsupported Letheia Nisei psi");
     }
+    if g.phase == Phase::ApproachServer {
+        return crate::servers::roots::cayambe(g);
+    }
     Ok(())
 }
 
@@ -430,6 +454,31 @@ pub(crate) fn pass_click(g: &mut Game, site: Site, simultaneous: bool) -> Result
     Ok(())
 }
 
+fn liability(g: &Game, site: Site) -> bool {
+    matches!(
+        card(g.servers.get(site).unwrap().id).id.as_str(),
+        "valentao" | "piranhas"
+    )
+}
+
+fn finish_rez(g: &mut Game, site: Site, publicity: bool) -> Result<(), &'static str> {
+    if liability(g, site) {
+        if publicity {
+            if crate::identity::editorial::gain(
+                g,
+                crate::identity::editorial::Resume::Liability(site),
+            ) {
+                return Ok(());
+            }
+        } else {
+            g.tags -= 1;
+            crate::rig::tags::removed(g);
+        }
+    }
+    g.servers.get_mut(site).unwrap().rezzed = true;
+    crate::servers::after_ice_rez(g, site)
+}
+
 pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
     if action.kind == "rez" {
         let site = action.site.ok_or("Missing ice target")?;
@@ -440,20 +489,14 @@ pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
         if action.credit_cost.unwrap() > 0 && crate::servers::roots::grid_funds(g, site.0) > 0 {
             return Err("Unsupported Mahkota rez funding");
         }
-        g.credits[0] -= action.credit_cost.unwrap();
-        if card(action.id.unwrap()).id == "piranhas"
-            && crate::identity::editorial::gain(
-                g,
-                crate::identity::editorial::Resume::Liability(site),
-            )
-        {
-            g.passed = false;
+        g.passed = false;
+        if liability(g, site) && g.tags > 0 {
+            g.phase = Phase::IceRez;
+            g.servers.rez_offer = Some(site);
             return Ok(());
         }
-        g.servers.get_mut(site).unwrap().rezzed = true;
-        crate::servers::after_ice_rez(g, site)?;
-        g.passed = false;
-        return Ok(());
+        g.credits[0] -= action.credit_cost.unwrap();
+        return finish_rez(g, site, true);
     }
     if !matches!(g.phase, Phase::ApproachIce | Phase::Inward) || g.run.is_none() {
         return Err("Expected a run approach window");
@@ -560,6 +603,34 @@ mod tests {
         pass(&mut g);
         pass(&mut g);
         g
+    }
+
+    #[test]
+    fn liability_waits_to_charge_the_rez_cost_until_the_tag_choice() {
+        let mut g = approach(false);
+        let site = ("rd", true, 1);
+        *g.servers.get_mut(site).unwrap() = installed("valentao");
+        g.tags = 1;
+        pass(&mut g);
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.kind == "rez" && a.site == Some(site))
+            .unwrap();
+        let cost = rez.credit_cost.unwrap();
+        g.apply(rez).unwrap();
+        assert_eq!((g.phase, g.credits[0]), (Phase::IceRez, 6));
+        assert!(!g.servers.get(site).unwrap().rezzed);
+        assert_eq!(menu(&g).len(), 2);
+        for (index, choice) in menu(&g).into_iter().enumerate() {
+            let mut branch = g.clone();
+            branch.apply(choice).unwrap();
+            assert_eq!(branch.credits[0], 6 - cost);
+            assert_eq!(
+                (branch.bad_pub, branch.tags),
+                if index == 0 { (1, 1) } else { (0, 0) }
+            );
+            assert!(branch.servers.get(site).unwrap().rezzed);
+        }
     }
 
     #[test]

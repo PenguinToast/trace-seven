@@ -129,24 +129,34 @@ impl Server {
     /// Only modifiers printed on the host disappear under Hush. Run effects,
     /// other ice and hosted programs modify the resulting strength separately.
     pub(crate) fn ice_bonus(&self, g: &Game, k: usize) -> i16 {
-        if crate::rig::hosts::attached(g, (self.id, true, k), "hush") {
-            return 0;
-        }
         let p = &self.ice[k];
-        match card(p.id).id.as_str() {
-            "bathynomus" if self.id == "archives" => 3,
-            "boto" if g.points[0].max(g.points[1]) >= 4 => 2,
-            "capacitor" if g.tags > 0 => 2,
-            "hagen" => {
-                -(g.rig
-                    .pieces
-                    .iter()
-                    .filter(|q| has_subtype(card(q.id), "icebreaker"))
-                    .count() as i16)
-            }
-            "scatter_field" if self.ice.len() == 1 => 4,
-            _ => p.printed_bonus(self.id.starts_with("remote")),
+        let boosted = if p.advancement > 0 {
+            2 * self
+                .root
+                .iter()
+                .filter(|q| q.rezzed && card(q.id).id == "isaac_liberdade")
+                .count() as i16
+        } else {
+            0
+        };
+        if crate::rig::hosts::attached(g, (self.id, true, k), "hush") {
+            return boosted;
         }
+        boosted
+            + match card(p.id).id.as_str() {
+                "bathynomus" if self.id == "archives" => 3,
+                "boto" if g.points[0].max(g.points[1]) >= 4 => 2,
+                "capacitor" if g.tags > 0 => 2,
+                "hagen" => {
+                    -(g.rig
+                        .pieces
+                        .iter()
+                        .filter(|q| has_subtype(card(q.id), "icebreaker"))
+                        .count() as i16)
+                }
+                "scatter_field" if self.ice.len() == 1 => 4,
+                _ => p.printed_bonus(self.id.starts_with("remote")),
+            }
     }
 }
 
@@ -162,6 +172,7 @@ enum Origin {
 struct Pending {
     id: CardId,
     origin: Origin,
+    mercia: Option<Site>,
     free: bool,
     split_discount: i16,
     site: usize,
@@ -181,7 +192,7 @@ impl Pending {
         self.free
             || !self.ice
             || (self.row(&g.servers).len() - self.trash.len()) as i16
-                <= g.credits[0] + self.split_discount
+                <= g.credits[0] + self.split_discount + i16::from(self.mercia.is_some())
     }
 }
 
@@ -212,6 +223,7 @@ pub struct Servers {
     root_installs: Vec<(&'static str, u32)>,
     pub(crate) holo_used: Option<u32>,
     pub(crate) first_run: Option<u32>,
+    pub(crate) subscriptions: Vec<Site>,
     pub(crate) first_archives: Option<u32>,
     pub(crate) last_success: Vec<(&'static str, u32)>,
     pub(crate) removed: Vec<CardId>,
@@ -260,6 +272,7 @@ impl Default for Servers {
             root_installs: Vec::new(),
             holo_used: None,
             first_run: None,
+            subscriptions: Vec::new(),
             first_archives: None,
             last_success: Vec::new(),
             removed: Vec::new(),
@@ -414,6 +427,23 @@ pub fn requirement(g: &Game, id: CardId) -> Option<u8> {
 }
 
 pub(crate) fn after_ice_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    if roots::active(g, None, "cybersand_harvester") {
+        let id = g.servers.get(site).unwrap().id;
+        let mut live = roots::sources(g).filter(|(_, p)| card(p.id).id == "cybersand_harvester");
+        let slot = live.next().unwrap().0;
+        if live.next().is_some()
+            || roots::active(g, None, "working_prototype")
+            || matches!(
+                card(id).id.as_str(),
+                "ping" | "anemone" | "hafrun" | "unsmiling_tsarevna" | "hakarl_1_0" | "stavka"
+            )
+        {
+            return Err("Unsupported simultaneous Cybersand rez triggers");
+        }
+        drop(live);
+        let stored = &mut g.servers.get_mut(slot).unwrap().credit;
+        *stored = stored.checked_add(2).ok_or("Too many Cybersand credits")?;
+    }
     if g.run.as_ref().is_some_and(|r| r.server == site.0)
         && !crate::rig::hosts::attached(g, site, "hush")
         && matches!(
@@ -497,6 +527,12 @@ pub(crate) fn check_ice_rez(g: &Game, id: CardId) -> Result<(), &'static str> {
             | "hafrun"
             | "drafter"
             | "ansel_1_0"
+            | "ansel_2_0"
+            | "colossus"
+            | "hammer"
+            | "knowledge_seeker"
+            | "lethe"
+            | "valentao"
             | "unsmiling_tsarevna"
             | "ablative_barrier"
             | "klevetnik"
@@ -504,8 +540,11 @@ pub(crate) fn check_ice_rez(g: &Game, id: CardId) -> Result<(), &'static str> {
     ) {
         return Err("Unsupported ice rez");
     }
-    if c.id == "piranhas" && (g.tags > 0 || g.phase == Phase::Agenda) {
-        return Err("Unsupported Piranhas additional cost choice");
+    if matches!(c.id.as_str(), "valentao" | "piranhas")
+        && g.tags > 0
+        && !matches!(g.phase, Phase::ApproachIce | Phase::Agenda)
+    {
+        return Err("Unsupported nested liability rez cost");
     }
     if (g.run.is_some()
         && card(g.identities[0]).id == "thunderbolt_armaments_peace_through_power"
@@ -623,10 +662,15 @@ pub fn quotes(g: &Game, play: Action, out: &mut Vec<Action>) {
 
 /// The copy stays in its original pile through all replacement decisions.
 pub fn install(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    install_from_pile(g, a, false)
+    install_from_pile(g, a, false, None)
 }
 
-fn install_from_pile(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static str> {
+fn install_from_pile(
+    g: &mut Game,
+    a: Action,
+    teia: bool,
+    mercia: Option<Site>,
+) -> Result<(), &'static str> {
     let subroutine = g.phase == Phase::EncounterChoice;
     let reanimation = g.phase == Phase::Effect
         && g.resolving
@@ -720,14 +764,25 @@ fn install_from_pile(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static
     if reanimation && (!ice || !matches!(origin, Origin::Archives(_))) {
         return Err("Invalid Reanimation Protocol target");
     }
-    if !teia && !reanimation && a.credit_cost != Some(if free { 0 } else { fee }) {
+    if mercia.is_some() && (!ice || card(g.identities[0]).id == "a_teia_ip_recovery") {
+        return Err("Unsupported Mercia install trigger");
+    }
+    let quote = (fee - i16::from(mercia.is_some())).max(0);
+    if !free
+        && quote > 0
+        && roots::sources(g).any(|(_, p)| p.credit > 0 && card(p.id).id == "cybersand_harvester")
+    {
+        return Err("Unsupported Cybersand install funding");
+    }
+    if !teia && !reanimation && a.credit_cost != Some(if free { 0 } else { quote }) {
         return Err("Invalid install quote");
     }
     if !ice
         && roots::active(g, Some(dest), "tranquility_home_grid")
         && !g.servers.root_installs.contains(&(dest, g.serial))
-        && (!use_click
-            || matches!(origin, Origin::Rd(_))
+        && (matches!(origin, Origin::Rd(_))
+            || g.servers.agenda_id().is_some()
+            || (!use_click && !subroutine && g.phase != Phase::Effect && held.is_none())
             || card(g.identities[0]).id == "a_teia_ip_recovery"
             || card(g.identities[0]).id == crate::identity::BANGUN && c.kind == Kind::Agenda)
     {
@@ -754,6 +809,7 @@ fn install_from_pile(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static
     let mut pending = Pending {
         id,
         origin,
+        mercia,
         free,
         split_discount: if reanimation { 10 } else { 0 },
         site,
@@ -879,7 +935,7 @@ fn finish(g: &mut Game, mut pending: Pending) {
         return;
     }
     if pending.ice && !pending.free {
-        g.credits[0] -= row.len() as i16;
+        g.credits[0] -= (row.len() as i16 - i16::from(pending.mercia.is_some())).max(0);
     }
     match pending.origin {
         Origin::Rd(slot) => {
@@ -918,6 +974,22 @@ fn finish(g: &mut Game, mut pending: Pending) {
         seen: faceup,
     });
     let server = s.id;
+    if let Some(site) = pending.mercia {
+        if server != site.0 {
+            // Removing the last card in the original remote may shift the
+            // destination, so find it by its stable server name.
+            let upgrade = g.servers.remove_root(site, true);
+            g.servers
+                .sites
+                .iter_mut()
+                .find(|s| s.id == server)
+                .unwrap()
+                .root
+                .push(upgrade);
+        }
+        g.after_action_end();
+        return;
+    }
     if card(g.identities[0]).id == crate::identity::BANGUN && card(pending.id).kind == Kind::Agenda
     {
         g.identity.bangun = Some((server, false, row.len() - 1));
@@ -1041,7 +1113,7 @@ pub(crate) fn teia_resolve(g: &mut Game, a: Action) -> Result<(), &'static str> 
     if !teia_eligible(id, server) || a != teia_pick(id, hand, server) {
         return Err("Invalid A Teia install");
     }
-    install_from_pile(g, a, true)?;
+    install_from_pile(g, a, true, None)?;
     if g.phase == Phase::Teia {
         g.phase = Phase::Response;
     }
