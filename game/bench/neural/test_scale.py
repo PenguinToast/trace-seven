@@ -36,6 +36,10 @@ class ScaleTest(unittest.TestCase):
             for s in steps:
                 self.assertTrue(not s['past'] or 0 < s['past'] < s['start'])
             self.assertEqual([s['end'] for s in steps if s['evaluate']], [4096, 16384])
+        long_run = list(schedule(65536, 2048))
+        for lane in ('scratch', 'imitation'):
+            self.assertEqual([s['end'] for s in long_run if s['evaluate'] and s['lane'] == lane],
+                             [4096, 16384, 32768, 49152, 65536])
 
     def test_ablation_only_masks_other_registration(self):
         state = torch.tensor([[0], [1]])

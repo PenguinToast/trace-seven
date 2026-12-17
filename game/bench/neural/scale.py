@@ -54,7 +54,7 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
             step = dict(lane=lane, start=start, end=end,
                         curriculum=.5 if start < 4096 else .2 if start < 16384 else .1,
                         past=max(0, start - block), lr=rate * (1 + start / 16384) ** -.5,
-                        evaluate=end in (4096, 16384, 32768, 65536) or end == total)
+                        evaluate=end == 4096 or end % 16384 == 0 or end == total)
             if scratch_style and lane == 'scratch' and step['past']:
                 step['past_style'] = scratch_style
             if hazards[lane] != 'none':
