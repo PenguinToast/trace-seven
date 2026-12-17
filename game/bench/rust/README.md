@@ -245,3 +245,20 @@ The existing 768 games now finish 462 (up from 402), with 305 explicit stops and
 | port-i | 56 + 54 | 0 | 82 | 79,020 | 79,102 |
 
 All 433,837 compared inputs matched. There were 572 complete games of 960. A match through the last supported menu says nothing about the remainder of an interrupted trajectory. All 576 starter/Gateway regression games and 433 Corp installation probes passed. Runner install coverage rose to 141/188 (4,787/4,975 transitions). Keep the gate in place for arbitrary registrations. These checks measure execution and observation parity only.
+
+### Ordering, draw interruptions and run events
+
+The next pass added Corp operation chains with installation and recovery, Runner installs and resource triggers, first-draw interruptions during paid actions, events and success, and run timing including restricted accesses. The new port-j traces exposed three errors. Two Perfect Recall copies now offer an ordered reaction. Poison Vial no longer supplies an automatic break the engine does not offer. Audrey gains a counter only after ordinary trash reactions. Reuse all earlier traces after each correction. The new seeds became regression cases when used for debugging.
+
+| Manual suite | Standard + varied completions | Step limits | Explicit stops | Applied transitions | Matched compact inputs |
+|---|---:|---:|---:|---:|---:|
+| port-e | 74 + 67 | 1 | 50 | 100,090 | 100,140 |
+| port-f | 62 + 66 | 0 | 64 | 100,722 | 100,786 |
+| port-g | 66 + 66 | 0 | 60 | 99,692 | 99,752 |
+| port-h | 64 + 60 | 0 | 68 | 90,263 | 90,331 |
+| port-i | 70 + 68 | 0 | 54 | 94,441 | 94,495 |
+| port-j | 57 + 64 | 0 | 71 | 94,676 | 94,747 |
+
+There were no reported state, menu, chance, winner or input differences over the supported prefixes. The previous five groups improved from 572 to 663 completions out of 960. Across all six groups Rust finished 784/1,152, stopped at 367 unsupported effects and reached one oracle limit. The verifier compared 580,251 inputs, including the last menu before each unsupported choice. All 576 starter and Gateway regressions and 433 Corp install probes still pass. Runner install probes match 146/188 complete prefixes and 4,807/4,975 transitions.
+
+The fixed-list gate remains. Some event openings now work even where later choices still require TypeScript. Examples include a Corp stop requiring Shred payment, accepting the second run from Always Have a Backup Plan, a live Charm Offensive trash target and a forced Ganked encounter. Other explicit stops include nested triggers, optional installs, access replacements and still-unimplemented prints. Do not train by keeping only the games Rust happens to finish.

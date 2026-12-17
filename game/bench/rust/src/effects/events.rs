@@ -19,6 +19,10 @@ pub(super) fn supported(name: &str) -> bool {
             | "chrysopoeian_skimming"
             | "the_price"
             | "rigging_up"
+            | "scrounge"
+            | "charm_offensive"
+            | "shred"
+            | "always_have_a_backup_plan"
             | "maintenance_access"
             | "reprise"
             | "blueberry_diesel"
@@ -48,12 +52,14 @@ pub(super) fn choice_event(g: &Game, name: &str) -> bool {
             | "chrysopoeian_skimming"
             | "the_price"
             | "rigging_up"
+            | "scrounge"
             | "privileged_access"
             | "in_the_groove"
             | "running_hot"
             | "finality"
             | "chastushka"
-    ) || name == "blueberry_diesel"
+    ) || (name == "always_have_a_backup_plan" && g.effect.mode == Some("offer-retry"))
+        || name == "blueberry_diesel"
         || (name == "reprise" && g.effect.mode != Some("run"))
         || (g.run.is_some()
             && matches!(
@@ -85,7 +91,9 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             }
             return after_cost(g, name);
         }
-        "maintenance_access" | "privileged_access" => return auto_run(g, "archives"),
+        "maintenance_access" | "privileged_access" | "charm_offensive" => {
+            return auto_run(g, "archives");
+        }
         "joy_ride" | "khusyuk" | "illumination" => return auto_run(g, "rd"),
         "chastushka" | "burner" => return auto_run(g, "hq"),
         "blueberry_diesel" if g.deal.runner.deck.is_empty() => finish(g),
@@ -127,6 +135,13 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             }
             price_next(g)
         }
+        "scrounge" => {
+            let mut targets = vec![];
+            installs(g, name, &mut targets);
+            if targets.is_empty() {
+                after_scrounge(g);
+            }
+        }
         "rigging_up" => install_or_finish(g, name),
         _ => {}
     }
@@ -154,6 +169,7 @@ fn install_or_finish(g: &mut Game, name: &str) {
 
 fn discount(name: &str) -> i16 {
     match name {
+        "scrounge" => 0,
         "privileged_access" => 2,
         "bahia_bands" | "illumination" => 1,
         _ => 3,
@@ -161,7 +177,7 @@ fn discount(name: &str) -> i16 {
 }
 
 fn installs(g: &Game, name: &str, out: &mut Vec<Action>) {
-    let heap = matches!(name, "the_price" | "privileged_access");
+    let heap = matches!(name, "the_price" | "privileged_access" | "scrounge");
     let source = if heap {
         &g.discard[1]
     } else {
@@ -171,6 +187,7 @@ fn installs(g: &Game, name: &str, out: &mut Vec<Action>) {
     for (i, &id) in source.iter().enumerate().skip(g.effect.heap_start) {
         let kind = card(id).kind;
         if (name == "rigging_up" && !matches!(kind, Kind::Hardware | Kind::Program))
+            || (name == "scrounge" && kind != Kind::Program)
             || (name == "privileged_access" && kind != Kind::Resource)
             || !rig::can_install_discount(g, id, discount)
         {
@@ -186,7 +203,7 @@ fn installs(g: &Game, name: &str, out: &mut Vec<Action>) {
             ..Default::default()
         });
     }
-    if (heap || name == "illumination") && !out.is_empty() {
+    if name != "scrounge" && (heap || name == "illumination") && !out.is_empty() {
         out.push(choice("decline", Some("install")))
     }
 }
@@ -282,8 +299,41 @@ pub(crate) fn before_breach(g: &mut Game) -> Result<bool, &'static str> {
     Ok(false)
 }
 
+// The second choice is optional even if there was no legal install.
+// Rebuild the heap after replacing or funding a program.
+pub(crate) fn after_scrounge(g: &mut Game) {
+    if g.discard[1]
+        .iter()
+        .any(|&id| card(id).kind == Kind::Program)
+    {
+        g.effect.mode = Some("bottom");
+        g.phase = Phase::Effect;
+    } else {
+        finish(g);
+    }
+}
+
 pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
     match name {
+        "scrounge" if g.effect.mode == Some("bottom") => {
+            for (i, &id) in g.discard[1].iter().enumerate() {
+                if card(id).kind == Kind::Program {
+                    out.push(Action {
+                        kind: "select",
+                        purpose: Some("discard"),
+                        id: Some(id),
+                        heap: Some(i),
+                        ..Default::default()
+                    });
+                }
+            }
+            out.push(choice("decline", Some("discard")));
+        }
+        "always_have_a_backup_plan" => out.extend([true, false].map(|answer| Action {
+            kind: "choice",
+            answer: Some(answer),
+            ..Default::default()
+        })),
         "burner" => selection::burner_options(g, out),
         "blueberry_diesel" => {
             out.extend(
@@ -394,9 +444,9 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
     }
 }
 
-/// Replacement and funding prompts can interrupt a success event. Consume
-/// this mode only once the selected card is actually in play.
-pub(crate) fn after_run_install(g: &mut Game) -> Result<(), &'static str> {
+/// A success mode can pause at a replacement, payment or first draw.
+/// Consume the mode only once its action has actually completed.
+pub(crate) fn after_run_mode(g: &mut Game) -> Result<(), &'static str> {
     if g.winner.is_some() {
         return Ok(());
     }
@@ -424,9 +474,7 @@ fn bahia(g: &mut Game, a: Action) -> Result<(), &'static str> {
         let mode = a.mode.ok_or("Missing Bahia Bands mode")?;
         g.effect.first_mode = Some(mode);
         match mode {
-            DRAW => {
-                g.deal.draw(false, 2)?;
-            }
+            DRAW => return crate::rig::bahia_draw(g),
             INSTALL => {
                 let mut targets = vec![];
                 installs(g, "bahia_bands", &mut targets);
@@ -520,6 +568,20 @@ pub(crate) fn sabotage_trash(g: &mut Game, mut picked: Vec<usize>, amount: usize
 
 pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'static str> {
     match name {
+        "scrounge" if g.effect.mode == Some("bottom") => {
+            if a.mode != Some("decline") {
+                let slot = a.heap.ok_or("Expected a heap program")?;
+                g.deal.runner.deck.push(g.discard[1].remove(slot));
+            }
+        }
+        "scrounge" => return install(g, name, a),
+        "always_have_a_backup_plan" => {
+            if a.answer.ok_or("Missing run retry decision")? {
+                return Err("Unsupported Backup Plan nested run and bypass");
+            }
+            crate::run::finish(g);
+            return Ok(());
+        }
         "burner" => return selection::place(g, a),
         "blueberry_diesel" => {
             if let Some(i) = a.stack_slot {

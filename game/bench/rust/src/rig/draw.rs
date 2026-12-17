@@ -3,10 +3,20 @@
 use super::{Action, Game, Phase, Side, card};
 
 #[derive(Clone, Copy, Debug)]
+pub(super) enum Resume {
+    Window(Phase),
+    EndTurn,
+    Vic,
+    Event,
+    Bahia,
+    Success { credits: i16 },
+}
+
+#[derive(Clone, Copy, Debug)]
 pub(super) struct Selection {
     pub(super) slot: usize,
     count: usize,
-    end: bool,
+    resume: Resume,
 }
 
 impl Selection {
@@ -41,21 +51,89 @@ impl Selection {
         g.deal.runner.deck.push(id);
         g.rig.drawing = None;
         g.deal.runner_drawn = true;
-        draw(g, self.count, self.end)
+        g.deal.draw(false, self.count)?;
+        match self.resume {
+            Resume::Window(window) => g.phase = window,
+            Resume::EndTurn => g.finish_turn(),
+            Resume::Vic => finish_vic(g),
+            Resume::Event => crate::effects::finish(g),
+            Resume::Bahia => return crate::effects::after_run_mode(g),
+            Resume::Success { credits } => {
+                g.credits[1] += credits;
+                g.phase = Phase::Trigger;
+                return super::resume_triggers(g);
+            }
+        }
+        Ok(())
     }
 }
 
-pub(crate) fn draw(g: &mut Game, count: usize, end: bool) -> Result<(), &'static str> {
-    if g.deal.class_act && !g.deal.runner_drawn && !g.deal.runner.deck.is_empty() {
+pub(super) fn interrupt(g: &mut Game, count: usize, resume: Resume) -> Result<bool, &'static str> {
+    if count > 0 && g.deal.class_act && !g.deal.runner_drawn && !g.deal.runner.deck.is_empty() {
         let slot = g
             .rig
             .pieces
             .iter()
             .position(|p| card(p.id).id == "the_class_act")
             .ok_or("Missing Class Act source")?;
-        g.rig.drawing = Some(Selection { slot, count, end });
+        g.rig.drawing = Some(Selection {
+            slot,
+            count,
+            resume,
+        });
         g.side = Side::Runner;
         g.phase = Phase::RigChoice;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+pub(super) fn window(g: &Game) -> Option<Phase> {
+    match g.rig.drawing?.resume {
+        Resume::Window(phase) => Some(phase),
+        _ => None,
+    }
+}
+
+fn finish_vic(g: &mut Game) {
+    if g.tags > 0 {
+        super::tags::removed(g);
+        g.tags -= 1;
+    }
+    g.phase = Phase::Response;
+}
+
+pub(crate) fn vic(g: &mut Game) -> Result<(), &'static str> {
+    if !interrupt(g, 1, Resume::Vic)? {
+        g.deal.draw(false, 1)?;
+        finish_vic(g);
+    }
+    Ok(())
+}
+
+pub(crate) fn bahia_draw(g: &mut Game) -> Result<(), &'static str> {
+    if interrupt(g, 2, Resume::Bahia)? {
+        return Ok(());
+    }
+    g.deal.draw(false, 2)?;
+    crate::effects::after_run_mode(g)
+}
+
+pub(super) fn success(g: &mut Game, count: usize, credits: i16) -> Result<(), &'static str> {
+    if !interrupt(g, count, Resume::Success { credits })? {
+        g.deal.draw(false, count)?;
+        g.credits[1] += credits;
+    }
+    Ok(())
+}
+
+pub(crate) fn draw(g: &mut Game, count: usize, end: bool) -> Result<(), &'static str> {
+    let next = if end {
+        Resume::EndTurn
+    } else {
+        Resume::Window(Phase::Response)
+    };
+    if interrupt(g, count, next)? {
         return Ok(());
     }
     g.deal.draw(false, count)?;

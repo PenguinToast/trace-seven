@@ -157,12 +157,20 @@ impl Queue {
         match self.waiting.len() {
             0 if self.interrupt => intrinsic(g),
             0 => {
+                let site = current(g).site;
                 let name = card(current(g).ice).id.as_str();
                 let ability = match name {
                     "jaguarundi" | "starlit_knight" => threat(g),
                     "anvil" | "funhouse" | "sandstone" | "mestnichestvo" | "syailendra" => true,
                     _ => false,
                 };
+                let ability = ability && !crate::rig::hosts::attached(g, site, "hush");
+                let grid = crate::servers::roots::sources(g)
+                    .find(|(target, p)| target.0 == site.0 && card(p.id).id == "zato_city_grid")
+                    .map(|(site, _)| site);
+                if let Some(grid) = grid {
+                    return zato::begin(g, grid, ability);
+                }
                 if ability {
                     self.interrupt = true;
                     self.waiting.extend(airblades(g).map(Source::Rig));
@@ -279,13 +287,21 @@ impl Queue {
     }
 }
 
-fn priority(g: &mut Game) -> Result<(), &'static str> {
+pub(crate) fn priority(g: &mut Game) -> Result<(), &'static str> {
+    if let Some(grid) = g.run.as_mut().unwrap().pending_grid.take() {
+        let source = crate::servers::roots::sources(g)
+            .find(|(_, p)| p.instance == grid)
+            .map(|(site, _)| site);
+        if let Some(site) = source {
+            return zato::begin(g, site, false);
+        }
+    }
     g.phase = Phase::EncounterIce;
     g.side = Side::Runner;
     Ok(())
 }
 
-fn intrinsic(g: &mut Game) -> Result<(), &'static str> {
+pub(super) fn intrinsic(g: &mut Game) -> Result<(), &'static str> {
     let site = current(g).site;
     let p = g.servers.get_mut(site).unwrap();
     match card(p.id).id.as_str() {

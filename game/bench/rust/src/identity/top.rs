@@ -201,7 +201,7 @@ pub(super) fn choices(g: &Game, stage: Stage, out: &mut Vec<Action>) {
 pub(super) fn resolve(g: &mut Game, stage: Stage, a: Action) -> Result<(), &'static str> {
     g.identity.top = None;
     match stage {
-        Stage::Plaza(_, give_tag) => {
+        Stage::Plaza(id, give_tag) => {
             // With no intervening tag reaction the two orders commute.
             if give_tag {
                 super::check_tag_install(g)?;
@@ -210,7 +210,7 @@ pub(super) fn resolve(g: &mut Game, stage: Stage, a: Action) -> Result<(), &'sta
             g.identity.power += 1;
             g.side = Side::Runner;
             g.phase = Phase::Access;
-            return crate::run::next(g);
+            return crate::run::after_trash(g, id);
         }
         Stage::Order(id) => {
             g.side = Side::Runner;

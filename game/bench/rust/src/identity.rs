@@ -462,8 +462,9 @@ fn trash_choices(g: &Game) -> impl Iterator<Item = Action> + '_ {
     })
 }
 
-pub fn access_trash(g: &mut Game) -> Result<(), &'static str> {
-    runner_trash(g)?;
+/// The separate accessTrash event fires once all ordinary trash reactions
+/// have finished. In particular, the Corp can still be ordering those.
+pub(crate) fn access_trash(g: &mut Game) -> Result<(), &'static str> {
     if runner(g) == RENE && g.identity.runner_used != Some(g.serial) {
         g.identity.access_order.push(None);
     }
@@ -505,11 +506,7 @@ pub fn activate(g: &mut Game) -> Result<(), &'static str> {
         VIC => {
             g.credits[1] -= 1;
             g.identity.runner_used = Some(g.serial);
-            g.deal.draw(false, 1)?;
-            if g.tags > 0 {
-                crate::rig::tags::removed(g);
-            }
-            g.tags = g.tags.saturating_sub(1);
+            crate::rig::vic(g)?;
         }
         EARTH => g.identity.flipped = true,
         HYOUBU => g.phase = Phase::Identity,
@@ -719,7 +716,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 .faceup_agenda = true;
         }
         g.phase = Phase::Response;
-        return Ok(());
+        return crate::effects::after_corp_install(g);
     }
     if let Some(stage) = g.identity.top.take() {
         return top::resolve(g, stage, a);
@@ -890,7 +887,7 @@ mod tests {
         ]
         .map(|k| id(k).unwrap())
         .to_vec();
-        access_trash(&mut g).unwrap();
+        runner_trash(&mut g).unwrap();
         assert!(!top::on_steal(&mut g, id("offworld_office").unwrap()));
         assert_eq!(g.identity.power, 1);
         g.apply(

@@ -584,7 +584,7 @@ pub(super) fn resume(g: &mut Game, start: bool) -> Result<(), &'static str> {
         }
         if g.resolving.is_some() {
             if event_install(g) {
-                return crate::effects::after_run_install(g);
+                return crate::effects::after_run_mode(g);
             }
             finish_event(g);
         }

@@ -7,6 +7,7 @@ use crate::game::{Action, Game, Phase};
 use serde_json::{Value, json};
 
 pub(crate) mod humanoid;
+pub(crate) mod rewards;
 
 #[derive(Clone, Copy, Debug)]
 enum Step {
@@ -14,9 +15,12 @@ enum Step {
     Humanoid(humanoid::Choice),
     Mercia,
     Leo,
+    Hype,
+    Trieste,
     Turn(turn::Question),
     Tranquility,
     PhatOrder(usize),
+    PowerOrder(rewards::Agenda),
     Phat(usize),
     RezOrder(Site),
     Recall,
@@ -53,7 +57,10 @@ impl Prompt {
         if let Step::Humanoid(q) = self.step {
             return humanoid::focus(g, self, q);
         }
-        if matches!(self.step, Step::PhatOrder(_) | Step::RezOrder(_)) {
+        if matches!(
+            self.step,
+            Step::PhatOrder(_) | Step::PowerOrder(_) | Step::RezOrder(_) | Step::Hype
+        ) {
             return Value::Null;
         }
         if let Step::Turn(q) = self.step {
@@ -222,6 +229,12 @@ pub(crate) fn rez(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static
         // Ambushes still go through supported_access. A paid ability,
         // turn-start effect or other prompt is checked at its own timing.
         "urtica_cipher"
+        | "ganked"
+        | "flagship"
+        | "front_company"
+        | "trieste_model_bioroids"
+        | "zato_city_grid"
+        | "hype_machine"
         | "esca"
         | "chekist_scion"
         | "magistrate_revontulet"
@@ -298,10 +311,26 @@ pub(crate) fn rez(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static
         "perfect_recall" => 1,
         _ => 0,
     };
+    if c.id == "trieste_model_bioroids" {
+        p.extra.trieste = None;
+    }
     if c.id == "the_holo_man" {
         g.servers.holo_used = None;
     }
     g.credits[0] -= fee;
+    if c.id == "trieste_model_bioroids" && trieste_targets(g).next().is_some() {
+        if active(g, None, "working_prototype") {
+            return Err("Unsupported Trieste rez ordering");
+        }
+        Prompt {
+            id: g.servers.get(site).unwrap().id,
+            resume: g.phase,
+            site: Some(site),
+            step: Step::Trieste,
+            first: None,
+        }
+        .open(g);
+    }
     if c.id == "spin_doctor" {
         if order_rez(g, site)? {
             return Ok(());
@@ -334,8 +363,8 @@ fn paid(g: &Game, site: Site, p: &Installed) -> Option<Action> {
         "charlotte_cacador" => p.advancement > 0,
         "b_1001" => g.tags > 0 && g.run.as_ref().is_some_and(|r| r.server != site.0),
         "the_red_room" => p.power > 0 && g.run.as_ref().is_some_and(|r| r.server != site.0),
-        "vladisibirsk_city_grid" => {
-            p.advancement >= 2
+        "vladisibirsk_city_grid" | "hype_machine" => {
+            (card(p.id).id == "hype_machine" || p.advancement >= 2)
                 && g.servers
                     .iter()
                     .find(|s| s.id == site.0)
@@ -514,6 +543,18 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if g.phase.window().is_none() || paid(g, site, p) != Some(a) {
         return Err("Invalid paid ability");
     }
+    if name == "hype_machine" {
+        g.passed = false;
+        Prompt {
+            id,
+            resume: g.phase,
+            site: Some(site),
+            step: Step::Hype,
+            first: None,
+        }
+        .open(g);
+        return Ok(());
+    }
     if name == "perfect_recall" {
         g.passed = false;
         Prompt {
@@ -604,9 +645,11 @@ pub(super) fn tranquility(g: &mut Game, site: Site) {
 pub(crate) fn on_agenda(g: &mut Game, server: &str, score: bool) -> Result<bool, &'static str> {
     if g.servers.iter().any(|s| {
         s.id == server
-            && s.ice
-                .iter()
-                .any(|p| p.rezzed && card(p.id).id == "lamplighter")
+            && s.ice.iter().enumerate().any(|(i, p)| {
+                p.rezzed
+                    && card(p.id).id == "lamplighter"
+                    && !crate::rig::hosts::attached(g, (s.id, true, i), "hush")
+            })
     }) {
         return Err("Unsupported Lamplighter self-trash on agenda");
     }
@@ -614,26 +657,7 @@ pub(crate) fn on_agenda(g: &mut Game, server: &str, score: bool) -> Result<bool,
         return Err("Unsupported install trigger on agenda");
     }
     let phat = g.servers.agenda_turn != Some(g.serial) && active(g, None, "phat_gioan_baotixita");
-    if g.servers.agenda_turn != Some(g.serial) && active(g, None, "the_red_room") {
-        if phat {
-            return Err("Unsupported simultaneous Red Room and Phat");
-        }
-        for p in g.servers.sites.iter_mut().flat_map(|s| &mut s.root) {
-            if p.rezzed && card(p.id).id == "the_red_room" {
-                p.power += 1;
-            }
-        }
-    }
-    if phat && active(g, Some(server), "perfect_recall") {
-        return Err("Unsupported simultaneous Perfect Recall and Phat");
-    }
-    if let Some(s) = g.servers.sites.iter_mut().find(|s| s.id == server) {
-        for p in &mut s.root {
-            if p.rezzed && card(p.id).id == "perfect_recall" {
-                p.power += 1;
-            }
-        }
-    }
+    rewards::collect(g, server, score, phat)?;
     Ok(phat)
 }
 
@@ -712,8 +736,41 @@ fn phat_damage(g: &mut Game, p: Prompt, spend: u8, later: usize) -> Result<(), &
     }
 }
 
+pub(crate) fn can_run(g: &Game, server: &str) -> bool {
+    !server.starts_with("remote")
+        || g.servers.first_run == Some(g.serial)
+        || !active(g, None, "front_company")
+}
+
 pub(crate) fn run_start(g: &mut Game) -> Result<(), &'static str> {
-    if g.servers.first_run.replace(g.serial) == Some(g.serial) {
+    let first = g.servers.first_run.replace(g.serial) != Some(g.serial);
+    // Archives is tracked separately, even if the asset was unrezzed or
+    // protected at the time of that turn's first Archives run.
+    if g.run.as_ref().is_some_and(|r| r.server == "archives")
+        && g.servers.first_archives.replace(g.serial) != Some(g.serial)
+    {
+        let n = sources(g)
+            .filter(|(site, p)| {
+                card(p.id).id == "front_company"
+                    && g.servers.iter().any(|s| s.id == site.0 && s.ice.is_empty())
+            })
+            .count();
+        if n > 0 {
+            if n > 1
+                || (first && active(g, None, "tiered_subscription"))
+                || g.rig.pieces.iter().any(|p| {
+                    matches!(
+                        card(p.id).id.as_str(),
+                        "side_hustle" | "knickknack_obrian" | "methuselah" | "prognostic_q_loop"
+                    )
+                })
+            {
+                return Err("Unsupported simultaneous Front Company run start");
+            }
+            crate::encounter::damage(g, 2)?;
+        }
+    }
+    if !first {
         return Ok(());
     }
     let n = sources(g)
@@ -783,6 +840,21 @@ fn installed(g: &Game) -> impl Iterator<Item = (Site, CardId)> + '_ {
     })
 }
 
+fn trieste_targets(g: &Game) -> impl Iterator<Item = Action> + '_ {
+    installed(g)
+        .filter(|(site, id)| {
+            site.1
+                && g.servers.get(*site).unwrap().rezzed
+                && super::has_subtype(card(*id), "bioroid")
+        })
+        .map(|(site, id)| Action {
+            kind: "select",
+            site: Some(site),
+            id: Some(id),
+            ..Action::default()
+        })
+}
+
 pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
     let p = g.servers.prompt.unwrap();
     let mut pick = Action {
@@ -834,6 +906,29 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             return;
         }
         Step::Turn(q) => return turn::choices(g, p, q, out),
+        Step::Trieste => {
+            out.extend(trieste_targets(g));
+            return;
+        }
+        Step::Hype => {
+            let source = p.site.unwrap();
+            out.extend(
+                installed(g)
+                    .filter(|(site, _)| {
+                        site.0 == source.0
+                            && !site.1
+                            && *site != source
+                            && super::advanceable(g.servers.get(*site).unwrap())
+                    })
+                    .map(|(site, id)| Action {
+                        purpose: Some("advance"),
+                        site: Some(site),
+                        id: Some(id),
+                        ..pick
+                    }),
+            );
+            return;
+        }
         Step::RezOrder(prototype) => {
             out.extend([p.site.unwrap(), prototype].map(|site| Action {
                 kind: "choice",
@@ -845,6 +940,7 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             }));
             return;
         }
+        Step::PowerOrder(agenda) => return rewards::choices(g, p, agenda, out),
         Step::PhatOrder(_) => {
             let option = Action {
                 kind: "choice",
@@ -1048,6 +1144,21 @@ pub(crate) fn trash_installed(g: &mut Game, site: Site) -> Installed {
     old
 }
 
+// The search and installation triggered by Ob may have shifted or removed
+// the selected copy. An incoming replacement never inherits the counter.
+pub(crate) fn hype_advance(g: &mut Game, instance: u32) -> Result<(), &'static str> {
+    if let Some(p) = g
+        .servers
+        .sites
+        .iter_mut()
+        .flat_map(|s| &mut s.root)
+        .find(|p| p.instance == instance)
+    {
+        p.advancement = p.advancement.checked_add(1).ok_or("Too many counters")?;
+    }
+    Ok(())
+}
+
 pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let p = g.servers.prompt.ok_or("Missing root prompt")?;
     let mut menu = Vec::new();
@@ -1062,6 +1173,11 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             p.restore(g);
         }
         Step::Humanoid(q) => return humanoid::answer(g, p, q, a),
+        Step::Trieste => {
+            let instance = g.servers.get(a.site.unwrap()).unwrap().instance;
+            g.servers.get_mut(p.site.unwrap()).unwrap().extra.trieste = Some(instance);
+            p.restore(g);
+        }
         Step::Mercia => {
             if a.hand.is_some() {
                 return Err("Unsupported Mercia discounted ice installation and movement");
@@ -1078,6 +1194,14 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             crate::run::finish(g);
         }
         Step::Turn(q) => return turn::answer(g, p, q, a),
+        Step::Hype => {
+            let target = g.servers.get(a.site.unwrap()).unwrap().instance;
+            p.restore(g);
+            let old = trash_installed(g, p.site.unwrap());
+            if !crate::identity::ob::pause_hype(g, old.id, target) {
+                hype_advance(g, target)?;
+            }
+        }
         Step::RezOrder(prototype) => {
             p.restore(g);
             let first = a.site == Some(prototype);
@@ -1098,6 +1222,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 }
             }
         }
+        Step::PowerOrder(agenda) => return rewards::resolve(g, p, agenda, a),
         Step::PhatOrder(n) => {
             p.restore(g);
             if a.runner_score.is_some() {
@@ -1246,6 +1371,47 @@ mod tests {
             .find(|a| test(a))
             .unwrap_or_else(|| panic!("{menu:?}"));
         g.apply(*action).unwrap();
+    }
+
+    #[test]
+    fn hype_moves_the_counter_after_ob_even_when_the_target_slot_changes() {
+        let mut g = remote(&["hype_machine"]);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        let mut agenda = g.servers.sites[3].root[0].clone();
+        agenda.id = id("offworld_office").unwrap();
+        agenda.instance = 77;
+        agenda.rezzed = false;
+        g.servers.sites[3].root.push(agenda);
+        answer(&mut g, |a| {
+            a.kind == "ability" && a.id == id("hype_machine").ok()
+        });
+        assert_eq!(g.servers.prompt.unwrap().focus(&g), Value::Null);
+        answer(&mut g, |a| a.purpose == Some("advance"));
+        assert!(g.identity.ob.is_some());
+        assert_eq!(g.servers.sites[3].root[0].instance, 77);
+        assert_eq!(g.servers.sites[3].root[0].advancement, 0);
+        answer(&mut g, |a| a.answer == Some(false));
+        assert_eq!(g.servers.sites[3].root[0].advancement, 1);
+    }
+
+    #[test]
+    fn front_company_tracks_first_run_and_first_archives_independently() {
+        let mut g = remote(&["front_company"]);
+        g.side = Side::Runner;
+        g.active = Side::Runner;
+        g.phase = Phase::Action;
+        g.clicks[1] = 4;
+        g.deal.runner.hand = vec![id("sure_gamble").unwrap(); 3];
+        assert!(!options(&g).iter().any(|a| a.server == Some("remote1")));
+        answer(&mut g, |a| a.server == Some("hq"));
+        assert!(can_run(&g, "remote1"));
+        for _ in 0..2 {
+            crate::run::finish(&mut g);
+            g.phase = Phase::Action;
+            answer(&mut g, |a| a.server == Some("archives"));
+            assert!(g.winner.is_none());
+            assert_eq!(g.deal.runner.hand.len(), 1);
+        }
     }
 
     #[test]
@@ -1566,7 +1732,7 @@ mod tests {
             assert_eq!((branch.identity.power, branch.tags), (1, 1));
             assert!(branch.run.is_none());
             assert_eq!(branch.side, Side::Runner);
-            crate::identity::access_trash(&mut branch).unwrap();
+            crate::identity::runner_trash(&mut branch).unwrap();
             assert_eq!(branch.identity.power, 1);
         }
     }
@@ -1581,8 +1747,10 @@ mod tests {
         g.apply(install).unwrap();
         pick(&mut g, "rez");
         assert!(!on_agenda(&mut g, "remote1", true).unwrap());
+        assert!(!rewards::order(&mut g, id("vulnerability_audit").unwrap(), None).unwrap());
         g.servers.agenda_turn = Some(g.serial);
         assert!(!on_agenda(&mut g, "remote2", true).unwrap());
+        assert!(!rewards::order(&mut g, id("vulnerability_audit").unwrap(), None).unwrap());
         assert_eq!(g.servers.sites[0].root[0].power, 1);
         g.active = Side::Runner;
         g.phase = Phase::ApproachServer;

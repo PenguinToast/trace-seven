@@ -109,11 +109,11 @@ pub fn hand_options(g: &Game, out: &mut Vec<Action>) {
             }
             play.click_cost = (cost > 1).then_some(cost);
             // IP Enforcement has a variable (null) quote and no minimum.
-            play.credit_cost = p.cost;
-            if name == "tailgate" {
-                let ice = g.servers.iter().next().unwrap().ice.len() as i16;
-                play.credit_cost = Some((p.cost.unwrap_or(0) - ice).max(0));
-            }
+            play.credit_cost = if p.kind == Kind::Event {
+                crate::rig::event_price(g, id)
+            } else {
+                p.cost
+            };
         } else {
             if !crate::rig::can_install(g, id) {
                 continue;

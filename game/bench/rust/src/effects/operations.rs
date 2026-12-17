@@ -3,6 +3,8 @@
 use super::*;
 use crate::servers;
 pub(crate) mod contest;
+mod installs;
+pub(super) use installs::{begin_recovery, install_focus};
 #[cfg(test)]
 mod tests;
 
@@ -23,38 +25,61 @@ pub(super) fn after_commandment(g: &mut Game, first: bool) {
 }
 
 pub(super) fn supported(name: &str) -> bool {
-    matches!(
-        name,
-        "nonequivalent_exchange"
-            | "caveat_emptor"
-            | "mindscaping"
-            | "corporate_hospitality"
-            | "top_down_solutions"
-            | "business_as_usual"
-            | "ip_enforcement"
-            | "reanimation_protocol"
-            | "oppo_research"
-            | "pivot"
-            | "argus_crackdown"
-            | "cultivate"
-            | "key_performance_indicators"
-            | "armed_asset_protection"
-            | "backroom_machinations"
-            | "end_of_the_line"
-            | "measured_response"
-            | "shipment_from_vladisibirsk"
-            | "flood_the_market"
-            | "digital_rights_management"
-            | "active_policing"
-            | "napd_cordon"
-            | "bigger_picture"
-            | "scapenet"
-            | "sudden_commandment"
-    )
+    installs::supported(name)
+        || matches!(
+            name,
+            "nonequivalent_exchange"
+                | "caveat_emptor"
+                | "mindscaping"
+                | "corporate_hospitality"
+                | "top_down_solutions"
+                | "business_as_usual"
+                | "hyoubu_precog_manifold"
+                | "distributed_tracing"
+                | "vulture_fund"
+                | "hypoxia"
+                | "reanimation_protocol"
+                | "oppo_research"
+                | "pivot"
+                | "argus_crackdown"
+                | "cultivate"
+                | "key_performance_indicators"
+                | "armed_asset_protection"
+                | "backroom_machinations"
+                | "end_of_the_line"
+                | "measured_response"
+                | "shipment_from_vladisibirsk"
+                | "flood_the_market"
+                | "digital_rights_management"
+                | "active_policing"
+                | "napd_cordon"
+                | "bigger_picture"
+                | "scapenet"
+                | "sudden_commandment"
+        )
 }
 
 fn threat(g: &Game) -> bool {
     g.points[0].max(g.points[1]) >= 3
+}
+
+pub(super) fn damage(g: &mut Game, n: usize, core: bool) -> Result<(), &'static str> {
+    if g.run.is_some() {
+        return Err("Unsupported damaging operation during a run");
+    }
+    if crate::encounter::take(g, n, core, Side::Corp, crate::encounter::Resume::Operation)? {
+        return Ok(());
+    }
+    after_operation_damage(g)
+}
+
+pub(crate) fn after_operation_damage(g: &mut Game) -> Result<(), &'static str> {
+    let id = g.resolving.ok_or("Missing suspended operation")?;
+    if card(id).id == "hypoxia" {
+        g.delayed.next_clicks -= 1;
+    }
+    finish(g);
+    Ok(())
 }
 
 // The first two tags resolve together. Reality Plus can make the bonus
@@ -134,10 +159,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             if name == "end_of_the_line" {
                 remove_tags(g, 1)?;
             }
-            crate::encounter::damage(g, 4)?;
-            if g.winner.is_some() {
-                return Ok(());
-            }
+            return damage(g, 4, false);
         }
         "bigger_picture" => return Ok(()),
         "scapenet" => return contest::trace(g),
@@ -217,13 +239,24 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
                 return Ok(());
             }
         }
-        "ip_enforcement" => {
-            if (g.tags > 0 && g.credits[0] > 0)
-                || g.scored[1].iter().any(|&id| card(id).points == Some(0))
-            {
-                return Err("Unsupported IP Enforcement variable payment or agenda recovery");
+        _ if installs::supported(name) => return installs::play(g, name),
+        "hyoubu_precog_manifold" => return Ok(()),
+        "distributed_tracing" => {
+            if crate::identity::take_tag(g)? {
+                return Ok(());
             }
         }
+        "vulture_fund" => {
+            if matches!(
+                card(g.identities[0]).id.as_str(),
+                "the_zwicky_group_invisible_hands" | "editorial_division_ad_nihilum"
+            ) {
+                return Err("Unsupported Vulture Fund gain reaction");
+            }
+            g.credits[0] += 14;
+            g.bad_pub += 1;
+        }
+        "hypoxia" => return damage(g, 1, true),
         "reanimation_protocol" => {
             if g.discard[0].iter().any(|&id| card(id).kind == Kind::Ice) {
                 return Ok(());
@@ -238,9 +271,6 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             return oppo_tags(g);
         }
         "pivot" => {
-            if threat(g) {
-                return Err("Unsupported Pivot nested play");
-            }
             if g.deal
                 .corp
                 .deck
@@ -250,6 +280,9 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
                 return Ok(());
             }
             shuffle(g);
+            if threat(g) {
+                return installs::offer(g, name);
+            }
         }
         _ => return Err("Unsupported operation"),
     }
@@ -314,20 +347,32 @@ fn can_install(g: &Game) -> bool {
 }
 
 pub(crate) fn after_corp_install(g: &mut Game) -> Result<(), &'static str> {
-    if !g.resolving.is_some_and(|id| {
-        matches!(
-            card(id).id.as_str(),
+    let Some(id) = g.resolving else { return Ok(()) };
+    let name = card(id).id.as_str();
+    if g.phase == Phase::Replace || g.phase == Phase::Identity && g.identity.bangun.is_some() {
+        return Ok(());
+    }
+    let single = installs::supported(name) || name == "pivot";
+    if !single
+        && !matches!(
+            name,
             "top_down_solutions"
                 | "key_performance_indicators"
                 | "digital_rights_management"
                 | "active_policing"
         )
-    }) || g.phase == Phase::Replace
     {
         return Ok(());
     }
     if !matches!(g.phase, Phase::Effect | Phase::Response) {
         return Err("Unsupported simultaneous operation install trigger");
+    }
+    if crate::rig::resources::waits(g) {
+        g.phase = Phase::Effect;
+        return Ok(());
+    }
+    if single {
+        return installs::installed(g, name);
     }
     g.effect.hand = None;
     if g.resolving
@@ -470,6 +515,12 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
         ..Default::default()
     };
     match name {
+        _ if installs::supported(name) || name == "pivot" && g.effect.mode.is_some() => {
+            installs::options(g, name, out)
+        }
+        "hyoubu_precog_manifold" => {
+            out.extend(g.servers.iter().map(|s| choice(s.id, Some("targetServer"))))
+        }
         "measured_response" | "active_policing" | "sudden_commandment" | "oppo_research"
             if name == "measured_response" || g.effect.mode == Some("bonus") =>
         {
@@ -704,6 +755,12 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
 
 pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'static str> {
     match name {
+        _ if installs::supported(name) || name == "pivot" && g.effect.mode.is_some() => {
+            return installs::resolve(g, name, a);
+        }
+        "hyoubu_precog_manifold" => {
+            g.delayed.manifold = Some(a.mode.ok_or("Missing lockdown server")?);
+        }
         "caveat_emptor" => {
             let fewer = a.first_option.ok_or("Missing Caveat Emptor reward")?;
             g.credits[0] += if fewer { 6 } else { 10 };
@@ -775,10 +832,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             if a.answer == Some(true) {
                 g.credits[1] -= 8;
             } else {
-                crate::encounter::damage(g, 4)?;
-                if g.winner.is_some() {
-                    return Ok(());
-                }
+                return damage(g, 4, false);
             }
         }
         "key_performance_indicators" => return kpi(g, a),
@@ -830,14 +884,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             draw_corp(g, 2);
             return Ok(());
         }
-        "mindscaping" => {
-            if g.tags > 0 {
-                crate::encounter::damage(g, usize::from(g.tags.min(3)))?
-            }
-            if g.winner.is_some() {
-                return Ok(());
-            }
-        }
+        "mindscaping" => return damage(g, usize::from(g.tags.min(3)), false),
         "business_as_usual" => return business(g, a),
         "digital_rights_management" if g.effect.mode.is_none() => {
             if let Some(i) = a.stack_slot {
@@ -898,6 +945,9 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 g.deal.corp.hand.push(g.deal.corp.deck.remove(i));
             }
             shuffle(g);
+            if threat(g) {
+                return installs::offer(g, name);
+            }
         }
         _ => return Err("Unsupported operation choice"),
     }

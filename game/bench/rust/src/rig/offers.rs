@@ -11,6 +11,7 @@ enum Source {
     Stack,
     Connection,
     Pantograph,
+    Masterwork,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -57,6 +58,15 @@ pub(super) fn connection(g: &mut Game) {
         resume: Phase::Response,
         zone: Source::Connection,
     });
+}
+
+pub(super) fn masterwork(g: &mut Game, source: CardId) {
+    Offer {
+        source,
+        resume: Phase::Initiation,
+        zone: Source::Masterwork,
+    }
+    .begin(g);
 }
 
 pub(crate) fn pantograph(g: &mut Game, source: CardId) -> bool {
@@ -155,15 +165,17 @@ impl Offer {
         }
         let connection = matches!(self.zone, Source::Connection);
         let pantograph = matches!(self.zone, Source::Pantograph);
+        let masterwork = matches!(self.zone, Source::Masterwork);
         let grip = matches!(
             self.zone,
-            Source::Grip | Source::Connection | Source::Pantograph
+            Source::Grip | Source::Connection | Source::Pantograph | Source::Masterwork
         );
         let stack = matches!(self.zone, Source::Stack);
         let (start, discount) = match self.zone {
             Source::Discarded(i) => (i, 0),
             Source::Heap => (0, 3),
             Source::Connection => (0, 2),
+            Source::Masterwork => (0, -1),
             _ => (0, 0),
         };
         let cards = if grip {
@@ -174,7 +186,9 @@ impl Offer {
             &g.discard[RUNNER]
         };
         for (i, &id) in cards.iter().enumerate().skip(start) {
-            let eligible = if pantograph {
+            let eligible = if masterwork {
+                card(id).kind == Kind::Hardware
+            } else if pantograph {
                 matches!(
                     card(id).kind,
                     Kind::Program | Kind::Hardware | Kind::Resource
@@ -208,7 +222,12 @@ impl Offer {
             // Only the private permutation reference retains the stack slot.
             out.sort_by_key(|a| a.id);
         }
-        if stack || connection || pantograph || matches!(self.zone, Source::Discarded(_)) {
+        if stack
+            || connection
+            || pantograph
+            || masterwork
+            || matches!(self.zone, Source::Discarded(_))
+        {
             out.push(Action {
                 kind: "choice",
                 mode: Some("decline"),
@@ -239,7 +258,10 @@ impl Offer {
             return Ok(());
         }
         if a.mode == Some("decline") {
-            if matches!(self.zone, Source::Connection | Source::Pantograph) {
+            if matches!(
+                self.zone,
+                Source::Connection | Source::Pantograph | Source::Masterwork
+            ) {
                 return self.complete(g);
             }
             if matches!(self.zone, Source::Stack) {
@@ -261,6 +283,7 @@ impl Offer {
         let discount = match self.zone {
             Source::Heap => 3,
             Source::Connection => 2,
+            Source::Masterwork => -1,
             _ => 0,
         };
         super::begin_install(g, id, None, discount)
@@ -285,6 +308,9 @@ impl Offer {
         }
         if g.winner.is_none() {
             g.phase = self.resume;
+            if matches!(self.zone, Source::Masterwork) && g.rig.starting_run {
+                return super::resume_triggers(g);
+            }
         }
         Ok(())
     }

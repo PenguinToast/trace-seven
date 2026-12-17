@@ -247,7 +247,7 @@ impl Game {
         let breach = self.run.as_ref().filter(|r| {
             r.server == "hq"
                 && owner.is_corp()
-                && r.total > 0
+                && (r.total > 0 || (r.flagship.is_some() && r.index > 0))
                 && (r.stolen_focus.is_some()
                     || matches!(
                         self.phase,
@@ -328,7 +328,9 @@ impl Game {
                 } else {
                     for server in self.servers.iter() {
                         let price = crate::identity::run_cost(self, server.id);
-                        if self.credits[1] < price {
+                        if self.credits[1] < price
+                            || !crate::servers::roots::can_run(self, server.id)
+                        {
                             continue;
                         }
                         out.push(Action {
@@ -578,11 +580,15 @@ impl Game {
     pub fn apply(&mut self, a: Action) -> Result<(), &'static str> {
         self.identity.last_reveal = None;
         self.resolve_action(a)?;
+        if let Some(reason) = self.run.as_ref().and_then(|r| r.interrupt) {
+            return Err(reason);
+        }
         // A rez can open a second decision, including a Reality Plus tag.
         if self.servers.pending_prototype && self.phase == Phase::ApproachIce {
             self.servers.pending_prototype = false;
             crate::servers::roots::note_rez(self)?;
         }
+        crate::rig::resources::after_install(self)?;
         crate::identity::mirror::finish(self);
         Ok(())
     }
@@ -744,6 +750,7 @@ impl Game {
                         crate::rig::tags::removed(self);
                         self.credits[1] -= 2;
                         self.clicks[1] -= 1;
+                        crate::rig::resources::after_remove_tag(self)?;
                     }
                     "trash-resource" if corp && self.tags > 0 && self.credits[0] >= 2 => {
                         let i = a.rig.ok_or("Missing resource")?;

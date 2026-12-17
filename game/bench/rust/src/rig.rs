@@ -14,9 +14,10 @@ pub(crate) mod hosts;
 mod nested;
 pub(crate) mod offers;
 mod plan;
+pub(crate) mod resources;
 mod safecracker;
 pub(crate) mod tags;
-pub(crate) use draw::{draw, turn_end};
+pub(crate) use draw::{bahia_draw, draw, turn_end, vic};
 pub(crate) use hosts::purge;
 pub(crate) mod programs;
 pub use economy::event;
@@ -103,6 +104,7 @@ pub struct Rig {
     arissana_used: Option<u32>,
     temporary_program: Option<usize>,
     run_source: Option<usize>,
+    pub(crate) run_click: Option<u32>,
     conduit_at_end: Option<usize>,
     boomerangs: Vec<Trigger>,
     pub(crate) lampades: Option<usize>,
@@ -117,6 +119,7 @@ pub struct Rig {
     pending: Option<PendingProgram>,
     grip_trash: Vec<usize>,
     first_program: Option<u32>,
+    first_hardware: Option<u32>,
     trashed_program: Option<u32>,
     basic_draw: Option<u32>,
     first_run_event: Option<u32>,
@@ -135,6 +138,9 @@ pub struct Rig {
     first_trash: Option<u32>,
     spent_installed: Option<u32>,
     first_resource: Option<u32>,
+    first_root: Option<u32>,
+    shelter_pending: bool,
+    resource_choice: Option<usize>,
     pub successful_centrals: u8,
     attempted_centrals: u8,
     pub stole: bool,
@@ -332,6 +338,7 @@ impl Rig {
             "pan_weave" => self.hq_success(),
             "zenit_chip_jz_2mj" => self.successful_centrals != 0,
             "dzmz_optimizer" | "lilypad" => self.first_program == Some(serial),
+            "masterwork_v37" => self.first_hardware == Some(serial),
             "verbal_plasticity" => self.basic_draw == Some(serial),
             "keiko" => self.companion == Some(serial),
             "touchstone" => self.first_event == Some(serial),
@@ -339,6 +346,7 @@ impl Rig {
             "dreamnet" => self.first_success == Some(serial),
             "solidarity_badge" => self.first_trash == Some(serial),
             "juli_moreira_lee" => self.first_resource == Some(serial),
+            "lago_paranoa_shelter" => self.first_root == Some(serial),
             _ => false,
         }
     }
@@ -351,6 +359,9 @@ pub fn run_start(g: &mut Game) -> Result<(), &'static str> {
     for (i, p) in g.rig.pieces.iter().enumerate() {
         match card(p.id).id.as_str() {
             "side_hustle" => g.rig.triggers.push(Trigger::Installed(i)),
+            "masterwork_v37" if !g.deal.runner.hand.is_empty() => {
+                g.rig.triggers.push(Trigger::Installed(i));
+            }
             "knickknack_obrian" if first && g.rig.pieces.len() > 1 => {
                 return Err("Unsupported Knickknack trash at run start");
             }
@@ -391,6 +402,19 @@ fn az_applies(g: &Game, id: CardId) -> bool {
 
 pub fn price(g: &Game, id: CardId) -> i16 {
     install_price(g, id, true)
+}
+
+/// Apply event discounts consistently to the hand menu and actual payment.
+pub(crate) fn event_price(g: &Game, id: CardId) -> Option<i16> {
+    let c = card(id);
+    let mut price = c.cost?;
+    if c.id == "tailgate" {
+        price -= g.servers.iter().next().unwrap().ice.len() as i16;
+    }
+    if g.rig.pieces.iter().any(|p| card(p.id).id == "ghosttongue") {
+        price -= 1;
+    }
+    Some(price.max(0))
 }
 
 fn install_price(g: &Game, id: CardId, count_breakers: bool) -> i16 {
@@ -586,6 +610,11 @@ fn begin_install(
         | "whistleblower"
         | "zenit_chip_jz_2mj"
         | "boomerang"
+        | "amelia_earhart"
+        | "ghosttongue"
+        | "lago_paranoa_shelter"
+        | "nurse_hanh"
+        | "masterwork_v37"
         | "lampades"
         | "conduit" => 0,
         _ if hosts::required(id) => 0,
@@ -668,7 +697,7 @@ fn fund_install(g: &mut Game, pending: PendingProgram, n: Option<i16>) -> Result
     }
     if pending.from_effect {
         if event_install(g) {
-            return crate::effects::after_run_install(g);
+            return crate::effects::after_run_mode(g);
         }
         finish_event(g);
     }
@@ -677,6 +706,9 @@ fn fund_install(g: &mut Game, pending: PendingProgram, n: Option<i16>) -> Result
 
 fn finish_event(g: &mut Game) {
     if g.winner.is_none() {
+        if g.resolving.is_some_and(|id| card(id).id == "scrounge") {
+            return crate::effects::after_scrounge(g);
+        }
         if g.run.is_some() {
             crate::run::finish(g);
         } else {
@@ -744,7 +776,7 @@ fn place(
     }
     let (amount, core) = match c.id.as_str() {
         "pan_weave" | "wake_implant_v2a_jrj" | "hippocampic_mechanocytes" => (1, false),
-        "begemot" | "marrow" | "zenit_chip_jz_2mj" => (1, true),
+        "begemot" | "marrow" | "zenit_chip_jz_2mj" | "ghosttongue" => (1, true),
         "basilar_synthgland_2kvj" => (2, true),
         _ => return Ok(()),
     };
@@ -946,7 +978,10 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             }
             "hush" => g.servers.ice_count() > 1,
             "hannah_wheels_pilintra" => {
-                if p.used != Some(g.serial) && g.servers.iter().any(|s| s.id.starts_with("remote"))
+                if p.used != Some(g.serial)
+                    && g.servers.iter().any(|s| {
+                        s.id.starts_with("remote") && crate::servers::roots::can_run(g, s.id)
+                    })
                 {
                     out.push(Action {
                         ability_mode: Some("run"),
@@ -1233,7 +1268,16 @@ pub fn pay(g: &mut Game, a: Action) -> Result<(), &'static str> {
                         tags::removed(g);
                     }
                     Some("draw") => {
-                        g.deal.draw(false, 2)?;
+                        trash_source(g, slot);
+                        let next = if g.phase == Phase::Action {
+                            Phase::Response
+                        } else {
+                            g.phase
+                        };
+                        if !draw::interrupt(g, 2, draw::Resume::Window(next))? {
+                            g.deal.draw(false, 2)?;
+                        }
+                        return Ok(());
                     }
                     _ => unreachable!(),
                 }
@@ -1366,7 +1410,7 @@ fn activate_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 trash_source(g, slot);
             }
             g.clicks[RUNNER] -= 1;
-            return g.deal.draw(false, 3).map(|_| ());
+            return draw(g, 3, false);
         }
         "fermenter" => {
             g.credits[RUNNER] += 2 * p.virus.unwrap_or(0) as i16;
@@ -1472,6 +1516,9 @@ fn choice_slot(g: &Game) -> Option<usize> {
 }
 
 pub fn focus_id(g: &Game) -> Option<CardId> {
+    if let Some(i) = g.rig.resource_choice {
+        return Some(g.rig.pieces[i].id);
+    }
     if let Some((slot, _)) = g.rig.hyperbaric {
         return credits::focus_id(g, g.rig.pieces[slot].id);
     }
@@ -1501,6 +1548,9 @@ pub fn focus_id(g: &Game) -> Option<CardId> {
 }
 
 pub fn focus(g: &Game) -> Value {
+    if let Some(i) = g.rig.resource_choice {
+        return credits::installed_focus(g, i);
+    }
     if let Some((slot, _)) = g.rig.hyperbaric {
         return credits::focus(g, || credits::installed_focus(g, slot));
     }
@@ -1536,6 +1586,9 @@ fn available_central(g: &Game, server: &str) -> bool {
 }
 
 pub fn choices(g: &Game, out: &mut Vec<Action>) {
+    if let Some(i) = g.rig.resource_choice {
+        return resources::choices(g, i, out);
+    }
     if g.rig.hyperbaric.is_some() {
         out.extend(credits::choices(g).map(|n| Action {
             kind: "choice",
@@ -1631,6 +1684,9 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
 }
 
 fn resource_target(g: &Game, server: &str) -> bool {
+    if !crate::servers::roots::can_run(g, server) {
+        return false;
+    }
     match g
         .rig
         .run_source
@@ -1663,6 +1719,9 @@ pub(crate) fn audrey_paid(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if let Some(i) = g.rig.resource_choice {
+        return resources::resolve(g, i, a);
+    }
     if let Some((slot, resume)) = g.rig.hyperbaric {
         if a.kind != "choice" || a.contribution.is_none() {
             return Err("Invalid Hyperbaric payment");
@@ -1792,21 +1851,29 @@ pub fn run_end(g: &mut Game) -> bool {
         if crate::identity::zahya(g) {
             g.rig.triggers.push(Trigger::Zahya);
         }
-        let failed = g
-            .run
-            .as_ref()
-            .is_some_and(|r| !r.successful && g.servers.iter().any(|s| s.id == r.server));
+        let failed = g.run.as_ref().is_some_and(|r| {
+            !r.successful && r.flagship.is_none() && g.servers.iter().any(|s| s.id == r.server)
+        });
         for (i, p) in g.rig.pieces.iter().enumerate() {
             if p.trash_at_run_end
+                || (card(p.id).id == "amelia_earhart"
+                    && g.run
+                        .as_ref()
+                        .is_some_and(|r| matches!(r.server, "hq" | "rd") && r.index >= 3))
                 || (g.rig.successful_rd && card(p.id).id == "conduit")
                 || (failed && source == Some(i) && card(p.id).id == "hannah_wheels_pilintra")
             {
                 g.rig.triggers.push(Trigger::Installed(i));
             }
         }
-        if g.resolving
-            .is_some_and(|id| matches!(card(id).id.as_str(), "bravado" | "raindrops_cut_stone"))
-        {
+        if g.resolving.is_some_and(|id| {
+            matches!(card(id).id.as_str(), "bravado" | "raindrops_cut_stone")
+                || (card(id).id == "always_have_a_backup_plan"
+                    && !g.run.as_ref().unwrap().successful
+                    && g.servers
+                        .iter()
+                        .any(|s| s.id == g.run.as_ref().unwrap().server))
+        }) {
             g.rig.triggers.push(Trigger::Event);
         }
         if g.rig.temporary_program.is_some() {
@@ -1849,6 +1916,12 @@ fn run_end_effect(g: &mut Game, source: Trigger) -> bool {
         Trigger::Installed(i) => i,
         Trigger::Event => {
             if g.resolving
+                .is_some_and(|id| card(id).id == "always_have_a_backup_plan")
+            {
+                crate::effects::offer_retry(g);
+                return true;
+            }
+            if g.resolving
                 .is_some_and(|id| card(id).id == "raindrops_cut_stone")
             {
                 // Encounter resolution rejects Class Act before adding a
@@ -1865,6 +1938,10 @@ fn run_end_effect(g: &mut Game, source: Trigger) -> bool {
             return false;
         }
     };
+    if card(g.rig.pieces[i].id).id == "amelia_earhart" {
+        *g.rig.pieces[i].power.get_or_insert(0) += 1;
+        return false;
+    }
     if card(g.rig.pieces[i].id).id == "hannah_wheels_pilintra" {
         return crate::identity::end_tags(g, 1);
     }
@@ -1995,6 +2072,7 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
                 | "tunnel_vision"
                 | "backstitching"
         ) || companions::loads(p.id)
+            || (card(p.id).id == "amelia_earhart" && p.power.unwrap_or(0) >= 3)
             || (card(p.id).id == "read_write_share"
                 && !g.deal.runner.hand.is_empty()
                 && g.rig.nested.held(i).len() < 4)
@@ -2163,6 +2241,7 @@ impl Trigger {
                     crate::identity::dewi_success(g);
                 } else {
                     g.clicks[RUNNER] += 1;
+                    g.rig.run_click = Some(g.serial);
                 }
                 return Ok(());
             }
@@ -2172,13 +2251,9 @@ impl Trigger {
             }
             Self::Event => {
                 match card(g.resolving.ok_or("Missing event")?).id.as_str() {
-                    "jailbreak" => {
-                        g.deal.draw(false, 1)?;
-                    }
+                    "jailbreak" => return draw::success(g, 1, 0),
                     "clean_getaway" => g.credits[RUNNER] += 6,
-                    "joy_ride" => {
-                        g.deal.draw(false, 5)?;
-                    }
+                    "joy_ride" => return draw::success(g, 5, 0),
                     "finality" => g.run.as_mut().unwrap().central += 3,
                     "bahia_bands" | "katorga_breakout" | "illumination" => {
                         return crate::effects::success_prompt(g);
@@ -2215,6 +2290,10 @@ impl Trigger {
             "read_write_share" => nested::share(g, i, true),
             "mu_safecracker" => return safecracker::trigger(g, i),
             "amanuensis" if g.rig.ending_turn => *p.power.get_or_insert(0) += 1,
+            "masterwork_v37" => {
+                let source = p.id;
+                offers::masterwork(g, source);
+            }
             "solidarity_badge" => {
                 g.rig.tag = Some(tags::Pending::Badge(i));
                 g.phase = Phase::RigChoice;
@@ -2250,20 +2329,21 @@ impl Trigger {
                 g.credits[1] += 1;
             }
             "pan_weave" => {}
+            "amelia_earhart" => {
+                g.rig.resource_choice = Some(i);
+                g.phase = Phase::RigChoice;
+            }
             "zenit_chip_jz_2mj" => {
                 g.deal.draw(false, 1)?;
             }
             "dreamnet" => {
-                g.deal.draw(false, 1)?;
                 // No installed link providers are currently supported, and
                 // the printed identities in this pool have at most one link.
-                if card(g.identities[RUNNER])
+                let digital = card(g.identities[RUNNER])
                     .subtypes
                     .iter()
-                    .any(|s| s == "digital")
-                {
-                    g.credits[RUNNER] += 1;
-                }
+                    .any(|s| s == "digital");
+                return draw::success(g, 1, i16::from(digital));
             }
             "daily_casts" => {
                 let take = p.credit.min(2);
@@ -2305,6 +2385,9 @@ pub fn triggers(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub fn choice_phase(g: &Game) -> &'static str {
+    if g.rig.drawing.is_some() {
+        return draw::window(g).map_or("success", |phase| phase.name());
+    }
     if g.rig.loading_on_steal {
         return "breach";
     }
@@ -2447,6 +2530,210 @@ mod tests {
             g.apply(action(g, "continue")).unwrap();
         }
         assert_eq!(g.phase, Phase::Action);
+    }
+
+    #[test]
+    fn masterwork_draws_once_and_can_install_hardware_during_initiation() {
+        let mut g = game(&["masterwork_v37", "t400_memory_diamond", "sure_gamble"]);
+        let gamble = id("sure_gamble").unwrap();
+        g.deal.runner.deck = vec![gamble; 3];
+        play(&mut g, "play");
+        assert_eq!(g.deal.runner.deck.len(), 2);
+        assert!(g.rig.limit_used(&g.rig.pieces[0], g.serial));
+        let fee = price(&g, id("t400_memory_diamond").unwrap()) + 1;
+        g.credits[1] = fee;
+        g.apply(action(&g, "run")).unwrap();
+        let mut menu = Vec::new();
+        g.actions(&mut menu);
+        assert_eq!(menu.len(), 2);
+        assert_eq!((menu[0].hand, menu[0].credit_cost), (Some(0), Some(fee)));
+        assert_eq!(menu[1].mode, Some("decline"));
+        let mut decline = g.clone();
+        decline.apply(menu[1]).unwrap();
+        assert_eq!(
+            (decline.phase, decline.credits[1]),
+            (Phase::Initiation, fee)
+        );
+        g.apply(menu[0]).unwrap();
+        assert_eq!((g.phase, g.credits[1]), (Phase::Initiation, 0));
+        assert_eq!(g.deal.runner.deck.len(), 2);
+        assert_eq!(g.rig.pieces.len(), 2);
+    }
+
+    #[test]
+    fn replacing_masterwork_removes_its_first_hardware_listener() {
+        let mut g = game(&["masterwork_v37", "hermes"]);
+        g.deal.runner.deck = vec![id("sure_gamble").unwrap(); 3];
+        play(&mut g, "play");
+        g.serial += 2;
+        g.apply(action(&g, "run")).unwrap();
+        g.apply(action(&g, "select")).unwrap();
+        assert_eq!(g.phase, Phase::Initiation);
+        assert_eq!(g.deal.runner.deck.len(), 2);
+        assert_eq!(g.discard[1], [id("masterwork_v37").unwrap()]);
+    }
+
+    #[test]
+    fn nurse_hanh_counts_only_newly_turned_archives_before_access() {
+        let mut g = game(&["nurse_hanh"]);
+        play(&mut g, "play");
+        let mut few = g.clone();
+        for (g, faceup) in [(&mut g, false), (&mut few, true)] {
+            g.archive(id("hedge_fund").unwrap(), faceup);
+            g.archive(id("hedge_fund").unwrap(), false);
+            let mut options = Vec::new();
+            g.actions(&mut options);
+            g.apply(
+                options
+                    .into_iter()
+                    .find(|a| a.kind == "run" && a.server == Some("archives"))
+                    .unwrap(),
+            )
+            .unwrap();
+            for _ in 0..7 {
+                g.apply(action(g, "continue")).unwrap();
+            }
+            assert_eq!(g.phase, Phase::SelectAccess);
+            assert_eq!(g.archives_public, [true, true]);
+        }
+        assert_eq!(g.deal.runner.hand.len(), 2);
+        assert!(few.deal.runner.hand.is_empty());
+    }
+
+    #[test]
+    fn shelter_mills_before_drawing_and_waits_for_the_milled_card() {
+        let mut g = crate::menu::test_game(Side::Corp, &["offworld_office"; 2], 3, 10);
+        place(&mut g, id("lago_paranoa_shelter").unwrap(), 0, None).unwrap();
+        g.deal.runner.hand.clear();
+        let steel = id("steelskin_scarring").unwrap();
+        let gamble = id("sure_gamble").unwrap();
+        g.deal.runner.deck = vec![steel, gamble, gamble, gamble, gamble];
+        g.apply(action(&g, "play")).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Runner));
+        assert!(g.rig.limit_used(&g.rig.pieces[0], g.serial));
+        let offer = action(&g, "choice");
+        assert_eq!(
+            (offer.answer, offer.purpose),
+            (Some(true), Some("optional"))
+        );
+        g.apply(offer).unwrap();
+        assert_eq!(g.phase, Phase::Damage);
+        assert_eq!(g.discard[1], [steel]);
+        assert!(g.deal.runner.hand.is_empty());
+        g.apply(action(&g, "choice")).unwrap();
+        assert_eq!(g.deal.runner.hand, [gamble; 3]);
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Corp));
+        for _ in 0..2 {
+            g.apply(action(&g, "continue")).unwrap();
+        }
+        play(&mut g, "play");
+        assert_eq!(g.deal.runner.deck, [gamble]);
+    }
+
+    #[test]
+    fn shelter_counts_a_root_installed_before_the_resource_enters_play() {
+        let mut g = crate::menu::test_game(Side::Corp, &["offworld_office"; 2], 3, 10);
+        play(&mut g, "play");
+        place(&mut g, id("lago_paranoa_shelter").unwrap(), 0, None).unwrap();
+        assert!(g.rig.limit_used(&g.rig.pieces[0], g.serial));
+        play(&mut g, "play");
+        g.serial += 2;
+        assert!(!g.rig.limit_used(&g.rig.pieces[0], g.serial));
+    }
+
+    #[test]
+    fn ghosttongue_self_damage_and_discount_agree_with_the_play_quote() {
+        let mut g = game(&["ghosttongue", "sure_gamble", "sure_gamble"]);
+        play(&mut g, "play");
+        assert_eq!((g.core, g.deal.runner.hand.len()), (1, 1));
+        g.credits[1] = 4;
+        assert_eq!(action(&g, "play").credit_cost, Some(4));
+        play(&mut g, "play");
+        assert_eq!(g.credits[1], 9);
+        assert_eq!(event_price(&g, id("transfer_of_wealth").unwrap()), Some(0));
+    }
+
+    #[test]
+    fn event_toll_without_credits_offers_only_the_acknowledgement() {
+        let mut g = game(&["transfer_of_wealth"]);
+        g.identities[0] = id("earth_station_sea_headquarters").unwrap();
+        g.credits[1] = 0;
+        g.apply(action(&g, "play")).unwrap();
+        assert_eq!(g.rig.first_run_event, Some(g.serial));
+        let mut options = Vec::new();
+        g.actions(&mut options);
+        assert_eq!(
+            options,
+            [Action {
+                kind: "choice",
+                ..Default::default()
+            }]
+        );
+        g.apply(options[0]).unwrap();
+        assert_eq!(
+            (g.phase, g.credits[1], g.clicks[1]),
+            (Phase::Response, 0, 3)
+        );
+        assert!(g.run.is_none());
+        assert_eq!(g.discard[1], [id("transfer_of_wealth").unwrap()]);
+    }
+
+    #[test]
+    fn amanuensis_can_spend_one_power_after_removing_a_tag() {
+        let mut g = game(&["amanuensis"]);
+        play(&mut g, "play");
+        g.tags = 2;
+        g.rig.pieces[0].power = Some(1);
+        g.apply(action(&g, "remove-tag")).unwrap();
+        assert_eq!((g.tags, g.phase), (1, Phase::RigChoice));
+        let mut decline = g.clone();
+        decline
+            .apply(Action {
+                answer: Some(false),
+                ..action(&g, "choice")
+            })
+            .unwrap();
+        assert_eq!(decline.rig.pieces[0].power, Some(1));
+        assert!(decline.deal.runner.hand.is_empty());
+        g.apply(action(&g, "choice")).unwrap();
+        assert_eq!(g.rig.pieces[0].power, Some(0));
+        assert_eq!(g.deal.runner.hand.len(), 2);
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::Response));
+        for _ in 0..2 {
+            g.apply(action(&g, "continue")).unwrap();
+        }
+        play(&mut g, "remove-tag");
+    }
+
+    #[test]
+    fn amelia_earhart_requires_three_central_accesses_and_optional_trash() {
+        let mut g = game(&["amelia_earhart"]);
+        play(&mut g, "play");
+        g.rig.pieces[0].power = Some(2);
+        g.apply(action(&g, "run")).unwrap();
+        let mut short = g.clone();
+        short.run.as_mut().unwrap().index = 2;
+        crate::run::finish(&mut short);
+        assert_eq!(short.rig.pieces[0].power, Some(2));
+        g.run.as_mut().unwrap().index = 3;
+        crate::run::finish(&mut g);
+        assert_eq!(g.rig.pieces[0].power, Some(3));
+        g.phase = Phase::Start;
+        g.credits[0] = 8;
+        runner_start(&mut g).unwrap();
+        assert_eq!(g.phase, Phase::RigChoice);
+        let mut decline = g.clone();
+        decline
+            .apply(Action {
+                answer: Some(false),
+                ..action(&g, "choice")
+            })
+            .unwrap();
+        assert_eq!((decline.credits[0], decline.rig.pieces.len()), (8, 1));
+        g.apply(action(&g, "choice")).unwrap();
+        assert_eq!(g.credits[0], 0);
+        assert!(g.rig.pieces.is_empty());
+        assert_eq!(g.discard[1], [id("amelia_earhart").unwrap()]);
     }
 
     fn to_access(g: &mut Game) {
@@ -2616,6 +2903,44 @@ mod tests {
         }
         g.apply(rd).unwrap();
         assert_eq!(g.phase, Phase::Initiation);
+    }
+
+    #[test]
+    fn class_act_delays_tag_removal_and_preserves_the_cost_of_vics_action() {
+        let mut g = game(&["the_class_act"]);
+        g.identities[1] = id("virtual_intelligence_p_i_you_can_call_me_vic").unwrap();
+        play(&mut g, "play");
+        g.tags = 1;
+        let clicks = g.clicks[1];
+        let credits = g.credits[1];
+        g.apply(action(&g, "ability")).unwrap();
+        assert_eq!(g.phase, Phase::RigChoice);
+        assert_eq!(g.tags, 1);
+        assert_eq!(g.clicks[1], clicks - 1);
+        assert_eq!(g.credits[1], credits - 1);
+        assert!(g.deal.runner.hand.is_empty());
+        let chosen = action(&g, "select");
+        g.apply(chosen).unwrap();
+        assert_eq!(g.deal.runner.deck.last(), chosen.id.as_ref());
+        assert_eq!(g.deal.runner.hand.len(), 1);
+        assert_eq!(g.tags, 0);
+        assert_eq!(g.phase, Phase::Response);
+    }
+
+    #[test]
+    fn class_act_keeps_the_drawing_event_visible_until_the_choice() {
+        let mut g = game(&["the_class_act"]);
+        play(&mut g, "play");
+        let event = id("steelskin_scarring").unwrap();
+        g.deal.runner.hand.push(event);
+        g.apply(action(&g, "play")).unwrap();
+        assert_eq!(g.resolving, Some(event));
+        assert_eq!(g.phase, Phase::RigChoice);
+        assert!(g.discard[1].is_empty());
+        play(&mut g, "select");
+        assert_eq!(g.deal.runner.hand.len(), 3);
+        assert_eq!(g.discard[1], [event]);
+        assert!(g.resolving.is_none());
     }
 
     #[test]

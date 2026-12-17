@@ -65,15 +65,30 @@ pub(crate) fn suppressible(ice: CardId) -> bool {
     card(ice).printed.subroutines_only
         || matches!(
             card(ice).id.as_str(),
-            "virtual_service_agent" | "phoneutria" | "ping" | "unsmiling_tsarevna" | "palisade"
+            "virtual_service_agent"
+                | "phoneutria"
+                | "ping"
+                | "unsmiling_tsarevna"
+                | "palisade"
+                | "tree_line"
+                | "lamplighter"
+                | "sandstone"
         )
 }
 
 pub(crate) fn attached(g: &Game, site: Site, name: &str) -> bool {
-    g.rig
-        .pieces
-        .iter()
-        .any(|p| p.host == Some(site) && card(p.id).id == name)
+    g.rig.pieces.iter().enumerate().any(|(i, p)| {
+        // Hush is visibly hosted before its installation reaction resolves.
+        // Other install triggers can still be selected ahead of suppression.
+        p.host == Some(site)
+            && card(p.id).id == name
+            && !(name == "hush"
+                && g.rig.install_triggers.is_some()
+                && g.rig
+                    .triggers
+                    .iter()
+                    .any(|t| matches!(t, super::Trigger::Installed(j) if *j == i)))
+    })
 }
 
 pub(crate) fn saci(g: &mut Game, site: Site) {
@@ -87,9 +102,15 @@ pub(crate) fn saci(g: &mut Game, site: Site) {
 pub(crate) fn purge(g: &mut Game) {
     // Strength is cached through movement. Restore just the contributions
     // from the purged counters, preserving other encounter and run modifiers.
+    let suppressed = g
+        .run
+        .as_ref()
+        .and_then(|r| r.encounter.as_ref())
+        .is_some_and(|e| attached(g, e.site, "hush"));
     if let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut()) {
         if let Some(p) = g.servers.get(e.site)
             && card(p.id).id == "sandstone"
+            && !suppressed
         {
             e.bonus += i16::from(p.extra.virus.unwrap_or(0));
         }
@@ -242,7 +263,6 @@ pub(crate) fn encounter(g: &mut Game, site: Site) -> Result<(), &'static str> {
         }
         match card(p.id).id.as_str() {
             "flux_capacitor" if can_charge => return Err("Unsupported Flux Capacitor charge"),
-            "pichacao" => return Err("Unsupported Pichacao pass prompt"),
             _ => {}
         }
     }
