@@ -958,8 +958,8 @@ fn install_from_pile(
     if !ice
         && roots::active(g, Some(dest), "tranquility_home_grid")
         && !g.servers.root_installs.contains(&(dest, g.serial))
-        && (matches!(origin, Origin::Rd(_))
-            || g.servers.agenda_id().is_some()
+        && ((matches!(origin, Origin::Rd(_)) || g.servers.agenda_id().is_some())
+            && !crate::corp::agendas::research::free(g)
             || (!use_click && !subroutine && g.phase != Phase::Effect && held.is_none())
             || card(g.identities[0]).id == "a_teia_ip_recovery"
             || crate::identity::text(g, Side::Corp) == crate::identity::BANGUN

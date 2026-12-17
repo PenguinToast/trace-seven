@@ -106,7 +106,7 @@ pub(super) fn installed(
     if topan
         && matches!(
             card(id).id.as_str(),
-            "borrowed_goods" | "the_class_act" | "valentina_ferreira_carvalho" | "muse"
+            "borrowed_goods" | "the_class_act" | "muse"
         )
     {
         return Err("Unsupported additional Topan install reaction");
@@ -342,6 +342,12 @@ pub(super) fn resolve_install(
             if crate::identity::take_tag(g)? {
                 g.rig.borrowed_tag = true;
             }
+        }
+    } else if card(p.id).id == "valentina_ferreira_carvalho" {
+        if super::offers::via_topan(g) && super::valentina_live(g) {
+            g.rig.valentina_offer = g.rig.offer.take().map(|offer| (offer, None));
+            g.rig.tag = Some(super::tags::Pending::Valentina(i));
+            g.phase = Phase::RigChoice;
         }
     } else if card(p.id).id == "read_write_share" {
         super::nested::share(g, i, false);

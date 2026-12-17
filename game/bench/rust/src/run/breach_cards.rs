@@ -360,18 +360,23 @@ fn ganked(g: &mut Game, a: Action) -> Result<(), &'static str> {
     {
         return Err("Unsupported off-server Ganked encounter");
     }
-    // A forced encounter never passes a layer. Restrict this continuation
-    // to fixed arrows that cannot rearrange the suspended breach targets.
+    // A forced encounter never passes a layer. Event Horizon's payment
+    // choices may trash a Runner program or end the run, but neither
+    // moves a suspended breach target if the run continues.
     let ice = card(a.id.unwrap());
-    if ice.printed.rows == 0
-        || (0..ice.printed.rows)
-            .any(|i| crate::encounter::zato::Arrow::printed(&ice.id, i).is_none())
+    if ice.id != "event_horizon"
+        && (ice.printed.rows == 0
+            || (0..ice.printed.rows)
+                .any(|i| crate::encounter::zato::Arrow::printed(&ice.id, i).is_none()))
     {
         return Err("Unsupported Ganked ice effect");
     }
     if r.root {
         if crate::identity::text(g, Side::Corp) == "ob_superheavy_logistics_extract_export_excel"
             && g.identity.corp_used != Some(g.serial)
+            && g.servers
+                .get((r.access_server(), false, r.slot.ok_or("Missing access")?))
+                .is_some_and(|p| p.rezzed)
         {
             return Err("Unsupported Ob trigger during Ganked");
         }
@@ -706,6 +711,47 @@ mod tests {
         assert_eq!(r.focused(&g), id("hedge_fund").ok());
         // The credit loss fires but the encounter never passes this ice.
         assert_eq!((g.credits[1], g.tags), (4, 0));
+    }
+
+    #[test]
+    fn unrezzed_ganked_skips_ob_and_holds_access_through_event_horizons_choices() {
+        let mut g = test_game(Side::Runner, &["cleaver"], 4, 10);
+        let play = menu(&g).into_iter().find(|a| a.kind == "play").unwrap();
+        g.apply(play).unwrap();
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        let mut ice = unrezzed_ice("event_horizon");
+        ice.rezzed = true;
+        g.servers.sites[1].ice.push(ice);
+        let mut upgrade = unrezzed_ice("ganked");
+        upgrade.instance += 1;
+        g.servers.sites[1].root.push(upgrade);
+        g.run = Some(Run {
+            server: "rd",
+            roots: vec![0],
+            ..Run::default()
+        });
+        begin_access(&mut g).unwrap();
+        choose(&mut g, 0);
+        assert_eq!(g.phase, Phase::EncounterIce);
+        assert_eq!(g.identity.corp_used, None);
+        for _ in 0..2 {
+            let pass = menu(&g).into_iter().find(|a| a.kind == "continue").unwrap();
+            g.apply(pass).unwrap();
+        }
+        assert_eq!(menu(&g)[0].credit_cost, Some(3));
+        choose(&mut g, 1);
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(menu(&g)[0].id, id("cleaver").ok());
+        choose(&mut g, 0);
+        assert_eq!(g.discard[1], [id("cleaver").unwrap()]);
+        assert_eq!(
+            g.run.as_ref().unwrap().visible_access(&g),
+            id("ganked").ok()
+        );
+        assert_eq!(menu(&g)[0].credit_cost, Some(3));
+        choose(&mut g, 1);
+        assert!(g.run.is_none());
+        assert_eq!(g.discard[0], [id("ganked").unwrap()]);
     }
 
     #[test]

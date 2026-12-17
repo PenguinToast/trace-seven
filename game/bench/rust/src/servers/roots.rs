@@ -37,6 +37,7 @@ enum Step {
     PhatOrder(usize),
     Tiered,
     Tributary,
+    SacrificeOrder,
     Sacrifice,
     PowerOrder(rewards::Agenda),
     Phat(usize),
@@ -69,8 +70,12 @@ impl Prompt {
         matches!(self.step, Step::Tranquility(AfterGrid::Ob(_)))
     }
 
+    pub(crate) fn search_install(self) -> bool {
+        matches!(self.step, Step::Tranquility(AfterGrid::Search))
+    }
+
     pub(crate) fn successful(self) -> bool {
-        matches!(self.step, Step::Sacrifice) || self.success_psi()
+        matches!(self.step, Step::Sacrifice | Step::SacrificeOrder) || self.success_psi()
     }
 
     pub fn focus(self, g: &Game) -> Value {
@@ -119,6 +124,7 @@ impl Prompt {
                 | Step::RezOrder
                 | Step::Hype
                 | Step::Tiered
+                | Step::SacrificeOrder
         ) {
             return Value::Null;
         }
@@ -1032,6 +1038,7 @@ pub(crate) mod turn;
 enum AfterGrid {
     Basic,
     Operation,
+    Search,
     Encounter,
     Ob(crate::identity::ob::Offer),
     Install(CardId, u8),
@@ -1044,6 +1051,8 @@ pub(super) fn tranquility(g: &mut Game, site: Site) {
         AfterGrid::Ob(offer)
     } else if crate::encounter::placing(g) {
         AfterGrid::Encounter
+    } else if crate::corp::agendas::research::free(g) {
+        AfterGrid::Search
     } else if let Some(Prompt {
         step: Step::Humanoid(humanoid::Choice::Server { source, count, .. }),
         ..
@@ -1468,23 +1477,22 @@ pub(crate) fn cayambe(g: &mut Game) -> Result<(), &'static str> {
 
 /// Sacrifice Zone Expansion is faceup without being rezzed. A decline does
 /// not consume its once-per-turn payment. Track each installed copy.
-pub(crate) fn sacrifice(g: &mut Game) -> Result<bool, &'static str> {
-    let server = g.run.as_ref().unwrap().server;
-    let mut candidate = None;
+pub(crate) fn collect_sacrifices(g: &mut Game) -> Result<(), &'static str> {
+    let run = g.run.as_mut().unwrap();
+    let server = run.server;
     for s in g.servers.iter().filter(|s| s.id != server) {
         for (i, p) in s.root.iter().enumerate() {
             if p.advancement > 0
                 && p.extra.sacrifice != Some(g.serial)
                 && card(p.id).id == "sacrifice_zone_expansion"
-                && candidate.replace(((s.id, false, i), p.id)).is_some()
             {
-                return Err("Unsupported simultaneous Sacrifice Zone Expansion triggers");
+                run.sacrifices.push((s.id, false, i));
             }
         }
     }
-    let Some((site, id)) = candidate else {
-        return Ok(false);
-    };
+    if run.sacrifices.is_empty() {
+        return Ok(());
+    }
     if active(g, Some(server), "adrian_seis")
         || active(g, Some(server), "daily_quest")
         || active(g, None, "reduced_service")
@@ -1497,11 +1505,33 @@ pub(crate) fn sacrifice(g: &mut Game) -> Result<bool, &'static str> {
     {
         return Err("Unsupported simultaneous Sacrifice Zone Expansion success triggers");
     }
+    Ok(())
+}
+
+pub(crate) fn next_sacrifice(g: &mut Game) -> Result<bool, &'static str> {
+    let pending = &mut g.run.as_mut().unwrap().sacrifices;
+    let Some(&site) = pending.first() else {
+        return Ok(false);
+    };
+    for &s in pending.iter() {
+        if !g
+            .servers
+            .get(s)
+            .is_some_and(|p| card(p.id).id == "sacrifice_zone_expansion" && p.advancement > 0)
+        {
+            return Err("Missing pending Sacrifice Zone Expansion");
+        }
+    }
+    let ordering = pending.len() > 1;
     Prompt {
-        id,
-        site: Some(site),
+        id: g.servers.get(site).unwrap().id,
+        site: if ordering { None } else { pending.pop() },
         first: None,
-        step: Step::Sacrifice,
+        step: if ordering {
+            Step::SacrificeOrder
+        } else {
+            Step::Sacrifice
+        },
         resume: Phase::ApproachServer,
     }
     .open(g);
@@ -1598,6 +1628,19 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
                 contribution: Some(n),
                 ..Default::default()
             }));
+            return;
+        }
+        Step::SacrificeOrder => {
+            for &site in &g.run.as_ref().unwrap().sacrifices {
+                out.push(Action {
+                    kind: "choice",
+                    purpose: Some("order"),
+                    trigger: Some("success"),
+                    site: Some(site),
+                    id: Some(p.id),
+                    ..Default::default()
+                });
+            }
             return;
         }
         Step::Tributary | Step::Sacrifice => {
@@ -2008,6 +2051,17 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             p.restore(g);
             return pay_grid(g, p.site.unwrap(), target, fee, a.contribution.unwrap());
         }
+        Step::SacrificeOrder => {
+            let pending = &mut g.run.as_mut().unwrap().sacrifices;
+            pending.retain(|&site| Some(site) != a.site);
+            Prompt {
+                step: Step::Sacrifice,
+                site: a.site,
+                ..p
+            }
+            .open(g);
+            return Ok(());
+        }
         Step::Sacrifice => {
             p.restore(g);
             g.side = Side::Runner;
@@ -2204,6 +2258,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     AfterGrid::Basic => {}
                     AfterGrid::Encounter => return crate::encounter::resume_install(g),
                     AfterGrid::Operation => return crate::effects::after_corp_install(g),
+                    AfterGrid::Search => return crate::corp::agendas::after_install(g),
                     AfterGrid::Install(source, count) => humanoid::offer(g, source, count),
                     AfterGrid::Ob(offer) => return crate::identity::ob::after_install(g, offer),
                 }

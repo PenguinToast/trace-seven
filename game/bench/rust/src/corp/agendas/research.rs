@@ -331,10 +331,11 @@ fn rez(g: &mut Game, site: Site, id: CardId) -> Result<(), &'static str> {
 }
 
 pub(super) fn after_install(g: &mut Game) -> Result<(), &'static str> {
-    // Bangun chooses the orientation before the agenda's search effect
-    // resumes. Keep both the selected card and the interrupted score.
+    // Both Bangun's orientation and a retained Tranquility Home Grid
+    // resolve after placement but before the free rez or reveal.
     if g.phase == Phase::Replace
         || (g.phase == Phase::Identity && g.identity.bangun.is_some() && free(g))
+        || (g.phase == Phase::RootChoice && g.servers.prompt.is_some_and(|p| p.search_install()))
     {
         return Ok(());
     }
