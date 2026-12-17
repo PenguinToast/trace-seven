@@ -6,7 +6,7 @@ use crate::game::{Action, Game, Phase};
 pub(crate) mod breach;
 mod events;
 pub(crate) mod expend;
-mod operations;
+pub(crate) mod operations;
 pub(crate) use events::{
     after_cost, after_price, after_rigging, after_run_mode, after_scrounge, after_setup,
     after_success_tag, before_breach, begin_privileged, finish_aside, finish_privileged,
@@ -32,6 +32,7 @@ pub(crate) struct Delayed {
 /// numbers only refer to a zone that cannot change before the next choice.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Pending {
+    pub(crate) rotary: bool,
     pub(crate) psi: Option<crate::encounter::psi::Bid>,
     pub(crate) sync: bool,
     pub(crate) direct: bool,
@@ -39,6 +40,7 @@ pub(crate) struct Pending {
     // IP Enforcement stays in HQ until X has actually been paid.
     payment: Option<(usize, CardId)>,
     pub(crate) recovered: Option<CardId>,
+    stoke: bool,
     pub(crate) event_toll: Option<&'static str>,
     pub(crate) aside: Vec<CardId>,
     pub(crate) aside_access: bool,
@@ -155,10 +157,18 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
         return breach::focus(g);
     }
     use serde_json::json;
+    if g.effect.event_toll.is_some()
+        && let Some((id, _)) = g.rig.fire_start
+    {
+        return json!({"id":card(id).id});
+    }
     let name = card(g.resolving.or(g.delayed.groove).unwrap()).id.as_str();
     // Even a mandatory skip names the event. The event-specific prompt
     // (for instance sabotage after a successful run) has not opened yet.
     if g.effect.event_toll.is_some() {
+        if name == "overclock" {
+            return json!({"id":name,"counters":{"credit":g.effect.credits}});
+        }
         return json!({"id":name});
     }
     match name {
@@ -416,7 +426,14 @@ pub fn finish(g: &mut Game) {
         } else if card(id).side.is_corp() {
             g.archive(id, true)
         } else {
-            g.discard[1].push(id)
+            g.discard[1].push(id);
+            // A resolved event normally gets trashed by the game. An event
+            // removed from play or shuffled back never reaches this branch.
+            if g.rig.first_event_trash.replace(g.serial) != Some(g.serial)
+                && g.rig.pieces.iter().any(|p| card(p.id).id == "aniccam")
+            {
+                g.rig.aniccam_due = true;
+            }
         }
     }
     g.side = g.active;
@@ -710,6 +727,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         } else if a.answer.ok_or("Missing run toll decision")? {
             return crate::run::accepted_toll(g, server);
         }
+        g.rig.fire_start = None;
         finish(g);
         return Ok(());
     }
@@ -880,11 +898,9 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             let corp = name == "predictive_planogram";
             for effect in a.mode.ok_or("Missing mode")?.split('-') {
                 match effect {
+                    "draw" if !corp => return crate::rig::economy::finish(g, 0, 4),
                     "draw" => {
-                        if let Err(e) = g.deal.draw(corp, if corp { 3 } else { 4 }) {
-                            if !corp {
-                                return Err(e);
-                            }
+                        if g.deal.draw(true, 3).is_err() {
                             g.phase = Phase::Finished;
                             g.winner = Some(Side::Runner);
                             g.reason = Some("exhaustion");

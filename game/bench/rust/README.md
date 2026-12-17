@@ -322,3 +322,25 @@ Use PowerShell 7.4+ for byte-preserving redirection. A partial report exits nonz
 | Random port-e through port-l | 1,403 | 129 | 4 | 945,207 | 945,336 |
 
 Native rules now include more forced encounters, ice and runner equipment, paid or replacement breaches, agenda searches, event resolutions and ability ordering. The random traces registered 532 designs. Of the 478 with a named play, rez or activation, 464 were checked at least once and 59,288 of 61,908 action transitions matched. The 576 starter and Gateway games passed. Separate validated setup probes matched 433 Corp installations, 169 of 188 Runner installations, 188 of 188 rezzes and 128 of 128 plays of events and operations. The last two sets checked 4,745 and 4,788 inputs. Some nested actions, rare triggers and ordering combinations remain unsupported. Keep the full-pool gate closed.
+
+### Full deck rotation and second frozen-policy sample
+
+The next revision added simultaneous triggers, suspended payments, installs, damage and tag reactions, further identities, ice, rezzes, agenda effects and run-end continuations. Repeat the frozen-policy recipe above with `policy-a` and `policy-b`. To reconstruct the random suite, use `oracle.ts --mode random --tensors --limit 3000` for each row. Seeds for the first row range from `port-e` through `port-n` inclusive, each with both pools. The final four batches complete one Standard and three varied rotations including the initial 96 games per pool.
+
+| Seed | Pool | First index | Games |
+|---|---|---:|---:|
+| port-e through port-n | standard and varied | 0 | 96 each |
+| port-o | standard | 96 | 65 |
+| port-o | varied | 96 | 175 |
+| port-p | varied | 271 | 271 |
+| port-q | varied | 542 | 271 |
+
+| Workload | Completed | Unsupported | Step limit | Transitions | Input comparisons |
+|---|---:|---:|---:|---:|---:|
+| Scratch 65,536 | 192 | 0 | 0 | 200,308 | 200,308 |
+| Imitation 65,536 | 192 | 0 | 0 | 141,627 | 141,627 |
+| Random port-e through port-q | 2,674 | 24 | 4 | 1,741,109 | 1,741,133 |
+
+No rule or tensor differences arose through the supported prefixes. All 613 playable designs appeared in these registrations. The random games selected at least one named play, activation or rez for 548 designs. All 548 had a matching transition, covering 108,116 of the oracle's 108,489 named selections. A matched transition measures the resulting state. Passive effects, other action branches and subsequent menu correctness need separate checks. All 188 Runner installation prefixes, 433 Corp installations, 188 rezzes, 128 event and operation plays and 576 starter and Gateway games matched.
+
+This is development coverage. These deals informed the implementation. Unresolved stops include simultaneous installs, nested rezzes, Hush and access costs. Further review found risks around HQ movement during multiaccess and special identity timing. Retain the narrow native training gate and use independent traces before expanding it.

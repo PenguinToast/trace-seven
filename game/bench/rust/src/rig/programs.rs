@@ -50,6 +50,7 @@ pub(crate) fn interface(g: &Game, id: CardId) -> Option<Interface> {
         "living_mural" => ("sentry", 1, 1, 1, 2),
         "begemot" => ("barrier", 1, 999, 0, 0),
         "hyperbaric" => ("code gate", 1, 1, 0, 0),
+        "umbrella" => ("code gate", 2, 3, 0, 0),
         "carmen" => ("sentry", 1, 1, 2, 3),
         "principia" => ("barrier", 1, 1, 2, 2),
         "buzzsaw" => ("code gate", 1, 2, 3, 1),

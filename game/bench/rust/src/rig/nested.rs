@@ -5,10 +5,16 @@ use super::*;
 #[derive(Clone, Copy, Debug)]
 enum Choice {
     MarkIce(usize),
+    Dragon(usize, bool),
     Bling(usize),
     Knickknack(usize),
     ReturnCopy(CardId),
     Madani(usize),
+    Cafe(usize),
+    Brew(usize, i16),
+    ChestType,
+    Revealed(CardId),
+    ChestPick(Kind),
     GachaInstall,
     GachaKeep,
     Share(usize, bool),
@@ -51,15 +57,23 @@ impl State {
         match self.choice {
             Some(
                 Choice::MarkIce(i)
+                | Choice::Dragon(i, _)
                 | Choice::Bling(i)
                 | Choice::Knickknack(i)
                 | Choice::Madani(i)
+                | Choice::Brew(i, _)
                 | Choice::Share(i, _)
                 | Choice::Lilypad(i)
                 | Choice::Muse(i, _),
             ) => Some(i),
             _ => None,
         }
+    }
+
+    pub(crate) fn children(&self, host: usize) -> impl Iterator<Item = usize> + '_ {
+        self.links
+            .iter()
+            .filter_map(move |&(h, i)| (host == h).then_some(i))
     }
 
     pub(crate) fn child(&self, host: usize) -> Option<usize> {
@@ -80,6 +94,11 @@ impl State {
         if let Some(host) = self.attaching.take() {
             self.links.push((host, i));
         }
+    }
+
+    pub(super) fn unlink_batch(&mut self, slots: &[usize]) {
+        self.links
+            .retain(|(host, child)| !slots.contains(host) || !slots.contains(child));
     }
 
     pub(crate) fn held(&self, i: usize) -> &[CardId] {
@@ -134,10 +153,19 @@ impl State {
     pub(super) fn project_muse(&self, rig: &mut Value, pending: Option<CardId>) {
         for &(host, child) in &self.links {
             let nested = rig[child].take();
-            rig[host]["hosted"] = Value::Array(vec![nested]);
+            if let Some(row) = rig[host]["hosted"].as_array_mut() {
+                row.push(nested)
+            } else {
+                rig[host]["hosted"] = json!([nested]);
+            }
         }
         if let (Some(host), Some(id)) = (self.attaching, pending) {
-            rig[host]["hosted"] = json!([{"id":card(id).id}]);
+            let pending = json!({"id":card(id).id});
+            if let Some(row) = rig[host]["hosted"].as_array_mut() {
+                row.push(pending)
+            } else {
+                rig[host]["hosted"] = json!([pending]);
+            }
         }
     }
 }
@@ -151,6 +179,22 @@ pub(super) fn knickknack(g: &mut Game, i: usize) {
 
 pub(super) fn bling(g: &mut Game, i: usize) {
     offer(g, Choice::Bling(i));
+}
+
+fn dragon_targets(g: &Game, i: usize) -> impl Iterator<Item = usize> + '_ {
+    let previous = g.rig.nested.parent(i);
+    g.rig.pieces.iter().enumerate().filter_map(move |(j, q)| {
+        (previous != Some(j)
+            && programs::matches(q.id, "icebreaker")
+            && !programs::matches(q.id, "ai"))
+        .then_some(j)
+    })
+}
+
+pub(super) fn dragon(g: &mut Game, i: usize, start: bool) {
+    if dragon_targets(g, i).next().is_some() {
+        offer(g, Choice::Dragon(i, start));
+    }
 }
 
 pub(super) fn mark_ice(g: &mut Game, i: usize) {
@@ -211,11 +255,86 @@ fn offer(g: &mut Game, choice: Choice) {
     g.phase = Phase::RigChoice;
 }
 
+pub(super) fn equipment(id: CardId) -> bool {
+    matches!(card(id).kind, Kind::Program | Kind::Hardware)
+}
+
+pub(super) fn cafe(g: &mut Game, i: usize) {
+    offer(g, Choice::Cafe(i));
+}
+
+fn finish_chest(g: &mut Game) {
+    // Cards are placed on top in the order set aside, then shuffled.
+    for id in std::mem::take(&mut g.rig.nested.aside) {
+        g.deal.runner.deck.insert(0, id);
+    }
+    crate::effects::shuffle_stack(g);
+    end_paid(g);
+}
+
+fn no_targets(g: &Game) -> bool {
+    let mut menu = vec![];
+    options(g, &mut menu);
+    !menu.iter().any(|a| a.kind == "select")
+}
+
+pub(super) fn reveal(g: &mut Game, slot: usize) -> Result<(), &'static str> {
+    g.rig.pieces[slot].used = Some(g.serial);
+    if !credits::pay(g, credits::Purpose::Ability, 1, None)?
+        || g.rig.shackleton.is_some()
+        || !g.rig.spend_order.is_empty()
+    {
+        return Err("Unsupported Q-Loop mixed payment");
+    }
+    let id = g.deal.runner.deck[0];
+    g.identity.last_reveal = Some((false, id));
+    if equipment(id) && can_install(g, id) {
+        g.rig.nested.resume = Some(g.phase);
+        offer(g, Choice::Revealed(id));
+    }
+    Ok(())
+}
+
 pub(super) fn paid(g: &mut Game, slot: usize) -> Result<(), &'static str> {
     if g.rig.nested.resume.is_some() || g.rig.offer.is_some() {
         return Err("Unsupported recursive Runner paid install");
     }
     g.rig.nested.resume = Some(g.phase);
+    let source = g.rig.pieces[slot].id;
+    if card(source).id == "paules_cafe" {
+        let discount = if g.active == Side::Runner && g.rig.pieces[slot].used != Some(g.serial) {
+            g.rig
+                .pieces
+                .iter()
+                .filter(|p| card(p.id).unique && programs::matches(p.id, "connection"))
+                .count() as i16
+        } else {
+            0
+        };
+        if !credits::pay(g, credits::Purpose::Ability, 1, None)?
+            || g.rig.shackleton.is_some()
+            || !g.rig.spend_order.is_empty()
+        {
+            return Err("Unsupported Cafe activation payment choice");
+        }
+        if g.rig.pieces.get(slot).is_none_or(|p| p.id != source) {
+            return Err("Unsupported Cafe source displacement");
+        }
+        offer(g, Choice::Brew(slot, discount));
+        if no_targets(g) {
+            end_paid(g);
+        }
+        return Ok(());
+    }
+    if card(source).id == "the_wizards_chest" {
+        if g.resolving.is_some() {
+            return Err("Unsupported Wizard's Chest during an event");
+        }
+        trash_source(g, slot);
+        g.rig.nested.gacha = Some(source);
+        offer(g, Choice::ChestType);
+        return Ok(());
+    }
     if card(g.rig.pieces[slot].id).id == "madani" {
         g.rig.pieces[slot].used = Some(g.serial);
         offer(g, Choice::Madani(slot));
@@ -240,7 +359,7 @@ pub(super) fn paid(g: &mut Game, slot: usize) -> Result<(), &'static str> {
 
 pub(super) fn focus_id(g: &Game) -> Option<CardId> {
     let n = &g.rig.nested;
-    if let Some(Choice::ReturnCopy(id)) = n.choice {
+    if let Some(Choice::ReturnCopy(id) | Choice::Revealed(id)) = n.choice {
         return Some(id);
     }
     n.focus().map(|i| g.rig.pieces[i].id).or(n.gacha)
@@ -299,6 +418,19 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
                     });
                 }
             }
+        }
+        Choice::Dragon(i, _) => {
+            out.extend(dragon_targets(g, i).map(|slot| Action {
+                kind: "select",
+                rig: Some(slot),
+                id: Some(g.rig.pieces[slot].id),
+                ..Default::default()
+            }));
+            out.push(Action {
+                kind: "choice",
+                mode: Some("decline"),
+                ..Default::default()
+            });
         }
         choice @ (Choice::Recover(_) | Choice::ReturnCopy(_)) => {
             for (i, &id) in g.discard[RUNNER].iter().enumerate() {
@@ -396,12 +528,57 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
                 ..Default::default()
             });
         }
-        Choice::Lilypad(_) | Choice::Bling(_) => {
+        Choice::Lilypad(_) | Choice::Bling(_) | Choice::Revealed(_) => {
             out.extend([true, false].map(|answer| Action {
                 kind: "choice",
                 answer: Some(answer),
                 ..Default::default()
             }));
+        }
+        Choice::Cafe(_) => {
+            for (j, &id) in g.deal.runner.hand.iter().enumerate() {
+                if equipment(id) {
+                    out.push(Action {
+                        kind: "select",
+                        hand: Some(j),
+                        id: Some(id),
+                        purpose: Some("host"),
+                        ..Default::default()
+                    })
+                }
+            }
+        }
+        Choice::Brew(slot, discount) => {
+            for (j, &id) in g.rig.pieces[slot].extra_hosts.iter().enumerate() {
+                if let Some(a) = install(g, id, discount) {
+                    out.push(Action {
+                        rig: Some(slot),
+                        rig_hosted: Some(j),
+                        ..a
+                    });
+                }
+            }
+        }
+        Choice::ChestType => out.extend((0..3).map(|t| Action {
+            kind: "choice",
+            runner_type: Some(t),
+            ..Default::default()
+        })),
+        Choice::ChestPick(kind) => {
+            for (i, &id) in n.aside.iter().enumerate() {
+                if card(id).kind == kind
+                    && let Some(a) = install(g, id, 1000)
+                {
+                    out.push(Action {
+                        other: Some(other_offset(g) + i),
+                        ..a
+                    })
+                }
+            }
+            out.push(Action {
+                purpose: Some("install"),
+                ..decline()
+            });
         }
         Choice::Madani(slot) => {
             for (j, &id) in g.rig.madani.iter().enumerate() {
@@ -461,6 +638,15 @@ pub(super) fn after_install(g: &mut Game) -> Result<bool, &'static str> {
     if n.active() || g.rig.install_triggers.is_some() {
         return Ok(true);
     }
+    if g.winner.is_none()
+        && let Some((counters, pending)) = g.rig.muse_pending.take()
+    {
+        g.rig.install_triggers = Some(counters);
+        g.rig.triggers = pending;
+        g.phase = Phase::Trigger;
+        resume_triggers(g)?;
+        return Ok(true);
+    }
     if n.resume.is_none() || g.winner.is_some() {
         return Ok(g.winner.is_some());
     }
@@ -470,7 +656,9 @@ pub(super) fn after_install(g: &mut Game) -> Result<bool, &'static str> {
     ) {
         return Err("Unsupported simultaneous paid install triggers");
     }
-    if n.gacha.is_some() && !n.aside.is_empty() {
+    if n.gacha.is_some_and(|id| card(id).id == "the_wizards_chest") {
+        finish_chest(g);
+    } else if n.gacha.is_some() && !n.aside.is_empty() {
         offer(g, Choice::GachaKeep);
     } else {
         end_paid(g);
@@ -504,6 +692,22 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.rig.bling.push(g.deal.runner.deck.remove(0));
             }
             return resume(g, false);
+        }
+        Choice::Dragon(i, start) => {
+            if let Some(host) = a.rig {
+                let p = &g.rig.pieces[host];
+                let links = &mut g.rig.nested;
+                if p.host.is_some()
+                    || links.parent(host).is_some()
+                    || links.child(host).is_some()
+                    || card(p.id).id == "matryoshka"
+                {
+                    return Err("Unsupported nested GameDragon host");
+                }
+                links.links.retain(|&(_, child)| child != i);
+                links.links.push((host, i));
+            }
+            return resume(g, start);
         }
         Choice::MarkIce(i) => {
             // Follow the physical ice if it moves, never a replacement in its slot.
@@ -562,6 +766,12 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 Zone::Heap => remove_heap(g, a.heap.unwrap()),
                 Zone::Grip => g.deal.runner.hand.remove(a.hand.unwrap()),
             };
+            if let Some(counters) = g.rig.install_triggers.take() {
+                if g.rig.muse_pending.is_some() {
+                    return Err("Unsupported recursive Muse installs");
+                }
+                g.rig.muse_pending = Some((counters, std::mem::take(&mut g.rig.triggers)));
+            }
             if !programs::matches(id, "trojan") {
                 g.rig.nested.attaching = Some(host);
             }
@@ -585,6 +795,51 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.deal.draw(false, 1)?;
             }
             return resume(g, false);
+        }
+        Choice::Revealed(id) => {
+            if a.answer != Some(true) {
+                end_paid(g);
+                return Ok(());
+            }
+            if g.deal.runner.deck.first() != Some(&id) {
+                return Err("Missing revealed program or hardware");
+            }
+            (g.deal.runner.deck.remove(0), 0)
+        }
+        Choice::Cafe(slot) => {
+            g.rig.pieces[slot]
+                .extra_hosts
+                .push(g.deal.runner.hand.remove(a.hand.unwrap()));
+            g.phase = Phase::Response;
+            return Ok(());
+        }
+        Choice::Brew(slot, d) => {
+            let p = &mut g.rig.pieces[slot];
+            p.used = Some(g.serial);
+            (p.extra_hosts.remove(a.rig_hosted.unwrap()), d)
+        }
+        Choice::ChestType => {
+            let kind =
+                [Kind::Hardware, Kind::Program, Kind::Resource][a.runner_type.unwrap() as usize];
+            let mut count = 0;
+            while count < 2 && !g.deal.runner.deck.is_empty() {
+                let id = g.deal.runner.deck.remove(0);
+                g.rig.nested.aside.push(id);
+                count += usize::from(card(id).kind == kind);
+            }
+            offer(g, Choice::ChestPick(kind));
+            if no_targets(g) {
+                finish_chest(g)
+            }
+            return Ok(());
+        }
+        Choice::ChestPick(_) => {
+            let Some(j) = a.other else {
+                finish_chest(g);
+                return Ok(());
+            };
+            let k = j - other_offset(g);
+            (g.rig.nested.aside.remove(k), 1000)
         }
         Choice::Madani(_) => (g.rig.madani.remove(a.rig_hosted.unwrap()), 0),
         Choice::GachaInstall => {
@@ -673,6 +928,32 @@ mod tests {
         let mut dst = vec![];
         Encoder::default().encode(g, &[], &menu(g), None, &mut dst);
         dst
+    }
+
+    #[test]
+    fn dragon_can_attach_to_a_later_install_without_swallowing_its_neighbor() {
+        let mut g = test_game(Side::Runner, &["gamedragon_pro", "unity", "mayfly"], 4, 20);
+        for _ in 0..3 {
+            install_first(&mut g);
+            if g.phase == Phase::Program {
+                pick(&mut g, |a| a.mode == Some("decline"));
+            }
+            pass(&mut g);
+            pass(&mut g);
+        }
+        let strength = crate::breakers::strength(&g, 1);
+        super::dragon(&mut g, 0, false);
+        assert_eq!(menu(&g).len(), 2); // The AI breaker is ineligible.
+        pick(&mut g, |a| a.rig == Some(1));
+        assert_eq!(crate::breakers::strength(&g, 1), strength + 1);
+        assert_eq!(super::hosts::path(&g, 0), "rig.0.hosted.0");
+        trash_source(&mut g, 1);
+        assert_eq!(g.rig.pieces.len(), 1);
+        assert_eq!(g.rig.pieces[0].id, id("mayfly").unwrap());
+        assert_eq!(
+            g.discard[1],
+            [id("unity").unwrap(), id("gamedragon_pro").unwrap()]
+        );
     }
 
     #[test]

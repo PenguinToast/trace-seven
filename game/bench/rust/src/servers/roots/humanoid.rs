@@ -166,6 +166,17 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
     Ok(())
 }
 
+/// A Runner trigger can interrupt the next install/operation prompt.
+pub(crate) fn between_installs(g: &Game) -> bool {
+    matches!(
+        g.servers.prompt,
+        Some(Prompt {
+            step: Step::Humanoid(Choice::Card(_) | Choice::Operation),
+            ..
+        })
+    )
+}
+
 pub(crate) fn after_replacement(g: &mut Game) -> bool {
     let Some(Prompt {
         step: Step::Humanoid(Choice::Server { count, source, .. }),

@@ -9,8 +9,7 @@ pub(crate) fn operation_options(g: &Game, out: &mut Vec<Action>, include_termina
             && !(g.delayed.lockdown.is_some() && p.subtypes.iter().any(|s| s == "lockdown"))
             && p.cost.unwrap_or(0) <= g.credits[0]
             && crate::menu::play_clicks(g, p) - 1 <= g.clicks[0]
-            && (crate::menu::available(g, &p.id, g.clicks[0])
-                || p.id == "petty_cash" && g.delayed.first_action)
+            && (crate::menu::available(g, &p.id) || p.id == "petty_cash" && g.delayed.first_action)
         {
             out.push(Action {
                 kind: "select",

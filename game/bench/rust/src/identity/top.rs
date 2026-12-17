@@ -241,9 +241,11 @@ pub(super) fn resolve(g: &mut Game, stage: Stage, a: Action) -> Result<(), &'sta
         Stage::Reveal(site) => {
             if a.answer.ok_or("Missing reveal answer")? {
                 g.servers.get_mut(site).unwrap().seen = true;
+                super::reveal(g);
                 g.identity.top = Some(Stage::Advance(site));
             } else {
                 g.phase = Phase::Response;
+                return crate::effects::after_corp_install(g);
             }
         }
         Stage::Advance(_) => {
@@ -259,6 +261,7 @@ pub(super) fn resolve(g: &mut Game, stage: Stage, a: Action) -> Result<(), &'sta
             *amount = amount.checked_add(1).ok_or("Too many counters")?;
             g.credits[0] += 2;
             g.phase = Phase::Response;
+            return crate::effects::after_corp_install(g);
         }
     }
     Ok(())

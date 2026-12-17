@@ -13,24 +13,33 @@ pub(super) fn loads(id: CardId) -> bool {
 /// timing keeps a trigger that currently has no target. An earlier ability
 /// can make it usable, so ask for the order before checking each effect.
 pub(crate) fn steal(g: &mut Game, id: CardId) -> Result<bool, &'static str> {
+    let first =
+        g.rig.stolen_at.replace(g.serial) != Some(g.serial) && g.rig.first_trash != Some(g.serial);
     let reacts = |id| {
-        loads(id)
+        first && card(id).id == "cacophony"
+            || loads(id)
             || matches!(
                 card(id).id.as_str(),
                 "hermes" | "pantograph" | "daeg_first_net_cat" | "nanuq"
             )
     };
-    if !g.rig.pieces.iter().any(|p| reacts(p.id)) {
+    if !g
+        .rig
+        .pieces
+        .iter()
+        .enumerate()
+        .any(|(i, p)| reacts(p.id) && !super::muted(g, i))
+    {
         return Ok(false);
     }
     if !g.rig.triggers.is_empty() || g.rig.loading_on_steal {
         return Err("Unsupported nested steal triggers");
     }
-    if card(g.identities[RUNNER]).id == "tao_salonga_telepresence_magician" {
+    if crate::identity::text(g, Side::Runner) == "tao_salonga_telepresence_magician" {
         g.rig.triggers.push(Trigger::Identity);
     }
     for (slot, p) in g.rig.pieces.iter().enumerate() {
-        if reacts(p.id) {
+        if reacts(p.id) && !super::muted(g, slot) {
             g.rig.triggers.push(Trigger::Installed(slot));
         }
     }
@@ -44,7 +53,9 @@ pub(crate) fn steal(g: &mut Game, id: CardId) -> Result<bool, &'static str> {
 
 pub(super) fn steal_trigger(g: &mut Game, slot: usize) -> Result<(), &'static str> {
     let source = g.rig.pieces[slot].id;
-    if loads(source) {
+    if card(source).id == "cacophony" {
+        *g.rig.pieces[slot].power.get_or_insert(0) += 1;
+    } else if loads(source) {
         g.rig.pieces[slot].credit += 1;
     } else if card(source).id == "nanuq" {
         expel(g, slot);
@@ -64,21 +75,53 @@ fn expel(g: &mut Game, slot: usize) {
     g.servers.removed.push(id);
 }
 
-/// At a score, the active Corp resolves its triggers before Nanuq.
+pub(crate) const WORD: &str = "word_on_the_street";
+
+pub(crate) fn before_score(g: &mut Game) {
+    if let Some(i) = g.rig.pieces.iter().position(|p| card(p.id).id == WORD) {
+        let id = super::remove_source(g, i);
+        g.scored[0].push(id);
+        g.points[0] -= 1;
+    }
+}
+
+/// At a score the active Corp resolves its triggers before the Runner's.
+/// Copy indices are rebased by remove_source, including queued reactions.
 pub(crate) fn after_score(g: &mut Game) -> Result<(), &'static str> {
-    let mut copies = g
-        .rig
-        .pieces
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| card(p.id).id == "nanuq");
-    if let Some((i, _)) = copies.next() {
-        if copies.next().is_some()
-            || card(g.identities[RUNNER]).id == "tao_salonga_telepresence_magician"
-        {
-            return Err("Unsupported simultaneous Nanuq score reactions");
+    if !g.rig.triggers.is_empty() || g.rig.score_window.is_some() {
+        return Err("Unsupported overlapping Runner score reactions");
+    }
+    if card(g.identities[RUNNER]).id == "tao_salonga_telepresence_magician" {
+        g.rig.triggers.push(Trigger::Identity);
+    }
+    for (slot, p) in g.rig.pieces.iter().enumerate() {
+        if matches!(
+            card(p.id).id.as_str(),
+            "nanuq" | "hermes" | "pantograph" | "marrow" | "daeg_first_net_cat" | WORD
+        ) {
+            g.rig.triggers.push(Trigger::Installed(slot));
         }
-        expel(g, i);
+    }
+    if g.rig.triggers.is_empty() {
+        return Ok(());
+    }
+    g.rig.score_window = Some(g.phase);
+    g.side = Side::Runner;
+    g.phase = Phase::Trigger;
+    super::resume_triggers(g)
+}
+
+pub(super) fn score_trigger(g: &mut Game, i: usize) -> Result<(), &'static str> {
+    match card(g.rig.pieces[i].id).id.as_str() {
+        WORD => {
+            trash_source(g, i);
+            g.credits[RUNNER] += 4;
+            super::draw::success(g, 1, 0)?;
+        }
+        "marrow" => super::challenge::Sabotage::Marrow.begin(g),
+        "nanuq" | "daeg_first_net_cat" => steal_trigger(g, i)?,
+        "hermes" | "pantograph" => crate::corp::agendas::runner_score_offer(g, i)?,
+        _ => return Err("Unknown Runner score source"),
     }
     Ok(())
 }

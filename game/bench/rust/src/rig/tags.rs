@@ -31,6 +31,31 @@ pub(crate) fn on_trash(g: &mut Game) -> Result<(), &'static str> {
     if g.rig.first_trash.replace(g.serial) == Some(g.serial) {
         return Ok(());
     }
+    if g.rig.stolen_at != Some(g.serial)
+        && g.rig.pieces.iter().any(|p| card(p.id).id == "cacophony")
+    {
+        if g.rig
+            .pieces
+            .iter()
+            .filter(|p| {
+                matches!(
+                    card(p.id).id.as_str(),
+                    "cacophony" | "solidarity_badge" | "demolisher"
+                )
+            })
+            .count()
+            > 1
+        {
+            return Err("Unsupported Cacophony trash trigger order");
+        }
+        let p = g
+            .rig
+            .pieces
+            .iter_mut()
+            .find(|p| card(p.id).id == "cacophony")
+            .unwrap();
+        *p.power.get_or_insert(0) += 1;
+    }
     if g.rig.pieces.iter().any(|p| card(p.id).id == "demolisher") {
         if g.rig
             .pieces
@@ -168,6 +193,22 @@ pub(super) fn complete(g: &mut Game) -> Result<(), &'static str> {
     }
 }
 
+pub(super) fn after_valentina(g: &mut Game) -> Result<(), &'static str> {
+    if let Some((offer, pending)) = g.rig.valentina_offer.take() {
+        g.rig.tag = Some(pending);
+        g.phase = Phase::RigChoice;
+        return offer.complete(g);
+    }
+    if g.resolving
+        .is_some_and(|id| card(id).id == "privileged_access")
+    {
+        crate::effects::next_privileged(g);
+        return Ok(());
+    }
+    g.phase = Phase::Response;
+    Ok(())
+}
+
 pub(crate) fn trash_cost(g: &Game, id: CardId) -> usize {
     usize::from(card(g.identities[1]).id == SEBASTIAO && programs::matches(id, "connection"))
         + usize::from(card(id).id == "manuel_lattes_de_moura" && g.points.iter().any(|&n| n >= 3))
@@ -216,7 +257,14 @@ impl Pending {
     }
     pub(super) fn phase(self, g: &Game) -> &'static str {
         match self {
+            Self::Valentina(_)
+                if g.resolving
+                    .is_some_and(|id| card(id).id == "privileged_access") =>
+            {
+                "success"
+            }
             Self::Privileged | Self::LastConnection | Self::Order => "success",
+            _ if g.effect.rotary || g.identity.access_reality => "breach",
             _ if g.effect.success_tag.is_some() => "success",
             Self::Mary(_) => "breach",
             _ if g.run.as_ref().is_some_and(|r| r.ending_tags) => "run-end",
@@ -310,15 +358,8 @@ impl Pending {
                     if a.mode == Some("draw") {
                         g.deal.draw(false, 1)?;
                     } else {
-                        if g.rig
-                            .pieces
-                            .iter()
-                            .any(|p| card(p.id).id == "amanuensis" && p.power.unwrap_or(0) > 0)
-                        {
-                            return Err("Unsupported simultaneous badge and Amanuensis draw");
-                        }
                         g.tags -= 1;
-                        removed(g);
+                        return super::untag::resolve(g, super::untag::Resume::Trigger);
                     }
                 }
                 g.phase = Phase::Start;
@@ -328,19 +369,12 @@ impl Pending {
                 match a.first_option {
                     Some(true) => g.credits[1] += 2,
                     Some(false) => {
-                        if g.rig
-                            .pieces
-                            .iter()
-                            .any(|p| card(p.id).id == "amanuensis" && p.power.unwrap_or(0) > 0)
-                        {
-                            return Err("Unsupported Valentina and Amanuensis draw");
-                        }
                         g.tags -= 1;
-                        removed(g);
+                        return super::untag::resolve(g, super::untag::Resume::Valentina);
                     }
                     None => {}
                 }
-                g.phase = Phase::Response;
+                return after_valentina(g);
             }
             Self::Trash(i, n) => {
                 let id = g.deal.corp.hand.remove(a.hand.unwrap());

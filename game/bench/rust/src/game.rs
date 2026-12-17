@@ -249,6 +249,7 @@ impl Game {
         &self.piles(owner).hand
     }
     pub fn archive(&mut self, id: CardId, public: bool) {
+        self.servers.added_archives = Some(self.serial);
         self.discard[0].push(id);
         self.archives_public.push(public);
     }
@@ -336,6 +337,7 @@ impl Game {
                     }
                     crate::identity::abilities(self, out);
                     crate::corp::options(self, out);
+                    crate::rig::rotary_options(self, out);
                     crate::identity::mirror::restrict(self, out);
                 } else {
                     for server in self.servers.iter() {
@@ -402,6 +404,7 @@ impl Game {
         self.delayed.esa = false;
         self.side = side;
         self.serial += 1;
+        crate::rig::draw::refresh(self);
         self.turn += side.is_corp() as u32;
         self.clicks[side as usize] = if side.is_corp() {
             3u8.saturating_add_signed(std::mem::take(&mut self.delayed.next_clicks))
@@ -516,6 +519,7 @@ impl Game {
         for &i in &self.selected {
             self.discard[player].push(hand[i]);
             if self.side.is_corp() {
+                self.servers.added_archives = Some(self.serial);
                 self.archives_public.push(false);
             }
         }
@@ -632,14 +636,26 @@ impl Game {
     /// indices before entry. Do not expose this state to the learning policy.
     pub fn apply(&mut self, a: Action) -> Result<(), &'static str> {
         self.identity.last_reveal = None;
+        self.rig.inspected = [None; 2];
         self.resolve_action(a)?;
+        if std::mem::take(&mut self.rig.aniccam_due) && self.winner.is_none() {
+            if self.phase != Phase::Response || self.side != Side::Runner {
+                return Err("Unsupported nested Aniccam draw");
+            }
+            crate::rig::draw(self, 1, false)?;
+        }
+        if self.rig.unsupported_purge {
+            return Err("Unsupported simultaneous Heliamphora purge reactions");
+        }
         if let Some(reason) = self.run.as_ref().and_then(|r| r.interrupt) {
             return Err(reason);
         }
         // A rez can open a second decision, including a Reality Plus tag.
-        if self.servers.pending_prototype && self.phase == Phase::ApproachIce {
-            self.servers.pending_prototype = false;
-            crate::servers::roots::note_rez(self)?;
+        if !self.servers.rez_order.is_empty() && self.phase == Phase::ApproachIce {
+            crate::servers::roots::continue_rez(self)?;
+        }
+        if self.phase == Phase::ApproachIce {
+            crate::approach::brasilia::resume(self)?;
         }
         // The active Runner's run-start reactions can take several actions.
         // Offer Corp triggers only after priority returns to initiation.
@@ -647,6 +663,8 @@ impl Game {
             crate::servers::roots::subscription_order(self)?;
         }
         crate::rig::resources::after_install(self)?;
+        crate::rig::after_resource_action(self);
+        crate::rig::resume_alarm(self)?;
         crate::identity::mirror::finish(self);
         Ok(())
     }
@@ -657,6 +675,12 @@ impl Game {
         let seat = self.side as usize;
         if self.phase == Phase::Identity {
             return crate::identity::resolve(self, a);
+        }
+        if self.phase == Phase::Replace
+            && let Some(off) = self.identity.synapse
+        {
+            crate::servers::replace(self, a)?;
+            return off.after_install(self);
         }
         if self.phase == Phase::Replace && crate::encounter::placing(self) {
             return crate::encounter::replace(self, a);
@@ -686,6 +710,9 @@ impl Game {
         }
         if self.phase == Phase::Damage {
             return crate::encounter::reactions::apply(self, a);
+        }
+        if corp && a.kind == "ability" && a.corp_score.is_some() && self.phase.window().is_some() {
+            return crate::servers::roots::basalt(self, a);
         }
         if corp
             && self.run.is_some()
@@ -749,6 +776,10 @@ impl Game {
             crate::servers::replace(self, a)?;
             return crate::corp::agendas::after_install(self);
         }
+        if self.phase == Phase::Replace && self.servers.warm.is_some() {
+            crate::servers::replace(self, a)?;
+            return crate::servers::roots::turn::warm::complete(self);
+        }
         if matches!(a.kind, "rez" | "score") && corp && !a.site.is_some_and(|s| s.1) {
             crate::corp::apply(self, a)?;
             self.passed = false;
@@ -768,13 +799,22 @@ impl Game {
             }
             (Phase::Start | Phase::Response | Phase::End, "continue") => self.pass()?,
             (Phase::Action, "end-turn") if self.clicks[seat] == 0 => {
+                if !corp && crate::rig::action_end(self)? {
+                    return Ok(());
+                }
                 if corp && crate::servers::roots::mercia(self)? {
                     return Ok(());
                 }
                 if corp && self.servers.witch_turn == Some(self.serial) {
-                    self.tags = 0;
+                    if self.tags > 0 {
+                        crate::rig::tags::removed(self);
+                    }
                     crate::identity::check_tag_install(self)?;
-                    self.tags = 3;
+                    self.tags = 2;
+                    if crate::identity::take_tag(self)? {
+                        self.identity.witch_tags = true;
+                        return Ok(());
+                    }
                 }
                 self.after_action_end();
             }
@@ -812,13 +852,20 @@ impl Game {
                         crate::identity::activate(self)?
                     }
                     "ability" if !corp => crate::rig::activate(self, a)?,
+                    "ability"
+                        if a.rig.is_some() && a.id.is_some_and(|id| card(id).id == "rotary") =>
+                    {
+                        crate::rig::trash_rotary(self, a)?
+                    }
                     "ability" => crate::corp::apply(self, a)?,
                     "remove-tag" if !corp && self.tags > 0 && self.credits[1] >= 2 => {
                         self.tags -= 1;
-                        crate::rig::tags::removed(self);
                         self.credits[1] -= 2;
                         self.clicks[1] -= 1;
-                        crate::rig::resources::after_remove_tag(self)?;
+                        crate::rig::untag::resolve(
+                            self,
+                            crate::rig::untag::Resume::Window(Phase::Response),
+                        )?;
                     }
                     "trash-resource" if corp && self.tags > 0 && self.credits[0] >= 2 => {
                         let i = a.rig.ok_or("Missing resource")?;

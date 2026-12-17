@@ -1,0 +1,559 @@
+//! Runner-triggered choices before a breach. Keep the selected physical
+//! copies in their original zones until a player commits the action.
+use super::*;
+
+#[derive(Clone, Debug)]
+pub(super) enum Prompt {
+    Archives {
+        host: usize,
+        index: usize,
+    },
+    Reorder(usize),
+    Arrange {
+        id: CardId,
+        slot: Option<usize>,
+        chosen: Vec<usize>,
+    },
+    Trade(usize),
+    Search {
+        slot: usize,
+        kind: Kind,
+    },
+}
+
+impl Prompt {
+    fn open(self, g: &mut Game) {
+        g.rig.tool = Some(self);
+        g.side = Side::Runner;
+        g.phase = Phase::RigChoice;
+    }
+
+    pub(super) fn phase(&self) -> &'static str {
+        if matches!(self, Self::Archives { .. }) {
+            "breach"
+        } else {
+            "success"
+        }
+    }
+
+    fn slot(&self) -> Option<usize> {
+        match self {
+            Self::Archives { host, .. } => Some(*host),
+            Self::Reorder(slot) | Self::Trade(slot) | Self::Search { slot, .. } => Some(*slot),
+            Self::Arrange { slot, .. } => *slot,
+        }
+    }
+
+    pub(super) fn id(&self, g: &Game) -> Option<CardId> {
+        match self {
+            Self::Arrange { id, .. } => Some(*id),
+            _ => self.slot().map(|i| g.rig.pieces[i].id),
+        }
+    }
+
+    pub(super) fn focus(&self, g: &Game) -> Value {
+        if let Some(slot) = self.slot() {
+            return credits::installed_focus(g, slot);
+        }
+        self.id(g)
+            .map_or(Value::Null, |id| json!({"id":card(id).id}))
+    }
+
+    pub(super) fn choices(&self, g: &Game, out: &mut Vec<Action>) {
+        let choice = Action {
+            kind: "choice",
+            ..Default::default()
+        };
+        match self {
+            Self::Archives { .. } | Self::Reorder(_) => {
+                out.extend([true, false].map(|answer| Action {
+                    answer: Some(answer),
+                    ..choice
+                }))
+            }
+            Self::Arrange { chosen, .. } => {
+                for (i, &id) in g.deal.corp.deck.iter().take(4).enumerate() {
+                    if !chosen.contains(&i) {
+                        out.push(Action {
+                            id: Some(id),
+                            deck_position: Some(i + 1),
+                            ..choice
+                        });
+                    }
+                }
+            }
+            Self::Trade(slot) => {
+                for (i, p) in g.rig.pieces.iter().enumerate() {
+                    if i != *slot {
+                        out.push(Action {
+                            kind: "select",
+                            purpose: Some("trash"),
+                            rig: Some(i),
+                            id: Some(p.id),
+                            ..Default::default()
+                        });
+                    }
+                }
+                out.push(Action {
+                    mode: Some("decline"),
+                    purpose: Some("trash"),
+                    ..choice
+                });
+            }
+            Self::Search { kind, .. } => {
+                for (i, &id) in g.deal.runner.deck.iter().enumerate() {
+                    if card(id).kind == *kind && can_install_discount(g, id, 3) {
+                        out.push(Action {
+                            kind: "select",
+                            purpose: Some("install"),
+                            id: Some(id),
+                            stack_slot: Some(i),
+                            credit_cost: Some((price(g, id) - 3).max(0)),
+                            ..Default::default()
+                        });
+                    }
+                }
+                // Search order is alphabetical by print. stack_slot is private
+                // and is never a feature, including for duplicate prints.
+                out.sort_by_key(|a| a.id);
+                if !out.is_empty() {
+                    out.push(Action {
+                        mode: Some("decline"),
+                        purpose: Some("install"),
+                        ..choice
+                    });
+                }
+            }
+        }
+    }
+
+    pub(super) fn apply(self, g: &mut Game, a: Action) -> Result<(), &'static str> {
+        let mut legal = Vec::new();
+        self.choices(g, &mut legal);
+        if !legal.contains(&a) {
+            return Err("Invalid breach tool selection");
+        }
+        match self {
+            Self::Archives { host, index } => {
+                if a.answer != Some(true) {
+                    return crate::run::choose_without_host(g, index);
+                }
+                let r = g.run.as_mut().unwrap();
+                let i = r.remaining.remove(index - r.roots.len());
+                if !g.archives_public.remove(i) {
+                    return Err("Unsupported facedown Heliamphora host");
+                }
+                g.rig.pieces[host].extra_hosts.push(g.discard[0].remove(i));
+                for k in &mut r.remaining {
+                    *k -= usize::from(*k > i);
+                }
+                r.helia_used = true;
+                // A replaced card never became an access. Neither the index
+                // nor first-access effects advance when this happens.
+                r.total = r.total.saturating_sub(1);
+                crate::run::next(g)
+            }
+            Self::Reorder(slot) => {
+                if a.answer != Some(true) {
+                    return crate::run::after_cataloguer(g);
+                }
+                let id = g.rig.pieces[slot].id;
+                let slot = deplete(g, slot)?;
+                if g.deal.corp.deck.len() > 1 {
+                    Self::Arrange {
+                        id,
+                        slot,
+                        chosen: vec![],
+                    }
+                    .open(g);
+                } else {
+                    crate::run::finish(g);
+                }
+                Ok(())
+            }
+            Self::Arrange {
+                id,
+                slot,
+                mut chosen,
+            } => {
+                chosen.push(a.deck_position.unwrap() - 1);
+                let count = g.deal.corp.deck.len().min(4);
+                if chosen.len() + 1 < count {
+                    Self::Arrange { id, slot, chosen }.open(g);
+                } else {
+                    // The remaining unchosen copy is the final card.
+                    chosen.push((0..count).find(|i| !chosen.contains(i)).unwrap());
+                    let top = g.deal.corp.deck[..count].to_vec();
+                    for (i, j) in chosen.into_iter().enumerate() {
+                        g.deal.corp.deck[i] = top[j];
+                    }
+                    crate::run::finish(g);
+                }
+                Ok(())
+            }
+            Self::Trade(slot) => {
+                let Some(i) = a.rig else {
+                    return resume(g);
+                };
+                let kind = card(g.rig.pieces[i].id).kind;
+                if g.rig.nested.child(i).is_some() || g.rig.nested.child(slot).is_some() {
+                    return Err("Unsupported World Tree simultaneous hosted trash");
+                }
+                trash_source(g, i);
+                if g.rig.memory() > g.rig.max_memory() {
+                    return Err("Unsupported World Tree memory overflow");
+                }
+                let prompt = Self::Search {
+                    slot: slot - usize::from(slot > i),
+                    kind,
+                };
+                let mut options = vec![];
+                prompt.choices(g, &mut options);
+                if options.is_empty() {
+                    crate::effects::shuffle_stack(g);
+                    return resume(g);
+                }
+                prompt.open(g);
+                Ok(())
+            }
+            Self::Search { .. } => {
+                let picked = a.stack_slot.map(|i| g.deal.runner.deck.remove(i));
+                crate::effects::shuffle_stack(g);
+                let Some(id) = picked else {
+                    return resume(g);
+                };
+                if matches!(
+                    card(id).id.as_str(),
+                    "muse"
+                        | "boomerang"
+                        | "read_write_share"
+                        | "borrowed_goods"
+                        | "valentina_ferreira_carvalho"
+                ) {
+                    return Err("Unsupported nested World Tree install prompt");
+                }
+                g.rig.tree_install = true;
+                g.phase = Phase::Trigger;
+                begin_install(g, id, None, 3)
+            }
+        }
+    }
+}
+
+pub(super) fn resume(g: &mut Game) -> Result<(), &'static str> {
+    g.rig.tree_install = false;
+    g.phase = Phase::Trigger;
+    resume_triggers(g)
+}
+
+pub(super) fn world_tree(g: &mut Game, slot: usize) {
+    if g.rig.pieces.len() > 1 {
+        Prompt::Trade(slot).open(g);
+    }
+}
+
+pub(crate) fn host(g: &mut Game, index: usize) -> Result<bool, &'static str> {
+    let r = g.run.as_ref().unwrap();
+    if r.access_server() != "archives" || r.helia_used || index < r.roots.len() {
+        return Ok(false);
+    }
+    let mut tools = g
+        .rig
+        .pieces
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| card(p.id).id == "heliamphora");
+    let Some((host, _)) = tools.next() else {
+        return Ok(false);
+    };
+    if tools.next().is_some() || r.flagship.is_some() {
+        return Err("Unsupported simultaneous Heliamphora triggers");
+    }
+    Prompt::Archives { host, index }.open(g);
+    Ok(true)
+}
+
+pub(crate) fn replace(g: &mut Game) -> Result<bool, &'static str> {
+    if g.run.as_ref().unwrap().server != "rd" {
+        return Ok(false);
+    }
+    let mut tools = g
+        .rig
+        .pieces
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| card(p.id).id == "cataloguer" && p.power.unwrap_or(0) > 0);
+    let Some((i, _)) = tools.next() else {
+        return Ok(false);
+    };
+    if tools.next().is_some()
+        || g.rig
+            .run_source
+            .is_some_and(|j| card(g.rig.pieces[j].id).id == "stargate")
+        || g.resolving
+            .is_some_and(|id| matches!(card(id).id.as_str(), "khusyuk" | "pinhole_threading"))
+    {
+        return Err("Unsupported simultaneous Cataloguer replacement choices");
+    }
+    Prompt::Reorder(i).open(g);
+    Ok(true)
+}
+
+fn deplete(g: &mut Game, slot: usize) -> Result<Option<usize>, &'static str> {
+    let n = g.rig.pieces[slot]
+        .power
+        .as_mut()
+        .ok_or("Missing Cataloguer counter")?;
+    *n = n.checked_sub(1).ok_or("Empty Cataloguer")?;
+    if *n == 0 {
+        trash_source(g, slot);
+        Ok(None)
+    } else {
+        Ok(Some(slot))
+    }
+}
+
+pub(super) fn standalone(g: &mut Game, slot: usize) -> Result<(), &'static str> {
+    if g.run.is_some() || g.rig.successful_centrals & RD == 0 {
+        return Err("Invalid Cataloguer breach");
+    }
+    deplete(g, slot)?;
+    g.clicks[RUNNER] -= 1;
+    crate::run::standalone_rd(g)
+}
+
+/// Purging removes two distinct cards from HQ, in sample order, before
+/// uninstalling the program and returning its faceup hosts to Archives.
+pub(super) fn purge(g: &mut Game) {
+    let mut copies = g
+        .rig
+        .pieces
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| card(p.id).id == "heliamphora");
+    let Some((i, _)) = copies.next() else {
+        return;
+    };
+    // An encounter-end purge has no prompt continuation. Surface these
+    // unresolved interactions to Game::apply before its next observation.
+    if copies.next().is_some()
+        || g.rig
+            .pieces
+            .iter()
+            .any(|p| card(p.id).id == "physarum_entangler")
+        || g.run
+            .as_ref()
+            .is_some_and(|r| r.slot.is_some() && matches!(r.access_server(), "hq" | "archives"))
+        || card(g.identities[0]).id == "au_co_the_gold_standard_in_clones"
+    {
+        g.rig.unsupported_purge = true;
+        return;
+    }
+    for _ in 0..g.deal.corp.hand.len().min(2) {
+        let n = g.deal.corp.hand.len();
+        if let Some(trace) = &mut g.samples {
+            trace.push(n);
+        }
+        let chosen = g.deal.chance.random(n);
+        let id = g.deal.corp.hand.remove(chosen);
+        g.archive(id, false);
+    }
+    trash_source(g, i);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{catalog::id, menu::test_game};
+
+    fn pick(g: &mut Game, p: impl Fn(&Action) -> bool) {
+        let mut rows = vec![];
+        g.actions(&mut rows);
+        let a = *rows
+            .iter()
+            .find(|a| p(a))
+            .unwrap_or_else(|| panic!("Missing action at {:?}", g.phase));
+        g.apply(a).unwrap();
+    }
+
+    fn pass(g: &mut Game) {
+        pick(g, |a| a.kind == "continue");
+    }
+
+    fn play(g: &mut Game) {
+        pick(g, |a| a.kind == "play" && a.hand == Some(0));
+        if g.phase == Phase::Program {
+            pick(g, |a| a.mode == Some("decline"));
+        }
+        for _ in 0..2 {
+            pass(g);
+        }
+        assert_eq!(g.phase, Phase::Action);
+    }
+
+    fn run(g: &mut Game, server: &str) {
+        pick(g, |a| a.kind == "run" && a.server == Some(server));
+        for _ in 0..7 {
+            pass(g);
+        }
+    }
+
+    #[test]
+    fn archives_host_replaces_one_access_then_returns_after_two_hidden_purge_trashes() {
+        let mut g = test_game(Side::Runner, &["heliamphora"], 4, 10);
+        play(&mut g);
+        let hedge = id("hedge_fund").unwrap();
+        let ping = id("ping").unwrap();
+        g.archive(hedge, false);
+        g.archive(ping, true);
+        let before = g.deal.corp.hand.len();
+        run(&mut g, "archives");
+        pick(&mut g, |a| a.archives == Some(0));
+        let mut decline = g.clone();
+        pick(&mut decline, |a| a.answer == Some(false));
+        assert_eq!(decline.run.as_ref().unwrap().focused(&decline), Some(hedge));
+        assert!(decline.rig.pieces[0].extra_hosts.is_empty());
+
+        pick(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.discard[0], vec![ping]);
+        assert_eq!(g.rig.pieces[0].extra_hosts, vec![hedge]);
+        let r = g.run.as_ref().unwrap();
+        assert_eq!((r.index, r.total, r.focused(&g)), (1, 1, Some(ping)));
+        pick(&mut g, |a| a.access == Some("leave"));
+        crate::rig::hosts::purge(&mut g);
+        assert_eq!(g.deal.corp.hand.len() + 2, before);
+        assert_eq!(g.archives_public, vec![true, false, false, true]);
+        assert_eq!(g.discard[0].last(), Some(&hedge));
+        assert!(g.rig.pieces.is_empty());
+    }
+
+    #[test]
+    fn cataloguer_tracks_duplicate_positions_and_last_counter_breaches_without_running() {
+        let mut g = test_game(Side::Runner, &["cataloguer"], 4, 10);
+        let [a, b, c] = ["hedge_fund", "ping", "palisade"].map(|s| id(s).unwrap());
+        g.deal.corp.deck = vec![a, b, c, c, a];
+        play(&mut g);
+        run(&mut g, "rd");
+        pick(&mut g, |x| x.answer == Some(true));
+        for i in [3, 1, 4] {
+            pick(&mut g, |x| x.deck_position == Some(i));
+        }
+        assert_eq!(g.deal.corp.deck, vec![c, a, c, b, a]);
+        assert!(g.run.is_none() && g.success);
+        assert_eq!(g.rig.pieces[0].power, Some(1));
+        pass(&mut g);
+        pass(&mut g);
+        let clicks = g.clicks[1];
+        pick(&mut g, |x| x.kind == "ability");
+        assert_eq!(g.clicks[1], clicks - 1);
+        assert!(g.rig.pieces.is_empty());
+        assert_eq!(g.discard[1], vec![id("cataloguer").unwrap()]);
+        let r = g.run.as_ref().unwrap();
+        assert_eq!(r.access_server(), "rd");
+        assert_eq!(r.focused(&g), Some(c));
+        pick(&mut g, |x| x.access == Some("leave"));
+        assert!(g.run.is_none());
+        assert_eq!(g.phase, Phase::Response);
+    }
+
+    #[test]
+    fn world_tree_rebases_after_trashing_and_installs_a_matching_type_at_discount() {
+        let mut g = test_game(Side::Runner, &["telework_contract", "world_tree"], 4, 20);
+        play(&mut g);
+        play(&mut g);
+        let daily = id("daily_casts").unwrap();
+        let mayfly = id("mayfly").unwrap();
+        g.deal.runner.deck = vec![daily, daily, mayfly];
+        run(&mut g, "archives");
+        pick(&mut g, |a| a.purpose == Some("trash") && a.rig == Some(0));
+        let mut options = vec![];
+        g.actions(&mut options);
+        assert_eq!(options.len(), 3);
+        assert_eq!(options[1].credit_cost, Some(0));
+        assert_eq!(options[1].stack_slot, Some(1));
+        assert!(!options.iter().any(|a| a.id == Some(mayfly)));
+        let money = g.credits[1];
+        g.apply(options[1]).unwrap();
+        assert!(g.run.is_none());
+        assert_eq!(g.credits[1], money);
+        assert_eq!(g.discard[1], vec![id("telework_contract").unwrap()]);
+        assert_eq!(g.deal.runner.deck.len(), 2);
+        assert_eq!(g.rig.pieces[1].id, daily);
+        assert_eq!(g.rig.pieces[1].credit, 8);
+    }
+
+    #[test]
+    fn rotary_tag_lets_reality_plus_replenish_hq_before_counting_accesses() {
+        let mut g = test_game(Side::Runner, &["rotary"], 4, 10);
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        let hedge = id("hedge_fund").unwrap();
+        g.deal.corp.hand = vec![hedge];
+        g.deal.corp.deck = vec![hedge; 8];
+        play(&mut g);
+        run(&mut g, "hq");
+        assert_eq!(g.tags, 0);
+        pick(&mut g, |a| {
+            a.purpose == Some("accessLimit") && a.answer == Some(true)
+        });
+        assert_eq!(g.tags, 1);
+        pick(&mut g, |a| a.mode == Some("draw"));
+        assert_eq!(g.run.as_ref().unwrap().total, 2);
+        for _ in 0..2 {
+            pick(&mut g, |a| a.access == Some("leave"));
+        }
+        assert!(g.run.is_none());
+        g.active = Side::Corp;
+        g.side = Side::Corp;
+        g.phase = Phase::Action;
+        g.clicks[0] = 3;
+        g.credits[0] = 2;
+        pick(&mut g, |a| a.kind == "ability" && a.rig == Some(0));
+        assert_eq!((g.clicks[0], g.credits[0]), (2, 0));
+        assert_eq!(g.discard[1], vec![id("rotary").unwrap()]);
+    }
+
+    #[test]
+    fn aniccam_draws_on_the_first_completed_event_only() {
+        let mut g = test_game(
+            Side::Runner,
+            &["aniccam", "sure_gamble", "sure_gamble"],
+            4,
+            12,
+        );
+        let daily = id("daily_casts").unwrap();
+        g.deal.runner.deck = vec![daily; 4];
+        play(&mut g);
+        play(&mut g);
+        assert_eq!(g.deal.runner.deck.len(), 3);
+        play(&mut g);
+        assert_eq!(g.deal.runner.hand, vec![daily]);
+        assert_eq!(g.discard[1], vec![id("sure_gamble").unwrap(); 2]);
+    }
+
+    #[test]
+    fn fire_trashes_itself_before_damage_and_blanks_only_the_chosen_remote() {
+        let mut g = test_game(Side::Corp, &["regolith_mining_license"], 3, 10);
+        pick(&mut g, |a| a.kind == "play" && a.server == Some("new"));
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::Action;
+        g.clicks[1] = 4;
+        let fire = id("light_the_fire").unwrap();
+        let spare = id("sure_gamble").unwrap();
+        g.deal.runner.hand = vec![fire, spare];
+        play(&mut g);
+        pick(&mut g, |a| a.kind == "ability");
+        assert_eq!(g.core, 1);
+        assert_eq!(g.discard[1], vec![fire, spare]);
+        pick(&mut g, |a| a.mode == Some("remote1"));
+        assert_eq!(g.clicks[1], 2);
+        assert!(crate::rig::fire::blank(&g, "remote1"));
+        assert!(!crate::rig::fire::blank(&g, "hq"));
+        for _ in 0..7 {
+            pass(&mut g);
+        }
+        assert_eq!(g.discard[0], vec![id("regolith_mining_license").unwrap()]);
+        assert!(g.run.is_none());
+        assert!(!crate::rig::fire::blank(&g, "remote1"));
+    }
+}

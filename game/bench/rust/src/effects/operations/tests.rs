@@ -21,6 +21,29 @@ fn first(g: &mut Game) {
 }
 
 #[test]
+fn simulation_reset_shuffles_even_if_hq_is_empty_or_the_corp_declines() {
+    for decline in [false, true] {
+        let mut g = test_game(Side::Corp, &["simulation_reset"], 3, 10);
+        if decline {
+            g.deal.corp.hand.push(id("hedge_fund").unwrap());
+        }
+        g.deal.corp.deck = ["ping", "spin_doctor", "palisade", "tithe"]
+            .map(|s| id(s).unwrap())
+            .to_vec();
+        let mut expected = g.deal.corp.deck.clone();
+        g.deal.chance.clone().shuffle(&mut expected);
+        g.samples = Some(vec![]);
+        first(&mut g);
+        if decline {
+            choose(&mut g, |a| a.mode == Some("decline"));
+        }
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.deal.corp.deck, expected);
+        assert_eq!(g.samples.unwrap(), [4, 3, 2]);
+    }
+}
+
+#[test]
 fn enforcement_holds_the_recovered_agenda_exactly_once_until_installation() {
     let mut g = test_game(Side::Corp, &["ip_enforcement"], 3, 10);
     let op = id("ip_enforcement").unwrap();

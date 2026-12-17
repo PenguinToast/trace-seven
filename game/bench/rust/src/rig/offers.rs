@@ -9,6 +9,7 @@ enum Source {
     TrashProgram(usize),
     Heap,
     Stack,
+    Topan,
     Connection,
     Pantograph,
     Masterwork,
@@ -66,6 +67,31 @@ pub(super) fn artist_equipment(g: &Game, id: CardId) -> bool {
     matches!(card(id).kind, Kind::Hardware | Kind::Program)
         && (card(id).id != "time_bomb" || g.rig.successful_centrals != 0)
         && super::can_install_discount(g, id, 1)
+}
+
+fn equipment(g: &Game, id: CardId) -> bool {
+    matches!(
+        card(id).kind,
+        Kind::Resource | Kind::Program | Kind::Hardware
+    ) && (card(id).id != "time_bomb" || g.rig.successful_centrals != 0)
+        && super::can_install_discount(g, id, 2)
+}
+
+pub(crate) fn can_topan(g: &Game) -> bool {
+    g.hand(Side::Runner).iter().any(|&id| equipment(g, id))
+}
+
+pub(crate) fn topan(g: &mut Game) {
+    Offer {
+        source: g.identities[RUNNER],
+        resume: Phase::Response,
+        zone: Source::Topan,
+    }
+    .begin(g);
+}
+
+pub(super) fn via_topan(g: &Game) -> bool {
+    g.rig.offer.is_some_and(|o| matches!(o.zone, Source::Topan))
 }
 
 pub(super) fn artist(g: &mut Game, source: CardId) -> Result<(), &'static str> {
@@ -162,15 +188,11 @@ pub(super) fn simulchip(g: &mut Game, slot: usize) {
 }
 
 pub(super) fn search(g: &mut Game, slot: usize) -> Result<(), &'static str> {
-    if g.run.as_ref().is_some_and(|r| r.credits > 0) {
-        return Err("Unsupported run funding for Self-modifying Code");
-    }
     let offer = Offer {
         source: g.rig.pieces[slot].id,
         resume: g.phase,
         zone: Source::Stack,
     };
-    g.credits[RUNNER] -= 2;
     super::trash_source(g, slot);
     // Retain Shuffle only even without a legal target. Automatically skipping
     // the prompt would disclose the contents of the stack to the Corp.
@@ -180,6 +202,10 @@ pub(super) fn search(g: &mut Game, slot: usize) -> Result<(), &'static str> {
 }
 
 impl Offer {
+    pub(super) fn connection(self) -> bool {
+        matches!(self.zone, Source::Connection)
+    }
+
     pub(super) fn focus(self, g: &Game) -> serde_json::Value {
         if let Source::TrashProgram(slot) = self.zone {
             // Before paying, this is the specific installed Simulchip,
@@ -233,6 +259,7 @@ impl Offer {
         let grip = matches!(
             self.zone,
             Source::Grip
+                | Source::Topan
                 | Source::Connection
                 | Source::Pantograph
                 | Source::Masterwork
@@ -243,7 +270,7 @@ impl Offer {
         let (start, discount) = match self.zone {
             Source::Discarded(i) => (i, 0),
             Source::Heap => (0, 3),
-            Source::Connection => (0, 2),
+            Source::Connection | Source::Topan => (0, 2),
             Source::Masterwork => (0, -1),
             Source::Artist => (0, 1),
             _ => (0, 0),
@@ -258,6 +285,8 @@ impl Offer {
         for (i, &id) in cards.iter().enumerate().skip(start) {
             let eligible = if matches!(self.zone, Source::Artist) {
                 artist_equipment(g, id)
+            } else if matches!(self.zone, Source::Topan) {
+                equipment(g, id)
             } else if masterwork {
                 card(id).kind == Kind::Hardware
             } else if barry {
@@ -359,7 +388,7 @@ impl Offer {
         };
         let discount = match self.zone {
             Source::Heap => 3,
-            Source::Connection => 2,
+            Source::Connection | Source::Topan => 2,
             Source::Masterwork => -1,
             Source::Artist => 1,
             _ => 0,
@@ -375,6 +404,7 @@ impl Offer {
             let i = g.rig.pieces.len() - 1;
             if !super::programs::matches(g.rig.pieces[i].id, "trojan") {
                 g.rig.temporary_program = Some(i);
+                g.rig.arissana_pending = true;
             }
         }
         g.rig.offer = None;

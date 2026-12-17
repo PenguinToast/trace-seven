@@ -56,6 +56,7 @@ pub(crate) fn option(g: &Game, site: Site, p: &Installed) -> Option<Action> {
             || p.advancement < crate::servers::requirement(g, p.id)?
             || g.servers.score_lock_turn == Some(g.serial)
             || g.servers.teia_no_score(site, g.serial)
+            || (p.extra.warm_install && p.serial == g.serial)
             || (c.id == "vulnerability_audit" && p.serial == g.serial)
             || (c.id == "azef_protocol"
                 && !g
@@ -68,9 +69,10 @@ pub(crate) fn option(g: &Game, site: Site, p: &Installed) -> Option<Action> {
         a.kind = "score";
     } else {
         let fee = match c.id.as_str() {
+            _ if crate::rig::fire::blank(g, site.0) => c.cost.unwrap_or(0),
             "daily_quest" if g.active != Side::Corp || g.phase != Phase::Response => return None,
             "front_company" if g.active != Side::Corp => return None,
-            "plutus" if g.deal.corp.hand.len() < 3 && g.scored[0].is_empty() => return None,
+            "plutus" if g.deal.corp.hand.len() < 3 && !can_forfeit(g) => return None,
             "hype_machine" if g.servers.agenda_turn == Some(g.serial) => 0,
             _ => c.cost.unwrap_or(0),
         };
@@ -124,6 +126,12 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
     roots::paid_options(g, out);
 }
 
+pub(crate) fn can_forfeit(g: &Game) -> bool {
+    g.scored[0]
+        .iter()
+        .any(|&id| card(id).id != crate::rig::companions::WORD)
+}
+
 pub(crate) fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if card(g.servers.get(site).unwrap().id).id == "azef_protocol" {
         return agendas::azef(g, site);
@@ -132,6 +140,10 @@ pub(crate) fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
 }
 
 fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    if g.servers.get(site).unwrap().serial == g.serial {
+        // Additional costs precede the transfer and its victory check.
+        crate::rig::companions::before_score(g);
+    }
     let installed = g.servers.get(site).unwrap();
     let id = installed.id;
     let c = card(id);
@@ -140,6 +152,7 @@ fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
     // Manual reaction order includes a printed on-score ability even when
     // it currently has no valid targets or pays out zero counters.
     let mut printed = true;
+    let mut dividend = 0;
     // Placement effects do not count as advancing for Issuaq.
     let issuaq = !win
         && card(g.identities[0]).id == "issuaq_adaptics_sustaining_diversity"
@@ -163,8 +176,13 @@ fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         | "artificial_cryptocrash"
         | "tomorrows_headline"
         | "sting"
+        | "see_how_they_run"
+        | "the_basalt_spire"
+        | "eminent_domain"
+        | "architect_deployment_test"
         | "fujii_asset_retrieval"
         | "melies_city_luxury_line"
+        | "lightning_laboratory"
         | "midnight_3_arcology"
         | "luminal_transubstantiation" => true,
         "above_the_law" => g.rig.has_kind(Kind::Resource),
@@ -174,7 +192,7 @@ fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
             if g.servers.witch_turn != Some(g.serial)
                 && !matches!(
                     card(g.identities[0]).id.as_str(),
-                    "nbn_reality_plus" | "nebula_talent_management_making_stars"
+                    "nebula_talent_management_making_stars"
                 ) =>
         {
             true
@@ -183,24 +201,21 @@ fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         // faceup. Test for valid targets only when the trigger resolves.
         "hybrid_release" | "regenesis" => true,
         "elivagar_bifurcation" => agendas::derez_target(g),
-        "kimberlite_field"
-            if !g
-                .servers
-                .iter()
-                .any(|s| s.root.iter().chain(&s.ice).any(|p| p.rezzed)) =>
-        {
+        "kimberlite_field" => g
+            .servers
+            .iter()
+            .any(|s| s.root.iter().chain(&s.ice).any(|p| p.rezzed)),
+        "off_the_books" | "project_ingatan" | "sericulture_expansion" | "embedded_reporting" => {
+            let excess = installed.advancement.saturating_sub(c.advancement.unwrap());
+            dividend = excess
+                .checked_mul(if c.id == "embedded_reporting" { 2 } else { 1 })
+                .ok_or("Too many agenda counters")?;
             false
         }
-        "off_the_books"
-        | "project_yagi_uda"
-        | "project_ingatan"
-        | "sericulture_expansion"
-        | "embedded_reporting"
-            if Some(installed.advancement) == c.advancement =>
-        {
-            false
-        }
+        "project_yagi_uda" if Some(installed.advancement) == c.advancement => false,
         "blood_in_the_water"
+        | "salvo_testing"
+        | "sisyphus_protocol"
         | "aggressive_trendsetting"
         | "freedom_of_information"
         | "ontological_dependence"
@@ -215,105 +230,43 @@ fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         }
         _ => return Err("Unsupported agenda on score"),
     };
-    if !win {
-        if roots::active(g, Some(site.0), "malapert_data_vault") {
-            return Err("Unsupported Malapert score search");
-        }
-        match card(g.identities[0]).id.as_str() {
-            "poetri_luxury_brands_all_the_rage" => {
-                return Err("Unsupported score identity");
-            }
-            "the_zwicky_group_invisible_hands"
-                if matches!(
-                    c.id.as_str(),
-                    "offworld_office" | "bellona" | "greenmail" | "stoke_the_embers"
-                ) =>
-            {
-                return Err("Unsupported score credit trigger");
-            }
-            _ => {}
-        }
-    }
     // A winning score interrupts reactions and even empty remote cleanup.
     let phat = !win && roots::on_agenda(g, site.0, true)?;
-    let djupstad = !win && roots::active(g, Some(site.0), "djupstad_grid");
-    let loss = if win { 0 } else { roots::magistrate(g) };
-    if issuaq && (printed || phat || djupstad || loss > 0 || !g.servers.power_triggers.is_empty()) {
-        return Err("Unsupported simultaneous Issuaq score triggers");
-    }
-    if loss > 0 {
-        if effect
-            || phat
-            || djupstad
-            || card(g.identities[0]).id == "haas_bioroid_precision_design"
-            || roots::active(g, Some(site.0), "perfect_recall")
-            || roots::active(g, None, "the_red_room")
-            || matches!(
-                c.id.as_str(),
-                "off_the_books"
-                    | "project_yagi_uda"
-                    | "project_ingatan"
-                    | "sericulture_expansion"
-                    | "embedded_reporting"
-            )
-        {
-            return Err("Unsupported Magistrate score trigger ordering");
-        }
-        g.credits[1] = (g.credits[1] - loss).max(0);
-    }
-    if djupstad && (phat || effect || card(g.identities[0]).id == "haas_bioroid_precision_design") {
-        return Err("Unsupported Djupstad score trigger ordering");
-    }
-    if phat
-        && ((effect
-            && !matches!(
-                c.id.as_str(),
-                "hybrid_release" | "regenesis" | "kingmaking" | "let_them_dream"
-            ))
-            || card(g.identities[0]).id == "haas_bioroid_precision_design")
-    {
-        return Err("Unsupported Phat score trigger ordering");
-    }
     let agenda = g.servers.remove_root(site, !win);
     g.scored_older |= agenda.serial < g.serial;
     g.scored[0].push(id);
+    if dividend > 0 {
+        g.identity
+            .agendas
+            .dividends
+            .push((g.scored[0].len() - 1, dividend));
+    }
     g.points[0] += points;
     g.scored_this_turn += points as u8;
     g.servers.agenda_turn = Some(g.serial);
-    if issuaq {
-        g.identity.power += 1;
-        g.goals[0] -= 1;
-        if g.points[0] >= i16::from(g.goals[0]) {
-            g.phase = Phase::Finished;
-            g.winner = Some(Side::Corp);
-            g.reason = Some("points");
-            return Ok(());
-        }
-    }
-    if djupstad {
-        crate::encounter::core_damage(g, 1)?;
-        if g.winner.is_some() {
-            return Ok(());
-        }
-    }
-    if phat {
-        if effect {
-            return agendas::order_phat(g, id);
-        }
-        return roots::phat(g, None, 0);
-    }
     if win {
         g.phase = Phase::Finished;
         g.winner = Some(Side::Corp);
         g.reason = Some("points");
         return Ok(());
     }
-    if roots::rewards::order(g, id, printed.then_some(effect))?
-        || crate::identity::order_score(g, id, effect)
+    if agendas::order::collect(g, site.0, id, printed.then_some(effect), phat, issuaq)?
+        || roots::rewards::order(g, id, printed.then_some(effect))?
+        || (printed && crate::identity::order_score(g, effect))
     {
         return Ok(());
     }
     resolve_scored(g, id, effect)
+}
+
+fn income(g: &mut Game, n: i16) {
+    g.credits[0] += n;
+    if card(g.identities[0]).id == "the_zwicky_group_invisible_hands"
+        && g.identity.corp_used != Some(g.serial)
+    {
+        g.identity.corp_used = Some(g.serial);
+        offer_agenda(g, g.identities[0]);
+    }
 }
 
 pub(crate) fn resolve_scored(g: &mut Game, id: CardId, effect: bool) -> Result<(), &'static str> {
@@ -321,16 +274,44 @@ pub(crate) fn resolve_scored(g: &mut Game, id: CardId, effect: bool) -> Result<(
         let c = card(id);
         match c.id.as_str() {
             "next_big_thing" => agendas::charge(g, Side::Corp),
-            "azef_protocol" => {
-                crate::encounter::reactions::meat(g, 2, crate::encounter::Resume::Unsupported)?
+            "eminent_domain" => agendas::research::offer(g, id, None),
+            "architect_deployment_test" => {
+                if g.deal
+                    .corp
+                    .deck
+                    .iter()
+                    .take(5)
+                    .any(|&q| crate::servers::can_install(g, q))
+                {
+                    agendas::research::offer(g, id, None);
+                }
+            }
+            "the_basalt_spire" => {
+                g.identity
+                    .agendas
+                    .basalt
+                    .push((g.scored[0].len() - 1, 2, 0));
+            }
+            "see_how_they_run" => {
+                let resume = g.phase;
+                if crate::identity::take_tag(g)? {
+                    g.identity.score_tag = Some((resume, Some(id)));
+                    return Ok(());
+                }
+                psi(g, id);
+            }
+            "azef_protocol" | "orbital_superiority" if c.id == "azef_protocol" || g.tags > 0 => {
+                let n = if c.id == "azef_protocol" { 2 } else { 4 };
+                crate::encounter::reactions::meat(g, n, crate::encounter::Resume::Score(g.phase))?;
             }
             "stoke_the_embers" => {
                 if roots::installed(g).next().is_some() || !g.rig.pieces.is_empty() {
                     offer_agenda(g, id);
                 } else {
-                    g.credits[0] += 3;
+                    income(g, 3);
                 }
             }
+            "regenesis" if g.servers.added_archives == Some(g.serial) => {}
             "kingmaking" | "let_them_dream" | "regenesis" => agendas::search::start(g, id),
             "longevity_serum" => agendas::serum(g, id),
             "hybrid_release" => {
@@ -338,11 +319,12 @@ pub(crate) fn resolve_scored(g: &mut Game, id: CardId, effect: bool) -> Result<(
                     offer_agenda(g, id);
                 }
             }
-            "offworld_office" => g.credits[0] += 7,
-            "bellona" => g.credits[0] += 5,
-            "greenmail" => g.credits[0] += 2,
+            "offworld_office" => income(g, 7),
+            "bellona" => income(g, 5),
+            "greenmail" => income(g, 2),
             "artificial_cryptocrash" => g.credits[1] = (g.credits[1] - 7).max(0),
             "melies_city_luxury_line" => g.clicks[0] += 1,
+            "lightning_laboratory" => g.identity.agendas.lab.push((g.scored[0].len() - 1, None)),
             "witch_hunt" => {
                 use crate::identity::editorial::{Resume, gain};
                 g.servers.witch_turn = Some(g.serial);
@@ -370,18 +352,29 @@ pub(crate) fn resolve_scored(g: &mut Game, id: CardId, effect: bool) -> Result<(
                     g.reason = Some("points");
                 }
             }
-            "orbital_superiority" if g.tags > 0 => crate::encounter::damage(g, 4)?,
             "orbital_superiority" | "tomorrows_headline" => {
+                let resume = g.phase;
                 if crate::identity::take_tag(g)? {
-                    return Err("Unsupported tag bonus on score");
+                    g.identity.score_tag = Some((resume, None));
+                    return Ok(());
                 }
             }
-            "fujii_asset_retrieval" => crate::encounter::damage(g, 2)?,
-            "sting" => {
-                let n = 1 + g.scored[1].iter().filter(|&&q| q == id).count();
-                crate::encounter::damage(g, n)?;
+            "sting" | "fujii_asset_retrieval" => {
+                let n = if c.id == "sting" {
+                    1 + g.scored[1].iter().filter(|&&q| q == id).count()
+                } else {
+                    2
+                };
+                crate::encounter::take(
+                    g,
+                    n,
+                    false,
+                    Side::Corp,
+                    crate::encounter::Resume::Score(g.phase),
+                )?;
             }
             "above_the_law"
+            | "kimberlite_field"
             | "elivagar_bifurcation"
             | "sds_drone_deployment"
             | "post_truth_dividend"
@@ -392,10 +385,15 @@ pub(crate) fn resolve_scored(g: &mut Game, id: CardId, effect: bool) -> Result<(
             _ => unreachable!(),
         }
     }
-    if g.winner.is_none() && g.phase != Phase::Agenda {
+    if g.winner.is_none() && !matches!(g.phase, Phase::Agenda | Phase::Damage) {
         crate::identity::after_score(g)?;
     }
     Ok(())
+}
+
+pub(crate) fn psi(g: &mut Game, id: CardId) {
+    g.identity.agendas.psi = Some(Default::default());
+    offer_agenda(g, id);
 }
 
 fn offer_agenda(g: &mut Game, id: CardId) -> bool {
@@ -469,7 +467,10 @@ pub fn agenda_options(g: &Game, out: &mut Vec<Action>) {
         }
         return;
     }
-    if matches!(name, "superconducting_hub" | "post_truth_dividend") {
+    if matches!(
+        name,
+        "superconducting_hub" | "post_truth_dividend" | "the_zwicky_group_invisible_hands"
+    ) {
         out.extend([draw_choice(true), draw_choice(false)]);
         return;
     }
@@ -526,9 +527,8 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
             if g.discard[0].get(i).copied() != a.id || a.id.is_none() {
                 return Err("Invalid recovery target");
             }
-            if run.server == "hq" && run.central > 0 {
-                return Err("Unsupported Basalt Spire HQ multiaccess");
-            }
+            let next = g.deal.corp.hand.len();
+            run.add_hidden_hq(next..next + 1);
             run.recovering = false;
             // Recovery removes a still-pending Archives access, but does
             // not change the count when recovering a card already seen.
@@ -556,7 +556,10 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if let Some(i) = a.rig {
             roots::corp_trash(g, i)?;
         }
-    } else if matches!(name, "superconducting_hub" | "post_truth_dividend") {
+    } else if matches!(
+        name,
+        "superconducting_hub" | "post_truth_dividend" | "the_zwicky_group_invisible_hands"
+    ) {
         let answer = a.answer.ok_or("Missing draw decision")?;
         if a != draw_choice(answer) {
             return Err("Invalid draw decision");
@@ -790,6 +793,219 @@ mod tests {
     }
 
     #[test]
+    fn end_turn_counters_are_reserved_per_copy_and_ordered_against_the_identity() {
+        let mut g = roots(&["sericulture_expansion", "greenmail"]);
+        g.identities[0] = id("jinteki_restoring_humanity").unwrap();
+        g.servers.sites[3].root[0].advancement = 5;
+        g.archive(id("hedge_fund").unwrap(), false);
+        play(&mut g, "score");
+        let funds = g.credits[0];
+        g.phase = Phase::End;
+        roots::turn::end(&mut g).unwrap();
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[1].corp_score, Some(0));
+        g.apply(order[1]).unwrap();
+        assert_eq!(agendas::focus(&g)["counters"]["agenda"], 2);
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!(agendas::focus(&g)["counters"]["agenda"], 1);
+        let target = menu(&g)
+            .into_iter()
+            .find(|a| a.id == Some(id("greenmail").unwrap()))
+            .unwrap();
+        g.apply(target).unwrap();
+        assert_eq!(g.servers.get(("remote2", false, 0)).unwrap().advancement, 2);
+        assert_eq!((g.credits[0], g.active), (funds + 1, Side::Runner));
+    }
+
+    #[test]
+    fn warm_install_derezzes_a_pending_partner_and_locks_only_the_new_agenda() {
+        let mut g = roots(&["warm_reception", "nico_campaign"]);
+        let warm = ("remote1", false, 0);
+        let partner = ("remote2", false, 0);
+        g.servers.get_mut(warm).unwrap().rezzed = true;
+        g.servers.get_mut(partner).unwrap().rezzed = true;
+        g.servers.get_mut(partner).unwrap().credit = 8;
+        g.deal.corp.hand.push(id("greenmail").unwrap());
+        g.phase = Phase::Start;
+        let funds = g.credits[0];
+        roots::turn::start(&mut g).unwrap();
+        let trigger = menu(&g).into_iter().find(|a| a.site == Some(warm)).unwrap();
+        g.apply(trigger).unwrap();
+        play(&mut g, "select");
+        let destination = menu(&g)
+            .into_iter()
+            .find(|a| a.server == Some("new"))
+            .unwrap();
+        g.apply(destination).unwrap();
+        let derez = menu(&g)
+            .into_iter()
+            .find(|a| a.site == Some(partner))
+            .unwrap();
+        g.apply(derez).unwrap();
+        assert!(!g.servers.get(warm).unwrap().rezzed);
+        assert!(!g.servers.get(partner).unwrap().rezzed);
+        assert_eq!(g.credits[0], funds);
+        assert_eq!(g.phase, Phase::Response);
+        let site = ("remote3", false, 0);
+        g.servers.get_mut(site).unwrap().advancement = 2;
+        assert!(option(&g, site, g.servers.get(site).unwrap()).is_none());
+        g.serial += 2;
+        assert_eq!(
+            option(&g, site, g.servers.get(site).unwrap()).unwrap().kind,
+            "score"
+        );
+    }
+
+    #[test]
+    fn basalt_spire_mill_pays_nuvem_once_and_recovers_the_selected_copy() {
+        let mut g = roots(&["the_basalt_spire"]);
+        g.servers.sites[3].root[0].advancement = 5;
+        g.identities[0] = id("nuvem_sa_law_of_the_land").unwrap();
+        let old = id("seamless_launch").unwrap();
+        g.archive(old, true);
+        let top = g.deal.corp.deck[0];
+        let funds = g.credits[0];
+        play(&mut g, "score");
+        play(&mut g, "ability");
+        assert_eq!(g.credits[0], funds + 2);
+        assert_eq!(g.archives_public, [true, false]);
+        assert_eq!(g.servers.prompt.unwrap().focus(&g)["counters"]["agenda"], 1);
+        let a = menu(&g)[0];
+        g.apply(a).unwrap();
+        assert_eq!(g.discard[0], [top]);
+        assert_eq!(g.deal.corp.hand, [old]);
+        assert!(!menu(&g).iter().any(|a| a.corp_score.is_some()));
+        g.serial += 2;
+        play(&mut g, "ability");
+        play(&mut g, "select");
+        g.serial += 2;
+        assert!(!menu(&g).iter().any(|a| a.corp_score.is_some()));
+    }
+
+    #[test]
+    fn scoring_psi_keeps_the_first_bid_secret_and_resumes_after_esa() {
+        let mut g = roots(&["see_how_they_run"]);
+        g.identities[1] = id("esa_afontov_eco_insurrectionist").unwrap();
+        g.servers.sites[3].root[0].advancement = 4;
+        let funds = g.credits;
+        play(&mut g, "score");
+        assert_eq!(g.tags, 1);
+        let mut other = g.clone();
+        g.apply(menu(&g)[2]).unwrap();
+        other.apply(menu(&other)[0]).unwrap();
+        assert_eq!((g.side, g.credits), (Side::Runner, funds));
+        assert_eq!(menu(&g), menu(&other));
+        assert_eq!(agendas::focus(&g), agendas::focus(&other));
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!((g.credits[0], g.core), (funds[0] - 2, 1));
+        assert_eq!(g.phase, Phase::Damage);
+        let no = menu(&g)
+            .into_iter()
+            .find(|a| a.answer == Some(false))
+            .unwrap();
+        g.apply(no).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Corp));
+        other.apply(menu(&other)[0]).unwrap();
+        assert_eq!((other.phase, other.core), (Phase::Response, 0));
+    }
+
+    #[test]
+    fn word_is_a_cost_before_victory_but_a_runner_reward_for_older_agendas() {
+        let word = id("word_on_the_street").unwrap();
+        let greenmail = id("greenmail").unwrap();
+        for same_turn in [false, true] {
+            let mut runner = crate::menu::test_game(Side::Runner, &["word_on_the_street"], 4, 10);
+            play(&mut runner, "play");
+            let mut g = roots(&["greenmail"]);
+            g.rig = runner.rig;
+            g.servers.sites[3].root[0].advancement = 2;
+            let grip = g.deal.runner.hand.len();
+            let funds = g.credits[1];
+            if same_turn {
+                g.points[0] = i16::from(g.goals[0]) - 1;
+            } else {
+                g.serial += 2;
+            }
+            play(&mut g, "score");
+            assert_eq!(
+                (g.phase, g.side, g.winner),
+                (Phase::Response, Side::Corp, None)
+            );
+            assert!(g.rig.pieces.is_empty());
+            if same_turn {
+                assert_eq!(g.points[0], i16::from(g.goals[0]) - 1);
+                assert_eq!(g.scored[0], [word, greenmail]);
+                assert_eq!((g.deal.runner.hand.len(), g.credits[1]), (grip, funds));
+                assert!(g.discard[1].is_empty());
+                g.scored[0].pop();
+                assert!(!can_forfeit(&g));
+            } else {
+                assert_eq!(g.scored[0], [greenmail]);
+                assert_eq!(g.discard[1], [word]);
+                assert_eq!(
+                    (g.deal.runner.hand.len(), g.credits[1]),
+                    (grip + 1, funds + 4)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn precision_and_two_other_score_abilities_are_each_resolved_once() {
+        let mut g = roots(&["greenmail", "magistrate_revontulet"]);
+        g.servers.sites[3].root[0].advancement = 2;
+        g.servers.sites[4].root[0].rezzed = true;
+        g.identities[0] = id("haas_bioroid_precision_design").unwrap();
+        g.archive(id("hedge_fund").unwrap(), false);
+        let funds = g.credits;
+        play(&mut g, "score");
+        let order = menu(&g);
+        assert_eq!(order.len(), 3);
+        assert_eq!(order[1].id, Some(g.identities[0]));
+        g.apply(order[1]).unwrap();
+        let recovery = menu(&g)
+            .into_iter()
+            .find(|a| a.archives == Some(0))
+            .unwrap();
+        g.apply(recovery).unwrap();
+        assert!(g.discard[0].is_empty());
+        assert_eq!(g.credits, funds);
+        assert_eq!(menu(&g), [order[0], order[2]]);
+        g.apply(order[2]).unwrap();
+        assert_eq!(g.credits, [funds[0] + 2, funds[1] - 3]);
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Corp));
+    }
+
+    #[test]
+    fn lethal_negative_hand_limit_waits_until_discard_and_can_be_recovered() {
+        let mut g = roots(&[]);
+        g.core = 5;
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::Response;
+        crate::encounter::take(
+            &mut g,
+            1,
+            true,
+            Side::Corp,
+            crate::encounter::Resume::Access,
+        )
+        .unwrap();
+        assert_eq!(g.hand_size(Side::Runner), -1);
+        assert!(g.winner.is_none());
+        let mut saved = g.clone();
+        let mut t = crate::menu::test_game(Side::Runner, &["t400_memory_diamond"], 4, 10);
+        play(&mut t, "play");
+        saved.rig = t.rig;
+        saved.after_action_end();
+        assert_eq!(saved.phase, Phase::Discard);
+        assert!(saved.winner.is_none());
+        g.after_action_end();
+        assert_eq!((g.winner, g.reason), (Some(Side::Corp), Some("flatline")));
+    }
+
+    #[test]
     fn manual_score_order_includes_regenesis_without_a_facedown_target() {
         let mut g = roots(&["regenesis", "phat_gioan_baotixita"]);
         g.servers.sites[3].root[0].advancement = 5;
@@ -844,8 +1060,59 @@ mod tests {
     }
 
     #[test]
+    fn salvo_is_optional_and_can_trigger_again_for_the_next_agenda() {
+        let mut g = roots(&["salvo_testing", "offworld_office"]);
+        for s in &mut g.servers.sites[3..] {
+            s.root[0].advancement = card(s.root[0].id).advancement.unwrap();
+        }
+        play(&mut g, "score");
+        let opts = menu(&g);
+        assert_eq!(opts.len(), 2);
+        assert_eq!(opts[1].answer, Some(false));
+        g.apply(opts[1]).unwrap();
+        assert_eq!(g.core, 0);
+        play(&mut g, "score");
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        let salvo = order.into_iter().find(|a| a.corp_score == Some(0)).unwrap();
+        g.apply(salvo).unwrap();
+        let credits = g.credits[0];
+        let grip = g.deal.runner.hand.len();
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!(g.core, 1);
+        assert_eq!(g.deal.runner.hand.len(), grip - 1);
+        assert_eq!(g.credits[0], credits + 7);
+        assert_eq!(g.phase, Phase::Response);
+    }
+
+    #[test]
+    fn architect_top_five_skips_noninstallable_cards_without_shuffling() {
+        let mut g = roots(&["architect_deployment_test"]);
+        let ice = id("palisade").unwrap();
+        g.deal.corp.deck = vec![id("hedge_fund").unwrap(); 6];
+        g.deal.corp.deck[2] = ice;
+        g.deal.corp.deck[5] = ice;
+        let before = g.deal.corp.deck.clone();
+        let counter = g.deal.chance.counter();
+        g.servers.sites[3].root[0].advancement = 4;
+        play(&mut g, "score");
+        let options = menu(&g);
+        assert_eq!(options.len(), 2);
+        assert_eq!(options[0].deck_position, Some(3));
+        g.apply(options[1]).unwrap();
+        assert_eq!(g.deal.corp.deck, before);
+        assert_eq!(g.deal.chance.counter(), counter);
+        assert_eq!(g.phase, Phase::Response);
+    }
+
+    #[test]
     fn precision_orders_recovery_with_the_printed_score_once() {
-        for name in ["project_ingatan", "offworld_office", "superconducting_hub"] {
+        for name in [
+            "project_ingatan",
+            "offworld_office",
+            "superconducting_hub",
+            "megaprix_qualifier",
+        ] {
             let mut scored = roots(&[name]);
             scored.identities[0] = id("haas_bioroid_precision_design").unwrap();
             let agenda = id(name).unwrap();

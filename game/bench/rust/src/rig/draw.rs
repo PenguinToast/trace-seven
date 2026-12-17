@@ -7,20 +7,23 @@ pub(super) enum Resume {
     Window(Phase),
     EndTurn,
     Vic,
+    Untag,
+    Shelter,
+    Raindrops,
     Event,
     Bahia,
     Success { credits: i16 },
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Selection {
-    pub(super) slot: usize,
+pub(crate) struct Selection {
+    pub(crate) slot: usize,
     count: usize,
     resume: Resume,
 }
 
 impl Selection {
-    pub(super) fn options(self, g: &Game, out: &mut Vec<Action>) {
+    pub(crate) fn options(self, g: &Game, out: &mut Vec<Action>) {
         for (i, &id) in g.deal.runner.deck.iter().take(self.count + 1).enumerate() {
             out.push(Action {
                 kind: "select",
@@ -33,7 +36,7 @@ impl Selection {
         out.sort_by_key(|a| a.id);
     }
 
-    pub(super) fn resolve(self, g: &mut Game, a: Action) -> Result<(), &'static str> {
+    pub(crate) fn resolve(self, g: &mut Game, a: Action) -> Result<(), &'static str> {
         let pos = a
             .deck_position
             .and_then(|n| n.checked_sub(1))
@@ -55,7 +58,20 @@ impl Selection {
         match self.resume {
             Resume::Window(window) => g.phase = window,
             Resume::EndTurn => g.finish_turn(),
-            Resume::Vic => finish_vic(g),
+            Resume::Vic => return finish_vic(g),
+            Resume::Shelter => return super::resources::resume_install(g),
+            Resume::Raindrops => {
+                g.credits[1] += 3;
+                crate::run::finish(g);
+            }
+            Resume::Untag => {
+                return g
+                    .rig
+                    .untag
+                    .take()
+                    .ok_or("Missing tag removal draw")?
+                    .after_draw(g);
+            }
             Resume::Event => crate::effects::finish(g),
             Resume::Bahia => return crate::effects::after_run_mode(g),
             Resume::Success { credits } => {
@@ -68,7 +84,22 @@ impl Selection {
     }
 }
 
-pub(super) fn interrupt(g: &mut Game, count: usize, resume: Resume) -> Result<bool, &'static str> {
+pub(crate) fn damage_draw(g: &Game, count: usize) -> Result<Option<Selection>, &'static str> {
+    plan(g, count, Resume::Window(Phase::Damage))
+}
+
+/// Klevetnik can disable a copy through the next Corp turn. Recompute
+/// before turn-start draws, using the current rig slots after any removals.
+pub(crate) fn refresh(g: &mut Game) {
+    g.deal.class_act = g
+        .rig
+        .pieces
+        .iter()
+        .enumerate()
+        .any(|(i, p)| card(p.id).id == "the_class_act" && !super::muted(g, i));
+}
+
+fn plan(g: &Game, count: usize, resume: Resume) -> Result<Option<Selection>, &'static str> {
     if count > 0 && g.deal.class_act && !g.deal.runner_drawn && !g.deal.runner.deck.is_empty() {
         let slot = g
             .rig
@@ -76,11 +107,18 @@ pub(super) fn interrupt(g: &mut Game, count: usize, resume: Resume) -> Result<bo
             .iter()
             .position(|p| card(p.id).id == "the_class_act")
             .ok_or("Missing Class Act source")?;
-        g.rig.drawing = Some(Selection {
+        return Ok(Some(Selection {
             slot,
             count,
             resume,
-        });
+        }));
+    }
+    Ok(None)
+}
+
+pub(super) fn interrupt(g: &mut Game, count: usize, resume: Resume) -> Result<bool, &'static str> {
+    if let Some(selection) = plan(g, count, resume)? {
+        g.rig.drawing = Some(selection);
         g.side = Side::Runner;
         g.phase = Phase::RigChoice;
         return Ok(true);
@@ -95,18 +133,19 @@ pub(super) fn window(g: &Game) -> Option<Phase> {
     }
 }
 
-fn finish_vic(g: &mut Game) {
+fn finish_vic(g: &mut Game) -> Result<(), &'static str> {
     if g.tags > 0 {
-        super::tags::removed(g);
         g.tags -= 1;
+        return super::untag::resolve(g, super::untag::Resume::Window(Phase::Response));
     }
     g.phase = Phase::Response;
+    Ok(())
 }
 
 pub(crate) fn vic(g: &mut Game) -> Result<(), &'static str> {
     if !interrupt(g, 1, Resume::Vic)? {
         g.deal.draw(false, 1)?;
-        finish_vic(g);
+        return finish_vic(g);
     }
     Ok(())
 }
@@ -158,9 +197,10 @@ pub(crate) fn turn_end(g: &mut Game) -> Result<(), &'static str> {
         }
         for (i, p) in g.rig.pieces.iter().enumerate() {
             match card(p.id).id.as_str() {
-                "bling" => {}
+                "bling" | "supercorridor" => {}
                 "amanuensis" if g.tags > 0 => {}
-                _ if p.credit >= 3 && super::companions::loads(p.id) => {}
+                "jeitinho" if g.rig.all_centrals() => {}
+                _ if p.credit >= 3 && super::companions::loads(p.id) && !super::muted(g, i) => {}
                 _ => continue,
             }
             g.rig.triggers.push(super::Trigger::Installed(i));

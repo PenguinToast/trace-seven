@@ -126,7 +126,7 @@ pub(super) fn plutus(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if g.phase.window().is_none() {
         return Err("Unsupported additional Plutus cost during another effect");
     }
-    if !g.scored[0].is_empty() {
+    if crate::corp::can_forfeit(g) {
         return Err("Unsupported Plutus forfeit choice");
     }
     if g.deal.corp.hand.len() < 3 {
@@ -161,7 +161,13 @@ pub(super) fn activate(g: &mut Game, site: Site, name: &str) -> Result<(), &'sta
             p.power -= 1;
             p.extra.spent_power = true;
             g.clicks[0] -= 1;
-            crate::encounter::damage(g, 1)?;
+            crate::encounter::take(
+                g,
+                1,
+                false,
+                super::Side::Corp,
+                crate::encounter::Resume::CorpAction,
+            )?;
         }
         "roughneck_repair_squad" => {
             g.clicks[0] -= 3;
@@ -185,7 +191,13 @@ pub(super) fn activate(g: &mut Game, site: Site, name: &str) -> Result<(), &'sta
             }
             g.clicks[0] -= 2;
             let old = super::trash_installed(g, site);
-            crate::encounter::damage(g, usize::from(old.power))?;
+            crate::encounter::take(
+                g,
+                usize::from(old.power),
+                false,
+                super::Side::Corp,
+                crate::encounter::Resume::CorpAction,
+            )?;
         }
         _ => return Err("Invalid utility asset"),
     }
@@ -250,8 +262,10 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
         Choice::Buy => {
             let n = a.contribution.unwrap();
             g.credits[0] -= n;
-            let power = &mut g.servers.get_mut(site).unwrap().power;
-            *power = power
+            let source = g.servers.get_mut(site).unwrap();
+            source.extra.spent_power = true;
+            source.power = source
+                .power
                 .checked_add(n as u8)
                 .ok_or("Too many Reduced Service counters")?;
         }

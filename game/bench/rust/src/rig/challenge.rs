@@ -107,14 +107,16 @@ impl Stop {
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Sabotage {
     Nga,
+    Marrow,
     TimeBomb(usize),
+    Cacophony,
     Avgustina,
 }
 impl Sabotage {
     fn amount(self) -> usize {
         match self {
-            Self::TimeBomb(_) => 3,
-            Self::Nga | Self::Avgustina => 1,
+            Self::TimeBomb(_) | Self::Cacophony => 3,
+            Self::Nga | Self::Avgustina | Self::Marrow => 1,
         }
     }
 
@@ -212,7 +214,7 @@ pub(super) fn pay(g: &mut Game, slot: usize, a: Action) -> Result<(), &'static s
     trash_source(g, slot);
     if a.ability_mode == Some("remove-tag") {
         g.tags -= 1;
-        tags::removed(g);
+        return untag::resolve(g, untag::Resume::Window(g.phase));
     } else {
         g.run.as_mut().unwrap().withdrawal = true;
         crate::run::finish(g);
@@ -226,8 +228,11 @@ impl Choice {
             Self::Nga(_) | Self::Sabotage(Sabotage::Nga) | Self::Maglectric(_) | Self::Derez(_) => {
                 "success"
             }
+            Self::Sabotage(Sabotage::Cacophony) => "action",
             Self::Sabotage(Sabotage::TimeBomb(_)) => "start-window",
-            Self::Sabotage(Sabotage::Avgustina) | Self::Cookbook(_) => "response",
+            Self::Sabotage(Sabotage::Avgustina | Sabotage::Marrow) | Self::Cookbook(_) => {
+                "response"
+            }
             Self::Sipa(_) => "movement",
             Self::Baklan(_) => "encounter-ice",
             Self::Lucky(_, stop) | Self::Shred(_, _, stop) => stop.phase(),
@@ -445,6 +450,8 @@ impl Choice {
                         || hosts::attached(g, site, "hush")
                     {
                         crate::servers::roots::trash_installed(g, site);
+                        g.rig.trashed = true;
+                        crate::identity::runner_trash(g)?;
                     }
                 } else {
                     g.rig.next_main += 2;
@@ -479,7 +486,11 @@ impl Choice {
                 }
                 g.phase = Phase::EncounterIce;
                 if crate::identity::take_tag(g)? {
-                    return Err("Unsupported tag reaction after Baklan");
+                    if derez {
+                        return Err("Unsupported tag reaction during Baklan derez");
+                    }
+                    // The tag reaction returns via encounter::after_tag.
+                    return Ok(());
                 }
                 if derez {
                     return crate::encounter::after_derez(g);

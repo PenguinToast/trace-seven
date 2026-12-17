@@ -3,20 +3,38 @@ use super::*;
 use crate::{deal::CardId, servers};
 use serde_json::{Value, json};
 
+pub(crate) mod dividends;
+pub(super) mod order;
+pub(crate) mod research;
 pub(super) mod search;
 
 #[derive(Debug, Default, Clone)]
 pub(crate) struct State {
+    pub(crate) lab: Vec<(usize, Option<&'static str>)>,
+    pub(crate) sisyphus: Option<u32>,
+    pub(crate) repeat: Option<u32>,
     // One counter per scored or stolen Next Big Thing. A spent copy stays
     // in the score area but cannot pay for the ability again.
     charged: Vec<(Side, usize)>,
+    // Score slots distinguish simultaneous copies. The Corp controls these
+    // stolen-active triggers after the Runner's start-of-turn abilities.
+    pub(crate) vacheron: Vec<(usize, u8)>,
+    pub(crate) countdown: Vec<usize>,
+    pub(crate) basalt: Vec<(usize, u8, u32)>,
+    pub(super) psi: Option<crate::encounter::psi::Bid>,
+    research: Option<research::Search>,
+    pub(super) dividends: Vec<(usize, u8)>,
+    pub(crate) due: Vec<usize>,
+    dividend: Option<dividends::Choice>,
     selected: Vec<usize>,
     recycling: bool,
     runner: Option<usize>,
-    phat: Option<Order>,
+    queue: Option<order::Queue>,
+    question: Option<order::Question>,
     install: Option<Pick>,
     search: Option<search::Step>,
     azef: Option<Site>,
+    kimberlite: Option<i16>,
 }
 
 pub(super) fn azef(g: &mut Game, site: Site) -> Result<(), &'static str> {
@@ -39,42 +57,23 @@ pub(crate) fn after_azef(g: &mut Game, instance: u32) -> Result<(), &'static str
 }
 
 #[derive(Debug, Clone, Copy)]
-enum Order {
-    Choose(Site),
-    ThenPhat,
-    ThenAgenda(CardId),
-}
-
-#[derive(Debug, Clone, Copy)]
 enum Pick {
     Hybrid(Option<usize>),
     Poetri(Option<usize>),
+    Top(Option<usize>),
+    Powers(Site, Option<(bool, usize)>),
 }
 
-pub(super) fn order_phat(g: &mut Game, id: CardId) -> Result<(), &'static str> {
-    let site = {
-        let mut sources =
-            roots::sources(g).filter(|(_, p)| card(p.id).id == "phat_gioan_baotixita");
-        let site = sources.next().ok_or("Missing Phat")?.0;
-        if sources.next().is_some() {
-            return Err("Unsupported simultaneous Phat triggers");
-        }
-        site
-    };
-    g.identity.agendas.phat = Some(Order::Choose(site));
-    offer_agenda(g, id);
-    Ok(())
+pub(crate) fn advance_order(g: &mut Game) -> Option<Result<(), &'static str>> {
+    g.identity.agendas.queue.as_ref()?;
+    Some(order::next(g))
 }
 
 pub(crate) fn next_score_trigger(g: &mut Game) -> Option<Result<(), &'static str>> {
     if !g.servers.power_triggers.is_empty() {
         return Some(roots::rewards::resume(g, Side::Corp));
     }
-    match g.identity.agendas.phat.take()? {
-        Order::Choose(_) => Some(Err("Missing score trigger order")),
-        Order::ThenPhat => Some(roots::phat(g, None, 0)),
-        Order::ThenAgenda(id) => Some(resolve_scored(g, id, true)),
-    }
+    advance_order(g)
 }
 
 pub(crate) fn poetri(g: &mut Game, id: CardId) -> bool {
@@ -94,11 +93,24 @@ pub(crate) fn poetri(g: &mut Game, id: CardId) -> bool {
     offer_agenda(g, id)
 }
 
+pub(crate) fn powers(g: &Game) -> bool {
+    matches!(g.identity.agendas.install, Some(Pick::Powers(..)))
+}
+
 impl Pick {
     fn card(self, g: &Game) -> Option<CardId> {
         match self {
             Pick::Hybrid(i) => Some(g.discard[0][i?]),
             Pick::Poetri(i) => Some(g.deal.corp.hand[i?]),
+            Pick::Top(i) => Some(g.deal.corp.deck[i?]),
+            Pick::Powers(_, i) => {
+                let (hq, slot) = i?;
+                Some(if hq {
+                    g.deal.corp.hand[slot]
+                } else {
+                    g.discard[0][slot]
+                })
+            }
         }
     }
 
@@ -120,7 +132,48 @@ impl Pick {
             );
             for a in &mut out[start..] {
                 a.id = None;
+                if matches!(self, Pick::Powers(..)) {
+                    a.credit_cost = Some(0);
+                }
             }
+            return;
+        }
+        if matches!(self, Pick::Powers(..) | Pick::Top(..)) {
+            if matches!(self, Pick::Top(..)) {
+                let start = out.len();
+                for (i, &id) in g.deal.corp.deck.iter().take(3).enumerate() {
+                    if card(id).kind != Kind::Agenda && servers::can_install(g, id) {
+                        out.push(Action {
+                            kind: "select",
+                            id: Some(id),
+                            stack_slot: Some(i),
+                            deck_position: Some(i + 1),
+                            credit_cost: (card(id).kind != Kind::Ice).then_some(0),
+                            ..choice
+                        });
+                    }
+                }
+                out[start..].sort_by_key(|a| a.id);
+            } else {
+                for (hq, pile) in [(true, &g.deal.corp.hand), (false, &g.discard[0])] {
+                    for (i, &id) in pile.iter().enumerate() {
+                        if servers::can_install(g, id) {
+                            out.push(Action {
+                                kind: "select",
+                                id: Some(id),
+                                hand: hq.then_some(i),
+                                archives: (!hq).then_some(i),
+                                credit_cost: Some(0),
+                                ..choice
+                            });
+                        }
+                    }
+                }
+            }
+            out.push(Action {
+                mode: Some("decline"),
+                ..choice
+            });
             return;
         }
         let archives = matches!(self, Pick::Hybrid(_));
@@ -162,19 +215,32 @@ impl Pick {
             g.identity.agendas.install = Some(match self {
                 Pick::Hybrid(_) => Pick::Hybrid(a.archives),
                 Pick::Poetri(_) => Pick::Poetri(a.hand),
+                Pick::Top(_) => Pick::Top(a.stack_slot),
+                Pick::Powers(site, _) => Pick::Powers(
+                    site,
+                    Some((a.hand.is_some(), a.hand.or(a.archives).unwrap())),
+                ),
             });
             return Ok(());
         };
         let (hand, archives) = match self {
+            Pick::Top(_) => (None, None),
+            Pick::Powers(_, Some((hq, i))) => (hq.then_some(i), (!hq).then_some(i)),
+            Pick::Powers(_, None) => unreachable!(),
             Pick::Poetri(slot) => {
                 let run = g.run.as_ref().unwrap();
-                if (run.server == "hq" && (run.central > 0 || !run.roots.is_empty()))
-                    || (a.server == Some(run.server)
+                if (run.access_server() == "hq" && (run.central > 0 || !run.roots.is_empty()))
+                    || (a.server == Some(run.access_server())
                         && card(target).kind != Kind::Ice
                         && !run.roots.is_empty())
                 {
                     return Err("Unsupported Poetri replacement during multiaccess");
                 }
+                let include = a.server == Some(run.access_server())
+                    && card(target).kind != Kind::Ice
+                    && run.other_root.is_none()
+                    && !g.effect.aside_access;
+                g.run.as_mut().unwrap().include_root = include;
                 (slot, None)
             }
             Pick::Hybrid(slot) => {
@@ -194,6 +260,7 @@ impl Pick {
             g,
             Action {
                 id: Some(target),
+                stack_slot: if let Pick::Top(i) = self { i } else { None },
                 hand,
                 archives,
                 ..a
@@ -204,6 +271,12 @@ impl Pick {
 }
 
 pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
+    if g.identity.agendas.dividend.is_some() {
+        return dividends::finish(g);
+    }
+    if g.identity.agendas.research.is_some() {
+        return research::after_install(g);
+    }
     if g.phase == Phase::Replace {
         return Ok(());
     }
@@ -223,9 +296,13 @@ pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
         .take()
         .ok_or("Missing installation choice")?
     {
-        Pick::Hybrid(_) => crate::identity::after_score(g),
+        Pick::Hybrid(_) | Pick::Top(_) | Pick::Powers(..) => crate::identity::after_score(g),
         Pick::Poetri(_) => {
             g.side = Side::Runner;
+            if g.run.as_ref().unwrap().include_root {
+                g.phase = Phase::AccessChoice;
+                return Ok(());
+            }
             crate::run::next(g)
         }
     }
@@ -236,7 +313,45 @@ pub(crate) fn charge(g: &mut Game, side: Side) {
     g.identity.agendas.charged.push((side, i));
 }
 
-pub(super) fn removed(g: &mut Game, side: Side, i: usize) {
+pub(crate) fn removed(g: &mut Game, side: Side, i: usize) {
+    if side == Side::Corp {
+        g.identity.agendas.lab.retain_mut(|(slot, _)| {
+            if *slot == i {
+                return false;
+            }
+            *slot -= usize::from(*slot > i);
+            true
+        });
+        g.identity.agendas.dividends.retain_mut(|(slot, _)| {
+            if *slot == i {
+                return false;
+            }
+            if *slot > i {
+                *slot -= 1;
+            }
+            true
+        });
+        g.identity.agendas.basalt.retain_mut(|(slot, _, _)| {
+            if *slot == i {
+                return false;
+            }
+            if *slot > i {
+                *slot -= 1;
+            }
+            true
+        });
+    }
+    if side == Side::Runner {
+        g.identity.agendas.vacheron.retain_mut(|(slot, _)| {
+            if *slot == i {
+                return false;
+            }
+            if *slot > i {
+                *slot -= 1;
+            }
+            true
+        });
+    }
     g.identity.agendas.charged.retain_mut(|(s, k)| {
         if *s == side {
             if *k == i {
@@ -294,6 +409,15 @@ pub(super) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 pub(crate) fn focus(g: &Game) -> Value {
+    if let Some(s) = g.identity.agendas.dividend {
+        return s.focus(g);
+    }
+    if let Some(s) = g.identity.agendas.research {
+        return s.focus(g);
+    }
+    if let Some(bid @ crate::encounter::psi::Bid::Funding(..)) = g.identity.agendas.psi {
+        return bid.focus(g);
+    }
     if let Some(site) = g.identity.agendas.azef {
         return g
             .servers
@@ -304,8 +428,8 @@ pub(crate) fn focus(g: &Game) -> Value {
     if g.servers.rez_offer.is_some() {
         return crate::approach::rez_focus(g);
     }
-    if matches!(g.identity.agendas.phat, Some(Order::Choose(_))) {
-        return Value::Null;
+    if let Some(q) = g.identity.agendas.question {
+        return q.focus(g);
     }
     if let Some(face) = search::focus(g) {
         return face;
@@ -313,7 +437,9 @@ pub(crate) fn focus(g: &Game) -> Value {
     if let Some(pick) = g.identity.agendas.install {
         if let Some(id) = pick.card(g) {
             let mut face = json!({"id":card(id).id});
-            if matches!(pick, Pick::Hybrid(_)) {
+            if matches!(pick, Pick::Hybrid(_))
+                || matches!(pick,Pick::Powers(_,Some((false,i))) if !g.archives_public[i])
+            {
                 face["facedown"] = json!(true);
             }
             if let Some(n) = servers::requirement(g, id) {
@@ -321,7 +447,14 @@ pub(crate) fn focus(g: &Game) -> Value {
             }
             return face;
         }
-        if matches!(pick, Pick::Poetri(_)) {
+        if let Pick::Powers(site, _) = pick {
+            return g
+                .servers
+                .get(site)
+                .unwrap()
+                .projection(true, Some(Side::Corp));
+        }
+        if matches!(pick, Pick::Poetri(_) | Pick::Top(_)) {
             return json!({"id":card(g.identities[0]).id});
         }
     }
@@ -404,6 +537,15 @@ pub(crate) fn runner_offer(g: &mut Game, i: usize) -> Result<(), &'static str> {
         .as_ref()
         .and_then(|r| r.stolen_focus)
         .ok_or("Missing stolen agenda")?;
+    console(g, i, agenda, Phase::Access)
+}
+
+pub(crate) fn runner_score_offer(g: &mut Game, i: usize) -> Result<(), &'static str> {
+    let agenda = *g.scored[0].last().ok_or("Missing scored agenda")?;
+    console(g, i, agenda, Phase::Trigger)
+}
+
+fn console(g: &mut Game, i: usize, agenda: CardId, resume: Phase) -> Result<(), &'static str> {
     let source = g.rig.pieces[i].id;
     let prompt = match card(source).id.as_str() {
         "pantograph" => crate::rig::offers::pantograph(g, source),
@@ -414,7 +556,7 @@ pub(crate) fn runner_offer(g: &mut Game, i: usize) -> Result<(), &'static str> {
         return Ok(());
     }
     g.identity.agendas.runner = Some(i);
-    g.servers.agenda = Some((agenda, Phase::Access));
+    g.servers.agenda = Some((agenda, resume));
     g.phase = Phase::Agenda;
     g.side = Side::Runner;
     Ok(())
@@ -434,10 +576,6 @@ fn hermes(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Err("Invalid Hermes target");
     }
     let (server, ice, i) = a.site.unwrap();
-    let r = g.run.as_mut().unwrap();
-    if r.server == "hq" && r.central > 0 {
-        return Err("Unsupported Hermes HQ multiaccess");
-    }
     let old = if ice {
         crate::rig::hosts::edit_ice(g, server, &[i], None);
         let sites = &mut g.servers.sites;
@@ -449,7 +587,9 @@ fn hermes(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         p
     } else {
-        if server == r.server {
+        if let Some(r) = g.run.as_mut()
+            && server == r.access_server()
+        {
             if r.roots.contains(&i) {
                 r.total -= 1;
             }
@@ -467,24 +607,45 @@ fn hermes(g: &mut Game, a: Action) -> Result<(), &'static str> {
     };
     g.bad_pub += old.extra.hosted_bad_pub;
     let slot = g.deal.corp.hand.len();
-    g.run.as_mut().unwrap().add_hidden_hq(slot..slot + 1);
+    if let Some(r) = &mut g.run {
+        r.add_hidden_hq(slot..slot + 1);
+    }
     g.deal.corp.hand.push(old.id);
     resume_steal(g)
 }
 
 pub(super) fn handles(g: &Game, name: &str) -> bool {
     g.identity.agendas.install.is_some()
+        || g.identity.agendas.psi.is_some()
+        || g.identity.agendas.research.is_some()
+        || g.identity.agendas.dividend.is_some()
         || g.identity.agendas.azef.is_some()
         || name == "stoke_the_embers"
         || g.identity.agendas.search.is_some()
-        || matches!(g.identity.agendas.phat, Some(Order::Choose(_)))
+        || g.identity.agendas.question.is_some()
         || matches!(
             name,
-            "next_big_thing" | "longevity_serum" | "elivagar_bifurcation" | "hybrid_release"
+            "next_big_thing"
+                | "longevity_serum"
+                | "elivagar_bifurcation"
+                | "hybrid_release"
+                | "kimberlite_field"
         )
 }
 
 pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {
+    if let Some(s) = g.identity.agendas.dividend {
+        s.options(g, out);
+        return true;
+    }
+    if let Some(s) = g.identity.agendas.research {
+        s.options(g, out);
+        return true;
+    }
+    if let Some(bid) = g.identity.agendas.psi {
+        bid.options(g, out);
+        return true;
+    }
     if let Some(i) = g.identity.agendas.runner {
         if card(g.rig.pieces[i].id).id == "pantograph" {
             crate::rig::choices(g, out);
@@ -498,23 +659,8 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {
         }
         return true;
     }
-    if let Some(Order::Choose(site)) = g.identity.agendas.phat {
-        let order = Action {
-            kind: "choice",
-            trigger: Some("score"),
-            purpose: Some("order"),
-            ..Default::default()
-        };
-        out.push(Action {
-            id: g.servers.agenda_id(),
-            corp_score: Some(g.scored[0].len() - 1),
-            ..order
-        });
-        out.push(Action {
-            id: Some(g.servers.get(site).unwrap().id),
-            site: Some(site),
-            ..order
-        });
+    if let Some(q) = g.identity.agendas.question {
+        q.options(g, out);
         return true;
     }
     if let Some(pick) = g.identity.agendas.install {
@@ -552,6 +698,36 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {
     }
     if !handles(g, name) {
         return false;
+    }
+    if name == "kimberlite_field" {
+        let pick = Action {
+            kind: "select",
+            purpose: Some("trash"),
+            ..Default::default()
+        };
+        if let Some(max) = g.identity.agendas.kimberlite {
+            for (i, p) in g.rig.pieces.iter().enumerate() {
+                if card(p.id).cost.is_some_and(|n| n <= max) {
+                    out.push(Action {
+                        id: Some(p.id),
+                        rig: Some(i),
+                        ..pick
+                    });
+                }
+            }
+        } else {
+            out.extend(rezzed(g).map(|(site, id)| Action {
+                site: Some(site),
+                id: Some(id),
+                ..pick
+            }));
+            out.push(Action {
+                kind: "choice",
+                mode: Some("decline"),
+                ..pick
+            });
+        }
+        return true;
     }
     if name == "elivagar_bifurcation" {
         out.extend(rezzed(g).map(|(site, id)| Action {
@@ -612,15 +788,34 @@ pub(super) fn resolve(
     if !choices.contains(&a) {
         return Err("Invalid agenda selection");
     }
-    if let Some(Order::Choose(_)) = g.identity.agendas.phat {
-        g.phase = resume;
-        g.servers.agenda = None;
-        if a.site.is_some() {
-            g.identity.agendas.phat = Some(Order::ThenAgenda(id));
-            return roots::phat(g, None, 0);
+    if let Some(s) = g.identity.agendas.dividend {
+        return s.answer(g, a);
+    }
+    if let Some(s) = g.identity.agendas.research {
+        return s.answer(g, a);
+    }
+    if let Some(mut bid) = g.identity.agendas.psi.take() {
+        if let Some(different) = bid.commit(g, a)? {
+            g.phase = resume;
+            g.side = Side::Corp;
+            g.servers.agenda = None;
+            if !crate::encounter::take(
+                g,
+                1,
+                different,
+                Side::Corp,
+                crate::encounter::Resume::Score(resume),
+            )? {
+                return crate::identity::after_score(g);
+            }
+        } else {
+            g.identity.agendas.psi = Some(bid);
+            g.side = Side::Runner;
         }
-        g.identity.agendas.phat = Some(Order::ThenPhat);
-        return resolve_scored(g, id, true);
+        return Ok(());
+    }
+    if let Some(q) = g.identity.agendas.question.take() {
+        return q.answer(g, a, choices.iter().position(|x| *x == a).unwrap(), resume);
     }
     if let Some(pick) = g.identity.agendas.install {
         return pick.answer(g, a);
@@ -651,10 +846,34 @@ pub(super) fn resolve(
         *count = count
             .checked_add(1)
             .ok_or("Too many advancement counters")?;
-        g.credits[0] += 3;
-        return super::finish_agenda(g);
+        g.phase = resume;
+        g.servers.agenda = None;
+        super::income(g, 3);
+        if g.phase == Phase::Agenda {
+            return Ok(());
+        }
+        return crate::identity::after_score(g);
     }
-    if name == "elivagar_bifurcation" {
+    if name == "kimberlite_field" {
+        if let Some(site) = a.site {
+            if card(g.identities[0]).id == "ob_superheavy_logistics" {
+                return Err("Unsupported Ob during Kimberlite Field");
+            }
+            let old = roots::trash_installed(g, site);
+            let max = card(old.id).cost.unwrap_or_default();
+            if g.rig
+                .pieces
+                .iter()
+                .any(|p| card(p.id).cost.is_some_and(|n| n <= max))
+            {
+                g.identity.agendas.kimberlite = Some(max);
+                return Ok(());
+            }
+        } else if let Some(i) = a.rig {
+            g.identity.agendas.kimberlite = None;
+            crate::rig::lose_to_corp(g, i);
+        }
+    } else if name == "elivagar_bifurcation" {
         if let Some(site) = a.site {
             let p = g.servers.get_mut(site).unwrap();
             p.rezzed = false;

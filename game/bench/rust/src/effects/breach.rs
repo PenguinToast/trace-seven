@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Source {
     Mercury,
+    Rotary(usize),
     Extra(usize),
     Cupellation(usize),
     Power { slot: usize, limit: u16 },
@@ -15,7 +16,10 @@ impl Source {
     fn slot(self) -> Option<usize> {
         match self {
             Self::Mercury => None,
-            Self::Extra(i) | Self::Cupellation(i) | Self::Power { slot: i, .. } => Some(i),
+            Self::Extra(i)
+            | Self::Rotary(i)
+            | Self::Cupellation(i)
+            | Self::Power { slot: i, .. } => Some(i),
         }
     }
 }
@@ -38,6 +42,9 @@ pub(crate) fn begin(g: &mut Game) -> Result<(), &'static str> {
     let server = run.access_server();
     if matches!(server, "hq" | "rd") {
         for (slot, p) in g.rig.pieces.iter().enumerate() {
+            if crate::rig::muted(g, slot) {
+                continue;
+            }
             // Replacements never enter this queue. Multiple copies may be
             // ordered independently, and each spends only its own power.
             let source = match (card(p.id).id.as_str(), server) {
@@ -53,6 +60,7 @@ pub(crate) fn begin(g: &mut Game) -> Result<(), &'static str> {
                     Source::Extra(slot)
                 }
                 ("cupellation", "hq") => Source::Cupellation(slot),
+                ("rotary", _) => Source::Rotary(slot),
                 ("devadatta_drone", "rd") if p.power.unwrap_or(0) > 0 => {
                     Source::Power { slot, limit: 1 }
                 }
@@ -118,9 +126,12 @@ pub(super) fn focus(g: &Game) -> Value {
     match g.effect.breach.asking {
         None => Value::Null,
         Some(Source::Mercury) => json!({"id":card(g.identities[1]).id}),
-        Some(Source::Extra(i) | Source::Cupellation(i) | Source::Power { slot: i, .. }) => {
-            g.rig.projection()[i].clone()
-        }
+        Some(
+            Source::Extra(i)
+            | Source::Rotary(i)
+            | Source::Cupellation(i)
+            | Source::Power { slot: i, .. },
+        ) => g.rig.projection()[i].clone(),
     }
 }
 
@@ -136,9 +147,26 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
         return;
     }
     if q.asking.is_some() {
+        let purpose = matches!(q.asking, Some(Source::Rotary(_))).then(|| {
+            let r = g.run.as_ref().unwrap();
+            let count = if r.access_server() == "hq" {
+                g.deal.corp.hand.len()
+            } else {
+                g.deal.corp.deck.len()
+            };
+            if count <= r.central + g.rig.next_main
+                || r.flagship.is_some()
+                || r.adrian == Some(true)
+            {
+                "accessLimit"
+            } else {
+                "optional"
+            }
+        });
         out.extend([true, false].map(|answer| Action {
             kind: "choice",
             answer: Some(answer),
+            purpose,
             ..Default::default()
         }));
         return;
@@ -174,6 +202,16 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             match s {
                 Source::Power { .. } | Source::Extra(_) => unreachable!(),
                 Source::Mercury => crate::identity::mercury_bonus(g)?,
+                Source::Rotary(_) => {
+                    if !q.pending.is_empty() && crate::rig::tags::eligible(g) {
+                        return Err("Unsupported Rotary install with pending breach reactions");
+                    }
+                    if crate::identity::take_tag(g)? {
+                        g.effect.rotary = true;
+                        return Ok(());
+                    }
+                    g.run.as_mut().unwrap().central += 1;
+                }
                 Source::Cupellation(i) => {
                     let n = g.rig.pieces.len();
                     let paid = crate::rig::credits::pay(
@@ -196,6 +234,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     for p in &mut q.pending {
                         match p {
                             Source::Extra(k)
+                            | Source::Rotary(k)
                             | Source::Cupellation(k)
                             | Source::Power { slot: k, .. }
                                 if *k > i =>
@@ -220,6 +259,14 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         let s = q.pending.remove(i);
         next(g, Some(s))
     }
+}
+
+/// The tag is paid before the additional access is granted. Reality Plus
+/// may alter both central piles while that payment is resolving.
+pub(crate) fn after_rotary(g: &mut Game) -> Result<(), &'static str> {
+    g.side = Side::Runner;
+    g.run.as_mut().ok_or("Missing Rotary breach")?.central += 1;
+    next(g, None)
 }
 
 #[cfg(test)]

@@ -33,6 +33,7 @@ impl Arrow {
     }
 
     pub(crate) fn fire(self, g: &mut Game) -> bool {
+        g.run.as_mut().unwrap().fired_subroutine = true;
         if let Self::Transfer(income, loss) = self {
             g.credits[0] += income;
             crate::rig::credits::corp_loss(g, loss);

@@ -175,6 +175,8 @@ impl Prompt {
                             | "reverb"
                             | "kessleroid"
                             | "flyswatter"
+                            | "tatu_bola"
+                            | "sleipnir"
                             | "maskirovka"
                             | "tithe"
                             | "tocsin"
