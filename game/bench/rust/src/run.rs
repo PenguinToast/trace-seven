@@ -130,6 +130,8 @@ pub struct Run {
     // Rezzed asset in Archives, still being accessed while its Corp
     // controller chooses a payout. Gourmand draws only after that choice.
     trash_reward: Option<(CardId, bool)>,
+    // HQ card chosen for Vaporframe. The accessed card remains in Archives.
+    pub(crate) vaporframe: Option<usize>,
     pub(crate) recovering: bool,
     pub(crate) protected: Vec<CardId>,
     pub(crate) no_break: Vec<usize>,
@@ -523,6 +525,15 @@ pub(crate) fn finish(g: &mut Game) {
     if let Some(r) = &mut g.run
         && !r.ended
     {
+        if g.identity
+            .agendas
+            .sisyphus
+            .iter()
+            .any(|(_, used)| used.is_none())
+        {
+            r.interrupt = Some("Unsupported run end during simultaneous Sisyphus reactions");
+            return;
+        }
         match g.resolving.map(|id| card(id).id.as_str()) {
             Some("shred") if !r.successful && !r.withdrawal && !r.shred_used => {
                 // A Corp stop must resolve the reveal/trash decision first.
@@ -1506,9 +1517,6 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                     .get((r.access_server(), false, r.slot.unwrap()))
                     .unwrap()
                     .rezzed;
-            if payout && p.id == "vaporframe_fabricator" {
-                return Err("Unsupported access trash effect");
-            }
             if lampades {
                 // The counter is spent only after all funding reactions. A
                 // depleted Toolkit may leave play and shift the source slot.
@@ -1597,7 +1605,12 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 g.side = Side::Runner;
                 return Ok(());
             }
-            if payout {
+            if payout
+                && (p.id != "vaporframe_fabricator"
+                    || crate::servers::roots::utility::installable(g)
+                        .next()
+                        .is_some())
+            {
                 g.run.as_mut().unwrap().trash_reward = Some((id, gourmand));
                 g.phase = Phase::AccessChoice;
                 g.side = Side::Corp;

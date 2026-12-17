@@ -2,6 +2,7 @@
 use crate::catalog::{Card, Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
+use crate::servers::roots::utility;
 
 fn ambush(g: &mut Game, n: usize, core: bool) -> Result<(), &'static str> {
     crate::encounter::take(g, n, core, Side::Corp, crate::encounter::Resume::Ambush).map(|_| ())
@@ -435,7 +436,21 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if g.side != Side::Corp || !menu.contains(&a) {
             return Err("Invalid Corp trash payout");
         }
-        if a.answer == Some(true) {
+        if let Some(hand) = r.vaporframe {
+            utility::free_install(g, hand, a)?;
+            if g.phase != Phase::Effect {
+                return Err("Unsupported nested Vaporframe installation during access");
+            }
+        } else if let Some(hand) = a.hand {
+            g.run.as_mut().unwrap().vaporframe = Some(hand);
+            menu.clear();
+            options(g, &mut menu);
+            // The only legal destination may be the former server, which
+            // Vaporframe excludes after choosing a non-ice card.
+            if !menu.is_empty() {
+                return Ok(());
+            }
+        } else if a.answer == Some(true) {
             if card(id).id == "calvin_b4l3y" {
                 if g.deal.draw(true, 2).is_err() {
                     g.winner = Some(Side::Runner);
@@ -447,13 +462,12 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.credits[0] += 2;
             }
         }
-        g.run.as_mut().unwrap().trash_reward = None;
+        let r = g.run.as_mut().unwrap();
+        r.trash_reward = None;
+        r.vaporframe = None;
         g.side = Side::Runner;
         g.phase = Phase::Access;
-        if draw {
-            g.deal.draw(false, 1)?;
-        }
-        return super::after_trash(g, id);
+        return super::finish_trash_effects(g, id, draw);
     }
     if r.stolen_focus.is_some() {
         if !a.answer.ok_or("Missing Thule payment decision")? {
@@ -600,6 +614,21 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
             mode: Some("decline"),
             ..Action::default()
         });
+    } else if name == Some("vaporframe_fabricator") && r.trash_reward.is_some() {
+        if let Some(hand) = r.vaporframe {
+            utility::destinations(g, hand, out);
+            if card(g.deal.corp.hand[hand]).kind != Kind::Ice {
+                out.retain(|a| a.server != Some(r.access_server()));
+            }
+        } else {
+            out.extend(utility::installable(g));
+            out.push(Action {
+                kind: "choice",
+                mode: Some("decline"),
+                purpose: Some("install"),
+                ..Default::default()
+            });
+        }
     } else if name == Some("sds_drone_deployment") {
         for (i, p) in g.rig.pieces.iter().enumerate() {
             if card(p.id).kind == Kind::Program {
@@ -1445,6 +1474,75 @@ mod tests {
             assert!(!crate::run::installed_trash(&mut g).unwrap());
             assert_eq!(g.delayed.next_clicks, i8::from(deny != Some(true)));
         }
+    }
+
+    #[test]
+    fn vaporframe_trash_restricts_root_but_not_ice_and_resumes_after_the_free_install() {
+        let mut g = test_game(Side::Corp, &["vaporframe_fabricator"], 3, 0);
+        let play = menu(&g)
+            .into_iter()
+            .find(|a| a.kind == "play" && a.server == Some("new"))
+            .unwrap();
+        g.apply(play).unwrap();
+        let server = g.servers.sites.last_mut().unwrap();
+        server.root[0].rezzed = true;
+        server.ice.push(unrezzed_ice("palisade"));
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.clicks[0] = 0;
+        g.credits[1] = 10;
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        g.run = Some(Run {
+            server: "remote1",
+            roots: vec![0],
+            ..Run::default()
+        });
+        begin_access(&mut g).unwrap();
+        let trash = menu(&g)
+            .into_iter()
+            .find(|a| a.access == Some("trash"))
+            .unwrap();
+        let mut empty = g.clone();
+        empty.apply(trash).unwrap();
+        assert_eq!((empty.phase, empty.side), (Phase::Response, Side::Runner));
+
+        let asset = id("bass_ch1r180g4").unwrap();
+        g.deal.corp.hand.extend([asset, id("palisade").unwrap()]);
+        g.apply(trash).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::AccessChoice, Side::Corp));
+        let offers = menu(&g);
+        assert_eq!(offers.len(), 3);
+        assert_eq!((offers[0].hand, offers[1].hand), (Some(1), Some(2)));
+        assert_eq!(offers[2].mode, Some("decline"));
+        let mut decline = g.clone();
+        decline.apply(offers[2]).unwrap();
+        assert!(decline.run.is_none());
+        assert_eq!(decline.deal.corp.hand, g.deal.corp.hand);
+
+        let mut ice = g.clone();
+        ice.apply(offers[1]).unwrap();
+        assert!(
+            menu(&ice)
+                .iter()
+                .any(|a| { a.server == Some("remote1") && a.credit_cost == Some(0) })
+        );
+        g.apply(offers[0]).unwrap();
+        assert_eq!(
+            g.run.as_ref().unwrap().visible_access(&g),
+            id("vaporframe_fabricator").ok()
+        );
+        let destinations = menu(&g);
+        assert_eq!(destinations.len(), 1);
+        assert_eq!(destinations[0].server, Some("new"));
+        g.apply(destinations[0]).unwrap();
+        assert_eq!(g.servers.sites.last().unwrap().root[0].id, asset);
+        assert_eq!(
+            g.deal.corp.hand,
+            [id("hedge_fund").unwrap(), id("palisade").unwrap()]
+        );
+        assert_eq!((g.credits[0], g.clicks[0]), (0, 0));
+        assert!(g.run.is_none());
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Runner));
     }
 
     #[test]

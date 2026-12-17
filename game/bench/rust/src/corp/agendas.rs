@@ -11,7 +11,9 @@ pub(super) mod search;
 #[derive(Debug, Default, Clone)]
 pub(crate) struct State {
     pub(crate) lab: Vec<(usize, Option<&'static str>)>,
-    pub(crate) sisyphus: Option<u32>,
+    // Physical score slots. None is matched but still waiting in the
+    // current pass window, Some(serial) has resolved this turn.
+    pub(crate) sisyphus: Vec<(usize, Option<u32>)>,
     pub(crate) stegodon: Vec<(usize, u32)>,
     // One counter per scored or stolen Next Big Thing. A spent copy stays
     // in the score area but cannot pay for the ability again.
@@ -437,6 +439,13 @@ pub(crate) fn removed(g: &mut Game, side: Side, i: usize) {
             true
         });
         g.identity.agendas.lab.retain_mut(|(slot, _)| {
+            if *slot == i {
+                return false;
+            }
+            *slot -= usize::from(*slot > i);
+            true
+        });
+        g.identity.agendas.sisyphus.retain_mut(|(slot, _)| {
             if *slot == i {
                 return false;
             }
@@ -1032,9 +1041,12 @@ pub(super) fn resolve(
         g.servers.agenda = None;
         g.phase = resume;
         let instance = g.servers.get(site).unwrap().instance;
-        let old = roots::trash_installed(g, a.site.unwrap());
-        if old.rezzed && crate::identity::ob::pause_azef(g, old.id, instance) {
+        let (old, yakov) = roots::trash_for_ob(g, a.site.unwrap());
+        if old.rezzed && crate::identity::ob::pause_azef(g, old.id, instance, yakov) {
             return Ok(());
+        }
+        if yakov.is_some() {
+            g.credits[0] += 2;
         }
         return after_azef(g, instance);
     }
@@ -1133,6 +1145,61 @@ mod tests {
         let mut menu = Vec::new();
         g.actions(&mut menu);
         g.apply(menu.into_iter().find(predicate).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn azef_orders_yakov_and_ob_before_a_winning_score() {
+        let yakov = "yakov_erikovich_avdakov";
+        let mut g = crate::menu::test_game(Side::Corp, &[yakov, "azef_protocol"], 3, 14);
+        choose(&mut g, |a| a.hand == Some(0) && a.server == Some("hq"));
+        for _ in 0..2 {
+            choose(&mut g, |a| a.kind == "continue");
+        }
+        choose(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        g.servers.get_mut(("hq", false, 0)).unwrap().rezzed = true;
+        g.servers.sites[3].root[0].advancement = 3;
+        g.points[0] = 5;
+        let hedge = id("hedge_fund").unwrap();
+        let tithe = id("tithe").unwrap();
+        g.archive(hedge, false);
+        g.deal.corp.deck = vec![tithe, hedge];
+        let before = g.credits[0];
+        choose(&mut g, |a| a.kind == "score");
+        let mut used = g.clone();
+        used.identity.corp_used = Some(used.serial);
+        choose(&mut used, |a| a.kind == "select");
+        assert_eq!((used.reason, used.credits[0]), (Some("points"), before + 2));
+
+        choose(&mut g, |a| a.kind == "select");
+        assert_eq!((g.points[0], g.credits[0]), (5, before));
+        let mut order = Vec::new();
+        g.actions(&mut order);
+        assert_eq!(order.len(), 2);
+        assert!(
+            order
+                .iter()
+                .all(|a| a.purpose == Some("order") && a.trigger == Some("trash"))
+        );
+        assert_eq!(order[0].id, Some(g.identities[0]));
+        assert_eq!((order[1].id, order[1].archives), (id(yakov).ok(), Some(1)));
+        for (first, action) in order.into_iter().enumerate() {
+            let mut branch = g.clone();
+            branch.apply(action).unwrap();
+            let interim = before + if first == 1 { 2 } else { 0 };
+            assert_eq!((branch.credits[0], branch.points[0]), (interim, 5));
+            let mut decline = branch.clone();
+            choose(&mut decline, |a| a.answer == Some(false));
+            assert_eq!(decline.reason, Some("points"));
+            assert_eq!(decline.credits[0], before + 2);
+            choose(&mut branch, |a| a.answer == Some(true));
+            choose(&mut branch, |a| a.id == Some(tithe));
+            assert_eq!((branch.credits[0], branch.points[0]), (interim, 5));
+            choose(&mut branch, |a| a.server == Some("hq"));
+            assert!(branch.servers.get(("hq", true, 0)).unwrap().rezzed);
+            assert_eq!(branch.reason, Some("points"));
+            assert_eq!((branch.credits[0], branch.points[0]), (before + 2, 7));
+        }
     }
 
     #[test]

@@ -201,9 +201,12 @@ pub(crate) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &
             e.bonus -= 1;
         }
     }
-    let old = crate::servers::roots::trash_installed(g, site);
-    if old.rezzed && crate::identity::ob::pause_ice(g, old.id, after) {
+    let (old, yakov) = crate::servers::roots::trash_for_ob(g, site);
+    if old.rezzed && crate::identity::ob::pause_ice(g, old.id, after, yakov) {
         return Ok(());
+    }
+    if yakov.is_some() {
+        g.credits[0] += 2;
     }
     after.resume(g)
 }

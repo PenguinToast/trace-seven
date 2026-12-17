@@ -1883,6 +1883,66 @@ mod tests {
     }
 
     #[test]
+    fn envelopment_orders_ob_and_installed_yakov_before_movement() {
+        let mut g = approach(false);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        g.servers.installed_count = 10;
+        let mut ice = installed("envelopment");
+        ice.rezzed = true;
+        g.servers.sites[1].ice[1] = ice;
+        let mut yakov = installed("yakov_erikovich_avdakov");
+        yakov.rezzed = true;
+        let listener = yakov.id;
+        g.servers.sites[1].root.push(yakov);
+        g.deal.corp.deck = vec![id("stavka").unwrap()];
+        let before = g.credits[0];
+        for _ in 0..4 {
+            pass(&mut g);
+        }
+        assert_eq!(g.credits[0], before);
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].id, Some(g.identities[0]));
+        assert_eq!(order[1].id, Some(listener));
+        assert_eq!(order[1].site, Some(("rd", false, 0)));
+        assert_eq!(order[1].archives, None);
+        for (first, action) in order.into_iter().enumerate() {
+            let mut branch = g.clone();
+            branch.apply(action).unwrap();
+            let interim = before + if first == 1 { 2 } else { 0 };
+            assert_eq!(branch.credits[0], interim);
+            let mut decline = branch.clone();
+            let no = menu(&decline)
+                .into_iter()
+                .find(|a| a.answer == Some(false))
+                .unwrap();
+            decline.apply(no).unwrap();
+            for _ in 0..2 {
+                let first = menu(&branch)[0];
+                branch.apply(first).unwrap();
+            }
+            let install = menu(&branch)
+                .into_iter()
+                .find(|a| a.server == Some("hq"))
+                .unwrap();
+            branch.apply(install).unwrap();
+            assert_eq!((branch.phase, branch.credits[0]), (Phase::IceRez, interim));
+            let skip = menu(&branch)
+                .into_iter()
+                .find(|a| a.mode == Some("decline"))
+                .unwrap();
+            branch.apply(skip).unwrap();
+            for finished in [decline, branch] {
+                assert_eq!(finished.credits[0], before + 2);
+                assert_eq!(
+                    (finished.side, finished.phase),
+                    (Side::Runner, Phase::Movement)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn ob_rezzing_stavka_elsewhere_still_offers_a_trash_before_movement() {
         let mut g = approach(false);
         g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();

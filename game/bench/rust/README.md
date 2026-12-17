@@ -611,3 +611,11 @@ Run `node --experimental-strip-types bench/rust/rez_order_probe.ts --case lab-mi
 Two fresh native-c deals exposed gaps before the first Scratch update. E57 suppresses Vertigo's pass text with Hush attached and waits for Pichação's optional click before checking the Runner's remaining clicks. E58 checks the current ability budget before each additional break. Against Gold Farmer, paying first from the pool leaves the run credit for the second activation. Spending the run credit first can leave the ordinary credit exposed to a loss, ending the plan with a live subroutine.
 
 E58 agreed with the referee on all 853 recorded steps of deal 150 and 1,145 of deal 257. The latter also agreed through step 1,154 with default choices after the recorded prefix. Five additional pass cases agreed through 230 choices and the 6,912 accepted native-b transcripts matched through 5,865,808 steps. These are regression checks. The new pilot reuses the original registrations, seeds, weights and updates from the start with a separate output directory.
+
+### Fresh native-c2 reactions
+
+E59 fixes a skipped choice when trashing Yákov to pay for Azef Protocol with Ob active. The Corp orders both effects before scoring can end the game. E60 uses the same pending payment when Envelopment trashes itself in Yákov's server. Both Azef orders matched two terminal referee traces with 2,312 total steps. Four Envelopment prefixes matched 3,323 steps, including a suspended rez. Counts include repeated openings.
+
+For Vaporframe Fabricator, pay the access trash cost, switch to the Corp's eligible HQ installs and then restore Runner priority. The free install restricts the root at the attacked server while allowing ice. That case matched the full 1,516-step game. An install with further unsupported interruptions still goes to the referee. Each scored Sisyphus can prompt separately after passing ice. E59 matched both source orders and all nine combinations of decline, credits and HQ trash through the next movement choice. Those 18 scripted continuations share a prefix.
+
+E60 matched all 6,912 native-b games again. In native-c2 the accepted trajectories for Scratch rounds 0 and 1 matched all 864 games. Later rounds include unsupported interactions and a menu discrepancy when rezzing Biawak. Continue verifying the entire independent TypeScript trace before every update.

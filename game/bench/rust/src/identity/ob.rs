@@ -3,6 +3,7 @@
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
+use crate::servers::roots::YakovSource;
 use crate::servers::roots::turn::{self, AfterTrash};
 use crate::servers::{self, Site};
 
@@ -57,7 +58,7 @@ pub(crate) fn pause_turn(
     g: &mut Game,
     trigger: CardId,
     after: AfterTrash,
-    yakov: Option<(CardId, Option<Site>)>,
+    yakov: Option<YakovSource>,
 ) -> bool {
     if !pause(g, trigger) {
         return false;
@@ -93,11 +94,18 @@ fn order(g: &Game, offer: Offer) -> Option<[Action; 2]> {
     Some([ob, yakov])
 }
 
-pub(crate) fn pause_ice(g: &mut Game, trigger: CardId, after: crate::approach::AfterTrash) -> bool {
+pub(crate) fn pause_ice(
+    g: &mut Game,
+    trigger: CardId,
+    after: crate::approach::AfterTrash,
+    yakov: Option<YakovSource>,
+) -> bool {
     if !pause(g, trigger) {
         return false;
     }
-    g.identity.ob.as_mut().unwrap().ice = Some(after);
+    let offer = g.identity.ob.as_mut().unwrap();
+    offer.ice = Some(after);
+    offer.yakov = yakov.map(|(id, site)| Yakov::Order(id, site));
     true
 }
 
@@ -109,11 +117,18 @@ pub(crate) fn pause_letheia(g: &mut Game, trigger: CardId, site: Site, position:
     true
 }
 
-pub(crate) fn pause_azef(g: &mut Game, trigger: CardId, instance: u32) -> bool {
+pub(crate) fn pause_azef(
+    g: &mut Game,
+    trigger: CardId,
+    instance: u32,
+    yakov: Option<YakovSource>,
+) -> bool {
     if !pause(g, trigger) {
         return false;
     }
-    g.identity.ob.as_mut().unwrap().azef = Some(instance);
+    let offer = g.identity.ob.as_mut().unwrap();
+    offer.azef = Some(instance);
+    offer.yakov = yakov.map(|(id, site)| Yakov::Order(id, site));
     true
 }
 
@@ -201,6 +216,9 @@ pub(super) fn menu(g: &Game, offer: Offer, out: &mut Vec<Action>) {
 pub(crate) fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
     g.identity.ob = None;
     g.phase = offer.resume;
+    if matches!(offer.yakov, Some(Yakov::AfterOb)) {
+        g.credits[0] += 2;
+    }
     if let Some(instance) = offer.azef {
         return crate::corp::agendas::after_azef(g, instance);
     }
@@ -208,9 +226,6 @@ pub(crate) fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
         return crate::corp::agendas::after_kimberlite(g, offer.trigger);
     }
     if let Some(after) = offer.turn {
-        if matches!(offer.yakov, Some(Yakov::AfterOb)) {
-            g.credits[0] += 2;
-        }
         return turn::after_ob(g, offer.trigger, after);
     }
     if let Some(after) = offer.ice {
