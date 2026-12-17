@@ -1577,3 +1577,20 @@ The six-way check in `lr_study.py` verified the same parent optimizer, fixed mod
 At 3× the gains over 1× on B were +2.5 points for Corp [−1.7, +6.8] and +3.0 for Runner [−1.6, +7.6]. Hard changed +3.5 [−5.5, +12.4] and +2.1 [−7.3, +11.4]. At this rate, transfer wins added over the parent per training hour were +90 and −67 in A, +83 and +130 in B. These rates extrapolate small, noisy changes over about five minutes of training. The measured time includes variable host contention.
 
 The most interesting secondary comparison is Runner against Medium and Guarded alone. At 3× versus 1×, A gained 15/288 (+5.2 points [−1.0, +11.4]) and B gained 14/288 (+4.9 [−1.0, +10.7]). Against the original parent those same changes were −4/288 and +10/288. Neither rate improved on both the starting policy and the control in both seats on both repeats. Keep the six local forks and the 131,072 Imitation benchmark. Pause routine Imitation growth, continue the locked Scratch schedule and reserve 3× as the rate to revisit in a targeted experiment. No inference about a permanent plateau follows from these short runs. The evaluation rival remains isolated.
+
+### Long-f third and fourth Scratch intervals
+
+The same development openings and cached controls permit paired comparisons over time. Transfer combines Medium, Guarded and the reserved frozen policy with equal weight. Hard stays separate. Counts below are wins.
+
+| Games | Seat | Medium | Guarded | Past | Transfer /432 | Hard /144 |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 131,072 | Corp | 87 | 85 | 73 | 245 | 49 |
+| 180,224 | Corp | 76 | 92 | 74 | 242 | 51 |
+| 196,608 | Corp | 81 | 98 | 86 | 265 | 57 |
+| 131,072 | Runner | 58 | 61 | 83 | 202 | 30 |
+| 180,224 | Runner | 64 | 83 | 80 | 227 | 33 |
+| 196,608 | Runner | 66 | 89 | 87 | 242 | 45 |
+
+Relative to the 131,072 parent, Corp gained 4.6 percentage points on transfer (paired 95% interval −1.1 to +10.4) and 5.6 on Hard (−4.4 to +15.6). Runner gained 9.3 points on transfer (+3.6 to +14.9) and 10.4 on Hard (+0.6 to +20.2). Guarded accounts for 28 of the 40 extra transfer wins for Runner. For the last 16,384 games alone, all four estimates remain consistent with no change. These are exploratory comparisons on reused deals with a single training history. Both seats remain below 50% against Hard. Leave confirmation untouched.
+
+The last two 16,384-game intervals respectively used 1,021.37 and 1,064.94 training seconds, with 2,751,465 and 2,680,997 learner steps and 2,353,239 and 2,278,169 voluntary choices. Concurrent CPU work varied. At 196,608 the allocation totals were 4,845.06 Scratch seconds and 1,991.32 Imitation seconds, or 70.9% Scratch. The existing time rule therefore continued Scratch unchanged. The Imitation benchmark remains frozen.
