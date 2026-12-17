@@ -60,7 +60,9 @@ function scored(pool: string[], needed: number) {
   }
 }
 
-function setup(corp: Deck, runner: Deck, stage: Stage, random: ReturnType<typeof sampler>) {
+type Equipment = { guard: string; breaker: string }
+
+function setup(corp: Deck, runner: Deck, stage: Stage, random: ReturnType<typeof sampler>, equipment?: Equipment) {
   const { draw, shuffle } = random
   const attack = stage === 'steal' || stage === 'defend'
   const inHand = stage === 'install' || stage === 'race'
@@ -71,6 +73,7 @@ function setup(corp: Deck, runner: Deck, stage: Stage, random: ReturnType<typeof
     const d = registry[id], cost = cards[id].advancement
     if (!cost || d.faceup || d.beforeScore || d.requirement || d.scoreRestriction ||
         d.canSteal || d.stealFee || d.stolenActive) return false
+    if (equipment && (cost < 2 || d.steal || !cards[id].points)) return false
     if (stage === 'install') return cost === 2
     return stage !== 'race' || (cost >= 3 && cost <= 5)
   })
@@ -83,7 +86,7 @@ function setup(corp: Deck, runner: Deck, stage: Stage, random: ReturnType<typeof
     const i = stock.findIndex(filter)
     if (i !== -1) return stock.splice(i, 1)[0]
   }
-  const guard = stage === 'defend' || stage === 'race'
+  const guard = equipment ? take(id => id === equipment.guard) : stage === 'defend' || stage === 'race'
     ? take(id => cards[id].type === 'ice' && (cards[id].cost ?? Infinity) <= 5 &&
       /\[subroutine\] End the run\./i.test(cards[id].text))
     : undefined
@@ -105,7 +108,13 @@ function setup(corp: Deck, runner: Deck, stage: Stage, random: ReturnType<typeof
   hq.push(...stock.splice(0, 1 + draw(3)))
   const rd = shuffle([...agendas, ...stock.splice(0, (stage === 'race' ? 4 : 1) + draw(3))])
   const stack = shuffle(deckCopies(runner.cards))
-  const grip = stack.splice(0, 2 + draw(4))
+  if (equipment) {
+    const i = stack.indexOf(equipment.breaker)
+    if (i < 0) throw Error('Missing registered breaker')
+    stack.splice(i, 1)
+  }
+  const grip = stack.splice(0, 2 + draw(equipment ? 3 : 4))
+  if (equipment) grip.splice(draw(grip.length + 1), 0, equipment.breaker)
   const side = attack ? 'runner' : 'corp'
   const position: Puzzle = {
     id: 'practice', title: '@Practice', art: '', side, difficulty: 1, clicks,
@@ -122,6 +131,19 @@ function setup(corp: Deck, runner: Deck, stage: Stage, random: ReturnType<typeof
   return position
 }
 
+function start(deal: string, corp: Deck, runner: Deck, position: Puzzle, turn: number,
+  manual: boolean, headless: boolean) {
+  const timing = manual ? { corp: { manualWindows: true }, runner: { manualWindows: true } } : undefined
+  // AnalysisPosition uses puzzle placement but has no solver, solution,
+  // scripted replies, or substituted win conditions.
+  return new Match(deal, corp, runner, undefined, {
+    position, restore(g) {
+      g.turn = turn
+      g.serial = 2 * turn - Number(position.side === 'corp')
+    },
+  }, false, corp.format, timing, headless ? 'headless' : 'full')
+}
+
 export function curriculum(deal: string, index: number, pool: 'standard' | 'varied', manual = false, headless = false) {
   if (!['standard', 'varied'].includes(pool) || !Number.isSafeInteger(index) || index < 0)
     throw Error('Expected a training pool and nonnegative curriculum index')
@@ -132,17 +154,63 @@ export function curriculum(deal: string, index: number, pool: 'standard' | 'vari
     if (fixedList(corp.format) || corp.identity === 'melies_u_only_the_brightest') continue
     const position = setup(corp, runner, stage, random)
     if (!position) continue
-    const turn = 15 + random.draw(8)
-    const timing = manual ? { corp: { manualWindows: true }, runner: { manualWindows: true } } : undefined
-    // AnalysisPosition uses puzzle placement but has no solver, solution,
-    // scripted replies, or substituted win conditions.
-    const game = new Match(deal, corp, runner, undefined, {
-      position, restore(g) {
-        g.turn = turn
-        g.serial = 2 * turn - Number(position.side === 'corp')
-      },
-    }, false, corp.format, timing, headless ? 'headless' : 'full')
+    const game = start(deal, corp, runner, position, 15 + random.draw(8), manual, headless)
     return { game, corp, runner, stage }
   }
   throw Error('No compatible training position for ' + stage)
+}
+
+/** Matched diagnostics only. Keep this out of the regular exercise rotation.
+ * One unconditional stop, no on-encounter cost. Palisade is strength 4 here.
+ * Each listed breaker can pay for the entire encounter on five credits or less. */
+const equipment: Equipment[] = [
+  ...['palisade', 'ping'].flatMap(guard => ['marjanah', 'cleaver', 'makler'].map(breaker => ({ guard, breaker }))),
+  ...['buzzsaw', 'cats_cradle'].map(breaker => ({ guard: 'flyswatter', breaker })),
+]
+
+export function breakerLesson(deal: string, index: number, pool: 'standard' | 'varied',
+  variant: 'grip' | 'installed' | 'open' | 'committed', manual = false, headless = false) {
+  if (!['standard', 'varied'].includes(pool) || !Number.isSafeInteger(index) || index < 0 ||
+      !['grip', 'installed', 'open', 'committed'].includes(variant))
+    throw Error('Expected a training pool, nonnegative index and valid breaker variant')
+  const random = sampler(deal)
+  for (const [corp, runner] of random.shuffle(matchups(pool, index))) {
+    if (fixedList(corp.format) || corp.identity === 'melies_u_only_the_brightest' ||
+        corp.identity === 'thule_subsea_safety_below') continue
+    const pair = random.shuffle(equipment.filter(p => corp.cards[p.guard] && runner.cards[p.breaker]))[0]
+    if (!pair) continue
+    const position = setup(corp, runner, 'defend', random, pair)
+    if (!position) continue
+    const { guard, breaker } = pair
+    const turn = 15 + random.draw(8)
+    position.clicks = 3
+    position.runner.credits = 9 + random.draw(3)
+    // The four starts share all other cards, resources and random streams.
+    position.servers![0].ice = variant === 'open' ? [] : [{ id: guard, rezzed: true }]
+    if (variant === 'open') position.corp.hand!.push(guard)
+    if (variant === 'installed' || variant === 'committed') {
+      const grip = position.runner.hand!
+      grip.splice(grip.indexOf(breaker), 1)
+      position.rig = [breaker]
+      position.runner.credits -= cards[breaker].cost!
+      position.clicks--
+    }
+    const game = start(deal, corp, runner, position, turn, manual, headless)
+    if (variant === 'committed') {
+      // Condition on a legal run start, before either side makes any further
+      // decision. Never credit the learner for choosing this setup action.
+      for (let step = 0; step < 6; step++) {
+        const v = game.project(game.actingSeat)
+        if (v.side === 'runner' && v.phase === 'action') break
+        const pass = v.actions.find(a => a.kind === 'continue')
+        if (!pass) throw Error('Cannot pass before run at ' + deal + ' in ' + v.phase)
+        game.apply(v.side, pass.key)
+      }
+      const run = game.project('runner').actions.find(a => a.kind === 'run' && a.server === 'remote1')
+      if (game.actingSeat !== 'runner' || !run) throw Error('Expected a legal basic run on the protected remote')
+      game.apply('runner', run.key)
+    }
+    return { game, corp, runner, stage: 'breaker' as const, guard, breaker }
+  }
+  throw Error('No compatible training position for breaker')
 }

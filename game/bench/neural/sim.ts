@@ -16,7 +16,7 @@ import * as second from './encode2.ts'
 import { compact } from '../rust/tensor.ts'
 import { matchups, type Pool } from './decks.ts'
 import { attack, counters, plan, type Search } from './planning.ts'
-import { curriculum, openingHandicap } from './curriculum.ts'
+import { breakerLesson, curriculum, openingHandicap } from './curriculum.ts'
 import { options } from './options.ts'
 import { observeStack, type StackMemory } from './stackMemory.ts'
 import { writeReply } from './wire.ts'
@@ -38,7 +38,9 @@ function encoder(version = 1) {
   return { schema: { version, dimensions, cardIds, encoder: hash.digest('hex') }, encode }
 }
 
+type BreakerVariant = 'open' | 'grip' | 'installed' | 'committed'
 type Options = {
+  breakerProbe?: BreakerVariant
   milestones?: boolean
   runAudit?: boolean
   timingProbe?: { compact: boolean; forcedPasses: boolean }
@@ -119,6 +121,10 @@ function pack(dimensions: typeof first.dimensions, row: Observation, answer = -1
 }
 
 function setup(config: Options) {
+  if (config.breakerProbe !== undefined && (!['open', 'grip', 'installed', 'committed'].includes(config.breakerProbe) ||
+      config.version !== 2 || config.file || config.training || config.decks || config.handicap || config.timingProbe ||
+      config.search || config.refinement || config.milestones || config.hiddenFolder || config.runAudit ||
+      !['varied', 'standard'].includes(config.pool))) throw Error('Expected an isolated breaker exercise')
   if (config.registrationPrefix && (config.version !== 2 || !config.binary || config.file ||
       config.search || config.refinement || config.timingProbe))
     throw Error('Registration prefix transport requires full v2 binary observations')
@@ -153,8 +159,10 @@ function setup(config: Options) {
   return (index: number, practice = false) => {
     const deal = seed + '/' + index
     if (practice && (decks || (pool !== 'varied' && pool !== 'standard'))) throw Error('Invalid curriculum pool')
-    const lesson = practice && !config.handicap && (pool === 'varied' || pool === 'standard')
-      ? curriculum(deal, index, pool, manual, headless) : undefined
+    const exercise = config.breakerProbe && (pool === 'varied' || pool === 'standard')
+      ? breakerLesson(deal, index, pool, config.breakerProbe, manual, headless) : undefined
+    const lesson = exercise ?? (practice && !config.handicap && (pool === 'varied' || pool === 'standard')
+      ? curriculum(deal, index, pool, manual, headless) : undefined)
     const [corp, runner] = lesson ? [lesson.corp, lesson.runner] :
       decks ?? (gateway ? gateway[index % gateway.length] : matchups(pool, Math.floor(index / width))[index % width])
     const timing = manual ? { corp: { manualWindows: true }, runner: { manualWindows: true } } : undefined
@@ -170,7 +178,10 @@ function setup(config: Options) {
     return { game, deal, lists: { corp: runner.cards, runner: corp.cards }, corp, runner,
       previous, encode, schema, schedule, selective: config.selective, routes: !!config.routes,
       training: config.training, hiddenFolder: config.hiddenFolder, proposals: config.proposals ?? 8,
-      refinement, sampler, probe, registrationPrefix: config.registrationPrefix }
+      refinement, sampler, probe, registrationPrefix: config.registrationPrefix,
+      exercise: exercise && { variant: config.breakerProbe!, guard: exercise.guard, breaker: exercise.breaker,
+        turn: game.turn, offered: false, played: false, attacked: false, ready: false, broke: false, stole: false,
+        wonFirstTurn: false } }
   }
 }
 const memories = (): Record<Side, Memory> => ({ corp: {}, runner: {} })
@@ -234,6 +245,7 @@ function collect(config: Options) {
 type Pilot = Difficulty | 'net' | 'past' | 'guarded'
 type Job = { index: number; corp: Pilot; runner: Pilot; practice?: boolean }
 type End = { winner?: Side; reason?: string; steps: number; corp: string; runner: string; lists: string[]; points?: number[];
+  exercise?: ReturnType<ReturnType<typeof setup>>['exercise']
   runAudit?: ReturnType<AuditedMatch['runSummary']>
   milestones?: ReturnType<MilestoneMatch['outcomes']>
   step_cap?: number; turns?: number
@@ -248,8 +260,10 @@ const refinementStats = () => ({ windows: 0, searched: 0, changed: 0, proposals:
 
 function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count = 0, supervise = false): Generator<Request, End, number | number[]> {
   const { game, deal, lists, corp, runner, previous, encode, schema, schedule, selective, routes, training,
-    hiddenFolder, proposals, refinement, sampler, probe, registrationPrefix } =
+    hiddenFolder, proposals, refinement, sampler, probe, registrationPrefix, exercise } =
     start(job.index, job.practice)
+  if (exercise && (job.practice || job.corp !== 'net' || job.runner !== 'net'))
+    throw Error('Breaker diagnostics require one frozen network in both seats')
   if (hiddenFolder && (!training || job.corp !== 'net' || job.runner !== 'net' || count || schedule || job.practice ||
       schema.version !== 2 || !Number.isSafeInteger(job.index) || proposals < 2 || !Number.isSafeInteger(proposals)))
     throw Error('Expected frozen self-play on ordinary training deals')
@@ -380,6 +394,21 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
       }
       const action = menu.actions[index]
       if (!action) throw Error('Illegal neural action at ' + deal)
+      // Record only post-selection diagnostics. An exercise never changes a
+      // menu or adds its guard, breaker or outcome to an observation.
+      if (exercise && side === 'runner' && v.active === side && v.turn === exercise.turn) {
+        const install = (a: typeof action) => a.kind === 'play' && a.id === exercise.breaker
+        if (menu.actions.some(install)) exercise.offered = true
+        if (install(action)) exercise.played = true
+        if (action.kind === 'run' && action.server === 'remote1') {
+          exercise.attacked = true
+          if (v.rig.some(p => p.id === exercise.breaker)) exercise.ready = true
+        }
+        if (v.run?.server === 'remote1') {
+          if (action.breakCount || action.dynamic === 'auto-pump-and-break') exercise.broke = true
+          if (action.access === 'steal') exercise.stole = true
+        }
+      }
       previous[side] = obs.actions[index]
       rememberAction(x, action, memory[side])
       events?.selected(side, action, pilot === 'net' && menu.actions.length > 1,
@@ -396,7 +425,8 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
     .update(JSON.stringify([d.identity, Object.entries(d.cards).sort()])).digest('hex').slice(0, 16))
   if (hiddenFolder && game.winner)
     writeFileSync(join(hiddenFolder, job.index + '.jsonl'), labels.join(''), { flag: 'wx' })
-  return { winner: game.winner, reason: game.winCondition, steps, corp: corp.identity, runner: runner.identity, collection,
+  if (exercise) exercise.wonFirstTurn = game.winner === 'runner' && game.turn === exercise.turn
+  return { winner: game.winner, reason: game.winCondition, steps, corp: corp.identity, runner: runner.identity, collection, exercise,
     ...(!game.winner && steps === limit && !training ? { step_cap: limit, turns: game.turn } : {}),
     refinement: stats, timing, runAudit: audit?.runSummary(), milestones: events?.outcomes(),
     points: training && game.winner ? [game.corp.points, game.runner.points] : undefined,
