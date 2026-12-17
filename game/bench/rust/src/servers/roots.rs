@@ -308,9 +308,36 @@ pub(crate) fn note_rez(g: &mut Game) -> Result<(), &'static str> {
     queue_rez(g, None, false)
 }
 
+// Keep the matched effect while a printed ice ability asks a question.
+// An Echo checks the subject's subtype, even if it resolves much later.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct RezTrigger {
+    original: Site,
+    instance: u32,
+    charge_echo: bool,
+}
+
+pub(crate) fn mixed_echo(
+    g: &mut Game,
+    printed: Option<Site>,
+    harmonic: bool,
+) -> Result<(), &'static str> {
+    matched_rez(g, printed, true, Some(harmonic))
+}
+
 // Resolve one trigger per physical copy, including the copy just rezzed.
 // A printed ability that asks a question suspends the remaining order.
 fn queue_rez(g: &mut Game, printed: Option<Site>, root: bool) -> Result<(), &'static str> {
+    // Pure ice orders reach here only after any separate Echo order.
+    matched_rez(g, printed, !root, root.then_some(false))
+}
+
+fn matched_rez(
+    g: &mut Game,
+    printed: Option<Site>,
+    ice: bool,
+    echo: Option<bool>,
+) -> Result<(), &'static str> {
     if !g.servers.rez_order.is_empty() {
         return Err("Unsupported nested rez during trigger ordering");
     }
@@ -319,11 +346,11 @@ fn queue_rez(g: &mut Game, printed: Option<Site>, root: bool) -> Result<(), &'st
     let mut listeners: Vec<_> = sources(g)
         .filter_map(|(site, p)| {
             (card(p.id).id == "working_prototype"
-                || (!root && card(p.id).id == "cybersand_harvester"))
+                || (ice && card(p.id).id == "cybersand_harvester"))
                 .then_some(site)
         })
         .collect();
-    if root {
+    if echo.is_some() {
         listeners.extend(echo_listeners(g));
         if listeners.len() > 1 {
             listeners.sort_by_key(|site| {
@@ -340,14 +367,24 @@ fn queue_rez(g: &mut Game, printed: Option<Site>, root: bool) -> Result<(), &'st
     }
     g.servers.rez_order = listeners
         .into_iter()
-        .map(|site| (site, g.servers.get(site).unwrap().instance))
+        .map(|site| {
+            let p = g.servers.get(site).unwrap();
+            RezTrigger {
+                original: site,
+                instance: p.instance,
+                charge_echo: echo == Some(true) && card(p.id).id == "echo",
+            }
+        })
         .collect();
     continue_rez(g)
 }
 
 // Hákarl can derez another source. Stavka can trash a source or move
 // a surviving copy into a lower slot. A new install never inherits it.
-fn rez_source(g: &Game, (original, instance): (Site, u32)) -> Option<Site> {
+fn rez_source(g: &Game, trigger: RezTrigger) -> Option<Site> {
+    let RezTrigger {
+        original, instance, ..
+    } = trigger;
     let current = if g
         .servers
         .get(original)
@@ -369,8 +406,8 @@ pub(crate) fn continue_rez(g: &mut Game) -> Result<(), &'static str> {
     g.servers.rez_order = queue;
     if let Some(site) = g.servers.rez_order.first().and_then(|&n| rez_source(g, n)) {
         if g.servers.rez_order.len() == 1 {
-            g.servers.rez_order.clear();
-            return resolve_rez(g, site);
+            let pending = g.servers.rez_order.pop().unwrap();
+            return pending.resolve(g, site);
         }
         Prompt {
             id: g.servers.get(site).unwrap().id,
@@ -391,6 +428,16 @@ fn campaign_credits(name: &str) -> u8 {
         "otto_campaign" => 6,
         "regolith_mining_license" => 15,
         _ => 0,
+    }
+}
+
+impl RezTrigger {
+    fn resolve(self, g: &mut Game, site: Site) -> Result<(), &'static str> {
+        if self.charge_echo {
+            crate::approach::harmonic::charge(g, site)
+        } else {
+            resolve_rez(g, site)
+        }
     }
 }
 
@@ -2603,10 +2650,10 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 .iter()
                 .position(|&n| rez_source(g, n) == a.site)
                 .ok_or("Unknown rez source")?;
-            g.servers.rez_order.remove(i);
+            let pending = g.servers.rez_order.remove(i);
             let site = a.site.ok_or("Missing rez target")?;
             p.restore(g);
-            resolve_rez(g, site)?;
+            pending.resolve(g, site)?;
             if g.phase == p.resume && g.winner.is_none() {
                 continue_rez(g)?;
             }
@@ -3341,6 +3388,56 @@ mod tests {
         assert_eq!(winning.credits[1], 2);
         pick(&mut g, "score");
         assert_eq!(g.credits[1], 0);
+    }
+
+    #[test]
+    fn wave_can_pause_an_order_between_echo_and_working_prototype() {
+        let mut g = remote(&["working_prototype"]);
+        let mut ice = g.servers.sites[3].root[0].clone();
+        ice.power = 0;
+        ice.instance = 22;
+        ice.id = id("wave").unwrap();
+        g.servers.sites[0].ice.push(ice.clone());
+        ice.instance = 23;
+        ice.id = id("echo").unwrap();
+        g.servers.sites[1].ice.push(ice);
+        g.phase = Phase::ApproachIce;
+        g.active = Side::Runner;
+        let mut run = crate::run::Run::default();
+        run.server = "hq";
+        run.position = 1;
+        g.run = Some(run);
+        g.deal.corp.deck = vec![id("palisade").unwrap()];
+        let counters = |state: &Game| {
+            (
+                state.servers.sites[1].ice[0].power,
+                state.servers.sites[3].root[0].power,
+            )
+        };
+        crate::servers::after_ice_rez(&mut g, ("hq", true, 0)).unwrap();
+        let order = options(&g);
+        assert_eq!(
+            order.iter().map(|a| a.id).collect::<Vec<_>>(),
+            ["wave", "echo", "working_prototype"].map(|name| Some(id(name).unwrap()))
+        );
+        for (first, before) in [(0, (0, 1)), (1, (1, 1)), (2, (0, 2))] {
+            let mut trial = g.clone();
+            trial.apply(order[first]).unwrap();
+            if first != 0 {
+                answer(&mut trial, |a| a.id == Some(id("wave").unwrap()));
+            }
+            assert_eq!(counters(&trial), before);
+            answer(&mut trial, |a| a.answer == Some(true));
+            assert_eq!(counters(&trial), before);
+            answer(&mut trial, |a| a.mode == Some("decline"));
+            if first == 0 {
+                assert_eq!(options(&trial).len(), 2);
+                answer(&mut trial, |a| a.id == Some(id("echo").unwrap()));
+            }
+            assert_eq!(counters(&trial), (1, 2));
+            assert_eq!((trial.phase, trial.side), (Phase::ApproachIce, Side::Corp));
+            assert!(trial.servers.rez_order.is_empty());
+        }
     }
 
     #[test]

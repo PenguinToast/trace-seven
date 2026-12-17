@@ -221,11 +221,8 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     match name {
         "flyswatter" => crate::rig::purge(g),
         "wave" => {
-            if (!message && g.phase != Phase::ApproachIce)
-                || crate::servers::roots::active(g, None, "working_prototype")
-                || crate::servers::roots::active(g, None, "cybersand_harvester")
-            {
-                return Err("Unsupported simultaneous Wave rez");
+            if !message && g.phase != Phase::ApproachIce {
+                return Err("Unsupported nested Wave rez");
             }
             g.servers.rez_offer = Some(site);
             if !message {
@@ -269,11 +266,8 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
                         && crate::servers::can_install(g, id)
                 }) =>
         {
-            if !matches!(g.phase, Phase::ApproachIce | Phase::Agenda)
-                || crate::servers::roots::active(g, None, "cybersand_harvester")
-                || crate::servers::roots::active(g, None, "working_prototype")
-            {
-                return Err("Unsupported simultaneous Ablative Barrier rez");
+            if !matches!(g.phase, Phase::ApproachIce | Phase::Agenda) {
+                return Err("Unsupported nested Ablative Barrier rez");
             }
             g.servers.rez_offer = Some(site);
             if g.phase != Phase::Agenda {
@@ -281,11 +275,8 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             }
         }
         "klevetnik" if g.rig.has_kind(crate::catalog::Kind::Resource) => {
-            if g.phase != Phase::ApproachIce
-                || crate::servers::roots::active(g, None, "cybersand_harvester")
-                || crate::servers::roots::active(g, None, "working_prototype")
-            {
-                return Err("Unsupported simultaneous Klevetnik rez triggers");
+            if g.phase != Phase::ApproachIce {
+                return Err("Unsupported nested Klevetnik rez");
             }
             g.servers.rez_offer = Some(site);
             g.phase = Phase::IceRez;

@@ -255,7 +255,7 @@ pub struct Servers {
     pub(crate) rez_offer: Option<Site>,
     pub(crate) mic: Option<Phase>,
     pub(crate) bioroid_lock: Option<u32>,
-    pub(crate) rez_order: Vec<(Site, u32)>,
+    pub(crate) rez_order: Vec<roots::RezTrigger>,
     pub(crate) first_faction_trash: Option<u32>,
     pub(crate) drago: Option<crate::game::Phase>,
     pub(crate) ice_trash: Option<crate::approach::IceTrash>,

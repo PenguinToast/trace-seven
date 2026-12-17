@@ -38,7 +38,7 @@ pub(super) fn order_options(g: &Game, out: &mut Vec<Action>) {
     );
 }
 
-pub(super) fn charge(g: &mut Game, site: Site) -> Result<(), &'static str> {
+pub(crate) fn charge(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let q = g.servers.get_mut(site).ok_or("Missing Echo")?;
     q.power = q.power.checked_add(1).ok_or("Too many Echo counters")?;
     Ok(())
@@ -93,11 +93,23 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<bool, &'static str> {
     }
     // A single inert listener can still require a choice when an ice
     // ability or another card also fires on this rez.
-    if super::brasilia::intrinsic(g, site)
+    let printed = super::brasilia::intrinsic(g, site);
+    if printed
         || crate::servers::roots::active(g, None, "cybersand_harvester")
         || crate::servers::roots::active(g, None, "working_prototype")
     {
-        return Err("Unsupported mixed Echo rez ordering");
+        if g.phase != Phase::ApproachIce
+            || g.run.as_ref().is_none_or(|r| r.encounter.is_some())
+            || crate::rig::hosts::attached(g, site, "saci")
+        {
+            return Err("Unsupported nested mixed Echo rez ordering");
+        }
+        if !printed {
+            // Check suppressed text without adding an intrinsic reaction.
+            super::on_rez(g, site)?;
+        }
+        crate::servers::roots::mixed_echo(g, printed.then_some(site), harmonic)?;
+        return Ok(true);
     }
     if !harmonic && echoes.len() == 1 {
         return Ok(false);
