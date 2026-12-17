@@ -16,7 +16,7 @@ from ceiling import Frames
 from model import Policy
 from native import Driver, END, HEADER, POLICY_MAGIC, ROW
 from native_forward import Forward
-from native_queue import Deal, WidthSample, canonical, differences, dispatch, execute, plan_queues
+from native_queue import Deal, Ranges, WidthSample, canonical, differences, dispatch, execute, plan_queues
 from test_native_forward import SPEC, request
 
 
@@ -25,6 +25,21 @@ class NativeQueueTests(unittest.TestCase):
     def setUpClass(cls):
         torch.set_num_threads(1)
         cls.model = Policy(SPEC, width=16, depth=1).eval()
+
+    def test_nvtx_counts_only_warm_frames_and_closes_a_failed_replay(self):
+        events = []
+        api = SimpleNamespace(range_push=lambda name: events.append((name, i)),
+                              range_pop=lambda: events.append(('pop', i)))
+        ranges = Ranges((6, 21, 45), api, lambda: events.append(('wait', i)))
+        for i in range(1, 49):
+            ranges.step()
+        self.assertTrue(ranges.active)
+        ranges.close()
+        ranges.close()
+        self.assertEqual([e for e in events if e[0] != 'wait'],
+                         [('trace7-play-0', 6), ('pop', 14), ('trace7-play-1', 21), ('pop', 29),
+                          ('trace7-play-2', 45), ('pop', 48)])
+        self.assertEqual(events[::2], [('wait', n) for n in (6, 14, 21, 29, 45, 48)])
 
     def test_ceiling_represents_full_and_drain_frames_and_weights_total_elapsed_time(self):
         # The sample is necessarily unbalanced, whereas the actual replay

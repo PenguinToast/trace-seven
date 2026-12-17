@@ -332,6 +332,13 @@ def execute(queues, exe, threads, cohorts=1, forward=None, sample=None, timeline
         with ExitStack() as stack:
             jobs = [(q, stack.enter_context(actor(exe, q, threads//cohorts))) for q in queues[i:i+cohorts]]
             lanes = {job.begin: lane for lane, (job, _) in enumerate(jobs)}
+            stagers = {}
+            if forward is not None and hasattr(forward, 'run_frame'):
+                if pipe is not None:
+                    raise ValueError('Frame staging requires synchronous readback')
+                for job, sim in jobs:
+                    sim.keep_frame = True
+                    stagers[job.begin] = forward.stager(job.begin, len(job.deals))
             active, pending = list(jobs), None
             while active:
                 for job, sim in active:
@@ -378,7 +385,8 @@ def execute(queues, exe, threads, cohorts=1, forward=None, sample=None, timeline
                             answer(*pending)
                         pending = (job, sim, (order, menus, receipt))
                     elif forward is not None:
-                        scores = forward.run(batch)
+                        scores = (forward.run_frame(batch, stagers[job.begin], sim.frame)
+                                  if stagers else forward.run(batch))
                         shapes.append(forward.shape)
                         outgoing += scores.nbytes
                         frames.append((order, menus, scores))
@@ -440,6 +448,9 @@ def emit(**row):
 
 def run(args):
     deals, ck = archive(args.lane)
+    if 'rust' in args.modes:
+        from frame_pack import FrameForward
+        emit(stage='packer', sha256=digest(args.frame_library))
     if args.games:
         if args.games > len(deals):
             raise ValueError('Too few games')
@@ -501,8 +512,12 @@ def run(args):
                             runner = lean if mode == 'lean' else graphs
                             if mode == 'lean':
                                 runner.invalidate_catalog()
-                            forward = (None if mode == 'sim' else
-                                       Forward(model, runner, len(deals), optimized=mode in ('packed','lean','pipeline')))
+                            if mode == 'rust':
+                                forward = FrameForward(model, runner, len(deals), args.frame_library)
+                            elif mode == 'sim':
+                                forward = None
+                            else:
+                                forward = Forward(model, runner, len(deals), optimized=mode in ('packed','lean','pipeline'))
                             captured_before = len(runner.entries) if runner else 0
                             row, scores = execute(queues, args.exe, args.threads, cohort, forward,
                                                   pipeline=mode == 'pipeline')
@@ -521,7 +536,7 @@ def run(args):
                             emit(stage=mode, **key, cohorts=cohort, trial=step,
                                  first_trial=step == 0, warm=step > 0, cold=step == 0, **row)
                             del scores, forward
-                if args.timeline is not None:
+                if args.timeline is not None or getattr(args, 'nvtx', False):
                     trace(args, queues, model, lean or graphs, len(deals), matched)
 
 
@@ -555,6 +570,33 @@ def cohort_sizes(queues, cohorts):
     return sizes
 
 
+class Ranges:
+    """Bound completed, synchronous rollout calls for external GPU counters."""
+
+    def __init__(self, starts, nvtx, sync):
+        self.starts, self.nvtx, self.sync = starts, nvtx, sync
+        self.completed = self.opened = 0
+        self.active = False
+
+    def step(self):
+        self.completed += 1
+        if self.active and self.completed == self.starts[self.opened - 1] + 8:
+            self.close()
+        if self.completed in self.starts:
+            self.sync()
+            self.nvtx.range_push(f'trace7-play-{self.opened}')
+            self.active = True
+            self.opened += 1
+
+    def close(self):
+        if self.active:
+            try:
+                self.sync()
+            finally:
+                self.active = False
+                self.nvtx.range_pop()
+
+
 def trace(args, queues, model, graphs, games, matched):
     from ceiling import Frames
     from native_forward import Forward
@@ -569,7 +611,7 @@ def trace(args, queues, model, graphs, games, matched):
         suffix = (f'-{i}' if i else '') + stage
         p = args.timeline
         return p.with_name(p.stem + suffix + p.suffix)
-    if any(path(i, suffix).exists() for i in range(len(starts)) for suffix in ('', '-staged')):
+    if args.timeline and any(path(i, suffix).exists() for i in range(len(starts)) for suffix in ('', '-staged')):
         raise FileExistsError('Trace output already exists')
 
     # Capture the actual rows in a separate unprofiled fixed-action pass.
@@ -591,6 +633,23 @@ def trace(args, queues, model, graphs, games, matched):
     archived, _ = execute(queues, args.exe, args.threads, cohorts, sample=capture)
     if capture.seen != len(sizes) or archived['dispatch'] != matched['order', cohorts]:
         raise ValueError('Staged sample used different inputs')
+
+    if getattr(args, 'nvtx', False):
+        # The blocking arm ends each step after readback and send. An
+        # overlapped pipeline would have an outstanding submission here.
+        ranges = Ranges(starts, torch.cuda.nvtx, torch.cuda.synchronize)
+        try:
+            row, _ = execute(queues, args.exe, args.threads, cohorts, forward, timeline=ranges)
+            if (ranges.active or ranges.opened != len(starts) or ranges.completed != len(sizes)
+                    or row['scores'] != matched['hash'] or row['dispatch'] != matched['order', cohorts]):
+                raise ValueError('Incomplete or changed NVTX replay')
+        finally:
+            ranges.close()
+        for i, (start, sample) in enumerate(captures.items()):
+            sample.measure_range(f'trace7-staged-{i}')
+            emit(stage='ranges', index=i, widths=sizes[start:start+8], verified=row['verified'],
+                 scores=row['scores'], dispatch=row['dispatch'])
+        return
 
     def schedule(step):
         action = torch.profiler.ProfilerAction
@@ -641,19 +700,26 @@ if __name__ == '__main__':
     p.add_argument('--slots', type=positive, nargs='+', default=[384,512,1024])
     p.add_argument('--threads', type=positive, default=6)
     p.add_argument('--cohorts', type=positive, nargs='+', default=[1])
-    p.add_argument('--modes', nargs='+', choices=['forecast','sim','ceiling','dense','packed','lean','pipeline'], default=['forecast'])
+    p.add_argument('--modes', nargs='+', choices=['forecast','sim','ceiling','dense','packed','lean','pipeline','rust'], default=['forecast'])
+    p.add_argument('--frame-library', type=Path, help='trusted local frame packer build for --modes packed rust')
     p.add_argument('--repeat', type=int, default=1, help='Warm passes after the first')
     p.add_argument('--frames', type=positive, default=24)
     p.add_argument('--ceiling-repeat', type=positive, default=8)
     p.add_argument('--timeline', type=Path)
     p.add_argument('--timeline-spread', action='store_true', help='Profile initial, middle and draining frames')
+    p.add_argument('--nvtx', action='store_true', help='Mark integrated and staged passes for external GPU profiling')
     opts = p.parse_args()
-    if opts.timeline_spread and not opts.timeline:
-        p.error('Provide --timeline with --timeline-spread')
+    if opts.nvtx and (opts.timeline or opts.device != 'cuda' or opts.modes != ['packed']
+                      or len(opts.depths)*len(opts.slots)*len(opts.cohorts) != 1):
+        p.error('Use --nvtx with --device cuda --modes packed and one queue configuration, without --timeline')
+    if opts.timeline_spread and not (opts.timeline or opts.nvtx):
+        p.error('Provide --timeline or --nvtx with --timeline-spread')
     if (opts.repeat < 0 or len(set(opts.modes)) != len(opts.modes)
             or ('forecast' in opts.modes and len(opts.modes) > 1)
             or any(c > opts.threads or opts.threads % c for c in opts.cohorts)):
         p.error('Use forecast alone, positive thread shares and nonnegative repeat count')
+    if ('rust' in opts.modes) != bool(opts.frame_library) or ('rust' in opts.modes and 'packed' not in opts.modes):
+        p.error('Use --modes packed rust with --frame-library')
     if 'pipeline' in opts.modes and ('packed' not in opts.modes or 'lean' in opts.modes):
         p.error('Compare the pipeline to packed inference separately from lean graphs')
     if 'lean' in opts.modes and (opts.device != 'cuda' or 'packed' not in opts.modes):

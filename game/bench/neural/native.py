@@ -28,6 +28,7 @@ from model import CORP_PROFILE, HISTORY_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT
 
 SEATS = ('corp', 'runner')
 HEADER, END, ROW = Struct('<4I'), Struct('<3I'), Struct('<2I')
+COMPACT = Struct('<5h')  # Signed board count, action count, choice, outcome, seat.
 POLICY_MAGIC = 0x37545003
 SCRIPT = Path(__file__).resolve().parents[1] / 'rust' / 'policy.ts'
 
@@ -41,7 +42,9 @@ def read(pipe, size):
 
 class Driver:
     def __init__(self, process, jobs, width, forced_passes=False, *, shadow=False, audit=False, live_ice=False, subroutines=False, captions=False,
-                 run_history=False, corp_text=False, on_complete=None, defer_hashes=False):
+                 run_history=False, corp_text=False, on_complete=None, defer_hashes=False, keep_frame=False):
+        self.keep_frame = keep_frame
+        self.frame = None
         self.on_complete = on_complete
         self.live_ice = live_ice
         self.subroutines = subroutines
@@ -65,15 +68,19 @@ class Driver:
         self.trace = [[] for _ in jobs]
 
     def receive(self, w):
+        self.frame = None
         if w or self.pending or not self.remaining[0]:
             raise RuntimeError('Out-of-order policy frame')
         source = self.process.stdout
-        magic, size, n, done = HEADER.unpack(read(source, HEADER.size))
+        header = read(source, HEADER.size)
+        magic, size, n, done = HEADER.unpack(header)
         if (magic != POLICY_MAGIC + 4*(self.live_ice + self.subroutines + self.captions + self.run_history + self.corp_text) + 2*self.shadow + self.forced_passes or size > 2**29 or done > len(self.active)
                 or n != min(self.width, self.remaining[0] - done)):
             raise ValueError('Invalid manual policy header')
         buf = bytes(read(source, size))
         offset, batch, results = 0, [], []
+        if done * (END.size + 4*self.forced_passes) > size:
+            raise ValueError('Incomplete manual frame')
         for _ in range(done):
             deal, side, steps = END.unpack_from(buf, offset)
             offset += END.size
@@ -94,6 +101,8 @@ class Driver:
                 results[-1]['forced_passes'] = passes
         seen, pending, deferred = set(), [], []
         for _ in range(n):
+            if offset + ROW.size > size:
+                raise ValueError('Incomplete manual frame')
             deal, count = ROW.unpack_from(buf, offset)
             offset += ROW.size
             if deal == self.started and self.started < len(self.jobs):
@@ -106,12 +115,14 @@ class Driver:
             # references to the enclosing frame or the opponent's observations.
             data = buf[offset:offset + count*2]
             offset += count*2
-            row = np.frombuffer(data, dtype='<i2')
-            if (len(row) != count or count < 52 or row[0] < 1 or row[1] < 1 or row[4] not in (0, 1)
-                    or count != 52 + int(row[0])*33 + int(row[1])*36 or row[2] != -1 or row[3] != 0
-                    or not data.endswith(b'\xff\xff' * int(row[0]))):
+            if count < 52 or len(data) != count*2:
                 raise ValueError('Invalid compact observation or privileged label')
-            side = SEATS[row[4]]
+            board, actions, picked, reward, seat = COMPACT.unpack_from(data)
+            if (board < 1 or actions < 1 or seat not in (0, 1)
+                    or count != 52 + board*33 + actions*36 or picked != -1 or reward != 0
+                    or not data.endswith(b'\xff\xff' * board)):
+                raise ValueError('Invalid compact observation or privileged label')
+            side = SEATS[seat]
             batch.append(dict(i=deal, side=side, pilot=self.jobs[deal][side], row=data))
             if self.defer_hashes:
                 # The public batch may be reindexed or labelled by a caller.
@@ -120,10 +131,13 @@ class Driver:
             elif self.hashes is not None:
                 self.hashes[deal].update(len(data).to_bytes(4, 'little'))
                 self.hashes[deal].update(data)
-            pending.append((deal, int(row[1])))
+            pending.append((deal, actions))
         if seen != self.active or offset != len(buf):
             raise ValueError('Incomplete manual frame')
         self.pending, self._unhashed = pending, deferred
+        # Optional bulk staging needs the exact wire layout only until send.
+        if self.keep_frame and batch:
+            self.frame = (bytes(header), buf)
         return dict(batch=batch, results=results)
 
     def drain_hashes(self):
@@ -135,6 +149,7 @@ class Driver:
         self._unhashed.clear()
 
     def send(self, w, answers):
+        self.frame = None
         if w or not answers or len(answers) != len(self.pending):
             raise ValueError('Misaligned manual answers')
         for (_, n), answer in zip(self.pending, answers, strict=True):
