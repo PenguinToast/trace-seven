@@ -1157,7 +1157,7 @@ E48 recovered all accepted native-b trajectories on replay, including the origin
 
 Distill-b starts at the same 131,072 checkpoints and reserves a random game from each consecutive block of six in round zero of native-b. This keeps both Standard and varied lists in both partitions. Fit 360 games per branch for two epochs at 0.00003 and score teacher agreement on 72. Then compare direct transfer, self-distillation and full play on 144 openings with prefix `distill-b-development`. No attempt to optimize the model on this development panel is part of fitting.
 
-For the longer continuation, long-f starts at 131,072 games and plans another 65,536 per lineage. Use the long-e mixture and the same 49,152 frozen evaluation policy, with 16 workers, 1,024 slots, resident PPO and `--ready-ms 0`. Use `--deals scale-f` for a new development panel and replay the initial checkpoints on it. Worker order can change training numerics. Measure growth relative to the replayed starting weights. Keep confirmation openings separate.
+For the longer continuation, long-f starts at 131,072 games. The [revised allocation](#next-training-allocation) gives Scratch the first 65,536 additional games in blocks interleaved with shorter Imitation rate experiments. Use the long-e mixture and the same 49,152 frozen evaluation policy, with 16 workers, 1,024 slots, resident PPO and `--ready-ms 0`. Use `--deals scale-f` for a new development panel and replay the initial checkpoints on it. Worker order can change training numerics. Measure growth relative to the replayed starting weights. Keep confirmation openings separate.
 
 ### Do the two seats interfere?
 
@@ -1504,3 +1504,16 @@ On 48 training deals per lineage, look for a main action playing a program follo
 | Imitation | 78 | 5 / 17.5 | .388 / .150 | 11 / 1 |
 
 For Runner main choices at least five voluntary steps from the next main choice or terminal, upgoing reached it in 1/774 and 2/779 examples. Ordinary mean weights were .158 and .153. This variant is a poor candidate for extending credit across long runs. It might still improve short tactical decisions. No wins were measured and the ordinary training rule is unchanged.
+
+### Explore-b results at 135,168
+
+All four forks completed 4,096 games without a truncation. The [Runner action-kind comparison](#keeping-legal-runner-options-in-play) passed the matched inputs, initial rollout and panel checks in `fork_curve.py`. Changes below compare the fork with its own same-budget control in percentage points, with paired 95% intervals clustered by deal. Transfer combines Medium, Guarded and the reserved Past network. Counts in the next three columns split those wins.
+
+| Learner seat | Transfer /432 | Change | Medium /144 | Guarded /144 | Past /144 | Hard /144 | Hard change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scratch Corp | 239 → 252 | +3.0 [−2.6, +8.6] | 82 → 83 | 77 → 83 | 80 → 86 | 32 → 46 | +9.7 [+0.6, +18.8] |
+| Scratch Runner | 207 → 213 | +1.4 [−3.4, +6.2] | 66 → 56 | 71 → 74 | 70 → 83 | 42 → 23 | −13.2 [−21.0, −5.4] |
+| Imitation Corp | 266 → 275 | +2.1 [−3.0, +7.2] | 89 → 86 | 88 → 99 | 89 → 90 | 57 → 56 | −0.7 [−8.3, +6.9] |
+| Imitation Runner | 250 → 261 | +2.5 [−2.6, +7.7] | 73 → 70 | 94 → 96 | 83 → 95 | 55 → 49 | −4.2 [−13.8, +5.5] |
+
+Final logged entropy increased from .818 to .904 for Scratch and .427 to .554 for Imitation. The latter's peak behavior KL rose from .000736 to .004366. Training took 367 → 364 and 322 → 365 seconds. The Runner gain disappeared when restricting the comparison to Medium and Guarded (−7 and −1 wins out of 288). Hard moved in opposite directions by seat for Scratch. These are exploratory intervals across multiple outcomes on one training seed. Leave the barrier off for scaling and evaluate Imitation update size independently.
