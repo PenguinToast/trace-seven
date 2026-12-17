@@ -268,7 +268,7 @@ pub(crate) fn double_discount(g: &Game) -> bool {
     g.servers.double_turn != Some(g.serial) && active(g, None, "synchrocyclotron")
 }
 
-fn echo_listeners(g: &Game) -> impl Iterator<Item = Site> + '_ {
+pub(crate) fn echo_listeners(g: &Game) -> impl Iterator<Item = Site> + '_ {
     g.servers.iter().flat_map(move |s| {
         s.ice.iter().enumerate().filter_map(move |(k, p)| {
             let site = (s.id, true, k);

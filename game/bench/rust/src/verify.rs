@@ -3,7 +3,7 @@
 //! On divergence, keep reading the trace for denominators, never resynchronize.
 use crate::catalog::{Registration, Side, card};
 use crate::deal::{CardId, Chance};
-use crate::game::{Action, Game, Phase};
+use crate::game::{Action, Game, Phase, TriggerSubject};
 use crate::tensor::{
     ACTION, CORP_PROFILE, Encoder, HISTORY_PROFILE, LEGACY_PROFILE, LIVE_PROFILE, PROFILE,
     RunHistory, SUB_PROFILE, TEXT_PROFILE, registrations,
@@ -469,6 +469,9 @@ impl Checks<'_> {
                     .saturating_sub(game.hand_limit(game.side)),
                 _ => 0,
             };
+            let server_path = |(s, ice, i): crate::servers::Site| {
+                format!("{s}.{}.{i}", if ice { "ice" } else { "root" })
+            };
             let path = action
                 .hand
                 .map(|h| format!("{}.hand.{h}", game.side.name()))
@@ -499,11 +502,7 @@ impl Checks<'_> {
                             }
                         })
                 })
-                .or_else(|| {
-                    action
-                        .site
-                        .map(|(s, ice, i)| format!("{s}.{}.{i}", if ice { "ice" } else { "root" }))
-                });
+                .or_else(|| action.site.map(server_path));
             let install = action.purpose == Some("install");
             let install_cost = if install
                 && action.kind == "select"
@@ -533,6 +532,10 @@ impl Checks<'_> {
                 "deckPosition":action.deck_position,
                 "answer":action.answer,
                 "trigger":action.trigger,
+                "triggerSubject":action.trigger_subject.map(|subject| match subject {
+                    TriggerSubject::Server(site) => server_path(site),
+                    TriggerSubject::Heap(i) => format!("runner.discard.{i}"),
+                }),
                 "mode":action.contribution.map_or_else(||json!(action.mode),|n|json!(n)),
                 "pickPurpose":if action.archives.is_some() && action.purpose.is_none() && game.phase == Phase::SelectAccess {Some("access")}else if game.phase==Phase::Discard {Some("discard")}else{action.purpose}
             });

@@ -16,6 +16,7 @@ enum Step {
 pub(crate) struct State {
     grid: Site,
     ice: Site,
+    echo: Option<Site>,
     step: Step,
 }
 
@@ -38,39 +39,50 @@ pub(crate) fn offer(g: &mut Game, ice: Site) -> Result<bool, &'static str> {
         grid
     };
     let id = g.servers.get(ice).unwrap().id;
+    let printed = intrinsic(g, ice);
+    let (echo, multiple) = {
+        let mut listeners = roots::echo_listeners(g);
+        (listeners.next(), listeners.next().is_some())
+    };
     if g.phase != Phase::ApproachIce
         || ice.0 != run.server
         || run.brasilia.is_some()
         || roots::active(g, None, "working_prototype")
         || roots::active(g, None, "cybersand_harvester")
         || crate::rig::hosts::attached(g, ice, "saci")
-        || (card(id).subtypes.iter().any(|t| t == "harmonic")
-            && g.servers
-                .iter()
-                .any(|s| s.ice.iter().any(|p| p.rezzed && card(p.id).id == "echo")))
+        || multiple
+        || (printed && echo.is_some())
     {
         return Err("Unsupported simultaneous Brasilia rez effects");
     }
     let state = State {
         grid,
         ice,
+        echo,
         step: Step::Order,
     };
-    if intrinsic(g, ice) {
-        if matches!(card(id).id.as_str(), "stavka" | "ablative_barrier") {
+    if printed {
+        if card(id).id == "stavka"
+            || (card(id).id == "ablative_barrier" && g.points.iter().any(|&n| n >= 3))
+        {
             return Err("Unsupported installation change during Brasilia ordering");
         }
         state.open(g);
     } else {
         super::on_rez(g, ice)?;
-        state.boost(g, false)?;
+        if echo.is_some() {
+            state.open(g);
+        } else {
+            state.boost(g, false)?;
+        }
     }
     Ok(true)
 }
 
 pub(crate) fn intrinsic(g: &Game, ice: Site) -> bool {
     !crate::rig::hosts::attached(g, ice, "hush")
-        && match card(g.servers.get(ice).unwrap().id).id.as_str() {
+        && matches!(
+            card(g.servers.get(ice).unwrap().id).id.as_str(),
             "trebuchet"
             | "hakarl_1_0"
             | "wave"
@@ -87,10 +99,11 @@ pub(crate) fn intrinsic(g: &Game, ice: Site) -> bool {
             | "ping"
             | "lycian_multi_munition"
             | "cloud_eater"
-            | "logjam" => true,
-            "ablative_barrier" => g.points.iter().any(|&n| n >= 3),
-            _ => false,
-        }
+            | "logjam"
+            // Threat gates the effect when it resolves. Its trigger
+            // participates in manual order even with no active threat.
+            | "ablative_barrier"
+        )
 }
 
 pub(crate) fn resume(g: &mut Game) -> Result<(), &'static str> {
@@ -119,12 +132,29 @@ impl State {
         g.side = Side::Corp;
     }
 
+    fn other_trigger(self, g: &mut Game) -> Result<(), &'static str> {
+        if let Some(echo) = self.echo {
+            // The Grid can derez Echo before its reaction. Only a
+            // harmonic target actually adds power.
+            if g.servers.get(echo).is_some_and(|p| p.rezzed)
+                && card(g.servers.get(self.ice).unwrap().id)
+                    .subtypes
+                    .iter()
+                    .any(|t| t == "harmonic")
+            {
+                super::harmonic::charge(g, echo)?;
+            }
+            return Ok(());
+        }
+        super::on_rez(g, self.ice)
+    }
+
     fn boost(mut self, g: &mut Game, then_ice: bool) -> Result<(), &'static str> {
         if self.targets(g).next().is_some() {
             self.step = Step::Boost { then_ice };
             self.open(g);
         } else if then_ice {
-            super::on_rez(g, self.ice)?;
+            self.other_trigger(g)?;
         }
         Ok(())
     }
@@ -142,7 +172,13 @@ impl State {
 
     pub(super) fn options(self, g: &Game, out: &mut Vec<Action>) {
         if self.step == Step::Order {
-            out.extend([self.ice, self.grid].map(|site| Action {
+            let mut sites = [self.echo.unwrap_or(self.ice), self.grid];
+            if self.echo.is_some() {
+                // A printed trigger is always first. Two external listeners
+                // instead follow active card order (ice before root).
+                sites.sort_by_key(|s| (g.servers.iter().position(|x| x.id == s.0), !s.1, s.2));
+            }
+            out.extend(sites.map(|site| Action {
                 kind: "choice",
                 id: Some(g.servers.get(site).unwrap().id),
                 site: Some(site),
@@ -174,7 +210,7 @@ impl State {
                     step: Step::Waiting,
                     ..self
                 });
-                super::on_rez(g, self.ice)
+                self.other_trigger(g)
             }
             Step::Boost { then_ice } => {
                 if let Some(site) = a.site {
@@ -187,7 +223,7 @@ impl State {
                     g.run.as_mut().unwrap().boosted_ice.extend([instance; 3]);
                 }
                 if then_ice {
-                    super::on_rez(g, self.ice)?;
+                    self.other_trigger(g)?;
                 }
                 Ok(())
             }

@@ -77,7 +77,7 @@ enum Prompt {
 }
 
 impl Prompt {
-    fn order(&self, g: &Game) -> Action {
+    fn order(&self, g: &Game, repeated: bool) -> Action {
         let (id, rig, heap, trigger) = match *self {
             Self::Buffer { slot, .. } => (g.rig.pieces[slot].id, Some(slot), None, "trash"),
             Self::Aniccam(slot) => (g.rig.pieces[slot].id, Some(slot), None, "trash"),
@@ -93,10 +93,10 @@ impl Prompt {
             id: Some(id),
             rig,
             heap,
-            // The subject distinguishes multiple listens on the same identity.
-            // It isn't an action source or a public pointer into the deck.
-            stack_slot: match *self {
-                Self::Hiram(i) => Some(i),
+            // Only a repeated trigger names the public heap card. The
+            // reaction source stays the identity, never a hidden deck slot.
+            trigger_subject: match *self {
+                Self::Hiram(i) if repeated => Some(crate::game::TriggerSubject::Heap(i)),
                 _ => None,
             },
             ..Default::default()
@@ -601,7 +601,15 @@ pub(crate) fn options(g: &Game, out: &mut Vec<Action>) {
                 ..Default::default()
             }));
         }
-        Prompt::Order => out.extend(state.waiting.iter().map(|p| p.order(g))),
+        Prompt::Order => {
+            let repeated = state
+                .waiting
+                .iter()
+                .filter(|p| matches!(p, Prompt::Hiram(_)))
+                .nth(1)
+                .is_some();
+            out.extend(state.waiting.iter().map(|p| p.order(g, repeated)));
+        }
         Prompt::CorpOrder(site) => {
             let order = Action {
                 kind: "choice",

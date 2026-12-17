@@ -1188,6 +1188,39 @@ mod tests {
     }
 
     #[test]
+    fn low_threat_barrier_orders_before_testing_the_threat_requirement() {
+        let mut g = approach(false);
+        g.credits[0] = 20;
+        let site = ("rd", true, 1);
+        let mut prototype = installed("working_prototype");
+        prototype.instance = 3;
+        prototype.rezzed = true;
+        g.servers.sites[1].root.push(prototype);
+        let mut ice = installed("ablative_barrier");
+        ice.instance = 2;
+        *g.servers.get_mut(site).unwrap() = ice;
+        pass(&mut g);
+        g.apply(
+            menu(&g)
+                .into_iter()
+                .find(|a| a.kind == "rez" && a.site == Some(site))
+                .unwrap(),
+        )
+        .unwrap();
+        let triggers = menu(&g);
+        assert_eq!(triggers.len(), 2);
+        assert!(triggers.iter().all(|a| a.trigger == Some("rez")));
+        assert_eq!(triggers[0].site, Some(site));
+        assert_eq!(triggers[1].site, Some(("rd", false, 0)));
+        for action in triggers {
+            let mut branch = g.clone();
+            branch.apply(action).unwrap();
+            assert_eq!(branch.phase, Phase::ApproachIce);
+            assert_eq!(branch.servers.sites[1].root[0].power, 1);
+        }
+    }
+
+    #[test]
     fn ablative_barrier_waives_the_click_but_quotes_other_servers_ice_costs() {
         let mut g = approach(false);
         g.points[1] = 3;
@@ -1932,6 +1965,47 @@ mod tests {
         g.apply(decline).unwrap();
         assert_eq!(g.run.as_ref().unwrap().strength_bonus(42), 5);
         assert_eq!(g.run.as_ref().unwrap().strength_bonus(1), 0);
+    }
+
+    #[test]
+    fn brasilia_and_echo_order_even_for_an_inert_listener() {
+        for harmonic in [false, true] {
+            let mut g = approach(false);
+            g.credits[0] = 20;
+            let mut grid = installed("brasilia_government_grid");
+            grid.instance = 3;
+            grid.rezzed = true;
+            g.servers.sites[1].root.push(grid);
+            let mut echo = installed("echo");
+            echo.rezzed = true;
+            g.servers.sites[1].ice[0] = echo;
+            // Bloop's optional derez payment precedes these reactions.
+            let mut source = installed(if harmonic { "bloop" } else { "palisade" });
+            source.instance = 2;
+            source.rezzed = true;
+            g.servers.sites[1].ice[1] = source;
+            let site = ("rd", true, 1);
+            crate::servers::after_ice_rez(&mut g, site).unwrap();
+            let triggers = menu(&g);
+            assert_eq!(triggers.len(), 2);
+            assert_eq!(triggers[0].site, Some(("rd", true, 0)));
+            assert_eq!(triggers[1].site, Some(("rd", false, 0)));
+            assert!(triggers.iter().all(|a| a.trigger == Some("rez")));
+            for (i, action) in triggers.into_iter().enumerate() {
+                let mut branch = g.clone();
+                branch.apply(action).unwrap();
+                let derez = menu(&branch)
+                    .into_iter()
+                    .find(|a| a.site == Some(("rd", true, 0)))
+                    .unwrap();
+                branch.apply(derez).unwrap();
+                assert_eq!(branch.phase, Phase::ApproachIce);
+                let echo = &branch.servers.sites[1].ice[0];
+                assert!(!echo.rezzed);
+                assert_eq!(echo.power, u8::from(harmonic && i == 0));
+                assert_eq!(branch.run.as_ref().unwrap().strength_bonus(2), 3);
+            }
+        }
     }
 
     #[test]

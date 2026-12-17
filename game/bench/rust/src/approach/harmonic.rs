@@ -38,7 +38,7 @@ pub(super) fn order_options(g: &Game, out: &mut Vec<Action>) {
     );
 }
 
-fn charge(g: &mut Game, site: Site) -> Result<(), &'static str> {
+pub(super) fn charge(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let q = g.servers.get_mut(site).ok_or("Missing Echo")?;
     q.power = q.power.checked_add(1).ok_or("Too many Echo counters")?;
     Ok(())

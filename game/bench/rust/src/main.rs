@@ -12,6 +12,19 @@ use trace7_sim::{
 mod policy;
 mod vector;
 
+const FROZEN_REPLAY: &str = "frozen-replay";
+
+// The benchmark's seed list must be supplied as the separate third argument.
+// In particular, a TS retry file with ordinals cannot be replayed as a new
+// sequence of locally numbered games.
+fn reject_inline_seeds<'de, D: serde::Deserializer<'de>>(
+    _: D,
+) -> Result<Option<Vec<String>>, D::Error> {
+    Err(serde::de::Error::custom(
+        "Use replay-policy WORKLOAD SEEDS instead of inline seed overrides",
+    ))
+}
+
 #[derive(Deserialize)]
 struct Workload {
     #[serde(default)]
@@ -29,6 +42,14 @@ struct Workload {
     games: usize,
     warmup: usize,
     seed: String,
+    #[serde(
+        default,
+        alias = "seeds",
+        alias = "ordinals",
+        alias = "replaySeeds",
+        deserialize_with = "reject_inline_seeds"
+    )]
+    replay_seeds: Option<Vec<String>>,
     parallel: usize,
     mode: String,
     pairs: Vec<[Registration; 2]>,
@@ -112,7 +133,51 @@ fn execute(n: usize, spec: &Workload, pairs: &[[Deck; 2]]) -> Result<Value, Stri
 }
 
 impl Workload {
+    fn attach_replay(&mut self, seeds: Vec<String>) -> Result<(), String> {
+        if self.mode != "policy"
+            || self.seed != FROZEN_REPLAY
+            || self.games != self.pairs.len()
+            || self.games != seeds.len()
+        {
+            return Err(
+                "Expected a frozen-replay policy workload with one pair and seed per game".into(),
+            );
+        }
+        // A shard can begin in the middle of an archived batch. Within each
+        // prefix, consecutive ordinals and no restarts also exclude duplicates.
+        let mut prefixes = std::collections::HashSet::new();
+        let mut previous: Option<(&str, u32)> = None;
+        for (deal, seed) in seeds.iter().enumerate() {
+            let invalid = || format!("Invalid replay seed at deal {deal}");
+            let (prefix, suffix) = seed.rsplit_once('/').ok_or_else(invalid)?;
+            let ordinal = suffix.parse::<u32>().map_err(|_| invalid())?;
+            if prefix.trim().is_empty()
+                || prefix.chars().any(char::is_control)
+                || suffix != ordinal.to_string()
+            {
+                return Err(invalid());
+            }
+            if let Some((last, n)) = previous
+                && last == prefix
+            {
+                if n.checked_add(1) != Some(ordinal) {
+                    return Err(format!(
+                        "Duplicate or out-of-order replay seed at deal {deal}"
+                    ));
+                }
+            } else if !prefixes.insert(prefix) {
+                return Err(format!("Restarted replay prefix at deal {deal}"));
+            }
+            previous = Some((prefix, ordinal));
+        }
+        self.replay_seeds = Some(seeds);
+        Ok(())
+    }
+
     fn validate_size(&self) -> Result<(), String> {
+        if self.seed == FROZEN_REPLAY && self.replay_seeds.is_none() {
+            return Err("Frozen replay requires replay-policy WORKLOAD SEEDS".into());
+        }
         if self.corp_text && !self.run_history {
             return Err("Corp text requires run history".into());
         }
@@ -147,6 +212,9 @@ impl Workload {
 
     fn pairs(&self) -> Result<Vec<[Deck; 2]>, String> {
         self.validate_size()?;
+        if self.replay_seeds.is_some() {
+            return Err("Replay games must use the provisional policy stream".into());
+        }
         // Allow only the registered list pairs tested in full, including
         // the two teaching formats. Arbitrary lists go through the oracle.
         let source: std::collections::BTreeMap<String, Registration> =
@@ -205,8 +273,9 @@ fn bench(spec: Workload) -> Result<Value, String> {
 }
 fn main() -> Result<std::process::ExitCode, String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    if args.len() != 2 {
-        return Err("Expected verify TRACE.jsonl or bench/vector/policy WORKLOAD.json".into());
+    let replay = args.first().is_some_and(|arg| arg == "replay-policy");
+    if args.len() != 2 + usize::from(replay) {
+        return Err("Expected verify TRACE.jsonl, bench/vector/policy/shadow-policy WORKLOAD.json or replay-policy WORKLOAD.json SEEDS.json".into());
     }
     let source: Box<dyn Read> = if args[1] == "-" {
         Box::new(std::io::stdin())
@@ -217,9 +286,15 @@ fn main() -> Result<std::process::ExitCode, String> {
     let report = match args[0].as_str() {
         "verify" => verify(input)?,
         "bench" => bench(serde_json::from_reader(input).map_err(|e| e.to_string())?)?,
-        "policy" | "shadow-policy" if args[1] != "-" => {
-            let spec: Workload = serde_json::from_reader(input).map_err(|e| e.to_string())?;
-            let provisional = args[0] == "shadow-policy";
+        "policy" | "shadow-policy" | "replay-policy" if args[1] != "-" => {
+            let mut spec: Workload = serde_json::from_reader(input).map_err(|e| e.to_string())?;
+            if replay {
+                let file = std::fs::File::open(&args[2]).map_err(|e| e.to_string())?;
+                let seeds =
+                    serde_json::from_reader(BufReader::new(file)).map_err(|e| e.to_string())?;
+                spec.attach_replay(seeds)?;
+            }
+            let provisional = args[0] != "policy";
             let pairs = if provisional {
                 spec.provisional_pairs()?
             } else {
@@ -288,6 +363,100 @@ mod tests {
         let (word, rest) = bytes.split_at(4);
         *bytes = rest;
         u32::from_le_bytes(word.try_into().unwrap())
+    }
+
+    #[test]
+    fn replay_preserves_each_archived_game_across_a_partial_batch_and_refills() {
+        // Compare all observation bytes, outcome, steps and bypass counts by
+        // local deal ID. The concatenated stream has a different refill order.
+        let histories = |spec: &Workload| {
+            let pairs = spec.provisional_pairs().unwrap();
+            let mut output = Vec::new();
+            policy::Session::new(spec, &pairs, true)
+                .run(1, std::io::repeat(0), &mut output)
+                .unwrap();
+            let mut traces = vec![Vec::<u8>::new(); spec.games];
+            let mut bytes = output.as_slice();
+            while !bytes.is_empty() {
+                assert_eq!(read(&mut bytes), 0x37545006);
+                let len = read(&mut bytes) as usize;
+                let rows = read(&mut bytes);
+                let done = read(&mut bytes);
+                let (mut frame, rest) = bytes.split_at(len);
+                bytes = rest;
+                for _ in 0..done {
+                    let deal = read(&mut frame) as usize;
+                    traces[deal].extend_from_slice(&frame[..12]);
+                    frame = &frame[12..];
+                }
+                for _ in 0..rows {
+                    let deal = read(&mut frame) as usize;
+                    let size = 2 * read(&mut frame) as usize;
+                    traces[deal].extend_from_slice(&frame[..size]);
+                    frame = &frame[size..];
+                }
+                assert!(frame.is_empty());
+            }
+            traces
+        };
+        let mut spec = schedule();
+        spec.mode = "policy".into();
+        spec.games = 4;
+        spec.parallel = 4;
+        spec.forced_passes = true;
+        spec.seed = "archive/0".into();
+        let first = histories(&spec);
+        spec.seed = "archive/1".into();
+        let second = histories(&spec);
+        spec.games = 6;
+        spec.parallel = 3;
+        spec.seed = FROZEN_REPLAY.into();
+        spec.pairs.extend(schedule().pairs);
+        spec.pairs.extend(schedule().pairs);
+        let seeds = (2..4)
+            .map(|i| format!("archive/0/{i}"))
+            .chain((0..4).map(|i| format!("archive/1/{i}")))
+            .collect();
+        spec.attach_replay(seeds).unwrap();
+        assert!(spec.pairs().is_err());
+        let replay = histories(&spec);
+        assert!(replay[..2] == first[2..]);
+        assert!(replay[2..] == second);
+    }
+
+    #[test]
+    fn replay_rejects_unaligned_batches_and_inline_overrides() {
+        let mut spec = schedule();
+        spec.mode = "policy".into();
+        spec.seed = FROZEN_REPLAY.into();
+        spec.games = 2;
+        assert!(spec.provisional_pairs().is_err());
+        for bad in [
+            "a", "/2", "a/", "a/-1", "a/+2", "a/02", "a/2.0", "a/1", "a/3", "a/0",
+        ] {
+            assert!(spec.attach_replay(vec!["a/1".into(), bad.into()]).is_err());
+        }
+        assert!(spec.attach_replay(vec!["a/0".into()]).is_err());
+        let seeds = || ["a/0", "b/1", "a/1"].map(String::from).to_vec();
+        spec.games = 3;
+        assert!(spec.attach_replay(seeds()).is_err()); // missing pair
+        spec.pairs.push(teaching("starter").pairs.remove(0));
+        assert!(spec.attach_replay(seeds()).is_err()); // prefix restarted
+        let valid = || ["a/1", "a/2", "b/1"].map(String::from).to_vec();
+        spec.mode = "random".into();
+        assert!(spec.attach_replay(valid()).is_err());
+        spec.mode = "policy".into();
+        spec.seed = "ordinary".into();
+        assert!(spec.attach_replay(valid()).is_err());
+
+        let mut ordinary = json!({
+            "games":1, "warmup":0, "seed":"ordinary", "parallel":1, "mode":"policy", "pairs":[]
+        });
+        for field in ["seeds", "ordinals", "replay_seeds", "replaySeeds"] {
+            ordinary[field] = json!(["a/0"]);
+            assert!(serde_json::from_value::<Workload>(ordinary.clone()).is_err());
+            ordinary.as_object_mut().unwrap().remove(field);
+        }
     }
 
     #[test]

@@ -29,6 +29,7 @@ fn forced_passes_preserve_every_choice_and_terminal() {
             games: 1,
             parallel: 1,
             seed: "pass".into(),
+            replay_seeds: None,
         };
         let mut wire = Vec::new();
         let actions = [0u8; 4 * 6000];
@@ -281,6 +282,7 @@ struct Workload {
     games: usize,
     parallel: usize,
     seed: String,
+    replay_seeds: Option<Vec<String>>,
 }
 
 #[path = "../src/policy.rs"]
@@ -300,6 +302,7 @@ fn policy_run_history_keeps_two_simultaneous_servers_in_separate_deals() {
             games: 2,
             parallel: 2,
             seed: "parallel".into(),
+            replay_seeds: None,
         };
         let starters = ["hq", "rd"].map(|server| {
             let deal = usize::from(server == "rd");
@@ -378,6 +381,7 @@ fn policy_memory_is_private_to_each_seat_and_resets_when_a_slot_is_reused() {
         games: 3,
         parallel: 2,
         seed: "history".into(),
+        replay_seeds: None,
     };
     // On deal 0 the Runner redraws. On deal 1 the Corp redraws. After that
     // action zero always keeps, continues, clicks for credits or discards.

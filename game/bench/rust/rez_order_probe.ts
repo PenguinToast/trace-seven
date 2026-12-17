@@ -1,0 +1,147 @@
+/**
+ * Fixed Open deals through the priority window after a manual rez order.
+ * Default stdout is privileged oracle JSONL with compact-7 observations.
+ *
+ * node --experimental-strip-types bench/rust/rez_order_probe.ts --case lab
+ * node --experimental-strip-types bench/rust/rez_order_probe.ts --verify .neural/trace7-sim.exe
+ */
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import { parseArgs } from 'node:util'
+import { decks, validate, type Deck } from '../../catalog.ts'
+import { canPair } from '../../lists.ts'
+import type { View } from '../../types.ts'
+import { trace } from './oracle.ts'
+
+const lab = 'lightning_laboratory', proto = 'working_prototype', grid = 'brasilia_government_grid'
+const barrier = 'ablative_barrier', palisade = 'palisade'
+const pair: [Deck, Deck] = [
+  { name: 'Rez orders', identity: 'thule_subsea_safety_below', side: 'corp', format: 'open', cards: {
+    send_a_message: 3, lightning_laboratory: 3, orbital_superiority: 1, superconducting_hub: 3,
+    working_prototype: 3, ablative_barrier: 3, brasilia_government_grid: 3, echo: 3, hedge_fund: 3,
+    palisade: 3, petty_cash: 3, regolith_mining_license: 3, tithe: 3, whitespace: 3, lamplighter: 3, b_1001: 3,
+  } },
+  { ...decks.docklands, format: 'open' },
+]
+
+const deals = {
+  lab: { index: 681, order: 99, installs: [proto, palisade, palisade, lab], sources: [proto, proto] },
+  ablative: { index: 38, order: 28, installs: [proto, barrier], sources: [barrier, proto] },
+  grid: { index: 72, order: 72, installs: ['echo', grid, palisade], sources: ['echo', grid] },
+}
+type Deal = keyof typeof deals
+
+// Reverse the two physical Palisade selections independently of trigger
+// order. For Brasília, cross both orders with accepting or skipping the boost.
+export function probe(name: Deal, first: number, alternate: boolean, tensors = false) {
+  const { index, order, installs, sources } = deals[name]
+  const limit = order + (name === 'grid' ? 3 : 2)
+  let step = -1, installed = 0, ran = false, picked = 0
+  function choose(v: View) {
+    step++
+    const { side, phase, actions } = v
+    const find = (kind: string, id?: string, server?: string) =>
+      actions.findIndex(a => a.kind === kind && (!id || a.id === id) && (!server || a.server === server))
+    if (step === order) {
+      assert.equal(side, 'corp')
+      assert.equal(phase, 'choice')
+      assert.equal(v.focus, undefined)
+      assert.equal(v.window, undefined)
+      assert.deepEqual(actions.map(a => a.id), sources)
+      assert.ok(actions.every(a => a.kind === 'choice' && a.trigger === 'rez' && a.pickPurpose === 'order'))
+      const subjects = v.servers.find(s => s.id === 'hq')!.ice.map(f => f.uid)
+      if (alternate) subjects.reverse()
+      assert.deepEqual(actions.map(a => a.triggerSubject), name === 'lab' ? subjects : [undefined, undefined])
+      if (name !== 'grid') assert.equal(v.servers.flatMap(s => s.root).find(f => f.id === proto)?.counters?.power, 1)
+      return first
+    }
+    if (step === limit - 1) {
+      assert.equal(side, name === 'lab' ? 'runner' : 'corp')
+      assert.equal(v.window, name === 'lab' ? 'initiation' : 'approach-ice')
+      if (name === 'grid') {
+        const [echo, ice] = v.servers.find(s => s.id === 'hq')!.ice
+        assert.equal(!!echo.rezzed, alternate)
+        assert.equal(ice.strength, alternate ? 2 : 5)
+      } else {
+        const support = v.servers.flatMap(s => s.root).find(f => f.id === proto)
+        assert.equal(support?.counters?.power, name === 'lab' ? 3 : 2)
+      }
+      return find('continue')
+    }
+    if (step > order) {
+      assert.equal(v.focus?.id, grid)
+      assert.deepEqual(actions.map(a => a.id ?? a.mode), ['echo', 'decline'])
+      assert.deepEqual(v.reaction?.pending, first ? ['echo'] : undefined)
+      return Number(alternate)
+    }
+    if (phase === 'choice' && v.focus?.id === lab) {
+      if (actions[0].answer === true) return 0
+      return Number(picked++ === 0 && alternate)
+    }
+    if (actions[0].pickPurpose === 'replace') return actions.findIndex(a => a.mode === 'decline')
+    if (side === 'corp') {
+      const rez = actions.findIndex(a => a.kind === 'rez' && (name !== 'lab' || a.id === proto))
+      if (rez >= 0) return rez
+      if (find('score', lab) >= 0) return find('score', lab)
+      if (phase === 'action' && v.corp.clicks) {
+        // First rez Echo on a separate run so the Grid only reacts to Palisade.
+        if (installed < installs.length && !(name === 'grid' && installed === 1 && !ran)) {
+          const id = installs[installed++]
+          return find('play', id, id === proto || id === lab ? 'new' : 'hq')
+        }
+        if (find('advance', lab) >= 0) return find('advance', lab)
+      }
+    } else if (phase === 'action' && v.runner.clicks &&
+        (name !== 'lab' || v.corp.scored.some(f => f.id === lab)) && (!ran || v.servers.find(s => s.id === 'hq')!.ice.length === 2)) {
+      ran = true
+      return find('run', undefined, 'hq')
+    }
+    for (const kind of ['keep', 'credit', 'continue', 'pass', 'end-turn']) if (find(kind) >= 0) return find(kind)
+    throw Error('Unexpected ' + name + ' decision at step ' + step)
+  }
+  const options = { seed: 'orders-e48/' + name, index, limit, mode: 'policy' as const, tensors,
+    liveIce: tensors, subroutines: tensors, captions: tensors, runHistory: tensors, corpText: tensors }
+  const rows = Array.from(trace(pair, options, choose))
+  const end = rows.at(-1)!
+  assert.ok(end.type === 'end' && end.truncated && end.step === limit)
+  return { name, first, alternate, order, steps: limit, rows }
+}
+
+function verify(file: string, { rows, ...plan }: ReturnType<typeof probe>) {
+  const input = rows.map(row => JSON.stringify(row) + '\n').join('')
+  const proc = spawnSync(file, ['verify', '-'], { input, encoding: 'utf8', windowsHide: true })
+  if (proc.error) throw proc.error
+  if (!proc.stdout) throw Error('Verifier failed: ' + proc.stderr)
+  const r = JSON.parse(proc.stdout)
+  // The verifier exits 1 even on a matching truncated prefix.
+  if (proc.status !== 1 || r.passed !== false || r.games !== 1 || r.steps !== plan.steps ||
+      r.truncated + r.unsupported + r.mismatched !== 1 || r.prefixSteps > r.checkedTensors ||
+      (r.truncated && (r.prefixSteps !== plan.steps || r.checkedTensors !== plan.steps)) ||
+      ![r.checkedTensors, r.differentTensors, r.prefixSteps].every(n => Number.isInteger(n) && n >= 0))
+    throw Error('Inconsistent native result for ' + plan.name)
+  return { ...plan, prefix: r.prefixSteps, checked: r.checkedTensors, matchedPrefix: !!r.truncated && !r.differentTensors,
+    stop: r.firstUnsupported ?? r.ruleFailures[0], tensor: r.tensorFailures[0] }
+}
+
+if (import.meta.main) {
+  const { values } = parseArgs({ options: {
+    case: { type: 'string' }, verify: { type: 'string' }, 'rules-only': { type: 'boolean' },
+  } })
+  if (values.verify && values['rules-only']) throw Error('Verification requires tensors')
+  if (!canPair(...pair) || pair.some(d => validate(d).length)) throw Error('Invalid rez order registration')
+  const names = (Object.keys(deals) as Deal[]).filter(name => values.case === undefined || values.case === name)
+  if (!names.length) throw Error('Expected --case lab, ablative or grid')
+  const reports = []
+  for (const name of names) for (const first of [0, 1]) for (const alternate of name === 'ablative' ? [false] : [false, true]) {
+    const p = probe(name, first, alternate, !values['rules-only'])
+    if (values.verify) reports.push(verify(values.verify, p))
+    else for (const row of p.rows)
+      if (!process.stdout.write(JSON.stringify(row) + '\n')) await once(process.stdout, 'drain')
+  }
+  if (values.verify) {
+    const matchedPrefixes = reports.filter(r => r.matchedPrefix).length
+    console.log(JSON.stringify({ cases: reports.length, matchedPrefixes, reports }))
+    if (matchedPrefixes !== reports.length) process.exitCode = 1
+  }
+}

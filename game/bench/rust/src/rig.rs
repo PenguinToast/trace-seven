@@ -5252,7 +5252,11 @@ mod tests {
             branch.actions(&mut choices);
             assert_eq!(choices.len(), 2);
             assert_ne!(choices[0], choices[1]);
-            for a in choices {
+            for (i, a) in choices.into_iter().enumerate() {
+                assert_eq!(
+                    a.trigger_subject,
+                    Some(crate::game::TriggerSubject::Heap(i))
+                );
                 assert_eq!((a.trigger, a.id), (Some("trash"), Some(g.identities[1])));
                 assert!(a.heap.is_none() && a.rig.is_none());
                 let mut resolved = branch.clone();
