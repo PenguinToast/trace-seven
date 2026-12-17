@@ -126,3 +126,17 @@ Each pilot below played the same 58 Swiss openings against Medium in each seat w
 The strongest neural result here came from imitation alone. Its Corp won 19 games by flatline and seven by points. The first PPO update lost ground on this sample, particularly on flatlines. The separate 819-game run used 121,086 decisions with multiple options and no teacher. One seed and this short training budget give little evidence about eventual strength. Keep the branches separate and use fresh deals for confirmation.
 
 For a control, 580 Swiss deals with the same prefix gave Medium 344 Corp wins and 236 Runner wins against itself. Replacing one seat with Hard gave 415 Corp wins and 385 Runner wins against Medium. Withholding just the opponent list from Hard by passing `undefined` to `choose` reduced that to 393 and 312 wins. These are comparisons against a particular simulator opponent, with no human rating implied.
+
+## PPO trajectory staging
+
+`train.py ppo` and `scale.py` accept `--resident` to keep one frozen rollout's variable-length board, action and target tables on the learner device until its PPO updates finish. A new batch gathers only the selected recurrent blocks. Hidden labels occupy a separate table and enter only the training loss. The default still packs each minibatch on the host.
+
+Run a paired benchmark from one lane with the same checkpoint and lagged opponent. For each batch size the benchmark resets weights, optimizer moments and minibatch order before every trial. It runs both methods once cold and twice warm. Timing includes preparation and both PPO epochs. It rejects mismatched metrics, parameters or optimizer hashes at the same batch size. Different batch sizes change the training algorithm. Compare their playing strength separately.
+
+```powershell
+python -B bench/neural/ppo_bench.py --checkpoint .neural/scale-b/scratch-032768.pt --past .neural/scale-b/scratch-030720.pt --runtime bun --games 256 --workers 8 --parallel 256 --batches 1024 2048
+```
+
+## Timing diagnostic
+
+`timing.py` compares fixed policies on the four System Gateway pairings through the TS referee alone. It measures the impact of moving a policy trained with the standard timing settings to the manual simulator. Run it in a fresh directory with `--scratch` and `--imitation` pointing to full v2 checkpoints. `--deals 32` gives eight repetitions of each registration pair per opponent per seat. Each stage replays all candidate games against Medium, Guarded and Hard. The counts under `changes` give paired gains then losses against the preceding stage. The five stages are ordinary timing with expanded breaker plans, manual timing with those plans, manual timing with the engine menu, reduced player tensors and then locally resolved forced Continue prompts. The extra timing windows affect both players. This diagnostic uses a narrow deck pool and cannot establish general strength.

@@ -38,7 +38,7 @@ def reference_hash():
     root = Path(__file__).resolve().parents[2]
     digest = hashlib.sha256()
     for pattern in ('*.ts', 'ai/**/*.ts', 'engine/**/*.ts', 'data/**/*.json', 'bench/guarded.ts',
-                    'bench/neural/*.ts', 'bench/neural/arena.py', 'bench/neural/model.py',
+                      'bench/neural/*.ts', 'bench/rust/tensor.ts', 'bench/neural/arena.py', 'bench/neural/model.py',
                     'bench/neural/train.py', 'bench/neural/wire.py', 'bench/neural/controls.py',
                     'bench/neural/collect.py', 'bench/neural/workers.py', 'bench/worlds2026/swiss.json'):
         for file in sorted(root.glob(pattern)):
@@ -237,13 +237,18 @@ def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None):
         # Reuse only the fresh batch. Discard opponent actions, including those
         # played by a frozen earlier version of this network.
         training = time.monotonic()
+        resident = None
+        if getattr(args, 'resident', False):
+            from resident import Resident
+            resident = Resident(sequences, model.spec, args.length, model.device)
         for _ in range(args.epochs):
-            metrics = epoch(model, optimizer, sequences, args, rng, rl=True, hazard=hazard)
+            metrics = epoch(model, optimizer, sequences, args, rng, rl=True, hazard=hazard, resident=resident)
             report(ppo=metrics)
             step += metrics['choices']
             if metrics['behavior_kl'] > args.target_kl:
                 report(early_stop='behavior_kl', target=args.target_kl)
                 break
+        del resident
         metadata['games'] += len(jobs)
         saving = time.monotonic()
         save(args.output, model, optimizer, step, hazard=hazard, **metadata)
@@ -416,6 +421,7 @@ def arguments(argv=None):
             p.add_argument('--max-steps', type=positive, default=3000)
             levels = ['easy', 'medium', 'hard', 'guarded']
             if mode == 'ppo':
+                p.add_argument('--resident', action='store_true', help='stage the frozen PPO rollout once per update')
                 p.add_argument('--cuda-graphs', action='store_true', help='reuse fixed-shape rollout inference graphs')
                 p.add_argument('--version', type=int, choices=[1, 2], default=2, help='when starting from scratch')
                 p.add_argument('--iterations', type=positive, default=1)

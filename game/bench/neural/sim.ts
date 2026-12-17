@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { closeSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
-import { cards, validate, type Deck } from '../../catalog.ts'
+import { cards, decks as library, validate, type Deck } from '../../catalog.ts'
 import { canPair } from '../../lists.ts'
 import { Match } from '../../engine.ts'
 import { choose, type Memory, type Difficulty } from '../../ai.ts'
@@ -13,6 +13,7 @@ import type { Side } from '../../types.ts'
 import { choose as historical } from '../guarded.ts'
 import * as first from './encode.ts'
 import * as second from './encode2.ts'
+import { compact } from '../rust/tensor.ts'
 import { matchups, type Pool } from './decks.ts'
 import { attack, counters, plan, type Search } from './planning.ts'
 import { curriculum, openingHandicap } from './curriculum.ts'
@@ -36,6 +37,7 @@ function encoder(version = 1) {
 }
 
 type Options = {
+  timingProbe?: { compact: boolean; forcedPasses: boolean }
   refinement?: { count: number; proposals: number; limit: number; model?: string }
   hiddenFolder?: string; proposals?: number
   training?: boolean; persistent?: boolean; handicap?: number
@@ -94,6 +96,13 @@ function setup(config: Options) {
     throw Error('Expected isolated development search')
   const sampler = refinement?.model ? loadModel(refinement.model) : undefined
   const { decks, pool, seed, manual, headless } = config
+  const probe = config.timingProbe
+  if (probe && (config.version !== 2 || pool !== 'starter' || config.file || config.training ||
+    config.routes || refinement || config.search || config.hiddenFolder || decks ||
+    (probe.compact || probe.forcedPasses) && (!manual || config.selective)))
+    throw Error('Expected an isolated Gateway timing evaluation')
+  const gateway = probe && ['built', 'mirror'].flatMap(c =>
+    ['conduit', 'docklands'].map<[Deck, Deck]>(r => [library[c], library[r]]))
   const { encode, schema } = encoder(config.version)
   if (decks) {
     const [corp, runner] = decks
@@ -107,7 +116,7 @@ function setup(config: Options) {
     const lesson = practice && !config.handicap && (pool === 'varied' || pool === 'standard')
       ? curriculum(deal, index, pool, manual, headless) : undefined
     const [corp, runner] = lesson ? [lesson.corp, lesson.runner] :
-      decks ?? matchups(pool, Math.floor(index / width))[index % width]
+      decks ?? (gateway ? gateway[index % gateway.length] : matchups(pool, Math.floor(index / width))[index % width])
     const timing = manual ? { corp: { manualWindows: true }, runner: { manualWindows: true } } : undefined
     const game = lesson?.game ?? new Match(deal, corp, runner, undefined, undefined, false,
       corp.format === runner.format ? corp.format : undefined, timing, headless ? 'headless' : 'full')
@@ -120,7 +129,7 @@ function setup(config: Options) {
     return { game, deal, lists: { corp: runner.cards, runner: corp.cards }, corp, runner,
       previous, encode, schema, schedule, selective: config.selective, routes: !!config.routes,
       training: config.training, hiddenFolder: config.hiddenFolder, proposals: config.proposals ?? 8,
-      refinement, sampler }
+      refinement, sampler, probe }
   }
 }
 const memories = (): Record<Side, Memory> => ({ corp: {}, runner: {} })
@@ -184,6 +193,7 @@ function collect(config: Options) {
 type Pilot = Difficulty | 'net' | 'past' | 'guarded'
 type Job = { index: number; corp: Pilot; runner: Pilot; practice?: boolean }
 type End = { winner?: Side; reason?: string; steps: number; corp: string; runner: string; lists: string[]; points?: number[];
+  timing?: { prompts: number; choices: number; passes: number }
   collection?: { observations: number; inconsistent: number; unavailable: number }
   refinement?: ReturnType<typeof refinementStats>
   schedule?: string[]; planning?: ReturnType<typeof counters>; targets?: Record<Side, Buffer> }
@@ -194,7 +204,7 @@ const refinementStats = () => ({ windows: 0, searched: 0, changed: 0, proposals:
 
 function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count = 0, supervise = false): Generator<Request, End, number | number[]> {
   const { game, deal, lists, corp, runner, previous, encode, schema, schedule, selective, routes, training,
-    hiddenFolder, proposals, refinement, sampler } =
+    hiddenFolder, proposals, refinement, sampler, probe } =
     start(job.index, job.practice)
   if (hiddenFolder && (!training || job.corp !== 'net' || job.runner !== 'net' || count || schedule || job.practice ||
       schema.version !== 2 || !Number.isSafeInteger(job.index) || proposals < 2 || !Number.isSafeInteger(proposals)))
@@ -209,17 +219,28 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
   const planning = count && (job.corp === 'net' || job.runner === 'net') ? counters() : undefined
   const stats = refinement && (job.corp === 'net' || job.runner === 'net') ? refinementStats() : undefined
   const targets: Record<Side, Buffer[]> = { corp: [], runner: [] }
+  const timing = probe && { prompts: 0, choices: 0, passes: 0 }
   let steps = 0
   while (!game.winner && steps < limit) {
     const side = game.actingSeat, pilot = job[side], v = game.project(side), list = lists[side]
     if (pilot === 'net' || pilot === 'past') {
+      if (timing) {
+        timing.prompts++
+        timing.choices += +(v.actions.length > 1)
+        if (probe?.forcedPasses && v.actions.length === 1 && v.actions[0].kind === 'continue') {
+          timing.passes++
+          game.apply(side, v.actions[0].key)
+          steps++
+          continue
+        }
+      }
       const x = observeDecision(v, 'hard', memory[side], list)
       if ((planning || collection || stats) && pilot === 'net') {
         stacks[side] = observeStack(v, stacks[side])
         if (collection || stats) updateAges(x, ages[side])
       }
       const menu: ReturnType<typeof options> = selective ? options(v) : v
-      const obs = encode(menu, list, memory[side], previous[side])
+      const obs = probe?.compact ? compact(menu, list, previous[side]) : encode(menu, list, memory[side], previous[side])
       const data = pack(schema.dimensions, obs, -1, supervise && pilot === 'net' ? game : undefined)
       if (supervise && pilot === 'net') {
         // Return labels only with a completed game, after the final action.
@@ -317,7 +338,7 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
   if (hiddenFolder && game.winner)
     writeFileSync(join(hiddenFolder, job.index + '.jsonl'), labels.join(''), { flag: 'wx' })
   return { winner: game.winner, reason: game.winCondition, steps, corp: corp.identity, runner: runner.identity, collection,
-    refinement: stats,
+    refinement: stats, timing,
     points: training && game.winner ? [game.corp.points, game.runner.points] : undefined,
     lists: hashes, schedule, planning, targets: supervise && game.winner ? {
       corp: Buffer.concat(targets.corp), runner: Buffer.concat(targets.runner),
