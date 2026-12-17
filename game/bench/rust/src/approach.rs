@@ -69,11 +69,15 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     crate::rig::hosts::saci(g, site);
     let p = g.servers.get_mut(site).ok_or("Missing rezzed ice")?;
     let name = card(p.id).id.as_str();
-    if name == "stavka"
-        && g.phase != Phase::ApproachIce
-        && g.run.as_ref().is_none_or(|r| r.ob_rez.is_none())
-    {
-        return Err("Unsupported nested Stavka rez");
+    // Stavka's trash is optional even when rezzed away from the attacked
+    // server. In particular, Ob can install it on an entirely different one.
+    if name == "stavka" {
+        if g.phase != Phase::ApproachIce
+            && crate::servers::roots::active(g, None, "working_prototype")
+        {
+            return Err("Unsupported simultaneous Stavka and Working Prototype rez");
+        }
+        return sacrifice::offer(g, site);
     }
     match name {
         "envelopment" => p.power = 4,
@@ -152,10 +156,11 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             g.phase = Phase::IceRez;
         }
         "ping" => {
-            if g.phase != Phase::ApproachIce && card(g.identities[0]).id == "nbn_reality_plus" {
-                return Err("Unsupported nested tag bonus on rez");
-            }
+            let nested = g.phase != Phase::ApproachIce;
             if crate::identity::take_tag(g)? {
+                if nested {
+                    return Err("Unsupported nested tag bonus on rez");
+                }
                 g.servers.rez_offer = Some(site);
             }
         }
@@ -204,7 +209,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             g.servers.rez_offer = Some(site);
             g.phase = Phase::IceRez;
         }
-        "hakarl_1_0" | "stavka" => sacrifice::offer(g, site)?,
+        "hakarl_1_0" => sacrifice::offer(g, site)?,
         _ => {}
     }
     Ok(())
@@ -1281,6 +1286,53 @@ mod tests {
     }
 
     #[test]
+    fn hush_suppresses_rez_and_encounter_text_but_keeps_printed_arrows() {
+        for name in ["flyswatter", "hafrun", "syailendra"] {
+            let mut g = approach(false);
+            let site = ("rd", true, 1);
+            g.servers.sites[1].ice[1] = installed(name);
+            g.servers.sites[1].ice[1].advancement = 3;
+            g.rig.pieces[0].id = id("hush").unwrap();
+            g.rig.pieces[0].host = Some(site);
+            g.rig.pieces[0].virus = Some(2);
+            g.credits[0] = 15;
+            g.deal.corp.hand.push(id("hedge_fund").unwrap());
+            pass(&mut g);
+            let rez = menu(&g)
+                .into_iter()
+                .find(|a| a.kind == "rez" && a.site == Some(site))
+                .unwrap();
+            g.apply(rez).unwrap();
+            assert_eq!(g.phase, Phase::ApproachIce);
+            assert_eq!(g.rig.pieces[0].virus, Some(2));
+            pass(&mut g);
+            pass(&mut g);
+            assert_eq!(g.phase, Phase::EncounterIce);
+            assert_eq!(
+                g.run.as_ref().unwrap().encounter.as_ref().unwrap().count,
+                card(id(name).unwrap()).printed.rows
+            );
+        }
+    }
+
+    #[test]
+    fn nested_ping_allows_an_already_spent_reality_plus_but_stops_for_a_new_offer() {
+        let mut g = approach(false);
+        let site = ("rd", true, 1);
+        g.servers.sites[1].ice[1] = installed("ping");
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        g.phase = Phase::Agenda;
+        let mut fresh = g.clone();
+        assert_eq!(
+            on_rez(&mut fresh, site),
+            Err("Unsupported nested tag bonus on rez")
+        );
+        g.identity.corp_used = Some(g.serial);
+        on_rez(&mut g, site).unwrap();
+        assert_eq!((g.tags, g.phase), (1, Phase::Agenda));
+    }
+
+    #[test]
     fn hush_removes_palisade_bonus_before_rez_and_during_encounter() {
         let mut g = approach(false);
         let site = ("remote1", true, 0);
@@ -1325,6 +1377,52 @@ mod tests {
         let e = run.encounter.as_ref().unwrap();
         assert_eq!((run.position, e.site.2, e.printed_limit), (1, 0, Some(0)));
         assert_eq!((g.side, g.phase), (Side::Runner, Phase::EncounterIce));
+    }
+
+    #[test]
+    fn ob_rezzing_stavka_elsewhere_still_offers_a_trash_before_movement() {
+        let mut g = approach(false);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        g.servers.installed_count = 10;
+        g.servers.sites[1].ice[1] = installed("envelopment");
+        g.servers.sites[1].ice[1].rezzed = true;
+        g.deal.corp.deck = vec![id("stavka").unwrap()];
+        // Envelopment has no counters left. Its last subroutine trashes it.
+        for _ in 0..4 {
+            pass(&mut g);
+        }
+        assert!(g.identity.ob.is_some());
+        for _ in 0..2 {
+            let first = menu(&g)[0];
+            g.apply(first).unwrap();
+        }
+        let install = menu(&g)
+            .into_iter()
+            .find(|a| a.server == Some("hq"))
+            .unwrap();
+        g.apply(install).unwrap();
+        assert_eq!(g.phase, Phase::IceRez);
+        assert_eq!(g.servers.rez_offer, Some(("hq", true, 0)));
+        let mut declined = g.clone();
+        let no = menu(&declined)
+            .into_iter()
+            .find(|a| a.mode == Some("decline"))
+            .unwrap();
+        declined.apply(no).unwrap();
+        let yes = menu(&g)
+            .into_iter()
+            .find(|a| a.site == Some(("archives", true, 0)))
+            .unwrap();
+        g.apply(yes).unwrap();
+        assert_eq!(g.run.as_ref().unwrap().strength_bonus(11), 5);
+        assert_eq!(declined.run.as_ref().unwrap().strength_bonus(11), 0);
+        for finished in [g, declined] {
+            assert_eq!(
+                (finished.side, finished.phase),
+                (Side::Runner, Phase::Movement)
+            );
+            assert!(finished.run.unwrap().ob_rez.is_none());
+        }
     }
 
     #[test]

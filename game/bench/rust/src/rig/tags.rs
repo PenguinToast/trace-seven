@@ -256,6 +256,9 @@ impl Pending {
         }
     }
     pub(super) fn phase(self, g: &Game) -> &'static str {
+        if g.effect.sync_tag {
+            return "initiation";
+        }
         match self {
             Self::Valentina(_)
                 if g.resolving

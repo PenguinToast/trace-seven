@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 pub(crate) mod agendas;
 mod contests;
 pub(crate) mod humanoid;
+pub(crate) mod nanisivik;
 pub(crate) mod rewards;
 mod utility;
 pub(crate) use contests::{approach_psi, success_psi};
@@ -20,6 +21,7 @@ enum Step {
     AdvanceOrder,
     Mahkota(Site, i16),
     Contest(contests::State),
+    Nanisivik,
     Utility(utility::Choice),
     SwapIce,
     Humanoid(humanoid::Choice),
@@ -1369,6 +1371,7 @@ pub(crate) fn sacrifice(g: &mut Game) -> Result<bool, &'static str> {
     if active(g, Some(server), "adrian_seis")
         || active(g, Some(server), "daily_quest")
         || active(g, None, "reduced_service")
+        || crate::identity::campus_trigger(g, server)
         || (card(g.identities[0]).id == "pravdivost_consulting_political_solutions"
             && g.identity.corp_used != Some(g.serial))
         || g.delayed
@@ -1389,14 +1392,22 @@ pub(crate) fn sacrifice(g: &mut Game) -> Result<bool, &'static str> {
 }
 
 pub(crate) fn success(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
+    if crate::identity::campus_trigger(g, server)
+        && (active(g, Some(server), "adrian_seis")
+            || active(g, Some(server), "daily_quest")
+            || active(g, None, "reduced_service")
+            || g.delayed.manifold == Some(server)
+            || g.delayed
+                .lockdown
+                .is_some_and(|id| card(id).id == "argus_crackdown"))
+    {
+        return Err("Unsupported simultaneous campus success triggers");
+    }
     utility::central_success(g, server)?;
     if active(g, Some(server), "adrian_seis")
         && (active(g, Some(server), "daily_quest") || active(g, None, "reduced_service"))
     {
         return Err("Unsupported simultaneous Adrian Seis success triggers");
-    }
-    if active(g, Some(server), "daniela_jorge_inacio") {
-        return Err("Unsupported Daniela access cost");
     }
     if active(g, Some(server), "daily_quest") {
         if g.phase == Phase::Trigger {
@@ -1464,6 +1475,7 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
     };
     match p.step {
         Step::Contest(s) => return s.choices(g, out),
+        Step::Nanisivik => return nanisivik::choices(g, p, out),
         Step::Mahkota(_, fee) => {
             out.extend(split(g, p.site.unwrap(), fee).rev().map(|n| Action {
                 kind: "choice",
@@ -1865,6 +1877,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     match p.step {
         Step::Contest(s) => return s.answer(g, p, a),
+        Step::Nanisivik => return nanisivik::answer(g, p, a),
         Step::Mahkota(target, fee) => {
             p.restore(g);
             return pay_grid(g, p.site.unwrap(), target, fee, a.contribution.unwrap());

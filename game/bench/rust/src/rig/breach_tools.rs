@@ -4,6 +4,10 @@ use super::*;
 
 #[derive(Clone, Debug)]
 pub(super) enum Prompt {
+    Swap {
+        slot: usize,
+        first: Option<crate::servers::Site>,
+    },
     Archives {
         host: usize,
         index: usize,
@@ -39,7 +43,10 @@ impl Prompt {
     fn slot(&self) -> Option<usize> {
         match self {
             Self::Archives { host, .. } => Some(*host),
-            Self::Reorder(slot) | Self::Trade(slot) | Self::Search { slot, .. } => Some(*slot),
+            Self::Reorder(slot)
+            | Self::Trade(slot)
+            | Self::Search { slot, .. }
+            | Self::Swap { slot, .. } => Some(*slot),
             Self::Arrange { slot, .. } => *slot,
         }
     }
@@ -65,6 +72,24 @@ impl Prompt {
             ..Default::default()
         };
         match self {
+            Self::Swap {
+                first: Some(site), ..
+            } => hosts::options(g, Some(*site), out),
+            Self::Swap { first: None, .. } => {
+                let attacked = g.run.as_ref().unwrap().server;
+                for s in g.servers.iter().filter(|s| s.id == attacked) {
+                    out.extend(s.ice.iter().enumerate().map(|(i, p)| Action {
+                        kind: "select",
+                        site: Some((s.id, true, i)),
+                        id: p.rezzed.then_some(p.id),
+                        ..Default::default()
+                    }));
+                }
+                out.push(Action {
+                    mode: Some("decline"),
+                    ..choice
+                });
+            }
             Self::Archives { .. } | Self::Reorder(_) => {
                 out.extend([true, false].map(|answer| Action {
                     answer: Some(answer),
@@ -134,6 +159,31 @@ impl Prompt {
             return Err("Invalid breach tool selection");
         }
         match self {
+            Self::Swap { slot, first } => {
+                let Some(site) = a.site else {
+                    return resume(g);
+                };
+                let Some(first) = first else {
+                    Self::Swap {
+                        slot,
+                        first: Some(site),
+                    }
+                    .open(g);
+                    return Ok(());
+                };
+                // Only committing the exchange consumes the counter and
+                // turn limit. A declined trigger can be offered on a later run.
+                let source = &mut g.rig.pieces[slot];
+                source.used = Some(g.serial);
+                source.virus = Some(
+                    source
+                        .virus
+                        .and_then(|v| v.checked_sub(1))
+                        .ok_or("Missing Cordyceps counter")?,
+                );
+                crate::approach::swap_ice(g, first, site);
+                resume(g)
+            }
             Self::Archives { host, index } => {
                 if a.answer != Some(true) {
                     return crate::run::choose_without_host(g, index);
@@ -249,6 +299,12 @@ pub(super) fn resume(g: &mut Game) -> Result<(), &'static str> {
 pub(super) fn world_tree(g: &mut Game, slot: usize) {
     if g.rig.pieces.len() > 1 {
         Prompt::Trade(slot).open(g);
+    }
+}
+
+pub(super) fn cordyceps(g: &mut Game, slot: usize) {
+    if g.rig.pieces[slot].virus.unwrap_or(0) > 0 {
+        Prompt::Swap { slot, first: None }.open(g);
     }
 }
 
@@ -396,6 +452,52 @@ mod tests {
         for _ in 0..7 {
             pass(g);
         }
+    }
+
+    #[test]
+    fn cordyceps_only_spends_on_an_exchange_and_conceals_unrezzed_targets() {
+        let mut g = test_game(Side::Runner, &["cordyceps"], 4, 10);
+        play(&mut g);
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        for (i, name) in ["palisade", "whitespace"].into_iter().enumerate() {
+            g.servers.sites[i].ice.push(crate::servers::Installed {
+                id: id(name).unwrap(),
+                instance: i as u32 + 1,
+                faceup_agenda: false,
+                rezzed: false,
+                advancement: 0,
+                credit: 0,
+                power: 0,
+                extra: Default::default(),
+                serial: 1,
+                seen: false,
+            });
+        }
+        let success = |g: &mut Game| {
+            g.phase = Phase::ApproachServer;
+            g.run = Some(Default::default());
+            g.run.as_mut().unwrap().server = "hq";
+            crate::run::breach(g).unwrap();
+        };
+        success(&mut g);
+        let mut rows = vec![];
+        g.actions(&mut rows);
+        assert_eq!(rows.len(), 2);
+        assert_eq!((rows[0].site, rows[0].id), (Some(("hq", true, 0)), None));
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!(g.rig.pieces[0].virus, Some(2));
+        success(&mut g);
+        pick(&mut g, |a| a.site == Some(("hq", true, 0)));
+        pick(&mut g, |a| {
+            a.site == Some(("rd", true, 0)) && a.id.is_none()
+        });
+        assert_eq!(g.servers.sites[0].ice[0].instance, 2);
+        assert_eq!(g.servers.sites[1].ice[0].instance, 1);
+        assert_eq!(g.rig.pieces[0].virus, Some(1));
+        assert!(g.rig.limit_used(&g.rig.pieces[0], g.serial));
+        assert!(!g.rig.limit_used(&g.rig.pieces[0], g.serial + 1));
+        success(&mut g);
+        assert_eq!(g.phase, Phase::Access);
     }
 
     #[test]

@@ -7,6 +7,7 @@ pub(crate) mod warm;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Question {
+    Plutus,
     Campus,
     Untaian,
     Warm,
@@ -352,14 +353,8 @@ fn collect(g: &mut Game, end: bool) -> Result<(), &'static str> {
                     | "federal_fundraising",
                 ) => true,
                 (false, "daily_quest") => !g.servers.last_success.contains(&(s.id, g.serial - 1)),
-                (false, "plutus")
-                    if g.discard[0].iter().enumerate().any(|(i, &id)| {
-                        !g.archives_public[i]
-                            || card(id).subtypes.iter().any(|s| s == "transaction")
-                    }) =>
-                {
-                    return Err("Unsupported Plutus operation from Archives");
-                }
+                // Manual timing includes the listener before checking targets.
+                (false, "plutus") => true,
                 (false, "warm_reception") => true,
                 _ => false,
             };
@@ -582,6 +577,17 @@ fn ask(g: &mut Game, p: Prompt, q: Question) {
     .open(g);
 }
 
+fn transactions(g: &Game) -> impl Iterator<Item = (usize, CardId)> + '_ {
+    g.discard[0].iter().copied().enumerate().filter(|&(_, id)| {
+        let c = card(id);
+        c.kind == Kind::Operation
+            && c.subtypes.iter().any(|s| s == "transaction")
+            && c.cost.unwrap_or_default() <= g.credits[0]
+            && crate::menu::play_clicks(g, c) - 1 <= g.clicks[0]
+            && crate::menu::available(g, &c.id)
+    })
+}
+
 fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
     g.phase = if g.servers.turn_end {
         Phase::End
@@ -623,6 +629,11 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
     match name {
         "lycian_multi_munition" => derez_lycian(g, s),
         "warm_reception" => warm::begin(g, p),
+        "plutus" => {
+            if transactions(g).next().is_some() {
+                ask(g, p, Question::Plutus);
+            }
+        }
         "descent" => ask(g, p, Question::Descent),
         "envelopment" => {
             let ice = g.servers.get_mut(s).unwrap();
@@ -827,6 +838,19 @@ pub(super) fn choices(g: &Game, p: Prompt, q: Question, out: &mut Vec<Action>) {
         ..Action::default()
     };
     match q {
+        Question::Plutus => {
+            pick.purpose = Some("playOperation");
+            out.extend(transactions(g).map(|(i, id)| Action {
+                id: Some(id),
+                archives: Some(i),
+                ..pick
+            }));
+            out.push(Action {
+                kind: "choice",
+                mode: Some("decline"),
+                ..pick
+            });
+        }
         Question::Campus => out.extend(["hq", "rd", "archives"].map(|mode| Action {
             kind: "choice",
             mode: Some(mode),
@@ -1040,6 +1064,27 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
     let yes = a.answer == Some(true);
     p.restore(g);
     match q {
+        Question::Plutus if a.mode != Some("decline") => {
+            let i = a.archives.ok_or("Missing transaction")?;
+            if !transactions(g).any(|(slot, id)| slot == i && Some(id) == a.id) {
+                return Err("Invalid transaction");
+            }
+            // Transfer directly from Archives into the normal operation path.
+            // Defer the next start trigger and mandatory draw until resolution.
+            let id = g.discard[0].remove(i);
+            g.archives_public.remove(i);
+            g.servers.plutus = Some(id);
+            let hand = Some(g.deal.corp.hand.len());
+            g.deal.corp.hand.push(id);
+            return crate::effects::play_operation(
+                g,
+                Action {
+                    hand,
+                    archives: None,
+                    ..a
+                },
+            );
+        }
         Question::Campus => g.identity.campus = a.mode,
         Question::Untaian => {
             if let Some(s) = a.site {

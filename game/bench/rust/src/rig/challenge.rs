@@ -6,6 +6,9 @@ use super::*;
 pub(super) enum Choice {
     Challenge(CardId),
     Sacrifice(CardId, &'static str),
+    Detente(usize),
+    Return(usize, Option<usize>),
+    Access(usize),
     Maglectric(usize),
     Derez(CardId),
     Baklan(usize),
@@ -201,6 +204,12 @@ pub(super) fn showdown(g: &mut Game, i: usize) {
     }
 }
 
+pub(super) fn detente(g: &mut Game, i: usize) {
+    if !g.deal.corp.hand.is_empty() {
+        prompt(g, Choice::Detente(i));
+    }
+}
+
 pub(super) fn maglectric(g: &mut Game, i: usize) {
     prompt(g, Choice::Maglectric(i));
 }
@@ -225,10 +234,12 @@ pub(super) fn pay(g: &mut Game, slot: usize, a: Action) -> Result<(), &'static s
 impl Choice {
     pub(super) fn phase(self) -> &'static str {
         match self {
-            Self::Nga(_) | Self::Sabotage(Sabotage::Nga) | Self::Maglectric(_) | Self::Derez(_) => {
-                "success"
-            }
-            Self::Sabotage(Sabotage::Cacophony) => "action",
+            Self::Nga(_)
+            | Self::Sabotage(Sabotage::Nga)
+            | Self::Detente(_)
+            | Self::Maglectric(_)
+            | Self::Derez(_) => "success",
+            Self::Return(..) | Self::Access(_) | Self::Sabotage(Sabotage::Cacophony) => "action",
             Self::Sabotage(Sabotage::TimeBomb(_)) => "start-window",
             Self::Sabotage(Sabotage::Avgustina | Sabotage::Marrow) | Self::Cookbook(_) => {
                 "response"
@@ -243,6 +254,9 @@ impl Choice {
     pub(super) fn id(self, g: &Game) -> Option<CardId> {
         match self {
             Self::Maglectric(i)
+            | Self::Detente(i)
+            | Self::Return(i, _)
+            | Self::Access(i)
             | Self::Baklan(i)
             | Self::Lucky(i, _)
             | Self::Nga(i)
@@ -256,6 +270,9 @@ impl Choice {
     pub(super) fn focus(self, g: &Game) -> Value {
         match self {
             Self::Maglectric(i)
+            | Self::Detente(i)
+            | Self::Return(i, _)
+            | Self::Access(i)
             | Self::Baklan(i)
             | Self::Lucky(i, _)
             | Self::Nga(i)
@@ -322,9 +339,24 @@ impl Choice {
             Self::Sabotage(src) => {
                 crate::effects::sabotage_options(g, &g.rig.sabotage_picks, src.amount(), out)
             }
-            Self::Nga(_)
+            Self::Return(i, first) => {
+                for (j, &id) in g.rig.pieces[i].extra_hosts.iter().enumerate() {
+                    if Some(j) != first {
+                        out.push(Action {
+                            kind: "select",
+                            rig: Some(i),
+                            rig_hosted: Some(j),
+                            id: Some(id),
+                            ..Default::default()
+                        });
+                    }
+                }
+            }
+            Self::Access(_)
+            | Self::Nga(_)
             | Self::Cookbook(_)
             | Self::Maglectric(_)
+            | Self::Detente(_)
             | Self::Lucky(..)
             | Self::Shred(..) => out.extend([true, false].map(|answer| Action {
                 answer: Some(answer),
@@ -455,6 +487,39 @@ impl Choice {
                     }
                 } else {
                     g.rig.next_main += 2;
+                }
+            }
+            Self::Return(i, first) => {
+                let j = a.rig_hosted.unwrap();
+                if let Some(k) = first {
+                    let cards = &mut g.rig.pieces[i].extra_hosts;
+                    g.deal.corp.hand.extend([cards[k], cards[j]]);
+                    cards.remove(k.max(j));
+                    cards.remove(k.min(j));
+                    prompt(g, Self::Access(i));
+                } else {
+                    g.rig.challenge = Some(Self::Return(i, Some(j)));
+                }
+                return Ok(());
+            }
+            Self::Access(_) => {
+                if a.answer == Some(true) {
+                    return crate::run::direct_hq(g);
+                }
+                g.side = g.active;
+                g.phase = Phase::Response;
+                return Ok(());
+            }
+            Self::Detente(i) => {
+                if a.answer == Some(true) {
+                    let n = g.deal.corp.hand.len();
+                    if let Some(samples) = &mut g.samples {
+                        samples.push(n);
+                    }
+                    let index = g.deal.chance.random(n);
+                    g.rig.pieces[i]
+                        .extra_hosts
+                        .push(g.deal.corp.hand.remove(index));
                 }
             }
             Self::Maglectric(i) => {

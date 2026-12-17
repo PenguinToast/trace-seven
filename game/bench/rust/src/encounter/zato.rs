@@ -9,7 +9,7 @@ pub(crate) enum Arrow {
 }
 
 impl Arrow {
-    pub(super) fn printed(name: &str, row: u8) -> Option<Self> {
+    pub(crate) fn printed(name: &str, row: u8) -> Option<Self> {
         Some(match (name, row) {
             (
                 "palisade" | "ping" | "reverb" | "kessleroid" | "flyswatter" | "tatu_bola"

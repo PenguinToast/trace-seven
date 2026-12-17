@@ -406,6 +406,9 @@ fn can_install(g: &Game) -> bool {
 }
 
 pub(crate) fn after_corp_install(g: &mut Game) -> Result<(), &'static str> {
+    if super::expend::eminent(g) && g.effect.site.is_some() {
+        return super::expend::after_eminent(g);
+    }
     let Some(id) = g.resolving else { return Ok(()) };
     let name = card(id).id.as_str();
     if g.phase == Phase::Replace || g.phase == Phase::Identity && g.identity.bangun.is_some() {

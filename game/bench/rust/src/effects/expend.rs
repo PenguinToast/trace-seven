@@ -42,16 +42,7 @@ pub(crate) fn begin(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
             g.modes_left = 2;
         }
-        "eminent_domain" => {
-            if g.deal
-                .corp
-                .hand
-                .iter()
-                .any(|&id| servers::can_install(g, id))
-            {
-                return Err("Unsupported Eminent Domain install and rez");
-            }
-        }
+        "eminent_domain" => {}
         _ => return Err("Unsupported expend ability"),
     }
     if !targets(g, id) {
@@ -60,6 +51,132 @@ pub(crate) fn begin(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         finish(g)
     }
+    Ok(())
+}
+
+pub(crate) fn eminent(g: &Game) -> bool {
+    g.effect
+        .expend
+        .is_some_and(|id| card(id).id == "eminent_domain")
+}
+
+fn eminent_options(g: &Game, out: &mut Vec<Action>) {
+    let pick = Action {
+        kind: "choice",
+        purpose: Some("install"),
+        ..Default::default()
+    };
+    if let Some(fee) = servers::eminent_fee(g) {
+        let first = fee.min(5);
+        out.extend(
+            std::iter::once(first)
+                .chain((0..=5).filter(|&d| d != first && fee - d <= g.credits[0]))
+                .map(|n| Action {
+                    kind: "choice",
+                    contribution: Some(n),
+                    ..Default::default()
+                }),
+        );
+    } else if let Some(i) = g.effect.hand {
+        let start = out.len();
+        servers::quotes(
+            g,
+            Action {
+                id: Some(g.deal.corp.hand[i]),
+                ..pick
+            },
+            out,
+        );
+        for option in &mut out[start..] {
+            option.id = None;
+            option.credit_cost = None;
+        }
+    } else {
+        for (i, &id) in g.deal.corp.hand.iter().enumerate() {
+            if servers::can_install(g, id) {
+                out.push(Action {
+                    kind: "select",
+                    id: Some(id),
+                    hand: Some(i),
+                    ..pick
+                });
+            }
+        }
+    }
+}
+
+fn eminent_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let mut menu = vec![];
+    eminent_options(g, &mut menu);
+    if !menu.contains(&a) {
+        return Err("Invalid Eminent Domain decision");
+    }
+    if let Some(discount) = a.contribution {
+        g.effect.credits = 5 - discount;
+        g.effect.hand = None;
+        let site = servers::eminent_install(g, discount)?;
+        g.effect.site = Some(site);
+        if g.identity.bangun.is_some() {
+            return Ok(());
+        }
+        return after_eminent(g);
+    }
+    if let Some(i) = g.effect.hand {
+        return servers::install(
+            g,
+            Action {
+                id: Some(g.deal.corp.hand[i]),
+                hand: Some(i),
+                ..a
+            },
+        );
+    }
+    g.effect.hand = a.hand;
+    Ok(())
+}
+
+pub(crate) fn after_eminent(g: &mut Game) -> Result<(), &'static str> {
+    if !matches!(g.phase, Phase::Effect | Phase::Response) || crate::rig::resources::waits(g) {
+        return Err("Unsupported Eminent Domain install reactions");
+    }
+    let site = g.effect.site.ok_or("Missing Eminent Domain site")?;
+    let id = g
+        .servers
+        .get(site)
+        .ok_or("Missing Eminent Domain install")?
+        .id;
+    let c = card(id);
+    let discount = g.effect.credits + servers::roots::vovo_discount(g, site.0, site.1);
+    let fee = if site.1 {
+        if matches!(c.id.as_str(), "piranhas" | "valentao" | "biawak") {
+            return Err("Unsupported additional Eminent Domain rez cost");
+        }
+        servers::ice_fee(g, id, -discount)
+    } else if c.kind == Kind::Agenda {
+        None
+    } else {
+        if matches!(c.id.as_str(), "plutus" | "daily_quest" | "hype_machine") {
+            return Err("Unsupported conditional Eminent Domain rez");
+        }
+        Some((c.cost.unwrap_or_default() - discount).max(0))
+    };
+    if let Some(cost) = fee.filter(|&n| n <= g.credits[0]) {
+        if site.1 {
+            servers::check_ice_rez(g, id)?;
+            g.credits[0] -= cost;
+            g.servers.get_mut(site).unwrap().rezzed = true;
+            servers::after_ice_rez(g, site)?;
+        } else {
+            servers::roots::rez(g, site, cost)?;
+        }
+        if g.servers.rez_offer.is_some() || !matches!(g.phase, Phase::Response | Phase::Effect) {
+            return Err("Unsupported nested Eminent Domain rez");
+        }
+    } else {
+        g.servers.get_mut(site).unwrap().seen = true;
+        crate::identity::reveal(g);
+    }
+    finish(g);
     Ok(())
 }
 
@@ -75,6 +192,7 @@ pub(super) fn options(g: &Game, id: CardId, out: &mut Vec<Action>) {
         ..Default::default()
     };
     match card(id).id.as_str() {
+        "eminent_domain" => eminent_options(g, out),
         "slash_and_burn_agriculture" | "tree_line" => {
             let ice_only = card(id).kind == Kind::Ice;
             for s in g.servers.iter() {
@@ -141,6 +259,7 @@ pub(super) fn options(g: &Game, id: CardId, out: &mut Vec<Action>) {
 
 pub(super) fn resolve(g: &mut Game, id: CardId, a: Action) -> Result<(), &'static str> {
     match card(id).id.as_str() {
+        "eminent_domain" => return eminent_choice(g, a),
         "slash_and_burn_agriculture" | "tree_line" => {
             let p = g
                 .servers

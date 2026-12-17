@@ -421,7 +421,10 @@ impl Encoder {
             ]);
             summary[9] = (g.identity.mark == Some(s.id)) as i16;
             summary[10 + i.min(3)] = 1;
-            if g.run.as_ref().is_some_and(|r| r.server == s.id) {
+            if g.run
+                .as_ref()
+                .is_some_and(|r| !r.direct_hq && r.server == s.id)
+            {
                 summary[14] = 1;
                 state[25] = site
             }
@@ -525,9 +528,11 @@ impl Encoder {
             access = board.len() as i16;
         }
         if let Some(r) = &g.run {
-            state[24] = phase(run_phase(g, r));
-            state[26] = r.position as i16;
-            state[27] = r.credits;
+            if !r.direct_hq {
+                state[24] = phase(run_phase(g, r));
+                state[26] = r.position as i16;
+                state[27] = r.credits;
+            }
             let shown = if (g.phase == Phase::Agenda
                 || (g.phase == Phase::Replace
                     && (g.servers.barrier_source.is_some()

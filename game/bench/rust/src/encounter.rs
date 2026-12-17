@@ -24,6 +24,7 @@ pub struct Encounter {
     // indices for breaking and firing, but never consume printed limits.
     pub(crate) before: u8,
     pub(crate) first_by_decoder: bool,
+    bankhar: bool,
     pub broken: u32,
     pub fired: u32,
     pub printed_limit: Option<u8>,
@@ -259,12 +260,18 @@ fn enter(g: &mut Game, site: Site, outer: Option<Box<Encounter>>) -> Result<(), 
     }
     g.run.as_mut().unwrap().last_ice = Some(p.instance);
     g.run.as_mut().unwrap().encounters += 1;
+    // Consumed on encounter, even if the Runner bypasses or breaks every row.
+    let bankhar = g.rig.bankhar == Some((g.serial, site.0));
+    if bankhar {
+        g.rig.bankhar = None;
+    }
     g.run.as_mut().unwrap().encounter = Some(Encounter {
         site,
         ice,
         count,
         before: 0,
         first_by_decoder: false,
+        bankhar,
         broken: 0,
         fired: 0,
         no_end: false,
@@ -1146,6 +1153,25 @@ pub(crate) fn prevented(g: &mut Game) -> Result<(), &'static str> {
     }
 }
 
+// Forced encounters can be nested inside the first ice at the chosen server.
+// Bankhar applies only while that original encounter and resource are live.
+fn bankhar(g: &Game) -> bool {
+    let mut current = Some(current(g));
+    while let Some(e) = current {
+        if e.bankhar
+            && g.servers
+                .get(e.site)
+                .is_some_and(|p| p.id == e.ice && p.rezzed)
+        {
+            return g.rig.pieces.iter().enumerate().any(|(i, p)| {
+                card(p.id).id == crate::rig::resources::BANKHAR && !crate::rig::muted(g, i)
+            });
+        }
+        current = e.outer.as_deref();
+    }
+    false
+}
+
 fn resolve(g: &mut Game) -> Result<(), &'static str> {
     complete_fire(g);
     let name = card(current(g).ice).id.as_str();
@@ -1166,6 +1192,13 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 return Err("Raindrops counter overflow");
             }
             g.effect.pending_fire = true;
+        }
+        if bankhar(g) {
+            if take(g, 1, false, Side::Corp, Resume::Fired)? {
+                return Ok(());
+            }
+            complete_fire(g);
+            continue;
         }
         let before = current(g).before;
         if i < before {
@@ -2281,6 +2314,39 @@ mod tests {
         assert_eq!((g.phase, g.side), (Phase::EncounterIce, Side::Runner));
         pass(g);
         pass(g);
+    }
+
+    #[test]
+    fn bankhar_replaces_the_first_encounter_only_on_the_chosen_server() {
+        let mut g = equipped("palisade", &["tsakhia_bankhar_gantulga"]);
+        let grip = id("sure_gamble").unwrap();
+        g.deal.runner.hand = vec![grip];
+        g.serial += 1;
+        crate::rig::runner_start(&mut g).unwrap();
+        let choices = menu(&g);
+        assert!(choices.iter().any(|a| a.mode == Some("decline")));
+        for server in ["hq", "rd"] {
+            let a = choices
+                .iter()
+                .copied()
+                .find(|a| a.mode == Some(server))
+                .unwrap();
+            let mut state = g.clone();
+            state.apply(a).unwrap();
+            pass(&mut state);
+            pass(&mut state);
+            let mut state = begin(state);
+            fire(&mut state);
+            if a.mode == Some("hq") {
+                assert_eq!(state.discard[1], [grip]);
+                assert_eq!(state.phase, Phase::Movement);
+                assert!(state.rig.bankhar.is_none());
+            } else {
+                assert!(state.discard[1].is_empty());
+                assert!(state.run.is_none());
+                assert_eq!(state.rig.bankhar, Some((state.serial, "rd")));
+            }
+        }
     }
 
     #[test]

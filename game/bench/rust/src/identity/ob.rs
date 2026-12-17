@@ -18,6 +18,7 @@ pub(crate) struct Offer {
     ice: Option<crate::approach::AfterTrash>,
     hype: Option<u32>,
     azef: Option<u32>,
+    kimberlite: bool,
     searching: bool,
     pub(crate) held: Option<CardId>,
 }
@@ -33,6 +34,7 @@ pub(crate) fn pause(g: &mut Game, trigger: CardId) -> bool {
         ice: None,
         hype: None,
         azef: None,
+        kimberlite: false,
         searching: false,
         held: None,
     });
@@ -62,6 +64,14 @@ pub(crate) fn pause_azef(g: &mut Game, trigger: CardId, instance: u32) -> bool {
         return false;
     }
     g.identity.ob.as_mut().unwrap().azef = Some(instance);
+    true
+}
+
+pub(crate) fn pause_kimberlite(g: &mut Game, trigger: CardId) -> bool {
+    if !pause(g, trigger) {
+        return false;
+    }
+    g.identity.ob.as_mut().unwrap().kimberlite = true;
     true
 }
 
@@ -140,6 +150,9 @@ pub(crate) fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
     if let Some(instance) = offer.azef {
         return crate::corp::agendas::after_azef(g, instance);
     }
+    if offer.kimberlite {
+        return crate::corp::agendas::after_kimberlite(g, offer.trigger);
+    }
     if let Some(after) = offer.turn {
         return turn::after_ob(g, offer.trigger, after);
     }
@@ -214,6 +227,9 @@ pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static s
     if g.servers.prompt.is_some() {
         return Err("Unsupported suspended Ob install effect");
     }
+    if crate::rig::resources::during_ob(g, offer)? {
+        return Ok(());
+    }
     let id = offer.held.ok_or("Missing Ob card")?;
     let ice = card(id).kind == Kind::Ice;
     let site: Site = g
@@ -248,10 +264,7 @@ pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static s
         g.servers.get_mut(site).unwrap().rezzed = true;
         if card(id).id == "stavka" && matches!(offer.ice, Some(crate::approach::AfterTrash::Fired))
         {
-            let run = g.run.as_mut().ok_or("Missing Ob run")?;
-            if run.server == site.0 {
-                run.ob_rez = Some(offer);
-            }
+            g.run.as_mut().ok_or("Missing Ob run")?.ob_rez = Some(offer);
         }
         servers::after_ice_rez(g, site)?;
         if let Some(run) = &mut g.run
