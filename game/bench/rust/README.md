@@ -578,3 +578,13 @@ The verifier now compares the public target of a repeated trigger. The previous 
 ### Archived queues for performance testing
 
 `trace7-sim replay-policy WORKLOAD SEEDS` is a provisional binary stream for the [frozen throughput benchmark](../neural/README.md#frozen-queue-benchmark). The mode must be `policy`, with the marker seed `frozen-replay`. Supply one registration pair per game. SEEDS is a separate JSON array of full deal seeds. Consecutive ordinals within a prefix must increase by one. A new prefix may start at any ordinal, without revisiting a previous prefix. This keeps the chance stream independent of queue grouping and refill order. Both training commands reject this marker and embedded seed overrides.
+
+### Mixed rez reactions during an approach
+
+From `game/`, run `node --experimental-strip-types bench/rust/rez_mix_probe.ts --verify EXE`. The E51 simulator declined every one of these cases. E54 matched all 28 prefixes across 1,000 decisions including the compact 7 tensors, chance events and priority after the interrupted effects. It also matched all ten previous rez order cases and the 6,912 accepted native-b games. These probes exercise manual timing.
+
+* Working Prototype and Cybersand Harvester may resolve before or after Wave. Accepting the search changes R&D's order even if the Corp chooses no card. Declining before searching leaves R&D untouched.
+* Klevetnik and Ablative Barrier can suspend the same order while the Corp chooses a resource or an install destination. Counters on pending sources wait for the entire printed ability.
+* Echo can join that queue. Preserve the physical source and the original harmonic condition when an earlier reaction opens a prompt. A pending source that left play cannot donate its ability to a replacement.
+
+A new `port-z` run starting at indices 322 and 542 respectively matched 159 of 161 Standard games and 269 of 271 varied games on E54. One game stopped explicitly and three differed at a state or projection field. Passing the existing archive does not establish general parity.
