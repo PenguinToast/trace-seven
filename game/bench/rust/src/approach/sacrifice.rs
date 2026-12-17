@@ -121,12 +121,14 @@ pub(crate) fn available(g: &Game, site: Site) -> bool {
 
 pub(super) fn offer(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if available(g, site) {
-        if card(g.servers.get(site).unwrap().id).id == "hakarl_1_0" && interrupt_lab(g, site) {
+        if card(g.servers.get(site).unwrap().id).id == "hakarl_1_0"
+            && (interrupt_lab(g, site) || interrupt_agenda(g, site))
+        {
             return Ok(());
         }
         if g.phase == Phase::EncounterIce
             && g.identity.ob.is_none()
-            && g.run.as_ref().is_some_and(|r| r.ob_rez.is_none())
+            && crate::reactions::ob_rez(g).is_none()
             && card(g.servers.get(site).unwrap().id).id == "stavka"
         {
             return crate::encounter::offer_stavka(g, site);
@@ -136,10 +138,7 @@ pub(super) fn offer(g: &mut Game, site: Site) -> Result<(), &'static str> {
                 .agenda_id()
                 .is_some_and(|id| card(id).id == "send_a_message")
             && card(g.servers.get(site).unwrap().id).id == "hakarl_1_0";
-        if (!message
-            && g.phase != Phase::ApproachIce
-            && g.identity.ob_rez.is_none()
-            && g.run.as_ref().is_none_or(|r| r.ob_rez.is_none()))
+        if (!message && g.phase != Phase::ApproachIce && crate::reactions::ob_rez(g).is_none())
             || g.identity.ob.is_some()
         {
             return Err("Unsupported nested sacrifice on rez");
@@ -169,7 +168,7 @@ pub(crate) fn choose(g: &mut Game, source: Site, a: Action) -> Result<(), &'stat
     let p = g.servers.get(source).ok_or("Missing ice source")?;
     // Stavka still offers to trash outside a run. The resulting strength
     // bonus is run-scoped and Ob has already consumed its once-per-turn use.
-    if g.run.is_none() && g.identity.ob_rez.is_some() && card(p.id).id == "stavka" {
+    if g.run.is_none() && crate::reactions::ob_rez(g).is_some() && card(p.id).id == "stavka" {
         if g.identity.corp_used != Some(g.serial) {
             return Err("Unsupported unspent Ob during Stavka rez");
         }
@@ -214,7 +213,7 @@ pub(crate) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &
         }
     }
     let (old, yakov) = crate::servers::roots::trash_for_ob(g, site);
-    if old.rezzed && crate::identity::ob::pause_ice(g, old.id, after, yakov) {
+    if old.rezzed && crate::identity::ob::pause_ice(g, old.id, after, yakov)? {
         if g.run.as_ref().is_some_and(|r| r.ganked.is_some()) {
             return Err("Unsupported Ob installation during Ganked ice trash");
         }

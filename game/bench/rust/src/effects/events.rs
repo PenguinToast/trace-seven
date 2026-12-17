@@ -6,6 +6,7 @@ mod board;
 mod run_choices;
 mod selection;
 mod setup;
+pub(crate) use crate::reactions::hq::sabotage_trash;
 pub(crate) use board::finish_dive;
 pub(crate) use run_choices::finish_aside;
 pub(crate) use setup::completed as after_setup;
@@ -371,7 +372,7 @@ fn resume(g: &mut Game) -> Result<(), &'static str> {
 pub(crate) fn before_breach(g: &mut Game) -> Result<bool, &'static str> {
     match g.resolving.map(|id| card(id).id.as_str()) {
         Some("chastushka") => {
-            sabotage(g, "chastushka", 4)?;
+            sabotage(g, 4)?;
             return Ok(true);
         }
         Some("burner") if g.run.as_ref().unwrap().server == "hq" => {
@@ -713,14 +714,14 @@ pub(crate) fn after_cost(g: &mut Game, name: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn sabotage(g: &mut Game, name: &str, n: usize) -> Result<(), &'static str> {
+fn sabotage(g: &mut Game, n: usize) -> Result<(), &'static str> {
     g.effect.mode = Some("sabotage");
     g.modes_left = n;
-    if g.deal.corp.hand.is_empty() {
-        return trash_sabotage(g, name);
-    }
     g.side = Side::Corp;
     g.phase = Phase::Effect;
+    if g.deal.corp.hand.is_empty() {
+        return trash_sabotage(g);
+    }
     Ok(())
 }
 
@@ -741,28 +742,9 @@ pub(crate) fn sabotage_options(g: &Game, picked: &[usize], amount: usize, out: &
     }
 }
 
-fn trash_sabotage(g: &mut Game, name: &str) -> Result<(), &'static str> {
+fn trash_sabotage(g: &mut Game) -> Result<(), &'static str> {
     let picked = std::mem::take(&mut g.effect.selected);
-    sabotage_trash(g, picked, g.modes_left);
-    after_cost(g, name)
-}
-
-pub(crate) fn sabotage_trash(g: &mut Game, mut picked: Vec<usize>, amount: usize) {
-    for &i in &picked {
-        g.archive(g.deal.corp.hand[i], false);
-    }
-    let n = g.deal.corp.deck.len().min(amount - picked.len());
-    if !picked.is_empty() && card(g.identities[0]).id == "au_co_the_gold_standard_in_clones" {
-        g.servers.clone_power = g.servers.clone_power.saturating_add(1);
-    }
-    picked.sort_unstable();
-    for i in picked.into_iter().rev() {
-        g.deal.corp.hand.remove(i);
-    }
-    for _ in 0..n {
-        let id = g.deal.corp.deck.remove(0);
-        g.archive(id, false);
-    }
+    sabotage_trash(g, &picked, g.modes_left, |g| after_cost(g, "chastushka"))
 }
 
 pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'static str> {
@@ -858,7 +840,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                     return Ok(());
                 }
             }
-            return trash_sabotage(g, name);
+            return trash_sabotage(g);
         }
         "lie_low" => {
             if let Some(n) = a.contribution {

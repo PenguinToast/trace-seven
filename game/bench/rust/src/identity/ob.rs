@@ -9,12 +9,6 @@ use crate::servers::{self, Site};
 
 const ID: &str = "ob_superheavy_logistics_extract_export_excel";
 
-#[derive(Debug, Clone, Copy)]
-enum Yakov {
-    Order(CardId, Option<Site>),
-    AfterOb,
-}
-
 // The effect that caused the trash determines the continuation. The
 // physical card that went to Archives only determines Ob's search price.
 #[derive(Debug, Clone, Copy)]
@@ -27,6 +21,7 @@ enum After {
     Azef(u32),
     Kimberlite,
     Lamplighter,
+    TrashWindow,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -34,8 +29,6 @@ pub(crate) struct Offer {
     pub(crate) resume: Phase,
     trigger: CardId,
     after: After,
-    yakov: Option<Yakov>,
-    inert: bool,
     searching: bool,
     pub(crate) held: Option<CardId>,
 }
@@ -53,26 +46,28 @@ pub(crate) fn available(g: &Game) -> bool {
     super::corp(g) == ID && g.identity.corp_used != Some(g.serial)
 }
 
-fn begin(g: &mut Game, trigger: CardId, after: After, yakov: Option<YakovSource>) -> bool {
-    if !available(g) {
-        return false;
-    }
-    g.identity.ob = Some(Offer {
+fn offer(g: &Game, trigger: CardId, after: After) -> Offer {
+    Offer {
         resume: g.phase,
         trigger,
         after,
-        yakov: yakov.map(|(id, site)| Yakov::Order(id, site)),
-        inert: matches!(after, After::Turn(_)) && runner_trash(trigger),
         searching: false,
         held: None,
-    });
+    }
+}
+
+fn begin(g: &mut Game, trigger: CardId, after: After) -> bool {
+    if !available(g) {
+        return false;
+    }
+    g.identity.ob = Some(offer(g, trigger, after));
     g.side = Side::Corp;
     g.phase = Phase::Identity;
     true
 }
 
 pub(crate) fn pause(g: &mut Game, trigger: CardId) -> bool {
-    begin(g, trigger, After::Ability, None)
+    begin(g, trigger, After::Ability)
 }
 
 pub(crate) fn lamplighter(g: &mut Game, _: Action) -> Result<(), &'static str> {
@@ -81,20 +76,63 @@ pub(crate) fn lamplighter(g: &mut Game, _: Action) -> Result<(), &'static str> {
     if card(id).id != "lamplighter" || g.identity.ob.is_some() {
         return Err("Invalid nested Lamplighter trash");
     }
-    if begin(g, id, After::Lamplighter, None) {
+    if begin(g, id, After::Lamplighter) {
         return Ok(());
     }
     crate::reactions::resume(g)
 }
 
-// These printed effects match their own trash even when the Corp
-// trashes the card. Manual priority orders them before the condition
-// (trashed by the Runner) is checked at resolution.
-pub(crate) fn runner_trash(trigger: CardId) -> bool {
-    matches!(
-        card(trigger).id.as_str(),
-        "calvin_b4l3y" | "nanoetching_matrix" | "vaporframe_fabricator" | "public_access_plaza"
-    )
+// Match all effects on this trash receipt before anybody resolves.
+// The receipt owns the instruction that follows these reactions.
+// In particular Yákov can leave play during the replacement card's rez.
+fn trash(
+    g: &mut Game,
+    trigger: CardId,
+    after: After,
+    yakov: Option<YakovSource>,
+) -> Result<bool, &'static str> {
+    use crate::reactions::{self, Source, Window};
+    let ob = available(g);
+    let printed = reactions::triggers(trigger).trash;
+    if !(ob || printed && yakov.is_some()) {
+        return Ok(false);
+    }
+    let mut w = Window::ob_trash(offer(g, trigger, after));
+    let archived = || {
+        Source::archive(
+            g,
+            g.discard[0]
+                .len()
+                .checked_sub(1)
+                .ok_or("Missing trash receipt")?,
+        )
+    };
+    if printed {
+        // These intrinsic abilities require Runner trash for their payout.
+        w.push(archived()?, "trash", |g, _| reactions::resume(g));
+    }
+    if ob {
+        w.push(Source::identity(g, Side::Corp), "trash", |g, _| {
+            let parent = reactions::ob_trash(g).ok_or("Missing trash parent")?;
+            g.identity.ob = Some(Offer {
+                after: After::TrashWindow,
+                ..parent
+            });
+            Ok(())
+        });
+    }
+    if let Some((_, site)) = yakov {
+        let source = match site {
+            Some(s) => Source::installed(g, s)?,
+            None => archived()?,
+        };
+        w.push(source, "trash", |g, _| {
+            g.credits[0] += 2;
+            reactions::resume(g)
+        });
+    }
+    w.start(g)?;
+    Ok(true)
 }
 
 pub(crate) fn pause_turn(
@@ -102,43 +140,12 @@ pub(crate) fn pause_turn(
     trigger: CardId,
     after: AfterTrash,
     yakov: Option<YakovSource>,
-) -> bool {
-    begin(g, trigger, After::Turn(after), yakov)
+) -> Result<bool, &'static str> {
+    trash(g, trigger, After::Turn(after), yakov)
 }
 
 pub(crate) fn ordering(g: &Game) -> bool {
-    g.identity
-        .ob
-        .is_some_and(|o| o.inert || matches!(o.yakov, Some(Yakov::Order(..))))
-}
-
-// A trashed Yákov is already in Archives when the Corp picks the order.
-fn order(g: &Game, offer: Offer) -> Option<[Action; 2]> {
-    let ob = Action {
-        kind: "choice",
-        purpose: Some("order"),
-        trigger: Some("trash"),
-        id: Some(g.identities[0]),
-        ..Action::default()
-    };
-    if offer.inert {
-        let source = Action {
-            id: Some(offer.trigger),
-            archives: Some(g.discard[0].len() - 1),
-            ..ob
-        };
-        return Some([source, ob]);
-    }
-    let Yakov::Order(id, site) = offer.yakov? else {
-        return None;
-    };
-    let yakov = Action {
-        id: Some(id),
-        site,
-        archives: site.is_none().then(|| g.discard[0].len() - 1),
-        ..ob
-    };
-    Some([ob, yakov])
+    crate::reactions::ordering(g) && crate::reactions::ob_trash(g).is_some()
 }
 
 pub(crate) fn pause_ice(
@@ -146,12 +153,12 @@ pub(crate) fn pause_ice(
     trigger: CardId,
     after: crate::approach::AfterTrash,
     yakov: Option<YakovSource>,
-) -> bool {
-    begin(g, trigger, After::Ice(after), yakov)
+) -> Result<bool, &'static str> {
+    trash(g, trigger, After::Ice(after), yakov)
 }
 
 pub(crate) fn pause_letheia(g: &mut Game, trigger: CardId, site: Site, position: usize) -> bool {
-    begin(g, trigger, After::Letheia(site, position), None)
+    begin(g, trigger, After::Letheia(site, position))
 }
 
 pub(crate) fn pause_azef(
@@ -159,16 +166,16 @@ pub(crate) fn pause_azef(
     trigger: CardId,
     instance: u32,
     yakov: Option<YakovSource>,
-) -> bool {
-    begin(g, trigger, After::Azef(instance), yakov)
+) -> Result<bool, &'static str> {
+    trash(g, trigger, After::Azef(instance), yakov)
 }
 
 pub(crate) fn pause_kimberlite(g: &mut Game, trigger: CardId) -> bool {
-    begin(g, trigger, After::Kimberlite, None)
+    begin(g, trigger, After::Kimberlite)
 }
 
 pub(crate) fn pause_hype(g: &mut Game, trigger: CardId, target: u32) -> bool {
-    begin(g, trigger, After::Hype(target), None)
+    begin(g, trigger, After::Hype(target))
 }
 
 fn candidates(g: &Game, offer: Offer) -> impl Iterator<Item = (usize, CardId)> + '_ {
@@ -186,10 +193,6 @@ fn candidates(g: &Game, offer: Offer) -> impl Iterator<Item = (usize, CardId)> +
 }
 
 pub(super) fn menu(g: &Game, offer: Offer, out: &mut Vec<Action>) {
-    if let Some(choices) = order(g, offer) {
-        out.extend(choices);
-        return;
-    }
     let choice = Action {
         kind: "choice",
         ..Default::default()
@@ -239,9 +242,6 @@ pub(super) fn menu(g: &Game, offer: Offer, out: &mut Vec<Action>) {
 pub(crate) fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
     g.identity.ob = None;
     g.phase = offer.resume;
-    if matches!(offer.yakov, Some(Yakov::AfterOb)) {
-        g.credits[0] += 2;
-    }
     match offer.after {
         After::Azef(instance) => return crate::corp::agendas::after_azef(g, instance),
         After::Kimberlite => return crate::corp::agendas::after_kimberlite(g, offer.trigger),
@@ -251,7 +251,7 @@ pub(crate) fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
             return servers::roots::after_letheia(g, offer.trigger, site, position);
         }
         After::Hype(target) => return servers::roots::hype_advance(g, target),
-        After::Lamplighter => return crate::reactions::resume(g),
+        After::Lamplighter | After::TrashWindow => return crate::reactions::resume(g),
         After::Ability => {}
     }
     match card(offer.trigger).id.as_str() {
@@ -285,23 +285,6 @@ fn shuffle(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
 }
 
 pub(super) fn apply(g: &mut Game, mut offer: Offer, a: Action) -> Result<(), &'static str> {
-    if let Some(choices) = order(g, offer) {
-        if !choices.contains(&a) {
-            return Err("Invalid Ob trash order");
-        }
-        if offer.inert {
-            // Either order leaves only Ob's yes/no question. No Runner
-            // trash benefit can resolve after the Corp's own action.
-            offer.inert = false;
-        } else if a == choices[0] {
-            offer.yakov = Some(Yakov::AfterOb);
-        } else {
-            g.credits[0] += 2;
-            offer.yakov = None;
-        }
-        g.identity.ob = Some(offer);
-        return Ok(());
-    }
     if !offer.searching {
         if !a.answer.ok_or("Missing Ob response")? {
             return resume(g, offer);
@@ -356,7 +339,7 @@ pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static s
         && run.server == site.0
     {
         if matches!(
-            offer.after,
+            crate::reactions::ob_trash(g).unwrap_or(offer).after,
             After::Ice(crate::approach::AfterTrash::Mic(Phase::ApproachIce))
         ) && run.position == site.2 + 1
         {
@@ -379,52 +362,13 @@ pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static s
     if ice {
         servers::check_ice_rez(g, id)?;
         g.servers.get_mut(site).unwrap().rezzed = true;
-        if g.active == Side::Corp
-            && g.run.is_none()
-            && card(g.identities[1]).id == crate::rig::offers::BARRY
-        {
-            g.identity.ob_rez = Some(offer);
-        } else if card(id).id == "stavka" {
-            if let Some(run) = g.run.as_mut() {
-                if matches!(offer.after, After::Ice(crate::approach::AfterTrash::Fired)) {
-                    run.ob_rez = Some(offer);
-                }
-            } else {
-                g.identity.ob_rez = Some(offer);
-            }
-        }
-        servers::after_ice_rez(g, site)?;
-        if crate::rig::offers::waiting_for_barry(g) {
-            if g.run.as_ref().is_some_and(|run| run.ob_rez.is_some()) {
-                return Err("Unsupported Barry during a nested Stavka rez");
-            }
-            g.identity.ob_rez = Some(offer);
-            return Ok(());
-        }
-        let pending = match g.run.as_mut() {
-            Some(run) => &mut run.ob_rez,
-            None => &mut g.identity.ob_rez,
-        };
-        if pending.is_some() {
-            if g.phase == Phase::IceRez && g.servers.rez_offer == Some(site) {
-                return Ok(());
-            }
-            *pending = None;
-        }
+        let after = servers::roots::rez::AfterRez::Ob(offer);
+        return servers::roots::rez::single(g, site, after);
     } else if !crate::rig::fire::blank(g, site.0) && !crate::corp::rez_timing(g, &card(id).id) {
         // Ob reveals the installed replacement when it cannot be rezzed.
         g.servers.get_mut(site).unwrap().seen = true;
     } else {
-        servers::roots::rez(g, site, 0)?;
-        // A root's own rez effect and the listeners matched by this rez
-        // resolve before the original trash instruction can continue.
-        if g.phase == Phase::RootChoice && crate::reactions::resolving(g, "rez") {
-            if g.identity.ob_rez.is_some() {
-                return Err("Unsupported nested Ob rez order");
-            }
-            g.identity.ob_rez = Some(offer);
-            return Ok(());
-        }
+        return servers::roots::rez_with(g, site, 0, servers::roots::rez::AfterRez::Ob(offer));
     }
     if g.winner.is_some() {
         return Ok(());
@@ -482,7 +426,9 @@ mod tests {
         }
         choose(g, |a| a.purpose == Some("trash") && a.id == Some(victim));
         assert_eq!(g.discard[0], [victim]);
-        assert!(crate::reactions::current(g, "turnStart"));
+        assert!(crate::reactions::resolving(g, "turnStart"));
+        assert!(crate::reactions::current(g, "trash"));
+        assert_eq!(crate::reactions::ob_trash(g).unwrap().trigger, victim);
     }
 
     fn excavate(trigger: &str, target: &str) -> Game {

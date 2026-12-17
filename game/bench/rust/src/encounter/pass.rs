@@ -54,6 +54,9 @@ pub(crate) fn begin(g: &mut Game, site: Site) -> Result<(), &'static str> {
 fn movement(g: &mut Game) -> Result<(), &'static str> {
     g.phase = Phase::Movement;
     g.side = Side::Runner;
+    if g.run.as_ref().is_some_and(|r| r.stop_requested) {
+        return crate::run::finish_after_pass(g);
+    }
     Ok(())
 }
 

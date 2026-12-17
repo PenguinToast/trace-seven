@@ -34,9 +34,9 @@ pub struct Run {
     pub(crate) publicity: i16,
     pub(crate) successful: bool,
     pub(crate) virtuoso: Option<u32>,
-    // A successful run can end before breach. All its matched success
-    // reactions still resolve before the run-end window opens.
-    pub(crate) stop_before_breach: bool,
+    // A paid stop can precede the final reaction to a pass or successful
+    // run. Keep its phase, credits and settled rows until the owner returns.
+    pub(crate) stop_requested: bool,
     // Terminal effects leave the interrupted run window on the table.
     // The public run timing can differ from the prompt phase. Capture
     // it before lethal damage discards the stack of suspended reactions.
@@ -100,7 +100,6 @@ pub struct Run {
     pub(crate) brasilia: Option<crate::approach::brasilia::State>,
     pub(crate) mitra: Option<crate::approach::mitra::Prompt>,
     pub(crate) vacated: bool,
-    pub(crate) ob_rez: Option<crate::identity::ob::Offer>,
     pub(crate) window_target: Option<u32>,
     // Payment is complete while an outside-pool spend trigger is resolving.
     paid_access: bool,
@@ -152,7 +151,6 @@ pub struct Run {
     // Starlit Knight snapshots the tag count on each encounter. Keep its
     // grants for this physical installation, even after moving inward.
     pub(crate) starlit: Vec<(u32, u8)>,
-    pub(crate) thunder_order: Option<crate::approach::ThunderOrder>,
     pub(crate) weakened_ice: Vec<u32>,
     pub(crate) access_lock: bool,
     pub(crate) approached: bool,
@@ -578,7 +576,13 @@ pub(crate) fn finish(g: &mut Game) {
         }
     }
     crate::encounter::complete_fire(g);
-    if let Err(reason) = crate::encounter::encounter_end(g, after_encounter_end) {
+    let finish = if crate::reactions::current(g, "passIce") {
+        g.run.as_mut().unwrap().stop_requested = true;
+        crate::encounter::return_to_pass
+    } else {
+        after_encounter_end
+    };
+    if let Err(reason) = crate::encounter::encounter_end(g, finish) {
         g.run.as_mut().unwrap().interrupt = Some(reason);
     }
 }
@@ -589,6 +593,12 @@ fn after_encounter_end(g: &mut Game) -> Result<(), &'static str> {
     if g.run.as_ref().is_some_and(|r| r.encounter.is_some()) {
         crate::breakers::pass_ice(g);
     }
+    finish_after_pass(g)
+}
+
+// Encounter-end and boost cleanup have already run when the suspended
+// pass finally returns. Neither is replayed on the settled outer ice.
+pub(crate) fn finish_after_pass(g: &mut Game) -> Result<(), &'static str> {
     if let Some(r) = &mut g.run {
         r.displaced_boosts.clear();
         if r.ganked.take().is_some() {
@@ -874,7 +884,7 @@ fn after_success(g: &mut Game) -> Result<(), &'static str> {
     if g.run
         .as_ref()
         .ok_or("Missing successful run")?
-        .stop_before_breach
+        .stop_requested
     {
         finish(g);
         return Ok(());

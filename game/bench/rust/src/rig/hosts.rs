@@ -69,6 +69,7 @@ pub(crate) fn suppressible(ice: CardId) -> bool {
                 | "klevetnik"
                 | "akhet"
                 | "echo"
+                | "ezam"
                 | "wave"
                 | "boto"
                 | "biawak"
@@ -538,6 +539,48 @@ mod tests {
         pick(&mut g, |a| a.site == Some(("rd", true, 0)));
         assert_eq!(g.servers.sites[1].ice[0].advancement, 4);
         assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn hush_blocks_only_its_ezam_swap_and_follows_the_host_when_swapped() {
+        let hq = ("hq", true, 0);
+        let rd = ("rd", true, 0);
+        let mut g = crate::menu::test_game(Side::Runner, &["hush"], 4, 10);
+        g.servers.sites[0].ice.push(ice("ezam", 1));
+        g.servers.sites[1].ice.push(ice("ezam", 2));
+        pick(&mut g, |a| a.kind == "play");
+        pick(&mut g, |a| a.site == Some(hq));
+        pass(&mut g, 2);
+
+        let mut run = g.clone();
+        pick(&mut run, |a| a.kind == "run" && a.server == Some("hq"));
+        pass(&mut run, 4);
+        let e = run.run.as_ref().unwrap().encounter.as_ref().unwrap();
+        assert_eq!((e.count, e.printed_limit), (2, Some(2)));
+
+        g.side = Side::Corp;
+        g.active = Side::Corp;
+        g.clicks[0] = 3;
+        let swaps = |g: &Game| {
+            let mut out = Vec::new();
+            g.actions(&mut out);
+            out.retain(|a| a.kind == "ability" && a.id == id("ezam").ok());
+            out
+        };
+        let options = swaps(&g);
+        assert_eq!(options.len(), 1);
+        assert_eq!(options[0].site, Some(rd));
+        let blocked = Action {
+            site: Some(hq),
+            ..options[0]
+        };
+        assert!(crate::servers::roots::activate(&mut g, blocked).is_err());
+        g.apply(options[0]).unwrap();
+        pick(&mut g, |a| a.site == Some(hq));
+        assert_eq!(g.clicks[0], 2);
+        assert!(attached(&g, rd, "hush"));
+        pass(&mut g, 2);
+        assert_eq!(swaps(&g), [blocked]);
     }
 
     #[test]

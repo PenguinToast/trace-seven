@@ -1,116 +1,14 @@
-//! Match each occurrence in instruction order, then in board order.
-//! The shared window handles ownership, revalidation and nested prompts.
+//! Match the entire published group in occurrence order, then in board
+//! order. Only the reaction stack may resume a suspended caller.
 use super::*;
-use crate::game::TriggerSubject;
-use crate::reactions::{Source, Window};
+use crate::reactions::{self, Source, Window, triggers};
 
-fn charge(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    crate::approach::harmonic::charge(g, a.site.ok_or("Missing Echo")?)
-}
+type Result<T = ()> = std::result::Result<T, &'static str>;
 
-fn ability(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    let source = a.site.ok_or("Missing rez source")?;
-    let initiation = source.1 && g.phase == Phase::Initiation;
-    let message = source.1 && g.phase == Phase::Agenda;
-    resolve_rez(g, source)?;
-    if message
-        && !(g.phase == Phase::IceRez
-            && g.servers.rez_resume == Some(Phase::Agenda)
-            && g.servers.rez_offer == Some(source))
-        && (g.phase != Phase::Agenda || g.servers.rez_offer.is_some())
-    {
-        return Err("Unsupported interactive agenda rez while ordering");
-    }
-    if initiation
-        && !crate::approach::lab_interrupted(g)
-        && (g.phase != Phase::Initiation || g.servers.rez_offer.is_some())
-    {
-        return Err("Unsupported nested Laboratory rez interrupt");
-    }
-    Ok(())
-}
-
-fn listener(
-    w: &mut Window,
-    g: &Game,
-    site: Site,
-    target: Option<Site>,
-    harmonic: bool,
-) -> Result<(), &'static str> {
-    let echo = harmonic && g.servers.get(site).is_some_and(|p| card(p.id).id == "echo");
-    w.push_for(
-        Source::installed(g, site)?,
-        "rez",
-        target.map(TriggerSubject::Server),
-        if echo { charge } else { ability },
-    );
-    Ok(())
-}
-
-fn listeners(g: &Game, ice: bool, include_echo: bool) -> Vec<Site> {
-    let mut sites: Vec<_> = sources(g)
-        .filter_map(|(site, p)| {
-            (card(p.id).id == "working_prototype"
-                || (ice && card(p.id).id == "cybersand_harvester"))
-                .then_some(site)
-        })
-        .collect();
-    // An inert Echo still participates in a manual order, even on roots.
-    if include_echo {
-        sites.extend(echo_listeners(g));
-        if sites.len() > 1 {
-            sites.sort_by_key(|site| {
-                (
-                    g.servers.iter().position(|s| s.id == site.0),
-                    !site.1,
-                    site.2,
-                )
-            });
-        }
-    }
-    sites
-}
-
-pub(crate) fn mixed_echo(
-    g: &mut Game,
-    printed: Option<Site>,
-    harmonic: bool,
-) -> Result<(), &'static str> {
-    matched_rez(g, printed, true, Some(harmonic), AfterRez::Priority)
-}
-
-pub(super) fn queue_ice(g: &mut Game, printed: Option<Site>) -> Result<(), &'static str> {
-    // Pure ice orders reach here only after any separate Echo order.
-    matched_rez(g, printed, true, None, AfterRez::Priority)
-}
-
-pub(super) fn root(
-    g: &mut Game,
-    printed: Option<Site>,
-    after: AfterRez,
-) -> Result<(), &'static str> {
-    matched_rez(g, printed, false, Some(false), after)
-}
-
-fn matched_rez(
-    g: &mut Game,
-    printed: Option<Site>,
-    ice: bool,
-    echo: Option<bool>,
-    after: AfterRez,
-) -> Result<(), &'static str> {
-    let mut window = after.window(g);
-    for site in printed.into_iter().chain(listeners(g, ice, echo.is_some())) {
-        listener(&mut window, g, site, None, echo == Some(true))?;
-    }
-    window.start(g)
-}
-
-/// The window owns its caller's continuation even when zero listeners
-/// match. A nested agenda must finish exactly once, after the last effect.
 #[derive(Clone, Copy)]
 pub(crate) enum AfterRez {
     Priority,
+    Ob(crate::identity::ob::Offer),
     Agenda,
     Install,
 }
@@ -122,7 +20,8 @@ impl AfterRez {
             "rez",
             Phase::RootChoice,
             match self {
-                Self::Priority => finish,
+                Self::Priority => |_| Ok(()),
+                Self::Ob(offer) => return Window::ob_rez(g, offer),
                 Self::Agenda | Self::Install => crate::corp::finish_agenda,
             },
         )
@@ -139,74 +38,167 @@ pub(super) fn replaces(g: &Game, site: Site, id: CardId) -> bool {
         })
 }
 
-// Legacy singleton handlers own their own continuation. Leave these
-// consumers in control until their prompts become ordinary listeners.
-pub(crate) fn single(g: &mut Game, site: Site, after: AfterRez) -> Result<bool, &'static str> {
-    let id = g.servers.get(site).ok_or("Missing rezzed ice")?.id;
-    if replaces(g, site, id)
-        || (!matches!(after, AfterRez::Install)
-            && crate::identity::text(g, Side::Runner) == crate::rig::offers::BARRY)
-        || crate::rig::hosts::attached(g, site, "saci")
-        || g.run.as_ref().is_some_and(|r| {
-            r.encounter.is_some()
-                || active(g, Some(r.server), "brasilia_government_grid")
-                || crate::identity::text(g, Side::Corp)
-                    == "thunderbolt_armaments_peace_through_power"
-        })
-        || matches!(after, AfterRez::Agenda)
-            && !active(g, None, "working_prototype")
-            && !active(g, None, "cybersand_harvester")
-    {
-        return Ok(false);
-    }
-    ice(g, &[site], after)?;
-    Ok(true)
+fn ability(g: &mut Game, a: Action) -> Result {
+    let site = a.site.ok_or("Missing rez source")?;
+    resolve_rez(g, site)
 }
 
-pub(super) fn laboratory(g: &mut Game, targets: [Site; 2]) -> Result<(), &'static str> {
+fn charge(g: &mut Game, a: Action) -> Result {
+    crate::approach::harmonic::charge(g, a.site.ok_or("Missing Echo")?)
+}
+
+fn grant(g: &mut Game, _: Action) -> Result {
+    let Some(site) = reactions::target_site(g) else {
+        return Ok(());
+    };
+    let instance = g.servers.get(site).unwrap().instance;
+    crate::approach::grant(g, instance)
+}
+
+fn listeners(g: &Game, ice: bool) -> Vec<Site> {
+    // Active Corp cards in referee order. A root observes rez of ice on
+    // the attacked server or elsewhere, depending on its own condition.
+    let mut sites = vec![];
+    for s in g.servers.iter() {
+        for (i, p) in s.ice.iter().enumerate() {
+            let site = (s.id, true, i);
+            if p.rezzed && triggers(p.id).on_rez && !crate::rig::hosts::attached(g, site, "hush") {
+                sites.push(site);
+            }
+        }
+        if crate::rig::fire::blank(g, s.id) {
+            continue;
+        }
+        for (i, p) in s.root.iter().enumerate() {
+            if !p.rezzed || !triggers(p.id).on_rez {
+                continue;
+            }
+            let eligible = match card(p.id).id.as_str() {
+                "working_prototype" => true,
+                "cybersand_harvester" => ice,
+                "brasilia_government_grid" => {
+                    ice && p.extra.brasilia != Some(g.serial)
+                        && g.run
+                            .as_ref()
+                            .is_some_and(|r| !r.ended && !r.standalone && r.server == s.id)
+                }
+                _ => false,
+            };
+            if eligible {
+                sites.push((s.id, false, i));
+            }
+        }
+    }
+    sites
+}
+
+pub(super) fn root(g: &mut Game, printed: Option<Site>, after: AfterRez) -> Result {
+    let mut w = after.window(g);
+    // An inert Echo participates in manual ordering even on a root rez.
+    for site in printed.into_iter().chain(listeners(g, false)) {
+        w.push(Source::installed(g, site)?, "rez", ability);
+    }
+    w.start(g)
+}
+
+pub(crate) fn single(g: &mut Game, site: Site, after: AfterRez) -> Result {
+    let site = crate::servers::retire_ice(g, site)?;
+    ice(g, &[site], after)
+}
+
+pub(super) fn laboratory(g: &mut Game, targets: [Site; 2]) -> Result {
     ice(g, &targets, AfterRez::Priority)
 }
 
-// All targets have been published before matching any occurrences.
-// Selection order, then intrinsic, then board order, including an Echo
-// that was rezzed last. Repeated sources retain per-target labels.
-fn ice(g: &mut Game, targets: &[Site], after: AfterRez) -> Result<(), &'static str> {
-    let sites = listeners(g, true, true);
+fn ice(g: &mut Game, targets: &[Site], after: AfterRez) -> Result {
+    let sites = listeners(g, true);
+    let mut w = after.window(g);
     g.rig.ice_rez = Some(g.serial);
-    let mut window = after.window(g);
     for &target in targets {
-        if matches!(after, AfterRez::Install)
-            && crate::identity::text(g, Side::Runner) == crate::rig::offers::BARRY
+        let id = g
+            .servers
+            .get(target)
+            .ok_or("Missing ice at publication")?
+            .id;
+        let suppressed = crate::rig::hosts::attached(g, target, "hush");
+        // A priority payment outside approach can still owe liability.
+        // Ob explicitly paid it before publication. Grouped free rezzes
+        // and install-and-rez agendas waive these additional costs.
+        if !suppressed
+            && matches!(after, AfterRez::Priority)
+            && !matches!(
+                g.phase,
+                Phase::ApproachIce | Phase::Agenda | Phase::Initiation
+            )
+            && !crate::servers::trust_rez(g)
+            && matches!(card(id).id.as_str(), "piranhas" | "valentao")
+            && crate::identity::editorial::bad_pub(g)
         {
-            window.push(
-                Source::identity(g, Side::Runner),
-                "rez",
-                crate::rig::offers::barry_reaction,
-            );
+            return Err("Unsupported nested rez publicity prevention");
         }
-        if crate::approach::brasilia::intrinsic(g, target) {
-            listener(&mut window, g, target, None, false)?;
+        if triggers(id).rez && !suppressed {
+            w.push(Source::installed(g, target)?, "rez", ability);
         } else {
+            // Validate suppression even on cards without a rez ability.
             crate::approach::on_rez(g, target)?;
         }
-        let harmonic = card(g.servers.get(target).unwrap().id)
-            .subtypes
-            .iter()
-            .any(|t| t == "harmonic");
+        if crate::identity::text(g, Side::Runner) == crate::rig::offers::BARRY {
+            w.push_installed(
+                g,
+                Source::identity(g, Side::Runner),
+                "rez",
+                target,
+                crate::rig::offers::barry_reaction,
+            )?;
+        }
+        if crate::identity::corp(g) == "thunderbolt_armaments_peace_through_power"
+            && g.run.as_ref().is_some_and(|r| !r.ended && !r.standalone)
+            && card(id)
+                .subtypes
+                .iter()
+                .any(|s| matches!(s.as_str(), "ap" | "destroyer"))
+        {
+            w.push_installed(g, Source::identity(g, Side::Corp), "rez", target, grant)?;
+        }
+        for (i, p) in g.rig.active(g.serial) {
+            if p.host == Some(target) && triggers(p.id).on_rez && card(p.id).id == "saci" {
+                w.push_installed(g, Source::rig(g, i)?, "rez", target, |g, _| {
+                    g.credits[1] += 3;
+                    Ok(())
+                })?;
+            }
+        }
+        let harmonic = card(id).subtypes.iter().any(|s| s == "harmonic");
         for &source in &sites {
-            listener(&mut window, g, source, Some(target), harmonic)?;
+            let name = &card(g.servers.get(source).unwrap().id).id;
+            let handler = match name.as_str() {
+                "echo" if harmonic => charge,
+                "brasilia_government_grid" => crate::approach::brasilia::boost,
+                _ => ability,
+            };
+            w.push_installed(g, Source::installed(g, source)?, "rez", target, handler)?;
         }
     }
-    window.start(g)
+    w.start(g)
 }
 
-fn finish(g: &mut Game) -> Result<(), &'static str> {
-    if !crate::reactions::resolving(g, "rez")
-        && let Some(offer) = g.identity.ob_rez
-        && offer.held.is_some_and(|id| card(id).kind != Kind::Ice)
-    {
-        g.identity.ob_rez = None;
-        return crate::identity::ob::resume(g, offer);
+#[cfg(test)]
+pub(crate) fn assert_message_prompt(g: &Game) {
+    assert!(reactions::current(g, "rez"));
+    assert_eq!(g.side, Side::Corp);
+    assert_eq!(
+        g.servers.agenda_id(),
+        crate::catalog::id("send_a_message").ok()
+    );
+    if reactions::ordering(g) {
+        assert_eq!(g.phase, Phase::RootChoice);
+    } else {
+        assert_eq!(g.phase, Phase::IceRez);
+        assert!(
+            g.servers.rez_offer.is_some() || g.run.as_ref().is_some_and(|r| r.brasilia.is_some())
+        );
     }
-    Ok(())
+    if let Some(run) = &g.run {
+        assert_eq!(crate::tensor::run_phase(g, run), "breach");
+    }
 }

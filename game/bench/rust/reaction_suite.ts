@@ -1,0 +1,33 @@
+/** All legal manual timing scenarios. Each probe retains its --case N CLI for diagnosis. */
+import { parseArgs } from 'node:util'
+import { check as run_end } from './run_end_probe.ts'
+import { check as turn } from './turn_probe.ts'
+import { check as success } from './success_probe.ts'
+import { check as nested } from './nested_probe.ts'
+import { check as breach } from './breach_probe.ts'
+import { check as forced } from './forced_probe.ts'
+import { check as score_order } from './score_order_probe.ts'
+import { check as steal_order } from './steal_order_probe.ts'
+import { check as entry } from './entry_probe.ts'
+import { check as pass } from './pass_probe.ts'
+import { check as rez_window } from './rez_window_probe.ts'
+import { check as ob_window } from './ob_window_probe.ts'
+
+const suites = {
+  run_end, turn, success, nested, breach, forced,
+  score_order, steal_order, entry, pass, rez_window, ob_window,
+}
+
+if (import.meta.main) {
+  const { values } = parseArgs({ options: { verify: { type: 'string' } } })
+  if (!values.verify) throw Error('Expected --verify EXE')
+  let cases = 0, steps = 0, failures = 0
+  for (const [suite, run] of Object.entries(suites)) {
+    const result = run({ verify: values.verify, quiet: true })
+    console.log(JSON.stringify({ suite, ...result }))
+    cases += result.total
+    steps += result.decisions
+    failures += result.total - result.matched
+  }
+  console.log(JSON.stringify({ cases, steps, failures }))
+}

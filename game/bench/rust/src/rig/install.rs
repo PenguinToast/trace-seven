@@ -318,7 +318,7 @@ fn listener(g: &mut Game, a: Action) -> Result {
                 challenge::cookbook(g, i);
             }
         }
-        "avgustina_ivanovskaya" => challenge::Sabotage::Avgustina.begin(g),
+        "avgustina_ivanovskaya" => return challenge::Sabotage::Avgustina.begin(g),
         "the_nihilist" => *p.virus.get_or_insert(0) += 2,
         _ => return Err("Unknown install listener"),
     }

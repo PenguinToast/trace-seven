@@ -782,10 +782,7 @@ pub(crate) fn draw_corp(g: &mut Game, count: usize) -> bool {
 // Only operation psi games automatically commit zero for a player who
 // cannot pay. A sealed first bid must not debit either player's credits.
 fn manifold_result(g: &mut Game, end: bool) -> Result<(), &'static str> {
-    g.run
-        .as_mut()
-        .ok_or("Missing Manifold run")?
-        .stop_before_breach |= end;
+    g.run.as_mut().ok_or("Missing Manifold run")?.stop_requested |= end;
     crate::reactions::resume(g)
 }
 

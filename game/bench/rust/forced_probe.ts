@@ -5,8 +5,7 @@
  * node --experimental-strip-types bench/rust/forced_probe.ts [--case N] [--verify EXE]
  * Cases 0–2 keep Konjin. Cases 3–5 trash it to fire its gained subroutine.
  */
-import { spawnSync } from 'node:child_process'
-import { parseArgs } from 'node:util'
+import { reactionCases, runCases } from './reaction_check.ts'
 import { validate, type Deck } from '../../catalog.ts'
 import { canPair } from '../../lists.ts'
 import { trace } from './oracle.ts'
@@ -85,24 +84,6 @@ export function probe(plan: Plan, trash = false) {
   throw Error('No return from forced encounter for ' + plan)
 }
 
-if (import.meta.main) {
-  const { values } = parseArgs({ options: { case: { type: 'string' }, verify: { type: 'string' } } })
-  const cases = [false, true].flatMap(trash => plans.map(plan => ({ plan, trash })))
-  if (values.case !== undefined && !cases[Number(values.case)]) throw Error('Unknown forced encounter case')
-  for (const [index, { plan, trash }] of cases.entries()) {
-    if (values.case !== undefined && index !== Number(values.case)) continue
-    const rows = probe(plan, trash)
-    const input = rows.map(row => JSON.stringify(row) + '\n').join('')
-    if (!values.verify) { process.stdout.write(input); continue }
-    const result = spawnSync(values.verify, ['verify', '-'], { input, encoding: 'utf8', windowsHide: true })
-    if (result.error) throw result.error
-    if (!result.stdout) throw Error('Verifier failed: ' + result.stderr)
-    const r = JSON.parse(result.stdout), steps = rows.length - 2
-    const matched = result.status === 1 && r.passed === false && r.games === 1 && r.truncated === 1 &&
-      r.prefixSteps === steps && r.checkedTensors === steps && r.differentTensors === 0 &&
-      r.mismatched === 0 && r.unsupported === 0
-    console.log(JSON.stringify({ index, plan, trash, steps, matched, prefix: r.prefixSteps,
-      first: r.firstUnsupported ?? r.ruleFailures[0] ?? r.tensorFailures[0] }))
-    if (!matched) process.exitCode = 1
-  }
-}
+export const check = reactionCases([false, true].flatMap(trash => plans.map(plan => ({ plan, trash }))),
+  ({ plan, trash }) => probe(plan, trash))
+if (import.meta.main) runCases(check)

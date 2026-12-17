@@ -122,7 +122,7 @@ fn score_trigger(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.credits[RUNNER] += 4;
             super::draw::success(g, 1, 0)?;
         }
-        "marrow" => super::challenge::Sabotage::Marrow.begin(g),
+        "marrow" => return super::challenge::Sabotage::Marrow.begin(g),
         "nanuq" | "daeg_first_net_cat" => score_or_steal(g, i, Phase::Trigger),
         "hermes" | "pantograph" => crate::corp::agendas::runner_score_offer(g, i)?,
         _ => return Err("Unknown Runner score source"),

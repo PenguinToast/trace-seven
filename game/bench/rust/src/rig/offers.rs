@@ -1,14 +1,6 @@
 //! Runner installs that suspend priority or the end of the discard phase.
 //! The origin survives a host choice and the entire program review.
 use super::{Action, CardId, Game, Kind, Phase, RUNNER, Side, card};
-use crate::servers::roots::agendas::LabPair;
-
-#[derive(Clone, Copy, Debug)]
-enum Barry {
-    Reaction,
-    Single(crate::servers::Site),
-    Laboratory(LabPair, bool),
-}
 
 #[derive(Clone, Copy, Debug)]
 enum Source {
@@ -23,7 +15,7 @@ enum Source {
     Pantograph,
     Jeitinho,
     Masterwork,
-    Barry(Barry),
+    Barry,
     Artist,
 }
 
@@ -160,25 +152,6 @@ pub(super) fn masterwork(g: &mut Game, source: CardId) {
 
 pub(crate) const BARRY: &str = "barry_baz_wong_tri_maf_veteran";
 
-/// Each ice grants a separate optional install. Check the grip and funds
-/// again after the first install, including all of its own reactions.
-pub(crate) fn laboratory(g: &mut Game, pair: LabPair, first: bool) -> Result<(), &'static str> {
-    if g.rig.offer.is_some() || g.rig.pending.is_some() || g.rig.nested.active() {
-        return Err("Unsupported nested Barry installation during Laboratory");
-    }
-    Offer {
-        source: g.identities[RUNNER],
-        resume: Phase::Initiation,
-        zone: Source::Barry(Barry::Laboratory(pair, first)),
-    }
-    .begin(g);
-    if g.rig.offer.is_none() {
-        // With no legal target the identical second check also has none.
-        return pair.after_barry(g);
-    }
-    Ok(())
-}
-
 /// The shared rez frame has already captured both players' listeners.
 /// Check the current grip and credits only once Barry's turn arrives.
 pub(crate) fn barry_reaction(g: &mut Game, _: Action) -> Result<(), &'static str> {
@@ -188,68 +161,13 @@ pub(crate) fn barry_reaction(g: &mut Game, _: Action) -> Result<(), &'static str
     Offer {
         source: g.identities[RUNNER],
         resume: g.phase,
-        zone: Source::Barry(Barry::Reaction),
+        zone: Source::Barry,
     }
     .begin(g);
     if g.rig.offer.is_some() {
         g.side = Side::Runner;
     }
     Ok(())
-}
-
-pub(crate) fn waiting_for_barry(g: &Game) -> bool {
-    g.phase == Phase::RigChoice
-        && g.rig
-            .offer
-            .is_some_and(|o| matches!(o.zone, Source::Barry(_)))
-}
-
-/// The active player's rez reactions resolve first. During a run the
-/// Runner can therefore install before Envelopment gains its counters.
-pub(crate) fn barry(g: &mut Game, site: crate::servers::Site) -> Result<bool, &'static str> {
-    let source = g.identities[RUNNER];
-    if card(source).id != BARRY {
-        return Ok(false);
-    }
-    let offer = Offer {
-        source,
-        resume: g.phase,
-        zone: Source::Barry(Barry::Single(site)),
-    };
-    let mut actions = Vec::new();
-    offer.options(g, &mut actions);
-    if !actions.iter().any(|a| a.kind == "select") {
-        return Ok(false);
-    }
-    if g.side != Side::Corp || g.rig.offer.is_some() {
-        return Err("Unsupported nested Barry rez continuation");
-    }
-    if g.active == Side::Corp {
-        let message = g.phase == Phase::Agenda
-            && g.servers
-                .agenda_id()
-                .is_some_and(|id| card(id).id == "send_a_message");
-        if g.run.is_some() || (!message && g.identity.ob_rez.is_none()) {
-            return Err("Unsupported nested Barry rez continuation");
-        }
-        crate::servers::after_barry(g, site)?;
-        if g.phase != offer.resume || g.servers.rez_offer.is_some() || g.servers.prompt.is_some() {
-            return Err("Unsupported suspended Corp rez reaction before Barry");
-        }
-    } else if g.phase == Phase::Agenda {
-        // Send a Message has left its old zone, but this installation
-        // interrupts the Runner's still-visible access to that agenda.
-        g.run.as_mut().ok_or("Missing Barry breach")?.stolen_focus = g.servers.agenda_id();
-    } else if !matches!(
-        g.phase,
-        Phase::ApproachIce | Phase::Initiation | Phase::Inward | Phase::ApproachServer
-    ) {
-        return Err("Unsupported nested Barry rez continuation");
-    }
-    g.side = Side::Runner;
-    g.phase = Phase::RigChoice;
-    g.rig.offer = Some(offer);
-    Ok(true)
 }
 
 pub(crate) fn pantograph(g: &mut Game, source: CardId) -> bool {
@@ -349,7 +267,7 @@ impl Offer {
         let connection = matches!(self.zone, Source::Connection);
         let pantograph = matches!(self.zone, Source::Pantograph);
         let masterwork = matches!(self.zone, Source::Masterwork);
-        let barry = matches!(self.zone, Source::Barry(_));
+        let barry = matches!(self.zone, Source::Barry);
         let grip = matches!(
             self.zone,
             Source::Grip
@@ -357,7 +275,7 @@ impl Offer {
                 | Source::Connection
                 | Source::Pantograph
                 | Source::Masterwork
-                | Source::Barry(_)
+                | Source::Barry
                 | Source::Artist
         );
         let stack = matches!(self.zone, Source::Stack);
@@ -460,7 +378,7 @@ impl Offer {
         if a.mode == Some("decline") {
             if matches!(
                 self.zone,
-                Source::Connection | Source::Pantograph | Source::Masterwork | Source::Barry(_)
+                Source::Connection | Source::Pantograph | Source::Masterwork | Source::Barry
             ) {
                 return self.complete(g);
             }
@@ -513,44 +431,10 @@ impl Offer {
         }
         if g.winner.is_none() {
             g.phase = self.resume;
-            if let Source::Barry(Barry::Reaction) = self.zone {
+            if let Source::Barry = self.zone {
                 // Restoring the interrupted phase unwinds the rez frame.
                 // It alone may finish the parent, even after a decline.
-                g.side = Side::Corp;
-                return Ok(());
-            }
-            if let Source::Barry(Barry::Laboratory(pair, first)) = self.zone {
-                g.side = Side::Runner;
-                if first {
-                    return laboratory(g, pair, false);
-                }
-                return pair.after_barry(g);
-            }
-            if let Source::Barry(Barry::Single(site)) = self.zone {
-                g.side = Side::Corp;
-                if g.active == Side::Runner {
-                    // A stolen agenda stays visible while the remaining steal
-                    // listeners and any child rez reactions are still pending.
-                    if self.resume == Phase::Agenda && !crate::reactions::resolving(g, "steal") {
-                        g.run.as_mut().ok_or("Missing Barry breach")?.stolen_focus = None;
-                    }
-                    crate::servers::after_barry(g, site)?;
-                }
-                // Ob's original trash benefit and Send a Message's score
-                // reactions wait for Barry's complete install chain.
-                if let Some(ob) = g.identity.ob_rez.take() {
-                    if g.winner.is_some() {
-                        return Ok(());
-                    }
-                    if g.phase != ob.resume || g.servers.rez_offer.is_some() {
-                        return Err("Unsupported suspended Ob rez reaction after Barry");
-                    }
-                    return crate::identity::ob::resume(g, ob);
-                }
-                if self.resume == Phase::Agenda && g.servers.rez_offer.is_none() {
-                    return crate::corp::finish_agenda(g);
-                }
-                return Ok(());
+                return crate::reactions::restore_interrupt(g, "rez");
             }
         }
         Ok(())

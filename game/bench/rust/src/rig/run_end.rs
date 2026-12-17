@@ -190,3 +190,36 @@ fn event(g: &mut Game, a: Action) -> Result {
     }
     reactions::resume(g)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::id;
+
+    #[test]
+    fn delayed_choice_uses_the_ending_run_even_when_the_event_can_install_on_success() {
+        for event in ["bahia_bands", "into_the_depths", "illumination"] {
+            let mut g = crate::menu::test_game(Side::Runner, &[], 4, 10);
+            let tool = id("boomerang").unwrap();
+            g.resolving = Some(id(event).unwrap());
+            g.discard[RUNNER] = vec![tool, tool];
+            let r = g.run.get_or_insert_default();
+            r.server = "hq";
+            r.successful = true;
+            r.deferred.push(Deferred::ReturnCopy(tool, Some(1)));
+            crate::run::finish(&mut g);
+            assert_eq!(
+                crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+                "run-end"
+            );
+            let mut choices = Vec::new();
+            g.actions(&mut choices);
+            assert_eq!(
+                choices.iter().map(|a| a.heap).collect::<Vec<_>>(),
+                [Some(0), Some(1), None]
+            );
+            g.apply(choices[0]).unwrap();
+            assert!(g.run.is_none());
+        }
+    }
+}

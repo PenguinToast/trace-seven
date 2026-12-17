@@ -270,7 +270,6 @@ pub struct Servers {
     pub(crate) rez_resume: Option<Phase>,
     pub(crate) mic: Option<Phase>,
     pub(crate) bioroid_lock: Option<u32>,
-    pub(crate) echo_order: Vec<Site>,
     pub(crate) first_faction_trash: Option<u32>,
     pub(crate) drago: Option<crate::game::Phase>,
     pub(crate) hafrun_disable: bool,
@@ -322,7 +321,6 @@ impl Default for Servers {
             rez_resume: None,
             mic: None,
             bioroid_lock: None,
-            echo_order: Vec::new(),
             first_faction_trash: None,
             drago: None,
             hafrun_disable: false,
@@ -501,7 +499,7 @@ pub fn requirement(g: &Game, id: CardId) -> Option<u8> {
     }
 }
 
-pub(crate) fn after_ice_rez(g: &mut Game, mut site: Site) -> Result<(), &'static str> {
+pub(crate) fn retire_ice(g: &mut Game, mut site: Site) -> Result<Site, &'static str> {
     let id = g.servers.get(site).ok_or("Missing rezzed ice")?.id;
     if card(id).unique {
         let previous = g.servers.iter().find_map(|s| {
@@ -539,49 +537,11 @@ pub(crate) fn after_ice_rez(g: &mut Game, mut site: Site) -> Result<(), &'static
             }
         }
     }
-    g.rig.ice_rez = Some(g.serial);
-    if crate::rig::offers::barry(g, site)? {
-        return Ok(());
-    }
-    after_barry(g, site)
+    Ok(site)
 }
 
-pub(crate) fn after_barry(g: &mut Game, site: Site) -> Result<(), &'static str> {
-    if crate::approach::thunderbolt(g, site)? {
-        return Ok(());
-    }
-    if crate::approach::brasilia::offer(g, site)? {
-        return Ok(());
-    }
-    if crate::approach::harmonic::on_rez(g, site)? {
-        return Ok(());
-    }
-    after_echo(g, site)
-}
-
-pub(crate) fn after_echo(g: &mut Game, site: Site) -> Result<(), &'static str> {
-    // An ice rez powers each active Harvester. A second printed reaction
-    // can interrupt the queue, so resolve it through manual ordering.
-    let mut listeners = roots::sources(g).filter(|(_, p)| {
-        matches!(
-            card(p.id).id.as_str(),
-            "cybersand_harvester" | "working_prototype"
-        )
-    });
-    let any = listeners.next().is_some();
-    let multiple = listeners.next().is_some();
-    drop(listeners);
-    if any {
-        let intrinsic = crate::approach::brasilia::intrinsic(g, site);
-        if g.phase != Phase::ApproachIce && (intrinsic || multiple) {
-            return Err("Unsupported nested ice rez order");
-        }
-        if intrinsic && roots::order_rez(g, site)? {
-            return Ok(());
-        }
-    }
-    roots::note_rez(g)?;
-    crate::approach::on_rez(g, site)
+pub(crate) fn after_ice_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    roots::rez::single(g, site, roots::rez::AfterRez::Priority)
 }
 
 pub(crate) fn trust_rez(g: &Game) -> bool {

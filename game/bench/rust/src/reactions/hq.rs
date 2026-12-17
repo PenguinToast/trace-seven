@@ -1,5 +1,5 @@
-//! Corp trashes from its own hand. A discard or resolving operation going
-//! to Archives isn't a trash receipt and must never enter this window.
+//! Corp trash instructions from HQ and sabotage from HQ plus R&D. A discard
+//! or resolving operation going to Archives isn't a trash receipt.
 use super::{Action, Finish, Game, Result, Side, Source, Window, resume, triggers};
 
 const CLONES: &str = "au_co_the_gold_standard_in_clones";
@@ -7,13 +7,38 @@ const CLONES: &str = "au_co_the_gold_standard_in_clones";
 /// Slots refer to the original hand, in receipt order. Move the whole batch
 /// before matching, and suspend the caller's choice until the window drains.
 pub(crate) fn trash(g: &mut Game, slots: &[usize], public: bool, finish: Finish) -> Result {
+    batch(g, slots, public, None, finish)
+}
+
+/// A sabotage instruction moves selected HQ cards first, then the unseen
+/// top of R&D. Only the HQ receipts can match Âu Cơ.
+pub(crate) fn sabotage_trash(
+    g: &mut Game,
+    slots: &[usize],
+    amount: usize,
+    finish: Finish,
+) -> Result {
+    let rest = amount.checked_sub(slots.len()).ok_or("Too many HQ cards")?;
+    batch(g, slots, false, Some(rest), finish)
+}
+
+fn batch(
+    g: &mut Game,
+    slots: &[usize],
+    public: bool,
+    sabotage: Option<usize>,
+    finish: Finish,
+) -> Result {
     let hand = &g.deal.corp.hand;
     for (i, &slot) in slots.iter().enumerate() {
         if slot >= hand.len() || slots[..i].contains(&slot) {
             return Err("Invalid HQ trash selection");
         }
     }
-    if let Some(run) = &mut g.run {
+    // Run::sabotage already rebased a pending central breach as one move.
+    if sabotage.is_none()
+        && let Some(run) = &mut g.run
+    {
         run.leave_hq(slots);
     }
     let first = g.discard[0].len();
@@ -22,6 +47,10 @@ pub(crate) fn trash(g: &mut Game, slots: &[usize], public: bool, finish: Finish)
         g.reactions.hq_removed(current);
         let id = g.deal.corp.hand.remove(current);
         g.archive(id, public);
+    }
+    for _ in 0..sabotage.unwrap_or(0).min(g.deal.corp.deck.len()) {
+        let id = g.deal.corp.deck.remove(0);
+        g.archive(id, false);
     }
     let mut window = Window::new("trash", g.phase, finish);
     for slot in first..g.discard[0].len() {
@@ -32,7 +61,7 @@ pub(crate) fn trash(g: &mut Game, slots: &[usize], public: bool, finish: Finish)
         }
         // Match the identity on the first receipt only, after its intrinsic
         // and before the next card's intrinsic (TS oncePerTrash).
-        if slot == first && crate::identity::corp(g) == CLONES {
+        if slot == first && !slots.is_empty() && crate::identity::corp(g) == CLONES {
             window.push(Source::identity(g, Side::Corp), "trash", power);
         }
     }
@@ -62,6 +91,74 @@ mod tests {
         let mut out = vec![];
         g.actions(&mut out);
         out
+    }
+
+    fn pick(g: &mut Game, find: impl Fn(&Action) -> bool) {
+        let a = choices(g).into_iter().find(find).unwrap();
+        g.apply(a).unwrap();
+    }
+
+    #[test]
+    fn finality_waits_for_esas_trash_order_before_initiating_the_run() {
+        let mut g = test_game(Side::Runner, &["finality", "sure_gamble"], 4, 10);
+        g.identities[0] = id(CLONES).unwrap();
+        g.identities[1] = id("esa_afontov_eco_insurrectionist").unwrap();
+        let asset = id("vaporframe_fabricator").unwrap();
+        g.deal.corp.hand = vec![asset, id("spin_doctor").unwrap()];
+        pick(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+        pick(&mut g, |a| a.answer == Some(true));
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.hand == Some(1));
+
+        assert!(g.run.is_none() && g.damage.is_some());
+        assert_eq!((g.side, g.servers.clone_power), (Side::Corp, 0));
+        assert_eq!(g.archives_public, [false, false]);
+        let menu = choices(&g);
+        assert_eq!(menu.len(), 2);
+        assert_eq!((menu[0].archives, menu[0].id), (Some(0), Some(asset)));
+        assert_eq!(menu[1].id, Some(g.identities[0]));
+        for a in menu {
+            assert_eq!(a.trigger, Some("trash"));
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            assert_eq!(branch.servers.clone_power, 1);
+            assert!(branch.damage.is_none());
+            assert_eq!(
+                (branch.phase, branch.side),
+                (Phase::Initiation, Side::Runner)
+            );
+            assert_eq!(branch.run.as_ref().unwrap().server, "rd");
+        }
+    }
+
+    #[test]
+    fn chastushka_matches_hq_then_rd_before_the_run_ends() {
+        let mut g = test_game(Side::Runner, &["chastushka"], 4, 10);
+        g.identities[0] = id(CLONES).unwrap();
+        let hq = id("nanoetching_matrix").unwrap();
+        let rd = id("vaporframe_fabricator").unwrap();
+        let blank = id("hedge_fund").unwrap();
+        g.deal.corp.hand = vec![hq, blank];
+        g.deal.corp.deck = vec![rd, blank, blank, blank];
+        pick(&mut g, |a| a.kind == "play");
+        for _ in 0..7 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!(g.discard[0], [hq, rd, blank, blank]);
+        assert_eq!(g.archives_public, [false; 4]);
+        assert_eq!(
+            choices(&g).iter().map(|a| a.archives).collect::<Vec<_>>(),
+            [Some(0), None, Some(1)]
+        );
+        pick(&mut g, |a| a.archives == Some(1));
+        assert!(g.run.is_some());
+        assert_eq!(g.servers.clone_power, 0);
+        pick(&mut g, |a| a.archives == Some(0));
+        assert_eq!(g.servers.clone_power, 1);
+        assert!(g.run.is_none());
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Runner));
     }
 
     #[test]

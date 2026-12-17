@@ -914,7 +914,7 @@ mod tests {
             .push(unrezzed_ice("lycian_multi_munition"));
         choose(&mut g, 0);
         choose(&mut g, 0);
-        assert_eq!(g.phase, Phase::Agenda);
+        crate::servers::roots::rez::assert_message_prompt(&g);
         assert!(g.servers.sites[1].ice.is_empty());
         assert_eq!(g.discard[0], [id("lycian_multi_munition").unwrap()]);
         assert_eq!(menu(&g).len(), 7);
@@ -938,7 +938,7 @@ mod tests {
                 assert_eq!((b.phase, b.side), (Phase::Access, Side::Runner));
                 assert!(b.servers.rez_offer.is_none());
                 let run = b.run.as_ref().unwrap();
-                assert!(run.thunder_order.is_none());
+                assert!(!crate::reactions::resolving(b, "rez"));
                 assert_eq!(run.boosted_ice, [4]);
                 assert_eq!(run.thunderbolt_rows(4), 1);
                 assert_eq!(run.visible_access(b), id("hedge_fund").ok());
@@ -946,7 +946,7 @@ mod tests {
             if name == "tyr" {
                 resumed(&g);
             } else {
-                assert_eq!((g.phase, g.side), (Phase::Agenda, Side::Corp));
+                crate::servers::roots::rez::assert_message_prompt(&g);
                 assert_eq!(g.run.as_ref().unwrap().thunderbolt_rows(4), 0);
                 let order = menu(&g);
                 assert_eq!(order.len(), 2);
@@ -979,7 +979,7 @@ mod tests {
             choose(&mut g, 0);
             choose(&mut g, 0);
             if other {
-                assert_eq!(g.phase, Phase::Agenda);
+                crate::servers::roots::rez::assert_message_prompt(&g);
                 assert_eq!(menu(&g).len(), 2);
                 let mut skip = g.clone();
                 choose(&mut skip, 1);
@@ -1009,7 +1009,7 @@ mod tests {
             g.servers.sites[1].ice.push(unrezzed_ice(name));
             choose(&mut g, 0);
             choose(&mut g, 0);
-            assert_eq!(g.phase, Phase::Agenda);
+            crate::servers::roots::rez::assert_message_prompt(&g);
             assert_eq!(menu(&g).len(), 2);
             for a in menu(&g) {
                 let mut b = g.clone();
@@ -1295,7 +1295,7 @@ mod tests {
             .extend([ice, id("hedge_fund").unwrap(), id("hedge_fund").unwrap()]);
         choose(&mut g, 0);
         choose(&mut g, 0);
-        assert_eq!((g.phase, g.side), (Phase::Agenda, Side::Corp));
+        crate::servers::roots::rez::assert_message_prompt(&g);
         assert!(g.run.as_ref().unwrap().visible_access(&g).is_none());
         let mut declined = g.clone();
         choose(&mut declined, 1);
@@ -1308,7 +1308,7 @@ mod tests {
         assert_eq!(empty.phase, Phase::Response);
         assert_eq!(empty.samples.unwrap(), [2]);
         choose(&mut g, 0);
-        assert_eq!(g.phase, Phase::Agenda);
+        crate::servers::roots::rez::assert_message_prompt(&g);
         let options = menu(&g);
         assert_eq!(options.len(), 2);
         assert_eq!(options[0].id, Some(ice));

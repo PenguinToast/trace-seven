@@ -496,6 +496,11 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
     crate::rig::hosts::encounter(g, site);
     g.side = Side::Runner;
     g.passed = false;
+    if g.run.as_ref().unwrap().stop_requested {
+        // A subsequent effect can still create an encounter, including
+        // its end reactions, but it cannot reopen breaker priority.
+        return encounter_end(g, return_to_pass);
+    }
     entry::begin(g)
 }
 
@@ -1882,6 +1887,28 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
     encounter_end(g, after_encounter_end)
 }
 
+pub(crate) fn return_to_pass(g: &mut Game) -> Result<(), &'static str> {
+    if !crate::reactions::current(g, "passIce") {
+        return Err("Missing pass after interrupted encounter");
+    }
+    // A stop closes nested live priority, but the movement owner still
+    // needs the original settled rows until every pass reaction returns.
+    loop {
+        match current_mut(g).outer.take() {
+            Some(Outer::Priority(outer)) => {
+                crate::breakers::pass_ice(g);
+                g.run.as_mut().unwrap().encounter = Some(*outer);
+            }
+            movement @ Some(Outer::Movement(..)) => {
+                current_mut(g).outer = movement;
+                break;
+            }
+            None => return Err("Missing interrupted movement"),
+        }
+    }
+    after_encounter_end(g)
+}
+
 fn after_encounter_end(g: &mut Game) -> Result<(), &'static str> {
     if let Some(outer) = current_mut(g).outer.take() {
         // Forced encounters resolve their own subroutines but do not pass
@@ -2740,6 +2767,31 @@ mod tests {
             assert_eq!((current(&branch).broken, current(&branch).fired), (1, 0));
             let run = branch.run.as_ref().unwrap();
             assert_eq!((run.passed_ice, run.encounters), (1, 2));
+        }
+    }
+
+    #[test]
+    fn stop_in_repeated_encounter_drains_pass_before_ending_the_run() {
+        let mut g = before_run("whitespace", &[]);
+        g.scored[0] = vec![id("sisyphus_protocol").unwrap(); 2];
+        g.credits = [6, 10];
+        let mut g = begin(g);
+        fire(&mut g);
+        select(&mut g, |a| a.corp_score == Some(1));
+        select(&mut g, |a| a.mode == Some("pay"));
+        fire(&mut g);
+        let r = g.run.as_ref().unwrap();
+        assert!(r.stop_requested && !r.ended);
+        assert_eq!(crate::tensor::run_phase(&g, r), "movement");
+        assert_eq!(current(&g).fired, 3);
+        assert_eq!(g.credits, [5, 4]);
+        for mode in ["pay", "decline"] {
+            let mut branch = g.clone();
+            select(&mut branch, |a| a.mode == Some(mode));
+            assert!(branch.run.is_none());
+            assert!(!crate::reactions::resolving(&branch, "passIce"));
+            assert_eq!(branch.credits, [if mode == "pay" { 4 } else { 5 }, 4]);
+            assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Runner));
         }
     }
 

@@ -325,7 +325,7 @@ impl Choice {
             }
             Self::Sabotage(i) if yes => {
                 *g.rig.pieces[i].power.as_mut().unwrap() -= 2;
-                challenge::Sabotage::Cacophony.begin(g);
+                return challenge::Sabotage::Cacophony.begin(g);
             }
             _ => {}
         }

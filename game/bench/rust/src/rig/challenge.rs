@@ -127,20 +127,28 @@ impl Sabotage {
     }
 
     /// The Corp sees HQ and the number of remaining cards, never R&D order.
-    pub(super) fn begin(self, g: &mut Game) {
+    pub(super) fn begin(self, g: &mut Game) -> Result<(), &'static str> {
         if g.deal.corp.hand.is_empty() {
-            self.finish(g);
-        } else {
-            prompt(g, Choice::Sabotage(self));
+            return self.finish(g);
         }
+        prompt(g, Choice::Sabotage(self));
+        Ok(())
     }
 
-    fn finish(self, g: &mut Game) {
+    fn finish(self, g: &mut Game) -> Result<(), &'static str> {
         if let Self::TimeBomb(i) = self {
             trash_source(g, i);
         }
         let picks = std::mem::take(&mut g.rig.sabotage_picks);
-        crate::effects::sabotage_trash(g, picks, self.amount());
+        // Keep the source window for projection during any Corp order, even
+        // if HQ was empty and the whole batch came from R&D.
+        prompt(g, Choice::Sabotage(self));
+        crate::effects::sabotage_trash(g, &picks, self.amount(), |g| {
+            g.rig.challenge = None;
+            g.phase = Phase::Trigger;
+            g.side = Side::Runner;
+            resume_triggers(g)
+        })
     }
 }
 
@@ -396,10 +404,7 @@ impl Choice {
                     if *power == 0 {
                         trash_source(g, i);
                     }
-                    Sabotage::Nga.begin(g);
-                    if g.rig.challenge.is_some() {
-                        return Ok(());
-                    }
+                    return Sabotage::Nga.begin(g);
                 }
             }
             Self::Sabotage(src) => {
@@ -410,7 +415,7 @@ impl Choice {
                         return Ok(());
                     }
                 }
-                src.finish(g);
+                return src.finish(g);
             }
             Self::Lucky(i, stop) => {
                 if a.answer == Some(true) {

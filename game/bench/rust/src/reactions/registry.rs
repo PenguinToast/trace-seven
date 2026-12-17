@@ -13,6 +13,7 @@ struct Rules {
     count: usize,
     install: Vec<String>,
     encounter: Vec<String>,
+    rez: Vec<String>,
     steal: Vec<String>,
     score: Vec<String>,
     trash: Vec<String>,
@@ -25,6 +26,8 @@ struct Rules {
 pub(crate) struct Triggers {
     pub install: bool,
     pub encounter: bool,
+    pub rez: bool,
+    pub on_rez: bool,
     pub on_encounter: bool,
     pub on_before_encounter: bool,
     pub on_bypass: bool,
@@ -59,6 +62,8 @@ static INDEX: LazyLock<Vec<Triggers>> = LazyLock::new(|| {
     };
     mark(&rules.install, |t| t.install = true);
     mark(&rules.encounter, |t| t.encounter = true);
+    mark(&rules.rez, |t| t.rez = true);
+    mark(&rules.on["rez"], |t| t.on_rez = true);
     mark(&rules.on["encounter"], |t| t.on_encounter = true);
     mark(&rules.on["beforeEncounter"], |t| {
         t.on_before_encounter = true

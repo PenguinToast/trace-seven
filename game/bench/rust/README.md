@@ -13,6 +13,8 @@ Use the [shared dispatcher](src/reactions.rs) for effects that can overlap, incl
 | An interrupt waits for the same priority window to return | [Encounter](src/encounter/entry.rs), including a forced encounter inside another |
 | An entire run or operation must finish first | `after_effect` on the originating frame for Alarm Clock or Plutus |
 | A decision uses money, counters or a card that will move | Store the required snapshot in a typed continuation, as for scoring, stealing or [run end](src/rig/run_end.rs) |
+| A listener matches several subjects at once | Call `push_installed` for each occurrence. Resolve the original subject with `target_site` in the [rez handler](src/servers/roots/rez.rs). |
+| A run stops inside an effect that still owes reactions | Keep `stop_requested` through the interrupted [pass](src/encounter/pass.rs) or success window. Enter run end once it drains. |
 
 Only the top frame can resume. Use `current` to identify that frame. `resolving` also sees suspended parents. A stale order selection must leave the menu intact. Verify both orders where possible, including loss of a source, a changed target and interruption by the other seat. The menu and compact input for each seat must match TypeScript. Keep the full game verifier enabled even after an event family passes its targeted probes.
 
@@ -29,6 +31,7 @@ New-Item -ItemType Directory -Force .neural | Out-Null
 cargo test --locked --manifest-path $manifest
 cargo clippy --locked --all-targets --manifest-path $manifest -- -D warnings
 cargo build --locked --release --manifest-path $manifest
+node --experimental-strip-types bench/rust/reaction_suite.ts --verify $sim
 node --experimental-strip-types --test bench/rust/oracle.test.ts
 python -B -m unittest discover -s bench/rust -p "test_*.py"
 bun bench/rust/oracle.ts --mode random --games 96 --seed train-smoke-a --pool starter | Out-File -Encoding utf8 .neural/trace.jsonl
@@ -832,3 +835,27 @@ An unrezzed pass, a replacement, a bypass and a completed ordinary encounter all
 Run `node --experimental-strip-types bench/rust/pass_probe.ts --verify <exe>`. On 16 legal scenarios the old build stopped on eight and silently diverged on two. Congratulations paid before the active Runner could decide on Pichação, and a grip too small for Phonêutria's tag incorrectly removed a Corp ordering choice. E88 matched all 1,151 actions and tensors including both orders of physical copies, Sipa's swap before Tatu-Bola, a click recovered before Vertigo, and two forced encounters paid from different sources.
 
 All 850 Rust tests, Clippy, the six original suites, 297 ordering scenarios and the 24,192 archived games passed. The 195 TypeScript tests and all 12 languages were verified with the E87 probes.
+
+### E89 · Grouped rez, trash and interrupted movement
+
+The shared [reaction suite](reaction_suite.ts) runs 12 families from legal openings with manual timing. It checks 401 scenarios and 32,815 steps. For an individual case use `node --experimental-strip-types bench/rust/ob_window_probe.ts --case 5 --verify <exe>`. Omit `--verify` to emit a private oracle trace. The [common verifier](reaction_check.ts) checks exit status, terminal versus deliberately truncated results, complete menus and policy inputs. A matched prefix only certifies the decisions through its last recorded step.
+
+* A printed rez, every matching listener and both owners enter one window. Laboratory can publish two targets, and the same listener can match both. Physical target identity survives derezzing, changes of index and loss of a public label. An internal ordinal distinguishes identical legal choices and stays out of the observation. The generated index now includes intrinsic rez text. Barry, Echo, Thunderbolt and Brasília use the same dispatch path.
+* A trash receipt owns the original cost or reward. A nested Ob installation owns its own rez window through additional payment, order and any Runner install. A listener trashed while waiting loses its pending match. A card already resolving completes its instruction even if trashed. All 90 Ob cases cover both trigger orders, interrupted turn-start income, decline, failed searches and optional installs. Testing only the isolated rez would have missed eight wrong credit totals.
+* Sabotage moves cards from HQ and R&D before resolving their trash receipts. One HQ identity trigger joins the eligible printed listeners. A suspended damage or event effect waits for the last receipt. Hush also suppresses ezaM's swap on its physical host. An ended run retains run-end timing through delayed choices.
+* A stop inside a forced encounter closes live priority. The outer pass still owns the settled rows and any other costs. The four extended pass scenarios check both Sisyphus payments, declines and an HQ payment without another breaker window.
+
+Audit H used the E86 binary and both native-c2 step 0007 policies, CPU inference, no updates, 432 games each on rotations 40 and 43 of seed `audit-h`. Every rotation covered all 613 designs. The independent referee accepted 864/864 Scratch and 861/864 Imitation games directly. One unsupported swap and two mismatches needed TypeScript recovery. Subsequent replay uses the accepted trajectories, so it measures parity on fixed actions rather than the rate of fresh native failures.
+
+E89f passed 859 Rust tests, Clippy with warnings denied, strict TypeScript checks of the reaction suite, 205 workbench tests and the six original verification suites. The same release binary replayed 25,920 accepted trajectories across 21,948,198 steps and 11,648,988 policy inputs with zero stops or mismatches, including 258 previous recoveries. The first release candidate had failed two of those games. An order prompt had inherited run-end timing before the Ob search began. Reading the timing from its parent trash window fixed both.
+
+For a fresh audit, build the input plan from the `--round` option of `policy_probe.ts`, using a new seed and checking the union of both identities and both card lists across all 432 pairs. Save the two specifications under `rounds`. Repeat for each frozen checkpoint in a separate empty output folder. For the compact 6 policies in H, the replay parameters were as follows.
+
+```powershell
+python -B bench/neural/native.py $plan $folder --checkpoint $checkpoint --exe $sim --runtime $bun --iterations 2 --parallel 128 --seed 1220 --audit-workers 2 --defer-hashes --stream-audit --repair-mismatches --joint-recovery --forced-passes --run-history --packed-rollout --device cpu --epochs 0
+python -B bench/neural/native_replay.py $folder --exe $sim
+```
+
+Count `replayed` and `disputed` separately in each round's audit. Disputes are a subset of replays. Check the accepted deal indices as well as final totals. Preserve the first-pass transcripts so future engines can be checked on the original failing decisions.
+
+**CPU comparison with E77.** Replay the first 864 native-b games per lane using `bench/neural/native_queue.py` with `--device cpu --games 864 --depths 864 --slots 384 --threads 4 --modes sim`. For the comparison we interleaved builds on the same prepared queues, warming each once and measuring four replays per build. Every run verified the expected endings and input hashes. Dispatch, voluntary choice counts and payload bytes agreed across builds. Scratch median wall time was 5.135 s before and 5.273 s after. Imitation was 6.035 s before and 5.306 s after. Individual observations ranged from 4.876 to 7.825 s during concurrent research work. There is no consistent direction across lanes. This measures fixed-action CPU replay only. It cannot establish an improvement in integrated training throughput.

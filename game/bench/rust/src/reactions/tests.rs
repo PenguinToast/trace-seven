@@ -116,3 +116,154 @@ fn a_moved_archive_copy_is_cancelled_while_its_identical_neighbor_rebases() {
     assert_eq!(g.credits[0], 9);
     assert!(g.reactions.0.is_empty());
 }
+
+// A single Working Prototype matched each of two identically printed ice.
+fn paired_rez(handler: Handler) -> (Game, Window) {
+    let mut g = test_game(Side::Corp, &[], 3, 7);
+    let installed = |name, instance| crate::servers::Installed {
+        instance,
+        id: id(name).unwrap(),
+        rezzed: true,
+        seen: false,
+        serial: 1,
+        advancement: 0,
+        faceup_agenda: false,
+        credit: 0,
+        power: 0,
+        extra: Default::default(),
+    };
+    for n in 1..=2 {
+        g.servers.sites[0].ice.push(installed("palisade", n));
+    }
+    g.servers.sites[0]
+        .root
+        .push(installed("working_prototype", 3));
+    let source = Source::installed(&g, ("hq", false, 0)).unwrap();
+    let mut w = Window::new("rez", Phase::Trigger, finish);
+    for i in 0..2 {
+        w.push_installed(&g, source, "rez", ("hq", true, i), handler)
+            .unwrap();
+    }
+    (g, w)
+}
+
+#[test]
+fn selected_rez_target_survives_child_order_and_sibling_moves_without_a_label() {
+    fn after_child(g: &mut Game) -> Result {
+        assert_eq!(target_site(g), Some(("hq", true, 0)));
+        resume(g)
+    }
+    fn decide(g: &mut Game, a: Action) -> Result {
+        assert_eq!(a.site, Some(("hq", false, 0)));
+        if a.trigger_subject.is_none() {
+            assert_eq!(target_site(g), Some(("rd", true, 0)));
+            assert!(!g.servers.sites[1].ice[0].rezzed);
+            return pay(g, a);
+        }
+        assert_eq!(
+            a.trigger_subject,
+            Some(TriggerSubject::Server(("hq", true, 1)))
+        );
+        assert_eq!(target_site(g), Some(("hq", true, 1)));
+        let mut other = g.servers.sites[0].ice.remove(0);
+        other.derez();
+        g.servers.sites[1].ice.push(other);
+        assert_eq!(target_site(g), Some(("hq", true, 0)));
+        let mut child = Window::new("trash", Phase::Trigger, after_child);
+        for i in 0..2 {
+            g.archive(id("nanoetching_matrix").unwrap(), true);
+            child.push(Source::archive(g, i)?, "trash", |g, a| {
+                assert_eq!(target_site(g), None);
+                pay(g, a)
+            });
+        }
+        child.start(g)
+    }
+    let (mut g, w) = paired_rez(decide);
+    w.start(&mut g).unwrap();
+    assert_eq!(target_site(&g), None);
+    let choices = menu(&g);
+    assert_eq!(choices.len(), 2);
+    for (i, a) in choices.iter().enumerate() {
+        assert_eq!(
+            a.trigger_subject,
+            Some(TriggerSubject::Server(("hq", true, i)))
+        );
+        assert_eq!(a.stack_slot, None);
+    }
+    choose(&mut g, choices[1]).unwrap();
+    assert!(current(&g, "trash"));
+    assert_eq!(target_site(&g), None);
+    let choices = menu(&g);
+    choose(&mut g, choices[0]).unwrap();
+    assert_eq!(g.credits[0], 11);
+    assert!(g.reactions.0.is_empty());
+}
+
+#[test]
+fn private_choice_index_distinguishes_identical_hidden_rez_options() {
+    fn mark(g: &mut Game, a: Action) -> Result {
+        assert_eq!(a.trigger_subject, None);
+        assert_eq!(a.stack_slot, None);
+        let target = target_site(g).unwrap();
+        g.servers.get_mut(target).unwrap().power = g.credits[0] as u8;
+        pay(g, a)
+    }
+    for first in 0..2 {
+        let (mut g, w) = paired_rez(mark);
+        for p in &mut g.servers.sites[0].ice {
+            p.derez();
+        }
+        w.start(&mut g).unwrap();
+        let choices = menu(&g);
+        assert_eq!(choices.len(), 2);
+        let mut public = choices.clone();
+        for (i, a) in public.iter_mut().enumerate() {
+            assert_eq!(a.trigger_subject, None);
+            assert_eq!(a.stack_slot.take(), Some(i));
+        }
+        assert_eq!(public[0], public[1]);
+        assert!(choose(&mut g, public[0]).is_err());
+        assert!(
+            choose(
+                &mut g,
+                Action {
+                    stack_slot: Some(2),
+                    ..public[0]
+                }
+            )
+            .is_err()
+        );
+        assert_eq!(menu(&g), choices);
+        choose(&mut g, choices[first]).unwrap();
+        assert_eq!(g.servers.sites[0].ice[first].power, 7);
+        assert_eq!(g.servers.sites[0].ice[1 - first].power, 8);
+        assert!(g.reactions.0.is_empty());
+    }
+}
+
+#[test]
+fn rez_target_labels_follow_movement_and_never_bind_a_replacement() {
+    fn detached(g: &mut Game, a: Action) -> Result {
+        assert_eq!(a.trigger_subject, None);
+        if g.credits[0] == 7 {
+            assert_eq!(target_site(g), None);
+        } else {
+            assert_eq!(target_site(g), Some(("hq", true, 1)));
+        }
+        pay(g, a)
+    }
+    let (mut g, w) = paired_rez(detached);
+    g.servers.sites[0].ice.swap(0, 1);
+    g.servers.sites[0].ice[0].instance = 4;
+    w.start(&mut g).unwrap();
+    let choices = menu(&g);
+    assert_eq!(
+        choices[0].trigger_subject,
+        Some(TriggerSubject::Server(("hq", true, 1)))
+    );
+    assert_eq!(choices[1].trigger_subject, None);
+    assert!(choices.iter().all(|a| a.stack_slot.is_none()));
+    choose(&mut g, choices[1]).unwrap();
+    assert_eq!(g.credits[0], 10);
+}

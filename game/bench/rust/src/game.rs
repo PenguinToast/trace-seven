@@ -692,10 +692,6 @@ impl Game {
             return Err(reason);
         }
         crate::reactions::returned(self)?;
-        if self.phase == Phase::ApproachIce {
-            crate::approach::brasilia::resume(self)?;
-            crate::approach::finish_thunderbolt(self)?;
-        }
         crate::rig::resources::after_install(self)?;
         crate::rig::after_resource_action(self);
         crate::reactions::effect_returned(self)?;

@@ -6,39 +6,7 @@ use super::*;
 pub(super) enum Choice {
     Spend(&'static str),
     Ice(&'static str, bool, Option<usize>),
-    Barry(LabPair),
     Pass(bool),
-}
-
-// Both ice protect the attacked server. Preserve the original event order
-// for the Corp even if the Runner chooses the second subject first.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct LabPair {
-    slots: [usize; 2],
-    instances: [u32; 2],
-}
-
-impl LabPair {
-    fn sites(self, g: &Game) -> [Site; 2] {
-        let server = g.run.as_ref().unwrap().server;
-        self.slots.map(|i| (server, true, i))
-    }
-
-    pub(crate) fn after_barry(self, g: &mut Game) -> Result<(), &'static str> {
-        if g.run.is_none() || g.phase != Phase::Initiation || g.side != Side::Runner {
-            return Err("Missing Laboratory run after Barry");
-        }
-        let sites = self.sites(g);
-        for (site, instance) in sites.into_iter().zip(self.instances) {
-            if g.servers
-                .get(site)
-                .is_none_or(|p| !p.rezzed || p.instance != instance)
-            {
-                return Err("Unsupported Laboratory ice change during Barry install");
-            }
-        }
-        rez::laboratory(g, sites)
-    }
 }
 
 fn ask(g: &mut Game, id: CardId, resume: Phase, q: Choice) {
@@ -67,57 +35,7 @@ pub(super) fn start(g: &mut Game, i: usize) -> Result<(), &'static str> {
 }
 
 fn laboratory_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
-    if rez::single(g, site, rez::AfterRez::Priority)? {
-        return Ok(());
-    }
-    crate::servers::after_ice_rez(g, site)?;
-    if !crate::approach::lab_interrupted(g)
-        && (g.phase != Phase::Initiation || g.servers.rez_offer.is_some())
-    {
-        return Err("Unsupported nested Laboratory rez interrupt");
-    }
-    Ok(())
-}
-
-// Both ice are already rezzed. Each active listener, including an Echo
-// in the selected pair, matches once per target before anything resolves.
-fn laboratory_pair(g: &mut Game, targets: [Site; 2]) -> Result<(), &'static str> {
-    if targets
-        .iter()
-        .any(|&site| crate::rig::hosts::attached(g, site, "saci"))
-        || active(g, Some(targets[0].0), "brasilia_government_grid")
-    {
-        return Err("Unsupported grouped Laboratory rez reactions");
-    }
-    if crate::identity::text(g, Side::Corp) == "thunderbolt_armaments_peace_through_power"
-        && targets.iter().any(|&s| {
-            card(g.servers.get(s).unwrap().id)
-                .subtypes
-                .iter()
-                .any(|t| matches!(t.as_str(), "ap" | "destroyer"))
-        })
-    {
-        return Err("Unsupported grouped Laboratory Thunderbolt order");
-    }
-    if crate::identity::text(g, Side::Runner) == crate::rig::offers::BARRY {
-        if g.active != Side::Runner
-            || g.phase != Phase::Initiation
-            || g.run.as_ref().is_none_or(|r| r.server != targets[0].0)
-            || crate::reactions::resolving(g, "rez")
-        {
-            return Err("Unsupported interrupted Laboratory rez with Barry");
-        }
-        let pair = LabPair {
-            slots: targets.map(|s| s.2),
-            instances: targets.map(|site| g.servers.get(site).unwrap().instance),
-        };
-        // Manual timing orders the two matches even with an empty grip.
-        g.rig.ice_rez = Some(g.serial);
-        ask(g, g.identities[1], Phase::Initiation, Choice::Barry(pair));
-        g.side = Side::Runner;
-        return Ok(());
-    }
-    rez::laboratory(g, targets)
+    rez::single(g, site, rez::AfterRez::Priority)
 }
 
 fn targets<'a>(
@@ -210,7 +128,7 @@ fn paid_repeat(g: &mut Game) -> Result<(), &'static str> {
 
 impl Choice {
     pub(super) fn focus(self, id: CardId) -> Value {
-        if matches!(self, Self::Barry(_) | Self::Pass(true)) {
+        if matches!(self, Self::Pass(true)) {
             return Value::Null;
         }
         let c = card(id);
@@ -240,13 +158,6 @@ impl Choice {
                     });
                 }
             }
-            Self::Barry(pair) => out.extend(pair.sites(g).map(|site| Action {
-                id: Some(g.identities[1]),
-                purpose: Some("order"),
-                trigger: Some("rez"),
-                trigger_subject: Some(crate::game::TriggerSubject::Server(site)),
-                ..base
-            })),
             Self::Pass(false) => {
                 for mode in ["decline", "pay", "trash"] {
                     if (mode == "pay" && g.credits[0] == 0)
@@ -320,17 +231,12 @@ impl Choice {
                 if derez {
                     return crate::reactions::resume(g);
                 } else if let [Some(one), Some(two)] = sites {
-                    laboratory_pair(g, [one, two])?;
+                    rez::laboratory(g, [one, two])?;
                 } else {
                     for site in sites.into_iter().flatten() {
                         laboratory_rez(g, site)?;
                     }
                 }
-            }
-            Self::Barry(pair) => {
-                // The chosen subject labels the reaction but neither install
-                // depends on which ice was selected.
-                return crate::rig::offers::laboratory(g, pair, true);
             }
             Self::Pass(trash) => {
                 if trash {
@@ -612,7 +518,7 @@ mod tests {
         assert!(g.servers.sites[0].ice.iter().all(|p| p.rezzed));
         assert_eq!(g.rig.ice_rez, Some(g.serial));
         assert_eq!(g.identity.agendas.lab, [(0, Some("hq"))]);
-        assert_eq!(g.servers.prompt.unwrap().focus(&g), Value::Null);
+        assert!(g.servers.prompt.is_none() && crate::reactions::ordering(&g));
         let mut menu = Vec::new();
         g.actions(&mut menu);
         assert_eq!(menu.len(), 2);

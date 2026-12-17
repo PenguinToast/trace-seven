@@ -7,8 +7,7 @@
  * 0 empty HQ, 22 Tao + Hermes, 28 Lamplighter moves, 84 Divested Trust first,
  * 92 a trashed Tucana returned to HQ with its steal ability still pending.
  */
-import { spawnSync } from 'node:child_process'
-import { parseArgs } from 'node:util'
+import { reactionCases, runCases } from './reaction_check.ts'
 import { decks, validate, type Deck } from '../../catalog.ts'
 import { canPair } from '../../lists.ts'
 import type { View } from '../../types.ts'
@@ -205,24 +204,5 @@ export function probe(plan: Plan) {
   throw Error('Expected a steal and a completed breach')
 }
 
-if (import.meta.main) {
-  const { values } = parseArgs({ options: { case: { type: 'string' }, verify: { type: 'string' } } })
-  const cases = [...plans()]
-  if (values.case !== undefined && !cases[Number(values.case)]) throw Error('Unknown steal-order case')
-  for (const [index, plan] of cases.entries()) {
-    if (values.case !== undefined && index !== Number(values.case)) continue
-    const rows = probe(plan)
-    const input = rows.map(row => JSON.stringify(row) + '\n').join('')
-    if (!values.verify) { process.stdout.write(input); continue }
-    const result = spawnSync(values.verify, ['verify', '-'], { input, encoding: 'utf8', windowsHide: true })
-    if (result.error) throw result.error
-    if (!result.stdout) throw Error('Verifier failed: ' + result.stderr)
-    const r = JSON.parse(result.stdout), steps = rows.length - 2
-    const matched = result.status === 1 && r.passed === false && r.games === 1 && r.truncated === 1 &&
-      r.prefixSteps === steps && r.checkedTensors === steps && r.differentTensors === 0 &&
-      r.mismatched === 0 && r.unsupported === 0
-    console.log(JSON.stringify({ index, ...plan, steps, matched, prefix: r.prefixSteps,
-      first: r.firstUnsupported ?? r.ruleFailures[0] ?? r.tensorFailures[0] }))
-    if (!matched) process.exitCode = 1
-  }
-}
+export const check = reactionCases([...plans()], probe)
+if (import.meta.main) runCases(check)

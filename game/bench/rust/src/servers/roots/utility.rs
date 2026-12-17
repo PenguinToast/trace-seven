@@ -1,5 +1,5 @@
 //! Corp card effects with their own selection, cost and continuation.
-use super::{Action, Game, Phase, Prompt, Site, Step, active, card, sources};
+use super::{Action, AfterRez, Game, Phase, Prompt, Site, Step, active, card, sources};
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Choice {
@@ -142,20 +142,19 @@ pub(crate) fn ob_cost(
     Ok(())
 }
 
-fn after_payment(g: &mut Game) -> Result<(), &'static str> {
-    if crate::rig::offers::waiting_for_barry(g) {
-        return Ok(());
-    }
+// Transfer the unpaid offer exactly once. From publication onward the
+// reaction window owns the original trash benefit, including Barry.
+fn paid_ice(g: &mut Game, site: Site, publicity: bool) -> Result<(), &'static str> {
+    let offer = g.identity.ob_rez.take().ok_or("Missing Ob payment")?;
+    crate::approach::paid_rez(g, site, publicity, AfterRez::Ob(offer))
+}
+
+fn paid_plutus(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if let Some(offer) = g.identity.ob_rez.take() {
-        if g.winner.is_some() {
-            return Ok(());
-        }
-        if g.phase != offer.resume {
-            return Err("Unsupported suspended Ob payment reaction");
-        }
-        return crate::identity::ob::resume(g, offer);
+        super::rez_with(g, site, 0, AfterRez::Ob(offer))
+    } else {
+        super::reveal(g, site, 0)
     }
-    Ok(())
 }
 
 fn pay_ob(g: &mut Game, site: Site, accept: bool) -> Result<(), &'static str> {
@@ -164,8 +163,7 @@ fn pay_ob(g: &mut Game, site: Site, accept: bool) -> Result<(), &'static str> {
     if accept {
         match name {
             "plutus" if crate::rig::fire::blank(g, site.0) => {
-                super::rez(g, site, 0)?;
-                return after_payment(g);
+                return paid_plutus(g, site);
             }
             "plutus" if crate::corp::can_forfeit(g) || g.deal.corp.hand.len() >= 3 => {
                 return plutus(g, site);
@@ -179,8 +177,7 @@ fn pay_ob(g: &mut Game, site: Site, accept: bool) -> Result<(), &'static str> {
                     ask(g, site, Choice::ObLiability, g.phase);
                     return Ok(());
                 }
-                crate::approach::finish_rez(g, site, true)?;
-                return after_payment(g);
+                return paid_ice(g, site, true);
             }
             "plutus" | "bloop" => {}
             _ => return Err("Invalid Ob additional cost"),
@@ -188,7 +185,8 @@ fn pay_ob(g: &mut Game, site: Site, accept: bool) -> Result<(), &'static str> {
     }
     // Declined or unaffordable replacements are revealed without rezzing.
     g.servers.get_mut(site).unwrap().seen = true;
-    after_payment(g)
+    let offer = g.identity.ob_rez.take().ok_or("Missing Ob payment")?;
+    crate::identity::ob::resume(g, offer)
 }
 
 pub(crate) fn installable(g: &Game) -> impl Iterator<Item = Action> + '_ {
@@ -347,12 +345,10 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
         Choice::ObCost => return pay_ob(g, site, a.answer == Some(true)),
         Choice::ObBloop => {
             crate::approach::harmonic::pay_bloop(g, a.site.unwrap());
-            crate::approach::finish_rez(g, site, true)?;
-            return after_payment(g);
+            return paid_ice(g, site, true);
         }
         Choice::ObLiability => {
-            crate::approach::finish_rez(g, site, a.first_option.unwrap())?;
-            return after_payment(g);
+            return paid_ice(g, site, a.first_option.unwrap());
         }
         Choice::Repair => {
             if a.answer == Some(true) {
@@ -379,8 +375,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
         }
         Choice::PlutusForfeit => {
             crate::corp::forfeit_for_rez(g, a.corp_score.ok_or("Missing Plutus agenda")?)?;
-            super::reveal(g, site, 0)?;
-            return after_payment(g);
+            return paid_plutus(g, site);
         }
         Choice::Plutus(second) => {
             let i = a.hand.unwrap();
@@ -397,8 +392,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
                 if crate::identity::corp(g) == "au_co_the_gold_standard_in_clones" {
                     g.servers.clone_power = g.servers.clone_power.saturating_add(1);
                 }
-                super::reveal(g, site, 0)?;
-                return after_payment(g);
+                return paid_plutus(g, site);
             } else {
                 Prompt {
                     first: p.first.or(Some(i)),

@@ -326,15 +326,7 @@ fn rez(g: &mut Game, site: Site, id: CardId) -> Result<(), &'static str> {
     if site.1 {
         servers::check_ice_rez(g, id)?;
         g.servers.get_mut(site).unwrap().rezzed = true;
-        if roots::rez::single(g, site, after)? {
-            return Ok(());
-        }
-        // Legacy unique replacements and special run interruptions have
-        // their own continuations. Only accept synchronous completion.
-        servers::after_ice_rez(g, site)?;
-        if g.phase != Phase::Agenda || g.servers.rez_offer.is_some() {
-            return Err("Unsupported special install-and-rez interrupt");
-        }
+        return roots::rez::single(g, site, after);
     } else if card(id).kind == Kind::Agenda {
         g.servers.get_mut(site).unwrap().seen = true;
         crate::identity::reveal(g);

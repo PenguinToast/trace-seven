@@ -55,87 +55,7 @@ pub(crate) fn swap_ice(g: &mut Game, first: Site, second: Site) {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum ThunderOrder {
-    Choose(Site),
-    AfterIce(u32),
-}
-
-pub(crate) fn thunderbolt(g: &mut Game, site: Site) -> Result<bool, &'static str> {
-    use crate::servers::roots::active;
-    if crate::identity::text(g, Side::Corp) != "thunderbolt_armaments_peace_through_power"
-        || g.run.as_ref().is_none_or(|r| r.ended || r.standalone)
-    {
-        return Ok(false);
-    }
-    let p = g.servers.get(site).ok_or("Missing Thunderbolt target")?;
-    if !card(p.id)
-        .subtypes
-        .iter()
-        .any(|s| matches!(s.as_str(), "ap" | "destroyer"))
-    {
-        return Ok(false);
-    }
-    // A single Lightning Laboratory rez can happen at initiation before
-    // either player receives priority. Thunderbolt is then automatic.
-    let automatic = g.phase == Phase::Initiation && !brasilia::intrinsic(g, site);
-    // A stolen Send a Message keeps the breach open for both rez effects,
-    // even when the selected ice protects a different server.
-    let message = g.phase == Phase::Agenda
-        && matches!(g.servers.agenda, Some((id, Phase::Access)) if card(id).id == "send_a_message");
-    if (!automatic && !message && g.phase != Phase::ApproachIce)
-        || g.run.as_ref().unwrap().thunder_order.is_some()
-        || active(g, Some(site.0), "brasilia_government_grid")
-        || active(g, None, "working_prototype")
-        || active(g, None, "cybersand_harvester")
-        || g.servers
-            .iter()
-            .any(|s| s.ice.iter().any(|q| q.rezzed && card(q.id).id == "echo"))
-    {
-        return Err("Unsupported simultaneous or nested Thunderbolt rez");
-    }
-    if brasilia::intrinsic(g, site) {
-        if !matches!(
-            card(p.id).id.as_str(),
-            "hakarl_1_0" | "anemone" | "hafrun" | "bumi_1_0"
-        ) || (message && card(p.id).id != "bumi_1_0")
-            || crate::rig::hosts::attached(g, site, "saci")
-        {
-            return Err("Unsupported Thunderbolt order with this rez ability");
-        }
-        g.run.as_mut().unwrap().thunder_order = Some(ThunderOrder::Choose(site));
-        if message {
-            g.servers.rez_offer = Some(site);
-        } else {
-            g.phase = Phase::IceRez;
-        }
-        g.side = Side::Corp;
-        return Ok(true);
-    }
-    grant(g, p.instance)?;
-    Ok(false)
-}
-
-fn thunder_prompt(g: &Game) -> Option<Site> {
-    match g.run.as_ref()?.thunder_order? {
-        ThunderOrder::Choose(site) => Some(site),
-        ThunderOrder::AfterIce(_) => None,
-    }
-}
-
-// A printed on-rez ability can ask another question. Wait for that answer
-// before adding the granted row to the same physical copy.
-pub(crate) fn finish_thunderbolt(g: &mut Game) -> Result<(), &'static str> {
-    if matches!(g.phase, Phase::ApproachIce | Phase::Agenda)
-        && let Some(ThunderOrder::AfterIce(instance)) = g.run.as_ref().and_then(|r| r.thunder_order)
-    {
-        g.run.as_mut().unwrap().thunder_order = None;
-        grant(g, instance)?;
-    }
-    Ok(())
-}
-
-fn grant(g: &mut Game, instance: u32) -> Result<(), &'static str> {
+pub(crate) fn grant(g: &mut Game, instance: u32) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
     if r.extra_rows(instance) >= 31 {
         return Err("Too many Thunderbolt subroutines");
@@ -179,12 +99,6 @@ fn interrupt_prompt(g: &mut Game, site: Site) -> bool {
     true
 }
 
-pub(crate) fn lab_interrupted(g: &Game) -> bool {
-    g.phase == Phase::IceRez
-        && g.servers.rez_resume == Some(Phase::Initiation)
-        && g.servers.rez_offer.is_some()
-}
-
 pub(crate) fn finish_ice_prompt(g: &mut Game) -> Result<(), &'static str> {
     g.servers.rez_offer = None;
     if let Some(phase) = g.servers.rez_resume.take() {
@@ -207,21 +121,13 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
         if !crate::rig::hosts::suppressible(g.servers.get(site).ok_or("Missing rezzed ice")?.id) {
             return Err("Unsupported suppression on rez with Hush");
         }
-        crate::rig::hosts::saci(g, site);
         return Ok(());
     }
-    crate::rig::hosts::saci(g, site);
-    let free = crate::servers::trust_rez(g) || laboratory_rez(g, site);
     let p = g.servers.get_mut(site).ok_or("Missing rezzed ice")?;
     let name = card(p.id).id.as_str();
     // Stavka's trash is optional even when rezzed away from the attacked
     // server. In particular, Ob can install it on an entirely different one.
     if name == "stavka" {
-        if g.phase != Phase::ApproachIce
-            && crate::servers::roots::active(g, None, "working_prototype")
-        {
-            return Err("Unsupported simultaneous Stavka and Working Prototype rez");
-        }
         return sacrifice::offer(g, site);
     }
     match name {
@@ -230,16 +136,6 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
         "trebuchet" => {
             if crate::identity::editorial::bad_pub(g) {
                 return Err("Unsupported Trebuchet publicity prevention");
-            }
-        }
-        // Send a Message, Trust Operation and Laboratory waive liability costs.
-        "piranhas" | "valentao"
-            if !matches!(g.phase, Phase::ApproachIce | Phase::Agenda)
-                && !free
-                && g.identity.ob_rez.is_none() =>
-        {
-            if crate::identity::editorial::bad_pub(g) {
-                return Err("Unsupported Editorial Division nested Piranhas rez");
             }
         }
         "grubber" if !site.0.starts_with("remote") => {
@@ -346,6 +242,9 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             if !matches!(g.phase, Phase::ApproachIce | Phase::Agenda) {
                 return Err("Unsupported nested Ablative Barrier rez");
             }
+            if interrupt_agenda(g, site) {
+                return Ok(());
+            }
             g.servers.rez_offer = Some(site);
             if g.phase != Phase::Agenda {
                 g.phase = Phase::IceRez;
@@ -390,7 +289,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
 }
 
 pub(crate) fn rez_focus(g: &Game) -> Value {
-    if thunder_prompt(g).is_some() || harmonic::ordering(g) || crate::reactions::ordering(g) {
+    if crate::reactions::ordering(g) {
         return Value::Null;
     }
     if let Some(prompt) = mitra::current(g) {
@@ -449,28 +348,6 @@ fn trojans(g: &Game) -> Vec<Action> {
 }
 
 pub(crate) fn rez_options(g: &Game, out: &mut Vec<Action>) {
-    if harmonic::ordering(g) {
-        return harmonic::order_options(g, out);
-    }
-    if let Some(site) = thunder_prompt(g) {
-        let ice = Action {
-            kind: "choice",
-            purpose: Some("order"),
-            trigger: Some("rez"),
-            site: Some(site),
-            id: Some(g.servers.get(site).unwrap().id),
-            ..Action::default()
-        };
-        out.extend([
-            ice,
-            Action {
-                site: None,
-                id: Some(g.identities[0]),
-                ..ice
-            },
-        ]);
-        return;
-    }
     if let Some(prompt) = mitra::current(g) {
         return prompt.options(g, out);
     }
@@ -608,26 +485,6 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if !menu.contains(&a) {
         return Err("Invalid ice rez choice");
     }
-    if harmonic::ordering(g) {
-        return harmonic::order(g, a);
-    }
-    if let Some(site) = thunder_prompt(g) {
-        let instance = g.servers.get(site).unwrap().instance;
-        if g.phase == Phase::Agenda {
-            // Consume the ordering prompt. Bumi may install a new offer
-            // for its own trash choice before the agenda can complete.
-            g.servers.rez_offer = None;
-        } else {
-            g.phase = Phase::ApproachIce;
-        }
-        if a.site.is_some() {
-            g.run.as_mut().unwrap().thunder_order = Some(ThunderOrder::AfterIce(instance));
-        } else {
-            g.run.as_mut().unwrap().thunder_order = None;
-            grant(g, instance)?;
-        }
-        return on_rez(g, site);
-    }
     if let Some(prompt) = mitra::current(g) {
         return prompt.choose(g, a);
     }
@@ -693,20 +550,15 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         card(g.servers.get(site).unwrap().id).id.as_str(),
         "stavka" | "hakarl_1_0"
     ) {
-        if lab_interrupted(g) {
+        if g.servers.rez_resume.is_some() {
             sacrifice::choose(g, site, a)?;
             return finish_ice_prompt(g);
         }
         g.servers.rez_offer = None;
         g.phase = Phase::ApproachIce;
         sacrifice::choose(g, site, a)?;
-        if let Some(offer) = g
-            .run
-            .as_mut()
-            .and_then(|r| r.ob_rez.take())
-            .or_else(|| g.identity.ob_rez.take())
-        {
-            return crate::identity::ob::resume(g, offer);
+        if crate::reactions::ob_rez(g).is_some() {
+            return crate::reactions::restore_interrupt(g, "rez");
         }
         return Ok(());
     }
@@ -905,6 +757,20 @@ fn liability(g: &Game, site: Site) -> bool {
 }
 
 pub(crate) fn finish_rez(g: &mut Game, site: Site, publicity: bool) -> Result<(), &'static str> {
+    paid_rez(
+        g,
+        site,
+        publicity,
+        crate::servers::roots::rez::AfterRez::Priority,
+    )
+}
+
+pub(crate) fn paid_rez(
+    g: &mut Game,
+    site: Site,
+    publicity: bool,
+    after: crate::servers::roots::rez::AfterRez,
+) -> Result<(), &'static str> {
     if liability(g, site) {
         if publicity {
             if crate::identity::editorial::gain(
@@ -924,7 +790,7 @@ pub(crate) fn finish_rez(g: &mut Game, site: Site, publicity: bool) -> Result<()
         }
     }
     g.servers.get_mut(site).unwrap().rezzed = true;
-    crate::servers::after_ice_rez(g, site)
+    crate::servers::roots::rez::single(g, site, after)
 }
 
 pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
@@ -1820,7 +1686,7 @@ mod tests {
                 .unwrap();
             g.apply(menu(&g)[0]).unwrap();
             assert!(g.run.is_none());
-            assert_eq!(g.phase, Phase::Agenda);
+            crate::servers::roots::rez::assert_message_prompt(&g);
             assert!(rez_focus(&g).is_null());
             let order = menu(&g);
             assert_eq!(order.len(), 2);
@@ -1830,7 +1696,7 @@ mod tests {
                 branch.apply(a).unwrap();
                 assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Corp));
                 assert!(branch.servers.rez_offer.is_none());
-                assert!(branch.servers.echo_order.is_empty());
+                assert!(!crate::reactions::resolving(&branch, "rez"));
                 for i in 0..2 {
                     assert_eq!(branch.servers.sites[i].ice[0].power, 1 + gain);
                 }
@@ -1868,7 +1734,7 @@ mod tests {
         for first in order {
             let mut b = ordered.clone();
             b.apply(first).unwrap();
-            assert_eq!(b.phase, Phase::Agenda);
+            crate::servers::roots::rez::assert_message_prompt(&b);
             let instance = b.servers.sites[2].ice[0].instance;
             assert_eq!(
                 b.run.as_ref().unwrap().thunderbolt_rows(instance),
@@ -1879,7 +1745,7 @@ mod tests {
             assert_eq!((b.phase, b.side), (Phase::Response, Side::Runner));
         }
         choose(&mut g, |a| a.site == Some(("archives", true, 0)));
-        assert_eq!((g.phase, g.side), (Phase::Agenda, Side::Corp));
+        crate::servers::roots::rez::assert_message_prompt(&g);
         assert_eq!(g.servers.agenda_id(), Some(message));
         let answers = menu(&g);
         assert_eq!(answers.len(), 2);
@@ -1920,7 +1786,7 @@ mod tests {
         let before = g.credits;
         let rez = menu(&g).into_iter().find(|a| a.site == Some(site)).unwrap();
         g.apply(rez).unwrap();
-        assert_eq!((g.phase, g.side), (Phase::Agenda, Side::Corp));
+        crate::servers::roots::rez::assert_message_prompt(&g);
         assert_eq!(g.servers.agenda_id(), Some(message));
         assert_eq!(g.servers.rez_offer, Some(site));
         let answers = menu(&g);
@@ -2029,6 +1895,10 @@ mod tests {
         assert_eq!(g.credits[0], before);
         let order = menu(&g);
         assert_eq!(order.len(), 2);
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "encounter-ice"
+        );
         assert_eq!(order[0].id, Some(g.identities[0]));
         assert_eq!(order[1].id, Some(listener));
         assert_eq!(order[1].site, Some(("rd", false, 0)));
@@ -2111,7 +1981,7 @@ mod tests {
                 (finished.side, finished.phase),
                 (Side::Runner, Phase::Movement)
             );
-            assert!(finished.run.unwrap().ob_rez.is_none());
+            assert!(finished.run.is_some() && !crate::reactions::resolving(&finished, "rez"));
         }
     }
 
