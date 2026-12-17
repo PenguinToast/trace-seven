@@ -44,9 +44,10 @@ function run(script: string, workload: Workload, input: Buffer | string, args: s
   }
 }
 
-for (const forced of [false, true]) {
-  test('accepted transcript matches policy wire with forced pass bypass ' + forced, () => {
-    const spec = { ...work, games: 1, forced_passes: forced }
+for (const history of [false, true]) for (const forced of [false, true]) {
+  test('accepted transcript matches policy wire with history ' + history + ' and forced pass bypass ' + forced, () => {
+    const spec = { ...work, games: 1, forced_passes: forced,
+      ...(history && { live_ice: true, subroutines: true, captions: true, run_history: true }) }
     const choices: number[] = []
     let steps = 0
     for (const row of trace(work.pairs[0], { seed: work.seed, index: 0, mode: 'runs', limit: 6000 })) {
@@ -62,7 +63,7 @@ for (const forced of [false, true]) {
     const hash = createHash('sha256')
     let offset = 0
     for (const choice of choices) {
-      assert.equal(wire.readUInt32LE(offset), POLICY_MAGIC + Number(forced))
+      assert.equal(wire.readUInt32LE(offset), POLICY_MAGIC + (history ? 16 : 0) + Number(forced))
       assert.equal(wire.readUInt32LE(offset + 8), 1)
       assert.equal(wire.readUInt32LE(offset + 12), 0)
       assert.equal(wire.readUInt32LE(offset + 16), 0)
@@ -81,6 +82,10 @@ for (const forced of [false, true]) {
     const check = auditor(spec)
     const expected = { deal: 0, digest: hash.digest('hex'), steps, passes, winner }
     assert.deepEqual(check({ deal: 0, choices, complete: true }), expected)
+    if (history) {
+      const old = auditor({ ...spec, run_history: false })({ deal: 0, choices, complete: true })
+      assert.notEqual(old.digest, expected.digest)
+    }
     assert.deepEqual(check({ deal: 0, choices, complete: false }), expected)
     const shorter = choices.slice(0, -1)
     assert.equal(check({ deal: 0, choices: shorter, complete: false }).winner, null)
@@ -128,4 +133,5 @@ test('reject malformed or illegal transcripts and bind the chosen index even on 
   assert.throws(() => check({ ...req, choices: Array(24_001).fill(0) }), /Invalid audit transcript/)
   assert.throws(() => check({ ...req, complete: 1 as unknown as boolean }), /Invalid audit transcript/)
   assert.throws(() => auditor({ ...work, pairs: [[work.pairs[0][0], work.pairs[1][1]]] }), /registration/)
+  assert.throws(() => auditor({ ...work, run_history: true }), /Invalid audit workload/)
 })

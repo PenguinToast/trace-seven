@@ -3,7 +3,7 @@ import { readFileSync, readSync, writeSync } from 'node:fs'
 import type { Deck } from '../../catalog.ts'
 import type { Side, View } from '../../types.ts'
 import { Match } from '../../engine.ts'
-import { POLICY_MAGIC, POLICY_LIMIT, observation, forcedPasses, words } from './tensor.ts'
+import { POLICY_MAGIC, POLICY_LIMIT, RunHistory, observation, forcedPasses, words } from './tensor.ts'
 
 interface Slot {
   id: number
@@ -12,10 +12,12 @@ interface Slot {
   view?: View
   game: Match
   previous: Partial<Record<Side, number[]>>
+  history?: RunHistory
 }
-const spec: { seed: string; games: number; parallel: number; pairs: [Deck, Deck][]; forced_passes?: boolean; live_ice?: boolean; subroutines?: boolean; captions?: boolean; ordinals?: number[] } =
+const spec: { seed: string; games: number; parallel: number; pairs: [Deck, Deck][]; forced_passes?: boolean; live_ice?: boolean; subroutines?: boolean; captions?: boolean; run_history?: boolean; ordinals?: number[] } =
   JSON.parse(readFileSync(process.argv[2], 'utf8'))
-if ((spec.captions !== undefined && typeof spec.captions !== 'boolean') || (spec.captions && !spec.subroutines) ||
+if ((spec.run_history !== undefined && typeof spec.run_history !== 'boolean') || (spec.run_history && !spec.captions) ||
+    (spec.captions !== undefined && typeof spec.captions !== 'boolean') || (spec.captions && !spec.subroutines) ||
     (spec.subroutines !== undefined && typeof spec.subroutines !== 'boolean') ||
     (spec.live_ice !== undefined && typeof spec.live_ice !== 'boolean') || (spec.subroutines && !spec.live_ice))
   throw Error('Invalid observation profile')
@@ -36,7 +38,7 @@ while (true) {
       if (!Number.isSafeInteger(ordinal) || ordinal < 0) throw Error('Invalid deal ordinal')
       const game = new Match(spec.seed + '/' + ordinal, c, r, undefined, undefined, false,
         c.format === r.format ? c.format : undefined, timing, 'headless')
-      lanes[i] = { id, game, step: 0, passes: 0, previous: {} }
+      lanes[i] = { id, game, step: 0, passes: 0, previous: {}, history: spec.run_history ? new RunHistory() : undefined }
     }
     const slot = lanes[i]
     if (!slot) continue
@@ -44,7 +46,7 @@ while (true) {
     const { game, previous, id } = slot
     const [corp, runner] = spec.pairs[id % spec.pairs.length]
     const side = game.actingSeat, v = slot.view ?? game.project(side)
-    const row = observation(v, side === 'corp' ? runner.cards : corp.cards, previous[side], spec.live_ice, spec.subroutines, spec.captions)
+    const row = observation(v, side === 'corp' ? runner.cards : corp.cards, previous[side], spec.live_ice, spec.subroutines, spec.captions, slot.history)
     const packed = words(row)
     rows.push(Buffer.from(Uint32Array.of(id, packed.length).buffer), Buffer.from(packed.buffer))
     dispatch.push(choice => {
@@ -66,7 +68,8 @@ while (true) {
     })
   }
   const n = dispatch.length
-  const magic = POLICY_MAGIC + 4 * (Number(!!spec.live_ice) + Number(!!spec.subroutines) + Number(!!spec.captions)) + Number(!!spec.forced_passes)
+  const magic = POLICY_MAGIC + 4 * (Number(!!spec.live_ice) + Number(!!spec.subroutines) + Number(!!spec.captions) +
+    Number(!!spec.run_history)) + Number(!!spec.forced_passes)
   const terminal = spec.forced_passes ? 4 : 3
   const packet = Buffer.concat([Buffer.from(Uint32Array.of(magic, 0, n, done.length / terminal, ...done).buffer), ...rows])
   packet.writeUInt32LE(packet.length - 16, 4)

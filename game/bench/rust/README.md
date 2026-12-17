@@ -532,3 +532,11 @@ The revised binary replayed 15 affected games from the first three rounds to the
 ### Duplicate events during Gachapon
 
 Event counters belong to the physical copy resolving in the play area. When Gachapon sets aside or removes another copy of the same design, reconstruct the counters solely at the resolving event's slot. On two Standard cases with Overclock and Spree, the former implementation disagreed on 12 of 50 observations each, first at step 29, despite agreeing on the rules. Both 50-step replays matched after the fix. The regression also checks a third copy removed before play. The second audited training trial retains its already frozen binary and uses the independent TypeScript referee for any affected deals.
+
+### Run history in compact 6
+
+Use `--run-history` with `oracle.ts` or `native.py` for `manual-compact-6`. This enables live ice, visible subroutines and captions as in compact 5. Workloads specify `run_history: true` alongside the three prerequisite options. Header magic starts at 0x37545013, with increments of one for bypass and two for provisional output. The menu and Corp inputs are unchanged.
+
+The Runner gets the current turn's success flag and successful HQ, R&D and Archives flags in state fields 28–31. Server rows (zone 14) use fields 16 and 17 for observed visits and whether the Runner saw success, breach or access there this turn. A visit starts when a projected run target differs from the previous Runner observation. Redirects count. An observed breach can occur without success. Root rows (zone 16) use field 17 for turns since first seeing this installation in a consecutive sequence of Runner action menus. Installation handles are used only for matching, never as features. Each deal starts with empty history. The `-pass` profile omits sole Continue decisions from memory and previous actions. Expanded oracle traces include them.
+
+Exercise both perspectives with `node --experimental-strip-types bench/rust/oracle.ts --pool starter --mode runs --run-history --games 2` piped to `trace7-sim verify -`. Use streaming replay for the exact bypass observations. The two-game concurrent policy test checks that history cannot move between games.

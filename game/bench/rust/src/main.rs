@@ -21,6 +21,8 @@ struct Workload {
     #[serde(default)]
     captions: bool,
     #[serde(default)]
+    run_history: bool,
+    #[serde(default)]
     forced_passes: bool,
     games: usize,
     warmup: usize,
@@ -109,6 +111,9 @@ fn execute(n: usize, spec: &Workload, pairs: &[[Deck; 2]]) -> Result<Value, Stri
 
 impl Workload {
     fn validate_size(&self) -> Result<(), String> {
+        if self.run_history && !self.captions {
+            return Err("Run history requires caption observations".into());
+        }
         if self.captions && !self.subroutines {
             return Err("Caption observations require subroutine rows".into());
         }
@@ -287,6 +292,9 @@ mod tests {
         let pairs = spec.provisional_pairs().unwrap();
         spec.subroutines = true;
         assert!(spec.provisional_pairs().is_err());
+        spec.live_ice = true;
+        spec.run_history = true;
+        assert!(spec.provisional_pairs().is_err());
         for (version, bypass) in [
             (2, false),
             (3, true),
@@ -294,8 +302,11 @@ mod tests {
             (4, true),
             (5, false),
             (5, true),
+            (6, false),
+            (6, true),
         ] {
             let (live, subs) = (version >= 3, version >= 4);
+            spec.run_history = version >= 6;
             spec.captions = version >= 5;
             spec.subroutines = subs;
             spec.live_ice = live;

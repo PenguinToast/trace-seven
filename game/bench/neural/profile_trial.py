@@ -11,14 +11,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import panel
 from collect import positive
 from curve import difference
-from model import PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, load, schema
+from model import HISTORY_PROFILE, PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, load, schema
 from scorecard import FINAL, SIDES, TRANSFER, paired, read_rows, load as read_panel
 
 
 ARMS = {'full': None, 'v2': PROFILE, 'v3': LIVE_PROFILE,
         'v2-pass': PROFILE + '-pass', 'v3-pass': LIVE_PROFILE + '-pass',
         'v4': SUB_PROFILE, 'v4-pass': SUB_PROFILE + '-pass',
-        'v5': TEXT_PROFILE, 'v5-pass': TEXT_PROFILE + '-pass'}
+        'v5': TEXT_PROFILE, 'v5-pass': TEXT_PROFILE + '-pass',
+        'v6': HISTORY_PROFILE, 'v6-pass': HISTORY_PROFILE + '-pass'}
 PAIRS = (('v2', 'full'), ('v3', 'v2'), ('v3-pass', 'v2-pass'), ('v3-pass', 'v3'), ('v3-pass', 'full'))
 
 
@@ -100,7 +101,9 @@ def run(args):
     root.mkdir(parents=True, exist_ok=False)
     lanes = ('scratch', 'imitation')
     frozen = {key: panel.digest(getattr(args, key)) for key in (*lanes, 'past')}
-    if args.native_transfer:
+    if args.run_history:
+        pairs = (('v6-pass', 'v5-pass'),)
+    elif args.native_transfer:
         pairs = (('v5-pass', 'full'),)
     else:
         pairs = TEXT_PAIRS if args.captions else SUB_PAIRS if args.subroutines else PAIRS
@@ -144,6 +147,8 @@ if __name__ == '__main__':
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--subroutines', action='store_true', help='Compare v4 against v3 and full')
     mode.add_argument('--captions', action='store_true', help='Compare v5 against v4 and full')
+    mode.add_argument('--run-history', action='store_true',
+                      help='Compare compact 6 with compact 5 holding forced Continue bypass fixed')
     mode.add_argument('--native-transfer', action='store_true',
                       help='Compare compact 5 with forced passes bypassed to the full model on manual timing')
     p.add_argument('--games', type=positive, default=24)

@@ -12,6 +12,7 @@ export const COMPACT_PROFILE = 'manual-compact-2'
 export const LIVE_PROFILE = 'manual-compact-3'
 export const SUB_PROFILE = 'manual-compact-4'
 export const TEXT_PROFILE = 'manual-compact-5'
+export const HISTORY_PROFILE = 'manual-compact-6'
 export const POLICY_MAGIC = 0x37545003
 // Long manual games can repeatedly access an entire Archives. Match the
 // transport and audit limits in src/policy.rs and neural/native_audit.py.
@@ -96,12 +97,60 @@ export function compact(v: View, opponent: Readonly<Record<string, number>>, pre
   return { state, board: faces, actions }
 }
 
-export function observation(v: View, opponent: Readonly<Record<string, number>>, previous?: readonly number[], liveIce = false, subroutines = false, useCaptions = false) {
+/** One per game, advanced only by encoded Runner decisions. The handles
+ * match public observations across prompts and never become features. */
+export class RunHistory {
+  private turn?: number
+  private target?: string
+  private runs = new Map<string, number>()
+  private reached = new Set<string>()
+  private roots = new Map<string, number>()
+
+  observe(v: View, { state, board }: ReturnType<typeof compact>) {
+    if (v.side !== 'runner') return
+    if (this.turn !== v.turn) {
+      this.turn = v.turn
+      this.target = undefined
+      this.runs.clear()
+      this.reached.clear()
+    }
+    if (v.phase === 'action') {
+      const roots = new Map<string, number>()
+      for (const s of v.servers) for (const p of s.root) roots.set(p.uid, this.roots.get(p.uid) ?? v.turn)
+      this.roots = roots
+    }
+    const target = v.run?.server
+    if (target !== undefined) {
+      if (target !== this.target) this.runs.set(target, (this.runs.get(target) ?? 0) + 1)
+      if (v.run?.phase === 'success' || v.run?.phase === 'breach' || v.run?.phase === 'access')
+        this.reached.add(target)
+    }
+    this.target = target
+    state[28] = +!!v.successfulRun
+    state[29] = +!!v.centralRuns?.includes('hq')
+    state[30] = +!!v.centralRuns?.includes('rd')
+    state[31] = +!!v.centralRuns?.includes('archives')
+    for (const row of board) {
+      if (row[1] === 14) {
+        const { id } = v.servers[row[2] - 1]
+        row[16] = this.runs.get(id) ?? 0
+        row[17] = +this.reached.has(id)
+      } else if (row[1] === 16) {
+        const { uid } = v.servers[row[2] - 1].root[row[3] - 1]
+        row[17] = v.turn - (this.roots.get(uid) ?? v.turn)
+      }
+    }
+  }
+}
+
+export function observation(v: View, opponent: Readonly<Record<string, number>>, previous?: readonly number[], liveIce = false, subroutines = false, useCaptions = false, history?: RunHistory) {
   const row = compact(v, opponent, previous)
   if (subroutines && !liveIce) throw Error('Subroutine observations require live ice')
   if (useCaptions && !subroutines) throw Error('Caption observations require subroutine rows')
+  if (history && !useCaptions) throw Error('Run history requires captions')
   if (liveIce) enrich(v, row, subroutines)
   if (useCaptions) captions(v, row)
+  history?.observe(v, row)
   return row
 }
 

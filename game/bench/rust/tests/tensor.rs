@@ -24,6 +24,7 @@ fn forced_passes_preserve_every_choice_and_terminal() {
             live_ice: false,
             subroutines: false,
             captions: false,
+            run_history: false,
             games: 1,
             parallel: 1,
             seed: "pass".into(),
@@ -274,6 +275,7 @@ struct Workload {
     live_ice: bool,
     subroutines: bool,
     captions: bool,
+    run_history: bool,
     games: usize,
     parallel: usize,
     seed: String,
@@ -283,12 +285,92 @@ struct Workload {
 mod policy;
 
 #[test]
+fn policy_run_history_keeps_two_simultaneous_servers_in_separate_deals() {
+    let pair = lists();
+    for bypass in [false, true] {
+        let spec = Workload {
+            forced_passes: bypass,
+            live_ice: true,
+            subroutines: true,
+            captions: true,
+            run_history: true,
+            games: 2,
+            parallel: 2,
+            seed: "parallel".into(),
+        };
+        let starters = ["hq", "rd"].map(|server| {
+            let deal = usize::from(server == "rd");
+            let mut g = Game::new(&format!("parallel/{deal}"), &pair[0], &pair[1]).unwrap();
+            let mut picks = Vec::new();
+            let mut menu = Vec::new();
+            loop {
+                g.actions(&mut menu);
+                if g.phase == Phase::Action && g.side == Side::Runner {
+                    let i = menu
+                        .iter()
+                        .position(|a| a.kind == "run" && a.server == Some(server))
+                        .unwrap();
+                    picks.push(i as u32);
+                    break;
+                }
+                if !bypass || menu.len() != 1 || menu[0].kind != "continue" {
+                    picks.push(0);
+                }
+                g.apply(menu[0]).unwrap();
+            }
+            picks
+        });
+        assert_eq!(starters[0].len(), starters[1].len());
+        let prefix: Vec<u8> = (0..starters[0].len())
+            .flat_map(|i| starters.iter().flat_map(move |p| p[i].to_le_bytes()))
+            .collect();
+        let mut wire = Vec::new();
+        policy::stream(
+            &spec,
+            std::slice::from_ref(&pair),
+            false,
+            std::io::Read::chain(&prefix[..], std::io::repeat(0)),
+            &mut wire,
+        )
+        .unwrap();
+        let number = |b: &[u8]| u32::from_le_bytes(b[..4].try_into().unwrap()) as usize;
+        let mut frames = wire.as_slice();
+        let mut seen = [false; 2];
+        while !seen.iter().all(|x| *x) {
+            assert_eq!(number(frames), 0x37545013 + usize::from(bypass));
+            assert_eq!(number(&frames[12..]), 0);
+            let mut rows = &frames[16..];
+            for _ in 0..number(&frames[8..]) {
+                let deal = number(rows);
+                let len = number(&rows[4..]) * 2;
+                let (bytes, rest) = rows[8..].split_at(len);
+                rows = rest;
+                let data: Vec<_> = bytes
+                    .chunks_exact(2)
+                    .map(|v| i16::from_le_bytes([v[0], v[1]]))
+                    .collect();
+                if data[4] == 1 && data[4 + 25] != 0 {
+                    let counts: Vec<_> = board(&data)
+                        .filter(|row| row[1] == 14)
+                        .map(|row| row[16])
+                        .collect();
+                    assert_eq!(counts, if deal == 0 { [1, 0, 0] } else { [0, 1, 0] });
+                    seen[deal] = true;
+                }
+            }
+            frames = &frames[16 + number(&frames[4..])..];
+        }
+    }
+}
+
+#[test]
 fn policy_memory_is_private_to_each_seat_and_resets_when_a_slot_is_reused() {
     let spec = Workload {
         forced_passes: false,
         live_ice: false,
         subroutines: false,
         captions: false,
+        run_history: false,
         games: 3,
         parallel: 2,
         seed: "history".into(),

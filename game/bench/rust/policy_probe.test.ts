@@ -101,6 +101,19 @@ test('replay requires one complete manual policy trace per scheduled game', () =
   const single = [...replay(manual, bypassed, 1)]
   assert.deepEqual(single.at(-1), outcomes[1])
   assert.equal(single.length, choices[1].length + 2)
+  const enriched = { ...manual, live_ice: true, subroutines: true, captions: true, run_history: true }
+  // Verification expands every bypassed menu. Its history must agree with
+  // an explicitly answered transcript, independent of the live bypass.
+  const expanded = [...replay(enriched, bypassed, 1)]
+  assert.ok(expanded[0].type === 'game' && expanded[0].tensorProfile === 'manual-compact-6')
+  assert.equal(expanded.length, single.length)
+  for (const row of replay({ ...enriched, forced_passes: false }, choices, 1)) {
+    if (row.type !== 'step') continue
+    const prior = expanded[row.step + 1]
+    assert.ok(prior.type === 'step')
+    assert.deepEqual(row.tensor, prior.tensor)
+  }
+  assert.throws(() => [...replay({ ...manual, run_history: true }, bypassed, 1)], /requires the full caption profile/)
   assert.throws(() => [...replay(manual, bypassed, 2)], /Invalid replay deal/)
   assert.throws(() => play(choices, true), /extra choices|invalid action/)
   assert.throws(() => play([bypassed[0], bypassed[1].slice(0, -1)], true), /Missing or invalid/)

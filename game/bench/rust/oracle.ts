@@ -18,11 +18,11 @@ import { Match } from '../../engine.ts'
 import { canPair } from '../../lists.ts'
 import type { Action, Face, Player, Side, View } from '../../types.ts'
 import { matchups } from '../neural/decks.ts'
-import { COMPACT_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, observation, words } from './tensor.ts'
+import { COMPACT_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, HISTORY_PROFILE, RunHistory, observation, words } from './tensor.ts'
 
 type Pair = [Deck, Deck]
 type Mode = 'economy' | 'runs' | 'random' | 'policy'
-type Options = { seed: string; index: number; mode: Mode; limit: number; tensors?: boolean; liveIce?: boolean; subroutines?: boolean; captions?: boolean }
+type Options = { seed: string; index: number; mode: Mode; limit: number; tensors?: boolean; liveIce?: boolean; subroutines?: boolean; captions?: boolean; runHistory?: boolean }
 const id = (f: Face) => f.id ?? null
 
 // Both Runner lists share an identity. Cycle through registrations by name
@@ -194,14 +194,16 @@ export function* trace([corp, runner]: Pair, options: Options, policy?: (v: View
   const game = new RecordedMatch(seed, corp, runner, undefined, undefined, false,
     corp.format === runner.format ? corp.format : undefined, timing, 'headless')
   const previous: Partial<Record<Side, number[]>> = {}
+  if (options.runHistory && !options.captions) throw Error('Run history requires captions')
+  const history = options.runHistory ? new RunHistory() : undefined
   yield { type: 'game' as const, version: 1, index, seed, mode, corp, runner, catalog: catalog(corp, runner),
-    ...(options.tensors && { tensors: true, tensorProfile: options.captions ? TEXT_PROFILE : options.subroutines ? SUB_PROFILE : options.liveIce ? LIVE_PROFILE : COMPACT_PROFILE }) }
+    ...(options.tensors && { tensors: true, tensorProfile: history ? HISTORY_PROFILE : options.captions ? TEXT_PROFILE : options.subroutines ? SUB_PROFILE : options.liveIce ? LIVE_PROFILE : COMPACT_PROFILE }) }
   let step = 0, lastRunnerAction = -1
   while (!game.winner && step < limit) {
     const side = game.actingSeat, v = game.project(side)
     // Encode before policy selection, from the seat projection and the other
     // registration. Never construct features from the referee trace.
-    const row = options.tensors ? observation(v, side === 'corp' ? runner.cards : corp.cards, previous[side], options.liveIce, options.subroutines, options.captions) : undefined
+    const row = options.tensors ? observation(v, side === 'corp' ? runner.cards : corp.cards, previous[side], options.liveIce, options.subroutines, options.captions, history) : undefined
     const choice = policy ? policy(v) : mode === 'random' ? randomChoice(seed, step, v.actions) :
       mode === 'runs' ? runs(v, index, lastRunnerAction) : economy(v, index)
     if (side === 'runner' && v.phase === 'action') lastRunnerAction = v.turn
@@ -237,6 +239,7 @@ async function main() {
     'live-ice': { type: 'boolean', default: false },
     subroutines: { type: 'boolean', default: false },
     captions: { type: 'boolean', default: false },
+    'run-history': { type: 'boolean', default: false },
     pick: { type: 'string', multiple: true },
   } })
   const { pool, mode, seed } = values
@@ -251,9 +254,10 @@ async function main() {
   for (let index = start; index < start + games; index++) {
     const pair = fixed ?? (pool === 'gateway' ? gatewayPair(index) : matchups(pool, Math.floor(index / width))[index % width])
     const branch = values.pick && interventions(seed + '/' + index, values.pick)
-    const subroutines = values.subroutines || values.captions, liveIce = values['live-ice'] || subroutines
+    const runHistory = values['run-history'], captions = values.captions || runHistory
+    const subroutines = values.subroutines || captions, liveIce = values['live-ice'] || subroutines
     for (const event of trace(pair, { seed, index, mode, limit, tensors: values.tensors || liveIce,
-      liveIce, subroutines, captions: values.captions }, branch?.policy))
+      liveIce, subroutines, captions, runHistory }, branch?.policy))
       if (!process.stdout.write(JSON.stringify(event) + '\n')) await once(process.stdout, 'drain')
     branch?.finish()
   }

@@ -7,13 +7,14 @@ import type { Deck } from '../../catalog.ts'
 import type { Side } from '../../types.ts'
 import type { Memory } from '../../ai.ts'
 import { observeDecision, rememberAction } from '../../ai/memory.ts'
-import { observation, POLICY_LIMIT, words } from '../rust/tensor.ts'
+import { RunHistory, observation, POLICY_LIMIT, words } from '../rust/tensor.ts'
 import { encode } from './encode2.ts'
 
 const [workload, choices, amount, ...flags] = process.argv.slice(2)
-if (new Set(flags).size !== flags.length || flags.some(f => !['--forced-passes', '--live-ice', '--subroutines', '--captions'].includes(f)))
+if (new Set(flags).size !== flags.length || flags.some(f => !['--forced-passes', '--live-ice', '--subroutines', '--captions', '--run-history'].includes(f)))
   throw Error('Invalid replay profile')
-const forcedPasses = flags.includes('--forced-passes'), captions = flags.includes('--captions')
+const forcedPasses = flags.includes('--forced-passes'), runHistory = flags.includes('--run-history')
+const captions = runHistory || flags.includes('--captions')
 const subroutines = captions || flags.includes('--subroutines')
 const liveIce = subroutines || flags.includes('--live-ice')
 const spec: { seed: string; games: number; pairs: [Deck, Deck][]; forced_passes?: boolean } =
@@ -29,6 +30,7 @@ for (let i = 0; i < n; i++) {
   const game = new Match(spec.seed + '/' + i, c, r, undefined, undefined, false,
     c.format === r.format ? c.format : undefined, timing, 'headless')
   const memory: Record<Side, Memory> = { corp: {}, runner: {} }
+  const history = runHistory ? new RunHistory() : undefined
   const rich: Partial<Record<Side, number[]>> = {}, small: typeof rich = {}
   let picked = 0, steps = 0
   while (!game.winner) {
@@ -37,8 +39,11 @@ for (let i = 0; i < n; i++) {
     const list = side === 'corp' ? r.cards : c.cards
     const x = observeDecision(v, 'hard', memory[side], list)
     const full = encode(v, list, memory[side], rich[side])
-    const reduced = observation(v, list, small[side], liveIce, subroutines, captions)
     const solePass = v.actions.length === 1 && v.actions[0].kind === 'continue'
+    // Keep paired frames aligned even for skipped menus. They must not
+    // update the student's run counts, root ages or previous action.
+    const bypass = forcedPasses && solePass
+    const reduced = observation(v, list, small[side], liveIce, subroutines, captions, bypass ? undefined : history)
     const skip = spec.forced_passes && solePass
     const j = skip ? 0 : trace[i][picked++]
     if (!Number.isInteger(j) || !v.actions[j]) throw Error('Invalid replay index')
@@ -49,7 +54,7 @@ for (let i = 0; i < n; i++) {
     // The archive and student have independent bypass settings. The full
     // policy always sees every step, even if the student skips a pass.
     rich[side] = full.actions[j]
-    if (!(forcedPasses && solePass)) small[side] = reduced.actions[j]
+    if (!bypass) small[side] = reduced.actions[j]
     rememberAction(x, v.actions[j], memory[side])
     game.apply(side, v.actions[j].key)
   }

@@ -7,7 +7,7 @@ use std::thread;
 use trace7_sim::{
     catalog::Deck,
     game::{Action, Game},
-    tensor::{ACTION, Encoder, registrations},
+    tensor::{ACTION, Encoder, RunHistory, registrations},
 };
 
 struct Slot {
@@ -16,6 +16,7 @@ struct Slot {
     steps: u32,
     passes: u32,
     previous: [Option<[i16; ACTION]>; 2],
+    history: Option<RunHistory>,
     menu: Vec<Action>,
     actions: Vec<[i16; ACTION]>,
     words: Vec<i16>,
@@ -138,7 +139,8 @@ impl<'a> Session<'a> {
         let magic = MAGIC
             + 4 * (u32::from(spec.live_ice)
                 + u32::from(spec.subroutines)
-                + u32::from(spec.captions))
+                + u32::from(spec.captions)
+                + u32::from(spec.run_history))
             + 2 * u32::from(self.provisional)
             + u32::from(spec.forced_passes);
         let terminal = if spec.forced_passes { 4 } else { 3 };
@@ -168,6 +170,7 @@ impl<'a> Session<'a> {
                         steps: 0,
                         passes: 0,
                         previous: [None; 2],
+                        history: spec.run_history.then(RunHistory::default),
                         menu: Vec::new(),
                         actions: Vec::new(),
                         words: Vec::new(),
@@ -303,6 +306,11 @@ impl<'a> Session<'a> {
             encoder.with_subroutines(g, &row.menu, &mut row.words, self.spec.captions)?;
         } else if self.spec.live_ice {
             encoder.enrich(g, &row.menu, &mut row.words)?;
+        }
+        // History belongs to the deal, never the worker's shared encoder.
+        // Slot::advance can skip passes without entering this path.
+        if let Some(history) = &mut row.history {
+            history.observe(g, &mut row.words)?;
         }
         std::mem::swap(&mut row.actions, &mut encoder.choices);
         Ok(())
