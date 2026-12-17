@@ -11173,7 +11173,6 @@
   "Match expired": "대전 만료",
   "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish, multiplayer and Heist matches expire after 30 days.": "레슨, 퍼즐, 캠페인 대전은 마지막 수를 둔 뒤 7일이 지나면 만료됩니다. AI 대전, 멀티플레이 대전, 강탈은 30일 후에 만료됩니다.",
   "Guest results expire 30 days after the last move.": "게스트 대전 결과는 마지막 수를 둔 뒤 30일이 지나면 만료됩니다.",
-  "Unfinished guest lessons, puzzles and campaign matches expire after 7 days without a move. Other guest games expire after 30 days.": "게스트로 진행 중인 레슨, 퍼즐, 캠페인 대전은 마지막 수를 둔 뒤 7일이 지나면 만료됩니다. 나머지 게스트 대전은 30일 후에 만료됩니다.",
   "Unfinished guest puzzles expire after 7 days without a move. Completed attempts and solves expire from your library after 30 days. They still count in public stats.": "게스트로 풀고 있는 퍼즐은 마지막 수를 둔 뒤 7일이 지나면 만료됩니다. 완료한 시도와 해결 기록은 30일 후에 라이브러리에서 사라지지만 공개 통계에는 계속 반영됩니다.",
   "You have 16 open matches. Finish or concede one to free a slot.": "진행 중인 대전이 16개입니다. 대전 하나를 끝내거나 항복해 자리를 비우세요.",
   "Your opponent has 16 open matches. Ask them to finish or concede one, then try again.": "상대가 진행 중인 대전이 16개입니다. 상대에게 하나를 끝내거나 항복해 달라고 한 다음 다시 시도하세요.",

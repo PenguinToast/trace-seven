@@ -96,6 +96,7 @@ COPY --link --exclude=browserPrintings.ts --exclude=adaptiveEval.ts --exclude=fu
 COPY --link --from=build /srv/netrunner/game/public/game.js /srv/netrunner/game/public/game.css \
     /srv/netrunner/game/public/index.html /srv/netrunner/game/public/manifest.json /srv/netrunner/game/public/rulings.json \
     /srv/netrunner/game/public/site.webmanifest ./public/
+COPY --link --from=build /srv/netrunner/game/public/pages/ ./public/pages/
 ARG GAME_RELEASE_NUMBER=0
 ARG GAME_COMMIT_SHA
 ENV GAME_RELEASE_NUMBER=${GAME_RELEASE_NUMBER} GAME_COMMIT_SHA=${GAME_COMMIT_SHA}

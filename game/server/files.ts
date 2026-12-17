@@ -6,8 +6,9 @@ import { extname, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { heistArtPaths } from '../heist/overdrive.ts'
 import { translated } from '../ui/i18n/messages.ts'
-import { parsePath } from '../routes.ts'
+import { guideAt, guidePaths, guides, pagePath, parsePath } from '../routes.ts'
 import { checkoutMediaPath, mediaEntries, mediaPath, objectName, type MediaEntry } from './mediaManifest.ts'
+import { publicOrigin } from './network.ts'
 
 const mime: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -16,6 +17,7 @@ const mime: Record<string, string> = {
   '.json': 'application/json',
   '.webmanifest': 'application/manifest+json',
   '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
   '.jpg': 'image/jpeg',
   '.png': 'image/png',
   '.webp': 'image/webp',
@@ -37,18 +39,34 @@ for (const entry of mediaEntries(readFileSync(resolve(root, 'media-manifest.json
   media.set(entry.path, entry)
   objects.set(mediaPath(entry), entry)
 }
-const gameShell = resolve(root, 'public/index.html')
+const homeShell = resolve(root, 'public/index.html')
+const gameShell = resolve(root, 'public/pages/game.html')
+// Only advertise public entry points. Never derive sitemap URLs from visits,
+// room invitations, player profiles or shared recordings.
+const publicPages = [pagePath({ page: 'home' }), ...Object.values(guidePaths)]
+const discovery = new Map([
+  ['/robots.txt', (site: string) => `Sitemap: ${site}/sitemap.xml\n`],
+  ['/sitemap.xml', (site: string) => [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...publicPages.map(path => `  <url><loc>${site}${path}</loc></url>`),
+    '</urlset>\n',
+  ].join('\n')],
+])
 const assets = new Map(Object.entries({
   '/privacy': 'public/privacy.html',
+  '/guides/language.js': 'public/pages/language.js',
   '/manifest.json': 'public/manifest.json', '/rulings.json': 'public/rulings.json',
   '/trace-seven.webmanifest': 'public/site.webmanifest',
   '/game.js': 'public/game.js', '/game.css': 'public/game.css',
 }).map(([url, file]) => [url, resolve(root, file)]))
 for (const locale of translated)
   assets.set('/languages/' + locale + '.json', resolve(root, 'data/languages/' + locale + '.json'))
+for (const guide of guides)
+  assets.set(guidePaths[guide], resolve(root, 'public/pages/' + guide + '.html'))
 const staticBundle = /^\/static\/([a-f0-9]{64})\.(js|css)$/
 export function isAssetPath(path: string) {
-  return assets.has(path) || media.has(path) || objects.has(path) || staticBundle.test(path) || !!parsePath(path)
+  return assets.has(path) || discovery.has(path) || media.has(path) || objects.has(path) || staticBundle.test(path) || !!parsePath(path)
 }
 const locked = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
@@ -82,6 +100,14 @@ export function securityHeaders(res: ServerResponse, https: boolean) {
 export async function serveAsset(req: IncomingMessage, res: ServerResponse, url: string, origin: string, external = mode === 'r2') {
   if (req.method !== 'GET' && req.method !== 'HEAD')
     return void res.writeHead(405, { Allow: 'GET, HEAD' }).end()
+  const site = publicOrigin ?? origin
+  const document = discovery.get(url)
+  if (document) {
+    const body = document(site)
+    res.writeHead(200, { 'Content-Type': mime[extname(url)], 'Content-Length': Buffer.byteLength(body),
+      'Cache-Control': 'public,max-age=3600' })
+    return void res.end(req.method === 'HEAD' ? undefined : body)
+  }
   // Cloud Connector handles only canonical, query-free asset paths. Keep
   // every other /static/ request a non-cacheable miss at the game origin.
   if (url.startsWith('/static/') && req.url !== url) return void res.writeHead(404).end()
@@ -109,9 +135,10 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
     res.end(req.method === 'HEAD' ? undefined : svg)
     return
   }
+  const route = !entry && !bundle ? parsePath(url) : undefined
   const path = entry ? mode === 'packed' ? resolve(root, 'media-objects', objectName(entry))
     : checkoutMediaPath(logical)
-    : assets.get(bundle ? '/game.' + bundle[2] : url) ?? (parsePath(url) && gameShell)
+    : assets.get(bundle ? '/game.' + bundle[2] : url) ?? (route && (route.page === 'home' ? homeShell : gameShell))
   if (!path) return void res.writeHead(404).end()
 
   let file: FileHandle | undefined
@@ -123,7 +150,14 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
     const size = Number(stat.size)
     if (!stat.isFile() || !size) return void res.writeHead(404).end()
 
-    if (path === gameShell) {
+    if (guideAt(url)) {
+      res.setHeader('Link', `<${site}${url}>; rel="canonical"`)
+      res.setHeader('Content-Security-Policy', locked + "; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'")
+    } else if (route) {
+      if (route.page === 'home') res.setHeader('Link', `<${site}/>; rel="canonical"`)
+      else if ('match' in route || 'room' in route || route.page === 'admin' || route.page === 'archive' ||
+          route.page === 'profile' || route.puzzlePage?.section === 'edit' || route.puzzlePage?.section === 'mine')
+        res.setHeader('X-Robots-Tag', 'noindex')
       // Safari needs the WebSocket origin explicitly. Only use the validated
       // origin. IPv6 literals are outside the CSP host grammar.
       const ws = origin.includes('[') ? '' : ' ' + origin.replace(/^http/, 'ws')

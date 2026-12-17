@@ -2,7 +2,12 @@ import { rulingChecks } from './rulingChecks.mjs'
 import { translated } from './ui/i18n/messages.ts'
 import { bundleBrowser } from './ui/bundle.ts'
 import { createHash } from 'node:crypto'
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { build } from 'esbuild-wasm'
+import { guides } from './routes.ts'
+import { Opening, PlayGuide, guideCopy } from './ui/entryPages.ts'
 import { mediaEntries } from './server/mediaManifest.ts'
 import { mediaPaths } from './deploy/media-paths.mjs'
 import { supported } from './registry.ts'
@@ -103,13 +108,42 @@ let html = (await readFile('index.html', 'utf8')).replace(/href="(\/[\w./-]+\.(?
 const webmanifest = JSON.parse(await readFile('public/trace-seven.webmanifest', 'utf8'))
 for (const icon of webmanifest.icons) icon.src = namedMedia(icon.src)
 await writeFile('public/site.webmanifest', JSON.stringify(webmanifest) + '\n')
-for (const [extension, bundle] of Object.entries({ js, css })) {
-  const hash = createHash('sha256').update(bundle).digest()
-  html = html.replace(`{{${extension}Hash}}`, hash.toString('hex'))
-             .replace(`{{${extension}Integrity}}`, hash.toString('base64'))
+const cssHash = createHash('sha256').update(css).digest()
+html = html.replace('{{cssHash}}', cssHash.toString('hex'))
+           .replace('{{cssIntegrity}}', cssHash.toString('base64'))
+const { outputFiles: [guideScript] } = await build({
+  entryPoints: ['ui/guideLanguage.ts'], bundle: true, format: 'esm', target: 'es2022', minify: true, write: false,
+})
+function script(bytes, path) {
+  const hash = createHash('sha256').update(bytes).digest()
+  const src = path ? path + '?v=' + hash.toString('hex') : '/static/' + hash.toString('hex') + '.js'
+  return renderToStaticMarkup(createElement('script', { type: 'module', src, integrity: 'sha256-' + hash.toString('base64') }))
+}
+const gameModule = script(js)
+const guideModule = script(guideScript.contents, '/guides/language.js')
+// Render the public entry points before the game or its socket is available.
+// Deep links into a game must skip the homepage even on a slow connection.
+const t = key => key
+function page(content, description, module = gameModule) {
+  const meta = description ? renderToStaticMarkup(createElement('meta', { name: 'description', content: description })) : ''
+  return html.replace('{{description}}', () => meta)
+             .replace('{{script}}', module)
+             .replace('{{content}}', () => content ? renderToStaticMarkup(content) : '')
+}
+const pages = new Map([
+  ['index.html', page(createElement(Opening, { t }),
+    'Play Netrunner online for free in your browser. Learn both sides in nine guided lessons, practice against AI, play a solo campaign or challenge a friend.')],
+  ['pages/game.html', page()],
+])
+for (const guide of guides) {
+  const { title, description } = guideCopy[guide]
+  pages.set('pages/' + guide + '.html', page(createElement(PlayGuide, { t, guide }), title + '. ' + description, guideModule))
 }
 // Compare the loaded shell and both bundles independently of the server's
 // release number. Backend-only changes don't require a browser refresh.
-manifest.browser = createHash('sha256').update(html).digest('hex')
+manifest.browser = createHash('sha256').update([...pages.values()].join('\n')).digest('hex')
 await writeFile('public/manifest.json', JSON.stringify(manifest, null, 2))
-await writeFile('public/index.html', html.replace('{{browserHash}}', manifest.browser))
+await mkdir('public/pages', { recursive: true })
+await writeFile('public/pages/language.js', guideScript.contents)
+for (const [file, content] of pages)
+  await writeFile('public/' + file, content.replace('{{browserHash}}', manifest.browser))

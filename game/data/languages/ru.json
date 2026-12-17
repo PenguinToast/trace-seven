@@ -11164,7 +11164,6 @@
   "Match expired": "Срок партии истёк",
   "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish, multiplayer and Heist matches expire after 30 days.": "Уроки, задачи и партии кампании хранятся 7 дней после последнего хода. Для режимов «Схватка», «Сетевая игра» и «Ограбление» срок составляет 30 дней.",
   "Guest results expire 30 days after the last move.": "Результаты гостевых партий хранятся 30 дней после последнего хода.",
-  "Unfinished guest lessons, puzzles and campaign matches expire after 7 days without a move. Other guest games expire after 30 days.": "Если вы играете как гость, незавершённые уроки, задачи и партии кампании хранятся 7 дней после последнего хода. Остальные гостевые партии хранятся 30 дней.",
   "Unfinished guest puzzles expire after 7 days without a move. Completed attempts and solves expire from your library after 30 days. They still count in public stats.": "Если вы играете как гость, незавершённые задачи хранятся 7 дней после последнего хода. Завершённые попытки и решения исчезают из вашей библиотеки через 30 дней. Они по-прежнему учитываются в общей статистике.",
   "You have 16 open matches. Finish or concede one to free a slot.": "У вас 16 открытых партий. Чтобы освободить место, закончите одну из них или сдайтесь.",
   "Your opponent has 16 open matches. Ask them to finish or concede one, then try again.": "У соперника 16 открытых партий. Попросите его завершить одну из них или сдаться, а затем повторите попытку.",

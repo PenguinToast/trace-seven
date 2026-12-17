@@ -62,7 +62,10 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
   const [route, setRoute] = useState(browserRoute)
   const current = useRef(route)
   const [privateMatch, signIn] = useState<string>()
-  const [popup, open] = useState<Popup | undefined>(() => tab.get('reportAfterLogin') ? 'report' : undefined)
+  // Consume the guide's deep link once. The normal initial URL cleanup below
+  // removes the fragment so closing the dialog leaves an ordinary home page.
+  const [popup, open] = useState<Popup | undefined>(() => tab.get('reportAfterLogin') ? 'report'
+    : route.page === 'home' && location.hash === '#learn' ? 'learn' : undefined)
   useEffect(() => {
     tab.set('reportAfterLogin', !conn.user && popup === 'report' ? '1' : null)
   }, [popup, conn.user])
