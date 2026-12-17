@@ -2,7 +2,7 @@
 //! instruction across the trash window, not a site that might be reused.
 use super::*;
 
-// Operations, Ganked and the after-trash continuation also use this API.
+// Operations and the after-trash continuation also use this API.
 pub(crate) use super::row::Arrow;
 
 #[derive(Clone, Copy, Debug)]
@@ -90,7 +90,7 @@ impl Offer {
                 let e = current(g);
                 let after = match row::position(e, n)? {
                     row::Position::StickAndPoke => {
-                        if e.outer.is_some() || g.run.as_ref().unwrap().ganked.is_some() {
+                        if e.outer.is_some() {
                             return Err("Unsupported nested Zato gained subroutine");
                         }
                         AfterTrash::ZatoStickAndPoke
@@ -98,11 +98,15 @@ impl Offer {
                     row::Position::Thunderbolt => {
                         return Err("Unsupported Zato Thunderbolt subroutine");
                     }
-                    row::Position::Base(n)
-                        if name == "envelopment" && n + 1 < e.count - e.before - e.after =>
-                    {
-                        // The live power count disappears as soon as we pay Zato.
-                        AfterTrash::Zato(Arrow::End)
+                    row::Position::Base(n) if name == "envelopment" => {
+                        // Capture the selected live row before paying. The final
+                        // row trashes its source, which is already gone after
+                        // payment. A replacement must never inherit that cost.
+                        if n + 1 < e.count - e.before - e.after {
+                            AfterTrash::Zato(Arrow::End)
+                        } else {
+                            AfterTrash::Fired
+                        }
                     }
                     row::Position::Base(n) if row::Prompt::printed(name, n).is_some() => {
                         AfterTrash::Detached(e.ice, n)

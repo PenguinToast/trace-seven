@@ -1,19 +1,27 @@
 //! Baker redirects inside the central server's ice after approach priority
 //! and before the attacked server's successful-run checks.
-use super::{Action, Game, Phase, card, credits};
+use super::{Action, Game, card, credits};
+use crate::reactions::{self, Source, Window};
 use credits::Purpose::StealthProgram;
 
-pub(crate) fn before_approach(g: &mut Game) -> Result<(), &'static str> {
-    let source = g.rig.run_source.and_then(|i| g.rig.pieces.get(i));
-    if g.run.as_ref().is_some_and(|r| r.server == "archives")
-        && source.is_some_and(|p| card(p.id).id == "baker")
-        && credits::money(g, StealthProgram) >= 1
-    {
-        g.rig.baker = Some("archives");
-        g.phase = Phase::RigChoice;
-        return Ok(());
+pub(crate) fn listen(g: &Game, w: &mut Window) -> Result<(), &'static str> {
+    let run = g.run.as_ref().ok_or("Missing approach")?;
+    if let Some(id) = run.approach_source {
+        if card(id).id != "baker" {
+            return Err("Unknown beforeApproach program");
+        }
+        if run.server == "archives" && credits::money(g, StealthProgram) >= 1 {
+            let source = match g.rig.run_source {
+                Some(slot) => Source::rig(g, slot)?,
+                None => Source::retained(id),
+            };
+            w.push(source, "beforeApproach", |g, _| {
+                g.rig.baker = Some("archives");
+                Ok(())
+            });
+        }
     }
-    crate::run::breach(g)
+    Ok(())
 }
 
 pub(super) fn choices(g: &Game, out: &mut Vec<Action>) {
@@ -21,9 +29,7 @@ pub(super) fn choices(g: &Game, out: &mut Vec<Action>) {
         kind: "choice",
         ..Default::default()
     };
-    if !g.rig.spend_order.is_empty() {
-        out.extend(credits::triggers(g));
-    } else if g.rig.funding.is_some() {
+    if g.rig.funding.is_some() {
         out.extend(credits::choices(g).map(|n| Action {
             contribution: Some(n),
             ..choice
@@ -43,28 +49,27 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if !menu.contains(&a) {
         return Err("Invalid Baker choice");
     }
-    if !g.rig.spend_order.is_empty() {
-        if !credits::ordered(g, a.rig.ok_or("Missing Baker spend trigger")?)? {
-            return Ok(());
-        }
-    } else if a.mode != Some("stay") {
-        if let Some(server) = a.mode {
-            g.rig.baker = Some(server);
-        }
-        if !credits::pay(g, StealthProgram, 1, a.contribution)? || !g.rig.spend_order.is_empty() {
-            return Ok(());
-        }
+    if a.mode == Some("stay") {
+        g.rig.baker = None;
+        return reactions::resume(g);
     }
+    if let Some(server) = a.mode {
+        g.rig.baker = Some(server);
+    }
+    credits::pay_then(g, StealthProgram, 1, a.contribution, redirect)
+}
+
+fn redirect(g: &mut Game) -> Result<(), &'static str> {
     let destination = g.rig.baker.take().ok_or("Missing Baker destination")?;
     g.run.as_mut().ok_or("No active Baker run")?.server = destination;
-    g.phase = Phase::ApproachServer;
-    crate::run::breach(g)
+    reactions::resume(g)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::catalog::Side;
+    use crate::game::Phase;
 
     fn pick(g: &mut Game, f: impl Fn(&Action) -> bool) {
         let mut menu = Vec::new();
@@ -76,7 +81,7 @@ mod tests {
         g.apply(*action).unwrap();
     }
 
-    fn archives(extra: &[&str], basic: bool) -> Game {
+    fn launched(extra: &[&str], basic: bool) -> Game {
         let cards = [extra, &["baker"]].concat();
         let mut g = crate::menu::test_game(Side::Runner, &cards, 4, 20);
         g.bad_pub = 2;
@@ -96,10 +101,52 @@ mod tests {
                 a.kind == "ability" && a.rig == Some(cards.len() - 1)
             });
         }
+        g
+    }
+
+    fn archives(extra: &[&str], basic: bool) -> Game {
+        let mut g = launched(extra, basic);
         for _ in 0..7 {
             pick(&mut g, |a| a.kind == "continue");
         }
         g
+    }
+
+    #[test]
+    fn losing_the_initiating_program_keeps_its_offer_and_waits_for_both_payment_rewards() {
+        let mut g = launched(&["penumbral_toolkit", "the_twinning"], false);
+        let id = g.rig.pieces[2].id;
+        crate::rig::lose_to_corp(&mut g, 2);
+        assert_eq!(g.rig.run_source, None);
+        g.rig.pieces[0].credit = 1;
+        let mut broke = g.clone();
+        crate::rig::lose_to_corp(&mut broke, 0);
+        for branch in [&mut g, &mut broke] {
+            for _ in 0..7 {
+                pick(branch, |a| a.kind == "continue");
+            }
+        }
+        assert!(broke.run.is_none());
+        assert!(reactions::current(&g, "beforeApproach"));
+        assert_eq!(crate::rig::focus_id(&g), Some(id));
+        assert_eq!(crate::rig::focus(&g), serde_json::json!({"id":"baker"}));
+        pick(&mut g, |a| a.mode == Some("rd"));
+        assert_eq!(g.run.as_ref().unwrap().server, "archives");
+        assert_eq!(crate::effects::run_phase(&g), "approach-server");
+        let mut orders = Vec::new();
+        g.actions(&mut orders);
+        assert_eq!(orders.len(), 2);
+        assert_eq!(orders[0].trigger, Some("spendInstalled"));
+        assert_eq!(orders[1].trigger, Some("empty"));
+        for action in orders {
+            let mut branch = g.clone();
+            branch.apply(action).unwrap();
+            let run = branch.run.as_ref().unwrap();
+            assert_eq!((run.server, run.successful), ("rd", true));
+            assert_eq!(branch.rig.pieces.len(), 1);
+            assert_eq!(branch.rig.pieces[0].power, Some(1));
+            assert!(!reactions::resolving(&branch, "beforeApproach"));
+        }
     }
 
     #[test]

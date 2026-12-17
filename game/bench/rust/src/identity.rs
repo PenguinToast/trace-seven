@@ -57,7 +57,6 @@ pub struct Abilities {
     pub(crate) ob_rez: Option<ob::Offer>,
     swap: Option<tao::Swap>,
     pub(crate) bangun: Option<crate::servers::Site>,
-    pub(crate) after_bangun: Option<crate::servers::Site>,
     pub(crate) top: Option<top::Stage>,
     pub(crate) power: u8,
     pub(crate) last_reveal: Option<(bool, crate::deal::CardId)>,
@@ -860,11 +859,10 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 .ok_or("Missing agenda")?
                 .faceup_agenda = true;
         }
-        g.phase = Phase::Response;
-        if let Some(grid) = g.identity.after_bangun.take() {
-            crate::servers::roots::tranquility(g, grid);
-            return Ok(());
+        if crate::reactions::current(g, "install") {
+            return crate::reactions::resume(g);
         }
+        g.phase = Phase::Response;
         if crate::corp::agendas::research::free(g) {
             return crate::corp::agendas::after_install(g);
         }

@@ -9,6 +9,7 @@ use crate::rig::credits::{self, Purpose};
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Choice {
     Draw(Draw),
+    Recycle,
     Trace(Bid),
     Trash(Kind),
     Horizon(u8),
@@ -28,6 +29,8 @@ pub(crate) fn start(g: &mut Game, id: CardId, row: u8, resume: Phase) -> Result<
         .ok_or("Unsupported standalone ice subroutine")?
     {
         Instruction::Trace(i) => Choice::Trace(Bid::new(g, i)),
+        Instruction::Recycle if row::can_recycle(g) => Choice::Recycle,
+        Instruction::Recycle => return finish(g, resume),
         Instruction::Draw(draw) => {
             draw.begin(g);
             Choice::Draw(draw)
@@ -44,10 +47,7 @@ pub(crate) fn start(g: &mut Game, id: CardId, row: u8, resume: Phase) -> Result<
 fn finish(g: &mut Game, resume: Phase) -> Result<(), &'static str> {
     g.side = Side::Runner;
     match resume {
-        Phase::EncounterIce => {
-            g.phase = Phase::Movement;
-            Ok(())
-        }
+        Phase::EncounterIce => crate::encounter::after_removal(g),
         Phase::ApproachServer => crate::run::breach(g),
         _ => Err("Missing standalone continuation"),
     }
@@ -57,7 +57,7 @@ fn stop(g: &mut Game, resume: Phase) -> Result<(), &'static str> {
     g.side = Side::Runner;
     match resume {
         Phase::ApproachServer => crate::rig::Stop::Toll.attempt(g),
-        Phase::EncounterIce => crate::rig::Stop::Window(Phase::Movement, Side::Runner).attempt(g),
+        Phase::EncounterIce => crate::rig::Stop::Displaced.attempt(g),
         _ => Err("Missing standalone stop continuation"),
     }
 }
@@ -119,6 +119,7 @@ impl Choice {
                 }
             }
             Self::Draw(draw) => draw.options(out),
+            Self::Recycle => row::recycle_options(g, out),
             Self::Horizon(_) => row::horizon_options(out),
             Self::Funding => out.extend(credits::choices(g).map(|n| Action {
                 contribution: Some(n),
@@ -130,6 +131,7 @@ impl Choice {
     pub(super) fn answer(self, g: &mut Game, p: Prompt, a: Action) -> Result<(), &'static str> {
         p.restore(g);
         match self {
+            Self::Recycle => row::recycle(g, a)?,
             Self::Draw(draw) => {
                 if !draw.resolve(g, a) {
                     return Ok(());

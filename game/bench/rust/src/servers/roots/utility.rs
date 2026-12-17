@@ -88,20 +88,6 @@ pub(crate) fn corp_trash(g: &mut Game, i: usize) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(crate) fn damage_trash(
-    g: &mut Game,
-    start: usize,
-    reactions: bool,
-) -> Result<(), &'static str> {
-    if let Some(site) = storgotic(g, start) {
-        if reactions {
-            return Err("Unsupported simultaneous Storgotic grip trash");
-        }
-        charge_storgotic(g, site)?;
-    }
-    Ok(())
-}
-
 pub(crate) fn storgotic(g: &mut Game, start: usize) -> Option<Site> {
     let faction = &card(g.identities[1]).faction;
     if !faction.starts_with("neutral")

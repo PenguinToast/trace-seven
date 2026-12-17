@@ -1053,7 +1053,8 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         "corporate_hospitality" => {
             let i = a.archives.ok_or("Missing Archives recovery")?;
             g.deal.corp.hand.push(g.discard[0].remove(i));
-            g.archives_public.remove(i);
+            g.reactions
+                .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
         }
         "mindscaping" if g.effect.mode.is_some() => {
             let id = g.deal.corp.hand.remove(a.hand.ok_or("Missing HQ card")?);
@@ -1247,7 +1248,8 @@ fn reanimate(g: &mut Game, discount: i16) -> Result<(), &'static str> {
     servers::check_ice_rez(g, id)?;
     g.credits[0] -= install;
     g.discard[0].remove(i);
-    g.archives_public.remove(i);
+    g.reactions
+        .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
     g.servers.installed_count += 1;
     g.servers.sites[s].ice.push(servers::Installed {
         instance: g.servers.installed_count,

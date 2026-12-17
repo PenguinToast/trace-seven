@@ -22,6 +22,33 @@ pub(crate) fn waits(g: &Game) -> bool {
     g.rig.shelter_pending && !g.deal.runner.deck.is_empty()
 }
 
+/// Move this occurrence to the shared install window before a nested
+/// installation can begin. A later card cannot inherit the original offer.
+pub(crate) fn match_shelter(
+    g: &mut Game,
+    window: &mut crate::reactions::Window,
+) -> Result<(), &'static str> {
+    if std::mem::take(&mut g.rig.shelter_pending) {
+        let slot = g
+            .rig
+            .pieces
+            .iter()
+            .position(|p| card(p.id).id == SHELTER)
+            .ok_or("Missing Shelter listener")?;
+        window.push(crate::reactions::Source::rig(g, slot)?, "install", shelter);
+    }
+    Ok(())
+}
+
+fn shelter(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if g.deal.runner.deck.is_empty() {
+        return crate::reactions::resume(g);
+    }
+    g.rig.resource_choice = Some(a.rig.ok_or("Missing Shelter slot")?);
+    g.phase = Phase::RigChoice;
+    Ok(())
+}
+
 /// An install subroutine is not finished until the Runner's first-root
 /// reaction resolves. In particular, don't pass the ice or count the
 /// subroutine towards Raindrops before the mill and draw have completed.
@@ -252,14 +279,14 @@ pub(crate) fn store(g: &mut Game, slot: usize) -> Result<(), &'static str> {
 }
 
 pub(crate) fn after_mill(g: &mut Game) -> Result<(), &'static str> {
-    if super::draw::interrupt(g, 1, super::draw::Resume::Shelter)? {
-        return Ok(());
-    }
-    g.deal.draw(false, 1)?;
-    resume_install(g)
+    let phase = g.rig.shelter_run.unwrap_or(Phase::Response);
+    super::draw::then(g, 1, phase, resume_install)
 }
 
 pub(super) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
+    if crate::reactions::current(g, "install") {
+        return crate::reactions::resume(g);
+    }
     if let Some(phase) = g.rig.shelter_run.take() {
         if phase == Phase::EncounterIce {
             return crate::encounter::resume_install(g);

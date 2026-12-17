@@ -2145,11 +2145,12 @@ pub fn focus_id(g: &Game) -> Option<CardId> {
     if let Some((slot, _)) = g.rig.ability_payment {
         return credits::focus_id(g, g.rig.pieces[slot].id);
     }
-    if g.rig.baker.is_some() && !g.rig.spend_order.is_empty() {
-        return None;
-    }
-    if let Some(i) = g.rig.safecracker.or(g.rig.baker.and(g.rig.run_source)) {
-        let id = g.rig.pieces[i].id;
+    if let Some(id) = g
+        .rig
+        .safecracker
+        .map(|i| g.rig.pieces[i].id)
+        .or_else(|| g.rig.baker.and(g.run.as_ref()?.approach_source))
+    {
         return if g.rig.funding.is_some() {
             credits::focus_id(g, id)
         } else {
@@ -2207,11 +2208,14 @@ pub fn focus(g: &Game) -> Value {
     if let Some((slot, _)) = g.rig.ability_payment {
         return credits::focus(g, || credits::installed_focus(g, slot));
     }
-    if g.rig.baker.is_some() && !g.rig.spend_order.is_empty() {
-        return Value::Null;
-    }
-    if let Some(i) = g.rig.safecracker.or(g.rig.baker.and(g.rig.run_source)) {
-        let target = || credits::installed_focus(g, i);
+    if g.rig.safecracker.is_some() || g.rig.baker.is_some() {
+        let target = || {
+            if let Some(i) = g.rig.safecracker.or(g.rig.run_source) {
+                credits::installed_focus(g, i)
+            } else {
+                focus_id(g).map_or(Value::Null, |id| json!({"id":card(id).id}))
+            }
+        };
         return if g.rig.funding.is_some() {
             credits::focus(g, target)
         } else {
@@ -2831,7 +2835,7 @@ pub fn choice_phase(g: &Game) -> &'static str {
         if g.run.as_ref().is_some_and(|r| r.ended) {
             return "run-end";
         }
-        return draw::run_phase(selection);
+        return draw::run_phase(g, selection);
     }
     if crate::reactions::resolving(g, "steal") {
         return "breach";

@@ -1033,7 +1033,12 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     if encounter::reactions::grip_trash(g, heap, encounter::Resume::Abaasy)? {
                         return Ok(());
                     }
-                    g.deal.draw(false, 1)?;
+                    return crate::rig::draw::then(
+                        g,
+                        1,
+                        Phase::EncounterIce,
+                        crate::reactions::resume,
+                    );
                 }
                 return crate::reactions::resume(g);
             }

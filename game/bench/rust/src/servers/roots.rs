@@ -19,7 +19,7 @@ pub(crate) mod rez;
 pub(crate) mod utility;
 pub(crate) use contests::{after_letheia, approach_psi};
 use rez::AfterRez;
-pub(crate) use utility::{corp_trash, damage_trash, reduced_service, vovo_discount};
+pub(crate) use utility::{corp_trash, reduced_service, vovo_discount};
 
 #[derive(Clone, Copy, Debug)]
 enum Step {
@@ -38,7 +38,6 @@ enum Step {
     Hype,
     Trieste,
     Turn(turn::Question),
-    InstallOrder,
     Tranquility(AfterGrid),
     Stegodon(usize),
     Tributary,
@@ -136,7 +135,7 @@ impl Prompt {
         if let Step::Humanoid(q) = self.step {
             return humanoid::focus(g, self, q);
         }
-        if matches!(self.step, Step::InstallOrder | Step::Hype) {
+        if matches!(self.step, Step::Hype) {
             return Value::Null;
         }
         if let Step::Turn(q) = self.step {
@@ -1066,6 +1065,7 @@ pub(crate) mod turn;
 #[derive(Debug, Clone, Copy)]
 enum AfterGrid {
     Yagi(CardId, u8),
+    Reaction,
     Basic,
     Operation,
     AgendaInstall,
@@ -1077,7 +1077,9 @@ enum AfterGrid {
 pub(crate) fn tranquility(g: &mut Game, site: Site) {
     // A retained Grid fires after replacements and before the source of
     // the install continues. Ob's card is installed, no longer set aside.
-    let after = if let Some(offer) = g.identity.ob.take() {
+    let after = if crate::reactions::current(g, "install") {
+        AfterGrid::Reaction
+    } else if let Some(offer) = g.identity.ob.take() {
         AfterGrid::Ob(offer)
     } else if crate::encounter::placing(g) {
         AfterGrid::Encounter
@@ -1106,11 +1108,7 @@ pub(crate) fn tranquility(g: &mut Game, site: Site) {
             _ => Phase::Response,
         },
         site: Some(site),
-        step: if g.identity.bangun.is_some() {
-            Step::InstallOrder
-        } else {
-            Step::Tranquility(after)
-        },
+        step: Step::Tranquility(after),
         first: None,
     }
     .open(g);
@@ -1758,23 +1756,6 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             }));
             return;
         }
-        Step::InstallOrder => {
-            for site in [None, p.site] {
-                out.push(Action {
-                    kind: "choice",
-                    purpose: Some("order"),
-                    trigger: Some("install"),
-                    site,
-                    id: Some(if site.is_some() {
-                        p.id
-                    } else {
-                        g.identities[0]
-                    }),
-                    ..Default::default()
-                });
-            }
-            return;
-        }
         Step::Tranquility(_) => {
             out.extend([true, false].map(|first| Action {
                 kind: "choice",
@@ -2006,6 +1987,8 @@ pub(crate) fn hype_advance(g: &mut Game, instance: u32) -> Result<(), &'static s
         .find(|p| p.instance == instance)
     {
         p.advancement = p.advancement.checked_add(1).ok_or("Too many counters")?;
+    } else {
+        return g.reactions.advance_archived(instance);
     }
     Ok(())
 }
@@ -2229,22 +2212,6 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
             return crate::run::breach(g);
         }
-        Step::InstallOrder => {
-            // Only ordinary installs reach this order. Both matches were
-            // collected after replacement, so the chosen root is stable.
-            if a.site == p.site {
-                Prompt {
-                    step: Step::Tranquility(AfterGrid::Basic),
-                    resume: Phase::Identity,
-                    ..p
-                }
-                .open(g);
-            } else {
-                p.restore(g);
-                g.identity.after_bangun = p.site;
-                g.phase = Phase::Identity;
-            }
-        }
         Step::Tranquility(after) => {
             p.restore(g);
             if a.first_option == Some(true) {
@@ -2265,6 +2232,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
             if g.winner.is_none() {
                 match after {
+                    AfterGrid::Reaction => return crate::reactions::resume(g),
                     AfterGrid::Basic => {}
                     AfterGrid::Yagi(id, left) => {
                         Prompt {
@@ -2581,6 +2549,35 @@ mod tests {
         );
         assert_eq!(g.archives_public, [true; 3]);
         assert_eq!(g.phase, Phase::Response);
+    }
+
+    #[test]
+    fn vera_charges_storgotic_before_strike_fund_on_the_corps_turn_then_resumes_score() {
+        let mut g = remote(&["storgotic_resonator", "vera_ivanovna_shuyskaya"]);
+        pick(&mut g, "continue");
+        pick(&mut g, "continue");
+        answer(&mut g, |a| a.kind == "play" && a.server == Some("new"));
+        pick(&mut g, "rez");
+        g.identities[1] = id("esa_afontov_eco_insurrectionist").unwrap();
+        g.deal.runner.hand = vec![id("strike_fund").unwrap()];
+        let before = g.credits[1];
+        let mut w = crate::reactions::Window::nested(&g, "score", Phase::Trigger, |_| Ok(()));
+        let vera = crate::reactions::Source::installed(&g, ("remote2", false, 0)).unwrap();
+        w.push(vera, "score", |g, a| {
+            vera_score(g, a.site.unwrap());
+            Ok(())
+        });
+        w.start(&mut g).unwrap();
+        answer(&mut g, |a| a.answer == Some(true));
+        answer(&mut g, |a| a.stack_slot == Some(0));
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::Damage));
+        assert_eq!(g.servers.sites[3].root[0].power, 1);
+        assert!(crate::reactions::current(&g, "trash"));
+        assert!(crate::reactions::resolving(&g, "score"));
+        answer(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.credits[1], before + 2);
+        assert_eq!((g.side, g.phase), (Side::Corp, Phase::Response));
+        assert!(!crate::reactions::resolving(&g, "score"));
     }
 
     #[test]
@@ -3897,6 +3894,69 @@ mod tests {
     }
 
     #[test]
+    fn tranquility_orders_with_an_inert_hq_install_and_stays_cancelled_if_replaced() {
+        let mut g = remote(&["tranquility_home_grid", "stoke_the_embers"]);
+        g.serial += 2;
+        g.phase = Phase::Action;
+        answer(&mut g, |a| a.hand == Some(0) && a.server == Some("remote1"));
+        let mut removed = g.clone();
+        answer(&mut removed, |a| a.site == Some(("remote1", false, 0)));
+        assert_eq!(removed.phase, Phase::Response);
+        assert_eq!(removed.credits, g.credits);
+        answer(&mut g, |a| a.mode == Some("decline"));
+        let menu = options(&g);
+        assert_eq!(menu.len(), 2);
+        assert_eq!(menu[0].id, id("stoke_the_embers").ok());
+        assert_eq!(menu[0].site, Some(("remote1", false, 1)));
+        assert_eq!(menu[1].id, id("tranquility_home_grid").ok());
+        for first in menu {
+            let mut b = g.clone();
+            b.apply(first).unwrap();
+            answer(&mut b, |a| a.first_option == Some(true));
+            assert_eq!(b.phase, Phase::Response);
+            assert_eq!(b.credits[0], g.credits[0] + 2);
+            let agenda = &b.servers.sites[3].root[1];
+            assert!(!agenda.faceup() && !agenda.seen);
+            assert_eq!(agenda.advancement, 0);
+        }
+    }
+
+    #[test]
+    fn teia_matches_with_empty_hq_and_can_install_the_grids_draw_only_if_it_fired_first() {
+        let mut g = remote(&["tranquility_home_grid", "spin_doctor"]);
+        g.identities[0] = id("a_teia_ip_recovery").unwrap();
+        g.serial += 2;
+        g.phase = Phase::Action;
+        let office = id("offworld_office").unwrap();
+        g.deal.corp.deck[0] = office;
+        answer(&mut g, |a| a.hand == Some(0) && a.server == Some("remote1"));
+        answer(&mut g, |a| a.mode == Some("decline"));
+        assert!(g.deal.corp.hand.is_empty());
+        let order = options(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].id, Some(g.identities[0]));
+        assert_eq!(order[1].id, id("tranquility_home_grid").ok());
+
+        let mut teia_first = g.clone();
+        teia_first.apply(order[0]).unwrap();
+        answer(&mut teia_first, |a| a.first_option == Some(false));
+        assert_eq!(teia_first.deal.corp.hand, [office]);
+        assert_eq!(teia_first.phase, Phase::Response);
+        assert!(!crate::reactions::current(&teia_first, "install"));
+
+        g.apply(order[1]).unwrap();
+        answer(&mut g, |a| a.first_option == Some(false));
+        assert_eq!(g.phase, Phase::Teia);
+        answer(&mut g, |a| {
+            a.id == Some(office) && a.fixed_server == Some("new")
+        });
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.servers.sites[4].root[0].id, office);
+        assert!(g.servers.teia_no_score(("remote2", false, 0), g.serial));
+        assert!(!crate::reactions::current(&g, "install"));
+    }
+
+    #[test]
     fn bangun_and_tranquility_keep_both_install_choices_in_either_order() {
         let mut g = remote(&["tranquility_home_grid", "slash_and_burn_agriculture"]);
         g.identities[0] = id(crate::identity::BANGUN).unwrap();
@@ -3926,7 +3986,7 @@ mod tests {
                 assert_eq!(b.phase, Phase::Response);
                 assert_eq!(b.credits[0], g.credits[0] + 2);
                 assert_eq!(b.servers.sites[3].root[1].faceup_agenda, face_up);
-                assert!(b.identity.bangun.is_none() && b.identity.after_bangun.is_none());
+                assert!(b.identity.bangun.is_none() && !crate::reactions::current(&b, "install"));
             }
         }
     }

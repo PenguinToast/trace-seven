@@ -2,7 +2,6 @@
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
-use crate::reactions::Source;
 
 pub(crate) mod breach_cards;
 mod trash;
@@ -47,6 +46,9 @@ pub struct Run {
     // One hosting replacement per physical Heliamphora in this breach.
     pub(crate) helia_used: Vec<usize>,
     pub(crate) fire: Option<(CardId, Option<usize>)>,
+    // A useSource run keeps its printed listener even if its initiating
+    // card has left the rig. The live slot still follows the original copy.
+    pub(crate) approach_source: Option<CardId>,
     pub(crate) standalone: bool,
     // Off-run breaches and nested runs park the previous run here.
     // Its pending matches stay on the shared reaction stack.
@@ -72,9 +74,9 @@ pub struct Run {
     // counter stays visible after the credits cease to be spendable.
     pub(crate) expired_event_credits: Option<i16>,
     pub slot: Option<usize>,
-    // The upgrade is already in Archives, but the public access remains
-    // suspended until its forced encounter returns to the breach.
-    pub(crate) ganked: Option<CardId>,
+    // An access may outlive both the accessed card and the encountered
+    // ice. Own the continuation here, outside either physical piece.
+    pub(crate) access_encounter: Option<CardId>,
     pub remaining: Vec<usize>,
     pub total: usize,
     pub index: usize,
@@ -335,7 +337,7 @@ impl Run {
 
     pub(crate) fn visible_access(&self, g: &Game) -> Option<CardId> {
         let id = self
-            .ganked
+            .access_encounter
             .or(self.stolen_focus)
             .or_else(|| self.focused(g))?;
         // Only reveal an R&D access to the Corp at an explicit reveal prompt.
@@ -496,6 +498,11 @@ fn start(
             .and_then(|r| if free { r.last_ice } else { None }),
         suspended: parent,
         fire: g.rig.fire_start.take(),
+        approach_source: g
+            .rig
+            .run_source
+            .map(|i| g.rig.pieces[i].id)
+            .filter(|&id| crate::reactions::triggers(id).on_before_approach),
         credits: credits + i16::from(g.bad_pub),
         publicity: i16::from(g.bad_pub),
         ..Run::default()
@@ -601,7 +608,7 @@ fn after_encounter_end(g: &mut Game) -> Result<(), &'static str> {
 pub(crate) fn finish_after_pass(g: &mut Game) -> Result<(), &'static str> {
     if let Some(r) = &mut g.run {
         r.displaced_boosts.clear();
-        if r.ganked.take().is_some() {
+        if r.access_encounter.take().is_some() {
             r.encounter = None;
         }
         if g.resolving.is_some_and(|id| {
@@ -783,16 +790,31 @@ fn approach_effect(g: &mut Game, index: usize) -> Result<bool, &'static str> {
     }
 }
 
-pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
-    // The approach-server priority window is still on Archives.
-    if g.resolving
-        .is_some_and(|id| card(id).id == "maintenance_access")
-    {
-        let run = g.run.as_mut().unwrap();
-        if run.server == "archives" {
-            run.server = "hq";
+// Match after the last pass on the original server. Approach-server
+// listeners on the destination wait for the redirect and its payment.
+fn before_approach(g: &mut Game) -> Result<(), &'static str> {
+    use crate::reactions::{self, Source, Window, triggers};
+    let mut w = Window::nested(g, "beforeApproach", Phase::RigChoice, breach);
+    crate::rig::baker::listen(g, &mut w)?;
+    if let Some(id) = g.resolving.filter(|&id| triggers(id).on_before_approach) {
+        if card(id).id != "maintenance_access" {
+            return Err("Unknown beforeApproach event");
         }
+        w.push(Source::event(g)?, "beforeApproach", |g, _| {
+            let run = g.run.as_mut().unwrap();
+            if run.server == "archives" {
+                run.server = "hq";
+            }
+            reactions::resume(g)
+        });
     }
+    if w.is_empty() {
+        return breach(g);
+    }
+    w.start(g)
+}
+
+pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
     let server = g.run.as_ref().unwrap().server;
     let blank = crate::rig::fire::blank(g, server);
     if !blank
@@ -1536,21 +1558,16 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             } else if !action.access_event && !payment(g, trash_cost(g, r, p).unwrap(), action)? {
                 return Ok(());
             }
-            let (damage_site, trend) = if g.run.as_ref().unwrap().root {
-                first_installed_trash(g)?
-            } else {
-                (None, None)
-            };
-            let hostile = damage_site.is_some();
             let r = g.run.as_ref().unwrap();
+            let (listeners, trend) = if r.root {
+                let target = (r.access_server(), false, r.slot.unwrap());
+                installed_listeners(g, Some(target))?
+            } else {
+                (trash::Listeners::default(), None)
+            };
+            let listening = !listeners.is_empty();
             if trend.is_some() && (payout || p.id == "public_access_plaza") {
                 return Err("Unsupported simultaneous Aggressive Trendsetting triggers");
-            }
-            if r.root
-                && crate::servers::roots::yakov(g, r.access_server())
-                && (hostile || payout || trend.is_some() || p.id == "public_access_plaza")
-            {
-                return Err("Unsupported simultaneous Yakov trash triggers");
             }
             let r = g.run.as_ref().unwrap();
             if r.root && !r.standalone && p.id == "tucana" {
@@ -1566,13 +1583,6 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                     });
                 }
             }
-            // The listener can itself be the trashed card. Capture its
-            // physical installation before removing and rebasing any slots.
-            let r = g.run.as_ref().unwrap();
-            let damage = damage_site
-                .filter(|s| *s != (r.access_server(), false, r.slot.unwrap()))
-                .map(|s| Source::installed(g, s))
-                .transpose()?;
             remove_accessed(g, false)?;
             let r = g.run.as_mut().unwrap();
             if daniela {
@@ -1593,11 +1603,11 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 && crate::identity::top::order_plaza(g, id, plaza, gourmand);
             // In manual timing even an inert printed ability is ordered.
             // Reserve the first-trash trigger before begin_trash awards it.
-            let order_power = (printed_payout || hostile) && crate::identity::top::power(g);
+            let order_power = (printed_payout || listening) && crate::identity::top::power(g);
             if order_power && trend.is_some() {
                 return Err("Unsupported simultaneous Epiphany trash triggers");
             }
-            let can_pause = !hostile
+            let can_pause = !listening
                 && !payout
                 && trend.is_none()
                 && p.id != "public_access_plaza"
@@ -1615,22 +1625,17 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 g.side = Side::Runner;
                 return Ok(());
             }
-            if hostile || payout || order_power {
+            if listening || payout || order_power {
                 if order || p.id == "public_access_plaza" {
-                    return Err("Unsupported Hostile Architecture trash ordering");
+                    return Err("Unsupported Public Access Plaza trash ordering");
                 }
-                let damage = if hostile && damage.is_none() {
-                    Some(Source::archive(g, g.discard[0].len() - 1)?)
-                } else {
-                    damage
-                };
                 return trash::open(
                     g,
                     id,
                     gourmand,
                     printed_payout.then_some(payout),
                     order_power,
-                    damage,
+                    listeners,
                 );
             }
             if order {
@@ -1648,42 +1653,36 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
 /// Snapshot the active copies before moving the target. Hostile Architecture
 /// can trigger on itself, and a prior installed trash counts even if all
 /// copies were inactive at the time.
-fn first_installed_trash(
+fn installed_listeners(
     g: &mut Game,
-) -> Result<(Option<crate::servers::Site>, Option<CardId>), &'static str> {
-    if g.servers.installed_trash.replace(g.serial) == Some(g.serial) {
-        return Ok((None, None));
+    target: Option<crate::servers::Site>,
+) -> Result<(trash::Listeners, Option<CardId>), &'static str> {
+    let first = g.servers.installed_trash.replace(g.serial) != Some(g.serial);
+    let listeners = trash::Listeners::collect(g, target, first)?;
+    if !first {
+        return Ok((listeners, None));
     }
-    let hostile = {
-        let mut sources = crate::servers::roots::sources(g)
-            .filter(|(_, p)| card(p.id).id == "hostile_architecture");
-        let first = sources.next().map(|(site, _)| site);
-        if sources.next().is_some() {
-            return Err("Unsupported simultaneous installed trash triggers");
-        }
-        first
-    };
     let mut agendas = g.scored[0]
         .iter()
         .copied()
         .filter(|&id| g.active == Side::Runner && card(id).id == "aggressive_trendsetting");
     let trend = agendas.next();
-    if agendas.next().is_some() || (hostile.is_some() && trend.is_some()) {
+    if agendas.next().is_some() || (!listeners.is_empty() && trend.is_some()) {
         return Err("Unsupported simultaneous installed trash triggers");
     }
     if trend.is_some() && g.clicks[1] == 0 {
         g.delayed.next_clicks += 1;
-        return Ok((None, None));
+        return Ok((listeners, None));
     }
-    Ok((hostile, trend))
+    Ok((listeners, trend))
 }
 
 pub(crate) fn installed_trash(g: &mut Game) -> Result<bool, &'static str> {
-    let (hostile, trend) = first_installed_trash(g)?;
+    let (listeners, trend) = installed_listeners(g, None)?;
     if trend.is_some() {
         return Err("Unsupported Aggressive Trendsetting prompt during encounter");
     }
-    Ok(hostile.is_some())
+    listeners.encounter_damage()
 }
 
 pub(crate) fn plaza_tag(
@@ -1886,7 +1885,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 match g.phase {
                     Phase::Initiation => crate::approach::start(g),
                     Phase::Movement => g.phase = Phase::Jack,
-                    _ => crate::rig::baker::before_approach(g)?,
+                    _ => before_approach(g)?,
                 }
             }
         }

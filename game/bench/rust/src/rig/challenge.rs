@@ -28,6 +28,9 @@ pub(crate) enum Stop {
     // A different ice supplied the instruction. The current encounter
     // owns the continuation but cannot suppress this stop with no_end.
     Borrowed,
+    // A detached row may stop the run after the ice has left play.
+    // If prevented, its parent may be a suspended access.
+    Displaced,
     Window(Phase, Side),
     Toll,
     Nested,
@@ -35,7 +38,7 @@ pub(crate) enum Stop {
 impl Stop {
     fn phase(self) -> &'static str {
         match self {
-            Self::Fire | Self::Borrowed => "encounter-ice",
+            Self::Fire | Self::Borrowed | Self::Displaced => "encounter-ice",
             Self::Toll => "approach-server",
             Self::Window(p, _) => p.name(),
             Self::Nested => unreachable!(),
@@ -46,6 +49,7 @@ impl Stop {
         g.side = Side::Runner;
         match self {
             Self::Fire | Self::Borrowed => crate::encounter::prevented(g),
+            Self::Displaced => crate::encounter::after_removal(g),
             Self::Window(phase, side) => {
                 g.phase = phase;
                 g.side = side;
