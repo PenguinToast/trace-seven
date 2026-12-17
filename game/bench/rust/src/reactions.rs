@@ -405,7 +405,7 @@ impl Window {
             ordering: false,
         };
         let depth = g.reactions.0.len();
-        dispatch(g, frame, None)?;
+        dispatch(g, frame)?;
         unwind(g, depth)
     }
 }
@@ -610,8 +610,15 @@ pub(crate) fn choose(g: &mut Game, action: Action) -> Result {
     if !ordering(g) {
         return Err("No reaction order");
     }
+    // Validate against the offered seat before changing the stack. A stale
+    // submission must leave the order menu and interrupted parent intact.
+    let pending = &g.reactions.0.last().unwrap().window.pending;
+    let selected = pending
+        .iter()
+        .position(|p| card(p.source.id).side == g.side && p.option(g, pending) == Some(action))
+        .ok_or("Invalid reaction selection")?;
     let frame = g.reactions.0.pop().unwrap();
-    dispatch(g, frame, Some(action))?;
+    fire(g, frame, selected, action)?;
     returned(g)
 }
 
@@ -620,10 +627,23 @@ pub(crate) fn resume(g: &mut Game) -> Result {
         return Err("Missing reaction order decision");
     }
     let frame = g.reactions.0.pop().ok_or("Missing reaction continuation")?;
-    dispatch(g, frame, None)
+    dispatch(g, frame)
 }
 
-fn dispatch(g: &mut Game, mut frame: Frame, choice: Option<Action>) -> Result {
+fn fire(g: &mut Game, mut frame: Frame, selected: usize, a: Action) -> Result {
+    // Remove before executing. A new child order cannot select the same
+    // occurrence a second time.
+    let p = frame.window.pending.remove(selected);
+    if let Some((phase, side)) = frame.window.interrupted {
+        g.phase = phase;
+        g.side = side;
+    }
+    frame.ordering = false;
+    g.reactions.0.push(frame);
+    (p.run)(g, a)
+}
+
+fn dispatch(g: &mut Game, mut frame: Frame) -> Result {
     if g.winner.is_some() {
         g.reactions.0.clear();
         return Ok(());
@@ -648,34 +668,15 @@ fn dispatch(g: &mut Game, mut frame: Frame, choice: Option<Action>) -> Result {
         };
         g.phase = w.phase;
         g.side = owner;
-        let selected = if let Some(a) = choice {
-            w.pending
-                .iter()
-                .position(|p| mine(p) && p.option(g, &w.pending) == Some(a))
-                .ok_or("Invalid reaction selection")?
-        } else if ready.next().is_some() {
+        if ready.next().is_some() {
             frame.ordering = true;
             g.reactions.0.push(frame);
             return Ok(());
-        } else {
-            first
-        };
-        // Remove before dispatch. A nested action, including a new order
-        // window, can never select the same occurrence a second time.
-        let a = w.pending[selected]
+        }
+        let a = w.pending[first]
             .option(g, &w.pending)
             .ok_or("Missing reaction source")?;
-        let p = w.pending.remove(selected);
-        if let Some((phase, side)) = w.interrupted {
-            g.phase = phase;
-            g.side = side;
-        }
-        frame.ordering = false;
-        g.reactions.0.push(frame);
-        return (p.run)(g, a);
-    }
-    if choice.is_some() {
-        return Err("Expired reaction order");
+        return fire(g, frame, first, a);
     }
     match w.after {
         Continuation::Return(finish) | Continuation::Steal { finish, .. } => finish(g),

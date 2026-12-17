@@ -1,4 +1,4 @@
-//! Installed listeners shared by scoring and stealing. Each matched
+//! Installed listeners shared by success, scoring and stealing. Each matched
 //! occurrence belongs to the parent reaction window.
 use super::*;
 use crate::reactions::{self, Window};
@@ -15,11 +15,9 @@ pub(crate) fn listeners(g: &Game) -> impl Iterator<Item = (Site, &Installed)> {
             .then_some((site, p))
         });
         let blank = crate::rig::fire::blank(g, s.id);
-        let root = s
-            .root
-            .iter()
-            .enumerate()
-            .filter_map(move |(i, p)| (p.rezzed && !blank).then_some(((s.id, false, i), p)));
+        let root = s.root.iter().enumerate().filter_map(move |(i, p)| {
+            (!blank && (p.rezzed || p.faceup())).then_some(((s.id, false, i), p))
+        });
         ice.chain(root)
     })
 }

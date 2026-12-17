@@ -268,14 +268,7 @@ impl Reaction {
                 g.side = Side::Corp;
                 g.phase = Phase::Response;
             }
-            Resume::Argus => {
-                g.phase = Phase::ApproachServer;
-                return crate::run::after_argus(g);
-            }
-            Resume::SacrificeZone => {
-                g.phase = Phase::ApproachServer;
-                return crate::run::after_sacrifice(g);
-            }
+            Resume::Argus | Resume::SacrificeZone => return crate::reactions::resume(g),
             Resume::CorpTurn => {
                 g.phase = Phase::Start;
                 g.side = Side::Corp;

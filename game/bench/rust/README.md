@@ -772,3 +772,9 @@ A new run can interrupt the last timing window of the previous one. Match the wh
 Use `node --experimental-strip-types bench/rust/run_end_probe.ts --verify <exe>`. E82 stopped on seven of 11 scenarios. An eighth, case 4, exposed an incorrect event balance in the policy tensor after paid trash in the nested run. E83 matched all 536 steps across the 11 cases, including a winning steal, a failed retried run, an active or trashed AMAZE Amusements and a declined retry. The 1,728 audit-f games and all 833 Rust tests, Clippy and 152 TypeScript tests passed.
 
 E83 also matched all 20,736 earlier transcripts, including 242 previously recovered games, 17,639,435 steps and 9,261,748 compact policy inputs.
+
+### E84 · Successful runs
+
+Collect the Runner and Corp reactions at the same successful-run boundary. Resolve each side in manual order, including optional reactions with no current target. A disagreement on Manifold's bids schedules the end of the run after the remaining effects. A nested breach, a draw choice and the daily payout all return to the original window. Reject a stale selection before popping the order frame so a retry sees the same choices.
+
+Use `node --experimental-strip-types bench/rust/success_probe.ts --verify <exe>`. The earlier build stopped at six Virtuoso orderings and paid Daily Quest early in four Manifold cases. The new simulator matched all 31 legal prefixes, including all 1,362 decisions and tensors. All 835 Rust tests, Clippy, 158 TypeScript tests, the six original suites and the 22,464 archived games passed, including all 253 prior recoveries. The archive contains 19,042,575 simulated steps and 10,034,387 compact policy inputs.

@@ -769,6 +769,14 @@ pub(crate) fn draw_corp(g: &mut Game, count: usize) -> bool {
 
 // Only operation psi games automatically commit zero for a player who
 // cannot pay. A sealed first bid must not debit either player's credits.
+fn manifold_result(g: &mut Game, end: bool) -> Result<(), &'static str> {
+    g.run
+        .as_mut()
+        .ok_or("Missing Manifold run")?
+        .stop_before_breach |= end;
+    crate::reactions::resume(g)
+}
+
 pub(crate) fn manifold(
     g: &mut Game,
     mut bid: crate::encounter::psi::Bid,
@@ -786,8 +794,7 @@ pub(crate) fn manifold(
     };
     if matches!(bid, Bid::Runner(_)) && money(g, Purpose::Other) == 0 {
         match bid.commit_amount(g, 0)? {
-            Some(true) => crate::run::finish(g),
-            Some(false) => return crate::run::after_manifold(g),
+            Some(end) => return manifold_result(g, end),
             None => return Err("Unexpected funding for zero psi bid"),
         }
     } else {
@@ -799,12 +806,10 @@ pub(crate) fn manifold(
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if let Some(mut b) = g.effect.psi.take() {
         g.side = Side::Runner;
-        match b.commit(g, a)? {
-            None => return manifold(g, b),
-            Some(true) => crate::run::finish(g),
-            Some(false) => return crate::run::after_manifold(g),
-        }
-        return Ok(());
+        return match b.commit(g, a)? {
+            None => manifold(g, b),
+            Some(end) => manifold_result(g, end),
+        };
     }
     if g.effect.sync {
         let paying = g.rig.funding.is_some() || a.answer.ok_or("Missing SYNC payment")?;

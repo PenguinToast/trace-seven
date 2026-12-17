@@ -17,10 +17,10 @@ pub(crate) mod nanisivik;
 pub(crate) mod rewards;
 pub(crate) mod rez;
 pub(crate) mod utility;
-pub(crate) use contests::{after_letheia, approach_psi, success_psi};
+pub(crate) use contests::{after_letheia, approach_psi};
 pub(crate) use rez::mixed_echo;
 use rez::queue_rez;
-pub(crate) use utility::{corp_trash, damage_trash, next_central, reduced_service, vovo_discount};
+pub(crate) use utility::{corp_trash, damage_trash, reduced_service, vovo_discount};
 
 #[derive(Clone, Copy, Debug)]
 enum Step {
@@ -43,8 +43,6 @@ enum Step {
     Tranquility(AfterGrid),
     Stegodon(usize),
     Tributary,
-    CentralOrder,
-    SacrificeOrder,
     Sacrifice,
     Phat,
     Vera(bool),
@@ -89,10 +87,7 @@ impl Prompt {
     }
 
     pub(crate) fn successful(self) -> bool {
-        matches!(
-            self.step,
-            Step::Sacrifice | Step::SacrificeOrder | Step::CentralOrder
-        ) || self.success_psi()
+        matches!(self.step, Step::Sacrifice) || self.success_psi()
     }
 
     pub fn focus(self, g: &Game) -> Value {
@@ -142,10 +137,7 @@ impl Prompt {
         if let Step::Humanoid(q) = self.step {
             return humanoid::focus(g, self, q);
         }
-        if matches!(
-            self.step,
-            Step::InstallOrder | Step::Hype | Step::CentralOrder | Step::SacrificeOrder
-        ) {
+        if matches!(self.step, Step::InstallOrder | Step::Hype) {
             return Value::Null;
         }
         if let Step::Turn(q) = self.step {
@@ -1456,91 +1448,86 @@ pub(crate) fn cayambe(g: &mut Game) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// Sacrifice Zone Expansion is faceup without being rezzed. A decline does
-/// not consume its once-per-turn payment. Track each installed copy.
-pub(crate) fn collect_sacrifices(g: &mut Game) -> Result<(), &'static str> {
-    let run = g.run.as_mut().unwrap();
-    let server = run.server;
-    for s in g.servers.iter().filter(|s| s.id != server) {
-        for (i, p) in s.root.iter().enumerate() {
-            if p.advancement > 0
-                && p.extra.sacrifice != Some(g.serial)
-                && card(p.id).id == "sacrifice_zone_expansion"
-            {
-                run.sacrifices.push((s.id, false, i));
+/// Match both seats before any decisions. A first-use marker or counter
+/// gained while resolving this success cannot add another occurrence.
+pub(crate) fn success(
+    g: &mut Game,
+    server: &str,
+    window: &mut crate::reactions::Window,
+) -> Result<(), &'static str> {
+    crate::identity::success_listener(g, server, window)?;
+    for (site, p) in rewards::listeners(g) {
+        if !crate::reactions::triggers(p.id).on_success {
+            continue;
+        }
+        let matched = match card(p.id).id.as_str() {
+            "daily_quest" | "adrian_seis" => site.0 == server,
+            "reduced_service" => matches!(server, "hq" | "rd" | "archives") && p.power > 0,
+            "sacrifice_zone_expansion" => {
+                site.0 != server && p.extra.sacrifice != Some(g.serial) && p.advancement > 0
             }
+            _ => return Err("Unknown installed success condition"),
+        };
+        if matched {
+            window.push(Source::installed(g, site)?, "success", installed_success);
         }
     }
-    if run.sacrifices.is_empty() {
-        return Ok(());
-    }
-    if !run.central_order.is_empty()
-        || active(g, Some(server), "adrian_seis")
-        || active(g, Some(server), "daily_quest")
-        || crate::identity::campus_trigger(g, server)
-        || (card(g.identities[0]).id == "pravdivost_consulting_political_solutions"
-            && g.identity.corp_used != Some(g.serial))
-        || g.delayed
-            .lockdown
-            .is_some_and(|id| card(id).id == "argus_crackdown")
+    if let Some(id) = g.delayed.lockdown
+        && crate::reactions::triggers(id).on_success
     {
-        return Err("Unsupported simultaneous Sacrifice Zone Expansion success triggers");
-    }
-    Ok(())
-}
-
-pub(crate) fn next_sacrifice(g: &mut Game) -> Result<bool, &'static str> {
-    let pending = &mut g.run.as_mut().unwrap().sacrifices;
-    let Some(&site) = pending.first() else {
-        return Ok(false);
-    };
-    for &s in pending.iter() {
-        if !g
-            .servers
-            .get(s)
-            .is_some_and(|p| card(p.id).id == "sacrifice_zone_expansion" && p.advancement > 0)
-        {
-            return Err("Missing pending Sacrifice Zone Expansion");
+        let source = Source::lockdown(id);
+        match card(id).id.as_str() {
+            // Even an undefended server matches. Check for ice at resolution.
+            "argus_crackdown" => window.push(source, "success", crate::run::argus),
+            "hyoubu_precog_manifold" => {
+                if g.delayed.manifold == Some(server) {
+                    window.push(source, "success", |g, _| {
+                        crate::effects::manifold(g, crate::encounter::psi::Bid::Corp)
+                    });
+                }
+            }
+            _ => return Err("Unknown lockdown success condition"),
         }
     }
-    let ordering = pending.len() > 1;
-    Prompt {
-        id: g.servers.get(site).unwrap().id,
-        site: if ordering { None } else { pending.pop() },
-        first: None,
-        step: if ordering {
-            Step::SacrificeOrder
-        } else {
-            Step::Sacrifice
-        },
-        resume: Phase::ApproachServer,
-    }
-    .open(g);
-    Ok(true)
-}
-
-pub(crate) fn success(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
-    if crate::identity::campus_trigger(g, server)
-        && (active(g, Some(server), "daily_quest")
-            || g.delayed.manifold == Some(server)
-            || g.delayed
-                .lockdown
-                .is_some_and(|id| card(id).id == "argus_crackdown"))
-    {
-        return Err("Unsupported simultaneous campus success triggers");
-    }
-    utility::central_success(g, server)?;
-    if active(g, Some(server), "adrian_seis") && active(g, Some(server), "daily_quest") {
-        return Err("Unsupported simultaneous Adrian Seis success triggers");
-    }
-    if active(g, Some(server), "daily_quest") && !crate::identity::defer_quest(g, server)? {
-        g.run.as_mut().unwrap().quest_payout = true;
-    }
+    let server = g.run.as_ref().ok_or("Missing successful run")?.server;
     g.servers
         .last_success
         .retain(|&(s, serial)| s != server && serial == g.serial);
     g.servers.last_success.push((server, g.serial));
     Ok(())
+}
+
+fn installed_success(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let site = a.site.ok_or("Missing installed success source")?;
+    let id = a.id.unwrap();
+    match card(id).id.as_str() {
+        "daily_quest" => g.credits[1] += 2,
+        "reduced_service" => {
+            let p = g.servers.get_mut(site).unwrap();
+            p.power = p
+                .power
+                .checked_sub(1)
+                .ok_or("Missing Reduced Service power")?;
+            p.extra.spent_power = true;
+        }
+        "adrian_seis" => {
+            contests::open(g, site, id);
+            return Ok(());
+        }
+        "sacrifice_zone_expansion" => {
+            Prompt {
+                id,
+                site: Some(site),
+                first: None,
+                step: Step::Sacrifice,
+                resume: Phase::ApproachServer,
+            }
+            .open(g);
+            return Ok(());
+        }
+        _ => return Err("Unknown installed success effect"),
+    }
+    crate::reactions::resume(g)
 }
 
 pub(crate) fn anoetic(g: &mut Game, site: Site) -> Result<bool, &'static str> {
@@ -1625,7 +1612,7 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
         ..Action::default()
     };
     match p.step {
-        Step::Contest(s) => return s.choices(g, p, out),
+        Step::Contest(s) => return s.choices(g, out),
         Step::Nanisivik => return nanisivik::choices(g, p, out),
         Step::Detached(q) => return q.options(g, out),
         Step::Mahkota(_, fee) => {
@@ -1634,33 +1621,6 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
                 contribution: Some(n),
                 ..Default::default()
             }));
-            return;
-        }
-        Step::CentralOrder => {
-            for &site in &g.run.as_ref().unwrap().central_order {
-                out.push(Action {
-                    kind: "choice",
-                    purpose: Some("order"),
-                    trigger: Some("success"),
-                    site,
-                    id: Some(site.map_or(g.identities[0], |s| g.servers.get(s).unwrap().id)),
-                    ..Default::default()
-                });
-            }
-            out.extend(crate::identity::argus_order(g));
-            return;
-        }
-        Step::SacrificeOrder => {
-            for &site in &g.run.as_ref().unwrap().sacrifices {
-                out.push(Action {
-                    kind: "choice",
-                    purpose: Some("order"),
-                    trigger: Some("success"),
-                    site: Some(site),
-                    id: Some(p.id),
-                    ..Default::default()
-                });
-            }
             return;
         }
         Step::Tributary | Step::Sacrifice => {
@@ -2124,29 +2084,6 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             p.restore(g);
             return pay_grid(g, p.site.unwrap(), target, fee, a.contribution.unwrap());
         }
-        Step::CentralOrder => {
-            p.restore(g);
-            g.side = Side::Runner;
-            if a.corp_other.is_some() {
-                return crate::run::after_manifold(g);
-            }
-            utility::resolve_central(g, a.site)?;
-            if next_central(g)? {
-                return Ok(());
-            }
-            return crate::run::after_sacrifice(g);
-        }
-        Step::SacrificeOrder => {
-            let pending = &mut g.run.as_mut().unwrap().sacrifices;
-            pending.retain(|&site| Some(site) != a.site);
-            Prompt {
-                step: Step::Sacrifice,
-                site: a.site,
-                ..p
-            }
-            .open(g);
-            return Ok(());
-        }
         Step::Sacrifice => {
             p.restore(g);
             g.side = Side::Runner;
@@ -2163,7 +2100,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             if g.winner.is_some() || g.phase == Phase::Damage {
                 return Ok(());
             }
-            return crate::run::after_sacrifice(g);
+            return crate::reactions::resume(g);
         }
         Step::Tributary => {
             p.restore(g);
@@ -2535,16 +2472,57 @@ mod tests {
         g.side = Side::Runner;
         g.active = Side::Runner;
         g.phase = Phase::ApproachServer;
-        let run = g.run.insert(Default::default());
-        run.server = "remote1";
-        run.successful = true;
+        g.run.insert(Default::default()).server = "remote1";
         let credits = g.credits[1];
-        crate::rig::success(&mut g, "remote1").unwrap();
-        success(&mut g, "remote1").unwrap();
+        crate::run::breach(&mut g).unwrap();
         assert_eq!((g.phase, g.credits[1]), (Phase::RigChoice, credits));
         answer(&mut g, |a| a.answer == Some(false));
         assert_eq!(g.credits[1], credits + 2);
-        assert!(g.run.is_none());
+        assert_eq!(g.phase, Phase::Access);
+    }
+
+    #[test]
+    fn success_matches_faceup_agendas_before_pravdivost_and_resumes_through_argus() {
+        for advanced in [false, true] {
+            let mut g = remote(&["daily_quest", "sacrifice_zone_expansion"]);
+            let quest = ("remote1", false, 0);
+            let zone = ("remote2", false, 0);
+            g.phase = Phase::Action;
+            answer(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+            g.servers.get_mut(zone).unwrap().advancement = u8::from(advanced);
+            g.active = Side::Runner;
+            g.side = Side::Runner;
+            g.phase = Phase::ApproachServer;
+            g.identities[0] = id("pravdivost_consulting_political_solutions").unwrap();
+            g.delayed.lockdown = id("argus_crackdown").ok();
+            g.deal.runner.hand = vec![id("sure_gamble").unwrap()];
+            g.run.insert(Default::default()).server = quest.0;
+            let credits = g.credits[1];
+            crate::run::breach(&mut g).unwrap();
+            let order = options(&g);
+            assert_eq!(order.len(), 3 + usize::from(advanced));
+            assert!(order.iter().all(|a| a.trigger == Some("success")));
+            assert_eq!(order[0].id, Some(g.identities[0]));
+            assert_eq!(order[1].site, Some(quest));
+            assert_eq!(order.last().unwrap().corp_other, Some(0));
+            // No ice: Argus still appears and resolves without damage.
+            g.apply(*order.last().unwrap()).unwrap();
+            assert_eq!(g.credits[1], credits);
+            g.apply(order[0]).unwrap();
+            assert_eq!(g.phase, Phase::Identity);
+            answer(&mut g, |a| a.site == Some(zone));
+            if advanced {
+                answer(&mut g, |a| a.site == Some(zone));
+                assert_eq!(g.phase, Phase::RootChoice);
+                answer(&mut g, |a| a.answer == Some(true));
+            }
+            assert_eq!(g.deal.runner.hand.len(), usize::from(!advanced));
+            assert_eq!(g.servers.get(zone).unwrap().advancement, 1);
+            assert_eq!(
+                (g.side, g.phase, g.credits[1]),
+                (Side::Runner, Phase::Access, credits + 2)
+            );
+        }
     }
 
     #[test]
@@ -2686,11 +2664,15 @@ mod tests {
         assert_eq!(g.credits[0], 9);
         assert_eq!(crate::identity::run_cost(&g, "remote1"), 6);
         assert_eq!(crate::identity::run_cost(&g, "hq"), 0);
-        success(&mut g, "remote1").unwrap();
-        assert_eq!(crate::identity::run_cost(&g, "remote1"), 6);
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::ApproachServer;
+        let mut remote = g.clone();
+        remote.run.insert(Default::default()).server = "remote1";
+        crate::run::breach(&mut remote).unwrap();
+        assert_eq!(crate::identity::run_cost(&remote, "remote1"), 6);
         g.run.insert(Default::default()).server = "archives";
-        success(&mut g, "archives").unwrap();
-        assert!(!next_central(&mut g).unwrap());
+        crate::run::breach(&mut g).unwrap();
         assert_eq!(crate::identity::run_cost(&g, "remote1"), 4);
     }
 
@@ -2719,7 +2701,7 @@ mod tests {
             assert!(g.identity.flipped);
             assert_eq!(g.servers.get(site).unwrap().power, 2);
             answer(&mut g, |a| a.answer == Some(false));
-            assert_eq!((g.phase, g.side), (Phase::RootChoice, Side::Corp));
+            assert_eq!((g.phase, g.side), (Phase::Trigger, Side::Corp));
             assert_eq!(
                 crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
                 "success"
@@ -2735,7 +2717,7 @@ mod tests {
                 assert!(!branch.identity.flipped);
                 assert_eq!(branch.servers.get(site).unwrap().power, 1);
                 assert_eq!((branch.side, branch.phase), (Side::Runner, Phase::Access));
-                assert!(branch.run.unwrap().central_order.is_empty());
+                assert!(!crate::reactions::resolving(&branch, "success"));
             }
         }
     }
@@ -2750,9 +2732,11 @@ mod tests {
         copy.instance += 1;
         copy.power = 0;
         g.servers.sites[2].root.push(copy);
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::ApproachServer;
         g.run.insert(Default::default()).server = "hq";
-        success(&mut g, "hq").unwrap();
-        assert!(next_central(&mut g).unwrap());
+        crate::run::breach(&mut g).unwrap();
         let menu = options(&g);
         assert_eq!(menu.len(), 2);
         assert_eq!(menu[0].site, Some(("rd", false, 0)));

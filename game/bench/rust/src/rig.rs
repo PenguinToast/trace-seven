@@ -20,9 +20,13 @@ pub(crate) mod hosts;
 mod install;
 mod nested;
 pub(crate) mod run_end;
+mod run_success;
 #[cfg(test)]
 pub(crate) use nested::after_install as resume_paid_install;
 pub(crate) use nested::{encounter_memory, operation_memory};
+pub(crate) use run_success::success;
+#[cfg(test)]
+pub(crate) use run_success::test_success;
 pub(crate) mod offers;
 mod plan;
 pub(crate) mod replacement;
@@ -124,7 +128,7 @@ pub struct Rig {
     ability_payment: Option<(usize, Phase)>,
     pub(crate) first_event: Option<u32>,
     pub(crate) first_event_trash: Option<u32>,
-    pub(crate) fire_start: Option<(CardId, usize)>,
+    pub(crate) fire_start: Option<(CardId, Option<usize>)>,
     pub(crate) aniccam_due: bool,
     pub(crate) hardware_in_run: Option<u32>,
     pub(crate) shackleton: Option<crate::servers::Site>,
@@ -212,15 +216,14 @@ pub struct Rig {
     untag: Option<untag::Removal>,
     pub successful_centrals: u8,
     attempted_centrals: u8,
+    fresh_centrals: u8,
     pub stole: bool,
     pub trashed: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
 enum Trigger {
-    Fire(CardId, usize),
     Installed(usize),
-    Event,
     Identity,
 }
 
@@ -240,6 +243,8 @@ fn central(server: &str) -> u8 {
 
 impl Rig {
     pub fn note_run(&mut self, server: &str) {
+        // Red Team remembers the legal targets at initiation, before any redirect.
+        self.fresh_centrals = ALL & !self.attempted_centrals;
         self.attempted_centrals |= central(server);
     }
 
@@ -2638,12 +2643,23 @@ pub(crate) fn trash_boomerang(g: &mut Game, i: usize) {
 
 pub(crate) fn remove_heap(g: &mut Game, i: usize) -> CardId {
     g.reactions.heap_removed(i);
-    if let Some(r) = &mut g.run {
+    let rebase = |slot: &mut Option<usize>| {
+        *slot = slot.and_then(|n| (n != i).then(|| n - usize::from(n > i)));
+    };
+    if let Some((_, slot)) = &mut g.rig.fire_start {
+        rebase(slot);
+    }
+    let mut run = g.run.as_mut();
+    while let Some(r) = run {
+        if let Some((_, slot)) = &mut r.fire {
+            rebase(slot);
+        }
         for source in &mut r.deferred {
             if let run_end::Deferred::ReturnCopy(_, slot) = source {
-                *slot = slot.and_then(|n| (n != i).then(|| n - usize::from(n > i)));
+                rebase(slot);
             }
         }
+        run = r.suspended.as_deref_mut();
     }
     g.discard[RUNNER].remove(i)
 }
@@ -2842,104 +2858,6 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
     advance_triggers(g)
 }
 
-/// Installed sources precede the resolving event, in rig order.
-const RYO: &str = "ryo_phoenix_ono_out_of_the_ashes";
-
-pub fn success(g: &mut Game, server: &str) -> Result<(), &'static str> {
-    if card(g.identities[1]).id == crate::identity::DEWI
-        || crate::identity::first_mark_success(g, server)
-        || (card(g.identities[1]).id == RYO
-            && g.run.as_ref().unwrap().fired_subroutine
-            && g.rig.ryo_at.replace(g.serial) != Some(g.serial))
-    {
-        g.rig.triggers.push(Trigger::Identity);
-    }
-    let bit = central(server);
-    // The first success on the mark consumes this turn's limit even if
-    // Virtuoso is installed later. Its HQ bonus is a fixed trigger.
-    if g.identity.mark == Some(server) && g.rig.mark_success.replace(g.serial) != Some(g.serial) {
-        for slot in 0..g.rig.pieces.len() {
-            if card(g.rig.pieces[slot].id).id == "virtuoso" && !muted(g, slot) {
-                if server == "hq" {
-                    g.run.as_mut().unwrap().central += 1;
-                } else {
-                    g.rig.pieces[slot].used = Some(g.serial);
-                }
-            }
-        }
-    }
-    for (i, p) in g.rig.pieces.iter().enumerate() {
-        if muted(g, i) {
-            continue;
-        }
-        match card(p.id).id.as_str() {
-            "stowaway" if p.host.is_some_and(|h| h.0 == server) => {
-                g.rig.triggers.push(Trigger::Installed(i))
-            }
-            "wake_implant_v2a_jrj" | "maglectric_rapid_748_mod" if bit == HQ => {
-                g.rig.triggers.push(Trigger::Installed(i))
-            }
-            // Manual timing includes optional triggers in the ordering
-            // menu even if their cost cannot currently be paid.
-            "mu_safecracker" if matches!(bit, HQ | RD) => {
-                g.rig.triggers.push(Trigger::Installed(i))
-            }
-            "pan_weave" | "detente" if bit == HQ && !g.rig.hq_success() => {
-                g.rig.triggers.push(Trigger::Installed(i))
-            }
-            "zenit_chip_jz_2mj" if bit != 0 && g.rig.successful_centrals == 0 => {
-                g.rig.triggers.push(Trigger::Installed(i))
-            }
-            "whistleblower" => g.rig.triggers.push(Trigger::Installed(i)),
-            "world_tree" if g.rig.first_success != Some(g.serial) => {
-                g.rig.triggers.push(Trigger::Installed(i))
-            }
-            "nga" if g.rig.first_success != Some(g.serial) && p.power.unwrap_or(0) > 0 => {
-                g.rig.triggers.push(Trigger::Installed(i))
-            }
-            "cordyceps"
-                if bit != 0
-                    && p.used != Some(g.serial)
-                    && p.virus.unwrap_or(0) > 0
-                    && g.servers.ice_count() > 1
-                    && g.servers
-                        .iter()
-                        .any(|s| s.id == server && !s.ice.is_empty()) =>
-            {
-                g.rig.triggers.push(Trigger::Installed(i));
-            }
-            "red_team" if g.rig.run_source != Some(i) => continue,
-            "leech" if bit == 0 => continue,
-            "dreamnet" | "endurance" if g.rig.first_success == Some(g.serial) => continue,
-            "leech" | "pennyshaver" | "red_team" | "dreamnet" | "endurance" => {
-                g.rig.triggers.push(Trigger::Installed(i))
-            }
-            _ => {}
-        }
-    }
-    if g.resolving.is_some_and(|id| {
-        // Redirection can change the successful server after a run event
-        // was played. Ineligible events offer no trigger or order choice.
-        match card(id).id.as_str() {
-            "clean_getaway" | "bahia_bands" | "katorga_breakout" => true,
-            "transfer_of_wealth" | "tailgate" | "eye_for_an_eye" => server == "hq",
-            "jailbreak" | "take_a_dive" => matches!(server, "hq" | "rd"),
-            "finality" | "illumination" | "joy_ride" => server == "rd",
-            "trick_shot" => server == "rd" && !g.effect.again,
-            "into_the_depths" => g.run.as_ref().unwrap().passed_ice > 0,
-            _ => false,
-        }
-    }) {
-        g.rig.triggers.push(Trigger::Event);
-    }
-    if let Some((id, heap)) = g.run.as_ref().and_then(|r| r.fire) {
-        g.rig.triggers.push(Trigger::Fire(id, heap));
-    }
-    g.rig.first_success = Some(g.serial);
-    g.rig.successful_centrals |= bit;
-    advance_triggers(g)
-}
-
 impl Trigger {
     fn action(self, g: &Game) -> Action {
         let choice = Action {
@@ -2949,27 +2867,15 @@ impl Trigger {
                 "purge"
             } else if g.rig.ending_action {
                 "actionEnd"
-            } else if g.run.is_some() {
-                "success"
             } else {
                 "turnStart"
             }),
             ..Action::default()
         };
         match self {
-            Self::Fire(id, heap) => Action {
-                id: Some(id),
-                heap: Some(heap),
-                ..choice
-            },
             Self::Installed(i) => Action {
                 rig: Some(i),
                 id: Some(g.rig.pieces[i].id),
-                ..choice
-            },
-            Self::Event => Action {
-                other: Some(crate::run::event_slot(g)),
-                id: g.resolving,
                 ..choice
             },
             Self::Identity => Action {
@@ -2982,59 +2888,7 @@ impl Trigger {
     fn resolve(self, g: &mut Game) -> Result<(), &'static str> {
         let i = match self {
             Self::Installed(i) => i,
-            Self::Identity if g.run.is_some() => {
-                if card(g.identities[1]).id == RYO {
-                    g.credits[RUNNER] += 1;
-                    if !g.deal.corp.hand.is_empty() {
-                        g.run.as_mut().unwrap().ryo_trash = true;
-                        g.phase = Phase::RigChoice;
-                        g.side = Side::Corp;
-                    }
-                } else if card(g.identities[1]).id == crate::identity::DEWI {
-                    crate::identity::dewi_success(g);
-                } else {
-                    g.clicks[RUNNER] += 1;
-                    g.rig.run_click = Some(g.serial);
-                }
-                return Ok(());
-            }
             Self::Identity => return crate::identity::runner_start(g),
-            Self::Fire(..) => return fire::burn(g),
-            Self::Event => {
-                match card(g.resolving.ok_or("Missing event")?).id.as_str() {
-                    "jailbreak" => return draw::success(g, 1, 0),
-                    "clean_getaway" => g.credits[RUNNER] += 6,
-                    "joy_ride" => return draw::success(g, 5, 0),
-                    "finality" => g.run.as_mut().unwrap().central += 3,
-                    "bahia_bands" | "katorga_breakout" | "illumination" | "into_the_depths" => {
-                        return crate::effects::success_prompt(g);
-                    }
-                    "tailgate" => g.run.as_mut().unwrap().central += 2,
-                    "take_a_dive" => {
-                        if g.effect.power > 0 {
-                            if crate::identity::editorial::available(g)
-                                || card(g.identities[0]).id == "the_zwicky_group_invisible_hands"
-                            {
-                                return Err("Unsupported Take a Dive bad publicity reaction");
-                            }
-                            g.bad_pub += 1;
-                        }
-                    }
-                    "trick_shot" => {
-                        let r = g.run.as_mut().unwrap();
-                        r.credits += 2;
-                        r.central += 1;
-                    }
-                    "eye_for_an_eye" => tags::success(g, crate::effects::SuccessTag::Eye)?,
-                    "transfer_of_wealth" => {
-                        let amount = g.credits[0].min(3);
-                        g.credits[0] -= amount;
-                        tags::success(g, crate::effects::SuccessTag::Transfer(2 * amount))?;
-                    }
-                    _ => return Err("Unsupported event trigger"),
-                }
-                return Ok(());
-            }
         };
         if g.rig.purging.is_some() {
             hosts::purge_listener(g, i);
@@ -3052,25 +2906,18 @@ impl Trigger {
             | "jeitinho"
             | "underdome_irregulars"
             | "cacophony"
-            | "alarm_clock"
-            | "whistleblower" => return upkeep::trigger(g, i),
+            | "alarm_clock" => return upkeep::trigger(g, i),
             resources::BANKHAR => {
                 g.rig.resource_choice = Some(i);
                 g.phase = Phase::RigChoice;
             }
             "gamedragon_pro" => nested::dragon(g, i, true),
             "climactic_showdown" => challenge::showdown(g, i),
-            "maglectric_rapid_748_mod" => challenge::maglectric(g, i),
-            "detente" => challenge::detente(g, i),
             "read_write_share" => nested::share(g, i, true),
-            "mu_safecracker" => return safecracker::trigger(g, i),
             "solidarity_badge" => {
                 g.rig.tag = Some(tags::Pending::Badge(i));
                 g.phase = Phase::RigChoice;
             }
-            "nga" => challenge::nga(g, i),
-            "world_tree" => breach_tools::world_tree(g, i),
-            "cordyceps" => breach_tools::cordyceps(g, i),
             "time_bomb" => {
                 let n = p.power.as_mut().unwrap();
                 if *n >= 3 {
@@ -3083,7 +2930,7 @@ impl Trigger {
             "info_bounty" | "tunnel_vision" | "backstitching" | "virtuoso" => {
                 crate::identity::identify_mark(g)
             }
-            "leech" | "fermenter" | "botulus" => *p.virus.get_or_insert(0) += 1,
+            "fermenter" | "botulus" => *p.virus.get_or_insert(0) += 1,
             "tranquilizer" => {
                 let n = p.virus.get_or_insert(0);
                 *n += 1;
@@ -3097,30 +2944,10 @@ impl Trigger {
                     }
                 }
             }
-            "stowaway" => g.credits[RUNNER] += 2,
             "rezeki" => g.credits[RUNNER] += 1,
-            "pennyshaver" => p.credit += 1,
-            "endurance" | "wake_implant_v2a_jrj" => *p.power.get_or_insert(0) += 1,
-            "pan_weave" if g.credits[0] > 0 => {
-                g.credits[0] -= 1;
-                g.credits[1] += 1;
-            }
-            "pan_weave" => {}
             "amelia_earhart" => {
                 g.rig.resource_choice = Some(i);
                 g.phase = Phase::RigChoice;
-            }
-            "zenit_chip_jz_2mj" => {
-                g.deal.draw(false, 1)?;
-            }
-            "dreamnet" => {
-                // No installed link providers are currently supported, and
-                // the printed identities in this pool have at most one link.
-                let digital = card(g.identities[RUNNER])
-                    .subtypes
-                    .iter()
-                    .any(|s| s == "digital");
-                return draw::success(g, 1, i16::from(digital));
             }
             "open_market" | "daily_casts" => {
                 let take = p
@@ -3135,15 +2962,6 @@ impl Trigger {
             "smartware_distributor" => {
                 p.credit -= 1;
                 g.credits[RUNNER] += 1;
-            }
-            "red_team" => {
-                let take = p.credit.min(3);
-                p.credit -= take;
-                g.credits[RUNNER] += take;
-                if p.credit == 0 {
-                    trash_source(g, i);
-                    g.rig.run_source = None;
-                }
             }
             _ => return Err("Unknown Runner trigger"),
         }
@@ -3244,6 +3062,8 @@ pub fn trigger_phase(g: &Game) -> &'static str {
         window.name()
     } else if !g.rig.installs.is_empty() {
         choice_phase(g)
+    } else if crate::reactions::current(g, "success") {
+        "success"
     } else if g.run.as_ref().is_some_and(|r| r.ended) {
         "run-end"
     } else if crate::reactions::resolving(g, "runStart") {
@@ -3300,6 +3120,14 @@ pub(crate) fn resume_triggers(g: &mut Game) -> Result<(), &'static str> {
     if !g.rig.installs.is_empty() {
         return install::resume(g);
     }
+    if crate::reactions::current(g, "success") && g.rig.purging.is_none() {
+        if !g.run.as_ref().is_some_and(|r| r.successful) {
+            return Err("Missing successful run");
+        }
+        g.phase = Phase::Trigger;
+        g.side = Side::Runner;
+        return crate::reactions::resume(g);
+    }
     advance_triggers(g)?;
     if !g.rig.triggers.is_empty()
         || matches!(
@@ -3327,7 +3155,7 @@ pub(crate) fn resume_triggers(g: &mut Game) -> Result<(), &'static str> {
     if crate::reactions::resolving(g, "turnEnd") || crate::reactions::resolving(g, "score") {
         crate::reactions::resume(g)
     } else if g.run.is_some() {
-        crate::run::after_success(g)
+        Err("Missing success reaction window")
     } else {
         g.after_start();
         Ok(())
@@ -5488,7 +5316,7 @@ mod tests {
         let r = g.run.as_mut().unwrap();
         r.central = 3;
         r.successful = true;
-        success(&mut g, "rd").unwrap();
+        test_success(&mut g, "rd").unwrap();
         crate::run::finish(&mut g);
         assert_eq!(g.phase, Phase::Access);
         let r = g.run.as_ref().unwrap();
@@ -5620,6 +5448,12 @@ mod tests {
             vec![Some("rd"), Some("archives")]
         );
         g.apply(rows[0]).unwrap();
+        // A redirect cannot make HQ eligible again after the first attempt.
+        let mut redirected = g.clone();
+        redirected.run.as_mut().unwrap().server = "hq";
+        to_access(&mut redirected);
+        assert_eq!(redirected.credits[RUNNER], credits);
+        assert_eq!(redirected.rig.pieces[0].credit, 3);
         to_access(&mut g);
         assert_eq!(g.clicks[RUNNER], 0);
         assert_eq!(g.credits[RUNNER], credits + 3);
@@ -6282,7 +6116,10 @@ mod tests {
         g.identities[1] = id("sebastiao_souza_pessoa_activist_organizer").unwrap();
         g.apply(action(&g, "run")).unwrap();
         let old = g.credits[1];
-        tags::success(&mut g, crate::effects::SuccessTag::Transfer(6)).unwrap();
+        g.credits[0] = 3;
+        g.resolving = Some(id("transfer_of_wealth").unwrap());
+        g.run.as_mut().unwrap().successful = true;
+        test_success(&mut g, "hq").unwrap();
         let a = action(&g, "select");
         assert_eq!(a.id, Some(id("friend_of_a_friend").unwrap()));
         assert_eq!(g.credits[1], old);
@@ -6290,6 +6127,7 @@ mod tests {
         assert_eq!(g.credits[1], old + 6 - a.credit_cost.unwrap());
         assert_eq!(g.tags, 1);
         assert_eq!(tags::trash_cost(&g, 0), 1);
+        g.resolving = None;
         g.phase = Phase::Action;
         g.run = None;
         g.side = Side::Corp;
@@ -6973,7 +6811,7 @@ mod tests {
         ] {
             let mut g = game(&["pantograph", "penumbral_toolkit"]);
             play(&mut g, "play");
-            success(&mut g, server).unwrap();
+            test_success(&mut g, server).unwrap();
             g.success = true;
             if !same_turn {
                 g.serial += 1;
@@ -7026,7 +6864,7 @@ mod tests {
             )
             .unwrap();
             g.resolving = Some(id(event).unwrap());
-            success(&mut g, "archives").unwrap();
+            test_success(&mut g, "archives").unwrap();
             assert_eq!((g.credits, g.tags), (credits, 0));
             assert!(g.rig.triggers.is_empty());
             assert!(g.deal.runner.hand.is_empty());
@@ -7042,14 +6880,14 @@ mod tests {
         let mut offers = Vec::new();
         crate::menu::hand_options(&g, &mut offers);
         assert_eq!(offers.len(), 1);
-        success(&mut g, "rd").unwrap();
+        test_success(&mut g, "rd").unwrap();
         g.success = true;
         assert_eq!(action(&g, "play").credit_cost, Some(3));
         offers.clear();
         crate::menu::hand_options(&g, &mut offers);
         assert_eq!(offers.len(), 2);
-        success(&mut g, "hq").unwrap();
-        success(&mut g, "archives").unwrap();
+        test_success(&mut g, "hq").unwrap();
+        test_success(&mut g, "archives").unwrap();
         assert_eq!(g.rig.projection()[0]["counters"]["virus"], 3);
         offers.clear();
         crate::menu::hand_options(&g, &mut offers);
@@ -7074,7 +6912,7 @@ mod tests {
     fn console_stores_credits_and_combined_run_triggers_require_ordering() {
         let mut g = game(&["pennyshaver", "leech"]);
         play(&mut g, "play");
-        success(&mut g, "archives").unwrap();
+        test_success(&mut g, "archives").unwrap();
         assert_eq!(g.rig.projection()[0]["counters"]["credit"], 1);
         play(&mut g, "ability");
         assert_eq!(g.credits[RUNNER], 19);
@@ -7131,6 +6969,53 @@ mod tests {
         let before = g.credits[1];
         g.apply(action(&g, "choice")).unwrap();
         assert_eq!((g.phase, g.credits[1]), (Phase::Access, before + 1));
+    }
+
+    #[test]
+    fn marked_hq_orders_virtuoso_and_jailbreak_bonus_waits_for_the_class_act() {
+        let mut g = game(&["virtuoso", "leech", "the_class_act", "jailbreak"]);
+        g.identities[RUNNER] = id("nyusha_sable_sintashta_symphonic_prodigy").unwrap();
+        g.identity.mark = Some("hq");
+        for _ in 0..3 {
+            play(&mut g, "play");
+        }
+        g.apply(action(&g, "play")).unwrap();
+        let mut rows = Vec::new();
+        g.actions(&mut rows);
+        g.apply(*rows.iter().find(|a| a.mode == Some("hq")).unwrap())
+            .unwrap();
+        for _ in 0..7 {
+            g.apply(action(&g, "continue")).unwrap();
+        }
+        g.actions(&mut rows);
+        assert_eq!(
+            rows.iter().map(|a| a.id.unwrap()).collect::<Vec<_>>(),
+            [
+                g.identities[RUNNER],
+                id("virtuoso").unwrap(),
+                id("leech").unwrap(),
+                id("jailbreak").unwrap()
+            ]
+        );
+        assert!(rows.iter().all(|a| a.trigger == Some("success")));
+        let clicks = g.clicks[RUNNER];
+        assert_eq!(g.run.as_ref().unwrap().central, 1);
+        g.apply(rows[3]).unwrap();
+        assert_eq!(focus_id(&g), id("the_class_act").ok());
+        assert_eq!(g.run.as_ref().unwrap().central, 1);
+        assert!(g.deal.runner.hand.is_empty());
+        g.apply(action(&g, "select")).unwrap();
+        assert_eq!(g.deal.runner.hand.len(), 1);
+        assert_eq!(g.run.as_ref().unwrap().central, 2);
+        g.apply(rows[1]).unwrap();
+        assert_eq!(g.run.as_ref().unwrap().central, 3);
+        assert!(g.run.as_ref().unwrap().virtuoso.is_none());
+        assert_eq!(g.clicks[RUNNER], clicks);
+        g.apply(rows[0]).unwrap();
+        assert_eq!(g.phase, Phase::Access);
+        assert_eq!(g.clicks[RUNNER], clicks + 1);
+        assert_eq!(g.rig.pieces[1].virus, Some(1));
+        assert_eq!(g.run.as_ref().unwrap().total, 3);
     }
 
     #[test]

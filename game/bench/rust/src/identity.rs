@@ -61,7 +61,6 @@ pub struct Abilities {
     pub(crate) top: Option<top::Stage>,
     pub(crate) power: u8,
     pub(crate) last_reveal: Option<(bool, crate::deal::CardId)>,
-    daily_quest: Option<crate::servers::Site>,
     pub(crate) score_tag: Option<(Phase, Option<crate::deal::CardId>)>,
     pub(crate) witch_tags: bool,
     pub(crate) restoring_checked: bool,
@@ -251,7 +250,7 @@ pub fn run_phase(g: &Game) -> &'static str {
     if let Some(o) = g.identity.ob {
         return o.run_phase();
     }
-    if g.side == Side::Corp && (ordering_quest(g) || matches!(corp(g), PRAVDIVOST | MELIES)) {
+    if g.side == Side::Corp && matches!(corp(g), PRAVDIVOST | MELIES) {
         return "success";
     }
     if crate::encounter::resolving_pass(g) {
@@ -661,119 +660,65 @@ pub(crate) fn first_mark_success(g: &mut Game, server: &str) -> bool {
     false
 }
 
-pub(crate) fn argus(g: &Game) -> Option<CardId> {
-    g.delayed
-        .lockdown
-        .filter(|&id| card(id).id == "argus_crackdown")
-}
-
-pub(crate) fn argus_order(g: &Game) -> Option<Action> {
-    let id = argus(g)?;
-    let slot = crate::run::other_cards(g, Side::Corp)
-        .enumerate()
-        .filter_map(|(i, c)| (c == id).then_some(i))
-        .last();
-    Some(Action {
-        kind: "choice",
-        purpose: Some("order"),
-        trigger: Some("success"),
-        id: Some(id),
-        corp_other: slot,
-        ..Default::default()
-    })
-}
-
-pub(crate) fn defer_quest(g: &mut Game, server: &str) -> Result<bool, &'static str> {
-    let pravdivost = corp(g) == PRAVDIVOST && g.identity.corp_used != Some(g.serial);
-    if argus(g).is_some() && pravdivost {
-        return Err("Unsupported three-way Daily Quest trigger order");
-    }
-    if pravdivost || argus(g).is_some() {
-        let site = crate::servers::roots::sources(g)
-            .find(|(s, p)| s.0 == server && card(p.id).id == "daily_quest")
-            .map(|(s, _)| s);
-        g.identity.daily_quest = site;
-        return Ok(g.identity.daily_quest.is_some());
-    }
-    Ok(false)
-}
-
-pub(crate) fn ordering_quest(g: &Game) -> bool {
-    g.identity.daily_quest.is_some()
-        && (argus(g).is_some() || g.identity.corp_used != Some(g.serial))
-}
-
-pub(crate) fn pay_quest(g: &mut Game) {
-    if g.identity.daily_quest.take().is_some() {
-        g.credits[1] += 2;
-    }
-}
-
 // Whether the identity reacts is public. Only when resolving it do we
 // compare the attacked central with the private campus choice.
 pub(crate) fn campus_trigger(g: &Game, server: &str) -> bool {
     corp(g) == MELIES && !g.identity.flipped && matches!(server, "hq" | "rd" | "archives")
 }
 
-pub(crate) fn on_success(g: &mut Game) -> bool {
-    if corp(g) == MELIES
-        && !g.identity.flipped
-        && let Some(server @ ("hq" | "rd" | "archives")) = g.run.as_ref().map(|r| r.server)
-    {
-        g.identity.flipped = true;
-        if server == g.identity.campus.unwrap_or("hq") && !g.deal.corp.deck.is_empty() {
-            g.phase = Phase::Identity;
-            g.side = Side::Corp;
-            return true;
+pub(crate) fn success_listener(
+    g: &mut Game,
+    server: &str,
+    window: &mut crate::reactions::Window,
+) -> Result<(), &'static str> {
+    let id = g.identities[0];
+    if !crate::reactions::triggers(id).on_success {
+        return Ok(());
+    }
+    let matched = match card(id).id.as_str() {
+        EARTH | NEBULA => flips_on_success(g, server),
+        MELIES => campus_trigger(g, server),
+        // A blanked first success or one without targets still consumes it.
+        PRAVDIVOST => !g.success && first_corp(g, PRAVDIVOST),
+        _ => return Err("Unknown Corp identity success condition"),
+    };
+    if matched {
+        window.push(
+            crate::reactions::Source::identity(g, Side::Corp),
+            "success",
+            resolve_success,
+        );
+    }
+    Ok(())
+}
+
+fn resolve_success(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    let server = g.run.as_ref().ok_or("Missing successful run")?.server;
+    let ask = match corp(g) {
+        EARTH | NEBULA => {
+            success(g, server);
+            false
         }
-    }
-    if ordering_quest(g) {
+        MELIES => {
+            g.identity.flipped = true;
+            server == g.identity.campus.unwrap_or("hq") && !g.deal.corp.deck.is_empty()
+        }
+        PRAVDIVOST => g
+            .servers
+            .iter()
+            .any(|s| s.ice.iter().chain(&s.root).any(crate::servers::advanceable)),
+        _ => return Err("Unknown Corp identity success effect"),
+    };
+    if ask {
         g.phase = Phase::Identity;
-        g.side = Side::Corp;
-        return true;
+        return Ok(());
     }
-    if corp(g) != PRAVDIVOST || g.identity.corp_used == Some(g.serial) {
-        return false;
-    }
-    // First successful run consumes the opportunity even without targets.
-    g.identity.corp_used = Some(g.serial);
-    if !g
-        .servers
-        .iter()
-        .any(|s| s.ice.iter().chain(&s.root).any(crate::servers::advanceable))
-    {
-        return false;
-    }
-    g.phase = Phase::Identity;
-    g.side = Side::Corp;
-    true
+    crate::reactions::resume(g)
 }
 
 pub fn choices(g: &Game, out: &mut Vec<Action>) {
     if let Some(off) = g.identity.synapse {
         return off.choices(g, out);
-    }
-    if ordering_quest(g) {
-        let site = g.identity.daily_quest.unwrap();
-        let base = Action {
-            kind: "choice",
-            purpose: Some("order"),
-            trigger: Some("success"),
-            ..Default::default()
-        };
-        if argus(g).is_none() {
-            out.push(Action {
-                id: Some(g.identities[0]),
-                ..base
-            });
-        }
-        out.push(Action {
-            id: Some(g.servers.get(site).unwrap().id),
-            site: Some(site),
-            ..base
-        });
-        out.extend(argus_order(g));
-        return;
     }
     if ordering_trash(g) {
         out.extend(trash_choices(g));
@@ -876,16 +821,6 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if let Some(off) = g.identity.synapse {
         return off.resolve(g, a);
     }
-    if ordering_quest(g) && argus(g).is_some() {
-        if a.trigger != Some("success") || (a.site != g.identity.daily_quest && a.id != argus(g)) {
-            return Err("Invalid Argus Crackdown order");
-        }
-        if a.site.is_some() {
-            pay_quest(g);
-        }
-        g.side = Side::Runner;
-        return crate::run::after_manifold(g);
-    }
     if g.identity.dewi_pending {
         if a.answer.ok_or("Missing Dewi flip choice")? {
             if g.identity.dewi_back {
@@ -969,26 +904,6 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return mirror::choose(g, a);
     }
     if g.side == Side::Corp && corp(g) == PRAVDIVOST {
-        if ordering_quest(g) {
-            if a.trigger != Some("success")
-                || (a.site.is_some() && a.site != g.identity.daily_quest)
-            {
-                return Err("Invalid Daily Quest order");
-            }
-            if a.site.is_some() {
-                pay_quest(g);
-            }
-            g.identity.corp_used = Some(g.serial);
-            if g.servers
-                .iter()
-                .any(|s| s.ice.iter().chain(&s.root).any(crate::servers::advanceable))
-            {
-                return Ok(());
-            }
-            pay_quest(g);
-            g.side = Side::Runner;
-            return crate::run::after_success(g);
-        }
         if let Some(site) = a.site {
             let p = g
                 .servers
@@ -1005,9 +920,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         } else if a.mode != Some("decline") {
             return Err("Invalid free advancement choice");
         }
-        pay_quest(g);
-        g.side = Side::Runner;
-        return crate::run::after_success(g);
+        return crate::reactions::resume(g);
     }
     if g.side == Side::Runner && runner(g) == LAT {
         if a.answer.ok_or("Missing Lat response")? {
@@ -1045,8 +958,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.identity.campus_recover = true;
             return Ok(());
         }
-        g.side = Side::Runner;
-        return crate::run::after_success(g);
+        return crate::reactions::resume(g);
     } else if corp(g) == NUVEM {
         if a.answer.ok_or("Missing Nuvem response")? {
             corp_trash_rd(g, 0);
@@ -1406,7 +1318,9 @@ mod tests {
                 (play.clicks[0], play.credits[0], play.side, play.phase),
                 (0, 0, Side::Runner, Phase::Response)
             );
-            assert!(!on_success(&mut play));
+            let mut window = crate::reactions::Window::new("success", Phase::Trigger, |_| Ok(()));
+            success_listener(&mut play, "archives", &mut window).unwrap();
+            assert!(window.is_empty());
         }
     }
 

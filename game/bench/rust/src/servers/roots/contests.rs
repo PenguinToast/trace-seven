@@ -6,7 +6,6 @@ const NISEI: &str = "letheia_nisei";
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum State {
-    Order,
     Bid(Bid),
     Trash,
     Jack,
@@ -22,52 +21,34 @@ pub(crate) fn approach_psi(g: &mut Game) -> Result<bool, &'static str> {
     if std::mem::replace(&mut g.run.as_mut().unwrap().approached, true) {
         return Ok(false);
     }
-    open(g, NISEI)
-}
-
-pub(crate) fn success_psi(g: &mut Game) -> Result<bool, &'static str> {
-    if g.run.as_ref().unwrap().adrian.is_some() {
-        return Ok(false);
-    }
-    open(g, SEIS)
-}
-
-fn open(g: &mut Game, name: &str) -> Result<bool, &'static str> {
     let server = g.run.as_ref().unwrap().server;
-    let mut sources = sources(g).filter(|(site, p)| site.0 == server && card(p.id).id == name);
+    let mut sources = sources(g).filter(|(site, p)| site.0 == server && card(p.id).id == NISEI);
     let Some((site, p)) = sources.next() else {
         return Ok(false);
     };
     if sources.next().is_some()
-        || name == NISEI
-            && (active(g, Some(server), "anoetic_void")
-                || active(g, Some(server), "manegarm_skunkworks")
-                || active(g, Some(server), "nanisivik_grid")
-                || active(g, Some(server), "cayambe_grid"))
-        || name == SEIS
-            && (card(g.identities[0]).id.starts_with("pravdivost_") || g.delayed.lockdown.is_some())
+        || active(g, Some(server), "anoetic_void")
+        || active(g, Some(server), "manegarm_skunkworks")
+        || active(g, Some(server), "nanisivik_grid")
+        || active(g, Some(server), "cayambe_grid")
     {
         return Err("Unsupported simultaneous root psi triggers");
     }
     let id = p.id;
     drop(sources);
+    open(g, site, id);
+    Ok(true)
+}
+
+pub(super) fn open(g: &mut Game, site: Site, id: CardId) {
     Prompt {
         id,
         site: Some(site),
         resume: Phase::ApproachServer,
         first: None,
-        // The private campus selection is checked only after choosing the
-        // public order. The second reaction resumes through after_sacrifice.
-        step: Step::Contest(
-            if name == SEIS && crate::identity::campus_trigger(g, server) {
-                State::Order
-            } else {
-                State::Bid(Bid::Corp)
-            },
-        ),
+        step: Step::Contest(State::Bid(Bid::Corp)),
     }
     .open(g);
-    Ok(true)
 }
 
 // Keep the position calculated before the trash. A nested Ob search can
@@ -104,24 +85,11 @@ impl State {
                 .get(p.site.unwrap())
                 .unwrap()
                 .projection(false, None),
-            Self::Jack | Self::Order => Value::Null,
+            Self::Jack => Value::Null,
         }
     }
 
-    pub(super) fn choices(self, g: &Game, p: Prompt, out: &mut Vec<Action>) {
-        if let Self::Order = self {
-            for (id, site) in [(g.identities[0], None), (p.id, p.site)] {
-                out.push(Action {
-                    kind: "choice",
-                    id: Some(id),
-                    site,
-                    purpose: Some("order"),
-                    trigger: Some("success"),
-                    ..Default::default()
-                });
-            }
-            return;
-        }
+    pub(super) fn choices(self, g: &Game, out: &mut Vec<Action>) {
         if let Self::Bid(bid) = self {
             return bid.options(g, out);
         }
@@ -136,19 +104,6 @@ impl State {
     pub(super) fn answer(self, g: &mut Game, mut p: Prompt, a: Action) -> Result<(), &'static str> {
         let site = p.site.unwrap();
         match self {
-            Self::Order => {
-                if a.site.is_some() {
-                    p.step = Step::Contest(Self::Bid(Bid::Corp));
-                    p.open(g);
-                } else {
-                    p.restore(g);
-                    g.side = Side::Runner;
-                    if !crate::identity::on_success(g) {
-                        return crate::run::after_sacrifice(g);
-                    }
-                }
-                return Ok(());
-            }
             Self::Bid(mut bid) => {
                 let Some(different) = bid.commit(g, a)? else {
                     p.step = Step::Contest(Self::Bid(bid));
@@ -162,7 +117,7 @@ impl State {
                     let run = g.run.as_mut().unwrap();
                     run.adrian = Some(different);
                     run.roots.retain(|&i| (i == site.2) == different);
-                    return crate::run::after_sacrifice(g);
+                    return crate::reactions::resume(g);
                 }
                 if different {
                     p.step = Step::Contest(Self::Trash);
