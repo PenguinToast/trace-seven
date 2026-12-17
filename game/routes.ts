@@ -1,3 +1,15 @@
+// Public guides have their own documents and never open a game session.
+export const guidePaths = {
+  learn: '/guides/learn',
+  skirmish: '/guides/skirmish',
+  multiplayer: '/guides/multiplayer',
+} as const
+export type Guide = keyof typeof guidePaths
+export const guides = Object.keys(guidePaths) as Guide[]
+export function guideAt(path: string) {
+  return guides.find(guide => guidePaths[guide] === path)
+}
+
 // The server serves the game shell only at paths the browser can open.
 // Invite, spectator and replay access keys stay in the URL fragment.
 const menus = {

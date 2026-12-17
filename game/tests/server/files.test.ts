@@ -20,9 +20,9 @@ async function host(t: TestContext, externalMedia?: boolean) {
   return (path: string, init?: RequestInit) => fetch('http://127.0.0.1:' + port + path, init)
 }
 
-test('Only game assets are exposed, and only the game page can run scripts', async t => {
+test('Only allowlisted assets are exposed and the privacy page cannot run scripts', async t => {
   const get = await host(t)
-  for (const path of ['/rules', '/voice-auditions.html', '/voice/preview.mp3', '/game.js.map']) {
+  for (const path of ['/rules', '/voice-auditions.html', '/voice/preview.mp3', '/game.js.map', '/pages/game.html', '/guides/unknown']) {
     const r = await get(path)
     assert.equal(r.status, 404)
     assert.equal(r.headers.get('cache-control'), 'no-store')
@@ -48,10 +48,45 @@ test('Only game assets are exposed, and only the game page can run scripts', asy
   }
 })
 
+test('Only the public home and guides advertise entry points, even before the app connects', async t => {
+  const get = await host(t, true)
+  const base = process.env.PUBLIC_ORIGIN || 'https://table.example'
+  const robots = await get('/robots.txt')
+  assert.ok((await robots.text()).split('\n').includes('Sitemap: ' + base + '/sitemap.xml'))
+  const map = await get('/sitemap.xml')
+  assert.match(map.headers.get('content-type')!, /application\/xml/)
+  const urls = [...(await map.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1])
+  const targets = new Map([
+    ['/guides/learn', '/#learn'], ['/guides/skirmish', '/skirmish'], ['/guides/multiplayer', '/multiplayer'],
+  ])
+  assert.deepEqual(urls.sort(), ['/', ...targets.keys()].map(path => base + path).sort())
+  for (const path of ['/', '/index.html', ...targets.keys()]) {
+    const response = await get(path + '?ref=example')
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('link'), `<${base}${path === '/index.html' ? '/' : path}>; rel="canonical"`)
+    const html = await response.text()
+    assert.match(html, /<title>Trace Seven<\/title>/)
+    assert.match(html, /<h1>[^<]*Netrunner/)
+    if (targets.has(path)) {
+      assert.doesNotMatch(response.headers.get('content-security-policy')!, /connect-src/)
+      assert.doesNotMatch(html, /<script[^>]+src="\/static\//)
+    }
+    const links = [...html.matchAll(/<a href="([^"]+)"/g)].map(m => m[1])
+    assert.deepEqual(links, targets.has(path) ? ['/', targets.get(path)] : [...targets.keys()])
+  }
+  for (const path of ['/match/a1', '/match/a1/replay', '/replay/a1', '/multiplayer/room', '/multiplayer/room/decks',
+    '/profile', '/admin', '/history', '/puzzles/edit/a1', '/puzzles/mine']) {
+    const response = await get(path)
+    assert.equal(response.headers.get('x-robots-tag'), 'noindex')
+    assert.equal(response.headers.get('link'), null)
+  }
+})
+
 test('Game links round-trip through the browser routes and serve only the app shell on reload', async t => {
   const get = await host(t, true)
   const home = await get('/')
-  const shell = await home.text()
+  const shell = await (await get('/skirmish')).text()
+  assert.match(shell, /<div id="root"><\/div>/)
   const routes: PagePath[] = [
     { page: 'camp' }, { page: 'practice' }, { page: 'heist' }, { page: 'safehouse' }, { page: 'puzzles' },
     { page: 'lobby' }, { page: 'deck' }, { page: 'archive' },

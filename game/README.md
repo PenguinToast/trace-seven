@@ -136,6 +136,8 @@ For a mobile layout adjustment, skip a note about click counters lining up. If t
 
 ## Play
 
+While the home screen connects, you can open a short guide to [learning Netrunner](https://traceseven.net/guides/learn), [playing against the AI](https://traceseven.net/guides/skirmish) or [playing with friends](https://traceseven.net/guides/multiplayer). The links disappear when the game is ready. You can bookmark and share the guides. **Open lessons** takes you straight to the lesson picker. The other two guides open Skirmish setup and Multiplayer.
+
 Each mode, the Safehouse, the deck workshop and match history have their own URLs. Use Back and Forward or bookmark a page to return to it. A table opens at `/match/<id>` and its replay at `/match/<id>/replay`. Replay bookmarks follow the selected move and perspective. Opening a private bookmark requires the original seat. To let someone else watch, use **Share replay**.
 
 Select one of the five illustrated modes to see its next action. With a mode focused, use the left and right arrows to browse, Home or End to jump to either end, and Enter to focus the main action. When you return home, the mode you picked stays in focus for the rest of this session. Choose **Make favorite** to start there on future visits. The star is saved in this browser, separately for guests and each account. Remove it to follow your most recently played mode. A live multiplayer table takes priority in the separate return shortcut, so you can rejoin while browsing another mode.
@@ -987,6 +989,12 @@ The [media export](deploy/stage-media.mjs) contains only files the game serves, 
 CI uploads missing files and checks the candidate through both public domains before changing Kubernetes release intent. Files used by the live release or a pending deployment stay in the public bucket regardless of age. When a file becomes unused, CI verifies a private copy under `retired/media/native-static/files/` before removing the public object. R2 expires that copy after 30 days. A fresh browser-cache entry can outlive the public object. To check a deployment, run `python -B game/deploy/check_public_media.py <media-manifest.json>` with the manifest from its image. The check also reads the live HTML and verifies both bundles.
 
 The [recovery workflow](../.github/workflows/media-recovery.yml) reconciles assets after failed, cancelled or timed-out releases. It uses the same deployment lock and checks live intent before archiving unused files. A retained container image alone does not guarantee its media is available. To restore an earlier game, publish and verify its assets through the release pipeline before directing players to it.
+
+### Search and public guides
+
+The [browser build](build.mjs) renders the connecting screen and the three [guide pages](ui/entryPages.ts) into HTML. The page title stays **Trace Seven**. Each public page has its own description. Guide links work without JavaScript and the small [translation script](ui/guideLanguage.ts) follows the game’s language preference. Game bookmarks load a separate copy of the shell that skips the introduction.
+
+The server advertises only the homepage and guides in `/sitemap.xml`, referenced from `/robots.txt`. It uses `PUBLIC_ORIGIN` for canonical links and sitemap URLs, or the validated local origin in development. After publishing, check [the public sitemap](https://traceseven.net/sitemap.xml) and inspect the homepage and a guide in [Google Search Console](https://search.google.com/search-console). The rendered page should contain the heading and links even without the lobby connection.
 
 ### Release workflow
 

@@ -1,0 +1,99 @@
+.entryLogo {
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  width: clamp(106px, 13vw, 160px);
+  min-height: 44px;
+}
+.entryLogo svg { width: 100%; }
+.playGuide {
+  --shade: linear-gradient(90deg, #020c18fa, #041120cf 31%, #05152345 62%, transparent 88%),
+    linear-gradient(0deg, #030b16a6, transparent 48%, #030c1633);
+  --painting: url(/home-art/welcome.webp);
+  --inset: clamp(20px, 6vw, 110px);
+  background: var(--shade), var(--painting) 70% 35% / cover no-repeat #050f1a;
+  min-height: 100dvh;
+  padding: calc(var(--safe-top) + 2.6dvh) calc(var(--safe-right) + var(--inset))
+    calc(var(--safe-bottom) + 2.6dvh) calc(var(--safe-left) + var(--inset));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+.playGuide[data-guide=skirmish] { --painting: url(/home-art/skirmish.webp); }
+.playGuide[data-guide=multiplayer] { --painting: url(/home-art/multiplayer.webp); }
+.playGuide section {
+  margin-block: auto;
+  width: min(49vw, 44rem);
+  overflow-wrap: anywhere;
+  padding-bottom: 5dvh;
+  text-shadow: 0 2px 18px #010810b3;
+}
+.playGuide h1 {
+  font-size: clamp(2.2rem, min(7.2vw, 12.5dvh), 7rem);
+  line-height: .96;
+  text-wrap: balance;
+  letter-spacing: -.02em;
+  margin: 0 0 .32em;
+}
+.playGuide p {
+  max-width: 24em;
+  font-size: clamp(1rem, 1.48vw, 1.5rem);
+  line-height: 1.4;
+  text-wrap: pretty;
+  color: #e1eff2;
+  margin: 0 0 1.5em;
+}
+.guideAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5em;
+  padding: .65em 1em;
+  min-height: 46px;
+  max-width: 100%;
+  font: clamp(1.05rem, 1.5vw, 1.55rem)/1.1 cond;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  text-shadow: none;
+  text-decoration: none;
+  clip-path: var(--clip);
+  background: var(--mint);
+  color: #06232c;
+}
+.guideAction::after {
+  content: '';
+  flex: none;
+  width: .44em;
+  height: .44em;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+.guideAction:is(:hover, :focus-visible) { background: white; }
+.guideAction:focus-visible { clip-path: none; }
+@media (orientation: portrait) {
+  .playGuide {
+    --shade: linear-gradient(0deg, #050f1a 26%, #051222a3 54%, transparent 77%, #030c16b3);
+    background-size: 100% 100%, auto 75%;
+    background-position: center, 72% top;
+  }
+  .playGuide section { margin: auto 0 0; width: 100%; padding-bottom: 2dvh; }
+  .playGuide h1 { font-size: clamp(2.25rem, 10vw, 5rem); }
+}
+@media (max-height: 480px) {
+  .playGuide { --inset: 4vw; gap: 8px; }
+  .playGuide section { width: 57vw; padding-bottom: 0; }
+  .playGuide p { font-size: .91rem; margin-bottom: .9em; }
+  .playGuide h1 { font-size: clamp(1.6rem, 9dvh, 2.45rem); }
+}
+@media (horizontal-viewport-segments: 2) {
+  .playGuide { padding-right: calc(100vw - var(--left-pane-end) + 3vw); }
+  .playGuide section { width: 100%; }
+  .playGuide h1 { font-size: min(5vw, 9dvh); }
+}
+@media (vertical-viewport-segments: 2) {
+  .playGuide { padding-top: calc(var(--safe-top) + 8px); }
+  .playGuide section { height: calc(100dvh - var(--lower-pane-start) - var(--safe-bottom) - 5dvh); overflow: auto; }
+  .playGuide h1 { font-size: min(6.4vw, 6dvh); }
+}

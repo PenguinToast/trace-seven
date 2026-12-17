@@ -39,6 +39,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Connecting screen and public guides · December 17, 2026
+
+Walked through all 68 [responsive layouts](#responsive-ui-checks) in Chromium and WebKit, including short landscape phones, all ten iPhone Duo sizes, fold and safe-area overrides and both mixed-input modes. Held the initial connection and the lobby response separately. Checked that the guide links disappear when the game is ready and that the original mode buttons still work. Followed each link, reloaded the guide, opened lessons, Skirmish setup or the multiplayer sign-in prompt, went Back and used the wordmark to return home.
+
+Checked the guest notice with registration disabled and with registration simulated. Measured footer text and icon bounds while connecting, after connecting and with a mode selected. Opened Deck workshop, Match history and Learn to play. At 568×320 the original notice crowded the footer. With the shorter notice and wrapping fix, the first two labels stayed over 17 px apart in both browsers. The first walkthrough looked for a mobile-only workshop control on wide screens. The corrected walkthrough checked the editor and its URL.
+
+With a signed-in test account at 390×844 and 1366×768 in both browsers, opened all three destinations, used Back and Forward and confirmed the guest notice was absent. Rotated the phone with each guide and the lesson picker open. During rapid navigation WebKit reported an interrupted profile request. Waiting for the account recheck to finish before navigating confirmed successful responses and the correct destinations.
+
+In Chromium, checked the homepage and three guides with JavaScript disabled and with the account response delayed. Checked all 12 translations and confirmed the guides load without the game script, session requests or a WebSocket. The [server tests](tests/server/files.test.ts) verified the four sitemap entries, canonical URLs, game bookmarks and indexing exclusions. Physical devices, screen readers and a production search recrawl were untested.
+
 ## React updates on repeat encounters · December 16, 2026
 
 Compared the same production client without (`2986311a`) and with (`0273636f`) the table changes on a crowded board. Used full Chrome for Testing 149 in the background on M3 Max with Metal, hardware rasterization and compositing, card art and eight WebGPU trails per match. After one uncounted match, ran eight pairs of fresh matches per viewport, balancing which client came first. Waited 225 ms after a confirmed install before starting the first HQ run and 1280 ms after each stop before starting the next run. Chat was open on desktop. No React instrumentation during timing.

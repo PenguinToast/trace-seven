@@ -39,7 +39,39 @@
     linear-gradient(90deg, #020f1bf2, #031323a6 28%, transparent 62%);
 }
 .homeFocus { position: relative; display: flex; align-items: center; padding-top: 2.5dvh; }
-.homeLoading { color: var(--mint); margin: auto 0; font: 1.4rem cond; }
+.homeLoading {
+  margin-block: auto;
+  padding-block: 8px;
+  max-width: min(100%, 42rem);
+  overflow-wrap: anywhere;
+}
+.homeLoading [role=status] {
+  display: flex;
+  gap: .6em;
+  align-items: center;
+  color: var(--mint);
+  font: .96rem cond;
+  text-transform: uppercase;
+  letter-spacing: .09em;
+}
+.homeLoading [role=status]::before {
+  content: '';
+  width: .48em;
+  height: .48em;
+  border-radius: 50%;
+  background: var(--ember);
+  box-shadow: 0 0 .7em #ffa46e80;
+}
+.homeLoading h1 { margin: .16em 0 .25em; font-size: clamp(2.2rem, min(6vw, 10dvh), 5rem); text-wrap: balance; }
+.homeLoading p { margin: 0; max-width: 34.5em; font-size: clamp(1rem, 1.32vw, 1.35rem); text-wrap: pretty; }
+.homeLoading a { text-underline-offset: .2em; text-decoration-color: #73f5d77a; }
+.homeLoading a:is(:hover, :focus-visible) { color: white; text-decoration-color: currentColor; }
+@media (max-height: 450px) {
+  .homeLoading { padding-block: 2px; }
+  .homeLoading h1 { font-size: 1.65rem; margin: .08em 0 .15em; }
+  .homeLoading p { font-size: .87rem; line-height: 1.36; max-width: 44em; }
+  .homeLoading [role=status] { font-size: .77rem; }
+}
 .spotlight { width: min(50vw, 700px); margin-block: auto; }
 .homeIntro, .homeStar.bare {
   display: inline-flex;
@@ -184,6 +216,8 @@
 }
 .homeTools .bare { min-height: 44px; white-space: nowrap; }
 .homeTools .bare.workshopLink { padding-inline: clamp(5px, 1.3vw, 14px); }
+/* The guest notice can wrap. Keep the single-line button labels apart. */
+:root:lang(en) .homeTools:has(.guestProgress) .bare { flex-shrink: 0; }
 /* Let long localized labels fit the same tiles and footer tracks. */
 :root:not(:lang(en)) .home :is(.homeMode, .homeStart button, .homeTools .bare, .homeReturn) {
   white-space: normal;
