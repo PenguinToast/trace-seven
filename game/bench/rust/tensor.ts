@@ -6,6 +6,8 @@ import type { View } from '../../types.ts'
 import { encode } from '../neural/encode2.ts'
 
 const ids = new Map(Object.keys(cards).sort().map((id, i) => [id, i + 1]))
+export const COMPACT_PROFILE = 'manual-compact-2'
+export const POLICY_MAGIC = 0x37545003
 
 export function forcedPasses(game: Match, steps: number) {
   let passes = 0
@@ -44,7 +46,10 @@ export function compact(v: View, opponent: Readonly<Record<string, number>>, pre
     row[4] = row[15] = 1
     access = faces.push(row)
   }
-  for (const row of board) if (row[1] === 22) faces.push(row)
+  for (const row of board) if (row[1] === 22) {
+    row[17] = previous?.[21] ?? 0
+    faces.push(row)
+  }
   actions.forEach((row, i) => {
     const a = v.actions[i]
     if (a.access && access) {
@@ -67,6 +72,18 @@ export function compact(v: View, opponent: Readonly<Record<string, number>>, pre
     for (const c of mode ?? '') code = Math.imul(code, 31) + c.charCodeAt(0)
     row[22] = (code & 63) - 32
     row[23] = ((code >>> 6) & 63) - 32
+    // Printed alternatives such as Muse's three search zones have no
+    // mode/answer. Use their order within otherwise identical public choices.
+    // Never use the label, action key, internal value or a searched card slot.
+    if (a.kind === 'choice') {
+      for (let j = i - 1; j >= 0; j--) {
+        const prior = actions[j]
+        if (v.actions[j].kind !== 'choice' || !row.every((n, k) => k === 21 || prior[k] === n)) continue
+        if (!prior[21]) prior[21] = 1
+        row[21] = prior[21] + 1
+        break
+      }
+    }
   })
   return { state, board: faces, actions }
 }

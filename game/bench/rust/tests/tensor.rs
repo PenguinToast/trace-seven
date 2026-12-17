@@ -33,7 +33,7 @@ fn forced_passes_preserve_every_choice_and_terminal() {
         let mut passes = 0;
         let number = |b: &[u8]| u32::from_le_bytes(b[..4].try_into().unwrap()) as usize;
         loop {
-            assert_eq!(number(frames), 0x37545001 + forced_passes as usize);
+            assert_eq!(number(frames), 0x37545003 + forced_passes as usize);
             if number(&frames[12..]) == 1 {
                 assert_eq!(number(&frames[8..]), 0);
                 if forced_passes {

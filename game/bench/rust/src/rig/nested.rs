@@ -266,9 +266,8 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
             });
         }
         Choice::Muse(_, None) => {
-            // The printed Stack / Heap / Grip choices have no mode in the
-            // reference menu. Preserve that order and their identical captions
-            // on the compact wire, without exposing any private card slots.
+            // Stack / Heap / Grip have no mode in the reference menu.
+            // Their public order distinguishes them on the compact wire.
             out.extend([Some(true), Some(false), None].map(|first_option| Action {
                 kind: "choice",
                 first_option,
