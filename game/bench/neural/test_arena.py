@@ -11,7 +11,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from arena import _decide, _refine, _resolve, play
+from arena import _decide, _refine, _resolve, pilot_profiles, play
 from test_learning import observation
 from model import schema
 from workers import WorkerPool
@@ -40,6 +40,20 @@ class ArenaTest(unittest.TestCase):
         spec = schema()
         cls.pilots = dict(net=Counter(spec), past=Counter(spec).eval())
         cls.config = dict(pool='starter', seed='arena-test', parallel=4, maxSteps=1200)
+
+    def test_compact_pilot_only_changes_participating_seats(self):
+        profiles = dict(net='manual-compact-3-pass')
+        config = dict(manual=True, profiles=profiles)
+        loaded = dict(net=Counter(dict(version=2, profile=profiles['net'])), past=Counter(dict(version=2)))
+        control = dict(corp='past', runner='hard')
+        for job in [dict(corp='net', runner='past'), dict(corp='hard', runner='net')]:
+            self.assertEqual(pilot_profiles(config, [job], loaded), profiles)
+            self.assertEqual(pilot_profiles(config, [control], loaded), {})
+            for overrides in [dict(training=True), dict(manual=False), dict(selective=True), dict(search=1),
+                              dict(profiles={'net': 'manual-compact-2'}), dict(profiles={})]:
+                with self.assertRaises(ValueError):
+                    pilot_profiles(dict(config, **overrides), [job], loaded)
+        self.assertEqual(config, dict(manual=True, profiles=profiles))
 
     def test_deal_streams_memory_and_rewards_survive_worker_changes(self):
         # Each worker starts at local index zero. A repeated deal uses a

@@ -24,7 +24,7 @@ import hazard as flatline
 import milestones
 from inference import RolloutGraphs
 from learning import Sequence, credit, dataset, designs, epoch, pump_advantage
-from model import Policy, checkpoint_version, load, save, schema
+from model import Policy, checkpoint_profile, checkpoint_version, load, save, schema
 from progress import add_progress, advantage_rms, ordinary_stats, score_weight
 from opportunities import opportunity_stats
 from workers import WorkerPool
@@ -40,7 +40,8 @@ def reference_hash():
     root = Path(__file__).resolve().parents[2]
     digest = hashlib.sha256()
     for pattern in ('*.ts', 'ai/**/*.ts', 'engine/**/*.ts', 'data/**/*.json', 'bench/guarded.ts',
-                      'bench/neural/*.ts', 'bench/rust/tensor.ts', 'bench/neural/arena.py', 'bench/neural/model.py',
+                      'bench/neural/*.ts', 'bench/rust/tensor.ts', 'bench/rust/live.ts',
+                    'bench/rust/preview.json', 'bench/neural/arena.py', 'bench/neural/model.py',
                     'bench/neural/train.py', 'bench/neural/wire.py', 'bench/neural/controls.py',
                     'bench/neural/collect.py', 'bench/neural/workers.py', 'bench/neural/routes.py',
                     'bench/neural/styles.py', 'bench/worlds2026/swiss.json'):
@@ -100,6 +101,19 @@ def arena_config(args):
     return config
 
 
+def evaluation_schema(args, base):
+    """Only the challenger gets a compact schema. The opponent always keeps its full inputs."""
+    if not getattr(args, 'compact', False):
+        return base
+    if (args.mode != 'eval' or base['version'] != 2 or args.pool != 'dev' or not args.control_cache
+            or not args.manual or args.selective or args.search or args.refine_worlds or args.routes or args.decks):
+        raise ValueError('Compact policies require cached manual development games without selective breaks or search')
+    profile = checkpoint_profile(args.checkpoint)
+    if not profile:
+        raise ValueError('--compact needs a compact policy checkpoint')
+    return dict(base, profile=profile)
+
+
 def compare(networks, args, frozen, pool=None):
     """Repeat the same opening, replacing just one baseline seat each time."""
     if args.routes and not args.search:
@@ -119,6 +133,10 @@ def compare(networks, args, frozen, pool=None):
             positions[j].append((control, len(jobs)))
             jobs.append({'index': i, side: 'net', other: args.opponent})
     config = arena_config(args)
+    profiles = {}
+    if getattr(args, 'compact', False):
+        profiles['net'] = networks['net'].spec['profile']
+        config['profiles'] = profiles
     inference = None
     if args.past:
         device = networks['past'].device
@@ -171,6 +189,8 @@ def compare(networks, args, frozen, pool=None):
                     split_controls=bool(args.control_cache), headless=args.headless,
                     temperature=args.temperature, deterministic=args.deterministic,
                     control_key=cache.key, control_reference=cache.checksum, **frozen)
+        if profiles:
+            meta['profiles'] = profiles
         with args.results.open('x', encoding='utf8') as f:
             for job, result in zip(jobs, results):
                 print(json.dumps(dict(job, **meta, outcome=result)), file=f)
@@ -337,7 +357,7 @@ def main(args, eval_pool=None):
     spec = schema(args.version, args.runtime)
     checkpoint = None
     if args.checkpoint:
-        net, checkpoint = load(args.checkpoint, spec, device)
+        net, checkpoint = load(args.checkpoint, evaluation_schema(args, spec), device)
     else:
         net = Policy(spec, args.width, args.depth, mechanics=args.version == 2).to(device)
     if args.mode != 'eval':
@@ -523,6 +543,8 @@ def arguments(argv=None):
             else:
                 p.add_argument('--opponent', choices=levels + ['past'], default='hard')
                 p.add_argument('--baseline', choices=levels, default='hard')
+                p.add_argument('--compact', action='store_true',
+                               help='evaluate a compact challenger with --manual and cached development controls')
                 p.add_argument('--search', type=positive, default=0, help='hybrid pilot with N sampled worlds')
                 p.add_argument('--refine-worlds', type=positive, help='frozen-policy search on paired worlds')
                 p.add_argument('--refine-limit', type=positive, default=6, help='per-game decision budget')

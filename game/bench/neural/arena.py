@@ -9,7 +9,7 @@ import numpy as np
 import torch
 
 from collect import sim_command
-from model import Policy, batch_rows
+from model import COMPACT_PROFILES, Policy, batch_rows
 from wire import words
 from workers import WorkerPool, rollout
 
@@ -170,6 +170,25 @@ def _label(trajectory, targets):
         raise ValueError('Unmatched end-of-game labels')
 
 
+def pilot_profiles(config, jobs, networks):
+    """Bind the reference encoder to the actual checkpoint for each participating seat."""
+    available = {key: net.spec['profile'] for key, net in networks.items() if 'profile' in net.spec}
+    if 'profiles' in config and config['profiles'] != available:
+        raise ValueError('Requested pilot profiles differ from loaded policies')
+    if any(key not in ('net', 'past') or policy.spec['version'] != 2
+           or policy.spec['profile'] not in COMPACT_PROFILES
+           for key, policy in networks.items() if key in available):
+        raise ValueError('Unsupported arena policy profile')
+    if not available:
+        return {}
+    active = {job[s] for job in jobs for s in ('corp', 'runner')}
+    profiles = {key: name for key, name in available.items() if key in active}
+    if profiles and (not config.get('manual') or any(config.get(k) for k in (
+            'training', 'search', 'selective', 'refinement', 'supervise', 'registrationPrefix'))):
+        raise ValueError('Compact reference evaluation requires manual unsupervised play without search or selective breaks')
+    return profiles
+
+
 @torch.inference_mode()
 def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bool,
          record: bool = False, pool: WorkerPool | None = None, graphs=None,
@@ -217,6 +236,13 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
     if config.get('registrationPrefix') and (unwrap(simulator) is not unwrap(rollout)
             or any(net.spec.get('profile') for net in networks.values())):
         raise ValueError('Registration prefix transport requires the full v2 simulator and policies')
+    if unwrap(simulator) is unwrap(rollout):
+        # Controls in the same evaluation process have no candidate. Omit
+        # that pilot's settings so their inputs never depend on its profile.
+        profiles = pilot_profiles(config, jobs, networks)
+        config.pop('profiles', None)
+        if profiles:
+            config['profiles'] = profiles
     parallel = min(config['parallel'], len(jobs))
     workers = min(config.get('workers', 1), parallel)
     if config.get('groups', 1) < 1:

@@ -819,3 +819,15 @@ The first continuation block used 144 paired deals per seat and opponent. Number
 | Imitation | Runner | 44 (+3.5 pp) | 232 (−3.0 pp) |
 
 The paired 95% intervals for Corp transfer were [+1.2, +11.7] and [+2.4, +13.3] points respectively. Both Runner transfer intervals included zero. Scratch Runner declined against Hard [−14.1, −1.2]. These are exploratory repeated comparisons. Keep the confirmation set closed.
+
+### Observation transfer on the full rules engine
+
+`panel.py --manual --compact` evaluates a compact checkpoint with the TypeScript referee on development deals. Keep the frozen opponent on full v2, omit selective breaks and disable search. The profile lives in the checkpoint, protocol and every result. The exact profile determines whether sole Continue observations advance recurrent memory. The experiment changes only the challenger. All control games run independently of that setting. A two-deal CPU check with `manual-compact-3-pass` wrote identical results and reports on a cold and a warm cache. The second run reused all 14 controls and simulated all 16 challenger games.
+
+Use `profile_trial.py` for a frozen comparison across both lineages and five observation settings per lineage. All arms use the same weights, manual windows, registrations and sampled deals. The full policy is followed by compact 2 and compact 3, each with and without skipping a sole Continue. Evaluation copies keep the original policy tensors and lineage with a new observation profile and source digest. They omit optimizer state. Each comparison checks that all four control references, seat assignments and deck lists match. The primary comparisons for the additional ice information are 3 versus 2 with the same Continue handling. The comparison within profile 3 estimates the cost of skipping recurrent updates at forced passes. Report transfer and Hard by seat. Capped challengers count as nonwins.
+
+```powershell
+python -B bench/neural/profile_trial.py .neural/profiles-a --runtime $env:BUN --scratch .neural/long-d/scratch-065536.pt --imitation .neural/long-d/imitation-065536.pt --past .neural/long-d/imitation-049152.pt --games 24 --deals profiles-a
+```
+
+This measures how the existing weights tolerate a changed representation. Newly trained players may rank differently. To study adaptation, `distill.py`, `timing.py` and `input_probe.py` accept `--live-ice`. With `--forced-passes` on input replay or distillation, keep the teacher on its original decision clock. Never feed a hidden target into either policy. The teacher-free lineage may use only its own earlier policy for self-distillation.

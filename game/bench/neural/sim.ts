@@ -13,7 +13,7 @@ import type { Side } from '../../types.ts'
 import { choose as historical } from '../guarded.ts'
 import * as first from './encode.ts'
 import * as second from './encode2.ts'
-import { compact } from '../rust/tensor.ts'
+import { COMPACT_PROFILE, LIVE_PROFILE, observation } from '../rust/tensor.ts'
 import { matchups, type Pool } from './decks.ts'
 import { attack, counters, plan, type Search } from './planning.ts'
 import { breakerLesson, curriculum, openingHandicap } from './curriculum.ts'
@@ -39,12 +39,17 @@ function encoder(version = 1) {
 }
 
 type BreakerVariant = 'open' | 'grip' | 'installed' | 'committed'
+type Probe = { compact: boolean; forcedPasses: boolean; liveIce?: boolean }
+type Base = typeof COMPACT_PROFILE | typeof LIVE_PROFILE
+type Profile = Base | `${Base}-pass`
+type Pilots<T> = Partial<Record<'net' | 'past', T>>
 type Options = {
   breakerProbe?: BreakerVariant
   breakerPractice?: 'installed' | 'grip'
   milestones?: boolean
   runAudit?: boolean
-  timingProbe?: { compact: boolean; forcedPasses: boolean }
+  timingProbe?: Probe
+  profiles?: Pilots<Profile>
   refinement?: { count: number; proposals: number; limit: number; model?: string }
   hiddenFolder?: string; proposals?: number
   training?: boolean; persistent?: boolean; handicap?: number
@@ -121,7 +126,36 @@ function pack(dimensions: typeof first.dimensions, row: Observation, answer = -1
   return Buffer.from(words.buffer)
 }
 
-function setup(config: Options) {
+// Only the Gateway diagnostic deliberately overrides a full checkpoint's
+// observation. For ordinary evaluation choose by pilot, independently of seat.
+function pilotProfiles(config: Options) {
+  const { profiles, timingProbe: probe } = config
+  if (probe !== undefined && (!probe || typeof probe.compact !== 'boolean' || typeof probe.forcedPasses !== 'boolean' ||
+      (probe.liveIce !== undefined && typeof probe.liveIce !== 'boolean') || (probe.liveIce && !probe.compact)))
+    throw Error('Invalid timing probe')
+  if (profiles === undefined) return
+  if (!profiles || typeof profiles !== 'object' || Array.isArray(profiles)) throw Error('Invalid pilot profiles')
+  const modes: Pilots<Probe> = {}
+  for (const [pilot, profile] of Object.entries(profiles)) {
+    if ((pilot !== 'net' && pilot !== 'past') || typeof profile !== 'string') throw Error('Invalid pilot profile')
+    const forcedPasses = profile.endsWith('-pass')
+    const base = forcedPasses ? profile.slice(0, -5) : profile
+    if (base !== COMPACT_PROFILE && base !== LIVE_PROFILE) throw Error('Unknown compact profile')
+    const liveIce = base === LIVE_PROFILE
+    if (probe && (!probe.compact || probe.forcedPasses !== forcedPasses || !!probe.liveIce !== liveIce))
+      throw Error('Timing probe disagrees with compact profile')
+    modes[pilot] = { compact: true, forcedPasses, liveIce }
+  }
+  if (!modes.net && !modes.past) return
+  if (config.version !== 2 || config.manual !== true || config.selective || config.file || config.training ||
+      config.registrationPrefix || config.search || config.routes || config.refinement || config.hiddenFolder ||
+      config.supervise || config.handicap || config.breakerPractice)
+    throw Error('Compact pilots require manual evaluation without extra moves or training labels')
+  return modes
+}
+
+export function setup(config: Options) {
+  const profiles = pilotProfiles(config)
   if (config.breakerPractice !== undefined && (!['installed', 'grip'].includes(config.breakerPractice) ||
       config.version !== 2 || !config.training || config.file || config.decks || config.handicap || config.supervise ||
       config.search || config.refinement || config.milestones || config.hiddenFolder || config.runAudit ||
@@ -163,7 +197,7 @@ function setup(config: Options) {
   const width = decks ? 1 : matchups(pool).length
   return (index: number, practice = false) => {
     const deal = seed + '/' + index
-    if (practice && (decks || (pool !== 'varied' && pool !== 'standard'))) throw Error('Invalid curriculum pool')
+    if (practice && (profiles || decks || (pool !== 'varied' && pool !== 'standard'))) throw Error('Invalid curriculum pool')
     const exercise = config.breakerProbe && (pool === 'varied' || pool === 'standard')
       ? breakerLesson(deal, index, pool, config.breakerProbe, manual, headless) : undefined
     const tutorial = config.breakerPractice && (pool === 'varied' || pool === 'standard')
@@ -185,7 +219,7 @@ function setup(config: Options) {
     return { game, deal, lists: { corp: runner.cards, runner: corp.cards }, corp, runner,
       previous, encode, schema, schedule, selective: config.selective, routes: !!config.routes,
       tutorial: !!tutorial, training: config.training, hiddenFolder: config.hiddenFolder, proposals: config.proposals ?? 8,
-      refinement, sampler, probe, registrationPrefix: config.registrationPrefix,
+      refinement, sampler, probe, profiles, registrationPrefix: config.registrationPrefix,
       exercise: exercise && { variant: config.breakerProbe!, guard: exercise.guard, breaker: exercise.breaker,
         turn: game.turn, offered: false, played: false, attacked: false, ready: false, broke: false, stole: false,
         wonFirstTurn: false } }
@@ -265,9 +299,9 @@ type Request = { side: Side; pilot: 'net' | 'past' } & ({ row: Buffer } | { sear
 const refinementStats = () => ({ windows: 0, searched: 0, changed: 0, proposals: 0, pairs: 0, rejected: 0,
   kinds: {} as Record<string, number[]>, zones: {} as Record<string, number[]> })
 
-function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count = 0, supervise = false): Generator<Request, End, number | number[]> {
+export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count = 0, supervise = false): Generator<Request, End, number | number[]> {
   const { game, deal, lists, corp, runner, previous, encode, schema, schedule, selective, routes, training,
-    hiddenFolder, proposals, refinement, sampler, probe, registrationPrefix, exercise, tutorial } =
+    hiddenFolder, proposals, refinement, sampler, probe, profiles, registrationPrefix, exercise, tutorial } =
     start(job.index, job.practice)
   if (tutorial && (!job.practice || job.corp !== 'net' || job.runner !== 'net'))
     throw Error('Breaker training requires self-play on practice jobs')
@@ -297,24 +331,27 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
     const side = game.actingSeat, pilot = job[side], v = game.project(side), list = lists[side]
     if (audit && side === 'runner') audit.observeRunner(v)
     if (pilot === 'net' || pilot === 'past') {
+      const mode = profiles ? profiles[pilot] : probe
       if (timing) {
         timing.prompts++
         timing.choices += +(v.actions.length > 1)
-        if (probe?.forcedPasses && v.actions.length === 1 && v.actions[0].kind === 'continue') {
-          timing.passes++
-          game.apply(side, v.actions[0].key)
-          steps++
-          continue
-        }
       }
-      const x = observeDecision(v, 'hard', memory[side], list)
-      if ((planning || collection || stats) && pilot === 'net') {
+      // A sole Continue still costs a referee step. It must not advance this
+      // pilot's recurrence or replace its last observed move.
+      if (mode?.forcedPasses && v.actions.length === 1 && v.actions[0].kind === 'continue') {
+        if (timing) timing.passes++
+        game.apply(side, v.actions[0].key)
+        steps++
+        continue
+      }
+      const x = mode?.compact ? undefined : observeDecision(v, 'hard', memory[side], list)
+      if (x && (planning || collection || stats) && pilot === 'net') {
         stacks[side] = observeStack(v, stacks[side])
         if (collection || stats) updateAges(x, ages[side])
       }
       const menu: ReturnType<typeof options> = selective ? options(v) : v
       const obs = prefix ? suffix(menu, memory[side], previous[side], prefix.length)
-        : probe?.compact ? compact(menu, list, previous[side]) : encode(menu, list, memory[side], previous[side])
+        : mode?.compact ? observation(menu, list, previous[side], mode.liveIce) : encode(menu, list, memory[side], previous[side])
       const data = pack(schema.dimensions, obs, -1, supervise && pilot === 'net' ? game : undefined, prefix)
       const end = data.length - 2 * (obs.board.length + (prefix?.length ?? 0))
       if (supervise && pilot === 'net') {
@@ -332,7 +369,7 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
       let index = Array.isArray(answer) ? answer[0] : answer
       // Freeze the acting player's view and the chosen action before any
       // offline labels are read. Keep each group local until game end.
-      if (collection && v.phase === 'action' && v.active === side && !v.run && v.actions.length > 1 &&
+      if (x && collection && v.phase === 'action' && v.active === side && !v.run && v.actions.length > 1 &&
           !tried[side].has(v.turn)) {
         tried[side].add(v.turn)
         const d = describe(x, list, ages[side], stacks[side])
@@ -348,7 +385,7 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
           } else collection.inconsistent++
         } else collection.unavailable++
       }
-      if (planning && pilot === 'net' && !menu.actions[index]?.plan) {
+      if (x && planning && pilot === 'net' && !menu.actions[index]?.plan) {
         const { preferred, search } = plan(x, memory[side], list, v.actions[index], policyRoll(deal, v),
           count, routes, tried[side], planning, stacks[side]!, (view, opponent, m, last) => {
             const leaf = encode(view, opponent, m, last)
@@ -362,7 +399,7 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
           if (attack(preferred) && attack(v.actions[index])) planning.switched++
         }
       }
-      if (refinement && stats && pilot === 'net' && Array.isArray(answer) && stats.windows < refinement.limit &&
+      if (x && refinement && stats && pilot === 'net' && Array.isArray(answer) && stats.windows < refinement.limit &&
           v.phase === 'action' && v.active === side && !v.run && !tried[side].has(v.turn)) {
         const other = answer[1]
         if (other === index || !v.actions[index] || !v.actions[other]) throw Error('Invalid root candidates')
@@ -419,7 +456,7 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
         }
       }
       previous[side] = obs.actions[index]
-      rememberAction(x, action, memory[side])
+      if (x) rememberAction(x, action, memory[side])
       events?.selected(side, action, pilot === 'net' && menu.actions.length > 1,
         v.phase === 'action' && v.active === side && !v.run)
       game.apply(side, action.key, action.plan)
@@ -472,8 +509,11 @@ async function serve(config: Options, jobs: Job[], lines: AsyncIterator<string>)
   }
 }
 
-if (process.argv[2] === 'schema') console.log(JSON.stringify(encoder(Number(process.argv[3] ?? 1)).schema))
-else {
+async function main() {
+  if (process.argv[2] === 'schema') {
+    console.log(JSON.stringify(encoder(Number(process.argv[3] ?? 1)).schema))
+    return
+  }
   const lines = createInterface({ input: process.stdin })
   try {
     const input = lines[Symbol.asyncIterator]()
@@ -487,3 +527,5 @@ else {
     }
   } finally { lines.close() }
 }
+
+if (import.meta.main) await main()

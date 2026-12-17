@@ -7,16 +7,19 @@ import type { Deck } from '../../catalog.ts'
 import type { Side } from '../../types.ts'
 import type { Memory } from '../../ai.ts'
 import { observeDecision, rememberAction } from '../../ai/memory.ts'
-import { compact, words } from '../rust/tensor.ts'
+import { observation, words } from '../rust/tensor.ts'
 import { encode } from './encode2.ts'
 
-const [workload, choices, amount, mode] = process.argv.slice(2)
-if (mode && mode !== '--forced-passes') throw Error('Invalid replay profile')
-const spec: { seed: string; games: number; pairs: [Deck, Deck][]; forced_passes: boolean } =
+const [workload, choices, amount, ...flags] = process.argv.slice(2)
+if (new Set(flags).size !== flags.length || flags.some(f => f !== '--forced-passes' && f !== '--live-ice'))
+  throw Error('Invalid replay profile')
+const forcedPasses = flags.includes('--forced-passes'), liveIce = flags.includes('--live-ice')
+const spec: { seed: string; games: number; pairs: [Deck, Deck][]; forced_passes?: boolean } =
   JSON.parse(readFileSync(workload, 'utf8'))
 const trace: number[][] = JSON.parse(readFileSync(choices, 'utf8'))
 const n = Number(amount)
-if (!Number.isSafeInteger(n) || n < 1 || n > spec.games || trace.length !== spec.games)
+if (!Number.isSafeInteger(n) || n < 1 || n > spec.games || trace.length !== spec.games ||
+    (spec.forced_passes !== undefined && typeof spec.forced_passes !== 'boolean'))
   throw Error('Invalid paired replay size')
 const timing = { corp: { manualWindows: true }, runner: { manualWindows: true } }
 for (let i = 0; i < n; i++) {
@@ -32,7 +35,7 @@ for (let i = 0; i < n; i++) {
     const list = side === 'corp' ? r.cards : c.cards
     const x = observeDecision(v, 'hard', memory[side], list)
     const full = encode(v, list, memory[side], rich[side])
-    const reduced = compact(v, list, small[side])
+    const reduced = observation(v, list, small[side], liveIce)
     const solePass = v.actions.length === 1 && v.actions[0].kind === 'continue'
     const skip = spec.forced_passes && solePass
     const j = skip ? 0 : trace[i][picked++]
@@ -44,7 +47,7 @@ for (let i = 0; i < n; i++) {
     // The archive and student have independent bypass settings. The full
     // policy always sees every step, even if the student skips a pass.
     rich[side] = full.actions[j]
-    if (!(mode && solePass)) small[side] = reduced.actions[j]
+    if (!(forcedPasses && solePass)) small[side] = reduced.actions[j]
     rememberAction(x, v.actions[j], memory[side])
     game.apply(side, v.actions[j].key)
   }

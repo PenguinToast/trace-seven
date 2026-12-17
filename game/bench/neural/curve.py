@@ -40,7 +40,7 @@ def compare_panels(current, earlier):
 
     settings, new = extract(current)
     baseline, old = extract(earlier)
-    changed = [k for k in settings if settings[k] != baseline[k]]
+    changed = [k for k in settings.keys() | baseline.keys() if settings.get(k) != baseline.get(k)]
     if len(changed) != 1 or changed[0] not in ('checkpoint', 'temperature', 'refinement'):
         raise ValueError('Vary only checkpoint, challenger temperature or refinement')
     if changed[0] == 'refinement' and baseline['refinement'] and settings['refinement']:

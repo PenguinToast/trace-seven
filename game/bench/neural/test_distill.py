@@ -1,11 +1,18 @@
 """The reference provides only seat-visible soft targets for compact self-play."""
 from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import torch
 
-from distill import divergences, epoch, targets
+from arena import pilot_profiles
+from distill import compact_student, divergences, epoch, panel, targets
 from input_probe import parts
+from model import checkpoint_profile, save
+from native import initialize, manual_schema
 from test_belief_loss import learner, seat
 
 
@@ -21,6 +28,48 @@ class DistillTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         torch.set_num_threads(1)
+
+    def test_student_checkpoint_matches_native_without_reinterpreting_history(self):
+        teacher, _ = learner()
+        teacher.eval().requires_grad_(False)
+        with TemporaryDirectory() as folder, patch('native.schema', return_value=teacher.spec):
+            args = SimpleNamespace(checkpoint=Path(folder) / 'student.pt', transfer=False)
+            for live in (False, True):
+                for skip in (False, True):
+                    student = compact_student(teacher, skip, live)
+                    self.assertNotIn('profile', teacher.spec)
+                    spec = manual_schema('node', skip, live)
+                    self.assertEqual(student.spec, spec)
+                    save(args.checkpoint, student, torch.optim.AdamW(student.parameters()), 0, teacher_free=True)
+                    self.assertEqual(checkpoint_profile(args.checkpoint), spec['profile'])
+                    loaded, _ = initialize(args, spec, 'cpu')
+                    with self.assertRaises(ValueError):
+                        initialize(args, manual_schema('node', not skip, live), 'cpu')
+                    with self.assertRaises(ValueError):
+                        compact_student(loaded, skip, not live)
+        teacher.enable_routes()
+        with self.assertRaises(ValueError):
+            compact_student(teacher, False, True)
+
+    def test_both_seats_receive_matching_compact_inputs_for_transfer_and_distilled_panels(self):
+        teacher, _ = learner()
+        with TemporaryDirectory() as folder, patch('distill.play', return_value=([], [])) as play:
+            args = SimpleNamespace(output=Path(folder), deals=4, runtime='node', prefix='test', forced_passes=True)
+            for live in (False, True):
+                args.live_ice = live
+                student = compact_student(teacher, True, live)
+                expected = dict(compact=True, forcedPasses=True)
+                if live:
+                    expected['liveIce'] = True
+                for net in (teacher, student):
+                    panel(net, args, 'test')
+                    config, jobs, pilots = play.call_args.args
+                    self.assertIs(pilots['net'], net)
+                    self.assertEqual({j['corp'] == 'net' for j in jobs}, {True, False})
+                    self.assertEqual((config['manual'], config['selective']), (True, False))
+                    self.assertEqual(config['timingProbe'], expected)
+                    self.assertEqual(pilot_profiles(config, jobs, pilots),
+                                     {} if net is teacher else {'net': student.spec['profile']})
 
     def test_detached_targets_include_forced_steps_and_reset_each_seat(self):
         teacher, _ = learner()

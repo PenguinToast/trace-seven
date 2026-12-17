@@ -1,0 +1,129 @@
+"""Change only the frozen challenger's observation profile on common manual deals."""
+import argparse
+import json
+from pathlib import Path
+import sys
+import time
+
+import torch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import panel
+from collect import positive
+from curve import difference
+from model import PROFILE, LIVE_PROFILE, load, schema
+from scorecard import FINAL, SIDES, TRANSFER, paired, read_rows, load as read_panel
+
+
+ARMS = {'full': None, 'v2': PROFILE, 'v3': LIVE_PROFILE,
+        'v2-pass': PROFILE + '-pass', 'v3-pass': LIVE_PROFILE + '-pass'}
+PAIRS = (('v2', 'full'), ('v3', 'v2'), ('v3-pass', 'v2-pass'), ('v3-pass', 'v3'), ('v3-pass', 'full'))
+
+
+def transfer(source, path, base, profile, teacher_free):
+    """Make an evaluation copy. Never carry optimizer slots across schemas."""
+    model, original = load(source, base, 'cpu')
+    if (original['metadata'].get('teacher_free') is not teacher_free
+            or original['config'].get('route_features') or profile not in set(ARMS.values()) - {None}):
+        raise ValueError('Expected ordinary full v2 weights from the requested training lane')
+    new = dict(base, profile=profile)
+    data = {k: original[k] for k in ('step', 'catalog_hash', 'config', 'model')}
+    data.update(schema=new, metadata=dict(teacher_free=teacher_free, transfer_from=panel.digest(source),
+                                          profile=profile))
+    with path.open('xb') as file:
+        torch.save(data, file)
+    copy, _ = load(path, new, 'cpu')
+    weights = copy.state_dict()
+    if any(not torch.equal(v, weights[k]) for k, v in model.state_dict().items()):
+        raise ValueError('Policy weights changed during transfer')
+
+
+def checked(rows, games, arm, checkpoint):
+    settings, deals, opponents = read_panel(rows, 0, games, False)
+    profile = ARMS[arm]
+    expected = {'net': profile} if profile else None
+    if (settings['pool'] != 'dev' or set(opponents) != set(FINAL) or settings['version'] != 2
+            or not settings['manual'] or settings['selective'] or not settings['split_controls']
+            or settings.get('profiles') != expected or settings['checkpoint'] != checkpoint
+            or not all(settings['controls'].values())):
+        raise ValueError('Invalid manual development panel')
+    key = {k: v for k, v in settings.items() if k not in ('profiles', 'checkpoint')}
+    return key, deals
+
+
+def contrast(before, after):
+    baseline, old = before
+    settings, new = after
+    if baseline != settings:
+        raise ValueError('Changed development protocol or controls')
+    for x, y in zip(old, new, strict=True):
+        if ((x.lists, x.labels, x.identities) != (y.lists, y.labels, y.identities)
+                or any(x.winners[k] != y.winners[k] for k in x.winners if 'net' not in k)):
+            raise ValueError('Mismatched deal or control')
+    for seat in SIDES:
+        for group in (*TRANSFER, 'transfer', 'hard'):
+            opponents = TRANSFER if group == 'transfer' else (group,)
+            a, b = (paired(deals, seat, opponents) for deals in (old, new))
+            yield dict(seat=seat, opponent=group, games=a['games'], before=a['wins'], after=b['wins'],
+                       **difference(new, old, seat, opponents))
+
+
+def run(args):
+    torch.set_num_threads(2)
+    base = schema(2, args.runtime)
+    root = args.directory
+    root.mkdir(parents=True, exist_ok=False)
+    lanes = ('scratch', 'imitation')
+    frozen = {key: panel.digest(getattr(args, key)) for key in (*lanes, 'past')}
+    plan = dict(arguments=vars(args), frozen=frozen, arms=ARMS, pairs=PAIRS)
+    (root / 'experiment.json').write_text(json.dumps(plan, default=str, indent=2), encoding='utf8')
+    panels, results = {}, []
+    for arm, profile in ARMS.items():
+        for lane in lanes:
+            source = getattr(args, lane)
+            name = lane + '-' + arm
+            if panel.digest(source) != frozen[lane] or panel.digest(args.past) != frozen['past']:
+                raise ValueError('Input checkpoint changed')
+            candidate = source
+            if profile:
+                candidate = root / (name + '.pt')
+                transfer(source, candidate, base, profile, lane == 'scratch')
+            elif load(source, base, 'cpu')[1]['metadata'].get('teacher_free') is not (lane == 'scratch'):
+                raise ValueError('Incorrect policy ancestry')
+            path = root / name
+            command = [path, '--checkpoint', candidate, '--past', args.past, '--control-cache', root / 'controls',
+                       '--games', args.games, '--workers', args.workers, '--parallel', args.parallel,
+                       '--runtime', args.runtime, '--deals', args.deals, '--temperature', '.6', '--manual',
+                       '--sample', '--deterministic', '--binary', '--headless', '--profile']
+            if profile:
+                command.append('--compact')
+            start = time.monotonic()
+            if panel.run(panel.arguments(list(map(str, command)))):
+                raise RuntimeError('Incomplete development panel')
+            rows = read_rows([path / (o + '.jsonl') for o in FINAL])
+            current = checked(rows, args.games, arm, panel.digest(candidate))
+            if panels and next(iter(panels.values()))[0] != current[0]:
+                raise ValueError('Reference changed during observation study')
+            panels[lane, arm] = current
+            print(json.dumps(dict(panel=name, seconds=round(time.monotonic()-start, 2))), flush=True)
+            for new, old in PAIRS:
+                if new != arm:
+                    continue
+                rows = list(contrast(panels[lane, old], current))
+                results.append(dict(lane=lane, before=old, after=new, rows=rows))
+                print(json.dumps(dict(comparison=name, against=old,
+                                      paired=[r for r in rows if r['opponent'] in ('transfer', 'hard')])), flush=True)
+    (root / 'comparisons.json').write_text(json.dumps(results, indent=2, allow_nan=False), encoding='utf8')
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('directory', type=Path)
+    for role in ('scratch', 'imitation', 'past'):
+        p.add_argument('--' + role, type=Path, required=True)
+    p.add_argument('--runtime', default='node')
+    p.add_argument('--deals', required=True)
+    p.add_argument('--games', type=positive, default=24)
+    p.add_argument('--workers', type=positive, default=3)
+    p.add_argument('--parallel', type=positive, default=96)
+    run(p.parse_args())

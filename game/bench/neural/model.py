@@ -13,6 +13,9 @@ from torch.nn import functional as F
 from collect import sim_command
 
 STATE, BOARD, ACTION = 48, 20, 24
+PROFILE = 'manual-compact-2'
+LIVE_PROFILE = 'manual-compact-3'
+COMPACT_PROFILES = frozenset(p + suffix for p in (PROFILE, LIVE_PROFILE) for suffix in ('', '-pass'))
 # Credits, clicks, points, cards remaining, hand size, bad publicity,
 # tags, unused memory and server count on the next observation of this seat.
 CHANGES = (5, 6, 7, 9, 10, 12, 13, 14, 15, 17, 18, 20, 21, 23)
@@ -29,6 +32,14 @@ def schema(version=1, runtime='node'):
 
 def checkpoint_version(path):
     return torch.load(path, map_location='cpu', weights_only=True, mmap=True)['schema']['version']
+
+
+def checkpoint_profile(path):
+    spec = torch.load(path, map_location='cpu', weights_only=True, mmap=True)['schema']
+    name = spec.get('profile')
+    if 'profile' in spec and (spec['version'] != 2 or not isinstance(name, str) or name not in COMPACT_PROFILES):
+        raise ValueError('Unknown manual policy observation profile')
+    return name
 
 
 def card_features(ids):

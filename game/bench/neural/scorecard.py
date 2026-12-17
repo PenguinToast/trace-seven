@@ -11,7 +11,7 @@ from statistics import NormalDist
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from controls import control_checksum
+from controls import control_checksum, validate_profiles
 
 
 SIDES = ('corp', 'runner')
@@ -56,6 +56,12 @@ def load(rows, start, games, final):
                        deterministic=row.get('deterministic', False),
                        workers=row.get('workers'), parallel=row.get('parallel'),
                        split_controls=row.get('split_controls', False), headless=row.get('headless', False))
+        compact = 'profiles' in row
+        if compact:
+            if final:
+                raise ValueError('Compact evaluation is development-only')
+            current['profiles'] = row['profiles']
+            validate_profiles(current)
         if not settings:
             settings = current
             if not digest(current['checkpoint']) or not digest(current['reference']):
@@ -78,7 +84,8 @@ def load(rows, start, games, final):
             if type(t) not in (float, int) or not math.isfinite(t) or t <= 0 or (t != 1. and not current['sample']):
                 raise ValueError('Invalid challenger temperature')
         elif current != settings:
-            raise ValueError('Mixed settings: ' + ', '.join(k for k in current if settings[k] != current[k]))
+            changed = sorted(k for k in current.keys() | settings.keys() if settings.get(k) != current.get(k))
+            raise ValueError('Mixed settings: ' + ', '.join(changed))
         i = row['index']
         if type(i) is not int or i < 0:
             raise ValueError('Expected a nonnegative deal index')
@@ -91,7 +98,7 @@ def load(rows, start, games, final):
         # Historical development logs may only have the reference. A final
         # verdict requires a key so the exported games can be checked again.
         if (reference is not None and not digest(reference)) or (
-                (key is not None or final) and
+                (key is not None or final or compact) and
                 (not digest(key) or not reference or current['split_controls'] is not True)):
             raise ValueError('Invalid control reference')
         if controls.setdefault(rival, reference) != reference or keys.setdefault(rival, key) != key:
@@ -119,7 +126,7 @@ def load(rows, start, games, final):
             raise ValueError(f'Stalled or incomplete game at deal {i} {pilots}')
         # Search is a challenger setting even on control rows in the same
         # file. Only games with the challenger may report planning activity.
-        if final and ('planning' in result) != (current['search'] > 0 and 'net' in pilots):
+        if (final or compact) and ('planning' in result) != (current['search'] > 0 and 'net' in pilots):
             raise ValueError(f'Inconsistent challenger search at deal {i} {pilots}')
         if ('refinement' in result) != (current['refinement'] is not None and 'net' in pilots):
             raise ValueError(f'Inconsistent refinement at deal {i} {pilots}')

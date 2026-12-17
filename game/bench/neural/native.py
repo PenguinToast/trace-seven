@@ -22,12 +22,11 @@ from arena import play
 from native_audit import audit_games, replace_games
 from inference import RolloutGraphs
 from learning import Sequence, credit, epoch
-from model import Policy, schema, save, load
+from model import LIVE_PROFILE, PROFILE, Policy, schema, save, load
 
 
 SEATS = ('corp', 'runner')
 HEADER, END, ROW = Struct('<4I'), Struct('<3I'), Struct('<2I')
-PROFILE = 'manual-compact-2'
 POLICY_MAGIC = 0x37545003
 SCRIPT = Path(__file__).resolve().parents[1] / 'rust' / 'policy.ts'
 
@@ -40,7 +39,8 @@ def read(pipe, size):
 
 
 class Driver:
-    def __init__(self, process, jobs, width, forced_passes=False, *, shadow=False, audit=False):
+    def __init__(self, process, jobs, width, forced_passes=False, *, shadow=False, audit=False, live_ice=False):
+        self.live_ice = live_ice
         self.shadow = shadow
         self.hashes = [hashlib.sha256() for _ in jobs] if shadow or audit else None
         self.process, self.jobs, self.width = process, jobs, width
@@ -54,7 +54,7 @@ class Driver:
             raise RuntimeError('Out-of-order policy frame')
         source = self.process.stdout
         magic, size, n, done = HEADER.unpack(read(source, HEADER.size))
-        if (magic != POLICY_MAGIC + 2*self.shadow + self.forced_passes or size > 2**29 or done > len(self.active)
+        if (magic != POLICY_MAGIC + 4*self.live_ice + 2*self.shadow + self.forced_passes or size > 2**29 or done > len(self.active)
                 or n != min(self.width, self.remaining[0] - done)):
             raise ValueError('Invalid manual policy header')
         buf = read(source, size)
@@ -127,6 +127,8 @@ class Manual:
         self.digests = None
         self.workload = workload
         self.spec = json.loads(workload.read_bytes())
+        if type(self.spec.get('live_ice', False)) is not bool:
+            raise ValueError('Invalid observation profile')
         self.exe, self.reference = exe, reference
         self.trace = None
         if self.spec.get('ordinals') != retry:
@@ -146,7 +148,7 @@ class Manual:
                [self.exe, 'shadow-policy' if self.shadow else 'policy', self.workload])
         with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
             driver = Driver(proc, jobs, self.spec['parallel'], self.spec['forced_passes'],
-                            shadow=self.shadow, audit=self.retry is not None)
+                            shadow=self.shadow, audit=self.retry is not None, live_ice=self.spec.get('live_ice', False))
             try:
                 yield driver
                 if driver.remaining[0] or driver.pending:
@@ -162,8 +164,9 @@ class Manual:
                     proc.kill()
 
 
-def manual_schema(runtime, forced_passes):
-    return dict(schema(2, runtime), profile=PROFILE + ('-pass' if forced_passes else ''))
+def manual_schema(runtime, forced_passes, live_ice=False):
+    profile = LIVE_PROFILE if live_ice else PROFILE
+    return dict(schema(2, runtime), profile=profile + ('-pass' if forced_passes else ''))
 
 
 def initialize(args, spec, device):
@@ -192,7 +195,7 @@ def run(args):
     if args.bf16 and device.type != 'cuda':
         raise ValueError('Use CUDA for bfloat16')
     rng = np.random.default_rng(args.seed)
-    spec = manual_schema(args.runtime, args.forced_passes)
+    spec = manual_schema(args.runtime, args.forced_passes, args.live_ice)
     model, teacher_free = initialize(args, spec, device)
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, fused=device.type == 'cuda')
     graphs = {'net': RolloutGraphs(model, args.bf16)} if args.cuda_graphs else None
@@ -202,7 +205,7 @@ def run(args):
     record = dict(vars(args), checkpoint_sha256=source_hash, profile=spec['profile'])
     (args.output / 'args.json').write_text(json.dumps(record, default=str), encoding='utf8')
     for i in range(args.iterations):
-        info = dict(source, forced_passes=args.forced_passes,
+        info = dict(source, forced_passes=args.forced_passes, live_ice=args.live_ice,
                     seed=source['seed'] if i == 0 else f"{source['seed']}/epoch-{i}")
         info.pop('result', None)
         if args.audit_workers:
@@ -280,6 +283,8 @@ if __name__ == '__main__':
     mode.add_argument('--reference', action='store_true')
     mode.add_argument('--audit-workers', type=int, default=0,
                       help='Use the provisional mixed-deck simulator and require TS verification of every game')
+    p.add_argument('--live-ice', action='store_true',
+                   help='Use compact v3 with public deck positions, encounter and breaker features')
     p.add_argument('--forced-passes', action='store_true',
                    help='Resolve forced Continue windows without an inference step')
     p.add_argument('--checkpoint', type=Path)
