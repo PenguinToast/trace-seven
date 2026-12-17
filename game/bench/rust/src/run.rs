@@ -21,7 +21,17 @@ pub struct Run {
     pub credits: i16,
     pub(crate) publicity: i16,
     pub(crate) successful: bool,
+    // The active Flagship still limits the breach after the Runner trashes
+    // it. Its own physical copy is exempt from the one-other-card limit.
+    pub(crate) flagship: Option<u32>,
+    pub(crate) pass_click: Option<usize>,
+    pub(crate) pending_grid: Option<u32>,
     pub(crate) ended: bool,
+    pub(crate) withdrawal: bool,
+    pub(crate) interrupt: Option<&'static str>,
+    // Printed types accessed from Archives, even if the physical copy
+    // leaves Archives before the run-end reaction.
+    charm: Vec<CardId>,
     // Overclock remains in play during run-end reactions. Its last printed
     // counter stays visible after the credits cease to be spendable.
     pub(crate) expired_event_credits: Option<i16>,
@@ -66,6 +76,10 @@ impl Run {
 
     pub(crate) fn access_server(&self) -> &'static str {
         self.other_root.unwrap_or(self.server)
+    }
+
+    fn cannot_steal_or_trash(&self, id: CardId) -> bool {
+        self.access_lock || self.protected.contains(&id)
     }
     pub fn seen_hq(&self, i: usize) -> bool {
         !self.hidden.contains(&i)
@@ -139,6 +153,7 @@ pub(crate) fn other_cards(g: &Game, side: Side) -> impl Iterator<Item = CardId> 
                 .into_iter()
                 .chain(g.delayed.lockdown)
                 .chain(g.resolving)
+                .chain(g.effect.recovered)
                 .filter(move |&id| card(id).side == side),
         )
         .chain(removed.skip(slot))
@@ -146,6 +161,9 @@ pub(crate) fn other_cards(g: &Game, side: Side) -> impl Iterator<Item = CardId> 
 
 pub fn initiate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let server = a.server.ok_or("Missing run target")?;
+    if !crate::servers::roots::can_run(g, server) {
+        return Err("Unsupported prohibited remote from run effect");
+    }
     // A basic run opts in to its printed price directly. A run originating
     // in a played event can still be declined after the event resolves.
     let fee = crate::identity::run_cost(g, server);
@@ -188,10 +206,37 @@ pub(super) fn accepted_toll(g: &mut Game, server: &'static str) -> Result<(), &'
     });
     g.phase = Phase::Initiation;
     crate::servers::roots::run_start(g)?;
+    if g.winner.is_some() {
+        return Ok(());
+    }
     crate::rig::run_start(g)
 }
 
 pub(crate) fn finish(g: &mut Game) {
+    if let Some(r) = &mut g.run
+        && !r.ended
+    {
+        match g.resolving.map(|id| card(id).id.as_str()) {
+            Some("shred") if !r.successful && !r.withdrawal => {
+                // A Corp stop must resolve the reveal/trash decision first.
+                r.interrupt = Some("Unsupported Shred end-run payment");
+                return;
+            }
+            Some("charm_offensive")
+                if !r.charm.is_empty()
+                    && g.servers.iter().any(|s| {
+                        s.ice
+                            .iter()
+                            .chain(&s.root)
+                            .any(|p| p.rezzed && r.charm.contains(&p.id))
+                    }) =>
+            {
+                r.interrupt = Some("Unsupported Charm Offensive trash target");
+                return;
+            }
+            _ => {}
+        }
+    }
     crate::encounter::complete_fire(g);
     if let Some(r) = &mut g.run {
         if g.resolving
@@ -250,10 +295,22 @@ fn choose(g: &mut Game, index: usize) -> Result<(), &'static str> {
         .unwrap()
         .focused(g)
         .ok_or("Invalid access target")?;
-    if g.run.as_ref().unwrap().protected.contains(&id) {
-        return Err("Unsupported restricted access");
-    }
     let r = g.run.as_mut().unwrap();
+    if let Some(instance) = r.flagship {
+        let root = &g.servers.iter().find(|s| s.id == r.server).unwrap().root;
+        if !r.root || root[r.slot.unwrap()].instance != instance {
+            r.roots.retain(|&k| root[k].instance == instance);
+            r.central = 0;
+        }
+    }
+    if !r.root
+        && r.server == "archives"
+        && g.resolving.is_some_and(|e| card(e).id == "charm_offensive")
+        && matches!(card(id).kind, Kind::Ice | Kind::Asset | Kind::Upgrade)
+        && !r.charm.contains(&id)
+    {
+        r.charm.push(id);
+    }
     r.index += 1;
     g.identity.accessed = true;
     g.phase = Phase::Access;
@@ -261,6 +318,9 @@ fn choose(g: &mut Game, index: usize) -> Result<(), &'static str> {
 }
 
 pub(crate) fn next(g: &mut Game) -> Result<(), &'static str> {
+    if !g.servers.power_triggers.is_empty() {
+        return crate::servers::roots::rewards::resume(g, Side::Runner);
+    }
     if std::mem::take(&mut g.identity.after_steal) {
         g.identity.power += 1;
     }
@@ -326,10 +386,30 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
     let s = g.servers.iter().find(|s| s.id == server).unwrap();
     let r = g.run.as_mut().unwrap();
     r.roots.extend(0..s.root.len());
+    // This persistent run-end consequence depends on stealing, even on
+    // a breach where Flagship prevented the run being declared successful.
     r.amaze = s
         .root
         .iter()
         .any(|p| p.rezzed && card(p.id).id == "amaze_amusements");
+    if let Some(active) = s
+        .root
+        .iter()
+        .find(|p| p.rezzed && card(p.id).id == "flagship")
+    {
+        r.flagship = Some(active.instance);
+        r.central = 1;
+        // Reaching the server still causes a breach. Only the success
+        // window and the effects conditional on success are skipped.
+        return crate::effects::breach::begin(g);
+    }
+    if g.delayed.manifold == Some(server)
+        && g.delayed
+            .lockdown
+            .is_some_and(|id| card(id).id == "hyoubu_precog_manifold")
+    {
+        return Err("Unsupported Hyoubu Precog Manifold psi on successful run");
+    }
     let mut n = 1 + g.rig.bonus_access();
     if g.resolving.is_some_and(|id| card(id).id == "jailbreak") {
         n += 1;
@@ -442,13 +522,22 @@ pub(crate) fn access_counted(g: &mut Game) -> Result<(), &'static str> {
         "hq" => r.hidden.extend(0..g.deal.corp.hand.len()),
         "rd" => r.hidden.extend(0..g.deal.corp.deck.len().min(n)),
         "archives" => {
+            let flipped = g.archives_public.iter().filter(|&&public| !public).count();
             g.archives_public.fill(true);
+            if flipped >= 2 && g.rig.pieces.iter().any(|p| card(p.id).id == "nurse_hanh") {
+                g.deal.draw(false, 2)?;
+            }
             r.remaining.extend(0..g.discard[0].len());
         }
         _ => {}
     }
     r.central = r.hidden.len().min(n);
-    r.total = r.remaining.len() + r.roots.len() + r.central;
+    if r.flagship.is_some() {
+        r.central = r.central.min(1);
+        r.total = 0;
+    } else {
+        r.total = r.remaining.len() + r.roots.len() + r.central;
+    }
     next(g)
 }
 
@@ -542,8 +631,10 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             }
         }
         Phase::Access => {
-            let p = card(r.focused(g).unwrap());
-            if p.kind == Kind::Agenda && (r.other_root.is_some() || r.access_lock) {
+            let id = r.focused(g).unwrap();
+            let p = card(id);
+            let locked = r.cannot_steal_or_trash(id);
+            if p.kind == Kind::Agenda && (r.other_root.is_some() || locked) {
                 out.push(Action {
                     access: Some("leave"),
                     ..choice
@@ -555,7 +646,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                     access: Some("leave"),
                     ..choice
                 });
-                if !r.access_lock
+                if !locked
                     && (r.root || r.server != "archives")
                     && let Some(price) = trash_cost(g, r, p)
                     && crate::rig::credits::money(g, crate::rig::credits::Purpose::Trash) >= price
@@ -567,8 +658,8 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                     });
                 }
                 crate::rig::access_abilities(g, out);
-                if r.access_lock {
-                    // Ansel prevents trashing, including via a program.
+                if locked {
+                    // Ansel and Perfect Recall prevent trashing via programs too.
                     // Non-trash abilities such as Cupellation still work.
                     out.retain(|a| a.access != Some("trash"));
                 }
@@ -661,8 +752,8 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
     let r = g.run.as_ref().unwrap();
     let id = r.focused(g).ok_or("Invalid access")?;
     let p = card(id);
-    if r.access_lock && matches!(action.access, Some("steal" | "trash")) {
-        return Err("Cannot steal or trash during this run");
+    if r.cannot_steal_or_trash(id) && matches!(action.access, Some("steal" | "trash")) {
+        return Err("Cannot steal or trash this card");
     }
     let tool = action.access_rig;
     if action.access == Some("ability") && action.purpose == Some("host") {
@@ -702,7 +793,7 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
     match action.access {
         Some("leave")
             if p.kind != Kind::Agenda
-                || r.access_lock
+                || r.cannot_steal_or_trash(id)
                 || r.other_root.is_some()
                 || breach_cards::extra_cost(g, p) =>
         {
@@ -789,29 +880,31 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
             // Public Access Plaza will not actually give a tag.
             let order =
                 p.id == "public_access_plaza" && crate::identity::top::order_plaza(g, id, plaza);
-            crate::identity::access_trash(g)?;
+            crate::identity::runner_trash(g)?;
             g.archive(id, true);
-            if crate::identity::ordering_trash(g) {
-                if order || plaza {
-                    return Err("Unsupported Plaza with simultaneous access trash triggers");
-                }
-                let run = g.run.as_mut().unwrap();
-                run.slot = None;
-                run.stolen_focus = Some(id);
-                g.phase = Phase::Identity;
-                g.side = Side::Runner;
-                return Ok(());
-            }
             if order {
                 return Ok(());
             }
             if plaza && crate::identity::take_tag(g)? {
                 return Err("Unsupported simultaneous Public Access Plaza tag reaction");
             }
-            next(g)
+            after_trash(g, id)
         }
         _ => Err("Invalid access action"),
     }
+}
+
+pub(crate) fn after_trash(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    crate::identity::access_trash(g)?;
+    if crate::identity::ordering_trash(g) {
+        let run = g.run.as_mut().unwrap();
+        run.slot = None;
+        run.stolen_focus = Some(id);
+        g.phase = Phase::Identity;
+        g.side = Side::Runner;
+        return Ok(());
+    }
+    next(g)
 }
 
 pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
@@ -885,7 +978,10 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
             choose(g, index)?;
         }
         (Phase::Access, "choice") => return access(g, a),
-        (Phase::Jack, "jack-out") => finish(g),
+        (Phase::Jack, "jack-out") => {
+            g.run.as_mut().unwrap().withdrawal = true;
+            finish(g)
+        }
         (Phase::Jack, "continue") => crate::approach::inward(g)?,
         (Phase::Initiation | Phase::Movement | Phase::ApproachServer, "continue") => {
             g.side = g.side.other();
@@ -917,6 +1013,42 @@ mod tests {
             .find(|a| f(a))
             .unwrap_or_else(|| panic!("Missing {:?} action: {rows:?}", g.phase));
         g.apply(action).unwrap();
+    }
+
+    #[test]
+    fn ordinary_trash_finishes_before_audrey_and_loup_order_access_rewards() {
+        let mut g = test_game(Side::Runner, &["audrey_v2"], 4, 12);
+        g.identities[0] = id("epiphany_analytica_nations_undivided").unwrap();
+        g.identities[1] = id("rene_loup_arcemont_party_animal").unwrap();
+        pick(&mut g, |a| a.kind == "play");
+        g.deal.corp.hand = vec![id("public_access_plaza").unwrap()];
+        g.run = Some(Run {
+            server: "hq",
+            central: 1,
+            ..Default::default()
+        });
+        begin_access(&mut g).unwrap();
+        pick(&mut g, |a| a.access == Some("trash"));
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(g.rig.pieces[0].virus, None);
+        assert_eq!(g.identity.power, 0);
+        assert!(g.deal.runner.hand.is_empty());
+        for plaza_first in [false, true] {
+            let mut branch = g.clone();
+            pick(&mut branch, |a| {
+                a.trigger == Some("trash") && a.archives.is_some() == plaza_first
+            });
+            assert_eq!(branch.side, Side::Runner);
+            assert_eq!(branch.identity.power, 1);
+            assert_eq!(branch.rig.pieces[0].virus, None);
+            assert!(branch.deal.runner.hand.is_empty());
+            pick(&mut branch, |a| {
+                a.trigger == Some("accessTrash") && a.rig == Some(0)
+            });
+            assert_eq!(branch.rig.pieces[0].virus, Some(1));
+            assert_eq!(branch.deal.runner.hand.len(), 1);
+            assert!(branch.run.is_none());
+        }
     }
 
     #[test]

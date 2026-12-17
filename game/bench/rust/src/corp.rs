@@ -16,6 +16,9 @@ pub fn hand_limit(g: &Game) -> usize {
 }
 
 pub(crate) fn option(g: &Game, site: Site, p: &Installed) -> Option<Action> {
+    if p.extra.mitosis && p.serial == g.serial {
+        return None;
+    }
     if g.side != Side::Corp || (site.1 && g.phase != Phase::Action) {
         return None;
     }
@@ -126,6 +129,9 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let c = card(id);
     let points = i16::from(c.points.ok_or("Missing agenda points")?);
     let win = g.points[0] + points >= i16::from(g.goals[0]);
+    // Manual reaction order includes a printed on-score ability even when
+    // it currently has no valid targets or pays out zero counters.
+    let mut printed = true;
     let effect = match c.id.as_str() {
         // The additional cost precedes the transfer even on a winning play.
         "azef_protocol" => return Err("Unsupported Azef scoring cost"),
@@ -188,7 +194,10 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         | "slash_and_burn_agriculture"
         | "vulnerability_audit"
         | "oracle_thinktank"
-        | "project_vacheron" => false,
+        | "project_vacheron" => {
+            printed = false;
+            false
+        }
         _ => return Err("Unsupported agenda on score"),
     };
     if !win {
@@ -263,7 +272,9 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         g.reason = Some("points");
         return Ok(());
     }
-    if crate::identity::order_score(g, id, effect) {
+    if roots::rewards::order(g, id, printed.then_some(effect))?
+        || crate::identity::order_score(g, id, effect)
+    {
         return Ok(());
     }
     resolve_scored(g, id, effect)

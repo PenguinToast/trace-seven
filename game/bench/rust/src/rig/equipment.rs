@@ -9,6 +9,7 @@ pub(super) fn memory(id: CardId) -> u8 {
         | "t400_memory_diamond"
         | "hermes"
         | "amanuensis"
+        | "masterwork_v37"
         | "pantograph"
         | "swift"
         | "detente"
@@ -73,7 +74,13 @@ pub(super) fn installed(g: &mut Game, id: CardId, first_program: bool) -> Result
             .iter()
             .any(|p| card(p.id).id == "environmental_testing");
     let lily = first_program && g.rig.pieces.iter().any(|p| card(p.id).id == "lilypad");
-    if !environment && !az && !lily {
+    let masterwork = card(id).kind == Kind::Hardware
+        && g.rig.first_hardware.replace(g.serial) != Some(g.serial)
+        && g.rig
+            .pieces
+            .iter()
+            .any(|p| card(p.id).id == "masterwork_v37");
+    if !environment && !az && !lily && !masterwork {
         if card(id).id == "read_write_share" {
             super::nested::share(g, g.rig.pieces.len() - 1, false);
         } else if card(id).id == "boomerang" {
@@ -97,8 +104,14 @@ pub(super) fn installed(g: &mut Game, id: CardId, first_program: bool) -> Result
         && g.rig
             .offer
             .is_some_and(|offer| offer.resume.window().is_some());
-    if g.resolving.is_some_and(|id| card(id).id != "the_price")
-        || (g.run.is_some() && !paid_lily)
+    let run_hardware = masterwork
+        && !environment
+        && !az
+        && g.rig
+            .offer
+            .is_some_and(|o| card(o.source).id == "masterwork_v37");
+    if (g.resolving.is_some_and(|id| card(id).id != "the_price") && !run_hardware)
+        || (g.run.is_some() && !paid_lily && !run_hardware)
         || !g.rig.triggers.is_empty()
         || matches!(
             card(id).id.as_str(),
@@ -107,6 +120,7 @@ pub(super) fn installed(g: &mut Game, id: CardId, first_program: bool) -> Result
                 | "hippocampic_mechanocytes"
                 | "begemot"
                 | "marrow"
+                | "ghosttongue"
                 | "zenit_chip_jz_2mj"
                 | "basilar_synthgland_2kvj"
                 | "keiko"
@@ -144,6 +158,7 @@ pub(super) fn installed(g: &mut Game, id: CardId, first_program: bool) -> Result
     for (n, p) in g.rig.pieces.iter().enumerate() {
         if environment && card(p.id).id == "environmental_testing"
             || lily && card(p.id).id == "lilypad"
+            || masterwork && card(p.id).id == "masterwork_v37"
         {
             g.rig.triggers.push(super::Trigger::Installed(n));
         }
@@ -162,7 +177,18 @@ pub(super) fn resolve_install(
     counters: InstallCounters,
 ) -> Result<(), &'static str> {
     let p = &mut g.rig.pieces[i];
-    if card(p.id).id == "lilypad" {
+    if card(p.id).id == "masterwork_v37" {
+        if matches!(g.phase, Phase::Action | Phase::Response)
+            && g.run.is_none()
+            && g.resolving.is_none()
+            && g.rig.offer.is_none()
+            && g.rig.nested.resume().is_none()
+        {
+            super::draw::draw(g, 1, false)?;
+        } else {
+            g.deal.draw(false, 1)?;
+        }
+    } else if card(p.id).id == "lilypad" {
         super::nested::lilypad(g, i);
     } else if card(p.id).id == "boomerang" {
         super::nested::mark_ice(g, i);
@@ -329,8 +355,7 @@ pub fn before_action(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
     }
     if g.tags > 0
-        && (a.kind == "remove-tag"
-            || matches!(a.ability_mode, Some("remove-tag" | "extra-clicks"))
+        && (matches!(a.ability_mode, Some("remove-tag" | "extra-clicks"))
             || (a.kind == "ability"
                 && a.id == Some(g.identities[1])
                 && card(g.identities[1]).id == "virtual_intelligence_p_i_you_can_call_me_vic"))

@@ -16,6 +16,7 @@ pub(crate) struct Offer {
     // source of the trash, independently of the card Ob prices.
     turn: Option<AfterTrash>,
     ice: Option<crate::approach::AfterTrash>,
+    hype: Option<u32>,
     searching: bool,
     pub(crate) held: Option<CardId>,
 }
@@ -29,6 +30,7 @@ pub(crate) fn pause(g: &mut Game, trigger: CardId) -> bool {
         trigger,
         turn: None,
         ice: None,
+        hype: None,
         searching: false,
         held: None,
     });
@@ -50,6 +52,14 @@ pub(crate) fn pause_ice(g: &mut Game, trigger: CardId, after: crate::approach::A
         return false;
     }
     g.identity.ob.as_mut().unwrap().ice = Some(after);
+    true
+}
+
+pub(crate) fn pause_hype(g: &mut Game, trigger: CardId, target: u32) -> bool {
+    if !pause(g, trigger) {
+        return false;
+    }
+    g.identity.ob.as_mut().unwrap().hype = Some(target);
     true
 }
 
@@ -122,6 +132,9 @@ fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
     }
     if let Some(after) = offer.ice {
         return after.resume(g);
+    }
+    if let Some(target) = offer.hype {
+        return servers::roots::hype_advance(g, target);
     }
     match card(offer.trigger).id.as_str() {
         "mavirus" => crate::rig::purge(g),

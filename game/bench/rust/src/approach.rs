@@ -122,6 +122,9 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
 }
 
 pub(crate) fn rez_focus(g: &Game) -> Value {
+    if let Some(slot) = g.run.as_ref().and_then(|r| r.pass_click) {
+        return crate::rig::credits::installed_focus(g, slot);
+    }
     if g.servers.mic.is_some() {
         return serde_json::json!({"id":"m_i_c"});
     }
@@ -149,6 +152,14 @@ fn trojans(g: &Game) -> Vec<Action> {
 }
 
 pub(crate) fn rez_options(g: &Game, out: &mut Vec<Action>) {
+    if g.run.as_ref().is_some_and(|r| r.pass_click.is_some()) {
+        out.extend([true, false].map(|answer| Action {
+            kind: "choice",
+            answer: Some(answer),
+            ..Default::default()
+        }));
+        return;
+    }
     if g.servers.mic.is_some() {
         out.extend(["spend", "resolve"].map(|mode| Action {
             kind: "choice",
@@ -216,6 +227,17 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
     rez_options(g, &mut menu);
     if !menu.contains(&a) {
         return Err("Invalid ice rez choice");
+    }
+    if let Some(slot) = g.run.as_mut().and_then(|r| r.pass_click.take()) {
+        if a.answer == Some(true) {
+            g.clicks[1] += 1;
+            if g.rig.run_click.replace(g.serial) == Some(g.serial) {
+                let id = crate::rig::remove_source(g, slot);
+                g.deal.runner.hand.push(id);
+            }
+        }
+        g.phase = Phase::Movement;
+        return Ok(());
     }
     if let Some(resume) = g.servers.mic.take() {
         if a.mode == Some("spend") {
@@ -388,6 +410,26 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
     });
 }
 
+/// Both unrezzed passes and completed encounters can trigger Pichação.
+/// The first click gained during any run this turn keeps the program in play.
+pub(crate) fn pass_click(g: &mut Game, site: Site, simultaneous: bool) -> Result<(), &'static str> {
+    let mut targets = g
+        .rig
+        .pieces
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.host == Some(site) && card(p.id).id == "pichacao");
+    if let Some((i, _)) = targets.next() {
+        if simultaneous || targets.next().is_some() {
+            return Err("Unsupported simultaneous Pichacao pass triggers");
+        }
+        g.run.as_mut().unwrap().pass_click = Some(i);
+        g.side = Side::Runner;
+        g.phase = Phase::IceRez;
+    }
+    Ok(())
+}
+
 pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
     if action.kind == "rez" {
         let site = action.site.ok_or("Missing ice target")?;
@@ -442,13 +484,11 @@ pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
         if g.servers.get(site).unwrap().rezzed {
             return crate::encounter::start(g, site);
         }
-        if crate::rig::hosts::attached(g, site, "pichacao") {
-            return Err("Unsupported Pichacao pass prompt");
-        }
         g.run.as_mut().unwrap().passed_ice += 1;
         g.side = Side::Runner;
         g.passed = false;
         g.phase = Phase::Movement;
+        pass_click(g, site, false)?;
     } else {
         start(g);
     }
@@ -520,6 +560,159 @@ mod tests {
         pass(&mut g);
         pass(&mut g);
         g
+    }
+
+    #[test]
+    fn trieste_blocks_runner_cards_on_the_marked_copy_but_leaves_click_breaks() {
+        let mut g = approach(false);
+        let mut target = installed("bran_1_0");
+        target.rezzed = true;
+        target.instance = 4;
+        g.servers.sites[1].ice[1] = target;
+        g.servers.sites.push(crate::servers::Server {
+            id: "remote1",
+            ice: vec![],
+            root: vec![installed("trieste_model_bioroids")],
+        });
+        pass(&mut g);
+        crate::servers::roots::rez(&mut g, ("remote1", false, 0), 0).unwrap();
+        assert_eq!(menu(&g).len(), 1);
+        g.apply(menu(&g)[0]).unwrap();
+        g.passed = false;
+        pass(&mut g);
+        pass(&mut g);
+        assert!(!crate::breakers::may_break(&g, 0));
+        assert!(menu(&g).iter().any(|a| a.kind == "runner-ability"));
+        g.servers.sites[3].root[0].rezzed = false;
+        assert!(crate::breakers::may_break(&g, 0));
+    }
+
+    #[test]
+    fn flagship_exempts_itself_and_restricts_hq_without_a_success_event() {
+        let mut g = approach(false);
+        let mut grid = installed("flagship");
+        grid.rezzed = true;
+        grid.instance = 2;
+        g.servers.sites[0].root.push(grid);
+        let run = g.run.as_mut().unwrap();
+        run.server = "hq";
+        run.position = 0;
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap(), id("measured_response").unwrap()];
+        g.phase = Phase::ApproachServer;
+        let mut tagged = g.clone();
+        let mut amusements = installed("amaze_amusements");
+        amusements.rezzed = true;
+        amusements.instance = 3;
+        tagged.servers.sites[0].root.push(amusements);
+        tagged.deal.corp.hand = vec![id("offworld_office").unwrap()];
+        crate::run::breach(&mut tagged).unwrap();
+        tagged.apply(menu(&tagged)[3]).unwrap();
+        let steal = menu(&tagged)
+            .into_iter()
+            .find(|a| a.access == Some("steal"))
+            .unwrap();
+        tagged.apply(steal).unwrap();
+        tagged.apply(menu(&tagged)[0]).unwrap();
+        assert_eq!(tagged.tags, 2);
+        crate::run::breach(&mut g).unwrap();
+        assert!(!g.success && !g.run.as_ref().unwrap().successful);
+        assert_eq!(g.run.as_ref().unwrap().total, 0);
+        assert_eq!(menu(&g).len(), 3);
+        assert!(g.visible_hand(Side::Corp).all(|p| p.is_none()));
+        let mut first = g.clone();
+        first.apply(menu(&first)[1]).unwrap();
+        let trash = menu(&first)
+            .into_iter()
+            .find(|a| a.access == Some("trash"))
+            .unwrap();
+        first.apply(trash).unwrap();
+        assert_eq!(menu(&first).len(), 2);
+        first.apply(menu(&first)[1]).unwrap();
+        first.apply(menu(&first)[0]).unwrap();
+        assert!(first.run.is_none());
+        g.apply(menu(&g)[2]).unwrap();
+        assert_eq!(g.visible_hand(Side::Corp).flatten().count(), 1);
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!(g.run.as_ref().unwrap().focused(&g), id("flagship").ok());
+        g.apply(menu(&g)[0]).unwrap();
+        assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn pichacao_returns_only_after_an_earlier_run_click_this_turn() {
+        for prior in [None, Some(0), Some(1)] {
+            let mut g = approach(false);
+            g.serial = 1;
+            g.rig.run_click = prior;
+            g.rig.pieces[0].id = id("pichacao").unwrap();
+            g.rig.pieces[0].host = Some(("rd", true, 1));
+            let clicks = g.clicks[1];
+            pass(&mut g);
+            pass(&mut g);
+            assert_eq!(rez_focus(&g)["id"], "pichacao");
+            let mut decline = g.clone();
+            decline.apply(menu(&decline)[1]).unwrap();
+            assert_eq!(decline.rig.run_click, prior);
+            assert_eq!(
+                (decline.phase, decline.clicks[1]),
+                (Phase::Movement, clicks)
+            );
+            g.apply(menu(&g)[0]).unwrap();
+            assert_eq!((g.phase, g.clicks[1]), (Phase::Movement, clicks + 1));
+            assert_eq!(g.rig.pieces.is_empty(), prior == Some(1));
+            assert_eq!(
+                g.deal.runner.hand.contains(&id("pichacao").unwrap()),
+                prior == Some(1)
+            );
+            assert!(g.discard[1].is_empty());
+        }
+    }
+
+    #[test]
+    fn zato_can_fire_a_selected_anvil_row_after_ob_or_keep_the_ice() {
+        let mut g = approach(false);
+        let mut grid = installed("zato_city_grid");
+        grid.rezzed = true;
+        grid.instance = 3;
+        let mut anvil = installed("anvil");
+        anvil.rezzed = true;
+        anvil.instance = 2;
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        g.servers.sites.push(crate::servers::Server {
+            id: "remote1",
+            ice: vec![anvil],
+            root: vec![grid],
+        });
+        g.run.as_mut().unwrap().server = "remote1";
+        g.run.as_mut().unwrap().position = 1;
+        pass(&mut g);
+        pass(&mut g);
+        let initial = g.credits;
+        assert_eq!(menu(&g)[0].id, id("anvil").ok());
+        assert_eq!(menu(&g)[1].id, id("zato_city_grid").ok());
+        let mut ice_first = g.clone();
+        ice_first.apply(menu(&ice_first)[0]).unwrap();
+        let decline = menu(&ice_first)
+            .into_iter()
+            .find(|a| a.mode == Some("decline"))
+            .unwrap();
+        ice_first.apply(decline).unwrap();
+        assert_eq!(menu(&ice_first)[0].purpose, Some("fireSub"));
+        ice_first.apply(menu(&ice_first)[0]).unwrap();
+        ice_first.apply(menu(&ice_first)[1]).unwrap();
+        assert_eq!(ice_first.phase, Phase::EncounterIce);
+        assert_eq!(ice_first.credits, initial);
+        g.apply(menu(&g)[1]).unwrap();
+        assert_eq!(menu(&g)[0].purpose, Some("fireSub"));
+        g.apply(menu(&g)[0]).unwrap();
+        g.apply(menu(&g)[0]).unwrap();
+        assert!(g.identity.ob.is_some());
+        assert!(g.servers.sites[3].ice.is_empty());
+        assert_eq!(g.credits, initial);
+        g.apply(menu(&g)[1]).unwrap();
+        assert_eq!(g.credits, [initial[0] + 1, initial[1] - 1]);
+        assert_eq!((g.phase, g.side), (Phase::Movement, Side::Runner));
+        assert_eq!(g.run.as_ref().unwrap().passed_ice, 0);
     }
 
     #[test]

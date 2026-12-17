@@ -8,14 +8,16 @@ mod events;
 pub(crate) mod expend;
 mod operations;
 pub(crate) use events::{
-    after_cost, after_run_install, before_breach, sabotage_options, sabotage_trash, success_prompt,
+    after_cost, after_run_mode, after_scrounge, before_breach, sabotage_options, sabotage_trash,
+    success_prompt,
 };
 pub(crate) use operations::contest::{operation_options, play_operation};
-pub(crate) use operations::{after_corp_install, after_operation_tag};
+pub(crate) use operations::{after_corp_install, after_operation_damage, after_operation_tag};
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Delayed {
     pub(crate) lockdown: Option<CardId>,
+    pub(crate) manifold: Option<&'static str>,
     pub(crate) first_action: bool,
     pub(crate) next_clicks: i8,
     mandate_turn: Option<u32>,
@@ -29,6 +31,9 @@ pub(crate) struct Delayed {
 /// numbers only refer to a zone that cannot change before the next choice.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Pending {
+    // IP Enforcement stays in HQ until X has actually been paid.
+    payment: Option<(usize, CardId)>,
+    pub(crate) recovered: Option<CardId>,
     pub(crate) event_toll: Option<&'static str>,
     expend: Option<CardId>,
     breach: breach::Queue,
@@ -74,10 +79,17 @@ fn optional(out: &mut Vec<Action>) {
     }));
 }
 
+pub(crate) fn offer_retry(g: &mut Game) {
+    g.effect.mode = Some("offer-retry");
+    g.phase = Phase::Effect;
+}
+
 pub(crate) fn run_phase(g: &Game) -> &'static str {
     // Breach replacements resolve during success. Only an actual breach
     // enters the access queue (e.g. the Mercury/Cupellation choice).
-    if g.effect.breach.active() {
+    if g.effect.mode == Some("offer-retry") {
+        "run-end"
+    } else if g.effect.breach.active() {
         "breach"
     } else {
         "success"
@@ -85,6 +97,9 @@ pub(crate) fn run_phase(g: &Game) -> &'static str {
 }
 
 pub(crate) fn focus(g: &Game) -> serde_json::Value {
+    if g.effect.payment.is_some() {
+        return serde_json::Value::Null;
+    }
     if g.rig.funding.is_some() {
         return crate::rig::credits::focus(
             g,
@@ -104,7 +119,10 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
     use serde_json::json;
     let name = card(g.resolving.or(g.delayed.groove).unwrap()).id.as_str();
     match name {
-        "scapenet" => json!(null),
+        "scapenet" | "hyoubu_precog_manifold" | "mitosis" => json!(null),
+        "kakurenbo" if g.effect.mode == Some("trash") => json!({"id":name}),
+        "ip_enforcement" | "kakurenbo" | "retirement_plan" | "trust_operation" | "peer_review"
+        | "pivot" => operations::install_focus(g),
         "sudden_commandment" if g.effect.mode.is_none() => json!(null),
         "digital_rights_management" if g.effect.mode.is_none() => json!(null),
         "bigger_picture" if g.effect.mode.is_some() => json!(null),
@@ -119,7 +137,7 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
             .effect
             .hand
             .map_or(json!(null), |i| json!({"id":card(g.deal.corp.hand[i]).id})),
-        "pivot" | "corporate_hospitality" | "rigging_up" => json!(null),
+        "corporate_hospitality" | "rigging_up" | "scrounge" => json!(null),
         "katorga_breakout" if g.run.is_some() => json!(null),
         "lie_low" if g.effect.mode.is_some() => json!(null),
         "the_price" if g.effect.trash_triggers != 0 => g
@@ -175,11 +193,12 @@ pub fn play(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
         g.deal.runner.hand.remove(slot);
         return pay_event(g, id, None);
     }
-    let cost = if name == "ip_enforcement" {
-        0
-    } else {
-        c.cost.ok_or("Unknown cost")?
-    };
+    if name == "ip_enforcement" {
+        g.resolving = None;
+        g.effect.payment = Some((slot, id));
+        return operations::begin_recovery(g);
+    }
+    let cost = c.cost.ok_or("Unknown cost")?;
     if g.credits[0] < cost {
         return Err("Cannot pay operation cost");
     }
@@ -198,19 +217,18 @@ pub fn play(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
 fn pay_event(g: &mut Game, id: CardId, contribution: Option<i16>) -> Result<(), &'static str> {
     use crate::rig::credits::{self, Purpose};
     let c = card(id);
-    let mut cost = c.cost.ok_or("Unknown event price")?;
-    if c.id == "tailgate" {
-        cost = (cost - g.servers.iter().next().unwrap().ice.len() as i16).max(0);
-    }
+    let cost = crate::rig::event_price(g, id).ok_or("Unknown event price")?;
     if !credits::pay(g, Purpose::Play, cost, contribution)? {
         return Ok(());
     }
+    crate::rig::played(g, id)?;
     if matches!(c.id.as_str(), "transfer_of_wealth" | "tailgate")
         && g.credits[1] < crate::identity::run_cost(g, "hq")
     {
-        return Err("Unsupported unaffordable HQ run from event");
+        // The event was paid and played, even when the run itself is denied.
+        g.effect.event_toll = Some("hq");
+        return Ok(());
     }
-    crate::rig::played(g, id)?;
     if events::supported(&c.id)
         || matches!(
             c.id.as_str(),
@@ -232,12 +250,7 @@ fn start_effect(g: &mut Game, name: &'static str) -> Result<(), &'static str> {
     match name {
         _ if operations::supported(name) => return operations::play(g, name),
         _ if events::supported(name) => return events::play(g, name),
-        "neurospike" => {
-            crate::encounter::damage(g, usize::from(g.scored_this_turn))?;
-            if g.winner.is_none() {
-                finish(g)
-            }
-        }
+        "neurospike" => return operations::damage(g, usize::from(g.scored_this_turn), false),
         "hansei_review" => {
             g.credits[0] += 10;
             if g.deal.corp.hand.is_empty() {
@@ -296,9 +309,15 @@ pub fn finish(g: &mut Game) {
         .resolving
         .is_some_and(|id| matches!(card(id).id.as_str(), "oppo_research" | "active_policing"));
     if let Some(id) = g.resolving.take() {
-        if matches!(card(id).id.as_str(), "argus_crackdown" | "napd_cordon") {
+        if matches!(
+            card(id).id.as_str(),
+            "argus_crackdown" | "napd_cordon" | "hyoubu_precog_manifold"
+        ) {
             g.delayed.lockdown = Some(id);
-        } else if card(id).id == "harmony_ar_therapy" {
+        } else if matches!(
+            card(id).id.as_str(),
+            "harmony_ar_therapy" | "kakurenbo" | "hypoxia"
+        ) {
             g.servers.removed.push(id);
         } else if card(id).side.is_corp() {
             g.archive(id, true)
@@ -332,6 +351,9 @@ pub fn finish(g: &mut Game) {
 }
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
+    if g.effect.payment.is_some() {
+        return operations::options(g, "ip_enforcement", out);
+    }
     if g.rig.funding.is_some() {
         out.extend(crate::rig::credits::choices(g).map(|n| Action {
             kind: "choice",
@@ -340,7 +362,14 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         }));
         return;
     }
-    if g.effect.event_toll.is_some() {
+    if let Some(server) = g.effect.event_toll {
+        if g.credits[1] < crate::identity::run_cost(g, server) {
+            out.push(Action {
+                kind: "choice",
+                ..Default::default()
+            });
+            return;
+        }
         out.extend([true, false].map(|answer| Action {
             kind: "choice",
             answer: Some(answer),
@@ -478,6 +507,9 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         }
         _ => {
             for server in g.servers.iter() {
+                if !crate::servers::roots::can_run(g, server.id) {
+                    continue;
+                }
                 if match name {
                     "jailbreak" => matches!(server.id, "hq" | "rd"),
                     "s_dobrado" => matches!(server.id, "hq" | "rd" | "archives"),
@@ -513,11 +545,18 @@ fn draw_corp(g: &mut Game, count: usize) -> bool {
 }
 
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if g.effect.payment.is_some() {
+        return operations::resolve(g, "ip_enforcement", a);
+    }
     if g.rig.funding.is_some() {
         return pay_event(g, g.resolving.ok_or("Missing event")?, a.contribution);
     }
     if let Some(server) = g.effect.event_toll.take() {
-        if a.answer.ok_or("Missing run toll decision")? {
+        if g.credits[1] < crate::identity::run_cost(g, server) {
+            if a.answer.is_some() {
+                return Err("Unaffordable run must be skipped");
+            }
+        } else if a.answer.ok_or("Missing run toll decision")? {
             return crate::run::accepted_toll(g, server);
         }
         finish(g);
@@ -711,6 +750,64 @@ mod tests {
     fn to_breach(g: &mut Game) {
         for _ in 0..7 {
             pick(g, |a| a.kind == "continue");
+        }
+    }
+
+    #[test]
+    fn scrounge_rebuilds_the_heap_after_install_before_the_optional_move() {
+        let mut g = test_game(Side::Runner, &["scrounge"], 3, 4);
+        let program = id("fermenter").unwrap();
+        let other = id("sure_gamble").unwrap();
+        g.discard[1] = vec![program, other, program];
+        play_first(&mut g);
+        assert_eq!(g.clicks[1], 1);
+        assert_eq!(menu(&g).len(), 2);
+        pick(&mut g, |a| {
+            a.heap == Some(0) && a.purpose == Some("install")
+        });
+        assert_eq!(g.credits[1], 2);
+        assert_eq!(g.rig.pieces.last().unwrap().id, program);
+        assert_eq!(menu(&g).len(), 2);
+        pick(&mut g, |a| {
+            a.heap == Some(1) && a.purpose == Some("discard")
+        });
+        assert_eq!(g.deal.runner.deck.last(), Some(&program));
+        assert_eq!(g.discard[1], vec![other, id("scrounge").unwrap()]);
+        assert_eq!(g.phase, Phase::Response);
+    }
+
+    #[test]
+    fn scrounge_keeps_the_bottom_choice_when_the_install_is_unaffordable() {
+        let mut g = test_game(Side::Runner, &["scrounge"], 2, 1);
+        let program = id("fermenter").unwrap();
+        g.discard[1] = vec![program];
+        play_first(&mut g);
+        assert!(menu(&g).iter().all(|a| a.purpose == Some("discard")));
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert!(g.rig.pieces.is_empty());
+        assert_eq!(g.discard[1][0], program);
+    }
+
+    #[test]
+    fn failed_backup_run_offers_a_retry_but_voluntary_shred_exit_is_free() {
+        for name in ["always_have_a_backup_plan", "shred"] {
+            let mut g = test_game(Side::Runner, &[name], 2, 4);
+            play_first(&mut g);
+            pick(&mut g, |a| a.mode == Some("rd"));
+            for _ in 0..8 {
+                if g.phase == Phase::Jack {
+                    break;
+                }
+                pick(&mut g, |a| a.kind == "continue");
+            }
+            pick(&mut g, |a| a.kind == "jack-out");
+            if name == "always_have_a_backup_plan" {
+                assert_eq!(run_phase(&g), "run-end");
+                pick(&mut g, |a| a.answer == Some(false));
+            }
+            assert!(g.run.is_none());
+            assert_eq!(g.clicks[1], 1);
+            assert_eq!(g.discard[1].last().copied(), id(name).ok());
         }
     }
 

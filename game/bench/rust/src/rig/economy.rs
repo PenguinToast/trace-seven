@@ -59,13 +59,16 @@ fn initiate(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
 
 fn finish(g: &mut Game, gain: i16, draw: usize) -> Result<(), &'static str> {
     g.credits[RUNNER] += gain;
+    if super::draw::interrupt(g, draw, super::draw::Resume::Event)? {
+        return Ok(());
+    }
     g.deal.draw(false, draw)?;
     crate::effects::finish(g);
     Ok(())
 }
 
 pub(super) fn pending(g: &Game) -> Option<CardId> {
-    if g.phase == Phase::RigChoice && g.run.is_none() {
+    if g.phase == Phase::RigChoice && g.run.is_none() && g.rig.drawing.is_none() {
         g.resolving
     } else {
         None

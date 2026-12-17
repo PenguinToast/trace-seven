@@ -44,6 +44,9 @@ pub(super) fn order_phat(g: &mut Game, id: CardId) -> Result<(), &'static str> {
 }
 
 pub(crate) fn next_score_trigger(g: &mut Game) -> Option<Result<(), &'static str>> {
+    if !g.servers.power_triggers.is_empty() {
+        return Some(roots::rewards::resume(g, Side::Corp));
+    }
     match g.identity.agendas.phat.take()? {
         Order::Choose(_) => Some(Err("Missing score trigger order")),
         Order::ThenPhat => Some(roots::phat(g, None, 0)),

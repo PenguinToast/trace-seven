@@ -6,7 +6,9 @@ use crate::game::{Action, Game, Phase};
 use crate::servers::{Installed, Site};
 use serde_json::{Value, json};
 mod entry;
+pub(crate) use entry::priority;
 pub(crate) mod reactions;
+pub(crate) mod zato;
 pub(crate) use reactions::{Reaction, Resume, take};
 
 #[derive(Clone, Debug)]
@@ -26,6 +28,7 @@ pub struct Encounter {
 #[derive(Clone, Debug)]
 enum Pending {
     None,
+    Zato(zato::Offer),
     Entry(Box<entry::Queue>),
     Weaken,
     Funding,
@@ -115,6 +118,7 @@ fn overlay(e: &Encounter, face: &mut Value) {
 pub fn focus(g: &Game) -> Value {
     let e = current(g);
     match &e.pending {
+        Pending::Zato(p) => return p.focus(g),
         Pending::Entry(q) => return q.focus(g),
         Pending::InspectTop => {
             let id = g.deal.corp.deck[0];
@@ -327,6 +331,10 @@ fn program_target(g: &Game, id: CardId) -> bool {
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
     if g.phase == Phase::EncounterChoice {
+        if let Pending::Zato(p) = current(g).pending {
+            p.options(g, out);
+            return;
+        }
         if matches!(current(g).pending, Pending::Protect) {
             crate::approach::sacrifice::options(g, current(g).site, out);
             return;
@@ -714,7 +722,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
     g.side = Side::Runner;
     g.phase = Phase::EncounterIce;
     if current(g).fired == 0 {
-        Ok(())
+        priority(g)
     } else {
         resolve(g)
     }
@@ -819,17 +827,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
         }
         let mut end = false;
         match (name, i) {
-            (
-                "palisade" | "ping" | "reverb" | "kessleroid" | "flyswatter" | "tatu_bola"
-                | "hafrun",
-                _,
-            )
-            | ("mestnichestvo" | "capacitor" | "hagen" | "ivik", 1)
-            | ("sandstone", 0)
-            | ("bran_1_0" | "pharos" | "tocsin", 1 | 2)
-            | ("maskirovka" | "afshar" | "hakarl_1_0" | "scatter_field", 1)
-            | ("sleipnir", 2)
-            | ("starlit_knight", 2..) => end = true,
             ("envelopment", _) if i + 1 < current(g).count => end = true,
             ("envelopment", _) => {
                 return crate::approach::sacrifice::trash(
@@ -842,11 +839,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 g.credits[0] += 1;
                 return ask(g, Pending::Advance);
             }
-            ("akhet", 1) => end = true,
-            ("anvil", 0) => {
-                g.credits[0] += 1;
-                crate::rig::credits::corp_loss(g, 1);
-            }
             ("anvil", 1) => {
                 if !g.rig.pieces.is_empty() {
                     ask(g, Pending::TrashAny)?;
@@ -854,11 +846,9 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return Ok(());
                 }
             }
-            ("rime", 0) => crate::rig::credits::corp_loss(g, 1),
             ("bathynomus", 0) => {
                 take(g, 3, false, Side::Corp, Resume::Fired)?;
             }
-            ("maskirovka", 0) => g.credits[0] += 2,
             ("capacitor", 0) => g.credits[0] += i16::from(g.tags),
             ("ezam", 0) => {
                 if !g.deal.corp.deck.is_empty() {
@@ -932,7 +922,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 g.credits[0] += 1;
                 end = true;
             }
-            ("mestnichestvo", 0) => crate::rig::credits::corp_loss(g, 3),
             ("boto", _) => {
                 if !g.deal.corp.hand.is_empty() {
                     return ask(g, Pending::Boto);
@@ -960,8 +949,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::Install);
                 }
             }
-            ("afshar" | "tocsin", 0) | ("syailendra", 1) => crate::rig::credits::corp_loss(g, 2),
-            ("virtual_service_agent", 0) => crate::rig::credits::corp_loss(g, 1),
             ("hakarl_1_0", 0) | ("bumi_1_0", 1) => {
                 take(g, 1, true, Side::Corp, Resume::Fired)?;
             }
@@ -989,7 +976,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 }
             }
             ("m_i_c", 0 | 1) => g.clicks[1] = g.clicks[1].saturating_sub(1),
-            ("m_i_c", 2) => end = true,
             ("lionsmane", 0) => {
                 take(g, 2, false, Side::Corp, Resume::Fired)?;
             }
@@ -1065,9 +1051,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return Ok(());
                 }
             }
-            ("whitespace", 0) => crate::rig::credits::corp_loss(g, 3),
             ("whitespace", 1) => end = g.credits[1] <= 6,
-            ("tithe", 1) => g.credits[0] += 1,
             ("diviner", _) => {
                 damage(g, 1)?;
                 if g.winner.is_none() {
@@ -1090,7 +1074,11 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return Ok(());
                 }
             }
-            _ => return Err("Unsupported ice subroutine"),
+            _ => {
+                end = zato::Arrow::printed(name, i)
+                    .ok_or("Unsupported ice subroutine")?
+                    .fire(g)
+            }
         }
         if g.winner.is_some() || g.phase == Phase::Damage {
             return Ok(());
@@ -1138,10 +1126,10 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
                 .is_some_and(|p| card(p.id).subtypes.iter().any(|s| s == "decoder"));
     // A pass trigger resolves during movement, after encounter boosts expire.
     passed(g);
-    if pass_tag
-        && !crate::rig::hosts::attached(g, current(g).site, "hush")
-        && crate::identity::take_tag(g)?
-    {
+    let site = current(g).site;
+    let tag = pass_tag && !crate::rig::hosts::attached(g, site, "hush");
+    crate::approach::pass_click(g, site, tag)?;
+    if tag && crate::identity::take_tag(g)? {
         current_mut(g).pending = Pending::PassTag;
     }
     Ok(())
@@ -1312,6 +1300,9 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
 }
 
 fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if let Pending::Zato(p) = current(g).pending {
+        return p.choose(g, a);
+    }
     if matches!(current(g).pending, Pending::Protect) {
         let mut menu = Vec::new();
         options(g, &mut menu);
@@ -1321,6 +1312,9 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
         current_mut(g).pending = Pending::None;
         g.phase = Phase::EncounterIce;
         g.side = Side::Runner;
+        if a.site.is_none() {
+            return priority(g);
+        }
         return crate::approach::sacrifice::choose(g, current(g).site, a);
     }
     if matches!(current(g).pending, Pending::Entry(_)) {

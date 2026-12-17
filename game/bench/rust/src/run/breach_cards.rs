@@ -30,7 +30,7 @@ pub(super) fn on_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
             if !archived
                 && g.servers
                     .iter()
-                    .any(|s| s.id == r.server && s.ice.iter().any(|p| p.rezzed)) =>
+                    .any(|s| s.id == r.access_server() && s.ice.iter().any(|p| p.rezzed)) =>
         {
             return Err("Unsupported Ganked encounter");
         }
@@ -169,7 +169,8 @@ pub(crate) fn corp_reactions(g: &mut Game, id: CardId) -> Result<(), &'static st
         g.servers.agenda_turn = Some(g.serial);
         return crate::servers::roots::phat(g, Some(id), damage);
     }
-    if crate::identity::top::on_steal(g, id) {
+    if crate::servers::roots::rewards::order(g, id, None)? || crate::identity::top::on_steal(g, id)
+    {
         return Ok(());
     }
     after_steal(g, id)

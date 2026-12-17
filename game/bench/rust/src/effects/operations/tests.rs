@@ -21,6 +21,160 @@ fn first(g: &mut Game) {
 }
 
 #[test]
+fn enforcement_holds_the_recovered_agenda_exactly_once_until_installation() {
+    let mut g = test_game(Side::Corp, &["ip_enforcement"], 3, 10);
+    let op = id("ip_enforcement").unwrap();
+    let one = id("post_truth_dividend").unwrap();
+    let two = id("offworld_office").unwrap();
+    g.tags = 2;
+    g.scored[1] = vec![one, two];
+    g.points[1] = 3;
+    first(&mut g);
+    assert_eq!(g.clicks[0], 2);
+    assert_eq!(g.deal.corp.hand, [op]);
+    assert_eq!(crate::run::other_cards(&g, Side::Corp).count(), 0);
+    assert_eq!(
+        menu(&g)
+            .iter()
+            .map(|a| a.contribution.unwrap())
+            .collect::<Vec<_>>(),
+        [0, 1, 2]
+    );
+    let mut zero = g.clone();
+    choose(&mut zero, |a| a.contribution == Some(0));
+    assert_eq!(zero.discard[0], [op]);
+    assert_eq!((zero.tags, zero.points[1]), (2, 3));
+    choose(&mut g, |a| a.contribution == Some(1));
+    assert_eq!(menu(&g).len(), 1);
+    choose(&mut g, |a| a.runner_score == Some(0));
+    assert_eq!((g.tags, g.points[1], g.credits[0]), (1, 2, 9));
+    assert_eq!(g.scored[1], [two]);
+    assert_eq!(
+        crate::run::other_cards(&g, Side::Corp).collect::<Vec<_>>(),
+        [op, one]
+    );
+    choose(&mut g, |a| a.server == Some("new"));
+    let p = g.servers.get(("remote1", false, 0)).unwrap();
+    assert_eq!((p.id, p.advancement), (one, 1));
+    assert_eq!(crate::run::other_cards(&g, Side::Corp).count(), 0);
+    assert_eq!(g.discard[0], [op]);
+}
+
+#[test]
+fn kakurenbo_preserves_hq_slots_then_hides_archives_and_advances_the_copy() {
+    let mut g = test_game(
+        Side::Corp,
+        &["kakurenbo", "offworld_office", "hedge_fund", "palisade"],
+        3,
+        10,
+    );
+    let office = id("offworld_office").unwrap();
+    let hedge = id("hedge_fund").unwrap();
+    let ping = id("ping").unwrap();
+    g.archive(ping, true);
+    first(&mut g);
+    choose(&mut g, |a| a.hand == Some(1));
+    assert_eq!(g.deal.corp.hand.len(), 3);
+    assert!(!menu(&g).iter().any(|a| a.hand == Some(1)));
+    choose(&mut g, |a| a.hand == Some(0));
+    choose(&mut g, |a| a.mode == Some("decline"));
+    assert_eq!(g.discard[0], [ping, hedge, office]);
+    assert_eq!(g.archives_public, [false; 3]);
+    choose(&mut g, |a| a.archives == Some(2));
+    choose(&mut g, |a| a.server == Some("new"));
+    let p = g.servers.get(("remote1", false, 0)).unwrap();
+    assert_eq!((p.id, p.advancement, p.seen), (office, 2, false));
+    assert_eq!(g.discard[0], [ping, hedge]);
+    assert_eq!(g.servers.removed, [id("kakurenbo").unwrap()]);
+}
+
+#[test]
+fn trust_operation_waives_the_rez_cost_and_reveals_an_agenda_instead() {
+    for name in ["regolith_mining_license", "offworld_office"] {
+        let mut g = test_game(Side::Corp, &["trust_operation"], 3, 0);
+        g.tags = 1;
+        g.archive(id(name).unwrap(), false);
+        first(&mut g);
+        choose(&mut g, |a| a.archives == Some(0));
+        choose(&mut g, |a| a.server == Some("new"));
+        let p = g.servers.get(("remote1", false, 0)).unwrap();
+        assert_eq!(p.id, id(name).unwrap());
+        assert!(p.seen);
+        assert_eq!(
+            (p.rezzed, p.credit),
+            if name == "offworld_office" {
+                (false, 0)
+            } else {
+                (true, 15)
+            }
+        );
+        assert_eq!((g.credits[0], g.clicks[0]), (0, 2));
+    }
+}
+
+#[test]
+fn mitosis_defers_both_advances_and_locks_rez_and_score_for_only_this_turn() {
+    let mut g = test_game(
+        Side::Corp,
+        &["mitosis", "post_truth_dividend", "regolith_mining_license"],
+        3,
+        7,
+    );
+    first(&mut g);
+    choose(&mut g, |a| {
+        a.hand == Some(0) && a.fixed_server == Some("new")
+    });
+    let first_site = ("remote1", false, 0);
+    assert_eq!(g.servers.get(first_site).unwrap().advancement, 0);
+    let mut single = g.clone();
+    choose(&mut single, |a| a.mode == Some("decline"));
+    assert_eq!(single.servers.get(first_site).unwrap().advancement, 2);
+    assert_eq!(single.deal.corp.hand.len(), 1);
+    choose(&mut g, |a| a.hand == Some(0));
+    for site in [first_site, ("remote2", false, 0)] {
+        assert_eq!(g.servers.get(site).unwrap().advancement, 2);
+    }
+    assert_eq!((g.clicks[0], g.credits[0]), (1, 4));
+    assert!(!menu(&g).iter().any(|a| matches!(a.kind, "rez" | "score")));
+    g.serial += 2;
+    for kind in ["rez", "score"] {
+        assert!(menu(&g).iter().any(|a| a.kind == kind));
+    }
+}
+
+#[test]
+fn pivot_plays_a_fetched_operation_with_no_extra_base_click() {
+    let mut g = test_game(Side::Corp, &["pivot"], 3, 6);
+    g.points[1] = 3;
+    let hedge = id("hedge_fund").unwrap();
+    g.deal.corp.deck = vec![hedge];
+    first(&mut g);
+    choose(&mut g, |a| a.stack_slot == Some(0));
+    choose(&mut g, |a| a.hand == Some(0));
+    assert_eq!((g.credits[0], g.clicks[0]), (9, 1));
+    assert_eq!(g.discard[0], [hedge, id("pivot").unwrap()]);
+    assert!(g.delayed.commandment.is_none());
+}
+
+#[test]
+fn operation_waits_for_a_runner_damage_reaction_before_archiving() {
+    let mut g = test_game(Side::Corp, &["measured_response"], 3, 10);
+    let op = id("measured_response").unwrap();
+    g.success = true;
+    g.points[1] = 4;
+    g.credits[1] = 0;
+    g.deal.runner.hand = vec![id("sure_gamble").unwrap(); 3];
+    g.deal.runner.hand.push(id("strike_fund").unwrap());
+    first(&mut g);
+    assert_eq!((g.phase, g.resolving), (Phase::Damage, Some(op)));
+    assert!(g.discard[0].is_empty());
+    assert_eq!(g.discard[1].len(), 4);
+    choose(&mut g, |a| a.answer == Some(true));
+    assert_eq!((g.credits[1], g.resolving), (2, None));
+    assert_eq!(g.discard[0], [op]);
+}
+
+#[test]
 fn caveat_emptor_rewards_stack_and_offset_before_the_next_turn() {
     let mut g = test_game(Side::Corp, &["caveat_emptor"], 3, 10);
     g.delayed.next_clicks = -1;

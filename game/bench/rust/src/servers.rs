@@ -20,7 +20,9 @@ pub(crate) struct ExtraCounters {
     pub(crate) virus: Option<u8>,
     pub(crate) spent_power: bool,
     pub(crate) spent_advancement: bool,
+    pub(crate) mitosis: bool,
     pub(crate) shackleton: Option<u32>,
+    pub(crate) trieste: Option<u32>,
 }
 
 #[derive(Debug, Clone)]
@@ -210,6 +212,7 @@ pub struct Servers {
     root_installs: Vec<(&'static str, u32)>,
     pub(crate) holo_used: Option<u32>,
     pub(crate) first_run: Option<u32>,
+    pub(crate) first_archives: Option<u32>,
     pub(crate) last_success: Vec<(&'static str, u32)>,
     pub(crate) removed: Vec<CardId>,
     calvin_used: Vec<(&'static str, u32)>,
@@ -219,6 +222,8 @@ pub struct Servers {
     turn_queue: Vec<Option<Site>>,
     turn_end: bool,
     pub(crate) agenda_turn: Option<u32>,
+    // Stable instances, because scoring or an intervening install can shift a root.
+    pub(crate) power_triggers: Vec<u32>,
     pub(crate) skip_discard_turn: Option<u32>,
     pub(crate) score_lock_turn: Option<u32>,
     pub(crate) witch_turn: Option<u32>,
@@ -255,6 +260,7 @@ impl Default for Servers {
             root_installs: Vec::new(),
             holo_used: None,
             first_run: None,
+            first_archives: None,
             last_success: Vec::new(),
             removed: Vec::new(),
             calvin_used: Vec::new(),
@@ -262,6 +268,7 @@ impl Default for Servers {
             turn_queue: Vec::new(),
             turn_end: false,
             agenda_turn: None,
+            power_triggers: Vec::new(),
             skip_discard_turn: None,
             score_lock_turn: None,
             witch_turn: None,
@@ -519,13 +526,21 @@ pub(crate) fn check_ice_rez(g: &Game, id: CardId) -> Result<(), &'static str> {
 }
 
 /// The price is quoted even when resolving the chosen rez is unsupported.
+pub(crate) fn ice_rez_condition(g: &Game, id: CardId) -> bool {
+    card(id).id != "bloop"
+        || g.servers
+            .iter()
+            .flat_map(|s| &s.ice)
+            .any(|p| p.rezzed && has_subtype(card(p.id), "harmonic"))
+}
+
 pub(crate) fn ice_fee(g: &Game, id: CardId, extra: i16) -> Option<i16> {
+    if !ice_rez_condition(g, id) {
+        return None;
+    }
     let c = card(id);
     let defenses = || g.servers.iter().flat_map(|s| s.ice.iter());
     let reduction = match c.id.as_str() {
-        "bloop" if !defenses().any(|p| p.rezzed && has_subtype(card(p.id), "harmonic")) => {
-            return None;
-        }
         "ivik" => defenses()
             .filter(|p| p.rezzed && has_subtype(card(p.id), "code gate"))
             .count() as i16,
@@ -577,7 +592,11 @@ fn location(c: &Card, server: &str) -> bool {
 }
 
 pub(crate) fn can_install(g: &Game, id: CardId) -> bool {
-    g.servers.iter().any(|s| teia_eligible(id, s.id)) || (can_create(g) && teia_eligible(id, "new"))
+    g.servers.iter().any(|s| teia_eligible(id, s.id)) || can_install_new(g, id)
+}
+
+pub(crate) fn can_install_new(g: &Game, id: CardId) -> bool {
+    can_create(g) && teia_eligible(id, "new")
 }
 
 /// Even an unaffordable ice destination remains in the menu. The Corp may
@@ -612,6 +631,13 @@ fn install_from_pile(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static
     let reanimation = g.phase == Phase::Effect
         && g.resolving
             .is_some_and(|id| card(id).id == "reanimation_protocol");
+    let archives_operation = g.phase == Phase::Effect
+        && g.resolving.is_some_and(|id| {
+            matches!(
+                card(id).id.as_str(),
+                "retirement_plan" | "kakurenbo" | "trust_operation"
+            )
+        });
     let use_click = !teia && !subroutine && !matches!(g.phase, Phase::Effect | Phase::Identity);
     let held = g.identity.ob.and_then(|p| p.held);
     let (origin, source) = match (a.hand, a.stack_slot, a.archives) {
@@ -622,6 +648,7 @@ fn install_from_pile(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static
         (None, None, Some(i))
             if subroutine
                 || reanimation
+                || archives_operation
                 || (g.phase == Phase::Effect
                     && g.servers
                         .agenda_id()
@@ -631,6 +658,9 @@ fn install_from_pile(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static
         }
         (None, None, None) if held.is_some() && g.phase == Phase::Identity => {
             (Origin::SetAside, held)
+        }
+        (None, None, None) if g.phase == Phase::Effect && g.effect.recovered.is_some() => {
+            (Origin::SetAside, g.effect.recovered)
         }
         _ => return Err("Missing Corp installation source"),
     };
@@ -655,6 +685,7 @@ fn install_from_pile(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static
     if card(g.identities[0]).id == crate::identity::BANGUN
         && c.kind == Kind::Agenda
         && (g.resolving.is_some() || subroutine)
+        && !archives_operation
     {
         return Err("Unsupported Bangun install during another effect");
     }
@@ -680,8 +711,12 @@ fn install_from_pile(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static
                 .as_ref()
                 .and_then(|r| r.encounter.as_ref())
                 .is_some_and(|e| card(e.ice).id == "drafter"))
-        || g.resolving
-            .is_some_and(|id| card(id).id == "key_performance_indicators");
+        || g.resolving.is_some_and(|id| {
+            matches!(
+                card(id).id.as_str(),
+                "key_performance_indicators" | "trust_operation"
+            )
+        });
     if reanimation && (!ice || !matches!(origin, Origin::Archives(_))) {
         return Err("Invalid Reanimation Protocol target");
     }
@@ -698,7 +733,9 @@ fn install_from_pile(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static
     {
         return Err("Unsupported simultaneous Tranquility Home Grid installation");
     }
-    if (subroutine || reanimation) && card(g.identities[0]).id == "a_teia_ip_recovery" && site >= 3
+    if (subroutine || reanimation || archives_operation)
+        && card(g.identities[0]).id == "a_teia_ip_recovery"
+        && site >= 3
     {
         return Err("Unsupported A Teia installation during another effect");
     }
@@ -865,7 +902,7 @@ fn finish(g: &mut Game, mut pending: Pending) {
             g.discard[0].remove(slot);
             g.archives_public.remove(slot);
         }
-        Origin::SetAside => {}
+        Origin::SetAside => g.effect.recovered = None,
     }
     g.servers.installed_count += 1;
     row.push(Installed {
@@ -888,6 +925,7 @@ fn finish(g: &mut Game, mut pending: Pending) {
     }
     // The first root install counts even when the Grid was still unrezzed.
     if !pending.ice && !g.servers.root_installs.contains(&(server, g.serial)) {
+        crate::rig::resources::root_install(&mut g.rig, g.serial);
         g.servers
             .root_installs
             .retain(|&(_, turn)| turn == g.serial);

@@ -9,6 +9,7 @@ pub(crate) enum Resume {
     Unsupported,
     Install,
     Event,
+    Operation,
     Fired,
     ThenTag,
     IceRez,
@@ -16,6 +17,7 @@ pub(crate) enum Resume {
     Stolen(CardId),
     Upkeep,
     Audrey(Phase),
+    Shelter,
 }
 
 #[derive(Clone, Debug)]
@@ -77,6 +79,7 @@ impl Reaction {
                 let name = card(g.resolving.ok_or("Missing damage event")?).id.as_str();
                 return crate::effects::after_cost(g, name);
             }
+            Resume::Operation => return crate::effects::after_operation_damage(g),
             Resume::Fired | Resume::ThenTag => {
                 g.phase = Phase::EncounterIce;
                 if matches!(self.resume, Resume::ThenTag) && crate::identity::take_tag(g)? {
@@ -92,6 +95,7 @@ impl Reaction {
             Resume::Access => return crate::run::next(g),
             Resume::Upkeep => return crate::rig::companions::resume(g),
             Resume::Audrey(_) => return crate::rig::audrey_paid(g),
+            Resume::Shelter => return crate::rig::resources::after_mill(g),
             Resume::Stolen(id) => {
                 if !crate::corp::on_steal(g, id) {
                     return crate::run::next(g);

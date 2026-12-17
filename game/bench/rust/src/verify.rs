@@ -144,7 +144,7 @@ impl Checks<'_> {
             {
                 focus = json!({"id":print(id)});
                 accessing = json!({"id":print(id),"from":r.access_server(),"index":r.index});
-                if r.other_root.is_none() {
+                if r.other_root.is_none() && r.flagship.is_none() {
                     accessing["total"] = json!(r.total);
                 }
                 if r.root
@@ -243,7 +243,10 @@ impl Checks<'_> {
                 if let Some(r) = &g.run
                     && (r.server != "rd" || r.root)
                 {
-                    accessing = json!({"id":print(g.servers.agenda_id().unwrap()),"from":r.server,"index":r.index,"total":r.total});
+                    accessing = json!({"id":print(g.servers.agenda_id().unwrap()),"from":r.server,"index":r.index});
+                    if r.flagship.is_none() {
+                        accessing["total"] = json!(r.total);
+                    }
                 }
             }
             self.compare("view.focus", &oracle["focus"], focus);

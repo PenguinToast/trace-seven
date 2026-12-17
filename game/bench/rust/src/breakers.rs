@@ -1,5 +1,5 @@
 //! Native breaker interfaces during manual-priority encounters.
-use crate::catalog::{Side, card};
+use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::encounter::{self, Encounter};
 use crate::game::{Action, Game, Phase};
@@ -164,7 +164,17 @@ pub fn projection(g: &Game, rig: &mut Value) {
 }
 
 pub(crate) fn may_break(g: &Game, slot: usize) -> bool {
-    g.run.as_ref().is_none_or(|r| !r.no_break.contains(&slot))
+    g.run.as_ref().is_none_or(|r| {
+        !r.no_break.contains(&slot)
+            && !r
+                .encounter
+                .as_ref()
+                .and_then(|e| g.servers.get(e.site))
+                .is_some_and(|ice| {
+                    crate::servers::roots::sources(g)
+                        .any(|(_, p)| p.extra.trieste == Some(ice.instance))
+                })
+    })
 }
 
 fn break_limit(e: &Encounter, id: CardId) -> u8 {
@@ -191,7 +201,6 @@ fn counter_break(g: &Game, i: usize) -> Option<(u16, u16)> {
     let (batch, charges) = match card(p.id).id.as_str() {
         "botulus" if p.host == Some(e.site) => (1, p.virus.unwrap_or(0)),
         "endurance" => (2, p.power.unwrap_or(0) / 2),
-        "poison_vial" if e.broken != 0 => (2, p.power.unwrap_or(0)),
         "audrey_v2" if strength(g, i) >= encounter::strength(e) => {
             (left.min(limit).min(2), p.virus.unwrap_or(0))
         }
@@ -204,17 +213,12 @@ fn spend_counters(g: &mut Game, slot: usize, batch: u16, full: bool) -> Result<(
     let left = live(current(g)).count_ones() as u16;
     let activations = if full { left.div_ceil(batch) } else { 1 };
     let p = &mut g.rig.pieces[slot];
-    let name = card(p.id).id.as_str();
-    if name == "poison_vial" && p.power == Some(1) && !full && left > 1 {
-        return Err("Unsupported Poison Vial selection after self-trash");
-    }
-    match name {
+    let id = p.id;
+    match card(id).id.as_str() {
         "botulus" | "audrey_v2" => *p.virus.as_mut().unwrap() -= activations,
         "endurance" => *p.power.as_mut().unwrap() -= 2 * activations,
-        "poison_vial" => *p.power.as_mut().unwrap() -= 1,
         _ => return Err("Invalid counter break"),
     }
-    let trash = name == "poison_vial" && p.power == Some(0);
     if full {
         while live(current(g)) != 0 {
             let sub = live(current(g)).trailing_zeros() as u8;
@@ -223,10 +227,7 @@ fn spend_counters(g: &mut Game, slot: usize, batch: u16, full: bool) -> Result<(
     } else {
         manual(g, Some(slot), batch);
     }
-    if trash {
-        crate::rig::trash_source(g, slot);
-    }
-    Ok(())
+    after_break(g, id)
 }
 
 fn choices(g: &Game, mut emit: impl FnMut(Action)) {
@@ -333,14 +334,17 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
                 ..base
             });
         }
-        if card(p.id).id == "boomerang"
-            && left > 0
-            && may_break(g, i)
-            && break_limit(e, p.id) > 0
-            && g.servers
+        // Manual toolBreak abilities have no counterBreak plan for the
+        // automatic full-break shortcut, even when paid with a counter.
+        let tool = match card(p.id).id.as_str() {
+            "boomerang" => g
+                .servers
                 .get(e.site)
-                .is_some_and(|ice| p.boomerang == Some(ice.instance))
-        {
+                .is_some_and(|ice| p.boomerang == Some(ice.instance)),
+            "poison_vial" => e.broken != 0 && p.power.unwrap_or(0) > 0,
+            _ => false,
+        };
+        if tool && left > 0 && may_break(g, i) && break_limit(e, p.id) > 0 {
             emit(Action {
                 break_count: Some(2),
                 ..base
@@ -688,8 +692,13 @@ pub(crate) fn outside_pump(g: &mut Game, slot: usize) -> Result<(), &'static str
     )
 }
 
-fn used_boomerang(g: &mut Game) -> Result<(), &'static str> {
-    if g.rig.hardware_in_run.replace(g.serial) != Some(g.serial) {
+/// A tool may trash itself before the subroutine selection, but hardware
+/// listeners only fire once the entire activation has resolved.
+fn after_break(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    if g.rig.pending_break.is_none()
+        && card(id).kind == Kind::Hardware
+        && g.rig.hardware_in_run.replace(g.serial) != Some(g.serial)
+    {
         let mut listeners = g
             .rig
             .pieces
@@ -697,13 +706,36 @@ fn used_boomerang(g: &mut Game) -> Result<(), &'static str> {
             .filter(|p| card(p.id).id == "the_back");
         if let Some(p) = listeners.next() {
             if listeners.next().is_some() {
-                return Err("Unsupported simultaneous Boomerang hardware triggers");
+                return Err("Unsupported simultaneous hardware break triggers");
             }
             *p.power.get_or_insert(0) += 1;
             p.used = Some(g.serial);
         }
     }
     Ok(())
+}
+
+fn tool_break(g: &mut Game, slot: usize, id: CardId, batch: u16) -> Result<(), &'static str> {
+    let batch = batch.min(u16::from(break_limit(current(g), id)));
+    let mut trash = true;
+    match card(id).id.as_str() {
+        "boomerang" => crate::rig::trash_boomerang(g, slot),
+        "poison_vial" => {
+            let power = g.rig.pieces[slot].power.as_mut().unwrap();
+            *power -= 1;
+            trash = *power == 0;
+            if trash {
+                crate::rig::trash_source(g, slot);
+            }
+        }
+        "revolver" => crate::rig::trash_source(g, slot),
+        _ => return Err("Invalid manual break tool"),
+    }
+    manual(g, (!trash).then_some(slot), batch);
+    if trash && let Some(PendingBreak::Select { trashed, .. }) = &mut g.rig.pending_break {
+        *trashed = Some(id);
+    }
+    after_break(g, id)
 }
 
 pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
@@ -804,8 +836,8 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                         g.phase = Phase::Break;
                     }
                 }
-                if trashed.is_some() && g.rig.pending_break.is_none() {
-                    used_boomerang(g)?;
+                if let Some(id) = trashed.or_else(|| rig.map(|slot| g.rig.pieces[slot].id)) {
+                    after_break(g, id)?;
                 }
             }
         }
@@ -815,15 +847,8 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
         let id = g.rig.pieces[slot].id;
         if crate::rig::paid_abilities(g, slot, &g.rig.pieces[slot]).any(|x| x == a) {
             crate::rig::pay(g, a)?;
-        } else if card(id).id == "boomerang" {
-            let batch = u16::from(break_limit(current(g), id)).min(2);
-            crate::rig::trash_boomerang(g, slot);
-            manual(g, None, batch);
-            if let Some(PendingBreak::Select { trashed, .. }) = &mut g.rig.pending_break {
-                *trashed = Some(id);
-            } else {
-                used_boomerang(g)?;
-            }
+        } else if matches!(card(id).id.as_str(), "boomerang" | "poison_vial") {
+            tool_break(g, slot, id, 2)?;
         } else if let Some((batch, _)) = counter_break(g, slot) {
             spend_counters(g, slot, batch, a.kind == "dynamic-ability")?;
         } else if card(id).id == "slap_vandal" {
@@ -841,13 +866,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
             *g.rig.pieces[slot].virus.as_mut().unwrap() -= 1;
             current_mut(g).reduction += 1;
         } else if a.ability_mode == Some("trash") {
-            // The trash cost resolves before the subroutine choice. A removed
-            // program cannot serve as the focus of our indexed break prompt.
-            if live(current(g)).count_ones() > 1 {
-                return Err("Unsupported Revolver selection after self-trash");
-            }
-            crate::rig::trash_source(g, slot);
-            manual(g, None, 1);
+            tool_break(g, slot, id, 1)?;
         } else {
             let b = interface(g, id).unwrap();
             let full = a.kind == "dynamic-ability";
@@ -952,6 +971,49 @@ mod tests {
         }
         assert_eq!(g.phase, Phase::EncounterIce);
         g
+    }
+
+    #[test]
+    fn poison_vial_requires_a_prior_break_and_never_quotes_an_auto_break() {
+        let mut g = encounter("hakarl_1_0", &["poison_vial"]);
+        assert!(!menu(&g).iter().any(|a| a.rig == Some(0)));
+        take(&mut g, "runner-ability");
+        take(&mut g, "choice");
+        let vial: Vec<_> = menu(&g).into_iter().filter(|a| a.rig == Some(0)).collect();
+        assert_eq!(vial.len(), 1);
+        assert_eq!((vial[0].kind, vial[0].break_count), ("ability", Some(2)));
+        g.apply(vial[0]).unwrap();
+        assert_eq!(g.rig.pieces[0].power, Some(2));
+        assert_eq!(live(current(&g)), 0);
+    }
+
+    #[test]
+    fn empty_vial_leaves_play_before_selection_and_charges_the_back_afterwards() {
+        let mut g = encounter("bran_1_0", &["poison_vial", "the_back"]);
+        g.rig.pieces[0].power = Some(1);
+        take(&mut g, "runner-ability");
+        take(&mut g, "choice");
+        take(&mut g, "ability");
+        assert_eq!(g.phase, Phase::Break);
+        assert_eq!(g.discard[1], [id("poison_vial").unwrap()]);
+        assert_eq!(focus(&g), json!({"id":"poison_vial"}));
+        assert_eq!(g.rig.pieces[0].id, id("the_back").unwrap());
+        assert_eq!(g.rig.pieces[0].power.unwrap_or(0), 0);
+        take(&mut g, "choice");
+        assert_eq!(g.rig.pieces[0].power.unwrap_or(0), 0);
+        let remaining = menu(&g);
+        assert_eq!(remaining.len(), 2);
+        assert_eq!(remaining[1].mode, Some("done"));
+        for pick in remaining {
+            let mut branch = g.clone();
+            branch.apply(pick).unwrap();
+            assert_eq!(branch.phase, Phase::EncounterIce);
+            assert_eq!(branch.rig.pieces[0].power, Some(1));
+            assert_eq!(
+                current(&branch).broken.count_ones(),
+                if pick.mode.is_some() { 2 } else { 3 }
+            );
+        }
     }
 
     #[test]
@@ -1261,7 +1323,15 @@ mod tests {
             (rows[0].ability_mode, rows[1].ability_mode),
             (Some("power"), Some("trash"))
         );
-        assert!(g.apply(rows[1]).is_err());
+        let mut trash_first = g.clone();
+        trash_first.apply(rows[1]).unwrap();
+        assert_eq!(trash_first.phase, Phase::Break);
+        assert_eq!(focus(&trash_first), json!({"id":"revolver"}));
+        assert!(trash_first.rig.pieces.is_empty());
+        assert_eq!(menu(&trash_first).len(), 2);
+        trash_first.apply(menu(&trash_first)[1]).unwrap();
+        assert_eq!(current(&trash_first).broken, 2);
+        assert_eq!(trash_first.rig.hardware_in_run, None);
         g.apply(rows[0]).unwrap();
         assert_eq!(g.rig.pieces[0].power, Some(0));
         take(&mut g, "choice");

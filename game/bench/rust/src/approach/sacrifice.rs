@@ -6,6 +6,7 @@ use super::*;
 pub(crate) enum AfterTrash {
     Stavka(u32),
     Anvil(u32),
+    Zato(crate::encounter::zato::Arrow),
     Envelopment,
     Mic(Phase),
     End,
@@ -29,8 +30,15 @@ impl AfterTrash {
                     return Err("Unsupported displacement of Anvil");
                 }
                 e.printed_limit = Some(0);
+                return crate::encounter::priority(g);
+            }
+            Self::Zato(arrow) => {
                 g.side = Side::Runner;
-                g.phase = Phase::EncounterIce;
+                if arrow.fire(g) {
+                    crate::run::finish(g);
+                } else {
+                    g.phase = Phase::Movement;
+                }
             }
             Self::Envelopment => {
                 crate::encounter::complete_fire(g);

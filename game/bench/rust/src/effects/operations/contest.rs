@@ -40,7 +40,9 @@ pub(super) fn commandment(g: &mut Game, a: Action) -> Result<(), &'static str> {
         after_commandment(g, first);
         return Ok(());
     };
-    if card(id).id == "sudden_commandment" || card(g.identities[0]).id == "nuvem_sa_law_of_the_land"
+    if card(id).subtypes.iter().any(|s| s == "terminal")
+        || g.delayed.commandment.is_some()
+        || card(g.identities[0]).id == "nuvem_sa_law_of_the_land"
     {
         return Err("Unsupported recursive mandate or simultaneous play triggers");
     }
@@ -51,6 +53,7 @@ pub(super) fn commandment(g: &mut Game, a: Action) -> Result<(), &'static str> {
     // Basic economy operations resolve without using the effects state machine.
     if g.winner.is_none()
         && g.resolving.is_none()
+        && g.effect.payment.is_none()
         && let Some((id, first)) = g.delayed.commandment.take()
     {
         g.resolving = Some(id);

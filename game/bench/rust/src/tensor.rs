@@ -107,6 +107,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         Phase::Replace | Phase::Program if g.servers.agenda_id().is_some() => "breach",
         Phase::Finished if crate::encounter::resolving_pass(g) => "movement",
         Phase::Finished if run.encounter.is_some() => "encounter-ice",
+        Phase::IceRez if run.pass_click.is_some() => "movement",
         Phase::IceRez => g.servers.mic.map_or("approach-ice", |p| p.name()),
         Phase::ApproachIce if crate::approach::vacant(g) => "movement",
         _ if g.servers.rez_offer.is_some() => "approach-ice",
@@ -898,7 +899,7 @@ mod tests {
     fn corp_identity_counter_and_searched_card_use_visible_zones_only() {
         let mut g = test_game(Side::Corp, &[], 3, 8);
         g.identities[0] = id("epiphany_analytica_nations_undivided").unwrap();
-        crate::identity::access_trash(&mut g).unwrap();
+        crate::identity::runner_trash(&mut g).unwrap();
         assert_eq!(encode(&g).0[0][9], 1);
 
         let mut g = test_game(Side::Corp, &[], 3, 8);
