@@ -5,9 +5,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from native_audit import StreamAudit, audit_games
+from native_audit import StreamAudit, audit_games, replace_games, retire_disputes
 
 
 # The subprocess knows only the order of the buttons it was told to press.
@@ -123,6 +124,47 @@ class StreamingTests(unittest.TestCase):
                     self.submit(audit)
                     audit.finish(*self.inputs, repair=lambda _: self.choices[index].append(5))
             self.choices[index].pop()
+
+    def test_joint_recovery_keeps_game_and_seat_order_across_retired_gaps(self):
+        self.results[0]['winner'] = None
+        self.choices[0] = [2]
+        primary = SimpleNamespace(trace=self.choices, digests=self.digests)
+        merged = []
+
+        def replay(disputes):
+            self.assertEqual(list(disputes), [1])
+            kept = retire_disputes(self.results, ['1c', '1r', '2c', '2r'], disputes)
+            retry = SimpleNamespace(retry=[0, 1], trace=[[4, 0], [4, 1]], digests=['4,0', '4,1'])
+            rows = [dict(self.results[i], winner='corp') for i in retry.retry]
+            merged.extend(replace_games(self.results, kept, primary, rows, ['c', 'r', 'C', 'R'], retry))
+
+        with self.worker('conflict'), StreamAudit(self.path, 'node', 2, report_mismatch=True) as audit:
+            for i in (2, 1):
+                audit.submit(i, self.choices[i])
+            report = audit.finish(*self.inputs, repair=replay, retired=[0])
+        self.assertEqual([r['digest'] for r in report], ['4,0', '4,1', '2,2'])
+        self.assertEqual(merged, ['c', 'r', 'C', 'R', '2c', '2r'])
+
+    def test_joint_recovery_never_waives_missing_or_failed_evidence(self):
+        self.results[0]['winner'] = None
+        for pending, submitted, error in (([0, 0], [1, 2], 'Invalid retired'),
+                                          ([0, 1], [2], 'Incomplete audit'),
+                                          ([0], [0, 1, 2], 'Missing submitted'),
+                                          ([0], [2], 'Missing submitted'),
+                                          ([0], [1, 2], 'Incomplete audit')):
+            with self.subTest(pending=pending, submitted=submitted), self.worker(), self.assertRaisesRegex(ValueError, error):
+                with StreamAudit(self.path, 'node', 1, report_mismatch=True) as audit:
+                    for i in submitted:
+                        audit.submit(i, self.choices[i])
+                    audit.finish(*self.inputs, repair=lambda _: None, retired=pending)
+        with self.worker(), self.assertRaisesRegex(ValueError, 'TS disagreement'):
+            with StreamAudit(self.path, 'node', 1, report_mismatch=True) as audit:
+                for i in (1, 2):
+                    audit.submit(i, self.choices[i])
+                def bad(_):
+                    self.results[0]['winner'] = 'corp'
+                    self.digests[0] = 'bad'
+                audit.finish(*self.inputs, repair=bad, retired=[0])
 
     def test_no_silent_exit_or_unbounded_process_count(self):
         with self.worker(), self.assertRaisesRegex(RuntimeError, 'without verification'):
