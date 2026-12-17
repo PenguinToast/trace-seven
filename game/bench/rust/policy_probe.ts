@@ -1,12 +1,15 @@
 /** Exercise whole, preselected games under the TS manual policy driver.
  * No policy selection depends on the Rust implementation or its coverage.
- * Use native.py --reference without --forced-passes for this comparison. */
+ * Expand bypassed Continue steps for rule-level comparison. This diagnostic
+ * encodes every menu, including the forced ones, updating previous actions
+ * on each step. Use audit.ts for the precise policy digest with bypass. */
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { cards, validate, type Deck } from '../../catalog.ts'
 import { matchups } from '../neural/decks.ts'
 import { trace } from './oracle.ts'
+import { POLICY_LIMIT } from './tensor.ts'
 
 type Schedule = { seed: string; games: number; parallel: number; pairs: [Deck, Deck][]; forced_passes?: boolean; live_ice?: boolean; subroutines?: boolean; captions?: boolean }
 
@@ -46,18 +49,24 @@ export function fullSchedule(seed: string, shards: number, shard: number, round?
   return { seed: seed + '/' + shard, games: pairs.length, parallel: Math.min(128, pairs.length), pairs }
 }
 
-export function* replay(work: Schedule, choices: number[][]) {
+export function* replay(work: Schedule, choices: number[][], deal?: number) {
   const { seed, games, pairs } = work
-  if (work.forced_passes || !seed || !Number.isSafeInteger(games) || games <= 0 || pairs.length !== games ||
+  if ((work.forced_passes !== undefined && typeof work.forced_passes !== 'boolean') ||
+      !seed || !Number.isSafeInteger(games) || games <= 0 || pairs.length !== games ||
       !Array.isArray(choices) || choices.length !== games) throw Error('Expected one complete manual trace per registration pair')
-  for (let index = 0; index < games; index++) {
+  if ('ordinals' in work) throw Error('Use the original workload and complete choice array for replay')
+  if (deal !== undefined && (!Number.isSafeInteger(deal) || deal < 0 || deal >= games))
+    throw Error('Invalid replay deal')
+  for (let index = deal ?? 0; index < (deal === undefined ? games : deal + 1); index++) {
     const actions = choices[index]
-    if (!Array.isArray(actions) || !actions.length || actions.length > 6000) throw Error('Invalid length for game ' + index)
-    let i = 0
-    const options = { seed, index, mode: 'policy' as const, limit: 6000, tensors: true, liveIce: work.live_ice, subroutines: work.subroutines, captions: work.captions }
+    if (!Array.isArray(actions) || !actions.length || actions.length > POLICY_LIMIT) throw Error('Invalid length for game ' + index)
+    let i = 0, step = 0
+    const options = { seed, index, mode: 'policy' as const, limit: POLICY_LIMIT, tensors: true, liveIce: work.live_ice, subroutines: work.subroutines, captions: work.captions }
     for (const row of trace(pairs[index], options, view => {
+      const current = step++
+      if (work.forced_passes && current > 0 && view.actions.length === 1 && view.actions[0].kind === 'continue') return 0
       const a = actions[i++]
-      if (!Number.isSafeInteger(a) || !view.actions[a]) throw Error('Missing or invalid action in game ' + index + ' at step ' + (i - 1))
+      if (!Number.isSafeInteger(a) || !view.actions[a]) throw Error('Missing or invalid action in game ' + index + ' at step ' + current)
       return a
     })) {
       if (row.type === 'end' && (row.truncated || i !== actions.length)) throw Error('Incomplete or extra choices for game ' + index)
@@ -71,8 +80,10 @@ if (import.meta.main) {
     seed: { type: 'string', default: 'policy-a' }, 'per-pool': { type: 'string' },
     shards: { type: 'string' }, shard: { type: 'string' },
     round: { type: 'string' }, rounds: { type: 'string' },
-    workload: { type: 'string' }, choices: { type: 'string' },
+    workload: { type: 'string' }, choices: { type: 'string' }, deal: { type: 'string' },
   } })
+  if (values.deal !== undefined && (!values.workload || !values.choices || !/^\d+$/.test(values.deal)))
+    throw Error('Use --deal INDEX with --workload and --choices')
   if (values.shards !== undefined || values.shard !== undefined || values.round !== undefined || values.rounds !== undefined) {
     if (values.workload || values.choices || values['per-pool'] !== undefined)
       throw Error('Use shards only for a full registration schedule')
@@ -96,7 +107,7 @@ if (import.meta.main) {
   } else if (values.workload && values.choices) {
     const work = JSON.parse(readFileSync(values.workload, 'utf8'))
     const choices = JSON.parse(readFileSync(values.choices, 'utf8'))
-    for (const row of replay(work, choices)) {
+    for (const row of replay(work, choices, values.deal === undefined ? undefined : Number(values.deal))) {
       if (!process.stdout.write(JSON.stringify(row) + '\n')) await once(process.stdout, 'drain')
     }
   } else if (values.workload || values.choices) {

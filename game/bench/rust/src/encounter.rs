@@ -1171,7 +1171,7 @@ pub(crate) fn outer_install(g: &mut Game, server: &str, trash: &[usize]) {
     let inner = trash.iter().filter(|&&i| i < slot).count();
     r.position -= inner;
     if trash.contains(&slot) {
-        crate::breakers::pass_ice(g);
+        crate::breakers::clear_ice(g, g.phase == Phase::EncounterIce);
         g.run.as_mut().unwrap().encounter = None;
         return;
     }
@@ -2134,9 +2134,8 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
     // The Cloud Eater end choice can still grant tags when every sub was
     // broken. In that case priority is already over.
     if current(g).fired == 0 && !current(g).cloud_offered {
-        g.phase = Phase::EncounterIce;
         g.passed = false;
-        return Ok(());
+        return priority(g);
     }
     resolve(g)
 }
@@ -2165,13 +2164,13 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
         match a.mode {
             Some("credits") => crate::rig::credits::corp_loss(g, 3),
             Some("net") => {
-                if take(g, 2, false, Side::Runner, Resume::Unsupported)? {
+                if take(g, 2, false, Side::Runner, Resume::Seraph)? {
                     return Ok(());
                 }
             }
             Some("tag") => {
                 if crate::identity::take_tag(g)? {
-                    return Err("Unsupported Seraph cost tag reaction");
+                    return Ok(());
                 }
             }
             _ => return Err("Invalid Seraph encounter cost"),
@@ -2378,6 +2377,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     g.side = Side::Runner;
     g.passed = false;
+    g.run.as_mut().unwrap().displaced_boosts.clear();
     if g.run.as_ref().unwrap().redirected {
         g.run.as_mut().unwrap().replacement_ice = None;
         if g.run.as_ref().unwrap().encounter.is_some() {
@@ -3035,6 +3035,30 @@ mod tests {
         select(&mut g, |a| a.ability_mode == Some("weaken"));
         assert_eq!(abilities(&g), [(1, "trash")]);
         assert_eq!(g.tags, 1);
+    }
+
+    #[test]
+    fn hush_suppresses_threat_and_entry_text_but_preserves_printed_rows() {
+        for name in ["boto", "seraph", "grubber", "paywall", "funhouse"] {
+            let mut g = before_run(name, &["hush"]);
+            g.points[0] = 4;
+            let ice = card(id(name).unwrap());
+            let base = ice.strength.unwrap();
+            if name == "boto" {
+                assert_eq!(g.servers.sites[0].ice_strength(&g, 0, 0), base + 2);
+            }
+            select(&mut g, |a| a.kind == "play");
+            select(&mut g, |a| a.site == Some(("hq", true, 0)));
+            pass(&mut g);
+            pass(&mut g);
+            let credits = g.credits[1];
+            let g = begin(g);
+            assert_eq!((g.phase, g.credits[1]), (Phase::EncounterIce, credits));
+            assert_eq!(
+                (strength(current(&g)), current(&g).count),
+                (base, ice.printed.rows)
+            );
+        }
     }
 
     #[test]
@@ -3857,6 +3881,20 @@ mod tests {
         g.apply(menu(&g)[0]).unwrap();
         fire(&mut g);
         assert_eq!(g.phase, Phase::Movement);
+    }
+
+    #[test]
+    fn seraph_entry_tag_finishes_reality_plus_before_runner_priority() {
+        let mut g = encounter("seraph", &[]);
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        select(&mut g, |a| a.mode == Some("tag"));
+        assert_eq!((g.phase, g.side, g.tags), (Phase::Identity, Side::Corp, 1));
+        assert_eq!(crate::identity::run_phase(&g), "encounter-ice");
+        let old = g.credits[0];
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!(g.credits[0], old + 2);
+        assert_eq!((g.phase, g.side), (Phase::EncounterIce, Side::Runner));
+        assert_eq!((current(&g).fired, current(&g).count), (0, 3));
     }
 
     #[test]

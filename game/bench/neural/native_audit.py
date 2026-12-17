@@ -9,6 +9,10 @@ import subprocess
 
 from collect import sim_command
 
+# Per training game, including forced passes. Keep aligned with both
+# manual transports. Never credit an unfinished episode.
+POLICY_LIMIT = 24_000
+
 
 def replace_games(results, original, sim, recovered, fresh, retry):
     """Merge complete seat pairs in arena.play's sorted game and seat order."""
@@ -98,10 +102,10 @@ def _can_replace(deal, row):
     if not isinstance(row, dict) or type(row.get('deal')) is not int or row['deal'] != deal:
         return False
     if set(row) == {'deal', 'mismatch'}:
-        return type(row['mismatch']) is int and 0 <= row['mismatch'] <= 6000
+        return type(row['mismatch']) is int and 0 <= row['mismatch'] <= POLICY_LIMIT
     return (set(row) == {'deal', 'winner', 'steps', 'passes', 'digest'}
             and row['winner'] in ('corp', 'runner') and type(row['steps']) is int
-            and type(row['passes']) is int and 0 <= row['passes'] < row['steps'] <= 6000
+            and type(row['passes']) is int and 0 <= row['passes'] < row['steps'] <= POLICY_LIMIT
             and isinstance(row['digest'], str) and len(row['digest']) == 64
             and all(c in '0123456789abcdef' for c in row['digest']))
 

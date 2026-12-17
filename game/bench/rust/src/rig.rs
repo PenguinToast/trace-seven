@@ -23,6 +23,7 @@ mod plan;
 pub(crate) mod replacement;
 pub(crate) mod resources;
 mod safecracker;
+pub(crate) mod spree;
 pub(crate) mod tags;
 pub(crate) mod untag;
 mod window;
@@ -111,6 +112,7 @@ pub struct Rig {
     pub(crate) funding: Option<credits::Allocation>,
     pub(crate) spend_order: Vec<usize>,
     safecracker: Option<usize>,
+    spree: Option<spree::Pending>,
     baker: Option<&'static str>,
     ability_payment: Option<(usize, Phase)>,
     pub(crate) first_event: Option<u32>,
@@ -1691,11 +1693,19 @@ pub fn priority(g: &Game, out: &mut Vec<Action>) {
     }
     arissana(g, out);
     for (i, p) in g.rig.pieces.iter().enumerate() {
-        out.extend(paid_abilities(g, i, p));
+        if card(p.id).id != "pressure_spike" {
+            out.extend(paid_abilities(g, i, p));
+        }
     }
+    out.extend(spree::ability(g));
     for (i, p) in g.rig.pieces.iter().enumerate() {
         if let Some(a) = pump(g, i, p) {
             out.push(a);
+            // outsidePumps emits the printed quote, then this breaker's
+            // alternate pump. Inside encounters the paid ability comes first.
+            if card(p.id).id == "pressure_spike" {
+                out.extend(paid_abilities(g, i, p));
+            }
         }
     }
 }
@@ -2321,6 +2331,9 @@ fn available_central(g: &Game, server: &str) -> bool {
 }
 
 pub fn choices(g: &Game, out: &mut Vec<Action>) {
+    if let Some(pending) = g.rig.spree {
+        return pending.choices(g, out);
+    }
     if let Some(window) = g.rig.window {
         return window.choices(g, out);
     }
@@ -2505,6 +2518,9 @@ pub(crate) fn audrey_paid(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if let Some(pending) = g.rig.spree {
+        return pending.resolve(g, a);
+    }
     if let Some(window) = g.rig.window {
         return window.resolve(g, a);
     }
@@ -2954,6 +2970,9 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
         i -= usize::from(child < i);
     }
     if let Some(r) = &mut g.run {
+        if i < r.displaced_boosts.len() {
+            r.displaced_boosts.remove(i);
+        }
         r.no_break.retain_mut(|slot| {
             if *slot == i {
                 return false;
@@ -3517,6 +3536,9 @@ pub fn triggers(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub fn choice_phase(g: &Game) -> &'static str {
+    if let Some(pending) = g.rig.spree {
+        return pending.resume.name();
+    }
     if g.run.as_ref().is_some_and(|r| r.ryo_trash) {
         return "success";
     }

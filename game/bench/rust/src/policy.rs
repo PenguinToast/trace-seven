@@ -29,6 +29,9 @@ enum Failure {
 }
 
 const MAGIC: u32 = 0x37545003;
+// Manual policy steps include all forced passes and Archives accesses.
+// Match tensor.ts and native_audit.py. Never infer a winner at the cap.
+const POLICY_LIMIT: u32 = 24_000;
 fn push(out: &mut Vec<u8>, words: &[u32]) {
     for w in words {
         out.extend(w.to_le_bytes())
@@ -279,7 +282,7 @@ impl<'a> Session<'a> {
 
     fn observe(&self, row: &mut Slot, encoder: &mut Encoder) -> Result<(), String> {
         let g = &row.game;
-        if row.steps >= 6000 {
+        if row.steps >= POLICY_LIMIT {
             return Err(format!("Incomplete policy game {}", row.deal));
         }
         if row.menu.is_empty() {
@@ -313,7 +316,7 @@ impl Slot {
         self.game.apply(self.menu[i])?;
         self.menu.clear();
         // Only an unconditional Continue can bypass the network.
-        while bypass && self.game.winner.is_none() && self.steps < 6000 {
+        while bypass && self.game.winner.is_none() && self.steps < POLICY_LIMIT {
             self.game.actions(&mut self.menu);
             if self.menu.len() != 1 || self.menu[0].kind != "continue" {
                 break;

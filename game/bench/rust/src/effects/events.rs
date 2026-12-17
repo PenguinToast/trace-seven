@@ -161,16 +161,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
         "beta_build" | "window_of_opportunity" | "spark_of_inspiration" | "rejig" => {
             return setup::begin(g, name);
         }
-        "spree" => {
-            if g.rig
-                .pieces
-                .iter()
-                .any(|p| rig::programs::matches(p.id, "trojan"))
-            {
-                return Err("Unsupported Spree rehost choices");
-            }
-            g.effect.power = 3;
-        }
+        "spree" => g.effect.power = 3,
         "aircheck" => {
             g.effect.credits = 4;
             g.effect.pool_locked = true;

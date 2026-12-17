@@ -3,7 +3,7 @@ import { readFileSync, readSync, writeSync } from 'node:fs'
 import type { Deck } from '../../catalog.ts'
 import type { Side, View } from '../../types.ts'
 import { Match } from '../../engine.ts'
-import { POLICY_MAGIC, observation, forcedPasses, words } from './tensor.ts'
+import { POLICY_MAGIC, POLICY_LIMIT, observation, forcedPasses, words } from './tensor.ts'
 
 interface Slot {
   id: number
@@ -40,7 +40,7 @@ while (true) {
     }
     const slot = lanes[i]
     if (!slot) continue
-    if (slot.step >= 6000) throw Error('Incomplete manual game')
+    if (slot.step >= POLICY_LIMIT) throw Error('Incomplete manual game')
     const { game, previous, id } = slot
     const [corp, runner] = spec.pairs[id % spec.pairs.length]
     const side = game.actingSeat, v = slot.view ?? game.project(side)

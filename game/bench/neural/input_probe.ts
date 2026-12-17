@@ -7,7 +7,7 @@ import type { Deck } from '../../catalog.ts'
 import type { Side } from '../../types.ts'
 import type { Memory } from '../../ai.ts'
 import { observeDecision, rememberAction } from '../../ai/memory.ts'
-import { observation, words } from '../rust/tensor.ts'
+import { observation, POLICY_LIMIT, words } from '../rust/tensor.ts'
 import { encode } from './encode2.ts'
 
 const [workload, choices, amount, ...flags] = process.argv.slice(2)
@@ -32,7 +32,7 @@ for (let i = 0; i < n; i++) {
   const rich: Partial<Record<Side, number[]>> = {}, small: typeof rich = {}
   let picked = 0, steps = 0
   while (!game.winner) {
-    if (++steps > 6000) throw Error('Incomplete paired replay')
+    if (++steps > POLICY_LIMIT) throw Error('Incomplete paired replay')
     const side = game.actingSeat, v = game.project(side)
     const list = side === 'corp' ? r.cards : c.cards
     const x = observeDecision(v, 'hard', memory[side], list)

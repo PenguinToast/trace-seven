@@ -36,8 +36,10 @@ pub(crate) fn strength(g: &Game, i: usize) -> i16 {
     let boost = g
         .run
         .as_ref()
-        .and_then(|r| r.encounter.as_ref())
-        .and_then(|e| e.boosts.get(i))
+        .and_then(|r| match &r.encounter {
+            Some(e) => e.boosts.get(i),
+            None => r.displaced_boosts.get(i),
+        })
         .copied()
         .unwrap_or(0);
     let hardware = if dragon(g, i) {
@@ -106,13 +108,25 @@ pub fn funding_phase(g: &Game) -> Phase {
 }
 
 pub fn pass_ice(g: &mut Game) {
+    clear_ice(g, false);
+}
+
+pub(crate) fn clear_ice(g: &mut Game, displaced: bool) {
     let retained = current(g)
         .boosts
         .iter()
         .enumerate()
-        .find(|&(i, _)| dragon(g, i))
-        .map_or(0, |(_, &boost)| boost);
-    g.run.as_mut().unwrap().retained_boost += retained;
+        .find_map(|(i, &boost)| dragon(g, i).then_some((i, boost)));
+    let r = g.run.as_mut().unwrap();
+    if displaced {
+        r.displaced_boosts = std::mem::take(&mut r.encounter.as_mut().unwrap().boosts);
+    }
+    if let Some((i, boost)) = retained {
+        r.retained_boost += boost;
+        if displaced {
+            r.displaced_boosts[i] = 0;
+        }
+    }
     for p in &mut g.rig.pieces {
         if card(p.id).id == "slap_vandal" {
             p.used = None;
@@ -544,6 +558,10 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
                 ..one
             });
         }
+    }
+    // Resolving events follow the rig and precede the Corp's ice abilities.
+    if let Some(a) = crate::rig::spree::ability(g) {
+        emit(a);
     }
     let fee = match card(e.ice).id.as_str() {
         "n_pot" => Some(3),
@@ -1334,6 +1352,93 @@ mod tests {
         assert_eq!(g.tags, 1);
         assert_eq!(g.phase, Phase::Movement);
         assert_eq!(current(&g).fired, 7);
+    }
+
+    #[test]
+    fn pressure_spike_orders_both_quotes_at_its_own_slot_outside_encounters() {
+        let mut g =
+            crate::menu::test_game(Side::Runner, &["unity", "pressure_spike", "mayfly"], 4, 20);
+        for _ in 0..3 {
+            take(&mut g, "play");
+            if g.phase == Phase::Program {
+                take(&mut g, "choice");
+            }
+            take(&mut g, "continue");
+            take(&mut g, "continue");
+        }
+        g.points[0] = 4;
+        take(&mut g, "run");
+        let pumps = |g: &Game| {
+            menu(g)
+                .into_iter()
+                .filter(|a| a.dynamic == Some("pump"))
+                .collect::<Vec<_>>()
+        };
+        let offers = pumps(&g);
+        assert_eq!(
+            offers
+                .iter()
+                .map(|a| (a.rig, a.ability_mode))
+                .collect::<Vec<_>>(),
+            [
+                (Some(0), None),
+                (Some(1), None),
+                (Some(1), Some("threat-pump")),
+                (Some(2), None)
+            ]
+        );
+        g.apply(offers[1]).unwrap();
+        assert_eq!(pumps(&g), offers);
+        g.apply(offers[2]).unwrap();
+        assert_eq!(pumps(&g), [offers[0], offers[1], offers[3]]);
+    }
+
+    #[test]
+    fn boosts_survive_the_ob_prompt_when_event_horizon_trashes_itself() {
+        let mut g = encounter("event_horizon", &["marjanah", "unity"]);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        let pump = menu(&g)
+            .into_iter()
+            .find(|a| a.dynamic == Some("pump") && a.rig == Some(1))
+            .unwrap();
+        g.apply(pump).unwrap();
+        g.apply(pump).unwrap();
+        assert_eq!(strength(&g, 1), 5);
+        take(&mut g, "continue");
+        take(&mut g, "ability");
+        assert!(g.identity.ob.is_some());
+        assert!(g.run.as_ref().unwrap().encounter.is_none());
+        assert_eq!(strength(&g, 1), 5);
+        let decline = menu(&g)
+            .into_iter()
+            .find(|a| a.answer == Some(false))
+            .unwrap();
+        g.apply(decline).unwrap();
+        assert!(g.run.is_none());
+        assert_eq!(strength(&g, 1), 1);
+    }
+
+    #[test]
+    fn mic_click_preserves_prior_boosts_only_until_both_pass() {
+        let mut g = encounter("m_i_c", &["marjanah"]);
+        let pump = menu(&g)
+            .into_iter()
+            .find(|a| a.dynamic == Some("pump"))
+            .unwrap();
+        g.apply(pump).unwrap();
+        take(&mut g, "continue");
+        take(&mut g, "ability");
+        assert_eq!(strength(&g, 0), 2);
+        let pay = menu(&g)
+            .into_iter()
+            .find(|a| a.mode == Some("spend"))
+            .unwrap();
+        g.apply(pay).unwrap();
+        take(&mut g, "continue");
+        assert_eq!(strength(&g, 0), 2);
+        take(&mut g, "continue");
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(strength(&g, 0), 1);
     }
 
     #[test]

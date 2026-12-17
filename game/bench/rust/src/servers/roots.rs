@@ -1668,13 +1668,8 @@ pub(crate) fn success(g: &mut Game, server: &'static str) -> Result<(), &'static
     {
         return Err("Unsupported simultaneous Adrian Seis success triggers");
     }
-    if active(g, Some(server), "daily_quest") {
-        if g.phase == Phase::Trigger {
-            return Err("Unsupported Daily Quest success ordering");
-        }
-        if !crate::identity::defer_quest(g, server)? {
-            g.credits[1] += 2;
-        }
+    if active(g, Some(server), "daily_quest") && !crate::identity::defer_quest(g, server)? {
+        g.run.as_mut().unwrap().quest_payout = true;
     }
     g.servers
         .last_success
@@ -2648,6 +2643,27 @@ mod tests {
             .find(|a| test(a))
             .unwrap_or_else(|| panic!("{menu:?}"));
         g.apply(*action).unwrap();
+    }
+
+    #[test]
+    fn daily_quest_pays_after_nga_resolves() {
+        let mut g = remote(&["daily_quest"]);
+        let mut runner = test_game(Side::Runner, &["nga"], 4, 12);
+        pick(&mut runner, "play");
+        g.rig = runner.rig;
+        g.side = Side::Runner;
+        g.active = Side::Runner;
+        g.phase = Phase::ApproachServer;
+        let run = g.run.insert(Default::default());
+        run.server = "remote1";
+        run.successful = true;
+        let credits = g.credits[1];
+        crate::rig::success(&mut g, "remote1").unwrap();
+        success(&mut g, "remote1").unwrap();
+        assert_eq!((g.phase, g.credits[1]), (Phase::RigChoice, credits));
+        answer(&mut g, |a| a.answer == Some(false));
+        assert_eq!(g.credits[1], credits + 2);
+        assert!(g.run.is_none());
     }
 
     #[test]

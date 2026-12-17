@@ -747,6 +747,9 @@ impl Game {
         if self.run.is_some() && a.kind == "ability" && a.id == Some(self.identities[1]) {
             return crate::rig::offers::activate_identity(self, a);
         }
+        if !corp && a.kind == "ability" && a.other.is_some() && self.phase.window().is_some() {
+            return crate::rig::spree::activate(self, a);
+        }
         if self.run.is_some() && self.phase == Phase::Program {
             return crate::rig::replace(self, a);
         }

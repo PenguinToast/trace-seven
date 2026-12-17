@@ -71,10 +71,16 @@ test('replay requires one complete manual policy trace per scheduled game', () =
   const work = schedule('replay-a', 1)
   assert.equal(work.games, 2)
   const outcomes: unknown[] = []
+  const bypassed: number[][] = []
   const choices = work.pairs.map((pair, index) => {
     const a: number[] = []
+    const sent: number[] = []
+    bypassed.push(sent)
     for (const row of trace(pair, { seed: work.seed, index, mode: 'economy', limit: 6000 })) {
-      if (row.type === 'step') a.push(row.choice)
+      if (row.type === 'step') {
+        a.push(row.choice)
+        if (!row.step || row.actions.length !== 1 || row.actions[0].kind !== 'continue') sent.push(row.choice)
+      }
       if (row.type === 'end') outcomes.push(row)
     }
     return a
@@ -89,7 +95,15 @@ test('replay requires one complete manual policy trace per scheduled game', () =
   }
   assert.deepEqual(play(choices), outcomes)
   assert.throws(() => play(choices.slice(1)), /registration pair/)
-  assert.throws(() => play(choices, true), /manual trace/)
+  assert.deepEqual(play(bypassed, true), outcomes)
+  assert.ok(bypassed[1].length < choices[1].length)
+  const manual = { ...work, forced_passes: true }
+  const single = [...replay(manual, bypassed, 1)]
+  assert.deepEqual(single.at(-1), outcomes[1])
+  assert.equal(single.length, choices[1].length + 2)
+  assert.throws(() => [...replay(manual, bypassed, 2)], /Invalid replay deal/)
+  assert.throws(() => play(choices, true), /extra choices|invalid action/)
+  assert.throws(() => play([bypassed[0], bypassed[1].slice(0, -1)], true), /Missing or invalid/)
   assert.throws(() => play([choices[0].slice(0, -1), choices[1]]), /Missing or invalid/)
   assert.throws(() => play([[...choices[0], 0], choices[1]]), /extra choices/)
   assert.throws(() => play([[-1], choices[1]]), /invalid action/)

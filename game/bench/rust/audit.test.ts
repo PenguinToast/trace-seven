@@ -125,7 +125,7 @@ test('reject malformed or illegal transcripts and bind the chosen index even on 
     assert.throws(() => check({ ...req, deal }), /Invalid audit deal/)
   for (const choice of [-1, 0.5, 2, NaN])
     assert.throws(() => check({ ...req, choices: [choice] }), /Invalid audit choice/)
-  assert.throws(() => check({ ...req, choices: Array(6001).fill(0) }), /Invalid audit transcript/)
+  assert.throws(() => check({ ...req, choices: Array(24_001).fill(0) }), /Invalid audit transcript/)
   assert.throws(() => check({ ...req, complete: 1 as unknown as boolean }), /Invalid audit transcript/)
   assert.throws(() => auditor({ ...work, pairs: [[work.pairs[0][0], work.pairs[1][1]]] }), /registration/)
 })

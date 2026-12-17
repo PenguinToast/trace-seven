@@ -10,7 +10,7 @@ import unittest
 import numpy as np
 
 from native import schedules, Driver, HEADER, END, ROW, POLICY_MAGIC, PROFILE, LIVE_PROFILE, initialize
-from native_audit import audit_games, replace_games
+from native_audit import POLICY_LIMIT, audit_games, replace_games
 
 
 def frame(rows, terminals=()):
@@ -89,15 +89,20 @@ class ManualTests(unittest.TestCase):
         first = frame([(0, observation(0)), (1, observation(1))])
         first = HEADER.pack(POLICY_MAGIC + 1, len(first)-16, 2, 0) + first[16:]
         rows = frame([(2, observation(1)), (1, observation(0))])[16:]
-        terminal = END.pack(0, 1, 7) + (6).to_bytes(4, 'little')
-        second = HEADER.pack(POLICY_MAGIC + 1, len(terminal)+len(rows), 2, 1) + terminal + rows
         self.assertRaises(ValueError, driver(first).receive, 0)
-        d = driver(first + second)
-        d.forced_passes = True
-        d.receive(0)
-        d.send(0, [0, 0])
-        self.assertEqual(d.receive(0)['results'], [dict(i=0, winner='runner', steps=7, forced_passes=6)])
-        self.assertEqual(d.trace[0], [0])
+        for steps in (7, 7597, POLICY_LIMIT, POLICY_LIMIT + 1):
+            terminal = END.pack(0, 1, steps) + (steps - 1).to_bytes(4, 'little')
+            second = HEADER.pack(POLICY_MAGIC + 1, len(terminal)+len(rows), 2, 1) + terminal + rows
+            d = driver(first + second)
+            d.forced_passes = True
+            d.receive(0)
+            d.send(0, [0, 0])
+            if steps > POLICY_LIMIT:
+                self.assertRaises(ValueError, d.receive, 0)
+            else:
+                self.assertEqual(d.receive(0)['results'],
+                                 [dict(i=0, winner='runner', steps=steps, forced_passes=steps-1)])
+                self.assertEqual(d.trace[0], [0])
 
     def test_route_mixed_seats_and_reused_lane_through_complete_episodes(self):
         corp, runner = observation(0), observation(1)
