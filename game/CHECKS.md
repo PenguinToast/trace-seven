@@ -39,6 +39,10 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## End-of-turn discard spread · December 17, 2026
+
+See the [discard report](bench/discard-results.md) for both opponent views, the responsive matrix and measurements from background Chrome. When checking this interaction, watch the card through the midpoint of its flip and try starting the next turn while the cards are on screen. The Runner’s cards should show readable names. HQ discards must stay anonymous, including in announcements and replay.
+
 ## Connecting screen and public guides · December 17, 2026
 
 Walked through all 68 [responsive layouts](#responsive-ui-checks) in Chromium and WebKit, including short landscape phones, all ten iPhone Duo sizes, fold and safe-area overrides and both mixed-input modes. Held the initial connection and the lobby response separately. Checked that the guide links disappear when the game is ready and that the original mode buttons still work. Followed each link, reloaded the guide, opened lessons, Skirmish setup or the multiplayer sign-in prompt, went Back and used the wordmark to return home.

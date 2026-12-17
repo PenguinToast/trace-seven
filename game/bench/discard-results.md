@@ -1,0 +1,58 @@
+# End-of-turn discard spread
+
+## Does it meet 60 fps?
+
+Across warmed discards, **99.61%** of delivered frame intervals met 16.7 ms from the turn update through cleanup, compared with **99.72%** before. While the cards were actually moving, **99.70%** met the target (99.62% before). Chrome flagged zero partially updated frames during that movement. The p95 interval for the whole transition held at 16.67 ms in both layouts on both builds.
+
+| Warm frame delivery | Desktop before | Desktop after | Phone before | Phone after |
+| --- | ---: | ---: | ---: | ---: |
+| Over 16.7 ms during the whole transition | 7/1,263 | 11/1,976 | 0/1,199 | 4/1,902 |
+| Over 16.7 ms while cards moved | 5/683 | 3/1,007 | 0/632 | 3/967 |
+| Worst gap during movement | 41.7 ms | 25 ms | 16.7 ms | 33.3 ms |
+| Worst gap through cleanup | 41.7 ms | 108.3 ms | 16.7 ms | 33.3 ms |
+
+The new effect gives you longer to read without delaying your next action. That also means more frames per discard. The moving-card counts exclude the stationary pause. All counts exclude idle intervals when Chrome needed no new frame.
+
+Mounting the spread adds work after the board updates. Median main-thread time there was 7.3 ms on desktop and 3.5 ms on the emulated phone. Chrome could composite the cards, label and tint directly. The shared crop as a card leaves the hand still paints on the main thread.
+
+We repeated four scene pairs in reverse order. The 108 ms desktop gap started after the overlay disappeared, with only 0.28 ms of renderer CPU in that interval. It didn’t reproduce. Neither did the slower facedown takeoffs. The cost of showing public discards on desktop **did** repeat. Through the point where cards first appear, median CPU was 12.0 → 18.9 ms in the primary comparison and 18.5 → 22.6 ms in reverse. This spans two layer updates. The board update itself got slightly cheaper, then the spread appeared in a second update. There were occasional late frames during that appearance in both orders.
+
+Keep the wait for board scrolling to settle. We tried starting the spread in the same update whenever no pan was active. On a scrolled 568×320 mat, a turn-change scroll canceled the 1.4 s animation in its first 17 ms in both Chromium and WebKit. With the wait, the same spread played to completion and landed on the pile.
+
+An eight-card public discard at 667×320 took 8.6 s across three pages at the default speed. Changing pages on a warm repeat incurred no layouts or paints, and all 289 delivery intervals met the target. The first exposure had one 50 ms gap changing pages.
+
+### Setup
+
+Headless Chrome 149 used Metal on an M3 Max with hardware compositing and rasterization verified. Each trial watched a real opponent discard the same cards at the default Steady speed with decorative art loops off. Alternated builds across both seats, desktop and emulated touch, and one and three cards. Measured 16 first exposures and 32 warm repeats in the same matches. These are offscreen compositor deliveries on a shared Mac. Treat small differences cautiously.
+
+## Readability, privacy and input
+
+| Check | Result |
+| --- | --- |
+| Responsive matrix | 544/544 scenes with legal match snapshots. Both opponent views, one and eight cards, animated and reduced motion across 68 configurations from the [responsive checks](../CHECKS.md#responsive-ui-checks), including short landscape, safe areas and every iPhone Duo layout. |
+| Long names | 104/104 scenes in English and all 12 translations at 320×568 and 568×320. Every public title fit, including on the last of six pages. |
+| Final flip regression check | 256/256 animated Runner discards. One, three and eight cards on all 68 layouts, plus longest titles on the two small viewports. Checked which side was visible during the turn and the position and opacity at the transition to and from the stationary print. |
+| Live two-player matches | 36/36 in Chromium and WebKit at 320×568, 594×368 and 1440×900. Discard one, three or eight as either player. Inspect and reset the selection, confirm by touch or keyboard, start the next turn during the spread, and interrupt by rotating, scrolling or pressing Escape. |
+| Visibility | Only confirmed Grip discards show faces and announce names. HQ discards show anonymous backs and announce the count. Checked artwork, announcements, replay exports and imports, including an open-hand replay from the Runner seat. |
+| Mid-flip appearance | Sampled both engines through the turn, including either side of the edge-on frame. The sleeve covers the whole interior of the public card until the midpoint. Swapping the underlying artwork affected only the antialiased outline (within one CSS pixel of the edge). Hidden discards never mount artwork. |
+| Other reveals | R&D trashing faceup and facedown, damage to Grip, single cuts and multi-card recaps passed at 1440×900 and 382×580, including Escape and natural cleanup. |
+
+Decision buttons stay clear. On four layouts (320×568, 568×320, safe 667×320 and 812×320), the mat is only 188–225 px tall. To keep card titles legible, the caption can briefly cover resource or pile counts. The underlying controls still receive taps. These checks used emulated devices and live regions in the page. Physical phones and native screen readers were untested.
+
+The production build, `npm run check`, append-only release-note validation and 414 targeted engine, UI and replay tests passed.
+
+## Builds compared
+
+For reproducibility, start with `ed780960` and compare production clients from that revision (`20b70cb1`) and with just the discard changes applied (`b830baae`).
+
+The initial responsive matrix used `7d94d8f0`. The localized and live input checks used `ae14cd20`, which also guards the short fallback flight when another reveal takes precedence in an open-hand replay. The last change affects how the public cards swap sides while turning.
+
+The final flip checks, frame profile and recordings used `b830baae`. The videos sample two real instances of the game every 1/60 second to show pacing. Measure delivered frames separately with Chrome tracing.
+
+## Tracing a partial frame to the flip
+
+The first spread looked smooth at 60 fps, but on every warmed three-card phone trial Chrome reported two partial updates per card. They followed the card stagger and coincided with the instant each card turned edge-on. There was no corresponding layout, extra face paint or checkerboarding. By the last card's flip, the animated crop that lets a card lift clear of the hand had already finished.
+
+In four warmed trials per variant, Chrome flagged 24 partially updated slots around the flips with the original spread, 24 with two 90° turns, and zero when the public face remained paintable beneath the sleeve. All three had a 16.7 ms p95 delivery interval. A partial slot can include both a reported drop and a presentation at the same timestamp, so count each slot once.
+
+Relying on backface culling for that sleeve exposed a WebKit bug. It sometimes kept painting the sleeve past the midpoint, then popped to the art. The final spread sets the sleeve opacity to zero when the card reaches 90°. The back and front still rotate together at the same speed.

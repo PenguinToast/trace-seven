@@ -23,6 +23,7 @@ import { animateDraw, markHandArrivals } from './drawMotion.ts'
 import { drawBatches } from './drawFeedback.ts'
 import { animateRedraw } from './foldMotion.ts'
 import { animateDiscards, discardGrid } from './discardMotion.ts'
+import { opponentDiscard } from './opponentDiscard.ts'
 import { zoneMoves } from './zoneMoves.ts'
 import { animateZoneMoves } from './zoneMotion.ts'
 import { animateShuffle } from './shuffleMotion.ts'
@@ -72,7 +73,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   const damage = useDamageCue()
   const [counters] = useState(() => new CounterMotion())
   const stopArc = useRef<FlightStop | undefined>(undefined)
-  const lossFlight = useRef<FlightStop | undefined>(undefined)
+  const receiptFlight = useRef<FlightStop | undefined>(undefined)
   const [pileFlights] = useState(() => groupFlights())
   const [runs] = useState(() => new RunMotion())
   const stopTrace = useRef<(() => void) | undefined>(undefined)
@@ -80,8 +81,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     plays.clear()
     runs.clear()
     pileFlights()
-    lossFlight.current?.()
-    lossFlight.current = undefined
+    receiptFlight.current?.()
+    receiptFlight.current = undefined
     stopArc.current?.()
     stopTrace.current?.()
     stopBoardAnimations()
@@ -153,6 +154,10 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const archived = trash.flatMap(e => rdLosses(e, v.side))
     let grip: CardLoss[] | undefined
     const { transfers, discards, reveals } = showPile && !rewound && p !== v ? zoneMoves(events, p, v, openFan) : { transfers: [], discards: [], reveals: [] }
+    // An older tape without public IDs keeps its original trip to the pile.
+    // Keep just one reading area when a discard itself triggers a loss.
+    const theirs = discards.length ? discards.filter(d => d.side === far) : discards
+    const spread = theirs.length && !archived.length && !reveals.length && (far === 'corp' || theirs.every(d => d.id))
     const picker = grid.current
     const payment = paid.current
     if (v !== p || rewound) {
@@ -165,21 +170,21 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     for (const e of transfers) if (e.handUid) handArrivals.add(e.handUid)
     // The Runner can keep playing while the Corp reads a loss. Only
     // supersede it when another receipt or a new prompt needs the space.
-    if (lossFlight.current && (rewound || p !== v)) {
-      if (rewound || !showPile || archived.length || reveals.length || (v.prompt && v.prompt !== p.prompt) ||
+    if (receiptFlight.current && (rewound || p !== v)) {
+      if (rewound || !showPile || spread || archived.length || reveals.length || (v.prompt && v.prompt !== p.prompt) ||
           (v.traceBid && !p.traceBid)) {
-        lossFlight.current()
-        lossFlight.current = undefined
-      } else if (!advanceFlight(lossFlight.current)) lossFlight.current = undefined
+        receiptFlight.current()
+        receiptFlight.current = undefined
+      } else if (!advanceFlight(receiptFlight.current)) receiptFlight.current = undefined
     }
     function showTrash() {
       const stop = animateTrash(trash, archived, p, v, positions.current, cardArt, payment)
-      if (archived.length) lossFlight.current = stop
+      if (archived.length) receiptFlight.current = stop
       else pileFlights.add(stop)
     }
     function showDamage() {
       const stop = animateDamage(hits, p, v, positions.current, cardArt, grip)
-      if (grip) lossFlight.current = stop
+      if (grip) receiptFlight.current = stop
       else pileFlights.add(stop)
     }
     if (rewound || events.length || transfers.length || v.winner || v.turn !== p.turn) {
@@ -275,8 +280,15 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         else followPlay(slot)
       }
     }
+    function showDiscards(still = false) {
+      if (!discards.length) return
+      if (spread) receiptFlight.current = opponentDiscard(table.current!, far, theirs, positions.current, cardArt)
+      const slips = spread ? discards.filter(d => d.side !== far) : discards
+      if (!still && slips.length) pileFlights.add(animateDiscards(slips, p, positions.current, picker, cardArt))
+    }
     if (document.documentElement.classList.contains('still')) {
       if (archived.length) showTrash()
+      showDiscards(true)
       if (grip) showDamage()
       plays.clear()
       positions.current.clear()
@@ -340,7 +352,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     }
     if (hits.length && !v.winner) showDamage()
     if (trash.length) showTrash()
-    if (discards.length) track(animateDiscards(discards, p, positions.current, picker, cardArt))
+    showDiscards()
     for (const redraw of redraws) track(animateRedraw(redraw, p, positions.current, cardArt))
     for (const draw of draws) {
       // Stage the artwork in event order without delaying input.

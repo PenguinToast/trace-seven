@@ -105,7 +105,7 @@ Use [motionLifecycle.ts](motionLifecycle.ts) for Web Animations on the board. Re
 | --- | --- | --- |
 | A beam, caption or transient highlight | `clearFlight` | Clears immediately |
 | A card already on its way to a pile or score area | `finishDeparture` | Speeds up from its current frame |
-| A card trashed from R&D or lost to damage in the Corp view | [`readLosses`](lossMotion.ts) | Keeps its reading time while the same space is available. A new receipt or prompt takes priority. |
+| A public reveal or a facedown discard spread | `trackReceipt` | Speeds up on input. Keeps its reading time through automatic moves while the same space is available. A new receipt or prompt takes priority. |
 | A card landing in a hand | `trackArrivals` in [handOrigins.ts](handOrigins.ts) | Speeds up while preserving a possible departure |
 | A card waiting for a decision | `trackFlight` with `input: 'keep'` | Keeps moving until confirmation or natural completion |
 | Two surfaces turning inside the same fan | `trackLocalMotion` | Continues through input and scrolling |
@@ -117,6 +117,20 @@ For viewport effects, pass the elements whose scrolling would invalidate the coo
 When a flight uses the mat itself as an anchor, the browser can adjust the scroll position as a hand closes a gap. Allow a queued event at the original position or a shift up by at most one pixel if the vertical scroll range shrank. Measure from takeoff so several small scrolls can’t accumulate. Horizontal scrolling still clears the flight. Check this by confirming sabotage with the Corp hand scrolled fully into view on a short phone.
 
 `trackFlight` owns all animations in the batch. It cleans up on completion or cancellation of the longest animation, or an explicit `end`. Use `startTogether` when two surfaces have to match frame for frame. `input: 'finish'` accelerates a running batch without seeking it. Supply `advance` only if you can check that the destination remains valid. Use `groupFlights` to keep ownership of effects still finishing across revisions.
+
+### Show end-of-turn discards
+
+As Corp, you see an anonymous sleeve leave the Grip before the discarded card turns faceup in the [spread](opponentDiscard.ts). As Runner, you see a fan of Corp sleeves and the number going to Archives. Gather cards intact and pulse the destination. Reserve the cut and sparks for trashing. The discarding player keeps the [flight from their picker](discardMotion.ts).
+
+Use each confirmed hand-to-pile transfer once, in selection order. It carries the public Runner printing. Its original Grip slot stays private. A discard trigger can install that card before the count reaches the log, so reading the top of the Heap could reveal a different card. Older tapes without those public printings keep their existing count-only flight.
+
+On narrow mats, split public discards into pages so names stay legible. For a hidden batch, show the exact count with at most five sleeves. Reduced motion shows stationary pages.
+
+Keep the public artwork paintable under the opaque sleeve and hide the sleeve when it turns edge-on. Check both sides of a flip in Chromium and WebKit. An animation that relies on backface culling can look correct at rest while showing a mirrored surface in flight. A hidden HQ discard should never have a face under its sleeve.
+
+During the reading pause, use a flat copy at the final size so enlarging a small moving texture doesn’t soften the print. Start its clock with the flight so the two surfaces meet at the same pose.
+
+See the [discard checks and frame measurements](../../bench/discard-results.md) for how the spread fits on short boards and what to compare when changing its timing or rendering.
 
 ## Move the same card twice
 

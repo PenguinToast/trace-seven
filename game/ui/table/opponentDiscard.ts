@@ -1,0 +1,167 @@
+import { cards } from '../../catalog.ts'
+import { msg } from '../../engine/messages.ts'
+import type { Side } from '../../types.ts'
+import type { Artwork } from '../cards/artwork.ts'
+import { cardFlight, cardReveal, pose, type CardFlight } from './cardFlight.ts'
+import { handOrigin, takeHandSlot, type HandSlot } from './handOrigins.ts'
+import { holdHand, liftHand, part } from './handPickup.ts'
+import { boardFlash, midX, midY, previousFace } from './motionElements.ts'
+import { afterBoardScroll, appendEffect, trackReceipt } from './motionLifecycle.ts'
+import { motionCard, motionText } from './motionText.ts'
+import { pileDestination, pilePath, receiptArea } from './pileAnchor.ts'
+import type { DiscardMove } from './zoneMoves.ts'
+import './opponentDiscard.css'
+
+const { turn, face, peak, peakScale, settle, release } = cardReveal
+
+type Point = { x: number; y: number }
+type Position = Point & { width: number; angle: number }
+
+// Deal each copy to its reading position, then gather the intact cards.
+function spreadPath(from: Keyframe, { x, y, angle }: Position, pile: Point, read: number) {
+  const span = read + 255
+  const rest = pose(x, y, angle, 1)
+  const frames: Keyframe[] = [
+    { ...from, easing: 'cubic-bezier(.28,0,.22,1)' },
+    { ...pose(x, y - 3, angle, peakScale), offset: peak / span, easing: 'ease-in-out' },
+    { ...rest, offset: settle / span },
+    { ...rest, opacity: 0, offset: settle / span },
+    { ...rest, opacity: 0, offset: read / span },
+    { ...rest, offset: read / span },
+  ]
+  const dx = pile.x - x, dy = pile.y - y, bend = Math.min(58, Math.hypot(dx, dy) * .18)
+  for (let j = 1; j <= 20; j++) {
+    const t = j / 20, u = t * t * (3 - 2 * t), bow = 4 * u * (1 - u)
+    frames.push({
+      ...pose(x + dx * u, y + dy * u - bend * bow,
+        angle * (1 - u) + Math.sign(dx) * 8 * bow, 1 - .76 * u, Math.min(1, 6 * (1 - t))),
+      offset: (read + 255 * t) / span,
+    })
+  }
+  return { frames, span }
+}
+
+// Scale during flight can leave the compositor using a small raster
+// for the whole pause. Hand off at the identical pose to a flat print.
+type Flight = { slot?: HandSlot; from: Keyframe; at: Position; pile: Point; delay: number; read: number }
+function flyCard(batch: CardFlight, side: Side, rest: HTMLElement, print: HTMLElement,
+  { slot, from, at, pile, delay, read }: Flight) {
+  const { fx } = batch, { width } = at
+  const parent = slot ? liftHand(batch, slot, delay) : batch.layer
+  const sheet = part(parent, 'discardSheet', 0, 0)
+  sheet.style.width = width + 'px'
+  const back = previousFace(side)
+  if (slot) back.classList.add('departingBack')
+  sheet.append(back)
+  if (side === 'runner') {
+    const front = print.cloneNode(true) as HTMLElement
+    sheet.append(front)
+    // Swap sides explicitly. WebKit can keep showing the top sleeve
+    // past 90° if we rely on backface culling during this flight.
+    fx(back, [
+      { rotate: 'y 0deg', opacity: 1 }, { opacity: 1, offset: .5 },
+      { opacity: 0, offset: .5 }, { rotate: 'y 180deg', opacity: 0 },
+    ], face - turn, delay + turn, 'ease-in-out')
+    fx(front, [{ rotate: 'y -180deg' }, { rotate: 'y 0deg' }], face - turn, delay + turn, 'ease-in-out')
+  }
+  const { frames, span } = spreadPath(from, at, pile, read)
+  fx(sheet, frames, span, delay)
+  fx(rest, [
+    { opacity: 0, easing: 'step-end' }, { opacity: 1, offset: settle / read, easing: 'step-end' }, { opacity: 0 },
+  ], read, delay)
+}
+
+export function opponentDiscard(table: HTMLElement, side: Side, group: DiscardMove[],
+  positions: Map<string, DOMRect>, art: Artwork) {
+  const still = document.documentElement.classList.contains('still')
+  const hidden = side === 'corp'
+  // Consume only anonymous outgoing sleeves. An open replay hand can
+  // supply positions and faces for HQ. Neither belongs in this spread.
+  const slots = still ? [] : group.map(() => takeHandSlot(positions, side))
+  const fan = handOrigin(positions, side)
+  const hold = holdHand(slots.filter(slot => !!slot))
+  return afterBoardScroll(table, () => {
+    const arena = table.querySelector<HTMLElement>('.arena')!
+    const mat = arena.getBoundingClientRect(), area = receiptArea(mat, 240)
+    const pile = pileDestination(table, side, mat, 'discard')
+    const batch = cardFlight('opponentDiscard', { fill: still ? 'none' : 'both' })
+    const { layer, fx } = batch
+    layer.dataset.side = side
+    const light = hidden ? '#ffb879' : '#73f5d7'
+    layer.style.setProperty('--light', light)
+    const tint = part(layer, 'discardTint', area.x, area.y)
+    Object.assign(tint.style, { width: area.width + 'px', height: area.height + 'px' })
+    // Folded seats have no fan. Read the fallback hand anchor only once.
+    const hand = !still && !fan && slots.some(s => !s) ? pileDestination(table, side, mat, 'hand') : undefined
+    const room = area.width - 8, cx = midX(area)
+    const total = group.length
+    // One short fan and an exact count for hidden discards. Public ones
+    // paginate in choice order so even a whole grip has readable titles.
+    const shown = hidden ? Math.min(5, total) : total
+    const perPage = hidden ? shown : Math.max(1, Math.min(5, Math.floor(room / 106)))
+    function fade(el: HTMLElement, start: number, end: number) {
+      if (still) {
+        el.style.opacity = '0'
+        fx(el, [{ opacity: 1 }, { opacity: 1 }], end - start, start)
+        return
+      }
+      const edge = 85 / (end - start)
+      fx(el, [{ opacity: 0 }, { opacity: 1, offset: edge },
+        { opacity: 1, offset: 1 - edge }, { opacity: 0 }], end - start, start)
+    }
+    let arrival = 0
+    for (let i = 0; i < shown; i += perPage) {
+      const n = Math.min(shown - i, perPage)
+      const page = part(layer, 'discardPage', 0, 0)
+      const titles = part(page, 'discardNames', 0, 0)
+      const step = Math.min(190, room / n)
+      const width = Math.min(hidden ? 90 : n === 1 ? 169 : 138, step - 6, (area.height - 102) * .715)
+      const half = width / .715 / 2, y = midY(area) - 13
+      titles.style.setProperty('--name-space', (area.bottom - y - half - 6) + 'px')
+      const header = part(page, 'discardHeading', cx, y - half - 19)
+      header.style.maxWidth = room + 'px'
+      header.textContent = motionText(msg('Discarded {0}', total))
+      if (shown > perPage) header.textContent += ' · ' + (i + 1) + '–' + (i + n)
+      pilePath(header, hidden ? 'HQ' : 'Grip')
+      const start = arrival
+      const leave = start + (hidden ? 470 + 75 * (n - 1) : n === 1 ? release : release + 160 * n)
+      arrival = leave + (still ? 0 : 255 + 22 * (n - 1))
+      if (still) fade(page, start, arrival)
+      else {
+        fade(header, start + 35, leave + 85)
+        fade(titles, start + face - 76 + (n - 1) * 44, leave + 85)
+      }
+      for (let j = 0; j < n; j++) {
+        const id = hidden ? undefined : group[i + j].id
+        const card = id && cards[id]
+        const u = j - (n - 1) / 2
+        const x = cx + u * (hidden ? width * .54 : step), angle = u * (hidden ? 9 : 1.8)
+        const delay = start + j * 44, slot = slots[i + j]
+        if (card || (hidden && !j)) {
+          const tag = part(titles, 'discardTitle', hidden ? cx : x, y + half + 4)
+          tag.textContent = card ? motionCard(card) : motionText(msg('Facedown'))
+          tag.style.width = (hidden || n === 1 ? Math.min(245, room) : step - 4) + 'px'
+        }
+        const at = { x, y: y + Math.abs(u) * 3, width, angle }
+        const rest = part(page, 'discardRest', at.x, at.y)
+        rest.style.width = width + 'px'
+        rest.style.rotate = angle + 'deg'
+        const print = previousFace(side, card ? { uid: '', id } : undefined, art)
+        if (card) print.classList.add('discardPrint')
+        else if (slot) print.classList.add('departingBack')
+        rest.append(print)
+        if (still) continue
+        const box = slot?.box ?? fan
+        const from = pose(box ? midX(box) : hand!.x, box ? midY(box) : hand!.y,
+          slot?.angle ?? 0, (slot?.width ?? 42) / width, slot && !i ? 1 : 0)
+        const read = leave - delay + (n - j - 1) * 22
+        flyCard(batch, side, rest, print, { slot, from, at, pile, delay, read })
+      }
+    }
+    fade(tint, still ? 0 : 60, arrival)
+    if (pile.el && !still)
+      batch.moves.push(boardFlash(pile.el, { color: light, style: 'halo', ms: 263, delay: arrival, peak: .24 }))
+    appendEffect(table, layer)
+    return trackReceipt(batch, new Map([[arena, mat]]), pile.el ? [pile.el] : [], still)
+  }, { receipt: true, hold })
+}

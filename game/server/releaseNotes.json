@@ -1159,5 +1159,12 @@
     "changes": [
       "In Hard Skirmish, the Corp looks several turns ahead to decide whether protecting HQ or R&D is worth delaying its next score."
     ]
+  },
+  {
+    "id": "opponent-turn-discards",
+    "title": "End-of-turn discards",
+    "changes": [
+      "When your opponent discards at the end of their turn, the cards now fan out. You see the Runner’s discards faceup and the Corp’s facedown."
+    ]
   }
 ]

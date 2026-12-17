@@ -145,6 +145,27 @@ export function startTogether(moves: Animation[]) {
   if (start !== null) for (const move of moves) move.startTime = start
 }
 
+// Automatic moves can leave a readable receipt in place. A reframe
+// invalidates its screen coordinates even if the same cards are present.
+export function trackReceipt({ layer, moves }: { layer: Element; moves: Animation[] },
+  bounds: Map<Element, DOMRect>, anchors: Element[], still?: boolean, restore?: () => void) {
+  if (!still) startTogether(moves)
+  const stop = trackFlight(moves, () => {
+    layer.remove()
+    restore?.()
+  }, [...bounds.keys(), ...anchors], { input: still ? undefined : 'finish' })
+  stop.advance = () => {
+    if (!layer.isConnected) return false
+    for (const [el, box] of bounds) {
+      const now = el.getBoundingClientRect()
+      if (Math.abs(box.top - now.top) >= 1 || Math.abs(box.left - now.left) >= 1 ||
+          Math.abs(box.width - now.width) >= 1 || Math.abs(box.height - now.height) >= 1) return false
+    }
+    return true
+  }
+  return stop
+}
+
 // Some sequences have a designated end cue (e.g. the face of a run
 // event docking). Otherwise wait for the longest staggered animation.
 type FlightOptions = {

@@ -196,6 +196,22 @@ test('Both replay seats keep the right copy’s temporary strength after Fully b
   }
 })
 
+test('HQ discards depart anonymously even when replaying with open hands on the Runner side', () => {
+  const g = fixture(true)
+  start(g)
+  for (let i = 0; i < 3; i++) step(g, 'credit')
+  step(g, 'end-turn')
+  const before = g.frame().omni!
+  step(g, 'select')
+  const after = g.frame().omni!
+  function discards(side: 'corp' | 'runner') {
+    const from = { ...before, side }, to = { ...after, side }
+    return zoneMoves(boardEvents(from, to), from, to, true).discards
+  }
+  assert.ok(discards('corp')[0].uid)
+  assert.deepEqual(discards('runner').map(d => [d.uid, d.id]), [[undefined, undefined]])
+})
+
 test('Magdalene’s discard resolves in pick order before the install, once per replay perspective', async () => {
   const g = fixture()
   identity(g, 'magdalene_keino_chemutai_cryptarchitect')
@@ -214,16 +230,30 @@ test('Magdalene’s discard resolves in pick order before the install, once per 
   step(g, 'select', b)
   const installed = g.frame()
   for (const seat of ['runner', 'corp'] as const) {
-    const [from, choice, after] = await replayViews(seat,
+    const file = recording(seat,
       [before[seat], offered[seat], installed[seat]],
       ['Hand', 'Discard two', 'Install Cezve'],
     )
+    const { tape } = await importReplay(json(file))
+    const [from, choice, after] = (await importReplay(replayJSON(tape))).tape.views
     const first = zoneMoves(boardEvents(from, choice), from, choice)
     assert.deepEqual(first.discards.map(m => m.uid), seat === 'runner' ? chosen : [undefined, undefined])
+    assert.deepEqual(first.discards.map(m => m.id), [a.id, b.id])
     assert.deepEqual(first.transfers, [])
     const resolved = boardEvents(choice, after)
     assert.ok(resolved.some(e => e.kind === 'discard' && e.count === 2))
     assert.deepEqual(zoneMoves(resolved, choice, after).discards, [])
+  }
+  const view = offered.corp
+  const withoutPrints = view.events!.map(e => e.kind === 'transfer' ? { ...e, id: undefined } : e)
+  const views = [before.corp, { ...view, events: withoutPrints }]
+  const [hand, legacy] = await replayViews('corp', views)
+  assert.deepEqual(zoneMoves(boardEvents(hand, legacy), hand, legacy).discards.map(m => m.id), [undefined, undefined])
+
+  for (const invalid of [{ side: 'corp' }, { from: 'deck' }, { destination: 'hand' }, { id: 'invalid' }]) {
+    const events = view.events!.map(e => e.kind === 'transfer' && e.id ? { ...e, ...invalid } : e)
+    const file = { ...recording('corp', views), views: [before.corp, { ...view, events }] }
+    await assert.rejects(importReplay(json(file)), /Invalid position/)
   }
 })
 
