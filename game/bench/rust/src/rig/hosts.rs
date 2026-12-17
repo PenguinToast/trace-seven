@@ -157,6 +157,14 @@ pub(crate) fn saci(g: &mut Game, site: Site) {
 }
 
 pub(crate) fn purge(g: &mut Game) {
+    purge_inner(g, false);
+}
+
+pub(crate) fn flyswatter(g: &mut Game) {
+    purge_inner(g, true);
+}
+
+fn purge_inner(g: &mut Game, flyswatter: bool) {
     // The first purge of a turn pays every copy already in the Corp's
     // score area. Scoring a later copy does not reset this event.
     if g.rig.last_purge.replace(g.serial) != Some(g.serial) {
@@ -208,16 +216,27 @@ pub(crate) fn purge(g: &mut Game) {
         return;
     };
     if let Some(second) = sources.next() {
-        if g.run.is_some()
-            || g.phase != super::Phase::Action
-            || g.active != Side::Corp
-            || g.resolving.is_some()
-            || !g.rig.triggers.is_empty()
+        let resume = if flyswatter
+            && g.run.is_some()
+            && g.phase == super::Phase::ApproachIce
+            && g.side == Side::Corp
         {
+            super::Phase::ApproachIce
+        } else if g.run.is_none()
+            && g.phase == super::Phase::Action
+            && g.active == Side::Corp
+            && g.resolving.is_none()
+        {
+            super::Phase::Response
+        } else {
+            g.rig.unsupported_purge = true;
+            return;
+        };
+        if !g.rig.triggers.is_empty() || g.rig.purging.is_some() {
             g.rig.unsupported_purge = true;
             return;
         }
-        g.rig.purging = true;
+        g.rig.purging = Some(resume);
         g.rig.triggers.extend(
             [first, second]
                 .into_iter()

@@ -234,22 +234,25 @@ impl Queue {
                         } else if card(current(g).ice).id != "kessleroid"
                             || crate::rig::hosts::attached(g, current(g).site, "hush")
                         {
-                            if !self.waiting.is_empty()
-                                || crate::servers::roots::active(
-                                    g,
-                                    Some(current(g).site.0),
-                                    "zato_city_grid",
-                                )
-                            {
+                            // Later copies lose their shared host before they
+                            // can resolve. Other simultaneous effects still
+                            // require their own continuation.
+                            if self.waiting.iter().any(|source| {
+                                !matches!(*source, Source::Rig(j)
+                                    if g.rig.pieces[j].host == Some(current(g).site)
+                                        && card(g.rig.pieces[j].id).id == "chisel")
+                            }) || crate::servers::roots::active(
+                                g,
+                                Some(current(g).site.0),
+                                "zato_city_grid",
+                            ) {
                                 return Err("Unsupported simultaneous Chisel host trash reactions");
                             }
-                            trash_encountered(g)?;
-                            if g.winner.is_none() && !crate::run::finish_if_vanished(g) {
-                                g.phase = Phase::Movement;
-                                g.side = Side::Runner;
-                                g.passed = false;
+                            trash_encountered(g, Resume::Chisel)?;
+                            if g.phase == Phase::Damage {
+                                return Ok(());
                             }
-                            return Ok(());
+                            return after_chisel(g);
                         }
                         return self.advance(g);
                     }

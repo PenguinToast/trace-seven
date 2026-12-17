@@ -136,7 +136,7 @@ pub struct Rig {
     stargate: Option<usize>,
     tool: Option<breach_tools::Prompt>,
     pub(crate) unsupported_purge: bool,
-    purging: bool,
+    purging: Option<Phase>,
     last_purge: Option<u32>,
     tree_install: bool,
     pub(crate) run_click: Option<u32>,
@@ -2608,7 +2608,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if let Some(tag) = g.rig.tag {
         return tag.resolve(g, a);
     }
-    if let Some((_, resume, _)) = g.rig.charge {
+    if let Some((source, resume, optional)) = g.rig.charge {
         let mut legal = Vec::new();
         choices(g, &mut legal);
         if !legal.contains(&a) {
@@ -2625,6 +2625,9 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         g.rig.charge = None;
         g.phase = resume;
+        if source == g.identities[RUNNER] && resume == Phase::Initiation && optional {
+            return crate::run::sync_start(g);
+        }
         if resume == Phase::Trigger {
             return resume_triggers(g);
         }
@@ -3253,7 +3256,7 @@ impl Trigger {
             purpose: Some("order"),
             trigger: Some(if g.rig.install_triggers.is_some() {
                 "install"
-            } else if g.rig.purging {
+            } else if g.rig.purging.is_some() {
                 "purge"
             } else if g.rig.ending_action {
                 "actionEnd"
@@ -3404,7 +3407,7 @@ impl Trigger {
         if let Some(counters) = g.rig.install_triggers {
             return equipment::resolve_install(g, i, counters);
         }
-        if g.rig.purging {
+        if g.rig.purging.is_some() {
             hosts::purge_listener(g, i);
             return Ok(());
         }
@@ -3600,11 +3603,13 @@ pub fn choice_phase(g: &Game) -> &'static str {
     if let Some((_, resume)) = g.rig.buffer {
         return resume.name();
     }
-    if g.rig.drawing.is_some() && g.rig.install_triggers.is_none() {
+    if let Some(selection) = g.rig.drawing
+        && g.rig.install_triggers.is_none()
+    {
         if g.rig.ending_run {
             return "run-end";
         }
-        return draw::window(g).map_or("success", |phase| phase.name());
+        return draw::run_phase(selection);
     }
     if g.rig.loading_on_steal {
         return "breach";
@@ -3648,7 +3653,9 @@ pub fn choice_phase(g: &Game) -> &'static str {
 }
 
 pub fn trigger_phase(g: &Game) -> &'static str {
-    if g.rig.install_triggers.is_some() {
+    if let Some(window) = g.rig.purging {
+        window.name()
+    } else if g.rig.install_triggers.is_some() {
         choice_phase(g)
     } else if g.rig.ending_run {
         "run-end"
@@ -3726,8 +3733,8 @@ pub(crate) fn resume_triggers(g: &mut Game) -> Result<(), &'static str> {
     if g.rig.install_triggers.take().is_some() {
         return nested::resume(g, false);
     }
-    if std::mem::take(&mut g.rig.purging) {
-        g.phase = Phase::Response;
+    if let Some(window) = g.rig.purging.take() {
+        g.phase = window;
         g.side = Side::Corp;
         return Ok(());
     }
@@ -4040,6 +4047,53 @@ mod tests {
         }
         assert_eq!(g.deal.runner.hand.len(), 2);
         assert!(few.deal.runner.hand.is_empty());
+    }
+
+    #[test]
+    fn flyswatter_returns_corp_approach_priority_after_both_purge_orders() {
+        let mut g = game(&[]);
+        let ice = id("flyswatter").unwrap();
+        g.servers.sites[0].ice.push(crate::servers::Installed {
+            id: ice,
+            instance: 1,
+            rezzed: false,
+            faceup_agenda: false,
+            seen: false,
+            advancement: 0,
+            credit: 0,
+            power: 0,
+            serial: 1,
+            extra: Default::default(),
+        });
+        let program = id("physarum_entangler").unwrap();
+        for _ in 0..2 {
+            place(&mut g, program, 0, Some(("hq", true, 0))).unwrap();
+        }
+        g.apply(action(&g, "run")).unwrap();
+        for _ in 0..3 {
+            g.apply(action(&g, "continue")).unwrap();
+        }
+        g.apply(action(&g, "rez")).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::Trigger, Side::Runner));
+        assert_eq!(trigger_phase(&g), "approach-ice");
+        let mut order = vec![];
+        g.actions(&mut order);
+        assert_eq!(order.len(), 2);
+        for choice in order {
+            assert_eq!(choice.trigger, Some("purge"));
+            let mut branch = g.clone();
+            branch.apply(choice).unwrap();
+            assert_eq!(branch.discard[1], [program; 2]);
+            assert_eq!(
+                (branch.phase, branch.side),
+                (Phase::ApproachIce, Side::Corp)
+            );
+            branch.apply(action(&branch, "continue")).unwrap();
+            assert_eq!(
+                (branch.phase, branch.side),
+                (Phase::ApproachIce, Side::Runner)
+            );
+        }
     }
 
     #[test]
@@ -5502,6 +5556,37 @@ mod tests {
     }
 
     #[test]
+    fn gourmand_holds_the_trashed_access_until_class_act_finishes() {
+        let mut g = game(&["gourmand", "the_class_act", "tailgate"]);
+        let accessed = id("hedge_fund").unwrap();
+        g.deal.corp.hand = vec![accessed; 3];
+        play(&mut g, "play");
+        play(&mut g, "play");
+        g.apply(action(&g, "play")).unwrap();
+        to_access(&mut g);
+        let mut choices = vec![];
+        g.actions(&mut choices);
+        g.apply(*choices.iter().find(|a| a.access_rig == Some(0)).unwrap())
+            .unwrap();
+        assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Runner));
+        assert_eq!(choice_phase(&g), "breach");
+        assert_eq!(g.run.as_ref().unwrap().visible_access(&g), Some(accessed));
+        assert_eq!(g.run.as_ref().unwrap().index, 1);
+        assert_eq!(g.discard[0], [accessed]);
+        assert!(g.deal.runner.hand.is_empty());
+        g.actions(&mut choices);
+        assert_eq!(choices.len(), 2);
+        for choice in choices {
+            let mut branch = g.clone();
+            branch.apply(choice).unwrap();
+            assert_eq!(branch.deal.runner.deck.last().copied(), choice.id);
+            assert_eq!(branch.deal.runner.hand.len(), 1);
+            assert_eq!(branch.phase, Phase::Access);
+            assert_eq!(branch.run.as_ref().unwrap().index, 2);
+        }
+    }
+
+    #[test]
     fn tailgate_hq_multiaccess_and_gourmand_use_the_same_physical_rig_slot() {
         let mut g = game(&["gourmand", "tailgate"]);
         g.deal.corp.hand = vec![id("tithe").unwrap(); 4];
@@ -6401,6 +6486,36 @@ mod tests {
             assert!(!branch.effect.sync_tag);
             assert_eq!(branch.tags, 0);
         }
+    }
+
+    #[test]
+    fn sync_waits_for_padma_and_checks_credits_after_the_charge() {
+        let mut g = game(&["environmental_testing"]);
+        play(&mut g, "play");
+        g.rig.pieces[0].power = Some(3);
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        g.identities[1] = id("captain_padma_isbister_intrepid_explorer").unwrap();
+        g.credits[1] = 3;
+        g.delayed.lockdown = id("sync_rerouting").ok();
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        let rd = *menu.iter().find(|a| a.server == Some("rd")).unwrap();
+        g.apply(rd).unwrap();
+        assert_eq!((g.phase, g.tags), (Phase::RigChoice, 0));
+        let mut skip = g.clone();
+        skip.apply(action(&skip, "choice")).unwrap();
+        assert_eq!((skip.phase, skip.tags), (Phase::Identity, 1));
+        skip.apply(action(&skip, "choice")).unwrap();
+        assert_eq!((skip.phase, skip.side), (Phase::Initiation, Side::Runner));
+        assert_eq!(skip.rig.pieces[0].power, Some(3));
+
+        g.apply(action(&g, "select")).unwrap();
+        assert_eq!((g.phase, g.credits[1]), (Phase::Effect, 12));
+        assert!(g.rig.pieces.is_empty());
+        g.actions(&mut menu);
+        g.apply(*menu.iter().find(|a| a.answer == Some(true)).unwrap())
+            .unwrap();
+        assert_eq!((g.phase, g.credits[1], g.tags), (Phase::Initiation, 8, 0));
     }
 
     #[test]

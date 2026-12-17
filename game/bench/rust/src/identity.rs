@@ -731,10 +731,26 @@ pub(crate) fn first_mark_success(g: &mut Game, server: &str) -> bool {
     false
 }
 
-fn argus(g: &Game) -> Option<CardId> {
+pub(crate) fn argus(g: &Game) -> Option<CardId> {
     g.delayed
         .lockdown
         .filter(|&id| card(id).id == "argus_crackdown")
+}
+
+pub(crate) fn argus_order(g: &Game) -> Option<Action> {
+    let id = argus(g)?;
+    let slot = crate::run::other_cards(g, Side::Corp)
+        .enumerate()
+        .filter_map(|(i, c)| (c == id).then_some(i))
+        .last();
+    Some(Action {
+        kind: "choice",
+        purpose: Some("order"),
+        trigger: Some("success"),
+        id: Some(id),
+        corp_other: slot,
+        ..Default::default()
+    })
 }
 
 pub(crate) fn defer_quest(g: &mut Game, server: &str) -> Result<bool, &'static str> {
@@ -826,17 +842,7 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
             site: Some(site),
             ..base
         });
-        if let Some(id) = argus(g) {
-            let slot = crate::run::other_cards(g, Side::Corp)
-                .enumerate()
-                .filter_map(|(i, c)| (c == id).then_some(i))
-                .last();
-            out.push(Action {
-                id: Some(id),
-                corp_other: slot,
-                ..base
-            });
-        }
+        out.extend(argus_order(g));
         return;
     }
     if ordering_trash(g) {

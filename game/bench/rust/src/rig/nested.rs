@@ -7,6 +7,7 @@ enum AfterMemory {
     Knickknack(i16),
     Operation,
     Encounter,
+    Upkeep,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -440,6 +441,13 @@ pub(crate) fn operation_memory(g: &mut Game) -> Result<(), &'static str> {
     free_memory(g, AfterMemory::Operation)
 }
 
+pub(super) fn upkeep_memory(g: &mut Game) -> Result<(), &'static str> {
+    if g.rig.nested.resume.is_some() || !g.rig.ending_turn {
+        return Err("Unsupported nested upkeep memory selection");
+    }
+    free_memory(g, AfterMemory::Upkeep)
+}
+
 pub(crate) fn encounter_memory(g: &mut Game) -> Result<(), &'static str> {
     if g.rig.nested.resume.is_some() {
         return Err("Unsupported nested encounter memory selection");
@@ -800,6 +808,9 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             if matches!(after, AfterMemory::Encounter) {
                 g.rig.nested.resume = None;
                 return crate::encounter::finish_printed(g);
+            }
+            if matches!(after, AfterMemory::Upkeep) {
+                return super::companions::resume(g);
             }
             let AfterMemory::Knickknack(printed) = after else {
                 crate::effects::finish(g);

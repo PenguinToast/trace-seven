@@ -9,6 +9,7 @@ pub(super) enum Resume {
     Vic,
     Untag,
     Shelter,
+    Gourmand(crate::deal::CardId),
     Raindrops,
     Event,
     Bahia,
@@ -60,6 +61,7 @@ impl Selection {
             Resume::EndTurn => g.finish_turn(),
             Resume::Vic => return finish_vic(g),
             Resume::Shelter => return super::resources::resume_install(g),
+            Resume::Gourmand(id) => return crate::run::after_trash(g, id),
             Resume::Raindrops => {
                 g.credits[1] += 3;
                 crate::run::finish(g);
@@ -126,10 +128,15 @@ pub(super) fn interrupt(g: &mut Game, count: usize, resume: Resume) -> Result<bo
     Ok(false)
 }
 
-pub(super) fn window(g: &Game) -> Option<Phase> {
-    match g.rig.drawing?.resume {
-        Resume::Window(phase) => Some(phase),
-        _ => None,
+pub(crate) fn gourmand(g: &mut Game, id: crate::deal::CardId) -> Result<bool, &'static str> {
+    interrupt(g, 1, Resume::Gourmand(id))
+}
+
+pub(super) fn run_phase(selection: Selection) -> &'static str {
+    match selection.resume {
+        Resume::Window(phase) => phase.name(),
+        Resume::Gourmand(_) => "breach",
+        _ => "success",
     }
 }
 

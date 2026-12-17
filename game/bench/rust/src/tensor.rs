@@ -124,6 +124,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         Phase::Damage => g.damage.as_ref().unwrap().run_phase(),
         Phase::Identity | Phase::Replace if let Some(off) = g.identity.synapse => off.run_phase(),
         Phase::Replace if crate::encounter::placing(g) => "encounter-ice",
+        Phase::Replace if run.vaporframe.is_some() => "breach",
         Phase::Replace | Phase::Program if g.servers.agenda_id().is_some() => "breach",
         Phase::Finished if let Some(phase) = run.lost_in_window => phase.name(),
         Phase::Finished if crate::encounter::resolving_pass(g) => "movement",
@@ -616,6 +617,7 @@ impl Encoder {
             {
                 g.servers.agenda_id()
             } else if g.phase == Phase::AccessChoice
+                || (g.phase == Phase::Replace && r.vaporframe.is_some())
                 || (g.phase == Phase::Damage
                     && (run_phase(g, r) == "breach" || r.other_root.is_some()))
                 || g.identity.access_reality

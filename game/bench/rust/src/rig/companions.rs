@@ -188,13 +188,17 @@ pub(super) fn resolve(g: &mut Game, slot: usize, a: Action) -> Result<(), &'stat
             let p = &g.rig.pieces[target];
             // remove_source archives Cupellation's borrowed Corp card
             // faceup. It is neither a separate install nor a Runner trash.
-            if g.rig.memory() + super::equipment::memory(p.id) > g.rig.max_memory()
-                || !g.rig.nested.held(target).is_empty()
+            if !g.rig.nested.held(target).is_empty()
                 || g.rig.faceup_hosted(p) != p.cupellation.as_slice()
             {
-                return Err("Unsupported Companion trash with memory or hosted cards");
+                return Err("Unsupported Companion trash with hosted cards");
             }
             trash_source(g, target);
+            // Resolve the game-mandated program trash before the next
+            // turn-end trigger. Removing a host may already have freed MU.
+            if g.rig.memory() > g.rig.max_memory() {
+                return super::nested::upkeep_memory(g);
+            }
         }
         _ if a.answer == Some(false) => trash_source(g, slot),
         "fencer_fueno" => g.credits[RUNNER] -= 1,
@@ -340,6 +344,33 @@ mod tests {
         assert_eq!(g.archives_public, [true]);
         assert_eq!(g.discard[RUNNER], [id("cupellation").unwrap()]);
         assert_eq!(g.rig.pieces.len(), 1);
+        assert_eq!((g.active, g.phase), (Side::Corp, Phase::Start));
+    }
+
+    #[test]
+    fn poemu_losing_hermes_checks_memory_before_the_next_companion() {
+        let mut g = installed(&["paladin_poemu", "hermes", "trickster_taka"]);
+        for name in ["cezve", "shibboleth", "shibboleth", "revolver", "revolver"] {
+            crate::rig::place(&mut g, id(name).unwrap(), 0, None).unwrap();
+        }
+        assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 5));
+        g.rig.pieces[0].credit = 3;
+        g.rig.pieces[2].credit = 3;
+        crate::rig::turn_end(&mut g).unwrap();
+        pick(&mut g, |a| a.trigger == Some("turnEnd") && a.rig == Some(0));
+        pick(&mut g, |a| a.rig == Some(1));
+        assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 4));
+        let mut options = Vec::new();
+        g.actions(&mut options);
+        assert_eq!(options.len(), 5);
+        pick(&mut g, |a| a.id == id("cezve").ok());
+        assert_eq!(g.rig.memory(), 4);
+        assert_eq!(crate::rig::focus_id(&g), id("trickster_taka").ok());
+        assert_eq!(
+            g.discard[RUNNER],
+            [id("hermes").unwrap(), id("cezve").unwrap()]
+        );
+        pick(&mut g, |a| a.answer == Some(false));
         assert_eq!((g.active, g.phase), (Side::Corp, Phase::Start));
     }
 

@@ -393,6 +393,24 @@ fn ganked(g: &mut Game, a: Action) -> Result<(), &'static str> {
     crate::encounter::start(g, site)
 }
 
+fn finish_reward(g: &mut Game) -> Result<(), &'static str> {
+    let r = g.run.as_mut().unwrap();
+    let (id, draw) = r.trash_reward.take().ok_or("Missing access trash reward")?;
+    r.vaporframe = None;
+    g.side = Side::Runner;
+    g.phase = Phase::Access;
+    super::finish_trash_effects(g, id, draw)
+}
+
+pub(crate) fn replace_vaporframe(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    crate::servers::replace(g, a)?;
+    match g.phase {
+        Phase::Replace => Ok(()),
+        Phase::Response => finish_reward(g),
+        _ => Err("Unsupported Vaporframe trigger after replacement"),
+    }
+}
+
 pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let r = g.run.as_ref().unwrap();
     if let Some((_, draw)) = r.trend {
@@ -430,7 +448,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.phase = Phase::Access;
         return super::next(g);
     }
-    if let Some((id, draw)) = r.trash_reward {
+    if let Some((id, _)) = r.trash_reward {
         let mut menu = vec![];
         options(g, &mut menu);
         if g.side != Side::Corp || !menu.contains(&a) {
@@ -438,6 +456,9 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         if let Some(hand) = r.vaporframe {
             utility::free_install(g, hand, a)?;
+            if g.phase == Phase::Replace {
+                return Ok(());
+            }
             if g.phase != Phase::Effect {
                 return Err("Unsupported nested Vaporframe installation during access");
             }
@@ -462,12 +483,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.credits[0] += 2;
             }
         }
-        let r = g.run.as_mut().unwrap();
-        r.trash_reward = None;
-        r.vaporframe = None;
-        g.side = Side::Runner;
-        g.phase = Phase::Access;
-        return super::finish_trash_effects(g, id, draw);
+        return finish_reward(g);
     }
     if r.stolen_focus.is_some() {
         if !a.answer.ok_or("Missing Thule payment decision")? {
@@ -971,6 +987,30 @@ mod tests {
                 Some(&id("send_a_message").unwrap())
             );
         }
+    }
+
+    #[test]
+    fn message_can_retire_unique_ice_on_the_breached_server() {
+        let mut g = rd(&["send_a_message", "hedge_fund"]);
+        let mut previous = unrezzed_ice("lycian_multi_munition");
+        previous.rezzed = true;
+        previous.instance = 81;
+        g.servers.sites[1].ice.push(previous);
+        g.servers.sites[0]
+            .ice
+            .push(unrezzed_ice("lycian_multi_munition"));
+        choose(&mut g, 0);
+        choose(&mut g, 0);
+        assert_eq!(g.phase, Phase::Agenda);
+        assert!(g.servers.sites[1].ice.is_empty());
+        assert_eq!(g.discard[0], [id("lycian_multi_munition").unwrap()]);
+        assert_eq!(menu(&g).len(), 7);
+        choose(&mut g, 5);
+        assert_eq!((g.phase, g.side), (Phase::Access, Side::Runner));
+        assert_eq!(g.servers.sites[0].ice[0].extra.lycian_types, 6);
+        let r = g.run.as_ref().unwrap();
+        assert_eq!(r.position, 0);
+        assert_eq!(r.visible_access(&g), id("hedge_fund").ok());
     }
 
     #[test]
@@ -1561,6 +1601,28 @@ mod tests {
                 .iter()
                 .any(|a| { a.server == Some("remote1") && a.credit_cost == Some(0) })
         );
+        let destination = menu(&ice)
+            .into_iter()
+            .find(|a| a.server == Some("remote1"))
+            .unwrap();
+        ice.apply(destination).unwrap();
+        assert_eq!((ice.side, ice.phase), (Side::Corp, Phase::Replace));
+        let run = ice.run.as_ref().unwrap();
+        assert_eq!(crate::tensor::run_phase(&ice, run), "breach");
+        assert_eq!(run.visible_access(&ice), id("vaporframe_fabricator").ok());
+        let choices = menu(&ice);
+        assert_eq!(choices.len(), 2);
+        for action in choices {
+            let mut branch = ice.clone();
+            branch.apply(action).unwrap();
+            assert!(branch.run.is_none());
+            assert_eq!((branch.side, branch.phase), (Side::Runner, Phase::Response));
+            assert_eq!(
+                branch.servers.sites[3].ice.len(),
+                1 + usize::from(action.site.is_none())
+            );
+            assert_eq!(branch.credits[0], 0);
+        }
         g.apply(offers[0]).unwrap();
         assert_eq!(
             g.run.as_ref().unwrap().visible_access(&g),

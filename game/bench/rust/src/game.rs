@@ -823,6 +823,10 @@ impl Game {
         if self.phase == Phase::Agenda {
             return crate::corp::resolve_agenda(self, a);
         }
+        if self.phase == Phase::Replace && self.run.as_ref().is_some_and(|r| r.vaporframe.is_some())
+        {
+            return crate::run::breach_cards::replace_vaporframe(self, a);
+        }
         if self.phase == Phase::Replace && self.servers.agenda_id().is_some() {
             crate::servers::replace(self, a)?;
             return crate::corp::agendas::after_install(self);

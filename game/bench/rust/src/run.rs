@@ -478,11 +478,20 @@ fn begin(g: &mut Game, server: &'static str, free: bool) -> Result<(), &'static 
         return Ok(());
     }
     crate::rig::run_start(g)?;
+    // The active Runner gets Padma's optional charge before the Corp
+    // resolves SYNC. Check available credits only after charging.
+    if g.rig.charge != Some((g.identities[1], Phase::Initiation, true)) {
+        sync_start(g)?;
+    }
+    crate::servers::roots::agendas::start(g)
+}
+
+pub(crate) fn sync_start(g: &mut Game) -> Result<(), &'static str> {
     if g.delayed
         .lockdown
         .is_some_and(|id| card(id).id == "sync_rerouting")
     {
-        if g.phase != Phase::Initiation {
+        if g.phase != Phase::Initiation || !g.servers.subscriptions.is_empty() {
             return Err("Unsupported simultaneous SYNC triggers");
         }
         if crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= 4 {
@@ -492,7 +501,7 @@ fn begin(g: &mut Game, server: &'static str, free: bool) -> Result<(), &'static 
             g.effect.sync_tag = crate::identity::take_tag(g)?;
         }
     }
-    crate::servers::roots::agendas::start(g)
+    Ok(())
 }
 
 /// A remote disappears as soon as its last installed card leaves. Keep the
@@ -871,10 +880,7 @@ pub(crate) fn after_sacrifice(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(crate) fn after_manifold(g: &mut Game) -> Result<(), &'static str> {
-    if g.delayed
-        .lockdown
-        .is_some_and(|id| card(id).id == "argus_crackdown")
-    {
+    if crate::identity::argus(g).is_some() {
         let server = g.run.as_ref().unwrap().server;
         if g.servers
             .iter()
@@ -890,6 +896,14 @@ pub(crate) fn after_manifold(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(crate) fn after_argus(g: &mut Game) -> Result<(), &'static str> {
+    // When Argus was selected before the identity, keep its original face
+    // through every damage reaction. A flatline never reaches this point.
+    if !g.run.as_ref().unwrap().central_order.is_empty() {
+        if crate::identity::argus(g).is_none() || g.run.as_ref().unwrap().central_order != [None] {
+            return Err("Unsupported remaining central reactions after Argus");
+        }
+        crate::servers::roots::utility::resolve_central(g, None)?;
+    }
     // With Argus chosen first, damage can flatline the Runner before this payout.
     crate::identity::pay_quest(g);
     if crate::rig::breach_tools::replace(g)? {
@@ -1707,6 +1721,13 @@ pub(crate) fn finish_trash_effects(
 ) -> Result<(), &'static str> {
     // The entire trash event resolves before Gourmand draws.
     if draw {
+        if crate::rig::draw::gourmand(g, id)? {
+            // Retain the accessed card, not the next card in the vacated slot.
+            let run = g.run.as_mut().ok_or("Missing Gourmand breach")?;
+            run.slot = None;
+            run.stolen_focus = Some(id);
+            return Ok(());
+        }
         g.deal.draw(false, 1)?;
     }
     after_trash(g, id)
@@ -1894,6 +1915,45 @@ mod tests {
             .find(|a| f(a))
             .unwrap_or_else(|| panic!("Missing {:?} action: {rows:?}", g.phase));
         g.apply(action).unwrap();
+    }
+
+    #[test]
+    fn argus_order_preserves_earth_station_face_through_damage_reactions() {
+        let mut g = test_game(Side::Corp, &["palisade", "hedge_fund"], 3, 10);
+        pick(&mut g, |a| a.hand == Some(0) && a.server == Some("hq"));
+        g.identities[0] = id("earth_station_sea_headquarters").unwrap();
+        g.identity.flipped = true;
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::ApproachServer;
+        g.deal.runner.hand = vec![
+            id("steelskin_scarring").unwrap(),
+            id("sure_gamble").unwrap(),
+        ];
+        g.servers.removed.push(id("petty_cash").unwrap());
+        g.delayed.lockdown = id("argus_crackdown").ok();
+        g.run = Some(Run {
+            server: "hq",
+            ..Run::default()
+        });
+        breach(&mut g).unwrap();
+        let mut order = Vec::new();
+        g.actions(&mut order);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].id, Some(g.identities[0]));
+        assert_eq!(order[1].corp_other, Some(1));
+        for a in order {
+            let mut branch = g.clone();
+            assert_eq!(a.trigger, Some("success"));
+            branch.apply(a).unwrap();
+            assert_eq!(branch.phase, Phase::Damage);
+            assert_eq!(branch.identity.flipped, a.corp_other.is_some());
+            pick(&mut branch, |a| a.answer == Some(true));
+            assert_eq!(branch.discard[1].len(), 2);
+            assert!(!branch.identity.flipped);
+            assert!(branch.run.as_ref().unwrap().central_order.is_empty());
+            assert_eq!(branch.phase, Phase::Access);
+        }
     }
 
     #[test]
@@ -2197,6 +2257,18 @@ mod tests {
                 ..Default::default()
             });
             g.phase = Phase::Access;
+            if rezzed {
+                let mut b = g.clone();
+                b.identities[0] = id("epiphany_analytica_nations_undivided").unwrap();
+                let before = b.identity.power;
+                pick(&mut b, |a| a.access == Some("trash"));
+                assert_eq!(b.identity.power, before + 1);
+                pick(&mut b, |a| a.access == Some("steal"));
+                assert_eq!(crate::corp::agendas::focus(&b)["id"], "tucana");
+                pick(&mut b, |a| a.answer == Some(false));
+                assert_eq!(b.identity.power, before + 1);
+                assert!(b.run.is_none());
+            }
             pick(&mut g, |a| a.access == Some("trash"));
             assert_eq!(
                 g.run.as_ref().unwrap().removed_tucana.len(),
