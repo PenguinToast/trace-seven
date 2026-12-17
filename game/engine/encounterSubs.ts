@@ -11,7 +11,7 @@ export function iceSubs(g: Game, ice: Piece, mode?: 'unsuppressed'): Subroutine[
   const base = typeof subs === 'function' ? subs(g, ice) : ruleIndex().printedRows(ice.card, subs)
   if (ice.marks.suppressHost && !mode) return base
   const r = g.run
-  const before = r?.phase === 'encounter-ice' && r.ice === ice ? r.beforeSubs : undefined
+  const before = r?.phase === 'encounter-ice' && displayedIce(r) === ice ? r.beforeSubs : undefined
   const extra = r?.gainedSubs?.[ice.uid]
   return before || extra ? [...(before ?? []), ...base, ...(extra ?? [])] : base
 }
@@ -57,12 +57,21 @@ export function replacementSub(g: Game, observe?: (source: Piece) => void) {
   }
 }
 
+// The rules can still refer to a prior encounter after a swap. Installing
+// the original copy again assigns it a fresh uid. Never link the new
+// face-down card to the old encounter through that private object identity.
+export function displayedIce(r: Run) {
+  if (r.replacementIce || (r.phase === 'movement' && r.pastIce && r.pastIce.uid !== r.ice?.uid))
+    return undefined
+  return r.ice
+}
+
 // A settled row retains its instruction, even if a replacement has
 // since left play. Use this same list for the board and stat changes.
 export function displayedSubs<T>(g: Game, ice: Piece, replacement: Subroutine | undefined,
   visit: (instruction: Subroutine, noEnd?: number, row?: EncounterSub) => T) {
   const r = g.run
-  if (r?.ice !== ice || !(r.subs.length || r.phase === 'encounter-ice'))
+  if (!r || displayedIce(r) !== ice || !(r.subs.length || r.phase === 'encounter-ice'))
     return g.subs(ice).map(s => visit(s))
   return r.subs.map(row => {
     const { instruction, noEnd } = liveInstruction(row, replacement, r.flags.noEtr)

@@ -396,6 +396,8 @@ export function* passIce(path: Path): Flow {
   // the old ice, but the Runner passes the new ice in its position.
   if (r.replacementIce && site.ice[r.position - 1] === r.replacementIce) {
     r.ice = ice = r.replacementIce
+    // Fired and broken rows belong to the departed ice alone.
+    r.subs = []
     r.flags.lastFullyBroken = 0
   }
   delete r.replacementIce

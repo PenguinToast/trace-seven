@@ -9,6 +9,7 @@ import { beforeApproach, nextApproach } from './approachPass.ts'
 import { offerKey, pricedChoice } from './choices.ts'
 import { nextIce } from './priority.ts'
 import { publicAction } from './projection.ts'
+import { displayedIce } from './encounterSubs.ts'
 
 type Offer = NonNullable<View['prepare']>
 type Target = { game: Match; when: Offer['when']; window: Stop }
@@ -57,16 +58,22 @@ function target(g: Match, d: Decision, side: Side, pending?: Prepared): Target |
   return { game: g, when: d.priority === 'first' ? 'pass' : rez ? 'rez' : 'act', window: d.window }
 }
 
+function responseIce(g: Match, window?: Stop) {
+  return window === 'inward' ? nextIce(g) : g.run && displayedIce(g.run)
+}
+
 export function quoteWindow(g: Match, d: Decision) {
   const r = g.run
-  return offerKey(r && d.window === 'inward' ? { ...r, ice: nextIce(g) } : r, d)
+  // Both the visible offer and its action keys must use the public slot.
+  const ice = responseIce(g, d.window)
+  return offerKey(r && r.ice !== ice ? { ...r, ice } : r, d)
 }
 
 export function prepareResponse(g: Match, d: Decision, side: Side, generation: number | string, pending?: Prepared) {
   const at = target(g, d, side, pending)
   if (!at) return
   const { game, window, when } = at
-  const ice = window === 'inward' ? nextIce(game) : game.run?.ice
+  const ice = responseIce(game, window)
   const conditional = when === 'act' || when === 'rez' || when === 'resolve'
   const options = conditional ? [] : windowAbilities(game, side, window)
   const decision = { side, phase: priorityPhase(window), window, options }
