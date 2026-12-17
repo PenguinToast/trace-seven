@@ -28,6 +28,7 @@ from model import Policy, checkpoint_version, load, save, schema
 from progress import add_progress, advantage_rms, ordinary_stats, score_weight
 from opportunities import opportunity_stats
 from workers import WorkerPool
+from ready import DispatchLog
 
 
 def report(**values):
@@ -195,12 +196,21 @@ def rollout_jobs(args, iteration, rng):
 def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None, events=None):
     model = networks['net']
     graphs = {k: RolloutGraphs(net, args.bf16) for k, net in networks.items()} if args.cuda_graphs else None
+    dispatch = None
+    if args.ready_ms is not None or args.replay_dispatch is not None:
+        dispatch = DispatchLog(args.output.with_suffix('.dispatch.jsonl'), args.iterations,
+                               args.workers, args.ready_ms or 0., args.replay_dispatch)
     # No scripted players in the league. Even on the imitation branch,
     # promote for transfer to unseen opponents and keep Hard out of PPO.
     for iteration in range(args.iterations):
         started = time.monotonic()
         jobs = rollout_jobs(args, iteration, rng)
-        results, trajectories = play(arena_config(args), jobs, networks, sample=True, record=True, pool=pool, graphs=graphs)
+        config = arena_config(args)
+        plan = dispatch.plan(iteration, config, jobs) if dispatch else None
+        results, trajectories = play(config, jobs, networks, sample=True, record=True, pool=pool,
+                                     graphs=graphs, schedule=plan)
+        if dispatch:
+            report(dispatch=dispatch.verify(iteration, plan, results, trajectories))
         if args.profile and graphs:
             report(cumulative_graphs={k: dict(sizes=sorted(g.entries), replays=g.replays, fallback=g.fallback)
                                       for k, g in graphs.items()})
@@ -462,6 +472,10 @@ def arguments(argv=None):
             p.add_argument('--max-steps', type=positive, default=3000)
             levels = ['easy', 'medium', 'hard', 'guarded']
             if mode == 'ppo':
+                dispatch = p.add_mutually_exclusive_group()
+                dispatch.add_argument('--ready-ms', type=float,
+                                      help='batch available workers after at most this many extra milliseconds')
+                dispatch.add_argument('--replay-dispatch', type=Path, help='replay and check a recorded PPO worker order')
                 p.add_argument('--registration-prefix', action='store_true',
                                help='send the two deck registrations once per job with --binary and v2')
                 p.add_argument('--resident', action='store_true', help='stage the frozen PPO rollout once per update')
@@ -509,6 +523,11 @@ def arguments(argv=None):
                 p.add_argument('--results', type=Path, help='new file for per-deal results')
                 p.add_argument('--control-cache', type=Path, help='fixed reference store for dev or confirm')
     args = parser.parse_args(argv)
+    if args.mode == 'ppo' and (args.ready_ms is not None or args.replay_dispatch):
+        if min(args.workers, args.parallel, args.games) < 2 or args.groups != 1:
+            parser.error('Ready dispatch requires multiple workers, games and slots in a single group')
+        if args.ready_ms is not None and (not math.isfinite(args.ready_ms) or args.ready_ms < 0):
+            parser.error('Expected a finite nonnegative delay')
     if args.mode == 'ppo' and args.registration_prefix and (not args.binary or args.version != 2):
         parser.error('--registration-prefix requires --binary and --version 2')
     if args.mode == 'ppo' and args.beliefs and args.belief_mode:
