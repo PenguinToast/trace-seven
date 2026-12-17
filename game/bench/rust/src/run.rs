@@ -4,6 +4,7 @@ use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 
 mod breach_cards;
+pub(crate) use breach_cards::{after_steal, corp_reactions};
 
 #[derive(Clone, Debug, Default)]
 pub struct Run {
@@ -28,6 +29,10 @@ pub struct Run {
     stolen: bool,
     pub(crate) stolen_focus: Option<CardId>,
     pub(crate) recovering: bool,
+    pub(crate) protected: Vec<CardId>,
+    pub(crate) no_break: Vec<usize>,
+    pub(crate) restricted_ice: Option<crate::servers::Site>,
+    pub(crate) access_lock: bool,
     amaze: bool,
 }
 
@@ -69,13 +74,13 @@ pub fn initiate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         .find(|s| s.id == server)
         .ok_or("Unknown server")?;
     let position = s.ice.len();
-    let credits = if g.resolving.is_some_and(|id| card(id).id == "overclock") {
-        5
-    } else {
-        0
+    let credits = match g.resolving.map(|id| card(id).id.as_str()) {
+        Some("overclock") => 5,
+        Some("concerto") => g.effect.credits,
+        _ => 0,
     };
     if credits > 0 && g.bad_pub > 0 {
-        return Err("Unsupported combined Overclock and bad publicity payment");
+        return Err("Unsupported combined event and bad publicity payment");
     }
     if g.resolving.is_none() {
         g.clicks[1] -= 1;
@@ -93,12 +98,15 @@ pub fn initiate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         ..Run::default()
     });
     g.phase = Phase::Initiation;
+    crate::servers::roots::run_start(g)?;
     crate::rig::run_start(g)
 }
 
 pub(crate) fn finish(g: &mut Game) {
     if let Some(r) = &mut g.run {
-        if g.resolving.is_some_and(|id| card(id).id == "overclock") {
+        if g.resolving
+            .is_some_and(|id| matches!(card(id).id.as_str(), "overclock" | "concerto"))
+        {
             r.expired_event_credits.get_or_insert(r.credits);
         }
         r.credits = 0;
@@ -142,6 +150,9 @@ fn choose(g: &mut Game, index: usize) -> Result<(), &'static str> {
         .unwrap()
         .focused(g)
         .ok_or("Invalid access target")?;
+    if g.run.as_ref().unwrap().access_lock || g.run.as_ref().unwrap().protected.contains(&id) {
+        return Err("Unsupported restricted access");
+    }
     let r = g.run.as_mut().unwrap();
     r.index += 1;
     g.identity.accessed = true;
@@ -150,6 +161,9 @@ fn choose(g: &mut Game, index: usize) -> Result<(), &'static str> {
 }
 
 pub(crate) fn next(g: &mut Game) -> Result<(), &'static str> {
+    if std::mem::take(&mut g.identity.after_steal) {
+        g.identity.power += 1;
+    }
     let r = g.run.as_mut().unwrap();
     r.slot = None;
     r.stolen_focus = None;
@@ -162,6 +176,15 @@ pub(crate) fn next(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
+    // The approach-server priority window is still on Archives.
+    if g.resolving
+        .is_some_and(|id| card(id).id == "maintenance_access")
+    {
+        let run = g.run.as_mut().unwrap();
+        if run.server == "archives" {
+            run.server = "hq";
+        }
+    }
     let server = g.run.as_ref().unwrap().server;
     if g.phase != Phase::Toll && g.phase != Phase::RootChoice {
         let s = g.servers.iter().find(|s| s.id == server).unwrap();
@@ -182,7 +205,11 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
         }
     }
     if g.servers.iter().any(|other| {
-        other.id != server && other.root.iter().any(|p| p.faceup() && p.advancement > 0)
+        other.id != server
+            && other
+                .root
+                .iter()
+                .any(|p| card(p.id).id == "sacrifice_zone_expansion" && p.advancement > 0)
     }) {
         return Err("Unsupported Sacrifice Zone Expansion success trigger");
     }
@@ -216,13 +243,32 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
     g.success = true;
     crate::identity::success(g, server);
     crate::rig::success(g, server)?;
-    if g.phase == Phase::Trigger {
+    crate::servers::roots::success(g, server)?;
+    if matches!(g.phase, Phase::Trigger | Phase::Effect | Phase::RigChoice) {
         return Ok(());
     }
     after_success(g)
 }
 
 pub(crate) fn after_success(g: &mut Game) -> Result<(), &'static str> {
+    if crate::identity::on_success(g) {
+        return Ok(());
+    }
+    if g.delayed.lockdown.is_some() {
+        let server = g.run.as_ref().unwrap().server;
+        if g.servers
+            .iter()
+            .any(|s| s.id == server && !s.ice.is_empty())
+        {
+            crate::encounter::damage(g, 2)?;
+            if g.winner.is_some() {
+                return Ok(());
+            }
+        }
+    }
+    if crate::effects::before_breach(g)? {
+        return Ok(());
+    }
     if g.resolving
         .is_some_and(|id| card(id).id == "pinhole_threading")
     {
@@ -237,13 +283,17 @@ pub(crate) fn after_success(g: &mut Game) -> Result<(), &'static str> {
         finish(g);
         return Ok(());
     }
-    if crate::identity::before_breach(g) {
-        return Ok(());
-    }
-    begin_access(g)
+    crate::effects::breach::begin(g)
 }
 
 pub(crate) fn begin_access(g: &mut Game) -> Result<(), &'static str> {
+    if crate::rig::tags::access(g) {
+        return Ok(());
+    }
+    access_counted(g)
+}
+
+pub(crate) fn access_counted(g: &mut Game) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
     let n = r.central;
     match r.server {
@@ -384,6 +434,7 @@ fn remove_accessed(g: &mut Game, terminal: bool) -> Result<CardId, &'static str>
     let i = r.slot.take().ok_or("Missing access")?;
     let (id, shifted) = if r.root {
         let old = g.servers.remove_root((r.server, false, i), !terminal);
+        g.bad_pub += old.extra.hosted_bad_pub;
         (old.id, &mut r.roots)
     } else {
         match r.server {
@@ -410,7 +461,10 @@ fn payment(g: &mut Game, cost: i16, contribution: Option<i16>) -> Result<bool, &
         return Err("Cannot afford access cost");
     }
     if cost > 0 && r.credits > 0 && g.credits[1] > 0 && contribution.is_none() {
-        if !g.resolving.is_some_and(|id| card(id).id == "overclock") {
+        if !g
+            .resolving
+            .is_some_and(|id| matches!(card(id).id.as_str(), "overclock" | "concerto"))
+        {
             return Err("Unsupported bad publicity access funding split");
         }
         g.phase = Phase::Funding;
@@ -430,6 +484,29 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
     let id = r.focused(g).ok_or("Invalid access")?;
     let p = card(id);
     let tool = action.access_rig;
+    if action.access == Some("ability") && action.purpose == Some("host") {
+        let k = tool.ok_or("Missing hosting program")?;
+        if !g
+            .rig
+            .pieces
+            .get(k)
+            .is_some_and(|p| card(p.id).id == "cupellation" && p.cupellation.is_none())
+            || p.kind == Kind::Agenda
+            || action.credit_cost != Some(1)
+        {
+            return Err("Invalid Cupellation host");
+        }
+        if r.credits > 0 || r.root {
+            return Err("Unsupported Cupellation funding or installed card host");
+        }
+        if g.credits[1] < 1 {
+            return Err("Cannot pay Cupellation cost");
+        }
+        g.credits[1] -= 1;
+        let hosted = remove_accessed(g, false)?;
+        g.rig.pieces[k].cupellation = Some(hosted);
+        return next(g);
+    }
     if let Some(k) = tool
         && (action.access != Some("trash")
             || p.kind == Kind::Agenda

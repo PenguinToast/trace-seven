@@ -4,55 +4,33 @@ use crate::game::{Action, Game, Phase};
 use crate::servers::{Installed, Site};
 use serde_json::Value;
 
-pub(crate) fn corp_start(g: &mut Game) -> Result<(), &'static str> {
-    if g.servers.clone_power >= 2 {
-        return Err("Unsupported Au Co turn-start search");
-    }
-    let countdowns = g
-        .servers
-        .iter()
-        .flat_map(|s| &s.ice)
-        .filter(|p| p.rezzed && card(p.id).id == "envelopment")
-        .count();
-    if countdowns > 1
-        || countdowns == 1
-            && (card(g.identities[0]).id == "au_co_the_gold_standard_in_clones"
-                || g.servers.iter().flat_map(|s| &s.root).any(|p| {
-                    p.rezzed
-                        && matches!(
-                            card(p.id).id.as_str(),
-                            "svyatogor_excavator"
-                                | "nico_campaign"
-                                | "refuge_campaign"
-                                | "bladderwort"
-                        )
-                }))
-    {
-        return Err("Unsupported Envelopment turn-start order");
-    }
-    for server in &mut g.servers.sites {
-        for ice in &mut server.ice {
-            if ice.rezzed && card(ice.id).id == "envelopment" {
-                ice.power = ice.power.saturating_sub(1);
-            }
-        }
-    }
-    Ok(())
-}
-
 pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    if crate::rig::hosts::attached(g, site, "hush") {
+        return Err("Unsupported suppression on rez with Hush");
+    }
+    crate::rig::hosts::saci(g, site);
     let p = g.servers.get_mut(site).ok_or("Missing rezzed ice")?;
     let name = card(p.id).id.as_str();
     match name {
         "envelopment" => p.power = 4,
         "piranhas" => g.bad_pub += 1,
+        "logjam" => {
+            let mut kinds = Vec::new();
+            for (&id, &public) in g.discard[0].iter().zip(&g.archives_public) {
+                let kind = card(id).kind;
+                if public && !kinds.contains(&kind) {
+                    kinds.push(kind);
+                }
+            }
+            p.advancement += 1 + kinds.len() as u8;
+        }
         _ => {}
     }
     if !g.run.as_ref().is_some_and(|r| r.server == site.0) {
         return Ok(());
     }
     match name {
-        "flyswatter" => g.rig.purge(),
+        "flyswatter" => crate::rig::purge(g),
         "ping" => {
             if g.phase != Phase::ApproachIce && card(g.identities[0]).id == "nbn_reality_plus" {
                 return Err("Unsupported nested tag bonus on rez");
@@ -61,9 +39,28 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
                 g.servers.rez_offer = Some(site);
             }
         }
-        "anemone" if !g.deal.corp.hand.is_empty() => {
+        "ablative_barrier"
+            if g.points.iter().any(|&x| x >= 3)
+                && g.deal.corp.hand.iter().chain(&g.discard[0]).any(|&id| {
+                    card(id).kind != crate::catalog::Kind::Agenda
+                        && crate::servers::can_install(g, id)
+                }) =>
+        {
+            return Err("Unsupported Ablative Barrier install");
+        }
+        "klevetnik" if g.rig.has_kind(crate::catalog::Kind::Resource) => {
+            return Err("Unsupported Klevetnik resource suppression");
+        }
+        "unsmiling_tsarevna" => {
             if g.phase != Phase::ApproachIce {
-                return Err("Unsupported nested Anemone rez");
+                return Err("Unsupported nested Tsarevna rez");
+            }
+            g.servers.rez_offer = Some(site);
+            g.phase = Phase::IceRez;
+        }
+        "anemone" | "hafrun" if !g.deal.corp.hand.is_empty() => {
+            if g.phase != Phase::ApproachIce {
+                return Err("Unsupported nested discard on rez");
             }
             g.servers.rez_offer = Some(site);
             g.phase = Phase::IceRez;
@@ -93,6 +90,23 @@ pub(crate) fn rez_focus(g: &Game) -> Value {
 }
 
 pub(crate) fn rez_options(g: &Game, out: &mut Vec<Action>) {
+    if card(g.servers.get(g.servers.rez_offer.unwrap()).unwrap().id).id == "unsmiling_tsarevna" {
+        out.extend([true, false].map(|answer| Action {
+            kind: "choice",
+            answer: Some(answer),
+            ..Action::default()
+        }));
+        return;
+    }
+    if g.servers.hafrun_choose {
+        out.extend(g.rig.pieces.iter().enumerate().map(|(i, p)| Action {
+            kind: "select",
+            id: Some(p.id),
+            rig: Some(i),
+            ..Action::default()
+        }));
+        return;
+    }
     for (hand, &id) in g.deal.corp.hand.iter().enumerate() {
         out.push(Action {
             kind: "select",
@@ -114,17 +128,30 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let mut menu = vec![];
     rez_options(g, &mut menu);
     if !menu.contains(&a) {
-        return Err("Invalid Anemone rez choice");
+        return Err("Invalid ice rez choice");
     }
-    if let Some(hand) = a.hand {
+    if a.answer == Some(true) {
+        g.credits[1] += 2;
+        g.run.as_mut().unwrap().restricted_ice = g.servers.rez_offer;
+    } else if let Some(slot) = a.rig {
+        g.run.as_mut().unwrap().no_break.push(slot);
+        g.servers.hafrun_choose = false;
+    } else if let Some(hand) = a.hand {
         let id = g.deal.corp.hand.remove(hand);
         g.archive(id, false);
         if card(g.identities[0]).id == "au_co_the_gold_standard_in_clones" {
             g.servers.clone_power += 1;
         }
-        crate::encounter::damage(g, 2)?;
-        if g.winner.is_some() {
-            return Ok(());
+        if card(g.servers.get(g.servers.rez_offer.unwrap()).unwrap().id).id == "hafrun" {
+            if !g.rig.pieces.is_empty() {
+                g.servers.hafrun_choose = true;
+                return Ok(());
+            }
+        } else {
+            crate::encounter::damage(g, 2)?;
+            if g.winner.is_some() {
+                return Ok(());
+            }
         }
     }
     g.servers.rez_offer = None;
@@ -159,21 +186,22 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     {
         return Err("Inactive ice ability");
     }
-    if card(g.identities[0]).id == "ob_superheavy_logistics_extract_export_excel" {
-        return Err("Unsupported Corp identity trash trigger");
-    }
     if g.run.as_ref().is_some_and(|r| r.encounter.is_some()) {
         return Err("Unsupported Event Horizon while encounter rows remain visible");
     }
     let n = g.servers.sites.iter().position(|s| s.id == site.0).unwrap();
+    crate::rig::hosts::edit_ice(g, site.0, &[site.2], None);
     let s = &mut g.servers.sites[n];
     let id = s.ice.remove(site.2).id;
     if n >= 3 && s.ice.is_empty() && s.root.is_empty() {
         g.servers.sites.remove(n);
     }
     g.archive(id, true);
-    g.side = Side::Runner;
     g.passed = false;
+    if crate::identity::ob::pause(g, id) {
+        return Ok(());
+    }
+    g.side = Side::Runner;
     crate::run::finish(g);
     Ok(())
 }
@@ -273,6 +301,9 @@ pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
         if g.servers.get(site).ok_or("Missing approached ice")?.rezzed {
             return crate::encounter::start(g, site);
         }
+        if crate::rig::hosts::attached(g, site, "pichacao") {
+            return Err("Unsupported Pichacao pass prompt");
+        }
         g.run.as_mut().unwrap().passed_ice += 1;
         g.side = Side::Runner;
         g.passed = false;
@@ -291,11 +322,14 @@ mod tests {
 
     fn installed(name: &str) -> Installed {
         Installed {
+            instance: 1,
+            faceup_agenda: false,
             id: id(name).unwrap(),
             rezzed: false,
             advancement: 0,
             credit: 0,
             power: 0,
+            extra: Default::default(),
             serial: 1,
             seen: false,
         }
@@ -461,6 +495,39 @@ mod tests {
         assert_eq!(g.archives_public.last(), Some(&false));
         assert!(g.deal.runner.hand.is_empty() && g.deal.corp.hand.is_empty());
         assert!(g.winner.is_none());
+    }
+
+    #[test]
+    fn prototype_waits_for_the_tag_reward_when_ping_resolves_first() {
+        let mut g = approach(false);
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        g.servers.sites[1].ice[1] = installed("ping");
+        let mut prototype = installed("working_prototype");
+        prototype.rezzed = true;
+        prototype.power = 1;
+        g.servers.sites.push(crate::servers::Server {
+            id: "remote1",
+            ice: vec![],
+            root: vec![prototype],
+        });
+        pass(&mut g);
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.site == Some(("rd", true, 1)))
+            .unwrap();
+        g.apply(rez).unwrap();
+        let order = menu(&g);
+        assert_eq!((g.tags, order.len(), order[0].trigger), (0, 2, Some("rez")));
+        assert_eq!(order[0].id, rez.id);
+        for (first, &trigger) in order.iter().enumerate() {
+            let mut branch = g.clone();
+            branch.apply(trigger).unwrap();
+            assert_eq!((branch.phase, branch.tags), (Phase::Identity, 1));
+            assert_eq!(branch.servers.sites[3].root[0].power, 1 + first as u8);
+            branch.apply(menu(&branch)[0]).unwrap();
+            assert_eq!(branch.servers.sites[3].root[0].power, 2);
+            assert_eq!(branch.phase, Phase::ApproachIce);
+        }
     }
 
     #[test]

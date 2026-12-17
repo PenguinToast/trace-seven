@@ -28,6 +28,9 @@ pub(crate) fn option(g: &Game, site: Site, p: &Installed) -> Option<Action> {
             return None;
         }
         a.kind = "ability";
+        if c.id == "working_prototype" {
+            a.ability_mode = Some("gain");
+        }
         return Some(a);
     }
     if !matches!(
@@ -92,6 +95,12 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         for (i, p) in s.root.iter().enumerate() {
             if let Some(a) = option(g, (s.id, false, i), p) {
                 out.push(a);
+                if a.ability_mode == Some("gain") && p.power >= 5 {
+                    out.push(Action {
+                        ability_mode: Some("return-resource"),
+                        ..a
+                    });
+                }
             }
         }
     }
@@ -195,11 +204,18 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         }
     }
     // A winning score interrupts reactions and even empty remote cleanup.
+    let phat = !win && roots::on_agenda(g, site.0, true)?;
+    if phat && (effect || card(g.identities[0]).id == "haas_bioroid_precision_design") {
+        return Err("Unsupported Phat score trigger ordering");
+    }
     g.servers.remove_root(site, !win);
     g.scored[0].push(id);
     g.points[0] += points;
     g.scored_this_turn += points as u8;
     g.servers.agenda_turn = Some(g.serial);
+    if phat {
+        return roots::phat(g, None, 0);
+    }
     if win {
         g.phase = Phase::Finished;
         g.winner = Some(Side::Corp);
@@ -482,7 +498,16 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     let site = a.site.ok_or("Missing Corp source")?;
     let p = g.servers.get(site).ok_or("Unknown Corp source")?;
-    if option(g, site, p) != Some(a) {
+    let quoted = option(g, site, p);
+    let prototype_bonus = a.ability_mode == Some("return-resource")
+        && p.power >= 5
+        && card(p.id).id == "working_prototype"
+        && quoted
+            == Some(Action {
+                ability_mode: Some("gain"),
+                ..a
+            });
+    if quoted != Some(a) && !prototype_bonus {
         return Err("Invalid Corp window action");
     }
     match a.kind {
@@ -498,78 +523,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// After the start priority window and before the mandatory draw. Multiple
-/// campaigns ask for an ordering even if each would pay the same amount.
-pub fn start(g: &mut Game) -> Result<(), &'static str> {
-    crate::approach::corp_start(g)?;
-    roots::start(g)?;
-    if g.winner.is_some() || g.phase == Phase::RootChoice {
-        return Ok(());
-    }
-    for s in &g.servers.sites {
-        for (i, p) in s.root.iter().enumerate() {
-            if p.rezzed && card(p.id).id == "nico_campaign" {
-                g.servers.campaigns.push((s.id, false, i));
-            }
-        }
-    }
-    if g.servers.campaigns.len() > 1 {
-        g.phase = Phase::CorpTrigger;
-    } else if let Some(site) = g.servers.campaigns.pop() {
-        payout(g, site);
-    }
-    Ok(())
-}
-
-fn payout(g: &mut Game, site: Site) {
-    if withdraw(g, site) && g.deal.draw(true, 1).is_err() {
-        g.servers.campaigns.clear();
-        g.phase = Phase::Finished;
-        g.winner = Some(Side::Runner);
-        g.reason = Some("exhaustion");
-    }
-}
-
-fn campaign_trigger(g: &Game, site: Site) -> Action {
-    Action {
-        kind: "choice",
-        id: Some(g.servers.get(site).unwrap().id),
-        site: Some(site),
-        purpose: Some("order"),
-        trigger: Some("turnStart"),
-        ..Action::default()
-    }
-}
-
-pub fn triggers(g: &Game, out: &mut Vec<Action>) {
-    out.extend(
-        g.servers
-            .campaigns
-            .iter()
-            .map(|&site| campaign_trigger(g, site)),
-    );
-}
-
-pub fn apply_trigger(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    let index = g
-        .servers
-        .campaigns
-        .iter()
-        .position(|&site| campaign_trigger(g, site) == a)
-        .ok_or("Invalid campaign trigger")?;
-    let site = g.servers.campaigns.remove(index);
-    payout(g, site);
-    // The last remaining trigger is automatic. A final payout can exhaust
-    // R&D before another campaign or the mandatory draw gets to resolve.
-    if g.servers.campaigns.len() == 1 {
-        let last = g.servers.campaigns.pop().unwrap();
-        payout(g, last);
-    }
-    if g.servers.campaigns.is_empty() && g.winner.is_none() {
-        g.after_start();
-    }
-    Ok(())
-}
+pub(crate) use roots::turn::{apply_trigger, start, triggers};
 
 #[cfg(test)]
 mod tests {

@@ -1,0 +1,260 @@
+//! Tagged Runner effects. An install interrupts the source of the tag,
+//! including the middle of a success trigger or an ICE firing sequence.
+use super::{Action, CardId, Game, Kind, Phase, Side, card, offers, programs};
+const SEBASTIAO: &str = "sebastiao_souza_pessoa_activist_organizer";
+
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Pending {
+    Transfer(i16),
+    Order,
+    Privileged,
+    Resume,
+    BeforeReality,
+    AfterReality,
+    Trash(usize, usize),
+    Mary(usize),
+}
+
+pub(crate) fn eligible(g: &Game) -> bool {
+    let pool = g.credits[1] + g.run.as_ref().map_or(0, |r| r.credits);
+    g.tags == 0
+        && card(g.identities[1]).id == SEBASTIAO
+        && g.deal.runner.hand.iter().any(|&id| {
+            programs::matches(id, "connection") && super::can_pay_install(g, id, pool + 2)
+        })
+}
+
+pub(crate) fn interrupt(g: &mut Game, reality: bool) -> Result<bool, &'static str> {
+    if g.rig.tag.is_some() || g.rig.offer.is_some() {
+        return Err("Unsupported nested tag install");
+    }
+    if reality && g.active == Side::Corp {
+        g.rig.tag = Some(Pending::AfterReality);
+        return Ok(false);
+    }
+    g.rig.tag = Some(if reality {
+        Pending::BeforeReality
+    } else {
+        Pending::Resume
+    });
+    offers::connection(g);
+    Ok(true)
+}
+
+pub(crate) fn after_reality(g: &mut Game) -> bool {
+    if !matches!(g.rig.tag, Some(Pending::AfterReality)) {
+        return false;
+    }
+    g.rig.tag = Some(Pending::Resume);
+    offers::connection(g);
+    true
+}
+
+pub(super) fn transfer(g: &mut Game, gain: i16) {
+    let install = eligible(g);
+    g.tags += 1;
+    if install {
+        g.rig.tag = Some(Pending::Transfer(gain));
+        offers::connection(g);
+    } else {
+        g.credits[1] += gain;
+    }
+}
+
+pub(crate) fn privileged(g: &mut Game) -> Result<bool, &'static str> {
+    if !eligible(g) {
+        return Ok(false);
+    }
+    if g.points.iter().any(|&n| n >= 3)
+        || g.run.as_ref().unwrap().credits > 0
+        || card(g.identities[0]).id == "nbn_reality_plus"
+        || g.discard[1]
+            .iter()
+            .any(|&id| card(id).kind == Kind::Resource && super::can_install_discount(g, id, 2))
+    {
+        return Err("Unsupported simultaneous Privileged Access and connection installs");
+    }
+    // Even without a heap target, the event participates in ordering.
+    // The connection goes straight to the rig, so no new target can appear
+    // unless installing a duplicate unique resource would trash a copy.
+    if g.deal.runner.hand.iter().any(|&id| {
+        programs::matches(id, "connection")
+            && card(id).unique
+            && g.rig.pieces.iter().any(|p| p.id == id)
+    }) {
+        return Err("Unsupported new heap target during Privileged Access");
+    }
+    g.tags += 1;
+    g.rig.tag = Some(Pending::Order);
+    g.side = Side::Runner;
+    g.phase = Phase::RigChoice;
+    Ok(true)
+}
+
+pub(super) fn complete(g: &mut Game) -> Result<(), &'static str> {
+    match g.rig.tag.take() {
+        Some(Pending::Transfer(gain)) => {
+            g.credits[1] += gain;
+            g.phase = Phase::ApproachServer;
+            super::resume_triggers(g)
+        }
+        Some(Pending::Privileged) => {
+            crate::run::finish(g);
+            Ok(())
+        }
+        Some(Pending::Resume) => crate::identity::after_tag(g),
+        Some(Pending::BeforeReality) => {
+            crate::identity::ask_reality(g);
+            Ok(())
+        }
+        _ => Err("Invalid tag recovery"),
+    }
+}
+
+pub(crate) fn trash_cost(g: &Game, id: CardId) -> usize {
+    usize::from(card(g.identities[1]).id == SEBASTIAO && programs::matches(id, "connection"))
+        + usize::from(card(id).id == "manuel_lattes_de_moura" && g.points.iter().any(|&n| n >= 3))
+}
+
+pub(crate) fn pay_trash(g: &mut Game, i: usize) -> Result<(), &'static str> {
+    let n = trash_cost(g, g.rig.pieces[i].id);
+    if n > g.deal.corp.hand.len() {
+        return Err("Not enough cards in HQ");
+    }
+    g.credits[0] -= 2;
+    g.clicks[0] -= 1;
+    if n == 0 {
+        super::trash_source(g, i)
+    } else {
+        g.rig.tag = Some(Pending::Trash(i, n));
+        g.phase = Phase::RigChoice;
+    }
+    Ok(())
+}
+
+pub(crate) fn access(g: &mut Game) -> bool {
+    let r = g.run.as_mut().unwrap();
+    if !matches!(r.server, "hq" | "rd") {
+        return false;
+    }
+    if g.tags > 0 {
+        r.central += g
+            .rig
+            .pieces
+            .iter()
+            .filter(|p| card(p.id).id == "manuel_lattes_de_moura")
+            .count();
+    }
+    if r.server == "rd"
+        && r.central > 1
+        && let Some(i) = g
+            .rig
+            .pieces
+            .iter()
+            .position(|p| card(p.id).id == "pretty_mary_da_silva")
+    {
+        g.rig.tag = Some(Pending::Mary(i));
+        g.side = Side::Runner;
+        g.phase = Phase::RigChoice;
+        return true;
+    }
+    false
+}
+
+impl Pending {
+    pub(super) fn focus(self) -> Option<usize> {
+        match self {
+            Self::Trash(i, _) | Self::Mary(i) => Some(i),
+            _ => None,
+        }
+    }
+    pub(super) fn phase(self, g: &Game) -> &'static str {
+        match self {
+            Self::Transfer(_) | Self::Privileged | Self::Order => "success",
+            Self::Mary(_) => "breach",
+            _ if g.servers.rez_offer.is_some() => "approach-ice",
+            _ if g.run.as_ref().is_some_and(|r| r.stolen_focus.is_some()) => "breach",
+            _ if g.run.as_ref().is_some_and(|r| r.encounter.is_some()) => {
+                if crate::encounter::resolving_pass(g) {
+                    "movement"
+                } else {
+                    "encounter-ice"
+                }
+            }
+            _ => "run-end",
+        }
+    }
+    pub(super) fn options(self, g: &Game, out: &mut Vec<Action>) {
+        match self {
+            Self::Trash(_, _) => {
+                for (i, &id) in g.deal.corp.hand.iter().enumerate() {
+                    out.push(Action {
+                        kind: "select",
+                        hand: Some(i),
+                        id: Some(id),
+                        purpose: Some("trash"),
+                        ..Default::default()
+                    });
+                }
+            }
+            Self::Mary(_) => {
+                for answer in [true, false] {
+                    out.push(Action {
+                        kind: "choice",
+                        answer: Some(answer),
+                        ..Default::default()
+                    });
+                }
+            }
+            Self::Order => {
+                for event in [false, true] {
+                    out.push(Action {
+                        kind: "choice",
+                        id: if event {
+                            g.resolving
+                        } else {
+                            Some(g.identities[1])
+                        },
+                        purpose: Some("order"),
+                        trigger: Some("tag"),
+                        other: event.then_some(0),
+                        ..Default::default()
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    pub(super) fn resolve(self, g: &mut Game, a: Action) -> Result<(), &'static str> {
+        let mut legal = vec![];
+        self.options(g, &mut legal);
+        if !legal.contains(&a) {
+            return Err("Invalid tag or access response");
+        }
+        g.rig.tag = None;
+        match self {
+            Self::Trash(i, n) => {
+                let id = g.deal.corp.hand.remove(a.hand.unwrap());
+                g.archive(id, false);
+                if n > 1 {
+                    g.rig.tag = Some(Self::Trash(i, n - 1));
+                } else {
+                    super::trash_source(g, i);
+                    g.phase = Phase::Response;
+                }
+            }
+            Self::Mary(_) => {
+                if a.answer == Some(true) {
+                    g.run.as_mut().unwrap().central += 1;
+                }
+                return crate::run::access_counted(g);
+            }
+            Self::Order => {
+                g.rig.tag = Some(Self::Privileged);
+                offers::connection(g);
+            }
+            _ => return Err("Missing tag install"),
+        }
+        Ok(())
+    }
+}

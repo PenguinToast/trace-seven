@@ -150,6 +150,30 @@ export function randomChoice(seed: string, step: number, actions: Action[]) {
   return Math.floor(word / 2 ** 32 * actions.length)
 }
 
+/** Branch at a specific legal index, then resume the seeded policy. Keep
+ * earlier menus unchanged, including all chance calls and timing choices. */
+export function interventions(seed: string, entries: string[]) {
+  const picks = new Map<number, number>()
+  for (const entry of entries) {
+    const [step, i] = entry.split('=').map(Number)
+    if (!/^\d+=\d+$/.test(entry) || !Number.isSafeInteger(step) || !Number.isSafeInteger(i) || picks.has(step))
+      throw Error('Expected one --pick step=index for each intervened step')
+    picks.set(step, i)
+  }
+  let step = 0
+  return {
+    policy(v: View) {
+      const i = picks.get(step) ?? randomChoice(seed, step, v.actions)
+      if (!v.actions[i]) throw Error('Invalid choice at step ' + step)
+      picks.delete(step++)
+      return i
+    },
+    finish() {
+      if (picks.size) throw Error('Intervention beyond the trace')
+    },
+  }
+}
+
 export function* trace([corp, runner]: Pair, options: Options, policy?: (v: View) => number) {
   const { index, mode, limit } = options
   const seed = options.seed + '/' + index
@@ -199,6 +223,7 @@ async function main() {
     pool: { type: 'string', default: 'starter' }, mode: { type: 'string', default: 'economy' },
     limit: { type: 'string', default: '6000' }, start: { type: 'string', default: '0' },
     decks: { type: 'string' },
+    pick: { type: 'string', multiple: true },
   } })
   const { pool, mode, seed } = values
   const start = Number(values.start), games = Number(values.games), limit = Number(values.limit)
@@ -206,12 +231,15 @@ async function main() {
     throw Error('Expected nonnegative --start and positive --games and --limit')
   if (mode !== 'economy' && mode !== 'runs' && mode !== 'random') throw Error('Expected --mode economy, runs or random')
   if (pool !== 'starter' && pool !== 'varied' && pool !== 'standard' && pool !== 'gateway') throw Error('Unknown pool')
+  if (values.pick && (mode !== 'random' || games !== 1)) throw Error('Use --pick on one random game')
   const fixed = values.decks ? custom(values.decks) : undefined
   const width = fixed || pool === 'gateway' ? 1 : matchups(pool).length
   for (let index = start; index < start + games; index++) {
     const pair = fixed ?? (pool === 'gateway' ? gatewayPair(index) : matchups(pool, Math.floor(index / width))[index % width])
-    for (const event of trace(pair, { seed, index, mode, limit }))
+    const branch = values.pick && interventions(seed + '/' + index, values.pick)
+    for (const event of trace(pair, { seed, index, mode, limit }, branch?.policy))
       if (!process.stdout.write(JSON.stringify(event) + '\n')) await once(process.stdout, 'drain')
+    branch?.finish()
   }
 }
 

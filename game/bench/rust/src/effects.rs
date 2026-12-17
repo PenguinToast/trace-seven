@@ -3,6 +3,130 @@
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
+pub(crate) mod breach;
+mod events;
+pub(crate) mod expend;
+mod operations;
+pub(crate) use events::{before_breach, success_prompt};
+pub(crate) use operations::after_corp_install;
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Delayed {
+    pub(crate) lockdown: Option<CardId>,
+    pub(crate) groove: Option<CardId>,
+    pub(crate) esa: bool,
+}
+
+/// Private continuation state for the single public resolving card. Slot
+/// numbers only refer to a zone that cannot change before the next choice.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Pending {
+    expend: Option<CardId>,
+    breach: breach::Queue,
+    hand: Option<usize>,
+    archive: Option<usize>,
+    server: Option<&'static str>,
+    site: Option<crate::servers::Site>,
+    mode: Option<&'static str>,
+    first_mode: Option<&'static str>,
+    selected: Vec<usize>,
+    heap_start: usize,
+    trash_triggers: u8,
+    trash_choice: Option<usize>,
+    pub(crate) credits: i16,
+    pub(crate) power: u8,
+}
+
+fn choice(mode: &'static str, purpose: Option<&'static str>) -> Action {
+    Action {
+        kind: "choice",
+        mode: Some(mode),
+        purpose,
+        ..Action::default()
+    }
+}
+
+fn optional(out: &mut Vec<Action>) {
+    out.extend([true, false].map(|answer| Action {
+        kind: "choice",
+        answer: Some(answer),
+        purpose: Some("optional"),
+        ..Action::default()
+    }));
+}
+
+pub(crate) fn run_phase(g: &Game) -> &'static str {
+    if g.effect.breach.active()
+        || g.resolving
+            .is_some_and(|id| matches!(card(id).id.as_str(), "privileged_access" | "chastushka"))
+    {
+        "breach"
+    } else {
+        "success"
+    }
+}
+
+pub(crate) fn focus(g: &Game) -> serde_json::Value {
+    if let Some(id) = g.effect.expend {
+        let mut face = serde_json::json!({"id":card(id).id});
+        if let Some(n) = crate::servers::requirement(g, id) {
+            face["advancement"] = serde_json::json!(n);
+        }
+        return face;
+    }
+    if g.effect.breach.active() {
+        return breach::focus(g);
+    }
+    use serde_json::json;
+    let name = card(g.resolving.or(g.delayed.groove).unwrap()).id.as_str();
+    match name {
+        "cultivate" | "chastushka" | "illumination" => json!(null),
+        "running_hot" | "finality" if g.effect.mode == Some("esa") => {
+            json!({"id":card(g.identities[1]).id})
+        }
+        "running_hot" | "finality" => json!(null),
+        "key_performance_indicators" if g.effect.mode == Some("draw-and-shuffle") => json!(null),
+        "key_performance_indicators" if g.effect.mode == Some("install-ice-for-free") => g
+            .effect
+            .hand
+            .map_or(json!(null), |i| json!({"id":card(g.deal.corp.hand[i]).id})),
+        "pivot" | "corporate_hospitality" | "rigging_up" => json!(null),
+        "katorga_breakout" if g.run.is_some() => json!(null),
+        "lie_low" if g.effect.mode.is_some() => json!(null),
+        "the_price" if g.effect.trash_triggers != 0 => g
+            .effect
+            .trash_choice
+            .map_or(json!(null), |i| json!({"id":card(g.discard[1][i]).id})),
+        "bahia_bands" | "privileged_access" if g.effect.mode.is_some() => json!(null),
+        "mindscaping" if g.effect.mode.is_some() => json!(null),
+        "business_as_usual" if matches!(g.effect.mode, Some("advance" | "remove-virus")) => {
+            json!(null)
+        }
+        "top_down_solutions" => match g.effect.hand {
+            Some(slot) => {
+                let id = g.deal.corp.hand[slot];
+                let mut face = json!({"id": card(id).id});
+                if let Some(n) = crate::servers::requirement(g, id) {
+                    face["advancement"] = json!(n);
+                }
+                face
+            }
+            None => json!(null),
+        },
+        "reanimation_protocol" => match g.effect.archive {
+            Some(slot) => {
+                let mut face = json!({"id":card(g.discard[0][slot]).id});
+                if !g.archives_public[slot] {
+                    face["facedown"] = json!(true);
+                }
+                face
+            }
+            None => json!(null),
+        },
+        "concerto" => json!({"id":name, "counters":{"credit":g.effect.credits}}),
+        _ => json!({"id":name}),
+    }
+}
 
 pub fn play(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
     let c = card(id);
@@ -18,10 +142,16 @@ pub fn play(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
         | "jailbreak" => {}
         "public_trail" | "retribution" | "mutual_favor" => {}
         "sprint" | "hansei_review" | "fully_operational" | "neurospike" => {}
+        _ if operations::supported(name) || events::supported(name) => {}
         _ if g.side == Side::Runner => return crate::rig::event(g, slot, id),
         _ => return Err("Unsupported card effect"),
     }
-    let cost = c.cost.ok_or("Unknown cost")?;
+    let cost = if name == "ip_enforcement" {
+        0
+    } else {
+        c.cost.ok_or("Unknown cost")?
+    };
+    let clicks = crate::menu::play_clicks(g, c);
     let i = g.side as usize;
     if g.credits[i] < cost {
         return Err("Cannot pay event cost");
@@ -29,16 +159,27 @@ pub fn play(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
     if name == "transfer_of_wealth" && g.credits[i] - cost < crate::identity::run_cost(g, "hq") {
         return Err("Unsupported unaffordable HQ run from Transfer of Wealth");
     }
+    g.clicks[i] = g.clicks[i]
+        .checked_sub(clicks)
+        .ok_or("Missing play clicks")?;
     g.credits[i] -= cost;
-    g.clicks[i] -= 1;
     if g.side.is_corp() {
+        if c.subtypes.iter().any(|s| s == "double") {
+            g.servers.double_turn = Some(g.serial);
+        }
         g.deal.corp.hand.remove(slot);
     } else {
         g.deal.runner.hand.remove(slot);
     }
     g.resolving = Some(id);
     g.phase = Phase::Effect;
+    if c.side.is_corp() && card(g.identities[0]).id == "nebula_talent_management_making_stars" {
+        // The first operation refunds its click at play, before any prompt.
+        crate::identity::operation(g);
+    }
     match name {
+        _ if operations::supported(name) => return operations::play(g, name),
+        _ if events::supported(name) => return events::play(g, name),
         "neurospike" => {
             crate::encounter::damage(g, usize::from(g.scored_this_turn))?;
             if g.winner.is_none() {
@@ -95,9 +236,14 @@ pub fn play(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
 }
 
 pub fn finish(g: &mut Game) {
+    let expended = g.effect.expend.is_some();
+    g.effect = Pending::default();
     let operation = g.resolving.is_some_and(|id| card(id).side.is_corp());
+    let terminal = g.resolving.is_some_and(|id| card(id).id == "oppo_research");
     if let Some(id) = g.resolving.take() {
-        if card(id).side.is_corp() {
+        if card(id).id == "argus_crackdown" {
+            g.delayed.lockdown = Some(id);
+        } else if card(id).side.is_corp() {
             g.archive(id, true)
         } else {
             g.discard[1].push(id)
@@ -105,14 +251,32 @@ pub fn finish(g: &mut Game) {
     }
     g.side = g.active;
     g.phase = Phase::Response;
-    if operation {
+    if operation || (expended && card(g.identities[0]).id == "nuvem_sa_law_of_the_land") {
         crate::identity::operation(g);
+    }
+    if terminal {
+        crate::identity::action_end(g);
+        g.phase = if g.hand(g.side).len() > g.hand_limit(g.side)
+            && g.servers.skip_discard_turn != Some(g.serial)
+        {
+            Phase::Discard
+        } else {
+            Phase::End
+        };
     }
 }
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
-    let name = card(g.resolving.unwrap()).id.as_str();
+    if let Some(id) = g.effect.expend {
+        return expend::options(g, id, out);
+    }
+    if g.effect.breach.active() {
+        return breach::options(g, out);
+    }
+    let name = card(g.resolving.or(g.delayed.groove).unwrap()).id.as_str();
     match name {
+        _ if operations::supported(name) => operations::options(g, name, out),
+        _ if events::choice_event(g, name) => events::options(g, name, out),
         "hansei_review" | "sprint" => {
             for (i, &id) in g.deal.corp.hand.iter().enumerate() {
                 if g.recycled != Some(i) {
@@ -233,7 +397,11 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         }
         _ => {
             for server in g.servers.iter() {
-                if name != "jailbreak" || matches!(server.id, "hq" | "rd") {
+                if match name {
+                    "jailbreak" => matches!(server.id, "hq" | "rd"),
+                    "s_dobrado" => matches!(server.id, "hq" | "rd" | "archives"),
+                    _ => true,
+                } {
                     out.push(Action {
                         kind: "choice",
                         mode: Some(server.id),
@@ -246,7 +414,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
     }
 }
 
-fn shuffle_stack(g: &mut Game) {
+pub(crate) fn shuffle_stack(g: &mut Game) {
     if let Some(s) = &mut g.samples {
         s.extend((2..=g.deal.runner.deck.len()).rev())
     }
@@ -264,8 +432,18 @@ fn draw_corp(g: &mut Game, count: usize) -> bool {
 }
 
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    let name = card(g.resolving.ok_or("Missing event")?).id.as_str();
+    if let Some(id) = g.effect.expend {
+        return expend::resolve(g, id, a);
+    }
+    if g.effect.breach.active() {
+        return breach::resolve(g, a);
+    }
+    let name = card(g.resolving.or(g.delayed.groove).ok_or("Missing event")?)
+        .id
+        .as_str();
     match name {
+        _ if operations::supported(name) => return operations::resolve(g, name, a),
+        _ if events::choice_event(g, name) => return events::resolve(g, name, a),
         "hansei_review" => {
             let q = g.deal.corp.hand.remove(a.hand.ok_or("Missing HQ trash")?);
             g.archive(q, false);
@@ -419,6 +597,320 @@ mod tests {
     use super::*;
     use crate::catalog::id;
     use crate::menu::test_game;
+
+    fn menu(g: &Game) -> Vec<Action> {
+        let mut out = vec![];
+        g.actions(&mut out);
+        out
+    }
+
+    fn pick(g: &mut Game, find: impl Fn(&Action) -> bool) {
+        let actions = menu(g);
+        let action = actions
+            .iter()
+            .find(|a| find(a))
+            .unwrap_or_else(|| panic!("No matching {:?} action among {actions:?}", g.phase));
+        g.apply(*action).unwrap();
+    }
+
+    fn play_first(g: &mut Game) {
+        pick(g, |a| a.kind == "play" && a.hand == Some(0));
+    }
+
+    fn to_breach(g: &mut Game) {
+        for _ in 0..7 {
+            pick(g, |a| a.kind == "continue");
+        }
+    }
+
+    #[test]
+    fn tocsin_search_masks_positions_and_shuffles_once_before_nuvem() {
+        let mut g = test_game(Side::Corp, &["tocsin"], 1, 1);
+        g.identities[0] = id("nuvem_sa_law_of_the_land").unwrap();
+        g.deal.corp.deck = [
+            "palisade",
+            "hedge_fund",
+            "pharos",
+            "tithe",
+            "ballista",
+            "spin_doctor",
+        ]
+        .map(|s| id(s).unwrap())
+        .into();
+        let mut shuffled = g.clone();
+        shuffled.deal.corp.deck.reverse();
+        let source = |a: &Action| a.kind == "expend";
+        pick(&mut g, source);
+        pick(&mut shuffled, source);
+        assert_eq!(g.archives_public, [true]);
+        assert!(g.resolving.is_none());
+        assert_eq!((g.clicks[0], g.credits[0]), (0, 0));
+        let visible = |game: &Game| {
+            menu(game)
+                .into_iter()
+                .map(|a| {
+                    assert!(a.deck_position.is_none());
+                    (a.kind, a.id, a.mode)
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(visible(&g), visible(&shuffled));
+        let before = g.deal.chance.counter();
+        pick(&mut g, |a| a.id == id("pharos").ok());
+        assert_eq!(g.deal.chance.counter(), before);
+        assert_eq!(g.deal.corp.hand, [id("pharos").unwrap()]);
+        let mut expected = g.deal.corp.deck.clone();
+        expected.retain(|&c| Some(c) != id("ballista").ok());
+        g.deal.chance.clone().shuffle(&mut expected);
+        pick(&mut g, |a| a.id == id("ballista").ok());
+        assert_eq!(g.deal.corp.deck, expected);
+        assert_eq!(g.phase, Phase::Identity);
+        assert_eq!(crate::identity::focus(&g), expected[0]);
+        pick(&mut g, |a| a.answer == Some(true));
+        assert_eq!((g.credits[0], g.phase), (2, Phase::Response));
+    }
+
+    #[test]
+    fn expend_uses_distinct_ice_and_advanceable_target_sets() {
+        let mut g = test_game(
+            Side::Corp,
+            &[
+                "tithe",
+                "send_a_message",
+                "tree_line",
+                "slash_and_burn_agriculture",
+            ],
+            3,
+            1,
+        );
+        for server in ["hq", "new"] {
+            pick(&mut g, |a| {
+                a.kind == "play" && a.hand == Some(0) && a.server == Some(server)
+            });
+            for _ in 0..2 {
+                pick(&mut g, |a| a.kind == "continue");
+            }
+        }
+        let mut agenda = g.clone();
+        pick(&mut agenda, |a| a.kind == "expend" && a.id.is_none());
+        assert_eq!(
+            agenda.discard[0],
+            [id("slash_and_burn_agriculture").unwrap()]
+        );
+        assert_eq!(focus(&agenda)["advancement"], 4);
+        assert_eq!(menu(&agenda).len(), 1);
+        pick(&mut agenda, |a| a.site == Some(("remote1", false, 0)));
+        assert_eq!(
+            agenda
+                .servers
+                .get(("remote1", false, 0))
+                .unwrap()
+                .advancement,
+            2
+        );
+        pick(&mut g, |a| {
+            a.kind == "expend" && a.id == id("tree_line").ok()
+        });
+        assert_eq!(menu(&g).len(), 1);
+        pick(&mut g, |a| a.site == Some(("hq", true, 0)));
+        assert_eq!(g.servers.get(("hq", true, 0)).unwrap().advancement, 3);
+    }
+
+    #[test]
+    fn top_down_last_click_resumes_install_and_bills_only_retained_ice() {
+        let mut g = test_game(Side::Corp, &["top_down_solutions"], 1, 4);
+        g.deal.corp.deck = vec![id("tithe").unwrap(), id("palisade").unwrap()];
+        play_first(&mut g);
+        assert_eq!((g.clicks[0], g.credits[0]), (0, 2));
+        for depth in 0..=1 {
+            assert_eq!(focus(&g), serde_json::Value::Null);
+            pick(&mut g, |a| a.hand == Some(0));
+            pick(&mut g, |a| {
+                a.server == Some("hq") && a.credit_cost == Some(depth)
+            });
+        }
+        assert_eq!(g.phase, Phase::Replace);
+        assert_eq!(g.resolving, id("top_down_solutions").ok());
+        let mut trash = g.clone();
+        pick(&mut trash, |a| a.kind == "select");
+        assert_eq!((trash.credits[0], trash.servers.ice_count()), (2, 1));
+        assert_eq!(trash.archives_public, [false, true]);
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!(
+            (g.phase, g.credits[0], g.servers.ice_count()),
+            (Phase::Response, 1, 2)
+        );
+        assert_eq!(g.discard[0], [id("top_down_solutions").unwrap()]);
+        assert!(g.resolving.is_none());
+    }
+
+    #[test]
+    fn reanimation_charges_split_discount_and_removes_the_selected_copy() {
+        let mut g = test_game(Side::Corp, &["reanimation_protocol"], 2, 6);
+        let ice = id("tocsin").unwrap();
+        g.archive(ice, true);
+        g.archive(ice, false);
+        play_first(&mut g);
+        pick(&mut g, |a| a.archives == Some(1));
+        assert_eq!(
+            focus(&g),
+            serde_json::json!({"id":"tocsin","facedown":true})
+        );
+        pick(&mut g, |a| a.server == Some("rd"));
+        pick(&mut g, |a| a.contribution == Some(4));
+        assert_eq!(g.credits[0], 2);
+        assert_eq!(g.bad_pub, 1);
+        assert_eq!(g.archives_public, [true, true]);
+        assert!(g.servers.get(("rd", true, 0)).unwrap().rezzed);
+    }
+
+    #[test]
+    fn cultivate_keeps_top_positions_until_ordering_completes() {
+        let mut g = test_game(Side::Corp, &["cultivate"], 3, 8);
+        let cards = [
+            "tithe",
+            "palisade",
+            "tithe",
+            "spin_doctor",
+            "hedge_fund",
+            "offworld_office",
+        ]
+        .map(|s| id(s).unwrap());
+        g.deal.corp.deck = cards.to_vec();
+        play_first(&mut g);
+        assert_eq!(menu(&g).len(), 5);
+        pick(&mut g, |a| a.deck_position == Some(3));
+        pick(&mut g, |a| a.deck_position == Some(1));
+        assert_eq!(g.deal.corp.hand, [cards[0]]);
+        let before = g.deal.corp.deck.clone();
+        for i in [3, 1] {
+            pick(&mut g, |a| a.deck_position == Some(i));
+            assert_eq!(g.deal.corp.deck, before);
+        }
+        assert_eq!(menu(&g)[0].deck_position, Some(2));
+        pick(&mut g, |a| a.purpose == Some("order"));
+        assert_eq!(g.deal.corp.deck, [cards[4], cards[1], cards[3], cards[5]]);
+        assert_eq!(g.archives_public, [false, true]);
+    }
+
+    #[test]
+    fn price_orders_trash_reactions_then_discounts_only_these_four_cards() {
+        let mut g = test_game(Side::Runner, &["the_price"], 1, 2);
+        let old = id("gourmand").unwrap();
+        g.discard[1].push(old);
+        g.deal.runner.deck = [
+            "steelskin_scarring",
+            "strike_fund",
+            "gourmand",
+            "sure_gamble",
+            "cleaver",
+            "cleaver",
+        ]
+        .map(|s| id(s).unwrap())
+        .into();
+        play_first(&mut g);
+        assert_eq!(
+            menu(&g).iter().map(|a| a.heap.unwrap()).collect::<Vec<_>>(),
+            [1, 2]
+        );
+        pick(&mut g, |a| a.heap == Some(2));
+        pick(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.credits[1], 3);
+        pick(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.deal.runner.hand.len(), 2);
+        assert_eq!(menu(&g).len(), 2);
+        pick(&mut g, |a| a.heap == Some(3) && a.credit_cost == Some(0));
+        assert_eq!(
+            (g.phase, g.clicks[1], g.credits[1]),
+            (Phase::Response, 0, 3)
+        );
+        assert_eq!(g.discard[1][0], old);
+        assert_eq!(g.rig.pieces[0].id, old);
+        assert_eq!(g.discard[1].last().copied(), id("the_price").ok());
+    }
+
+    #[test]
+    fn esa_sabotage_uses_selected_hq_plus_top_of_rd_before_clicks() {
+        let mut g = test_game(Side::Runner, &["running_hot", "sure_gamble"], 2, 7);
+        g.identities[1] = id("esa_afontov_eco_insurrectionist").unwrap();
+        let hq = id("palisade").unwrap();
+        let top = id("tithe").unwrap();
+        g.deal.corp.hand = vec![hq, hq];
+        g.deal.corp.deck = vec![top];
+        play_first(&mut g);
+        assert_eq!((g.core, g.clicks[1]), (1, 1));
+        pick(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(menu(&g).len(), 2);
+        pick(&mut g, |a| a.hand == Some(1));
+        assert_eq!(g.deal.corp.hand.len(), 2);
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!(g.discard[0], [hq, top]);
+        assert_eq!(g.archives_public, [false, false]);
+        assert_eq!(
+            (g.side, g.phase, g.clicks[1]),
+            (Side::Runner, Phase::Response, 4)
+        );
+    }
+
+    #[test]
+    fn privileged_access_replaces_breach_without_revealing_archives() {
+        let mut g = test_game(Side::Runner, &["privileged_access"], 2, 6);
+        g.archive(id("send_a_message").unwrap(), false);
+        let resource = id("daily_casts").unwrap();
+        g.discard[1].push(resource);
+        play_first(&mut g);
+        to_breach(&mut g);
+        assert_eq!(g.tags, 1);
+        assert_eq!(g.visible_discard(Side::Corp).collect::<Vec<_>>(), [None]);
+        let mut declined = g.clone();
+        pick(&mut declined, |a| a.mode == Some("decline"));
+        assert_eq!(declined.phase, Phase::Response);
+        assert!(declined.run.is_none());
+        pick(&mut g, |a| a.heap == Some(0) && a.credit_cost == Some(1));
+        assert_eq!(g.rig.pieces[0].id, resource);
+        assert_eq!(g.credits[1], 5);
+        assert!(g.run.is_none());
+        assert_eq!(g.archives_public, [false]);
+    }
+
+    #[test]
+    fn mercury_and_empty_cupellation_order_then_host_on_access() {
+        let mut g = test_game(Side::Runner, &["cupellation"], 4, 10);
+        g.identities[1] = id("mercury_chrome_libertador").unwrap();
+        let op = id("government_subsidy").unwrap();
+        g.deal.corp.hand = vec![op];
+        play_first(&mut g);
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        to_breach(&mut g);
+        assert_eq!(menu(&g).len(), 2);
+        assert_eq!(focus(&g), serde_json::Value::Null);
+        pick(&mut g, |a| a.trigger == Some("breach") && a.rig == Some(0));
+        pick(&mut g, |a| a.answer == Some(false));
+        assert_eq!(g.phase, Phase::Access);
+        pick(&mut g, |a| a.purpose == Some("host"));
+        assert_eq!(g.rig.pieces[0].cupellation, Some(op));
+        assert!(g.deal.corp.hand.is_empty());
+        assert_eq!(
+            g.rig.projection()[0]["hosted"][0]["id"],
+            "government_subsidy"
+        );
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        g.deal.corp.hand = vec![op; 4];
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        to_breach(&mut g);
+        pick(&mut g, |a| a.rig == Some(0));
+        pick(&mut g, |a| a.answer == Some(true));
+        pick(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.run.as_ref().unwrap().total, 4);
+        assert_eq!(g.discard[0], [op]);
+        assert!(g.rig.pieces.is_empty());
+    }
 
     #[test]
     fn sprint_removes_original_slots_only_after_both_picks() {

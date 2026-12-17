@@ -3,9 +3,25 @@ import test from 'node:test'
 import { decks, validate } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { matchups } from '../neural/decks.ts'
-import { gatewayPair, trace } from './oracle.ts'
+import { gatewayPair, interventions, trace } from './oracle.ts'
 
 const starter = matchups('starter')[0]
+
+test('A branch changes only the requested decision and then follows the new legal history', () => {
+  const options = { seed: 'branch', index: 0, mode: 'random' as const, limit: 5 }
+  const original = Array.from(trace(starter, options))
+  const at = original[2]
+  assert.ok(at.type === 'step')
+  const alt = interventions('branch/0', ['1=' + (1 - at.choice)])
+  const events = Array.from(trace(starter, options, alt.policy))
+  alt.finish()
+  assert.deepEqual(events.slice(0, 2), original.slice(0, 2))
+  assert.deepEqual(events[2], { ...at, choice: 1 - at.choice })
+  assert.ok(events[3].type === 'step')
+  assert.equal(events[3].chance.length, (1 - at.choice) * 29)
+  assert.throws(() => interventions('branch/0', ['2=1', '2=1']))
+  assert.throws(() => interventions('branch/0', ['3=0']).finish())
+})
 
 test('Gateway shards preserve the four registered matchups even with a shared Runner identity', () => {
   const pairs = [['built', 'conduit'], ['built', 'docklands'], ['mirror', 'conduit'], ['mirror', 'docklands']]

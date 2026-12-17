@@ -13,9 +13,10 @@ pub struct Encounter {
     pub count: u8,
     pub broken: u8,
     pub fired: u8,
+    pub printed_limit: bool,
     pub boosts: Vec<i16>,
     pub reduction: i16,
-    bonus: i16,
+    pub(crate) bonus: i16,
     pending: Pending,
 }
 
@@ -24,6 +25,10 @@ enum Pending {
     None,
     Funding,
     TrashProgram,
+    TrashAny,
+    Drain,
+    Boto,
+    Recover,
     Draw,
     Recycle,
     Advance,
@@ -127,14 +132,23 @@ pub fn focus(g: &Game) -> Value {
         .unwrap()
         .projection(e.site.0.starts_with("remote"), Some(g.side));
     overlay(e, &mut face);
+    if g.rig.pieces.iter().any(|p| p.host == Some(e.site)) {
+        let mut rig = g.rig.projection();
+        crate::breakers::projection(g, &mut rig);
+        crate::rig::hosts::attach(g, e.site, &mut face, &mut rig);
+    }
     face
 }
 
 pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    if g.resolving.is_some_and(|id| card(id).id == "s_dobrado") {
+        return Err("Unsupported S-Dobrado encounter bypass");
+    }
     let ice = g.servers.get(site).ok_or("Missing encountered ice")?.id;
     let name = card(ice).id.as_str();
     let p = g.servers.get(site).unwrap();
     let advance = name == "syailendra" && p.advancement >= 3;
+    let drain = name == "mestnichestvo" && p.advancement > 0;
     let count = match name {
         "envelopment" => 1 + p.power,
         "starlit_knight" if g.points.iter().any(|&n| n >= 4) => 2u8.saturating_add(g.tags),
@@ -149,9 +163,14 @@ pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
         count,
         broken: 0,
         fired: 0,
+        printed_limit: g.run.as_ref().unwrap().restricted_ice == Some(site),
         boosts: Vec::new(),
         reduction: 0,
-        bonus: if name == "scatter_field"
+        bonus: if matches!(name, "tree_line" | "logjam") {
+            i16::from(p.advancement)
+        } else if name == "boto" && g.points.iter().any(|&n| n >= 4) {
+            2
+        } else if name == "scatter_field"
             && g.servers.iter().any(|s| s.id == site.0 && s.ice.len() == 1)
         {
             4
@@ -160,16 +179,19 @@ pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
         } else {
             0
         },
-        pending: if advance {
+        pending: if drain {
+            Pending::Drain
+        } else if advance {
             Pending::Advance
         } else {
             Pending::None
         },
     });
+    crate::rig::hosts::encounter(g, site)?;
     crate::rig::encounter_start(g, ice)?;
     g.side = Side::Runner;
     g.passed = false;
-    g.phase = if advance {
+    g.phase = if advance || drain {
         g.side = Side::Corp;
         Phase::EncounterChoice
     } else if name == "funhouse" {
@@ -186,11 +208,24 @@ fn funding(g: &Game) -> std::ops::RangeInclusive<i16> {
 }
 
 fn toll(g: &Game) -> i16 {
-    if card(current(g).ice).id == "event_horizon" {
+    if matches!(card(current(g).ice).id.as_str(), "event_horizon" | "n_pot") {
         3
     } else {
         4
     }
+}
+
+pub(crate) fn native_payment(g: &mut Game) -> Result<(), &'static str> {
+    let range = funding(g);
+    if range.start() == range.end() {
+        return pay(g, *range.start());
+    }
+    if !g.resolving.is_some_and(|id| card(id).id == "overclock") {
+        return Err("Unsupported bad publicity N-Pot funding");
+    }
+    current_mut(g).pending = Pending::Funding;
+    g.phase = Phase::EncounterChoice;
+    Ok(())
 }
 
 fn bran_options(g: &Game, out: &mut Vec<Action>) {
@@ -298,6 +333,10 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             current(g).pending,
             Pending::Draw
                 | Pending::Advance
+                | Pending::Drain
+                | Pending::Recover
+                | Pending::Boto
+                | Pending::TrashAny
                 | Pending::Recycle
                 | Pending::Install
                 | Pending::Destination(_)
@@ -403,8 +442,49 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
         ..Action::default()
     };
     match current(g).pending {
+        Pending::TrashAny => {
+            out.extend(g.rig.pieces.iter().enumerate().map(|(i, p)| Action {
+                rig: Some(i),
+                id: Some(p.id),
+                purpose: Some("trash"),
+                ..pick
+            }));
+            return;
+        }
+        Pending::Drain => {
+            out.extend([true, false].map(|answer| Action {
+                kind: "choice",
+                answer: Some(answer),
+                purpose: Some("optional"),
+                ..Action::default()
+            }));
+            return;
+        }
+        Pending::Recover => {
+            pick.purpose = Some("recover");
+            for (i, &id) in g.discard[0].iter().enumerate() {
+                out.push(Action {
+                    archives: Some(i),
+                    id: Some(id),
+                    ..pick
+                });
+            }
+        }
+        Pending::Boto => {
+            pick.purpose = Some("trash");
+            for (i, &id) in g.deal.corp.hand.iter().enumerate() {
+                out.push(Action {
+                    hand: Some(i),
+                    id: Some(id),
+                    ..pick
+                });
+            }
+        }
         Pending::Install => {
             pick.purpose = Some("install");
+            if card(current(g).ice).id == "drafter" {
+                pick.credit_cost = Some(0);
+            }
             for (i, &id) in g.deal.corp.hand.iter().enumerate() {
                 if crate::servers::can_install(g, id) {
                     out.push(Action {
@@ -412,6 +492,17 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
                         hand: Some(i),
                         ..pick
                     });
+                }
+            }
+            if card(current(g).ice).id != "scatter_field" {
+                for (i, &id) in g.discard[0].iter().enumerate() {
+                    if crate::servers::can_install(g, id) {
+                        out.push(Action {
+                            id: Some(id),
+                            archives: Some(i),
+                            ..pick
+                        });
+                    }
                 }
             }
         }
@@ -426,6 +517,9 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
             crate::servers::quotes(g, base, out);
             for a in &mut out[start..] {
                 a.id = None;
+                if card(current(g).ice).id == "drafter" {
+                    a.credit_cost = Some(0);
+                }
             }
             return;
         }
@@ -484,7 +578,38 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Err("Invalid printed ice choice");
     }
     match current(g).pending {
+        Pending::Drain => {
+            if a.answer == Some(true) {
+                let s = current(g).site;
+                let target = g.servers.get_mut(s).unwrap();
+                target.advancement -= 1;
+                target.extra.spent_advancement = true;
+                g.credits[1] = (g.credits[1] - 3).max(0);
+            }
+        }
+        Pending::TrashAny => crate::rig::trash_source(g, a.rig.unwrap()),
+        Pending::Boto => {
+            if let Some(i) = a.hand {
+                let id = g.deal.corp.hand.remove(i);
+                g.archive(id, false);
+                if card(g.identities[0]).id == "au_co_the_gold_standard_in_clones" {
+                    g.servers.clone_power += 1;
+                }
+                g.side = Side::Runner;
+                crate::run::finish(g);
+                return Ok(());
+            }
+        }
+        Pending::Recover => {
+            if let Some(i) = a.archives {
+                g.archives_public.remove(i);
+                g.deal.corp.hand.push(g.discard[0].remove(i));
+            }
+        }
         Pending::Install => {
+            if a.archives.is_some() {
+                return Err("Unsupported mid-run Archives install");
+            }
             if let Some(i) = a.hand {
                 return ask(g, Pending::Destination(i));
             }
@@ -500,7 +625,12 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             )?;
         }
         Pending::Draw => {
-            if a.answer == Some(true) && g.deal.draw(true, 1).is_err() {
+            let count = if card(current(g).ice).id == "unsmiling_tsarevna" {
+                2
+            } else {
+                1
+            };
+            if a.answer == Some(true) && g.deal.draw(true, count).is_err() {
                 g.phase = Phase::Finished;
                 g.winner = Some(Side::Runner);
                 g.reason = Some("exhaustion");
@@ -548,10 +678,27 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             continue;
         }
         current_mut(g).fired |= 1 << i;
+        if g.resolving
+            .is_some_and(|id| card(id).id == "raindrops_cut_stone")
+        {
+            if g.deal.class_act && !g.deal.runner_drawn {
+                return Err("Unsupported Class Act at Raindrops run end");
+            }
+            g.effect.power = g
+                .effect
+                .power
+                .checked_add(1)
+                .ok_or("Raindrops counter overflow")?;
+        }
         let mut end = false;
         match (name, i) {
-            ("palisade" | "ping" | "reverb" | "kessleroid" | "flyswatter", _)
-            | ("bran_1_0" | "pharos", 1 | 2)
+            (
+                "palisade" | "ping" | "reverb" | "kessleroid" | "flyswatter" | "tatu_bola"
+                | "hafrun",
+                _,
+            )
+            | ("mestnichestvo", 1)
+            | ("bran_1_0" | "pharos" | "tocsin", 1 | 2)
             | ("maskirovka" | "afshar" | "hakarl_1_0" | "scatter_field", 1)
             | ("sleipnir", 2)
             | ("starlit_knight", 2..) => end = true,
@@ -560,7 +707,58 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 return Err("Unsupported Envelopment self-trash while encountering");
             }
             ("maskirovka", 0) => g.credits[0] += 2,
-            ("afshar", 0) | ("syailendra", 1) => g.credits[1] = (g.credits[1] - 2).max(0),
+            ("ablative_barrier" | "klevetnik", 0) => end = true,
+            ("logjam", _) => {
+                if i == 0 {
+                    g.credits[0] += 2;
+                }
+                end = true;
+            }
+            ("unsmiling_tsarevna", 0) => {
+                if crate::identity::take_tag(g)? {
+                    return Ok(());
+                }
+            }
+            ("unsmiling_tsarevna", 1) => damage(g, 2)?,
+            ("unsmiling_tsarevna", 2) => return ask(g, Pending::Draw),
+            ("n_pot", n) => end = g.points.iter().any(|&x| x >= i16::from(n) * 2),
+            ("tree_line", 0) => {
+                g.credits[0] += 1;
+                end = true;
+            }
+            ("mestnichestvo", 0) => g.credits[1] = (g.credits[1] - 3).max(0),
+            ("phoneutria", _) => damage(g, 1)?,
+            ("boto", 0) => damage(g, 2)?,
+            ("boto", _) => {
+                if !g.deal.corp.hand.is_empty() {
+                    return ask(g, Pending::Boto);
+                }
+            }
+            ("ansel_1_0", 0) => {
+                if !g.rig.pieces.is_empty() {
+                    return ask(g, Pending::TrashAny);
+                }
+            }
+            ("ansel_1_0", 2) => g.run.as_mut().unwrap().access_lock = true,
+            ("drafter", 0) => {
+                if !g.discard[0].is_empty() {
+                    return ask(g, Pending::Recover);
+                }
+            }
+            ("ansel_1_0" | "drafter", 1) => {
+                if g.deal
+                    .corp
+                    .hand
+                    .iter()
+                    .chain(g.discard[0].iter())
+                    .any(|&id| crate::servers::can_install(g, id))
+                {
+                    return ask(g, Pending::Install);
+                }
+            }
+            ("afshar" | "tocsin", 0) | ("syailendra", 1) => {
+                g.credits[1] = (g.credits[1] - 2).max(0)
+            }
             ("virtual_service_agent", 0) => g.credits[1] = (g.credits[1] - 1).max(0),
             ("hakarl_1_0", 0) => core_damage(g, 1)?,
             ("doomscroll" | "piranhas", 1) | ("anemone", 0) | ("syailendra", 2) => damage(g, 1)?,
@@ -664,12 +862,22 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             return Ok(());
         }
     }
-    let pass_tag = name == "virtual_service_agent"
-        && !g
-            .rig
-            .sole_breaker
-            .and_then(|slot| g.rig.pieces.get(slot))
-            .is_some_and(|p| card(p.id).subtypes.iter().any(|s| s == "decoder"));
+    if name == "tatu_bola"
+        && g.deal
+            .corp
+            .hand
+            .iter()
+            .any(|&id| card(id).kind == Kind::Ice)
+    {
+        return Err("Unsupported Tatu-Bola pass swap");
+    }
+    let pass_tag = name == "phoneutria" && g.deal.runner.hand.len() >= 4
+        || name == "virtual_service_agent"
+            && !g
+                .rig
+                .sole_breaker
+                .and_then(|slot| g.rig.pieces.get(slot))
+                .is_some_and(|p| card(p.id).subtypes.iter().any(|s| s == "decoder"));
     // A pass trigger resolves during movement, after encounter boosts expire.
     passed(g);
     if pass_tag && crate::identity::take_tag(g)? {
@@ -734,19 +942,24 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     let removed = p.trash.contains(&site.2);
     let position = site.2 - p.trash.iter().filter(|&&i| i < site.2).count();
+    crate::rig::hosts::edit_ice(g, site.0, &p.trash, Some(position));
     let row = &mut g.servers.sites[server].ice;
     p.trash.sort_unstable();
     for &i in p.trash.iter().rev() {
         row.remove(i);
     }
+    g.servers.installed_count += 1;
     row.insert(
         position,
         Installed {
+            instance: g.servers.installed_count,
+            faceup_agenda: false,
             id,
             rezzed: false,
             advancement: 0,
             credit: 0,
             power: 0,
+            extra: Default::default(),
             serial: g.serial,
             seen: false,
         },
@@ -771,6 +984,11 @@ fn pay(g: &mut Game, n: i16) -> Result<(), &'static str> {
     current_mut(g).pending = Pending::None;
     g.run.as_mut().unwrap().credits -= n;
     g.credits[1] -= toll(g) - n;
+    if card(current(g).ice).id == "n_pot" {
+        g.phase = Phase::EncounterIce;
+        crate::breakers::manual(g, None, 1);
+        return Ok(());
+    }
     resolve(g)
 }
 
@@ -796,6 +1014,10 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
         current(g).pending,
         Pending::Draw
             | Pending::Recycle
+            | Pending::Recover
+            | Pending::Boto
+            | Pending::Drain
+            | Pending::TrashAny
             | Pending::Advance
             | Pending::Install
             | Pending::Destination(_)
@@ -861,7 +1083,10 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if a.mode == Some("pay") {
         let range = funding(g);
         if range.start() != range.end() {
-            if !g.resolving.is_some_and(|id| card(id).id == "overclock") {
+            if !g
+                .resolving
+                .is_some_and(|id| matches!(card(id).id.as_str(), "overclock" | "concerto"))
+            {
                 return Err("Unsupported bad publicity ice toll funding");
             }
             current_mut(g).pending = Pending::Funding;
@@ -910,11 +1135,14 @@ mod tests {
     fn encounter(name: &str, grip: &[&str]) -> Game {
         let mut g = crate::menu::test_game(Side::Runner, grip, 4, 10);
         g.servers.sites[0].ice.push(Installed {
+            instance: 1,
+            faceup_agenda: false,
             id: id(name).unwrap(),
             rezzed: true,
             advancement: 0,
             credit: 0,
             power: 0,
+            extra: Default::default(),
             serial: 1,
             seen: false,
         });
@@ -1026,6 +1254,25 @@ mod tests {
             (Phase::Movement, Side::Runner, 1)
         );
         assert_eq!(g.run.as_ref().unwrap().passed_ice, 1);
+    }
+
+    #[test]
+    fn n_pot_pays_run_credits_before_choosing_a_subroutine() {
+        let mut g = encounter("n_pot", &[]);
+        g.resolving = Some(id("overclock").unwrap());
+        g.run.as_mut().unwrap().credits = 5;
+        let original = g.clicks[1];
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!(menu(&g)[0].contribution, Some(3));
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!(
+            (g.phase, g.clicks[1], g.credits[1]),
+            (Phase::Break, original, 10)
+        );
+        assert_eq!(g.run.as_ref().unwrap().credits, 2);
+        g.apply(menu(&g)[0]).unwrap();
+        fire(&mut g);
+        assert_eq!(g.phase, Phase::Movement);
     }
 
     #[test]

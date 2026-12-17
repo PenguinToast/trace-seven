@@ -111,8 +111,8 @@ impl Workload {
         {
             return Err("Invalid workload size".into());
         }
-        // For System Gateway allow only the registered list pairs tested
-        // in full. Arbitrary constructed lists still go through the oracle.
+        // Allow only the registered list pairs tested in full, including
+        // the two teaching formats. Arbitrary lists go through the oracle.
         let source: std::collections::BTreeMap<String, Registration> =
             serde_json::from_str(include_str!("../../../data/decks.json"))
                 .map_err(|e| e.to_string())?;
@@ -128,24 +128,12 @@ impl Workload {
                             && list.side == known.side
                     })
                 };
-                if matches_list(corp, ["built", "mirror"])
-                    && matches_list(runner, ["docklands", "conduit"])
-                {
-                    return Ok([corp.expand(Side::Corp)?, runner.expand(Side::Runner)?]);
-                }
-                if corp.format != runner.format
-                    || !matches!(corp.format.as_str(), "starter" | "boosted")
-                    || corp.identity != "the_syndicate_profit_over_principle"
-                    || runner.identity != "the_catalyst_convention_breaker"
-                    || !corp
-                        .cards
-                        .keys()
-                        .all(|id| source["boosted-corp"].cards.contains_key(id))
-                    || !runner
-                        .cards
-                        .keys()
-                        .all(|id| source["boosted-runner"].cards.contains_key(id))
-                {
+                let gateway = matches_list(corp, ["built", "mirror"])
+                    && matches_list(runner, ["docklands", "conduit"]);
+                let teaching = corp.format == runner.format
+                    && matches_list(corp, ["starter-corp", "boosted-corp"])
+                    && matches_list(runner, ["starter-runner", "boosted-runner"]);
+                if !gateway && !teaching {
                     return Err("Use the TypeScript simulator for this matchup".into());
                 }
                 Ok([corp.expand(Side::Corp)?, runner.expand(Side::Runner)?])
@@ -153,6 +141,7 @@ impl Workload {
             .collect()
     }
 }
+
 fn bench(spec: Workload) -> Result<Value, String> {
     if !matches!(spec.mode.as_str(), "runs" | "economy" | "random") {
         return Err("Invalid workload".into());
@@ -220,4 +209,42 @@ fn main() -> Result<std::process::ExitCode, String> {
     } else {
         std::process::ExitCode::FAILURE
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn teaching(tier: &str) -> Workload {
+        let decks: Value = serde_json::from_str(include_str!("../../../data/decks.json")).unwrap();
+        serde_json::from_value(json!({
+            "games": 1, "warmup": 0, "seed": "gate", "parallel": 1, "mode": "random",
+            "pairs": [[decks[format!("{tier}-corp")], decks[format!("{tier}-runner")]]]
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn teaching_requires_exact_copy_counts_on_both_sides() {
+        for tier in ["starter", "boosted"] {
+            for side in [Side::Corp, Side::Runner] {
+                let mut spec = teaching(tier);
+                assert!(spec.pairs().is_ok());
+                let deck = &mut spec.pairs[0][side as usize];
+                *deck.cards.values_mut().find(|n| **n > 1).unwrap() -= 1;
+                assert!(deck.expand(side).is_ok());
+                assert!(spec.pairs().is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn teaching_rejects_relabelled_or_mixed_tiers() {
+        let mut spec = teaching("boosted");
+        let [_, starter_runner] = teaching("starter").pairs.remove(0);
+        spec.pairs[0][1] = starter_runner;
+        assert!(spec.pairs().is_err());
+        spec.pairs[0][0].format = "starter".into();
+        assert!(spec.pairs().is_err());
+    }
 }

@@ -113,6 +113,8 @@ pub struct Action {
     pub mode: Option<&'static str>,
     pub purpose: Option<&'static str>,
     pub answer: Option<bool>,
+    // Ordered text-only choices with no public mode or answer field.
+    pub(crate) first_option: Option<bool>,
     pub contribution: Option<i16>,
     pub break_count: Option<u16>,
     pub sub_index: Option<u8>,
@@ -124,6 +126,7 @@ pub struct Action {
     // Explicitly projected position in a visible selection, if supplied.
     pub deck_position: Option<usize>,
     pub archives: Option<usize>,
+    pub heap: Option<usize>,
     pub runner_score: Option<usize>,
     pub server: Option<&'static str>,
     pub credit_cost: Option<i16>,
@@ -150,7 +153,6 @@ pub struct Game {
     pub clicks: [u8; 2],
     pub points: [i16; 2],
     pub(crate) scored_this_turn: u8,
-    mirror_actions: Vec<&'static str>,
     pub(crate) acted: bool,
     pub discard: [Vec<CardId>; 2],
     pub goals: [u8; 2],
@@ -168,6 +170,8 @@ pub struct Game {
     pub resolving: Option<CardId>,
     pub(crate) recycled: Option<usize>,
     pub(crate) modes_left: usize,
+    pub(crate) effect: crate::effects::Pending,
+    pub(crate) delayed: crate::effects::Delayed,
     pub revealed: Option<CardId>,
     pub(crate) samples: Option<Vec<usize>>,
     // Corp operations are public. Ordinary discards from HQ are facedown.
@@ -191,7 +195,6 @@ impl Game {
             clicks: [0; 2],
             points: [0; 2],
             scored_this_turn: 0,
-            mirror_actions: Vec::new(),
             acted: false,
             goals: [corp.goal, runner.goal],
             identities: [corp.identity, runner.identity],
@@ -211,6 +214,8 @@ impl Game {
             resolving: None,
             recycled: None,
             modes_left: 0,
+            effect: Default::default(),
+            delayed: Default::default(),
             revealed: None,
             samples: None,
         })
@@ -236,14 +241,15 @@ impl Game {
             r.server == "hq"
                 && owner.is_corp()
                 && r.total > 0
-                && matches!(
-                    self.phase,
-                    Phase::Access
-                        | Phase::AccessChoice
-                        | Phase::SelectAccess
-                        | Phase::Agenda
-                        | Phase::Funding
-                )
+                && (r.stolen_focus.is_some()
+                    || matches!(
+                        self.phase,
+                        Phase::Access
+                            | Phase::AccessChoice
+                            | Phase::SelectAccess
+                            | Phase::Agenda
+                            | Phase::Funding
+                    ))
         });
         self.hand(owner).iter().enumerate().map(move |(i, &id)| {
             (self.side == owner || breach.is_some_and(|r| r.seen_hq(i))).then_some(id)
@@ -290,7 +296,10 @@ impl Game {
                     crate::servers::options(self, out);
                     if self.tags > 0 && self.credits[0] >= 2 {
                         for (i, p) in self.rig.pieces.iter().enumerate() {
-                            if card(p.id).kind == Kind::Resource {
+                            if card(p.id).kind == Kind::Resource
+                                && self.deal.corp.hand.len()
+                                    >= crate::rig::tags::trash_cost(self, p.id)
+                            {
                                 out.push(Action {
                                     id: Some(p.id),
                                     rig: Some(i),
@@ -308,6 +317,7 @@ impl Game {
                     }
                     crate::identity::abilities(self, out);
                     crate::corp::options(self, out);
+                    crate::identity::mirror::restrict(self, out);
                 } else {
                     for server in self.servers.iter() {
                         let price = crate::identity::run_cost(self, server.id);
@@ -351,12 +361,18 @@ impl Game {
     fn start(&mut self, side: Side) {
         self.deal.runner_drawn = false;
         self.scored_this_turn = 0;
-        self.mirror_actions.clear();
         self.acted = false;
         if side == Side::Runner {
             self.success = false
         }
         self.active = side;
+        if side.is_corp()
+            && let Some(id) = self.delayed.lockdown.take()
+        {
+            self.archive(id, true);
+        }
+        self.delayed.groove = None;
+        self.delayed.esa = false;
         self.side = side;
         self.serial += 1;
         self.turn += side.is_corp() as u32;
@@ -406,7 +422,7 @@ impl Game {
                 self.after_start();
             }
             Phase::Response => self.phase = Phase::Action,
-            Phase::End => crate::rig::turn_end(self)?,
+            Phase::End => crate::servers::roots::turn::end(self)?,
             _ => unreachable!(),
         }
         Ok(())
@@ -422,17 +438,6 @@ impl Game {
         if slot >= n || self.selected.contains(&slot) {
             return Err("Invalid discard slot");
         }
-        if self.side == Side::Runner
-            && card(self.identities[1]).id == "magdalene_keino_chemutai_cryptarchitect"
-            && n - self.selected.len() == self.hand_limit(self.side) + 1
-            && self.selected.iter().copied().chain([slot]).any(|i| {
-                let id = self.deal.runner.hand[i];
-                matches!(card(id).kind, Kind::Program | Kind::Hardware)
-                    && crate::rig::can_install(self, id)
-            })
-        {
-            return Err("Unsupported Magdalene discard installation");
-        }
         self.selected.push(slot);
         if n - self.selected.len() > self.hand_limit(self.side) {
             return Ok(());
@@ -440,6 +445,7 @@ impl Game {
         // Resolve all selections in order, then remove by original position.
         // Until the last prompt each index still addresses the original hand.
         let player = self.side as usize;
+        let start = self.discard[player].len();
         let hand = if self.side.is_corp() {
             &mut self.deal.corp.hand
         } else {
@@ -457,6 +463,9 @@ impl Game {
         }
         self.selected.clear();
         self.phase = Phase::End;
+        if self.side == Side::Runner {
+            crate::rig::offers::discarded(self, start);
+        }
         Ok(())
     }
 
@@ -538,11 +547,32 @@ impl Game {
     /// Consume an action from the current ordered menu. Batch callers check
     /// indices before entry. Do not expose this state to the learning policy.
     pub fn apply(&mut self, a: Action) -> Result<(), &'static str> {
+        self.identity.last_reveal = None;
+        self.resolve_action(a)?;
+        // A rez can open a second decision, including a Reality Plus tag.
+        if self.servers.pending_prototype && self.phase == Phase::ApproachIce {
+            self.servers.pending_prototype = false;
+            crate::servers::roots::note_rez(self)?;
+        }
+        crate::identity::mirror::finish(self);
+        Ok(())
+    }
+
+    fn resolve_action(&mut self, a: Action) -> Result<(), &'static str> {
         crate::rig::before_action(self, a)?;
         let corp = self.side.is_corp();
         let seat = self.side as usize;
         if self.phase == Phase::Identity {
             return crate::identity::resolve(self, a);
+        }
+        if self.phase == Phase::Replace
+            && let Some(offer) = self.identity.ob
+        {
+            crate::servers::replace(self, a)?;
+            if self.phase != Phase::Replace {
+                return crate::identity::ob::after_install(self, offer);
+            }
+            return Ok(());
         }
         if self.phase == Phase::IceRez {
             return crate::approach::rez_choice(self, a);
@@ -564,7 +594,9 @@ impl Game {
             && a.rig.is_some()
             && a.credit_cost.unwrap_or(0) > 0
             && self.run.as_ref().is_some_and(|r| r.credits > 0)
-            && !self.resolving.is_some_and(|id| card(id).id == "overclock")
+            && !self
+                .resolving
+                .is_some_and(|id| matches!(card(id).id.as_str(), "overclock" | "concerto"))
         {
             return Err("Unsupported bad publicity breaker funding");
         }
@@ -572,13 +604,19 @@ impl Game {
             return crate::servers::teia_resolve(self, a);
         }
         if self.run.is_some() && a.kind == "ability" && a.id == Some(self.identities[1]) {
-            return Err("Unsupported mid-run identity installation");
+            return crate::rig::offers::activate_identity(self, a);
+        }
+        if self.run.is_some() && self.phase == Phase::Program {
+            return crate::rig::replace(self, a);
         }
         if self.phase == Phase::RigChoice {
             return crate::rig::resolve(self, a);
         }
         if self.phase == Phase::Trigger {
             return crate::rig::apply_trigger(self, a);
+        }
+        if self.phase == Phase::Effect {
+            return crate::effects::resolve(self, a);
         }
         if self.phase == Phase::CorpTrigger {
             return crate::corp::apply_trigger(self, a);
@@ -635,37 +673,14 @@ impl Game {
             }
             (Phase::Action, kind) if self.clicks[seat] > 0 => {
                 self.acted = true;
-                if corp
-                    && card(self.identities[0]).id == "mirrormorph_endless_iteration"
-                    && self.mirror_actions.len() < 3
-                {
-                    // Printed abilities are keyed by physical copy. Basic
-                    // installs share a kind regardless of target or print.
-                    let class = match kind {
-                        "play" if a.id.is_some_and(|id| card(id).kind == Kind::Operation) => {
-                            "operation"
-                        }
-                        "play" => "install",
-                        "ability" if self.mirror_actions.contains(&kind) => {
-                            return Err("Unsupported Mirrormorph ability copy");
-                        }
-                        _ => kind,
-                    };
-                    if let [one, two] = self.mirror_actions.as_slice()
-                        && one != two
-                        && !self.mirror_actions.contains(&class)
-                    {
-                        return Err("Unsupported Mirrormorph third distinct action");
-                    }
-                    self.mirror_actions.push(class);
-                }
+                crate::identity::mirror::begin(self, a);
                 match kind {
                     "credit" => {
                         self.credits[seat] += 1;
                         self.clicks[seat] -= 1;
                     }
                     "purge" if corp && self.clicks[seat] >= 3 => {
-                        self.rig.purge();
+                        crate::rig::purge(self);
                         self.clicks[seat] -= 3;
                     }
                     "draw" if !self.piles(self.side).deck.is_empty() => {
@@ -682,6 +697,7 @@ impl Game {
                         }
                     }
                     "play" => self.operation(a)?,
+                    "expend" if corp => crate::effects::expend::begin(self, a)?,
                     "run" if !corp => return crate::run::initiate(self, a),
                     "advance" if corp => crate::servers::advance(self, a)?,
                     "ability" if a.id == Some(self.identities[seat]) => {
@@ -700,9 +716,7 @@ impl Game {
                         if card(p.id).kind != Kind::Resource {
                             return Err("Invalid resource");
                         }
-                        crate::rig::trash_source(self, i);
-                        self.credits[0] -= 2;
-                        self.clicks[0] -= 1;
+                        crate::rig::tags::pay_trash(self, i)?;
                     }
                     _ => return Err("Unimplemented action"),
                 }
@@ -710,8 +724,10 @@ impl Game {
                     self.phase = Phase::Response;
                 }
             }
-            (Phase::Effect, _) => return crate::effects::resolve(self, a),
-            (Phase::Replace, _) => return crate::servers::replace(self, a),
+            (Phase::Replace, _) => {
+                crate::servers::replace(self, a)?;
+                return crate::effects::after_corp_install(self);
+            }
             (Phase::Program, _) => {
                 crate::rig::replace(self, a)?;
                 if self.resolving.is_some() && self.phase == Phase::Response {

@@ -195,6 +195,37 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
         obs.push(g.servers.removed.len() as i32);
         obs.extend(g.servers.removed.iter().copied().map(i32::from));
     }
+    // Optional links from an installed program to its public board location.
+    // No host print here: unrezzed ice remains masked in the server array.
+    let hosts = g.rig.pieces.iter().filter(|p| p.host.is_some()).count()
+        + usize::from(g.rig.pending_host().is_some());
+    if hosts > 0 {
+        obs.extend([-1, hosts as i32]);
+        for (i, p) in g.rig.pieces.iter().enumerate() {
+            if let Some((name, _, k)) = p.host {
+                obs.extend([i as i32, server(Some(name)), k as i32]);
+            }
+        }
+        if let Some((_, (name, _, k))) = g.rig.pending_host() {
+            obs.extend([-1, server(Some(name)), k as i32]);
+        }
+    }
+    // Cupellation hosts public, uninstalled Corp cards. This optional
+    // block leaves the regular rig and installed-program offsets unchanged.
+    let held = g
+        .rig
+        .pieces
+        .iter()
+        .filter(|p| p.cupellation.is_some())
+        .count();
+    if held > 0 {
+        obs.extend([-2, held as i32]);
+        for (i, p) in g.rig.pieces.iter().enumerate() {
+            if let Some(id) = p.cupellation {
+                obs.extend([i as i32, i32::from(id)]);
+            }
+        }
+    }
     // The suffix can be read without traversing the variable-length zones.
     // These counters affect legal costs, scoring damage, and optional triggers.
     obs.extend([
@@ -221,7 +252,9 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
             site,
             index,
             a.ability_index.map_or(-1, i32::from),
-            location(a.archives),
+            // Nonnegative offsets are Archives, -1 is absent, heap starts at -2.
+            a.heap
+                .map_or_else(|| location(a.archives), |slot| -2 - slot as i32),
             match a.access {
                 Some("steal") => 1,
                 Some("leave") => 2,
@@ -274,6 +307,8 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
                 Some("host") => 13,
                 Some("optional") => 14,
                 Some("purge") => 15,
+                Some("hostOnIce") => 16,
+                Some("returnToDeck") => 17,
                 _ => unreachable!(),
             },
             match a.mode {
@@ -295,6 +330,19 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
                 Some("score") => -5,
                 Some("power") => -6,
                 Some("host") => -7,
+                Some("gain-4-credits-draw-2-return-1-to-r-d") => -8,
+                Some("deal-net-damage-per-tag-up-to-3") => -9,
+                Some("draw-and-shuffle") => -10,
+                Some("install-ice-for-free") => -11,
+                Some("place-1-advancement-counter") => -12,
+                Some("advance") => -13,
+                Some("remove-virus") => -14,
+                Some("install-at-a-1-credit-discount") => -15,
+                Some("remove-1-tag") => -16,
+                Some("get-4-credits-for-trashing") => -17,
+                Some("gain-1-credit") => -18,
+                Some("draw-1-card") => -19,
+                Some("remove-tags") => -20,
                 Some(s) => 11 + server(Some(s)),
             },
             a.answer.map_or(-1, i32::from),
@@ -309,6 +357,10 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
                 Some("turnStart") => 2,
                 Some("runEnd") => 3,
                 Some("runStart") => 4,
+                Some("install") => 5,
+                Some("trash") => 6,
+                Some("breach") => 7,
+                Some("tag") => 8,
                 _ => unreachable!(),
             },
         ]);
@@ -477,6 +529,47 @@ mod tests {
             },
         ]]
     }
+    #[test]
+    fn operation_modes_and_heap_order_preserve_source_and_wire_stride() {
+        let mut g = crate::menu::test_game(Side::Corp, &["key_performance_indicators"], 3, 8);
+        let mut menu = vec![];
+        let mut obs = vec![];
+        let mut actions = vec![];
+        g.actions(&mut menu);
+        g.apply(*menu.iter().find(|a| a.kind == "play").unwrap())
+            .unwrap();
+        g.actions(&mut menu);
+        pack(&g, &mut obs, &menu, &mut actions);
+        assert_eq!(actions.len(), 4 * STRIDE);
+        let modes = actions
+            .chunks_exact(STRIDE)
+            .map(|r| r[14])
+            .collect::<Vec<_>>();
+        assert_eq!(modes, [-10, -11, -12, -1]);
+
+        let mut g = crate::menu::test_game(Side::Runner, &["the_price"], 4, 5);
+        g.deal.runner.deck = [
+            "steelskin_scarring",
+            "strike_fund",
+            "sure_gamble",
+            "gourmand",
+        ]
+        .map(|s| id(s).unwrap())
+        .into();
+        g.actions(&mut menu);
+        g.apply(*menu.iter().find(|a| a.kind == "play").unwrap())
+            .unwrap();
+        g.actions(&mut menu);
+        actions.clear();
+        obs.clear();
+        pack(&g, &mut obs, &menu, &mut actions);
+        assert_eq!(actions.len(), 2 * STRIDE);
+        assert_eq!(actions[10], -2);
+        assert_eq!(actions[STRIDE + 10], -3);
+        assert_eq!(actions[21], 6);
+        assert_eq!(actions[STRIDE + 21], 6);
+    }
+
     #[test]
     fn reject_invalid_in_final_lane_before_applying_first() {
         let pairs = lists();

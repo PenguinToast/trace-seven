@@ -4,7 +4,6 @@ use trace7_sim::{
     catalog::{Deck, Registration, Side, id},
     deal::CardId,
     game::{Game, Phase},
-    servers::{Installed, Server},
     tensor::{Encoder, registrations},
 };
 
@@ -142,27 +141,37 @@ fn both_seats_get_both_registrations_as_counts_but_neither_shuffle_nor_opposing_
 #[test]
 fn unseen_root_ice_and_archives_hide_printed_properties_until_visible() {
     let lists = lists();
-    let mut g = action(&lists, Side::Runner);
-    assert_eq!(g.visible_discard(Side::Corp).collect::<Vec<_>>(), [None]);
-    let deck = &mut g.deal.corp.deck;
-    let mut take = |name| {
+    let mut g = action(&lists, Side::Corp);
+    // Arrange the two copies in HQ, then let the engine construct their
+    // installation state and open the following Runner action window.
+    let mut menu = vec![];
+    for (name, server) in [("palisade", "new"), ("offworld_office", "remote1")] {
+        let deck = &mut g.deal.corp.deck;
         let print = id(name).unwrap();
-        deck.remove(deck.iter().position(|&c| c == print).unwrap())
-    };
-    let installed = |id| Installed {
-        id,
-        rezzed: false,
-        advancement: 0,
-        credit: 0,
-        power: 0,
-        serial: 1,
-        seen: false,
-    };
-    g.servers.sites.push(Server {
-        id: "remote1",
-        ice: vec![installed(take("palisade"))],
-        root: vec![installed(take("offworld_office"))],
-    });
+        let index = deck.iter().position(|&c| c == print).unwrap();
+        let slot = g.deal.corp.hand.len();
+        g.deal.corp.hand.push(deck.remove(index));
+        g.actions(&mut menu);
+        let play = menu
+            .iter()
+            .find(|a| a.kind == "play" && a.hand == Some(slot) && a.server == Some(server))
+            .unwrap();
+        g.apply(*play).unwrap();
+        for _ in 0..2 {
+            g.actions(&mut menu);
+            g.apply(*menu.iter().find(|a| a.kind == "continue").unwrap())
+                .unwrap();
+        }
+    }
+    for _ in 0..30 {
+        if g.phase == Phase::Action && g.side == Side::Runner {
+            break;
+        }
+        g.actions(&mut menu);
+        g.apply(menu[0]).unwrap();
+    }
+    assert_eq!((g.phase, g.side), (Phase::Action, Side::Runner));
+    assert_eq!(g.visible_discard(Side::Corp).collect::<Vec<_>>(), [None]);
     let before = words(&g, &lists);
     let other = &mut g.servers.sites[3];
     for (print, name) in [

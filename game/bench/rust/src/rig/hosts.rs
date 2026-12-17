@@ -1,0 +1,202 @@
+//! ICE hosts are addresses on the board. Runner cards stay in the rig in
+//! installation order, even when their public face belongs under a host.
+use super::{Action, CardId, Game, RUNNER, Side, card};
+use crate::servers::Site;
+use serde_json::{Value, json};
+
+pub(super) fn required(id: CardId) -> bool {
+    matches!(
+        card(id).id.as_str(),
+        "botulus"
+            | "chisel"
+            | "chromatophores"
+            | "flux_capacitor"
+            | "hush"
+            | "living_mural"
+            | "monkeywrench"
+            | "physarum_entangler"
+            | "pichacao"
+            | "saci"
+            | "slap_vandal"
+            | "stowaway"
+            | "tranquilizer"
+    )
+}
+
+pub(super) fn options(g: &Game, previous: Option<Site>, out: &mut Vec<Action>) {
+    for s in g.servers.iter() {
+        for (i, p) in s.ice.iter().enumerate() {
+            let site = (s.id, true, i);
+            if Some(site) != previous {
+                out.push(Action {
+                    kind: "select",
+                    site: Some(site),
+                    id: p.rezzed.then_some(p.id),
+                    purpose: previous.is_none().then_some("hostOnIce"),
+                    ..Action::default()
+                });
+            }
+        }
+    }
+}
+
+pub(super) fn target(
+    g: &Game,
+    id: CardId,
+    previous: Option<Site>,
+    a: Action,
+) -> Result<Site, &'static str> {
+    let mut menu = Vec::new();
+    options(g, previous, &mut menu);
+    if g.side != Side::Runner || !menu.contains(&a) {
+        return Err("Invalid ice host");
+    }
+    let site = a.site.unwrap();
+    if card(id).id == "hush" && g.servers.get(site).unwrap().rezzed {
+        return Err("Unsupported suppression of active ice");
+    }
+    Ok(site)
+}
+
+pub(crate) fn attached(g: &Game, site: Site, name: &str) -> bool {
+    g.rig
+        .pieces
+        .iter()
+        .any(|p| p.host == Some(site) && card(p.id).id == name)
+}
+
+pub(crate) fn saci(g: &mut Game, site: Site) {
+    for p in &g.rig.pieces {
+        if p.host == Some(site) && card(p.id).id == "saci" {
+            g.credits[RUNNER] += 3;
+        }
+    }
+}
+
+pub(crate) fn purge(g: &mut Game) {
+    g.rig.purge();
+    let mut i = 0;
+    while i < g.rig.pieces.len() {
+        if card(g.rig.pieces[i].id).id == "physarum_entangler" {
+            super::trash_source(g, i);
+        } else {
+            i += 1;
+        }
+    }
+}
+
+/// Apply all changes to a server in its old coordinates. Deleting a slot in
+/// front of a host cannot transfer any programs onto the neighboring ice.
+pub(crate) fn edit_ice(g: &mut Game, server: &str, removed: &[usize], insert: Option<usize>) {
+    let mut i = 0;
+    while i < g.rig.pieces.len() {
+        if let Some((name, _, k)) = &mut g.rig.pieces[i].host
+            && *name == server
+        {
+            if removed.contains(k) {
+                super::trash_source(g, i);
+                continue;
+            }
+            *k -= removed.iter().filter(|&&j| j < *k).count();
+            if insert.is_some_and(|j| j <= *k) {
+                *k += 1;
+            }
+        }
+        i += 1;
+    }
+}
+
+fn modifier(g: &Game, site: Site) -> i16 {
+    let mut delta = 0;
+    for p in &g.rig.pieces {
+        if let Some(host) = p.host
+            && host.0 == site.0
+        {
+            match card(p.id).id.as_str() {
+                "monkeywrench" => delta -= if host == site { 2 } else { 1 },
+                "chisel" if host == site => delta -= p.virus.unwrap_or(0) as i16,
+                _ => {}
+            }
+        }
+    }
+    delta
+}
+
+/// Reconstruct the public path, preserving relative installation order
+/// independently on each host and among unhosted rig pieces.
+pub(crate) fn path(g: &Game, i: usize) -> String {
+    let host = g.rig.pieces[i].host;
+    let k = g.rig.pieces[..i].iter().filter(|p| p.host == host).count();
+    if let Some((server, _, n)) = host {
+        format!("{server}.ice.{n}.hosted.{k}")
+    } else {
+        format!("rig.{k}")
+    }
+}
+
+pub(crate) fn projection(g: &Game, servers: &mut Value, rig: &mut Value) {
+    if g.rig.pending_host().is_none() && !g.rig.pieces.iter().any(|p| p.host.is_some()) {
+        return;
+    }
+    for (s, server) in g.servers.iter().enumerate() {
+        for i in 0..server.ice.len() {
+            let site = (server.id, true, i);
+            let face = &mut servers[s]["ice"][i];
+            if let Some(strength) = face["strength"].as_i64() {
+                face["strength"] = json!(strength + i64::from(modifier(g, site)));
+            }
+            attach(g, site, face, rig);
+        }
+    }
+    rig.as_array_mut().unwrap().retain(|row| !row.is_null());
+}
+
+pub(crate) fn attach(g: &Game, site: Site, face: &mut Value, rig: &mut Value) {
+    let mut children = Vec::new();
+    for (i, p) in g.rig.pieces.iter().enumerate() {
+        if p.host == Some(site) {
+            children.push(rig[i].take());
+        }
+    }
+    if let Some((id, host)) = g.rig.pending_host()
+        && host == site
+    {
+        children.push(json!({"id":card(id).id}));
+    }
+    if !children.is_empty() {
+        face["hosted"] = Value::Array(children);
+    }
+}
+
+pub(crate) fn encounter(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    let offset = modifier(g, site);
+    let e = g.run.as_mut().unwrap().encounter.as_mut().unwrap();
+    e.bonus += offset;
+    let ice = e.ice;
+    let cost = i16::from(e.count);
+    let barrier = super::programs::matches(ice, "barrier") || attached(g, site, "chromatophores");
+    let can_charge = g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0);
+    for p in &mut g.rig.pieces {
+        if p.host != Some(site) {
+            continue;
+        }
+        let run = g.run.as_mut().unwrap();
+        match card(p.id).id.as_str() {
+            "physarum_entangler" if !barrier && g.credits[RUNNER] + run.credits >= cost => {
+                return Err("Unsupported Physarum bypass prompt");
+            }
+            "chisel" => {
+                let e = run.encounter.as_mut().unwrap();
+                if crate::encounter::strength(e) <= 0 {
+                    return Err("Unsupported Chisel host trash");
+                }
+                *p.virus.get_or_insert(0) += 1;
+                e.bonus -= 1;
+            }
+            "flux_capacitor" if can_charge => return Err("Unsupported Flux Capacitor charge"),
+            "pichacao" => return Err("Unsupported Pichacao pass prompt"),
+            _ => {}
+        }
+    }
+    Ok(())
+}
