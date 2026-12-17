@@ -3,6 +3,8 @@ use crate::catalog::{Side, card};
 use crate::game::{Action, Game, Phase};
 use crate::servers::{Installed, Site};
 use serde_json::Value;
+pub(crate) mod sacrifice;
+pub(crate) use sacrifice::AfterTrash;
 
 /// Tao and ezaM exchange whole pieces with their hosted programs attached.
 pub(crate) fn swap_ice(g: &mut Game, first: Site, second: Site) {
@@ -30,6 +32,9 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     crate::rig::hosts::saci(g, site);
     let p = g.servers.get_mut(site).ok_or("Missing rezzed ice")?;
     let name = card(p.id).id.as_str();
+    if name == "stavka" && g.phase != Phase::ApproachIce {
+        return Err("Unsupported nested Stavka rez");
+    }
     match name {
         "envelopment" => p.power = 4,
         "piranhas" if g.phase != Phase::ApproachIce => {
@@ -110,23 +115,16 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             g.servers.rez_offer = Some(site);
             g.phase = Phase::IceRez;
         }
-        "hakarl_1_0"
-            if g.servers.iter().any(|s| {
-                s.root.iter().any(|p| p.rezzed)
-                    || s.ice
-                        .iter()
-                        .enumerate()
-                        .any(|(i, p)| p.rezzed && site != (s.id, true, i))
-            }) =>
-        {
-            return Err("Unsupported Hakarl derez lock");
-        }
+        "hakarl_1_0" | "stavka" => sacrifice::offer(g, site)?,
         _ => {}
     }
     Ok(())
 }
 
 pub(crate) fn rez_focus(g: &Game) -> Value {
+    if g.servers.mic.is_some() {
+        return serde_json::json!({"id":"m_i_c"});
+    }
     let site = g.servers.rez_offer.unwrap();
     g.servers
         .get(site)
@@ -151,6 +149,24 @@ fn trojans(g: &Game) -> Vec<Action> {
 }
 
 pub(crate) fn rez_options(g: &Game, out: &mut Vec<Action>) {
+    if g.servers.mic.is_some() {
+        out.extend(["spend", "resolve"].map(|mode| Action {
+            kind: "choice",
+            mode: Some(mode),
+            purpose: Some("mode"),
+            click_cost: (mode == "spend").then_some(1),
+            ..Default::default()
+        }));
+        return;
+    }
+    let site = g.servers.rez_offer.unwrap();
+    if matches!(
+        card(g.servers.get(site).unwrap().id).id.as_str(),
+        "stavka" | "hakarl_1_0"
+    ) {
+        sacrifice::options(g, site, out);
+        return;
+    }
     if card(g.servers.get(g.servers.rez_offer.unwrap()).unwrap().id).id == "bumi_1_0" {
         out.extend(trojans(g));
         out.push(Action {
@@ -201,6 +217,25 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if !menu.contains(&a) {
         return Err("Invalid ice rez choice");
     }
+    if let Some(resume) = g.servers.mic.take() {
+        if a.mode == Some("spend") {
+            g.clicks[1] -= 1;
+            g.phase = resume;
+            g.side = Side::Corp;
+        } else {
+            crate::run::finish(g);
+        }
+        return Ok(());
+    }
+    let site = g.servers.rez_offer.unwrap();
+    if matches!(
+        card(g.servers.get(site).unwrap().id).id.as_str(),
+        "stavka" | "hakarl_1_0"
+    ) {
+        g.servers.rez_offer = None;
+        g.phase = Phase::ApproachIce;
+        return sacrifice::choose(g, site, a);
+    }
     if card(g.servers.get(g.servers.rez_offer.unwrap()).unwrap().id).id == "bumi_1_0" {
         if let Some(i) = a.rig {
             crate::rig::trash_source(g, i);
@@ -238,7 +273,7 @@ pub(crate) fn extra_abilities(g: &Game, s: &crate::servers::Server, out: &mut Ve
         return;
     }
     for (i, p) in s.ice.iter().enumerate() {
-        if p.rezzed && card(p.id).id == "event_horizon" {
+        if p.rezzed && matches!(card(p.id).id.as_str(), "event_horizon" | "m_i_c") {
             out.push(Action {
                 kind: "ability",
                 site: Some((s.id, true, i)),
@@ -254,36 +289,27 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let p = g.servers.get(site).ok_or("Invalid ice source")?;
     if !site.1
         || !p.rezzed
-        || card(p.id).id != "event_horizon"
+        || !matches!(card(p.id).id.as_str(), "event_horizon" | "m_i_c")
         || a.id != Some(p.id)
         || g.run.as_ref().is_none_or(|r| r.server != site.0)
     {
         return Err("Inactive ice ability");
     }
-    if g.run.as_ref().is_some_and(|r| r.encounter.is_some()) {
-        return Err("Unsupported Event Horizon while encounter rows remain visible");
-    }
-    let n = g.servers.sites.iter().position(|s| s.id == site.0).unwrap();
-    crate::rig::hosts::edit_ice(g, site.0, &[site.2], None);
-    let s = &mut g.servers.sites[n];
-    let id = s.ice.remove(site.2).id;
-    // An Ob interrupt exposes the new board before the run ends. Only
-    // removing ICE strictly inside the current layer shifts its position.
-    let r = g.run.as_mut().unwrap();
-    if site.2 + 1 < r.position {
-        r.position -= 1;
-    }
-    if n >= 3 && s.ice.is_empty() && s.root.is_empty() {
-        g.servers.sites.remove(n);
-    }
-    g.archive(id, true);
+    let after = if card(p.id).id == "m_i_c" {
+        if g.phase == Phase::ApproachIce
+            && location(g) == Some(site)
+            && g.servers
+                .iter()
+                .any(|s| s.id == site.0 && s.ice.len() > site.2 + 1)
+        {
+            return Err("Unsupported M.I.C. removal beneath outer ice");
+        }
+        AfterTrash::Mic(g.phase)
+    } else {
+        AfterTrash::End
+    };
     g.passed = false;
-    if crate::identity::ob::pause(g, id) {
-        return Ok(());
-    }
-    g.side = Side::Runner;
-    crate::run::finish(g);
-    Ok(())
+    sacrifice::trash(g, site, after)
 }
 
 /// After initiation, an unprotected server still has a movement window.
@@ -320,6 +346,10 @@ pub fn inward(g: &mut Game) -> Result<(), &'static str> {
 fn location(g: &Game) -> Option<Site> {
     let run = g.run.as_ref()?;
     Some((run.server, true, run.position.checked_sub(1)?))
+}
+
+pub(crate) fn vacant(g: &Game) -> bool {
+    location(g).is_some_and(|site| g.servers.get(site).is_none())
 }
 
 pub(crate) fn quote(g: &Game, site: Site, p: &Installed) -> Option<Action> {
@@ -396,7 +426,20 @@ pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
     }
     if g.phase == Phase::ApproachIce {
         let site = location(g).ok_or("Missing ice position")?;
-        if g.servers.get(site).ok_or("Missing approached ice")?.rezzed {
+        // An M.I.C. trashed during approach leaves the current position
+        // vacant. Priority closes normally, without passing an ice.
+        if g.servers.get(site).is_none() {
+            g.side = Side::Runner;
+            g.passed = false;
+            if g.servers.iter().any(|s| s.id == site.0) {
+                g.phase = Phase::Movement;
+            } else {
+                // A vanished remote ends the run after the priority window.
+                crate::run::finish(g);
+            }
+            return Ok(());
+        }
+        if g.servers.get(site).unwrap().rezzed {
             return crate::encounter::start(g, site);
         }
         if crate::rig::hosts::attached(g, site, "pichacao") {
@@ -477,6 +520,147 @@ mod tests {
         pass(&mut g);
         pass(&mut g);
         g
+    }
+
+    #[test]
+    fn hush_removes_palisade_bonus_before_rez_and_during_encounter() {
+        let mut g = approach(false);
+        let site = ("remote1", true, 0);
+        g.servers.sites.push(crate::servers::Server {
+            id: site.0,
+            ice: vec![installed("palisade")],
+            root: vec![],
+        });
+        assert_eq!(g.servers.projection(&g, None)[3]["ice"][0]["strength"], 4);
+        g.rig.pieces[0].id = id("hush").unwrap();
+        g.rig.pieces[0].host = Some(site);
+        for viewer in [None, Some(Side::Corp)] {
+            assert_eq!(g.servers.projection(&g, viewer)[3]["ice"][0]["strength"], 2);
+        }
+        assert!(
+            g.servers.projection(&g, Some(Side::Runner))[3]["ice"][0]
+                .get("strength")
+                .is_none()
+        );
+        g.run.as_mut().unwrap().server = site.0;
+        g.run.as_mut().unwrap().position = 1;
+        g.servers.get_mut(site).unwrap().rezzed = true;
+        crate::encounter::start(&mut g, site).unwrap();
+        assert_eq!(
+            crate::encounter::strength(g.run.as_ref().unwrap().encounter.as_ref().unwrap()),
+            2
+        );
+    }
+
+    #[test]
+    fn anvil_sacrifices_inner_ice_and_protects_its_own_rows() {
+        let mut g = approach(false);
+        g.servers.sites[1].ice[1] = installed("anvil");
+        g.servers.sites[1].ice[1].rezzed = true;
+        crate::encounter::start(&mut g, ("rd", true, 1)).unwrap();
+        let trash = menu(&g)
+            .into_iter()
+            .find(|a| a.site == Some(("rd", true, 0)))
+            .unwrap();
+        g.apply(trash).unwrap();
+        let run = g.run.as_ref().unwrap();
+        let e = run.encounter.as_ref().unwrap();
+        assert_eq!((run.position, e.site.2, e.printed_limit), (1, 0, Some(0)));
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::EncounterIce));
+    }
+
+    #[test]
+    fn stavka_waits_for_ob_before_granting_the_instance_boost() {
+        let mut g = approach(false);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        g.servers.sites[1].ice[1] = installed("stavka");
+        g.servers.sites[1].ice[1].instance = 42;
+        g.servers.sites[2].ice[0].rezzed = true;
+        g.credits[0] = 20;
+        pass(&mut g);
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.id == id("stavka").ok())
+            .unwrap();
+        g.apply(rez).unwrap();
+        let trash = menu(&g)
+            .into_iter()
+            .find(|a| a.site == Some(("archives", true, 0)))
+            .unwrap();
+        g.apply(trash).unwrap();
+        assert!(g.identity.ob.is_some());
+        assert_eq!(g.run.as_ref().unwrap().strength_bonus(42), 0);
+        let decline = menu(&g)
+            .into_iter()
+            .find(|a| a.answer == Some(false))
+            .unwrap();
+        g.apply(decline).unwrap();
+        assert_eq!(g.run.as_ref().unwrap().strength_bonus(42), 5);
+        assert_eq!(g.run.as_ref().unwrap().strength_bonus(1), 0);
+    }
+
+    #[test]
+    fn mic_click_preserves_priority_until_the_vacant_approach_closes() {
+        let mut g = approach(false);
+        let mut mic = installed("m_i_c");
+        mic.rezzed = true;
+        g.servers.sites[1].ice[1] = mic;
+        pass(&mut g);
+        let ability = menu(&g)
+            .into_iter()
+            .find(|a| a.id == id("m_i_c").ok())
+            .unwrap();
+        let mut last = g.clone();
+        last.clicks[1] = 0;
+        last.apply(ability).unwrap();
+        assert!(last.run.is_none());
+        let clicks = g.clicks[1];
+        g.apply(ability).unwrap();
+        assert_eq!(rez_focus(&g)["id"], "m_i_c");
+        assert_eq!(menu(&g)[0].click_cost, Some(1));
+        assert_eq!(menu(&g)[1].mode, Some("resolve"));
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!(
+            (g.phase, g.side, g.clicks[1]),
+            (Phase::ApproachIce, Side::Corp, clicks - 1)
+        );
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "movement"
+        );
+        pass(&mut g);
+        pass(&mut g);
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.run.unwrap().passed_ice, 0);
+    }
+
+    #[test]
+    fn mic_removing_the_only_card_in_a_remote_waits_for_priority_if_paid() {
+        let mut g = approach(false);
+        let mut mic = installed("m_i_c");
+        mic.rezzed = true;
+        g.servers.sites.push(crate::servers::Server {
+            id: "remote1",
+            ice: vec![mic],
+            root: vec![],
+        });
+        g.run.as_mut().unwrap().server = "remote1";
+        g.run.as_mut().unwrap().position = 1;
+        pass(&mut g);
+        let ability = menu(&g)
+            .into_iter()
+            .find(|a| a.id == id("m_i_c").ok())
+            .unwrap();
+        g.apply(ability).unwrap();
+        assert!(g.servers.iter().all(|s| s.id != "remote1"));
+        let mut declined = g.clone();
+        declined.apply(menu(&declined)[1]).unwrap();
+        assert!(declined.run.is_none());
+        g.apply(menu(&g)[0]).unwrap();
+        pass(&mut g);
+        assert!(g.run.is_some());
+        pass(&mut g);
+        assert!(g.run.is_none());
     }
 
     #[test]
@@ -594,9 +778,10 @@ mod tests {
         assert_eq!(offers.len(), 1);
         assert_eq!(offers[0].site, Some(("rd", true, 0)));
         assert_eq!(offers[0].credit_cost, Some(3));
-        assert_eq!(g.apply(offers[0]), Err("Unsupported ice rez"));
-        assert_eq!(g.credits[0], 6);
-        assert!(!g.servers.sites[1].ice[0].rezzed);
+        g.apply(offers[0]).unwrap();
+        assert_eq!(g.credits[0], 3);
+        assert!(g.servers.sites[1].ice[0].rezzed);
+        assert_eq!(g.servers.projection(&g, None)[1]["ice"][1]["strength"], 3);
     }
 
     #[test]

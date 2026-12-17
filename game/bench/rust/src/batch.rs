@@ -328,6 +328,8 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
                 Some("returnToDeck") => 17,
                 Some("playOperation") => 18,
                 Some("removeTags") => 19,
+                Some("markIce") => 20,
+                Some("discard") => 21,
                 _ => unreachable!(),
             },
             match a.mode {
@@ -386,6 +388,7 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
                 Some("tag") => 8,
                 Some("turnEnd") => 9,
                 Some("score") => 10,
+                Some("accessTrash") => 11,
                 _ => unreachable!(),
             },
         ]);

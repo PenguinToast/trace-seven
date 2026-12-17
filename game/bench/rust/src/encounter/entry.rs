@@ -160,7 +160,7 @@ impl Queue {
                 let name = card(current(g).ice).id.as_str();
                 let ability = match name {
                     "jaguarundi" | "starlit_knight" => threat(g),
-                    "funhouse" | "sandstone" | "mestnichestvo" | "syailendra" => true,
+                    "anvil" | "funhouse" | "sandstone" | "mestnichestvo" | "syailendra" => true,
                     _ => false,
                 };
                 if ability {
@@ -306,6 +306,11 @@ fn intrinsic(g: &mut Game) -> Result<(), &'static str> {
             current_mut(g).count = n;
         }
         "jaguarundi" => return Err("Unsupported Jaguarundi threat click or tag"),
+        "anvil" => {
+            if crate::approach::sacrifice::available(g, site) {
+                return ask(g, Pending::Protect);
+            }
+        }
         "syailendra" if p.advancement >= 3 => return ask(g, Pending::Advance),
         "mestnichestvo" if p.advancement > 0 => return ask(g, Pending::Drain),
         _ => {}

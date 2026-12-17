@@ -16,7 +16,7 @@ pub struct Encounter {
     pub count: u8,
     pub broken: u8,
     pub fired: u8,
-    pub printed_limit: bool,
+    pub printed_limit: Option<u8>,
     pub boosts: Vec<i16>,
     pub reduction: i16,
     pub(crate) bonus: i16,
@@ -42,6 +42,7 @@ enum Pending {
     ReturnToDeck,
     Recycle,
     Advance,
+    Protect,
     PassTag,
     Install,
     Destination {
@@ -59,13 +60,7 @@ struct Install {
 }
 
 pub fn strength(e: &Encounter) -> i16 {
-    let c = card(e.ice);
-    let remote_bonus = if c.id == "palisade" && e.site.0.starts_with("remote") {
-        2
-    } else {
-        0
-    };
-    c.strength.unwrap_or(0) + remote_bonus + e.bonus - e.reduction
+    card(e.ice).strength.unwrap_or(0) + e.bonus - e.reduction
 }
 
 fn current(g: &Game) -> &Encounter {
@@ -168,6 +163,7 @@ pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let ice = g.servers.get(site).ok_or("Missing encountered ice")?.id;
     let name = card(ice).id.as_str();
     let p = g.servers.get(site).unwrap();
+    let server = g.servers.iter().find(|s| s.id == site.0).unwrap();
     let count = match name {
         "winchester" if site.0 == "hq" => 3,
         "envelopment" => 1 + p.power,
@@ -183,33 +179,14 @@ pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
         count,
         broken: 0,
         fired: 0,
-        printed_limit: g.run.as_ref().unwrap().restricted_ice == Some(site),
+        printed_limit: (g.run.as_ref().unwrap().restricted_ice == Some(site)
+            || name == "akhet" && p.advancement >= 3)
+            .then_some(1),
         boosts: Vec::new(),
         reduction: 0,
         bonus: g.run.as_ref().unwrap().strength_bonus(p.instance)
-            + if matches!(name, "tree_line" | "logjam") {
-                i16::from(p.advancement)
-            } else if name == "sandstone" {
-                -i16::from(p.extra.virus.unwrap_or_default())
-            } else if name == "capacitor" && g.tags > 0 {
-                2
-            } else if name == "hagen" {
-                -(g.rig
-                    .pieces
-                    .iter()
-                    .filter(|q| subtype(q.id, "icebreaker"))
-                    .count() as i16)
-            } else if name == "boto" && g.points.iter().any(|&n| n >= 4) {
-                2
-            } else if name == "scatter_field"
-                && g.servers.iter().any(|s| s.id == site.0 && s.ice.len() == 1)
-            {
-                4
-            } else if name == "pharos" && g.servers.get(site).unwrap().advancement >= 3 {
-                5
-            } else {
-                0
-            },
+            + server.rime_bonus()
+            + server.ice_bonus(g, site.2),
         pending: Pending::None,
     });
     crate::rig::hosts::encounter(g, site)?;
@@ -225,7 +202,7 @@ pub(crate) fn declined_bypass(g: &mut Game) -> Result<(), &'static str> {
 fn toll(g: &Game) -> i16 {
     match card(current(g).ice).id.as_str() {
         "f2p" | "loot_box" => 2,
-        "event_horizon" | "grubber" | "n_pot" | "lamplighter" => 3,
+        "event_horizon" | "grubber" | "n_pot" | "lamplighter" | "lionsmane" => 3,
         _ => 4,
     }
 }
@@ -283,7 +260,7 @@ fn choices(g: &Game) -> [Action; 2] {
         purpose: Some("mode"),
         ..Action::default()
     };
-    if card(e.ice).id == "karuna" {
+    if card(e.ice).id == "karuna" || (card(e.ice).id == "lionsmane" && e.fired & 4 != 0) {
         return [true, false].map(|b| Action {
             purpose: Some("jackOut"),
             answer: Some(b),
@@ -298,7 +275,7 @@ fn choices(g: &Game) -> [Action; 2] {
     }
     if matches!(
         card(e.ice).id.as_str(),
-        "event_horizon" | "grubber" | "loot_box" | "lamplighter"
+        "event_horizon" | "grubber" | "loot_box" | "lamplighter" | "lionsmane"
     ) {
         return [
             Action {
@@ -350,6 +327,10 @@ fn program_target(g: &Game, id: CardId) -> bool {
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
     if g.phase == Phase::EncounterChoice {
+        if matches!(current(g).pending, Pending::Protect) {
+            crate::approach::sacrifice::options(g, current(g).site, out);
+            return;
+        }
         if let Pending::Entry(q) = &current(g).pending {
             q.options(g, out);
             return;
@@ -579,10 +560,11 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
         }
         Pending::Advance => {
             pick.purpose = Some("advance");
+            let akhet = card(current(g).ice).id == "akhet";
             for s in g.servers.iter() {
                 for (ice, row) in [(true, &s.ice), (false, &s.root)] {
                     for (i, p) in row.iter().enumerate() {
-                        if crate::servers::advanceable(p) {
+                        if akhet || crate::servers::advanceable(p) {
                             out.push(Action {
                                 id: Some(p.id),
                                 site: Some((s.id, ice, i)),
@@ -591,6 +573,14 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
                         }
                     }
                 }
+            }
+            if akhet {
+                out.extend(g.rig.pieces.iter().enumerate().map(|(i, p)| Action {
+                    rig: Some(i),
+                    id: Some(p.id),
+                    ..pick
+                }));
+                return;
             }
         }
         _ => unreachable!(),
@@ -616,7 +606,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 let target = g.servers.get_mut(s).unwrap();
                 target.advancement -= 1;
                 target.extra.spent_advancement = true;
-                g.credits[1] = (g.credits[1] - 3).max(0);
+                crate::rig::credits::corp_loss(g, 3);
             }
         }
         Pending::TrashAny => crate::rig::trash_source(g, a.rig.unwrap()),
@@ -708,6 +698,13 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         Pending::Advance => {
             if let Some(site) = a.site {
                 let p = g.servers.get_mut(site).unwrap();
+                p.advancement = p.advancement.checked_add(1).ok_or("Too many counters")?;
+                if card(p.id).id == "akhet" && p.advancement == 3 && site == current(g).site {
+                    current_mut(g).bonus += 3;
+                    current_mut(g).printed_limit = Some(1);
+                }
+            } else if let Some(i) = a.rig {
+                let p = &mut g.rig.pieces[i];
                 p.advancement = p.advancement.checked_add(1).ok_or("Too many counters")?;
             }
         }
@@ -835,7 +832,31 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             | ("starlit_knight", 2..) => end = true,
             ("envelopment", _) if i + 1 < current(g).count => end = true,
             ("envelopment", _) => {
-                return Err("Unsupported Envelopment self-trash while encountering");
+                return crate::approach::sacrifice::trash(
+                    g,
+                    current(g).site,
+                    crate::approach::AfterTrash::Envelopment,
+                );
+            }
+            ("akhet", 0) => {
+                g.credits[0] += 1;
+                return ask(g, Pending::Advance);
+            }
+            ("akhet", 1) => end = true,
+            ("anvil", 0) => {
+                g.credits[0] += 1;
+                crate::rig::credits::corp_loss(g, 1);
+            }
+            ("anvil", 1) => {
+                if !g.rig.pieces.is_empty() {
+                    ask(g, Pending::TrashAny)?;
+                    g.side = Side::Runner;
+                    return Ok(());
+                }
+            }
+            ("rime", 0) => crate::rig::credits::corp_loss(g, 1),
+            ("bathynomus", 0) => {
+                take(g, 3, false, Side::Corp, Resume::Fired)?;
             }
             ("maskirovka", 0) => g.credits[0] += 2,
             ("capacitor", 0) => g.credits[0] += i16::from(g.tags),
@@ -852,7 +873,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 );
                 current_mut(g).bonus += 1;
             }
-            ("hagen", 0) => {
+            ("hagen", 0) | ("stavka", _) => {
                 if g.rig.pieces.iter().any(|q| program_target(g, q.id)) {
                     return ask(g, Pending::TrashProgram);
                 }
@@ -881,6 +902,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             }
             ("winchester", _) => {
                 if g.run.as_ref().unwrap().credits != 0
+                    || crate::rig::credits::installed(g, crate::rig::credits::Purpose::Other) > 0
                     || g.rig.pieces.iter().any(|p| card(p.id).id == "flip_switch")
                 {
                     return Err("Unsupported trace funding or Flip Switch");
@@ -910,7 +932,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 g.credits[0] += 1;
                 end = true;
             }
-            ("mestnichestvo", 0) => g.credits[1] = (g.credits[1] - 3).max(0),
+            ("mestnichestvo", 0) => crate::rig::credits::corp_loss(g, 3),
             ("boto", _) => {
                 if !g.deal.corp.hand.is_empty() {
                     return ask(g, Pending::Boto);
@@ -938,10 +960,8 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::Install);
                 }
             }
-            ("afshar" | "tocsin", 0) | ("syailendra", 1) => {
-                g.credits[1] = (g.credits[1] - 2).max(0)
-            }
-            ("virtual_service_agent", 0) => g.credits[1] = (g.credits[1] - 1).max(0),
+            ("afshar" | "tocsin", 0) | ("syailendra", 1) => crate::rig::credits::corp_loss(g, 2),
+            ("virtual_service_agent", 0) => crate::rig::credits::corp_loss(g, 1),
             ("hakarl_1_0", 0) | ("bumi_1_0", 1) => {
                 take(g, 1, true, Side::Corp, Resume::Fired)?;
             }
@@ -967,6 +987,20 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 if !(g.deal.corp.hand.is_empty() && g.discard[0].is_empty()) {
                     return ask(g, Pending::Recycle);
                 }
+            }
+            ("m_i_c", 0 | 1) => g.clicks[1] = g.clicks[1].saturating_sub(1),
+            ("m_i_c", 2) => end = true,
+            ("lionsmane", 0) => {
+                take(g, 2, false, Side::Corp, Resume::Fired)?;
+            }
+            ("lionsmane", 1)
+                if crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) < 3 =>
+            {
+                take(g, 2, false, Side::Corp, Resume::Fired)?;
+            }
+            ("lionsmane", _) => {
+                g.phase = Phase::EncounterChoice;
+                return Ok(());
             }
             ("syailendra", 0) => return ask(g, Pending::Advance),
             ("scatter_field", 0) => {
@@ -1031,7 +1065,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return Ok(());
                 }
             }
-            ("whitespace", 0) => g.credits[1] = (g.credits[1] - 3).max(0),
+            ("whitespace", 0) => crate::rig::credits::corp_loss(g, 3),
             ("whitespace", 1) => end = g.credits[1] <= 6,
             ("tithe", 1) => g.credits[0] += 1,
             ("diviner", _) => {
@@ -1206,15 +1240,12 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 fn pay(g: &mut Game, n: Option<i16>) -> Result<(), &'static str> {
-    if !crate::rig::credits::pay(g, crate::rig::credits::Purpose::Other, toll(g), n)? {
+    if !crate::rig::credits::pay_toll(g, toll(g), n)? {
         current_mut(g).pending = Pending::Funding;
         g.phase = Phase::EncounterChoice;
         return Ok(());
     }
     current_mut(g).pending = Pending::None;
-    if card(g.identities[0]).id == "gamenet_where_dreams_are_real" {
-        g.credits[0] += 1;
-    }
     if matches!(card(current(g).ice).id.as_str(), "n_pot" | "f2p") {
         g.phase = Phase::EncounterIce;
         crate::breakers::manual(g, None, 1);
@@ -1256,7 +1287,7 @@ pub(crate) fn crew(g: &mut Game, slot: usize, weaken: bool) -> Result<(), &'stat
     let p = s.ice.remove(site.2);
     g.archive(p.id, true);
     g.rig.trashed = true;
-    crate::identity::access_trash(g)
+    crate::identity::runner_trash(g)
 }
 
 /// Funhouse's entry tag precedes priority. A later tag from a fired
@@ -1281,6 +1312,17 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
 }
 
 fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if matches!(current(g).pending, Pending::Protect) {
+        let mut menu = Vec::new();
+        options(g, &mut menu);
+        if !menu.contains(&a) {
+            return Err("Invalid Anvil sacrifice");
+        }
+        current_mut(g).pending = Pending::None;
+        g.phase = Phase::EncounterIce;
+        g.side = Side::Runner;
+        return crate::approach::sacrifice::choose(g, current(g).site, a);
+    }
     if matches!(current(g).pending, Pending::Entry(_)) {
         return entry::take_queue(g)?.choose(g, a);
     }
@@ -1296,6 +1338,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.side = Side::Runner;
             return Ok(());
         };
+        crate::rig::credits::corp_demand(g, spend);
         current_mut(g).pending = Pending::None;
         let link = if g.identity.digital {
             1
@@ -1382,17 +1425,22 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
         crate::run::finish(g);
         return Ok(());
     }
+    if card(current(g).ice).id == "lionsmane" && a.mode != Some("pay") {
+        if take(g, 2, false, Side::Corp, Resume::Fired)? {
+            return Ok(());
+        }
+        return resolve(g);
+    }
     if a.mode == Some("take-tag") {
         if crate::identity::take_tag(g)? {
             return Ok(());
         }
         return after_tag(g);
     }
-    if a.mode == Some("damage") {
-        damage(g, 3)?;
-        if g.winner.is_some() {
-            return Ok(());
-        }
+    // Semak Samun offers damage as a cost paid by the Runner. It
+    // cannot charge the Corp's damage triggers, including Âu Cơ.
+    if a.mode == Some("damage") && take(g, 3, false, Side::Runner, Resume::Fired)? {
+        return Ok(());
     }
     if a.mode == Some("resolve") {
         let name = card(current(g).ice).id.as_str();
@@ -1515,6 +1563,27 @@ mod tests {
         assert_eq!((g.phase, g.side), (Phase::EncounterIce, Side::Runner));
         pass(g);
         pass(g);
+    }
+
+    #[test]
+    fn lionsmane_resolves_a_paid_damage_toll_and_a_separate_jack_out_decision() {
+        let mut g = encounter("lionsmane", &["sure_gamble"; 6]);
+        fire(&mut g);
+        assert_eq!(g.deal.runner.hand.len(), 4);
+        assert_eq!(menu(&g)[0].credit_cost, Some(3));
+        let mut damaged = g.clone();
+        damaged.apply(menu(&damaged)[1]).unwrap();
+        assert_eq!(damaged.deal.runner.hand.len(), 2);
+        assert_eq!(menu(&damaged)[0].purpose, Some("jackOut"));
+        damaged.apply(menu(&damaged)[1]).unwrap();
+        assert!(damaged.deal.runner.hand.is_empty());
+        assert_eq!(damaged.phase, Phase::Movement);
+        let balance = g.credits[1];
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!(g.credits[1], balance - 3);
+        g.apply(menu(&g)[0]).unwrap();
+        assert!(g.run.is_none());
+        assert_eq!(g.deal.runner.hand.len(), 4);
     }
 
     #[test]
@@ -1705,6 +1774,66 @@ mod tests {
         let rows = g.servers.projection(&g, Some(Side::Runner));
         assert_eq!(rows[0]["ice"][0]["strength"], 6);
         assert_eq!(rows[0]["ice"][0]["counters"]["virus"], 0);
+    }
+
+    #[test]
+    fn gamenet_counts_mestnichestvo_losses_separately_and_only_from_the_pool() {
+        for (pool, expected) in [(0, 0), (1, 1), (3, 1), (4, 2), (11, 2)] {
+            let mut g = before_run("mestnichestvo", &[]);
+            g.identities[0] = id("gamenet_where_dreams_are_real").unwrap();
+            g.servers.sites[0].ice[0].advancement = 1;
+            g.bad_pub = 2;
+            g.credits = [9, pool];
+            let mut g = begin(g);
+            let spend = menu(&g)
+                .into_iter()
+                .find(|a| a.answer == Some(true))
+                .unwrap();
+            g.apply(spend).unwrap();
+            assert_eq!(g.credits, [9 + i16::from(pool > 0), (pool - 3).max(0)]);
+            assert_eq!(g.run.as_ref().unwrap().credits, 2);
+            fire(&mut g);
+            assert!(g.run.is_none());
+            assert_eq!(g.credits, [9 + expected, (pool - 6).max(0)]);
+        }
+    }
+
+    #[test]
+    fn gamenet_counts_a_split_ice_toll_only_at_debit() {
+        let mut g = before_run("event_horizon", &[]);
+        g.identities[0] = id("gamenet_where_dreams_are_real").unwrap();
+        g.bad_pub = 2;
+        g.credits = [9, 10];
+        let mut g = begin(g);
+        fire(&mut g);
+        let pay = menu(&g)
+            .into_iter()
+            .find(|a| a.mode == Some("pay"))
+            .unwrap();
+        g.apply(pay).unwrap();
+        assert_eq!(g.credits, [9, 10]);
+        let split = menu(&g)
+            .into_iter()
+            .find(|a| a.contribution == Some(1))
+            .unwrap();
+        g.apply(split).unwrap();
+        assert_eq!(g.credits, [10, 8]);
+        assert_eq!(g.run.as_ref().unwrap().credits, 1);
+    }
+
+    #[test]
+    fn gamenet_collects_on_positive_runner_trace_bids_only() {
+        let mut g = encounter("winchester", &[]);
+        g.identities[0] = id("gamenet_where_dreams_are_real").unwrap();
+        g.credits = [2, 10];
+        fire(&mut g);
+        for (bid, balance) in [(0, 1), (2, 1), (3, 1)] {
+            g.apply(menu(&g)[1]).unwrap();
+            assert_eq!(g.side, Side::Runner);
+            g.apply(menu(&g)[bid]).unwrap();
+            assert_eq!(g.credits[0], balance);
+        }
+        assert_eq!(g.credits[1], 5);
     }
 
     #[test]
@@ -1927,6 +2056,7 @@ mod tests {
                 used: None,
                 trash_at_run_end: false,
                 cupellation: None,
+                boomerang: None,
             });
         }
         current_mut(&mut g).bonus = -1;

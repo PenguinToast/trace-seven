@@ -44,6 +44,17 @@ impl Installed {
         self.faceup_agenda
     }
 
+    fn printed_bonus(&self, remote: bool) -> i16 {
+        match card(self.id).id.as_str() {
+            "palisade" if remote => 2,
+            "sandstone" => -i16::from(self.extra.virus.unwrap_or_default()),
+            "akhet" if self.advancement >= 3 => 3,
+            "pharos" if self.advancement >= 3 => 5,
+            "colossus" | "logjam" | "tree_line" => i16::from(self.advancement),
+            _ => 0,
+        }
+    }
+
     pub(crate) fn projection(&self, remote: bool, viewer: Option<Side>) -> Value {
         let mut face = json!({"id":null});
         if self.advancement > 0 || self.extra.spent_advancement {
@@ -85,14 +96,7 @@ impl Installed {
             face["advancement"] = json!(n);
         }
         if c.kind == Kind::Ice {
-            let bonus = match c.id.as_str() {
-                "palisade" if remote => 2,
-                "sandstone" => -i16::from(self.extra.virus.unwrap_or_default()),
-                "akhet" if self.advancement >= 3 => 3,
-                "pharos" if self.advancement >= 3 => 5,
-                "colossus" | "logjam" | "tree_line" => i16::from(self.advancement),
-                _ => 0,
-            };
+            let bonus = self.printed_bonus(remote);
             face["strength"] = json!(c.strength.unwrap_or(0) + bonus);
             let n = if c.id == "envelopment" && self.rezzed {
                 self.power + 1
@@ -110,6 +114,38 @@ pub struct Server {
     pub id: &'static str,
     pub ice: Vec<Installed>,
     pub root: Vec<Installed>,
+}
+
+impl Server {
+    pub(crate) fn rime_bonus(&self) -> i16 {
+        self.ice
+            .iter()
+            .filter(|p| p.rezzed && card(p.id).id == "rime")
+            .count() as i16
+    }
+
+    /// Only modifiers printed on the host disappear under Hush. Run effects,
+    /// other ice and hosted programs modify the resulting strength separately.
+    pub(crate) fn ice_bonus(&self, g: &Game, k: usize) -> i16 {
+        if crate::rig::hosts::attached(g, (self.id, true, k), "hush") {
+            return 0;
+        }
+        let p = &self.ice[k];
+        match card(p.id).id.as_str() {
+            "bathynomus" if self.id == "archives" => 3,
+            "boto" if g.points[0].max(g.points[1]) >= 4 => 2,
+            "capacitor" if g.tags > 0 => 2,
+            "hagen" => {
+                -(g.rig
+                    .pieces
+                    .iter()
+                    .filter(|q| has_subtype(card(q.id), "icebreaker"))
+                    .count() as i16)
+            }
+            "scatter_field" if self.ice.len() == 1 => 4,
+            _ => p.printed_bonus(self.id.starts_with("remote")),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -163,6 +199,8 @@ pub struct Servers {
     teia: Option<(u32, Teia)>,
     pub(crate) prompt: Option<roots::Prompt>,
     pub(crate) rez_offer: Option<Site>,
+    pub(crate) mic: Option<Phase>,
+    pub(crate) bioroid_lock: Option<u32>,
     pub(crate) pending_prototype: bool,
     pub(crate) hafrun_choose: bool,
     pub(crate) nihilo: Option<Site>,
@@ -206,6 +244,8 @@ impl Default for Servers {
             teia: None,
             prompt: None,
             rez_offer: None,
+            mic: None,
+            bioroid_lock: None,
             pending_prototype: false,
             hafrun_choose: false,
             nihilo: None,
@@ -318,6 +358,7 @@ impl Servers {
             .iter()
             .enumerate()
             .map(|(i, s)| {
+                let rime = s.rime_bonus();
                 let row = |cards: &[Installed]| -> Value {
                     cards
                         .iter()
@@ -334,33 +375,11 @@ impl Servers {
                             if p.rezzed && c.id == "winchester" && s.id == "hq" {
                                 face["subs"] = json!(vec![[0, 0]; 3]);
                             }
-                            let bonus = match c.id.as_str() {
-                                _ if c.kind == Kind::Ice
-                                    && crate::rig::hosts::attached(g, (s.id, true, k), "hush") =>
-                                {
-                                    0
-                                }
-                                "bathynomus" if s.id == "archives" => 3,
-                                "boto" if g.points[0].max(g.points[1]) >= 4 => 2,
-                                "capacitor" if g.tags > 0 => 2,
-                                "hagen" => {
-                                    -(g.rig
-                                        .pieces
-                                        .iter()
-                                        .filter(|q| has_subtype(card(q.id), "icebreaker"))
-                                        .count() as i16)
-                                }
-                                "scatter_field" if s.ice.len() == 1 => 4,
-                                _ => 0,
-                            };
                             if c.kind == Kind::Ice {
                                 let run =
                                     g.run.as_ref().map_or(0, |r| r.strength_bonus(p.instance));
-                                if bonus != 0 || run != 0 {
-                                    face["strength"] = json!(
-                                        face["strength"].as_i64().unwrap() + i64::from(bonus + run)
-                                    );
-                                }
+                                face["strength"] =
+                                    json!(c.strength.unwrap_or(0) + s.ice_bonus(g, k) + rime + run);
                             }
                             face
                         })
@@ -392,7 +411,7 @@ pub(crate) fn after_ice_rez(g: &mut Game, site: Site) -> Result<(), &'static str
         && !crate::rig::hosts::attached(g, site, "hush")
         && matches!(
             card(g.servers.get(site).unwrap().id).id.as_str(),
-            "ping" | "anemone" | "hafrun" | "unsmiling_tsarevna"
+            "ping" | "anemone" | "hafrun" | "unsmiling_tsarevna" | "hakarl_1_0" | "stavka"
         )
         && roots::order_rez(g, site)?
     {
@@ -414,6 +433,13 @@ pub(crate) fn check_ice_rez(g: &Game, id: CardId) -> Result<(), &'static str> {
     if !matches!(
         c.id.as_str(),
         "bran_1_0"
+            | "stavka"
+            | "anvil"
+            | "akhet"
+            | "rime"
+            | "bathynomus"
+            | "lionsmane"
+            | "m_i_c"
             | "capacitor"
             | "sandstone"
             | "ivik"

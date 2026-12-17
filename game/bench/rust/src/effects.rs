@@ -17,7 +17,7 @@ pub(crate) use operations::{after_corp_install, after_operation_tag};
 pub(crate) struct Delayed {
     pub(crate) lockdown: Option<CardId>,
     pub(crate) first_action: bool,
-    pub(crate) click_penalty: u8,
+    pub(crate) next_clicks: i8,
     mandate_turn: Option<u32>,
     // Parent operation remains in the public play area during the nested play.
     pub(crate) commandment: Option<(CardId, bool)>,
@@ -54,6 +54,15 @@ fn choice(mode: &'static str, purpose: Option<&'static str>) -> Action {
         purpose,
         ..Action::default()
     }
+}
+
+/// Ordered choices whose public representation has only a text label.
+fn text_pair() -> [Action; 2] {
+    [true, false].map(|first| Action {
+        kind: "choice",
+        first_option: Some(first),
+        ..Default::default()
+    })
 }
 
 fn optional(out: &mut Vec<Action>) {
@@ -99,7 +108,11 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
         "sudden_commandment" if g.effect.mode.is_none() => json!(null),
         "digital_rights_management" if g.effect.mode.is_none() => json!(null),
         "bigger_picture" if g.effect.mode.is_some() => json!(null),
-        "cultivate" | "chastushka" | "illumination" => json!(null),
+        "cultivate" | "chastushka" | "illumination" | "harmony_ar_therapy" | "burner" => {
+            json!(null)
+        }
+        "meeting_of_minds" if g.effect.mode.is_some() => json!(null),
+        "reprise" if g.effect.mode.is_none() => json!(null),
         "running_hot" | "finality" => json!(null),
         "key_performance_indicators" if g.effect.mode == Some("draw-and-shuffle") => json!(null),
         "key_performance_indicators" if g.effect.mode == Some("install-ice-for-free") => g
@@ -285,6 +298,8 @@ pub fn finish(g: &mut Game) {
     if let Some(id) = g.resolving.take() {
         if matches!(card(id).id.as_str(), "argus_crackdown" | "napd_cordon") {
             g.delayed.lockdown = Some(id);
+        } else if card(id).id == "harmony_ar_therapy" {
+            g.servers.removed.push(id);
         } else if card(id).side.is_corp() {
             g.archive(id, true)
         } else {

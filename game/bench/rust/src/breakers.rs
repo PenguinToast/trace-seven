@@ -41,6 +41,7 @@ pub(crate) enum PendingBreak {
     Bypass(usize),
     Select {
         rig: Option<usize>,
+        trashed: Option<CardId>,
         remaining: u16,
         optional: bool,
     },
@@ -113,7 +114,9 @@ pub fn focus_id(g: &Game) -> Option<CardId> {
         PendingBreak::Select { rig: Some(i), .. }
         | PendingBreak::Exchange(i)
         | PendingBreak::Bypass(i) => Some(g.rig.pieces[i].id),
-        PendingBreak::Select { rig: None, .. } => Some(current(g).ice),
+        PendingBreak::Select {
+            rig: None, trashed, ..
+        } => Some(trashed.unwrap_or(current(g).ice)),
         PendingBreak::Fund(p) => crate::rig::credits::focus_id(g, g.rig.pieces[p.slot].id),
     }
 }
@@ -139,6 +142,11 @@ pub fn focus(g: &Game) -> Value {
             projection(g, &mut rig);
             rig[i].take()
         }
+        Some(PendingBreak::Select {
+            trashed: Some(id), ..
+        }) => {
+            serde_json::json!({"id":card(id).id})
+        }
         Some(PendingBreak::Select { rig: None, .. }) => encounter::focus(g),
         Some(PendingBreak::Fund(p)) => {
             crate::rig::credits::focus(g, || crate::rig::credits::installed_focus(g, p.slot))
@@ -160,8 +168,8 @@ pub(crate) fn may_break(g: &Game, slot: usize) -> bool {
 }
 
 fn break_limit(e: &Encounter, id: CardId) -> u8 {
-    if e.printed_limit {
-        return u8::from(e.broken == 0);
+    if let Some(limit) = e.printed_limit {
+        return limit.saturating_sub(e.broken.count_ones() as u8);
     }
     match card(e.ice).id.as_str() {
         "semak_samun" if !card(id).subtypes.iter().any(|s| s == "fracter") => 0,
@@ -325,6 +333,19 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
                 ..base
             });
         }
+        if card(p.id).id == "boomerang"
+            && left > 0
+            && may_break(g, i)
+            && break_limit(e, p.id) > 0
+            && g.servers
+                .get(e.site)
+                .is_some_and(|ice| p.boomerang == Some(ice.instance))
+        {
+            emit(Action {
+                break_count: Some(2),
+                ..base
+            });
+        }
         crate::rig::paid_abilities(g, i, p).for_each(&mut emit);
         if card(p.id).id == "arruaceiras_crew" {
             if p.used != Some(g.serial) {
@@ -399,6 +420,7 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
     };
     if left > 0
         && (g.clicks[1] > 0
+            && g.servers.bioroid_lock != Some(g.serial)
             && matches!(
                 card(e.ice).id.as_str(),
                 "bran_1_0" | "hakarl_1_0" | "ansel_1_0" | "bumi_1_0"
@@ -540,6 +562,7 @@ pub(crate) fn manual(g: &mut Game, rig: Option<usize>, batch: u16) {
     } else {
         g.rig.pending_break = Some(PendingBreak::Select {
             rig,
+            trashed: None,
             remaining: batch,
             optional: false,
         });
@@ -665,6 +688,24 @@ pub(crate) fn outside_pump(g: &mut Game, slot: usize) -> Result<(), &'static str
     )
 }
 
+fn used_boomerang(g: &mut Game) -> Result<(), &'static str> {
+    if g.rig.hardware_in_run.replace(g.serial) != Some(g.serial) {
+        let mut listeners = g
+            .rig
+            .pieces
+            .iter_mut()
+            .filter(|p| card(p.id).id == "the_back");
+        if let Some(p) = listeners.next() {
+            if listeners.next().is_some() {
+                return Err("Unsupported simultaneous Boomerang hardware triggers");
+            }
+            *p.power.get_or_insert(0) += 1;
+            p.used = Some(g.serial);
+        }
+    }
+    Ok(())
+}
+
 pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let mut valid = false;
     choices(g, |candidate| valid |= candidate == a);
@@ -743,7 +784,12 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.rig.pending_break = None;
                 pay(g, p, a.contribution, paid)?
             }
-            PendingBreak::Select { rig, remaining, .. } => {
+            PendingBreak::Select {
+                rig,
+                trashed,
+                remaining,
+                ..
+            } => {
                 g.rig.pending_break = None;
                 g.phase = Phase::EncounterIce;
                 if let Some(i) = a.sub_index {
@@ -751,11 +797,15 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     if remaining > 1 && live(current(g)) != 0 {
                         g.rig.pending_break = Some(PendingBreak::Select {
                             rig,
+                            trashed,
                             remaining: remaining - 1,
                             optional: true,
                         });
                         g.phase = Phase::Break;
                     }
+                }
+                if trashed.is_some() && g.rig.pending_break.is_none() {
+                    used_boomerang(g)?;
                 }
             }
         }
@@ -765,6 +815,15 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
         let id = g.rig.pieces[slot].id;
         if crate::rig::paid_abilities(g, slot, &g.rig.pieces[slot]).any(|x| x == a) {
             crate::rig::pay(g, a)?;
+        } else if card(id).id == "boomerang" {
+            let batch = u16::from(break_limit(current(g), id)).min(2);
+            crate::rig::trash_boomerang(g, slot);
+            manual(g, None, batch);
+            if let Some(PendingBreak::Select { trashed, .. }) = &mut g.rig.pending_break {
+                *trashed = Some(id);
+            } else {
+                used_boomerang(g)?;
+            }
         } else if let Some((batch, _)) = counter_break(g, slot) {
             spend_counters(g, slot, batch, a.kind == "dynamic-ability")?;
         } else if card(id).id == "slap_vandal" {
@@ -875,6 +934,9 @@ mod tests {
         g.deal.runner.hand = programs.iter().map(|s| id(s).unwrap()).collect();
         for _ in programs {
             take(&mut g, "play");
+            if g.phase == Phase::RigChoice && menu(&g)[0].purpose == Some("markIce") {
+                take(&mut g, "select");
+            }
             if g.phase == Phase::Program && menu(&g)[0].purpose == Some("hostOnIce") {
                 take(&mut g, "select");
             }
@@ -890,6 +952,59 @@ mod tests {
         }
         assert_eq!(g.phase, Phase::EncounterIce);
         g
+    }
+
+    #[test]
+    fn boomerang_tracks_the_marked_copy_and_trashes_before_a_selective_break() {
+        let mut g = encounter("whitespace", &["boomerang"]);
+        let site = current(&g).site;
+        let mark = g.servers.get(site).unwrap().instance;
+        assert_eq!(g.rig.pieces[0].boomerang, Some(mark));
+        // An identical replacement at the same position is not the marked ice.
+        g.servers.get_mut(site).unwrap().instance = mark + 1;
+        assert!(!menu(&g).iter().any(|a| a.rig == Some(0)));
+        g.servers.get_mut(site).unwrap().instance = mark;
+        take(&mut g, "ability");
+        assert!(g.rig.pieces.is_empty());
+        let boom = id("boomerang").unwrap();
+        assert_eq!(g.discard[1], [boom]);
+        assert_eq!(focus_id(&g), Some(boom));
+        assert_eq!(menu(&g).len(), 2);
+        g.apply(menu(&g)[1]).unwrap();
+        assert_eq!(current(&g).broken, 2);
+        let mut success = g.clone();
+        g.apply(
+            menu(&g)
+                .into_iter()
+                .find(|a| a.mode == Some("done"))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(g.phase, Phase::EncounterIce);
+        assert_eq!(current(&g).broken, 2);
+        crate::run::finish(&mut g);
+        assert!(g.run.is_none());
+        assert_eq!(g.discard[1], [boom]);
+
+        take(&mut success, "choice");
+        assert_eq!(current(&success).broken, 3);
+        success.run.as_mut().unwrap().successful = true;
+        success.discard[1].extend([id("sure_gamble").unwrap(), boom]);
+        success.resolving = id("bravado").ok();
+        crate::run::finish(&mut success);
+        let order = menu(&success);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[1].heap, Some(0));
+        success.apply(order[1]).unwrap();
+        let choices = menu(&success);
+        assert_eq!(
+            choices.iter().map(|a| a.heap).collect::<Vec<_>>(),
+            [Some(0), Some(2), None]
+        );
+        let before = success.deal.runner.deck.len();
+        success.apply(choices[2]).unwrap();
+        assert!(success.run.is_none());
+        assert_eq!(success.deal.runner.deck.len(), before);
     }
 
     #[test]

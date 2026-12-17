@@ -229,3 +229,19 @@ First contact with port-h caught a missing advancement counter at a Simulchip pr
 | port-h | 49 + 46 | 0 | 97 | 73,015 | 73,112 |
 
 The same first six pools now finish 307/576, up from 247. Across all eight, 402/768 finished. The other 365 unsupported games and one cutoff are incomplete. Comparisons stop at the first unsupported action. Zero observed differences across 327,946 policy inputs do not establish full card coverage. Runner installation, play effects and rezzing are still common stopping points. All 576 unrestricted-length starter/Gateway regression games finished, the installation counts stayed at 433 and 138, and the 69 targeted payment prefixes still matched. Keep the general training and evaluation pool on TypeScript.
+
+### Mixed-pool follow-up through port-i
+
+The next pass covers additional ice and rez sacrifices, hosted Boomerang and Lampades activations, Nanuq, runner event selections and ordered triggers. New exercises include moving two revealed HQ cards without disclosing their former hand positions, choosing distinct titles to recycle, and offering both orders when a draw and a virus counter coincide. Generate the new traces with `--mode random --tensors --games 96 --seed port-i --limit 3000` separately for `--pool standard` and `--pool varied`.
+
+The existing 768 games now finish 462 (up from 402), with 305 explicit stops and one cutoff. On first use of port-i, three positions diverged in rules or timing, and one further position had a policy counter mismatch. The fixes distinguish Runner-paid damage from Corp damage, apply tag-removal income only when the Runner removes the tags, restore GameNET income for actual credit losses and give Dewi a place in success order even when memory prevents flipping. The GameNET trace then reached an unsupported Piranhas cost. The other three finished. All five pairs of suites below are now regressions.
+
+| Suite | Finished Standard + varied | Cutoff | Unsupported | Matched transitions | Matched policy inputs |
+|---|---:|---:|---:|---:|---:|
+| port-e | 68 + 62 | 1 | 61 | 93,803 | 93,864 |
+| port-f | 52 + 59 | 0 | 81 | 89,835 | 89,916 |
+| port-g | 57 + 55 | 0 | 80 | 90,303 | 90,383 |
+| port-h | 56 + 53 | 0 | 83 | 80,489 | 80,572 |
+| port-i | 56 + 54 | 0 | 82 | 79,020 | 79,102 |
+
+All 433,837 compared inputs matched. There were 572 complete games of 960. A match through the last supported menu says nothing about the remainder of an interrupted trajectory. All 576 starter/Gateway regression games and 433 Corp installation probes passed. Runner install coverage rose to 141/188 (4,787/4,975 transitions). Keep the gate in place for arbitrary registrations. These checks measure execution and observation parity only.

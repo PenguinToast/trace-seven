@@ -2,6 +2,7 @@
 //! end-of-run cleanup as basic runs. Choices here own the event only.
 use super::*;
 use crate::rig;
+mod selection;
 
 const INSTALL: &str = "install-at-a-1-credit-discount";
 const DRAW: &str = "draw-2-cards";
@@ -12,10 +13,15 @@ pub(super) fn supported(name: &str) -> bool {
     matches!(
         name,
         "lie_low"
+            | "burner"
+            | "harmony_ar_therapy"
+            | "meeting_of_minds"
             | "chrysopoeian_skimming"
             | "the_price"
             | "rigging_up"
             | "maintenance_access"
+            | "reprise"
+            | "blueberry_diesel"
             | "privileged_access"
             | "joy_ride"
             | "illumination"
@@ -36,6 +42,9 @@ pub(super) fn choice_event(g: &Game, name: &str) -> bool {
     matches!(
         name,
         "lie_low"
+            | "burner"
+            | "harmony_ar_therapy"
+            | "meeting_of_minds"
             | "chrysopoeian_skimming"
             | "the_price"
             | "rigging_up"
@@ -44,11 +53,13 @@ pub(super) fn choice_event(g: &Game, name: &str) -> bool {
             | "running_hot"
             | "finality"
             | "chastushka"
-    ) || (g.run.is_some()
-        && matches!(
-            name,
-            "bahia_bands" | "katorga_breakout" | "illumination" | "pinhole_threading"
-        ))
+    ) || name == "blueberry_diesel"
+        || (name == "reprise" && g.effect.mode != Some("run"))
+        || (g.run.is_some()
+            && matches!(
+                name,
+                "bahia_bands" | "katorga_breakout" | "illumination" | "pinhole_threading"
+            ))
 }
 
 fn auto_run(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
@@ -76,7 +87,16 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
         }
         "maintenance_access" | "privileged_access" => return auto_run(g, "archives"),
         "joy_ride" | "khusyuk" | "illumination" => return auto_run(g, "rd"),
-        "chastushka" => return auto_run(g, "hq"),
+        "chastushka" | "burner" => return auto_run(g, "hq"),
+        "blueberry_diesel" if g.deal.runner.deck.is_empty() => finish(g),
+        "reprise"
+            if g.servers
+                .iter()
+                .all(|s| s.ice.is_empty() && s.root.is_empty()) =>
+        {
+            g.effect.mode = Some("confirm")
+        }
+        "harmony_ar_therapy" if g.discard[1].is_empty() => selection::harmony(g, None),
         "concerto" => {
             if !g.deal.runner.deck.is_empty() {
                 let id = g.deal.runner.deck.remove(0);
@@ -230,6 +250,10 @@ pub(crate) fn before_breach(g: &mut Game) -> Result<bool, &'static str> {
             sabotage(g, "chastushka", 4)?;
             return Ok(true);
         }
+        Some("burner") if g.run.as_ref().unwrap().server == "hq" => {
+            selection::burner(g);
+            return Ok(true);
+        }
         Some("khusyuk") => return Err("Unsupported Khusyuk set-aside access"),
         Some("privileged_access") if g.run.as_ref().unwrap().server == "archives" => {
             if crate::rig::tags::privileged(g)? {
@@ -260,6 +284,48 @@ pub(crate) fn before_breach(g: &mut Game) -> Result<bool, &'static str> {
 
 pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
     match name {
+        "burner" => selection::burner_options(g, out),
+        "blueberry_diesel" => {
+            out.extend(
+                g.deal
+                    .runner
+                    .deck
+                    .iter()
+                    .take(2)
+                    .enumerate()
+                    .map(|(i, &id)| Action {
+                        kind: "select",
+                        id: Some(id),
+                        stack_slot: Some(i),
+                        deck_position: Some(i + 1),
+                        purpose: Some("discard"),
+                        ..Default::default()
+                    }),
+            );
+            out.push(choice("decline", Some("discard")));
+        }
+        "reprise" if g.effect.mode.is_none() => {
+            for s in g.servers.iter() {
+                for (ice, row) in [(true, &s.ice), (false, &s.root)] {
+                    for (i, p) in row.iter().enumerate() {
+                        out.push(Action {
+                            kind: "select",
+                            id: (p.rezzed || p.faceup()).then_some(p.id),
+                            site: Some((s.id, ice, i)),
+                            ..Default::default()
+                        });
+                    }
+                }
+            }
+        }
+        "reprise" => out.extend([true, false].map(|answer| Action {
+            kind: "choice",
+            purpose: Some("run"),
+            answer: Some(answer),
+            ..Default::default()
+        })),
+        "harmony_ar_therapy" => selection::harmony_options(g, out),
+        "meeting_of_minds" => selection::meeting_options(g, out),
         "pinhole_threading" => crate::run::pinhole_targets(g, out),
         "in_the_groove" => {
             out.extend(["gain-1-credit", "draw-1-card"].map(|m| choice(m, Some("mode"))))
@@ -454,6 +520,32 @@ pub(crate) fn sabotage_trash(g: &mut Game, mut picked: Vec<usize>, amount: usize
 
 pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'static str> {
     match name {
+        "burner" => return selection::place(g, a),
+        "blueberry_diesel" => {
+            if let Some(i) = a.stack_slot {
+                let id = g.deal.runner.deck.remove(i);
+                g.deal.runner.deck.push(id);
+            }
+            g.deal.draw(false, 2)?;
+        }
+        "reprise" if g.effect.mode.is_none() => {
+            let site = a.site.ok_or("Missing Reprise target")?;
+            let p = crate::servers::roots::uninstall(g, site);
+            g.deal.corp.hand.push(p.id);
+            g.effect.mode = Some("confirm");
+            return Ok(());
+        }
+        "reprise" => {
+            if a.answer.ok_or("Missing optional run")? {
+                g.effect.mode = Some("run");
+                return Ok(());
+            }
+        }
+        "harmony_ar_therapy" => {
+            selection::harmony(g, a.heap);
+            return Ok(());
+        }
+        "meeting_of_minds" => return selection::meeting(g, a),
         "pinhole_threading" => return crate::run::pinhole_select(g, a),
         "in_the_groove" => {
             if a.mode == Some("draw-1-card") {

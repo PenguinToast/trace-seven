@@ -21,6 +21,22 @@ fn first(g: &mut Game) {
 }
 
 #[test]
+fn caveat_emptor_rewards_stack_and_offset_before_the_next_turn() {
+    let mut g = test_game(Side::Corp, &["caveat_emptor"], 3, 10);
+    g.delayed.next_clicks = -1;
+    first(&mut g);
+    let paid = g.credits[0];
+    for (i, (reward, change)) in [(6, -2), (10, 0)].into_iter().enumerate() {
+        let mut t = g.clone();
+        t.apply(menu(&t)[i]).unwrap();
+        assert_eq!(
+            (t.credits[0], t.delayed.next_clicks),
+            (paid + reward, change)
+        );
+    }
+}
+
+#[test]
 fn oppo_research_checks_threat_and_affordability_after_reality_plus() {
     let mut g = test_game(Side::Corp, &["oppo_research"], 3, 5);
     g.rig.stole = true;
@@ -126,6 +142,23 @@ fn protection_counts_only_distinct_faceup_types_before_the_operation_is_archived
 }
 
 #[test]
+fn bigger_picture_does_not_pay_valentina_when_the_corp_removes_a_tag() {
+    let mut g = test_game(Side::Runner, &["valentina_ferreira_carvalho"], 4, 10);
+    first(&mut g);
+    g.active = Side::Corp;
+    g.side = Side::Corp;
+    g.phase = Phase::Action;
+    g.deal.corp.hand = vec![id("bigger_picture").unwrap()];
+    g.clicks[0] = 3;
+    g.credits = [2, 4];
+    g.tags = 1;
+    first(&mut g);
+    choose(&mut g, |a| a.mode == Some("take"));
+    choose(&mut g, |a| a.contribution == Some(1));
+    assert_eq!((g.tags, g.credits), (0, [6, 0]));
+}
+
+#[test]
 fn backroom_pays_a_tag_and_wins_without_becoming_a_scored_agenda_trigger() {
     let mut g = test_game(Side::Corp, &["backroom_machinations"], 1, 2);
     g.tags = 1;
@@ -169,7 +202,7 @@ fn stronger_policing_reduces_only_the_next_runner_allotment() {
         choose(&mut g, |a| a.kind == "continue");
     }
     assert_eq!((g.active, g.clicks[1]), (Side::Runner, 2));
-    assert_eq!(g.delayed.click_penalty, 0);
+    assert_eq!(g.delayed.next_clicks, 0);
 }
 
 #[test]

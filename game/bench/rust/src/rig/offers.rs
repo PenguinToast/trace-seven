@@ -256,7 +256,7 @@ impl Offer {
             crate::effects::shuffle_stack(g);
             id
         } else {
-            g.discard[RUNNER].remove(a.heap.unwrap())
+            super::remove_heap(g, a.heap.unwrap())
         };
         let discount = match self.zone {
             Source::Heap => 3,

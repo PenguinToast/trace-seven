@@ -65,7 +65,7 @@ pub(crate) fn suppressible(ice: CardId) -> bool {
     card(ice).printed.subroutines_only
         || matches!(
             card(ice).id.as_str(),
-            "virtual_service_agent" | "phoneutria" | "ping" | "unsmiling_tsarevna"
+            "virtual_service_agent" | "phoneutria" | "ping" | "unsmiling_tsarevna" | "palisade"
         )
 }
 
@@ -127,13 +127,15 @@ pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str>
     {
         return Err("Unsupported hosted cards on F2P return");
     }
-    let old = g.rig.trashed_program;
     let id = super::remove_source(g, i);
-    g.rig.trashed_program = old;
     if g.rig.memory() > g.rig.max_memory() || usize::from(g.core) > g.rig.hand_limit() {
         return Err("Unsupported Runner limit change on F2P return");
     }
-    g.deal.runner.hand.push(id);
+    if card(id).id == "nanuq" {
+        g.servers.removed.push(id);
+    } else {
+        g.deal.runner.hand.push(id);
+    }
     Ok(())
 }
 

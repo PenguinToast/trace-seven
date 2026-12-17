@@ -15,6 +15,7 @@ pub(crate) struct Offer {
     // An Excavator can trash any other card. Its benefit belongs to the
     // source of the trash, independently of the card Ob prices.
     turn: Option<AfterTrash>,
+    ice: Option<crate::approach::AfterTrash>,
     searching: bool,
     pub(crate) held: Option<CardId>,
 }
@@ -27,6 +28,7 @@ pub(crate) fn pause(g: &mut Game, trigger: CardId) -> bool {
         resume: g.phase,
         trigger,
         turn: None,
+        ice: None,
         searching: false,
         held: None,
     });
@@ -40,6 +42,14 @@ pub(crate) fn pause_turn(g: &mut Game, trigger: CardId, after: AfterTrash) -> bo
         return false;
     }
     g.identity.ob.as_mut().unwrap().turn = Some(after);
+    true
+}
+
+pub(crate) fn pause_ice(g: &mut Game, trigger: CardId, after: crate::approach::AfterTrash) -> bool {
+    if !pause(g, trigger) {
+        return false;
+    }
+    g.identity.ob.as_mut().unwrap().ice = Some(after);
     true
 }
 
@@ -109,6 +119,9 @@ fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
     g.phase = offer.resume;
     if let Some(after) = offer.turn {
         return turn::after_ob(g, offer.trigger, after);
+    }
+    if let Some(after) = offer.ice {
+        return after.resume(g);
     }
     match card(offer.trigger).id.as_str() {
         "mavirus" => crate::rig::purge(g),
@@ -187,6 +200,21 @@ pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static s
                 .map(|_| (s.id, ice, row.len() - 1))
         })
         .ok_or("Missing Ob install")?;
+    if ice
+        && let Some(run) = &g.run
+        && run.server == site.0
+    {
+        if matches!(
+            offer.ice,
+            Some(crate::approach::AfterTrash::Mic(Phase::ApproachIce))
+        ) && run.position == site.2 + 1
+        {
+            return Err("Unsupported Ob replacement of the approached M.I.C.");
+        }
+        if run.encounter.is_some() && card(id).id == "rime" {
+            return Err("Unsupported Ob Rime boost during an encounter");
+        }
+    }
     g.identity.ob = None;
     g.phase = offer.resume;
     if ice {
