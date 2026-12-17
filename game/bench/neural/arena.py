@@ -14,11 +14,17 @@ from wire import words
 from workers import WorkerPool, rollout
 
 
-def _sample(logp, seats, generators):
+def _draws(seats, generators):
     # Draw in seat order, independent of the number and sizes of other menus.
     # A separate stream per seat also keeps policy randomness out of the deal.
     draws = np.fromiter((generators[key].getrandbits(24) for key in seats), dtype=np.float32)
     draws *= 2. ** -24
+    return draws
+
+
+def _sample(logp, seats, generators, draws=None):
+    if draws is None:
+        draws = _draws(seats, generators)
     cdf = np.exp(logp).cumsum(axis=1)
     total = cdf[:, -1]
     if not np.isfinite(total).all():
@@ -26,6 +32,29 @@ def _sample(logp, seats, generators):
     # The sum can differ from 1 by rounding. Never select trailing padding.
     threshold = np.minimum(total * draws, np.nextafter(total, np.float32(0)))
     return (cdf <= threshold[:, None]).sum(axis=1).tolist()
+
+
+class _Readback:
+    """One packed frame in flight. Synchronize before reading or reusing it."""
+
+    def __init__(self, device):
+        self.event = torch.cuda.Event() if device.type == 'cuda' else None
+        self.host = None
+
+    def start(self, scores):
+        n = scores.numel()
+        if self.host is None or self.host.numel() < n:
+            self.host = torch.empty(1 << (n - 1).bit_length(), dtype=scores.dtype,
+                                    device='cpu', pin_memory=self.event is not None)
+        frame = self.host[:n].view(scores.shape)
+        frame.copy_(scores, non_blocking=self.event is not None)
+        if self.event is not None:
+            self.event.record(torch.cuda.current_stream(scores.device))
+        return frame
+
+    def wait(self):
+        if self.event is not None:
+            self.event.synchronize()
 
 
 def _resolve(search, values):
@@ -81,9 +110,11 @@ def _refine(batch, requests, net, answers, memory):
 
 def _decide(batch, networks, memory, pending, generators, record, stats, bf16, temperature, graphs=None,
             refinement=False, styles=None, record_menu=False, ice_style=None, *, packed_rollout=False,
-            drain_hashes=None):
+            drain_hashes=None, readback=None):
     # The simulator interleaves opponents. Return answers in its original order.
     answers = [None] * len(batch)
+    if readback is not None and (not packed_rollout or generators is None):
+        raise ValueError('Pinned readback requires sampled packed training')
     if packed_rollout and (not record or refinement or any(
             item['pilot'] != 'net' or 'search' in item or 'row' not in item for item in batch)):
         raise ValueError('Expected one complete manual training batch without search')
@@ -96,8 +127,9 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
         start = perf_counter()
         net = networks[pilot]
         keep = record and pilot == 'net'
-        seats = [(batch[i]['i'], batch[i]['side']) for i in indices]
-        rows = [words(batch[i]['row']) for i in indices]
+        if readback is None:
+            seats = [(batch[i]['i'], batch[i]['side']) for i in indices]
+            rows = [words(batch[i]['row']) for i in indices]
         if packed_rollout:
             logits, values, hidden, ready = memory.step(batch, bf16=bf16)
         else:
@@ -120,14 +152,32 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
         # and likelihoods used by PPO. No per-seat GPU random launches.
         if keep:
             scores = torch.cat((scores, values[:, None], hidden), dim=1)
-        if drain_hashes is not None:
-            # Kernel launches above are asynchronous. Hash the unmodified
-            # wire bytes and prepare writable PPO rows before the readback.
-            before_hash = perf_counter()
-            drain_hashes()
-            rows = [row.copy() for row in rows]
-            stats['overlap_work_s'] += perf_counter() - before_hash
-        output = scores.cpu().numpy()
+        draws = None
+        if readback is not None:
+            frame = readback.start(scores)
+            before_work = perf_counter()
+            try:
+                if drain_hashes is not None:
+                    drain_hashes()
+                seats = [(batch[i]['i'], batch[i]['side']) for i in indices]
+                rows = [words(batch[i]['row']).copy() for i in indices]
+                draws = _draws(seats, generators)
+            finally:
+                before_wait = perf_counter()
+                readback.wait()
+            stats['readback_wait_s'] += perf_counter() - before_wait
+            stats['overlap_work_s'] += before_wait - before_work
+            # PPO retains views of pre-action history across all later
+            # frames. Give this result its own ordinary, unpinned storage.
+            output = frame.numpy().copy()
+        else:
+            if drain_hashes is not None:
+                # Hash the unmodified wire bytes before the blocking copy.
+                before_hash = perf_counter()
+                drain_hashes()
+                rows = [row.copy() for row in rows]
+                stats['overlap_work_s'] += perf_counter() - before_hash
+            output = scores.cpu().numpy()
         if 'readback_bytes' in stats:
             stats['readback_bytes'] += output.nbytes
         inferred = perf_counter()
@@ -135,7 +185,7 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
         menu = output[:, :width]
         if pilot == 'past' and ice_style is not None:
             menu = ice_style.adjust(menu, seats, rows)
-        moves = (_sample(menu, seats, generators) if generators is not None
+        moves = (_sample(menu, seats, generators, draws) if generators is not None
                  else menu.argmax(axis=1).tolist())
         for i, move in zip(indices, moves):
             answers[i] = move
@@ -148,7 +198,7 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
                     answers[j] = [moves[i], int(menu[i].argmax())]
         if keep:
             for seat, row, move, step in zip(seats, rows, moves, output):
-                if drain_hashes is None:
+                if drain_hashes is None and readback is None:
                     row = row.copy()
                 row[2] = move
                 if seat not in pending:
@@ -209,8 +259,11 @@ def pilot_profiles(config, jobs, networks):
 @torch.inference_mode()
 def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bool,
          record: bool = False, pool: WorkerPool | None = None, graphs=None,
-         schedule=None, simulator=rollout, record_menu=False, *, packed_rollout=False) -> tuple[list[dict], list[Trajectory]]:
+         schedule=None, simulator=rollout, record_menu=False, *, packed_rollout=False,
+         pinned_readback=False) -> tuple[list[dict], list[Trajectory]]:
     start = perf_counter()
+    if pinned_readback and not packed_rollout:
+        raise ValueError('Pinned readback requires packed rollouts')
     if record_menu and not (record and sample):
         raise ValueError('Menu probabilities require sampled training trajectories')
     if record and (config.get('search') or config.get('refinement')):
@@ -273,6 +326,7 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
     policy_seed = torch.initial_seed()
     results = {}
     memory, pending, complete = {}, {}, {}
+    readback = None
     if packed_rollout:
         from native_forward import Forward
         stats['readback_bytes'] = 0
@@ -287,6 +341,9 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
         # Driver IDs are unique within this call. A recovery call gets a
         # fresh table indexed by subset-local IDs. Its RNG keys remain global.
         memory = Forward(networks['net'], graphs['net'] if graphs else None, len(jobs), optimized=True)
+        if pinned_readback:
+            readback = _Readback(networks['net'].device)
+            stats['readback_wait_s'] = 0.
     with ExitStack() as stack:
         for net in networks.values():
             stack.callback(net.train, net.training)
@@ -295,7 +352,7 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
         # independent of which OS pipe happens to finish first.
         sim = stack.enter_context(simulator(command, config, jobs, pool))
         drain = sim.drain_hashes if packed_rollout and getattr(sim, 'defer_hashes', False) else None
-        if drain is not None:
+        if drain is not None or pinned_readback:
             stats['overlap_work_s'] = 0.
         turn = 0
         while len(results) < len(jobs):
@@ -340,7 +397,8 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
             if batch:
                 answers = _decide(batch, networks, memory, pending, generators, record, stats,
                                   config.get('bf16', False), temperature, graphs, bool(config.get('refinement')), styles,
-                                  record_menu, ice_style, packed_rollout=packed_rollout, drain_hashes=drain)
+                                  record_menu, ice_style, packed_rollout=packed_rollout, drain_hashes=drain,
+                                  readback=readback)
                 for w, offset, size in routes:
                     sim.send(w, answers[offset:offset+size])
             turn = (turn + 1) % groups

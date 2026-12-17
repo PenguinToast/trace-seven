@@ -56,32 +56,33 @@ class NativeQueueTests(unittest.TestCase):
             sample.measure(1)
 
     def test_dense_retires_both_seats_without_evicting_the_other_cohort(self):
-        # Two overlapping queues each refill one slot after a two-seat
-        # deal, then close with a final single-seat terminal packet.
-        data = [request(i, side, 3, 2)['row'] for i, side in
-                [(0, 'corp'), (0, 'runner'), (1, 'runner')]]
-        stream = bytearray()
-        evidence = []
-        for i, rows in enumerate([data[:2], data[2:]]):
-            digest = hashlib.sha256()
-            for j, row in enumerate(rows):
-                done = int(i == 1 and j == 0)
-                body = END.pack(0, 0, 2) + bytes(4) if done else b''
-                body += ROW.pack(i, len(row)//2) + row
-                stream += HEADER.pack(POLICY_MAGIC + 15, len(body), 1, done) + body
-                digest.update(len(row).to_bytes(4, 'little') + row + bytes(4))
-            evidence.append(dict(deal=i, winner='corp', steps=len(rows), passes=0, digest=digest.hexdigest()))
-        stream += HEADER.pack(POLICY_MAGIC + 15, END.size + 4, 0, 1) + END.pack(1, 0, 1) + bytes(4)
+        # Both refill once. B continues with a different payload after A
+        # closes, so the pending frame must drain before the next receive.
+        streams, evidence = {}, []
+        for start in (0, 2):
+            stream = bytearray()
+            for i, seats in enumerate([('corp', 'runner'), ('runner',)*(start+1)]):
+                digest = hashlib.sha256()
+                for j, seat in enumerate(seats):
+                    row = request(start+i, seat, 3+start, 2+j)['row']
+                    done = int(i == 1 and j == 0)
+                    body = END.pack(0, 0, 2) + bytes(4) if done else b''
+                    body += ROW.pack(i, len(row)//2) + row
+                    stream += HEADER.pack(POLICY_MAGIC + 15, len(body), 1, done) + body
+                    digest.update(len(row).to_bytes(4, 'little') + row + bytes(4))
+                evidence.append(dict(deal=i, winner='corp', steps=len(seats), passes=0, digest=digest.hexdigest()))
+            stream += HEADER.pack(POLICY_MAGIC + 15, END.size + 4, 0, 1) + END.pack(1, 0, start+1) + bytes(4)
+            streams[start] = stream
 
         @contextmanager
         def actor(exe, job, threads):
-            sim = Driver(SimpleNamespace(stdout=BytesIO(stream), stdin=BytesIO()),
+            sim = Driver(SimpleNamespace(stdout=BytesIO(streams[job.begin]), stdin=BytesIO()),
                          [dict(corp='net', runner='net')]*2, 1, forced_passes=True,
                          shadow=True, live_ice=True, subroutines=True, captions=True)
             sim.monitor = sim.cpu = None
             yield sim
 
-        deals = [Deal(str(i), [], [0]*e['steps'], e) for i, e in enumerate(evidence*2)]
+        deals = [Deal(str(i), [], [0]*e['steps'], e) for i, e in enumerate(evidence)]
         dense = Forward(self.model, None, len(deals))
         packed = Forward(self.model, None, len(deals), optimized=True)
         before = []
@@ -95,7 +96,12 @@ class NativeQueueTests(unittest.TestCase):
             queues = plan_queues(Path(d), deals, 2, 1)
             a, _ = execute(queues, '', 2, 2, dense)
             b, _ = execute(queues, '', 2, 2, packed)
-        self.assertEqual(before[-2:], [{4, 5}, {3}])
+            piped = Forward(self.model, None, len(deals), optimized=True)
+            c, _ = execute(queues, '', 2, 2, piped, pipeline=True)
+            self.assertEqual({k: b[k] for k in ('dispatch','scores','scores_bytes','upload_bytes')},
+                             {k: c[k] for k in ('dispatch','scores','scores_bytes','upload_bytes')})
+            self.assertGreater(c['submit_s'], 0)
+        self.assertEqual(before[-4:], [{4, 5}, {3}, {7}, {7}])
         self.assertFalse(dense._memory)
         self.assertEqual(a['scores'], b['scores'])
 

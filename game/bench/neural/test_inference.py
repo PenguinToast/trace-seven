@@ -28,6 +28,122 @@ def inputs(device, n, board, moves):
 
 
 class ReplayTest(unittest.TestCase):
+    def _lean_cpu(self, bf16=False):
+        spec = dict(version=2, dimensions=dict(board=32, actions=36),
+                    cardIds=['sure_gamble', 'palisade'])
+        net = Policy(spec, width=32, depth=2).eval()
+        # Exercise the real cache and forward code on CPU, bypassing only
+        # the constructor's CUDA check. Never capture or replay a CUDA graph.
+        with patch.object(Policy, 'device', torch.device('cuda')):
+            graph = RolloutGraphs(net, bf16, compact=True, lean=True)
+        return net, graph
+
+    def test_lean_catalog_reuses_storage_across_weight_updates_and_invalidations(self):
+        net, graph = self._lean_cpu()
+        data = inputs('cpu', 3, 9, 2)
+        with torch.inference_mode():
+            graph._refresh_catalog()
+            table = graph._cards
+            with patch.object(net.text, 'forward', wraps=net.text.forward) as project:
+                graph._refresh_catalog()
+                project.assert_not_called()
+                for tensor in (net.design.weight, net.text.weight, net.prints):
+                    before = table.clone()
+                    tensor.mul_(.5)
+                    graph._refresh_catalog()
+                    self.assertIs(table, graph._cards)
+                    self.assertFalse(torch.equal(before, table))
+                self.assertEqual(project.call_count, 3)
+                net.train()
+                graph._refresh_catalog()
+                net.eval()
+                graph._refresh_catalog()
+                self.assertEqual(project.call_count, 5)
+                before = table.clone()
+                net.text.weight.data.zero_()  # simulate an unversioned copy at a lease boundary
+                graph.invalidate_catalog()
+                graph._refresh_catalog()
+                self.assertFalse(torch.equal(before, table))
+                self.assertEqual(project.call_count, 6)
+                with patch.object(net.belief, 'forward', side_effect=AssertionError):
+                    lean = graph._forward(data, capture=True)
+                self.assertEqual(project.call_count, 6)
+                self.assertIsNone(net._catalog)
+                self.assertIsNone(lean[2])
+            expected = net(*data)
+            self.assertIsNotNone(expected[2])
+            for i in (0, 1, 3):
+                torch.testing.assert_close(lean[i], expected[i], atol=0, rtol=0)
+
+            # A failed refresh cannot silently reuse an existing capture.
+            replay = Mock()
+            graph.entries[(4, 160, 32)] = (None, replay, None)
+            net.design.weight.mul_(.5)
+            with patch.object(graph, '_refresh_catalog', side_effect=torch.cuda.OutOfMemoryError()):
+                fallback = graph(*data)
+            replay.replay.assert_not_called()
+            self.assertEqual(graph.fallback, 1)
+            expected = net(*data)
+            for i in (0, 1, 3):
+                torch.testing.assert_close(fallback[i], expected[i], atol=0, rtol=0)
+
+    @torch.inference_mode()
+    def test_lean_unversioned_catalog_and_dynamic_fallback_keep_their_own_precision(self):
+        net, graph = self._lean_cpu(bf16=True)
+        data = inputs('cpu', 1, 3, 2)
+        graph._refresh_catalog()
+        self.assertTrue(net.text.weight.is_inference())
+        address = graph._cards.data_ptr()
+        net.text.weight.mul_(.25)
+        graph._refresh_catalog()
+        self.assertEqual(address, graph._cards.data_ptr())
+        with torch.autocast('cpu', dtype=torch.bfloat16):
+            net(*data)
+            torch.testing.assert_close(graph._cards, net._catalog, atol=0, rtol=0)
+        # Stale BF16 eval cache must not affect FP32 fallback after OOM.
+        with patch.object(graph, '_capture', side_effect=torch.cuda.OutOfMemoryError()):
+            with patch.object(net.belief, 'forward', side_effect=AssertionError):
+                result = graph(*data)
+                self.assertIsNone(result[2])
+            self.assertIsNone(net._catalog)
+            expected = net(*data)
+            for i in (0, 1, 3):
+                torch.testing.assert_close(result[i], expected[i], atol=0, rtol=0)
+        # The dynamic overflow path also honors ambient autocast, even when
+        # the prior call left an FP32 card table on the model.
+        extra = inputs('cpu', 1, 193, 2)
+        with torch.autocast('cpu', dtype=torch.bfloat16):
+            result = graph(*extra)
+            self.assertIsNone(result[2])
+            self.assertIsNone(net._catalog)
+            expected = net(*extra)
+            for i in (0, 1, 3):
+                torch.testing.assert_close(result[i], expected[i], atol=0, rtol=0)
+        self.assertEqual(graph.fallback, 2)
+
+    def test_lean_cuda_replays_refresh_all_shapes_after_updates(self):
+        if not torch.cuda.is_available() or not torch.cuda.device_count():
+            self.skipTest('CUDA hardware required')
+        for bf16 in (False, True):
+            if bf16 and not torch.cuda.is_bf16_supported():
+                continue
+            spec = dict(version=2, dimensions=dict(board=32, actions=36),
+                        cardIds=['sure_gamble', 'palisade'])
+            net = Policy(spec, width=32, depth=2).cuda().eval()
+            lean = RolloutGraphs(net, bf16, compact=True, lean=True)
+            ordinary = RolloutGraphs(net, bf16, compact=True)
+            with torch.inference_mode(), torch.autocast('cuda', dtype=torch.bfloat16, enabled=bf16):
+                for n in (3, 1, 3, 1):
+                    batch = inputs('cuda', n, 5, 2)
+                    net.design.weight.add_(.5)
+                    net.text.weight.mul_(.5)
+                    net.eval()
+                    got = lean(*batch)
+                    expected = ordinary(*batch)
+                    for i in (0, 1, 3):
+                        torch.testing.assert_close(got[i], expected[i], atol=0, rtol=0)
+            self.assertEqual((lean.replays, lean.fallback, len(lean.entries)), (4, 0, 2))
+
     def test_compact_tail_caps_and_exact_overflow_cost(self):
         for n, expected in [(1, 1), (2, 4), (5, 8), (9, 16), (17, 32), (33, 64),
                             (65, 96), (96, 96), (97, 128), (1024, 1024)]:
@@ -115,7 +231,7 @@ class ReplayTest(unittest.TestCase):
 
     @torch.inference_mode()
     def test_replay_reads_updated_weights_and_never_reuses_another_seats_memory(self):
-        if not torch.cuda.is_available():
+        if not torch.cuda.is_available() or not torch.cuda.device_count():
             self.skipTest('CUDA hardware required')
         for compact in (False, True):
             with self.subTest(compact=compact):

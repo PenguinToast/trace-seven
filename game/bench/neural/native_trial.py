@@ -55,7 +55,7 @@ def summary(folder, rounds, lane, elapsed, run_history=False, corp_text=False):
                 decisions_s=totals['decisions']/elapsed)
 
 
-def compare_rollouts(packed, control, rounds, *, overlap=False):
+def compare_rollouts(packed, control, rounds, *, overlap=False, readback=False):
     """Compare sampled transcriptions and all saved updates from the same starting policy."""
     def log(folder):
         return [json.loads(line) for line in folder.with_suffix('.log').read_bytes().splitlines()]
@@ -88,6 +88,8 @@ def compare_rollouts(packed, control, rounds, *, overlap=False):
                     stages={k: sum(r[k] for r in times)
                             for k in ('rollout_s', 'credit_s', 'staging_s', 'save_s')},
                     ppo_s=sum(sum(r['epochs_s']) for r in times))
+    if readback:
+        return dict(exact_rounds=rounds, pinned=rates(a), blocking=rates(b))
     if overlap:
         return dict(exact_rounds=rounds, overlap=rates(a), packed=rates(b))
     return dict(exact_rounds=rounds, packed=rates(a), dense=rates(b))
@@ -135,6 +137,8 @@ def run(args):
                 '--audit-workers', args.workers, '--parallel', args.slots, '--iterations', args.iterations,
                 '--lr', rate, '--kl-penalty', .2, '--entropy', .003, '--length', 16, '--batch', 1024,
                 '--seed', 17, '--epochs', 2, '--resident', '--device', args.device]
+        if args.pinned_readback:
+            opts.append('--pinned-readback')
         if args.defer_hashes:
             opts.append('--defer-hashes')
         if args.packed_rollout:
@@ -157,13 +161,19 @@ def run(args):
 
         # Both drivers read the same initial checkpoint. The control
         # has no effect on the subsequent optimizer state.
-        n = args.compare_dense or args.compare_packed
+        n = args.compare_dense or args.compare_packed or args.compare_blocking
         if n:
-            baseline = root / (lane + ('-packed' if args.compare_packed else '-dense'))
+            if args.compare_blocking:
+                suffix, flag = '-blocking', '--pinned-readback'
+            elif args.compare_packed:
+                suffix, flag = '-packed', '--defer-hashes'
+            else:
+                suffix, flag = '-dense', '--packed-rollout'
+            baseline = root / (lane + suffix)
             prefix = root / (lane + '-prefix.json')
             prefix.write_text(json.dumps(dict(rounds=rounds[:n])), encoding='utf8')
             control = opts.copy()
-            control.remove('--defer-hashes' if args.compare_packed else '--packed-rollout')
+            control.remove(flag)
             control[control.index(schedule)] = prefix
             control[control.index(folder)] = baseline
             control[control.index('--iterations')+1] = n
@@ -173,7 +183,8 @@ def run(args):
         if n:
             if lane != 'scratch':
                 launch(baseline, control, rounds[:n])
-            comparison = compare_rollouts(folder, baseline, n, overlap=bool(args.compare_packed))
+            comparison = compare_rollouts(folder, baseline, n, overlap=bool(args.compare_packed),
+                                          readback=bool(args.compare_blocking))
             (root / (lane + '-packing.json')).write_text(json.dumps(comparison, indent=2), encoding='utf8')
             print(json.dumps(dict(lane=lane, **comparison)), flush=True)
         print(json.dumps(dict(lane=lane, **performance[lane])), flush=True)
@@ -182,6 +193,7 @@ def run(args):
         saved = json.loads((folder / 'args.json').read_bytes())
         model, state = load(after, dict(base, profile=ARMS[arm]), 'cpu')
         if (saved['packed_rollout'] is not args.packed_rollout or saved['defer_hashes'] is not args.defer_hashes
+                or saved['pinned_readback'] is not args.pinned_readback
                 or saved['checkpoint_sha256'] != digest(before) or saved['workload_sha256'] != plan['workload']
                 or state['metadata']['teacher_free'] is not (lane == 'scratch')
                 or state['metadata']['games'] != performance[lane]['games']
@@ -212,9 +224,13 @@ if __name__ == '__main__':
         p.add_argument('--' + key, type=Path, required=True)
     p.add_argument('--runtime', default='node')
     p.add_argument('--defer-hashes', action='store_true', help='Overlap hash and row copies with packed inference')
-    p.add_argument('--compare-packed', type=positive, metavar='ROUNDS',
+    p.add_argument('--pinned-readback', action='store_true', help='Test packed pinned readback on all rollouts')
+    comparison = p.add_mutually_exclusive_group()
+    comparison.add_argument('--compare-blocking', type=positive, metavar='ROUNDS',
+                            help='Repeat with synchronous readback and require exact parity')
+    comparison.add_argument('--compare-packed', type=positive, metavar='ROUNDS',
                    help='Repeat the prefix with packed transfer and immediate hashes, requiring exact parity')
-    p.add_argument('--compare-dense', type=positive, metavar='ROUNDS',
+    comparison.add_argument('--compare-dense', type=positive, metavar='ROUNDS',
                    help='Repeat this prefix from initialization with dense staging and require exact parity')
     p.add_argument('--packed-rollout', action='store_true', help='Use packed staging for every self-play attempt')
     p.add_argument('--corp-text', action='store_true', help='Use compact 7 with extra Corp captions')
@@ -234,9 +250,11 @@ if __name__ == '__main__':
     args = p.parse_args()
     if args.compare_packed and not args.defer_hashes or args.compare_dense and args.defer_hashes:
         p.error('Use --compare-packed only with --defer-hashes and --compare-dense only without it')
-    if (args.defer_hashes or args.compare_dense) and not args.packed_rollout:
-        p.error('Use --packed-rollout with deferred hashes or staging comparisons')
-    if (args.compare_dense or args.compare_packed or 0) > args.iterations:
+    if args.compare_blocking and not args.pinned_readback or args.compare_dense and args.pinned_readback:
+        p.error('Pinned readback requires packed input in both arms of a comparison')
+    if (args.defer_hashes or args.compare_dense or args.pinned_readback) and not args.packed_rollout:
+        p.error('Use --packed-rollout with deferred hashes, pinned readback or staging comparisons')
+    if (args.compare_dense or args.compare_packed or args.compare_blocking or 0) > args.iterations:
         p.error('Keep the comparison prefix no longer than --iterations')
     if not args.deals or not args.seed or args.seed == args.deals:
         p.error('Choose different training and development deal prefixes')

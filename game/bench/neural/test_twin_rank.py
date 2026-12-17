@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from twin_rank import Data, decode, fit, score_seat, splits
+from twin_rank import Data, decode, fit, score_seat, splits, summary
 
 
 def records():
@@ -43,6 +43,25 @@ class PairedScreenTests(unittest.TestCase):
             archive['metadata'] = np.asarray(json.dumps(meta))
             with self.assertRaises(ValueError):
                 decode(archive)
+
+    def test_reranking_against_sampled_draw_keeps_ties_duplicates_and_misses(self):
+        # Both rankers lose on pair 0. A switch on pair 5 leaves the winner
+        # unchanged. The final two pairs repeat the draw and miss the turn.
+        idx = np.arange(8)
+        y = np.array([1, -1, 1, -1, 1, 0, 0, 0])
+        gap = np.array([-1, 1, -1, 1, 0, -1, 0, 0])
+        score = np.array([-1, -1, 0, -1, 0, -1, 0, 0])
+        data = Data(idx % 4, idx // 4, idx < 7, idx < 6, gap, gap[:, None], y)
+        r = summary(data, gap, score, idx >= 0)
+        self.assertEqual((r['winner_flips'], r['winner_flip_pct']), (5, 62.5))
+        self.assertEqual(r['policy_vs_sampled'], dict(switches=3, winner_flips=2, winner_flip_pct=25.,
+                                                     gains=0, losses=2, paired_pp=-25.))
+        self.assertEqual(r['fit_vs_sampled'], dict(switches=4, winner_flips=3, winner_flip_pct=37.5,
+                                                  gains=2, losses=1, paired_pp=12.5))
+        self.assertEqual(r['fit_vs_policy'], dict(switches=3, winner_flips=3, winner_flip_pct=37.5,
+                                                 gains=3, losses=0, paired_pp=37.5))
+        self.assertEqual(r['paired_pp'], r['fit_vs_sampled']['paired_pp'] - r['policy_vs_sampled']['paired_pp'])
+        self.assertEqual(summary(data, gap, score, data.lag == 0)['fit_vs_sampled']['paired_pp'], 25.)
 
     def test_cross_fit_excludes_both_identity_pair_and_opponent(self):
         n = 64

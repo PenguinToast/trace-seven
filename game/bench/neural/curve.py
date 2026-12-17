@@ -76,7 +76,7 @@ def curve(root):
     reference = None
     for end in stages:
         lanes = {}
-        for lane in ('scratch', 'imitation'):
+        for lane in ((fixed['lane'],) if fixed.get('lane') else ('scratch', 'imitation')):
             name = f'{lane}-{end:06d}'
             summary = root / (name + '-dev.json')
             if not summary.exists():
