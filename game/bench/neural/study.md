@@ -1613,3 +1613,32 @@ python -B bench/neural/ensemble_trial.py .neural/ensemble-a --scratch .neural/lo
 The first two arms play each parent separately. The primary comparison averages logits before sampling, equivalent to a normalized geometric mean. The secondary arm averages the two action distributions after applying temperature 0.6. All arms use smart timing and ordinary legal menus without extra selective break plans. Compare within this study because long-f used different settings. The default 144 openings yield 1,152 live games per arm and one set of 1,008 isolated controls. The trial binds checkpoints, rules and runtime, checks field and control equality, and retains every paired comparison in results.json. Assess transfer against both parents in each seat and inspect each opponent, with Hard reported separately. Inspect cost, top-choice disagreement and mean total variation over voluntary decisions. A change against Hard alone does not justify scaling.
 
 The two-opening smoke test exercised all four arms and both seats, with 16 live games per arm, 14 cold controls and 14 cache hits for each subsequent arm. These are execution checks only.
+
+### Long-f through 229,376 Scratch games
+
+The teacher-free run started this interval with the unconverted 131,072 long-e checkpoint. On the same 144 development openings per opponent, the two endpoints used the same full v2 TypeScript rules, smart timing, selective breaker plans for the challenger, temperature 0.6 and no search. All 1,008 matched control outcomes agreed. The reserved evaluation opponent stayed outside the training opponents.
+
+| Seat | Games trained | Medium | Guarded | Past | Transfer / 432 | Hard / 144 |
+|---|---:|---:|---:|---:|---:|---:|
+| Corp | 131,072 | 87 | 85 | 73 | 245 | 49 |
+| Corp | 229,376 | 87 | 100 | 98 | 285 | 68 |
+| Corp | Hard control | | | | 339 | 88 |
+| Runner | 131,072 | 58 | 61 | 83 | 202 | 30 |
+| Runner | 229,376 | 76 | 88 | 96 | 260 | 51 |
+| Runner | Hard control | | | | 284 | 56 |
+
+Paired changes in percentage points with exploratory 95% intervals were +9.3 (+3.2 to +15.3) for Corp transfer and +13.4 (+7.1 to +19.8) for Runner transfer. Against Hard the changes were +13.2 (+2.9 to +23.5) and +14.6 (+5.5 to +23.6). Hard against itself won 88 opening deals as Corp and 56 as Runner. The challenger still trails that baseline by 13.9 points as Corp and 3.5 as Runner. The different seat baselines matter when comparing raw win rates. The same training history and openings were inspected repeatedly. Neither seat qualifies for independent confirmation.
+
+The last 16,384 scheduled games used 1,198.44 logged training seconds and 2,718,922 learner steps. Since the fork, Scratch consumed 7,127.26 seconds and the six targeted Imitation forks used 1,991.32. That is 78.16% of logged training time for Scratch and 80% of scheduled games. The time rule continued Scratch for one more interval.
+
+### Measuring fresh native coverage
+
+Run [native_coverage.py](native_coverage.py) with two lineage-matched compact 6 or 7 checkpoints. For a new measurement choose an unused deal name and new rotations. To reproduce Audit J's workload, use the following from game/.
+
+```powershell
+python -B bench/neural/native_coverage.py .neural/repeat-j --runtime $bun --exe $sim --scratch .neural/native-c2/scratch/0007.pt --imitation .neural/native-c2/imitation/0007.pt --deals audit-j --rotations 52 --seed 1222
+```
+
+Add `--validate` to check the checkpoints and full-pool schedule without starting any games. The TypeScript deck generator validates both registrations. The driver compares their union against the printed catalog on each rotation, pins executable, code, weights and schedule, and runs both seats on CPU with zero optimizer epochs. It uses the independent streaming referee for all games, including all replacements. Keep the first transcripts and both recovery manifests. In `coverage.json`, direct games, unsupported stops and disputes about a completed game are disjoint. Only the latter two contribute to the total replay count. The driver also checks original actions for all directly accepted games when another game in the batch is replaced.
+
+Rechecking the two earlier audits reproduced the 3 recoveries in H and 7 in I across 3,456 games, including four disputes. Those files can subsequently test future engine revisions on the accepted choices with [native_replay.py](native_replay.py). Fresh sampling remains necessary to measure coverage under a changing policy.
