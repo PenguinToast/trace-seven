@@ -16,6 +16,7 @@ pub(crate) struct Offer {
     // source of the trash, independently of the card Ob prices.
     turn: Option<AfterTrash>,
     ice: Option<crate::approach::AfterTrash>,
+    letheia: Option<(Site, usize)>,
     hype: Option<u32>,
     azef: Option<u32>,
     kimberlite: bool,
@@ -32,6 +33,7 @@ pub(crate) fn pause(g: &mut Game, trigger: CardId) -> bool {
         trigger,
         turn: None,
         ice: None,
+        letheia: None,
         hype: None,
         azef: None,
         kimberlite: false,
@@ -56,6 +58,14 @@ pub(crate) fn pause_ice(g: &mut Game, trigger: CardId, after: crate::approach::A
         return false;
     }
     g.identity.ob.as_mut().unwrap().ice = Some(after);
+    true
+}
+
+pub(crate) fn pause_letheia(g: &mut Game, trigger: CardId, site: Site, position: usize) -> bool {
+    if !pause(g, trigger) {
+        return false;
+    }
+    g.identity.ob.as_mut().unwrap().letheia = Some((site, position));
     true
 }
 
@@ -158,6 +168,9 @@ pub(crate) fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
     }
     if let Some(after) = offer.ice {
         return after.resume(g);
+    }
+    if let Some((site, position)) = offer.letheia {
+        return servers::roots::after_letheia(g, offer.trigger, site, position);
     }
     if let Some(target) = offer.hype {
         return servers::roots::hype_advance(g, target);

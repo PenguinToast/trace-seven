@@ -28,6 +28,10 @@ pub struct Encounter {
     bankhar: bool,
     pub broken: u32,
     pub fired: u32,
+    // Project a settled row as it was when broken or fired, even after
+    // a replacement leaves play or the encounter advances to movement.
+    pub(crate) settled_no_end: u32,
+    pub(crate) settled_bankhar: u32,
     pub printed_limit: Option<u8>,
     pub(crate) no_end: bool,
     pub boosts: Vec<i16>,
@@ -157,6 +161,15 @@ fn overlay(e: &Encounter, face: &mut Value) {
     }
 }
 
+/// A borrowed row has the same face as the installed ice. It never inherits
+/// the broken or fired flags of the current encounter.
+pub(crate) fn standalone_focus(g: &Game, site: Site) -> Value {
+    let index = g.servers.iter().position(|s| s.id == site.0).unwrap();
+    let mut face = g.servers.projection(g, Some(g.side))[index]["ice"][site.2].take();
+    crate::rig::hosts::project_ice(g, site, &mut face, &mut g.rig.projection());
+    face
+}
+
 pub fn focus(g: &Game) -> Value {
     let e = current(g);
     match &e.pending {
@@ -262,6 +275,8 @@ fn enter(g: &mut Game, site: Site, outer: Option<Box<Encounter>>) -> Result<(), 
         bankhar,
         broken: 0,
         fired: 0,
+        settled_no_end: 0,
+        settled_bankhar: 0,
         no_end: false,
         printed_limit: if g.run.as_ref().unwrap().restricted_ice == Some(site)
             || !suppressed && name == "akhet" && p.advancement >= 3
@@ -1009,10 +1024,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 1
             };
             let count = a.contribution.map_or(count, |n| n as usize);
-            if a.answer != Some(false) && g.deal.draw(true, count).is_err() {
-                g.phase = Phase::Finished;
-                g.winner = Some(Side::Runner);
-                g.reason = Some("exhaustion");
+            if a.answer != Some(false) && !crate::effects::draw_corp(g, count) {
                 return Ok(());
             }
             if card(current(g).ice).id == "tributary"
@@ -1185,6 +1197,14 @@ pub(crate) fn bankhar(g: &Game) -> bool {
     false
 }
 
+pub(crate) fn settle(g: &mut Game, i: u8) -> bool {
+    let replaced = bankhar(g);
+    let e = current_mut(g);
+    e.settled_no_end |= u32::from(e.no_end) << i;
+    e.settled_bankhar |= u32::from(replaced) << i;
+    replaced
+}
+
 fn resolve(g: &mut Game) -> Result<(), &'static str> {
     complete_fire(g);
     let name = card(current(g).ice).id.as_str();
@@ -1193,6 +1213,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
         if (e.broken | e.fired) & (1 << i) != 0 {
             continue;
         }
+        let replaced = settle(g, i);
         current_mut(g).fired |= 1 << i;
         g.run.as_mut().unwrap().fired_subroutine = true;
         if g.resolving.is_some_and(|id| card(id).id == "take_a_dive") {
@@ -1206,7 +1227,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             }
             g.effect.pending_fire = true;
         }
-        if bankhar(g) {
+        if replaced {
             if take(g, 1, false, Side::Corp, Resume::Fired)? {
                 return Ok(());
             }
@@ -3720,6 +3741,47 @@ mod tests {
         assert_eq!(g.servers.clone_power, 0);
         assert_eq!(g.deal.runner.hand.len(), 1);
         assert!(g.samples.unwrap().is_empty());
+    }
+
+    #[test]
+    fn mycoweb_keeps_copied_draw_focus_and_resumes_only_the_original_encounter() {
+        for (accept, empty) in [(false, false), (true, false), (true, true)] {
+            let mut g = before_run("mycoweb", &[]);
+            let mut target = g.servers.sites[0].ice[0].clone();
+            target.instance = 2;
+            target.id = id("sleipnir").unwrap();
+            g.servers.sites[1].ice.push(target);
+            let mut g = begin(g);
+            if empty {
+                g.deal.corp.deck.clear();
+            }
+            let before = g.deal.corp.hand.len();
+            fire(&mut g);
+            let select = menu(&g);
+            assert_eq!(select.len(), 1);
+            assert_eq!(select[0].id, id("sleipnir").ok());
+            g.apply(select[0]).unwrap();
+            let rows = menu(&g);
+            assert_eq!(rows[0].purpose, Some("fireSub"));
+            g.apply(rows[0]).unwrap();
+            assert_eq!(focus(&g)["id"], "sleipnir");
+            assert_eq!(focus(&g)["subs"], json!([[0, 0], [0, 0], [0, 0]]));
+            let draw = menu(&g);
+            assert_eq!(draw.len(), 2);
+            assert_eq!(draw[0].purpose, Some("draw"));
+            assert_eq!(draw[0].answer, Some(true));
+            g.apply(draw[usize::from(!accept)]).unwrap();
+            if empty {
+                assert_eq!(
+                    (g.winner, g.reason),
+                    (Some(Side::Runner), Some("exhaustion"))
+                );
+            } else {
+                assert_eq!(g.deal.corp.hand.len(), before + usize::from(accept));
+                assert_eq!((g.phase, g.side), (Phase::Movement, Side::Runner));
+                assert_eq!(current(&g).fired, 0b1111);
+            }
+        }
     }
 
     #[test]

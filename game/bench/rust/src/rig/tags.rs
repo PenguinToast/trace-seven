@@ -27,70 +27,36 @@ pub(crate) fn removed(g: &mut Game) {
         .count() as i16;
 }
 
-pub(crate) fn on_trash(g: &mut Game) -> Result<(), &'static str> {
+/// All first-trash listeners are collected before any of their effects fire.
+/// Loup and Audrey wait for the separate accessTrash event.
+pub(crate) fn on_trash(g: &mut Game) -> Vec<usize> {
     if g.rig.first_trash.replace(g.serial) == Some(g.serial) {
-        return Ok(());
+        return vec![];
     }
-    if g.rig.stolen_at != Some(g.serial)
-        && g.rig.pieces.iter().any(|p| card(p.id).id == "cacophony")
-    {
-        if g.rig
-            .pieces
-            .iter()
-            .filter(|p| {
-                matches!(
-                    card(p.id).id.as_str(),
-                    "cacophony" | "solidarity_badge" | "demolisher"
-                )
-            })
-            .count()
-            > 1
-        {
-            return Err("Unsupported Cacophony trash trigger order");
-        }
-        let p = g
-            .rig
-            .pieces
-            .iter_mut()
-            .find(|p| card(p.id).id == "cacophony")
-            .unwrap();
-        *p.power.get_or_insert(0) += 1;
-    }
-    if g.rig.pieces.iter().any(|p| card(p.id).id == "demolisher") {
-        if g.rig
-            .pieces
-            .iter()
-            .any(|p| card(p.id).id == "solidarity_badge")
-        {
-            return Err("Unsupported simultaneous Demolisher and Badge");
-        }
-        g.credits[1] += 1;
-    }
-    if !g
-        .rig
-        .pieces
-        .iter()
-        .any(|p| card(p.id).id == "solidarity_badge")
-    {
-        return Ok(());
-    }
-    // The badge reacts to trash. Loup and Audrey react only after that
-    // entire event has resolved, when the card was trashed on access.
-    if g.rig
-        .pieces
-        .iter()
-        .filter(|p| card(p.id).id == "solidarity_badge")
-        .count()
-        > 1
-    {
-        return Err("Unsupported simultaneous Solidarity Badge triggers");
-    }
-    for p in &mut g.rig.pieces {
-        if card(p.id).id == "solidarity_badge" {
-            *p.power.get_or_insert(0) += 1;
+    let mut waiting = Vec::new();
+    for (i, p) in g.rig.pieces.iter().enumerate() {
+        let eligible = match card(p.id).id.as_str() {
+            "demolisher" | "solidarity_badge" => true,
+            "cacophony" => g.rig.stolen_at != Some(g.serial),
+            _ => false,
+        };
+        if eligible && !super::muted(g, i) {
+            waiting.push(i);
         }
     }
-    Ok(())
+    if waiting.len() == 1 {
+        resolve_trash(g, waiting.pop().unwrap());
+    }
+    waiting
+}
+
+pub(crate) fn resolve_trash(g: &mut Game, i: usize) {
+    let p = &mut g.rig.pieces[i];
+    match card(p.id).id.as_str() {
+        "demolisher" => g.credits[1] += 1,
+        "solidarity_badge" | "cacophony" => *p.power.get_or_insert(0) += 1,
+        _ => unreachable!("Expected a first-trash trigger"),
+    }
 }
 
 pub(crate) fn eligible(g: &Game) -> bool {

@@ -331,7 +331,11 @@ fn rez(g: &mut Game, site: Site, id: CardId) -> Result<(), &'static str> {
 }
 
 pub(super) fn after_install(g: &mut Game) -> Result<(), &'static str> {
-    if g.phase == Phase::Replace {
+    // Bangun chooses the orientation before the agenda's search effect
+    // resumes. Keep both the selected card and the interrupted score.
+    if g.phase == Phase::Replace
+        || (g.phase == Phase::Identity && g.identity.bangun.is_some() && free(g))
+    {
         return Ok(());
     }
     if !matches!(g.phase, Phase::Effect | Phase::Response) || crate::rig::resources::waits(g) {

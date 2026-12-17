@@ -13,7 +13,7 @@ pub(crate) mod nanisivik;
 pub(crate) mod rewards;
 mod utility;
 mod vera;
-pub(crate) use contests::{approach_psi, success_psi};
+pub(crate) use contests::{after_letheia, approach_psi, success_psi};
 pub(crate) use utility::{corp_trash, damage_trash, reduced_service, vovo_discount};
 
 #[derive(Clone, Copy, Debug)]
@@ -65,6 +65,10 @@ pub(crate) struct Prompt {
 }
 
 impl Prompt {
+    pub(crate) fn ob_install(self) -> bool {
+        matches!(self.step, Step::Tranquility(AfterGrid::Ob(_)))
+    }
+
     pub(crate) fn successful(self) -> bool {
         matches!(self.step, Step::Sacrifice) || self.success_psi()
     }
@@ -336,6 +340,11 @@ fn resolve_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
 
 fn draw(g: &mut Game, n: usize) {
     if g.deal.draw(true, n).is_err() {
+        if let Some(run) = &mut g.run
+            && g.phase.window().is_some()
+        {
+            run.lost_in_window = Some(g.phase);
+        }
         g.winner = Some(Side::Runner);
         g.phase = Phase::Finished;
         g.reason = Some("exhaustion");

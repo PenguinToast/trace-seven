@@ -9,7 +9,7 @@ from unittest.mock import patch
 import numpy as np
 import torch
 
-from input_probe import hidden_states, parts, replay, restore
+from input_probe import hidden_states, parts, replay, restore, subroutine_audit
 from model import batch_rows
 from test_belief_loss import learner, seat
 
@@ -23,7 +23,8 @@ class ProbeTests(unittest.TestCase):
             compact = row.copy()
             parts(compact)[1][0, 12] = 3
             frames.extend(struct.pack('<3I', 0, len(row), len(compact)) + row.tobytes() + compact.tobytes())
-        for flags in ([], ['--forced-passes'], ['--live-ice'], ['--forced-passes', '--live-ice']):
+        for flags in ([], ['--forced-passes'], ['--live-ice'], ['--forced-passes', '--live-ice'],
+                      ['--subroutines'], ['--forced-passes', '--live-ice', '--subroutines']):
             args = SimpleNamespace(runtime='node', trace=Path('archive'), games=1,
                                    **{flag[2:].replace('-', '_'): True for flag in flags})
             with patch('input_probe.subprocess.Popen') as launch:
@@ -37,6 +38,44 @@ class ProbeTests(unittest.TestCase):
             for full, small in seats[0, 1]:
                 self.assertEqual(parts(small)[1][0, 12], 3)
                 self.assertEqual(parts(full)[1][0, 12], 0)
+
+    def test_subroutine_audit_aligns_missing_rows_by_ice_and_ordinal(self):
+        row = seat(0, labels=False).rows[0]
+        _, board, actions = parts(row)
+        board[2, 2] = 1
+        board[3, :4] = [1, 15, 1, 1]
+        board[3, 16] = 1
+        facts = np.zeros((2, 32), dtype=np.int16)
+        facts[:, :3] = [1, 24, 1]
+        facts[:, 3] = [1, 2]
+        facts[0, 4] = facts[1, 7] = 1
+        facts[:, 16:18] = [1, 1]
+        facts[:, 20:22] = [4, 3]
+
+        def frame(subs):
+            n = len(board) + len(subs)
+            raw = np.concatenate((row[:52], board.ravel(), subs.ravel(), actions.ravel(), -np.ones(n, np.int16)))
+            raw[0] = n
+            return raw
+
+        full = frame(facts)
+        last = facts[1:].copy()
+        last[0, 7] = 0
+        def audit(other):
+            with patch('input_probe.paired_rows', return_value=[((0, 0), full, other)]):
+                return subroutine_audit(None)['corp_decision']
+        exact = audit(full.copy())
+        self.assertEqual((exact['current_rows'], exact['with_effect'], exact['different_prompts']), (2, 1, 0))
+        self.assertEqual(exact['nonzero']['broken'], 1)
+        self.assertEqual(audit(frame(facts[::-1]))['reordered_prompts'], 1)
+        delta = audit(frame(last))
+        self.assertEqual((delta['missing_rows'], delta['changed_rows'], delta['changed_end']), (1, 1, 1))
+        last[0, 20] = 3
+        with self.assertRaisesRegex(ValueError, 'public ice'):
+            audit(frame(last))
+        last[0, 20] = 9
+        with self.assertRaisesRegex(ValueError, 'Dangling'):
+            audit(frame(last))
 
     @torch.inference_mode()
     def test_history_is_before_the_move_even_across_chunks(self):

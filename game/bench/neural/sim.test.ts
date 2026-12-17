@@ -16,7 +16,7 @@ const config = { seed: 'profile', pool: 'starter', games: 1, parallel: 1, worker
 // Follow the same legal game in a separate referee, remembering only the
 // requests each recurrent pilot actually receives. Install and run into ice.
 function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play>[1],
-  expected: Record<Side, 'hard' | 'full' | '2' | '2-pass' | '3' | '3-pass'>) {
+  expected: Record<Side, 'hard' | 'full' | '2' | '2-pass' | '3' | '3-pass' | '4' | '4-pass'>) {
   const start = setup(options)
   const { game, lists, deal, corp } = start(job.index)
   assert.equal(corp.identity, decks[options.timingProbe ? 'built' : 'starter-corp'].identity)
@@ -43,9 +43,9 @@ function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play
     assert.equal(reply.value.side, side)
     const x = mode === 'full' && observeDecision(v, 'hard', memory[side], list)
     const row = x ? encode(v, list, memory[side], previous[side])
-      : observation(v, list, previous[side], mode.startsWith('3'))
+      : observation(v, list, previous[side], /^[34]/.test(mode), mode.startsWith('4'))
     assert.ok(reply.value.row.equals(Buffer.from(words(row).buffer)), 'Wrong input at step ' + step)
-    if (mode.startsWith('3') && row.board.some(r => r[1] === 15 && r[16])) live++
+    if (/^[34]/.test(mode) && row.board.some(r => r[1] === 15 && r[16])) live++
     const pick = v.actions.findIndex(a =>
       (a.kind === 'play' && a.server === 'hq' && a.id && cards[a.id].type === 'ice' && v.corp.clicks === 3) ||
       (a.kind === 'run' && a.server === 'hq' && v.runner.clicks === 4) || a.kind === 'rez')
@@ -67,6 +67,12 @@ test('manual evaluation can mix compact policies with independent ice features a
   assert.ok(counters.passes > 0 && counters.live > 0)
 })
 
+test('each pilot can use a different subroutine profile without sharing its previous action', () => {
+  const counters = check({ ...config, profiles: { net: 'manual-compact-4', past: 'manual-compact-3-pass' } },
+    { index: 0, corp: 'net', runner: 'past' }, { corp: '4', runner: '3-pass' })
+  assert.ok(counters.passes > 0 && counters.live > 0)
+})
+
 test('omitted pilots keep full observations and scripted Hard still acts on its own windows', () => {
   const counters = check({ ...config, profiles: { past: 'manual-compact-3' } },
     { index: 0, corp: 'net', runner: 'past' }, { corp: 'full', runner: '3' })
@@ -85,11 +91,12 @@ test('Gateway timing uses the requested student observations and counts skipped 
 
 test('invalid pilot names, incompatible profiles and unsupported compact training fail before play', () => {
   const profiles = { net: 'manual-compact-3' } as const
-  for (const bad of ['{"hard":"manual-compact-2"}', '{"past":"manual-compact-4"}', '{"net":null}', 'null', '[]'])
+  for (const bad of ['{"hard":"manual-compact-2"}', '{"past":"manual-compact-5"}', '{"net":null}', 'null', '[]'])
     assert.throws(() => setup({ ...config, profiles: JSON.parse(bad) }), /profile/)
   for (const extra of [{ version: 1 }, { manual: false }, { selective: true }, { registrationPrefix: true },
     { search: 1 }, { training: true }, { supervise: true }])
     assert.throws(() => setup({ ...config, profiles, ...extra }), /Compact pilots/)
   assert.throws(() => setup({ ...config, profiles, timingProbe: { compact: true, forcedPasses: false } }), /disagrees/)
+  assert.throws(() => setup({ ...config, timingProbe: { compact: true, forcedPasses: false, subroutines: true } }), /timing probe/)
   assert.throws(() => setup({ ...config, timingProbe: { compact: false, forcedPasses: false, liveIce: true } }), /timing probe/)
 })

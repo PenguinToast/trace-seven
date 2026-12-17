@@ -1,5 +1,5 @@
-//! The chosen row resolves after the ice has left play. Preserve just the
-//! effect through the Corp's trash reactions, never an index into removed ice.
+//! Standalone subroutines shared with Mycoweb and Unleash. For Zato the
+//! chosen row resolves after the ice has left play, so preserve just its effect.
 use super::*;
 
 #[derive(Clone, Copy, Debug)]
@@ -35,7 +35,9 @@ impl Arrow {
     }
 
     pub(crate) fn fire(self, g: &mut Game) -> bool {
-        g.run.as_mut().unwrap().fired_subroutine = true;
+        if let Some(run) = &mut g.run {
+            run.fired_subroutine = true;
+        }
         match self {
             Self::End => true,
             Self::EndAtMost(limit) => g.credits[1] <= limit,

@@ -1288,6 +1288,56 @@ mod tests {
     }
 
     #[test]
+    fn first_trash_rewards_precede_the_separate_access_trash_order() {
+        let mut g = test_game(
+            Side::Runner,
+            &["solidarity_badge", "demolisher", "audrey_v2"],
+            4,
+            20,
+        );
+        g.identities[1] = id("rene_loup_arcemont_party_animal").unwrap();
+        for _ in 0..3 {
+            let play = menu(&g).into_iter().find(|a| a.kind == "play").unwrap();
+            g.apply(play).unwrap();
+            for _ in 0..2 {
+                let pass = menu(&g).into_iter().find(|a| a.kind == "continue").unwrap();
+                g.apply(pass).unwrap();
+            }
+        }
+        begin(&mut g, &["nico_campaign", "nico_campaign", "hedge_fund"]);
+        let trash = menu(&g)
+            .into_iter()
+            .find(|a| a.access == Some("trash"))
+            .unwrap();
+        let fee = trash.credit_cost.unwrap();
+        let balance = g.credits[1] - fee;
+        g.apply(trash).unwrap();
+        assert_eq!(g.credits[1], balance);
+        assert_eq!(g.rig.pieces[0].power, None);
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        for (i, a) in order.into_iter().enumerate() {
+            assert_eq!((a.rig, a.trigger), (Some(i), Some("trash")));
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            assert_eq!(branch.credits[1], balance + 1);
+            assert_eq!(branch.rig.pieces[0].power, Some(1));
+            assert_eq!(branch.rig.pieces[2].virus, None);
+            assert!(branch.deal.runner.hand.is_empty());
+            let access = menu(&branch);
+            assert_eq!(access.len(), 2);
+            assert!(access.iter().all(|a| a.trigger == Some("accessTrash")));
+            branch.apply(access[0]).unwrap();
+            assert_eq!(branch.phase, Phase::Access);
+            branch.apply(trash).unwrap();
+            assert_eq!(branch.phase, Phase::Access);
+            assert_eq!(branch.credits[1], balance + 2 - fee);
+            assert_eq!(branch.rig.pieces[0].power, Some(1));
+            assert_eq!(branch.rig.pieces[2].virus, Some(2));
+        }
+    }
+
+    #[test]
     fn trash_in_an_encounter_does_not_consume_loup_or_charge_audrey() {
         let mut g = test_game(Side::Runner, &["audrey_v2"], 4, 12);
         g.identities[1] = id("rene_loup_arcemont_party_animal").unwrap();

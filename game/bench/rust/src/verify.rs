@@ -4,7 +4,9 @@
 use crate::catalog::{Registration, Side, card};
 use crate::deal::{CardId, Chance};
 use crate::game::{Action, Game, Phase};
-use crate::tensor::{ACTION, Encoder, LEGACY_PROFILE, LIVE_PROFILE, PROFILE, registrations};
+use crate::tensor::{
+    ACTION, Encoder, LEGACY_PROFILE, LIVE_PROFILE, PROFILE, SUB_PROFILE, registrations,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -569,6 +571,7 @@ fn tensor_profile(header: &Value) -> Result<Option<&'static str>, &'static str> 
         (Some(Value::Bool(true)), Some(profile)) if profile == LIVE_PROFILE => {
             Ok(Some(LIVE_PROFILE))
         }
+        (Some(Value::Bool(true)), Some(profile)) if profile == SUB_PROFILE => Ok(Some(SUB_PROFILE)),
         (Some(Value::Bool(true)), Some(profile)) if profile == LEGACY_PROFILE => {
             Ok(Some(LEGACY_PROFILE))
         }
@@ -614,6 +617,7 @@ fn tensor_words(
 #[derive(Default)]
 struct TensorReplay {
     live_ice: bool,
+    subroutines: bool,
     encoder: Encoder,
     lists: Vec<[i16; FACE]>,
     previous: [Option<[i16; ACTION]>; 2],
@@ -638,7 +642,10 @@ impl TensorReplay {
             self.previous[seat],
             &mut self.native,
         );
-        if self.live_ice {
+        if self.subroutines {
+            self.encoder
+                .with_subroutines(g, actions, &mut self.native)?;
+        } else if self.live_ice {
             self.encoder.enrich(g, actions, &mut self.native)?;
         }
         // Like the policy wire, remember the native selection for this seat.
@@ -792,7 +799,8 @@ impl Replay {
                 .chain((2..=runner.copies.len()).rev())
                 .collect(),
             tensors: profile.map(|profile| TensorReplay {
-                live_ice: profile == LIVE_PROFILE,
+                live_ice: matches!(profile, LIVE_PROFILE | SUB_PROFILE),
+                subroutines: profile == SUB_PROFILE,
                 encoder: Encoder::for_replay(profile),
                 lists: registrations(&[corp, runner]),
                 ..TensorReplay::default()
