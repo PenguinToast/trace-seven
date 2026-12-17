@@ -19,9 +19,11 @@ from panel import digest
 from scorecard import FINAL, SIDES, TRANSFER, digest as is_digest, evaluate, load, paired, read_rows
 
 
-TREATMENTS = {'scratch': dict(archive_lag=0, scratch_style=0., scratch_hazard='none', scratch_gae=.8, scratch_milestones='none',
+TREATMENTS = {'scratch': dict(archive_lag=0, runner_barrier=0., scratch_style=0.,
+                               scratch_hazard='none', scratch_gae=.8, scratch_milestones='none',
                                scratch_routes=False, scratch_ice=0., scratch_pump_gae=False, scratch_main_credit=None),
-              'imitation': dict(archive_lag=0, imitation_lr_scale=1., imitation_hazard='none', imitation_gae=.8, imitation_milestones='none',
+              'imitation': dict(archive_lag=0, runner_barrier=0., imitation_lr_scale=1.,
+                                 imitation_hazard='none', imitation_gae=.8, imitation_milestones='none',
                                  imitation_routes=False, imitation_ice=0., imitation_pump_gae=False, imitation_main_credit=None)}
 
 
@@ -29,7 +31,38 @@ def read(path):
     return json.loads(path.read_text(encoding='utf8'))
 
 
+def barrier_setting(row):
+    value = row.get('runner_barrier', 0.)
+    if type(value) not in (float, int) or not math.isfinite(value) or value < 0:
+        raise ValueError('Runner barrier must be finite and nonnegative')
+    return value
+
+
+def barrier_log(records, coefficient):
+    """Return one Runner menu diagnostic per optimizer epoch, including zero eligible menus."""
+    meta = [r for r in records if 'teacher_free' in r]
+    games = [r for r in records if 'ordinary_finishes' in r]
+    reports = [r['ppo'] for r in records if 'ppo' in r]
+    if ((coefficient and (len(meta) != 1 or meta[0].get('used_runner_barrier') is not True
+                          or not games or len(reports) < len(games)))
+            or any(barrier_setting(r) != coefficient for r in meta + games)):
+        raise ValueError('Unexpected Runner barrier setting in training log')
+    summaries = [r['runner_exploration'] for r in reports if 'runner_exploration' in r]
+    if len(summaries) != (len(reports) if coefficient else 0):
+        raise ValueError('Missing or unexpected Runner exploration diagnostics')
+    for s in summaries:
+        if (not isinstance(s, dict) or set(s) != {'menus', 'ability_menus', 'cross_entropy', 'ability_mass', 'play_mass'}
+                or type(s['menus']) is not int or type(s['ability_menus']) is not int
+                or not 0 <= s['ability_menus'] <= s['menus']
+                or any(type(s[k]) not in (float, int) or not math.isfinite(s[k]) or s[k] < 0
+                       for k in ('cross_entropy', 'ability_mass', 'play_mass'))
+                or max(s['ability_mass'], s['play_mass']) > 1):
+            raise ValueError('Invalid Runner exploration diagnostics')
+    return summaries
+
+
 def common(fixed):
+    barrier_setting(fixed)
     if ('archive_lag' in fixed) != ('archive' in fixed):
         raise ValueError('Missing archive setting or pinned opponents')
     options = {'lane', 'archive', *TREATMENTS['scratch'], *TREATMENTS['imitation']}
@@ -103,7 +136,7 @@ def history(root, plan, lane, *, archive=None):
         record = read(file.with_suffix('.json'))
         past = expected_past(start, block, first, fixed.get('archive_lag', 0)) if archive else start - block
         if (step['start'] != start or end != start + block or step['past'] != past
-                or any(record[k] != v for k, v in step.items())
+                or any(k not in record or record[k] != v for k, v in step.items())
                 or record.get('past_style', 0.) != step.get('past_style', 0.)
                 or record['scheduled'] != block or record['incomplete'] != 0
                 or record['sha256'] != digest(file)):
@@ -142,6 +175,7 @@ def history(root, plan, lane, *, archive=None):
         gae = fixed.get(lane + '_gae', .8)
         blend = fixed.get(lane + '_main_credit')
         pumps = fixed.get(lane + '_pump_gae', False)
+        barrier = barrier_setting(fixed)
         rate = (.00012 if lane == 'scratch' else .000008 * scale) * (1 + start / 16384) ** -.5
         if (not math.isfinite(rate) or rate <= 0 or not math.isfinite(style) or style < 0
                 or not 0 <= gae <= 1 or step.get('gae', .8) != gae or record.get('gae', .8) != gae
@@ -150,11 +184,14 @@ def history(root, plan, lane, *, archive=None):
                 or len(record.get('main_advantage', [])) != (len(assignments) if blend is not None else 0)
                 or type(pumps) is not bool or any(row.get('pump_gae', False) is not pumps for row in (step, record))
                 or len(record.get('pump_advantage', [])) != (len(assignments) if pumps else 0)
+                or any(barrier_setting(row) != barrier for row in (step, record))
+                or bool(record.get('runner_exploration')) != bool(barrier)
                 or (step.get('hazard', 'none') != 'none' and step.get('milestones', 'none') != 'none')
                 or step['lr'] != rate or step.get('past_style', 0.) != style):
             raise ValueError(f'Incorrect treatment in {file}')
         protocol.append((dict(step, past=start - block, lr=0., past_style=0., hazard='none', milestones='none', gae=.8,
-                              pump_gae=False, main_credit=None, route_features=False, past_ice_style=0.), assignments))
+                              pump_gae=False, main_credit=None, route_features=False, past_ice_style=0.,
+                              runner_barrier=0.), assignments))
         if step['evaluate']:
             panels[end] = record['sha256']
         start = end
@@ -180,7 +217,13 @@ def rollouts(root, plan, learner):
             continue
         record = read(root / f"{learner}-{step['end']:06d}.json")
         lines = (root / record['log']).read_text(encoding='utf8').splitlines()
-        records = (json.loads(s) for s in lines if s.startswith('{'))
+        records = [json.loads(s) for s in lines if s.startswith('{')]
+        diagnostics = barrier_log(records, barrier_setting(plan['fixed']))
+        if diagnostics and [r.get('schedule') for r in records if 'ordinary_finishes' in r] != record['assignments']:
+            raise ValueError('Runner barrier training log differs from scheduled assignments')
+        if (record.get('runner_exploration', []) != diagnostics
+                or record.get('last', {}).get('runner_exploration') != (diagnostics[-1] if diagnostics else None)):
+            raise ValueError('Runner exploration summaries differ from training log')
         batch = [row['rollout_sha256'] for row in records if 'rollout_sha256' in row]
         if len(batch) != len(record['assignments']) or not all(is_digest(v) for v in batch):
             raise ValueError('Missing training rollout hashes')
@@ -194,6 +237,10 @@ def compare(base, fork, lane=None):
     a, b = [p['fixed'] for p in plans]
     if not a.get('anchor') or common(a) != common(b) or not a['deterministic']:
         raise ValueError('Require matching deterministic forks with the same anchor and settings')
+    if barrier_setting(a) != barrier_setting(b):
+        controls = [{k: v for k, v in fixed.items() if k not in ('runner_barrier', 'lane')} for fixed in (a, b)]
+        if controls[0] != controls[1]:
+            raise ValueError('Vary only the Runner barrier, with all other training settings equal')
     archive = None
     if 'archive' in a or 'archive' in b:
         from scale import validate_archive
@@ -238,7 +285,7 @@ def compare(base, fork, lane=None):
             if first_run != second_run:
                 raise ValueError('Rollouts changed in detached control')
             report['lanes'][learner]['identical_rollouts'] = len(first_run)
-        if key.endswith(('_gae', '_milestones', '_routes', '_main_credit')):
+        if key == 'runner_barrier' or key.endswith(('_gae', '_milestones', '_routes', '_main_credit')):
             # These are first applied after a complete rollout. Only later games
             # may change when this is the sole training intervention.
             initial_hashes = [rollouts(root, p, learner)[0] for root, p in zip(roots, plans)]

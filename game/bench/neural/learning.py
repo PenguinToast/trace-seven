@@ -318,8 +318,39 @@ def _host_batch(net, blocks, length, rl, beliefs):
     return (state, board, actions), hidden, target, answer, after, valid_effects, labels
 
 
+def runner_exploration(state, actions, logp, active, num_kinds):
+    """Cross entropy from equal mass per legal action kind on Runner main menus.
+
+    Each legal move of a kind shares its mass. The derivative w.r.t. logits
+    remains nonzero for a neglected move even when its probability underflows.
+    The policy that generated the batch and PPO ratios stay unchanged.
+    """
+    main = (state[:, 0] == 1) & (state[:, 1] == 1) & (state[:, 3] == 2) & (state[:, 24] == 0)
+    mask = active * main
+    kinds = actions[:, :, 1].long()
+    legal = kinds != 0
+    # The encoder uses positive kind indices, with zero reserved for padding.
+    counts = kinds.new_zeros(len(kinds), num_kinds)
+    counts.scatter_add_(1, kinds, torch.ones_like(kinds))
+    same = counts.gather(1, kinds)
+    weights = legal.float() / same
+    weights /= weights.sum(1, keepdim=True).clamp_min(1.)
+    cost = -(logp.masked_fill(~legal, 0.) * weights).sum(1)
+    total = (cost * mask).sum()
+    with torch.no_grad():
+        probability = logp.exp() * mask[:, None]
+        # The engine encodes both normal installed-card abilities (8)
+        # and explicit Runner abilities (9). Play is kind 4.
+        ability = (kinds == 8) | (kinds == 9)
+        play = kinds == 4
+        stats = torch.stack([mask.sum(), total.detach(), (mask * ability.any(1)).sum(),
+                             (probability * ability).sum(), (mask * play.any(1)).sum(),
+                             (probability * play).sum()])
+    return total, stats
+
+
 def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., beliefs=None,
-           slots=None, detached=False, hazard=None, resident=None):
+           slots=None, detached=False, hazard=None, resident=None, runner_barrier=0., exploration=None):
     if beliefs is None:
         beliefs = not rl
     device = net.device
@@ -364,6 +395,11 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
             surrogate = torch.minimum(ratio * advantage, ratio.clamp(.8, 1.2) * advantage)
             policy = -((surrogate + bonus * entropy) * active).sum() / choices
             loss = policy + .25 * critic + kl_penalty * drift / choices
+            if runner_barrier:
+                barrier, stats = runner_exploration(state, actions, logp, active, net.kind.num_embeddings)
+                loss = loss + runner_barrier * barrier / choices
+                if exploration is not None:
+                    exploration.add_(stats)
         else:
             policy = -(selected * active).sum() / choices
             loss = policy + .1 * critic
@@ -424,13 +460,16 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
         hazard.totals.zero_()
     net.train(optimizer is not None)
     amp = net.device.type == 'cuda' and torch.cuda.is_bf16_supported() and (not rl or args.bf16)
+    coefficient = getattr(args, 'runner_barrier', 0.) if rl else 0.
+    exploration = torch.zeros(6, device=net.device, dtype=torch.float64) if coefficient else None
     metrics = torch.zeros(13, device=net.device, dtype=torch.float64)
     allocation = dict(steps=0, board=0, actions=0) if rl and getattr(args, 'profile', False) else None
     chunks = batches(sequences, args.length, args.batch, rng, bucket=getattr(args, 'bucket', False))
     for i, chunk in enumerate(chunks, 1):
         metrics += update(net, optimizer, chunk, args.length, rl, amp,
                           args.entropy if rl else 0., args.kl_penalty if rl else 0., beliefs=mode != 'none',
-                          slots=allocation, detached=mode == 'detached', hazard=hazard, resident=resident)
+                          slots=allocation, detached=mode == 'detached', hazard=hazard, resident=resident,
+                          runner_barrier=coefficient, exploration=exploration)
         if i % 250 == 0:
             print(f'  batch {i}, choices {int(metrics[0]):,}, loss {float(metrics[2]/metrics[0]):.4f}', flush=True)
     count, correct, policy, steps, critic, entropy, drift, clipped, effect_loss, brier, labels, roots, slots = metrics.tolist()
@@ -444,6 +483,11 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
                     actions=sum(int(r[1]) for s in sequences for r in s.rows))
         result['padding'] = {k: dict(live=live[k], allocated=n, multiple=round(n / live[k], 3))
                              for k, n in allocation.items()}
+    if exploration is not None:
+        menus, cost, ability_n, ability, play_n, play = exploration.tolist()
+        result['runner_exploration'] = dict(menus=int(menus), cross_entropy=round(cost/max(1, menus), 6),
+                                            ability_menus=int(ability_n), ability_mass=round(ability/max(1, ability_n), 6),
+                                            play_mass=round(play/max(1, play_n), 6))
     if net.effects is not None:
         result['change_loss'] = round(effect_loss/steps, 5)
     if labels:
