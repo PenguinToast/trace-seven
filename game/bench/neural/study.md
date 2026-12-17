@@ -1011,3 +1011,22 @@ The native trial uses the same preselected registration order and deal seeds in 
 A two-round CPU integration test at 114,688 used the first and last registration of each round. All eight deals passed the streaming audit. Scratch made 1,483 voluntary choices across 3,112 transitions and Imitation made 2,012 across 3,434. All four paired two-deal development panels completed, including the frozen neural controls. This sample checks the workflow only. The first live-source attempt invalidated its panel when the tensor implementation changed. Repeat from an immutable source copy.
 
 Writing state, board and action words directly to an Int16Array removed intermediate flattened arrays. On six recorded deals per lineage, 6,015 observations matched the previous packing byte for byte across 12,153 transitions. Two alternating Bun audit passes took 5.326 s combined with checked direct packing versus 6.038 s previously, an 11.8% reduction on this sample. Scratch alone improved 7.6% and Imitation 15.9%. This measures the CPU replay stage under concurrent load and excludes the GPU updates.
+
+### Testing a scoring opportunity
+
+At 114,688 on the Imitation branch, replays with the same winner, reason and length for both pilots as the archived GPU panel covered 139 of 144 Medium and 136 of 144 Hard pairs. We found many turns where a Corp with one installed agenda had exactly the remaining clicks to finish it, a legal advance and enough credits. Against Medium, Imitation deferred scoring on 59 of 218 such opportunities and the Hard control on 2 of 324. Against Hard the counts were 65/221 and 4/341. Most delayed agendas eventually scored. These are descriptive observations on a selected subset.
+
+With the same 114,688 checkpoints, use `plans_field.py RUN PAST OUT --scoring --end 114688 --deals finish-a-dev --games 48 --parallel 48 --workers 3 --device cpu`. Play all three games for each of the 48 fresh development openings per lane and opponent. In exactly one decision per eligible game, the first deviation from advancing with two or three clicks left, either play normally, take the first advance, or try to finish advancing and score that agenda. Require a unique installed agenda with visible requirement, ordinary costs, enough credits and no legal Score already in the menu. Never advance a newly installed Vulnerability Audit in this experiment. Subsequent choices use the new legal menu and require the same visible agenda, turn, slot and progress. Keep all games, even when the trigger never fires. The first attempt at reporting the Corp interventions expected a Runner-specific field. After correcting the reader, replayed from the beginning with the same frozen inputs.
+
+| Corp | Opponents | Eligible | Normal wins | First advance | Finish | Finish gains / losses vs normal |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Scratch | Medium, Guarded, Past | 35/144 | 64 | 64 | 64 | 5 / 5 |
+| Scratch | Hard | 10/48 | 12 | 12 | 13 | 2 / 1 |
+| Imitation | Medium, Guarded, Past | 47/144 | 82 | 82 | 81 | 3 / 4 |
+| Imitation | Hard | 17/48 | 17 | 18 | 20 | 4 / 1 |
+
+All 1,152 games finished. Among the 82 eligible games across the three independent opponents, the original choice led to 15 same-turn Score selections. A single advance brought that to 57, and following through reached 82. This large behavioral change produced no broad win gain. Do not add the scoring override or train on its actions.
+
+### Is the obstacle installing or using a tool?
+
+An exploratory CPU replay at 114,688 selected two Shaper families after reviewing the development losses. The 24 openings faced Medium, Guarded and Past. Scratch never installed Conduit on 868 legal menus in 46 games. After overriding only the first installation it used the card voluntarily in 39 of those 46 games. For Dr. Nuka it used the card in 23 of 25 eligible games after the same intervention. All 432 games in six arms finished. Normal play won 25/72. Installing Conduit won 30, also forcing the first use won 30, and forcing two uses won 31. The installation alone lost four net wins against Medium, gained four against Guarded and five against Past. The paired 95% interval over deals was −2.8 to +16.7 percentage points. The CPU baseline matched 66 of 72 archived GPU winners. Use fresh, preselected lists before drawing any general conclusion about delayed rewards.
