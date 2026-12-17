@@ -70,6 +70,14 @@ def load(rows, start, games, final):
                        deterministic=row.get('deterministic', False),
                        workers=row.get('workers'), parallel=row.get('parallel'),
                        split_controls=row.get('split_controls', False), headless=row.get('headless', False))
+        if 'run_audit' in row or 'runAudit' in row['outcome']:
+            audit = row['outcome'].get('runAudit')
+            if (final or current['pool'] != 'dev' or current['search'] or current['refinement']
+                    or not current['split_controls'] or row.get('run_audit') is not True
+                    or not isinstance(audit, dict) or not isinstance(audit.get('runs'), list)
+                    or not isinstance(audit.get('opportunities'), list)):
+                raise ValueError('Invalid development run audit')
+            current['run_audit'] = True
         compact = 'profiles' in row
         if compact:
             if final:

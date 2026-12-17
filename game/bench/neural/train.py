@@ -102,6 +102,11 @@ def arena_config(args):
                   # The baseline ignores them in the optimizer.
                   supervise=getattr(args, 'beliefs', False) or getattr(args, 'belief_mode', None) is not None,
                   routes=getattr(args, 'routes', False))
+    if getattr(args, 'run_audit', False):
+        if (args.mode != 'eval' or args.pool != 'dev' or args.decks or args.search or args.refine_worlds
+                or not args.control_cache or not args.results):
+            raise ValueError('Run audits require cached development games with exported results and no search')
+        config['runAudit'] = True
     if getattr(args, 'past_corp_temperature', 1.) != 1.:
         if args.mode != 'ppo':
             raise ValueError('Frozen Corp temperature is for PPO training only')
@@ -176,6 +181,8 @@ def compare(networks, args, frozen, pool=None):
         return play(settings, group, networks, args.sample, pool=pool)[0]
 
     results = cache.run(evaluate)
+    if config.get('runAudit') and any('opportunities' not in r.get('runAudit', {}) for r in results):
+        raise RuntimeError('Missing run audit in control or challenger game')
     if frozen != fingerprints(args):
         raise RuntimeError('Code or a checkpoint changed during evaluation. Discard this run.')
     cache.commit()
@@ -205,6 +212,8 @@ def compare(networks, args, frozen, pool=None):
                     control_key=cache.key, control_reference=cache.checksum, **frozen)
         if profiles:
             meta['profiles'] = profiles
+        if config.get('runAudit'):
+            meta['run_audit'] = True
         with args.results.open('x', encoding='utf8') as f:
             for job, result in zip(jobs, results):
                 print(json.dumps(dict(job, **meta, outcome=result)), file=f)
@@ -607,6 +616,7 @@ def arguments(argv=None):
                 p.add_argument('--opponent', choices=levels + ['past'], default='hard')
                 p.add_argument('--baseline', choices=levels, default='hard')
                 p.add_argument('--ensemble', nargs=2, metavar=('METHOD', 'CHECKPOINT'))
+                p.add_argument('--run-audit', action='store_true', help='export development run diagnostics')
                 p.add_argument('--compact', action='store_true',
                                help='evaluate a compact challenger with --manual and cached development controls')
                 p.add_argument('--search', type=positive, default=0, help='hybrid pilot with N sampled worlds')

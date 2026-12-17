@@ -110,6 +110,15 @@ class PanelTest(unittest.TestCase):
             self.assertFalse(args.directory.exists())
             self.assertFalse(self.invocations)
 
+    def test_run_diagnostics_stay_out_of_confirmation_and_require_ledger_in_all_games(self):
+        self.profiles[self.net] = None
+        with self.assertRaisesRegex(ValueError, 'development'):
+            panel.run(self.args('--confirm', '--run-audit'))
+        self.assertFalse(self.invocations)
+        with redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'pilot changed'):
+            panel.run(self.args('--run-audit', '--games', '2'))
+        self.assertTrue(all('--run-audit' in cmd for cmd in self.invocations))
+
     def test_unprofiled_legacy_panel_keeps_its_original_metadata(self):
         self.profiles[self.net] = None
         args = self.args('--games', '2', '--selective')
