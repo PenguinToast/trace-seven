@@ -26,27 +26,16 @@ pub(crate) fn free(g: &Game) -> bool {
     )
 }
 
-pub(crate) fn collect(g: &mut Game) {
-    let state = &mut g.identity.agendas;
-    state.due = state
+pub(crate) fn due(g: &Game, slot: usize) -> bool {
+    g.identity
+        .agendas
         .dividends
         .iter()
-        .filter_map(|&(slot, n)| (n > 0).then_some(slot))
-        .collect();
+        .any(|&(i, n)| i == slot && n > 0)
 }
 
-pub(crate) fn action(g: &Game, slot: usize) -> Action {
-    Action {
-        kind: "choice",
-        id: Some(g.scored[0][slot]),
-        corp_score: Some(slot),
-        trigger: Some("turnEnd"),
-        purpose: Some("order"),
-        ..Default::default()
-    }
-}
-
-pub(crate) fn fire(g: &mut Game, slot: usize) {
+pub(crate) fn fire(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let slot = a.corp_score.ok_or("Missing dividend source")?;
     g.identity.agendas.dividend = Some(Choice {
         slot,
         step: Step::Spend,
@@ -54,6 +43,7 @@ pub(crate) fn fire(g: &mut Game, slot: usize) {
     g.servers.agenda = Some((g.scored[0][slot], Phase::End));
     g.phase = Phase::Agenda;
     g.side = Side::Corp;
+    Ok(())
 }
 
 pub(super) fn finish(g: &mut Game) -> Result<(), &'static str> {
@@ -84,7 +74,7 @@ pub(super) fn finish(g: &mut Game) -> Result<(), &'static str> {
     g.identity.agendas.dividend = None;
     g.phase = Phase::End;
     g.side = Side::Corp;
-    roots::turn::resume(g)
+    crate::reactions::resume(g)
 }
 
 impl Choice {

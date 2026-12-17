@@ -1,5 +1,4 @@
-//! Installed listeners shared by success, scoring and stealing. Each matched
-//! occurrence belongs to the parent reaction window.
+//! Active installed listeners. Callers filter by the registry for each event.
 use super::*;
 use crate::reactions::{self, Window};
 
@@ -9,10 +8,7 @@ pub(crate) fn listeners(g: &Game) -> impl Iterator<Item = (Site, &Installed)> {
     g.servers.iter().flat_map(move |s| {
         let ice = s.ice.iter().enumerate().filter_map(move |(i, p)| {
             let site = (s.id, true, i);
-            (p.rezzed
-                && card(p.id).id == "lamplighter"
-                && !crate::rig::hosts::attached(g, site, "hush"))
-            .then_some((site, p))
+            (p.rezzed && !crate::rig::hosts::attached(g, site, "hush")).then_some((site, p))
         });
         let blank = crate::rig::fire::blank(g, s.id);
         let root = s.root.iter().enumerate().filter_map(move |(i, p)| {

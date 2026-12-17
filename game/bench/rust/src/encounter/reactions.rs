@@ -272,7 +272,7 @@ impl Reaction {
             Resume::CorpTurn => {
                 g.phase = Phase::Start;
                 g.side = Side::Corp;
-                return crate::servers::roots::turn::resume(g);
+                return crate::reactions::resume(g);
             }
             Resume::Phat(phase) => {
                 g.phase = phase;

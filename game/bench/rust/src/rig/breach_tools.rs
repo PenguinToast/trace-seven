@@ -471,25 +471,24 @@ pub(super) fn standalone(g: &mut Game, slot: usize) -> Result<(), &'static str> 
 
 /// Purging removes two distinct cards from HQ, in sample order, before
 /// uninstalling the program and returning its faceup hosts to Archives.
-pub(super) fn purge_heliamphora(g: &mut Game, i: usize) {
-    if g.run
-        .as_ref()
-        .is_some_and(|r| r.slot.is_some() && matches!(r.access_server(), "hq" | "archives"))
-        || crate::identity::corp(g) == "au_co_the_gold_standard_in_clones"
-    {
-        g.rig.unsupported_purge = true;
-        return;
-    }
-    for _ in 0..g.deal.corp.hand.len().min(2) {
-        let n = g.deal.corp.hand.len();
+pub(super) fn purge_heliamphora(g: &mut Game) -> Result<(), &'static str> {
+    let mut slots = Vec::with_capacity(2);
+    for i in 0..g.deal.corp.hand.len().min(2) {
+        let n = g.deal.corp.hand.len() - i;
         if let Some(trace) = &mut g.samples {
             trace.push(n);
         }
         let chosen = g.deal.chance.random(n);
-        let id = g.deal.corp.hand.remove(chosen);
-        g.archive(id, false);
+        // The second sample indexes a shrinking hand, but trash receives
+        // both original addresses and moves them as one instruction.
+        slots.push(chosen + usize::from(slots.first().is_some_and(|&s| s <= chosen)));
     }
-    trash_source(g, i);
+    crate::reactions::hq::trash(g, &slots, false, |g| {
+        if let Some(i) = crate::reactions::running_rig(g) {
+            trash_source(g, i);
+        }
+        crate::reactions::resume(g)
+    })
 }
 
 #[cfg(test)]
@@ -597,11 +596,38 @@ mod tests {
         let r = g.run.as_ref().unwrap();
         assert_eq!((r.index, r.total, r.focused(&g)), (1, 1, Some(ping)));
         pick(&mut g, |a| a.access == Some("leave"));
-        crate::rig::hosts::purge(&mut g);
+        crate::rig::hosts::purge(&mut g).unwrap();
         assert_eq!(g.deal.corp.hand.len() + 2, before);
         assert_eq!(g.archives_public, vec![true, false, false, true]);
         assert_eq!(g.discard[0].last(), Some(&hedge));
         assert!(g.rig.pieces.is_empty());
+    }
+
+    #[test]
+    fn purge_waits_for_the_whole_hq_trash_before_uninstalling_the_selected_copy() {
+        let mut g = test_game(Side::Runner, &["heliamphora"; 2], 4, 10);
+        play(&mut g);
+        play(&mut g);
+        g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
+        g.deal.corp.hand = vec![id("vaporframe_fabricator").unwrap(); 2];
+        g.active = Side::Corp;
+        g.side = Side::Corp;
+        g.clicks[0] = 3;
+        let first = g.rig.pieces[0].instance;
+        pick(&mut g, |a| a.kind == "purge");
+        pick(&mut g, |a| a.rig == Some(1));
+        assert_eq!(g.rig.pieces.len(), 2);
+        assert!(g.deal.corp.hand.is_empty());
+        assert!(crate::reactions::current(&g, "trash"));
+        pick(&mut g, |a| a.archives == Some(1));
+        assert_eq!(g.servers.clone_power, 0);
+        assert_eq!(g.rig.pieces[0].instance, first);
+        pick(&mut g, |a| a.archives == Some(0));
+        assert_eq!(g.servers.clone_power, 1);
+        assert!(g.rig.pieces.is_empty());
+        assert_eq!((g.side, g.phase), (Side::Corp, Phase::Response));
+        assert_eq!(g.discard[1], vec![id("heliamphora").unwrap(); 2]);
+        assert!(!crate::reactions::resolving(&g, "purge"));
     }
 
     #[test]

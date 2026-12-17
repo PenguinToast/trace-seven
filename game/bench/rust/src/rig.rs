@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 pub(crate) mod baker;
 pub(crate) mod breach_tools;
 mod challenge;
+mod turn;
 mod upkeep;
 pub(crate) use challenge::{Stop, outer_pass};
 pub(crate) mod companions;
@@ -36,9 +37,11 @@ pub(crate) mod spree;
 pub(crate) mod tags;
 pub(crate) mod untag;
 mod window;
-pub(crate) use draw::{bahia_draw, draw, turn_end, vic};
+pub(crate) use draw::{bahia_draw, draw, draw_success, turn_end, vic};
 pub(crate) use hosts::purge;
-pub(crate) use upkeep::{action_end, resume_alarm};
+pub(crate) use turn::{action_end, runner_start};
+#[cfg(test)]
+pub(crate) use turn::{test_runner_start, test_turn_end};
 pub(crate) mod programs;
 pub use economy::event;
 pub(crate) use economy::finish as finish_draw_event;
@@ -144,19 +147,15 @@ pub struct Rig {
     pub(crate) eru_cost: bool,
     stargate: Option<usize>,
     tool: Option<breach_tools::Prompt>,
-    pub(crate) unsupported_purge: bool,
-    purging: Option<Phase>,
     last_purge: Option<u32>,
     tree_install: bool,
     pub(crate) run_click: Option<u32>,
     conduit_at_end: Option<usize>,
     pub(crate) lampades: Option<usize>,
     pub(crate) hosting_access: Option<usize>,
-    triggers: Vec<Trigger>,
     installs: Vec<install::Frame>,
     upkeep: Option<usize>,
     window: Option<window::Choice>,
-    alarm_pending: Option<Vec<Trigger>>,
     // Runner-private event, valid until the next choice. The compact
     // pilot has no log channel and never sees these deck positions.
     pub(crate) inspected: [Option<CardId>; 2],
@@ -179,7 +178,6 @@ pub struct Rig {
     challenge: Option<challenge::Choice>,
     upkeep_choice: Option<upkeep::Choice>,
     pub(crate) ice_rez: Option<u32>,
-    ending_action: bool,
     pub(crate) stolen_at: Option<u32>,
     pub(crate) next_main: usize,
     pub(crate) first_hq_breach: Option<u32>,
@@ -219,12 +217,6 @@ pub struct Rig {
     fresh_centrals: u8,
     pub stole: bool,
     pub trashed: bool,
-}
-
-#[derive(Clone, Copy, Debug)]
-enum Trigger {
-    Installed(usize),
-    Identity,
 }
 
 const HQ: u8 = 1;
@@ -2782,16 +2774,6 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
     {
         e.boosts.remove(i);
     }
-    for triggers in std::iter::once(&mut g.rig.triggers).chain(g.rig.alarm_pending.iter_mut()) {
-        triggers.retain(|t| !matches!(t,Trigger::Installed(j) if *j==i));
-        for t in triggers {
-            if let Trigger::Installed(slot) = t
-                && *slot > i
-            {
-                *slot -= 1;
-            }
-        }
-    }
     id
 }
 
@@ -2806,171 +2788,6 @@ pub fn basic_draw(g: &mut Game) -> usize {
                 .enumerate()
                 .any(|(i, p)| card(p.id).id == "verbal_plasticity" && !muted(g, i)),
     )
-}
-
-pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
-    g.rig.successful_centrals = 0;
-    g.rig.attempted_centrals = 0;
-    g.rig.next_main = 0;
-    g.rig.stole = false;
-    g.rig.trashed = false;
-    for (i, p) in g.rig.pieces.iter().enumerate() {
-        if muted(g, i) {
-            continue;
-        }
-        if matches!(
-            card(p.id).id.as_str(),
-            "fermenter"
-                // Manual timing orders this trigger even with a full host
-                // or empty grip. Check the draw only when the ability fires.
-                | "read_write_share"
-                | "the_nihilist"
-                | "asmund_pudlat"
-                | "urban_art_vernissage"
-                | "alarm_clock"
-                | "climactic_showdown"
-                | "rezeki"
-                | "botulus"
-                | "gamedragon_pro"
-                | "tranquilizer"
-                | "time_bomb"
-                | "matryoshka"
-                | "info_bounty"
-                | "virtuoso"
-                | "tunnel_vision"
-                | "backstitching"
-                | resources::BANKHAR
-        ) || companions::loads(p.id)
-            || (card(p.id).id == "amelia_earhart" && p.power.unwrap_or(0) >= 3)
-            || (card(p.id).id == "solidarity_badge" && p.power.unwrap_or(0) > 0)
-            || (p.credit > 0
-                && matches!(
-                    card(p.id).id.as_str(),
-                    "smartware_distributor" | "daily_casts" | "open_market"
-                ))
-        {
-            g.rig.triggers.push(Trigger::Installed(i));
-        }
-    }
-    if crate::identity::has_turn_start(g) {
-        g.rig.triggers.insert(0, Trigger::Identity);
-    }
-    advance_triggers(g)
-}
-
-impl Trigger {
-    fn action(self, g: &Game) -> Action {
-        let choice = Action {
-            kind: "choice",
-            purpose: Some("order"),
-            trigger: Some(if g.rig.purging.is_some() {
-                "purge"
-            } else if g.rig.ending_action {
-                "actionEnd"
-            } else {
-                "turnStart"
-            }),
-            ..Action::default()
-        };
-        match self {
-            Self::Installed(i) => Action {
-                rig: Some(i),
-                id: Some(g.rig.pieces[i].id),
-                ..choice
-            },
-            Self::Identity => Action {
-                id: Some(g.identities[RUNNER]),
-                ..choice
-            },
-        }
-    }
-
-    fn resolve(self, g: &mut Game) -> Result<(), &'static str> {
-        let i = match self {
-            Self::Installed(i) => i,
-            Self::Identity => return crate::identity::runner_start(g),
-        };
-        if g.rig.purging.is_some() {
-            hosts::purge_listener(g, i);
-            return Ok(());
-        }
-        if companions::loads(g.rig.pieces[i].id) {
-            companions::trigger(g, i);
-            return Ok(());
-        }
-        let p = &mut g.rig.pieces[i];
-        match card(p.id).id.as_str() {
-            "the_nihilist"
-            | "asmund_pudlat"
-            | "urban_art_vernissage"
-            | "jeitinho"
-            | "underdome_irregulars"
-            | "cacophony"
-            | "alarm_clock" => return upkeep::trigger(g, i),
-            resources::BANKHAR => {
-                g.rig.resource_choice = Some(i);
-                g.phase = Phase::RigChoice;
-            }
-            "gamedragon_pro" => nested::dragon(g, i, true),
-            "climactic_showdown" => challenge::showdown(g, i),
-            "read_write_share" => nested::share(g, i, true),
-            "solidarity_badge" => {
-                g.rig.tag = Some(tags::Pending::Badge(i));
-                g.phase = Phase::RigChoice;
-            }
-            "time_bomb" => {
-                let n = p.power.as_mut().unwrap();
-                if *n >= 3 {
-                    challenge::Sabotage::TimeBomb(i).begin(g);
-                } else {
-                    *n += 1;
-                }
-            }
-            "matryoshka" => p.flipped = 0,
-            "info_bounty" | "tunnel_vision" | "backstitching" | "virtuoso" => {
-                crate::identity::identify_mark(g)
-            }
-            "fermenter" | "botulus" => *p.virus.get_or_insert(0) += 1,
-            "tranquilizer" => {
-                let n = p.virus.get_or_insert(0);
-                *n += 1;
-                if *n >= 3 {
-                    let host = p.host.ok_or("Tranquilizer missing host")?;
-                    let ice = g.servers.get_mut(host).ok_or("Missing Tranquilizer ice")?;
-                    if ice.rezzed {
-                        ice.derez();
-                        ice.seen = true;
-                        hosts::saci(g, host);
-                    }
-                }
-            }
-            "rezeki" => g.credits[RUNNER] += 1,
-            "amelia_earhart" => {
-                g.rig.resource_choice = Some(i);
-                g.phase = Phase::RigChoice;
-            }
-            "open_market" | "daily_casts" => {
-                let take = p
-                    .credit
-                    .min(if card(p.id).id == "open_market" { 1 } else { 2 });
-                p.credit -= take;
-                g.credits[RUNNER] += take;
-                if p.credit == 0 {
-                    trash_source(g, i);
-                }
-            }
-            "smartware_distributor" => {
-                p.credit -= 1;
-                g.credits[RUNNER] += 1;
-            }
-            _ => return Err("Unknown Runner trigger"),
-        }
-        Ok(())
-    }
-}
-
-pub fn triggers(g: &Game, out: &mut Vec<Action>) {
-    out.extend(g.rig.triggers.iter().map(|t| t.action(g)));
 }
 
 pub fn choice_phase(g: &Game) -> &'static str {
@@ -3058,7 +2875,7 @@ pub fn choice_phase(g: &Game) -> &'static str {
 }
 
 pub fn trigger_phase(g: &Game) -> &'static str {
-    if let Some(window) = g.rig.purging {
+    if let Some(window) = crate::reactions::interrupted_phase(g) {
         window.name()
     } else if !g.rig.installs.is_empty() {
         choice_phase(g)
@@ -3075,38 +2892,6 @@ pub fn trigger_phase(g: &Game) -> &'static str {
     }
 }
 
-fn advance_triggers(g: &mut Game) -> Result<(), &'static str> {
-    if g.rig.triggers.len() > 1 {
-        g.phase = Phase::Trigger;
-    } else if let Some(t) = g.rig.triggers.pop() {
-        t.resolve(g)?;
-    }
-    Ok(())
-}
-
-pub fn apply_trigger(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    let i = g
-        .rig
-        .triggers
-        .iter()
-        .position(|t| t.action(g) == a)
-        .ok_or("Invalid Runner trigger")?;
-    let trigger = g.rig.triggers.remove(i);
-    trigger.resolve(g)?;
-    if matches!(
-        g.phase,
-        Phase::Effect
-            | Phase::RigChoice
-            | Phase::Identity
-            | Phase::Agenda
-            | Phase::Damage
-            | Phase::Finished
-    ) {
-        return Ok(());
-    }
-    resume_triggers(g)
-}
-
 pub(crate) fn after_borrowed(g: &mut Game) -> Result<(), &'static str> {
     if !g.rig.installs.is_empty() {
         g.phase = Phase::Trigger;
@@ -3117,49 +2902,24 @@ pub(crate) fn after_borrowed(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(crate) fn resume_triggers(g: &mut Game) -> Result<(), &'static str> {
-    if !g.rig.installs.is_empty() {
+    use crate::reactions::{current, resume};
+
+    if current(g, "install") {
         return install::resume(g);
     }
-    if crate::reactions::current(g, "success") && g.rig.purging.is_none() {
+    if current(g, "success") {
         if !g.run.as_ref().is_some_and(|r| r.successful) {
             return Err("Missing successful run");
         }
-        g.phase = Phase::Trigger;
-        g.side = Side::Runner;
-        return crate::reactions::resume(g);
-    }
-    advance_triggers(g)?;
-    if !g.rig.triggers.is_empty()
-        || matches!(
-            g.phase,
-            Phase::Effect
-                | Phase::RigChoice
-                | Phase::Identity
-                | Phase::Agenda
-                | Phase::Damage
-                | Phase::Finished
-        )
+    } else if !["turnStart", "turnEnd", "actionEnd", "score"]
+        .iter()
+        .any(|event| current(g, event))
     {
-        return Ok(());
+        return Err("Missing Runner reaction window");
     }
-    if let Some(window) = g.rig.purging.take() {
-        g.phase = window;
-        g.side = Side::Corp;
-        return Ok(());
-    }
-    if std::mem::take(&mut g.rig.ending_action) {
-        g.side = Side::Runner;
-        g.after_action_end();
-        return Ok(());
-    }
-    if crate::reactions::resolving(g, "turnEnd") || crate::reactions::resolving(g, "score") {
-        crate::reactions::resume(g)
-    } else if g.run.is_some() {
-        Err("Missing success reaction window")
-    } else {
-        g.after_start();
-        Ok(())
-    }
+    g.phase = Phase::Trigger;
+    g.side = Side::Runner;
+    resume(g)
 }
 
 #[cfg(test)]
@@ -3832,7 +3592,7 @@ mod tests {
         assert_eq!(g.rig.pieces[0].power, Some(3));
         g.phase = Phase::Start;
         g.credits[0] = 8;
-        runner_start(&mut g).unwrap();
+        test_runner_start(&mut g).unwrap();
         assert_eq!(g.phase, Phase::RigChoice);
         let mut decline = g.clone();
         decline
@@ -4462,9 +4222,9 @@ mod tests {
         g.deal.corp.hand.truncate(1);
         let mut other = g.clone();
         other.active = Side::Corp;
-        turn_end(&mut other).unwrap();
+        test_turn_end(&mut other).unwrap();
         assert_eq!(other.phase, Phase::Start);
-        turn_end(&mut g).unwrap();
+        test_turn_end(&mut g).unwrap();
         assert_eq!(g.phase, Phase::Identity);
         let a = action(&g, "choice");
         assert_eq!(a.answer, Some(true));
@@ -4700,7 +4460,7 @@ mod tests {
         play(&mut empty, "ability");
         assert_eq!(empty.credits[1], 17);
         g.serial += 2;
-        runner_start(&mut g).unwrap();
+        test_runner_start(&mut g).unwrap();
         assert_eq!(g.phase, Phase::Trigger);
         assert_eq!(action(&g, "choice").trigger, Some("turnStart"));
         play(&mut g, "choice");
@@ -4737,7 +4497,7 @@ mod tests {
         start.identities[1] = id("nyusha_sable_sintashta_symphonic_prodigy").unwrap();
         start.phase = Phase::Start;
         start.samples = Some(vec![]);
-        runner_start(&mut start).unwrap();
+        test_runner_start(&mut start).unwrap();
         let mut rows = vec![];
         start.actions(&mut rows);
         assert_eq!(rows.len(), 2);
@@ -4760,7 +4520,7 @@ mod tests {
         start.identities[1] = id("muslihat_multifarious_marketeer").unwrap();
         start.deal.runner.deck = vec![id("cleaver").unwrap()];
         start.phase = Phase::Start;
-        runner_start(&mut start).unwrap();
+        test_runner_start(&mut start).unwrap();
         let mut rows = vec![];
         start.actions(&mut rows);
         assert_eq!(rows.len(), 2);
@@ -4782,7 +4542,7 @@ mod tests {
                 assert_eq!(g.phase, Phase::Response);
                 assert_eq!(g.credits[1], start.credits[1] + 2);
                 assert_eq!(g.deal.runner.hand.len(), usize::from(take));
-                assert!(g.rig.triggers.is_empty());
+                assert!(!crate::reactions::resolving(&g, "turnStart"));
             }
         }
     }
@@ -5083,7 +4843,7 @@ mod tests {
         assert_eq!(g.rig.pieces[0].credit, 8);
         for turn in 1..=4 {
             g.serial += 2;
-            runner_start(&mut g).unwrap();
+            test_runner_start(&mut g).unwrap();
             assert_eq!(g.credits[1], 9 + 2 * turn);
         }
         assert_eq!(g.discard[1], vec![id("daily_casts").unwrap()]);
@@ -5904,10 +5664,10 @@ mod tests {
         g.credits = [4, 4];
         let mut unequal = g.clone();
         unequal.credits[0] += 1;
-        turn_end(&mut unequal).unwrap();
+        test_turn_end(&mut unequal).unwrap();
         assert_eq!(unequal.active, Side::Corp);
         assert_eq!(unequal.credits[1], 4);
-        turn_end(&mut g).unwrap();
+        test_turn_end(&mut g).unwrap();
         assert_eq!(focus_id(&g), id("supercorridor").ok());
         assert_eq!(g.active, Side::Runner);
         for yes in [false, true] {
@@ -6270,7 +6030,7 @@ mod tests {
         );
         let mut expired = g.clone();
         expired.phase = Phase::End;
-        turn_end(&mut expired).unwrap();
+        test_turn_end(&mut expired).unwrap();
         assert!(expired.rig.bling.is_empty());
         assert_eq!(expired.discard[RUNNER], [gamble]);
         g.apply(plays[1]).unwrap();
@@ -6286,7 +6046,7 @@ mod tests {
         play(&mut g, "play");
         g.identity.accessed = true;
         g.phase = Phase::End;
-        turn_end(&mut g).unwrap();
+        test_turn_end(&mut g).unwrap();
         let mut rows = vec![];
         g.actions(&mut rows);
         assert_eq!(rows.len(), 2);
@@ -6309,7 +6069,7 @@ mod tests {
         play(&mut g, "play");
         g.identity.accessed = true;
         g.phase = Phase::End;
-        turn_end(&mut g).unwrap();
+        test_turn_end(&mut g).unwrap();
         let mut rows = vec![];
         g.actions(&mut rows);
         assert_eq!(rows.len(), 2);
@@ -6336,7 +6096,7 @@ mod tests {
         g.deal.runner.deck = vec![first, second, third];
         g.serial += 2;
         g.phase = Phase::Start;
-        runner_start(&mut g).unwrap();
+        test_runner_start(&mut g).unwrap();
         let mut menu = vec![];
         g.actions(&mut menu);
         let draw = menu.iter().find(|a| a.mode == Some("draw")).unwrap();
@@ -6364,7 +6124,7 @@ mod tests {
         g.serial += 2;
         g.tags = 1;
         g.phase = Phase::Start;
-        runner_start(&mut g).unwrap();
+        test_runner_start(&mut g).unwrap();
         let mut menu = vec![];
         g.actions(&mut menu);
         assert_eq!(
@@ -6866,7 +6626,7 @@ mod tests {
             g.resolving = Some(id(event).unwrap());
             test_success(&mut g, "archives").unwrap();
             assert_eq!((g.credits, g.tags), (credits, 0));
-            assert!(g.rig.triggers.is_empty());
+            assert!(!crate::reactions::resolving(&g, "success"));
             assert!(g.deal.runner.hand.is_empty());
             assert_eq!(g.run.as_ref().unwrap().central, 0);
         }
@@ -7349,7 +7109,7 @@ mod tests {
 
         g.serial += 1;
         g.active = Side::Runner;
-        runner_start(&mut g).unwrap();
+        test_runner_start(&mut g).unwrap();
         assert_eq!(g.credits[RUNNER], before + 4);
         assert_eq!(g.discard[RUNNER], [id("daily_casts").unwrap()]);
         assert_eq!(g.rig.pieces.len(), 1);
@@ -7357,7 +7117,7 @@ mod tests {
         assert_eq!(g.rig.pieces[0].credit, 2);
 
         g.serial += 2;
-        runner_start(&mut g).unwrap();
+        test_runner_start(&mut g).unwrap();
         assert_eq!(g.credits[RUNNER], before + 6);
         assert!(g.rig.pieces.is_empty());
         assert_eq!(g.discard[RUNNER], [id("daily_casts").unwrap(); 2]);

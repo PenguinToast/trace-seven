@@ -120,8 +120,6 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
                     if site.1 {
                         crate::rig::hosts::saci(g, site);
                     }
-                    // A derezzed card loses its outstanding turn-start trigger.
-                    g.servers.turn_queue.retain(|&s| s != Some(site));
                 }
             }
         }

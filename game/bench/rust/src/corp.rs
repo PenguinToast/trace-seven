@@ -282,12 +282,6 @@ fn resolve_scored(g: &mut Game, id: CardId) -> Result<(), &'static str> {
             .nth(1)
             .is_some(),
         "elivagar_bifurcation" | "kimberlite_field" => agendas::derez_target(g),
-        "witch_hunt"
-            if g.servers.witch_turn == Some(g.serial)
-                || crate::identity::corp(g) == "nebula_talent_management_making_stars" =>
-        {
-            return Err("Unsupported Witch Hunt delayed tag interaction");
-        }
         _ => true,
     };
     if available {
@@ -368,7 +362,7 @@ fn resolve_scored(g: &mut Game, id: CardId) -> Result<(), &'static str> {
             "lightning_laboratory" => g.identity.agendas.lab.push((g.scored[0].len() - 1, None)),
             "witch_hunt" => {
                 use crate::identity::editorial::{Resume, gain};
-                g.servers.witch_turn = Some(g.serial);
+                g.servers.witches.push(g.scored[0].len() - 1);
                 if gain(g, Resume::Score(g.phase)) {
                     return Ok(());
                 }
@@ -566,10 +560,11 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
             return Err("Invalid Cyberdex Sandbox decision");
         }
         if a.answer == Some(true) {
-            crate::rig::purge(g);
-            if g.rig.unsupported_purge {
-                return Err("Unsupported nested purge on score");
-            }
+            // Consume this prompt before an income reaction can open
+            // another one. Its score frame remains below the purge.
+            g.servers.agenda = None;
+            g.phase = resume;
+            return crate::rig::hosts::purge_then(g, crate::identity::after_score);
         }
     } else if name == "the_basalt_spire" {
         let run = g.run.as_mut().ok_or("Missing Basalt Spire breach")?;
@@ -662,6 +657,9 @@ pub(crate) fn finish_agenda(g: &mut Game) -> Result<(), &'static str> {
         .take()
         .ok_or("Missing agenda continuation")?;
     g.phase = resume;
+    if crate::reactions::current(g, "purge") {
+        return crate::reactions::resume(g);
+    }
     if resume == Phase::Access {
         g.side = Side::Runner;
         crate::reactions::resume(g)?;
@@ -758,8 +756,6 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     Ok(())
 }
-
-pub(crate) use roots::turn::{apply_trigger, start, triggers};
 
 #[cfg(test)]
 mod tests {
@@ -943,7 +939,7 @@ mod tests {
         play(&mut g, "score");
         let funds = g.credits[0];
         g.phase = Phase::End;
-        roots::turn::end(&mut g).unwrap();
+        g.turn_end_reactions().unwrap();
         let order = menu(&g);
         assert_eq!(order.len(), 2);
         assert_eq!(order[1].corp_score, Some(0));
@@ -971,7 +967,7 @@ mod tests {
         g.deal.corp.hand.push(id("greenmail").unwrap());
         g.phase = Phase::Start;
         let funds = g.credits[0];
-        roots::turn::start(&mut g).unwrap();
+        g.turn_start_reactions().unwrap();
         let trigger = menu(&g).into_iter().find(|a| a.site == Some(warm)).unwrap();
         g.apply(trigger).unwrap();
         play(&mut g, "select");
@@ -1211,6 +1207,23 @@ mod tests {
     }
 
     #[test]
+    fn faceup_agendas_do_not_get_score_area_turn_triggers() {
+        let mut g = roots(&["project_vacheron", "off_the_books", "lightning_laboratory"]);
+        g.identities[0] = id(crate::identity::BANGUN).unwrap();
+        for s in &mut g.servers.sites[3..] {
+            s.root[0].faceup_agenda = true;
+        }
+        g.phase = Phase::Start;
+        g.turn_start_reactions().unwrap();
+        assert_eq!(g.phase, Phase::Response);
+        g.phase = Phase::End;
+        g.turn_end_reactions().unwrap();
+        assert_eq!((g.active, g.phase), (Side::Runner, Phase::Start));
+        assert!(g.identity.agendas.lab.is_empty());
+        assert!(!crate::reactions::ordering(&g));
+    }
+
+    #[test]
     fn sandbox_pays_each_scored_copy_only_for_the_first_purge() {
         for accept in [true, false] {
             let mut g = roots(&["cyberdex_sandbox"]);
@@ -1224,15 +1237,54 @@ mod tests {
             assert_eq!(choice.purpose, Some("purge"));
             g.apply(choice).unwrap();
             assert_eq!(g.credits[0], funds + if accept { 4 } else { 0 });
-            crate::rig::purge(&mut g);
+            crate::rig::purge(&mut g).unwrap();
             assert_eq!(g.credits[0], funds + 4);
             g.scored[0].push(id("cyberdex_sandbox").unwrap());
-            crate::rig::purge(&mut g);
+            crate::rig::purge(&mut g).unwrap();
             assert_eq!(g.credits[0], funds + 4);
             g.serial += 1;
-            crate::rig::purge(&mut g);
+            crate::rig::purge(&mut g).unwrap();
+            let choices = menu(&g);
+            assert_eq!(
+                choices.iter().map(|a| a.corp_score).collect::<Vec<_>>(),
+                [Some(0), Some(1)]
+            );
+            assert_eq!(g.credits[0], funds + 4);
+            g.apply(choices[1]).unwrap();
             assert_eq!(g.credits[0], funds + 12);
         }
+    }
+
+    #[test]
+    fn sandbox_income_draw_returns_to_the_original_score_after_both_copies_pay() {
+        let mut g = roots(&["cyberdex_sandbox"]);
+        g.identities[0] = id("the_zwicky_group_invisible_hands").unwrap();
+        g.scored[0].push(id("cyberdex_sandbox").unwrap());
+        g.servers.sites[3].root[0].advancement = 4;
+        let before = (g.credits[0], g.deal.corp.hand.len(), g.phase);
+        play(&mut g, "score");
+        let yes = |g: &mut Game| {
+            let a = menu(g)
+                .into_iter()
+                .find(|a| a.answer == Some(true))
+                .unwrap();
+            g.apply(a).unwrap();
+        };
+        yes(&mut g);
+        let a = menu(&g)
+            .into_iter()
+            .find(|a| a.corp_score == Some(1))
+            .unwrap();
+        g.apply(a).unwrap();
+        assert_eq!(g.credits[0], before.0 + 4);
+        assert_eq!(menu(&g)[0].purpose, Some("draw"));
+        assert!(crate::reactions::current(&g, "purge"));
+        assert!(crate::reactions::resolving(&g, "score"));
+        yes(&mut g);
+        assert_eq!(g.credits[0], before.0 + 8);
+        assert_eq!(g.deal.corp.hand.len(), before.1 + 1);
+        assert_eq!(g.phase, before.2);
+        assert!(!crate::reactions::resolving(&g, "score"));
     }
 
     #[test]
@@ -1347,7 +1399,7 @@ mod tests {
             g.credits[0] = 3;
             g.clicks[0] = 3;
             g.phase = Phase::Start;
-            servers::roots::turn::start(&mut g).unwrap();
+            g.turn_start_reactions().unwrap();
             play(&mut g, "select");
             assert_eq!(g.credits[0], 5);
             if zwicky {
@@ -1381,7 +1433,7 @@ mod tests {
             g.deal.corp.hand.push(other);
             let draw = g.deal.corp.deck[0];
             g.phase = Phase::Start;
-            servers::roots::turn::start(&mut g).unwrap();
+            g.turn_start_reactions().unwrap();
             let first = menu(&g)
                 .into_iter()
                 .find(|a| a.id == id("plutus").ok())

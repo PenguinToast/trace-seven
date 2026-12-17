@@ -24,12 +24,10 @@ pub(crate) struct State {
     // Score slots distinguish simultaneous copies. The Corp controls these
     // stolen-active triggers after the Runner's start-of-turn abilities.
     pub(crate) vacheron: Vec<(usize, u8)>,
-    pub(crate) countdown: Vec<usize>,
     pub(crate) basalt: Vec<(usize, u8, u32)>,
     pub(super) psi: Option<crate::encounter::psi::Bid>,
     research: Option<research::Search>,
     pub(super) dividends: Vec<(usize, u8)>,
-    pub(crate) due: Vec<usize>,
     dividend: Option<dividends::Choice>,
     selected: Vec<usize>,
     recycling: bool,
@@ -473,6 +471,13 @@ pub(crate) fn spend(g: &mut Game, slot: usize) -> Result<u8, &'static str> {
 pub(crate) fn removed(g: &mut Game, side: Side, i: usize) {
     g.reactions.score_removed(side, i);
     if side == Side::Corp {
+        g.servers.witches.retain_mut(|slot| {
+            if *slot == i {
+                return false;
+            }
+            *slot -= usize::from(*slot > i);
+            true
+        });
         g.identity.agendas.counters.retain_mut(|(slot, _, _)| {
             if *slot == i {
                 return false;

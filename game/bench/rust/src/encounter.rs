@@ -1909,23 +1909,39 @@ pub(crate) fn after_bypass(g: &mut Game) -> Result<(), &'static str> {
     bypass::begin(g)
 }
 
-pub(crate) fn encounter_end(g: &mut Game) {
+pub(crate) fn encounter_end(
+    g: &mut Game,
+    finish: fn(&mut Game) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    use crate::reactions::{Source, Window};
     let Some(e) = g.run.as_ref().and_then(|r| r.encounter.as_ref()) else {
-        return;
+        return finish(g);
     };
     let site = e.site;
-    if card(e.ice).id == "knowledge_seeker"
-        && g.servers
-            .get(site)
-            .is_some_and(|p| p.id == e.ice && p.rezzed && p.extra.virus.unwrap_or(0) >= 3)
-        && !crate::rig::hosts::attached(g, site, "hush")
+    if card(e.ice).id != "knowledge_seeker"
+        || !g.servers.get(site).is_some_and(|p| {
+            p.instance == e.instance && p.rezzed && p.extra.virus.unwrap_or(0) >= 3
+        })
+        || crate::rig::hosts::attached(g, site, "hush")
     {
-        crate::rig::purge(g);
-        let ice = g.servers.get_mut(site).unwrap();
-        ice.derez();
-        ice.seen = true;
-        crate::rig::hosts::saci(g, site);
+        return finish(g);
     }
+    // The encountered ice stays active throughout any purge and HQ trash
+    // decisions. Derezzing it is the last instruction before movement.
+    let mut w = Window::nested(g, "encounterEnd", Phase::EncounterIce, finish);
+    w.push(Source::installed(g, site)?, "encounterEnd", |g, _| {
+        crate::rig::hosts::purge_then(g, |g| {
+            let e = current(g);
+            let (site, instance) = (e.site, e.instance);
+            if let Some(ice) = g.servers.get_mut(site).filter(|p| p.instance == instance) {
+                ice.derez();
+                ice.seen = true;
+                crate::rig::hosts::saci(g, site);
+            }
+            crate::reactions::resume(g)
+        })
+    });
+    w.start(g)
 }
 
 pub(crate) fn baklan(g: &mut Game, slot: usize, spent: i16) -> Result<(), &'static str> {
@@ -1970,7 +1986,10 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
     if printed::cloud_eater(g)? {
         return Ok(());
     }
-    encounter_end(g);
+    encounter_end(g, after_encounter_end)
+}
+
+fn after_encounter_end(g: &mut Game) -> Result<(), &'static str> {
     if let Some(outer) = current_mut(g).outer.take() {
         // Forced encounters resolve their own subroutines but do not pass
         // that ice or change which server the run is attacking.
@@ -2603,8 +2622,11 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if g.run.as_ref().unwrap().redirected {
         g.run.as_mut().unwrap().replacement_ice = None;
         if g.run.as_ref().unwrap().encounter.is_some() {
-            encounter_end(g);
-            crate::breakers::pass_ice(g);
+            return encounter_end(g, |g| {
+                crate::breakers::pass_ice(g);
+                crate::corp::score_ice::restart(g);
+                Ok(())
+            });
         }
         crate::corp::score_ice::restart(g);
         return Ok(());
@@ -2783,7 +2805,7 @@ mod tests {
         let grip = id("sure_gamble").unwrap();
         g.deal.runner.hand = vec![grip];
         g.serial += 1;
-        crate::rig::runner_start(&mut g).unwrap();
+        crate::rig::test_runner_start(&mut g).unwrap();
         let choices = menu(&g);
         assert!(choices.iter().any(|a| a.mode == Some("decline")));
         for server in ["hq", "rd"] {
@@ -3501,7 +3523,7 @@ mod tests {
         reverse.apply(menu(&reverse)[0]).unwrap();
         assert_eq!(reverse.phase, Phase::EncounterIce);
         assert_eq!(strength(current(&reverse)), -1);
-        crate::rig::purge(&mut reverse);
+        crate::rig::purge(&mut reverse).unwrap();
         assert_eq!(strength(current(&reverse)), 0);
         g.apply(order[0]).unwrap();
         assert_eq!(menu(&g)[0].purpose, None);
@@ -4111,7 +4133,7 @@ mod tests {
         assert_eq!(focus(&g)["counters"]["virus"], 1);
         fire(&mut g);
         assert!(g.run.is_none());
-        crate::rig::purge(&mut g);
+        crate::rig::purge(&mut g).unwrap();
         let rows = g.servers.projection(&g, Some(Side::Runner));
         assert_eq!(rows[0]["ice"][0]["strength"], 6);
         assert_eq!(rows[0]["ice"][0]["counters"]["virus"], 0);

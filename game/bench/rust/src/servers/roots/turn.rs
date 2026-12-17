@@ -1,7 +1,9 @@
-//! Simultaneous Corp triggers resolve in the chosen order. Keep addresses
-//! stable when a root leaves play and defer the draw until all prompts close.
+//! Match both players' turn boundaries in the shared window. Only match
+//! conditions run here. Card choices and optional targets wait until the
+//! physical source resolves, after any earlier moves or interruptions.
 use super::*;
 use crate::corp::agendas::dividends;
+use crate::reactions::{self, Window, triggers};
 
 pub(crate) mod warm;
 
@@ -99,7 +101,6 @@ impl Wall {
             "advance" => return ask(g, p, Question::WallAdvance(self)),
             "return" => {
                 let site = p.site.take().unwrap();
-                forget(g, site);
                 g.deal.corp.hand.push(g.servers.remove_root(site, true).id);
             }
             _ => unreachable!(),
@@ -122,143 +123,105 @@ pub(crate) enum AfterTrash {
 
 const CLONES: &str = "au_co_the_gold_standard_in_clones";
 
-fn trigger(g: &Game, site: Option<Site>) -> Action {
-    Action {
-        kind: "choice",
-        site,
-        id: Some(site.map_or(g.identities[0], |s| g.servers.get(s).unwrap().id)),
-        trigger: Some(if g.servers.turn_end {
-            "turnEnd"
-        } else {
-            "turnStart"
-        }),
-        purpose: Some("order"),
-        ..Action::default()
+pub(crate) fn start(g: &mut Game, w: &mut Window) -> Result<(), &'static str> {
+    let own = g.active == Side::Corp;
+    if own {
+        // Refills precede matching, including the case of no other listeners.
+        for p in g.servers.sites.iter_mut().flat_map(|s| &mut s.root) {
+            if p.rezzed && card(p.id).id == "mahkota_langit_grid" {
+                p.credit = p.credit.max(2);
+            }
+        }
+        if triggers(g.identities[0]).on_turn_start && crate::identity::corp(g) == CLONES {
+            w.push(Source::identity(g, Side::Corp), "turnStart", resolve);
+        }
     }
-}
-
-pub(crate) fn triggers(g: &Game, out: &mut Vec<Action>) {
-    out.extend(g.servers.turn_queue.iter().map(|&s| trigger(g, s)));
-    out.extend(
-        g.identity
-            .agendas
-            .due
-            .iter()
-            .map(|&slot| dividends::action(g, slot)),
-    );
-    out.extend(
-        g.identity
-            .agendas
-            .countdown
-            .iter()
-            .map(|&slot| countdown_action(g, slot)),
-    );
-}
-
-fn countdown_action(g: &Game, slot: usize) -> Action {
-    Action {
-        kind: "choice",
-        trigger: Some("turnStart"),
-        purpose: Some("order"),
-        runner_score: Some(slot),
-        id: Some(g.scored[1][slot]),
-        ..Default::default()
-    }
-}
-
-fn countdown(g: &mut Game, slot: usize) {
-    let pending = &mut g.identity.agendas.vacheron;
-    let i = pending.iter().position(|&(j, _)| j == slot).unwrap();
-    pending[i].1 -= 1;
-    if pending[i].1 > 0 {
-        return;
-    }
-    pending.remove(i);
-    g.points[1] += i16::from(card(g.scored[1][slot]).points.unwrap());
-    if g.points[1] >= i16::from(g.goals[1]) {
-        g.winner = Some(Side::Runner);
-        g.reason = Some("points");
-        g.phase = Phase::Finished;
-    }
-}
-
-pub(in crate::servers) fn forget(g: &mut Game, site: Site) {
-    g.servers.turn_queue.retain_mut(|slot| {
-        if let Some(s) = slot
-            && s.0 == site.0
-            && s.1 == site.1
+    for (site, p) in rewards::listeners(g) {
+        // A faceup agenda is visible on the board. Its turn abilities
+        // require counters or score-area ownership, matched separately.
+        if !p.rezzed || !triggers(p.id).on_turn_start {
+            continue;
+        }
+        // Descent and Envelopment also match on the Runner's turn. Their
+        // effect is inert then, but they still participate in manual order.
+        if !site.1
+            && (!own
+                || card(p.id).id == "daily_quest"
+                    && g.servers.last_success.contains(&(site.0, g.serial - 1)))
         {
-            if s.2 == site.2 {
-                return false;
-            }
-            if s.2 > site.2 {
-                s.2 -= 1;
-            }
+            continue;
         }
-        true
-    });
-}
-
-pub(crate) fn start(g: &mut Game) -> Result<(), &'static str> {
-    for p in g.servers.sites.iter_mut().flat_map(|s| &mut s.root) {
-        if p.rezzed && card(p.id).id == "mahkota_langit_grid" {
-            p.credit = p.credit.max(2);
-        }
+        w.push(Source::installed(g, site)?, "turnStart", resolve);
     }
-    collect(g, false)?;
-    advance(g)
-}
-
-// In manual timing Envelopment still gives the Corp an ordering decision
-// on the Runner's turn. These triggers are inert on that turn.
-pub(crate) fn after_runner_start(g: &mut Game) {
-    g.identity.agendas.countdown = g
-        .identity
-        .agendas
-        .vacheron
-        .iter()
-        .map(|&(i, _)| i)
-        .collect();
-    g.servers.turn_end = false;
-    g.servers.turn_queue.clear();
-    for s in &g.servers.sites {
-        for (i, p) in s.ice.iter().enumerate() {
-            if p.rezzed
-                && matches!(card(p.id).id.as_str(), "envelopment" | "descent")
-                && !crate::rig::hosts::attached(g, (s.id, true, i), "hush")
-            {
-                g.servers.turn_queue.push(Some((s.id, true, i)));
-            }
-        }
-    }
-    order_inert(g);
-}
-
-/// Match the opposing seat at the same boundary as all Runner sources.
-/// The Laboratory can still match without targets and may derez Lycian
-/// before its own reaction. Source revalidation drops that occurrence.
-pub(crate) fn runner_end(g: &Game, w: &mut crate::reactions::Window) -> Result<(), &'static str> {
-    use crate::reactions::Source;
-    for s in g.servers.iter() {
-        for (i, p) in s.ice.iter().enumerate() {
-            let site = (s.id, true, i);
-            if p.rezzed
-                && card(p.id).id == "lycian_multi_munition"
-                && !crate::rig::hosts::attached(g, site, "hush")
-            {
-                w.push(Source::installed(g, site)?, "turnEnd", |g, a| {
-                    derez_lycian(g, a.site.ok_or("Missing end-of-turn ice")?);
-                    crate::reactions::resume(g)
-                });
-            }
-        }
-    }
-    for &(slot, used) in &g.identity.agendas.lab {
-        if used.is_some() {
-            w.push(Source::corp_score(g, slot)?, "turnEnd", super::agendas::end);
+    if !own {
+        for &(slot, _) in &g.identity.agendas.vacheron {
+            w.push(Source::runner_score(g, slot, true)?, "turnStart", countdown);
         }
     }
     Ok(())
+}
+
+pub(crate) fn end(g: &mut Game, w: &mut Window) -> Result<(), &'static str> {
+    let own = g.active == Side::Corp;
+    if triggers(g.identities[0]).on_turn_end {
+        let matches = match crate::identity::corp(g) {
+            crate::identity::MELIES => true, // chooses a campus or clears it
+            crate::identity::UNTAIAN => own,
+            crate::identity::RESTORING => own && g.archives_public.contains(&false),
+            "" => false,
+            _ => return Err("Unknown Corp end-of-turn identity"),
+        };
+        if matches {
+            w.push(Source::identity(g, Side::Corp), "turnEnd", resolve);
+        }
+    }
+    for (site, p) in rewards::listeners(g) {
+        if p.rezzed
+            && triggers(p.id).on_turn_end
+            && (own || card(p.id).id == "lycian_multi_munition")
+        {
+            w.push(Source::installed(g, site)?, "turnEnd", resolve);
+        }
+    }
+    // Scored copies follow board sources, in physical score-area order.
+    for (slot, &id) in g.scored[0].iter().enumerate() {
+        if !triggers(id).on_turn_end {
+            continue;
+        }
+        if card(id).id == "lightning_laboratory" {
+            if g.identity
+                .agendas
+                .lab
+                .iter()
+                .any(|&(i, used)| i == slot && used.is_some())
+            {
+                w.push(Source::corp_score(g, slot)?, "turnEnd", super::agendas::end);
+            }
+        } else if own && dividends::due(g, slot) {
+            w.push(Source::corp_score(g, slot)?, "turnEnd", dividends::fire);
+        }
+    }
+    Ok(())
+}
+
+fn countdown(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let slot = a.runner_score.ok_or("Missing Vacheron source")?;
+    let pending = &mut g.identity.agendas.vacheron;
+    let i = pending
+        .iter()
+        .position(|&(j, _)| j == slot)
+        .ok_or("Missing Vacheron countdown")?;
+    pending[i].1 -= 1;
+    if pending[i].1 == 0 {
+        pending.remove(i);
+        g.points[1] += i16::from(card(g.scored[1][slot]).points.unwrap());
+        if g.points[1] >= i16::from(g.goals[1]) {
+            g.winner = Some(Side::Runner);
+            g.reason = Some("points");
+            g.phase = Phase::Finished;
+        }
+    }
+    reactions::resume(g)
 }
 
 pub(super) fn derez_lycian(g: &mut Game, site: Site) {
@@ -269,198 +232,24 @@ pub(super) fn derez_lycian(g: &mut Game, site: Site) {
     crate::rig::hosts::saci(g, site);
 }
 
-fn order_inert(g: &mut Game) {
-    if g.servers.turn_queue.len() + g.identity.agendas.countdown.len() > 1 {
-        g.side = Side::Corp;
-        g.phase = Phase::CorpTrigger;
-    } else {
-        g.servers.turn_queue.clear();
-        g.side = Side::Runner;
-        g.phase = Phase::Response;
-        if let Some(slot) = g.identity.agendas.countdown.pop() {
-            countdown(g, slot);
-        }
+fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    match a.trigger {
+        Some("turnStart") if g.active == Side::Runner => return reactions::resume(g),
+        Some("turnStart") => g.phase = Phase::Start,
+        Some("turnEnd") => g.phase = Phase::End,
+        _ => return Err("Invalid Corp turn reaction"),
     }
-}
-
-pub(crate) fn end(g: &mut Game) -> Result<(), &'static str> {
-    if g.active == Side::Runner {
-        return crate::rig::turn_end(g);
-    }
-    collect(g, true)?;
-    dividends::collect(g);
+    fire(g, a.site)?;
     resume(g)
 }
 
-fn collect(g: &mut Game, end: bool) -> Result<(), &'static str> {
-    let q = &mut g.servers.turn_queue;
-    q.clear();
-    g.servers.turn_end = end;
-    if !end && card(g.identities[0]).id == CLONES {
-        q.push(None);
-    }
-    for s in &g.servers.sites {
-        for (i, p) in s.ice.iter().enumerate() {
-            if p.rezzed
-                && !g
-                    .rig
-                    .pieces
-                    .iter()
-                    .any(|piece| piece.host == Some((s.id, true, i)) && card(piece.id).id == "hush")
-                && matches!(
-                    (end, card(p.id).id.as_str()),
-                    (false, "envelopment" | "descent") | (true, "lycian_multi_munition")
-                )
-            {
-                q.push(Some((s.id, true, i)));
-            }
-        }
-        for (i, p) in s.root.iter().enumerate() {
-            if !p.rezzed {
-                continue;
-            }
-            let eligible = match (end, card(p.id).id.as_str()) {
-                (_, "nihilo_agent") => true,
-                (
-                    true,
-                    "phat_gioan_baotixita" | "adrian_seis" | "isaac_liberdade" | "vovo_ozetti",
-                ) => true,
-                (
-                    false,
-                    "nico_campaign"
-                    | "superdeep_borehole"
-                    | "public_health_portal"
-                    | "ubiquitous_vig"
-                    | "janaina_jk_dumont_kindelan"
-                    | "cold_site_server"
-                    | "cayambe_grid"
-                    | "dr_vientiane_keeling"
-                    | "otto_campaign"
-                    | "anthill_excavation_contract"
-                    | "bladderwort"
-                    | "public_access_plaza"
-                    | "svyatogor_excavator"
-                    | "refuge_campaign"
-                    | "reaper_function"
-                    | "clearinghouse"
-                    | "idiosyncresis"
-                    | "balanced_coverage"
-                    | "hearts_and_minds"
-                    | "luana_campos"
-                    | "charlotte_cacador"
-                    | "csr_campaign"
-                    | "gaslight"
-                    | "la_costa_grid"
-                    | "cohort_guidance_program"
-                    | "the_holo_man"
-                    | "wall_to_wall"
-                    | "federal_fundraising",
-                ) => true,
-                (false, "daily_quest") => !g.servers.last_success.contains(&(s.id, g.serial - 1)),
-                // Manual timing includes the listener before checking targets.
-                (false, "plutus") => true,
-                (false, "warm_reception") => true,
-                _ => false,
-            };
-            if eligible {
-                q.push(Some((s.id, false, i)));
-            }
-        }
-    }
-    if end
-        && matches!(
-            card(g.identities[0]).id.as_str(),
-            crate::identity::UNTAIAN | crate::identity::MELIES
-        )
-    {
-        q.insert(0, None);
-    }
-    if end && card(g.identities[0]).id == "jinteki_restoring_humanity" {
-        g.identity.restoring_checked = true;
-        if g.archives_public.contains(&false) {
-            q.insert(0, None);
-        }
+// A question or nested trigger owns control until its own continuation
+// restores the boundary. The shared frame alone chooses the next listener.
+pub(super) fn resume(g: &mut Game) -> Result<(), &'static str> {
+    if g.winner.is_some() || matches!(g.phase, Phase::Start | Phase::End) {
+        reactions::resume(g)?;
     }
     Ok(())
-}
-
-pub(crate) fn apply_trigger(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    if let Some(i) = g
-        .identity
-        .agendas
-        .due
-        .iter()
-        .position(|&slot| dividends::action(g, slot) == a)
-    {
-        let slot = g.identity.agendas.due.remove(i);
-        dividends::fire(g, slot);
-        return Ok(());
-    }
-    if let Some(i) = g
-        .identity
-        .agendas
-        .countdown
-        .iter()
-        .position(|&slot| countdown_action(g, slot) == a)
-    {
-        let slot = g.identity.agendas.countdown.remove(i);
-        countdown(g, slot);
-        if g.winner.is_none() {
-            order_inert(g);
-        }
-        return Ok(());
-    }
-    let n = g
-        .servers
-        .turn_queue
-        .iter()
-        .position(|&s| trigger(g, s) == a)
-        .ok_or("Invalid Corp trigger")?;
-    let site = g.servers.turn_queue.remove(n);
-    if g.active == Side::Runner {
-        order_inert(g);
-        return Ok(());
-    }
-    fire(g, site)?;
-    resume(g)
-}
-
-fn advance(g: &mut Game) -> Result<(), &'static str> {
-    if matches!(
-        g.phase,
-        Phase::RootChoice | Phase::Identity | Phase::Damage | Phase::Agenda | Phase::RigChoice
-    ) || g.winner.is_some()
-    {
-        return Ok(());
-    }
-    if g.servers.turn_queue.len() + g.identity.agendas.due.len() > 1 {
-        g.phase = Phase::CorpTrigger;
-    } else if let Some(site) = g.servers.turn_queue.pop() {
-        fire(g, site)?;
-    } else if let Some(slot) = g.identity.agendas.due.pop() {
-        dividends::fire(g, slot);
-    }
-    Ok(())
-}
-
-pub(crate) fn resume(g: &mut Game) -> Result<(), &'static str> {
-    advance(g)?;
-    if g.winner.is_some()
-        || matches!(
-            g.phase,
-            Phase::RootChoice | Phase::Identity | Phase::Damage | Phase::Agenda | Phase::RigChoice
-        )
-        || !g.identity.agendas.due.is_empty()
-        || !g.servers.turn_queue.is_empty()
-    {
-        return Ok(());
-    }
-    if g.servers.turn_end {
-        crate::rig::turn_end(g)
-    } else {
-        g.after_start();
-        Ok(())
-    }
 }
 
 fn nihilo(g: &mut Game, site: Site) -> Result<(), &'static str> {
@@ -514,7 +303,6 @@ pub(crate) fn after_tag(g: &mut Game, site: Site) -> Result<(), &'static str> {
 }
 
 pub(crate) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &'static str> {
-    forget(g, site);
     let (old, yakov) = trash_for_ob(g, site);
     if old.rezzed && yakov.is_some() && crate::identity::ob::runner_trash(old.id) {
         return Err("Unsupported Yákov and printed trash ordering");
@@ -598,11 +386,6 @@ fn transactions(g: &Game) -> impl Iterator<Item = (usize, CardId)> + '_ {
 }
 
 fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
-    g.phase = if g.servers.turn_end {
-        Phase::End
-    } else {
-        Phase::Start
-    };
     let id = site.map_or(g.identities[0], |s| g.servers.get(s).unwrap().id);
     let p = Prompt {
         id,
@@ -612,11 +395,16 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
         first: None,
     };
     let Some(s) = site else {
-        if g.servers.turn_end && card(id).id == crate::identity::MELIES {
-            ask(g, p, Question::Campus);
+        if card(id).id == crate::identity::MELIES {
+            if g.active == Side::Corp {
+                ask(g, p, Question::Campus);
+            } else {
+                g.identity.campus = None;
+                g.identity.flipped = false;
+            }
             return Ok(());
         }
-        if g.servers.turn_end && card(id).id == crate::identity::UNTAIAN {
+        if card(id).id == crate::identity::UNTAIAN {
             if g.deal.corp.hand.len() <= 3
                 && g.credits[0] > 0
                 && untaian_targets(g).next().is_some()
@@ -625,7 +413,7 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
             }
             return Ok(());
         }
-        if g.servers.turn_end && card(id).id == "jinteki_restoring_humanity" {
+        if card(id).id == crate::identity::RESTORING {
             g.credits[0] += 1;
             return Ok(());
         }
@@ -724,7 +512,7 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
                 p.open(g);
             }
         }
-        "nihilo_agent" if g.servers.turn_end => {
+        "nihilo_agent" if p.resume == Phase::End => {
             if crate::identity::take_tag(g)? {
                 g.servers.nihilo = Some(s);
             } else {
@@ -1079,7 +867,6 @@ pub(super) fn choices(g: &Game, p: Prompt, q: Question, out: &mut Vec<Action>) {
 // follow-up prompt must return to the timing window that initiated it.
 pub(super) fn move_upgrade(g: &mut Game, p: Prompt, dest: &str, follow: Step) {
     let site = p.site.unwrap();
-    forget(g, site);
     let old = g.servers.remove_root(site, true);
     let target = g.servers.sites.iter_mut().find(|s| s.id == dest).unwrap();
     let site = (target.id, false, target.root.len());
@@ -1105,6 +892,10 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
             }
             // Defer the next start trigger and mandatory draw until resolution.
             let id = g.discard[0][i];
+            crate::reactions::after_effect(g, |g| {
+                g.servers.plutus = None;
+                crate::reactions::resume(g)
+            })?;
             g.servers.plutus = Some(id);
             if card(id).id == "petty_cash" {
                 // Keep the Archives origin. Plutus waives the play click, but
@@ -1148,7 +939,6 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
         }
         Question::Descent if yes => {
             let site = p.site.unwrap();
-            forget(g, site);
             let ice = super::uninstall(g, site);
             g.deal.corp.hand.push(ice.id);
         }

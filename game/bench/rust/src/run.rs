@@ -587,7 +587,12 @@ pub(crate) fn finish(g: &mut Game) {
         }
     }
     crate::encounter::complete_fire(g);
-    crate::encounter::encounter_end(g);
+    if let Err(reason) = crate::encounter::encounter_end(g, after_encounter_end) {
+        g.run.as_mut().unwrap().interrupt = Some(reason);
+    }
+}
+
+fn after_encounter_end(g: &mut Game) -> Result<(), &'static str> {
     // An end-the-run effect skips movement. Encounter boosts still expire
     // before any run-end choice, except those GameDragon retains for the run.
     if g.run.as_ref().is_some_and(|r| r.encounter.is_some()) {
@@ -611,9 +616,7 @@ pub(crate) fn finish(g: &mut Game) {
         r.publicity = 0;
         r.ended = true;
     }
-    if let Err(reason) = crate::rig::run_end::begin(g) {
-        g.run.as_mut().unwrap().interrupt = Some(reason);
-    }
+    crate::rig::run_end::begin(g)
 }
 
 impl Run {

@@ -171,7 +171,10 @@ pub(super) fn options(g: &Game, slot: usize, out: &mut Vec<Action>) {
 }
 
 pub(crate) fn ending_turn(g: &Game) -> bool {
-    crate::reactions::resolving(g, "turnEnd")
+    // Corp effects such as Nihilo Agent can also issue an interruptible
+    // tag in this window. Only resume upkeep for a resolving Companion.
+    crate::reactions::current(g, "turnEnd")
+        && crate::reactions::running_rig(g).is_some_and(|i| loads(g.rig.pieces[i].id))
 }
 
 pub(crate) fn resume(g: &mut Game) -> Result<(), &'static str> {
@@ -365,7 +368,7 @@ mod tests {
                 pick(&mut g, |a| a.kind == "select" && a.rig == Some(2));
             }
             assert_eq!(g.rig.pieces[2].power, Some(2 + first as u16));
-            assert!(g.run.is_none() && g.rig.triggers.is_empty());
+            assert!(g.run.is_none() && !crate::reactions::resolving(&g, "steal"));
             assert_eq!(g.phase, Phase::Response);
         }
     }
@@ -382,7 +385,7 @@ mod tests {
         assert_eq!(g.credits[RUNNER], 20 - cost);
         assert!(g.rig.pieces.iter().all(|p| p.credit == 0));
         g.serial += 2;
-        crate::rig::runner_start(&mut g).unwrap();
+        crate::rig::test_runner_start(&mut g).unwrap();
         pick(&mut g, |a| {
             a.trigger == Some("turnStart") && a.rig == Some(2)
         });
@@ -399,7 +402,7 @@ mod tests {
         let hosted = id("cohort_guidance_program").unwrap();
         g.rig.pieces[0].credit = 3;
         g.rig.pieces[1].cupellation = Some(hosted);
-        crate::rig::turn_end(&mut g).unwrap();
+        crate::rig::test_turn_end(&mut g).unwrap();
         pick(&mut g, |a| a.purpose == Some("trash") && a.rig == Some(1));
         assert_eq!(g.discard[0], [hosted]);
         assert_eq!(g.archives_public, [true]);
@@ -417,7 +420,7 @@ mod tests {
         assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 5));
         g.rig.pieces[0].credit = 3;
         g.rig.pieces[2].credit = 3;
-        crate::rig::turn_end(&mut g).unwrap();
+        crate::rig::test_turn_end(&mut g).unwrap();
         pick(&mut g, |a| a.trigger == Some("turnEnd") && a.rig == Some(0));
         pick(&mut g, |a| a.rig == Some(1));
         assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 4));
@@ -443,7 +446,7 @@ mod tests {
             for p in &mut g.rig.pieces {
                 p.credit = 3;
             }
-            crate::rig::turn_end(&mut g).unwrap();
+            crate::rig::test_turn_end(&mut g).unwrap();
             pick(&mut g, |a| a.trigger == Some("turnEnd") && a.rig == Some(0));
             pick(&mut g, |a| {
                 a.purpose == Some("trash") && a.rig == Some(target)
@@ -466,7 +469,7 @@ mod tests {
             let mut g = installed(&[name]);
             g.credits[RUNNER] = 0;
             g.rig.pieces[0].credit = 4;
-            crate::rig::turn_end(&mut g).unwrap();
+            crate::rig::test_turn_end(&mut g).unwrap();
             assert_eq!((g.active, g.phase), (Side::Corp, Phase::Start));
             assert_eq!(g.discard[RUNNER], [id(name).unwrap()]);
         }
@@ -481,7 +484,7 @@ mod tests {
         for p in &mut g.rig.pieces {
             p.credit = 3;
         }
-        crate::rig::turn_end(&mut g).unwrap();
+        crate::rig::test_turn_end(&mut g).unwrap();
         pick(&mut g, |a| a.rig == Some(0));
         pick(&mut g, |a| a.answer == Some(true));
         assert_eq!(g.samples.as_deref(), Some(&[1][..]));

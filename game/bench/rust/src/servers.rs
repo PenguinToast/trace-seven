@@ -291,14 +291,12 @@ pub struct Servers {
     // Agenda copy in a score area, plus the window or breach to resume.
     pub(crate) agenda: Option<(CardId, Phase)>,
     // Use stable server names because a final payout can remove a remote.
-    turn_queue: Vec<Option<Site>>,
     pub(crate) plutus: Option<CardId>,
-    turn_end: bool,
     pub(crate) agenda_turn: Option<u32>,
     pub(crate) skip_discard_turn: Option<u32>,
     pub(crate) score_lock_turn: Option<u32>,
     pub(crate) added_archives: Option<u32>,
-    pub(crate) witch_turn: Option<u32>,
+    pub(crate) witches: Vec<usize>,
 }
 
 impl Default for Servers {
@@ -343,14 +341,12 @@ impl Default for Servers {
             removed: Vec::new(),
             calvin_used: Vec::new(),
             agenda: None,
-            turn_queue: Vec::new(),
             plutus: None,
-            turn_end: false,
             agenda_turn: None,
             skip_discard_turn: None,
             score_lock_turn: None,
             added_archives: None,
-            witch_turn: None,
+            witches: Vec::new(),
         }
     }
 }
@@ -1074,7 +1070,7 @@ fn install_from_pile(
         g.servers.pending = Some(pending);
         g.phase = Phase::Replace;
     } else {
-        finish(g, pending);
+        finish(g, pending)?;
     }
     Ok(())
 }
@@ -1134,11 +1130,10 @@ pub fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
     }
     g.phase = Phase::Response;
-    finish(g, pending);
-    Ok(())
+    finish(g, pending)
 }
 
-fn finish(g: &mut Game, mut pending: Pending) {
+fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
     if pending.ice {
         let server = g.servers.sites[pending.site].id;
         if g.identity.synapse.is_some()
@@ -1165,12 +1160,6 @@ fn finish(g: &mut Game, mut pending: Pending) {
         g.archive(old.id, old.rezzed || old.faceup());
     }
     pending.trash.sort_unstable();
-    if !g.servers.turn_queue.is_empty() {
-        let server = g.servers.sites[pending.site].id;
-        for &i in pending.trash.iter().rev() {
-            roots::turn::forget(g, (server, pending.ice, i));
-        }
-    }
     let discount = pending.install_discount(g);
     let bangun = crate::identity::text(g, Side::Corp) == crate::identity::BANGUN;
     let s = &mut g.servers.sites[pending.site];
@@ -1189,7 +1178,7 @@ fn finish(g: &mut Game, mut pending: Pending) {
             g.servers.pending = Some(pending);
         }
         g.phase = Phase::Effect;
-        return;
+        return Ok(());
     }
     if pending.ice && !pending.free {
         g.credits[0] -= (row.len() as i16 - discount).max(0);
@@ -1268,8 +1257,7 @@ fn finish(g: &mut Game, mut pending: Pending) {
                 .root
                 .push(upgrade);
         }
-        g.after_action_end();
-        return;
+        return crate::reactions::resume(g);
     }
     if bangun && card(pending.id).kind == Kind::Agenda {
         g.identity.bangun = Some((server, false, row.len() - 1));
@@ -1286,10 +1274,10 @@ fn finish(g: &mut Game, mut pending: Pending) {
             roots::tranquility(g, grid);
         }
     }
-    if pending.site < 3 || card(g.identities[0]).id != "a_teia_ip_recovery" {
-        return;
+    if pending.site >= 3 && card(g.identities[0]).id == "a_teia_ip_recovery" {
+        note_remote_install(g, server, pending.id, pending.teia);
     }
-    note_remote_install(g, server, pending.id, pending.teia);
+    Ok(())
 }
 
 fn note_remote_install(g: &mut Game, server: &'static str, id: CardId, bonus: bool) {
@@ -1377,7 +1365,7 @@ pub(crate) fn eminent_install(g: &mut Game, discount: i16) -> Result<Site, &'sta
     p.split_discount = 0;
     p.free = true;
     g.credits[0] -= fee;
-    finish(g, p);
+    finish(g, p)?;
     Ok(site)
 }
 

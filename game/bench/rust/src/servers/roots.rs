@@ -445,7 +445,6 @@ fn reveal_paid(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static st
             return Err("Unsupported unique replacement removing attacked remote");
         }
         // The game trashes the older active copy. This is not a Corp trash.
-        turn::forget(g, old);
         let retired = g.servers.remove_root(old, true);
         g.bad_pub += retired.extra.hosted_bad_pub;
         g.archive(retired.id, true);
@@ -672,13 +671,19 @@ fn paid(g: &Game, site: Site, p: &Installed) -> Option<Action> {
     })
 }
 
-pub(crate) fn mercia(g: &mut Game) -> Result<bool, &'static str> {
-    let Some((site, id)) = sources(g)
-        .find(|(_, p)| card(p.id).id == "mercia_b4ll4rd")
-        .map(|(site, p)| (site, p.id))
-    else {
-        return Ok(false);
-    };
+pub(crate) fn action_end(g: &Game, w: &mut crate::reactions::Window) -> Result<(), &'static str> {
+    use crate::reactions::{Source, triggers};
+    for (site, p) in sources(g) {
+        if triggers(p.id).on_action_end {
+            w.push(Source::installed(g, site)?, "actionEnd", mercia);
+        }
+    }
+    Ok(())
+}
+
+fn mercia(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    // Match even with an empty HQ. Another reaction can change the set
+    // of available targets before this installation is selected.
     if !g
         .deal
         .corp
@@ -686,23 +691,17 @@ pub(crate) fn mercia(g: &mut Game) -> Result<bool, &'static str> {
         .iter()
         .any(|&id| card(id).kind == Kind::Ice)
     {
-        return Ok(false);
-    }
-    if g.servers.witch_turn == Some(g.serial)
-        || card(g.identities[0]).id == "nebula_talent_management_making_stars"
-        || sources(g).filter(|(_, p)| p.id == id).count() > 1
-    {
-        return Err("Unsupported simultaneous Mercia triggers");
+        return crate::reactions::resume(g);
     }
     Prompt {
-        id,
-        site: Some(site),
+        id: a.id.ok_or("Missing Mercia")?,
+        site: a.site,
         resume: g.phase,
         first: None,
         step: Step::Mercia,
     }
     .open(g);
-    Ok(true)
+    Ok(())
 }
 
 fn bioroids(g: &Game) -> impl Iterator<Item = (Site, CardId)> + '_ {
@@ -1077,8 +1076,7 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if crate::identity::ob::pause(g, id) {
             return Ok(());
         }
-        crate::rig::purge(g);
-        return Ok(());
+        return crate::rig::purge(g);
     }
     g.servers.removed.push(id);
     let prompt = Prompt {
@@ -2132,7 +2130,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 .open(g);
             } else {
                 p.restore(g);
-                g.after_action_end();
+                return crate::reactions::resume(g);
             }
         }
         Step::MerciaSite(hand) => {
@@ -2648,7 +2646,7 @@ mod tests {
         assert_eq!(vovo_discount(&g, "remote1", true), 2);
         assert_eq!(vovo_discount(&g, "remote1", false), 0);
         g.phase = Phase::End;
-        turn::end(&mut g).unwrap();
+        g.turn_end_reactions().unwrap();
         answer(&mut g, |a| a.mode == Some("hq"));
         assert_eq!(vovo_discount(&g, "remote1", true), 0);
         assert_eq!(vovo_discount(&g, "hq", true), 2);
@@ -2756,7 +2754,7 @@ mod tests {
             if n == 6 {
                 g.deal.corp.deck.clear();
             }
-            turn::start(&mut g).unwrap();
+            g.turn_start_reactions().unwrap();
             assert_eq!(g.bad_pub, n);
             assert_eq!(g.servers.get(site).unwrap().extra.borehole, Some(6 - n));
             assert_eq!(g.winner, (n == 6).then_some(Side::Corp));
@@ -2934,7 +2932,7 @@ mod tests {
         let top = id("project_ingatan").unwrap();
         g.deal.corp.deck[0] = top;
         g.phase = Phase::Start;
-        turn::start(&mut g).unwrap();
+        g.turn_start_reactions().unwrap();
         let mut miss = g.clone();
         miss.deal.corp.deck[0] = id("palisade").unwrap();
         assert_eq!(options(&g).len(), 11);
@@ -2969,7 +2967,7 @@ mod tests {
             g.credits[1] = 3;
             g.servers.sites[3].root[0].advancement = 2;
             g.phase = Phase::Start;
-            turn::start(&mut g).unwrap();
+            g.turn_start_reactions().unwrap();
             let mut decline = g.clone();
             answer(&mut decline, |a| a.answer == Some(false));
             assert_eq!(decline.servers.sites[3].root[0].advancement, 2);
@@ -2997,7 +2995,7 @@ mod tests {
         }
         g.servers.sites[4].root[0].advancement = 1;
         g.phase = Phase::Start;
-        turn::start(&mut g).unwrap();
+        g.turn_start_reactions().unwrap();
         assert_eq!(options(&g)[0].purpose, Some("removeAdvancement"));
         pick(&mut g, "select");
         assert_eq!(options(&g).len(), 1);
@@ -3319,7 +3317,7 @@ mod tests {
         ];
         let before = g.credits[0];
         g.phase = Phase::Start;
-        turn::start(&mut g).unwrap();
+        g.turn_start_reactions().unwrap();
         pick(&mut g, "select");
         assert_eq!(g.credits[0], before);
         assert!(crate::identity::ob::ordering(&g));
@@ -3374,7 +3372,7 @@ mod tests {
         g.deal.corp.deck = vec![id("stavka").unwrap(), draw];
         g.phase = Phase::Start;
         let credits = g.credits[0];
-        turn::start(&mut g).unwrap();
+        g.turn_start_reactions().unwrap();
         answer(&mut g, |a| a.id == id("svyatogor_excavator").ok());
         pick(&mut g, "select");
         answer(&mut g, |a| a.answer == Some(true));
@@ -3404,7 +3402,7 @@ mod tests {
         g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
         g.phase = Phase::Start;
         let credits = g.credits[0];
-        turn::start(&mut g).unwrap();
+        g.turn_start_reactions().unwrap();
         pick(&mut g, "select");
         let order = options(&g);
         assert_eq!(order.len(), 2);
@@ -3433,7 +3431,7 @@ mod tests {
         g.phase = Phase::Start;
         let credits = g.credits[0];
         let clicks = g.clicks[0];
-        turn::start(&mut g).unwrap();
+        g.turn_start_reactions().unwrap();
         pick(&mut g, "select");
         assert_eq!(g.phase, Phase::Identity);
         assert_eq!(g.credits[0], credits);
@@ -3448,7 +3446,7 @@ mod tests {
         let mut g = remote(&["wall_to_wall", "regolith_mining_license"]);
         let mut single = g.clone();
         g.phase = Phase::Start;
-        turn::start(&mut g).unwrap();
+        g.turn_start_reactions().unwrap();
         let credits = g.credits[0];
         answer(&mut g, |a| a.mode == Some("return"));
         assert_eq!(g.deal.corp.hand.last().copied(), id("wall_to_wall").ok());
@@ -3474,7 +3472,7 @@ mod tests {
         answer(&mut single, |a| a.server == Some("new"));
         pick(&mut single, "rez");
         single.phase = Phase::Start;
-        turn::start(&mut single).unwrap();
+        single.turn_start_reactions().unwrap();
         assert!(options(&single).iter().all(|a| a.mode != Some("done")));
         answer(&mut single, |a| a.mode == Some("gain"));
         assert_eq!(single.phase, Phase::Response);
@@ -3609,7 +3607,7 @@ mod tests {
         assert_eq!(g.hand_size(Side::Runner), 4);
         g.servers.sites[3].root[0].power = 5;
         g.phase = Phase::Start;
-        turn::start(&mut g).unwrap();
+        g.turn_start_reactions().unwrap();
         assert_eq!(g.hand_size(Side::Runner), -1);
         assert!(g.winner.is_none());
         g.active = Side::Runner;
@@ -3632,7 +3630,7 @@ mod tests {
     fn janaina_returns_to_hq_then_reinstalls_herself_for_only_one_click() {
         let mut g = remote(&["janaina_jk_dumont_kindelan"]);
         g.phase = Phase::Start;
-        turn::start(&mut g).unwrap();
+        g.turn_start_reactions().unwrap();
         assert_eq!(g.servers.sites[3].root[0].credit, 3);
         let credits = g.credits[0];
         g.phase = Phase::Action;
@@ -3761,7 +3759,7 @@ mod tests {
         ice.advancement = 0;
         g.servers.sites[0].ice.push(ice);
         g.phase = Phase::End;
-        turn::end(&mut g).unwrap();
+        g.turn_end_reactions().unwrap();
         answer(&mut g, |a| a.mode == Some("hq"));
         assert_eq!(g.servers.sites.len(), 3);
         assert_eq!(g.servers.sites[0].ice_bonus(&g, 0), 2);
@@ -4151,6 +4149,37 @@ mod tests {
     }
 
     #[test]
+    fn melies_campus_reset_orders_with_lycian_at_the_end_of_the_runner_turn() {
+        let mut g = test_game(Side::Corp, &["lycian_multi_munition"], 3, 8);
+        pick(&mut g, "play");
+        let mut ice = g.servers.sites[0].ice[0].clone();
+        ice.rezzed = true;
+        g.servers.sites[0].ice[0] = ice.clone();
+        ice.instance += 1;
+        g.servers.sites[1].ice.push(ice);
+        g.identities[0] = id(crate::identity::MELIES).unwrap();
+        g.identity.campus = Some("hq");
+        g.identity.flipped = true;
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::End;
+        g.turn_end_reactions().unwrap();
+        let order = options(&g);
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(order.len(), 3);
+        assert_eq!(order[0].id, Some(g.identities[0]));
+        assert!(order.iter().all(|a| a.trigger == Some("turnEnd")));
+        g.apply(order[1]).unwrap();
+        assert_eq!(g.identity.campus, Some("hq"));
+        assert!(!g.servers.sites[0].ice[0].rezzed);
+        assert!(g.servers.sites[1].ice[0].rezzed);
+        g.apply(order[0]).unwrap();
+        assert!(g.identity.campus.is_none() && !g.identity.flipped);
+        assert!(!g.servers.sites[1].ice[0].rezzed);
+        assert_eq!((g.active, g.phase), (Side::Corp, Phase::Start));
+    }
+
+    #[test]
     fn envelopment_orders_on_runner_turn_but_only_loses_power_on_corp_turn() {
         let mut g = test_game(Side::Corp, &["envelopment"], 3, 8);
         pick(&mut g, "play");
@@ -4231,7 +4260,7 @@ mod tests {
         g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
         let before = g.credits;
         g.phase = Phase::Start;
-        turn::start(&mut g).unwrap();
+        g.turn_start_reactions().unwrap();
         assert_eq!(g.phase, Phase::CorpTrigger);
         assert_eq!(options(&g)[0].id, Some(g.identities[0]));
         assert_eq!(options(&g)[1].site, Some(("remote1", false, 0)));

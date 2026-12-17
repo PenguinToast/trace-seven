@@ -934,7 +934,10 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     return Ok(());
                 }
                 if start {
-                    g.deal.draw(false, 1)?;
+                    draw::success(g, 1, 0)?;
+                    if g.rig.drawing.is_some() {
+                        return Ok(());
+                    }
                 }
             }
             return resume(g, start);
@@ -1280,7 +1283,7 @@ mod tests {
         let before = g.credits[RUNNER];
         for n in 1..=3 {
             g.serial += 2;
-            runner_start(&mut g).unwrap();
+            test_runner_start(&mut g).unwrap();
             pick(&mut g, |a| a.rig == Some(1));
             pick(&mut g, |a| a.hand == Some(0));
             assert_eq!(g.rig.nested.held(1).len(), n + 1);
@@ -1289,7 +1292,7 @@ mod tests {
         let grip = g.deal.runner.hand.clone();
         assert!(!grip.is_empty());
         g.serial += 2;
-        runner_start(&mut g).unwrap();
+        test_runner_start(&mut g).unwrap();
         let order = menu(&g);
         assert_eq!(order.len(), 2);
         assert_eq!(order[0].id, id("read_write_share").ok());

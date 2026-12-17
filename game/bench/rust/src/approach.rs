@@ -273,7 +273,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             .agenda_id()
             .is_some_and(|id| card(id).id == "send_a_message");
     match name {
-        "flyswatter" => crate::rig::hosts::flyswatter(g),
+        "flyswatter" => crate::rig::purge(g)?,
         "wave" => {
             if !message && g.phase != Phase::ApproachIce {
                 return Err("Unsupported nested Wave rez");
@@ -1486,7 +1486,7 @@ mod tests {
         assert_eq!(g.rig.pieces.len(), 1);
         assert!(g.servers.get(site).unwrap().rezzed);
         g.phase = Phase::End;
-        crate::servers::roots::turn::end(&mut g).unwrap();
+        g.turn_end_reactions().unwrap();
         let p = g.servers.get(site).unwrap();
         assert!(!p.rezzed && p.seen);
         assert_eq!(p.extra.lycian_types, 0);

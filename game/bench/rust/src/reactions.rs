@@ -305,6 +305,11 @@ enum Continuation {
         finish: Finish,
     },
     Return(Finish),
+    Restore {
+        parent: Phase,
+        side: Side,
+        finish: Finish,
+    },
     Steal {
         recovered: bool,
         finish: Finish,
@@ -341,6 +346,20 @@ impl Window {
     pub(crate) fn interrupt(g: &Game, event: &'static str, phase: Phase, finish: Finish) -> Self {
         Self {
             interrupted: Some((g.phase, g.side)),
+            ..Self::new(event, phase, finish)
+        }
+    }
+
+    /// A child instruction whose handlers explicitly resume the frame.
+    /// Restore the caller once, after the last owner has finished, even
+    /// when the last prompt was answered by the other player.
+    pub(crate) fn nested(g: &Game, event: &'static str, phase: Phase, finish: Finish) -> Self {
+        Self {
+            after: Continuation::Restore {
+                parent: g.phase,
+                side: g.side,
+                finish,
+            },
             ..Self::new(event, phase, finish)
         }
     }
@@ -402,6 +421,8 @@ impl Window {
         let frame = Frame {
             window: self,
             first: g.active,
+            running_rig: None,
+            after_effect: None,
             ordering: false,
         };
         let depth = g.reactions.0.len();
@@ -414,6 +435,8 @@ impl Window {
 struct Frame {
     window: Window,
     first: Side,
+    running_rig: Option<u32>,
+    after_effect: Option<Finish>,
     ordering: bool,
 }
 
@@ -558,12 +581,54 @@ pub(crate) fn resolving(g: &Game, event: &str) -> bool {
     g.reactions.0.iter().rev().any(|f| f.window.event == event)
 }
 
+/// A reaction order hides the prompt focus, but an access remains visible
+/// to the original audience until the interrupted instruction completes.
+pub(crate) fn suspended_access(g: &Game) -> bool {
+    g.reactions.0.iter().rev().any(|frame| {
+        matches!(
+            frame.window.after,
+            Continuation::Restore {
+                parent: Phase::Access | Phase::AccessChoice,
+                ..
+            }
+        )
+    })
+}
+
 pub(crate) fn interrupted_phase(g: &Game) -> Option<Phase> {
     let f = g.reactions.0.last()?;
     if !f.ordering {
         return None;
     }
-    f.window.interrupted.map(|(phase, _)| phase)
+    match f.window.after {
+        Continuation::Restore { parent, .. } => Some(parent),
+        _ => f.window.interrupted.map(|(phase, _)| phase),
+    }
+}
+
+/// A listener may initiate a complete run or play an operation. A child
+/// can itself open any number of windows. Only the registering frame can
+/// take the continuation, once ordinary action priority would return.
+pub(crate) fn after_effect(g: &mut Game, then: Finish) -> Result {
+    let frame = g.reactions.0.last_mut().ok_or("Missing reaction parent")?;
+    if frame.ordering || frame.after_effect.is_some() {
+        return Err("Reaction already suspended");
+    }
+    frame.after_effect = Some(then);
+    Ok(())
+}
+
+pub(crate) fn effect_returned(g: &mut Game) -> Result {
+    if g.phase == Phase::Response
+        && g.run.is_none()
+        && g.resolving.is_none()
+        && g.winner.is_none()
+        && let Some(frame) = g.reactions.0.last_mut()
+        && let Some(then) = frame.after_effect.take()
+    {
+        then(g)?;
+    }
+    Ok(())
 }
 
 /// Only implicit continuations with a saved priority window can advance
@@ -626,6 +691,13 @@ pub(crate) fn resume(g: &mut Game) -> Result {
     if ordering(g) {
         return Err("Missing reaction order decision");
     }
+    if g.reactions
+        .0
+        .last()
+        .is_some_and(|f| f.after_effect.is_some())
+    {
+        return Err("Reaction still waiting for an effect");
+    }
     let frame = g.reactions.0.pop().ok_or("Missing reaction continuation")?;
     dispatch(g, frame)
 }
@@ -638,9 +710,21 @@ fn fire(g: &mut Game, mut frame: Frame, selected: usize, a: Action) -> Result {
         g.phase = phase;
         g.side = side;
     }
+    frame.running_rig = match p.source.origin {
+        Origin::Rig(instance) => Some(instance),
+        _ => None,
+    };
     frame.ordering = false;
     g.reactions.0.push(frame);
     (p.run)(g, a)
+}
+
+/// After a child instruction, identify the original installation even
+/// when a neighbor moved or multiple copies of this print are installed.
+pub(crate) fn running_rig(g: &Game) -> Option<usize> {
+    let frame = g.reactions.0.last()?;
+    let instance = frame.running_rig.filter(|_| !frame.ordering)?;
+    g.rig.pieces.iter().position(|p| p.instance == instance)
 }
 
 fn dispatch(g: &mut Game, mut frame: Frame) -> Result {
@@ -666,7 +750,11 @@ fn dispatch(g: &mut Game, mut frame: Frame) -> Result {
         let Some((first, _)) = ready.next() else {
             continue;
         };
-        g.phase = w.phase;
+        g.phase = match w.event {
+            "turnStart" | "turnEnd" if owner == Side::Corp => Phase::CorpTrigger,
+            "turnStart" | "turnEnd" => Phase::Trigger,
+            _ => w.phase,
+        };
         g.side = owner;
         if ready.next().is_some() {
             frame.ordering = true;
@@ -680,6 +768,15 @@ fn dispatch(g: &mut Game, mut frame: Frame) -> Result {
     }
     match w.after {
         Continuation::Return(finish) | Continuation::Steal { finish, .. } => finish(g),
+        Continuation::Restore {
+            parent,
+            side,
+            finish,
+        } => {
+            g.phase = parent;
+            g.side = side;
+            finish(g)
+        }
         Continuation::Score { award, finish } => {
             g.phase = award.parent;
             g.side = Side::Corp;
