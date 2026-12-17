@@ -2516,7 +2516,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         let id = g.deal.corp.hand.remove(a.hand.unwrap());
         g.archive(id, false);
-        if card(g.identities[0]).id == "au_co_the_gold_standard_in_clones" {
+        if crate::identity::corp(g) == "au_co_the_gold_standard_in_clones" {
             g.servers.clone_power += 1;
         }
         g.run.as_mut().unwrap().ryo_trash = false;

@@ -118,7 +118,7 @@ pub(crate) fn damage_trash(
     {
         faction_trash(
             g,
-            reactions || card(g.identities[0]).id == "au_co_the_gold_standard_in_clones",
+            reactions || crate::identity::corp(g) == "au_co_the_gold_standard_in_clones",
         )?;
     }
     Ok(())
@@ -188,7 +188,7 @@ pub(super) fn activate(g: &mut Game, site: Site, name: &str) -> Result<(), &'sta
             }
         }
         "prana_condenser" => {
-            if card(g.identities[0]).id == "ob_superheavy_logistics_extract_export_excel" {
+            if crate::identity::corp(g) == "ob_superheavy_logistics_extract_export_excel" {
                 return Err("Unsupported Prana Condenser OB trash");
             }
             g.clicks[0] -= 2;
@@ -301,7 +301,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
                 for j in slots.into_iter().rev() {
                     g.deal.corp.hand.remove(j);
                 }
-                if card(g.identities[0]).id == "au_co_the_gold_standard_in_clones" {
+                if crate::identity::corp(g) == "au_co_the_gold_standard_in_clones" {
                     g.servers.clone_power = g.servers.clone_power.saturating_add(1);
                 }
                 super::reveal(g, site, 0)?;

@@ -1079,9 +1079,9 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     g.servers.remove_root(site, true);
     g.passed = false;
     if name == "cybersand_harvester" {
-        if (card(g.identities[0]).id == "ob_superheavy_logistics_extract_export_excel"
+        if (crate::identity::corp(g) == "ob_superheavy_logistics_extract_export_excel"
             && g.identity.corp_used != Some(g.serial))
-            || (stored > 0 && card(g.identities[0]).id == "the_zwicky_group_invisible_hands")
+            || (stored > 0 && crate::identity::corp(g) == "the_zwicky_group_invisible_hands")
         {
             return Err("Unsupported Cybersand trash or income reaction");
         }
@@ -1208,7 +1208,7 @@ pub(crate) fn divest(g: &mut Game, stolen: CardId, phat: bool) -> Result<bool, &
             card(g.identities[0]).id.as_str(),
             "poetri_luxury_brands_all_the_rage" | "thule_subsea_safety_below"
         )
-        || (card(g.identities[0]).id == "epiphany_analytica_nations_undivided"
+        || (crate::identity::corp(g) == "epiphany_analytica_nations_undivided"
             && g.identity.corp_used != Some(g.serial))
         || matches!(
             card(stolen).id.as_str(),
@@ -2573,7 +2573,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return shuffle(g, p, index);
             }
             if (p.first.is_some() || index.is_some())
-                && card(g.identities[0]).id == "au_co_the_gold_standard_in_clones"
+                && crate::identity::corp(g) == "au_co_the_gold_standard_in_clones"
             {
                 // A simultaneous hand trash grants one power for the batch.
                 g.servers.clone_power += 1;

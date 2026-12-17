@@ -492,7 +492,7 @@ pub(super) fn suffer(
     // Active player resolves their window first. On Runner turns the new
     // public counter is not visible while they decide on their reactions.
     let clone =
-        source == Side::Corp && card(g.identities[0]).id == "au_co_the_gold_standard_in_clones";
+        source == Side::Corp && crate::identity::corp(g) == "au_co_the_gold_standard_in_clones";
     let delayed_clone = clone && !waiting.is_empty() && g.active == Side::Runner;
     if clone && !delayed_clone {
         g.servers.clone_power = g.servers.clone_power.saturating_add(1);

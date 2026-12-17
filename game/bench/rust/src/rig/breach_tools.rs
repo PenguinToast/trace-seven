@@ -383,7 +383,7 @@ pub(super) fn purge_heliamphora(g: &mut Game, i: usize) {
     if g.run
         .as_ref()
         .is_some_and(|r| r.slot.is_some() && matches!(r.access_server(), "hq" | "archives"))
-        || card(g.identities[0]).id == "au_co_the_gold_standard_in_clones"
+        || crate::identity::corp(g) == "au_co_the_gold_standard_in_clones"
     {
         g.rig.unsupported_purge = true;
         return;

@@ -57,7 +57,7 @@ pub(crate) fn tucana(g: &mut Game, id: CardId) -> Result<bool, &'static str> {
     if matches.next().is_some()
         || !g.servers.power_triggers.is_empty()
         || matches!(
-            card(g.identities[0]).id.as_str(),
+            crate::identity::corp(g),
             "epiphany_analytica_nations_undivided"
                 | "poetri_luxury_brands_all_the_rage"
                 | "thule_subsea_safety_below"

@@ -158,17 +158,15 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
         "envelopment" => p.power = 4,
         "cloud_eater" => p.extra.cloud_eater_rez = Some(g.serial),
         "trebuchet" => {
-            if crate::identity::editorial::available(g) {
+            if crate::identity::editorial::bad_pub(g) {
                 return Err("Unsupported Trebuchet publicity prevention");
             }
-            g.bad_pub += 1;
         }
         // Send a Message explicitly waives all costs, including liability.
         "piranhas" | "valentao" if !matches!(g.phase, Phase::ApproachIce | Phase::Agenda) => {
-            if crate::identity::editorial::available(g) {
+            if crate::identity::editorial::bad_pub(g) {
                 return Err("Unsupported Editorial Division nested Piranhas rez");
             }
-            g.bad_pub += 1;
         }
         "grubber" if !site.0.starts_with("remote") => {
             use crate::identity::editorial::{Resume, available, gain};
@@ -642,7 +640,7 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
     } else if let Some(hand) = a.hand {
         let id = g.deal.corp.hand.remove(hand);
         g.archive(id, false);
-        if card(g.identities[0]).id == "au_co_the_gold_standard_in_clones" {
+        if crate::identity::corp(g) == "au_co_the_gold_standard_in_clones" {
             g.servers.clone_power += 1;
         }
         if card(g.servers.get(g.servers.rez_offer.unwrap()).unwrap().id).id == "hafrun" {

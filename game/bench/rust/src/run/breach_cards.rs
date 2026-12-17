@@ -61,8 +61,7 @@ fn ask_corp(g: &mut Game) {
 
 pub(crate) fn tags(g: &mut Game, n: u8) -> Result<(), &'static str> {
     let install = crate::rig::tags::eligible(g);
-    let reality =
-        card(g.identities[0]).id == "nbn_reality_plus" && g.identity.corp_used != Some(g.serial);
+    let reality = crate::identity::first_tag(g);
     g.tags += n;
     g.identity.access_reality = install || reality;
     if install && crate::rig::tags::interrupt(g, reality)? {
@@ -191,7 +190,7 @@ pub(crate) fn corp_reactions(g: &mut Game, id: CardId) -> Result<(), &'static st
     }
     if phat {
         if matches!(
-            card(g.identities[0]).id.as_str(),
+            crate::identity::corp(g),
             "thule_subsea_safety_below"
                 | "poetri_luxury_brands_all_the_rage"
                 | "epiphany_analytica_nations_undivided"
@@ -236,7 +235,7 @@ fn steal_damage(g: &Game, id: CardId) -> usize {
 
 pub(crate) fn after_steal(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     let c = card(id);
-    let thule = match card(g.identities[0]).id.as_str() {
+    let thule = match crate::identity::corp(g) {
         "poetri_luxury_brands_all_the_rage" if c.id == "send_a_message" => {
             crate::corp::agendas::order_message(g, id);
             return Ok(());

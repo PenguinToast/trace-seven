@@ -181,11 +181,20 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
                     | "leo_construction_labor_solutions"
                     | crate::identity::BANGUN
                     | "the_zwicky_group_invisible_hands"
+                    | "editorial_division_ad_nihilum"
+                    | "ob_superheavy_logistics_extract_export_excel"
+                    | "jinteki_restoring_humanity"
+                    | "epiphany_analytica_nations_undivided"
+                    | "nebula_talent_management_making_stars"
+                    | "haas_bioroid_precision_design"
+                    | "au_co_the_gold_standard_in_clones"
+                    | "nbn_reality_plus"
             ) || !matches!(
                 card(g.identities[1]).id.as_str(),
                 "zahya_sadeghi_versatile_smuggler"
                     | "tao_salonga_telepresence_magician"
                     | "mercury_chrome_libertador"
+                    | "hoshiko_shiro_untold_protagonist"
             ) {
                 return Err("Unsupported Direct Access identity blanking");
             }

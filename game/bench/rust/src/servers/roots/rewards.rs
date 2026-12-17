@@ -33,7 +33,7 @@ pub(super) fn collect(
     if score || g.servers.power_triggers.is_empty() {
         return Ok(());
     }
-    let identity = card(g.identities[0]).id.as_str();
+    let identity = crate::identity::corp(g);
     if identity == "thule_subsea_safety_below"
         || identity == "poetri_luxury_brands_all_the_rage" && !g.deal.corp.hand.is_empty()
         || identity == "epiphany_analytica_nations_undivided"
