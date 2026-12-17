@@ -1003,3 +1003,11 @@ On the 98,304 Runner and 96,256 Corp, all 3,072 games in `plans-c` finished. The
 | Imitation | 197/512 | 271 | 261 | 266 | +0.98 [−0.98, 2.93] |
 
 The combination changed wins versus **normal** play by +0.78 points [−2.15, 3.91] and −0.98 [−3.71, 1.76]. With only unrezzed ice, installing alone lost 10 net wins in 146 eligible Scratch games and 11 in 138 Imitation games. Following through recovered eight and nine respectively. Simply biasing installation decisions may leave the Runner with less tempo and no payoff. There is no consistent gain over ordinary play yet. Keep the manual overrides diagnostic.
+
+### Preparing the first manual training comparison
+
+The native trial uses the same preselected registration order and deal seeds in each lineage. It compares the same compact profile before and after training so a change in the observation encoder or the number of timing choices cannot count as a learning gain. For the separate observation comparison keep the weights fixed and change the encoder only. See [manual PPO](README.md#manual-ppo-on-mixed-registrations) for both commands.
+
+A two-round CPU integration test at 114,688 used the first and last registration of each round. All eight deals passed the streaming audit. Scratch made 1,483 voluntary choices across 3,112 transitions and Imitation made 2,012 across 3,434. All four paired two-deal development panels completed, including the frozen neural controls. This sample checks the workflow only. The first live-source attempt invalidated its panel when the tensor implementation changed. Repeat from an immutable source copy.
+
+Writing state, board and action words directly to an Int16Array removed intermediate flattened arrays. On six recorded deals per lineage, 6,015 observations matched the previous packing byte for byte across 12,153 transitions. Two alternating Bun audit passes took 5.326 s combined with checked direct packing versus 6.038 s previously, an 11.8% reduction on this sample. Scratch alone improved 7.6% and Imitation 15.9%. This measures the CPU replay stage under concurrent load and excludes the GPU updates.

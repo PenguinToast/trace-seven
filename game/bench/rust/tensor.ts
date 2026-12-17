@@ -3,7 +3,7 @@
 import { cards } from '../../catalog.ts'
 import type { Match } from '../../engine.ts'
 import type { View } from '../../types.ts'
-import { encode } from '../neural/encode2.ts'
+import { dimensions, encode } from '../neural/encode2.ts'
 import { enrich } from './live.ts'
 import { captions } from './captions.ts'
 
@@ -102,7 +102,27 @@ export function observation(v: View, opponent: Readonly<Record<string, number>>,
   return row
 }
 
-export function words(row: ReturnType<typeof compact>) {
-  return Int16Array.from([row.board.length, row.actions.length, -1, 0, ...row.state,
-    ...row.board.flat(), ...row.actions.flat(), ...row.board.map(() => -1)])
+export function words({ state, board, actions }: ReturnType<typeof compact>) {
+  const b = board.length, a = actions.length
+  if (!b || !a || b > 0x7fff || a > 0x7fff) throw Error('Invalid policy row counts')
+  const data = new Int16Array(4 + dimensions.state + b * (dimensions.board + 1) + a * dimensions.actions)
+  data[0] = b
+  data[1] = a
+  data[2] = -1 // Unchosen action. The outcome in word 3 starts at zero.
+  // Pack without allocating flattened copies. Check each row separately so
+  // short and long rows cannot cancel out and shift the feature boundaries.
+  let next = 4
+  function write(row: number[], width: number) {
+    if (row.length !== width) throw Error('Invalid policy row width')
+    for (let i = 0; i < width; i++) {
+      const n = row[i]
+      if (!Number.isFinite(n)) throw Error('Missing or invalid policy feature')
+      data[next++] = n
+    }
+  }
+  write(state, dimensions.state)
+  for (let i = 0; i < b; i++) write(board[i], dimensions.board)
+  for (let i = 0; i < a; i++) write(actions[i], dimensions.actions)
+  data.fill(-1, next) // One unknown label per board row.
+  return data
 }

@@ -76,6 +76,23 @@ def contrast(before, after):
                        **difference(new, old, seat, opponents))
 
 
+def evaluate_candidate(args, name, candidate, arm):
+    path = args.directory / name
+    command = [path, '--checkpoint', candidate, '--past', args.past, '--control-cache', args.directory / 'controls',
+               '--games', args.games, '--workers', args.workers, '--parallel', args.parallel,
+               '--runtime', args.runtime, '--deals', args.deals, '--temperature', '.6', '--manual',
+               '--sample', '--deterministic', '--binary', '--headless', '--profile']
+    if ARMS[arm]:
+        command.append('--compact')
+    start = time.monotonic()
+    if panel.run(panel.arguments(list(map(str, command)))):
+        raise RuntimeError('Incomplete development panel')
+    rows = read_rows([path / (o + '.jsonl') for o in FINAL])
+    current = checked(rows, args.games, arm, panel.digest(candidate))
+    print(json.dumps(dict(panel=name, seconds=round(time.monotonic()-start, 2))), flush=True)
+    return current
+
+
 def run(args):
     torch.set_num_threads(2)
     base = schema(2, args.runtime)
@@ -83,7 +100,10 @@ def run(args):
     root.mkdir(parents=True, exist_ok=False)
     lanes = ('scratch', 'imitation')
     frozen = {key: panel.digest(getattr(args, key)) for key in (*lanes, 'past')}
-    pairs = TEXT_PAIRS if args.captions else SUB_PAIRS if args.subroutines else PAIRS
+    if args.native_transfer:
+        pairs = (('v5-pass', 'full'),)
+    else:
+        pairs = TEXT_PAIRS if args.captions else SUB_PAIRS if args.subroutines else PAIRS
     arms = {k: p for k, p in ARMS.items() if any(k in pair for pair in pairs)}
     plan = dict(arguments=vars(args), frozen=frozen, arms=arms, pairs=pairs)
     (root / 'experiment.json').write_text(json.dumps(plan, default=str, indent=2), encoding='utf8')
@@ -100,22 +120,10 @@ def run(args):
                 transfer(source, candidate, base, profile, lane == 'scratch')
             elif load(source, base, 'cpu')[1]['metadata'].get('teacher_free') is not (lane == 'scratch'):
                 raise ValueError('Incorrect policy ancestry')
-            path = root / name
-            command = [path, '--checkpoint', candidate, '--past', args.past, '--control-cache', root / 'controls',
-                       '--games', args.games, '--workers', args.workers, '--parallel', args.parallel,
-                       '--runtime', args.runtime, '--deals', args.deals, '--temperature', '.6', '--manual',
-                       '--sample', '--deterministic', '--binary', '--headless', '--profile']
-            if profile:
-                command.append('--compact')
-            start = time.monotonic()
-            if panel.run(panel.arguments(list(map(str, command)))):
-                raise RuntimeError('Incomplete development panel')
-            rows = read_rows([path / (o + '.jsonl') for o in FINAL])
-            current = checked(rows, args.games, arm, panel.digest(candidate))
+            current = evaluate_candidate(args, name, candidate, arm)
             if panels and next(iter(panels.values()))[0] != current[0]:
                 raise ValueError('Reference changed during observation study')
             panels[lane, arm] = current
-            print(json.dumps(dict(panel=name, seconds=round(time.monotonic()-start, 2))), flush=True)
             for new, old in pairs:
                 if new != arm:
                     continue
@@ -133,8 +141,11 @@ if __name__ == '__main__':
         p.add_argument('--' + role, type=Path, required=True)
     p.add_argument('--runtime', default='node')
     p.add_argument('--deals', required=True)
-    p.add_argument('--subroutines', action='store_true', help='Compare v4 against v3 and full')
-    p.add_argument('--captions', action='store_true', help='Compare v5 against v4 and full')
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument('--subroutines', action='store_true', help='Compare v4 against v3 and full')
+    mode.add_argument('--captions', action='store_true', help='Compare v5 against v4 and full')
+    mode.add_argument('--native-transfer', action='store_true',
+                      help='Compare compact 5 with forced passes bypassed to the full model on manual timing')
     p.add_argument('--games', type=positive, default=24)
     p.add_argument('--workers', type=positive, default=3)
     p.add_argument('--parallel', type=positive, default=96)

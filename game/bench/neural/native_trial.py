@@ -1,0 +1,155 @@
+"""Paired, audited manual-window PPO pilot on two independent policy lineages."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+import torch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from collect import positive, sim_command
+from model import load, schema
+from native import SCRIPT, schedules
+from panel import digest
+from profile_trial import ARMS, contrast, evaluate_candidate, transfer
+
+ARM = 'v5-pass'
+RATES = {'scratch': 3e-6, 'imitation': 6e-6}
+
+
+def summary(folder, rounds, lane, elapsed):
+    """Count each accepted game once. Include every retry and audit in elapsed time."""
+    records = [json.loads(line) for line in folder.with_suffix('.log').read_bytes().splitlines()]
+    updates = [r for r in records if 'iteration' in r]
+    times = [r['total_s'] for r in records if 'total_s' in r]
+    if len(times) != len(rounds) or len(updates) != len(rounds):
+        raise ValueError('Incomplete native output')
+    totals = dict(games=0, steps=0, decisions=0, replayed=0, disputed=0,
+                  native_s=0., recovery_s=0., audit_s=0.)
+    for i, (spec, record) in enumerate(zip(rounds, updates, strict=True)):
+        file = folder / f'{i:04d}.json'
+        snapshot = json.loads(file.read_bytes())
+        audit = json.loads(file.with_suffix('.audit.json').read_bytes())
+        evidence = audit['checked']
+        n = spec['games']
+        if (not audit['streamed'] or not snapshot['forced_passes'] or not snapshot['captions']
+                or any(snapshot[k] != v for k, v in spec.items())
+                or record['iteration'] != i or record['games'] != n
+                or record['teacher_free'] is not (lane == 'scratch')
+                or [row['deal'] for row in evidence] != list(range(n))
+                or any(row['winner'] not in ('corp', 'runner') for row in evidence)
+                or sum(row['winner'] == 'corp' for row in evidence) != record['corp_wins']):
+            raise ValueError('Changed registration, ancestry or incomplete audit')
+        totals['games'] += n
+        totals['steps'] += sum(row['steps'] for row in evidence)
+        totals['decisions'] += record['decisions']
+        for k in ('replayed', 'disputed'):
+            totals[k] += len(audit[k])
+        for k in ('native_s', 'recovery_s', 'audit_s'):
+            totals[k] += audit[k]
+    return dict(**totals, wall_s=elapsed, iterations_s=sum(times), games_s=totals['games']/elapsed,
+                decisions_s=totals['decisions']/elapsed)
+
+
+def run(args):
+    torch.set_num_threads(2)
+    root = args.directory
+    base = schema(2, args.runtime)
+    command = [*sim_command(args.runtime)[:-1], SCRIPT.with_name('policy_probe.ts'), '--seed', args.seed,
+               '--rounds', str(args.iterations), '--shards', '1', '--shard', '0']
+    raw = subprocess.check_output(command)
+    if args.smoke:
+        manifest = json.loads(raw)
+        for item in manifest['rounds']:
+            item.update(games=2, parallel=2, pairs=[item['pairs'][0], item['pairs'][-1]])
+        raw = json.dumps(manifest).encode()
+    rounds = schedules(json.loads(raw), args.iterations, args.slots)
+    frozen = {k: digest(getattr(args, k)) for k in (*RATES, 'past', 'exe')}
+    root.mkdir(parents=True, exist_ok=False)
+    schedule = root / 'workload.json'
+    schedule.write_bytes(raw)
+    plan = dict(arguments=vars(args), rates=RATES, frozen=frozen, workload=digest(schedule), arm=ARM)
+    (root / 'experiment.json').write_text(json.dumps(plan, default=str, indent=2), encoding='utf8')
+
+    def verify():
+        if (digest(schedule) != plan['workload']
+                or any(digest(getattr(args, k)) != v for k, v in frozen.items())):
+            raise ValueError('A frozen input changed during the trial')
+
+    for lane in RATES:
+        transfer(getattr(args, lane), root / (lane + '.pt'), base, ARMS[ARM], lane == 'scratch')
+    verify()
+    if args.validate:
+        print('Validated both policies and', sum(r['games'] for r in rounds), 'registrations per lane')
+        return
+    performance, candidates = {}, {}
+    for lane, rate in RATES.items():
+        folder = root / lane
+        opts = [sys.executable, '-B', '-u', Path(__file__).with_name('native.py'), schedule, folder,
+                '--checkpoint', root / (lane + '.pt'), '--runtime', args.runtime, '--exe', args.exe,
+                '--captions', '--forced-passes', '--stream-audit', '--repair-mismatches',
+                '--audit-workers', args.workers, '--parallel', args.slots, '--iterations', args.iterations,
+                '--lr', rate, '--kl-penalty', .2, '--entropy', .003, '--length', 16, '--batch', 1024,
+                '--seed', 17, '--epochs', 2, '--resident', '--device', args.device]
+        if args.device == 'cuda':
+            opts.extend(['--bf16', '--cuda-graphs', '--compact-graphs'])
+        env = dict(os.environ, TRACE7_POLICY_THREADS=str(args.threads))
+        start = time.monotonic()
+        with folder.with_suffix('.log').open('xb') as f:
+            subprocess.run(list(map(str, opts)), stdout=f, check=True, env=env)
+        verify()
+        performance[lane] = summary(folder, rounds, lane, time.monotonic()-start)
+        print(json.dumps(dict(lane=lane, **performance[lane])), flush=True)
+        before = root / (lane + '.pt')
+        after = folder / f'{len(rounds)-1:04d}.pt'
+        saved = json.loads((folder / 'args.json').read_bytes())
+        model, state = load(after, dict(base, profile=ARMS[ARM]), 'cpu')
+        if (saved['checkpoint_sha256'] != digest(before) or saved['workload_sha256'] != plan['workload']
+                or state['metadata']['teacher_free'] is not (lane == 'scratch')
+                or state['metadata']['games'] != performance[lane]['games']
+                or not all(torch.isfinite(p).all() for p in model.parameters())):
+            raise ValueError('Invalid native weights or checkpoint ancestry')
+        candidates[lane] = before, after
+    (root / 'performance.json').write_text(json.dumps(performance, indent=2), encoding='utf8')
+
+    baseline, comparisons = None, []
+    for lane, (before, after) in candidates.items():
+        verify()
+        old = evaluate_candidate(args, lane + '-before', before, ARM)
+        new = evaluate_candidate(args, lane + '-after', after, ARM)
+        verify()
+        if baseline is not None:
+            list(contrast(baseline, old))
+        baseline = old
+        result = dict(lane=lane, rows=list(contrast(old, new)))
+        comparisons.append(result)
+        print(json.dumps(result, allow_nan=False), flush=True)
+    (root / 'comparisons.json').write_text(json.dumps(comparisons, indent=2, allow_nan=False), encoding='utf8')
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('directory', type=Path)
+    for key in (*RATES, 'past', 'exe'):
+        p.add_argument('--' + key, type=Path, required=True)
+    p.add_argument('--runtime', default='node')
+    p.add_argument('--seed', required=True, help='Training deal prefix')
+    p.add_argument('--deals', required=True, help='Separate development deal prefix')
+    p.add_argument('--workers', type=positive, default=12)
+    p.add_argument('--threads', type=positive, default=6)
+    p.add_argument('--iterations', type=positive, default=8)
+    p.add_argument('--slots', type=positive, default=384)
+    p.add_argument('--smoke', action='store_true', help='Use the first and last deals of each round')
+    p.add_argument('--games', type=positive, default=144)
+    p.add_argument('--parallel', type=positive, default=144)
+    p.add_argument('--device', choices=('cuda', 'cpu'), default='cuda')
+    p.add_argument('--validate', action='store_true', help='Only prepare and verify the two initial policies')
+    args = p.parse_args()
+    if not args.deals or not args.seed or args.seed == args.deals:
+        p.error('Choose different training and development deal prefixes')
+    if args.smoke:
+        args.slots = 2
+    run(args)
