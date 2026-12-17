@@ -281,7 +281,16 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
     }
     if let Some(id) = incoming(g) {
         if card(id).id == "stoke_the_embers" && g.effect.hand.is_none() {
-            return Err("Unsupported Stoke the Embers install from outside HQ");
+            if matches!(
+                card(g.identities[0]).id.as_str(),
+                crate::identity::BANGUN | "a_teia_ip_recovery"
+            ) || g.identity.top.is_some()
+            {
+                return Err("Unsupported simultaneous Stoke the Embers install triggers");
+            }
+            // The operation will resume only after any replacement, reveal
+            // and advancement decisions have been made.
+            g.effect.stoke = true;
         }
         servers::install(
             g,
@@ -333,6 +342,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 return Err("Unsupported stolen card recovery");
             }
             g.effect.recovered = Some(g.scored[1].remove(slot));
+            crate::corp::agendas::removed(g, Side::Runner, slot);
             g.points[1] -= g.effect.credits - i16::from(card(id).id == "let_them_dream");
         }
         ("pivot", _) if a.id.is_some_and(|id| card(id).kind == Kind::Operation) => {
@@ -395,8 +405,8 @@ pub(super) fn installed(g: &mut Game, name: &str) -> Result<(), &'static str> {
             }
             return end_mitosis(g, None);
         }
-        "kakurenbo" => g.servers.get_mut(site).unwrap().advancement = 2,
-        "ip_enforcement" if g.tags > 0 => g.servers.get_mut(site).unwrap().advancement = 1,
+        "kakurenbo" => g.servers.get_mut(site).unwrap().advancement += 2,
+        "ip_enforcement" if g.tags > 0 => g.servers.get_mut(site).unwrap().advancement += 1,
         "trust_operation" => free_rez(g, site)?,
         _ => {}
     }

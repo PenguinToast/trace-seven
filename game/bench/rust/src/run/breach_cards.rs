@@ -15,7 +15,9 @@ pub(crate) fn on_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
             .unwrap()
     });
     let archived = !r.root && r.access_server() == "archives";
-    if root.is_some_and(|p| p.faceup()) && card(g.identities[0]).id == crate::identity::BANGUN {
+    if root.is_some_and(|p| p.faceup())
+        && crate::identity::text(g, Side::Corp) == crate::identity::BANGUN
+    {
         crate::encounter::reactions::meat(g, 2, crate::encounter::Resume::Bangun)?;
         if g.winner.is_none() && g.phase != Phase::Damage {
             tags(g, 1)?;
@@ -24,10 +26,10 @@ pub(crate) fn on_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     }
     match card(id).id.as_str() {
         "angelique_garza_correa" if root.is_some_and(|p| p.rezzed) && g.credits[0] >= 2 => {
-            return Err("Unsupported Angelique ambush");
+            ask_corp(g);
         }
         "urtica_cipher" if r.root => ambush(g, 2 + usize::from(root.unwrap().advancement), false)?,
-        "mr_hendrik" if r.root => return Err("Unsupported Mr Hendrik payment"),
+        "mr_hendrik" if r.root && g.credits[0] >= 2 => ask_corp(g),
         "ganked"
             if !archived
                 && g.servers
@@ -58,10 +60,15 @@ fn ask_corp(g: &mut Game) {
 }
 
 pub(crate) fn tags(g: &mut Game, n: u8) -> Result<(), &'static str> {
-    crate::identity::check_tag_install(g)?;
+    let install = crate::rig::tags::eligible(g);
+    let reality =
+        card(g.identities[0]).id == "nbn_reality_plus" && g.identity.corp_used != Some(g.serial);
     g.tags += n;
-    if card(g.identities[0]).id == "nbn_reality_plus" && g.identity.corp_used != Some(g.serial) {
-        g.identity.access_reality = true;
+    g.identity.access_reality = install || reality;
+    if install && crate::rig::tags::interrupt(g, reality)? {
+        return Ok(());
+    }
+    if reality {
         crate::identity::ask_reality(g);
     }
     Ok(())
@@ -86,6 +93,9 @@ pub(super) fn steal_fee(g: &Game, p: &Card) -> i16 {
 }
 
 pub(super) fn extra_cost(g: &Game, p: &Card) -> bool {
+    if free(g, p) {
+        return false;
+    }
     steal_fee(g, p) > 0
         || matches!(
             p.id.as_str(),
@@ -93,7 +103,22 @@ pub(super) fn extra_cost(g: &Game, p: &Card) -> bool {
         )
 }
 
+fn free(g: &Game, p: &Card) -> bool {
+    g.run
+        .as_ref()
+        .is_some_and(|r| r.free_agendas.iter().any(|&id| card(id).id == p.id))
+}
+
 pub(super) fn agenda_options(g: &Game, p: &Card, out: &mut Vec<Action>) {
+    if free(g, p) {
+        out.push(Action {
+            kind: "choice",
+            access: Some("steal"),
+            credit_cost: Some(0),
+            ..Default::default()
+        });
+        return;
+    }
     let fee = steal_fee(g, p);
     let allowed = crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= fee
         && match p.id.as_str() {
@@ -121,15 +146,19 @@ pub(super) fn agenda_options(g: &Game, p: &Card, out: &mut Vec<Action>) {
 pub(super) fn steal(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     let c = card(id);
     let r = g.run.as_ref().unwrap();
-    if c.id == "project_vacheron" && (r.root || r.access_server() != "archives") {
-        return Err("Unsupported delayed Project Vacheron points");
-    }
-    let points =
-        i16::from(c.points.ok_or("Missing agenda value")?) - i16::from(c.id == "let_them_dream");
+    let vacheron = c.id == "project_vacheron" && (r.root || r.access_server() != "archives");
+    let points = if vacheron {
+        0
+    } else {
+        i16::from(c.points.ok_or("Missing agenda value")?) - i16::from(c.id == "let_them_dream")
+    };
     let win = g.points[1] + points >= i16::from(g.goals[1]);
     super::remove_accessed(g, win)?;
     g.run.as_mut().unwrap().stolen = true;
     g.rig.stole = true;
+    if vacheron {
+        g.identity.agendas.vacheron.push((g.scored[1].len(), 4));
+    }
     g.scored[1].push(id);
     g.points[1] += points;
     if win {
@@ -151,7 +180,11 @@ pub(crate) fn corp_reactions(g: &mut Game, id: CardId) -> Result<(), &'static st
     g.phase = Phase::Access;
     g.side = Side::Runner;
     let server = g.run.as_ref().unwrap().server;
-    if crate::servers::roots::on_agenda(g, server, false)? {
+    let phat = crate::servers::roots::on_agenda(g, server, false)?;
+    if crate::servers::roots::vera(g, id, phat)? {
+        return Ok(());
+    }
+    if phat {
         if matches!(
             card(g.identities[0]).id.as_str(),
             "thule_subsea_safety_below"
@@ -169,9 +202,19 @@ pub(crate) fn corp_reactions(g: &mut Game, id: CardId) -> Result<(), &'static st
             _ => 0,
         };
         g.servers.agenda_turn = Some(g.serial);
+        if !g.servers.power_triggers.is_empty() {
+            if damage > 0 {
+                return Err("Unsupported simultaneous agenda damage, Phat and power triggers");
+            }
+            if crate::servers::roots::rewards::order(g, id, None)? {
+                return Ok(());
+            }
+        }
         return crate::servers::roots::phat(g, Some(id), damage);
     }
-    if crate::servers::roots::rewards::order(g, id, None)? || crate::identity::top::on_steal(g, id)
+    if crate::corp::agendas::research::tucana(g, id)?
+        || crate::servers::roots::rewards::order(g, id, None)?
+        || crate::identity::top::on_steal(g, id)
     {
         return Ok(());
     }
@@ -290,6 +333,49 @@ pub(super) fn pay_thule(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let r = g.run.as_ref().unwrap();
+    if r.include_root {
+        if a.answer.ok_or("Missing breach inclusion decision")? {
+            let server = r.access_server();
+            let root = g
+                .servers
+                .iter()
+                .find(|s| s.id == server)
+                .and_then(|s| s.root.len().checked_sub(1))
+                .ok_or("Missing newly installed root")?;
+            let r = g.run.as_mut().unwrap();
+            r.roots.push(root);
+            r.total += 1;
+        }
+        g.run.as_mut().unwrap().include_root = false;
+        g.phase = Phase::Access;
+        return super::next(g);
+    }
+    if let Some((id, draw)) = r.trash_reward {
+        let mut menu = vec![];
+        options(g, &mut menu);
+        if g.side != Side::Corp || !menu.contains(&a) {
+            return Err("Invalid Corp trash payout");
+        }
+        if a.answer == Some(true) {
+            if card(id).id == "calvin_b4l3y" {
+                if g.deal.draw(true, 2).is_err() {
+                    g.winner = Some(Side::Runner);
+                    g.phase = Phase::Finished;
+                    g.reason = Some("exhaustion");
+                    return Ok(());
+                }
+            } else {
+                g.credits[0] += 2;
+            }
+        }
+        g.run.as_mut().unwrap().trash_reward = None;
+        g.side = Side::Runner;
+        g.phase = Phase::Access;
+        if draw {
+            g.deal.draw(false, 1)?;
+        }
+        return super::after_trash(g, id);
+    }
     if r.stolen_focus.is_some() {
         if !a.answer.ok_or("Missing Thule payment decision")? {
             return core_then_next(g);
@@ -331,6 +417,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return steal(g, id);
     }
     let yes = a.answer.ok_or("Missing access decision")?;
+    let paying = g.side == Side::Corp;
     let root = r.root.then(|| {
         g.servers
             .get((r.access_server(), false, r.slot.unwrap()))
@@ -362,6 +449,28 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 ambush(g, 3, false)?;
             }
         }
+        "angelique_garza_correa" => {
+            if yes {
+                g.credits[0] -= 2;
+                crate::encounter::reactions::meat(g, 2, crate::encounter::Resume::Ambush)?;
+            }
+        }
+        "mr_hendrik" => {
+            if paying {
+                if !yes {
+                    return Ok(());
+                }
+                g.credits[0] -= 2;
+                if g.clicks[1] > 0 {
+                    g.phase = Phase::AccessChoice;
+                    return Ok(());
+                }
+            } else if yes {
+                g.clicks[1] = 0;
+                return Ok(());
+            }
+            ambush(g, 1, true)?;
+        }
         "cerebral_overwriter" if yes => {
             g.credits[0] -= 3;
             let n = usize::from(root.unwrap().advancement);
@@ -377,6 +486,14 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
     let r = g.run.as_ref().unwrap();
+    if r.include_root {
+        out.extend([true, false].map(|answer| Action {
+            kind: "choice",
+            answer: Some(answer),
+            ..Action::default()
+        }));
+        return;
+    }
     let name = r.focused(g).map(|id| card(id).id.as_str());
     if name == Some("sds_drone_deployment") {
         for (i, p) in g.rig.pieces.iter().enumerate() {
@@ -399,7 +516,10 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
         }));
     } else {
         let purpose = match name {
+            Some("mr_hendrik") if g.side == Side::Runner => None,
             Some("mavirus") => Some("purge"),
+            Some("calvin_b4l3y") => Some("draw"),
+            Some("nanoetching_matrix") => None,
             None => None,
             _ => Some("optional"),
         };
@@ -450,6 +570,95 @@ mod tests {
 
     fn choose(g: &mut Game, index: usize) {
         g.apply(menu(g)[index]).unwrap();
+    }
+
+    #[test]
+    fn poetri_can_offer_a_new_root_without_disclosing_it_before_inclusion() {
+        let mut g = rd(&["ontological_dependence"]);
+        g.identities[0] = id("poetri_luxury_brands_all_the_rage").unwrap();
+        let upgrade = id("manegarm_skunkworks").unwrap();
+        g.deal.corp.hand = vec![upgrade];
+        let steal = menu(&g)
+            .into_iter()
+            .find(|a| a.access == Some("steal"))
+            .unwrap();
+        g.apply(steal).unwrap();
+        let target = menu(&g).into_iter().find(|a| a.hand == Some(0)).unwrap();
+        g.apply(target).unwrap();
+        let site = menu(&g)
+            .into_iter()
+            .find(|a| a.server == Some("rd"))
+            .unwrap();
+        g.apply(site).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::AccessChoice, Side::Runner));
+        let options = menu(&g);
+        assert_eq!(options.len(), 2);
+        assert!(options.iter().all(|a| a.id.is_none() && a.answer.is_some()));
+        assert!(!g.servers.get(("rd", false, 0)).unwrap().seen);
+        for a in options {
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            if a.answer == Some(true) {
+                let r = branch.run.as_ref().unwrap();
+                assert_eq!(r.visible_access(&branch), Some(upgrade));
+                assert_eq!((r.index, r.total), (2, 2));
+            } else {
+                assert!(branch.run.is_none());
+                assert!(!branch.servers.get(("rd", false, 0)).unwrap().seen);
+            }
+        }
+    }
+
+    #[test]
+    fn rezzed_assets_offer_rewards_from_archives_before_access_resumes() {
+        for name in ["calvin_b4l3y", "nanoetching_matrix"] {
+            let mut g = test_game(Side::Corp, &[name], 3, 10);
+            let play = menu(&g)
+                .into_iter()
+                .find(|a| a.kind == "play" && a.server == Some("new"))
+                .unwrap();
+            g.apply(play).unwrap();
+            g.active = Side::Runner;
+            g.side = Side::Runner;
+            g.credits[1] = 10;
+            for rezzed in [true, false] {
+                let mut branch = g.clone();
+                branch.servers.sites.last_mut().unwrap().root[0].rezzed = rezzed;
+                branch.run = Some(Run {
+                    server: "remote1",
+                    roots: vec![0],
+                    ..Run::default()
+                });
+                begin_access(&mut branch).unwrap();
+                let trash = menu(&branch)
+                    .into_iter()
+                    .find(|a| a.access == Some("trash"))
+                    .unwrap();
+                branch.apply(trash).unwrap();
+                assert_eq!(branch.discard[0], vec![id(name).unwrap()]);
+                if rezzed {
+                    assert_eq!(
+                        (branch.phase, branch.side),
+                        (Phase::AccessChoice, Side::Corp)
+                    );
+                    assert_eq!(
+                        branch.run.as_ref().unwrap().visible_access(&branch),
+                        id(name).ok()
+                    );
+                    choose(&mut branch, 0);
+                    assert_eq!(
+                        branch.credits[0],
+                        if name == "nanoetching_matrix" { 12 } else { 10 }
+                    );
+                    assert_eq!(
+                        branch.deal.corp.hand.len(),
+                        if name == "calvin_b4l3y" { 2 } else { 0 }
+                    );
+                }
+                assert!(branch.run.is_none());
+                assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Runner));
+            }
+        }
     }
 
     #[test]
@@ -789,10 +998,24 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_delayed_points_do_not_become_an_immediate_win() {
+    fn vacheron_delays_victory_for_four_runner_turns_and_orders_duplicate_copies() {
         let mut g = rd(&["project_vacheron"]);
         g.points[1] = 6;
-        assert!(g.apply(menu(&g)[0]).is_err());
-        assert!(g.winner.is_none() && g.scored[1].is_empty());
+        choose(&mut g, 0);
+        assert_eq!(g.points[1], 6);
+        assert_eq!(g.scored[1], [id("project_vacheron").unwrap()]);
+        for _ in 0..3 {
+            crate::servers::roots::turn::after_runner_start(&mut g);
+            assert!(g.winner.is_none());
+        }
+        g.scored[1].push(id("project_vacheron").unwrap());
+        g.identity.agendas.vacheron.push((1, 4));
+        crate::servers::roots::turn::after_runner_start(&mut g);
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(menu(&g)[0].runner_score, Some(0));
+        assert_eq!(menu(&g)[1].runner_score, Some(1));
+        choose(&mut g, 0);
+        assert_eq!((g.winner, g.reason), (Some(Side::Runner), Some("points")));
+        assert_eq!(g.identity.agendas.vacheron, [(1, 4)]);
     }
 }

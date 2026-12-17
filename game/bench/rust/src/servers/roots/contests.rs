@@ -40,7 +40,8 @@ fn open(g: &mut Game, name: &str) -> Result<bool, &'static str> {
     if sources.next().is_some()
         || name == NISEI
             && (active(g, Some(server), "anoetic_void")
-                || active(g, Some(server), "manegarm_skunkworks"))
+                || active(g, Some(server), "manegarm_skunkworks")
+                || active(g, Some(server), "cayambe_grid"))
         || name == SEIS
             && (card(g.identities[0]).id.starts_with("pravdivost_") || g.delayed.lockdown.is_some())
     {

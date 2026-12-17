@@ -104,7 +104,9 @@ fn rewards(g: &mut Game, companion: bool, hardware: bool, empties: Vec<usize>) {
     let keiko = companion && g.rig.companion.replace(g.serial) != Some(g.serial);
     if first || keiko {
         for (i, p) in g.rig.pieces.iter().enumerate() {
-            if (first && card(p.id).id == "the_twinning") || (keiko && card(p.id).id == "keiko") {
+            if (first && card(p.id).id == "the_twinning" && !super::muted(g, i))
+                || (keiko && card(p.id).id == "keiko")
+            {
                 g.rig.spend_order.push(i);
             }
         }
@@ -179,11 +181,15 @@ impl Purpose {
 }
 
 pub(super) fn eligible(g: &Game, purpose: Purpose, index: usize) -> bool {
+    if super::muted(g, index) {
+        return false;
+    }
     let id = g.rig.pieces[index].id;
     if purpose.stealth() && !super::programs::matches(id, "stealth") {
         return false;
     }
     match card(id).id.as_str() {
+        "urban_art_vernissage" => matches!(purpose, Purpose::Install(_)),
         "azimat" => purpose == Purpose::Trash,
         "mantle" => purpose.stealth() || matches!(purpose, Purpose::Ability | Purpose::Hardware),
         "mystic_maemi" => purpose == Purpose::Play,
@@ -203,7 +209,9 @@ pub(super) fn eligible(g: &Game, purpose: Purpose, index: usize) -> bool {
             .is_some_and(|r| !r.ended && super::central(r.server) != 0),
         "trickster_taka" => purpose.breaker() && g.run.as_ref().is_some_and(|r| !r.ended),
         "fencer_fueno" => g.run.as_ref().is_some_and(|r| r.successful && !r.ended),
-        "penumbral_toolkit" | "touchstone" => g.run.as_ref().is_some_and(|r| !r.ended),
+        "penumbral_toolkit" | "touchstone" | "methuselah" => {
+            g.run.as_ref().is_some_and(|r| !r.ended)
+        }
         _ => false,
     }
 }
@@ -396,7 +404,9 @@ pub(crate) fn pay(
             })
             .map(|(site, _)| site);
         if let Some(site) = grid {
-            if !purpose.breaker() {
+            if !purpose.breaker()
+                && !matches!(g.phase, super::Phase::Access | super::Phase::Funding)
+            {
                 return Err("Unsupported Shackleton interruption outside breaker activation");
             }
             g.rig.shackleton = Some(site);

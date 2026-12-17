@@ -5,6 +5,8 @@ use super::{Action, CardId, Game, Kind, Phase, RUNNER, Side, card, programs};
 pub(super) fn memory(id: CardId) -> u8 {
     match card(id).id.as_str() {
         "pennyshaver"
+        | "aniccam"
+        | "rotary"
         | "dzmz_optimizer"
         | "t400_memory_diamond"
         | "hermes"
@@ -65,7 +67,11 @@ pub(super) fn installed(
     let virus_trigger = virus
         && g.rig.pieces.iter().enumerate().any(|(i, p)| {
             (card(p.id).id == "cookbook" && !super::muted(g, i))
-                || (first_virus && card(p.id).id == "avgustina_ivanovskaya")
+                || (first_virus
+                    && matches!(
+                        card(p.id).id.as_str(),
+                        "avgustina_ivanovskaya" | "the_nihilist"
+                    ))
         });
     let az = super::az_applies(g, id) && g.rig.az_discount != Some(g.serial);
     let environment = matches!(card(id).kind, Kind::Program | Kind::Hardware)
@@ -84,9 +90,30 @@ pub(super) fn installed(
         && !g.deal.runner.deck.is_empty()
         && g.rig.pieces.iter().any(|p| card(p.id).id == "bling");
     let groove = g.delayed.groove.filter(|_| card(id).cost.unwrap_or(0) > 0);
-    if !virus_trigger && !environment && !az && !lily && !masterwork && !bling && groove.is_none() {
-        if card(id).id == "read_write_share" {
+    let topan = super::offers::via_topan(g);
+    if topan
+        && matches!(
+            card(id).id.as_str(),
+            "borrowed_goods" | "the_class_act" | "valentina_ferreira_carvalho" | "muse"
+        )
+    {
+        return Err("Unsupported additional Topan install reaction");
+    }
+    if !topan
+        && !virus_trigger
+        && !environment
+        && !az
+        && !lily
+        && !masterwork
+        && !bling
+        && groove.is_none()
+    {
+        if card(id).id == "asmund_pudlat" {
+            super::upkeep::search(g, g.rig.pieces.len() - 1, None);
+        } else if card(id).id == "read_write_share" {
             super::nested::share(g, g.rig.pieces.len() - 1, false);
+        } else if card(id).id == "gamedragon_pro" {
+            super::nested::dragon(g, g.rig.pieces.len() - 1, false);
         } else if card(id).id == "boomerang" {
             super::nested::mark_ice(g, g.rig.pieces.len() - 1);
         } else if card(id).id == "muse" {
@@ -120,22 +147,64 @@ pub(super) fn installed(
         && !lily
         && !masterwork
         && (g.rig.offer.is_some() || g.rig.nested.resume().is_some());
-    if (g.resolving.is_some_and(|id| card(id).id != "the_price") && !run_hardware && !paid_bling)
-        || (g.run.is_some() && !paid_lily && !run_hardware && !paid_bling)
+    let in_muse = g.rig.muse_pending.is_some() || card(id).id == "muse";
+    let paid_cookbook = virus_trigger
+        && !environment
+        && !az
+        && !lily
+        && !masterwork
+        && !bling
+        && g.rig
+            .offer
+            .is_some_and(|o| card(o.source).id == "simulchip")
+        && !g.rig.pieces.iter().any(|p| {
+            matches!(
+                card(p.id).id.as_str(),
+                "avgustina_ivanovskaya" | "the_nihilist"
+            )
+        });
+    let passive_environment = environment
+        && (card(id).id == "madani"
+            || g.rig.offer.is_some_and(|offer| {
+                let source = card(offer.source).id.as_str();
+                match card(id).id.as_str() {
+                    "azimat" => source.starts_with("arissana_"),
+                    "rising_tide" => source == "self_modifying_code",
+                    "simulchip" => source == "pantograph",
+                    _ => false,
+                }
+            }))
+        && !az
+        && !bling
+        && !masterwork
+        && groove.is_none()
+        && g.rig
+            .pieces
+            .iter()
+            .filter(|p| card(p.id).id == "environmental_testing")
+            .count()
+            == 1;
+    if (g.resolving.is_some_and(|id| card(id).id != "the_price")
+        && !run_hardware
+        && !paid_bling
+        && !in_muse
+        && !passive_environment)
+        || (g.run.is_some()
+            && !paid_lily
+            && !paid_cookbook
+            && !run_hardware
+            && !paid_bling
+            && !in_muse
+            && !passive_environment)
         || !g.rig.triggers.is_empty()
         || matches!(
             card(id).id.as_str(),
             "pan_weave"
-                | "wake_implant_v2a_jrj"
                 | "hippocampic_mechanocytes"
                 | "begemot"
-                | "marrow"
                 | "ghosttongue"
                 | "zenit_chip_jz_2mj"
-                | "basilar_synthgland_2kvj"
                 | "keiko"
-                | "muse"
-                | "read_write_share"
         )
     {
         return Err("Unsupported simultaneous Runner install effects");
@@ -155,14 +224,15 @@ pub(super) fn installed(
         },
     };
     if counters.virus.is_some()
+        || matches!(card(id).id.as_str(),"gamedragon_pro"|"marrow"|"basilar_synthgland_2kvj"|"read_write_share")
         || counters.power.is_some()
         || counters.credit > 0
         // These install triggers enter the queue even without a live target.
-        || matches!(card(id).id.as_str(),"boomerang"|"hush"|"debbie_downtown_moreira"|"valentina_ferreira_carvalho")
+        || matches!(card(id).id.as_str(),"muse"|"wake_implant_v2a_jrj"|"asmund_pudlat"|"boomerang"|"hush"|"debbie_downtown_moreira"|"valentina_ferreira_carvalho")
     {
         g.rig.triggers.push(super::Trigger::Installed(i));
     }
-    if az {
+    if az || topan {
         g.rig.triggers.push(super::Trigger::Identity);
     }
     for (n, p) in g.rig.pieces.iter().enumerate() {
@@ -171,7 +241,11 @@ pub(super) fn installed(
             || masterwork && card(p.id).id == "masterwork_v37"
             || bling && card(p.id).id == "bling"
             || virus && card(p.id).id == "cookbook" && !super::muted(g, n)
-            || first_virus && card(p.id).id == "avgustina_ivanovskaya"
+            || first_virus
+                && matches!(
+                    card(p.id).id.as_str(),
+                    "avgustina_ivanovskaya" | "the_nihilist"
+                )
         {
             g.rig.triggers.push(super::Trigger::Installed(n));
         }
@@ -183,9 +257,16 @@ pub(super) fn installed(
             .ok_or("Unsupported In the Groove after heap removal")?;
         g.rig.triggers.push(super::Trigger::Groove(event, slot));
     }
+    let installing_event = g.phase == Phase::Effect && g.resolving.is_some();
     g.rig.install_triggers = Some(counters);
     super::advance_triggers(g)?;
-    if g.rig.triggers.is_empty() && g.phase != Phase::Effect && g.rig.challenge.is_none() {
+    if g.rig.triggers.is_empty()
+        && (g.phase != Phase::Effect || installing_event)
+        && g.phase != Phase::Damage
+        && g.rig.drawing.is_none()
+        && g.rig.challenge.is_none()
+        && g.rig.upkeep_choice.is_none()
+    {
         g.rig.install_triggers = None;
     }
     Ok(())
@@ -201,7 +282,31 @@ pub(super) fn resolve_install(
         if !g.deal.runner.deck.is_empty() {
             super::nested::bling(g, i);
         }
+    } else if card(p.id).id == "muse" {
+        super::nested::muse(g, i);
+    } else if card(p.id).id == "read_write_share" {
+        super::nested::share(g, i, false);
+    } else if card(p.id).id == "wake_implant_v2a_jrj" {
+        crate::encounter::take(
+            g,
+            1,
+            false,
+            Side::Runner,
+            crate::encounter::Resume::InstallQueue(super::choice_phase(g)),
+        )?;
+    } else if matches!(card(p.id).id.as_str(), "marrow" | "basilar_synthgland_2kvj") {
+        let amount = if card(p.id).id == "marrow" { 1 } else { 2 };
+        crate::encounter::take(
+            g,
+            amount,
+            true,
+            Side::Runner,
+            crate::encounter::Resume::InstallQueue(super::choice_phase(g)),
+        )?;
     } else if card(p.id).id == "masterwork_v37" {
+        if super::draw::interrupt(g, 1, super::draw::Resume::Success { credits: 0 })? {
+            return Ok(());
+        }
         if matches!(g.phase, Phase::Action | Phase::Response)
             && g.run.is_none()
             && g.resolving.is_none()
@@ -212,6 +317,10 @@ pub(super) fn resolve_install(
         } else {
             g.deal.draw(false, 1)?;
         }
+    } else if card(p.id).id == "the_nihilist" {
+        *p.virus.get_or_insert(0) += 2;
+    } else if card(p.id).id == "asmund_pudlat" {
+        super::upkeep::search(g, i, None);
     } else if card(p.id).id == "avgustina_ivanovskaya" {
         super::challenge::Sabotage::Avgustina.begin(g);
     } else if card(p.id).id == "cookbook" {
@@ -220,6 +329,8 @@ pub(super) fn resolve_install(
         super::nested::lilypad(g, i);
     } else if card(p.id).id == "boomerang" {
         super::nested::mark_ice(g, i);
+    } else if card(p.id).id == "gamedragon_pro" {
+        super::nested::dragon(g, i, false);
     } else if card(p.id).id == "environmental_testing" {
         let counter = p.power.get_or_insert(0);
         *counter += 1;
@@ -292,7 +403,11 @@ pub fn encounter_start(g: &Game, ice: CardId) -> Vec<usize> {
     let mut matches = Vec::new();
     for (i, p) in g.rig.pieces.iter().enumerate() {
         match card(p.id).id.as_str() {
+            "alarm_clock"
+                if g.rig.run_source == Some(i)
+                    && g.run.as_ref().is_some_and(|r| r.encounters == 1) => {}
             "devil_charm" | "malandragem" => {}
+            "stick_and_poke" if g.rig.first_encounter != Some(g.serial) => {}
             "baklan_bochkin" if g.run.as_ref().is_some_and(|r| r.encounters == 1) => {}
             "chisel" | "physarum_entangler" if site.is_some() && p.host == site => {}
             "fransofia_ward" if g.credits[0] >= 15 => {}
@@ -347,55 +462,6 @@ pub fn before_action(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 .is_some_and(|p| card(p.id).id == "cupellation"))
     {
         return Err("Unsupported Runner hosting during access");
-    }
-    if a.kind == "score" || a.access == Some("steal") {
-        for p in &g.rig.pieces {
-            match card(p.id).id.as_str() {
-                "hermes"
-                    if a.kind == "score"
-                        && g.servers
-                            .iter()
-                            .any(|s| s.ice.iter().chain(&s.root).any(|q| !q.rezzed)) =>
-                {
-                    return Err("Unsupported Hermes return to HQ");
-                }
-                "pantograph" if a.kind == "score" => {
-                    return Err("Unsupported Pantograph install on score");
-                }
-                "marrow" if a.kind == "score" => {
-                    return Err("Unsupported Marrow sabotage on score");
-                }
-                "daeg_first_net_cat"
-                    if a.kind == "score"
-                        && g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0) =>
-                {
-                    return Err("Unsupported Daeg charge on score");
-                }
-                _ => {}
-            }
-        }
-    }
-    if g.phase == Phase::End && g.passed && a.kind == "continue" && g.active == Side::Runner {
-        for p in &mut g.rig.pieces {
-            match card(p.id).id.as_str() {
-                "supercorridor" if g.credits[0] == g.credits[1] => {
-                    return Err("Unsupported Supercorridor payout");
-                }
-                _ => {}
-            }
-        }
-    }
-    if g.tags > 0
-        && (matches!(a.ability_mode, Some("remove-tag" | "extra-clicks"))
-            || (a.kind == "ability"
-                && a.id == Some(g.identities[1])
-                && card(g.identities[1]).id == "virtual_intelligence_p_i_you_can_call_me_vic"))
-        && g.rig
-            .pieces
-            .iter()
-            .any(|p| card(p.id).id == "amanuensis" && p.power.unwrap_or(0) > 0)
-    {
-        return Err("Unsupported Amanuensis draw choice");
     }
     Ok(())
 }

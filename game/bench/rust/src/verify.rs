@@ -219,7 +219,9 @@ impl Checks<'_> {
                     focus["advancement"] = json!(n);
                 }
                 if r.stolen_focus.is_some()
-                    && (g.phase == Phase::Trigger || crate::identity::ordering_trash(g))
+                    && (r.include_root
+                        || g.phase == Phase::Trigger
+                        || crate::identity::ordering_trash(g))
                 {
                     focus = Value::Null;
                 } else if r.stolen_focus.is_some() {
@@ -243,6 +245,13 @@ impl Checks<'_> {
             {
                 let id = crate::identity::focus(g);
                 focus = json!({"id": print(id)});
+                if card(id).id == crate::identity::MELIES {
+                    focus["face"] = json!(match g.identity.campus {
+                        Some("rd") => 2,
+                        Some("archives") => 3,
+                        _ => 1,
+                    });
+                }
                 if let Some(n) = crate::servers::requirement(g, id) {
                     focus["advancement"] = json!(n);
                 }
@@ -281,7 +290,7 @@ impl Checks<'_> {
             if g.effect.eye {
                 focus = Value::Null;
             }
-            if g.phase == Phase::Toll {
+            if g.phase == Phase::Toll && g.side == Side::Runner {
                 let site = g.run.as_ref().unwrap().server;
                 let p = g
                     .servers
@@ -298,7 +307,12 @@ impl Checks<'_> {
                 focus = crate::breakers::focus(g);
             }
             if g.phase == Phase::Funding {
-                focus = if g.rig.spend_order.is_empty() {
+                focus = if let Some(site) = g.rig.shackleton {
+                    g.servers
+                        .get(site)
+                        .unwrap()
+                        .projection(site.0.starts_with("remote"), None)
+                } else if g.rig.spend_order.is_empty() {
                     crate::rig::credits::focus(g, || {
                         g.rig
                             .hosting_access
@@ -314,7 +328,8 @@ impl Checks<'_> {
             if g.phase == Phase::Agenda
                 || (g.phase == Phase::Replace
                     && g.servers.agenda_id().is_some()
-                    && g.servers.barrier_source.is_some())
+                    && (g.servers.barrier_source.is_some()
+                        || crate::corp::agendas::research::ice_discount(g)))
             {
                 if g.phase == Phase::Agenda {
                     focus = crate::corp::agendas::focus(g);
@@ -426,8 +441,13 @@ impl Checks<'_> {
                 // engine/actions suppresses the preview until all pending
                 // actionEnd effects have run, even if none will actually fire.
                 "end-turn"
-                    if print(game.identities[0]) == "nebula_talent_management_making_stars"
+                    if game.hand_size(game.side) < 0
+                        || print(game.identities[0]) == "nebula_talent_management_making_stars"
+                        || print(game.identities[0]) == crate::identity::MELIES
                         || crate::servers::roots::active(game, None, "mercia_b4ll4rd")
+                        || game.rig.pieces.iter().any(|p| {
+                            matches!(print(p.id), "cacophony" | "underdome_irregulars")
+                        })
                         || game.servers.skip_discard_turn == Some(game.serial)
                         || game.scored[0].iter().any(|&id| print(id) == "witch_hunt") =>
                 {

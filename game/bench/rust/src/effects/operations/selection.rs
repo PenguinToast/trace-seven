@@ -41,6 +41,9 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
     let mut actions = Vec::new();
     options(g, name, &mut actions);
     if actions.is_empty() {
+        if name == "simulation_reset" {
+            shuffle(g);
+        }
         finish(g);
     }
     Ok(())
@@ -270,6 +273,8 @@ fn reset(g: &mut Game, a: Action) -> Result<bool, &'static str> {
             }
         }
         if g.effect.selected.is_empty() {
+            // The recycle step still shuffles R&D with zero targets.
+            shuffle(g);
             return Ok(false);
         }
         if card(g.identities[0]).id == "au_co_the_gold_standard_in_clones" {

@@ -6,25 +6,36 @@ const ESA: &str = "esa_afontov_eco_insurrectionist";
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Resume {
+    LightTheFire,
     Unsupported,
     Install,
+    InstallQueue(&'static str),
+    SuccessInstall,
+    PaidAccess,
     Event,
     Operation,
     Fired,
+    StickAndPoke,
     ThenTag,
     Karuna,
     Diviner(bool),
     Saisentan(bool),
     CorpTurn,
+    Score(Phase),
+    CorpAction,
+    SacrificeZone,
     Phat(Phase, usize),
+    PhatOffer(crate::servers::roots::Prompt),
     Ambush,
     Bangun,
     IceRez,
     Access,
     Stolen(CardId),
+    Hostile(CardId, bool),
     Upkeep,
     Audrey(Phase),
     Shelter,
+    Methuselah(usize),
     Carnivore(usize),
     Eye,
     Abaasy,
@@ -34,8 +45,20 @@ pub(crate) enum Resume {
 
 #[derive(Clone, Debug)]
 enum Prompt {
-    Prevent { slot: usize, n: usize, source: Side },
-    Buffer { slot: usize, start: usize },
+    FirstDraw {
+        selection: crate::rig::draw::Selection,
+        sabotage: bool,
+    },
+    Aniccam(usize),
+    Prevent {
+        slot: usize,
+        n: usize,
+        source: Side,
+    },
+    Buffer {
+        slot: usize,
+        start: usize,
+    },
     Order,
     Offer(Option<usize>),
     Sabotage(Vec<usize>),
@@ -45,6 +68,7 @@ impl Prompt {
     fn order(&self, g: &Game) -> Action {
         let (id, rig, heap, trigger) = match *self {
             Self::Buffer { slot, .. } => (g.rig.pieces[slot].id, Some(slot), None, "trash"),
+            Self::Aniccam(slot) => (g.rig.pieces[slot].id, Some(slot), None, "trash"),
             Self::Offer(Some(i)) => (g.discard[1][i], None, Some(i), "trash"),
             Self::Offer(None) => (g.identities[1], None, None, "damage"),
             _ => unreachable!("Only triggered abilities can be ordered"),
@@ -75,20 +99,28 @@ impl Reaction {
     pub(crate) fn run_phase(&self) -> &'static str {
         match self.resume {
             Resume::Fired
+            | Resume::Shelter
+            | Resume::StickAndPoke
             | Resume::ThenTag
             | Resume::Diviner(_)
             | Resume::Saisentan(_)
             | Resume::Karuna
             | Resume::Abaasy => "encounter-ice",
             Resume::IceRez => "approach-ice",
+            Resume::Methuselah(_) => "initiation",
+            Resume::SacrificeZone | Resume::SuccessInstall => "success",
             Resume::Access
+            | Resume::PaidAccess
+            | Resume::Hostile(_, _)
             | Resume::Stolen(_)
             | Resume::Ambush
             | Resume::Bangun
             | Resume::Phat(_, _)
+            | Resume::PhatOffer(_)
             | Resume::Carnivore(_)
             | Resume::Eye => "breach",
             Resume::Audrey(phase) => phase.name(),
+            Resume::InstallQueue(phase) => phase,
             _ => unreachable!(),
         }
     }
@@ -104,6 +136,7 @@ impl Reaction {
     }
 
     fn advance(mut self, g: &mut Game) -> Result<(), &'static str> {
+        draw_if_last(g, &mut self.waiting)?;
         if !self.waiting.is_empty() {
             self.prompt = if self.waiting.len() == 1 {
                 self.waiting.pop().unwrap()
@@ -120,11 +153,23 @@ impl Reaction {
         match self.resume {
             Resume::Unsupported => return Err("Unsupported suspended damage"),
             Resume::Install => g.phase = Phase::Response,
+            Resume::InstallQueue(_) => {
+                g.phase = Phase::Trigger;
+                return crate::rig::resume_triggers(g);
+            }
+            Resume::SuccessInstall => return crate::effects::after_run_mode(g),
+            Resume::PaidAccess => return crate::run::paid_access(g),
+            Resume::LightTheFire => crate::rig::fire::after_damage(g),
             Resume::Event => {
                 let name = card(g.resolving.ok_or("Missing damage event")?).id.as_str();
                 return crate::effects::after_cost(g, name);
             }
             Resume::Operation => return crate::effects::after_operation_damage(g),
+            Resume::StickAndPoke => {
+                g.phase = Phase::EncounterIce;
+                g.deal.draw(false, 1)?;
+                return super::resolve(g);
+            }
             Resume::Fired | Resume::ThenTag => {
                 g.phase = Phase::EncounterIce;
                 if matches!(self.resume, Resume::ThenTag) && crate::identity::take_tag(g)? {
@@ -147,10 +192,28 @@ impl Reaction {
                 }
                 return crate::rig::Stop::Fire.attempt(g);
             }
+            Resume::Score(phase) => {
+                g.phase = phase;
+                g.side = Side::Corp;
+                return crate::identity::after_score(g);
+            }
+            Resume::CorpAction => {
+                g.side = Side::Corp;
+                g.after_action_end();
+            }
+            Resume::SacrificeZone => {
+                g.phase = Phase::ApproachServer;
+                return crate::run::after_sacrifice(g);
+            }
             Resume::CorpTurn => {
                 g.phase = Phase::Start;
                 g.side = Side::Corp;
                 return crate::servers::roots::turn::resume(g);
+            }
+            Resume::PhatOffer(p) => {
+                g.phase = p.resume;
+                g.side = Side::Corp;
+                return crate::servers::roots::phat_offer(g, p, 0);
             }
             Resume::Phat(phase, later) => {
                 g.phase = phase;
@@ -169,9 +232,16 @@ impl Reaction {
                 g.side = Side::Corp;
             }
             Resume::Access => return crate::run::next(g),
+            Resume::Hostile(id, draw) => {
+                if draw {
+                    g.deal.draw(false, 1)?;
+                }
+                return crate::run::after_trash(g, id);
+            }
             Resume::Upkeep => return crate::rig::companions::resume(g),
             Resume::Audrey(_) => return crate::rig::audrey_paid(g),
             Resume::Shelter => return crate::rig::resources::after_mill(g),
+            Resume::Methuselah(i) => return crate::rig::resources::store(g, i),
             Resume::Carnivore(slot) => return crate::run::finish_carnivore(g, slot),
             Resume::Eye => return crate::run::finish_eye(g),
             Resume::Abaasy => {
@@ -197,6 +267,15 @@ fn trash_triggers(g: &mut Game, start: usize) -> Vec<Prompt> {
         if matches!(card(id).id.as_str(), "steelskin_scarring" | "strike_fund") {
             waiting.push(Prompt::Offer(Some(i)));
         }
+        // Count the first event even if Aniccam enters play later in the
+        // turn. Event resolution tracks its trash in effects::finish.
+        // Discarding to hand size never emits a trash event.
+        if card(id).kind == Kind::Event
+            && g.rig.first_event_trash.replace(g.serial) != Some(g.serial)
+            && let Some(slot) = g.rig.pieces.iter().position(|p| card(p.id).id == "aniccam")
+        {
+            waiting.push(Prompt::Aniccam(slot));
+        }
         if i == start
             && let Some(slot) = buffer
         {
@@ -206,9 +285,25 @@ fn trash_triggers(g: &mut Game, start: usize) -> Vec<Prompt> {
     waiting
 }
 
+fn draw_if_last(g: &mut Game, waiting: &mut Vec<Prompt>) -> Result<(), &'static str> {
+    if matches!(waiting.as_slice(), [Prompt::Aniccam(_)]) {
+        waiting.clear();
+        if let Some(selection) = crate::rig::draw::damage_draw(g, 1)? {
+            waiting.push(Prompt::FirstDraw {
+                selection,
+                sabotage: false,
+            });
+        } else {
+            g.deal.draw(false, 1)?;
+        }
+    }
+    Ok(())
+}
+
 /// The last batch of cards trashed from the grip or stack outside damage.
 pub(crate) fn grip_trash(g: &mut Game, heap: usize, resume: Resume) -> Result<bool, &'static str> {
-    let waiting = trash_triggers(g, heap);
+    let mut waiting = trash_triggers(g, heap);
+    draw_if_last(g, &mut waiting)?;
     if waiting.is_empty() {
         return Ok(false);
     }
@@ -269,6 +364,15 @@ pub(crate) fn take(
     suffer(g, n, core, source, resume)
 }
 
+/// Topan is Runner-sourced meat damage, so neither Corp damage payouts
+/// nor prevention restricted to non-meat damage apply.
+pub(crate) fn topan(g: &mut Game) -> Result<(), &'static str> {
+    if g.damage.is_some() {
+        return Err("Unsupported nested Topan damage");
+    }
+    suffer(g, 1, false, Side::Runner, Resume::InstallQueue("action")).map(|_| ())
+}
+
 /// Meat damage cannot be prevented by Airblade even during a run.
 pub(crate) fn meat(g: &mut Game, n: usize, resume: Resume) -> Result<(), &'static str> {
     if g.damage.is_some() {
@@ -277,7 +381,7 @@ pub(crate) fn meat(g: &mut Game, n: usize, resume: Resume) -> Result<(), &'stati
     suffer(g, n, false, Side::Corp, resume).map(|_| ())
 }
 
-fn suffer(
+pub(super) fn suffer(
     g: &mut Game,
     n: usize,
     core: bool,
@@ -295,9 +399,7 @@ fn suffer(
         return Ok(true);
     }
     if core {
-        if n > g.hand_limit(Side::Runner) {
-            return Err("Unsupported negative hand size after core damage");
-        }
+        // A negative maximum is legal until the Runner's discard phase.
         g.core += n as u8;
     }
     let start = g.discard[1].len();
@@ -326,6 +428,7 @@ fn suffer(
         g.delayed.esa = true;
         waiting.push(Prompt::Offer(None));
     }
+    draw_if_last(g, &mut waiting)?;
     // Active player resolves their window first. On Runner turns the new
     // public counter is not visible while they decide on their reactions.
     let clone =
@@ -359,6 +462,9 @@ fn source(g: &Game, heap: Option<usize>) -> CardId {
 
 pub(crate) fn focus(g: &Game) -> Value {
     match g.damage.as_ref().unwrap().prompt {
+        Prompt::FirstDraw { selection, .. } => {
+            crate::rig::credits::installed_focus(g, selection.slot)
+        }
         Prompt::Buffer { slot, .. } | Prompt::Prevent { slot, .. } => {
             crate::rig::credits::installed_focus(g, slot)
         }
@@ -370,6 +476,8 @@ pub(crate) fn focus(g: &Game) -> Value {
 pub(crate) fn options(g: &Game, out: &mut Vec<Action>) {
     let state = g.damage.as_ref().unwrap();
     match &state.prompt {
+        Prompt::FirstDraw { selection, .. } => selection.options(g, out),
+        Prompt::Aniccam(_) => unreachable!("Aniccam draws without a prompt"),
         Prompt::Buffer { start, .. } => crate::rig::heap::options(g, Some(*start), out),
         Prompt::Prevent { slot, n, .. } => {
             let limit = usize::from(g.rig.pieces[*slot].power.unwrap_or(0)).min(*n);
@@ -398,6 +506,20 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
     }
     let mut state = g.damage.take().unwrap();
     match &mut state.prompt {
+        Prompt::FirstDraw {
+            selection,
+            sabotage: esa,
+        } => {
+            selection.resolve(g, action)?;
+            if *esa {
+                if !g.deal.corp.hand.is_empty() {
+                    state.prompt = Prompt::Sabotage(Vec::new());
+                    state.open(g);
+                    return Ok(());
+                }
+                sabotage(g, Vec::new(), state.resume)?;
+            }
+        }
         Prompt::Buffer { start, .. } => {
             crate::rig::heap::recover(g, Some(*start), action)?;
             if let Some(i) = action.heap {
@@ -423,6 +545,18 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
         Prompt::Order => {
             let i = menu.iter().position(|a| *a == action).unwrap();
             state.prompt = state.waiting.remove(i);
+            if matches!(state.prompt, Prompt::Aniccam(_)) {
+                if let Some(selection) = crate::rig::draw::damage_draw(g, 1)? {
+                    state.prompt = Prompt::FirstDraw {
+                        selection,
+                        sabotage: false,
+                    };
+                    state.open(g);
+                    return Ok(());
+                }
+                g.deal.draw(false, 1)?;
+                return state.advance(g);
+            }
             state.open(g);
             return Ok(());
         }
@@ -430,16 +564,24 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
             match card(source(g, *heap)).id.as_str() {
                 "strike_fund" => g.credits[1] += 2,
                 "steelskin_scarring" => {
+                    if let Some(selection) = crate::rig::draw::damage_draw(g, 2)? {
+                        state.prompt = Prompt::FirstDraw {
+                            selection,
+                            sabotage: false,
+                        };
+                        state.open(g);
+                        return Ok(());
+                    }
                     g.deal.draw(false, 2)?;
                 }
                 ESA => {
-                    // A hand or pile mutation can invalidate pending accesses,
-                    // including the indices that conceal unaccessed cards in HQ.
-                    if g.run.as_ref().is_some_and(|r| {
-                        matches!(state.resume, Resume::Access | Resume::Ambush)
-                            && (r.central > 0 || matches!(r.server, "hq" | "archives"))
-                    }) {
-                        return Err("Unsupported sabotage during a central breach");
+                    if let Some(selection) = crate::rig::draw::damage_draw(g, 1)? {
+                        state.prompt = Prompt::FirstDraw {
+                            selection,
+                            sabotage: true,
+                        };
+                        state.open(g);
+                        return Ok(());
                     }
                     g.deal.draw(false, 1)?;
                     if !g.deal.corp.hand.is_empty() {
@@ -447,12 +589,13 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
                         state.open(g);
                         return Ok(());
                     }
-                    crate::effects::sabotage_trash(g, Vec::new(), 2);
+                    sabotage(g, Vec::new(), state.resume)?;
                 }
                 _ => return Err("Unknown damage reaction"),
             }
         }
         Prompt::Offer(_) => {}
+        Prompt::Aniccam(_) => unreachable!("Aniccam draws without a prompt"),
         Prompt::Sabotage(picked) => {
             if let Some(i) = action.hand {
                 picked.push(i);
@@ -461,8 +604,29 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
                     return Ok(());
                 }
             }
-            crate::effects::sabotage_trash(g, std::mem::take(picked), 2);
+            sabotage(g, std::mem::take(picked), state.resume)?;
         }
     }
     state.advance(g)
+}
+
+fn sabotage(g: &mut Game, picked: Vec<usize>, resume: Resume) -> Result<(), &'static str> {
+    if matches!(resume, Resume::Access | Resume::Ambush | Resume::Stolen(_)) {
+        let start = g.discard[0].len();
+        let drawn = g.deal.corp.deck.len().min(2 - picked.len());
+        let run = g.run.as_mut().ok_or("Missing sabotage breach")?;
+        if run.flagship.is_some()
+            || (matches!(resume, Resume::Ambush) && !run.root && run.access_server() != "archives")
+        {
+            return Err("Unsupported sabotage during a restricted or unresolved access");
+        }
+        run.sabotage(
+            &picked,
+            drawn,
+            start..start + drawn + picked.len(),
+            g.deal.corp.deck.len() - drawn,
+        );
+    }
+    crate::effects::sabotage_trash(g, picked, 2);
+    Ok(())
 }

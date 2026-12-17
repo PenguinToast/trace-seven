@@ -6,6 +6,7 @@ use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 use serde_json::{Value, json};
 
+pub(crate) mod agendas;
 mod contests;
 pub(crate) mod humanoid;
 pub(crate) mod rewards;
@@ -15,6 +16,8 @@ pub(crate) use utility::{corp_trash, damage_trash, reduced_service, vovo_discoun
 
 #[derive(Clone, Copy, Debug)]
 enum Step {
+    AgendaRun(agendas::Choice),
+    AdvanceOrder,
     Mahkota(Site, i16),
     Contest(contests::State),
     Utility(utility::Choice),
@@ -34,8 +37,10 @@ enum Step {
     Sacrifice,
     PowerOrder(rewards::Agenda),
     Phat(usize),
-    RezOrder(Site),
+    RezOrder,
+    Vera(bool),
     Recall,
+    Basalt(u8),
     ReturnResource,
     Trash,
     Recycle,
@@ -60,6 +65,12 @@ impl Prompt {
     }
 
     pub fn focus(self, g: &Game) -> Value {
+        if let Step::AgendaRun(q) = self.step {
+            return q.focus(self.id);
+        }
+        if let Step::Basalt(n) = self.step {
+            return json!({"id":card(self.id).id,"advancement":card(self.id).advancement,"counters":{"agenda":n}});
+        }
         if let Step::Contest(state) = self.step {
             return state.focus(g, self);
         }
@@ -90,14 +101,23 @@ impl Prompt {
         if matches!(
             self.step,
             Step::PhatOrder(_)
+                | Step::AdvanceOrder
                 | Step::PowerOrder(_)
-                | Step::RezOrder(_)
+                | Step::RezOrder
                 | Step::Hype
                 | Step::Tiered
         ) {
             return Value::Null;
         }
         if let Step::Turn(q) = self.step {
+            if let turn::Question::WarmDest(i) = q {
+                let id = g.deal.corp.hand[i];
+                let mut face = json!({"id":card(id).id});
+                if let Some(n) = super::requirement(g, id) {
+                    face["advancement"] = json!(n);
+                }
+                return face;
+            }
             if matches!(
                 q,
                 turn::Question::Costa | turn::Question::Holo | turn::Question::Cayambe
@@ -144,13 +164,16 @@ impl Prompt {
 }
 
 pub(crate) fn sources(g: &Game) -> impl Iterator<Item = (Site, &Installed)> {
-    g.servers.iter().flat_map(|s| {
-        s.root
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| p.rezzed)
-            .map(move |(i, p)| ((s.id, false, i), p))
-    })
+    g.servers
+        .iter()
+        .filter(|s| !crate::rig::fire::blank(g, s.id))
+        .flat_map(|s| {
+            s.root
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| p.rezzed)
+                .map(move |(i, p)| ((s.id, false, i), p))
+        })
 }
 
 pub(crate) fn active(g: &Game, server: Option<&str>, name: &str) -> bool {
@@ -186,28 +209,24 @@ pub(crate) fn double_discount(g: &Game) -> bool {
     g.servers.double_turn != Some(g.serial) && active(g, None, "synchrocyclotron")
 }
 
+fn echo_listeners(g: &Game) -> impl Iterator<Item = Site> + '_ {
+    g.servers.iter().flat_map(move |s| {
+        s.ice.iter().enumerate().filter_map(move |(k, p)| {
+            let site = (s.id, true, k);
+            (p.rezzed && card(p.id).id == "echo" && !crate::rig::hosts::attached(g, site, "hush"))
+                .then_some(site)
+        })
+    })
+}
+
 pub(super) fn order_rez(g: &mut Game, site: Site) -> Result<bool, &'static str> {
-    let prototype = {
-        let mut matching = sources(g).filter(|(_, p)| card(p.id).id == "working_prototype");
-        let Some((prototype, _)) = matching.next() else {
-            return Ok(false);
-        };
-        if matching.next().is_some() {
-            return Err("Unsupported multiple Working Prototype triggers");
-        }
-        prototype
-    };
+    if !active(g, None, "working_prototype") && (site.1 || echo_listeners(g).next().is_none()) {
+        return Ok(false);
+    }
     if site.1 && (g.phase != Phase::ApproachIce || crate::rig::hosts::attached(g, site, "saci")) {
         return Err("Unsupported nested Working Prototype trigger");
     }
-    Prompt {
-        id: g.servers.get(site).unwrap().id,
-        resume: g.phase,
-        site: Some(site),
-        step: Step::RezOrder(prototype),
-        first: None,
-    }
-    .open(g);
+    queue_rez(g, Some(site), !site.1)?;
     Ok(true)
 }
 
@@ -221,20 +240,87 @@ fn load_nihilo(g: &mut Game, site: Site) -> Result<(), &'static str> {
 }
 
 pub(crate) fn note_rez(g: &mut Game) -> Result<(), &'static str> {
-    let mut charged = false;
-    for s in &mut g.servers.sites {
-        for p in &mut s.root {
-            if p.rezzed && card(p.id).id == "working_prototype" {
-                if charged {
-                    return Err("Unsupported multiple Working Prototype triggers");
-                }
-                p.power = p
-                    .power
-                    .checked_add(1)
-                    .ok_or("Too many prototype power counters")?;
-                charged = true;
-            }
+    queue_rez(g, None, false)
+}
+
+// Resolve one trigger per physical copy, including the copy just rezzed.
+// A printed ability that asks a question suspends the remaining order.
+fn queue_rez(g: &mut Game, printed: Option<Site>, root: bool) -> Result<(), &'static str> {
+    if !g.servers.rez_order.is_empty() {
+        return Err("Unsupported nested rez during trigger ordering");
+    }
+    // Echo listens to root rezzes too. Its trigger resolves without
+    // gaining a counter, but still participates in manual ordering.
+    let mut listeners: Vec<_> = sources(g)
+        .filter_map(|(site, p)| (card(p.id).id == "working_prototype").then_some(site))
+        .collect();
+    if root {
+        listeners.extend(echo_listeners(g));
+        if listeners.len() > 1 {
+            listeners.sort_by_key(|site| {
+                (
+                    g.servers.iter().position(|s| s.id == site.0),
+                    !site.1,
+                    site.2,
+                )
+            });
         }
+    }
+    if let Some(source) = printed {
+        listeners.insert(0, source);
+    }
+    g.servers.rez_order = listeners;
+    continue_rez(g)
+}
+
+pub(crate) fn continue_rez(g: &mut Game) -> Result<(), &'static str> {
+    if let Some(&site) = g.servers.rez_order.first() {
+        if g.servers.rez_order.len() == 1 {
+            g.servers.rez_order.clear();
+            return resolve_rez(g, site);
+        }
+        Prompt {
+            id: g.servers.get(site).unwrap().id,
+            resume: g.phase,
+            site: Some(site),
+            step: Step::RezOrder,
+            first: None,
+        }
+        .open(g);
+    }
+    Ok(())
+}
+
+fn campaign_credits(name: &str) -> u8 {
+    match name {
+        "nico_campaign" => 9,
+        "anthill_excavation_contract" => 8,
+        "otto_campaign" => 6,
+        "regolith_mining_license" => 15,
+        _ => 0,
+    }
+}
+
+fn resolve_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    if site.1 && g.servers.get(site).is_some_and(|p| card(p.id).id == "echo") {
+        return Ok(());
+    }
+    if site.1 {
+        return crate::approach::on_rez(g, site);
+    }
+    let p = g.servers.get_mut(site).ok_or("Missing rez source")?;
+    match card(p.id).id.as_str() {
+        "working_prototype" => {
+            p.power = p
+                .power
+                .checked_add(1)
+                .ok_or("Too many prototype power counters")?
+        }
+        "nihilo_agent" => load_nihilo(g, site)?,
+        "superdeep_borehole" => utility::borehole(g, site)?,
+        "spin_doctor" => draw(g, 2),
+        name if campaign_credits(name) > 0 => p.credit += campaign_credits(name),
+        _ => return Err("Invalid rez trigger"),
     }
     Ok(())
 }
@@ -250,6 +336,14 @@ fn draw(g: &mut Game, n: usize) {
 pub(crate) fn rez(g: &mut Game, site: Site, fee: i16) -> Result<(), &'static str> {
     let id = g.servers.get(site).unwrap().id;
     let c = card(id);
+    if crate::rig::fire::blank(g, site.0) {
+        if c.unique && sources(g).any(|(_, p)| p.id == id) {
+            return Err("Unsupported unique replacement on a blank root");
+        }
+        g.credits[0] -= fee;
+        g.servers.get_mut(site).unwrap().rezzed = true;
+        return queue_rez(g, None, true);
+    }
     if c.id == "plutus" {
         return utility::plutus(g, site);
     }
@@ -343,10 +437,7 @@ fn reveal_paid(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static st
     }
     let stored = match c.id.as_str() {
         "mahkota_langit_grid" => 2,
-        "nico_campaign" => 9,
-        "anthill_excavation_contract" => 8,
-        "otto_campaign" => 6,
-        "regolith_mining_license" => 15,
+        name if campaign_credits(name) > 0 => 0,
         // Ambushes still go through supported_access. A paid ability,
         // turn-start effect or other prompt is checked at its own timing.
         "urtica_cipher"
@@ -451,7 +542,7 @@ fn reveal_paid(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static st
         p.credit += stored;
     }
     p.power = match c.id.as_str() {
-        "nihilo_agent" => p.power,
+        "working_prototype" | "nihilo_agent" => p.power,
         "perfect_recall" | "dr_vientiane_keeling" => {
             p.power.checked_add(1).ok_or("Too many power counters")?
         }
@@ -467,6 +558,12 @@ fn reveal_paid(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static st
         g.servers.holo_used = None;
     }
     g.credits[0] -= fee;
+    if campaign_credits(&c.id) > 0 {
+        if order_rez(g, site)? {
+            return Ok(());
+        }
+        resolve_rez(g, site)?;
+    }
     if c.id == "superdeep_borehole" {
         if order_rez(g, site)? {
             return Ok(());
@@ -474,13 +571,13 @@ fn reveal_paid(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static st
         utility::borehole(g, site)?;
     }
     if c.id == "reduced_service" {
-        if active(g, None, "working_prototype") {
+        if active(g, None, "working_prototype") || echo_listeners(g).next().is_some() {
             return Err("Unsupported Reduced Service rez ordering");
         }
         utility::ask(g, site, utility::Choice::Buy, g.phase);
     }
     if c.id == "trieste_model_bioroids" && trieste_targets(g).next().is_some() {
-        if active(g, None, "working_prototype") {
+        if active(g, None, "working_prototype") || echo_listeners(g).next().is_some() {
             return Err("Unsupported Trieste rez ordering");
         }
         Prompt {
@@ -505,7 +602,7 @@ fn reveal_paid(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static st
         draw(g, 2)
     }
     if g.winner.is_none() {
-        note_rez(g)?;
+        queue_rez(g, None, true)?;
     }
     Ok(())
 }
@@ -633,11 +730,55 @@ pub(crate) fn paid_options(g: &Game, out: &mut Vec<Action>) {
         }
         for s in g.servers.iter() {
             crate::approach::extra_abilities(g, s, out);
+            if crate::rig::fire::blank(g, s.id) {
+                continue;
+            }
             for (i, p) in s.root.iter().enumerate().filter(|(_, p)| p.rezzed) {
                 out.extend(paid(g, (s.id, false, i), p));
             }
         }
+        if !g.deal.corp.deck.is_empty() {
+            for &(slot, n, turn) in &g.identity.agendas.basalt {
+                if n > 0 && turn != g.serial {
+                    out.push(Action {
+                        kind: "ability",
+                        id: Some(g.scored[0][slot]),
+                        corp_score: Some(slot),
+                        ..Default::default()
+                    });
+                }
+            }
+        }
     }
+}
+
+pub(crate) fn basalt(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let mut legal = Vec::new();
+    paid_options(g, &mut legal);
+    if !legal.contains(&a) {
+        return Err("Invalid Basalt Spire activation");
+    }
+    let (_, counters, used) = g
+        .identity
+        .agendas
+        .basalt
+        .iter_mut()
+        .find(|(slot, _, _)| Some(*slot) == a.corp_score)
+        .ok_or("Missing Basalt Spire")?;
+    *used = g.serial;
+    *counters -= 1;
+    let left = *counters;
+    crate::identity::corp_trash_rd(g, 0);
+    g.passed = false;
+    Prompt {
+        id: a.id.unwrap(),
+        site: None,
+        resume: g.phase,
+        step: Step::Basalt(left),
+        first: None,
+    }
+    .open(g);
+    Ok(())
 }
 
 pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
@@ -703,7 +844,9 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         if name == "working_prototype" {
             let big = a.ability_mode == Some("return-resource");
-            g.servers.get_mut(site).unwrap().power -= if big { 5 } else { 1 };
+            let source = g.servers.get_mut(site).unwrap();
+            source.power -= if big { 5 } else { 1 };
+            source.extra.spent_power = true;
             g.clicks[0] -= 1;
             g.credits[0] += if big { 6 } else { 3 };
             if big && g.rig.has_kind(Kind::Resource) {
@@ -894,7 +1037,7 @@ pub(super) fn tranquility(g: &mut Game, site: Site) {
 }
 
 pub(crate) fn on_agenda(g: &mut Game, server: &str, score: bool) -> Result<bool, &'static str> {
-    if active(g, None, "vera_ivanovna_shuyskaya") {
+    if score && active(g, None, "vera_ivanovna_shuyskaya") {
         return Err("Unsupported Vera agenda reaction");
     }
     if g.servers.iter().any(|s| {
@@ -907,12 +1050,61 @@ pub(crate) fn on_agenda(g: &mut Game, server: &str, score: bool) -> Result<bool,
     }) {
         return Err("Unsupported Lamplighter self-trash on agenda");
     }
-    if active(g, Some(server), "tucana") || score && active(g, None, "the_powers_that_be") {
-        return Err("Unsupported install trigger on agenda");
-    }
     let phat = g.servers.agenda_turn != Some(g.serial) && active(g, None, "phat_gioan_baotixita");
+    if !score && phat && active(g, Some(server), "tucana") {
+        return Err("Unsupported simultaneous Phat and Tucana on steal");
+    }
     rewards::collect(g, server, score, phat)?;
     Ok(phat)
+}
+
+// Vera may inspect the grip only after the Corp accepts the reveal.
+// Keep the stolen card as the access source throughout this interruption.
+pub(crate) fn vera(g: &mut Game, id: CardId, phat: bool) -> Result<bool, &'static str> {
+    let source = {
+        let mut live = sources(g).filter(|(_, p)| card(p.id).id == "vera_ivanovna_shuyskaya");
+        let Some((site, p)) = live.next() else {
+            return Ok(false);
+        };
+        if live.next().is_some()
+            || phat
+            || !g.servers.power_triggers.is_empty()
+            || active(g, Some(g.run.as_ref().unwrap().server), "tucana")
+            || matches!(
+                card(g.identities[0]).id.as_str(),
+                "epiphany_analytica_nations_undivided"
+                    | "poetri_luxury_brands_all_the_rage"
+                    | "thule_subsea_safety_below"
+            )
+            || matches!(
+                card(id).id.as_str(),
+                "send_a_message"
+                    | "fujii_asset_retrieval"
+                    | "sting"
+                    | "tomorrows_headline"
+                    | "oracle_thinktank"
+                    | "witch_hunt"
+                    | "the_basalt_spire"
+                    | "next_big_thing"
+            )
+        {
+            return Err("Unsupported simultaneous Vera agenda reactions");
+        }
+        (site, p.id)
+    };
+    if g.deal.runner.hand.is_empty() {
+        return Ok(false);
+    }
+    g.run.as_mut().unwrap().stolen_focus = Some(id);
+    Prompt {
+        id: source.1,
+        site: Some(source.0),
+        resume: Phase::Access,
+        step: Step::Vera(false),
+        first: None,
+    }
+    .open(g);
+    Ok(true)
 }
 
 // The agenda is already in the score area. Damage from a stolen agenda is
@@ -955,7 +1147,7 @@ pub(crate) fn phat(
     }
 }
 
-fn phat_offer(g: &mut Game, p: Prompt, later: usize) -> Result<(), &'static str> {
+pub(crate) fn phat_offer(g: &mut Game, p: Prompt, later: usize) -> Result<(), &'static str> {
     if g.servers.get(p.site.unwrap()).unwrap().power > 0 {
         Prompt {
             step: Step::Phat(later),
@@ -1001,6 +1193,9 @@ pub(crate) fn after_phat(g: &mut Game, resume: Phase, later: usize) -> Result<()
     }
     if resume == Phase::Access {
         g.side = Side::Runner;
+        if !g.servers.power_triggers.is_empty() {
+            return rewards::resume(g, Side::Runner);
+        }
         crate::run::next(g)
     } else {
         crate::identity::after_score(g)
@@ -1084,6 +1279,17 @@ pub(crate) fn run_start(g: &mut Game) -> Result<(), &'static str> {
     Ok(())
 }
 
+pub(super) fn advance_order(g: &mut Game, site: Site) {
+    Prompt {
+        id: g.servers.get(site).unwrap().id,
+        site: Some(site),
+        step: Step::AdvanceOrder,
+        resume: Phase::Response,
+        first: None,
+    }
+    .open(g)
+}
+
 pub(crate) fn subscription_order(g: &mut Game) -> Result<(), &'static str> {
     if g.servers.subscriptions.len() > 1 {
         if g.phase != Phase::Initiation {
@@ -1118,9 +1324,6 @@ pub(crate) fn subscription_order(g: &mut Game) -> Result<(), &'static str> {
 pub(crate) fn cayambe(g: &mut Game) -> Result<(), &'static str> {
     use crate::rig::credits::{Purpose, money};
     let server = g.run.as_ref().ok_or("Missing approach")?.server;
-    if active(g, Some(server), "nanisivik_grid") && g.archives_public.contains(&false) {
-        return Err("Unsupported Nanisivik Grid reveal");
-    }
     let Some((site, id)) = sources(g)
         .find(|(s, p)| s.0 == server && card(p.id).id == "cayambe_grid")
         .map(|(s, p)| (s, p.id))
@@ -1130,7 +1333,7 @@ pub(crate) fn cayambe(g: &mut Game) -> Result<(), &'static str> {
     let s = g.servers.iter().find(|s| s.id == server).unwrap();
     let toll = 2 * s.ice.iter().filter(|p| p.advancement > 0).count() as i16;
     if money(g, Purpose::Other) < toll {
-        return crate::rig::Stop::Window(Phase::ApproachServer, Side::Runner).attempt(g);
+        return crate::rig::Stop::Toll.attempt(g);
     }
     Prompt {
         id,
@@ -1210,23 +1413,14 @@ pub(crate) fn success(g: &mut Game, server: &'static str) -> Result<(), &'static
     Ok(())
 }
 
-pub(crate) fn anoetic(g: &mut Game, server: &str, tolls: usize) -> Result<bool, &'static str> {
-    let mut triggers = sources(g)
-        .filter(|(site, p)| site.0 == server && card(p.id).id == "anoetic_void")
-        .map(|(site, p)| (site, p.id));
-    let Some((site, id)) = triggers.next() else {
-        return Ok(false);
-    };
-    if triggers.next().is_some() || tolls > 0 {
-        return Err("Unsupported mixed approach triggers");
-    }
-    drop(triggers);
+pub(crate) fn anoetic(g: &mut Game, site: Site) -> Result<bool, &'static str> {
+    let id = g.servers.get(site).ok_or("Missing Anoetic Void")?.id;
     if g.deal.corp.hand.len() < 2 || g.credits[0] < 2 {
         return Ok(false);
     }
     Prompt {
         id,
-        resume: g.phase,
+        resume: Phase::ApproachServer,
         site: Some(site),
         step: Step::OfferEnd,
         first: None,
@@ -1347,6 +1541,22 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             }));
             return;
         }
+        Step::Vera(choose) => {
+            if choose {
+                out.extend(g.deal.runner.hand.iter().map(|&id| Action {
+                    kind: "choice",
+                    id: Some(id),
+                    ..Default::default()
+                }));
+            } else {
+                out.extend([true, false].map(|answer| Action {
+                    kind: "choice",
+                    answer: Some(answer),
+                    ..Default::default()
+                }));
+            }
+            return;
+        }
         Step::Turn(q) => return turn::choices(g, p, q, out),
         Step::Trieste => {
             out.extend(trieste_targets(g));
@@ -1371,8 +1581,8 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             );
             return;
         }
-        Step::RezOrder(prototype) => {
-            out.extend([p.site.unwrap(), prototype].map(|site| Action {
+        Step::RezOrder => {
+            out.extend(g.servers.rez_order.iter().map(|&site| Action {
                 kind: "choice",
                 purpose: Some("order"),
                 trigger: Some("rez"),
@@ -1380,6 +1590,23 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
                 id: Some(g.servers.get(site).unwrap().id),
                 ..Action::default()
             }));
+            return;
+        }
+        Step::AgendaRun(q) => return q.choices(g, out),
+        Step::AdvanceOrder => {
+            let a = Action {
+                kind: "choice",
+                purpose: Some("order"),
+                trigger: Some("advance"),
+                id: Some(g.identities[0]),
+                ..Action::default()
+            };
+            out.push(a);
+            out.push(Action {
+                id: Some(p.id),
+                site: p.site,
+                ..a
+            });
             return;
         }
         Step::PowerOrder(agenda) => return rewards::choices(g, p, agenda, out),
@@ -1447,6 +1674,17 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
                         ..pick
                     });
                 }
+            }
+            return;
+        }
+        Step::Basalt(_) => {
+            for (i, &id) in g.discard[0].iter().enumerate() {
+                out.push(Action {
+                    id: Some(id),
+                    archives: Some(i),
+                    purpose: Some("recover"),
+                    ..pick
+                });
             }
             return;
         }
@@ -1642,9 +1880,9 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 card.extra.sacrifice = Some(g.serial);
                 card.advancement -= 1;
                 card.extra.spent_advancement = true;
-                crate::encounter::reactions::meat(g, 1, crate::encounter::Resume::Unsupported)?;
+                crate::encounter::reactions::meat(g, 1, crate::encounter::Resume::SacrificeZone)?;
             }
-            if g.winner.is_some() {
+            if g.winner.is_some() || g.phase == Phase::Damage {
                 return Ok(());
             }
             return crate::run::after_sacrifice(g);
@@ -1704,6 +1942,37 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.passed = false;
             return crate::rig::Stop::Window(g.phase, Side::Runner).attempt(g);
         }
+        Step::Vera(choose) => {
+            if !choose && a.answer == Some(true) {
+                Prompt {
+                    step: Step::Vera(true),
+                    ..p
+                }
+                .open(g);
+                return Ok(());
+            }
+            p.restore(g);
+            g.side = Side::Runner;
+            if choose {
+                let slot = g
+                    .deal
+                    .runner
+                    .hand
+                    .iter()
+                    .position(|&id| Some(id) == a.id)
+                    .ok_or("Missing revealed card")?;
+                let heap = g.discard[1].len();
+                g.discard[1].push(g.deal.runner.hand.remove(slot));
+                if crate::encounter::reactions::grip_trash(
+                    g,
+                    heap,
+                    crate::encounter::Resume::Access,
+                )? {
+                    return Ok(());
+                }
+            }
+            return crate::run::next(g);
+        }
         Step::Turn(q) => return turn::answer(g, p, q, a),
         Step::Hype => {
             let target = g.servers.get(a.site.unwrap()).unwrap().instance;
@@ -1713,29 +1982,26 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 hype_advance(g, target)?;
             }
         }
-        Step::RezOrder(prototype) => {
+        Step::RezOrder => {
+            let i = g
+                .servers
+                .rez_order
+                .iter()
+                .position(|site| Some(*site) == a.site)
+                .ok_or("Unknown rez source")?;
+            let site = g.servers.rez_order.remove(i);
             p.restore(g);
-            let first = a.site == Some(prototype);
-            if first {
-                note_rez(g)?;
+            resolve_rez(g, site)?;
+            if g.phase == p.resume && g.winner.is_none() {
+                continue_rez(g)?;
             }
-            let site = p.site.unwrap();
-            if site.1 {
-                crate::approach::on_rez(g, site)?;
-            } else if card(p.id).id == "nihilo_agent" {
-                load_nihilo(g, site)?;
-            } else if card(p.id).id == "superdeep_borehole" {
-                utility::borehole(g, site)?;
-            } else {
-                draw(g, 2);
-            }
-            if !first && g.winner.is_none() {
-                if g.servers.rez_offer.is_some() {
-                    g.servers.pending_prototype = true;
-                } else {
-                    note_rez(g)?;
-                }
-            }
+        }
+        Step::AgendaRun(q) => return q.answer(g, p, a),
+        Step::AdvanceOrder => {
+            // Built to Last and Sacrifice Zone grant fixed payouts without
+            // a decision between them. Either order resolves both once.
+            g.credits[0] += 5;
+            p.restore(g);
         }
         Step::PowerOrder(agenda) => return rewards::resolve(g, p, agenda, a),
         Step::Tiered => {
@@ -1748,8 +2014,13 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         Step::PhatOrder(n) => {
             p.restore(g);
             if a.runner_score.is_some() {
-                crate::encounter::damage(g, n)?;
-                if g.winner.is_some() {
+                if crate::encounter::take(
+                    g,
+                    n,
+                    false,
+                    Side::Corp,
+                    crate::encounter::Resume::PhatOffer(p),
+                )? {
                     return Ok(());
                 }
                 return phat_offer(g, p, 0);
@@ -1760,10 +2031,11 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         Step::Cayambe(toll) => {
             p.restore(g);
             if a.answer == Some(false) {
-                return crate::rig::Stop::Window(Phase::ApproachServer, Side::Runner).attempt(g);
+                return crate::rig::Stop::Toll.attempt(g);
             } else if toll > 0 && !crate::rig::credits::pay_toll(g, toll, None)? {
                 return Err("Unsupported split Cayambe Grid toll");
             }
+            return crate::run::breach(g);
         }
         Step::Tranquility(after) => {
             p.restore(g);
@@ -1792,9 +2064,17 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.deal.runner.deck.insert(0, id);
             p.restore(g);
         }
+        Step::Basalt(_) => {
+            let slot = a.archives.unwrap();
+            g.archives_public.remove(slot);
+            g.deal.corp.hand.push(g.discard[0].remove(slot));
+            p.restore(g);
+        }
         Step::Recall => {
             crate::identity::reveal(g);
-            g.servers.get_mut(p.site.unwrap()).unwrap().power -= 1;
+            let source = g.servers.get_mut(p.site.unwrap()).unwrap();
+            source.power -= 1;
+            source.extra.spent_power = true;
             g.run.as_mut().unwrap().protected.push(a.id.unwrap());
             p.restore(g);
         }
@@ -1845,7 +2125,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             if matches!(p.step, Step::PayEnd) {
                 p.restore(g);
                 g.side = Side::Runner;
-                return crate::rig::Stop::Window(g.phase, Side::Runner).attempt(g);
+                return crate::rig::Stop::Toll.attempt(g);
             } else {
                 return recycle(g, p);
             }
@@ -1908,6 +2188,33 @@ mod tests {
             .find(|a| test(a))
             .unwrap_or_else(|| panic!("{menu:?}"));
         g.apply(*action).unwrap();
+    }
+
+    #[test]
+    fn working_prototypes_charge_once_each_and_keep_power_when_rezzed_again() {
+        let mut g = remote(&["working_prototype", "working_prototype"]);
+        let first = ("remote1", false, 0);
+        let second = ("remote2", false, 0);
+        assert_eq!(g.servers.get(first).unwrap().power, 1);
+        pick(&mut g, "continue");
+        pick(&mut g, "continue");
+        answer(&mut g, |a| a.server == Some("new"));
+        pick(&mut g, "rez");
+        let order = options(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].site, Some(first));
+        assert_eq!(order[1].site, Some(second));
+        for choice in order {
+            let mut branch = g.clone();
+            branch.apply(choice).unwrap();
+            assert_eq!(branch.servers.get(first).unwrap().power, 2);
+            assert_eq!(branch.servers.get(second).unwrap().power, 1);
+            branch.servers.get_mut(first).unwrap().rezzed = false;
+            rez(&mut branch, first, 1).unwrap();
+            answer(&mut branch, |a| a.site == Some(second));
+            assert_eq!(branch.servers.get(first).unwrap().power, 3);
+            assert_eq!(branch.servers.get(second).unwrap().power, 2);
+        }
     }
 
     #[test]
@@ -2244,6 +2551,28 @@ mod tests {
         assert_eq!(winning.credits[1], 2);
         pick(&mut g, "score");
         assert_eq!(g.credits[1], 0);
+    }
+
+    #[test]
+    fn echo_orders_with_a_campaign_but_only_charges_on_a_harmonic_rez() {
+        let mut g = remote(&["regolith_mining_license"]);
+        let mut echo = g.servers.sites[3].root[0].clone();
+        echo.id = id("echo").unwrap();
+        echo.instance += 1;
+        echo.credit = 0;
+        echo.power = 2;
+        g.servers.sites[3].ice.push(echo);
+        g.servers.sites[3].root[0].rezzed = false;
+        g.servers.sites[3].root[0].credit = 0;
+        pick(&mut g, "rez");
+        let choices = options(&g);
+        assert_eq!(choices.len(), 2);
+        assert_eq!(choices[0].site, Some(("remote1", false, 0)));
+        assert_eq!(choices[1].site, Some(("remote1", true, 0)));
+        assert_eq!(g.servers.sites[3].root[0].credit, 0);
+        g.apply(choices[1]).unwrap();
+        assert_eq!(g.servers.sites[3].root[0].credit, 15);
+        assert_eq!(g.servers.sites[3].ice[0].power, 2);
     }
 
     #[test]
@@ -2691,7 +3020,7 @@ mod tests {
     }
 
     #[test]
-    fn cayambe_charges_per_advanced_ice_not_per_counter_and_returns_to_approach() {
+    fn cayambe_charges_after_priority_per_advanced_ice_then_proceeds_to_breach() {
         let mut g = remote(&["cayambe_grid"]);
         let mut ice = g.servers.sites[3].root[0].clone();
         ice.instance = 2;
@@ -2709,13 +3038,16 @@ mod tests {
         g.side = Side::Runner;
         g.credits[1] = 2;
         crate::approach::inward(&mut g).unwrap();
+        assert_eq!(g.phase, Phase::ApproachServer);
+        pick(&mut g, "continue");
+        pick(&mut g, "continue");
         assert_eq!((g.side, g.phase), (Side::Runner, Phase::RootChoice));
         let mut decline = g.clone();
         answer(&mut decline, |a| a.answer == Some(false));
         assert_eq!(decline.credits[1], 2);
         assert!(decline.run.is_none());
         answer(&mut g, |a| a.answer == Some(true));
-        assert_eq!((g.phase, g.credits[1]), (Phase::ApproachServer, 0));
+        assert_eq!((g.phase, g.credits[1]), (Phase::Access, 0));
         assert_eq!(g.run.as_ref().unwrap().position, 0);
     }
 

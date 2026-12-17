@@ -16,22 +16,88 @@ pub(crate) fn count(g: &Game) -> i16 {
     active(g).count() as i16
 }
 
-pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
-    let id = g.servers.get(site).unwrap().id;
-    if !card(id).subtypes.iter().any(|t| t == "harmonic") {
-        return Ok(());
-    }
-    for s in &mut g.servers.sites {
-        for q in &mut s.ice {
-            if q.rezzed && card(q.id).id == "echo" {
-                if g.run.as_ref().and_then(|r| r.encounter.as_ref()).is_some() {
-                    return Err("Unsupported Echo changing rows during an encounter");
-                }
-                q.power = q.power.checked_add(1).ok_or("Too many Echo counters")?;
-            }
-        }
+pub(super) fn ordering(g: &Game) -> bool {
+    g.run.as_ref().is_some_and(|r| !r.echo_order.is_empty())
+}
+
+pub(super) fn order_options(g: &Game, out: &mut Vec<Action>) {
+    out.extend(
+        g.run
+            .as_ref()
+            .unwrap()
+            .echo_order
+            .iter()
+            .map(|&site| Action {
+                kind: "choice",
+                site: Some(site),
+                id: Some(g.servers.get(site).unwrap().id),
+                purpose: Some("order"),
+                trigger: Some("rez"),
+                ..Default::default()
+            }),
+    );
+}
+
+fn charge(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    let q = g.servers.get_mut(site).ok_or("Missing Echo")?;
+    q.power = q.power.checked_add(1).ok_or("Too many Echo counters")?;
+    Ok(())
+}
+
+pub(super) fn order(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let queue = &mut g.run.as_mut().unwrap().echo_order;
+    let i = queue
+        .iter()
+        .position(|&s| Some(s) == a.site)
+        .ok_or("Unknown Echo")?;
+    let next = queue.remove(i);
+    charge(g, next)?;
+    let queue = &mut g.run.as_mut().unwrap().echo_order;
+    if queue.len() == 1 {
+        let last = queue.pop().unwrap();
+        charge(g, last)?;
+        g.phase = Phase::ApproachIce;
+        let origin = g
+            .servers
+            .rez_offer
+            .take()
+            .ok_or("Missing harmonic source")?;
+        crate::servers::after_echo(g, origin)?;
     }
     Ok(())
+}
+
+pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<bool, &'static str> {
+    let id = g.servers.get(site).unwrap().id;
+    if !card(id).subtypes.iter().any(|t| t == "harmonic") {
+        return Ok(false);
+    }
+    let echoes: Vec<_> = active(g)
+        .filter_map(|(s, p)| {
+            (card(p.id).id == "echo" && !crate::rig::hosts::attached(g, s, "hush")).then_some(s)
+        })
+        .collect();
+    if echoes.is_empty() {
+        return Ok(false);
+    }
+    if g.run.as_ref().and_then(|r| r.encounter.as_ref()).is_some() {
+        return Err("Unsupported Echo changing rows during an encounter");
+    }
+    if echoes.len() == 1 {
+        charge(g, echoes[0])?;
+        return Ok(false);
+    }
+    if g.phase != Phase::ApproachIce
+        || card(id).id != "echo"
+        || crate::servers::roots::active(g, None, "cybersand_harvester")
+        || crate::servers::roots::active(g, None, "working_prototype")
+    {
+        return Err("Unsupported mixed Echo rez ordering");
+    }
+    g.servers.rez_offer = Some(site);
+    g.run.as_mut().unwrap().echo_order = echoes;
+    g.phase = Phase::IceRez;
+    Ok(true)
 }
 
 pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {

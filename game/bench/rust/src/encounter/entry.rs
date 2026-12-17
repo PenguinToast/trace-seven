@@ -62,8 +62,14 @@ pub(super) fn begin(g: &mut Game) -> Result<(), &'static str> {
     let mut q = Queue::default();
     q.waiting
         .extend(rig::encounter_start(g, e.ice).into_iter().map(Source::Rig));
-    let n = g.run.as_ref().unwrap().encounters;
-    if g.resolving.is_some_and(|id| card(id).id == "s_dobrado") && (n == 1 || n == 2 && threat(g)) {
+    let instance = g.servers.get(e.site).unwrap().instance;
+    g.rig.first_encounter = Some(g.serial);
+    let run = g.run.as_ref().unwrap();
+    let n = run.encounters;
+    if run.retry_ice == Some(instance)
+        || g.resolving.is_some_and(|id| card(id).id == "s_dobrado")
+            && (n == 1 || n == 2 && threat(g))
+    {
         q.waiting.push(Source::Event);
     }
     q.advance(g)
@@ -171,6 +177,9 @@ impl Queue {
                     .find(|(target, p)| target.0 == site.0 && card(p.id).id == "zato_city_grid")
                     .map(|(site, _)| site);
                 if let Some(grid) = grid {
+                    if current(g).before != 0 {
+                        return Err("Unsupported Zato with granted subroutines");
+                    }
                     return zato::begin(g, grid, ability);
                 }
                 if ability {
@@ -193,11 +202,27 @@ impl Queue {
         let src = self.waiting.remove(index);
         self.prompt = Some(src);
         match src {
-            Source::Event if g.run.as_ref().unwrap().encounters == 1 => return after_bypass(g),
+            Source::Event
+                if g.run.as_ref().unwrap().encounters == 1
+                    || g.run.as_ref().unwrap().retry_ice.is_some() =>
+            {
+                return after_bypass(g);
+            }
             Source::Event if g.clicks[1] == 0 => return self.advance(g),
             Source::Rig(i) => {
                 let p = &g.rig.pieces[i];
                 match card(p.id).id.as_str() {
+                    "stick_and_poke" => {
+                        if !rig::hosts::attached(g, current(g).site, "hush") {
+                            let e = current_mut(g);
+                            if e.count >= 31 {
+                                return Err("Unsupported number of ice subroutines");
+                            }
+                            e.count += 1;
+                            e.before += 1;
+                        }
+                        return self.advance(g);
+                    }
                     "baklan_bochkin" => {
                         *g.rig.pieces[i].power.get_or_insert(0) += 1;
                         return self.advance(g);
@@ -209,7 +234,22 @@ impl Queue {
                         } else if card(current(g).ice).id != "kessleroid"
                             || crate::rig::hosts::attached(g, current(g).site, "hush")
                         {
-                            return Err("Unsupported Chisel host trash");
+                            if !self.waiting.is_empty()
+                                || crate::servers::roots::active(
+                                    g,
+                                    Some(current(g).site.0),
+                                    "zato_city_grid",
+                                )
+                            {
+                                return Err("Unsupported simultaneous Chisel host trash reactions");
+                            }
+                            trash_encountered(g)?;
+                            if g.winner.is_none() && !crate::run::finish_if_vanished(g) {
+                                g.phase = Phase::Movement;
+                                g.side = Side::Runner;
+                                g.passed = false;
+                            }
+                            return Ok(());
                         }
                         return self.advance(g);
                     }
@@ -230,6 +270,7 @@ impl Queue {
                         return Ok(());
                     }
                     "malandragem" if !can_spend(g, i) && !threat(g) => return self.advance(g),
+                    "alarm_clock" if g.clicks[1] < 2 => return self.advance(g),
                     "curupira" if p.power.unwrap_or(0) < 3 => return self.advance(g),
                     _ => {}
                 }
@@ -276,6 +317,7 @@ impl Queue {
                     return self.advance(g);
                 }
                 "backstitching" | "fransofia_ward" | "laser_pointer" => rig::trash_source(g, i),
+                "alarm_clock" => g.clicks[1] -= 2,
                 "curupira" => *g.rig.pieces[i].power.as_mut().unwrap() -= 3,
                 "malandragem" => {
                     let p = &mut g.rig.pieces[i];

@@ -9,6 +9,7 @@ mod entry;
 mod mycoweb;
 mod printed;
 pub(crate) mod psi;
+mod trace;
 pub(crate) use entry::priority;
 pub(crate) mod reactions;
 pub(crate) mod zato;
@@ -19,6 +20,10 @@ pub struct Encounter {
     pub site: Site,
     pub ice: CardId,
     pub count: u8,
+    // Non-native rows prepended by Stick and Poke use the same public
+    // indices for breaking and firing, but never consume printed limits.
+    pub(crate) before: u8,
+    pub(crate) first_by_decoder: bool,
     pub broken: u32,
     pub fired: u32,
     pub printed_limit: Option<u8>,
@@ -42,10 +47,14 @@ enum Pending {
     Zato(zato::Offer),
     Entry(Box<entry::Queue>),
     Weaken,
+    Crew(usize),
+    Capybara(usize),
     Funding,
-    Trace(u8, Option<i16>),
+    Trace(trace::Bid),
     TrashProgram,
     TrashHardware,
+    // The program stays installed until the Corp has picked the resource.
+    Colossus(Option<usize>),
     TrashAny,
     Sorocaban(Kind),
     Biawak(Kind),
@@ -124,6 +133,10 @@ pub fn projection(g: &Game, servers: &mut Value) {
     let Some(e) = g.run.as_ref().and_then(|r| r.encounter.as_ref()) else {
         return;
     };
+    // Capybara can derez the ice before the movement window closes.
+    if !g.servers.get(e.site).is_some_and(|p| p.rezzed) {
+        return;
+    }
     let i = g.servers.iter().position(|s| s.id == e.site.0).unwrap();
     overlay(e, &mut servers[i]["ice"][e.site.2]);
 }
@@ -152,6 +165,12 @@ pub fn focus(g: &Game) -> Value {
         }
         Pending::Zato(p) => return p.focus(g),
         Pending::Entry(q) => return q.focus(g),
+        Pending::Capybara(i) => return crate::rig::credits::installed_focus(g, *i),
+        Pending::Trace(bid) => {
+            if let Some(face) = bid.focus(g) {
+                return face;
+            }
+        }
         Pending::InspectTop => {
             let id = g.deal.corp.deck[0];
             let mut face = json!({"id":card(id).id});
@@ -160,7 +179,9 @@ pub fn focus(g: &Game) -> Value {
             }
             return face;
         }
-        Pending::Funding => return crate::rig::credits::focus(g, || Value::Null),
+        Pending::Funding | Pending::Crew(_) => {
+            return crate::rig::credits::focus(g, || Value::Null);
+        }
         Pending::Replace(p) => {
             let mut face = json!({"id":card(p.source.id.unwrap()).id});
             if p.source.archives.is_some_and(|i| !g.archives_public[i]) {
@@ -225,7 +246,9 @@ fn enter(g: &mut Game, site: Site, outer: Option<Box<Encounter>>) -> Result<(), 
     let name = card(ice).id.as_str();
     let p = g.servers.get(site).unwrap();
     let server = g.servers.iter().find(|s| s.id == site.0).unwrap();
+    let suppressed = crate::rig::hosts::attached(g, site, "hush");
     let count = match name {
+        _ if suppressed => card(ice).printed.rows,
         "winchester" if site.0 == "hq" => 3,
         "envelopment" => 1 + p.power,
         "echo" => p.power,
@@ -234,17 +257,26 @@ fn enter(g: &mut Game, site: Site, outer: Option<Box<Encounter>>) -> Result<(), 
     if (count == 0 && name != "konjin") || count > 31 {
         return Err("Unsupported number of ice subroutines");
     }
+    g.run.as_mut().unwrap().last_ice = Some(p.instance);
     g.run.as_mut().unwrap().encounters += 1;
     g.run.as_mut().unwrap().encounter = Some(Encounter {
         site,
         ice,
         count,
+        before: 0,
+        first_by_decoder: false,
         broken: 0,
         fired: 0,
         no_end: false,
-        printed_limit: (g.run.as_ref().unwrap().restricted_ice == Some(site)
-            || name == "akhet" && p.advancement >= 3)
-            .then_some(1),
+        printed_limit: if g.run.as_ref().unwrap().restricted_ice == Some(site)
+            || !suppressed && name == "akhet" && p.advancement >= 3
+        {
+            Some(1)
+        } else if suppressed {
+            Some(count)
+        } else {
+            None
+        },
         boosts: Vec::new(),
         gained_types: u16::from(p.extra.lycian_types),
         non_killer: false,
@@ -331,7 +363,9 @@ fn choices(g: &Game) -> [Action; 2] {
         purpose: Some("mode"),
         ..Action::default()
     };
-    if card(e.ice).id == "karuna" || (card(e.ice).id == "lionsmane" && e.fired & 4 != 0) {
+    if card(e.ice).id == "karuna"
+        || (card(e.ice).id == "lionsmane" && (e.fired >> e.before) & 4 != 0)
+    {
         return [true, false].map(|b| Action {
             purpose: Some("jackOut"),
             answer: Some(b),
@@ -445,13 +479,16 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             q.options(g, out);
             return;
         }
-        if matches!(current(g).pending, Pending::Trace(..)) {
-            out.extend((0..=g.credits[g.side as usize]).map(|n| Action {
+        if matches!(current(g).pending, Pending::Capybara(_)) {
+            out.extend([true, false].map(|yes| Action {
                 kind: "choice",
-                contribution: Some(n),
-                ..Action::default()
+                answer: Some(yes),
+                ..Default::default()
             }));
             return;
+        }
+        if let Pending::Trace(bid) = current(g).pending {
+            return bid.options(g, out);
         }
         if matches!(
             current(g).pending,
@@ -468,6 +505,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 | Pending::TrashSupport
                 | Pending::Boto
                 | Pending::TrashAny
+                | Pending::Colossus(_)
                 | Pending::Sorocaban(_)
                 | Pending::Biawak(_)
                 | Pending::Bounce
@@ -513,7 +551,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             }
         } else if g.side == Side::Corp {
             bran_options(g, out);
-        } else if matches!(current(g).pending, Pending::Funding) {
+        } else if matches!(current(g).pending, Pending::Funding | Pending::Crew(_)) {
             out.extend(crate::rig::credits::choices(g).map(|n| Action {
                 kind: "choice",
                 contribution: Some(n),
@@ -548,10 +586,6 @@ pub(crate) fn runner_damage(g: &mut Game, n: usize) -> Result<(), &'static str> 
     take(g, n, false, Side::Runner, Resume::Unsupported).map(|_| ())
 }
 
-pub(crate) fn core_damage(g: &mut Game, n: usize) -> Result<(), &'static str> {
-    take(g, n, true, Side::Corp, Resume::Unsupported).map(|_| ())
-}
-
 pub(crate) fn runner_core_damage(g: &mut Game, n: usize) -> Result<(), &'static str> {
     take(g, n, true, Side::Runner, Resume::Unsupported).map(|_| ())
 }
@@ -579,6 +613,7 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
             return;
         }
         Pending::TrashAny
+        | Pending::Colossus(_)
         | Pending::Bounce
         | Pending::TrashSupport
         | Pending::Sorocaban(_)
@@ -590,6 +625,9 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
                     .iter()
                     .enumerate()
                     .filter(|(_, p)| {
+                        if matches!(current(g).pending, Pending::Colossus(_)) {
+                            return card(p.id).kind == Kind::Resource;
+                        }
                         if let Pending::Sorocaban(kind) | Pending::Biawak(kind) = current(g).pending
                         {
                             return card(p.id).kind == kind;
@@ -828,6 +866,17 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return crate::rig::Stop::Fire.attempt(g);
             }
         }
+        Pending::Colossus(program) => {
+            let mut resource = a.rig.unwrap();
+            if let Some(i) = program {
+                if g.rig.nested.child(i).is_some() || !g.rig.nested.held(i).is_empty() {
+                    return Err("Unsupported hosted Colossus trash batch");
+                }
+                crate::servers::roots::corp_trash(g, i)?;
+                resource -= usize::from(i < resource);
+            }
+            crate::servers::roots::corp_trash(g, resource)?;
+        }
         Pending::TrashAny | Pending::TrashSupport | Pending::Sorocaban(_) => {
             if matches!(current(g).pending, Pending::Sorocaban(_)) {
                 current_mut(g).sorocaban_spent = true;
@@ -927,6 +976,9 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             if g.phase == Phase::Replace {
                 // Keep the fired subroutine suspended until the Corp has
                 // finished choosing replacements and paid the final fee.
+                return Ok(());
+            }
+            if crate::rig::resources::during_encounter(g)? {
                 return Ok(());
             }
         }
@@ -1056,6 +1108,9 @@ pub(crate) fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 pub(crate) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
+    if crate::rig::resources::during_encounter(g)? {
+        return Ok(());
+    }
     g.side = Side::Runner;
     if g.run.as_ref().unwrap().encounter.is_none() {
         complete_fire(g);
@@ -1100,23 +1155,31 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             continue;
         }
         current_mut(g).fired |= 1 << i;
+        g.run.as_mut().unwrap().fired_subroutine = true;
         if g.resolving.is_some_and(|id| card(id).id == "take_a_dive") {
             g.effect.power = 1;
         }
         if g.resolving
             .is_some_and(|id| card(id).id == "raindrops_cut_stone")
         {
-            if g.deal.class_act && !g.deal.runner_drawn {
-                return Err("Unsupported Class Act at Raindrops run end");
-            }
             if g.effect.power == u8::MAX {
                 return Err("Raindrops counter overflow");
             }
             g.effect.pending_fire = true;
         }
+        let before = current(g).before;
+        if i < before {
+            if take(g, 1, false, Side::Corp, Resume::StickAndPoke)? {
+                return Ok(());
+            }
+            g.deal.draw(false, 1)?;
+            complete_fire(g);
+            continue;
+        }
+        let i = i - before;
         let mut end = false;
         match (name, i) {
-            ("envelopment", _) if i + 1 < current(g).count => end = true,
+            ("envelopment", _) if i + 1 < current(g).count - before => end = true,
             ("envelopment", _) => {
                 return crate::approach::sacrifice::trash(
                     g,
@@ -1190,15 +1253,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::TrashAny);
                 }
             }
-            ("winchester" | "trebuchet", _) => {
-                if g.run.as_ref().unwrap().credits != 0
-                    || crate::rig::credits::installed(g, crate::rig::credits::Purpose::Other) > 0
-                    || g.rig.pieces.iter().any(|p| card(p.id).id == "flip_switch")
-                {
-                    return Err("Unsupported trace funding or Flip Switch");
-                }
-                return ask(g, Pending::Trace(i, None));
-            }
+            ("winchester" | "trebuchet", _) => return trace::start(g, i),
             ("flywheel", _) => {
                 g.credits[0] += 1;
                 return ask(g, Pending::Draw);
@@ -1344,12 +1399,23 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::Bounce);
                 }
             }
-            ("colossus", _) if g.servers.get(current(g).site).unwrap().advancement >= 3 => {
-                return Err("Unsupported advanced Colossus subroutine");
+            ("colossus", 0) if g.servers.get(current(g).site).unwrap().advancement >= 3 => {
+                // First-tag effects check the original tag count and react to
+                // the whole batch before another subroutine can fire.
+                let reacting = crate::identity::take_tag(g)?;
+                g.tags += 1;
+                if reacting {
+                    return Ok(());
+                }
             }
             ("colossus", 1) => {
                 if g.rig.has_kind(Kind::Program) {
                     return ask(g, Pending::TrashProgram);
+                }
+                if g.servers.get(current(g).site).unwrap().advancement >= 3
+                    && g.rig.has_kind(Kind::Resource)
+                {
+                    return ask(g, Pending::Colossus(None));
                 }
             }
             ("unsmiling_tsarevna" | "jaguarundi" | "hammer" | "colossus", 0) => {
@@ -1592,7 +1658,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
 
 pub(crate) fn after_bypass(g: &mut Game) -> Result<(), &'static str> {
     if card(current(g).ice).id == "lethe"
-        || g.rig.pieces.iter().any(|p| card(p.id).id == "capybara")
         || (g.points.iter().any(|&n| n >= 3)
             && g.clicks[1] > 0
             && g.discard[1]
@@ -1600,6 +1665,21 @@ pub(crate) fn after_bypass(g: &mut Game) -> Result<(), &'static str> {
                 .any(|&id| card(id).id == "jeitinho" && crate::rig::can_install(g, id)))
     {
         return Err("Unsupported reaction to ice bypass");
+    }
+    let mut copies = g
+        .rig
+        .pieces
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| (card(p.id).id == "capybara").then_some(i));
+    if let Some(i) = copies.next() {
+        if copies.next().is_some() || current(g).outer.is_some() {
+            return Err("Unsupported simultaneous Capybara triggers");
+        }
+        current_mut(g).pending = Pending::Capybara(i);
+        g.phase = Phase::EncounterChoice;
+        g.side = Side::Runner;
+        return Ok(());
     }
     pass_effects(g)
 }
@@ -1650,7 +1730,19 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
         g.passed = false;
         return priority(g);
     }
-    let name = card(current(g).ice).id.as_str();
+    if g.identity.agendas.repeat.take() == Some(g.serial) {
+        // A repeat encounter ends in the original movement window; it
+        // does not pass this layer a second time or repeat pass triggers.
+        crate::breakers::pass_ice(g);
+        current_mut(g).pending = Pending::None;
+        g.phase = Phase::Movement;
+        return Ok(());
+    }
+    let name = if g.servers.get(current(g).site).is_some_and(|p| p.rezzed) {
+        card(current(g).ice).id.as_str()
+    } else {
+        ""
+    };
     let swap = name == "tatu_bola"
         && !crate::rig::hosts::attached(g, current(g).site, "hush")
         && g.deal
@@ -1659,12 +1751,7 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
             .iter()
             .any(|&id| card(id).kind == Kind::Ice);
     let pass_tag = name == "phoneutria" && g.deal.runner.hand.len() >= 4
-        || name == "virtual_service_agent"
-            && !g
-                .rig
-                .sole_breaker
-                .and_then(|slot| g.rig.pieces.get(slot))
-                .is_some_and(|p| card(p.id).subtypes.iter().any(|s| s == "decoder"));
+        || name == "virtual_service_agent" && !current(g).first_by_decoder;
     // A pass trigger resolves during movement, after encounter boosts expire.
     if name == "vertigo" && g.clicks[1] == 0 {
         g.run.as_mut().unwrap().access_lock = true;
@@ -1675,13 +1762,31 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
     passed(g);
     let site = current(g).site;
     let tag = pass_tag && !crate::rig::hosts::attached(g, site, "hush");
-    crate::approach::pass_click(g, site, tag || swap)?;
+    crate::approach::pass_click(g, site, swap)?;
     crate::rig::outer_pass(g, tag)?;
+    crate::servers::roots::agendas::pass(g, site, tag || swap || name == "congratulations")?;
+    if tag && g.run.as_ref().unwrap().pass_click.is_some() {
+        // The active Runner resolves Pichação before the Corp's tag.
+        current_mut(g).pending = Pending::PassTag;
+        return Ok(());
+    }
     if tag && crate::identity::take_tag(g)? {
         current_mut(g).pending = Pending::PassTag;
     }
     if swap {
         return ask(g, Pending::Printed(printed::Prompt::Swap));
+    }
+    Ok(())
+}
+
+pub(crate) fn after_pass_click(g: &mut Game) -> Result<(), &'static str> {
+    if g.run
+        .as_ref()
+        .and_then(|r| r.encounter.as_ref())
+        .is_some_and(|e| matches!(e.pending, Pending::PassTag))
+        && !crate::identity::take_tag(g)?
+    {
+        current_mut(g).pending = Pending::None;
     }
     Ok(())
 }
@@ -1804,19 +1909,47 @@ pub(crate) fn crew(g: &mut Game, slot: usize, weaken: bool) -> Result<(), &'stat
         }
         return after_tag(g);
     }
+    pay_crew(g, slot, None)
+}
+
+fn pay_crew(g: &mut Game, slot: usize, amount: Option<i16>) -> Result<(), &'static str> {
     use crate::rig::{self, credits};
-    let site = current(g).site;
-    if g.run.as_ref().unwrap().credits > 0 || credits::installed(g, credits::Purpose::Other) > 0 {
-        return Err("Unsupported Arruaceiras Crew payment choice");
+    // Emptying a hosted-credit source can trash it before the Crew cost
+    // finishes. Only unrelated cards can leave play during this payment.
+    let id = g.rig.pieces[slot].id;
+    let copy = g.rig.pieces[..slot].iter().filter(|p| p.id == id).count();
+    if !credits::pay(g, credits::Purpose::Other, 2, amount)? {
+        current_mut(g).pending = Pending::Crew(slot);
+        g.phase = Phase::EncounterChoice;
+        return Ok(());
     }
-    g.credits[1] -= 2;
+    let site = current(g).site;
+    current_mut(g).pending = Pending::None;
+    g.phase = Phase::EncounterIce;
+    let (slot, _) = g
+        .rig
+        .pieces
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.id == id)
+        .nth(copy)
+        .ok_or("Missing Crew after payment")?;
     rig::trash_source(g, slot);
     // Kessleroid prevents the effect, after the cost has been paid.
     if card(current(g).ice).id == "kessleroid" && !rig::hosts::attached(g, site, "hush") {
         return Ok(());
     }
+    trash_encountered(g)
+}
+
+fn trash_encountered(g: &mut Game) -> Result<(), &'static str> {
+    if current(g).outer.is_some() {
+        return Err("Unsupported host trash during a forced encounter");
+    }
+    let site = current(g).site;
     let hostile = crate::run::installed_trash(g)?;
     outer_install(g, site.0, &[site.2]);
+    g.run.as_mut().unwrap().vacated = true;
     crate::servers::roots::trash_installed(g, site);
     g.rig.trashed = true;
     crate::identity::runner_trash(g)?;
@@ -1848,6 +1981,19 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
 }
 
 fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if let Pending::Capybara(i) = current(g).pending {
+        if a.answer.ok_or("Missing Capybara decision")? {
+            let id = crate::rig::remove_source(g, i);
+            g.servers.removed.push(id);
+            let site = current(g).site;
+            let old = g.servers.get_mut(site).ok_or("Missing bypassed ice")?;
+            old.rezzed = false;
+            old.seen = true;
+            crate::rig::hosts::saci(g, site);
+        }
+        current_mut(g).pending = Pending::None;
+        return pass_effects(g);
+    }
     if let Pending::Printed(p) = current(g).pending {
         return p.choose(g, a);
     }
@@ -1891,50 +2037,8 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if matches!(current(g).pending, Pending::Entry(_)) {
         return entry::take_queue(g)?.choose(g, a);
     }
-    if let Pending::Trace(i, corp) = current(g).pending {
-        let spend = a.contribution.ok_or("Missing trace bid")?;
-        let credits = &mut g.credits[g.side as usize];
-        if !(0..=*credits).contains(&spend) {
-            return Err("Invalid trace bid");
-        }
-        *credits -= spend;
-        let Some(boost) = corp else {
-            current_mut(g).pending = Pending::Trace(i, Some(spend));
-            g.side = Side::Runner;
-            return Ok(());
-        };
-        crate::rig::credits::corp_demand(g, spend);
-        current_mut(g).pending = Pending::None;
-        let link = if g.identity.digital {
-            1
-        } else {
-            card(g.identities[1]).link.unwrap_or(0)
-        } + g
-            .rig
-            .pieces
-            .iter()
-            .filter(|p| card(p.id).id == "cybertrooper_talut")
-            .count() as i16;
-        let trebuchet = card(current(g).ice).id == "trebuchet";
-        let base = if trebuchet {
-            6
-        } else if i == 0 {
-            4
-        } else {
-            3
-        };
-        if base + i32::from(boost) > i32::from(spend) + i32::from(link) {
-            match i {
-                _ if trebuchet => g.run.as_mut().unwrap().access_lock = true,
-                0 if g.rig.has_kind(Kind::Program) => return ask(g, Pending::TrashProgram),
-                1 if g.rig.has_kind(Kind::Hardware) => return ask(g, Pending::TrashHardware),
-                2 => {
-                    return crate::rig::Stop::Fire.attempt(g);
-                }
-                _ => {}
-            }
-        }
-        return resolve(g);
+    if let Pending::Trace(bid) = current(g).pending {
+        return bid.choose(g, a);
     }
     if matches!(
         current(g).pending,
@@ -1951,6 +2055,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
             | Pending::Boto
             | Pending::Drain
             | Pending::TrashAny
+            | Pending::Colossus(_)
             | Pending::Sorocaban(_)
             | Pending::Biawak(_)
             | Pending::Bounce
@@ -1978,6 +2083,12 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
             Some("trash") => current_mut(g).pending = Pending::TrashProgram,
             _ => {
+                if card(current(g).ice).id == "colossus"
+                    && g.servers.get(current(g).site).unwrap().advancement >= 3
+                    && g.rig.has_kind(Kind::Resource)
+                {
+                    return ask(g, Pending::Colossus(a.rig));
+                }
                 if card(current(g).ice).id == "hagen"
                     && a.id.is_some_and(|id| subtype(id, "icebreaker"))
                 {
@@ -1996,6 +2107,9 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if matches!(current(g).pending, Pending::Funding) {
         return pay(g, a.contribution);
+    }
+    if let Pending::Crew(slot) = current(g).pending {
+        return pay_crew(g, slot, a.contribution);
     }
     if !choices(g).contains(&a) {
         return Err("Invalid ice choice");
@@ -2030,7 +2144,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     // Semak Samun offers damage as a cost paid by the Runner. It
     // cannot charge the Corp's damage triggers, including Âu Cơ.
-    if a.mode == Some("damage") && take(g, 3, false, Side::Runner, Resume::Fired)? {
+    if a.mode == Some("damage") && reactions::suffer(g, 3, false, Side::Runner, Resume::Fired)? {
         return Ok(());
     }
     if a.mode == Some("spend") {
@@ -2051,7 +2165,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
             return after_tag(g);
         }
-        if current(g).fired & 2 != 0
+        if (current(g).fired >> current(g).before) & 2 != 0
             || matches!(name, "grubber" | "loot_box" | "paywall" | "gold_farmer")
         {
             return crate::rig::Stop::Fire.attempt(g);
@@ -2167,6 +2281,83 @@ mod tests {
         assert_eq!((g.phase, g.side), (Phase::EncounterIce, Side::Runner));
         pass(g);
         pass(g);
+    }
+
+    #[test]
+    fn advanced_colossus_tags_once_and_trashes_both_targets_after_the_second_pick() {
+        for grip in [
+            ["cleaver", "telework_contract"],
+            ["telework_contract", "cleaver"],
+        ] {
+            let mut base = equipped("colossus", &grip);
+            base.identities[0] = id("nbn_reality_plus").unwrap();
+            base.servers.sites[0].ice[0].advancement = 3;
+            let mut g = begin(base);
+            fire(&mut g);
+            assert_eq!((g.phase, g.tags), (Phase::Identity, 2));
+            select(&mut g, |a| a.mode == Some("gain"));
+            select(&mut g, |a| a.id == id("cleaver").ok());
+            assert_eq!(g.rig.pieces.len(), 2);
+            assert!(g.discard[1].is_empty());
+            select(&mut g, |a| a.id == id("telework_contract").ok());
+            assert_eq!(g.phase, Phase::Movement);
+            assert!(g.rig.pieces.is_empty());
+            assert_eq!(
+                g.discard[1],
+                [id("cleaver").unwrap(), id("telework_contract").unwrap()]
+            );
+        }
+    }
+
+    #[test]
+    fn backup_plan_retries_once_and_bypasses_only_the_previous_installation() {
+        for replaced in [false, true] {
+            let mut g = before_run("palisade", &["always_have_a_backup_plan"]);
+            select(&mut g, |a| a.kind == "play");
+            select(&mut g, |a| a.mode == Some("hq"));
+            for _ in 0..4 {
+                pass(&mut g);
+            }
+            fire(&mut g);
+            assert_eq!(g.phase, Phase::Effect);
+            g.bad_pub = 1;
+            select(&mut g, |a| a.answer == Some(true));
+            assert_eq!(g.phase, Phase::Initiation);
+            assert_eq!(g.clicks[1], 3);
+            assert_eq!(g.run.as_ref().unwrap().credits, 1);
+            if replaced {
+                g.servers.sites[0].ice[0].instance += 1;
+            }
+            for _ in 0..4 {
+                pass(&mut g);
+            }
+            if replaced {
+                fire(&mut g);
+                assert_eq!(g.phase, Phase::Response);
+                assert!(g.run.is_none());
+            } else {
+                assert_eq!(g.phase, Phase::Movement);
+                assert_eq!(current(&g).fired, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn stick_and_poke_precedes_printed_rows_then_draws_after_the_damage() {
+        let mut g = equipped("palisade", &["stick_and_poke"]);
+        let lost = id("sure_gamble").unwrap();
+        g.deal.runner.hand = vec![lost];
+        let draw = g.deal.runner.deck[0];
+        let mut g = begin(g);
+        assert_eq!(current(&g).count, 2);
+        fire(&mut g);
+        assert_eq!(g.discard[1], [lost]);
+        assert_eq!(g.deal.runner.hand, [draw]);
+        assert!(g.run.is_none());
+        pass(&mut g);
+        pass(&mut g);
+        let g = begin(g);
+        assert_eq!(current(&g).count, 1);
     }
 
     #[test]
@@ -2329,6 +2520,16 @@ mod tests {
     }
 
     #[test]
+    fn semak_samun_cost_cannot_be_prevented_by_airblade() {
+        let mut g = begin(equipped("semak_samun", &["airbladex_jsrf_ed"]));
+        g.deal.runner.hand = vec![id("mayfly").unwrap(); 2];
+        fire(&mut g);
+        select(&mut g, |a| a.mode == Some("damage"));
+        assert_eq!(g.winner, Some(Side::Corp));
+        assert!(g.discard[1].iter().all(|&c| c == id("mayfly").unwrap()));
+    }
+
+    #[test]
     fn airblade_interrupt_only_protects_the_intrinsic_instruction() {
         let mut g = begin(equipped("funhouse", &["airbladex_jsrf_ed"]));
         assert_eq!(focus(&g)["counters"]["power"], 3);
@@ -2439,6 +2640,27 @@ mod tests {
     }
 
     #[test]
+    fn crew_cost_still_finds_its_source_after_a_toolkit_empties() {
+        let mut g = begin(equipped(
+            "palisade",
+            &["penumbral_toolkit", "arruaceiras_crew"],
+        ));
+        g.rig.pieces[0].credit = 2;
+        select(&mut g, |a| a.ability_mode == Some("weaken"));
+        select(&mut g, |a| a.ability_mode == Some("trash"));
+        select(&mut g, |a| a.contribution == Some(2));
+        assert!(g.rig.pieces.is_empty());
+        assert_eq!(
+            g.discard[1],
+            [
+                id("penumbral_toolkit").unwrap(),
+                id("arruaceiras_crew").unwrap()
+            ]
+        );
+        assert_eq!(g.discard[0], [id("palisade").unwrap()]);
+    }
+
+    #[test]
     fn crew_trash_closes_priority_without_firing_or_passing_the_ice() {
         let mut g = begin(equipped("palisade", &["arruaceiras_crew"]));
         let pool = g.credits[1];
@@ -2448,6 +2670,16 @@ mod tests {
         assert_eq!(g.tags, 1);
         let trash = menu(&g)[0];
         assert_eq!(trash.ability_mode, Some("trash"));
+        let mut funded = g.clone();
+        funded.run.as_mut().unwrap().publicity = 2;
+        funded.run.as_mut().unwrap().credits = 2;
+        funded.apply(trash).unwrap();
+        assert_eq!(funded.phase, Phase::EncounterChoice);
+        assert!(funded.discard[1].is_empty());
+        select(&mut funded, |a| a.contribution == Some(2));
+        assert_eq!(funded.credits[1], pool);
+        assert_eq!(funded.run.as_ref().unwrap().credits, 0);
+        assert_eq!(funded.discard[1], [id("arruaceiras_crew").unwrap()]);
         g.apply(trash).unwrap();
         assert_eq!(g.credits[1], pool - 2);
         assert_eq!(g.discard[0], [id("palisade").unwrap()]);
@@ -2622,6 +2854,29 @@ mod tests {
         );
         crate::run::finish(&mut g);
         assert_eq!(g.servers.projection(&g, None)[1]["ice"][0]["strength"], 3);
+    }
+
+    #[test]
+    fn trace_funds_only_the_bid_and_a_flip_switch_leaves_the_corp_bid_intact() {
+        let mut g = begin(equipped("winchester", &["flip_switch"]));
+        g.credits[0] = 2;
+        g.credits[1] = 1;
+        g.run.as_mut().unwrap().credits = 2;
+        g.run.as_mut().unwrap().publicity = 2;
+        fire(&mut g);
+        assert_eq!(g.side, Side::Runner);
+        select(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.discard[1], [id("flip_switch").unwrap()]);
+        assert_eq!(g.side, Side::Corp);
+        select(&mut g, |a| a.contribution == Some(2));
+        assert_eq!(menu(&g).len(), 4);
+        select(&mut g, |a| a.contribution == Some(2));
+        assert_eq!(g.credits[1], 1);
+        assert_eq!(menu(&g).len(), 2);
+        select(&mut g, |a| a.contribution == Some(1));
+        assert_eq!(g.run.as_ref().unwrap().credits, 1);
+        assert_eq!(g.credits, [0, 0]);
+        assert_eq!(g.side, Side::Corp);
     }
 
     #[test]
@@ -2810,6 +3065,7 @@ mod tests {
                 installed: 1,
                 install_strength: 0,
                 copies: 0,
+                extra_hosts: vec![],
                 flipped: 0,
                 equipped: None,
                 credit: 0,

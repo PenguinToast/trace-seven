@@ -3,7 +3,7 @@
 use crate::catalog::{Kind, Side, card};
 use crate::game::{Action, Game};
 
-pub(crate) fn available(g: &Game, name: &str, clicks: u8) -> bool {
+pub(crate) fn available(g: &Game, name: &str) -> bool {
     match name {
         // Additional costs require an installed card.
         "isolation" | "sell_out" => g.rig.has_kind(Kind::Resource),
@@ -29,9 +29,8 @@ pub(crate) fn available(g: &Game, name: &str, clicks: u8) -> bool {
         "digital_rights_management" => g.serial > 1 && !g.rig.hq_success(),
         "myoshu" => g.scored_older,
         "moshing" => g.hand(Side::Runner).len() >= 4,
-        // No extra clicks or click-free actions in this subset.
-        "in_the_groove" => clicks == 4,
-        "petty_cash" => !g.acted,
+        // An ability can refund clicks or increase them above the allotment.
+        "in_the_groove" | "petty_cash" => !g.acted,
         _ => true,
     }
 }
@@ -101,7 +100,7 @@ pub fn hand_options(g: &Game, out: &mut Vec<Action>) {
         }
         if p.kind == Kind::Identity
             || p.memory.is_some_and(|mu| mu > g.rig.max_memory())
-            || !(available(g, name, clicks)
+            || !(available(g, name)
                 || (rig_hosted.is_some() && name == "moshing" && grip.len() == 3))
         {
             continue;

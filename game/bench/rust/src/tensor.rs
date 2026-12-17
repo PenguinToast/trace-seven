@@ -111,7 +111,15 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         Phase::Replace | Phase::Program if g.servers.agenda_id().is_some() => "breach",
         Phase::Finished if crate::encounter::resolving_pass(g) => "movement",
         Phase::Finished if run.encounter.is_some() => "encounter-ice",
+        // Successful-run damage (e.g. Argus Crackdown) can flatline the
+        // Runner before either a normal breach or its replacement.
+        Phase::Finished
+            if run.successful && !run.breached_target && run.breach_server.is_none() =>
+        {
+            "success"
+        }
         Phase::IceRez if run.pass_click.is_some() => "movement",
+        Phase::IceRez if run.ob_rez.is_some() => "encounter-ice",
         Phase::IceRez => g.servers.mic.map_or("approach-ice", |p| p.name()),
         Phase::ApproachIce if crate::approach::vacant(g) => "movement",
         _ if g.servers.rez_offer.is_some() && g.phase != Phase::Agenda => "approach-ice",
@@ -158,7 +166,10 @@ fn current_ice(g: &Game) -> Option<crate::servers::Site> {
         Phase::BreakerFunding => crate::breakers::funding_phase(g),
         _ => g.servers.prompt.map_or(g.phase, |p| p.resume),
     };
-    if resume != Phase::Inward && matches!(run_phase(g, run), "approach-ice" | "movement") {
+    if !run.vacated
+        && resume != Phase::Inward
+        && matches!(run_phase(g, run), "approach-ice" | "movement")
+    {
         Some((run.server, true, run.position.checked_sub(1)?))
     } else {
         None
@@ -358,9 +369,9 @@ impl Encoder {
             if g.rig.nested.parent(i).is_some() {
                 continue;
             }
-            // Muse can host one installed non-daemon program. That program
-            // can have uninstalled cards of its own, including facedown ones.
-            for slot in std::iter::once(i).chain(g.rig.nested.child(i)) {
+            // Preserve the order of installed children under each host, then
+            // expose any uninstalled cards of their own.
+            for slot in std::iter::once(i).chain(g.rig.nested.children(i)) {
                 let piece = &g.rig.pieces[slot];
                 let mut row = runner_face(piece, if i == slot { 13 } else { 17 });
                 if i != slot {
@@ -519,16 +530,19 @@ impl Encoder {
             state[27] = r.credits;
             let shown = if (g.phase == Phase::Agenda
                 || (g.phase == Phase::Replace
-                    && g.servers.barrier_source.is_some()
+                    && (g.servers.barrier_source.is_some()
+                        || crate::corp::agendas::research::ice_discount(g))
                     && g.servers.agenda_id().is_some()))
                 && (r.access_server() != "rd" || r.root)
             {
                 g.servers.agenda_id()
             } else if g.phase == Phase::AccessChoice
-                || (g.phase == Phase::Damage && run_phase(g, r) == "breach")
+                || (g.phase == Phase::Damage
+                    && (run_phase(g, r) == "breach" || r.other_root.is_some()))
                 || g.identity.access_reality
                 || r.stolen_focus.is_some()
-                || (g.side == Side::Runner && matches!(g.phase, Phase::Access | Phase::Funding))
+                || g.phase == Phase::Funding
+                || (g.side == Side::Runner && g.phase == Phase::Access)
             {
                 r.visible_access(g)
             } else {

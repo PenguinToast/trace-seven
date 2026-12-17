@@ -14,6 +14,7 @@ pub struct Run {
     pub(crate) passed_ice: usize,
     // Unrezzed passes do not consume S-Dobrado's first or second encounter.
     pub(crate) encounters: usize,
+    pub(crate) free_agendas: Vec<CardId>,
     // Cards removed during a run are placed after its resolving event.
     event_slot: Option<usize>,
     // The public run balance includes event credits. Track the temporary
@@ -21,11 +22,17 @@ pub struct Run {
     pub credits: i16,
     pub(crate) publicity: i16,
     pub(crate) successful: bool,
+    pub(crate) fired_subroutine: bool,
+    pub(crate) ryo_trash: bool,
     pub(crate) breached_target: bool,
+    pub(crate) helia_used: bool,
+    pub(crate) fire: Option<(CardId, usize)>,
+    standalone: bool,
     // The active Flagship still limits the breach after the Runner trashes
     // it. Its own physical copy is exempt from the one-other-card limit.
     pub(crate) flagship: Option<u32>,
     pub(crate) pass_click: Option<usize>,
+    pub(crate) echo_order: Vec<crate::servers::Site>,
     pub(crate) pending_grid: Option<u32>,
     pub(crate) ended: bool,
     pub(crate) withdrawal: bool,
@@ -42,6 +49,18 @@ pub struct Run {
     pub total: usize,
     pub index: usize,
     pub encounter: Option<crate::encounter::Encounter>,
+    // Backup Plan marks a physical installation, not a title or server slot.
+    pub(crate) last_ice: Option<u32>,
+    pub(crate) retry_ice: Option<u32>,
+    // The unique GameDragon Pro can retain boosts on only one breaker.
+    pub(crate) retained_boost: i16,
+    pub(crate) brasilia: Option<crate::approach::brasilia::State>,
+    pub(crate) mitra: Option<crate::approach::mitra::Prompt>,
+    pub(crate) vacated: bool,
+    pub(crate) ob_rez: Option<crate::identity::ob::Offer>,
+    // Payment is complete while an outside-pool spend trigger is resolving.
+    paid_access: bool,
+    approach_order: Vec<crate::servers::Site>,
     pub root: bool,
     // Pinhole Threading accesses one other root without breaching it.
     // Run-end effects and the successful server still use `server`.
@@ -56,6 +75,11 @@ pub struct Run {
     hidden: Vec<usize>,
     stolen: bool,
     pub(crate) stolen_focus: Option<CardId>,
+    // CR 7.4.6a. The Runner chooses without seeing the new root card.
+    pub(crate) include_root: bool,
+    // Rezzed asset in Archives, still being accessed while its Corp
+    // controller chooses a payout. Gourmand draws only after that choice.
+    trash_reward: Option<(CardId, bool)>,
     pub(crate) recovering: bool,
     pub(crate) protected: Vec<CardId>,
     pub(crate) no_break: Vec<usize>,
@@ -98,6 +122,37 @@ impl Run {
         }
     }
 
+    /// Sabotage after an access can change the next legal targets. Preserve
+    /// the already-accessed HQ copies by index, even across duplicate prints.
+    pub(crate) fn sabotage(
+        &mut self,
+        hand: &[usize],
+        deck: usize,
+        archives: std::ops::Range<usize>,
+        left: usize,
+    ) {
+        match self.access_server() {
+            "archives" => {
+                self.total += archives.len();
+                self.remaining.extend(archives);
+            }
+            "hq" => {
+                self.hidden.retain_mut(|i| {
+                    if hand.contains(i) {
+                        return false;
+                    }
+                    *i -= hand.iter().filter(|&&slot| slot < *i).count();
+                    true
+                });
+                self.central = self.central.min(self.hidden.len());
+            }
+            "rd" => {
+                self.central_draw(0..deck, left);
+            }
+            _ => {}
+        }
+    }
+
     /// Accesses count opportunities, not a snapshot of the original top cards.
     /// Return true if the draw also moved the card being accessed out of R&D.
     pub(crate) fn central_draw(&mut self, added: std::ops::Range<usize>, left: usize) -> bool {
@@ -119,6 +174,9 @@ impl Run {
         false
     }
     pub fn focused(&self, g: &Game) -> Option<CardId> {
+        if let Some((id, _)) = self.trash_reward {
+            return Some(id);
+        }
         let i = self.slot?;
         if g.effect.aside_access {
             return g.effect.aside.get(i).copied();
@@ -214,7 +272,12 @@ pub fn initiate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     // A basic run opts in to its printed price directly. A run originating
     // in a played event can still be declined after the event resolves.
     let fee = crate::identity::run_cost(g, server);
-    if fee > 0 && g.resolving.is_some() {
+    if fee > 0 && (g.resolving.is_some() || g.rig.fire_start.is_some()) {
+        // Overclock is funded before the run offer. Its credits become
+        // spendable during the run, after paying to initiate it.
+        if g.resolving.is_some_and(|id| card(id).id == "overclock") {
+            g.effect.credits = 5;
+        }
         g.effect.event_toll = Some(server);
         g.phase = Phase::Effect;
         return Ok(());
@@ -223,6 +286,10 @@ pub fn initiate(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 pub(super) fn accepted_toll(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
+    begin(g, server, false)
+}
+
+fn begin(g: &mut Game, server: &'static str, free: bool) -> Result<(), &'static str> {
     let s = g
         .servers
         .iter()
@@ -234,22 +301,36 @@ pub(super) fn accepted_toll(g: &mut Game, server: &'static str) -> Result<(), &'
         Some("concerto" | "aircheck" | "trick_shot") => g.effect.credits,
         _ => 0,
     };
-    if g.resolving.is_none() && !std::mem::take(&mut g.rig.eru_cost) {
+    let alarm = g
+        .rig
+        .run_source
+        .is_some_and(|i| card(g.rig.pieces[i].id).id == "alarm_clock");
+    if !alarm
+        && g.resolving.is_none()
+        && g.rig.fire_start.is_none()
+        && !std::mem::take(&mut g.rig.eru_cost)
+    {
         g.clicks[1] -= 1;
     }
-    g.clicks[1] = g.clicks[1]
-        .checked_sub(crate::servers::roots::run_clicks(g, server))
-        .ok_or("Cannot pay Cold Site Server clicks")?;
-    let fee = crate::identity::run_cost(g, server);
-    if fee > 0 && (credits > 0 || g.credits[1] < fee) {
-        return Err("Unsupported identity run fee payment");
+    if !free {
+        g.clicks[1] = g.clicks[1]
+            .checked_sub(crate::servers::roots::run_clicks(g, server))
+            .ok_or("Cannot pay Cold Site Server clicks")?;
+        let fee = crate::identity::run_cost(g, server);
+        if fee > 0
+            && (g.credits[1] < fee
+                || (credits > 0 && !g.resolving.is_some_and(|id| card(id).id == "overclock")))
+        {
+            return Err("Unsupported identity run fee payment");
+        }
+        g.credits[1] -= fee;
     }
-    g.credits[1] -= fee;
     g.rig.note_run(server);
     g.run = Some(Run {
         server,
         position,
         event_slot: g.resolving.map(|_| event_slot(g)),
+        fire: g.rig.fire_start.take(),
         credits: credits + i16::from(g.bad_pub),
         publicity: i16::from(g.bad_pub),
         ..Run::default()
@@ -274,7 +355,8 @@ pub(super) fn accepted_toll(g: &mut Game, server: &'static str) -> Result<(), &'
             return Err("Unsupported SYNC tag interruption");
         }
     }
-    Ok(())
+    g.identity.agendas.repeat = None;
+    crate::servers::roots::agendas::start(g)
 }
 
 /// A remote disappears as soon as its last installed card leaves. Keep the
@@ -292,6 +374,13 @@ pub(crate) fn finish_if_vanished(g: &mut Game) -> bool {
 }
 
 pub(crate) fn finish(g: &mut Game) {
+    if g.run.as_ref().is_some_and(|r| r.standalone) {
+        // A click ability can start a breach outside a run. The access
+        // queue is shared, but this is not a new run-end timing window.
+        g.run = None;
+        crate::effects::finish(g);
+        return;
+    }
     g.servers.subscriptions.clear();
     if let Some(r) = &mut g.run
         && !r.ended
@@ -354,8 +443,19 @@ pub(crate) fn second_run(g: &mut Game, server: &'static str) -> Result<(), &'sta
     }
     crate::rig::close_first(g)?;
     crate::breakers::finish(g);
-    g.run = None;
+    let previous = g.run.take().unwrap();
     g.effect.again = true;
+    if g.resolving
+        .is_some_and(|id| card(id).id == "always_have_a_backup_plan")
+    {
+        // The retry skips all run tolls and restrictions, but it is a new
+        // run, including bad publicity credits and start-of-run triggers.
+        begin(g, previous.server, true)?;
+        if let Some(r) = &mut g.run {
+            r.retry_ice = previous.last_ice;
+        }
+        return Ok(());
+    }
     initiate(
         g,
         Action {
@@ -367,6 +467,13 @@ pub(crate) fn second_run(g: &mut Game, server: &'static str) -> Result<(), &'sta
 }
 
 fn choose(g: &mut Game, index: usize) -> Result<(), &'static str> {
+    if crate::rig::breach_tools::host(g, index)? {
+        return Ok(());
+    }
+    choose_without_host(g, index)
+}
+
+pub(crate) fn choose_without_host(g: &mut Game, index: usize) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
     r.root = index < r.roots.len();
     r.slot = Some(if r.root {
@@ -442,6 +549,26 @@ pub(crate) fn next(g: &mut Game) -> Result<(), &'static str> {
     Ok(())
 }
 
+// Approach-server triggers are ordered before testing the optional price.
+// Consume the selected source even if the Corp cannot pay for Anoetic Void.
+fn approach_effect(g: &mut Game, index: usize) -> Result<bool, &'static str> {
+    let site = g.run.as_mut().unwrap().approach_order.remove(index);
+    g.side = Side::Runner;
+    g.phase = Phase::Toll;
+    match card(g.servers.get(site).ok_or("Missing approach source")?.id)
+        .id
+        .as_str()
+    {
+        "anoetic_void" => crate::servers::roots::anoetic(g, site),
+        "cayambe_grid" => {
+            crate::servers::roots::cayambe(g)?;
+            Ok(true)
+        }
+        "manegarm_skunkworks" => Ok(true),
+        _ => Err("Unknown approach trigger"),
+    }
+}
+
 pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
     // The approach-server priority window is still on Archives.
     if g.resolving
@@ -453,24 +580,43 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
         }
     }
     let server = g.run.as_ref().unwrap().server;
-    if g.phase != Phase::Toll && g.phase != Phase::RootChoice {
+    let blank = crate::rig::fire::blank(g, server);
+    if !blank
+        && !g.run.as_ref().unwrap().approached
+        && g.phase != Phase::Toll
+        && g.phase != Phase::RootChoice
+    {
+        if crate::servers::roots::active(g, Some(server), "nanisivik_grid")
+            && g.archives_public.contains(&false)
+        {
+            return Err("Unsupported Nanisivik Grid reveal");
+        }
         if crate::servers::roots::approach_psi(g)? {
             return Ok(());
         }
         let s = g.servers.iter().find(|s| s.id == server).unwrap();
-        let tolls = s
-            .root
-            .iter()
-            .filter(|p| p.rezzed && card(p.id).id == "manegarm_skunkworks")
-            .count();
-        if crate::servers::roots::anoetic(g, server, tolls)? {
+        for (i, p) in s.root.iter().enumerate() {
+            if p.rezzed
+                && matches!(
+                    card(p.id).id.as_str(),
+                    "anoetic_void" | "manegarm_skunkworks" | "cayambe_grid"
+                )
+            {
+                g.run
+                    .as_mut()
+                    .unwrap()
+                    .approach_order
+                    .push((server, false, i));
+            }
+        }
+    }
+    while !g.run.as_ref().unwrap().approach_order.is_empty() {
+        if g.run.as_ref().unwrap().approach_order.len() > 1 {
+            g.side = Side::Corp;
+            g.phase = Phase::Toll;
             return Ok(());
         }
-        if tolls > 1 {
-            return Err("Unsupported multiple tolls");
-        }
-        if tolls == 1 {
-            g.phase = Phase::Toll;
+        if approach_effect(g, 0)? {
             return Ok(());
         }
     }
@@ -479,14 +625,15 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
     r.roots.extend(0..s.root.len());
     // This persistent run-end consequence depends on stealing, even on
     // a breach where Flagship prevented the run being declared successful.
-    r.amaze = s
-        .root
-        .iter()
-        .any(|p| p.rezzed && card(p.id).id == "amaze_amusements");
-    if let Some(active) = s
-        .root
-        .iter()
-        .find(|p| p.rezzed && card(p.id).id == "flagship")
+    r.amaze = !blank
+        && s.root
+            .iter()
+            .any(|p| p.rezzed && card(p.id).id == "amaze_amusements");
+    if !blank
+        && let Some(active) = s
+            .root
+            .iter()
+            .find(|p| p.rezzed && card(p.id).id == "flagship")
     {
         r.flagship = Some(active.instance);
         r.central = 1;
@@ -565,6 +712,13 @@ pub(crate) fn after_manifold(g: &mut Game) -> Result<(), &'static str> {
             }
         }
     }
+    if crate::rig::breach_tools::replace(g)? {
+        return Ok(());
+    }
+    after_cataloguer(g)
+}
+
+pub(crate) fn after_cataloguer(g: &mut Game) -> Result<(), &'static str> {
     if crate::rig::replacement::begin(g)? || crate::effects::before_breach(g)? {
         return Ok(());
     }
@@ -614,6 +768,25 @@ pub(crate) fn pinhole_select(g: &mut Game, a: Action) -> Result<(), &'static str
     r.roots.push(slot);
     r.central = 0;
     choose(g, 0)
+}
+
+pub(crate) fn standalone_rd(g: &mut Game) -> Result<(), &'static str> {
+    let rd = g.servers.iter().find(|s| s.id == "rd").unwrap();
+    if rd
+        .root
+        .iter()
+        .any(|p| p.rezzed && matches!(card(p.id).id.as_str(), "flagship" | "adrian_seis"))
+    {
+        return Err("Unsupported restricted standalone breach");
+    }
+    g.run = Some(Run {
+        server: "rd",
+        standalone: true,
+        central: 1,
+        roots: (0..rd.root.len()).collect(),
+        ..Run::default()
+    });
+    crate::effects::breach::begin(g)
 }
 
 pub(crate) fn begin_access(g: &mut Game) -> Result<(), &'static str> {
@@ -681,6 +854,16 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
     };
     match g.phase {
         Phase::Toll => {
+            if g.side == Side::Corp {
+                out.extend(r.approach_order.iter().map(|&site| Action {
+                    id: Some(g.servers.get(site).unwrap().id),
+                    site: Some(site),
+                    purpose: Some("order"),
+                    trigger: Some("approachServer"),
+                    ..choice
+                }));
+                return;
+            }
             if g.rig.funding.is_some() {
                 out.extend(crate::rig::credits::choices(g).map(|n| Action {
                     contribution: Some(n),
@@ -733,6 +916,13 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         }
         Phase::AccessChoice => breach_cards::options(g, out),
         Phase::Funding => {
+            if g.rig.shackleton.is_some() {
+                out.extend([true, false].map(|answer| Action {
+                    answer: Some(answer),
+                    ..choice
+                }));
+                return;
+            }
             if !g.rig.spend_order.is_empty() {
                 out.extend(crate::rig::credits::triggers(g));
                 return;
@@ -865,6 +1055,9 @@ fn remove_accessed(g: &mut Game, terminal: bool) -> Result<CardId, &'static str>
 
 fn payment(g: &mut Game, cost: i16, action: Action) -> Result<bool, &'static str> {
     use crate::rig::credits::{self, Purpose};
+    if std::mem::take(&mut g.run.as_mut().unwrap().paid_access) {
+        return Ok(true);
+    }
     let run = g.run.as_ref().unwrap();
     let id = run
         .stolen_focus
@@ -887,13 +1080,31 @@ fn payment(g: &mut Game, cost: i16, action: Action) -> Result<bool, &'static str
     }
     let paid = credits::pay(g, purpose, cost, action.contribution)?;
     if g.rig.shackleton.is_some() {
-        return Err("Unsupported Shackleton interruption during access");
+        g.side = Side::Corp;
+        g.phase = Phase::Funding;
+        return Ok(false);
     }
     if paid && g.rig.spend_order.is_empty() {
         return Ok(true);
     }
     g.phase = Phase::Funding;
     Ok(false)
+}
+
+pub(crate) fn paid_access(g: &mut Game) -> Result<(), &'static str> {
+    g.run
+        .as_mut()
+        .ok_or("Missing access after Shackleton")?
+        .paid_access = true;
+    g.side = Side::Runner;
+    g.phase = Phase::Funding;
+    apply(
+        g,
+        Action {
+            kind: "choice",
+            ..Default::default()
+        },
+    )
 }
 
 fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
@@ -997,6 +1208,9 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             next(g)
         }
         Some("steal") if p.kind == Kind::Agenda && r.other_root.is_none() => {
+            if r.free_agendas.contains(&id) {
+                return breach_cards::steal(g, id);
+            }
             let fee = breach_cards::steal_fee(g, p);
             if fee > 0 && !payment(g, fee, action)? {
                 return Ok(());
@@ -1037,10 +1251,16 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                     .get((r.access_server(), false, r.slot.unwrap()))
                     .unwrap()
                     .rezzed;
-            if matches!(
-                p.id.as_str(),
-                "calvin_b4l3y" | "nanoetching_matrix" | "vaporframe_fabricator"
-            ) {
+            let payout = r.root
+                && matches!(
+                    p.id.as_str(),
+                    "calvin_b4l3y" | "nanoetching_matrix" | "vaporframe_fabricator"
+                )
+                && g.servers
+                    .get((r.access_server(), false, r.slot.unwrap()))
+                    .unwrap()
+                    .rezzed;
+            if payout && p.id == "vaporframe_fabricator" {
                 return Err("Unsupported access trash effect");
             }
             if lampades {
@@ -1061,9 +1281,12 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             }
             let hostile = g.run.as_ref().unwrap().root && installed_trash(g)?;
             let r = g.run.as_ref().unwrap();
+            if payout && (hostile || !g.servers.power_triggers.is_empty()) {
+                return Err("Unsupported simultaneous trash payout triggers");
+            }
             if r.root
                 && crate::servers::roots::yakov(g, r.access_server())
-                && (hostile || p.id == "public_access_plaza")
+                && (hostile || payout || p.id == "public_access_plaza")
             {
                 return Err("Unsupported simultaneous Yakov trash triggers");
             }
@@ -1084,12 +1307,25 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 p.id == "public_access_plaza" && crate::identity::top::order_plaza(g, id, plaza);
             crate::identity::runner_trash(g)?;
             g.archive(id, true);
+            if payout {
+                g.run.as_mut().unwrap().trash_reward =
+                    Some((id, tool.is_some() && !lampades && !carnivore));
+                g.phase = Phase::AccessChoice;
+                g.side = Side::Corp;
+                return Ok(());
+            }
             if hostile {
                 if order || p.id == "public_access_plaza" {
                     return Err("Unsupported Hostile Architecture trash ordering");
                 }
-                crate::encounter::reactions::meat(g, 2, crate::encounter::Resume::Unsupported)?;
-                if g.winner.is_some() {
+                let draw = tool.is_some() && !lampades && !carnivore;
+                g.run.as_mut().unwrap().stolen_focus = Some(id);
+                crate::encounter::reactions::meat(
+                    g,
+                    2,
+                    crate::encounter::Resume::Hostile(id, draw),
+                )?;
+                if g.winner.is_some() || g.phase == Phase::Damage {
                     return Ok(());
                 }
             }
@@ -1167,6 +1403,20 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         (Phase::AccessChoice, _) => return breach_cards::resolve(g, a),
         (Phase::Toll, "choice") => {
+            if g.side == Side::Corp {
+                let i = g
+                    .run
+                    .as_ref()
+                    .unwrap()
+                    .approach_order
+                    .iter()
+                    .position(|&site| Some(site) == a.site)
+                    .ok_or("Invalid approach choice")?;
+                if approach_effect(g, i)? {
+                    return Ok(());
+                }
+                return breach(g);
+            }
             if g.rig.funding.is_some() {
                 if !crate::rig::credits::pay_toll(g, 5, a.contribution)? {
                     return Ok(());
@@ -1190,6 +1440,16 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
             return crate::approach::apply(g, a);
         }
         (Phase::Funding, "choice") => {
+            if let Some(site) = g.rig.shackleton.take() {
+                if a.answer.ok_or("Missing Shackleton damage choice")? {
+                    g.servers.get_mut(site).unwrap().extra.shackleton = Some(g.serial);
+                    crate::encounter::reactions::meat(g, 4, crate::encounter::Resume::PaidAccess)?;
+                    if g.phase == Phase::Damage || g.winner.is_some() {
+                        return Ok(());
+                    }
+                }
+                return paid_access(g);
+            }
             if let Some(k) = g.rig.hosting_access {
                 return access(
                     g,
@@ -1278,6 +1538,120 @@ mod tests {
             .find(|a| f(a))
             .unwrap_or_else(|| panic!("Missing {:?} action: {rows:?}", g.phase));
         g.apply(action).unwrap();
+    }
+
+    #[test]
+    fn ryo_pays_on_the_first_success_with_a_fired_subroutine_only() {
+        let mut g = test_game(Side::Runner, &[], 4, 10);
+        g.identities[1] = id("ryo_phoenix_ono_out_of_the_ashes").unwrap();
+        let hedge = id("hedge_fund").unwrap();
+        g.deal.corp.hand = vec![hedge; 2];
+        for (fired, triggers) in [(false, false), (true, true), (true, false)] {
+            g.run = Some(Run {
+                server: "hq",
+                fired_subroutine: fired,
+                ..Default::default()
+            });
+            g.phase = Phase::ApproachServer;
+            breach(&mut g).unwrap();
+            assert_eq!(g.run.as_ref().unwrap().ryo_trash, triggers);
+            if triggers {
+                assert_eq!(g.side, Side::Corp);
+                pick(&mut g, |a| a.hand == Some(1));
+                assert_eq!(g.discard[0], [hedge]);
+            }
+        }
+        assert_eq!(g.credits[1], 11);
+    }
+
+    #[test]
+    fn corp_orders_server_tolls_before_checking_the_optional_price() {
+        let mut g = test_game(
+            Side::Corp,
+            &[
+                "anoetic_void",
+                "manegarm_skunkworks",
+                "hedge_fund",
+                "hedge_fund",
+            ],
+            3,
+            12,
+        );
+        for _ in 0..2 {
+            pick(&mut g, |a| a.hand == Some(0) && a.server == Some("hq"));
+            if g.phase == Phase::Replace {
+                pick(&mut g, |a| a.mode == Some("decline"));
+            }
+            pick(&mut g, |a| a.kind == "continue");
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        for p in &mut g.servers.sites[0].root {
+            p.rezzed = true;
+        }
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.clicks[1] = 3;
+        g.phase = Phase::ApproachServer;
+        g.run = Some(Run {
+            server: "hq",
+            ..Default::default()
+        });
+        let mut poor = g.clone();
+        poor.credits[0] = 1;
+        breach(&mut poor).unwrap();
+        assert_eq!((poor.side, poor.phase), (Side::Corp, Phase::Toll));
+        pick(&mut poor, |a| a.site == Some(("hq", false, 0)));
+        assert_eq!((poor.side, poor.phase), (Side::Runner, Phase::Toll));
+        pick(&mut poor, |a| a.mode == Some("end"));
+        assert!(poor.run.is_none());
+
+        breach(&mut g).unwrap();
+        pick(&mut g, |a| {
+            a.trigger == Some("approachServer") && a.site == Some(("hq", false, 1))
+        });
+        pick(&mut g, |a| a.mode == Some("click"));
+        assert_eq!(
+            (g.clicks[1], g.side, g.phase),
+            (1, Side::Corp, Phase::RootChoice)
+        );
+        assert_eq!(g.servers.prompt.unwrap().resume, Phase::ApproachServer);
+        pick(&mut g, |a| a.answer == Some(false));
+        assert!(g.run.as_ref().unwrap().successful);
+    }
+
+    #[test]
+    fn shackleton_interrupts_once_after_funding_before_the_grid_is_trashed() {
+        let mut g = test_game(Side::Corp, &["shackleton_grid"], 3, 12);
+        pick(&mut g, |a| a.kind == "play" && a.server == Some("hq"));
+        g.servers.sites[0].root[0].rezzed = true;
+        g.credits[1] = 1;
+        g.side = Side::Runner;
+        g.active = Side::Runner;
+        g.run = Some(Run {
+            server: "hq",
+            credits: 2,
+            publicity: 2,
+            root: true,
+            index: 1,
+            total: 1,
+            slot: Some(0),
+            ..Default::default()
+        });
+        g.phase = Phase::Access;
+        pick(&mut g, |a| a.access == Some("trash"));
+        assert_eq!(
+            (g.phase, g.side, g.credits[1]),
+            (Phase::Funding, Side::Corp, 0)
+        );
+        assert_eq!(g.servers.sites[0].root.len(), 1);
+        let mut lethal = g.clone();
+        lethal.deal.runner.hand.clear();
+        pick(&mut lethal, |a| a.answer == Some(true));
+        assert_eq!(lethal.winner, Some(Side::Corp));
+        assert_eq!(lethal.servers.sites[0].root.len(), 1);
+        pick(&mut g, |a| a.answer == Some(false));
+        assert_eq!(g.credits[1], 0);
+        assert_eq!(g.discard[0], [id("shackleton_grid").unwrap()]);
     }
 
     #[test]

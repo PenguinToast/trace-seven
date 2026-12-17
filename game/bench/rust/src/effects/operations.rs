@@ -70,7 +70,7 @@ fn threat(g: &Game) -> bool {
     g.points[0].max(g.points[1]) >= 3
 }
 
-pub(super) fn damage(g: &mut Game, n: usize, core: bool) -> Result<(), &'static str> {
+pub(crate) fn damage(g: &mut Game, n: usize, core: bool) -> Result<(), &'static str> {
     if g.run.is_some() {
         return Err("Unsupported damaging operation during a run");
     }
@@ -209,7 +209,11 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
         }
         "end_of_the_line" | "measured_response" => {
             if name == "end_of_the_line" {
-                remove_tags(g, 1)?;
+                g.tags = g.tags.checked_sub(1).ok_or("Insufficient tags")?;
+                use crate::identity::synapse;
+                if synapse::removed(g, synapse::Resume::EndLine)? {
+                    return Ok(());
+                }
             }
             return damage(g, 4, false);
         }
@@ -343,6 +347,9 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
 }
 
 fn remove_tags(g: &mut Game, n: u8) -> Result<(), &'static str> {
+    if n > 0 && crate::identity::synapse::first(g) && !g.deal.corp.hand.is_empty() {
+        return Err("Unsupported operation with first Synapse removal");
+    }
     g.tags = g.tags.checked_sub(n).ok_or("Insufficient tags")?;
     // These costs are paid by the Corp. Valentina only rewards a
     // Runner-initiated removal, including when an effect spends many tags.
@@ -420,6 +427,12 @@ pub(crate) fn after_corp_install(g: &mut Game) -> Result<(), &'static str> {
     }
     if !matches!(g.phase, Phase::Effect | Phase::Response) {
         return Err("Unsupported simultaneous operation install trigger");
+    }
+    if std::mem::take(&mut g.effect.stoke) {
+        let site = installs::latest(g)?;
+        g.identity.top = Some(crate::identity::top::Stage::Reveal(site));
+        g.phase = Phase::Identity;
+        return Ok(());
     }
     if crate::rig::resources::waits(g) {
         g.phase = Phase::Effect;

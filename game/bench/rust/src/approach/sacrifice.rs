@@ -9,6 +9,7 @@ pub(crate) enum AfterTrash {
     Zato(crate::encounter::zato::Arrow),
     Fired,
     Mic(Phase),
+    Mitra,
     End,
 }
 
@@ -16,6 +17,7 @@ impl AfterTrash {
     pub(crate) fn resume(self, g: &mut Game) -> Result<(), &'static str> {
         let run = g.run.as_mut().ok_or("Missing run after ice trash")?;
         match self {
+            Self::Mitra => return mitra::after_trash(g),
             Self::Stavka(instance) => {
                 run.boosted_ice.extend([instance; 5]);
                 g.side = Side::Corp;
@@ -94,7 +96,9 @@ pub(crate) fn available(g: &Game, site: Site) -> bool {
 
 pub(super) fn offer(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if available(g, site) {
-        if g.phase != Phase::ApproachIce || g.identity.ob.is_some() {
+        if (g.phase != Phase::ApproachIce && g.run.as_ref().is_none_or(|r| r.ob_rez.is_none()))
+            || g.identity.ob.is_some()
+        {
             return Err("Unsupported nested sacrifice on rez");
         }
         g.servers.rez_offer = Some(site);

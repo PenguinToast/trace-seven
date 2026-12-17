@@ -174,9 +174,15 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             g.effect.pool_locked = true;
         }
         "direct_access" => {
-            if card(g.identities[0]).id != "weyland_consortium_built_to_last"
-                || card(g.identities[1]).id != "zahya_sadeghi_versatile_smuggler"
-            {
+            if !matches!(
+                card(g.identities[0]).id.as_str(),
+                "weyland_consortium_built_to_last"
+                    | crate::identity::BANGUN
+                    | "the_zwicky_group_invisible_hands"
+            ) || !matches!(
+                card(g.identities[1]).id.as_str(),
+                "zahya_sadeghi_versatile_smuggler" | "tao_salonga_telepresence_magician"
+            ) {
                 return Err("Unsupported Direct Access identity blanking");
             }
         }
@@ -640,7 +646,7 @@ fn bahia(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
             TAG if g.tags > 0 => {
                 g.tags -= 1;
-                crate::rig::tags::removed(g);
+                return crate::rig::untag::resolve(g, crate::rig::untag::Resume::Bahia);
             }
             TAG => {}
             TRASH => g.effect.credits = 4,
@@ -739,7 +745,9 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         "scrounge" => return install(g, name, a),
         "always_have_a_backup_plan" => {
             if a.answer.ok_or("Missing run retry decision")? {
-                return Err("Unsupported Backup Plan nested run and bypass");
+                g.effect.mode = None;
+                let server = g.run.as_ref().ok_or("Missing first run")?.server;
+                return crate::run::second_run(g, server);
             }
             crate::run::finish(g);
             return Ok(());
@@ -795,10 +803,10 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             if let Some(n) = a.contribution {
                 g.tags -= n as u8;
                 if n > 0 {
-                    crate::rig::tags::removed(g);
+                    return crate::rig::untag::resolve(g, crate::rig::untag::Resume::Event);
                 }
             } else if a.mode == Some("draw") {
-                g.deal.draw(false, 4)?;
+                return crate::rig::economy::finish(g, 0, 4);
             } else if g.tags > 0 {
                 g.effect.mode = a.mode;
                 return Ok(());

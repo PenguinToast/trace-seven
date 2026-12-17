@@ -25,6 +25,13 @@ fn live(e: &Encounter) -> u32 {
     ((1 << e.count) - 1) & !(e.broken | e.fired)
 }
 
+fn dragon(g: &Game, i: usize) -> bool {
+    g.rig
+        .nested
+        .child(i)
+        .is_some_and(|slot| card(g.rig.pieces[slot].id).id == "gamedragon_pro")
+}
+
 pub(crate) fn strength(g: &Game, i: usize) -> i16 {
     let boost = g
         .run
@@ -33,11 +40,17 @@ pub(crate) fn strength(g: &Game, i: usize) -> i16 {
         .and_then(|e| e.boosts.get(i))
         .copied()
         .unwrap_or(0);
-    programs::base_strength(g, &g.rig.pieces[i]) + boost
+    let hardware = if dragon(g, i) {
+        1 + g.run.as_ref().map_or(0, |r| r.retained_boost)
+    } else {
+        0
+    };
+    programs::base_strength(g, &g.rig.pieces[i]) + boost + hardware
 }
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum PendingBreak {
+    Umbrella(usize, Option<bool>, Option<Payment>),
     Pelangi(usize),
     Bypass(usize),
     Select {
@@ -93,6 +106,13 @@ pub fn funding_phase(g: &Game) -> Phase {
 }
 
 pub fn pass_ice(g: &mut Game) {
+    let retained = current(g)
+        .boosts
+        .iter()
+        .enumerate()
+        .find(|&(i, _)| dragon(g, i))
+        .map_or(0, |(_, &boost)| boost);
+    g.run.as_mut().unwrap().retained_boost += retained;
     for p in &mut g.rig.pieces {
         if card(p.id).id == "slap_vandal" {
             p.used = None;
@@ -127,6 +147,7 @@ pub fn focus_id(g: &Game) -> Option<CardId> {
     }
     match g.rig.pending_break? {
         PendingBreak::Select { rig: Some(i), .. }
+        | PendingBreak::Umbrella(i, ..)
         | PendingBreak::Pelangi(i)
         | PendingBreak::Exchange(i)
         | PendingBreak::Bypass(i) => Some(g.rig.pieces[i].id),
@@ -151,6 +172,7 @@ pub fn focus(g: &Game) -> Value {
     match g.rig.pending_break {
         Some(
             PendingBreak::Select { rig: Some(i), .. }
+            | PendingBreak::Umbrella(i, ..)
             | PendingBreak::Pelangi(i)
             | PendingBreak::Exchange(i)
             | PendingBreak::Bypass(i),
@@ -194,15 +216,29 @@ pub(crate) fn may_break(g: &Game, slot: usize) -> bool {
     })
 }
 
-fn break_limit(e: &Encounter, id: CardId) -> u8 {
+fn printed_left(e: &Encounter, id: CardId) -> u8 {
+    let broken = e.broken >> e.before;
     if let Some(limit) = e.printed_limit {
-        return limit.saturating_sub(e.broken.count_ones() as u8);
+        return limit.saturating_sub(broken.count_ones() as u8);
     }
     match card(e.ice).id.as_str() {
         "semak_samun" if !card(id).subtypes.iter().any(|s| s == "fracter") => 0,
         "hammer" if !card(id).subtypes.iter().any(|s| s == "killer") => u8::from(!e.non_killer),
-        "afshar" if e.site.0 == "hq" => u8::from(e.broken == 0),
+        "afshar" if e.site.0 == "hq" => u8::from(broken == 0),
         _ => e.count,
+    }
+}
+
+fn break_limit(e: &Encounter, id: CardId) -> u8 {
+    let granted = live(e) & ((1 << e.before) - 1);
+    printed_left(e, id) + granted.count_ones() as u8
+}
+
+fn breakable(e: &Encounter, id: CardId) -> u32 {
+    if printed_left(e, id) == 0 {
+        live(e) & ((1 << e.before) - 1)
+    } else {
+        live(e)
     }
 }
 
@@ -249,6 +285,17 @@ fn spend_counters(g: &mut Game, slot: usize, batch: u16, full: bool) -> Result<(
 }
 
 fn choices(g: &Game, mut emit: impl FnMut(Action)) {
+    if matches!(g.rig.pending_break, Some(PendingBreak::Umbrella(..))) {
+        for answer in [true, false] {
+            emit(Action {
+                kind: "choice",
+                purpose: Some("draw"),
+                answer: Some(answer),
+                ..Default::default()
+            });
+        }
+        return;
+    }
     if g.rig.shackleton.is_some() {
         for answer in [true, false] {
             emit(Action {
@@ -267,6 +314,7 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
         ..Action::default()
     };
     match g.rig.pending_break {
+        Some(PendingBreak::Umbrella(..)) => unreachable!(),
         Some(PendingBreak::Pelangi(_)) => {
             for i in 0..programs::ICE_TYPES.len() {
                 emit(Action {
@@ -316,10 +364,19 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
             });
             return;
         }
-        Some(PendingBreak::Select { optional, .. }) => {
+        Some(PendingBreak::Select {
+            rig,
+            trashed,
+            optional,
+            ..
+        }) => {
             let e = current(g);
+            let source = trashed
+                .or_else(|| rig.map(|i| g.rig.pieces[i].id))
+                .unwrap_or(e.ice);
+            let available = breakable(e, source);
             for i in 0..e.count {
-                if live(e) & (1 << i) != 0 {
+                if available & (1 << i) != 0 {
                     emit(Action {
                         sub_index: Some(i),
                         ..choice
@@ -477,6 +534,7 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
                 "bran_1_0" | "hakarl_1_0" | "ansel_1_0" | "ansel_2_0" | "bumi_1_0" | "tyr"
             )
             || fee.is_some_and(|n| pool >= n))
+        && !crate::rig::hosts::attached(g, e.site, "hush")
     {
         emit(Action {
             kind: "runner-ability",
@@ -510,6 +568,11 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
             ..ability
         };
         let standard = programs::ice_type(g, e.ice, b.target)
+            && (card(p.id).id != "umbrella"
+                || g.rig
+                    .pieces
+                    .iter()
+                    .any(|q| q.host == Some(e.site) && programs::matches(q.id, "trojan")))
             && (card(p.id).id != "living_mural" || p.host.is_some_and(|h| h.0 == e.site.0));
         let alternate = programs::alternative(g, p, e.ice);
         let limit = break_limit(e, p.id);
@@ -575,23 +638,23 @@ fn mark_break(g: &mut Game, slot: Option<usize>, i: u8) {
         g.rig.sole_breaker = if first { slot } else { None };
     }
     current_mut(g).broken |= 1 << i;
-    if card(current(g).ice).id == "gold_farmer" {
+    let before = current(g).before;
+    if i == before {
+        current_mut(g).first_by_decoder =
+            slot.is_some_and(|i| programs::matches(g.rig.pieces[i].id, "decoder"));
+    }
+    if i >= before && card(current(g).ice).id == "gold_farmer" {
         crate::rig::credits::corp_loss(g, 1);
     }
-    if card(current(g).ice).id == "hammer"
+    if i >= before
+        && card(current(g).ice).id == "hammer"
         && !slot.is_some_and(|i| programs::matches(g.rig.pieces[i].id, "killer"))
     {
         current_mut(g).non_killer = true;
     }
     g.run.as_mut().unwrap().broke = true;
-    if encounter::strength(current(g)) <= 0 && g.rig.weak_broken.replace(g.serial) != Some(g.serial)
-    {
-        g.credits[1] += g
-            .rig
-            .pieces
-            .iter()
-            .filter(|p| card(p.id).id == "the_tungsten_tailor")
-            .count() as i16;
+    if !slot.is_some_and(|s| card(g.rig.pieces[s].id).id == "umbrella") {
+        weak_break(g);
     }
     let Some(slot) = slot else { return };
     let full = current(g).broken.count_ones() == u32::from(current(g).count)
@@ -633,8 +696,33 @@ fn mark_break(g: &mut Game, slot: Option<usize>, i: u8) {
     }
 }
 
+fn weak_break(g: &mut Game) {
+    if encounter::strength(current(g)) <= 0 && g.rig.weak_broken.replace(g.serial) != Some(g.serial)
+    {
+        g.credits[1] += g
+            .rig
+            .pieces
+            .iter()
+            .filter(|p| card(p.id).id == "the_tungsten_tailor")
+            .count() as i16;
+    }
+}
+
+// Umbrella fires once per paid activation, even when several subroutines
+// were selected. The active player commits before either player draws.
+fn umbrella(g: &mut Game, slot: usize, next: Option<Payment>) -> Result<(), &'static str> {
+    if card(current(g).ice).id == "gold_farmer" {
+        return Err("Unsupported Gold Farmer after Umbrella draw");
+    }
+    g.side = g.active;
+    g.phase = Phase::Break;
+    g.rig.pending_break = Some(PendingBreak::Umbrella(slot, None, next));
+    Ok(())
+}
+
 pub(crate) fn manual(g: &mut Game, rig: Option<usize>, batch: u16) {
-    let available = live(current(g));
+    let source = rig.map_or(current(g).ice, |i| g.rig.pieces[i].id);
+    let available = breakable(current(g), source);
     let batch = rig.map_or(batch, |slot| {
         batch.min(u16::from(break_limit(current(g), g.rig.pieces[slot].id)))
     });
@@ -722,7 +810,13 @@ fn pay(
             return Ok(());
         }
         if p.phase != Phase::EncounterIce {
-            return Ok(()); // Outside an encounter the boost expires immediately.
+            if p.pumps > 0 && dragon(g, p.slot) {
+                let amount = interface(g, id).ok_or("Missing retained boost")?.boost;
+                if let Some(r) = &mut g.run {
+                    r.retained_boost += amount;
+                }
+            }
+            return Ok(());
         }
         if p.bypass {
             if card(g.rig.pieces[p.slot].id).id == "afterimage" {
@@ -756,14 +850,24 @@ fn pay(
             }
             if !p.full {
                 manual(g, Some(p.slot), p.batch);
+                if card(id).id == "umbrella" && g.rig.pending_break.is_none() {
+                    return umbrella(g, p.slot, None);
+                }
                 return Ok(());
             }
             for _ in 0..p.batch {
                 let i = live(current(g)).trailing_zeros() as u8;
                 mark_break(g, Some(p.slot), i);
                 if live(current(g)) == 0 {
-                    return Ok(());
+                    break;
                 }
+            }
+            let more = live(current(g)) != 0;
+            if card(id).id == "umbrella" {
+                return umbrella(g, p.slot, more.then_some(p));
+            }
+            if !more {
+                return Ok(());
             }
         }
     }
@@ -878,6 +982,35 @@ fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if let Some(pending) = g.rig.pending_break {
         match pending {
+            PendingBreak::Umbrella(slot, first, next) => {
+                let draw = a.answer.ok_or("Missing draw choice")?;
+                let Some(first) = first else {
+                    g.rig.pending_break = Some(PendingBreak::Umbrella(slot, Some(draw), next));
+                    g.side = g.active.other();
+                    return Ok(());
+                };
+                let (runner, corp) = if g.active == Side::Runner {
+                    (first, draw)
+                } else {
+                    (draw, first)
+                };
+                g.rig.pending_break = None;
+                g.side = Side::Runner;
+                g.phase = Phase::EncounterIce;
+                if corp && g.deal.draw(true, 1).is_err() {
+                    g.phase = Phase::Finished;
+                    g.winner = Some(Side::Runner);
+                    g.reason = Some("exhaustion");
+                    return Ok(());
+                }
+                if runner {
+                    g.deal.draw(false, 1)?;
+                }
+                weak_break(g);
+                if let Some(p) = next {
+                    return pay(g, p, None, false);
+                }
+            }
             PendingBreak::Pelangi(_) => {
                 current_mut(g).gained_types |= 1 << a.ice_type.unwrap();
                 g.rig.pending_break = None;
@@ -962,7 +1095,10 @@ fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.phase = Phase::EncounterIce;
                 if let Some(i) = a.sub_index {
                     mark_break(g, rig, i);
-                    if remaining > 1 && live(current(g)) != 0 {
+                    let source = trashed
+                        .or_else(|| rig.map(|slot| g.rig.pieces[slot].id))
+                        .unwrap_or(current(g).ice);
+                    if remaining > 1 && breakable(current(g), source) != 0 {
                         g.rig.pending_break = Some(PendingBreak::Select {
                             rig,
                             trashed,
@@ -973,6 +1109,9 @@ fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     }
                 }
                 if let Some(id) = trashed.or_else(|| rig.map(|slot| g.rig.pieces[slot].id)) {
+                    if card(id).id == "umbrella" && g.rig.pending_break.is_none() {
+                        return umbrella(g, rig.unwrap(), None);
+                    }
                     after_break(g, id)?;
                 }
             }
@@ -1191,6 +1330,35 @@ mod tests {
         crate::encounter::start(&mut g, site).unwrap();
         assert!(!programs::ice_type(&g, id, "barrier"));
         assert!(!menu(&g).contains(&pay));
+    }
+
+    #[test]
+    fn umbrella_requires_a_trojan_and_defers_both_draws_until_the_inactive_choice() {
+        let mut g = encounter("whitespace", &["botulus", "umbrella"]);
+        let umbrella = id("umbrella").unwrap();
+        let action = menu(&g)
+            .into_iter()
+            .find(|a| a.id == Some(umbrella) && a.kind == "dynamic-ability")
+            .unwrap();
+        let mut no_host = g.clone();
+        crate::rig::trash_source(&mut no_host, 0);
+        assert!(!menu(&no_host).iter().any(|a| a.id == Some(umbrella)));
+        let sizes = (g.deal.runner.hand.len(), g.deal.corp.hand.len());
+        g.apply(action).unwrap();
+        assert_eq!(current(&g).broken, 3);
+        for side in [Side::Runner, Side::Corp] {
+            assert_eq!((g.side, g.phase), (side, Phase::Break));
+            assert_eq!((g.deal.runner.hand.len(), g.deal.corp.hand.len()), sizes);
+            let yes = menu(&g)
+                .into_iter()
+                .find(|a| a.answer == Some(true))
+                .unwrap();
+            assert_eq!(yes.purpose, Some("draw"));
+            g.apply(yes).unwrap();
+        }
+        assert_eq!(g.phase, Phase::EncounterIce);
+        assert_eq!(g.deal.runner.hand.len(), sizes.0 + 1);
+        assert_eq!(g.deal.corp.hand.len(), sizes.1 + 1);
     }
 
     #[test]

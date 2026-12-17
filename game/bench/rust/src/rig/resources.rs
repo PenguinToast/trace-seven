@@ -7,12 +7,34 @@ const SHELTER: &str = "lago_paranoa_shelter";
 /// after all replacement choices have resolved, before any Corp listeners.
 pub(crate) fn root_install(rig: &mut Rig, serial: u32) {
     if rig.first_root.replace(serial) != Some(serial) {
-        rig.shelter_pending = rig.pieces.iter().any(|p| card(p.id).id == SHELTER);
+        rig.shelter_pending = rig.pieces.iter().enumerate().any(|(i, p)| {
+            card(p.id).id == SHELTER
+                && !rig
+                    .muted
+                    .iter()
+                    .any(|&(slot, end)| slot == i && end >= serial)
+        });
     }
 }
 
 pub(crate) fn waits(g: &Game) -> bool {
     g.rig.shelter_pending && !g.deal.runner.deck.is_empty()
+}
+
+/// An install subroutine is not finished until the Runner's first-root
+/// reaction resolves. In particular, don't pass the ice or count the
+/// subroutine towards Raindrops before the mill and draw have completed.
+pub(crate) fn during_encounter(g: &mut Game) -> Result<bool, &'static str> {
+    if !g.rig.shelter_pending || !crate::encounter::placing(g) {
+        return Ok(false);
+    }
+    if !matches!(g.phase, Phase::Response | Phase::EncounterChoice) {
+        return Err("Unsupported simultaneous install during encounter");
+    }
+    g.rig.shelter_pending = false;
+    offer(g)?;
+    g.rig.shelter_encounter = g.phase == Phase::RigChoice;
+    Ok(g.rig.shelter_encounter)
 }
 
 /// The active Corp resolves its install reactions before the Runner.
@@ -22,6 +44,10 @@ pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
     }
     if g.active != Side::Corp || g.run.is_some() {
         return Err("Unsupported Shelter install during a run or Runner action");
+    }
+    if crate::servers::roots::humanoid::between_installs(g) {
+        g.rig.shelter_pending = false;
+        return offer(g);
     }
     if matches!(g.phase, Phase::Teia | Phase::RootChoice | Phase::Identity) {
         return Ok(());
@@ -38,7 +64,20 @@ pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
     {
         return Err("Unsupported nested Shelter install");
     }
-    let Some(slot) = g.rig.pieces.iter().position(|p| card(p.id).id == SHELTER) else {
+    offer(g)
+}
+
+fn offer(g: &mut Game) -> Result<(), &'static str> {
+    if g.winner.is_some() || g.deal.runner.deck.is_empty() {
+        return Ok(());
+    }
+    let Some(slot) = g
+        .rig
+        .pieces
+        .iter()
+        .enumerate()
+        .position(|(i, p)| card(p.id).id == SHELTER && !super::muted(g, i))
+    else {
         return Ok(());
     };
     g.rig.resource_choice = Some(slot);
@@ -47,32 +86,27 @@ pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// A basic action returns to Runner priority once the optional draw resolves.
-/// Other tag-removing abilities have their own continuations.
-pub(crate) fn after_remove_tag(g: &mut Game) -> Result<(), &'static str> {
-    let mut sources = g
-        .rig
-        .pieces
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| card(p.id).id == "amanuensis" && p.power.unwrap_or(0) > 0);
-    if let Some((slot, _)) = sources.next() {
-        if sources.next().is_some()
-            || g.rig
-                .pieces
-                .iter()
-                .enumerate()
-                .any(|(i, p)| card(p.id).id == "valentina_ferreira_carvalho" && !super::muted(g, i))
-        {
-            return Err("Unsupported simultaneous remove-tag triggers");
-        }
-        g.rig.resource_choice = Some(slot);
-        g.phase = Phase::RigChoice;
-    }
-    Ok(())
-}
-
 pub(super) fn choices(g: &Game, slot: usize, out: &mut Vec<Action>) {
+    if card(g.rig.pieces[slot].id).id == "methuselah" {
+        for (i, &id) in g.deal.runner.hand.iter().enumerate() {
+            if card(id).kind == super::Kind::Hardware {
+                out.push(Action {
+                    kind: "select",
+                    id: Some(id),
+                    hand: Some(i),
+                    purpose: Some("trash"),
+                    ..Default::default()
+                });
+            }
+        }
+        out.push(Action {
+            kind: "choice",
+            mode: Some("decline"),
+            purpose: Some("trash"),
+            ..Default::default()
+        });
+        return;
+    }
     let shelter = card(g.rig.pieces[slot].id).id == SHELTER;
     for answer in [true, false] {
         out.push(Action {
@@ -93,6 +127,29 @@ pub(super) fn resolve(g: &mut Game, slot: usize, a: Action) -> Result<(), &'stat
     g.rig.resource_choice = None;
     let accepted = a.answer == Some(true);
     match card(g.rig.pieces[slot].id).id.as_str() {
+        "supercorridor" => {
+            if accepted {
+                g.credits[RUNNER] += 2;
+            }
+            g.phase = Phase::Trigger;
+            super::resume_triggers(g)
+        }
+        "methuselah" => {
+            if let Some(i) = a.hand {
+                let heap = g.discard[RUNNER].len();
+                g.discard[RUNNER].push(g.deal.runner.hand.remove(i));
+                if crate::encounter::reactions::grip_trash(
+                    g,
+                    heap,
+                    crate::encounter::Resume::Methuselah(slot),
+                )? {
+                    return Ok(());
+                }
+                return store(g, slot);
+            }
+            g.phase = Phase::Trigger;
+            super::resume_triggers(g)
+        }
         SHELTER => {
             if accepted {
                 let id = g.deal.runner.deck.remove(0);
@@ -109,14 +166,6 @@ pub(super) fn resolve(g: &mut Game, slot: usize, a: Action) -> Result<(), &'stat
             }
             resume_install(g)
         }
-        "amanuensis" => {
-            if accepted {
-                *g.rig.pieces[slot].power.as_mut().unwrap() -= 1;
-                g.deal.draw(false, 2)?;
-            }
-            g.phase = Phase::Response;
-            Ok(())
-        }
         "amelia_earhart" => {
             if accepted {
                 super::trash_source(g, slot);
@@ -129,14 +178,41 @@ pub(super) fn resolve(g: &mut Game, slot: usize, a: Action) -> Result<(), &'stat
     }
 }
 
+pub(crate) fn store(g: &mut Game, slot: usize) -> Result<(), &'static str> {
+    let p = g
+        .rig
+        .pieces
+        .get_mut(slot)
+        .filter(|p| card(p.id).id == "methuselah")
+        .ok_or("Missing Methuselah after trash")?;
+    p.credit += 2;
+    p.used = Some(g.serial);
+    g.phase = Phase::Trigger;
+    g.side = Side::Runner;
+    super::resume_triggers(g)
+}
+
 pub(crate) fn after_mill(g: &mut Game) -> Result<(), &'static str> {
+    if super::draw::interrupt(g, 1, super::draw::Resume::Shelter)? {
+        return Ok(());
+    }
     g.deal.draw(false, 1)?;
     resume_install(g)
 }
 
-fn resume_install(g: &mut Game) -> Result<(), &'static str> {
+pub(super) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
+    if std::mem::take(&mut g.rig.shelter_encounter) {
+        return crate::encounter::resume_install(g);
+    }
     g.side = Side::Corp;
     g.phase = Phase::Response;
+    if crate::servers::roots::humanoid::between_installs(g) {
+        g.phase = Phase::RootChoice;
+        return Ok(());
+    }
+    if g.servers.warm.is_some() {
+        return crate::servers::roots::turn::warm::complete(g);
+    }
     if g.resolving.is_some() {
         crate::effects::after_corp_install(g)
     } else {

@@ -70,6 +70,12 @@ pub(crate) fn suppressible(ice: CardId) -> bool {
                 | "ping"
                 | "unsmiling_tsarevna"
                 | "palisade"
+                | "scatter_field"
+                | "pharos"
+                | "afshar"
+                | "semak_samun"
+                | "envelopment"
+                | "winchester"
                 | "tree_line"
                 | "lamplighter"
                 | "sandstone"
@@ -84,6 +90,14 @@ pub(crate) fn suppressible(ice: CardId) -> bool {
                 | "konjin"
                 | "jaguarundi"
                 | "ablative_barrier"
+                | "bran_1_0"
+                | "ansel_1_0"
+                | "ansel_2_0"
+                | "bumi_1_0"
+                | "hakarl_1_0"
+                | "tyr"
+                | "n_pot"
+                | "f2p"
         )
 }
 
@@ -111,6 +125,7 @@ pub(crate) fn saci(g: &mut Game, site: Site) {
 }
 
 pub(crate) fn purge(g: &mut Game) {
+    super::breach_tools::purge(g);
     // Strength is cached through movement. Restore just the contributions
     // from the purged counters, preserving other encounter and run modifiers.
     let suppressed = g
@@ -150,14 +165,21 @@ pub(crate) fn purge(g: &mut Game) {
 /// Returning a program to grip does not satisfy Simulchip's trash condition.
 pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str> {
     let p = &g.rig.pieces[i];
-    if p.host.is_some()
+    if (p.host.is_some() && card(p.id).id != "chisel")
         || p.cupellation.is_some()
-        || card(p.id).id == "madani"
+        || !p.extra_hosts.is_empty()
+        || card(p.id).id == "madani" && !g.rig.madani.is_empty()
         || g.rig.nested.parent(i).is_some()
         || g.rig.nested.child(i).is_some()
         || !g.rig.nested.held(i).is_empty()
     {
         return Err("Unsupported hosted cards on F2P return");
+    }
+    if let Some(host) = p.host
+        && let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut())
+        && e.site == host
+    {
+        e.bonus += p.virus.unwrap_or(0) as i16;
     }
     let id = super::remove_source(g, i);
     if g.rig.memory() > g.rig.max_memory() || usize::from(g.core) > g.rig.hand_limit() {
@@ -212,7 +234,8 @@ fn modifier(g: &Game, site: Site) -> i16 {
 /// independently on each host and among unhosted rig pieces.
 pub(crate) fn path(g: &Game, i: usize) -> String {
     if let Some(host) = g.rig.nested.parent(i) {
-        return format!("{}.hosted.0", path(g, host));
+        let position = g.rig.nested.children(host).position(|j| j == i).unwrap();
+        return format!("{}.hosted.{position}", path(g, host));
     }
     let host = g.rig.pieces[i].host;
     let k = g.rig.pieces[..i]

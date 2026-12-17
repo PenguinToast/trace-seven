@@ -5,6 +5,7 @@ use crate::game::{Action, Game, Phase};
 pub(crate) mod editorial;
 pub(crate) mod mirror;
 pub(crate) mod ob;
+pub(crate) mod synapse;
 pub(crate) mod tao;
 pub(crate) mod top;
 pub(crate) const BANGUN: &str = "bangun_when_disaster_strikes";
@@ -26,6 +27,9 @@ const NEBULA: &str = "nebula_talent_management_making_stars";
 const NUVEM: &str = "nuvem_sa_law_of_the_land";
 const REALITY: &str = "nbn_reality_plus";
 const HOSHIKO: &str = "hoshiko_shiro_untold_protagonist";
+pub(crate) const MELIES: &str = "melies_u_only_the_brightest";
+pub(crate) const UNTAIAN: &str = "pt_untaian_lifes_building_blocks";
+const SYNAPSE: &str = "synapse_global_faster_than_thought";
 
 #[derive(Debug, Clone, Copy)]
 enum ScoreOrder {
@@ -36,6 +40,9 @@ enum ScoreOrder {
 
 #[derive(Debug, Clone, Default)]
 pub struct Abilities {
+    pub(crate) synapse: Option<synapse::Offer>,
+    pub(crate) campus: Option<&'static str>,
+    campus_recover: bool,
     editorial: Option<editorial::Pending>,
     pub(crate) agendas: crate::corp::agendas::State,
     score_order: Option<ScoreOrder>,
@@ -49,6 +56,9 @@ pub struct Abilities {
     pub(crate) after_steal: bool,
     pub(crate) last_reveal: Option<(bool, crate::deal::CardId)>,
     daily_quest: Option<crate::servers::Site>,
+    pub(crate) score_tag: Option<(Phase, Option<crate::deal::CardId>)>,
+    pub(crate) witch_tags: bool,
+    pub(crate) restoring_checked: bool,
     pub(crate) mirror: mirror::Tracker,
     pub(crate) accessed: bool,
     pub(crate) access_reality: bool,
@@ -69,14 +79,27 @@ impl Abilities {
     }
 }
 
+// Direct Access suspends printed text, retaining both registered identities
+// and their counters in the observation.
+pub(crate) fn text(g: &Game, side: Side) -> &str {
+    if g.resolving.is_some_and(|id| card(id).id == "direct_access") {
+        ""
+    } else {
+        &card(g.identities[side as usize]).id
+    }
+}
 fn corp(g: &Game) -> &str {
-    &card(g.identities[0]).id
+    text(g, Side::Corp)
 }
 fn runner(g: &Game) -> &str {
-    &card(g.identities[1]).id
+    text(g, Side::Runner)
 }
 
 pub fn turn_end(g: &mut Game) {
+    if g.active == Side::Runner && corp(g) == MELIES {
+        g.identity.campus = None;
+        g.identity.flipped = false;
+    }
     g.identity.mirror = Default::default();
     g.identity.mark = None;
     if g.active == Side::Runner && runner(g) == HOSHIKO {
@@ -86,7 +109,11 @@ pub fn turn_end(g: &mut Game) {
         g.identity.digital = g.identity.accessed;
     }
     g.identity.accessed = false;
-    if g.active.is_corp() && corp(g) == RESTORING && g.archives_public.contains(&false) {
+    if !std::mem::take(&mut g.identity.restoring_checked)
+        && g.active.is_corp()
+        && corp(g) == RESTORING
+        && g.archives_public.contains(&false)
+    {
         g.credits[0] += 1;
     }
 }
@@ -133,6 +160,14 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub fn focus(g: &Game) -> crate::deal::CardId {
+    if let Some(off) = g.identity.synapse
+        && let Some(i) = off.slot
+    {
+        return g.deal.corp.hand[i];
+    }
+    if g.side.is_corp() && corp(g) == MELIES && !g.identity.campus_recover {
+        return g.deal.corp.deck[0];
+    }
     if let Some(id) = g.identity.ob.and_then(|p| p.held) {
         return id;
     }
@@ -180,6 +215,9 @@ pub(crate) fn dewi_success(g: &mut Game) {
 }
 
 pub fn run_phase(g: &Game) -> &'static str {
+    if g.effect.rotary {
+        return "breach";
+    }
     if g.effect.success_tag.is_some() {
         return "success";
     }
@@ -195,7 +233,7 @@ pub fn run_phase(g: &Game) -> &'static str {
     if let Some(o) = g.identity.ob {
         return o.resume.name();
     }
-    if g.side == Side::Corp && corp(g) == PRAVDIVOST {
+    if g.side == Side::Corp && matches!(corp(g), PRAVDIVOST | MELIES) {
         return "success";
     }
     if crate::encounter::resolving_pass(g) {
@@ -240,6 +278,9 @@ pub fn operation(g: &mut Game) {
 }
 
 pub fn action_end(g: &mut Game) {
+    if g.active == Side::Runner && corp(g) == MELIES && !g.identity.flipped {
+        g.credits[0] += 1;
+    }
     if g.side == Side::Corp
         && corp(g) == NEBULA
         && !g.identity.flipped
@@ -298,6 +339,28 @@ pub(crate) fn ask_reality(g: &mut Game) {
 }
 
 pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
+    if std::mem::take(&mut g.rig.borrowed_tag) {
+        g.side = Side::Runner;
+        g.phase = Phase::Response;
+        return Ok(());
+    }
+    if std::mem::take(&mut g.identity.witch_tags) {
+        g.side = Side::Corp;
+        g.after_action_end();
+        return Ok(());
+    }
+    if let Some((phase, psi)) = g.identity.score_tag.take() {
+        g.side = Side::Corp;
+        g.phase = phase;
+        if let Some(id) = psi {
+            crate::corp::psi(g, id);
+            return Ok(());
+        }
+        return after_score(g);
+    }
+    if std::mem::take(&mut g.effect.rotary) {
+        return crate::effects::breach::after_rotary(g);
+    }
     if let Some(tag) = g.effect.success_tag.take() {
         return crate::effects::after_success_tag(g, tag);
     }
@@ -321,7 +384,7 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
         g.phase = Phase::Access;
         g.side = Side::Runner;
         if card(source).id == "byte" {
-            crate::encounter::damage(g, 3)?;
+            crate::encounter::take(g, 3, false, Side::Corp, crate::encounter::Resume::Ambush)?;
         }
         return Ok(());
     }
@@ -355,17 +418,8 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(crate) fn order_score(g: &mut Game, id: crate::deal::CardId, effect: bool) -> bool {
-    // A printed counter ability is still a trigger when its payout is zero.
-    let dividends = matches!(
-        card(id).id.as_str(),
-        "project_ingatan"
-            | "sericulture_expansion"
-            | "embedded_reporting"
-            | "off_the_books"
-            | "project_yagi_uda"
-    );
-    if corp(g) != PRECISION || !(effect || dividends) {
+pub(crate) fn order_score(g: &mut Game, effect: bool) -> bool {
+    if corp(g) != PRECISION {
         return false;
     }
     g.identity.score_order = Some(ScoreOrder::Choose {
@@ -401,14 +455,15 @@ fn score_triggers(g: &Game) -> [Action; 2] {
 }
 
 fn after_recovery(g: &mut Game) -> Result<(), &'static str> {
+    if let Some(result) = crate::corp::agendas::advance_order(g) {
+        return result;
+    }
     if let Some(ScoreOrder::RecoverFirst { effect }) = g.identity.score_order {
         g.identity.score_order = Some(ScoreOrder::Recovered);
         let id = *g.scored[0].last().ok_or("Missing scored agenda")?;
         return crate::corp::resolve_scored(g, id, effect);
     }
-    crate::rig::companions::after_score(g)?;
-    tao::offer(g, None);
-    Ok(())
+    crate::rig::companions::after_score(g)
 }
 
 pub fn after_score(g: &mut Game) -> Result<(), &'static str> {
@@ -419,6 +474,10 @@ pub fn after_score(g: &mut Game) -> Result<(), &'static str> {
         g.identity.score_order = None;
         return after_recovery(g);
     }
+    recover(g)
+}
+
+pub(crate) fn recover(g: &mut Game) -> Result<(), &'static str> {
     if corp(g) == PRECISION && !g.discard[0].is_empty() {
         g.identity.resume = Some(g.phase);
         g.phase = Phase::Identity;
@@ -508,12 +567,18 @@ pub fn abilities(g: &Game, out: &mut Vec<Action>) {
     let available = if g.side.is_corp() {
         match corp(g) {
             EARTH => !g.identity.flipped,
+            SYNAPSE => g.tags > 0,
             HYOUBU => !g.deal.runner.hand.is_empty() || !g.deal.runner.deck.is_empty(),
             top::ID => g.identity.power > 0,
             _ => false,
         }
     } else {
-        runner(g) == VIC && g.identity.runner_used != Some(g.serial) && g.credits[1] >= 1
+        g.identity.runner_used != Some(g.serial)
+            && match runner(g) {
+                VIC => g.credits[1] >= 1,
+                "topan_ormas_leader" => crate::rig::offers::can_topan(g),
+                _ => false,
+            }
     };
     if available {
         out.push(Action {
@@ -532,7 +597,17 @@ pub fn activate(g: &mut Game) -> Result<(), &'static str> {
             g.identity.runner_used = Some(g.serial);
             crate::rig::vic(g)?;
         }
+        "topan_ormas_leader" => {
+            g.identity.runner_used = Some(g.serial);
+            crate::rig::offers::topan(g);
+        }
         EARTH => g.identity.flipped = true,
+        SYNAPSE => {
+            g.tags = g.tags.checked_sub(1).ok_or("No tag for Synapse")?;
+            if !synapse::removed(g, synapse::Resume::Payout)? {
+                g.credits[0] += 2;
+            }
+        }
         HYOUBU => g.phase = Phase::Identity,
         top::ID => top::open(g)?,
         _ => return Err("Unsupported identity ability"),
@@ -595,6 +670,17 @@ fn pay_quest(g: &mut Game) {
 }
 
 pub(crate) fn on_success(g: &mut Game) -> bool {
+    if corp(g) == MELIES
+        && !g.identity.flipped
+        && let Some(server @ ("hq" | "rd" | "archives")) = g.run.as_ref().map(|r| r.server)
+    {
+        g.identity.flipped = true;
+        if server == g.identity.campus.unwrap_or("hq") && !g.deal.corp.deck.is_empty() {
+            g.phase = Phase::Identity;
+            g.side = Side::Corp;
+            return true;
+        }
+    }
     if corp(g) != PRAVDIVOST || g.identity.corp_used == Some(g.serial) {
         return false;
     }
@@ -618,6 +704,9 @@ pub(crate) fn on_success(g: &mut Game) -> bool {
 }
 
 pub fn choices(g: &Game, out: &mut Vec<Action>) {
+    if let Some(off) = g.identity.synapse {
+        return off.choices(g, out);
+    }
     if ordering_quest(g) {
         let site = g.identity.daily_quest.unwrap();
         let base = Action {
@@ -661,7 +750,11 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
         kind: "choice",
         ..Action::default()
     };
-    if g.side == Side::Runner || corp(g) == NUVEM || g.identity.bangun.is_some() {
+    if g.side == Side::Runner
+        || corp(g) == NUVEM
+        || g.identity.bangun.is_some()
+        || (corp(g) == MELIES && !g.identity.campus_recover)
+    {
         out.extend([true, false].map(|answer| Action {
             answer: Some(answer),
             ..choice
@@ -724,6 +817,9 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
                 ..pick
             });
         }
+        if corp(g) == MELIES {
+            return;
+        }
         out.push(Action {
             mode: Some("decline"),
             ..pick
@@ -732,6 +828,9 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if let Some(off) = g.identity.synapse {
+        return off.resolve(g, a);
+    }
     if g.identity.dewi_pending {
         if a.answer.ok_or("Missing Dewi flip choice")? {
             if g.identity.dewi_back {
@@ -881,6 +980,19 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.identity.runner_used = Some(g.serial);
         }
         crate::run::finish(g);
+    } else if corp(g) == MELIES {
+        if g.identity.campus_recover {
+            let i = a.archives.ok_or("Missing campus recovery target")?;
+            g.deal.corp.hand.push(g.discard[0].remove(i));
+            g.archives_public.remove(i);
+            g.identity.campus_recover = false;
+        } else if a.answer.ok_or("Missing campus trash choice")? {
+            corp_trash_rd(g, 0);
+            g.identity.campus_recover = true;
+            return Ok(());
+        }
+        g.side = Side::Runner;
+        return crate::run::after_success(g);
     } else if corp(g) == NUVEM {
         if a.answer.ok_or("Missing Nuvem response")? {
             corp_trash_rd(g, 0);
@@ -907,8 +1019,17 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     g.identity.access_reality = false;
                     g.phase = Phase::Access;
                     g.side = Side::Runner;
-                    if source.is_some_and(|id| card(id).id == "byte") {
-                        crate::encounter::damage(g, 3)?;
+                    if source.is_some_and(|id| card(id).id == "byte")
+                        && crate::encounter::take(
+                            g,
+                            3,
+                            false,
+                            Side::Corp,
+                            crate::encounter::Resume::Access,
+                        )?
+                    {
+                        g.run.as_mut().unwrap().stolen_focus = source;
+                        return Ok(());
                     }
                     if g.winner.is_none() {
                         crate::run::next(g)?;
@@ -942,6 +1063,59 @@ mod tests {
     use super::*;
     use crate::catalog::id;
     use crate::menu::test_game;
+
+    #[test]
+    fn synapse_can_install_before_a_payout_and_reveals_only_the_chosen_card() {
+        let mut g = test_game(Side::Corp, &["hedge_fund", "offworld_office"], 3, 0);
+        g.identities[0] = id(SYNAPSE).unwrap();
+        g.tags = 2;
+        let activate = actions(&g)
+            .into_iter()
+            .find(|a| a.kind == "ability")
+            .unwrap();
+        g.apply(activate).unwrap();
+        assert_eq!((g.clicks[0], g.tags, g.credits[0]), (2, 1, 0));
+        let candidates = actions(&g);
+        assert_eq!(candidates.len(), 2);
+        assert_eq!(candidates[0].hand, Some(1));
+        let mut declined = g.clone();
+        declined.apply(candidates[1]).unwrap();
+        assert_eq!(declined.credits[0], 2);
+        assert_eq!(declined.deal.corp.hand.len(), 2);
+        g.apply(candidates[0]).unwrap();
+        assert_eq!(g.deal.corp.hand.len(), 2);
+        assert_eq!(focus(&g), id("offworld_office").unwrap());
+        let place = actions(&g)
+            .into_iter()
+            .find(|a| a.server == Some("new"))
+            .unwrap();
+        g.apply(place).unwrap();
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.deal.corp.hand, [id("hedge_fund").unwrap()]);
+        let face = g.servers.sites[3].root[0].projection(true, Some(Side::Runner));
+        assert_eq!(face["seenId"], "offworld_office");
+        assert!(face["id"].is_null());
+        g.phase = Phase::Action;
+        g.apply(activate).unwrap();
+        assert_eq!((g.tags, g.credits[0], g.phase), (0, 4, Phase::Response));
+    }
+
+    #[test]
+    fn the_campus_survives_until_a_central_success_and_resets_at_turn_end() {
+        let mut g = test_game(Side::Corp, &[], 0, 1);
+        g.identities[0] = id(MELIES).unwrap();
+        g.phase = Phase::End;
+        crate::servers::roots::turn::end(&mut g).unwrap();
+        let menu = actions(&g);
+        assert_eq!(menu.len(), 3);
+        g.apply(menu[1]).unwrap();
+        assert_eq!(g.identity.campus, Some("rd"));
+        assert_eq!(g.active, Side::Runner);
+        action_end(&mut g);
+        assert_eq!(g.credits[0], 2);
+        turn_end(&mut g);
+        assert_eq!(g.identity.campus, None);
+    }
 
     #[test]
     fn hoshiko_flips_on_access_but_gains_only_when_becoming_digital() {

@@ -30,20 +30,29 @@ pub(super) fn collect(
         })
         .map(|(_, p)| p.instance)
         .collect();
-    if g.servers.power_triggers.is_empty() {
+    if score || g.servers.power_triggers.is_empty() {
         return Ok(());
     }
     let identity = card(g.identities[0]).id.as_str();
-    let simultaneous = if score {
-        identity == "haas_bioroid_precision_design" || active(g, Some(server), "djupstad_grid")
-    } else {
-        identity == "thule_subsea_safety_below"
-            || identity == "poetri_luxury_brands_all_the_rage" && !g.deal.corp.hand.is_empty()
-            || identity == "epiphany_analytica_nations_undivided"
-                && g.identity.corp_used != Some(g.serial)
-    };
-    if phat || simultaneous {
+    if identity == "thule_subsea_safety_below"
+        || identity == "poetri_luxury_brands_all_the_rage" && !g.deal.corp.hand.is_empty()
+        || identity == "epiphany_analytica_nations_undivided"
+            && g.identity.corp_used != Some(g.serial)
+    {
         return Err("Unsupported agenda power ordering with an additional trigger");
+    }
+    // Keep the active source identities, then derive menu order from live
+    // server order. The final power spend may itself suspend for damage.
+    if phat {
+        let instance = {
+            let mut copies = sources(g).filter(|(_, p)| card(p.id).id == "phat_gioan_baotixita");
+            let (_, p) = copies.next().ok_or("Missing Phat")?;
+            if copies.next().is_some() {
+                return Err("Unsupported simultaneous Phat triggers");
+            }
+            p.instance
+        };
+        g.servers.power_triggers.push(instance);
     }
     Ok(())
 }
@@ -60,6 +69,17 @@ fn pending(g: &Game) -> impl Iterator<Item = (Site, &Installed)> {
     sources(g).filter(|(_, p)| g.servers.power_triggers.contains(&p.instance))
 }
 
+fn spend(g: &mut Game, site: Site, id: CardId) -> Result<bool, &'static str> {
+    let p = g.servers.get(site).ok_or("Missing agenda trigger")?;
+    if card(p.id).id != "phat_gioan_baotixita" {
+        return Ok(false);
+    }
+    let instance = p.instance;
+    g.servers.power_triggers.retain(|&n| n != instance);
+    super::phat(g, Some(id), 0)?;
+    Ok(true)
+}
+
 // Always ask about separate copies in manual timing, even when the UI could
 // present them as interchangeable. The last remaining trigger is automatic.
 fn offer(g: &mut Game, id: CardId, agenda: Agenda) -> Result<bool, &'static str> {
@@ -72,6 +92,9 @@ fn offer(g: &mut Game, id: CardId, agenda: Agenda) -> Result<bool, &'static str>
         return Ok(false);
     };
     if agenda == Agenda::None && !more {
+        if spend(g, site, id)? {
+            return Ok(true);
+        }
         charge(g, site)?;
         g.servers.power_triggers.clear();
         return Ok(false);
@@ -189,6 +212,9 @@ pub(super) fn resolve(
         g.side = Side::Runner;
     }
     if let Some(site) = a.site {
+        if spend(g, site, p.id)? {
+            return Ok(());
+        }
         charge(g, site)?;
         if offer(g, p.id, agenda)? {
             return Ok(());
@@ -234,6 +260,36 @@ mod tests {
             .find(|a| condition(a))
             .unwrap_or_else(|| panic!("{:?} {actions:?}", g.phase));
         g.apply(*action).unwrap();
+    }
+
+    #[test]
+    fn a_power_counter_and_phat_spend_can_resolve_in_either_order() {
+        let mut g = test_game(Side::Runner, &["sure_gamble", "carmen"], 4, 9);
+        g.servers.sites[1].root.push(root(1, "the_red_room", true));
+        g.servers.sites.push(Server {
+            id: "remote1",
+            root: vec![root(2, "phat_gioan_baotixita", true)],
+            ice: vec![],
+        });
+        g.servers.sites[3].root[0].power = 1;
+        g.archive(id("superconducting_hub").unwrap(), true);
+        let mut run = Run::default();
+        run.server = "archives";
+        g.run = Some(run);
+        crate::run::begin_access(&mut g).unwrap();
+        choose(&mut g, |a| a.access == Some("steal"));
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        for (i, a) in order.into_iter().enumerate() {
+            let mut b = g.clone();
+            b.apply(a).unwrap();
+            assert_eq!(b.servers.sites[1].root[0].power, u8::from(i == 0));
+            choose(&mut b, |a| a.contribution == Some(1));
+            assert_eq!(b.servers.sites[1].root[0].power, 1);
+            assert_eq!(b.servers.sites[3].root[0].power, 0);
+            assert!(b.run.is_none());
+            assert_eq!(b.discard[1].len(), 2);
+        }
     }
 
     #[test]
