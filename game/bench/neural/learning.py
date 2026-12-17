@@ -360,6 +360,7 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
     batch = (resident.gather(blocks, length, beliefs or detached) if resident is not None
              else _host_batch(net, blocks, length, rl, beliefs or detached))
     (state, board, actions), hidden, targets, answer, after, valid_effects, labels = batch
+    layout = resident.readout_layout(blocks, actions.size(1)) if resident is not None else None
     following = net.effects is not None
     if slots is not None:
         slots['steps'] += n
@@ -376,7 +377,8 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
     with torch.set_grad_enabled(optimizer is not None):
         with torch.autocast(device.type, dtype=torch.bfloat16, enabled=amp):
             output = net(state, board, actions, hidden=hidden, selected=answer if following else None,
-                         detach_belief=detached, return_chosen=outcomes is not None)
+                         detach_belief=detached, return_chosen=outcomes is not None,
+                         compute_belief=labels is not None, readout_layout=layout)
             logits, value, belief, _ = output[:4]
         if following:
             delta = (after - state)[:, CHANGES].float().asinh()

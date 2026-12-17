@@ -374,7 +374,8 @@ def run(args):
         resident = None
         if args.epochs and getattr(args, 'resident', False):
             from resident import Resident
-            resident = Resident(sequences, model.spec, args.length, model.device)
+            resident = Resident(sequences, model.spec, args.length, model.device,
+                                beliefs=False, pack_readout=getattr(args, 'pack_readout', False))
         for _ in range(args.epochs):
             metrics = epoch(model, opt, sequences, args, rng, rl=True, resident=resident)
             print(json.dumps(dict(ppo=metrics)), flush=True)
@@ -428,10 +429,14 @@ if __name__ == '__main__':
     p.add_argument('--depth', type=int, default=2)
     p.add_argument('--lr', type=float, default=1e-4)
     p.add_argument('--resident', action='store_true', help='stage the frozen PPO rollout once per update')
+    p.add_argument('--pack-readout', action='store_true',
+                   help='run the final policy feed-forward layers on legal moves only (requires --resident)')
     p.add_argument('--entropy', type=float, default=.005)
     p.add_argument('--kl-penalty', type=float, default=0.)
     p.set_defaults(profile=True, bucket=True, belief_mode='none')
     opt = p.parse_args()
+    if opt.pack_readout and not opt.resident:
+        p.error('--pack-readout requires --resident')
     if not math.isfinite(opt.lr) or opt.lr <= 0:
         p.error('--lr must be finite and positive')
     if not all(math.isfinite(x) and x >= 0 for x in (opt.entropy, opt.kl_penalty)):
