@@ -79,7 +79,7 @@ def _refine(batch, requests, net, answers, memory):
 
 
 def _decide(batch, networks, memory, pending, generators, record, stats, bf16, temperature, graphs=None,
-            refinement=False, styles=None):
+            refinement=False, styles=None, record_menu=False):
     # The simulator interleaves opponents. Return answers in its original order.
     answers = [None] * len(batch)
     if any('search' in item for item in batch):
@@ -133,7 +133,10 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
                 row[2] = move
                 if seat not in pending:
                     pending[seat] = Trajectory(seat[0])
-                pending[seat].append((row, float(step[move]), float(step[width]), step[width+1:]))
+                sample = (row, float(step[move]), float(step[width]), step[width+1:])
+                if record_menu:
+                    sample += (step[:int(row[1])].copy(),)
+                pending[seat].append(sample)
         stats['batches'] += 1
         stats['neural_steps'] += len(indices)
         stats['max_batch'] = max(stats['max_batch'], len(indices))
@@ -167,8 +170,10 @@ def _label(trajectory, targets):
 @torch.inference_mode()
 def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bool,
          record: bool = False, pool: WorkerPool | None = None, graphs=None,
-         schedule=None, simulator=rollout) -> tuple[list[dict], list[Trajectory]]:
+         schedule=None, simulator=rollout, record_menu=False) -> tuple[list[dict], list[Trajectory]]:
     start = perf_counter()
+    if record_menu and not (record and sample):
+        raise ValueError('Menu probabilities require sampled training trajectories')
     if record and (config.get('search') or config.get('refinement')):
         raise ValueError('Hybrid evaluations are off-policy and cannot produce PPO trajectories')
     if graphs and (not record or set(graphs) != set(networks) or any(
@@ -258,7 +263,8 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
                         generators[seat] = random.Random(json.dumps(key))
             if batch:
                 answers = _decide(batch, networks, memory, pending, generators, record, stats,
-                                  config.get('bf16', False), temperature, graphs, bool(config.get('refinement')), styles)
+                                  config.get('bf16', False), temperature, graphs, bool(config.get('refinement')), styles,
+                                  record_menu)
                 for w, offset, size in routes:
                     sim.send(w, answers[offset:offset+size])
             turn = (turn + 1) % groups
