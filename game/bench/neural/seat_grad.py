@@ -216,7 +216,7 @@ def effect_alignment(g):
                 disjoint=[[cosine(actor[i], auxiliary[1-i]) for i in (0, 1)] for actor in actors])
 
 
-def measure(folder, games, split_seed, runtime, micro_blocks):
+def frozen_sample(folder, games, split_seed, runtime):
     from types import SimpleNamespace
     args = SimpleNamespace(**json.loads((folder / 'args.json').read_bytes()))
     spec = json.loads((folder / '0000.json').read_bytes())
@@ -238,12 +238,17 @@ def measure(folder, games, split_seed, runtime, micro_blocks):
             or ck['metadata'].get('teacher_free') is not (folder.name == 'scratch')):
         raise ValueError('Missing dynamics head or incorrect checkpoint ancestry')
     ids = np.random.default_rng(split_seed).permutation(spec['games'])[:games].tolist()
-    halves = {i: pos % 2 for pos, i in enumerate(ids)}
     sample = replay(folder, spec, ids, runtime)
     net.eval()
     for pair in sample.values():
         for seq in pair:
             reconstruct(net, seq, args.length)
+    return net, sample, args, ids
+
+
+def measure(folder, games, split_seed, runtime, micro_blocks):
+    net, sample, args, ids = frozen_sample(folder, games, split_seed, runtime)
+    halves = {i: pos % 2 for pos, i in enumerate(ids)}
     g, counts_, n = gradients(net.train(), sample, halves, args, micro_blocks)
     stats = dict(main=alignment(g[:, :, 0]), other=alignment(g[:, :, 1]),
                  actor=alignment(g[:, :, :2].sum(2)), value=alignment(g[:, :, 2]),
