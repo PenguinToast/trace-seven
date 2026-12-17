@@ -42,6 +42,7 @@ pub(crate) fn resolve(g: &mut Game, resume: Resume) -> Result<(), &'static str> 
     if g.rig.untag.is_some() {
         return Err("Nested tag removal");
     }
+    tags::refresh_capacitor(g, true);
     if !g
         .rig
         .pieces

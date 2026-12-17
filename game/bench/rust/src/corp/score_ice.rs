@@ -69,15 +69,17 @@ pub(crate) fn restart(g: &mut Game) -> bool {
 // Installed cards precede scored cards, including in manual order menus.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Source {
-    Installed(Site),
+    Installed(Site, u32),
     Stegodon(usize),
     Laboratory(usize),
+    Sync(CardId),
 }
 
 impl Source {
     pub(crate) fn order(self, g: &Game) -> Action {
         let (id, site, corp_score) = match self {
-            Self::Installed(site) => (g.servers.get(site).unwrap().id, Some(site), None),
+            Self::Installed(site, _) => (g.servers.get(site).unwrap().id, Some(site), None),
+            Self::Sync(id) => (id, None, None),
             Self::Stegodon(slot) | Self::Laboratory(slot) => (g.scored[0][slot], None, Some(slot)),
         };
         Action {
@@ -87,6 +89,18 @@ impl Source {
             id: Some(id),
             site,
             corp_score,
+            corp_other: if matches!(self, Self::Sync(_)) {
+                let removed = &g.servers.removed;
+                let slot = g.delayed.lockdown_slot.unwrap_or(removed.len());
+                Some(
+                    removed[..slot]
+                        .iter()
+                        .filter(|&&c| card(c).side == Side::Corp)
+                        .count(),
+                )
+            } else {
+                None
+            },
             ..Default::default()
         }
     }
@@ -114,6 +128,15 @@ pub(crate) fn collect(g: &mut Game) -> Result<(), &'static str> {
         } else if laboratory == Some(slot) {
             g.servers.subscriptions.push(Source::Laboratory(slot));
         }
+    }
+    // Resolving lockdowns follow installed and scored sources in the
+    // Corp's public run-start order menu.
+    if let Some(id) = g
+        .delayed
+        .lockdown
+        .filter(|&id| card(id).id == "sync_rerouting")
+    {
+        g.servers.subscriptions.push(Source::Sync(id));
     }
     Ok(())
 }
@@ -236,6 +259,45 @@ mod tests {
         pass(&mut g);
         assert_eq!(g.phase, Phase::ApproachIce);
         assert_eq!(g.run.unwrap().passed_ice, 1);
+    }
+
+    #[test]
+    fn run_start_orders_sync_after_installed_cards_and_waits_for_the_payment() {
+        let mut g = test_game(Side::Runner, &[], 4, 5);
+        let mut asset = ice(1, true);
+        asset.id = id("tiered_subscription").unwrap();
+        g.servers.sites[1].root.push(asset);
+        // A previously removed Corp card precedes the lockdown. Cards on
+        // the Runner side or removed after it do not shift its slot.
+        g.servers.removed = vec![
+            id("palisade").unwrap(),
+            id("sure_gamble").unwrap(),
+            id("hedge_fund").unwrap(),
+        ];
+        g.delayed.lockdown_slot = Some(2);
+        g.delayed.lockdown = id("sync_rerouting").ok();
+        let before = g.credits[0];
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        let mut order = vec![];
+        g.actions(&mut order);
+        assert_eq!((g.side, order.len()), (Side::Corp, 2));
+        assert_eq!(order[0].site, Some(("rd", false, 0)));
+        assert_eq!(order[1].corp_other, Some(1));
+        assert_eq!(order[1].id, g.delayed.lockdown);
+        for first in order {
+            assert_eq!(first.trigger, Some("runStart"));
+            let mut branch = g.clone();
+            branch.apply(first).unwrap();
+            assert_eq!((branch.side, branch.phase), (Side::Runner, Phase::Effect));
+            assert_eq!(branch.credits[0], before + i16::from(first.site.is_some()));
+            pick(&mut branch, |a| a.answer == Some(true));
+            assert_eq!(branch.credits, [before + 1, 1]);
+            assert_eq!(
+                (branch.side, branch.phase),
+                (Side::Runner, Phase::Initiation)
+            );
+            assert!(branch.servers.subscriptions.is_empty());
+        }
     }
 
     #[test]

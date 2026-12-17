@@ -342,7 +342,9 @@ pub fn take_tag(g: &mut Game) -> Result<bool, &'static str> {
 pub(crate) fn take_tags(g: &mut Game, count: u8) -> Result<bool, &'static str> {
     let install = crate::rig::tags::eligible(g);
     let reality = first_tag(g);
+    let was_tagged = g.tags > 0;
     g.tags = g.tags.checked_add(count).ok_or("Too many tags")?;
+    crate::rig::tags::refresh_capacitor(g, was_tagged);
     if install && crate::rig::tags::interrupt(g, reality)? {
         return Ok(true);
     }
@@ -362,7 +364,9 @@ pub(crate) fn end_tags(g: &mut Game, count: u8) -> bool {
     let reality = first_tag(g);
     let install = crate::rig::tags::eligible(g);
     g.run.as_mut().unwrap().ending_tags = true;
+    let was_tagged = g.tags > 0;
     g.tags += count;
+    crate::rig::tags::refresh_capacitor(g, was_tagged);
     if install {
         crate::rig::tags::end_install(g, reality);
         return true;

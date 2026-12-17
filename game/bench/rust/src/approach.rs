@@ -285,6 +285,9 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
         }
         "pulse" => g.clicks[1] = g.clicks[1].saturating_sub(1),
         "bumi_1_0" if !trojans(g).is_empty() => {
+            if interrupt_lab(g, site) {
+                return Ok(());
+            }
             if !message && g.phase != Phase::ApproachIce {
                 return Err("Unsupported nested Bumi rez");
             }
@@ -1824,6 +1827,48 @@ mod tests {
                 g.run.as_ref().unwrap().encounter.as_ref().unwrap().count,
                 card(id(name).unwrap()).printed.rows
             );
+        }
+    }
+
+    #[test]
+    fn scored_message_orders_echoes_without_a_run_and_clears_the_rez_prompt() {
+        for (name, gain) in [("scatter_field", 0), ("reverb", 1)] {
+            let mut g = crate::menu::test_game(Side::Corp, &["send_a_message"], 3, 10);
+            let install = menu(&g)
+                .into_iter()
+                .find(|a| a.server == Some("new"))
+                .unwrap();
+            g.apply(install).unwrap();
+            g.servers.sites[3].root[0].advancement = 5;
+            for i in 0..2 {
+                let mut echo = installed("echo");
+                echo.instance = 10 + i as u32;
+                echo.rezzed = true;
+                echo.power = 1;
+                g.servers.sites[i].ice.push(echo);
+            }
+            let mut target = installed(name);
+            target.instance = 12;
+            g.servers.sites[2].ice.push(target);
+            g.apply(menu(&g).into_iter().find(|a| a.kind == "score").unwrap())
+                .unwrap();
+            g.apply(menu(&g)[0]).unwrap();
+            assert!(g.run.is_none());
+            assert_eq!(g.phase, Phase::Agenda);
+            assert!(rez_focus(&g).is_null());
+            let order = menu(&g);
+            assert_eq!(order.len(), 2);
+            for a in order {
+                assert_eq!(a.trigger, Some("rez"));
+                let mut branch = g.clone();
+                branch.apply(a).unwrap();
+                assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Corp));
+                assert!(branch.servers.rez_offer.is_none());
+                assert!(branch.servers.echo_order.is_empty());
+                for i in 0..2 {
+                    assert_eq!(branch.servers.sites[i].ice[0].power, 1 + gain);
+                }
+            }
         }
     }
 

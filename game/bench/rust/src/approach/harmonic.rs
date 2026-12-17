@@ -17,25 +17,18 @@ pub(crate) fn count(g: &Game) -> i16 {
 }
 
 pub(super) fn ordering(g: &Game) -> bool {
-    g.run.as_ref().is_some_and(|r| !r.echo_order.is_empty())
+    !g.servers.echo_order.is_empty()
 }
 
 pub(super) fn order_options(g: &Game, out: &mut Vec<Action>) {
-    out.extend(
-        g.run
-            .as_ref()
-            .unwrap()
-            .echo_order
-            .iter()
-            .map(|&site| Action {
-                kind: "choice",
-                site: Some(site),
-                id: Some(g.servers.get(site).unwrap().id),
-                purpose: Some("order"),
-                trigger: Some("rez"),
-                ..Default::default()
-            }),
-    );
+    out.extend(g.servers.echo_order.iter().map(|&site| Action {
+        kind: "choice",
+        site: Some(site),
+        id: Some(g.servers.get(site).unwrap().id),
+        purpose: Some("order"),
+        trigger: Some("rez"),
+        ..Default::default()
+    }));
 }
 
 pub(crate) fn charge(g: &mut Game, site: Site) -> Result<(), &'static str> {
@@ -50,7 +43,7 @@ pub(super) fn order(g: &mut Game, a: Action) -> Result<(), &'static str> {
         .subtypes
         .iter()
         .any(|t| t == "harmonic");
-    let queue = &mut g.run.as_mut().unwrap().echo_order;
+    let queue = &mut g.servers.echo_order;
     let i = queue
         .iter()
         .position(|&s| Some(s) == a.site)
@@ -59,7 +52,7 @@ pub(super) fn order(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if harmonic {
         charge(g, next)?;
     }
-    let queue = &mut g.run.as_mut().unwrap().echo_order;
+    let queue = &mut g.servers.echo_order;
     if queue.len() == 1 {
         let last = queue.pop().unwrap();
         if harmonic {
@@ -121,16 +114,17 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<bool, &'static str> {
         charge(g, echoes[0])?;
         return Ok(false);
     }
+    // Send a Message owns the same rez prompt on score and steal. Only
+    // the latter needs a run. Drain the order before resuming either one.
     let message = g.phase == Phase::Agenda
-        && g.run.is_some()
         && g.servers
             .agenda_id()
             .is_some_and(|id| card(id).id == "send_a_message");
-    if g.phase != Phase::ApproachIce && !message {
+    if (g.phase != Phase::ApproachIce && !message) || ordering(g) {
         return Err("Unsupported mixed Echo rez ordering");
     }
     g.servers.rez_offer = Some(site);
-    g.run.as_mut().unwrap().echo_order = echoes;
+    g.servers.echo_order = echoes;
     if !message {
         g.phase = Phase::IceRez;
     }

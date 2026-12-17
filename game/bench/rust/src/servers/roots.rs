@@ -91,8 +91,8 @@ impl Prompt {
         matches!(self.step, Step::Tranquility(AfterGrid::Ob(_)))
     }
 
-    pub(crate) fn search_install(self) -> bool {
-        matches!(self.step, Step::Tranquility(AfterGrid::Search))
+    pub(crate) fn agenda_install(self) -> bool {
+        matches!(self.step, Step::Tranquility(AfterGrid::AgendaInstall))
     }
 
     pub(crate) fn successful(self) -> bool {
@@ -332,11 +332,21 @@ fn resolve_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     }
     let p = g.servers.get_mut(site).ok_or("Missing rez source")?;
     match card(p.id).id.as_str() {
-        "working_prototype" => {
-            p.power = p
-                .power
-                .checked_add(1)
-                .ok_or("Too many prototype power counters")?
+        "working_prototype" | "perfect_recall" | "dr_vientiane_keeling" => {
+            p.power = p.power.checked_add(1).ok_or("Too many power counters")?
+        }
+        "trieste_model_bioroids" => {
+            let id = p.id;
+            if trieste_targets(g).next().is_some() {
+                Prompt {
+                    id,
+                    resume: g.phase,
+                    site: Some(site),
+                    step: Step::Trieste,
+                    first: None,
+                }
+                .open(g);
+            }
         }
         "cybersand_harvester" => {
             p.credit = p
@@ -575,13 +585,14 @@ fn reveal_paid(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static st
         p.credit += stored;
     }
     p.power = match c.id.as_str() {
-        "working_prototype" | "nihilo_agent" => p.power,
-        "perfect_recall" | "dr_vientiane_keeling" => {
-            p.power.checked_add(1).ok_or("Too many power counters")?
-        }
-        "cold_site_server" | "storgotic_resonator" | "prana_condenser" | "reduced_service" => {
-            p.power
-        }
+        "working_prototype"
+        | "nihilo_agent"
+        | "perfect_recall"
+        | "dr_vientiane_keeling"
+        | "cold_site_server"
+        | "storgotic_resonator"
+        | "prana_condenser"
+        | "reduced_service" => p.power,
         _ => 0,
     };
     if c.id == "trieste_model_bioroids" {
@@ -609,18 +620,13 @@ fn reveal_paid(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static st
         }
         utility::ask(g, site, utility::Choice::Buy, g.phase);
     }
-    if c.id == "trieste_model_bioroids" && trieste_targets(g).next().is_some() {
-        if active(g, None, "working_prototype") || echo_listeners(g).next().is_some() {
-            return Err("Unsupported Trieste rez ordering");
-        }
-        Prompt {
-            id: g.servers.get(site).unwrap().id,
-            resume: g.phase,
-            site: Some(site),
-            step: Step::Trieste,
-            first: None,
-        }
-        .open(g);
+    // The printed ability enters manual order even if Trieste's target
+    // list will be empty. Add counters only when that ability resolves.
+    if matches!(
+        c.id.as_str(),
+        "trieste_model_bioroids" | "perfect_recall" | "dr_vientiane_keeling"
+    ) {
+        return queue_rez(g, Some(site), true);
     }
     if c.id == "nihilo_agent" {
         if order_rez(g, site)? {
@@ -1122,7 +1128,7 @@ enum AfterGrid {
     Yagi(CardId, u8),
     Basic,
     Operation,
-    Search,
+    AgendaInstall,
     Encounter,
     Ob(crate::identity::ob::Offer),
     Install(CardId, u8),
@@ -1135,8 +1141,8 @@ pub(crate) fn tranquility(g: &mut Game, site: Site) {
         AfterGrid::Ob(offer)
     } else if crate::encounter::placing(g) {
         AfterGrid::Encounter
-    } else if crate::corp::agendas::research::free(g) {
-        AfterGrid::Search
+    } else if crate::corp::agendas::research::free(g) || crate::corp::agendas::poetri_install(g) {
+        AfterGrid::AgendaInstall
     } else if let Some(Prompt {
         step: Step::Humanoid(humanoid::Choice::Server { source, count, .. }),
         ..
@@ -1156,6 +1162,7 @@ pub(crate) fn tranquility(g: &mut Game, site: Site) {
         resume: match after {
             AfterGrid::Encounter => Phase::EncounterIce,
             AfterGrid::Ob(offer) => offer.resume,
+            AfterGrid::AgendaInstall if crate::corp::agendas::poetri_install(g) => Phase::Agenda,
             _ => Phase::Response,
         },
         site: Some(site),
@@ -1468,6 +1475,19 @@ pub(crate) fn hand_penalty(g: &Game) -> usize {
         .sum()
 }
 
+// An earlier reaction can derez or trash the source, or shift the slot of
+// a surviving copy. Never transfer the listener to a replacement.
+fn active_source(g: &Game, original: Site, instance: u32) -> Option<Site> {
+    let same = |s| g.servers.get(s).is_some_and(|p| p.instance == instance);
+    let current = if same(original) {
+        original
+    } else {
+        installed(g).find_map(|(s, _)| same(s).then_some(s))?
+    };
+    (g.servers.get(current)?.rezzed && (current.1 || !crate::rig::fire::blank(g, current.0)))
+        .then_some(current)
+}
+
 pub(crate) fn run_start(g: &mut Game) -> Result<(), &'static str> {
     score_ice::collect(g)?;
     let first = g.servers.first_run.replace(g.serial) != Some(g.serial);
@@ -1526,9 +1546,14 @@ pub(crate) fn run_start(g: &mut Game) -> Result<(), &'static str> {
     }
     let mut listeners: Vec<_> = sources(g)
         .filter(|(_, p)| card(p.id).id == "tiered_subscription")
-        .map(|(site, _)| Source::Installed(site))
+        .map(|(site, p)| Source::Installed(site, p.instance))
         .collect();
-    listeners.extend(tributary.map(Source::Installed));
+    if let Some(site) = tributary {
+        listeners.push(Source::Installed(
+            site,
+            g.servers.get(site).unwrap().instance,
+        ));
+    }
     listeners.append(&mut g.servers.subscriptions);
     g.servers.subscriptions = listeners;
     Ok(())
@@ -1546,6 +1571,20 @@ pub(super) fn advance_order(g: &mut Game, site: Site) {
 }
 
 pub(crate) fn subscription_order(g: &mut Game) -> Result<(), &'static str> {
+    // Laboratory can rez Hákarl and derez a pending Tiered Subscription.
+    // Validate even the final source before resolving it automatically.
+    let mut pending = std::mem::take(&mut g.servers.subscriptions);
+    pending.retain_mut(|source| {
+        let Source::Installed(site, instance) = source else {
+            return true;
+        };
+        let Some(current) = active_source(g, *site, *instance) else {
+            return false;
+        };
+        *site = current;
+        !current.1 || !crate::rig::hosts::attached(g, current, "hush")
+    });
+    g.servers.subscriptions = pending;
     if g.servers.subscriptions.len() > 1 {
         if g.phase != Phase::Initiation {
             return Err("Unsupported Runner run-start choice before Tiered Subscriptions");
@@ -1567,7 +1606,7 @@ pub(crate) fn subscription_order(g: &mut Game) -> Result<(), &'static str> {
 
 fn start_source(g: &mut Game, source: Source) -> Result<(), &'static str> {
     match source {
-        Source::Installed(site) if site.1 => {
+        Source::Installed(site, _) if site.1 => {
             Prompt {
                 id: g.servers.get(site).unwrap().id,
                 site: Some(site),
@@ -1577,9 +1616,10 @@ fn start_source(g: &mut Game, source: Source) -> Result<(), &'static str> {
             }
             .open(g);
         }
-        Source::Installed(_) => g.credits[0] += 1,
+        Source::Installed(_, _) => g.credits[0] += 1,
         Source::Stegodon(slot) => stegodon(g, slot),
         Source::Laboratory(slot) => return agendas::start(g, slot),
+        Source::Sync(_) => return crate::run::sync_start(g),
     }
     Ok(())
 }
@@ -2416,6 +2456,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             let instance = g.servers.get(a.site.unwrap()).unwrap().instance;
             g.servers.get_mut(p.site.unwrap()).unwrap().extra.trieste = Some(instance);
             p.restore(g);
+            return rez::after_trigger(g, p.resume);
         }
         Step::Mercia => {
             if let Some(hand) = a.hand {
@@ -2639,7 +2680,18 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             if a.first_option == Some(true) {
                 g.credits[0] += 2;
             } else {
+                let hand = g.deal.corp.hand.len();
                 draw(g, 1);
+                // Poétri can interrupt a breach. The newly drawn card can
+                // fill a pending HQ access or shift the next R&D slot.
+                if g.winner.is_none()
+                    && matches!(after, AfterGrid::AgendaInstall)
+                    && crate::corp::agendas::poetri_install(g)
+                    && !g.effect.aside_access
+                    && let Some(run) = &mut g.run
+                {
+                    run.central_draw(hand..g.deal.corp.hand.len(), g.deal.corp.deck.len());
+                }
             }
             if g.winner.is_none() {
                 match after {
@@ -2656,7 +2708,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     }
                     AfterGrid::Encounter => return crate::encounter::resume_install(g),
                     AfterGrid::Operation => return crate::effects::after_corp_install(g),
-                    AfterGrid::Search => return crate::corp::agendas::after_install(g),
+                    AfterGrid::AgendaInstall => return crate::corp::agendas::after_install(g),
                     AfterGrid::Install(source, count) => humanoid::offer(g, source, count),
                     AfterGrid::Ob(offer) => return crate::identity::ob::after_install(g, offer),
                 }
@@ -3356,6 +3408,89 @@ mod tests {
             assert_eq!(counters(&trial), (1, 2));
             assert_eq!((trial.phase, trial.side), (Phase::ApproachIce, Side::Corp));
             assert!(trial.servers.rez_order.is_empty());
+        }
+    }
+
+    #[test]
+    fn trieste_suspends_the_echo_order_only_while_picking_a_bioroid() {
+        let mut g = remote(&["trieste_model_bioroids"]);
+        let source = ("remote1", false, 0);
+        let mut ice = g.servers.get(source).unwrap().clone();
+        ice.id = id("echo").unwrap();
+        ice.power = 2;
+        for (i, s) in [1, 3].into_iter().enumerate() {
+            ice.instance = 10 + i as u32;
+            g.servers.sites[s].ice.push(ice.clone());
+        }
+        g.servers.get_mut(source).unwrap().rezzed = false;
+        // Even an empty pick participates in manual ordering.
+        let mut empty = g.clone();
+        rez(&mut empty, source, 2).unwrap();
+        ice.id = id("ansel_1_0").unwrap();
+        ice.instance = 12;
+        g.servers.sites[0].ice.push(ice);
+        rez(&mut g, source, 2).unwrap();
+        let order = options(&g);
+        assert_eq!(
+            order.iter().map(|a| a.site).collect::<Vec<_>>(),
+            [source, ("rd", true, 0), ("remote1", true, 0)].map(Some)
+        );
+        assert_eq!(options(&empty), order);
+        empty.apply(order[0]).unwrap();
+        assert_eq!(options(&empty), order[1..]);
+        for first in 0..3 {
+            let mut trial = g.clone();
+            for a in order.iter().skip(1).take(first) {
+                trial.apply(*a).unwrap();
+            }
+            if first != 2 {
+                trial.apply(order[0]).unwrap();
+            }
+            assert_eq!(options(&trial).len(), 1);
+            answer(&mut trial, |a| a.site == Some(("hq", true, 0)));
+            assert_eq!(trial.servers.get(source).unwrap().extra.trieste, Some(12));
+            if first == 0 {
+                assert_eq!(options(&trial), order[1..]);
+                trial.apply(order[2]).unwrap();
+            }
+            assert_eq!((trial.phase, trial.side), (Phase::Response, Side::Corp));
+            assert!(trial.servers.rez_order.is_empty());
+            for s in [1, 3] {
+                assert_eq!(trial.servers.sites[s].ice[0].power, 2);
+            }
+        }
+    }
+
+    #[test]
+    fn power_on_rez_waits_its_turn_and_preserves_unspent_counters() {
+        for name in ["perfect_recall", "dr_vientiane_keeling"] {
+            let mut g = remote(&[name]);
+            let site = ("remote1", false, 0);
+            let mut echo = g.servers.get(site).unwrap().clone();
+            echo.instance += 1;
+            echo.id = id("echo").unwrap();
+            g.servers.sites[0].ice.push(echo);
+            g.servers.get_mut(site).unwrap().rezzed = false;
+            let mut fresh = g.clone();
+            fresh.servers.get_mut(site).unwrap().power = 0;
+            rez(&mut fresh, site, 1).unwrap();
+            let root = fresh.servers.get(site).unwrap();
+            assert!(root.projection(true, None).get("counters").is_none());
+            let root = fresh.servers.get_mut(site).unwrap();
+            root.extra.spent_power = true;
+            assert_eq!(root.projection(true, None)["counters"]["power"], 0);
+            rez(&mut g, site, 1).unwrap();
+            let order = options(&g);
+            assert_eq!(order.len(), 2);
+            assert_eq!(order[0].site, Some(site));
+            assert_eq!(g.servers.get(site).unwrap().power, 1);
+            for first in order {
+                let mut trial = g.clone();
+                trial.apply(first).unwrap();
+                assert_eq!(trial.servers.get(site).unwrap().power, 2);
+                assert_eq!(trial.servers.sites[0].ice[0].power, 1);
+                assert_eq!(trial.phase, Phase::Response);
+            }
         }
     }
 

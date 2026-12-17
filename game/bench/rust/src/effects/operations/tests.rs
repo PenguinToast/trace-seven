@@ -21,6 +21,44 @@ fn first(g: &mut Game) {
 }
 
 #[test]
+fn business_as_usual_can_clear_sandstone_without_purging_the_rig() {
+    let mut g = test_game(Side::Corp, &["sandstone", "business_as_usual"], 3, 10);
+    choose(&mut g, |a| a.hand == Some(0) && a.server == Some("rd"));
+    let site = ("rd", true, 0);
+    let ice = g.servers.get_mut(site).unwrap();
+    ice.rezzed = true;
+    ice.extra.virus = Some(6);
+    choose(&mut g, |a| a.kind == "continue");
+    choose(&mut g, |a| a.kind == "continue");
+    g.points[1] = 3;
+    first(&mut g);
+    let mut only = g.clone();
+    choose(&mut only, |a| a.mode == Some("remove-virus"));
+    assert_eq!(menu(&only).len(), 1);
+    choose(&mut only, |a| a.site == Some(site));
+    assert_eq!(only.servers.get(site).unwrap().extra.virus, None);
+    choose(&mut only, |a| a.answer == Some(false));
+    assert_eq!(only.phase, Phase::Response);
+
+    let mut runner = test_game(Side::Runner, &["conduit"], 4, 10);
+    first(&mut runner);
+    g.rig = runner.rig;
+    g.rig.pieces[0].virus = Some(2);
+    choose(&mut g, |a| a.mode == Some("remove-virus"));
+    let actions = menu(&g);
+    assert_eq!(actions.len(), 2);
+    assert_eq!((actions[0].site, actions[1].rig), (Some(site), Some(0)));
+    for (i, action) in actions.into_iter().enumerate() {
+        assert_eq!(action.purpose, Some("purge"));
+        let mut branch = g.clone();
+        branch.apply(action).unwrap();
+        let ice = branch.servers.get(site).unwrap();
+        assert_eq!(ice.extra.virus, (i == 1).then_some(6));
+        assert_eq!(branch.rig.pieces[0].virus, (i == 0).then_some(2));
+    }
+}
+
+#[test]
 fn simulation_reset_awards_one_clone_counter_for_the_whole_trash_batch() {
     let mut g = test_game(
         Side::Corp,

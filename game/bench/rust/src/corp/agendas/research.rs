@@ -374,7 +374,7 @@ pub(super) fn after_install(g: &mut Game) -> Result<(), &'static str> {
     // resolve after placement but before the free rez or reveal.
     if g.phase == Phase::Replace
         || (g.phase == Phase::Identity && g.identity.bangun.is_some() && free(g))
-        || (g.phase == Phase::RootChoice && g.servers.prompt.is_some_and(|p| p.search_install()))
+        || (g.phase == Phase::RootChoice && g.servers.prompt.is_some_and(|p| p.agenda_install()))
     {
         return Ok(());
     }

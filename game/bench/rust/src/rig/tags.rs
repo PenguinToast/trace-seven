@@ -17,6 +17,20 @@ pub(super) enum Pending {
     Valentina(usize),
 }
 
+/// An encounter caches the strength bonus at entry. The first tag can
+/// change that bonus during a cost, before tag reactions or the paid effect.
+pub(crate) fn refresh_capacitor(g: &mut Game, was_tagged: bool) {
+    let tagged = g.tags > 0;
+    if tagged != was_tagged
+        && let Some(e) = g.run.as_ref().and_then(|r| r.encounter.as_ref())
+        && card(e.ice).id == "capacitor"
+        && !super::hosts::attached(g, e.site, "hush")
+    {
+        let e = g.run.as_mut().unwrap().encounter.as_mut().unwrap();
+        e.bonus += if tagged { 2 } else { -2 };
+    }
+}
+
 pub(crate) fn removed(g: &mut Game) {
     g.credits[1] += g
         .rig

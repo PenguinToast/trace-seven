@@ -24,21 +24,8 @@ impl RezTrigger {
         }
     }
 
-    // Hákarl can derez another source. Stavka can trash one and move a
-    // surviving copy into a lower slot. A new install never inherits it.
     fn source(self, g: &Game) -> Option<Site> {
-        let same = |s| {
-            g.servers
-                .get(s)
-                .is_some_and(|p| p.instance == self.instance)
-        };
-        let current = if same(self.original) {
-            self.original
-        } else {
-            installed(g).find_map(|(s, _)| same(s).then_some(s))?
-        };
-        (g.servers.get(current)?.rezzed && (current.1 || !crate::rig::fire::blank(g, current.0)))
-            .then_some(current)
+        active_source(g, self.original, self.instance)
     }
 
     fn resolve(self, g: &mut Game, source: Site) -> Result<(), &'static str> {
@@ -202,12 +189,16 @@ pub(super) fn select(g: &mut Game, p: Prompt, side: Side, a: Action) -> Result<(
     p.restore(g);
     g.side = side;
     pending.resolve(g, a.site.unwrap())?;
-    // A printed prompt suspends the queue. Resume when the original
-    // approach or Laboratory window returns, never after a terminal.
-    if g.phase == p.resume && g.winner.is_none() {
+    after_trigger(g, p.resume)
+}
+
+// A printed prompt suspends the queue. Resume once the interrupted
+// priority window returns, including after the last target choice.
+pub(super) fn after_trigger(g: &mut Game, resume: Phase) -> Result<(), &'static str> {
+    if g.phase == resume && g.winner.is_none() {
         continue_rez(g)?;
     }
-    if g.phase == p.resume
+    if g.phase == resume
         && g.winner.is_none()
         && g.servers.rez_order.is_empty()
         && let Some(offer) = g.identity.ob_rez

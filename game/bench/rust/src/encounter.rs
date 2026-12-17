@@ -3,6 +3,7 @@
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
+use crate::identity::hq_trash;
 use crate::servers::{Installed, Site};
 use serde_json::{Value, json};
 pub(crate) mod bypass;
@@ -243,6 +244,7 @@ pub(crate) fn standalone_focus(g: &Game, site: Site) -> Value {
 pub fn focus(g: &Game) -> Value {
     let e = current(g);
     match &e.pending {
+        Pending::Boto if hq_trash::ordering(g) => return Value::Null,
         Pending::Printed(printed::Prompt::Psi(bid @ psi::Bid::Funding(..))) => return bid.focus(g),
         Pending::Printed(printed::Prompt::Mycoweb(state)) => {
             if let Some(face) = state.focus(g) {
@@ -350,7 +352,9 @@ fn installed_rows(
         (r.extra_rows(p.instance), r.thunderbolt_rows(p.instance))
     };
     let count = count.checked_add(extra).ok_or("Too many subroutines")?;
-    if (count == 0 && name != "konjin") || count > MAX_ROWS {
+    // Echo has no printed rows. Hush also prevents power counters on rez,
+    // so a rezzed Echo can remain at zero even after Hush moves away.
+    if (count == 0 && !matches!(name, "konjin" | "echo")) || count > MAX_ROWS {
         return Err("Unsupported number of ice subroutines");
     }
     Ok((count, after))
@@ -812,6 +816,10 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
                 });
             }
         }
+        Pending::Boto if hq_trash::ordering(g) => {
+            out.extend(hq_trash::choices(g));
+            return;
+        }
         Pending::Boto | Pending::ReturnToDeck => {
             pick.purpose = Some(if matches!(current(g).pending, Pending::Boto) {
                 "trash"
@@ -1067,14 +1075,20 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         Pending::Boto => {
             if let Some(i) = a.hand {
+                let start = g.discard[0].len();
                 let id = g.deal.corp.hand.remove(i);
                 g.archive(id, false);
-                if crate::identity::corp(g) == "au_co_the_gold_standard_in_clones" {
-                    g.servers.clone_power += 1;
-                }
-                g.side = Side::Runner;
-                return crate::rig::Stop::Fire.attempt(g);
+                hq_trash::collect(g, start)?;
+            } else if hq_trash::ordering(g) {
+                hq_trash::choose(g, a)?;
+            } else {
+                return finish_printed(g);
             }
+            if hq_trash::ordering(g) {
+                return Ok(());
+            }
+            g.side = Side::Runner;
+            return crate::rig::Stop::Fire.attempt(g);
         }
         Pending::Recover(_) => {
             if let Some(i) = a.archives {
@@ -2044,6 +2058,9 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.side = Side::Runner;
         return resolve(g);
     }
+    if nested(g) && a.site.is_some() {
+        return Err("Unsupported replacement trash during forced Brân install");
+    }
     let n = g.servers.sites[server].ice.len();
     let Pending::Replace(mut p) = std::mem::replace(&mut current_mut(g).pending, Pending::None)
     else {
@@ -2091,8 +2108,24 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
             seen: false,
         },
     );
-    // Even if Brân left play its empty position persists until movement.
-    g.run.as_mut().unwrap().position = position + 2;
+    let run = g.run.as_mut().unwrap();
+    let mut layer = &mut run.encounter.as_mut().unwrap().outer;
+    if layer.is_some() {
+        // The run is still at the suspended ice, possibly on another
+        // server. Only an insertion inward of that position extends it.
+        if site.0 == run.server && position < run.position {
+            run.position += 1;
+        }
+        while let Some(Outer::Priority(parent) | Outer::Movement(parent, _)) = layer {
+            if parent.site.0 == site.0 && position <= parent.site.2 {
+                parent.site.2 += 1;
+            }
+            layer = &mut parent.outer;
+        }
+    } else {
+        // Even if Brân left play its empty position persists until movement.
+        run.position = position + 2;
+    }
     g.side = Side::Runner;
     if removed {
         complete_fire(g);
@@ -3115,6 +3148,45 @@ mod tests {
     }
 
     #[test]
+    fn konjin_resumes_after_bran_click_breaks_or_a_free_inward_install() {
+        for (target, server) in [(0, "hq"), (1, "rd")] {
+            let mut g = before_run("konjin", &[]);
+            let mut inner = g.servers.sites[0].ice[0].clone();
+            inner.id = id("bran_1_0").unwrap();
+            inner.instance = 2;
+            g.servers.installed_count = 2;
+            g.servers.sites[target].ice.insert(0, inner);
+            g.deal.corp.hand = vec![id("palisade").unwrap()];
+            let mut g = begin(g);
+            let original = g.run.as_ref().unwrap().position;
+            select(&mut g, |a| a.contribution == Some(1));
+            select(&mut g, |a| a.contribution == Some(0));
+            select(&mut g, |a| a.site == Some((server, true, 0)));
+            for i in [2, 1] {
+                select(&mut g, |a| a.kind == "runner-ability");
+                select(&mut g, |a| a.sub_index == Some(i));
+            }
+            let mut broken = g.clone();
+            select(&mut broken, |a| a.kind == "runner-ability");
+            fire(&mut broken);
+            assert_eq!(broken.clicks[1], 0);
+            assert_eq!(current(&broken).site, ("hq", true, original - 1));
+            assert_eq!(broken.run.as_ref().unwrap().position, original);
+            fire(&mut g);
+            select(&mut g, |a| a.hand == Some(0));
+            let mut replace = g.clone();
+            assert!(replace.apply(menu(&g)[0]).is_err());
+            select(&mut g, |a| a.mode == Some("decline"));
+            let position = original + usize::from(server == "hq");
+            assert_eq!(g.servers.sites[target].ice[0].id, id("palisade").unwrap());
+            assert_eq!(g.phase, Phase::EncounterIce);
+            assert_eq!(current(&g).site, ("hq", true, position - 1));
+            let run = g.run.as_ref().unwrap();
+            assert_eq!((run.position, run.passed_ice), (position, 0));
+        }
+    }
+
+    #[test]
     fn konjin_into_boto_either_ends_the_run_or_returns_after_both_trash_offers() {
         let mut g = before_run("konjin", &["cleaver", "carmen", "sure_gamble"]);
         g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
@@ -3738,6 +3810,33 @@ mod tests {
         fire(&mut g);
         assert_eq!(g.credits[1], credits - 2);
         assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn capacitor_updates_on_crew_tag_before_reality_plus_then_on_last_tag_removal() {
+        for start in [0, 1] {
+            let mut g = equipped("capacitor", &["arruaceiras_crew", "flip_switch"]);
+            g.identities[0] = id("nbn_reality_plus").unwrap();
+            g.tags = start;
+            let mut g = begin(g);
+            let base = card(current(&g).ice).strength.unwrap();
+            select(&mut g, |a| a.ability_mode == Some("weaken"));
+            // Paying Crew's cost activates Capacitor. The strength
+            // reduction waits until the Corp finishes its tag reaction.
+            assert_eq!((g.phase, g.tags), (Phase::Identity, start + 1));
+            assert_eq!(strength(current(&g)), base + 2);
+            g.apply(menu(&g)[0]).unwrap();
+            assert_eq!(
+                (g.phase, strength(current(&g))),
+                (Phase::EncounterIce, base)
+            );
+            select(&mut g, |a| a.ability_mode == Some("remove-tag"));
+            assert_eq!(g.tags, start);
+            assert_eq!(
+                strength(current(&g)),
+                if start == 0 { base - 2 } else { base }
+            );
+        }
     }
 
     #[test]
@@ -4549,6 +4648,39 @@ mod tests {
         g.deal.runner.hand = vec![id("sure_gamble").unwrap()];
         runner_core_damage(&mut g, 1).unwrap();
         assert_eq!((g.phase, g.core), (Phase::Response, 2));
+    }
+
+    #[test]
+    fn boto_orders_hq_trash_before_attempting_to_end_the_run() {
+        let mut g = encounter("boto", &["sure_gamble", "sure_gamble"]);
+        let asset = id("calvin_b4l3y").unwrap();
+        g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
+        g.deal.corp.hand = vec![asset];
+        fire(&mut g);
+        assert_eq!(g.servers.clone_power, 1); // Earlier net damage.
+        select(&mut g, |a| a.hand == Some(0));
+        assert_eq!((g.phase, g.side), (Phase::EncounterChoice, Side::Corp));
+        assert_eq!(focus(&g), Value::Null);
+        assert_eq!(g.servers.clone_power, 1);
+        assert_eq!(g.discard[0], [asset]);
+        assert_eq!(g.archives_public, [false]);
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(
+            (order[0].archives, order[1].id),
+            (Some(0), Some(g.identities[0]))
+        );
+        for choice in order {
+            assert_eq!(
+                (choice.purpose, choice.trigger),
+                (Some("order"), Some("trash"))
+            );
+            let mut branch = g.clone();
+            branch.apply(choice).unwrap();
+            assert_eq!(branch.servers.clone_power, 2);
+            assert!(branch.run.is_none());
+            assert!(!hq_trash::ordering(&branch));
+        }
     }
 
     #[test]
