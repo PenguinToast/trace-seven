@@ -107,3 +107,25 @@ foreach ($lane in 'scratch','imitation') {
 }
 python -B bench/neural/search_curve.py $s
 ```
+
+## Calibrating the eight proposals
+
+Run `python -B bench/neural/calibrate_search.py --json` on the saved
+search-a and worlds-a files. For each frozen model, fit a single inverse
+temperature on the first 135 validation deals by minimizing mean card
+Brier score. Remove the actual assignment from the candidates. Score the
+remaining 136 deals separately, averaging within games first. The earlier
+search study already examined the whole validation set, so this is an
+exploratory split. No blind confirmation games were used.
+
+| Lane | Inverse temperature | Card Brier uniform / raw / calibrated | Agenda Brier uniform / raw / calibrated | Effective proposals raw / calibrated |
+|---|---:|---|---|---|
+| Scratch | .025 | .99166 / 1.13391 / .99122 | .23034 / .25455 / .22983 | 4.36 / 7.99 |
+| Imitation | .100 | .98410 / 1.13554 / .98302 | .20376 / .22897 / .20218 | 3.62 / 7.83 |
+
+Both fits favor weights close to uniform. Imitation improves card Brier
+over uniform most clearly on remotes, by .0176 [.0124, .0228] on newly
+observed cards and .0258 [.0159, .0356] on older ones. HQ agenda Brier
+improved by .0051 [.0030, .0071], with no clear R&D change. Intervals are
+paired normal 95% estimates across games. This measures assignment quality
+before drawing worlds. It establishes no win gain for calibrated search.
