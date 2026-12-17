@@ -34,6 +34,8 @@ function project(x: Context, clear: (f: Face) => boolean, start: boolean) {
   return { ...x, v, breakers: activeBreakers(v) }
 }
 
+export const afterPurge = (x: Context) => project(x, () => true, true)
+
 // An affordable replacement in the unknown grip can undo some of the
 // tempo loss. Only use remaining copies and public hand and stack sizes.
 function replaceable(x: Context) {
@@ -161,7 +163,7 @@ export function reopensRemote(x: Context) {
   if (corp.deck < 2 || !corp.hand.some(isAgenda) || x.m.lastPurge === x.v.turn - 1) return false
   const sites = servers.filter(s => remote(s) && s.ice.length && !s.root.some(f => spec(f).type === 'asset'))
   if (!sites.length || sites.some(s => scoringDefense(x, s, corp.credits).tax >= 1.3)) return false
-  const after = project(x, () => true, true)
+  const after = afterPurge(x)
   return !virusValue(x).penalty && sites.some(s => {
     const guard = scoringDefense(after, after.v.servers[servers.indexOf(s)], corp.credits)
     return guard.stop || guard.tax >= 5

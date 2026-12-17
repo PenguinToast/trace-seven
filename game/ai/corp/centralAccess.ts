@@ -1,5 +1,5 @@
 import { cards } from '../../catalog.ts'
-import { bakerRoute, extraCosts, hqSample, makeRoom, nextTurn } from './accessBudget.ts'
+import { bakerRoute, extraCosts, hqSample, installClicks, makeRoom, nextTurn, stackBreakers } from './accessBudget.ts'
 import { deepDive, splitDanger } from './splitRuns.ts'
 import { cardHints } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
@@ -139,29 +139,37 @@ function forecast(x: Context, pile: Pile, removed?: Face): Exposure {
     const approach = baker?.setup ?? x
     const installed = opp.held?.length ? { ...approach, opponent: { ...opp, held: undefined } } : approach
     const guard = scoringDefense(installed, site, corp.credits)
-    function attack(defense: typeof guard, card = '', setup?: Context) {
+    function attack(defense: typeof guard, card = '', setup?: Context, fetched?: number) {
       if (defense.stop) return
       const click = defense.clickBreak
-      if (!click?.required) attackLine(defense, actionClicks, card, setup)
-      if (click) attackLine({ ...defense, tax: defense.tax - click.tax }, actionClicks + click.clicks, card, setup)
+      const midRun = !!setup && card !== 'baker' && !installClicks(x, card)
+      // Arissana trashes the program she installs, not the breaker
+      // fetched by it. A regular install can also fund repeated runs.
+      const temporary = midRun && fetched === undefined && !cards[card].subtypes.includes('trojan')
+      const price = fetched ?? (setup ? programPrice(v, card) : Math.max(0,
+        (cards[card]?.cost ?? 0) - (cardHints[card]?.access?.discountPerIce ?? 0) * site.ice.length))
+      const run = (wall: typeof guard, perRun: number) => {
+        attackLine(wall, perRun, card, setup, price, Number(!!setup && !midRun), temporary)
+        if (temporary && (pile === 'hq' || conduit))
+          attackLine(wall, perRun, card, setup, price, 1, false)
+      }
+      if (!click?.required) run(defense, actionClicks)
+      if (click) run({ ...defense, tax: defense.tax - click.tax }, actionClicks + click.clicks)
     }
-    function attackLine(defense: typeof guard, perRun: number, card: string, setup?: Context) {
+    function attackLine(defense: typeof guard, perRun: number, card: string, setup: Context | undefined,
+      price: number, installClick: number, temporary: boolean) {
       const tools = setup?.v ?? approach.v
       const funding = publicRunCredits(tools, site) - badPub
       const out = !card || opp.held?.includes(card) ? best : possible.get(card) ?? empty()
       if (out !== best) possible.set(card, out)
       const event = setup ? '' : card
-      const price = setup ? programPrice(v, card) : Math.max(0,
-        (cards[event]?.cost ?? 0) - (cardHints[event]?.access?.discountPerIce ?? 0) * site.ice.length)
       const gift = event === 'trick_shot' ? 4 : cardHints[event]?.runIncome?.funding ?? 0
       const gate = defense.choice
       const removal = defense.removal ?? 0
       const tax = Math.max(defense.toll, defense.tax - (gate?.tax ?? 0) - removal)
       const growing = conduit && alternate === undefined && !event
       const arrange = pile === 'rd' && (alternate === undefined || baker) && !event && counters(cataloguer, 'power') >= 2
-      const midRun = setup && card !== 'baker' && runner.identity.id === 'arissana_rocha_nahu_street_artist' && !runner.identity.suppressed
-      const installClick = Number(!!setup && !midRun)
-      const once = baker || cardHints[card]?.bypassIce || (midRun && !cards[card].subtypes.includes('trojan'))
+      const once = baker || cardHints[card]?.bypassIce || temporary
       const max = once || (pile === 'rd' && !growing) ? 1 : Math.floor((clicks - installClick) / perRun)
       for (let runs = max; runs >= 1; runs--) {
         for (let gates = 0; gates <= (gate ? runs : 0); gates++) {
@@ -218,7 +226,11 @@ function forecast(x: Context, pile: Pile, removed?: Face): Exposure {
           runner.hand.length > (event?.coreDamage ?? 0))
         attack(guard, id)
       if (!guard.stop && !guard.clickBreak?.required) continue
-      tryTool(approach, site, id, attack)
+      if (cardHints[id]?.stackSearchCost === undefined) tryTool(approach, site, id, attack)
+      else for (const { target, total } of stackBreakers(approach, id)) {
+        if (total <= bank[clicks - 1])
+          tryTool(approach, site, target, (wall, _, setup) => attack(wall, id, setup, total))
+      }
     }
   }
   route(target, 1)

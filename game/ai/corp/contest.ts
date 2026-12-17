@@ -9,6 +9,7 @@ import { afterRunIncome, contestBank, publicRunCredits } from '../runEconomy.ts'
 import { firstAgendaDamage, isAgenda, left, plan, spec, stealValue } from '../shared.ts'
 import { engineCards } from '../traits.ts'
 import { blocksByClicks, scoringDefense, serverDefense } from './defense.ts'
+import { installClicks, stackBreakers } from './accessBudget.ts'
 import { agendaRisk, centralAccesses } from './agendaRisk.ts'
 import { centralDanger, centralExposure } from './centralAccess.ts'
 import { programFits, programPrice } from '../runner/programs.ts'
@@ -64,19 +65,27 @@ function opensContest(x: Context, s: Server, f: Face, guard: Defense, budget: nu
   if (hint?.discount?.target === 'host') return false
   return tryContestInstall(x, s, id, (alt, target, fee) => {
     const route = serverDefense(alt, target, budget)
-    return payableContest(alt, target, f, route, 1, fee) && !blocksByClicks(alt, target, f, budget)
+    return payableContest(alt, target, f, route, installClicks(x, id), fee) && !blocksByClicks(alt, target, f, budget)
   })
 }
 
 export function tryContestInstall(x: Context, s: Server, id: string,
-  opens: (alt: Context, target: Server, fee: number) => boolean, bank?: number) {
+  opens: (alt: Context, target: Server, fee: number) => boolean, bank?: number): boolean {
   const hint = cardHints[id], price = cards[id].cost ?? 0
+  if (hint?.stackSearchCost !== undefined) {
+    const available = bank ?? contestBank(x.v, 3 - installClicks(x, id))
+    for (const { target, total } of stackBreakers(x, id)) {
+      if (total <= available && tryContestInstall(x, s, target, (alt, room) => opens(alt, room, total), available))
+        return true
+    }
+    return false
+  }
   const marked = hint?.discount?.target === 'marked'
   const hosted = id === 'chromatophores' || id === 'physarum_entangler' || hint?.discount?.target === 'host'
   if (!marked && !hosted && (!classes[id] || !s.ice.some(t => supports(id, t)))) return false
   if (!marked && !programFits(x.v, id)) return false
   const fee = marked ? price : programPrice(x.v, id)
-  if (fee > (bank ?? contestBank(x.v, 2))) return false
+  if (fee > (bank ?? contestBank(x.v, 3 - installClicks(x, id)))) return false
   // For a new Botulus the single counter projected by breakPool is
   // its install counter. It does not get a turn-start counter as well.
   const tool = { uid: 'prospective', id }

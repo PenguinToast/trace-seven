@@ -15,6 +15,7 @@ import { agendaRisk, centralAccesses } from './agendaRisk.ts'
 import { clearOne, counterValue, virusValue } from './purge.ts'
 import { costsScore } from './recycling.ts'
 import { hqRescue } from './rezAssets.ts'
+import { bioroidLock } from './rezIce.ts'
 import { movePriority, recallAgenda, serviceCounters, useVoid } from './rezUpgrades.ts'
 import { iceEffects } from '../encounters.ts'
 import { psiFollowUp } from '../psi.ts'
@@ -32,6 +33,8 @@ const protect = 'Keep agendas out of vulnerable servers and Archives.'
 // Apply the more specific card/phase rules before the shared fallbacks.
 export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   if (f?.selected) return skip
+  if (x.opponent?.list && x.v.focus?.id === 'hakarl_1_0' && x.v.run)
+    return bioroidLock(x, f)
   if (a.pickPurpose === 'recover' && cardHints[f?.id ?? '']?.successDamage && lethalResponse(x) === a)
     return plan(79, 'Recover the damage operation while you can still play it this turn.')
   if (x.skirmish) {

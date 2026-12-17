@@ -238,6 +238,37 @@ export function scoringPosition(x: Context) {
 }
 export type ScoringPosition = ReturnType<typeof scoringPosition>
 
+// agendaRoom spends spare install-turn clicks on credits in its forecast.
+// Check the promise again on the real menu. One more optional install or
+// draw can turn a single exposed night into two, even if it costs nothing.
+export function scoreReserve(x: Context, position: ScoringPosition) {
+  const { installed, location, line, scoreNow, fullBudget } = position
+  const { v } = x, c = v.corp
+  if (!x.opponent?.list || v.phase !== 'action' || v.active !== 'corp' || !c.clicks || !c.deck ||
+      !installed || !location || line || scoreNow || left(installed) <= 0 || unsafeArcology(x, installed, 1)) return
+  const start = { ...x, v: { ...v, phase: 'start-window' as const } }
+  const income = x.roots.reduce((n, t) => n + (t.rezzed && !t.suppressed ? immediateIncome(start, t) : 0), 0)
+  const agenda = { ...installed, installedThisTurn: undefined }
+  const bank = c.credits + c.clicks - fullBudget
+  const need = left(agenda)
+  const actions = need - Math.min(Math.floor(need / 2), bonusAdvance(x))
+  const funded = (cash: number) => {
+    if (cash < 0) return false
+    // Seamless Launch is priced separately from install-turn tools.
+    // Each copy replaces two advances for one click and one credit.
+    if (actions < need && actions <= 3 && cash + income + 3 - actions >= actions) return true
+    // Spare clicks on the score turn can also earn credits. A known
+    // accelerator may save both a payment and a click.
+    for (let spare = 0; spare < 3; spare++) {
+      const next = { ...x, m: { ...x.m, cannotScore: false, usedTools: [], mirrorActions: [] },
+        v: { ...v, choices: [], corp: { ...c, clicks: 3 - spare, credits: cash + income + spare, deck: c.deck - 1 } } }
+      if (findScoringLine(next, location, agenda, false)) return true
+    }
+    return false
+  }
+  return { rez: fullBudget, income, bank, funded: funded(bank), spareClick: funded(bank - 1) }
+}
+
 function optionalCost(a: Action, location: Server, agenda: Face, f?: Face) {
   switch (a.kind) {
     case 'rez':

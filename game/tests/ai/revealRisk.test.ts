@@ -148,3 +148,17 @@ test('Newly drawn cards must cover both Doomscroll and Audrey’s strength on th
   add(g, 'sure_gamble')
   assert.equal(risk(), 1)
 })
+
+test('An in-run tutor leaves Arissana an extra click to pay for a barrier and a two-click gate', () => {
+  const list = { self_modifying_code: 3, gauss: 1 }
+  const { g, room, risk } = contest('palisade', list)
+  rez(g, 'manegarm_skunkworks', room)
+  add(g, 'self_modifying_code')
+  g.runner.credits = 4
+  const known = ['self_modifying_code']
+  assert.ok(risk(known) < 1)
+  g.runner.identity.id = 'arissana_rocha_nahu_street_artist'
+  assert.equal(risk(known), 1)
+  add(g, 'gauss', 'discard').faceup = true
+  assert.equal(risk(known), 0)
+})

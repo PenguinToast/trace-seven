@@ -1,7 +1,7 @@
 import { cards } from '../../catalog.ts'
 import type { Context } from '../context.ts'
 import { classes, supports } from '../encounters.ts'
-import { programFits } from '../runner/programs.ts'
+import { programFits, programPrice } from '../runner/programs.ts'
 import { counters } from '../shared.ts'
 import { projectedAccesses } from '../../engine/accessHints.ts'
 import { cardHints } from '../../registry.ts'
@@ -9,6 +9,26 @@ import type { Server, View } from '../../types.ts'
 import { contestBank } from '../runEconomy.ts'
 
 export const extraCosts = Object.keys(cardHints).filter(id => cardHints[id]?.stealCost)
+
+export function installClicks(x: Context, id: string) {
+  const { identity } = x.v.runner
+  return identity.id === 'arissana_rocha_nahu_street_artist' && !identity.suppressed &&
+    cards[id].type === 'program' ? 0 : 1
+}
+
+// The tutor is one possible grip card. Its target must still be
+// possible in the stack. The first-install discount is already
+// spent, and trashing the tutor frees its memory for the breaker.
+export function* stackBreakers(x: Context, id: string) {
+  const o = x.opponent, fee = cardHints[id]?.stackSearchCost
+  if (fee === undefined || !o?.list || !x.v.runner.deck || !programFits(x.v, id)) return
+  const cost = programPrice(x.v, id) + fee
+  for (const target in o.list) {
+    if (!classes[target] || cardHints[target]?.stackSearchCost !== undefined ||
+        o.possible(target) <= (o.held?.filter(t => t === target).length ?? 0)) continue
+    yield { target, total: cost + (cards[target].cost ?? 0) }
+  }
+}
 
 export function nextTurn(v: View) {
   const { runner } = v

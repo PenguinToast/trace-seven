@@ -1145,5 +1145,12 @@
       "In Hard Skirmish, after you steal an agenda from a remote, the Corp checks whether you can get back in before risking another agenda there.",
       "In Hard Skirmish, the Runner checks your decklist for decoys and ways you could score next turn, even with no advancement counters yet."
     ]
+  },
+  {
+    "id": "hard-skirmish-scoring-reserve",
+    "title": "Credits for the next score",
+    "changes": [
+      "In Hard Skirmish, the Corp sets aside credits to score an agenda next turn even if your run forces it to rez ice."
+    ]
   }
 ]
