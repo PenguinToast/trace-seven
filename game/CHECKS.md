@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Face-down ice swaps · December 17, 2026
+
+All 68 [responsive layouts](#responsive-ui-checks) passed the interaction checks in the bundled table and release notes fixtures. Swapped ice twice, using either the original copy or another card. Verified both Runner views hid the incoming card and neither highlighted it as the previous encounter. Prepared a priority pass, changed to Ask me and cancelled. Opened, read and dismissed the English release note. Covered short landscape, all iPhone Duo sizes, safe areas, rotation and both mixed-input modes. Mixed input passed after allowing the touch preview to settle before using the mouse.
+
+On rotation to landscape, WebKit reported a ResizeObserver warning at 669×867, 669×902, 951×585, 951×620, 768×1024, 1024×768, 820×1180 and 1180×820. The same eight warnings reproduced with the previous engine. All controls remained reachable. Used projected game states and simulated input. Physical devices, screen readers and networked play were untested. Separate [engine regressions](tests/engine/corpCardsAudit.test.ts) compare the private choices, spectator view and prepared responses.
+
 ## Interrupted moves and write diagnostics · December 16, 2026
 
 All 68 [responsive layouts](#responsive-ui-checks) passed with reduced motion, including short landscape phones, every iPhone Duo size, fold and safe-area overrides, and both mixed-input modes. In the local game, opened and read What’s new, dropped an opening-hand decision before delivery, reconnected and verified one saved decision. Held an off-turn concession until the opponent took a credit and verified one result. Dropped a Heist abandonment and verified the reconnect ended the attempt. WebKit timed out loading the home page at 540×720 and 720×540 during the initial run. Both passed the same walkthrough on rerun. Used disposable PostgreSQL schemas and simulated socket interruptions. Physical devices and screen readers were untested.

@@ -1,5 +1,7 @@
 import test from 'node:test'
 import { choiceValue } from '../../engine/api.ts'
+import { EncounterRow } from '../../engine/encounterSubs.ts'
+import { prepareResponse } from '../../engine/preparedResponse.ts'
 import { blockedBreaks } from '../../engine/breakers.ts'
 import { cardMention, cardName, english } from '../../engine/messages.ts'
 import assert from 'node:assert/strict'
@@ -210,6 +212,46 @@ test('Yagi swaps an inner ice without moving the Runner and drops the trojan by 
   assert.deepEqual(g.servers.find((s) => s.id === 'rd')!.ice, [replacement, outer])
 })
 
+test('a second swap cannot identify the old ice by its new face-down slot', () => {
+  for (const phase of ['encounter-ice', 'movement'] as const) {
+    let firstOffer
+    for (const sameCopy of [false, true]) {
+      const g = fixture(true), yagi = scored(g, 'project_yagi_uda', 2)
+      const old = live(g, 'palisade', 'rd')
+      const first = add(g, 'tithe'), other = add(g, 'whitespace')
+      const r = run(g)
+      r.phase = phase
+      r.ice = old
+      r.subs = g.subs(old).map(s => new EncounterRow(s))
+      r.subs[0].fired = true
+      if (phase === 'movement') r.pastIce = { uid: old.uid, bypassed: false }
+      assert.equal(g.project('runner').run?.ice, old.uid)
+      use(g, yagi, d => pick(d, old, first, 'No'))
+      const second = sameCopy ? old : other
+      use(g, yagi, d => pick(d, first, second, 'No'))
+      for (const viewer of ['runner', 'spectator'] as const) {
+        const view = g.project(viewer)
+        const face = view.servers.find(s => s.id === 'rd')!.ice[0]
+        assert.equal(face.uid, second.uid)
+        assert.equal(face.id, undefined)
+        assert.equal(view.run?.ice, undefined)
+      }
+      const offer = prepareResponse(g, {
+        side: 'corp', phase, window: phase, priority: 'first', options: [],
+      }, 'runner', 1)?.prepare
+      assert.ok(offer)
+      assert.equal(offer.ice, undefined)
+      if (sameCopy) assert.deepEqual(offer, firstOffer)
+      else firstOffer = offer
+      const installed = g.project('corp').servers.find(s => s.id === 'rd')!.ice[0]
+      assert.equal(installed.iceTypes, undefined)
+      assert.ok(installed.subs?.length && installed.subs.every(s => !s.fired && !s.broken))
+      assert.equal(r.position, 1)
+      if (phase === 'encounter-ice') assert.equal(r.replacementIce, second)
+    }
+  }
+})
+
 test('a root swap by Yagi triggers Tranquility Home Grid as an install', () => {
   const g = fixture(), yagi = scored(g, 'project_yagi_uda', 1)
   const grid = live(g, 'tranquility_home_grid')
@@ -343,6 +385,11 @@ test('Into the Depths counts the unrezzed ice passed after Yagi interrupts an en
   g.runner.credits = 1
   exercise(g.play(add(g, 'into_the_depths')), (d) => {
     if (d.phase === 'encounter-ice' && d.side === 'corp') return pick(d, yagi, 'Pass priority')
+    if (d.phase === 'movement' && g.run?.ice === replacement) {
+      assert.equal(g.run.subs.length, 0)
+      const face = g.project('corp').servers.find(s => s.id === 'rd')!.ice[0]
+      assert.deepEqual(face.subs?.map(s => s.label), g.subs(replacement).map(s => s.label))
+    }
     return pick(d, 'R&D', old, replacement, 'No', 'Pass priority', /^Approach/, /^Gain 4/)
   })
   assert.equal(old.zone, 'hand')

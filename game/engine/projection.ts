@@ -1,7 +1,7 @@
 import { attachmentSuppression, suppressionMessage } from './suppression.ts'
 import { cardName, msg, type Message } from './messages.ts'
 import { def } from './pieces.ts'
-import { describeSub, displayedSubs, replacementSub } from './encounterSubs.ts'
+import { describeSub, displayedIce, displayedSubs, replacementSub } from './encounterSubs.ts'
 import { hasPurgeEffect } from './purge.ts'
 import { winGoal } from './playerStats.ts'
 import type { Action, Face, Player, RunTraversal, Side, View } from '../types.ts'
@@ -139,7 +139,7 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
       }
       if (p.card.type === 'agenda') f.advancement = g.advancement(p)
       if (p.card.type === 'ice' && p.zone === 'installed') {
-        if (r?.ice === p) f.iceTypes = displayedIceTypes.filter(type => g.subtype(p, type))
+        if (r && displayedIce(r) === p) f.iceTypes = displayedIceTypes.filter(type => g.subtype(p, type))
         f.subs = displayedSubs(g, p, replacement, (s, noEnd, row) => ({
           ...describeSub(s, noEnd), broken: !!row?.broken, fired: !!row?.fired,
           ...((row ?? s).native === false && { granted: true }),
@@ -226,7 +226,7 @@ export function runView(g: Game, r: Run): View['run'] {
     ? source.counters.credit || 0
     : 0
   return {
-    server: r.server, position: r.position, ice: r.ice?.uid,
+    server: r.server, position: r.position, ice: displayedIce(r)?.uid,
     ...(r.flags.preventedStop && { preventedStop: true }),
     ...(r.replacement && r.phase !== 'run-end' && { replacement: r.replacement }),
     phase: r.phase, credits: r.credits + eventCredits,

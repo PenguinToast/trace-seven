@@ -1159,5 +1159,12 @@
     "changes": [
       "In Hard Skirmish, the Corp looks several turns ahead to decide whether protecting HQ or R&D is worth delaying its next score."
     ]
+  },
+  {
+    "id": "facedown-ice-swap-highlight",
+    "title": "Ice swaps during runs",
+    "changes": [
+      "During a run, the highlight on facedown ice no longer reveals whether the Corp swapped the same card back in."
+    ]
   }
 ]
