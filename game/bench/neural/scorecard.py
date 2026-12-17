@@ -49,7 +49,7 @@ def load(rows, start, games, final):
     opponents, past = set(), None
     for row in rows:
         current = dict({key: row[key] for key in SETTINGS}, selective=row.get('selective', False),
-                       refinement=row.get('refinement'),
+                       refinement=row.get('refinement'), max_steps=row.get('max_steps', 3000),
                        routes=row.get('routes', False), runtime=row.get('runtime', 'node'),
                        groups=row.get('groups', 1), binary=row.get('binary', False),
                        temperature=row.get('temperature', 1.),
@@ -71,6 +71,8 @@ def load(rows, start, games, final):
                     or type(current['sample']) is not bool or type(current['manual']) is not bool
                     or type(current['selective']) is not bool or type(current['routes']) is not bool):
                 raise ValueError('Invalid evaluation settings')
+            if type(current['max_steps']) is not int or current['max_steps'] <= 0:
+                raise ValueError('Invalid step budget')
             if type(current['search']) is not int or current['search'] < 0:
                 raise ValueError('Invalid search budget')
             ref = current['refinement']
@@ -120,7 +122,8 @@ def load(rows, start, games, final):
         cap = result.get('step_cap')
         capped = (not final and current['pool'] == 'dev' and 'net' in pilots
                   and 'winner' not in result and 'reason' not in result
-                  and type(cap) is int and cap == 3000 and result.get('steps') == cap
+                  and type(cap) is int and cap == current['max_steps'] and result.get('steps') == cap
+                  and (cap == 3000 or (cap == 6000 and current['manual']))
                   and type(result.get('turns')) is int and result['turns'] > 0)
         if not capped and (result.get('winner') not in SIDES or 'step_cap' in result):
             raise ValueError(f'Stalled or incomplete game at deal {i} {pilots}')

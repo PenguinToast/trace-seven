@@ -141,6 +141,15 @@ class ScoreTest(unittest.TestCase):
             cap(bad[target])
             with self.assertRaisesRegex(ValueError, 'Stalled'):
                 evaluate(bad, games=144, final=final)
+        manual = [dict(r, manual=True, max_steps=6000) for r in rows]
+        with self.assertRaisesRegex(ValueError, 'Stalled'):
+            evaluate(manual, games=144)
+        manual[4]['outcome'] = dict(manual[4]['outcome'], steps=6000, step_cap=6000)
+        self.assertEqual(evaluate(manual, games=144)['capped_nonwins'], report['capped_nonwins'])
+        for r in manual:
+            r['manual'] = False
+        with self.assertRaisesRegex(ValueError, 'Stalled'):
+            evaluate(manual, games=144)
         cap(rows[7])
         with self.assertRaisesRegex(ValueError, '0.5%'):
             evaluate(rows, games=144)

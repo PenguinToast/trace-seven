@@ -186,7 +186,7 @@ def compare(networks, args, frozen, pool=None):
                     manual=args.manual, version=args.version, search=args.search, routes=args.routes,
                     selective=args.selective, runtime=args.runtime, groups=args.groups,
                     binary=args.binary and not args.search, workers=args.workers, parallel=args.parallel,
-                    split_controls=bool(args.control_cache), headless=args.headless,
+                    split_controls=bool(args.control_cache), headless=args.headless, max_steps=args.max_steps,
                     temperature=args.temperature, deterministic=args.deterministic,
                     control_key=cache.key, control_reference=cache.checksum, **frozen)
         if profiles:
