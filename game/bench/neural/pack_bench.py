@@ -113,9 +113,10 @@ def capture(opts):
     args.epochs = epochs
     if opts.iteration:
         saved = torch.load(args.checkpoint, map_location='cpu', weights_only=True)
+        rates = [g['lr'] for g in opt.param_groups]
         opt.load_state_dict(saved['optimizer'])
-        for group in opt.param_groups:
-            group['lr'] = args.lr
+        for group, rate in zip(opt.param_groups, rates, strict=True):
+            group['lr'] = rate
     emit(checkpoint=sha, profile=args.profile, iteration=opts.iteration, games=schedule['games'], batch=args.batch,
          epochs=epochs, device=args.device, bf16=args.bf16, seed=args.seed, length=args.length,
          lr=args.lr, initial_state=state_digest(net, opt))

@@ -18,7 +18,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from collect import positive
-from learning import batches, update
+from learning import DEFAULT_MECHANICS_WEIGHT, batches, update
 from model import STATE, CHANGES
 from pack_bench import capture, emit, probe
 from ppo_bench import state_digest
@@ -35,6 +35,35 @@ def plan(cache, chunks, full, slots, board, actions):
     counts = Counter(k for k in keys if k[0] == full)
     chosen = sorted(counts, key=lambda k: (-counts[k], k))[:slots]
     return {k: chunks[keys.index(k)] for k in chosen}, [k if k in chosen else None for k in keys]
+
+
+class Schedule:
+    """One index transfer per frozen sequence of PPO batches, no change to shapes."""
+    def __init__(self, cache, chunks):
+        self.cache = cache
+        self.chunks = tuple(tuple(c) for c in chunks)
+        ids, sizes, self.shapes = [], [], []
+        for chunk in self.chunks:
+            batch = [cache.index[id(s), i] for s, i in chunk]
+            if not batch:
+                raise ValueError('Empty recurrent batch')
+            b, a, _, _ = map(max, zip(*(cache.shapes[i] for i in batch)))
+            self.shapes.append((b, a))
+            sizes.append(len(batch))
+            ids.extend(batch)
+        self.ids = torch.as_tensor(ids, dtype=torch.long, device=cache.device).split(sizes)
+        self.next = 0
+
+    def gather(self, blocks, length, beliefs):
+        i = self.next
+        if (i >= len(self.chunks) or self.chunks[i] is not blocks
+                or length != self.cache.length or beliefs):
+            raise ValueError('Changed preloaded update order or supervision')
+        self.next += 1
+        return self.cache._gather(self.ids[i], *self.shapes[i], False)
+
+    def readout_layout(self, blocks, width):
+        return None
 
 
 class Static:
@@ -77,7 +106,8 @@ class Static:
 
 def compute(model, opt, data, chunk, cfg, indices):
     return update(model, opt, chunk, cfg.length, True, cfg.bf16, cfg.entropy, cfg.kl_penalty,
-                  beliefs=False, resident=data, backward_only=True, change_indices=indices)
+                  beliefs=False, resident=data, backward_only=True, change_indices=indices,
+                  mechanics_weight=getattr(cfg, 'mechanics_weight', DEFAULT_MECHANICS_WEIGHT))
 
 
 class Replay:
@@ -128,18 +158,34 @@ def trial(net, initial_opt, cache, chunks, cfg, catalogue, keys, mode):
     start = clock(cuda)
     indices = torch.as_tensor(CHANGES, device=model.device)
     buffers, graphs = {}, {}
-    if mode != 'original':
+    ordered = mode in ('preloaded', 'queued')
+    if ordered:
+        cache = Schedule(cache, chunks)
+        chunks = cache.chunks
+    elif mode != 'original':
         for key, example in catalogue.items():
             buffers[key] = Static(key, cache.gather(example, cfg.length, False))
             if mode == 'graph':
                 graphs[key] = Replay(model, opt, buffers[key], example, cfg, indices)
     totals = torch.zeros((len(keys), 13), dtype=torch.float64, device=model.device)
+    norms = totals.new_empty(len(keys), dtype=torch.float32) if mode == 'queued' else None
     setup = clock(cuda) - start
     begin = clock(cuda)
     for i, (key, chunk) in enumerate(zip(keys, chunks, strict=True)):
-        if key not in buffers:
+        if ordered:
+            metrics = compute(model, opt, cache, chunk, cfg, indices)
+            if norms is None:
+                finish(model, opt)
+            else:
+                # Disposable benchmark copy only. Retain the same clipping
+                # and AdamW steps, defer reading norms until the stream drains.
+                norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1., error_if_nonfinite=False)
+                norms[i].copy_(norm)
+                opt.step()
+        elif key not in buffers:
             metrics = update(model, opt, chunk, cfg.length, True, cfg.bf16,
-                             cfg.entropy, cfg.kl_penalty, beliefs=False, resident=cache)
+                             cfg.entropy, cfg.kl_penalty, beliefs=False, resident=cache,
+                             mechanics_weight=getattr(cfg, 'mechanics_weight', DEFAULT_MECHANICS_WEIGHT))
         else:
             buf = buffers[key]
             buf.fill(cache.gather(chunk, cfg.length, False))
@@ -147,6 +193,8 @@ def trial(net, initial_opt, cache, chunks, cfg, catalogue, keys, mode):
                        compute(model, opt, buf, chunk, cfg, indices))
             finish(model, opt)
         totals[i].copy_(metrics)
+    if norms is not None and not bool(torch.isfinite(norms).all()):
+        raise RuntimeError('Invalid queued gradient norm, discard the benchmark copy')
     elapsed = clock(cuda)-begin
     peak = torch.cuda.max_memory_allocated()//2**20 if cuda else None
     # Compare every minibatch and both optimizer moments, even for parameters
@@ -156,6 +204,8 @@ def trial(net, initial_opt, cache, chunks, cfg, catalogue, keys, mode):
         return torch.cat([v.detach().flatten().cpu() for v in values])
     params = vector(model.parameters())
     moments = vector(t for p in model.parameters() for t in opt.state.get(p, {}).values() if torch.is_tensor(t))
+    if ordered:
+        cache = cache.cache
     output = probe(model, cache, cache.sequences)
     report = dict(mode=mode, setup_s=setup, elapsed_s=elapsed, total_s=setup+elapsed,
                   choices_s=float(stats[:, 0].sum())/elapsed, peak_mib=peak,
@@ -179,24 +229,35 @@ def benchmark(opts):
     rng = np.random.default_rng(cfg.seed)
     chunks = [c for _ in range(cfg.epochs) for c in batches(sequences, cfg.length, cfg.batch, rng, bucket=True)]
     full = cfg.batch//cfg.length*cfg.length
-    catalogue, keys = plan(cache, chunks, full, opts.slots, opts.board, opts.actions)
-    if not catalogue or len(keys)-keys.count(None) <= len(catalogue):
-        raise ValueError('Need enough games to exercise replay with changed inputs')
-    emit(batches=len(keys), covered=len(keys)-keys.count(None), shapes=list(catalogue))
-    modes = ['original', 'padded'] + (['graph'] if cfg.device == 'cuda' else [])
+    if opts.submission:
+        catalogue, keys = {}, [None]*len(chunks)
+        modes = ['original', 'preloaded', 'queued']
+        emit(batches=len(keys), blocks=sum(map(len, chunks)), submission=True)
+    else:
+        catalogue, keys = plan(cache, chunks, full, opts.slots, opts.board, opts.actions)
+        if not catalogue or len(keys)-keys.count(None) <= len(catalogue):
+            raise ValueError('Need enough games to exercise replay with changed inputs')
+        emit(batches=len(keys), covered=len(keys)-keys.count(None), shapes=list(catalogue))
+        modes = ['original', 'padded'] + (['graph'] if cfg.device == 'cuda' else [])
     warm = {m: [] for m in modes}
     for i in range(opts.repeat+1):
         results = {}
-        for mode in (modes if i % 2 == 0 else reversed(modes)):
+        order = modes if i % 2 == 0 else reversed(modes)
+        if opts.submission:
+            shift = max(0, i - 1) % len(modes)
+            order = modes[shift:] + modes[:shift]
+        for mode in order:
             row, values = trial(net, optimizer, cache, chunks, cfg, catalogue, keys, mode)
             results[mode] = row, values
             if i:
-                warm[mode].append(row['elapsed_s'])
+                warm[mode].append(row['total_s' if opts.submission else 'elapsed_s'])
         for mode, (row, values) in results.items():
             ref = 'padded' if mode == 'graph' else 'original'
             delta = compare(results[ref][1], values)
             same = row['state'] == results[ref][0]['state'] and not any(delta.values())
             emit(trial=i, compared_to=ref, exact=same, max_abs=delta, **row)
+            if opts.submission and not same:
+                raise RuntimeError('Changing PPO submission changed the update')
             if mode == 'graph' and not same:
                 raise RuntimeError('Graph replay changed the padded update. Do not enable in training.')
     elapsed = {k: median(v) for k, v in warm.items()}
@@ -213,6 +274,8 @@ if __name__ == '__main__':
     parser.add_argument('--runtime')
     parser.add_argument('--epochs', type=positive, default=1)
     parser.add_argument('--audit-workers', type=positive)
+    parser.add_argument('--submission', action='store_true',
+                        help='Compare exact shapes with one-time index transfer and deferred norm checks')
     parser.add_argument('--slots', type=positive, default=2)
     parser.add_argument('--board', type=positive, default=16)
     parser.add_argument('--actions', type=positive, default=8)

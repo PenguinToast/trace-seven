@@ -7,7 +7,7 @@ import torch
 
 from learning import update
 from model import CHANGES
-from ppo_graph import Replay, Static, compute, finish, plan, trial
+from ppo_graph import Replay, Schedule, Static, compute, finish, plan, trial
 from resident import Resident
 from test_belief_loss import SPEC, learner, seat
 
@@ -44,6 +44,24 @@ class ReplayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             Static((6, 4, 2), first)
 
+    def test_schedule_consumes_exactly_the_preselected_batches(self):
+        s = Schedule(self.cache, self.chunks)
+        with self.assertRaises(ValueError):
+            s.gather(s.chunks[1], 3, False)
+        for c in s.chunks:
+            torch.testing.assert_close(s.gather(c, 3, False), self.cache.gather(c, 3, False), atol=0, rtol=0)
+        with self.assertRaises(ValueError):
+            s.gather(s.chunks[-1], 3, False)
+
+    def test_queued_update_discards_nonfinite_gradients_without_mutating_parent(self):
+        net, opt = learner()
+        before = deepcopy(net.state_dict())
+        self.cache.targets[0, 3] = float('nan')
+        with self.assertRaisesRegex(RuntimeError, 'Invalid queued gradient norm'):
+            trial(net, opt, self.cache, self.chunks, self.cfg, {}, [None]*len(self.chunks), 'queued')
+        self.assertFalse(opt.state)
+        torch.testing.assert_close(net.state_dict(), before, rtol=0, atol=0)
+
     def test_deferred_clip_and_step_match_original_with_tail(self):
         net, opt = learner()
         cfg, cache = self.cfg, self.cache
@@ -51,9 +69,10 @@ class ReplayTest(unittest.TestCase):
         self.assertIsNone(keys[1])
         self.assertEqual(keys[0], keys[3])
         reports = [trial(net, opt, cache, self.chunks, cfg, catalogue, keys, mode)
-                   for mode in ('original', 'padded')]
-        self.assertEqual(reports[0][0]['state'], reports[1][0]['state'])
-        torch.testing.assert_close(reports[0][1], reports[1][1], atol=0, rtol=0)
+                   for mode in ('original', 'padded', 'preloaded', 'queued')]
+        for report, values in reports[1:]:
+            self.assertEqual(reports[0][0]['state'], report['state'])
+            torch.testing.assert_close(reports[0][1], values, atol=0, rtol=0)
         with self.assertRaises(ValueError):
             update(net, opt, self.chunks[0], 3, True, False, beliefs=True, backward_only=True)
         self.assertFalse(opt.state)
