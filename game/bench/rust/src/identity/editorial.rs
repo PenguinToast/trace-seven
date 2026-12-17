@@ -143,10 +143,7 @@ impl Pending {
                 g.phase = phase;
                 super::after_score(g)
             }
-            Resume::Steal(_) => {
-                g.side = Side::Runner;
-                crate::run::next(g)
-            }
+            Resume::Steal(_) => crate::reactions::resume(g),
             Resume::Liability(site) => {
                 // Piranhas pays the extra cost while it is still unrezzed.
                 g.phase = Phase::ApproachIce;

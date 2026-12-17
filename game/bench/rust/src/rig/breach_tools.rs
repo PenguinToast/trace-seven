@@ -232,7 +232,10 @@ impl Prompt {
                 }
                 let r = g.run.as_mut().unwrap();
                 let i = r.remaining.remove(index - r.roots.len());
-                if !g.reactions.remove_archive(&mut g.archives_public, i) {
+                if !g
+                    .reactions
+                    .remove_archive(&mut g.archives_public, Some(r), i)
+                {
                     return Err("Unsupported facedown Heliamphora host");
                 }
                 g.rig.pieces[host].extra_hosts.push(g.discard[0].remove(i));

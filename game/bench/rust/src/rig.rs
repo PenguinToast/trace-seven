@@ -156,7 +156,6 @@ pub struct Rig {
     pub(crate) pending_zahya: Option<Box<crate::run::Run>>,
     ending_turn: bool,
     upkeep: Option<usize>,
-    loading_on_steal: bool,
     score_window: Option<Phase>,
     // Installs made by a nested Barry rez cannot react to the earlier score.
     score_eligible: Option<usize>,
@@ -2659,6 +2658,9 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if resume == Phase::EncounterIce && g.rig.break_window.is_some() {
             return crate::reactions::resume(g);
         }
+        if resume == Phase::Access && crate::reactions::resolving(g, "steal") {
+            return crate::reactions::resume(g);
+        }
         if resume == Phase::Trigger {
             return resume_triggers(g);
         }
@@ -3296,8 +3298,6 @@ impl Trigger {
                 "turnEnd"
             } else if g.rig.ending_run {
                 "runEnd"
-            } else if g.rig.loading_on_steal {
-                "steal"
             } else if g.rig.score_window.is_some() {
                 "score"
             } else if g.run.is_some() {
@@ -3367,15 +3367,6 @@ impl Trigger {
                 crate::identity::tao::offer(g, None);
                 return Ok(());
             }
-            Self::Identity if g.rig.loading_on_steal => {
-                let stolen = g
-                    .run
-                    .as_ref()
-                    .and_then(|r| r.stolen_focus)
-                    .ok_or("Missing Tao steal")?;
-                crate::identity::tao::offer(g, Some(stolen));
-                return Ok(());
-            }
             Self::Identity if g.run.is_some() => {
                 if card(g.identities[1]).id == RYO {
                     g.credits[RUNNER] += 1;
@@ -3442,9 +3433,6 @@ impl Trigger {
         }
         if g.rig.score_window.is_some() {
             return companions::score_trigger(g, i);
-        }
-        if g.rig.loading_on_steal {
-            return companions::steal_trigger(g, i);
         }
         if companions::loads(g.rig.pieces[i].id) {
             companions::trigger(g, i);
@@ -3614,7 +3602,7 @@ pub fn choice_phase(g: &Game) -> &'static str {
         }
         return draw::run_phase(selection);
     }
-    if g.rig.loading_on_steal {
+    if crate::reactions::resolving(g, "steal") {
         return "breach";
     }
     if let Some((_, resume)) = g.rig.audrey {
@@ -3664,7 +3652,7 @@ pub fn trigger_phase(g: &Game) -> &'static str {
         "run-end"
     } else if crate::reactions::resolving(g, "runStart") {
         "initiation"
-    } else if g.rig.loading_on_steal {
+    } else if crate::reactions::resolving(g, "steal") {
         "breach"
     } else {
         "success"
@@ -3751,14 +3739,7 @@ pub(crate) fn resume_triggers(g: &mut Game) -> Result<(), &'static str> {
         g.finish_turn();
         return Ok(());
     }
-    if std::mem::take(&mut g.rig.loading_on_steal) {
-        let id = g
-            .run
-            .as_mut()
-            .and_then(|r| r.stolen_focus.take())
-            .ok_or("Missing stolen agenda")?;
-        crate::run::corp_reactions(g, id)
-    } else if let Some(phase) = g.rig.score_window.take() {
+    if let Some(phase) = g.rig.score_window.take() {
         g.phase = phase;
         g.side = Side::Corp;
         Ok(())

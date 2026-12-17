@@ -5,14 +5,13 @@ use crate::game::{Action, Game, Phase};
 use crate::reactions::Source;
 
 pub(crate) mod breach_cards;
-pub(crate) use breach_cards::{after_steal, corp_reactions};
 mod trash;
 
 #[derive(Clone, Debug)]
 pub(crate) struct RetainedGrid {
     pub server: &'static str,
     pub copy: crate::servers::Installed,
-    pub archive: usize,
+    pub archive: Option<usize>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -713,15 +712,6 @@ pub(crate) fn choose_without_host(g: &mut Game, index: usize) -> Result<(), &'st
 }
 
 pub(crate) fn next(g: &mut Game) -> Result<(), &'static str> {
-    if g.servers.divest.is_some() {
-        return crate::servers::roots::resume_divest(g);
-    }
-    if !g.servers.power_triggers.is_empty() {
-        return crate::servers::roots::rewards::resume(g, Side::Runner);
-    }
-    if std::mem::take(&mut g.identity.after_steal) {
-        g.identity.power += 1;
-    }
     let r = g.run.as_mut().unwrap();
     if g.effect.aside_access && r.outside_run {
         let remaining = r.slot;
@@ -1312,7 +1302,8 @@ fn remove_accessed(g: &mut Game, terminal: bool) -> Result<CardId, &'static str>
             }
             "rd" => (g.deal.corp.deck.remove(i), &mut r.hidden),
             _ => {
-                g.reactions.remove_archive(&mut g.archives_public, i);
+                g.reactions
+                    .remove_archive(&mut g.archives_public, Some(r), i);
                 (g.discard[0].remove(i), &mut r.remaining)
             }
         }
@@ -1601,7 +1592,7 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                     g.run.as_mut().unwrap().removed_tucana.push(RetainedGrid {
                         server,
                         copy: snapshot,
-                        archive: g.discard[0].len(),
+                        archive: Some(g.discard[0].len()),
                     });
                 }
             }

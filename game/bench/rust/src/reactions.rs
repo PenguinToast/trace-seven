@@ -7,6 +7,8 @@ use crate::deal::CardId;
 use crate::game::{Action, Game, Phase, TriggerSubject};
 use crate::servers::Site;
 
+mod registry;
+pub(crate) use registry::triggers;
 #[cfg(test)]
 mod tests;
 
@@ -25,7 +27,12 @@ enum Origin {
         epoch: u32,
     },
     Archives(usize),
+    Persistent(usize),
     CorpScore(usize),
+    RunnerScore(usize),
+    // Intrinsics matched outside the active board follow a returned card.
+    RetainedScore(usize),
+    Hq(usize),
     Event,
     Lockdown,
 }
@@ -89,6 +96,23 @@ impl Source {
         })
     }
 
+    pub(crate) fn runner_score(g: &Game, slot: usize, requires_active: bool) -> Result<Self> {
+        let id = *g.scored[1].get(slot).ok_or("Missing stolen agenda")?;
+        let origin = if requires_active {
+            Origin::RunnerScore(slot)
+        } else {
+            Origin::RetainedScore(slot)
+        };
+        Ok(Self { id, origin })
+    }
+
+    pub(crate) fn persistent(index: usize, id: CardId) -> Self {
+        Self {
+            id,
+            origin: Origin::Persistent(index),
+        }
+    }
+
     pub(crate) fn archive(g: &Game, slot: usize) -> Result<Self> {
         let id = *g.discard[0].get(slot).ok_or("Missing Archives source")?;
         Ok(Self {
@@ -147,6 +171,18 @@ impl Source {
                 }
                 a.site = Some(site);
             }
+            Origin::RunnerScore(i) | Origin::RetainedScore(i) => {
+                if g.scored[1].get(i) != Some(&self.id) {
+                    return None;
+                }
+                a.runner_score = Some(i);
+            }
+            Origin::Hq(i) => {
+                if g.deal.corp.hand.get(i) != Some(&self.id) {
+                    return None;
+                }
+                a.hand = Some(i);
+            }
             Origin::CorpScore(i) => {
                 if g.scored[0].get(i) != Some(&self.id) {
                     return None;
@@ -172,6 +208,12 @@ impl Source {
                         .filter(|&&id| card(id).side == Side::Corp)
                         .count(),
                 );
+            }
+            Origin::Persistent(index) => {
+                let grid = g.run.as_ref()?.removed_tucana.get(index)?;
+                // The matched source is the pre-trash snapshot. Its Archives
+                // path disappears when the physical card moves to HQ.
+                a.archives = grid.archive;
             }
             Origin::Archives(i) => {
                 if g.discard[0].get(i) != Some(&self.id) {
@@ -215,6 +257,10 @@ impl Pending {
 #[derive(Clone, Copy, Debug)]
 enum Continuation {
     Return(Finish),
+    Steal {
+        recovered: bool,
+        finish: Finish,
+    },
     AccessTrash {
         id: CardId,
         draw: bool,
@@ -248,6 +294,16 @@ impl Window {
         Self {
             interrupted: Some((g.phase, g.side)),
             ..Self::new(event, phase, finish)
+        }
+    }
+
+    pub(crate) fn steal(finish: Finish) -> Self {
+        Self {
+            after: Continuation::Steal {
+                recovered: false,
+                finish,
+            },
+            ..Self::new("steal", Phase::Trigger, finish)
         }
     }
 
@@ -333,22 +389,73 @@ impl Stack {
         }
     }
 
-    pub(crate) fn score_removed(&mut self, slot: usize) {
+    pub(crate) fn recover_agenda(&mut self, slot: usize, hq: usize) {
+        for frame in self.0.iter_mut().rev() {
+            if let Continuation::Steal { recovered, .. } = &mut frame.window.after {
+                *recovered = true;
+                for p in &mut frame.window.pending {
+                    if p.source.origin == Origin::RetainedScore(slot) {
+                        p.source.origin = Origin::Hq(hq);
+                    }
+                }
+                break;
+            }
+        }
+    }
+
+    pub(crate) fn hq_removed(&mut self, slot: usize) {
         self.rebase(slot, |source| match source {
-            Origin::CorpScore(i) => Some(i),
+            Origin::Hq(i) => Some(i),
             _ => None,
         });
     }
 
+    pub(crate) fn score_removed(&mut self, side: Side, slot: usize) {
+        match side {
+            Side::Corp => self.rebase(slot, |source| match source {
+                Origin::CorpScore(i) => Some(i),
+                _ => None,
+            }),
+            Side::Runner => self.rebase(slot, |source| match source {
+                Origin::RunnerScore(i) | Origin::RetainedScore(i) => Some(i),
+                _ => None,
+            }),
+        }
+    }
+
     // Like rig and server instances, remember the original physical card
     // even if a neighbor leaves. Re-archiving the same print cannot revive it.
-    pub(crate) fn remove_archive(&mut self, visibility: &mut Vec<bool>, slot: usize) -> bool {
+    pub(crate) fn remove_archive(
+        &mut self,
+        visibility: &mut Vec<bool>,
+        run: Option<&mut crate::run::Run>,
+        slot: usize,
+    ) -> bool {
+        if let Some(run) = run {
+            for grid in &mut run.removed_tucana {
+                grid.archive = grid
+                    .archive
+                    .and_then(|i| (i != slot).then_some(i - usize::from(i > slot)));
+            }
+        }
         self.rebase(slot, |source| match source {
             Origin::Archives(i) => Some(i),
             _ => None,
         });
         visibility.remove(slot)
     }
+}
+
+pub(crate) fn recovered_agenda(g: &Game) -> bool {
+    g.reactions
+        .0
+        .iter()
+        .rev()
+        .find_map(|f| match f.window.after {
+            Continuation::Steal { recovered, .. } => Some(recovered),
+            _ => None,
+        })
+        .unwrap_or(false)
 }
 
 pub(crate) fn access_trash(g: &Game) -> Option<(CardId, bool)> {
@@ -486,7 +593,7 @@ fn dispatch(g: &mut Game, mut frame: Frame, choice: Option<Action>) -> Result {
         return Err("Expired reaction order");
     }
     match w.after {
-        Continuation::Return(finish) => finish(g),
+        Continuation::Return(finish) | Continuation::Steal { finish, .. } => finish(g),
         Continuation::AccessTrash { id, draw, finish } => finish(g, id, draw),
     }
 }

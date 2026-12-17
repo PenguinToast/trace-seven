@@ -737,15 +737,7 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.archive(id, false);
             // These trash abilities are inert when the Corp trashes from HQ.
             // They still enter the manual order alongside AU Co.'s counter.
-            if clones
-                && matches!(
-                    card(id).id.as_str(),
-                    "vaporframe_fabricator"
-                        | "nanoetching_matrix"
-                        | "calvin_b4l3y"
-                        | "public_access_plaza"
-                )
-            {
+            if clones && crate::reactions::triggers(id).trash {
                 g.servers.ice_trash = Some(IceTrash::Order(g.discard[0].len() - 1));
                 return Ok(());
             }

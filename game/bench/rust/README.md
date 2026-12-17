@@ -718,3 +718,17 @@ All 791 Rust tests and Clippy passed. The six original differential suites match
 The initial migrations cover access trash payouts, completed break activations, ordered rez effects including grouped targets, advancement and both seats at run start. Source matching and the effects of individual cards still live with those rules. Some event families, including turn boundaries and parts of agenda and install handling, have separate queues. Avoid adding a new two-card ordering state. Extend the shared mechanism and compare legal traces against TypeScript. Keep unsupported combinations explicit and keep end-to-end verification before training.
 
 E78 passed 809 Rust tests, Clippy and 127 TypeScript tests. All six original replay suites matched. A further 166 targeted traces matched all 11,284 supplied steps. These include Hostile Architecture, simultaneous advancement, a run-start install with Padma and Masterwork, later breaker targets becoming available and each of the 57 resources while blanked. The E77 archive also matched all 20,736 games through the final result (17,639,435 steps, 9,261,748 policy inputs, 242 previously recovered games). These counts measure preservation and targeted coverage. Use new deals to estimate recovery frequency.
+
+### E79 · Match a steal once for both players
+
+When the Runner wins on points, stop before resolving any agenda triggers. Otherwise capture the stolen agenda, board and first-occurrence conditions before the Runner chooses an order. Both players' listeners belong to this same window. This replaces separate queues for the Runner, identity combinations, power, Vera, Phật and Divested Trust. The last child effect resumes the breach exactly once.
+
+- A defensive ability matched on the attacked server follows its original ice through a Tao swap, even if the ice now protects another server.
+- An optional effect such as Poétri can start with no installable card in HQ. A preceding effect may change its targets. Recheck costs and targets on resolution.
+- A stolen-active agenda loses its pending intrinsic when it leaves the score area. A retained intrinsic such as Send a Message follows the physical copy into HQ. A persistent upgrade uses its pre-trash snapshot. After recovery it keeps the ability and loses the Archives reference.
+
+Regenerate `bench/rust/reactions_registry.json` with `bun bench/rust/reactions_registry.ts` from `game/`. The snapshot lists intrinsic score, steal and trash abilities, active stolen text, listeners and conditions from all 613 printed definitions. The Rust index precomputes membership for the migrated families. The card handlers still implement conditions and effects. The snapshot test detects drift even for banned cards.
+
+Run `node --experimental-strip-types bench/rust/steal_order_probe.ts --verify <exe>` for 93 legal prefixes, or add `--case 28` for Tao, `--case 84` for a returned agenda or `--case 92` for a returned upgrade. E78 stopped on 78 of the first 92 prefixes. E79 matched all 6,860 supplied steps and tensors, plus the E78 targeted traces and original six suites. These are deliberately short paths. Keep verifying full games, especially combinations involving nested installs and rez effects.
+
+E79 passed 813 Rust tests, Clippy and 135 TypeScript checks. All 20,736 accepted archive games replayed without stops or mismatches (17,639,435 steps and 9,261,748 ordered policy inputs). This archive predates the new audit-f deals.

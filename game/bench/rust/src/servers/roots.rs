@@ -17,7 +17,6 @@ pub(crate) mod nanisivik;
 pub(crate) mod rewards;
 mod rez;
 pub(crate) mod utility;
-mod vera;
 pub(crate) use contests::{after_letheia, approach_psi, success_psi};
 pub(crate) use rez::mixed_echo;
 use rez::queue_rez;
@@ -42,18 +41,15 @@ enum Step {
     Turn(turn::Question),
     InstallOrder,
     Tranquility(AfterGrid),
-    PhatOrder(usize),
     Stegodon(usize),
     Tributary,
     CentralOrder,
     SacrificeOrder,
     Sacrifice,
-    PowerOrder(rewards::Agenda),
-    Phat(usize),
-    VeraOrder(vera::Order),
-    Vera(bool, vera::Order),
+    PowerOrder(Option<bool>),
+    Phat,
+    Vera(bool),
     Divest(usize),
-    DivestOrder,
     Recall,
     Basalt(u8),
     Sermon(u8),
@@ -149,11 +145,8 @@ impl Prompt {
         }
         if matches!(
             self.step,
-            Step::PhatOrder(_)
-                | Step::InstallOrder
-                | Step::VeraOrder(_)
+            Step::InstallOrder
                 | Step::PowerOrder(_)
-                | Step::DivestOrder
                 | Step::Hype
                 | Step::CentralOrder
                 | Step::SacrificeOrder
@@ -239,7 +232,7 @@ pub(crate) fn active(g: &Game, server: Option<&str>, name: &str) -> bool {
 
 const YAKOV: &str = "yakov_erikovich_avdakov";
 
-// Snapshot before the target leaves play: Yákov can pay for his own trash.
+// Snapshot before the target leaves play: YÃ¡kov can pay for his own trash.
 // Moves, cards replaced during install and retirements by game rules bypass this.
 pub(crate) fn yakov(g: &mut Game, server: &str) -> bool {
     let pays = active(g, Some(server), YAKOV);
@@ -1171,97 +1164,88 @@ pub(crate) fn tranquility(g: &mut Game, site: Site) {
     .open(g);
 }
 
-pub(crate) fn on_agenda(g: &mut Game, server: &str, score: bool) -> Result<bool, &'static str> {
+pub(crate) fn on_score(g: &mut Game, server: &str) -> Result<bool, &'static str> {
     let phat = g.servers.agenda_turn != Some(g.serial) && active(g, None, "phat_gioan_baotixita");
-    if !score && phat && active(g, Some(server), "tucana") {
-        return Err("Unsupported simultaneous Phat and Tucana on steal");
-    }
-    rewards::collect(g, server, score, phat)?;
+    rewards::collect(g, server)?;
     Ok(phat)
 }
 
-/// The trigger belongs to each scored copy. Send a Message retains its
-/// intrinsic reaction even if recovery moves the stolen agenda back to HQ.
-#[derive(Clone, Debug)]
-pub(crate) struct Divest {
-    slots: Vec<usize>,
-    message: bool,
-}
-
-pub(crate) fn divest(g: &mut Game, stolen: CardId, phat: bool) -> Result<bool, &'static str> {
-    let slots: Vec<_> = g.scored[0]
-        .iter()
-        .enumerate()
-        .filter_map(|(i, &id)| (card(id).id == "divested_trust").then_some(i))
-        .collect();
-    if slots.is_empty() {
-        return Ok(false);
-    }
-    let server = g.run.as_ref().unwrap().access_server();
-    if phat
-        || !g.servers.power_triggers.is_empty()
-        || active(g, Some(server), "tucana")
-        || active(g, None, "vera_ivanovna_shuyskaya")
-        || matches!(
-            card(g.identities[0]).id.as_str(),
-            "poetri_luxury_brands_all_the_rage" | "thule_subsea_safety_below"
-        )
-        || (crate::identity::corp(g) == "epiphany_analytica_nations_undivided"
-            && g.identity.corp_used != Some(g.serial))
-        || matches!(
-            card(stolen).id.as_str(),
-            "fujii_asset_retrieval"
-                | "sting"
-                | "witch_hunt"
-                | "the_basalt_spire"
-                | "next_big_thing"
-                | "tomorrows_headline"
-                | "oracle_thinktank"
-        )
-    {
-        return Err("Unsupported simultaneous Divested Trust steal reactions");
-    }
-    g.servers.agenda_turn = Some(g.serial);
-    g.run.as_mut().unwrap().stolen_focus = Some(stolen);
-    g.servers.divest = Some(Divest {
-        slots,
-        message: card(stolen).id == "send_a_message",
-    });
-    resume_divest(g)?;
-    Ok(true)
-}
-
-pub(crate) fn resume_divest(g: &mut Game) -> Result<(), &'static str> {
-    let stolen = g
-        .run
-        .as_ref()
-        .and_then(|r| r.stolen_focus)
-        .ok_or("Missing stolen agenda for Divested Trust")?;
-    let state = g
-        .servers
-        .divest
-        .as_ref()
-        .ok_or("Missing Divested Trust state")?;
-    let step = if state.slots.len() + usize::from(state.message) > 1 {
-        Step::DivestOrder
-    } else if let Some(&slot) = state.slots.first() {
-        Step::Divest(slot)
-    } else {
-        let message = state.message;
-        g.servers.divest = None;
-        g.side = Side::Runner;
-        g.phase = Phase::Access;
-        if message {
-            return crate::run::after_steal(g, stolen);
+/// Match these sources before *either* seat resolves the steal. Snapshot
+/// the origin server (which need not be the attacked server) and the first
+/// agenda condition, but check targets and costs only when the ability fires.
+pub(crate) fn steal(g: &mut Game, w: &mut crate::reactions::Window) -> Result<(), &'static str> {
+    let run = g.run.as_ref().ok_or("Missing steal run")?;
+    let server = run.access_server();
+    let first = g.servers.agenda_turn != Some(g.serial);
+    for (site, piece) in rewards::listeners(g) {
+        let rules = crate::reactions::triggers(piece.id);
+        if !rules.on_steal {
+            continue;
         }
-        return crate::run::next(g);
-    };
-    let id = g.scored[0][state.slots[0]];
+        let name = card(piece.id).id.as_str();
+        if rules.when_steal
+            && !match name {
+                "lamplighter" | "perfect_recall" | "tucana" => site.0 == server,
+                "the_red_room" | "phat_gioan_baotixita" => first,
+                _ => return Err("Unknown installed steal condition"),
+            }
+        {
+            continue;
+        }
+        let resolve = if name == "tucana" {
+            crate::corp::agendas::research::tucana
+        } else {
+            installed_steal
+        };
+        w.push(Source::installed(g, site)?, "steal", resolve);
+    }
+    for (i, &id) in g.scored[0].iter().enumerate() {
+        if crate::reactions::triggers(id).on_steal {
+            w.push(Source::corp_score(g, i)?, "steal", divest);
+        }
+    }
+    // Persistent abilities follow the active sources even if the grid was
+    // trashed before the agenda during this breach.
+    for (i, grid) in run.removed_tucana.iter().enumerate() {
+        if grid.server == server {
+            w.push(
+                Source::persistent(i, grid.copy.id),
+                "steal",
+                crate::corp::agendas::research::tucana,
+            );
+        }
+    }
+    Ok(())
+}
+
+fn installed_steal(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let site = a.site.ok_or("Missing installed steal source")?;
+    match card(a.id.unwrap()).id.as_str() {
+        "phat_gioan_baotixita" => return phat(g, site, Phase::Access),
+        "vera_ivanovna_shuyskaya" => {
+            if !g.deal.runner.hand.is_empty() {
+                vera(g, site, Phase::Access);
+                return Ok(());
+            }
+        }
+        "perfect_recall" | "the_red_room" | "lamplighter" => rewards::charge(g, site)?,
+        _ => return Err("Unknown installed steal source"),
+    }
+    crate::reactions::resume(g)
+}
+
+fn divest(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    // Another copy may already have returned the physical stolen card to
+    // HQ, even when there is an identical print left in Runner score.
+    if crate::reactions::recovered_agenda(g) {
+        return crate::reactions::resume(g);
+    }
+    let slot = a.corp_score.ok_or("Missing Divested Trust copy")?;
     Prompt {
-        id,
+        id: g.scored[0][slot],
         site: None,
         resume: Phase::Access,
-        step,
+        step: Step::Divest(slot),
         first: None,
     }
     .open(g);
@@ -1294,6 +1278,7 @@ fn recover_stolen(g: &mut Game, p: Prompt, slot: usize) -> Result<(), &'static s
     g.servers.removed.push(g.scored[0].remove(slot));
     g.points[0] -= 1;
     crate::corp::agendas::removed(g, Side::Corp, slot);
+    g.reactions.recover_agenda(score, g.deal.corp.hand.len());
     g.deal.corp.hand.push(g.scored[1].remove(score));
     g.points[1] -= points;
     crate::corp::agendas::removed(g, Side::Runner, score);
@@ -1302,114 +1287,40 @@ fn recover_stolen(g: &mut Game, p: Prompt, slot: usize) -> Result<(), &'static s
 }
 
 pub(crate) fn vera_score(g: &mut Game, site: Site) {
+    vera(g, site, g.phase);
+}
+
+fn vera(g: &mut Game, site: Site, resume: Phase) {
     Prompt {
         id: g.servers.get(site).unwrap().id,
         site: Some(site),
-        resume: g.phase,
-        step: Step::Vera(false, vera::Order::default()),
+        resume,
+        step: Step::Vera(false),
         first: None,
     }
     .open(g);
 }
 
-// Vera may inspect the grip only after the Corp accepts the reveal.
-// Keep the stolen card as the access source throughout this interruption.
-pub(crate) fn vera(g: &mut Game, id: CardId, phat: bool) -> Result<bool, &'static str> {
-    let source = {
-        let mut live = sources(g).filter(|(_, p)| card(p.id).id == "vera_ivanovna_shuyskaya");
-        let Some((site, p)) = live.next() else {
-            return Ok(false);
-        };
-        if live.next().is_some()
-            || phat
-            || !g.servers.power_triggers.is_empty()
-            || active(g, Some(g.run.as_ref().unwrap().server), "tucana")
-            || matches!(
-                card(g.identities[0]).id.as_str(),
-                "poetri_luxury_brands_all_the_rage" | "thule_subsea_safety_below"
-            )
-            || matches!(
-                card(id).id.as_str(),
-                "send_a_message"
-                    | "fujii_asset_retrieval"
-                    | "sting"
-                    | "witch_hunt"
-                    | "the_basalt_spire"
-                    | "next_big_thing"
-            )
-        {
-            return Err("Unsupported simultaneous Vera agenda reactions");
-        }
-        (site, p.id)
-    };
-    let order = vera::Order::new(g, id);
-    g.servers.agenda_turn = Some(g.serial);
-    g.run.as_mut().unwrap().stolen_focus = Some(id);
-    let prompt = Prompt {
-        id: source.1,
-        site: Some(source.0),
-        resume: Phase::Access,
-        step: Step::VeraOrder(order),
-        first: None,
-    };
-    order.next(g, prompt)?;
-    Ok(true)
-}
-
-// The agenda is already in the score area. Damage from a stolen agenda is
-// a separate event, so the Corp may need to order it before paying power.
-pub(crate) fn phat(
-    g: &mut Game,
-    stolen: Option<CardId>,
-    damage: usize,
-) -> Result<(), &'static str> {
-    let site = {
-        let mut matching = sources(g).filter(|(_, p)| card(p.id).id == "phat_gioan_baotixita");
-        let site = matching.next().ok_or("Missing Phat")?.0;
-        if matching.next().is_some() {
-            return Err("Unsupported simultaneous Phat triggers");
-        }
-        site
-    };
-    let resume = if let Some(id) = stolen {
-        g.run.as_mut().unwrap().stolen_focus = Some(id);
-        Phase::Access
-    } else {
-        g.phase
-    };
+// Only the selected copy may spend its power. Damage may itself open a
+// nested prevention, reaction or discard choice before the next listener.
+pub(crate) fn phat(g: &mut Game, site: Site, resume: Phase) -> Result<(), &'static str> {
+    let source = g.servers.get(site).ok_or("Missing Phat")?;
     let p = Prompt {
-        id: g.servers.get(site).unwrap().id,
+        id: source.id,
         resume,
         site: Some(site),
-        step: if damage > 0 {
-            Step::PhatOrder(damage)
-        } else {
-            Step::Phat(0)
-        },
+        step: Step::Phat,
         first: None,
     };
-    if damage > 0 {
+    if source.power > 0 {
         p.open(g);
         Ok(())
     } else {
-        phat_offer(g, p, 0)
+        phat_damage(g, p, 0)
     }
 }
 
-pub(crate) fn phat_offer(g: &mut Game, p: Prompt, later: usize) -> Result<(), &'static str> {
-    if g.servers.get(p.site.unwrap()).unwrap().power > 0 {
-        Prompt {
-            step: Step::Phat(later),
-            ..p
-        }
-        .open(g);
-        Ok(())
-    } else {
-        phat_damage(g, p, 0, later)
-    }
-}
-
-fn phat_damage(g: &mut Game, p: Prompt, spend: u8, later: usize) -> Result<(), &'static str> {
+fn phat_damage(g: &mut Game, p: Prompt, spend: u8) -> Result<(), &'static str> {
     p.restore(g);
     if spend > 0 {
         let source = g.servers.get_mut(p.site.unwrap()).unwrap();
@@ -1421,31 +1332,16 @@ fn phat_damage(g: &mut Game, p: Prompt, spend: u8, later: usize) -> Result<(), &
         1 + usize::from(spend),
         false,
         Side::Corp,
-        crate::encounter::Resume::Phat(p.resume, later),
+        crate::encounter::Resume::Phat(p.resume),
     )? {
         return Ok(());
     }
-    after_phat(g, p.resume, later)
+    after_phat(g, p.resume)
 }
 
-pub(crate) fn after_phat(g: &mut Game, resume: Phase, later: usize) -> Result<(), &'static str> {
-    if later > 0
-        && crate::encounter::take(
-            g,
-            later,
-            false,
-            Side::Corp,
-            crate::encounter::Resume::Phat(resume, 0),
-        )?
-    {
-        return Ok(());
-    }
+pub(crate) fn after_phat(g: &mut Game, resume: Phase) -> Result<(), &'static str> {
     if resume == Phase::Access {
-        g.side = Side::Runner;
-        if !g.servers.power_triggers.is_empty() {
-            return rewards::resume(g, Side::Runner);
-        }
-        crate::run::next(g)
+        crate::reactions::resume(g)
     } else {
         crate::identity::after_score(g)
     }
@@ -1847,28 +1743,6 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             }));
             return;
         }
-        Step::DivestOrder => {
-            let state = g.servers.divest.as_ref().unwrap();
-            let base = Action {
-                kind: "choice",
-                purpose: Some("order"),
-                trigger: Some("steal"),
-                ..Action::default()
-            };
-            if state.message {
-                out.push(Action {
-                    id: g.run.as_ref().unwrap().stolen_focus,
-                    runner_score: Some(g.scored[1].len() - 1),
-                    ..base
-                });
-            }
-            out.extend(state.slots.iter().map(|&i| Action {
-                id: Some(g.scored[0][i]),
-                corp_score: Some(i),
-                ..base
-            }));
-            return;
-        }
         Step::Divest(_) => {
             out.extend([true, false].map(|answer| Action {
                 kind: "choice",
@@ -1878,8 +1752,7 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             }));
             return;
         }
-        Step::VeraOrder(order) => return order.options(g, p, out),
-        Step::Vera(choose, _) => {
+        Step::Vera(choose) => {
             if choose {
                 // Identical titles can occupy distinct places in the grip.
                 // The slot is private to the simulator and never encoded.
@@ -1954,26 +1827,7 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             });
             return;
         }
-        Step::PhatOrder(_) => {
-            let option = Action {
-                kind: "choice",
-                purpose: Some("order"),
-                trigger: Some("steal"),
-                ..Action::default()
-            };
-            out.push(Action {
-                id: g.scored[1].last().copied(),
-                runner_score: Some(g.scored[1].len() - 1),
-                ..option
-            });
-            out.push(Action {
-                id: Some(p.id),
-                site: p.site,
-                ..option
-            });
-            return;
-        }
-        Step::Phat(_) => {
+        Step::Phat => {
             let power = g.servers.get(p.site.unwrap()).unwrap().power;
             out.extend((0..=power.min(2)).map(|n| Action {
                 kind: "choice",
@@ -2150,7 +2004,8 @@ fn shuffle(g: &mut Game, p: Prompt, second: Option<usize>) -> Result<(), &'stati
     let mut agendas = 0;
     for i in selected(p.first, second) {
         let id = g.discard[0].remove(i);
-        g.reactions.remove_archive(&mut g.archives_public, i);
+        g.reactions
+            .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
         if card(id).kind == Kind::Agenda {
             agendas += 1
         }
@@ -2377,38 +2232,17 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.passed = false;
             return crate::rig::Stop::Window(g.phase, Side::Runner).attempt(g);
         }
-        Step::DivestOrder => {
-            p.restore(g);
-            if let Some(i) = a.corp_score {
-                Prompt {
-                    step: Step::Divest(i),
-                    ..p
-                }
-                .open(g);
-                return Ok(());
-            }
-            g.servers.divest.as_mut().unwrap().message = false;
-            g.side = Side::Runner;
-            return crate::run::after_steal(g, a.id.unwrap());
-        }
         Step::Divest(slot) => {
             p.restore(g);
-            let state = g.servers.divest.as_mut().unwrap();
-            state.slots.retain(|&i| i != slot);
             if a.answer.ok_or("Missing Divested Trust answer")? {
-                if state.slots.len() + usize::from(state.message) > 1 {
-                    return Err("Unsupported ordering remaining Divested Trust reactions");
-                }
-                state.slots.clear();
                 recover_stolen(g, p, slot)?;
             }
-            return resume_divest(g);
+            return crate::reactions::resume(g);
         }
-        Step::VeraOrder(order) => return order.resolve(g, p, a),
-        Step::Vera(choose, order) => {
+        Step::Vera(choose) => {
             if !choose && a.answer == Some(true) {
                 Prompt {
-                    step: Step::Vera(true, order),
+                    step: Step::Vera(true),
                     ..p
                 }
                 .open(g);
@@ -2417,7 +2251,12 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             p.restore(g);
             let resume = if p.resume == Phase::Access {
                 g.side = Side::Runner;
-                crate::encounter::Resume::Access
+                let id = g
+                    .run
+                    .as_ref()
+                    .and_then(|r| r.stolen_focus)
+                    .ok_or("Missing Vera steal")?;
+                crate::encounter::Resume::Stolen(id)
             } else {
                 crate::encounter::Resume::Score(p.resume)
             };
@@ -2435,14 +2274,11 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 let heap = g.discard[1].len();
                 g.discard[1].push(g.deal.runner.hand.remove(slot));
                 if crate::encounter::reactions::grip_trash(g, heap, resume)? {
-                    if order.pending() {
-                        return Err("Unsupported grip trash before remaining steal effects");
-                    }
                     return Ok(());
                 }
             }
             if p.resume == Phase::Access {
-                return order.next(g, p);
+                return crate::reactions::resume(g);
             }
             return crate::identity::after_score(g);
         }
@@ -2493,23 +2329,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             p.restore(g);
             g.side = Side::Runner;
         }
-        Step::PhatOrder(n) => {
-            p.restore(g);
-            if a.runner_score.is_some() {
-                if crate::encounter::take(
-                    g,
-                    n,
-                    false,
-                    Side::Corp,
-                    crate::encounter::Resume::PhatOffer(p),
-                )? {
-                    return Ok(());
-                }
-                return phat_offer(g, p, 0);
-            }
-            return phat_offer(g, p, n);
-        }
-        Step::Phat(later) => return phat_damage(g, p, a.contribution.unwrap() as u8, later),
+        Step::Phat => return phat_damage(g, p, a.contribution.unwrap() as u8),
         Step::Cayambe(toll) => {
             p.restore(g);
             if a.answer == Some(false) {
@@ -2542,7 +2362,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             } else {
                 let hand = g.deal.corp.hand.len();
                 draw(g, 1);
-                // Poétri can interrupt a breach. The newly drawn card can
+                // PoÃ©tri can interrupt a breach. The newly drawn card can
                 // fill a pending HQ access or shift the next R&D slot.
                 if g.winner.is_none()
                     && matches!(after, AfterGrid::AgendaInstall)
@@ -2593,7 +2413,8 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         Step::Basalt(_) => {
             let slot = a.archives.unwrap();
-            g.reactions.remove_archive(&mut g.archives_public, slot);
+            g.reactions
+                .remove_archive(&mut g.archives_public, g.run.as_mut(), slot);
             g.deal.corp.hand.push(g.discard[0].remove(slot));
             p.restore(g);
         }
@@ -3739,10 +3560,10 @@ mod tests {
             .unwrap();
         g.apply(install).unwrap();
         pick(&mut g, "rez");
-        assert!(!on_agenda(&mut g, "remote1", true).unwrap());
+        assert!(!on_score(&mut g, "remote1").unwrap());
         assert!(!rewards::order(&mut g, id("vulnerability_audit").unwrap(), None).unwrap());
         g.servers.agenda_turn = Some(g.serial);
-        assert!(!on_agenda(&mut g, "remote2", true).unwrap());
+        assert!(!on_score(&mut g, "remote2").unwrap());
         assert!(!rewards::order(&mut g, id("vulnerability_audit").unwrap(), None).unwrap());
         assert_eq!(g.servers.sites[0].root[0].power, 1);
         g.active = Side::Runner;

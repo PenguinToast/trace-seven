@@ -1,0 +1,50 @@
+//! Generated TS membership, indexed once by native vocabulary. Card logic
+//! still owns conditions and effects. Optional target checks never gate a
+//! manual match. No JSON lookups or string sets in the simulation loop.
+use crate::catalog;
+use crate::deal::CardId;
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Rules {
+    count: usize,
+    steal: Vec<String>,
+    trash: Vec<String>,
+    stolen_active: Vec<String>,
+    on: BTreeMap<String, Vec<String>>,
+    when: BTreeMap<String, Vec<String>>,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Triggers {
+    pub steal: bool,
+    pub trash: bool,
+    pub stolen_active: bool,
+    pub on_steal: bool,
+    pub when_steal: bool,
+}
+
+static INDEX: LazyLock<Vec<Triggers>> = LazyLock::new(|| {
+    let rules: Rules = serde_json::from_str(include_str!("../../reactions_registry.json"))
+        .expect("invalid reactions registry");
+    assert_eq!(rules.count, catalog::count(), "stale reactions registry");
+    let mut index = vec![Triggers::default(); rules.count + 1];
+    let mut mark = |ids: &[String], set: fn(&mut Triggers)| {
+        for id in ids {
+            set(&mut index[catalog::id(id).expect("unregistered reaction source") as usize]);
+        }
+    };
+    mark(&rules.steal, |t| t.steal = true);
+    mark(&rules.trash, |t| t.trash = true);
+    mark(&rules.stolen_active, |t| t.stolen_active = true);
+    mark(&rules.on["steal"], |t| t.on_steal = true);
+    mark(&rules.when["steal"], |t| t.when_steal = true);
+    index
+});
+
+pub(crate) fn triggers(id: CardId) -> Triggers {
+    INDEX[id as usize]
+}

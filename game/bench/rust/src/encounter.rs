@@ -1053,7 +1053,8 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
         }
         Pending::LetheDestination(i) => {
-            g.reactions.remove_archive(&mut g.archives_public, i);
+            g.reactions
+                .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
             let id = g.discard[0].remove(i);
             let pos = if a.first_option.unwrap() {
                 0
@@ -1092,7 +1093,8 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         Pending::Recover(_) => {
             if let Some(i) = a.archives {
-                g.reactions.remove_archive(&mut g.archives_public, i);
+                g.reactions
+                    .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
                 g.deal.corp.hand.push(g.discard[0].remove(i));
             }
         }
@@ -1153,7 +1155,8 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     g.deal.corp.hand.remove(i);
                 } else if let Some(i) = a.archives {
                     g.discard[0].remove(i);
-                    g.reactions.remove_archive(&mut g.archives_public, i);
+                    g.reactions
+                        .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
                 }
                 g.deal.corp.deck.insert(0, id);
                 if let Some(samples) = &mut g.samples {
@@ -2077,7 +2080,8 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.deal.corp.hand.remove(i)
     } else {
         let i = p.source.archives.unwrap();
-        g.reactions.remove_archive(&mut g.archives_public, i);
+        g.reactions
+            .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
         g.discard[0].remove(i)
     };
     for &i in &p.trash {

@@ -169,158 +169,28 @@ pub(super) fn steal(g: &mut Game, id: CardId) -> Result<(), &'static str> {
         g.reason = Some("points");
         return Ok(());
     }
-    if crate::rig::companions::steal(g, id)? || crate::identity::tao::offer(g, Some(id)) {
-        return Ok(());
-    }
-    corp_reactions(g, id)
+    steal_window(g, id)
 }
 
-pub(crate) fn corp_reactions(g: &mut Game, id: CardId) -> Result<(), &'static str> {
-    // Runner steal reactions can suspend the breach for an ordering choice.
-    // A subsequent Corp agenda prompt must return to access, never to that
-    // now-empty ordering menu or a Corp scoring continuation.
+pub(crate) fn steal_window(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    // The agenda and both boards match now. Runner effects can move an
+    // ice or create a legal Corp target before the Corp chooses an order.
+    g.run.as_mut().unwrap().stolen_focus = Some(id);
+    let mut window = crate::reactions::Window::steal(finish_steal);
+    crate::rig::companions::steal(g, &mut window)?;
+    crate::corp::agendas::steal(g, &mut window, id)?;
+    crate::servers::roots::steal(g, &mut window)?;
+    g.servers.agenda_turn = Some(g.serial);
+    window.start(g)
+}
+
+fn finish_steal(g: &mut Game) -> Result<(), &'static str> {
     g.phase = Phase::Access;
     g.side = Side::Runner;
-    // A steal belongs to the accessed server even when the run targeted another one.
-    let server = g.run.as_ref().unwrap().access_server();
-    let phat = crate::servers::roots::on_agenda(g, server, false)?;
-    if crate::servers::roots::divest(g, id, phat)? {
-        return Ok(());
-    }
-    if crate::servers::roots::vera(g, id, phat)? {
-        return Ok(());
-    }
-    if phat {
-        if matches!(
-            crate::identity::corp(g),
-            "thule_subsea_safety_below"
-                | "poetri_luxury_brands_all_the_rage"
-                | "epiphany_analytica_nations_undivided"
-        ) {
-            return Err("Unsupported Phat identity trigger ordering");
-        }
-        let damage = match card(id).id.as_str() {
-            "sting" | "fujii_asset_retrieval" => steal_damage(g, id),
-            "tomorrows_headline" | "oracle_thinktank" | "witch_hunt" | "next_big_thing"
-            | "send_a_message" | "the_basalt_spire" => {
-                return Err("Unsupported Phat steal trigger ordering");
-            }
-            _ => 0,
-        };
-        g.servers.agenda_turn = Some(g.serial);
-        if !g.servers.power_triggers.is_empty() {
-            if damage > 0 {
-                return Err("Unsupported simultaneous agenda damage, Phat and power triggers");
-            }
-            if crate::servers::roots::rewards::order(g, id, None)? {
-                return Ok(());
-            }
-        }
-        return crate::servers::roots::phat(g, Some(id), damage);
-    }
-    if crate::corp::agendas::research::tucana(g, id)?
-        || crate::servers::roots::rewards::order(g, id, None)?
-        || crate::identity::top::on_steal(g, id)
-    {
-        return Ok(());
-    }
-    after_steal(g, id)
-}
-
-fn steal_damage(g: &Game, id: CardId) -> usize {
-    if card(id).id == "sting" {
-        1 + g.scored[0].iter().filter(|&&q| q == id).count()
-    } else {
-        2
-    }
-}
-
-pub(crate) fn after_steal(g: &mut Game, id: CardId) -> Result<(), &'static str> {
-    let c = card(id);
-    let has_thule = match crate::identity::corp(g) {
-        "poetri_luxury_brands_all_the_rage" | "thule_subsea_safety_below"
-            if c.id == "send_a_message" =>
-        {
-            crate::corp::agendas::order_message(g, id);
-            return Ok(());
-        }
-        "poetri_luxury_brands_all_the_rage" if !g.deal.corp.hand.is_empty() => {
-            if matches!(
-                c.id.as_str(),
-                "fujii_asset_retrieval"
-                    | "sting"
-                    | "tomorrows_headline"
-                    | "oracle_thinktank"
-                    | "witch_hunt"
-                    | "the_basalt_spire"
-                    | "next_big_thing"
-            ) {
-                return Err("Unsupported simultaneous Poetri steal triggers");
-            }
-            if crate::corp::agendas::poetri(g, id) {
-                return Ok(());
-            }
-            false
-        }
-        "thule_subsea_safety_below" => true,
-        _ => false,
-    };
-    if has_thule
-        && matches!(
-            c.id.as_str(),
-            "fujii_asset_retrieval"
-                | "sting"
-                | "tomorrows_headline"
-                | "oracle_thinktank"
-                | "witch_hunt"
-                | "the_basalt_spire"
-                | "next_big_thing"
-        )
-    {
-        return Err("Unsupported Thule steal ordering");
-    }
-    match c.id.as_str() {
-        "next_big_thing" => {
-            crate::corp::agendas::charge(g, Side::Runner);
-        }
-        "witch_hunt" => {
-            use crate::identity::editorial::{Resume, gain};
-            if gain(g, Resume::Steal(id)) {
-                return Ok(());
-            }
-        }
-        "tomorrows_headline" | "oracle_thinktank" => {
-            if crate::identity::take_tag(g)? {
-                g.servers.agenda_turn = Some(g.serial);
-                g.run.as_mut().unwrap().stolen_focus = Some(id);
-                return Ok(());
-            }
-        }
-        "sting" | "fujii_asset_retrieval" => {
-            let n = steal_damage(g, id);
-            if crate::encounter::take(
-                g,
-                n,
-                false,
-                Side::Corp,
-                crate::encounter::Resume::Stolen(id),
-            )? {
-                return Ok(());
-            }
-        }
-        _ => {}
-    }
-    if crate::corp::on_steal(g, id) {
-        return Ok(());
-    }
-    if has_thule {
-        return thule(g, id);
-    }
     super::next(g)
 }
 
-pub(crate) fn thule(g: &mut Game, id: CardId) -> Result<(), &'static str> {
-    g.run.as_mut().unwrap().stolen_focus = Some(id);
+pub(crate) fn thule(g: &mut Game) -> Result<(), &'static str> {
     if g.clicks[1] >= 1 && crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= 2 {
         g.phase = Phase::AccessChoice;
         return Ok(());
@@ -332,13 +202,13 @@ fn thule_damage(g: &mut Game) -> Result<(), &'static str> {
     if crate::encounter::take(g, 1, true, Side::Corp, crate::encounter::Resume::Thule)? {
         return Ok(());
     }
-    crate::corp::agendas::after_thule(g)
+    crate::reactions::resume(g)
 }
 
 pub(super) fn pay_thule(g: &mut Game, a: Action) -> Result<(), &'static str> {
     g.phase = Phase::Funding;
     if super::payment(g, 2, a)? {
-        return crate::corp::agendas::after_thule(g);
+        return crate::reactions::resume(g);
     }
     Ok(())
 }
@@ -1019,7 +889,7 @@ mod tests {
                 }
                 choose(&mut g, 0);
             }
-            assert!(g.run.is_none() && g.servers.divest.is_none());
+            assert!(g.run.is_none() && !crate::reactions::resolving(&g, "steal"));
             assert!(g.servers.sites[0].ice[0].rezzed);
             assert_eq!(g.points, [0, 0]);
             assert_eq!(

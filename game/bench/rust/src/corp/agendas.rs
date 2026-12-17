@@ -41,16 +41,6 @@ pub(crate) struct State {
     search: Option<search::Step>,
     azef: Option<Site>,
     kimberlite: Option<i16>,
-    steal: Option<Steal>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Steal {
-    Order(Option<research::Tucana>),
-    Poetri,
-    Thule,
-    Tucana(research::Tucana),
-    Printed,
 }
 
 pub(super) fn azef(g: &mut Game, site: Site) -> Result<(), &'static str> {
@@ -87,59 +77,95 @@ pub(crate) fn advance_order(g: &mut Game) -> Option<Result<(), &'static str>> {
 
 pub(crate) fn next_score_trigger(g: &mut Game) -> Option<Result<(), &'static str>> {
     if !g.servers.power_triggers.is_empty() {
-        return Some(roots::rewards::resume(g, Side::Corp));
+        return Some(roots::rewards::resume(g));
     }
     advance_order(g)
 }
 
-fn steal_prompt(g: &mut Game, id: CardId) {
-    g.servers.agenda_turn = Some(g.serial);
-    g.run.as_mut().unwrap().stolen_focus = Some(id);
-    g.servers.agenda = Some((id, Phase::Access));
-    g.phase = Phase::Agenda;
-    g.side = Side::Corp;
-}
-
-pub(crate) fn order_message(g: &mut Game, id: CardId) {
-    // Targets are checked when the ability resolves. In particular, Poétri
-    // can supply the first unrezzed ice for Send a Message.
-    g.identity.agendas.steal = Some(Steal::Order(None));
-    steal_prompt(g, id);
-}
-
-pub(crate) fn after_thule(g: &mut Game) -> Result<(), &'static str> {
-    g.side = Side::Runner;
-    g.phase = Phase::Access;
-    if matches!(g.identity.agendas.steal, Some(Steal::Printed)) {
-        let id = g
-            .run
-            .as_ref()
-            .and_then(|r| r.stolen_focus)
-            .ok_or("Missing agenda after Thule")?;
-        return after_reaction(g, id);
+/// Capture intrinsic and Corp identity occurrences at award. Even an
+/// optional installation with no legal targets is a manual timing match.
+pub(crate) fn steal(
+    g: &mut Game,
+    window: &mut crate::reactions::Window,
+    id: CardId,
+) -> Result<(), &'static str> {
+    use crate::reactions::Source;
+    let rules = crate::reactions::triggers(id);
+    if rules.steal {
+        let active = rules.stolen_active;
+        let slot = g.scored[1].len() - 1;
+        window.push(Source::runner_score(g, slot, active)?, "steal", stolen_text);
     }
-    crate::run::next(g)
-}
-
-pub(super) fn after_reaction(g: &mut Game, id: CardId) -> Result<(), &'static str> {
-    let pending = match g.identity.agendas.steal.take() {
-        Some(Steal::Order(_)) => return Err("Unresolved steal trigger order"),
-        Some(Steal::Tucana(site)) => {
-            research::offer(g, id, Some(site));
-            true
-        }
-        Some(Steal::Poetri) => poetri(g, id),
-        Some(Steal::Thule) => return crate::run::breach_cards::thule(g, id),
-        Some(Steal::Printed) => super::on_steal(g, id),
-        None => false,
-    };
-    if !pending {
-        crate::run::next(g)?;
+    // Record the first occurrence even while Direct Access blanks the ID.
+    let identity = crate::reactions::triggers(g.identities[0]);
+    if identity.on_steal && (!identity.when_steal || crate::identity::top::power(g)) {
+        window.push(Source::identity(g, Side::Corp), "steal", stolen_identity);
     }
     Ok(())
 }
 
-pub(crate) fn poetri(g: &mut Game, id: CardId) -> bool {
+fn stolen_identity(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    let id = g
+        .run
+        .as_ref()
+        .and_then(|r| r.stolen_focus)
+        .ok_or("Missing steal identity target")?;
+    g.phase = Phase::Access;
+    g.side = Side::Runner;
+    match crate::identity::corp(g) {
+        "epiphany_analytica_nations_undivided" => g.identity.power += 1,
+        "thule_subsea_safety_below" => return crate::run::breach_cards::thule(g),
+        "poetri_luxury_brands_all_the_rage" => {
+            if poetri(g, id) {
+                return Ok(());
+            }
+        }
+        _ => return Err("Unknown steal identity"),
+    }
+    crate::reactions::resume(g)
+}
+
+fn stolen_text(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let id = a.id.ok_or("Missing intrinsic steal source")?;
+    g.phase = Phase::Access;
+    g.side = Side::Runner;
+    let pending = match card(id).id.as_str() {
+        "next_big_thing" => {
+            let slot = a.runner_score.ok_or("Missing stolen agenda counter slot")?;
+            g.identity.agendas.charged.push((Side::Runner, slot));
+            false
+        }
+        "witch_hunt" => {
+            use crate::identity::editorial::{Resume, gain};
+            gain(g, Resume::Steal(id))
+        }
+        "tomorrows_headline" | "oracle_thinktank" => crate::identity::take_tag(g)?,
+        "sting" | "fujii_asset_retrieval" => {
+            let n = if card(id).id == "sting" {
+                1 + g.scored[0].iter().filter(|&&q| q == id).count()
+            } else {
+                2
+            };
+            crate::encounter::take(
+                g,
+                n,
+                false,
+                Side::Corp,
+                crate::encounter::Resume::Stolen(id),
+            )?
+        }
+        "send_a_message" => offer_agenda(g, id),
+        "the_basalt_spire" => !g.discard[0].is_empty() && offer_agenda(g, id),
+        _ => return Err("Unknown intrinsic steal ability"),
+    };
+    if pending {
+        Ok(())
+    } else {
+        crate::reactions::resume(g)
+    }
+}
+
+fn poetri(g: &mut Game, id: CardId) -> bool {
     if !g
         .deal
         .corp
@@ -150,7 +176,9 @@ pub(crate) fn poetri(g: &mut Game, id: CardId) -> bool {
         return false;
     }
     g.identity.agendas.install = Some(Pick::Poetri(None));
-    steal_prompt(g, id);
+    g.servers.agenda = Some((id, Phase::Access));
+    g.phase = Phase::Agenda;
+    g.side = Side::Corp;
     true
 }
 
@@ -398,7 +426,7 @@ pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
         g.phase = Phase::Response;
         return Ok(());
     }
-    let (id, resume) = g
+    let (_, resume) = g
         .servers
         .agenda
         .take()
@@ -414,7 +442,7 @@ pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
         Pick::Hybrid(_) | Pick::Top(_) | Pick::Powers(..) => crate::identity::after_score(g),
         Pick::Poetri(_) => {
             g.side = Side::Runner;
-            after_reaction(g, id)
+            crate::reactions::resume(g)
         }
     }
 }
@@ -456,8 +484,8 @@ pub(crate) fn spend(g: &mut Game, slot: usize) -> Result<u8, &'static str> {
 }
 
 pub(crate) fn removed(g: &mut Game, side: Side, i: usize) {
+    g.reactions.score_removed(side, i);
     if side == Side::Corp {
-        g.reactions.score_removed(i);
         g.identity.agendas.counters.retain_mut(|(slot, _, _)| {
             if *slot == i {
                 return false;
@@ -573,9 +601,7 @@ pub(super) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 pub(crate) fn focus(g: &Game) -> Value {
-    if crate::identity::hq_trash::ordering(g)
-        || matches!(g.identity.agendas.steal, Some(Steal::Order(_)))
-    {
+    if crate::identity::hq_trash::ordering(g) {
         return Value::Null;
     }
     if let Some(s) = g.identity.agendas.dividend {
@@ -732,8 +758,11 @@ fn console(g: &mut Game, i: usize, agenda: CardId, resume: Phase) -> Result<(), 
 }
 
 pub(crate) fn resume_steal(g: &mut Game) -> Result<(), &'static str> {
-    g.servers.agenda.take().ok_or("Missing stolen agenda")?;
+    let (_, phase) = g.servers.agenda.take().ok_or("Missing stolen agenda")?;
     g.identity.agendas.runner = None;
+    if phase == Phase::Access {
+        return crate::reactions::resume(g);
+    }
     g.phase = Phase::Trigger;
     crate::rig::resume_triggers(g)
 }
@@ -784,7 +813,6 @@ fn hermes(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 pub(super) fn handles(g: &Game, name: &str) -> bool {
     g.identity.agendas.install.is_some()
-        || matches!(g.identity.agendas.steal, Some(Steal::Order(_)))
         || g.identity.agendas.psi.is_some()
         || g.identity.agendas.research.is_some()
         || g.identity.agendas.dividend.is_some()
@@ -805,31 +833,6 @@ pub(super) fn handles(g: &Game, name: &str) -> bool {
 pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {
     if crate::identity::hq_trash::ordering(g) {
         out.extend(crate::identity::hq_trash::choices(g));
-        return true;
-    }
-    if let Some(Steal::Order(site)) = g.identity.agendas.steal {
-        let order = Action {
-            kind: "choice",
-            purpose: Some("order"),
-            trigger: Some("steal"),
-            ..Default::default()
-        };
-        out.push(Action {
-            id: g.servers.agenda_id(),
-            runner_score: Some(g.scored[1].len() - 1),
-            ..order
-        });
-        out.push(Action {
-            id: Some(site.map_or(g.identities[0], |s| s.piece(g).id)),
-            site: site.and_then(research::Tucana::site),
-            archives: match site {
-                Some(research::Tucana::Trashed(i)) => {
-                    Some(g.run.as_ref().unwrap().removed_tucana[i].archive)
-                }
-                _ => None,
-            },
-            ..order
-        });
         return true;
     }
     if let Some(s) = g.identity.agendas.dividend {
@@ -992,39 +995,6 @@ pub(super) fn resolve(
     if crate::identity::hq_trash::ordering(g) {
         return crate::identity::hq_trash::choose(g, a);
     }
-    if let Some(Steal::Order(site)) = g.identity.agendas.steal {
-        let mut menu = Vec::new();
-        options(g, name, &mut menu);
-        if !menu.contains(&a) {
-            return Err("Invalid steal trigger order");
-        }
-        g.servers.agenda = None;
-        g.side = Side::Runner;
-        g.phase = resume;
-        let pending = if a.runner_score.is_some() {
-            g.identity.agendas.steal = Some(match site {
-                Some(t) => Steal::Tucana(t),
-                None if crate::identity::corp(g) == "thule_subsea_safety_below" => Steal::Thule,
-                None => Steal::Poetri,
-            });
-            super::on_steal(g, id)
-        } else {
-            g.identity.agendas.steal = Some(Steal::Printed);
-            if let Some(site) = site {
-                research::offer(g, id, Some(site));
-                true
-            } else if crate::identity::corp(g) == "thule_subsea_safety_below" {
-                return crate::run::breach_cards::thule(g, id);
-            } else {
-                poetri(g, id)
-            }
-        };
-        return if pending {
-            Ok(())
-        } else {
-            after_reaction(g, id)
-        };
-    }
     if let Some(i) = g.identity.agendas.runner {
         return if card(g.rig.pieces[i].id).id == "pantograph" {
             crate::rig::resolve(g, a)
@@ -1139,7 +1109,8 @@ pub(super) fn resolve(
         for (j, &original) in picks.iter().enumerate() {
             let i = original - picks[..j].iter().filter(|&&k| k < original).count();
             let target = if archives {
-                g.reactions.remove_archive(&mut g.archives_public, i);
+                g.reactions
+                    .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
                 g.discard[0].remove(i)
             } else {
                 g.deal.corp.hand.remove(i)

@@ -1,6 +1,7 @@
 //! The four resources bank a credit per own turn start and agenda theft.
 //! Keiko is a Companion but does not load credits or owe upkeep.
 use super::{Action, CardId, Game, Phase, RUNNER, Side, Trigger, card, trash_source};
+use crate::reactions::{Source, Window};
 
 pub(super) fn loads(id: CardId) -> bool {
     matches!(
@@ -9,70 +10,61 @@ pub(super) fn loads(id: CardId) -> bool {
     )
 }
 
-/// Snapshot all installed Runner steal reactions after the win check. Manual
-/// timing keeps a trigger that currently has no target. An earlier ability
-/// can make it usable, so ask for the order before checking each effect.
-pub(crate) fn steal(g: &mut Game, id: CardId) -> Result<bool, &'static str> {
+/// Freeze occurrences, including no-target listeners. Check available targets
+/// when the ability resolves, after earlier swaps, charges and installations.
+pub(crate) fn steal(g: &mut Game, window: &mut Window) -> Result<(), &'static str> {
     let first =
         g.rig.stolen_at.replace(g.serial) != Some(g.serial) && g.rig.first_trash != Some(g.serial);
-    let reacts = |id| {
-        first && card(id).id == "cacophony"
-            || loads(id)
-            || matches!(
-                card(id).id.as_str(),
-                "hermes" | "pantograph" | "daeg_first_net_cat" | "nanuq"
-            )
-    };
-    if !g
-        .rig
-        .pieces
-        .iter()
-        .enumerate()
-        .any(|(i, p)| reacts(p.id) && !super::muted(g, i))
-    {
-        return Ok(false);
+    if crate::reactions::triggers(g.identities[1]).on_steal {
+        window.push(Source::identity(g, Side::Runner), "steal", |g, _| {
+            let id = g
+                .run
+                .as_ref()
+                .and_then(|r| r.stolen_focus)
+                .ok_or("Missing Tao steal")?;
+            if crate::identity::tao::offer(g, Some(id)) {
+                return Ok(());
+            }
+            crate::reactions::resume(g)
+        });
     }
-    if !g.rig.triggers.is_empty() || g.rig.loading_on_steal {
-        return Err("Unsupported nested steal triggers");
-    }
-    if crate::identity::text(g, Side::Runner) == "tao_salonga_telepresence_magician" {
-        g.rig.triggers.push(Trigger::Identity);
-    }
-    for (slot, p) in g.rig.pieces.iter().enumerate() {
-        if reacts(p.id) && !super::muted(g, slot) {
-            g.rig.triggers.push(Trigger::Installed(slot));
+    for (slot, p) in g.rig.active(g.serial) {
+        let rules = crate::reactions::triggers(p.id);
+        if rules.on_steal && (!rules.when_steal || first) {
+            window.push(Source::rig(g, slot)?, "steal", steal_trigger);
         }
     }
-    g.run.as_mut().ok_or("Missing steal run")?.stolen_focus = Some(id);
-    g.rig.loading_on_steal = true;
-    g.side = Side::Runner;
-    g.phase = Phase::Trigger;
-    super::resume_triggers(g)?;
-    Ok(true)
+    Ok(())
 }
 
-pub(super) fn steal_trigger(g: &mut Game, slot: usize) -> Result<(), &'static str> {
+fn steal_trigger(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let slot = a.rig.ok_or("Missing Runner steal installation")?;
     let source = g.rig.pieces[slot].id;
     if card(source).id == "cacophony" {
         *g.rig.pieces[slot].power.get_or_insert(0) += 1;
     } else if loads(source) {
         g.rig.pieces[slot].credit += 1;
-    } else if card(source).id == "nanuq" {
-        expel(g, slot);
-    } else if card(source).id == "daeg_first_net_cat" {
-        if g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0) {
-            g.rig.charge = Some((source, Phase::Trigger, true));
-            g.phase = Phase::RigChoice;
-        }
+    } else if matches!(card(source).id.as_str(), "nanuq" | "daeg_first_net_cat") {
+        score_or_steal(g, slot, Phase::Access);
     } else {
         crate::corp::agendas::runner_offer(g, slot)?;
     }
-    Ok(())
+    match g.phase {
+        Phase::Agenda | Phase::RigChoice => Ok(()),
+        Phase::Trigger => crate::reactions::resume(g),
+        _ => Err("Unexpected Runner steal phase"),
+    }
 }
 
-fn expel(g: &mut Game, slot: usize) {
-    let id = super::remove_source(g, slot);
-    g.servers.removed.push(id);
+fn score_or_steal(g: &mut Game, slot: usize, resume: Phase) {
+    let source = g.rig.pieces[slot].id;
+    if card(source).id == "nanuq" {
+        let id = super::remove_source(g, slot);
+        g.servers.removed.push(id);
+    } else if g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0) {
+        g.rig.charge = Some((source, resume, true));
+        g.phase = Phase::RigChoice;
+    }
 }
 
 pub(crate) const WORD: &str = "word_on_the_street";
@@ -127,7 +119,7 @@ pub(super) fn score_trigger(g: &mut Game, i: usize) -> Result<(), &'static str> 
             super::draw::success(g, 1, 0)?;
         }
         "marrow" => super::challenge::Sabotage::Marrow.begin(g),
-        "nanuq" | "daeg_first_net_cat" => steal_trigger(g, i)?,
+        "nanuq" | "daeg_first_net_cat" => score_or_steal(g, i, Phase::Trigger),
         "hermes" | "pantograph" => crate::corp::agendas::runner_score_offer(g, i)?,
         _ => return Err("Unknown Runner score source"),
     }
@@ -261,8 +253,63 @@ mod tests {
             pick(g, |a| a.kind == "continue");
         }
         pick(g, |a| a.access == Some("steal"));
-        assert_eq!(g.phase, Phase::Trigger);
+        assert!(crate::reactions::ordering(g));
         assert_eq!(crate::rig::trigger_phase(g), "breach");
+    }
+
+    #[test]
+    fn tao_and_hermes_recheck_ice_after_a_swap_or_a_return() {
+        let mut start = installed(&["hermes"]);
+        let tao = id("tao_salonga_telepresence_magician").unwrap();
+        start.identities[RUNNER] = tao;
+        let mut corp = crate::menu::test_game(Side::Corp, &["tithe", "palisade"], 3, 8);
+        for server in ["hq", "archives"] {
+            pick(&mut corp, |a| a.kind == "play" && a.server == Some(server));
+            for _ in 0..2 {
+                pick(&mut corp, |a| a.kind == "continue");
+            }
+        }
+        start.servers = corp.servers;
+        steal_from_rd(&mut start);
+        let mut rows = vec![];
+        start.actions(&mut rows);
+        assert_eq!(rows.len(), 2);
+        assert_eq!((rows[0].id, rows[0].rig), (Some(tao), None));
+        assert_eq!(rows[1].rig, Some(0));
+        for (first, returned) in [(rows[0], "palisade"), (rows[1], "tithe")] {
+            let mut g = start.clone();
+            g.apply(first).unwrap();
+            if first.id == Some(tao) {
+                for server in ["hq", "archives"] {
+                    assert_eq!(g.phase, Phase::Identity);
+                    pick(&mut g, |a| {
+                        a.site == Some((server, true, 0)) && a.id.is_none()
+                    });
+                }
+            }
+            assert_eq!(g.phase, Phase::Agenda);
+            pick(&mut g, |a| {
+                a.site == Some(("hq", true, 0)) && a.id.is_none()
+            });
+            assert_eq!(g.deal.corp.hand.last().copied(), id(returned).ok());
+            assert_eq!(g.servers.ice_count(), 1);
+            assert_eq!(g.phase, Phase::Response);
+            assert!(!crate::reactions::resolving(&g, "steal"));
+            assert!(g.run.is_none());
+        }
+    }
+
+    #[test]
+    fn pantograph_cannot_retroactively_load_a_companion_on_a_steal() {
+        let mut g = installed(&["pantograph", "paladin_poemu"]);
+        g.deal.runner.hand.push(id("trickster_taka").unwrap());
+        steal_from_rd(&mut g);
+        pick(&mut g, |a| a.rig == Some(0));
+        pick(&mut g, |a| a.hand == Some(0));
+        assert_eq!(g.rig.pieces[1].credit, 1);
+        assert_eq!(g.rig.pieces[2].credit, 0);
+        assert_eq!(g.phase, Phase::Response);
+        assert!(g.run.is_none());
     }
 
     #[test]

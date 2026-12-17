@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::catalog::id;
 use crate::menu::test_game;
@@ -82,7 +81,8 @@ fn derez_rez_retires_the_match_even_when_the_instance_still_occupies_its_slot() 
 fn a_moved_archive_copy_is_cancelled_while_its_identical_neighbor_rebases() {
     fn remove(g: &mut Game, _: Action) -> Result {
         let id = g.discard[0].remove(0);
-        g.reactions.remove_archive(&mut g.archives_public, 0);
+        g.reactions
+            .remove_archive(&mut g.archives_public, g.run.as_mut(), 0);
         g.archive(id, true);
         resume(g)
     }

@@ -29,8 +29,7 @@ pub(crate) enum Resume {
     CorpAction,
     SacrificeZone,
     Argus,
-    Phat(Phase, usize),
-    PhatOffer(crate::servers::roots::Prompt),
+    Phat(Phase),
     Ambush,
     Bangun,
     IceRez(Phase),
@@ -139,8 +138,7 @@ impl Reaction {
             | Resume::Stolen(_)
             | Resume::Ambush
             | Resume::Bangun
-            | Resume::Phat(_, _)
-            | Resume::PhatOffer(_)
+            | Resume::Phat(_)
             | Resume::Carnivore(_)
             | Resume::Eye => "breach",
             Resume::Audrey(phase) | Resume::Shelter(phase) => phase.name(),
@@ -285,15 +283,10 @@ impl Reaction {
                 g.side = Side::Corp;
                 return crate::servers::roots::turn::resume(g);
             }
-            Resume::PhatOffer(p) => {
-                g.phase = p.resume;
-                g.side = Side::Corp;
-                return crate::servers::roots::phat_offer(g, p, 0);
-            }
-            Resume::Phat(phase, later) => {
+            Resume::Phat(phase) => {
                 g.phase = phase;
                 g.side = Side::Corp;
-                return crate::servers::roots::after_phat(g, phase, later);
+                return crate::servers::roots::after_phat(g, phase);
             }
             Resume::Ambush | Resume::Bangun => {
                 g.phase = Phase::Access;
@@ -303,8 +296,9 @@ impl Reaction {
             }
             Resume::IceRez(_) => return crate::approach::finish_ice_prompt(g),
             Resume::Access => return crate::run::next(g),
-            Resume::Thule => return crate::corp::agendas::after_thule(g),
-            Resume::Hostile => return crate::reactions::resume(g),
+            Resume::Thule | Resume::Stolen(_) | Resume::Hostile => {
+                return crate::reactions::resume(g);
+            }
             Resume::Chisel => return super::after_chisel(g),
             Resume::Upkeep => return crate::rig::companions::resume(g),
             Resume::Audrey(_) => return crate::rig::audrey_paid(g),
@@ -318,11 +312,6 @@ impl Reaction {
             }
             Resume::Moshing => return crate::rig::economy::after_moshing(g),
             Resume::Price => crate::effects::after_price(g),
-            Resume::Stolen(id) => {
-                if !crate::corp::on_steal(g, id) {
-                    return crate::run::next(g);
-                }
-            }
         }
         Ok(())
     }
@@ -380,7 +369,7 @@ fn automatic_if_last(g: &mut Game, waiting: &mut Vec<Prompt>) -> Result<(), &'st
 pub(crate) fn grip_trash(g: &mut Game, heap: usize, resume: Resume) -> Result<bool, &'static str> {
     // Vera and the ice reveal are Corp effects, even on the Runner's turn.
     let source = match resume {
-        Resume::Fired | Resume::Access | Resume::Score(_) => Side::Corp,
+        Resume::Fired | Resume::Access | Resume::Score(_) | Resume::Stolen(_) => Side::Corp,
         _ => Side::Runner,
     };
     let mut waiting = trash_triggers(g, heap, source);
