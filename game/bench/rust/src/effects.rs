@@ -1816,6 +1816,28 @@ mod tests {
     }
 
     #[test]
+    fn deep_dive_steal_stays_public_during_recovery_without_a_breach_total() {
+        let mut g = test_game(Side::Runner, &["deep_dive"], 2, 5);
+        g.rig.successful_centrals = 7;
+        let spire = id("the_basalt_spire").unwrap();
+        let ice = id("palisade").unwrap();
+        g.deal.corp.deck = vec![spire, ice];
+        g.archive(ice, true);
+        play_first(&mut g);
+        pick(&mut g, |a| a.corp_other == Some(0));
+        pick(&mut g, |a| a.access == Some("steal"));
+        assert_eq!(g.side, Side::Corp);
+        let r = g.run.as_ref().unwrap();
+        assert!(!r.deck_access(&g));
+        assert!(!r.counted_access(&g));
+        assert_eq!(g.servers.agenda_id(), Some(spire));
+        pick(&mut g, |a| a.answer == Some(false));
+        assert!(g.run.is_none());
+        assert!(!g.effect.aside_access);
+        assert_eq!(menu(&g)[0].id, Some(ice));
+    }
+
+    #[test]
     fn deep_dive_excludes_only_the_accessed_copy_and_bills_the_optional_click_once() {
         let mut g = test_game(Side::Runner, &["deep_dive"], 2, 5);
         g.identities[1] = id("zahya_sadeghi_versatile_smuggler").unwrap();

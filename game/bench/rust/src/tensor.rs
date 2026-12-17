@@ -613,7 +613,7 @@ impl Encoder {
                     && (g.servers.barrier_source.is_some()
                         || crate::corp::agendas::research::ice_discount(g))
                     && g.servers.agenda_id().is_some()))
-                && (r.access_server() != "rd" || r.root)
+                && !r.deck_access(g)
             {
                 g.servers.agenda_id()
             } else if g.phase == Phase::AccessChoice

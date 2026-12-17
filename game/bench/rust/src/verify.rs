@@ -220,11 +220,7 @@ impl Checks<'_> {
             {
                 focus = json!({"id":print(id)});
                 accessing = json!({"id":print(id),"from":r.access_server(),"index":r.index});
-                if !r.outside_run
-                    && r.other_root.is_none()
-                    && r.flagship.is_none()
-                    && !g.effect.aside_access
-                {
+                if r.counted_access(g) {
                     accessing["total"] = json!(r.total);
                 }
                 if r.root
@@ -242,6 +238,7 @@ impl Checks<'_> {
                     focus["advancement"] = json!(n);
                 }
                 if r.ganked.is_some()
+                    || r.ordering_reward()
                     || (r.stolen_focus.is_some()
                         && (r.include_root
                             || g.phase == Phase::Trigger
@@ -367,10 +364,10 @@ impl Checks<'_> {
                     focus = crate::corp::agendas::focus(g);
                 }
                 if let Some(r) = &g.run
-                    && (r.access_server() != "rd" || r.root)
+                    && !r.deck_access(g)
                 {
                     accessing = json!({"id":print(g.servers.agenda_id().unwrap()),"from":r.access_server(),"index":r.index});
-                    if r.flagship.is_none() {
+                    if r.counted_access(g) {
                         accessing["total"] = json!(r.total);
                     }
                 }

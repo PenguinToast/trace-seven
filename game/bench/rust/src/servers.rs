@@ -583,6 +583,12 @@ pub(crate) fn after_echo(g: &mut Game, site: Site) -> Result<(), &'static str> {
     crate::approach::on_rez(g, site)
 }
 
+pub(crate) fn trust_rez(g: &Game) -> bool {
+    g.phase == Phase::Effect
+        && g.resolving
+            .is_some_and(|id| card(id).id == "trust_operation")
+}
+
 pub(crate) fn check_ice_rez(g: &Game, id: CardId) -> Result<(), &'static str> {
     let c = card(id);
     if !matches!(
@@ -682,6 +688,11 @@ pub(crate) fn check_ice_rez(g: &Game, id: CardId) -> Result<(), &'static str> {
             | "logjam"
     ) {
         return Err("Unsupported ice rez");
+    }
+    // Trust Operation waives all costs, including the optional
+    // forfeit discount, Bloop's harmonic and both liability choices.
+    if trust_rez(g) {
+        return Ok(());
     }
     if c.id == "biawak"
         && !matches!(g.phase, Phase::Agenda | Phase::ApproachIce)
@@ -1195,11 +1206,10 @@ fn finish(g: &mut Game, mut pending: Pending) {
     {
         // Both Poétri and a free rez of Ablative Barrier can install after
         // the initial flip. New Archives positions inherit their actual
-        // visibility, so a facedown replacement is still selectable.
+        // visibility. Recount only after the current agenda's reactions.
         let n = pending.trash.len();
         r.remaining
             .extend(g.discard[0].len() - n..g.discard[0].len());
-        r.total += n;
     }
     g.servers.installed_count += 1;
     row.push(Installed {
@@ -1238,7 +1248,13 @@ fn finish(g: &mut Game, mut pending: Pending) {
     if !pending.ice
         && let Some(grid) = note_root(g, pending.site, pending.id)
     {
-        roots::tranquility(g, grid);
+        if let Some(run) = &mut g.run
+            && run.include_root
+        {
+            run.include_grid = Some(grid.2);
+        } else {
+            roots::tranquility(g, grid);
+        }
     }
     if pending.site < 3 || card(g.identities[0]).id != "a_teia_ip_recovery" {
         return;

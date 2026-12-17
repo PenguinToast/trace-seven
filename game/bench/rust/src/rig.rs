@@ -123,6 +123,7 @@ pub struct Rig {
     pub(crate) hardware_in_run: Option<u32>,
     pub(crate) shackleton: Option<crate::servers::Site>,
     pub(crate) pending_break: Option<crate::breakers::PendingBreak>,
+    pub(crate) after_flux: Option<crate::breakers::AfterFlux>,
     pub(crate) sole_breaker: Option<usize>,
     offer: Option<offers::Offer>,
     tag: Option<tags::Pending>,
@@ -1396,6 +1397,7 @@ pub(crate) fn mute(g: &mut Game, slot: usize) -> Result<(), &'static str> {
         "rent_rioters"
             | "friend_of_a_friend"
             | "telework_contract"
+            | "juli_moreira_lee"
             | "hannah_wheels_pilintra"
             | "dr_nuka_vrolyck"
             | "eru_ayase_pessoa"
@@ -2627,6 +2629,9 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         g.rig.charge = None;
         g.phase = resume;
+        if let Some(next) = g.rig.after_flux.take() {
+            return next.resume(g);
+        }
         if resume == Phase::Trigger {
             return resume_triggers(g);
         }
@@ -4274,6 +4279,24 @@ mod tests {
         }
         play(&mut g, "play");
         assert_eq!(g.deal.runner.deck, [gamble]);
+    }
+
+    #[test]
+    fn empty_stack_shelter_leaves_a_nested_corp_install_choice_in_place() {
+        let mut g = game(&[]);
+        place(&mut g, id("lago_paranoa_shelter").unwrap(), 0, None).unwrap();
+        g.deal.runner.deck.clear();
+        g.apply(action(&g, "run")).unwrap();
+        g.phase = Phase::RootChoice;
+        g.side = Side::Corp;
+        resources::root_install(&mut g.rig, g.serial);
+        assert!(g.rig.shelter_pending);
+        resources::after_install(&mut g).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::RootChoice, Side::Corp));
+        assert!(!g.rig.shelter_pending);
+        g.deal.runner.deck.push(id("sure_gamble").unwrap());
+        resources::root_install(&mut g.rig, g.serial);
+        assert!(!g.rig.shelter_pending);
     }
 
     #[test]
@@ -7662,6 +7685,22 @@ mod tests {
         tags::removed(&mut g);
         assert_eq!(g.credits[RUNNER], before + 1);
         assert_eq!(basic_draw(&mut g), 2);
+    }
+
+    #[test]
+    fn klevetnik_suspends_julis_click_refund_without_spending_power() {
+        let mut g = game(&["juli_moreira_lee", "telework_contract"]);
+        play(&mut g, "play");
+        play(&mut g, "play");
+        mute(&mut g, 0).unwrap();
+        play(&mut g, "ability");
+        assert_eq!(g.rig.first_resource, Some(g.serial));
+        assert_eq!((g.clicks[RUNNER], g.rig.pieces[0].power), (1, Some(4)));
+
+        g.serial += 2;
+        g.clicks[RUNNER] = 4;
+        play(&mut g, "ability");
+        assert_eq!((g.clicks[RUNNER], g.rig.pieces[0].power), (4, Some(3)));
     }
 
     #[test]

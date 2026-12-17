@@ -134,11 +134,7 @@ pub(super) fn after_reaction(g: &mut Game, id: CardId) -> Result<(), &'static st
         None => false,
     };
     if !pending {
-        if g.run.as_ref().is_some_and(|r| r.include_root) {
-            g.phase = Phase::AccessChoice;
-        } else {
-            crate::run::next(g)?;
-        }
+        crate::run::next(g)?;
     }
     Ok(())
 }
@@ -361,6 +357,13 @@ pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
             && g.phase == Phase::RootChoice
             && g.servers.prompt.is_some_and(|p| p.agenda_install()))
     {
+        return Ok(());
+    }
+    // The inclusion decision interrupts Poétri before install reactions
+    // and before any remaining steal trigger (e.g. Send a Message).
+    if poetri_install(g) && g.run.as_ref().is_some_and(|r| r.include_root) {
+        g.side = Side::Runner;
+        g.phase = Phase::AccessChoice;
         return Ok(());
     }
     // The Archives copy has already moved. Leave the score queue suspended

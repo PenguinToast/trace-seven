@@ -12,6 +12,7 @@ pub(crate) enum Resume {
     Liability(u32),
     EndLine,
     Nihilo,
+    WitchHunt,
     Operation(crate::effects::operations::TagEffect),
 }
 
@@ -169,6 +170,7 @@ impl Offer {
                 Ok(())
             }
             Resume::Operation(effect) => effect.resume(g),
+            Resume::WitchHunt => g.after_witch_removal(),
             Resume::Nihilo => {
                 g.bad_pub = g.bad_pub.saturating_sub(1);
                 g.phase = Phase::Start;
@@ -204,6 +206,45 @@ mod tests {
         g.tags = 2;
         pick(g, |a| a.kind == "run" && a.server == Some("hq"));
         pick(g, |a| a.kind == "continue");
+    }
+
+    #[test]
+    fn witch_hunt_finishes_corp_tag_removal_before_a_single_connection_offer() {
+        for tags in [0, 3] {
+            let mut g = test_game(Side::Corp, &["spin_doctor"], 0, 10);
+            g.identities = [
+                id(SYNAPSE).unwrap(),
+                id("sebastiao_souza_pessoa_activist_organizer").unwrap(),
+            ];
+            g.tags = tags;
+            g.servers.witch_turn = Some(g.serial);
+            let friend = id("friend_of_a_friend").unwrap();
+            g.deal.runner.hand = vec![friend, friend];
+            let mut runner = test_game(Side::Runner, &["valentina_ferreira_carvalho"], 4, 10);
+            pick(&mut runner, |a| a.kind == "play");
+            g.rig = runner.rig;
+            g.credits[1] = 1;
+            pick(&mut g, |a| a.kind == "end-turn");
+            if tags > 0 {
+                assert_eq!((g.phase, g.side, g.tags), (Phase::Identity, Side::Corp, 0));
+                pick(&mut g, |a| a.hand == Some(0));
+                pick(&mut g, |a| a.server == Some("new"));
+                assert!(g.deal.corp.hand.is_empty());
+            }
+            assert_eq!(
+                (g.phase, g.side, g.tags),
+                (Phase::RigChoice, Side::Runner, 3)
+            );
+            assert_eq!(g.credits[1], 1); // Valentina only pays on a Runner removal.
+            let mut declined = g.clone();
+            pick(&mut declined, |a| a.mode == Some("decline"));
+            assert_eq!((declined.phase, declined.side), (Phase::End, Side::Corp));
+            pick(&mut g, |a| a.hand == Some(1));
+            assert_eq!((g.phase, g.side, g.tags), (Phase::End, Side::Corp, 3));
+            assert_eq!(g.credits[1], 0);
+            assert_eq!(g.deal.runner.hand, [friend]);
+            assert_eq!(g.rig.pieces[1].id, friend);
+        }
     }
 
     #[test]

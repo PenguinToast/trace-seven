@@ -692,3 +692,16 @@ The expanded TypeScript replay of all 36 replacements matched 34,520 steps. All 
 A manual Boomerang activation marks each selected subroutine immediately. Emit the break effects once the activation ends, including the optional Done choice. The active player's reactions resolve first. During the Runner's turn this can put credits from The Tungsten Tailor or a complete break into the pool before Gold Farmer takes them. GameNET receives credits only for actual losses. Automatic breaks use the same activation boundaries.
 
 Run `node --experimental-strip-types bench/rust/break_credit_probe.ts --verify EXE` on the legal Open deal. Test zero or one starting credit, then stop after one subroutine or break both. E75 failed all four branches during selection. E76 matched all 166 rule steps and compact-7 inputs. The release replay again matched 19,008 games and all 16,174,010 steps. All 775 Rust tests and Clippy passed.
+
+### E77 · New deal rotations with frozen policies
+
+Use the two Native-c2 policies at iteration 7 with `policy_probe.ts --seed audit-e --round N` for N = 17 and 23. Each rotation schedules 432 games with all 613 designs in the registrations. Use manual windows with forced passes, compact 6, CPU FP32, seed 1073, 128 slots and two streaming verifier workers. No optimizer updates. The E75s binary had the following results on these new games.
+
+| Policy | Games | Explicit stops | Completed disagreements | Accepted steps after TS recovery |
+| --- | ---: | ---: | ---: | ---: |
+| Scratch | 864 | 5 | 2 | 785,912 |
+| Imitation | 864 | 2 | 3 | 679,513 |
+
+Two completed games had the same winner and length but different policy inputs. Replay the entire game whenever the verifier disagrees. The repairs cover interrupted Archives counts, order on trash and after Poétri installs a root, visibility of set-aside accesses, free rez and Runner installs, identity and hosted suppression, charge after breaking, and tag removal at the Corp end window. `passive_probe.ts` and `flux_probe.ts` accept `--verify EXE`. Their eight legal prefixes matched 609 steps. The 12 recovered games matched all 11,510 steps and tensors after the changes.
+
+All 791 Rust tests and Clippy passed. The six original differential suites matched every supplied step. Append `.neural/audit-e/scratch .neural/audit-e/imitation` to the E75 archive replay. E77 matched 20,736 accepted transcripts including 242 recovered games, 17,639,435 steps and 9,261,748 policy inputs. This is regression coverage. An additional Open game already exposes a missing order choice when a trashed Hostile Architecture and Epiphany Analytica both match. Keep the independent verifier enabled.

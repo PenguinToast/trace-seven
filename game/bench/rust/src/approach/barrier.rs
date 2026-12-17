@@ -80,9 +80,8 @@ pub(super) fn choose(g: &mut Game, site: Site, a: Action) -> Result<(), &'static
             if r.server == "archives"
                 && let Some(i) = pick.archives
             {
-                if r.remaining.contains(&i) {
-                    r.total -= 1;
-                }
+                // Update the pending copies but preserve the stolen agenda's
+                // count through any remaining reactions (e.g. Poétrï).
                 r.remaining.retain(|&j| j != i);
                 for j in &mut r.remaining {
                     if *j > i {

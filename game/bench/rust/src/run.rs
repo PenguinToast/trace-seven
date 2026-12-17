@@ -13,6 +13,22 @@ pub(crate) struct RetainedGrid {
     pub archive: usize,
 }
 
+#[derive(Clone, Copy, Debug)]
+enum TrashStage {
+    Order(crate::servers::Site),
+    OrderPower { offer: bool },
+    Payout,
+    PayoutThenDamage,
+    PayoutThenPower,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct TrashReward {
+    id: CardId,
+    draw: bool,
+    stage: TrashStage,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Run {
     pub server: &'static str,
@@ -133,9 +149,12 @@ pub struct Run {
     pub(crate) trend: Option<(CardId, bool)>,
     // CR 7.4.6a. The Runner chooses without seeing the new root card.
     pub(crate) include_root: bool,
+    // A retained Tranquility in that same root waits for the answer.
+    pub(crate) include_grid: Option<usize>,
     // Rezzed asset in Archives, still being accessed while its Corp
-    // controller chooses a payout. Gourmand draws only after that choice.
-    trash_reward: Option<(CardId, bool)>,
+    // controller orders or resolves its payout. Gourmand draws only after
+    // the entire trash window, including damage reactions.
+    trash_reward: Option<TrashReward>,
     // HQ card chosen for Vaporframe. The accessed card remains in Archives.
     pub(crate) vaporframe: Option<usize>,
     pub(crate) recovering: bool,
@@ -270,7 +289,8 @@ impl Run {
     ) {
         match self.access_server() {
             "archives" => {
-                self.total += archives.len();
+                // Reactions still display the current card's access count.
+                // next() recounts the new Archives options between cards.
                 self.remaining.extend(archives);
             }
             "hq" => self.leave_hq(hand),
@@ -301,9 +321,16 @@ impl Run {
         }
         false
     }
+    pub(crate) fn ordering_reward(&self) -> bool {
+        matches!(
+            self.trash_reward.map(|r| r.stage),
+            Some(TrashStage::Order(_) | TrashStage::OrderPower { .. })
+        )
+    }
+
     pub fn focused(&self, g: &Game) -> Option<CardId> {
-        if let Some((id, _)) = self.trash_reward {
-            return Some(id);
+        if let Some(reward) = self.trash_reward {
+            return Some(reward.id);
         }
         let i = self.slot?;
         if g.effect.aside_access {
@@ -322,6 +349,19 @@ impl Run {
         }
     }
 
+    /// Audience is fixed at the start of access, before a steal moves the
+    /// agenda. Cards set aside from R&D are already outside the deck.
+    pub(crate) fn deck_access(&self, g: &Game) -> bool {
+        self.access_server() == "rd" && !self.root && !g.effect.aside_access
+    }
+
+    pub(crate) fn counted_access(&self, g: &Game) -> bool {
+        !self.outside_run
+            && self.other_root.is_none()
+            && self.flagship.is_none()
+            && !g.effect.aside_access
+    }
+
     pub(crate) fn visible_access(&self, g: &Game) -> Option<CardId> {
         let id = self
             .ganked
@@ -329,9 +369,7 @@ impl Run {
             .or_else(|| self.focused(g))?;
         // Only reveal an R&D access to the Corp at an explicit reveal prompt.
         if g.side == Side::Corp
-            && self.access_server() == "rd"
-            && !g.effect.aside_access
-            && !self.root
+            && self.deck_access(g)
             && !matches!(
                 card(id).id.as_str(),
                 "behold"
@@ -1526,11 +1564,12 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                     .get((r.access_server(), false, r.slot.unwrap()))
                     .unwrap()
                     .rezzed;
-            let payout = r.root
-                && matches!(
-                    p.id.as_str(),
-                    "calvin_b4l3y" | "nanoetching_matrix" | "vaporframe_fabricator"
-                )
+            let printed_payout = matches!(
+                p.id.as_str(),
+                "calvin_b4l3y" | "nanoetching_matrix" | "vaporframe_fabricator"
+            );
+            let payout = printed_payout
+                && r.root
                 && g.servers
                     .get((r.access_server(), false, r.slot.unwrap()))
                     .unwrap()
@@ -1551,19 +1590,26 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             } else if !action.access_event && !payment(g, trash_cost(g, r, p).unwrap(), action)? {
                 return Ok(());
             }
-            let (hostile, trend) = if g.run.as_ref().unwrap().root {
+            let (damage_site, trend) = if g.run.as_ref().unwrap().root {
                 first_installed_trash(g)?
             } else {
-                (false, None)
+                (None, None)
             };
+            let hostile = damage_site.is_some();
             let r = g.run.as_ref().unwrap();
             if trend.is_some()
                 && (payout || p.id == "public_access_plaza" || !g.servers.power_triggers.is_empty())
             {
                 return Err("Unsupported simultaneous Aggressive Trendsetting triggers");
             }
-            if payout && (hostile || !g.servers.power_triggers.is_empty()) {
-                return Err("Unsupported simultaneous trash payout triggers");
+            if payout {
+                let epiphany = crate::identity::corp(g) == "epiphany_analytica_nations_undivided"
+                    && g.identity.corp_used != Some(g.serial);
+                if !g.servers.power_triggers.is_empty()
+                    || (hostile && (p.id != "nanoetching_matrix" || epiphany))
+                {
+                    return Err("Unsupported simultaneous trash payout triggers");
+                }
             }
             if r.root
                 && crate::servers::roots::yakov(g, r.access_server())
@@ -1594,9 +1640,8 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 r.removed_grid = Some(r.access_server());
             }
             if r.access_server() == "archives" && r.root && r.other_root.is_none() {
-                // An upgrade trashed here enters Archives during this breach.
+                // Eligible on the next access, after this upgrade's reactions.
                 r.remaining.push(g.discard[0].len());
-                r.total += 1;
             }
             g.rig.trashed = true;
             // Manual timing offers the intrinsic trash trigger even if
@@ -1604,6 +1649,12 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             let gourmand = tool.is_some() && !lampades && !carnivore;
             let order = p.id == "public_access_plaza"
                 && crate::identity::top::order_plaza(g, id, plaza, gourmand);
+            // In manual timing even an inert printed ability is ordered.
+            // Reserve the first-trash trigger before begin_trash awards it.
+            let order_power = printed_payout && crate::identity::top::power(g);
+            if order_power && (hostile || trend.is_some() || !g.servers.power_triggers.is_empty()) {
+                return Err("Unsupported simultaneous Epiphany trash triggers");
+            }
             let can_pause = !hostile
                 && !payout
                 && trend.is_none()
@@ -1623,13 +1674,21 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 g.side = Side::Runner;
                 return Ok(());
             }
-            if payout
+            let offer = payout
                 && (p.id != "vaporframe_fabricator"
                     || crate::servers::roots::utility::installable(g)
                         .next()
-                        .is_some())
-            {
-                g.run.as_mut().unwrap().trash_reward = Some((id, gourmand));
+                        .is_some());
+            if order_power || offer {
+                g.run.as_mut().unwrap().trash_reward = Some(TrashReward {
+                    id,
+                    draw: gourmand,
+                    stage: if order_power {
+                        TrashStage::OrderPower { offer }
+                    } else {
+                        damage_site.map_or(TrashStage::Payout, TrashStage::Order)
+                    },
+                });
                 g.phase = Phase::AccessChoice;
                 g.side = Side::Corp;
                 return Ok(());
@@ -1638,15 +1697,7 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 if order || p.id == "public_access_plaza" {
                     return Err("Unsupported Hostile Architecture trash ordering");
                 }
-                g.run.as_mut().unwrap().stolen_focus = Some(id);
-                crate::encounter::reactions::meat(
-                    g,
-                    2,
-                    crate::encounter::Resume::Hostile(id, gourmand),
-                )?;
-                if g.winner.is_some() || g.phase == Phase::Damage {
-                    return Ok(());
-                }
+                return breach_cards::hostile(g, id, gourmand);
             }
             if order {
                 return Ok(());
@@ -1663,26 +1714,34 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
 /// Snapshot the active copies before moving the target. Hostile Architecture
 /// can trigger on itself, and a prior installed trash counts even if all
 /// copies were inactive at the time.
-fn first_installed_trash(g: &mut Game) -> Result<(bool, Option<CardId>), &'static str> {
+fn first_installed_trash(
+    g: &mut Game,
+) -> Result<(Option<crate::servers::Site>, Option<CardId>), &'static str> {
     if g.servers.installed_trash.replace(g.serial) == Some(g.serial) {
-        return Ok((false, None));
+        return Ok((None, None));
     }
-    let sources = crate::servers::roots::sources(g)
-        .filter(|(_, p)| card(p.id).id == "hostile_architecture")
-        .count();
+    let hostile = {
+        let mut sources = crate::servers::roots::sources(g)
+            .filter(|(_, p)| card(p.id).id == "hostile_architecture");
+        let first = sources.next().map(|(site, _)| site);
+        if sources.next().is_some() {
+            return Err("Unsupported simultaneous installed trash triggers");
+        }
+        first
+    };
     let mut agendas = g.scored[0]
         .iter()
         .copied()
         .filter(|&id| g.active == Side::Runner && card(id).id == "aggressive_trendsetting");
     let trend = agendas.next();
-    if sources > 1 || agendas.next().is_some() || (sources > 0 && trend.is_some()) {
+    if agendas.next().is_some() || (hostile.is_some() && trend.is_some()) {
         return Err("Unsupported simultaneous installed trash triggers");
     }
     if trend.is_some() && g.clicks[1] == 0 {
         g.delayed.next_clicks += 1;
-        return Ok((false, None));
+        return Ok((None, None));
     }
-    Ok((sources == 1, trend))
+    Ok((hostile, trend))
 }
 
 pub(crate) fn installed_trash(g: &mut Game) -> Result<bool, &'static str> {
@@ -1690,7 +1749,7 @@ pub(crate) fn installed_trash(g: &mut Game) -> Result<bool, &'static str> {
     if trend.is_some() {
         return Err("Unsupported Aggressive Trendsetting prompt during encounter");
     }
-    Ok(hostile)
+    Ok(hostile.is_some())
 }
 
 pub(crate) fn plaza_tag(
@@ -2516,6 +2575,130 @@ mod tests {
             (g.tags, g.side, g.phase),
             (2, Side::Runner, Phase::Response)
         );
+    }
+
+    #[test]
+    fn archives_root_trash_preserves_access_total_through_runner_order() {
+        let mut g = test_game(Side::Corp, &["mahkota_langit_grid"], 3, 5);
+        pick(&mut g, |a| a.kind == "play" && a.server == Some("archives"));
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::Action;
+        g.identities[1] = id("rene_loup_arcemont_party_animal").unwrap();
+        g.deal.runner.hand = vec![id("audrey_v2").unwrap()];
+        g.clicks[1] = 4;
+        g.credits[1] = 5;
+        pick(&mut g, |a| a.kind == "play");
+        g.run = Some(Run {
+            server: "archives",
+            roots: vec![0],
+            ..Run::default()
+        });
+        begin_access(&mut g).unwrap();
+        pick(&mut g, |a| a.access == Some("trash"));
+        assert_eq!(g.run.as_ref().unwrap().total, 1);
+        pick(&mut g, |a| {
+            a.trigger == Some("accessTrash") && a.rig.is_some()
+        });
+        let r = g.run.as_ref().unwrap();
+        assert_eq!((r.index, r.total, r.root), (2, 2, false));
+        assert_eq!(r.focused(&g), id("mahkota_langit_grid").ok());
+    }
+
+    #[test]
+    fn archives_poetri_replacement_waits_for_send_a_message_to_finish() {
+        let mut g = test_game(Side::Corp, &["whitespace", "palisade"], 3, 5);
+        pick(&mut g, |a| a.hand == Some(0) && a.server == Some("hq"));
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        let poetri = id("poetri_luxury_brands_all_the_rage").unwrap();
+        g.identities[0] = poetri;
+        g.archive(id("send_a_message").unwrap(), true);
+        g.run = Some(Run {
+            server: "archives",
+            ..Run::default()
+        });
+        begin_access(&mut g).unwrap();
+        pick(&mut g, |a| a.access == Some("steal"));
+        pick(&mut g, |a| a.id == Some(poetri));
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.server == Some("hq"));
+        pick(&mut g, |a| a.site == Some(("hq", true, 0)));
+        assert_eq!(g.run.as_ref().unwrap().total, 1);
+        pick(&mut g, |a| a.site == Some(("hq", true, 0)));
+        let r = g.run.as_ref().unwrap();
+        assert_eq!((r.index, r.total), (2, 2));
+        assert_eq!(r.focused(&g), id("whitespace").ok());
+        assert!(g.servers.sites[0].ice[0].rezzed);
+    }
+
+    #[test]
+    fn archives_ablative_install_preserves_total_until_poetri_decides() {
+        let mut g = test_game(Side::Corp, &["ablative_barrier", "whitespace"], 3, 5);
+        pick(&mut g, |a| {
+            a.hand == Some(0) && a.server == Some("archives")
+        });
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.identities[0] = id("poetri_luxury_brands_all_the_rage").unwrap();
+        g.archive(id("send_a_message").unwrap(), true);
+        g.archive(id("palisade").unwrap(), true);
+        g.run = Some(Run {
+            server: "archives",
+            ..Run::default()
+        });
+        begin_access(&mut g).unwrap();
+        pick(&mut g, |a| a.archives == Some(0));
+        pick(&mut g, |a| a.access == Some("steal"));
+        pick(&mut g, |a| a.runner_score == Some(0));
+        pick(&mut g, |a| a.site == Some(("archives", true, 0)));
+        pick(&mut g, |a| a.archives == Some(0));
+        pick(&mut g, |a| a.server == Some("hq"));
+        let r = g.run.as_ref().unwrap();
+        assert!(r.remaining.is_empty());
+        assert_eq!((r.index, r.total), (1, 2));
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn esa_sabotage_recounts_archives_after_the_last_damage_reaction() {
+        let mut g = test_game(Side::Runner, &["steelskin_scarring"], 4, 0);
+        g.identities = [
+            id("thule_subsea_safety_below").unwrap(),
+            id("esa_afontov_eco_insurrectionist").unwrap(),
+        ];
+        g.deal.corp.hand = vec![id("seamless_launch").unwrap()];
+        g.archive(id("salvo_testing").unwrap(), false);
+        g.archive(id("hedge_fund").unwrap(), false);
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("archives"));
+        for _ in 0..7 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        pick(&mut g, |a| a.archives == Some(0));
+        pick(&mut g, |a| a.access == Some("steal"));
+        pick(&mut g, |a| a.trigger == Some("damage"));
+        pick(&mut g, |a| a.answer == Some(true));
+        for from_hand in [false, true] {
+            let mut branch = g.clone();
+            pick(&mut branch, |a| {
+                if from_hand {
+                    a.hand == Some(0)
+                } else {
+                    a.mode == Some("decline")
+                }
+            });
+            let r = branch.run.as_ref().unwrap();
+            assert_eq!(branch.phase, Phase::Damage);
+            assert_eq!((r.index, r.total), (1, 2));
+            assert_eq!(branch.archives_public, [true, false, false]);
+            // Steelskin resolves before the next card is selected.
+            pick(&mut branch, |a| a.answer == Some(false));
+            pick(&mut branch, |a| a.archives == Some(1));
+            let r = branch.run.as_ref().unwrap();
+            assert_eq!((r.index, r.total), (2, 4));
+            assert_eq!(r.focused(&branch), Some(branch.discard[0][1]));
+        }
     }
 
     #[test]
