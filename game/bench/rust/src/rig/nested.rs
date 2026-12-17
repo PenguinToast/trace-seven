@@ -1307,6 +1307,76 @@ mod tests {
     }
 
     #[test]
+    fn arissana_tracks_muse_when_its_child_replaces_an_earlier_program() {
+        let mut g = test_game(Side::Runner, &["cupellation", "muse", "propeller"], 4, 15);
+        g.identities[RUNNER] = id("arissana_rocha_nahu_street_artist").unwrap();
+        install_first(&mut g);
+        pass(&mut g);
+        pass(&mut g);
+        pick(&mut g, |a| a.kind == "run");
+        pick(&mut g, |a| a.kind == "ability");
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.mode == Some("decline"));
+        pick(&mut g, |a| a.first_option.is_none());
+        pick(&mut g, |a| a.hand == Some(0));
+        assert_eq!(choice_phase(&g), "initiation");
+        assert!(!g.rig.arissana_pending);
+        pick(&mut g, |a| a.rig == Some(0));
+        assert_eq!(g.phase, Phase::Initiation);
+        assert_eq!(g.rig.temporary_program, Some(0));
+        assert_eq!(g.rig.nested.child(0), Some(1));
+        crate::run::finish(&mut g);
+        assert!(g.rig.pieces.is_empty());
+        assert_eq!(
+            g.discard[RUNNER],
+            ["cupellation", "muse", "propeller"].map(|name| id(name).unwrap())
+        );
+    }
+
+    #[test]
+    fn arissana_never_marks_the_trojan_found_by_muse() {
+        let mut g = test_game(Side::Runner, &["muse", "botulus"], 4, 15);
+        g.identities[RUNNER] = id("arissana_rocha_nahu_street_artist").unwrap();
+        g.servers.sites[0].ice.push(crate::servers::Installed {
+            instance: 1,
+            faceup_agenda: false,
+            id: id("palisade").unwrap(),
+            rezzed: false,
+            advancement: 0,
+            credit: 0,
+            power: 0,
+            extra: Default::default(),
+            serial: 1,
+            seen: false,
+        });
+        pick(&mut g, |a| a.kind == "run");
+        pick(&mut g, |a| a.kind == "ability");
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.first_option.is_none());
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.site == Some(("hq", true, 0)));
+        // The trojan's host is the ice. Its program review may remove
+        // Muse itself before the identity finishes resolving.
+        for remove in [true, false] {
+            let mut branch = g.clone();
+            pick(&mut branch, |a| {
+                if remove {
+                    a.rig == Some(0)
+                } else {
+                    a.mode == Some("decline")
+                }
+            });
+            assert_eq!(branch.phase, Phase::Initiation);
+            assert_eq!(branch.rig.arissana_pending, !remove);
+            crate::run::finish(&mut branch);
+            assert_eq!(branch.discard[RUNNER], [id("muse").unwrap()]);
+            assert_eq!(branch.rig.pieces.len(), 1);
+            assert_eq!(branch.rig.pieces[0].id, id("botulus").unwrap());
+            assert_eq!(branch.rig.pieces[0].host, Some(("hq", true, 0)));
+        }
+    }
+
+    #[test]
     fn muse_rebases_while_pending_and_trashes_its_installed_child() {
         let mut g = test_game(Side::Runner, &["cupellation", "muse", "propeller"], 4, 15);
         install_first(&mut g);

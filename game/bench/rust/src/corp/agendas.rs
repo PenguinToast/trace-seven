@@ -162,6 +162,10 @@ pub(crate) fn powers(g: &Game) -> bool {
     matches!(g.identity.agendas.install, Some(Pick::Powers(..)))
 }
 
+pub(crate) fn hybrid_install(g: &Game) -> bool {
+    matches!(g.identity.agendas.install, Some(Pick::Hybrid(Some(_))))
+}
+
 impl Pick {
     fn card(self, g: &Game) -> Option<CardId> {
         match self {
@@ -312,6 +316,7 @@ impl Pick {
                 let identity = card(g.identities[0]).id.as_str();
                 if (identity == crate::identity::BANGUN && card(target).kind == Kind::Agenda)
                     || (identity == "a_teia_ip_recovery"
+                        && card(target).id == "stoke_the_embers"
                         && a.server
                             .is_some_and(|s| s == "new" || s.starts_with("remote")))
                 {
@@ -349,6 +354,16 @@ pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
     }
     if g.phase == Phase::Replace {
         return Ok(());
+    }
+    // The Archives copy has already moved. Leave the score queue suspended
+    // through A Teia's offer and any replacement on the second install.
+    if hybrid_install(g) && card(g.identities[0]).id == "a_teia_ip_recovery" {
+        if crate::rig::resources::waits(g) {
+            return Err("Unsupported Shelter during A Teia Hybrid Release");
+        }
+        if g.phase == Phase::Teia {
+            return Ok(());
+        }
     }
     if !matches!(g.phase, Phase::Effect | Phase::Agenda | Phase::Response) {
         return Err("Unsupported nested agenda install trigger");
@@ -1144,6 +1159,65 @@ mod tests {
         let mut menu = Vec::new();
         g.actions(&mut menu);
         g.apply(menu.into_iter().find(predicate).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn hybrid_resumes_scoring_after_teia_declines_installs_or_replaces_ice() {
+        let mut g = crate::menu::test_game(
+            Side::Corp,
+            &["tithe", "hybrid_release", "offworld_office", "palisade"],
+            3,
+            10,
+        );
+        choose(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        for _ in 0..2 {
+            choose(&mut g, |a| a.kind == "continue");
+        }
+        choose(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        g.identities[0] = id("a_teia_ip_recovery").unwrap();
+        g.serial += 2;
+        g.servers.sites[4].root[0].advancement = 2;
+        let regenesis = id("regenesis").unwrap();
+        g.archive(regenesis, false);
+        let budget = (g.clicks[0], g.credits[0]);
+        choose(&mut g, |a| a.kind == "score");
+        choose(&mut g, |a| a.archives == Some(0));
+        let mut empty = g.clone();
+        empty.deal.corp.hand.clear();
+        choose(&mut empty, |a| a.server == Some("new"));
+        choose(&mut g, |a| a.server == Some("new"));
+        assert_eq!(g.phase, Phase::Teia);
+        assert!(hybrid_install(&g));
+        assert!(g.discard[0].is_empty());
+        let mut decline = g.clone();
+        choose(&mut decline, |a| a.mode == Some("decline"));
+        let mut agenda = g.clone();
+        choose(&mut agenda, |a| {
+            a.hand == Some(0) && a.fixed_server == Some("remote1")
+        });
+        let original = ("remote3", false, 0);
+        let bonus = ("remote1", false, 0);
+        assert_eq!(
+            agenda.servers.get(bonus).unwrap().id,
+            id("offworld_office").unwrap()
+        );
+        assert!(agenda.servers.teia_no_score(bonus, agenda.serial));
+        choose(&mut g, |a| {
+            a.hand == Some(1) && a.fixed_server == Some("remote1")
+        });
+        assert_eq!(g.phase, Phase::Replace);
+        assert!(hybrid_install(&g));
+        choose(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!(g.servers.sites[3].ice.len(), 2);
+        for done in [empty, decline, agenda, g] {
+            assert!(!hybrid_install(&done));
+            assert!(done.servers.agenda_id().is_none());
+            assert_eq!(done.phase, Phase::Response);
+            assert_eq!((done.clicks[0], done.credits[0]), budget);
+            assert_eq!(done.scored[0], [id("hybrid_release").unwrap()]);
+            assert_eq!(done.servers.get(original).unwrap().id, regenesis);
+            assert!(!done.servers.teia_no_score(original, done.serial));
+        }
     }
 
     #[test]
