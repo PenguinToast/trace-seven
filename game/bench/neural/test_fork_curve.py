@@ -246,6 +246,54 @@ class ForkTest(unittest.TestCase):
     def test_main_credit_change_requires_matching_first_rollout_and_verified_settings(self):
         self.check_credit('main_credit', None, .2)
 
+    def test_critic_mix_checks_actor_inputs_logs_and_both_branches(self):
+        for bad in (True, -.01, 1.01, float('nan')):
+            with self.assertRaisesRegex(ValueError, 'Terminal mixture'):
+                list(schedule(8192, 2048, terminal_mix=bad))
+        other = self.base.parent / 'critic'
+        self.study(other, False)
+        for directory, mix in [(self.base, 0.), (other, .15)]:
+            plan = read(directory / 'experiment.json')
+            plan['fixed']['terminal_mix'] = mix
+            steps = list(schedule(32, 8, terminal_mix=mix))
+            self.assertEqual([s for s in steps if s['start'] >= 16],
+                             [dict(s, terminal_mix=mix) for s in plan['steps']])
+            for step in plan['steps']:
+                step['terminal_mix'] = mix
+                path = directory / f"{step['lane']}-{step['end']:06d}.json"
+                block = read(path)
+                block.update(terminal_mix=mix, log=path.stem + '.log')
+                records = [dict(teacher_free=step['lane'] == 'scratch',
+                                used_terminal_mix=bool(mix), terminal_mix=mix)]
+                for i, assignment in enumerate(block['assignments']):
+                    same = i == 0 and step['start'] == 16
+                    actor = 'b'*64 if same or not mix else 'c'*64
+                    records.append(dict(ordinary_finishes={}, schedule=assignment,
+                                        rollout_sha256=actor, actor_sha256=actor, terminal_mix=mix,
+                                        terminal_stats={seat: dict.fromkeys(('0-19', '20-79', '80+'), {})
+                                                        for seat in ('corp', 'runner')}))
+                (directory / block['log']).write_text('\n'.join(map(json.dumps, records)))
+                block['critic'] = [dict(actor_sha256=r['actor_sha256'], stats=r['terminal_stats'])
+                                   for r in records[1:]]
+                write(path, block)
+            write(directory / 'experiment.json', plan)
+        result = compare(self.base, other)
+        for lane in LANES:
+            trial = result['lanes'][lane]
+            self.assertEqual(trial['initial_actor'], 'b'*64)
+            self.assertIn('scripted', {r['group'] for r in trial['rows']})
+        path = other / 'scratch-000024.json'
+        block = read(path)
+        block['critic'][0]['actor_sha256'] = 'd'*64
+        write(path, block)
+        with self.assertRaisesRegex(ValueError, 'Actor advantages'):
+            compare(self.base, other)
+        block['critic'][0]['actor_sha256'] = 'b'*64
+        block['terminal_mix'] = 0.
+        write(path, block)
+        with self.assertRaisesRegex(ValueError, 'Unverified or incomplete training block'):
+            compare(self.base, other)
+
     def test_runner_barrier_matches_first_rollouts_and_checks_both_lanes_and_every_epoch(self):
         other = self.base.parent / 'barrier'
         self.study(other, False)

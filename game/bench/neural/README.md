@@ -375,3 +375,17 @@ Prefix the second or third command with `ncu --replay-mode app-range --nvtx --nv
 - `trace7-update/` encloses the fourth PPO minibatch including gather, backward, clipping and AdamW. The two passes start from identical weights, moments and block order. The marked pass must reproduce all epoch metrics and the final model and optimizer digest.
 
 Do not combine the external profiler with PyTorch tracing. Counter samples cover the selected work only. Measure wall time separately over a complete unprofiled trial.
+
+### Terminal outcome in the critic
+
+For the matched Scratch forks start from the 131,072-game anchor. Use identical source, optimizer, seed, registered pairs, frozen opponents and development controls. Pass `--terminal-mix 0` on the control and `--terminal-mix .15` plus `--initial-panels CONTROL` on the treatment. With the [Archive-a common arguments](study.md#how-old-should-the-training-opponent-be), change the endpoint to 135168, deal name to terminal-a and control directory to .neural/terminal-a-controls. Add `--lane scratch`. Omit the archive lag. Compare using `python -B bench/neural/fork_curve.py CONTROL TREATMENT`.
+
+Only complete ordinary-game critic targets change. Blend the result once after computing the original lambda returns and actor advantages. Exercises keep their original targets. Do not combine with point shaping. The zero arm collects the same diagnostics while leaving the targets untouched. Omitting the flag preserves previous runs. Each credited sequence retains its own deciding seat. The report checks identical first-rollout hashes, actor advantages and initial forecast diagnostics. The `scripted` rows combine Medium and Guarded on each deal. Also examine the frozen network and Hard independently.
+
+### Numerical drift after a faster training update
+
+```sh
+python -B bench/neural/catalogue_probe.py .neural/native-c2/scratch --device cuda --exe EXE --runtime BUN --audit-workers 8 --games 128 --holdout 32 --epochs 1 --repeat 2
+```
+
+Repeat on Imitation. Compare dense indexing with embedding lookup on the computed catalogue using the same rollout, initial weights, optimizer and ordered PPO batches. Each method must reproduce its own updates exactly. Score the resulting models and the anchor on a second audited set of fixed histories with a fresh seed and no identical registration in the fit set or repeated within the probe. Each network advances its own recurrent state. The comparison uses FP32 at unit temperature, with KL from reference to candidate, top-action changes inside and outside a one-point probability margin, and value drift by seat. This tests sensitivity on the same positions. Use live development matches to evaluate playing strength.
