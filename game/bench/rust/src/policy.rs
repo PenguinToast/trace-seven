@@ -27,15 +27,13 @@ fn push(out: &mut Vec<u8>, words: &[u32]) {
 pub(super) fn stream(
     spec: &Workload,
     pairs: &[[Deck; 2]],
+    provisional: bool,
     mut input: impl Read,
     mut output: impl Write,
 ) -> Result<(), String> {
     let width = spec.parallel.min(spec.games);
-    let (magic, terminal) = if spec.forced_passes {
-        (MAGIC + 1, 4)
-    } else {
-        (MAGIC, 3)
-    };
+    let magic = MAGIC + 2 * u32::from(provisional) + u32::from(spec.forced_passes);
+    let terminal = if spec.forced_passes { 4 } else { 3 };
     let mut slots: Vec<Option<Slot>> = (0..width).map(|_| None).collect();
     let lists: Vec<_> = pairs.iter().map(registrations).collect();
     let mut encoder = Encoder::default();
@@ -119,24 +117,21 @@ pub(super) fn stream(
         for (slot, i) in slots.iter_mut().filter(|s| s.is_some()).zip(choices) {
             let s = slot.as_mut().unwrap();
             s.previous[s.game.side as usize] = Some(s.actions[i]);
-            s.game
-                .apply(s.menu[i])
-                .map_err(|e| format!("deal {} step {}: {e}", s.deal, s.steps))?;
-            s.steps += 1;
-            s.menu.clear();
-            // Always resolve every rules window. Only an unconditional
-            // continue with no competing legal action bypasses the network.
-            while spec.forced_passes && s.game.winner.is_none() && s.steps < 6000 {
-                s.game.actions(&mut s.menu);
-                if s.menu.len() != 1 || s.menu[0].kind != "continue" {
-                    break;
+            if let Err(reason) = s.advance(i, spec.forced_passes) {
+                if !provisional
+                    || !(reason.starts_with("Unsupported ") || reason.starts_with("Unimplemented "))
+                {
+                    return Err(format!("deal {} step {}: {reason}", s.deal, s.steps));
                 }
-                s.game
-                    .apply(s.menu[0])
-                    .map_err(|e| format!("deal {} step {}: {e}", s.deal, s.steps))?;
-                s.steps += 1;
-                s.passes += 1;
-                s.menu.clear();
+                // Code 2 retires this slot. Discard both seats and replay
+                // the same deal from the start in TypeScript.
+                eprintln!("shadow replay deal {} step {}: {reason}", s.deal, s.steps);
+                done.extend([s.deal as u32, 2, s.steps]);
+                if spec.forced_passes {
+                    done.push(s.passes);
+                }
+                *slot = None;
+                continue;
             }
             if let Some(side) = s.game.winner {
                 done.extend([s.deal as u32, side as u32, s.steps]);
@@ -146,5 +141,26 @@ pub(super) fn stream(
                 *slot = None;
             }
         }
+    }
+}
+
+impl Slot {
+    fn advance(&mut self, i: usize, bypass: bool) -> Result<(), &'static str> {
+        // Count every attempted choice, even on a retired slot.
+        self.steps += 1;
+        self.game.apply(self.menu[i])?;
+        self.menu.clear();
+        // Only an unconditional Continue can bypass the network.
+        while bypass && self.game.winner.is_none() && self.steps < 6000 {
+            self.game.actions(&mut self.menu);
+            if self.menu.len() != 1 || self.menu[0].kind != "continue" {
+                break;
+            }
+            self.steps += 1;
+            self.passes += 1;
+            self.game.apply(self.menu[0])?;
+            self.menu.clear();
+        }
+        Ok(())
     }
 }

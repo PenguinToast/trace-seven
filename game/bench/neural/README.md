@@ -2,7 +2,7 @@
 
 Run these commands from `game/`. This is an offline experiment. It uses the real Match engine and both registered decklists. It needs no database, saves, server, network service or recordings of people. The browser and production bots do not load PyTorch or these weights.
 
-See the [paired training experiments](study.md), [independent belief model and search comparison](search.md), and [native simulator work](../rust/README.md). Full-pool training and strength measurements use the TypeScript referee. The [native PPO parity experiment](../rust/README.md#manual-policy-and-ppo-parity) uses a separate input schema and a restricted set of registered lists.
+See the [paired training experiments](study.md), [independent belief model and search comparison](search.md), and [native simulator work](../rust/README.md). Full-pool training and strength measurements use the TypeScript referee. The [native PPO parity experiment](../rust/README.md#manual-policy-and-ppo-parity) uses a separate input schema and a restricted set of registered lists. The [audited simulator](../rust/README.md#audited-mixed-deck-rollouts) supports mixed lists by replaying every game through TypeScript before a PPO update.
 
 ## First run
 

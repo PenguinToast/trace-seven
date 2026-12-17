@@ -23,6 +23,7 @@ pub struct Encounter {
     // Non-native rows prepended by Stick and Poke use the same public
     // indices for breaking and firing, but never consume printed limits.
     pub(crate) before: u8,
+    pub(crate) after: u8,
     pub(crate) first_by_decoder: bool,
     bankhar: bool,
     pub broken: u32,
@@ -57,6 +58,7 @@ enum Pending {
     // The program stays installed until the Corp has picked the resource.
     Colossus(Option<usize>),
     TrashAny,
+    Thunderbolt,
     Sorocaban(Kind),
     Biawak(Kind),
     Bounce,
@@ -255,6 +257,12 @@ fn enter(g: &mut Game, site: Site, outer: Option<Box<Encounter>>) -> Result<(), 
         "echo" => p.power,
         _ => card(ice).printed.rows,
     };
+    let after = if suppressed {
+        0
+    } else {
+        g.run.as_ref().unwrap().extra_rows(p.instance)
+    };
+    let count = count.checked_add(after).ok_or("Too many subroutines")?;
     if (count == 0 && name != "konjin") || count > 31 {
         return Err("Unsupported number of ice subroutines");
     }
@@ -270,6 +278,7 @@ fn enter(g: &mut Game, site: Site, outer: Option<Box<Encounter>>) -> Result<(), 
         ice,
         count,
         before: 0,
+        after,
         first_by_decoder: false,
         bankhar,
         broken: 0,
@@ -512,6 +521,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 | Pending::TrashSupport
                 | Pending::Boto
                 | Pending::TrashAny
+                | Pending::Thunderbolt
                 | Pending::Colossus(_)
                 | Pending::Sorocaban(_)
                 | Pending::Biawak(_)
@@ -620,6 +630,7 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
             return;
         }
         Pending::TrashAny
+        | Pending::Thunderbolt
         | Pending::Colossus(_)
         | Pending::Bounce
         | Pending::TrashSupport
@@ -644,15 +655,21 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
                     .map(|(i, p)| Action {
                         rig: Some(i),
                         id: Some(p.id),
-                        purpose: (!matches!(current(g).pending, Pending::Bounce))
-                            .then_some("trash"),
+                        purpose: (!matches!(
+                            current(g).pending,
+                            Pending::Bounce | Pending::Thunderbolt
+                        ))
+                        .then_some("trash"),
                         ..pick
                     }),
             );
-            if matches!(current(g).pending, Pending::Biawak(_)) {
+            if matches!(
+                current(g).pending,
+                Pending::Biawak(_) | Pending::Thunderbolt
+            ) {
                 out.push(Action {
                     kind: "choice",
-                    purpose: Some("trash"),
+                    purpose: matches!(current(g).pending, Pending::Biawak(_)).then_some("trash"),
                     mode: Some("decline"),
                     ..Default::default()
                 });
@@ -883,6 +900,23 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 resource -= usize::from(i < resource);
             }
             crate::servers::roots::corp_trash(g, resource)?;
+        }
+        Pending::Thunderbolt => {
+            let Some(i) = a.rig else {
+                current_mut(g).pending = Pending::None;
+                g.phase = Phase::EncounterIce;
+                return crate::rig::Stop::Fire.attempt(g);
+            };
+            if g.rig.pieces[i].host == Some(current(g).site)
+                || g.rig.nested.child(i).is_some()
+                || !g.rig.nested.held(i).is_empty()
+            {
+                return Err("Unsupported hosted trash for Thunderbolt");
+            }
+            crate::rig::trash_source(g, i);
+            if g.rig.memory() > g.rig.max_memory() || usize::from(g.core) > g.rig.hand_limit() {
+                return Err("Unsupported Runner limit change after Thunderbolt");
+            }
         }
         Pending::TrashAny | Pending::TrashSupport | Pending::Sorocaban(_) => {
             if matches!(current(g).pending, Pending::Sorocaban(_)) {
@@ -1201,6 +1235,14 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             continue;
         }
         let before = current(g).before;
+        if i >= current(g).count - current(g).after {
+            if g.rig.pieces.is_empty() {
+                return crate::rig::Stop::Fire.attempt(g);
+            }
+            ask(g, Pending::Thunderbolt)?;
+            g.side = Side::Runner;
+            return Ok(());
+        }
         if i < before {
             if take(g, 1, false, Side::Corp, Resume::StickAndPoke)? {
                 return Ok(());
@@ -1789,7 +1831,9 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
     if name == "vertigo" && g.clicks[1] == 0 {
         g.run.as_mut().unwrap().access_lock = true;
     }
-    if name == "congratulations" {
+    let congratulations =
+        name == "congratulations" && !crate::rig::hosts::attached(g, current(g).site, "hush");
+    if congratulations {
         g.credits[0] += 1;
     }
     passed(g);
@@ -1797,7 +1841,7 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
     let tag = pass_tag && !crate::rig::hosts::attached(g, site, "hush");
     crate::approach::pass_click(g, site, swap)?;
     crate::rig::outer_pass(g, tag)?;
-    crate::servers::roots::agendas::pass(g, site, tag || swap || name == "congratulations")?;
+    crate::servers::roots::agendas::pass(g, site, tag || swap || congratulations)?;
     if tag && g.run.as_ref().unwrap().pass_click.is_some() {
         // The active Runner resolves Pichação before the Corp's tag.
         current_mut(g).pending = Pending::PassTag;
@@ -2088,6 +2132,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
             | Pending::Boto
             | Pending::Drain
             | Pending::TrashAny
+            | Pending::Thunderbolt
             | Pending::Colossus(_)
             | Pending::Sorocaban(_)
             | Pending::Biawak(_)

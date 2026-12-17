@@ -27,7 +27,7 @@ fn forced_passes_preserve_every_choice_and_terminal() {
         };
         let mut wire = Vec::new();
         let actions = [0u8; 4 * 6000];
-        policy::stream(&spec, &[lists()], &actions[..], &mut wire).unwrap();
+        policy::stream(&spec, &[lists()], false, &actions[..], &mut wire).unwrap();
         let mut frames = wire.as_slice();
         let mut menus = Vec::new();
         let mut passes = 0;
@@ -290,7 +290,7 @@ fn policy_memory_is_private_to_each_seat_and_resets_when_a_slot_is_reused() {
     picks[4] = 1;
     picks[8] = 1;
     let mut wire = Vec::new();
-    policy::stream(&spec, &[lists()], &picks[..], &mut wire).unwrap();
+    policy::stream(&spec, &[lists()], false, &picks[..], &mut wire).unwrap();
 
     let mut frames = wire.as_slice();
     let mut steps = [0; 3];

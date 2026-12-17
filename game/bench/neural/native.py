@@ -19,6 +19,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import play
+from native_audit import audit_games, replace_games
 from inference import RolloutGraphs
 from learning import Sequence, credit, epoch
 from model import Policy, schema, save, load
@@ -39,7 +40,9 @@ def read(pipe, size):
 
 
 class Driver:
-    def __init__(self, process, jobs, width, forced_passes=False):
+    def __init__(self, process, jobs, width, forced_passes=False, *, shadow=False, audit=False):
+        self.shadow = shadow
+        self.hashes = [hashlib.sha256() for _ in jobs] if shadow or audit else None
         self.process, self.jobs, self.width = process, jobs, width
         self.forced_passes = forced_passes
         self.started, self.remaining = 0, [len(jobs)]
@@ -51,7 +54,7 @@ class Driver:
             raise RuntimeError('Out-of-order policy frame')
         source = self.process.stdout
         magic, size, n, done = HEADER.unpack(read(source, HEADER.size))
-        if (magic != POLICY_MAGIC + self.forced_passes or size > 2**29 or done > len(self.active)
+        if (magic != POLICY_MAGIC + 2*self.shadow + self.forced_passes or size > 2**29 or done > len(self.active)
                 or n != min(self.width, self.remaining[0] - done)):
             raise ValueError('Invalid manual policy header')
         buf = read(source, size)
@@ -63,11 +66,13 @@ class Driver:
             if self.forced_passes:
                 passes = int.from_bytes(buf[offset:offset+4], 'little')
                 offset += 4
-            if deal not in self.active or side > 1 or len(self.trace[deal]) + passes != steps or steps > 6000:
+            if (deal not in self.active or side > (2 if self.shadow else 1)
+                    or len(self.trace[deal]) + passes != steps or not 0 < steps <= 6000):
                 raise ValueError('Invalid terminal or incomplete episode')
             self.active.remove(deal)
             self.remaining[0] -= 1
-            results.append(dict(i=deal, winner=SEATS[side], steps=steps))
+            # None discards both provisional seats inside arena.play.
+            results.append(dict(i=deal, winner=SEATS[side] if side < 2 else None, steps=steps))
             if self.forced_passes:
                 results[-1]['forced_passes'] = passes
         seen = set()
@@ -91,6 +96,9 @@ class Driver:
                 raise ValueError('Invalid compact observation or privileged label')
             side = SEATS[row[4]]
             batch.append(dict(i=deal, side=side, pilot=self.jobs[deal][side], row=data))
+            if self.hashes is not None:
+                self.hashes[deal].update(len(data).to_bytes(4, 'little'))
+                self.hashes[deal].update(data)
             self.pending.append((deal, int(row[1])))
         if seen != self.active or offset != len(buf):
             raise ValueError('Incomplete manual frame')
@@ -104,31 +112,41 @@ class Driver:
                 raise ValueError('Illegal menu index')
         for (deal, _), answer in zip(self.pending, answers, strict=True):
             self.trace[deal].append(int(answer))
+            if self.hashes is not None:
+                self.hashes[deal].update(int(answer).to_bytes(4, 'little'))
         self.process.stdin.write(np.asarray(answers, dtype='<u4').tobytes())
         self.process.stdin.flush()
         self.pending.clear()
 
 
 class Manual:
-    def __init__(self, workload, exe, reference=False):
+    def __init__(self, workload, exe, reference=False, *, shadow=False, retry=None):
+        if (shadow and reference) or (retry is not None and not reference):
+            raise ValueError('Only TypeScript can replay a retired deal')
+        self.shadow, self.retry = shadow, retry
+        self.digests = None
         self.workload = workload
         self.spec = json.loads(workload.read_bytes())
         self.exe, self.reference = exe, reference
         self.trace = None
+        if self.spec.get('ordinals') != retry:
+            raise ValueError('Unexpected retry ordinals')
 
     @contextmanager
     def __call__(self, command, config, jobs, pool):
-        if (pool or config['version'] != 2 or config.get('workers', 1) != 1 or config.get('supervise')
+        ids = self.retry if self.retry is not None else range(len(jobs))
+        if (pool or len(ids) != len(jobs) or config['version'] != 2 or config.get('workers', 1) != 1 or config.get('supervise')
                 or any(config.get(k) for k in ('selective', 'search', 'refinement', 'pastStyle'))
                 or len(jobs) != self.spec['games'] or self.spec['seed'] != config['seed']
                 or self.spec['parallel'] != config['parallel'] or config['maxSteps'] != 6000
-                or any(j['index'] != i or j.get('practice') or
+                or any(j['index'] != ids[i] or j.get('practice') or
                        any(j[s] not in ('net', 'past') for s in SEATS) for i, j in enumerate(jobs))):
             raise ValueError('Incompatible manual schedule or simulator settings')
         cmd = ([*command[:-1], SCRIPT, self.workload] if self.reference else
-               [self.exe, 'policy', self.workload])
+               [self.exe, 'shadow-policy' if self.shadow else 'policy', self.workload])
         with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
-            driver = Driver(proc, jobs, self.spec['parallel'], self.spec['forced_passes'])
+            driver = Driver(proc, jobs, self.spec['parallel'], self.spec['forced_passes'],
+                            shadow=self.shadow, audit=self.retry is not None)
             try:
                 yield driver
                 if driver.remaining[0] or driver.pending:
@@ -137,6 +155,8 @@ class Manual:
                 if proc.stdout.read(1) or proc.wait() != 0:
                     raise RuntimeError('Manual simulator failed to close cleanly')
                 self.trace = driver.trace
+                if driver.hashes is not None:
+                    self.digests = [h.hexdigest() for h in driver.hashes]
             finally:
                 if proc.poll() is None:
                     proc.kill()
@@ -185,17 +205,47 @@ def run(args):
         info = dict(source, forced_passes=args.forced_passes,
                     seed=source['seed'] if i == 0 else f"{source['seed']}/epoch-{i}")
         info.pop('result', None)
+        if args.audit_workers:
+            info.setdefault('mode', 'policy')
+            info.setdefault('warmup', 0)
         file = args.output / f'{i:04d}.json'
         file.write_text(json.dumps(info), encoding='utf8')
-        sim = Manual(file, args.exe, args.reference)
+        sim = Manual(file, args.exe, args.reference, shadow=bool(args.audit_workers))
         settings = dict(runtime=args.runtime, parallel=info['parallel'], seed=info['seed'], maxSteps=6000,
                         profile=True, bf16=args.bf16)
         jobs = [dict(index=j, corp='net', runner='net') for j in range(info['games'])]
         start = perf_counter()
         results, trajectories = play(settings, jobs, {'net': model}, sample=True, record=True,
                                      simulator=sim, graphs=graphs)
+        choices = file.with_suffix('.choices.json')
+        choices.write_text(json.dumps(sim.trace), encoding='utf8')
+        if args.audit_workers:
+            native_seconds = perf_counter() - start
+            retired = [j for j, result in enumerate(results) if result['winner'] is None]
+            if retired:
+                # Re-run entire games with fresh recurrent states, the same weights,
+                # global deal IDs and seat RNG streams, before the first optimizer step.
+                choices.rename(file.with_suffix('.provisional.json'))
+                subset = file.with_suffix('.retry.json')
+                width = min(len(retired), info['parallel'])
+                retry_spec = dict(info, games=len(retired), parallel=width, ordinals=retired,
+                                  pairs=[info['pairs'][j % len(info['pairs'])] for j in retired])
+                subset.write_text(json.dumps(retry_spec), encoding='utf8')
+                retry = Manual(subset, args.exe, True, retry=retired)
+                recovered, fresh = play(dict(settings, parallel=width), [jobs[j] for j in retired],
+                                        {'net': model}, sample=True, record=True, simulator=retry, graphs=graphs)
+                trajectories = replace_games(results, trajectories, sim, recovered, fresh, retry)
+                choices.write_text(json.dumps(sim.trace), encoding='utf8')
+            before_check = perf_counter()
+            report = audit_games(file, args.runtime, args.audit_workers, results, sim.trace, sim.digests)
+            if json.loads(file.read_bytes()) != sim.spec:
+                raise ValueError('Manual schedule changed during replay')
+            checked = dict(native_s=native_seconds, replayed=retired, checked=report,
+                           recovery_s=before_check-start-native_seconds, audit_s=perf_counter()-before_check)
+            file.with_suffix('.audit.json').write_text(json.dumps(checked), encoding='utf8')
+            print(json.dumps(dict(native_s=native_seconds, replayed=retired, verified=len(report),
+                                  recovery_s=checked['recovery_s'], audit_s=checked['audit_s'])), flush=True)
         elapsed = perf_counter() - start
-        (args.output / f'{i:04d}.choices.json').write_text(json.dumps(sim.trace), encoding='utf8')
         sequences = []
         digest = hashlib.sha256(json.dumps(results, sort_keys=True).encode())
         decisions = 0
@@ -226,7 +276,10 @@ if __name__ == '__main__':
     p.add_argument('output', type=Path)
     p.add_argument('--exe', type=Path, default=SCRIPT.parent / 'target' / 'release' / ('trace7-sim.exe' if os.name == 'nt' else 'trace7-sim'))
     p.add_argument('--runtime', default='node')
-    p.add_argument('--reference', action='store_true')
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument('--reference', action='store_true')
+    mode.add_argument('--audit-workers', type=int, default=0,
+                      help='Use the provisional mixed-deck simulator and require TS verification of every game')
     p.add_argument('--forced-passes', action='store_true',
                    help='Resolve forced Continue windows without an inference step')
     p.add_argument('--checkpoint', type=Path)
@@ -244,7 +297,7 @@ if __name__ == '__main__':
     p.add_argument('--lr', type=float, default=1e-4)
     p.set_defaults(entropy=.005, kl_penalty=0., profile=True, bucket=True, belief_mode='none')
     opt = p.parse_args()
-    if (min(opt.batch, opt.length, opt.iterations) < 1 or opt.epochs < 0 or opt.lr <= 0 or
+    if (min(opt.batch, opt.length, opt.iterations) < 1 or opt.audit_workers < 0 or opt.epochs < 0 or opt.lr <= 0 or
             (opt.cuda_graphs and opt.device != 'cuda') or (opt.transfer and not opt.checkpoint)):
         p.error('Check batch, sequence, optimizer, checkpoint and device settings')
     os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')

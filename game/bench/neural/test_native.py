@@ -1,10 +1,16 @@
 from io import BytesIO
 from types import SimpleNamespace
+from unittest.mock import patch
+import hashlib
+import json
+from pathlib import Path
+import tempfile
 import unittest
 
 import numpy as np
 
 from native import Driver, HEADER, END, ROW, POLICY_MAGIC, PROFILE, initialize
+from native_audit import audit_games, replace_games
 
 
 def frame(rows, terminals=()):
@@ -28,8 +34,6 @@ def driver(data):
 
 class ManualTests(unittest.TestCase):
     def test_old_live_frames_and_compact_transfer_are_rejected(self):
-        from unittest.mock import patch
-
         rows = frame([(0, observation(0)), (1, observation(1))])
         for forced in (False, True):
             legacy = HEADER.pack(0x37545001 + forced, len(rows)-16, 2, 0) + rows[16:]
@@ -74,6 +78,55 @@ class ManualTests(unittest.TestCase):
         self.assertEqual(len(d.receive(0)['results']), 2)
         self.assertEqual(d.trace, [[0], [1, 0], [1]])
         self.assertEqual(d.remaining, [0])
+
+    def test_retirement_is_not_a_terminal_and_is_provisional_only(self):
+        first = frame([(0, observation(0))])
+        last = frame([], [(0, 2, 1)])
+        magic = (POLICY_MAGIC + 2).to_bytes(4, 'little')
+        provisional = magic + first[4:] + magic + last[4:]
+        self.assertRaises(ValueError, driver(provisional).receive, 0)
+        for shadow in (False, True):
+            proc = SimpleNamespace(stdout=BytesIO(provisional if shadow else first+last), stdin=BytesIO())
+            d = Driver(proc, [dict(corp='net')], 1, shadow=shadow)
+            d.receive(0)
+            d.send(0, [1])
+            if not shadow:
+                self.assertRaises(ValueError, d.receive, 0)
+                continue
+            self.assertEqual(d.receive(0)['results'], [dict(i=0, steps=1, winner=None)])
+            data = observation(0).tobytes()
+            h = hashlib.sha256(len(data).to_bytes(4,'little') + data + (1).to_bytes(4,'little'))
+            self.assertEqual(d.hashes[0].digest(), h.digest())
+
+    def test_whole_deal_recovery_in_global_seat_order(self):
+        results = [dict(i=i, winner=('runner' if i == 1 else None)) for i in range(3)]
+        sim = SimpleNamespace(trace=[[], [5], []], digests=['-', 'b', '-'])
+        retry = SimpleNamespace(trace=[[1], [2]], digests=['a', 'c'], retry=[0, 2])
+        ok = [dict(i=i, winner='corp') for i in range(2)]
+        self.assertRaises(ValueError, replace_games, results, ['x', 'y'], sim, ok, ['a', 'b'], retry)
+        merged = replace_games(results, ['x', 'y'], sim, ok, ['a', 'b', 'c', 'd'], retry)
+        self.assertEqual(merged, ['a','b','x','y','c','d'])
+        self.assertEqual(sim.trace, [[1], [5], [2]])
+        self.assertEqual(sim.digests, ['a','b','c'])
+        self.assertEqual([(r['i'],r['winner']) for r in results], [(0,'corp'),(1,'runner'),(2,'corp')])
+
+    @patch('native_audit.subprocess.run')
+    def test_replay_rejects_bad_labels_digest_deal_or_missing_evidence(self, call):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'work.json'
+            path.write_text('{"games":1}')
+            results = [dict(i=0, winner='corp', steps=3, forced_passes=2)]
+            expected = dict(deal=0, winner='corp', steps=3, passes=2, digest='abcdef')
+            args = (path, 'node', 2, results, [[1]], ['abcdef'])
+            call.return_value.stdout = json.dumps(expected).encode()
+            self.assertEqual(audit_games(*args), [expected])
+            self.assertEqual(json.loads(call.call_args.kwargs['input']),
+                             dict(deal=0, choices=[1], complete=True))
+            for k,v in dict(deal=1, winner='runner', steps=4, passes=1, digest='abcdee').items():
+                call.return_value.stdout = json.dumps({**expected, k:v}).encode()
+                self.assertRaises(ValueError, audit_games, *args)
+            call.return_value.stdout = b''
+            self.assertRaises(ValueError, audit_games, *args)
 
     def test_reject_labels_duplicate_deals_and_truncated_episodes(self):
         corp, runner = observation(0), observation(1)

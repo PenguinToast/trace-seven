@@ -76,11 +76,94 @@ fn enforcement_holds_the_recovered_agenda_exactly_once_until_installation() {
         crate::run::other_cards(&g, Side::Corp).collect::<Vec<_>>(),
         [op, one]
     );
+    let mut bangun = g.clone();
+    bangun.identities[0] = id(crate::identity::BANGUN).unwrap();
+    choose(&mut bangun, |a| a.server == Some("new"));
+    assert_eq!(bangun.phase, Phase::Identity);
+    assert_eq!(bangun.resolving, Some(op));
+    assert_eq!(
+        bangun
+            .servers
+            .get(("remote1", false, 0))
+            .unwrap()
+            .advancement,
+        0
+    );
+    for answer in [false, true] {
+        let mut b = bangun.clone();
+        choose(&mut b, |a| a.answer == Some(answer));
+        let installed = b.servers.get(("remote1", false, 0)).unwrap();
+        assert_eq!(
+            (installed.id, installed.faceup_agenda, installed.advancement),
+            (one, answer, 1)
+        );
+        assert_eq!(b.discard[0], [op]);
+        assert_eq!(b.phase, Phase::Response);
+    }
     choose(&mut g, |a| a.server == Some("new"));
     let p = g.servers.get(("remote1", false, 0)).unwrap();
     assert_eq!((p.id, p.advancement), (one, 1));
     assert_eq!(crate::run::other_cards(&g, Side::Corp).count(), 0);
     assert_eq!(g.discard[0], [op]);
+}
+
+#[test]
+fn zwicky_resumes_planogram_in_order_and_can_supply_greasing_install_targets() {
+    let identity = id("the_zwicky_group_invisible_hands").unwrap();
+    for (mode, before, after) in [("gain", 0, 0), ("gain-draw", 0, 3), ("draw-gain", 3, 3)] {
+        let mut g = test_game(Side::Corp, &["predictive_planogram"], 3, 5);
+        g.identities[0] = identity;
+        g.tags = 1;
+        first(&mut g);
+        choose(&mut g, |a| a.mode == Some(mode));
+        assert_eq!(g.credits[0], 8);
+        assert_eq!(g.deal.corp.hand.len(), before);
+        assert_eq!(g.servers.agenda_id(), Some(identity));
+        choose(&mut g, |a| a.answer == Some(false));
+        assert_eq!(g.deal.corp.hand.len(), after);
+        assert_eq!(g.phase, Phase::Response);
+    }
+    let mut g = test_game(Side::Corp, &["greasing_the_palm"], 3, 3);
+    g.identities[0] = identity;
+    let ice = id("ping").unwrap();
+    g.deal.corp.deck[0] = ice;
+    first(&mut g);
+    assert!(g.deal.corp.hand.is_empty());
+    choose(&mut g, |a| a.answer == Some(true));
+    choose(&mut g, |a| a.id == Some(ice));
+    choose(&mut g, |a| a.server == Some("hq"));
+    assert_eq!(g.servers.get(("hq", true, 0)).unwrap().id, ice);
+    assert_eq!(g.phase, Phase::Response);
+}
+
+#[test]
+fn zwicky_suspends_the_first_operation_before_discard_and_before_hansei_trash() {
+    let fund = id("hedge_fund").unwrap();
+    let identity = id("the_zwicky_group_invisible_hands").unwrap();
+    for draw in [true, false] {
+        let mut g = test_game(Side::Corp, &["hedge_fund", "hedge_fund"], 3, 5);
+        g.identities[0] = identity;
+        first(&mut g);
+        assert_eq!((g.credits[0], g.clicks[0], g.resolving), (9, 2, Some(fund)));
+        assert_eq!(g.servers.agenda_id(), Some(identity));
+        assert!(g.discard[0].is_empty());
+        choose(&mut g, |a| a.answer == Some(draw));
+        assert_eq!(g.deal.corp.hand.len(), 1 + usize::from(draw));
+        choose(&mut g, |a| a.kind == "continue");
+        choose(&mut g, |a| a.kind == "continue");
+        first(&mut g);
+        assert_eq!((g.phase, g.credits[0]), (Phase::Response, 13));
+        assert_eq!(g.discard[0], [fund, fund]);
+    }
+    let mut g = test_game(Side::Corp, &["hansei_review"], 3, 5);
+    g.identities[0] = identity;
+    let top = g.deal.corp.deck[0];
+    first(&mut g);
+    choose(&mut g, |a| a.answer == Some(true));
+    assert_eq!(menu(&g)[0].id, Some(top));
+    choose(&mut g, |a| a.hand == Some(0));
+    assert_eq!(g.discard[0], [top, id("hansei_review").unwrap()]);
+    assert_eq!(g.archives_public, [false, true]);
 }
 
 #[test]
@@ -316,6 +399,25 @@ fn protection_counts_only_distinct_faceup_types_before_the_operation_is_archived
     first(&mut public);
     assert_eq!((g.credits[0], public.credits[0]), (4, 7));
     assert_eq!(g.discard[0].len(), 4);
+}
+
+#[test]
+fn bigger_picture_triggers_zwicky_only_for_a_positive_transfer() {
+    for pool in [0, 3] {
+        let mut g = test_game(Side::Corp, &["bigger_picture"], 3, 1);
+        g.identities[0] = id("the_zwicky_group_invisible_hands").unwrap();
+        g.tags = 1;
+        g.credits[1] = pool;
+        first(&mut g);
+        choose(&mut g, |a| a.mode == Some("take"));
+        choose(&mut g, |a| a.contribution == Some(1));
+        assert_eq!(g.credits, [1 + pool, 0]);
+        if pool > 0 {
+            assert_eq!(g.servers.agenda_id(), Some(g.identities[0]));
+            choose(&mut g, |a| a.answer == Some(false));
+        }
+        assert_eq!(g.phase, Phase::Response);
+    }
 }
 
 #[test]

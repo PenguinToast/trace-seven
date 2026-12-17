@@ -27,7 +27,7 @@ pub struct Run {
     pub(crate) breached_target: bool,
     pub(crate) helia_used: bool,
     pub(crate) fire: Option<(CardId, usize)>,
-    standalone: bool,
+    pub(crate) standalone: bool,
     // A single Détente access has neither a run nor a breach. Use the
     // access queue for payment and reactions only.
     pub(crate) direct_hq: bool,
@@ -96,6 +96,9 @@ pub struct Run {
     // Store each affected physical copy per ezaM activation. A later install
     // at the same position cannot inherit a previous piece's bonus.
     pub(crate) boosted_ice: Vec<u32>,
+    // Thunderbolt grants one additional row per rez to that physical
+    // installation until this run ends, including repeat encounters.
+    pub(crate) thunderbolt: Vec<u32>,
     pub(crate) weakened_ice: Vec<u32>,
     pub(crate) access_lock: bool,
     pub(crate) approached: bool,
@@ -107,6 +110,9 @@ pub struct Run {
 impl Run {
     pub(crate) fn event_balance(&self) -> i16 {
         self.credits - self.publicity
+    }
+    pub(crate) fn extra_rows(&self, instance: u32) -> u8 {
+        self.thunderbolt.iter().filter(|&&x| x == instance).count() as u8
     }
     pub(crate) fn strength_bonus(&self, instance: u32) -> i16 {
         self.boosted_ice.iter().filter(|&&x| x == instance).count() as i16
@@ -750,10 +756,7 @@ pub(crate) fn after_sacrifice(g: &mut Game) -> Result<(), &'static str> {
             .lockdown
             .is_some_and(|id| card(id).id == "hyoubu_precog_manifold")
     {
-        g.effect.psi = Some(crate::encounter::psi::Bid::Corp);
-        g.phase = Phase::Effect;
-        g.side = Side::Corp;
-        return Ok(());
+        return crate::effects::manifold(g, crate::encounter::psi::Bid::Corp);
     }
     after_manifold(g)
 }
@@ -774,6 +777,8 @@ pub(crate) fn after_manifold(g: &mut Game) -> Result<(), &'static str> {
             }
         }
     }
+    // With Argus chosen first, damage can flatline the Runner before this payout.
+    crate::identity::pay_quest(g);
     if crate::rig::breach_tools::replace(g)? {
         return Ok(());
     }

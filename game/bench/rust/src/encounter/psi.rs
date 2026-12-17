@@ -47,6 +47,14 @@ impl Bid {
     /// Returns Some(true) for a mismatch and None while waiting for a decision.
     pub(crate) fn commit(&mut self, g: &mut Game, a: Action) -> Result<Option<bool>, &'static str> {
         let n = a.contribution.ok_or("Missing psi amount")?;
+        self.commit_amount(g, n)
+    }
+
+    pub(crate) fn commit_amount(
+        &mut self,
+        g: &mut Game,
+        n: i16,
+    ) -> Result<Option<bool>, &'static str> {
         let (corp, runner, payment) = match *self {
             Self::Corp => {
                 *self = Self::Runner(n);

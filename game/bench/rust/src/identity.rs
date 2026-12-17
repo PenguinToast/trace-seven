@@ -1,6 +1,7 @@
 //! Identity effects use the same suspend/resume convention as printed plays.
 //! A declined optional ability does not consume its once-per-turn limit.
 use crate::catalog::{Side, card};
+use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 pub(crate) mod editorial;
 pub(crate) mod mirror;
@@ -236,7 +237,7 @@ pub fn run_phase(g: &Game) -> &'static str {
     if let Some(o) = g.identity.ob {
         return o.resume.name();
     }
-    if g.side == Side::Corp && matches!(corp(g), PRAVDIVOST | MELIES) {
+    if g.side == Side::Corp && (ordering_quest(g) || matches!(corp(g), PRAVDIVOST | MELIES)) {
         return "success";
     }
     if crate::encounter::resolving_pass(g) {
@@ -655,22 +656,33 @@ pub(crate) fn first_mark_success(g: &mut Game, server: &str) -> bool {
     false
 }
 
-pub(crate) fn defer_quest(g: &mut Game, server: &str) -> bool {
-    if corp(g) == PRAVDIVOST && g.identity.corp_used != Some(g.serial) {
+fn argus(g: &Game) -> Option<CardId> {
+    g.delayed
+        .lockdown
+        .filter(|&id| card(id).id == "argus_crackdown")
+}
+
+pub(crate) fn defer_quest(g: &mut Game, server: &str) -> Result<bool, &'static str> {
+    let pravdivost = corp(g) == PRAVDIVOST && g.identity.corp_used != Some(g.serial);
+    if argus(g).is_some() && pravdivost {
+        return Err("Unsupported three-way Daily Quest trigger order");
+    }
+    if pravdivost || argus(g).is_some() {
         let site = crate::servers::roots::sources(g)
             .find(|(s, p)| s.0 == server && card(p.id).id == "daily_quest")
             .map(|(s, _)| s);
         g.identity.daily_quest = site;
-        return g.identity.daily_quest.is_some();
+        return Ok(g.identity.daily_quest.is_some());
     }
-    false
+    Ok(false)
 }
 
 pub(crate) fn ordering_quest(g: &Game) -> bool {
-    g.identity.daily_quest.is_some() && g.identity.corp_used != Some(g.serial)
+    g.identity.daily_quest.is_some()
+        && (argus(g).is_some() || g.identity.corp_used != Some(g.serial))
 }
 
-fn pay_quest(g: &mut Game) {
+pub(crate) fn pay_quest(g: &mut Game) {
     if g.identity.daily_quest.take().is_some() {
         g.credits[1] += 2;
     }
@@ -694,13 +706,13 @@ pub(crate) fn on_success(g: &mut Game) -> bool {
             return true;
         }
     }
-    if corp(g) != PRAVDIVOST || g.identity.corp_used == Some(g.serial) {
-        return false;
-    }
     if ordering_quest(g) {
         g.phase = Phase::Identity;
         g.side = Side::Corp;
         return true;
+    }
+    if corp(g) != PRAVDIVOST || g.identity.corp_used == Some(g.serial) {
+        return false;
     }
     // First successful run consumes the opportunity even without targets.
     g.identity.corp_used = Some(g.serial);
@@ -728,15 +740,28 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
             trigger: Some("success"),
             ..Default::default()
         };
-        out.push(Action {
-            id: Some(g.identities[0]),
-            ..base
-        });
+        if argus(g).is_none() {
+            out.push(Action {
+                id: Some(g.identities[0]),
+                ..base
+            });
+        }
         out.push(Action {
             id: Some(g.servers.get(site).unwrap().id),
             site: Some(site),
             ..base
         });
+        if let Some(id) = argus(g) {
+            let slot = crate::run::other_cards(g, Side::Corp)
+                .enumerate()
+                .filter_map(|(i, c)| (c == id).then_some(i))
+                .last();
+            out.push(Action {
+                id: Some(id),
+                corp_other: slot,
+                ..base
+            });
+        }
         return;
     }
     if ordering_trash(g) {
@@ -843,6 +868,16 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if let Some(off) = g.identity.synapse {
         return off.resolve(g, a);
+    }
+    if ordering_quest(g) && argus(g).is_some() {
+        if a.trigger != Some("success") || (a.site != g.identity.daily_quest && a.id != argus(g)) {
+            return Err("Invalid Argus Crackdown order");
+        }
+        if a.site.is_some() {
+            pay_quest(g);
+        }
+        g.side = Side::Runner;
+        return crate::run::after_manifold(g);
     }
     if g.identity.dewi_pending {
         if a.answer.ok_or("Missing Dewi flip choice")? {

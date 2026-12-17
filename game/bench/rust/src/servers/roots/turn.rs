@@ -429,7 +429,7 @@ pub(crate) fn apply_trigger(g: &mut Game, a: Action) -> Result<(), &'static str>
 fn advance(g: &mut Game) -> Result<(), &'static str> {
     if matches!(
         g.phase,
-        Phase::RootChoice | Phase::Identity | Phase::Damage | Phase::Agenda
+        Phase::RootChoice | Phase::Identity | Phase::Damage | Phase::Agenda | Phase::RigChoice
     ) || g.winner.is_some()
     {
         return Ok(());
@@ -449,7 +449,7 @@ pub(crate) fn resume(g: &mut Game) -> Result<(), &'static str> {
     if g.winner.is_some()
         || matches!(
             g.phase,
-            Phase::RootChoice | Phase::Identity | Phase::Damage | Phase::Agenda
+            Phase::RootChoice | Phase::Identity | Phase::Damage | Phase::Agenda | Phase::RigChoice
         )
         || !g.identity.agendas.due.is_empty()
         || !g.servers.turn_queue.is_empty()

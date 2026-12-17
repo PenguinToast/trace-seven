@@ -549,6 +549,10 @@ impl Game {
             // The Archives ability spends a click. The replay refunds it.
             self.discard[0].remove(slot);
             self.archives_public.remove(slot);
+            if crate::corp::zwicky(self) {
+                crate::effects::begin_income(self, id, cost, 5, true);
+                return Ok(());
+            }
             self.servers.removed.push(id);
             self.credits[0] += 5 - cost;
             crate::identity::operation(self);
@@ -598,6 +602,10 @@ impl Game {
         }
         if self.side.is_corp() {
             self.deal.corp.hand.remove(slot);
+            if gain > 0 && crate::corp::zwicky(self) {
+                crate::effects::begin_income(self, id, cost, gain, false);
+                return Ok(());
+            }
             if self.servers.plutus == Some(id) {
                 self.servers.removed.push(id);
             } else {
@@ -635,7 +643,7 @@ impl Game {
             crate::rig::draw(self, 1, false)?;
         }
         if self.rig.unsupported_purge {
-            return Err("Unsupported simultaneous Heliamphora purge reactions");
+            return Err("Unsupported nested purge reactions");
         }
         if let Some(reason) = self.run.as_ref().and_then(|r| r.interrupt) {
             return Err(reason);

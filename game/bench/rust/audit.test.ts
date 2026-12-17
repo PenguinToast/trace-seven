@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { decks } from '../../catalog.ts'
+import { auditor, type Workload } from './audit.ts'
+import { trace } from './oracle.ts'
+import { POLICY_MAGIC } from './tensor.ts'
+
+const work: Workload = {
+  seed: 'audit',
+  games: 4,
+  pairs: [
+    [decks['starter-corp'], decks['starter-runner']],
+    [decks['boosted-corp'], decks['boosted-runner']],
+  ],
+}
+
+function u32(n: number) {
+  const bytes = Buffer.alloc(4)
+  bytes.writeUInt32LE(n)
+  return bytes
+}
+
+function run(script: string, workload: Workload, input: Buffer | string) {
+  const dir = mkdtempSync(join(tmpdir(), 'trace7-audit-'))
+  const path = join(dir, 'work.json')
+  writeFileSync(path, JSON.stringify({ parallel: 1, ...workload }))
+  try {
+    const flags = 'bun' in process.versions ? [] : ['--experimental-strip-types']
+    const cmd = fileURLToPath(new URL(script, import.meta.url))
+    const result = spawnSync(process.execPath, [...flags, cmd, path],
+      { input, windowsHide: true, maxBuffer: 32 * 1024 * 1024 })
+    if (result.error) throw result.error
+    assert.equal(result.status, 0, result.stderr.toString())
+    return result.stdout
+  } finally {
+    unlinkSync(path)
+    rmdirSync(dir)
+  }
+}
+
+for (const forced of [false, true]) {
+  test('accepted transcript matches policy wire with forced pass bypass ' + forced, () => {
+    const spec = { ...work, games: 1, forced_passes: forced }
+    const choices: number[] = []
+    let steps = 0
+    for (const row of trace(work.pairs[0], { seed: work.seed, index: 0, mode: 'runs', limit: 6000 })) {
+      if (row.type !== 'step') continue
+      steps++
+      if (forced && row.step && row.actions.length === 1 && row.actions[0].kind === 'continue') continue
+      choices.push(row.choice)
+    }
+    assert.equal(steps > choices.length, forced)
+    // Read the real reference transport. The wire counts int16 words, whereas
+    // the digest counts bytes. Exclude headers and terminal records.
+    const wire = run('policy.ts', spec, Buffer.concat(choices.map(u32)))
+    const hash = createHash('sha256')
+    let offset = 0
+    for (const choice of choices) {
+      assert.equal(wire.readUInt32LE(offset), POLICY_MAGIC + Number(forced))
+      assert.equal(wire.readUInt32LE(offset + 8), 1)
+      assert.equal(wire.readUInt32LE(offset + 12), 0)
+      assert.equal(wire.readUInt32LE(offset + 16), 0)
+      const length = wire.readUInt32LE(offset + 20) * 2
+      assert.equal(wire.readUInt32LE(offset + 4), 8 + length)
+      hash.update(u32(length)).update(wire.subarray(offset + 24, offset + 24 + length)).update(u32(choice))
+      offset += 24 + length
+    }
+    assert.equal(wire.readUInt32LE(offset + 8), 0)
+    assert.equal(wire.readUInt32LE(offset + 12), 1)
+    assert.equal(wire.readUInt32LE(offset + 24), steps)
+    const passes = forced ? wire.readUInt32LE(offset + 28) : 0
+    assert.equal(passes, steps - choices.length)
+    assert.equal(wire.length, offset + (forced ? 32 : 28))
+    const winner = wire.readUInt32LE(offset + 20) ? 'runner' : 'corp'
+    const check = auditor(spec)
+    const expected = { deal: 0, digest: hash.digest('hex'), steps, passes, winner }
+    assert.deepEqual(check({ deal: 0, choices, complete: true }), expected)
+    assert.deepEqual(check({ deal: 0, choices, complete: false }), expected)
+    const shorter = choices.slice(0, -1)
+    assert.equal(check({ deal: 0, choices: shorter, complete: false }).winner, null)
+    assert.throws(() => check({ deal: 0, choices: shorter, complete: true }), /Incomplete/)
+    assert.throws(() => check({ deal: 0, choices: [...choices, 0], complete: false }), /Extra choice/)
+  })
+}
+
+test('JSONL requests use the global deal, wrap the registration pair and reset both seats', () => {
+  const deal = 3
+  const choices: number[] = []
+  const hash = createHash('sha256')
+  for (const row of trace(work.pairs[1], { seed: work.seed, index: deal, mode: 'runs', limit: 25, tensors: true })) {
+    if (row.type !== 'step') continue
+    assert.ok(row.tensor)
+    const bytes = Buffer.alloc(row.tensor.length * 2)
+    row.tensor.forEach((v, i) => bytes.writeInt16LE(v, i * 2))
+    hash.update(u32(bytes.length)).update(bytes).update(u32(row.choice))
+    choices.push(row.choice)
+  }
+  const request = { deal, choices, complete: false }
+  const blank = { deal: 0, choices: [], complete: false }
+  const input = [request, blank, request].map(r => JSON.stringify(r)).join('\r\n')
+  const results = run('audit.ts', work, input).toString().trimEnd().split('\n').map(line => JSON.parse(line))
+  const expected = { deal, digest: hash.digest('hex'), steps: choices.length, passes: 0, winner: null }
+  assert.deepEqual(results, [expected, {
+    deal: 0, digest: createHash('sha256').digest('hex'), steps: 0, passes: 0, winner: null,
+  }, expected])
+})
+
+test('reject malformed or illegal transcripts and bind the chosen index even on the last action', () => {
+  const check = auditor(work)
+  const req = { deal: 0, choices: [0], complete: false }
+  assert.notEqual(check(req).digest, check({ ...req, choices: [1] }).digest)
+  for (const deal of [-1, 1.5, work.games])
+    assert.throws(() => check({ ...req, deal }), /Invalid audit deal/)
+  for (const choice of [-1, 0.5, 2, NaN])
+    assert.throws(() => check({ ...req, choices: [choice] }), /Invalid audit choice/)
+  assert.throws(() => check({ ...req, choices: Array(6001).fill(0) }), /Invalid audit transcript/)
+  assert.throws(() => check({ ...req, complete: 1 as unknown as boolean }), /Invalid audit transcript/)
+  assert.throws(() => auditor({ ...work, pairs: [[work.pairs[0][0], work.pairs[1][1]]] }), /registration/)
+})

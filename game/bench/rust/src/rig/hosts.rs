@@ -71,6 +71,11 @@ pub(crate) fn suppressible(ice: CardId) -> bool {
                 | "hafrun"
                 | "flyswatter"
                 | "syailendra"
+                | "mestnichestvo"
+                | "congratulations"
+                | "m_i_c"
+                | "event_horizon"
+                | "stavka"
                 | "unsmiling_tsarevna"
                 | "palisade"
                 | "scatter_field"
@@ -128,7 +133,6 @@ pub(crate) fn saci(g: &mut Game, site: Site) {
 }
 
 pub(crate) fn purge(g: &mut Game) {
-    super::breach_tools::purge(g);
     // Strength is cached through movement. Restore just the contributions
     // from the purged counters, preserving other encounter and run modifiers.
     let suppressed = g
@@ -155,20 +159,50 @@ pub(crate) fn purge(g: &mut Game) {
             *n = 0;
         }
     }
-    let mut i = 0;
-    while i < g.rig.pieces.len() {
-        if card(g.rig.pieces[i].id).id == "physarum_entangler" {
-            super::trash_source(g, i);
-        } else {
-            i += 1;
+    // Counters disappear before the listeners are offered, even if no
+    // counters were present. Installation order includes hosted programs.
+    let mut sources = g.rig.pieces.iter().enumerate().filter_map(|(i, p)| {
+        matches!(card(p.id).id.as_str(), "physarum_entangler" | "heliamphora").then_some(i)
+    });
+    let Some(first) = sources.next() else {
+        return;
+    };
+    if let Some(second) = sources.next() {
+        if g.run.is_some()
+            || g.phase != super::Phase::Action
+            || g.active != Side::Corp
+            || g.resolving.is_some()
+            || !g.rig.triggers.is_empty()
+        {
+            g.rig.unsupported_purge = true;
+            return;
         }
+        g.rig.purging = true;
+        g.rig.triggers.extend(
+            [first, second]
+                .into_iter()
+                .chain(sources)
+                .map(super::Trigger::Installed),
+        );
+        g.phase = super::Phase::Trigger;
+        g.side = Side::Runner;
+    } else {
+        purge_listener(g, first);
+    }
+}
+
+pub(super) fn purge_listener(g: &mut Game, i: usize) {
+    match card(g.rig.pieces[i].id).id.as_str() {
+        "physarum_entangler" => super::trash_source(g, i),
+        "heliamphora" => super::breach_tools::purge_heliamphora(g, i),
+        _ => g.rig.unsupported_purge = true,
     }
 }
 
 /// Returning a program to grip does not satisfy Simulchip's trash condition.
 pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str> {
     let p = &g.rig.pieces[i];
-    if (p.host.is_some() && card(p.id).id != "chisel")
+    if (p.host.is_some() && !matches!(card(p.id).id.as_str(), "chisel" | "hush"))
         || p.cupellation.is_some()
         || !p.extra_hosts.is_empty()
         || card(p.id).id == "madani" && !g.rig.madani.is_empty()
@@ -182,6 +216,9 @@ pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str>
         && let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut())
         && e.site == host
     {
+        if card(p.id).id == "hush" {
+            return Err("Unsupported restoring encounter text during F2P return");
+        }
         e.bonus += p.virus.unwrap_or(0) as i16;
     }
     let id = super::remove_source(g, i);

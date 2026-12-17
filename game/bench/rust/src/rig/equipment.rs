@@ -146,7 +146,10 @@ pub(super) fn installed(
         && !az
         && !lily
         && !masterwork
-        && (g.rig.offer.is_some() || g.rig.nested.resume().is_some());
+        && (g.rig.offer.is_some()
+            || g.rig.nested.resume().is_some()
+            // Success-event installs already return through after_run_mode.
+            || g.run.is_some() && super::event_install(g) && !virus_trigger && groove.is_none());
     let in_muse = g.rig.muse_pending.is_some() || card(id).id == "muse";
     let paid_cookbook = virus_trigger
         && !environment
@@ -165,6 +168,12 @@ pub(super) fn installed(
         });
     let passive_environment = environment
         && (card(id).id == "madani"
+            // A paid program with only virus placement and Environmental
+            // Testing can resume the interrupted window after either order.
+            || (g.rig.nested.resume().is_some()
+                && g.rig.pieces.last().is_some_and(|p| p.virus.is_some())
+                && !virus_trigger
+                && !lily)
             || g.rig.offer.is_some_and(|offer| {
                 let source = card(offer.source).id.as_str();
                 match card(id).id.as_str() {

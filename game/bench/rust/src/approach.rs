@@ -55,11 +55,43 @@ pub(crate) fn swap_ice(g: &mut Game, first: Site, second: Site) {
     }
 }
 
+pub(crate) fn thunderbolt(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    use crate::servers::roots::active;
+    if card(g.identities[0]).id != "thunderbolt_armaments_peace_through_power"
+        || g.run.as_ref().is_none_or(|r| r.ended || r.standalone)
+    {
+        return Ok(());
+    }
+    let p = g.servers.get(site).ok_or("Missing Thunderbolt target")?;
+    if !card(p.id)
+        .subtypes
+        .iter()
+        .any(|s| matches!(s.as_str(), "ap" | "destroyer"))
+    {
+        return Ok(());
+    }
+    if g.phase != Phase::ApproachIce
+        || brasilia::intrinsic(g, site)
+        || active(g, Some(site.0), "brasilia_government_grid")
+        || active(g, None, "working_prototype")
+        || active(g, None, "cybersand_harvester")
+        || g.servers
+            .iter()
+            .any(|s| s.ice.iter().any(|q| q.rezzed && card(q.id).id == "echo"))
+    {
+        return Err("Unsupported simultaneous or nested Thunderbolt rez");
+    }
+    let r = g.run.as_mut().unwrap();
+    if r.extra_rows(p.instance) >= 31 {
+        return Err("Too many Thunderbolt subroutines");
+    }
+    r.boosted_ice.push(p.instance);
+    r.thunderbolt.push(p.instance);
+    Ok(())
+}
+
 pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if crate::rig::hosts::attached(g, site, "hush") {
-        if card(g.servers.get(site).unwrap().id).id == "piranhas" {
-            return Err("Unsupported suppressed liability on Piranhas rez");
-        }
         if !crate::rig::hosts::suppressible(g.servers.get(site).ok_or("Missing rezzed ice")?.id) {
             return Err("Unsupported suppression on rez with Hush");
         }
@@ -550,7 +582,10 @@ pub(crate) fn extra_abilities(g: &Game, s: &crate::servers::Server, out: &mut Ve
         return;
     }
     for (i, p) in s.ice.iter().enumerate() {
-        if p.rezzed && matches!(card(p.id).id.as_str(), "event_horizon" | "m_i_c") {
+        if p.rezzed
+            && matches!(card(p.id).id.as_str(), "event_horizon" | "m_i_c")
+            && !crate::rig::hosts::attached(g, (s.id, true, i), "hush")
+        {
             out.push(Action {
                 kind: "ability",
                 site: Some((s.id, true, i)),
@@ -567,6 +602,7 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if !site.1
         || !p.rezzed
         || !matches!(card(p.id).id.as_str(), "event_horizon" | "m_i_c")
+        || crate::rig::hosts::attached(g, site, "hush")
         || a.id != Some(p.id)
         || g.run.as_ref().is_none_or(|r| r.server != site.0)
     {
@@ -695,7 +731,7 @@ fn liability(g: &Game, site: Site) -> bool {
     matches!(
         card(g.servers.get(site).unwrap().id).id.as_str(),
         "valentao" | "piranhas"
-    )
+    ) && !crate::rig::hosts::attached(g, site, "hush")
 }
 
 pub(crate) fn finish_rez(g: &mut Game, site: Site, publicity: bool) -> Result<(), &'static str> {
@@ -1050,6 +1086,88 @@ mod tests {
     }
 
     #[test]
+    fn thunderbolt_appends_a_breakable_row_to_one_copy_and_allows_a_runner_trash() {
+        let mut g = approach(false);
+        g.identities[0] = id("thunderbolt_armaments_peace_through_power").unwrap();
+        g.deal.runner.hand = vec![id("sure_gamble").unwrap(); 2];
+        let site = ("rd", true, 1);
+        let mut target = installed("tithe");
+        target.instance = 77;
+        *g.servers.get_mut(site).unwrap() = target;
+        pass(&mut g);
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.kind == "rez" && a.site == Some(site))
+            .unwrap();
+        g.apply(rez).unwrap();
+        let servers = g.servers.projection(&g, None);
+        assert_eq!(servers[1]["ice"][1]["strength"], 2);
+        assert_eq!(servers[1]["ice"][1]["subs"].as_array().unwrap().len(), 3);
+        assert_eq!(servers[2]["ice"][0]["subs"].as_array().unwrap().len(), 2);
+        pass(&mut g);
+        pass(&mut g);
+        let mut broken = g.clone();
+        let full = menu(&broken)
+            .into_iter()
+            .find(|a| a.dynamic == Some("auto-pump-and-break"))
+            .unwrap();
+        assert_eq!(full.credit_cost, Some(4));
+        broken.apply(full).unwrap();
+        assert_eq!(broken.run.unwrap().encounter.unwrap().broken, 7);
+
+        pass(&mut g);
+        pass(&mut g);
+        assert_eq!(g.deal.runner.hand.len(), 1);
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::EncounterChoice));
+        let choices = menu(&g);
+        assert_eq!(choices.len(), 2);
+        assert_eq!(
+            (choices[0].rig, choices[1].mode),
+            (Some(0), Some("decline"))
+        );
+        let mut decline = g.clone();
+        decline.apply(choices[1]).unwrap();
+        assert!(decline.run.is_none());
+        assert_eq!(decline.rig.pieces.len(), 1);
+        g.apply(choices[0]).unwrap();
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.discard[1].last().copied(), id("mayfly").ok());
+    }
+
+    #[test]
+    fn two_echoes_order_on_non_harmonic_rez_without_gaining_power() {
+        let mut g = approach(false);
+        let sites = [("rd", true, 0), ("archives", true, 0)];
+        for (i, site) in sites.into_iter().enumerate() {
+            let mut echo = installed("echo");
+            echo.rezzed = true;
+            echo.power = i as u8 + 1;
+            *g.servers.get_mut(site).unwrap() = echo;
+        }
+        pass(&mut g);
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.kind == "rez" && a.id == id("palisade").ok())
+            .unwrap();
+        g.apply(rez).unwrap();
+        let choices = menu(&g);
+        assert_eq!(choices.len(), 2);
+        assert!(choices.iter().all(|a| a.trigger == Some("rez")));
+        for action in choices {
+            let mut ordered = g.clone();
+            ordered.apply(action).unwrap();
+            assert_eq!(
+                (ordered.side, ordered.phase),
+                (Side::Corp, Phase::ApproachIce)
+            );
+            assert_eq!(
+                sites.map(|site| ordered.servers.get(site).unwrap().power),
+                [1, 2]
+            );
+        }
+    }
+
+    #[test]
     fn bloop_pays_before_rez_so_the_derezzed_echo_gains_no_counter() {
         let mut g = approach(false);
         let site = ("rd", true, 1);
@@ -1286,8 +1404,52 @@ mod tests {
     }
 
     #[test]
+    fn hush_removes_liability_and_stops_the_pass_bonus_until_returned() {
+        let mut g = approach(false);
+        let site = ("rd", true, 1);
+        *g.servers.get_mut(site).unwrap() = installed("piranhas");
+        g.rig.pieces[0].id = id("hush").unwrap();
+        g.rig.pieces[0].host = Some(site);
+        g.tags = 1;
+        pass(&mut g);
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.kind == "rez" && a.site == Some(site))
+            .unwrap();
+        g.apply(rez).unwrap();
+        assert!(g.servers.get(site).unwrap().rezzed);
+        assert_eq!((g.bad_pub, g.tags, g.phase), (0, 1, Phase::ApproachIce));
+
+        for returned in [false, true] {
+            let mut g = approach(false);
+            let mut ice = installed("congratulations");
+            ice.rezzed = true;
+            *g.servers.get_mut(site).unwrap() = ice;
+            g.rig.pieces[0].id = id("hush").unwrap();
+            g.rig.pieces[0].host = Some(site);
+            if returned {
+                crate::rig::hosts::return_to_grip(&mut g, 0).unwrap();
+                assert!(g.discard[1].is_empty());
+                assert_eq!(g.deal.runner.hand, [id("hush").unwrap()]);
+            }
+            let before = g.credits[0];
+            for _ in 0..4 {
+                pass(&mut g);
+            }
+            assert_eq!(g.phase, Phase::Movement);
+            assert_eq!(g.credits[0] - before, 2 + i16::from(returned));
+        }
+    }
+
+    #[test]
     fn hush_suppresses_rez_and_encounter_text_but_keeps_printed_arrows() {
-        for name in ["flyswatter", "hafrun", "syailendra"] {
+        for name in [
+            "flyswatter",
+            "hafrun",
+            "syailendra",
+            "mestnichestvo",
+            "stavka",
+        ] {
             let mut g = approach(false);
             let site = ("rd", true, 1);
             g.servers.sites[1].ice[1] = installed(name);
@@ -1575,6 +1737,28 @@ mod tests {
         assert!(g.run.is_some());
         pass(&mut g);
         assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn hush_blocks_ice_paid_abilities_only_while_on_that_copy() {
+        for name in ["m_i_c", "event_horizon"] {
+            let mut g = approach(false);
+            let site = ("rd", true, 0);
+            let mut source = installed(name);
+            source.rezzed = true;
+            *g.servers.get_mut(site).unwrap() = source;
+            pass(&mut g);
+            let ability = menu(&g)
+                .into_iter()
+                .find(|a| a.kind == "ability" && a.site == Some(site))
+                .unwrap();
+            g.rig.pieces[0].id = id("hush").unwrap();
+            g.rig.pieces[0].host = Some(site);
+            assert!(!menu(&g).contains(&ability));
+            assert_eq!(activate(&mut g, ability), Err("Inactive ice ability"));
+            g.rig.pieces[0].host = Some(("rd", true, 1));
+            assert!(menu(&g).contains(&ability));
+        }
     }
 
     #[test]

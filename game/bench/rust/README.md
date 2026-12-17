@@ -1,6 +1,6 @@
 # Native training simulator
 
-This is an offline workbench. Use the [TypeScript arena](../neural/README.md) for full-pool learning and for all strength measurements. Native policy, vector and benchmark commands require exact registered decklists, including quantities. They accept matching starter or boosted pairs and System Gateway Built or Mirror against Conduit or Docklands. The reference trace command also supports arbitrary valid paired lists, including the varied research pool. The native catalog loads all printed designs from `data/cards.json` without consulting a ban list. A catalog entry or a legal play quote alone says nothing about whether its effect has been implemented.
+This is an offline workbench. Use the [TypeScript arena](../neural/README.md) for full-pool learning and for all strength measurements. Native policy, vector and benchmark commands require exact registered decklists, including quantities. They accept matching starter or boosted pairs and System Gateway Built or Mirror against Conduit or Docklands. The [audited mixed-deck experiment](#audited-mixed-deck-rollouts) and reference trace command also support arbitrary valid paired lists, including the varied research pool. The native catalog loads all printed designs from `data/cards.json` without consulting a ban list. A catalog entry or a legal play quote alone says nothing about whether its effect has been implemented.
 
 ## Reproduce the checks
 
@@ -352,3 +352,28 @@ The next pass tracks Runner-visible HQ copies separately from the pool of future
 All 24 prior stops now reach a matching terminal. Replaying the entire port-e through port-q development set matched all 1,748,415 transitions and compact inputs, including 108,489 named actions. Of 2,702 games, 2,698 finished and four reached their trace limit. The two frozen-policy samples still match all 341,935 steps and the teaching and Gateway checks remain green.
 
 The first fresh rotation used `--seed port-r --start 0` with 161 Standard and 271 varied games. Of 432 games, 417 matched through terminal state, six encountered unsupported effects and nine diverged on a rule check. Three input comparisons also differed, including a live ice subtype. A rules-complete game can still differ on a tensor. Keep the existing native workload gate. Resolve fresh disagreements, including simultaneous success, hosted cards, turn changes and ice interaction, before any expansion. Treat these games as development data once reviewed.
+
+### Audited mixed-deck rollouts
+
+`native.py --audit-workers N` uses a separate `shadow-policy` transport with its own frame ID. Ordinary native policy and vector commands still enforce the exact tested list pairs. The shadow command emits provisional frames. Always use the Python driver to validate outcomes before learning.
+
+```powershell
+bun bench/rust/policy_probe.ts --seed shadow-a --per-pool 48 | Set-Content -Encoding utf8 .neural/shadow-a.json
+foreach ($lane in 'scratch','imitation') {
+    python -B bench/neural/native.py .neural/shadow-a.json ".neural/check-$lane" --runtime bun --forced-passes --audit-workers 4 --transfer --checkpoint ".neural/long-d/$lane-065536.pt"
+}
+```
+
+No optimizer runs by default. To exercise an update use a new output folder and add `--epochs 1`. `--forced-passes` resolves a single legal Continue locally. Every timing window with alternatives goes through the learner. Omitting the flag uses the same verifier and includes every forced Continue. Keep these profiles separate.
+
+1. During rollout the driver hashes each seat's raw, unlabelled input in game order. Each item contains its byte length, its packed observation with ordered legal rows and the selected menu index. Length and index use four little-endian bytes each. The acting side and both registrations are part of the observation.
+2. Explicitly unsupported or unimplemented actions retire only the affected slot. Retired games have no winner. Discard both trajectories and run the same registrations, deal index, game seed and per-seat sampling seeds from the beginning through TypeScript with fresh memory. Use the unchanged weights. Changing batch shape can affect numerical results, so record the original and replacement choices. Invariant errors and unfinished games abort the update.
+3. Independent Bun workers validate the registration pairs and replay every final choice from the initial deal using the manual TypeScript engine. Require one matching SHA-256 digest, deal ID, winner, step count and forced-pass count per game. Any illegal choice, disagreement or incomplete transcript stops the update before PPO. A successful batch records all evidence in the iteration's `.audit.json`. Only the final full trajectories enter the learner in deal and seat order.
+
+This checks the actual learning inputs and sampled outcomes. It cannot establish full rules parity, identity of hidden state or correctness of unchosen branches. Continue to compare detailed referee traces independently. A deliberately altered digest blocked an eight-game CPU trial before saving. The unmodified trial matched the reference choices, rollout hash and updated model tensors. Replaying two deliberately retired deals in that trial also matched the original rollout hash.
+
+### Mixed-deck audit results
+
+In the first `shadow-a` CPU run the scratch comparison verified all 96 games after five restarts. The imitation run stopped on a wrong timing phase during an Ob installation with Tranquility Home Grid. After correcting the suspended window and several other card interactions, the same 96 scheduled deals per learner produced 192 verified outcomes. Of these, 188 completed in Rust and four were replayed entirely in TypeScript. The scratch run had 26,503 voluntary decisions and the imitation run had 39,788. These are transfer checks with both policies frozen at 65,536, using the compact input with single Continue bypass. The independent replay of all outcomes took 10.15 and 9.21 seconds respectively with four Bun processes, excluding rollout and recovery. This is a correctness check under concurrent load.
+
+The detailed oracle suite now matches all 2,028,136 recorded transitions and inputs through `port-r`. That includes 3,130 terminal states and four capped games, plus 125,648 named selections across 552 designs. Both frozen-policy suites retained their prior matches. A fresh rotation with `--seed port-s` (161 Standard and 271 varied, starting at index zero) reached 414 matching terminal states. Four games showed rules discrepancies and 14 reached unsupported cases. Do not infer correctness for arbitrary games from the clean development run.

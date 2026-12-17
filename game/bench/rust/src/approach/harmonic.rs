@@ -45,17 +45,26 @@ fn charge(g: &mut Game, site: Site) -> Result<(), &'static str> {
 }
 
 pub(super) fn order(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let source = g.servers.rez_offer.ok_or("Missing Echo trigger")?;
+    let harmonic = card(g.servers.get(source).ok_or("Missing rezzed ice")?.id)
+        .subtypes
+        .iter()
+        .any(|t| t == "harmonic");
     let queue = &mut g.run.as_mut().unwrap().echo_order;
     let i = queue
         .iter()
         .position(|&s| Some(s) == a.site)
         .ok_or("Unknown Echo")?;
     let next = queue.remove(i);
-    charge(g, next)?;
+    if harmonic {
+        charge(g, next)?;
+    }
     let queue = &mut g.run.as_mut().unwrap().echo_order;
     if queue.len() == 1 {
         let last = queue.pop().unwrap();
-        charge(g, last)?;
+        if harmonic {
+            charge(g, last)?;
+        }
         g.phase = Phase::ApproachIce;
         let origin = g
             .servers
@@ -69,15 +78,15 @@ pub(super) fn order(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<bool, &'static str> {
     let id = g.servers.get(site).unwrap().id;
-    if !card(id).subtypes.iter().any(|t| t == "harmonic") {
-        return Ok(false);
-    }
+    let harmonic = card(id).subtypes.iter().any(|t| t == "harmonic");
     let echoes: Vec<_> = active(g)
         .filter_map(|(s, p)| {
             (card(p.id).id == "echo" && !crate::rig::hosts::attached(g, s, "hush")).then_some(s)
         })
         .collect();
-    if echoes.is_empty() {
+    // Even inert Echo reactions appear in a manual order prompt. They
+    // add power only for harmonic ice.
+    if echoes.is_empty() || (!harmonic && echoes.len() == 1) {
         return Ok(false);
     }
     if g.run.as_ref().and_then(|r| r.encounter.as_ref()).is_some() {
@@ -88,7 +97,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<bool, &'static str> {
         return Ok(false);
     }
     if g.phase != Phase::ApproachIce
-        || card(id).id != "echo"
+        || super::brasilia::intrinsic(g, site)
         || crate::servers::roots::active(g, None, "cybersand_harvester")
         || crate::servers::roots::active(g, None, "working_prototype")
     {

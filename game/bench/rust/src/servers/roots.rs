@@ -1026,10 +1026,10 @@ pub(super) fn tranquility(g: &mut Game, site: Site) {
     };
     Prompt {
         id: g.servers.get(site).unwrap().id,
-        resume: if matches!(after, AfterGrid::Encounter) {
-            Phase::EncounterIce
-        } else {
-            Phase::Response
+        resume: match after {
+            AfterGrid::Encounter => Phase::EncounterIce,
+            AfterGrid::Ob(offer) => offer.resume,
+            _ => Phase::Response,
         },
         site: Some(site),
         step: Step::Tranquility(after),
@@ -1413,7 +1413,7 @@ pub(crate) fn success(g: &mut Game, server: &'static str) -> Result<(), &'static
         if g.phase == Phase::Trigger {
             return Err("Unsupported Daily Quest success ordering");
         }
-        if !crate::identity::defer_quest(g, server) {
+        if !crate::identity::defer_quest(g, server)? {
             g.credits[1] += 2;
         }
     }
@@ -3214,6 +3214,31 @@ mod tests {
         g.apply(replacement).unwrap();
         assert_eq!(g.bad_pub, 1);
         assert_eq!(g.discard[0], [id("luana_campos").unwrap()]);
+    }
+
+    #[test]
+    fn nihilo_waits_for_the_connection_offer_before_turn_end_and_bad_publicity() {
+        let mut g = remote(&["nihilo_agent"]);
+        g.identities[1] = id("sebastiao_souza_pessoa_activist_organizer").unwrap();
+        let doctor = id("dr_nuka_vrolyck").unwrap();
+        g.deal.runner.hand = vec![doctor];
+        g.phase = Phase::End;
+        pick(&mut g, "continue");
+        pick(&mut g, "continue");
+        assert_eq!(
+            (g.phase, g.side, g.active),
+            (Phase::RigChoice, Side::Runner, Side::Corp)
+        );
+        assert_eq!((g.tags, g.bad_pub), (1, 0));
+        assert_eq!(g.servers.sites[3].root[0].power, 3);
+        for install in [false, true] {
+            let mut branch = g.clone();
+            answer(&mut branch, |a| (a.id == Some(doctor)) == install);
+            assert_eq!((branch.active, branch.phase), (Side::Runner, Phase::Start));
+            assert_eq!(branch.rig.pieces.len(), usize::from(install));
+            assert_eq!(branch.servers.sites[3].root[0].power, 2);
+            assert_eq!((branch.tags, branch.bad_pub), (1, 1));
+        }
     }
 
     #[test]
