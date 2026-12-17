@@ -1038,3 +1038,26 @@ The Conduit replay suggests testing whether neglected kinds of action receive en
 With `--runner-barrier 0.01`, add 0.01 times the cross entropy from equal probability per legal action kind, divided evenly among choices of that kind. Sum over voluntary Runner main decisions on the Runner turn outside a run and divide by all voluntary PPO decisions. This gives a gradient to a neglected legal choice even when its probability underflows. The default is zero. Sampling, rewards, memory, evaluation and Corp losses stay unchanged. Track cross entropy on those menus and probability mass on Play and activated abilities when offered. The shared weights can still cause changes in Corp play.
 
 In the `explore-b` comparison, fork each lineage twice at 131,072 from `long-e`, with the same optimizer state, training schedule and 4,096 further games per arm. Use the same 144 development deals, four opponents, fixed controls and temperature 0.6. Supply the control directory to the treatment with `--initial-panels`. Check both arms with `fork_curve.py CONTROL TREATMENT`, including identical initial trajectories. Judge transfer in each seat first. On an eight-game CPU integration sample per lane at 114,688, both arms produced identical initial rollout hashes. This checks isolation before the first update, with no inference about strength.
+
+### Long-e at 131,072 games
+
+Both branches completed 65,536 additional games without a training cap. For the overall curves run `curve.py .neural/long-e`. Use `breakdown.py .neural/long-e --start 65536 --at 131072` for opponent and ending counts, or `breakdown.py CONTROL FORK --json` for matched treatment effects. Counts include all openings. Changes weight family pairs equally, clustering opponents by opening. The intervals quantify deal uncertainty within one training sequence. They do not cover variation between training seeds or selection among checkpoints.
+
+| Learner | Seat | Medium + Guarded wins / 288 | Paired change in pp [95%] | Past wins / 144 | Hard wins / 144 | Three opponents excluding Hard |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Scratch | Corp | 94 → 166 | +25.0 [17.6, 32.4] | 38 → 67 | 19 → 42 | 53.9% |
+| Scratch | Runner | 100 → 139 | +13.5 [7.2, 19.9] | 47 → 75 | 31 → 29 | 49.5% |
+| Imitation | Corp | 177 → 186 | +3.1 [−4.1, 10.4] | 81 → 92 | 49 → 53 | 64.4% |
+| Imitation | Runner | 166 → 163 | −1.0 [−7.6, 5.5] | 79 → 90 | 39 → 45 | 58.6% |
+
+Scratch Corp gained against Medium and Guarded across all 12 Corp families, with 67 additional wins by scoring and five by flatline. Scratch Runner improved across 11 of 12 Runner families against those two, with no corresponding gain against Hard. For Imitation Runner, the frozen opponent accounts for the entire net gain across the three opponents. Against Hard its 20 flatline losses compare with six for the matched control. Against Medium and Guarded, losses by Corp scoring contribute more to the gap. Use both endpoints when assessing risk. The fixed Hard control scored 332/432 as Corp and 289/432 as Runner on the three other opponents. Neither learner warrants independent confirmation.
+
+All ten panels shared the same 144 development openings and reference weights. The first ran 1,008 controls. The other nine each reused all of them and played all 1,152 challenger games. The experiment used the frozen pre-fix engine for comparability. Yagi–Uda is absent from the development lists. Training pools did include it, so exposure to a rare repeat-swap information leak in these weights cannot be excluded. Future runs from these checkpoints inherit that caveat.
+
+The 32 blocks per lineage logged 6,029.6 s for Scratch and 5,511.6 s for Imitation, including updates. Respectively this is 10.87 and 11.89 games/s, 2,737 and 2,607 neural observations/s including opponents, or 2,049 and 1,950 learner steps/s. The entire two-branch run took 12,615 s including startup and panels. Manual timing changes the number of steps, especially in Archives. Keep the denominator explicit for native comparisons.
+
+### A single installation across fresh registrations
+
+Run `investment.py RUN PAST OUT --games 48 --workers 3 --deals investment-a-development` with the frozen 114,688 checkpoints. At the first eligible Runner main menu, randomly select a design and then one physical hand copy among legal installs of previously absent designs with a printed click cost on an ability. This rule selected from 25 designs, before looking at the sampled move. Play both twins to completion with the same random streams. Change only that install decision and never force an activation. Verify identical inputs and draws up to the intervention and full equality when nothing changed. Count downstream appearances by design, so replacement copies count.
+
+All 768 games finished. Against Medium, Guarded and Past, Scratch used the selected design in 17 games normally and 80 with the intervention. Imitation went from 91 to 107. Yet Scratch wins went from 73 to 69 of 144 (13 gained, 17 lost, paired 95% interval −9.7 to +4.2 pp) and Imitation from 78 to 79 (13 gained, 12 lost, −6.9 to +8.3 pp). Against Hard the counts were 12 → 11 and 18 → 20 of 48. Retain the diagnosis that Scratch can activate many tools once installed. The evidence does not support a blanket reward for installation.
