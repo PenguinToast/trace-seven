@@ -190,6 +190,10 @@ def run(args):
     if hashes.get('past') == hashes['net']:
         raise ValueError('Expected a different frozen opponent')
     nets = {p: load(path, spec, device)[0] for p, path in checkpoints.items()}
+    if args.run_update:
+        from run_update import apply_update
+        apply_update(nets['net'], args.run_update, hashes['net'], args.deals)
+        hashes['run_update'] = digest(args.run_update)
     config = dict(pool='dev', seed=args.deals, runAudit=True, version=spec['version'],
                   parallel=args.parallel, workers=args.workers, groups=args.groups, maxSteps=args.max_steps,
                   runtime=args.runtime, binary=args.binary, headless=args.headless, manual=args.manual,
@@ -198,7 +202,7 @@ def run(args):
     plan = dict(kind='development-run-audit', config=config, start=args.start, games=args.games,
                 opponents=args.opponents, seed=args.seed, sample=args.sample, checkpoints=hashes,
                 reference=reference_hash(), device=args.device, torch=str(torch.__version__),
-                analysis=digest(Path(__file__)))
+                analysis=digest(Path(__file__)), update_code=digest(Path(__file__).with_name('run_update.py')))
     args.directory.mkdir(parents=True, exist_ok=False)
     (args.directory / 'plan.json').write_text(json.dumps(plan, indent=2), encoding='utf8')
     report, lineups = {}, {}
@@ -242,6 +246,7 @@ def arguments(argv=None):
     p.add_argument('directory', type=Path)
     p.add_argument('--checkpoint', type=Path, required=True)
     p.add_argument('--past', type=Path)
+    p.add_argument('--run-update', type=Path, help='apply a frozen Runner logit adjustment during this audit')
     p.add_argument('--opponents', nargs='+', choices=OPPONENTS, default=OPPONENTS)
     p.add_argument('--games', type=positive, default=48, help='per seat and opponent')
     p.add_argument('--deals', default='dev-run-audit-1', help='fixed match seed prefix')

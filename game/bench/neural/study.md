@@ -499,3 +499,51 @@ The `ppo --milestones none|detached|shared` switch tests auxiliary prediction wi
 The four independent logits come from a normalized chosen-action representation. Average binary cross-entropy equally across represented seats with weight 0.2. The predictor has its own AdamW optimizer at 0.001 and separate clipping. Only shared mode passes gradients into the policy. Checkpoints carry head and optimizer state plus provenance. No predictions or outcomes enter inference. The earlier flatline auxiliary and this experiment are mutually exclusive per policy.
 
 Use `scale.py --scratch-milestones MODE --imitation-milestones MODE` on matched forks, with `--initial-panels` pointing to the control fork. Compare with `fork_curve.py`. The first rollout must match, and all detached rollouts and comparable live evaluation results must match. In a CPU pilot from the 32,768 Scratch checkpoint with 12 mixed games per update, two updates matched the no-head trajectory hashes and every policy and optimizer tensor in detached mode. Shared matched the first rollout and diverged on the second as expected. This is an isolation check. Playing strength still requires paired development evaluation.
+
+### Results of the longer actor trace
+
+With the 1,024-game teacher-free snapshot as the third transfer opponent the field was much easier than the scale-d field. Compare arms within this experiment only. Each arm plays 4,096 new training games per lane. The first 1,024 games per lane matched before the update. Each evaluation has 144 deals shared across opponents and seats. Numbers in brackets are paired 95% intervals in percentage points, clustered by deal.
+
+| Lane and seat | Transfer wins .80 → .95 / 432 | Difference | Hard wins .80 → .95 / 144 | Difference |
+|---|---:|---:|---:|---:|
+| Scratch Corp | 213 → 206 | −1.6 [−6.5, 3.3] | 15 → 21 | +4.2 [−3.0, 11.4] |
+| Scratch Runner | 232 → 233 | +0.2 [−3.1, 3.5] | 18 → 18 | 0.0 [−5.5, 5.5] |
+| Imitation Corp | 314 → 318 | +0.9 [−3.1, 5.0] | 59 → 45 | −9.7 [−18.0, −1.5] |
+| Imitation Runner | 297 → 307 | +2.3 [−2.4, 7.0] | 46 → 42 | −2.8 [−11.0, 5.4] |
+
+Across updates and seats, advantage RMS rose from .139–.172 to .257–.315. Maximum reported policy KL rose from .00380 to .00683 in Scratch and .00055 to .00109 in Imitation. The imitation gains came mainly against Guarded. There is no clear transfer advantage and one adverse Hard result among multiple comparisons. Retain .80 on the main training runs. This is a single paired seed per arm and the intervals exclude training-seed variation.
+
+### Can one targeted Runner update improve run selection?
+
+The two 32,768-game policies stayed frozen. Each played Runner for 512 varied training deals against its own lineage at 30,720, with no scripted opponents. The two learners won 247 and 252 games respectively. We logged every legal alternative's log probability and the selected action's terminal-reward GAE with both trace parameters at .95. Each basic run gets a 12-feature vector per server type using the existing observation, including previous attempts and stops. Reaching a server need not produce a card access. Non-run actions have zero offset and still contribute to the probability normalization. All menus, recurrent states and opponent inputs are unchanged by the adjustment on a fixed history.
+
+This diagnostic borrows the trust-region idea from [Schulman et al.](https://proceedings.mlr.press/v37/schulman15.html). Fit a single natural gradient step with .001 ridge. Backtrack using only the training menus, require a positive surrogate improvement and cap absolute logit changes at .8. At the sampling temperature of 1 the measured mean KL on logged menus was .01864 over 28,764 Scratch windows and .01834 over 27,658 Imitation windows. The .02 limit applies to those windows. At .6 the offset after temperature scaling can be as large as 1.33. Neither the surrogate nor the KL limit guarantees better play on new positions.
+
+For each lane run the following from `game/` with fresh paths and the same simulator binary. These commands use PowerShell and the default self-play deal prefix `run-update-a`. The initial training archives predate the extra runtime and source hashes. Their schema, training prefix, checkpoints, Torch version and data hash were saved. Later collection records the additional hashes.
+
+```powershell
+$lane = 'scratch'
+$base = ".neural/scale-b/$lane-032768.pt"
+$data = ".neural/run-update-a-$lane"
+python bench/neural/run_update.py collect "$data.npz" --checkpoint $base --past ".neural/scale-b/$lane-030720.pt" --runtime $env:BUN --games 512 --workers 4 --parallel 128
+python bench/neural/run_update.py fit "$data.npz" "$data.json"
+foreach ($group in 'a','b') {
+  $t = if ($group -eq 'a') { '.6' } else { '1' }
+  $out = ".neural/intent-$group-$lane"
+  $flags = @('--checkpoint',$base,'--past','.neural/study/imit-ppo.pt','--games','48','--deals',"intent-$group-development",'--temperature',$t,'--device','cpu','--runtime',$env:BUN,'--workers','4','--parallel','96','--deterministic','--binary','--selective','--headless')
+  python bench/neural/run_audit.py $out @flags
+  python bench/neural/run_audit.py "$out-updated" @flags --run-update "$data.json"
+  python bench/neural/run_update.py compare $out "$out-updated"
+}
+```
+
+The first screen used deployment temperature .6. A follow-up with **the same fits** used temperature 1 on different development deals. Within each pair, each of 48 deals was shared across opponents and seats. All 192 unchanged Corp outcomes and run audits matched in each comparison. Only challenger games were played. The comparison uses paired 95% intervals by deal and reports Hard separately.
+
+| Runner, temperature | Transfer wins / 144 | Change in pp [95%] | Hard wins / 48 | Change in pp [95%] |
+|---|---:|---:|---:|---:|
+| Scratch .6 | 34 → 33 | −0.7 [−7.8, 6.5] | 5 → 7 | +4.2 [−5.9, 14.2] |
+| Imitation .6 | 78 → 65 | −9.0 [−17.4, −0.6] | 11 → 13 | +4.2 [−7.4, 15.8] |
+| Scratch 1 | 40 → 32 | −5.6 [−13.2, 2.1] | 8 → 4 | −8.3 [−19.8, 3.1] |
+| Imitation 1 | 75 → 71 | −2.8 [−11.2, 5.7] | 13 → 16 | +6.3 [−8.5, 21.0] |
+
+At .6 Scratch revisits to Archives fell from 715 to 569 while remote revisits grew from 340 to 479. A change in these counts could reflect different game lengths and opportunities. There was no consistent transfer benefit. Keep both original policies. The opposite movement on Hard and transfer for Imitation illustrates the risk of selection by Hard wins alone.
