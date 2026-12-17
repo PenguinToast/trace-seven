@@ -627,3 +627,11 @@ E60 matched all 6,912 native-b games again. In native-c2 the accepted trajectori
 * The access count shown during steal reactions remains fixed if Hermes returns another root to HQ. Recount when advancing to the next access.
 
 The E62 verifier matched the complete, accepted replacement trajectories for all nine native-c2 disputes (8,299 steps). The same build replayed all 6,912 native-b games and 6,882 of 6,912 native-c2 games. Scratch had 11 explicit stops and Imitation 19. The combined check counted 11,552,224 matching steps with no mismatches or regressions. It returned a nonzero status because 30 games still need the referee. This replays accepted trajectories after fixes. It cannot estimate the unknown error rate of new Rust games.
+
+### Install reactions during another choice
+
+E64 resolves Cookbook before returning to the remaining Gachapon cards or Illumination installs and Lilypad before resuming World Tree. Arissana tracks the installed Muse even when its search changes rig order. A trojan found by Muse stays on its ice. A Teia can offer an install during Hybrid Release and finish any ice replacement before the score queue resumes. The guarded stops for competing reactions remain in place.
+
+Four Cookbook and Lilypad prefixes matched 1,314 choices. Seven Muse branches matched 2,273 choices. Three complete Hybrid Release games matched 2,654 choices and an alternate acceptance matched its 492-choice prefix. Prefixes are tests only.
+
+The strict E64 replay again completed all 6,912 accepted native-b games. It also completed 3,450 Scratch and 3,443 Imitation native-c2 games. The combined 13,805 completed games and 19 explicit stops covered 11,561,574 matching steps with zero mismatches or regressions. The command still exits nonzero on the six Scratch and thirteen Imitation stops. Keep the independent referee and whole-game recovery enabled.

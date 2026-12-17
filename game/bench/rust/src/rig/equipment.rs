@@ -64,6 +64,7 @@ pub(super) fn installed(
     first_program: bool,
     paid: i16,
 ) -> Result<(), &'static str> {
+    super::offers::placed(g, id);
     if programs::matches(id, "companion")
         && g.rig.companion.replace(g.serial) != Some(g.serial)
         && g.rig.pieces.iter().any(|p| card(p.id).id == "keiko")
@@ -144,12 +145,6 @@ pub(super) fn installed(
         } else if card(id).id == "boomerang" {
             super::nested::mark_ice(g, g.rig.pieces.len() - 1);
         } else if card(id).id == "muse" {
-            if g.rig
-                .offer
-                .is_some_and(|o| card(o.source).id.starts_with("arissana_"))
-            {
-                return Err("Unsupported temporary Muse program and hosted install");
-            }
             super::nested::muse(g, g.rig.pieces.len() - 1);
         }
         return Ok(());
@@ -159,9 +154,11 @@ pub(super) fn installed(
     let paid_lily = lily
         && !environment
         && !az
-        && g.rig
+        && (g
+            .rig
             .offer
-            .is_some_and(|offer| offer.resume.window().is_some());
+            .is_some_and(|offer| offer.resume.window().is_some())
+            || (g.rig.tree_install && !virus_trigger && !bling && groove.is_none()));
     let run_hardware = masterwork
         && !environment
         && !az
@@ -178,15 +175,28 @@ pub(super) fn installed(
             // Success-event installs already return through after_run_mode.
             || g.run.is_some() && super::event_install(g) && !virus_trigger && groove.is_none());
     let in_muse = g.rig.muse_pending.is_some() || card(id).id == "muse";
+    // A paid install or successful run may pause at Cookbook. Both
+    // retain the outer continuation until the Runner answers. An event
+    // returns to its remaining installs, Gachapon to its keep selection.
+    let nested_cookbook = (g.rig.nested.resume().is_some()
+        || (super::event_install(g) && g.run.is_some() && g.rig.offer.is_none()))
+        && g.rig
+            .pieces
+            .last()
+            .is_some_and(|p| p.virus.is_none() && p.power.is_none() && p.credit == 0)
+        && talut.is_none()
+        && groove.is_none()
+        && install_damage(id).is_none();
     let paid_cookbook = virus_trigger
         && !environment
         && !az
         && !lily
         && !masterwork
         && !bling
-        && g.rig
-            .offer
-            .is_some_and(|o| card(o.source).id == "simulchip")
+        && (nested_cookbook
+            || g.rig
+                .offer
+                .is_some_and(|o| card(o.source).id == "simulchip"))
         && !g.rig.pieces.iter().any(|p| {
             matches!(
                 card(p.id).id.as_str(),
@@ -250,6 +260,7 @@ pub(super) fn installed(
         .resolving
         .is_some_and(|id| !matches!(card(id).id.as_str(), "the_price" | "rigging_up"))
         && !run_hardware
+        && !(nested_cookbook && paid_cookbook)
         && !paid_bling
         && !in_muse
         && !event_hermes

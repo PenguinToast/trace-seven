@@ -4377,6 +4377,38 @@ mod tests {
     }
 
     #[test]
+    fn gachapon_returns_to_keep_selection_after_the_mid_run_cookbook_choice() {
+        let mut g = game(&["cookbook", "gachapon"]);
+        play(&mut g, "play");
+        play(&mut g, "play");
+        let audrey = id("audrey_v2").unwrap();
+        g.deal.runner.deck = vec![id("sure_gamble").unwrap(); 6];
+        g.deal.runner.deck[0] = audrey;
+        g.apply(action(&g, "run")).unwrap();
+        g.apply(action(&g, "ability")).unwrap();
+        let mut picks = Vec::new();
+        g.actions(&mut picks);
+        g.apply(picks.into_iter().find(|a| a.other == Some(0)).unwrap())
+            .unwrap();
+        for yes in [false, true] {
+            let mut branch = g.clone();
+            let mut choices = Vec::new();
+            branch.actions(&mut choices);
+            branch
+                .apply(choices.into_iter().find(|a| a.answer == Some(yes)).unwrap())
+                .unwrap();
+            let installed = branch.rig.pieces.last().unwrap();
+            assert_eq!(
+                (installed.id, installed.virus.unwrap_or(0)),
+                (audrey, u16::from(yes))
+            );
+            let mut keep = Vec::new();
+            branch.actions(&mut keep);
+            assert_eq!(keep.iter().filter(|a| a.other.is_some()).count(), 5);
+        }
+    }
+
+    #[test]
     fn cookbook_addition_is_independent_of_install_order() {
         let mut g = game(&["cookbook", "fermenter"]);
         play(&mut g, "play");

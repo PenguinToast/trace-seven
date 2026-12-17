@@ -1391,6 +1391,9 @@ fn resume_teia(g: &mut Game) -> Result<(), &'static str> {
         next.resume(g);
     } else {
         g.phase = Phase::Response;
+        if crate::corp::agendas::hybrid_install(g) {
+            return crate::corp::agendas::after_install(g);
+        }
         if g.resolving
             .is_some_and(|id| matches!(card(id).id.as_str(), "kakurenbo" | "mitosis"))
         {

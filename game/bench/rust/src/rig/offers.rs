@@ -5,6 +5,7 @@ use super::{Action, CardId, Game, Kind, Phase, RUNNER, Side, card};
 #[derive(Clone, Copy, Debug)]
 enum Source {
     Grip,
+    ArissanaPlaced,
     Discarded(usize),
     TrashProgram(usize),
     Heap,
@@ -58,6 +59,20 @@ pub(crate) fn activate_identity(g: &mut Game, a: Action) -> Result<(), &'static 
     };
     offer.begin(g);
     Ok(())
+}
+
+/// Bind the physical install before its own triggers can install a child.
+/// Removing earlier programs rebases temporary_program in remove_source.
+/// If the original leaves play, a later install must not inherit its mark.
+pub(super) fn placed(g: &mut Game, id: CardId) {
+    if let Some(offer) = &mut g.rig.offer
+        && matches!(offer.zone, Source::Grip)
+    {
+        offer.zone = Source::ArissanaPlaced;
+        if !super::programs::matches(id, "trojan") {
+            g.rig.temporary_program = Some(g.rig.pieces.len() - 1);
+        }
+    }
 }
 
 pub(crate) fn discarded(g: &mut Game, start: usize) {
@@ -442,12 +457,8 @@ impl Offer {
         if g.phase == Phase::Trigger || g.phase == Phase::Effect {
             return Err("Unsupported additional trigger after interrupted install");
         }
-        if matches!(self.zone, Source::Grip) {
-            let i = g.rig.pieces.len() - 1;
-            if !super::programs::matches(g.rig.pieces[i].id, "trojan") {
-                g.rig.temporary_program = Some(i);
-                g.rig.arissana_pending = true;
-            }
+        if matches!(self.zone, Source::ArissanaPlaced) && g.rig.temporary_program.is_some() {
+            g.rig.arissana_pending = true;
         }
         g.rig.offer = None;
         if matches!(self.zone, Source::Jeitinho) && g.winner.is_none() {
