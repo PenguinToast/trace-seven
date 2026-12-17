@@ -99,8 +99,9 @@ fn run_phase(g: &Game) -> &'static str {
         Phase::BreakerFunding => crate::breakers::funding_phase(g).name(),
         Phase::Toll => "approach-server",
         Phase::Identity => crate::identity::run_phase(g),
-        Phase::RigChoice => "run-end",
+        Phase::RigChoice | Phase::Program => crate::rig::choice_phase(g),
         Phase::Trigger => crate::rig::trigger_phase(g),
+        Phase::Effect => crate::effects::run_phase(g),
         Phase::SelectAccess
         | Phase::Access
         | Phase::AccessChoice
@@ -150,6 +151,7 @@ pub fn registrations(lists: &[Deck; 2]) -> Vec<[i16; 32]> {
 #[derive(Default)]
 pub struct Encoder {
     board: Vec<Face>,
+    rig_rows: Vec<i16>,
     servers: Vec<(&'static str, i16)>,
     pub choices: Vec<Choice>,
 }
@@ -183,6 +185,7 @@ impl Encoder {
         let mut hand = 0;
         let mut identity = [0; 2];
         let mut discard = 0;
+        let mut heap = 0;
         let mut runner_score = 0;
         let mut other = 0;
         self.servers.clear();
@@ -211,6 +214,8 @@ impl Encoder {
             board.extend(g.visible_hand(s).map(|id| face(id, 5 + j)));
             if i == 0 {
                 discard = board.len() as i16 + 1
+            } else {
+                heap = board.len() as i16 + 1
             }
             for (k, id) in g.visible_discard(s).enumerate() {
                 let mut row = face(id, 7 + j);
@@ -232,17 +237,22 @@ impl Encoder {
                 .iter()
                 .copied()
                 .filter(|_| s.is_corp())
+                .chain(g.delayed.lockdown)
                 .chain(g.resolving)
                 .filter(|&id| card(id).side == s)
                 .chain(g.revealed.filter(|_| i == 1))
-                .chain(g.rig.program_id().filter(|_| i == 1))
+                .chain(g.rig.other_program().filter(|_| i == 1))
             {
                 let mut row = face(Some(id), 11 + j);
-                if g.resolving == Some(id) && card(id).id == "overclock" {
-                    row[8] = g
-                        .run
-                        .as_ref()
-                        .map_or(0, |r| r.expired_event_credits.unwrap_or(r.credits));
+                if g.resolving == Some(id)
+                    && matches!(card(id).id.as_str(), "overclock" | "concerto")
+                {
+                    row[8] = g.run.as_ref().map_or(g.effect.credits, |r| {
+                        r.expired_event_credits.unwrap_or(r.credits)
+                    });
+                }
+                if g.resolving == Some(id) && card(id).id == "raindrops_cut_stone" {
+                    row[9] = i16::from(g.effect.power);
                 }
                 board.push(row);
             }
@@ -251,14 +261,29 @@ impl Encoder {
         state[20] = g.tags as i16;
         state[21] = g.rig.memory() as i16;
         state[22] = g.rig.max_memory() as i16;
-        let rig = board.len() as i16 + 1;
-        for p in &g.rig.pieces {
-            let mut row = face(Some(p.id), 13);
+        self.rig_rows.clear();
+        self.rig_rows.resize(g.rig.pieces.len(), 0);
+        let mut hosted = g.rig.pending_host().is_some();
+        let runner_face = |p: &crate::rig::Installed, zone| {
+            let mut row = face(Some(p.id), zone);
             row[7] = p.advancement as i16;
             row[8] = p.credit;
             row[9] = p.power.unwrap_or(0) as i16;
             row[10] = p.virus.unwrap_or(0) as i16;
-            board.push(row);
+            row
+        };
+        for (i, p) in g.rig.pieces.iter().enumerate() {
+            if p.host.is_some() {
+                hosted = true;
+                continue;
+            }
+            board.push(runner_face(p, 13));
+            self.rig_rows[i] = board.len() as i16;
+            if let Some(id) = p.cupellation {
+                let mut child = face(Some(id), 17);
+                child[20] = self.rig_rows[i];
+                board.push(child);
+            }
         }
         for (i, s) in g.servers.iter().enumerate() {
             let site = i as i16 + 1;
@@ -295,6 +320,44 @@ impl Encoder {
                     row[21] = slot as i16 + 1;
                     board.push(row);
                     if zone == 15 {
+                        if hosted {
+                            let host = (s.id, true, k);
+                            let parent = board.len() as i16;
+                            for (j, program) in g
+                                .rig
+                                .pieces
+                                .iter()
+                                .enumerate()
+                                .filter(|(_, p)| p.host == Some(host))
+                            {
+                                if public
+                                    && card(program.id).id == "chromatophores"
+                                    && g.run
+                                        .as_ref()
+                                        .and_then(|r| r.encounter.as_ref())
+                                        .is_some_and(|e| e.site == host)
+                                {
+                                    board[parent as usize - 1][23..26].fill(1);
+                                }
+                                let mut child = runner_face(program, 17);
+                                child[2] = site;
+                                child[3] = row[3];
+                                child[20] = parent;
+                                child[21] = row[21];
+                                board.push(child);
+                                self.rig_rows[j] = board.len() as i16;
+                            }
+                            if let Some((id, source)) = g.rig.pending_host()
+                                && source == host
+                            {
+                                let mut child = face(Some(id), 17);
+                                child[2] = site;
+                                child[3] = row[3];
+                                child[20] = parent;
+                                child[21] = row[21];
+                                board.push(child);
+                            }
+                        }
                         summary[8] += row[5];
                         continue;
                     }
@@ -374,24 +437,34 @@ impl Encoder {
             } else if let Some(i) = a.hand {
                 hand + i as i16
             } else if let Some(i) = a.rig {
-                rig + i as i16
+                self.rig_rows[i]
             } else if let Some(i) = a.other {
                 other + i as i16
             } else if let Some(i) = a.archives {
                 discard + i as i16
+            } else if let Some(i) = a.heap {
+                heap + i as i16
             } else if let Some(i) = a.runner_score {
                 runner_score + i as i16
             } else if let Some(i) = g.identities.iter().position(|&id| Some(id) == a.id) {
                 identity[i]
             } else if let Some((server, ice, i)) = a.site {
-                let (_, slot) = self.site(server);
-                slot + 1
-                    + i as i16
-                    + if ice {
-                        0
-                    } else {
-                        self.board[slot as usize - 1][5]
-                    }
+                let (site, slot) = self.site(server);
+                if hosted {
+                    let zone = if ice { 15 } else { 16 };
+                    self.board
+                        .iter()
+                        .position(|r| r[1] == zone && r[2] == site && r[3] == i as i16 + 1)
+                        .map_or(0, |i| i as i16 + 1)
+                } else {
+                    slot + 1
+                        + i as i16
+                        + if ice {
+                            0
+                        } else {
+                            self.board[slot as usize - 1][5]
+                        }
+                }
             } else {
                 0
             };
@@ -405,7 +478,9 @@ impl Encoder {
                 0
             };
             row[2] = source;
-            let install = purpose == Some("install") && a.kind == "select";
+            let install = purpose == Some("install")
+                && a.kind == "select"
+                && g.phase == Phase::EncounterChoice;
             let destination = a
                 .server
                 .or(a.fixed_server)
@@ -414,13 +489,18 @@ impl Encoder {
             if let Some(s) = destination {
                 (row[4], row[3]) = self.site(s);
             }
-            row[5] = a.credit_cost.unwrap_or_else(|| {
-                if a.kind == "play" && a.id.is_some_and(|id| card(id).id == "ip_enforcement") {
-                    -1
-                } else {
-                    0
-                }
-            });
+            // The engine reports installCost separately from creditCost.
+            // The compact adapter drops that install preview.
+            row[5] = a
+                .credit_cost
+                .filter(|_| purpose != Some("install"))
+                .unwrap_or_else(|| {
+                    if a.kind == "play" && a.id.is_some_and(|id| card(id).id == "ip_enforcement") {
+                        -1
+                    } else {
+                        0
+                    }
+                });
             row[6] = a.click_cost.unwrap_or(0) as i16;
             row[8] = a.break_count.unwrap_or(0) as i16;
             row[9] = a.boost_credits.unwrap_or(0);

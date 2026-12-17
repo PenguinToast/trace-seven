@@ -36,6 +36,20 @@ fn available(g: &Game, name: &str, clicks: u8) -> bool {
     }
 }
 
+pub(crate) fn play_clicks(g: &Game, p: &crate::catalog::Card) -> u8 {
+    if p.subtypes.iter().any(|s| s == "double") {
+        if p.side.is_corp() && crate::servers::roots::double_discount(g) {
+            1
+        } else {
+            2
+        }
+    } else if p.subtypes.iter().any(|s| s == "triple") {
+        3
+    } else {
+        1
+    }
+}
+
 /// Append the hand portion of engine/actions.ts basics in physical copy order.
 /// A warning (e.g. Seamless Launch without targets) does not remove an option.
 pub fn hand_options(g: &Game, out: &mut Vec<Action>) {
@@ -85,15 +99,11 @@ pub fn hand_options(g: &Game, out: &mut Vec<Action>) {
             crate::servers::quotes(g, play, out);
             continue;
         }
-        let subtype = |key: &str| p.subtypes.iter().any(|s| s == key);
         if matches!(p.kind, Kind::Operation | Kind::Event) {
-            let cost = if subtype("double") {
-                2
-            } else if subtype("triple") {
-                3
-            } else {
-                1
-            };
+            if g.delayed.lockdown.is_some() && p.subtypes.iter().any(|s| s == "lockdown") {
+                continue;
+            }
+            let cost = play_clicks(g, p);
             if cost > clicks {
                 continue;
             }

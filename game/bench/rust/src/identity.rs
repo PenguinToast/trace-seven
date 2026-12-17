@@ -2,7 +2,13 @@
 //! A declined optional ability does not consume its once-per-turn limit.
 use crate::catalog::{Side, card};
 use crate::game::{Action, Game, Phase};
+pub(crate) mod mirror;
+pub(crate) mod ob;
+pub(crate) mod tao;
+pub(crate) mod top;
+pub(crate) const BANGUN: &str = "bangun_when_disaster_strikes";
 
+const PRAVDIVOST: &str = "pravdivost_consulting_political_solutions";
 const PRECISION: &str = "haas_bioroid_precision_design";
 const RESTORING: &str = "jinteki_restoring_humanity";
 const EARTH: &str = "earth_station_sea_headquarters";
@@ -21,6 +27,14 @@ const HOSHIKO: &str = "hoshiko_shiro_untold_protagonist";
 
 #[derive(Debug, Clone, Default)]
 pub struct Abilities {
+    pub(crate) ob: Option<ob::Offer>,
+    swap: Option<tao::Swap>,
+    pub(crate) bangun: Option<crate::servers::Site>,
+    pub(crate) top: Option<top::Stage>,
+    pub(crate) power: u8,
+    pub(crate) after_steal: bool,
+    pub(crate) last_reveal: Option<(bool, crate::deal::CardId)>,
+    pub(crate) mirror: mirror::Tracker,
     pub(crate) accessed: bool,
     pub(crate) digital: bool,
     runner_used: Option<u32>,
@@ -45,6 +59,7 @@ fn runner(g: &Game) -> &str {
 }
 
 pub fn turn_end(g: &mut Game) {
+    g.identity.mirror = Default::default();
     g.identity.mark = None;
     if g.active == Side::Runner && runner(g) == HOSHIKO {
         if !g.identity.digital && g.identity.accessed {
@@ -103,11 +118,20 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub fn focus(g: &Game) -> crate::deal::CardId {
+    if let Some(id) = g.identity.ob.and_then(|p| p.held) {
+        return id;
+    }
     match card(g.identities[g.side as usize]).id.as_str() {
         MUSLIHAT => g.deal.runner.deck[0],
         NUVEM => g.deal.corp.deck[0],
         _ => g.identities[g.side as usize],
     }
+}
+
+pub(crate) fn mercury_bonus(g: &mut Game) -> Result<(), &'static str> {
+    g.identity.runner_used = Some(g.serial);
+    g.run.as_mut().ok_or("Missing Mercury run")?.central += 1;
+    Ok(())
 }
 
 pub fn before_breach(g: &mut Game) -> bool {
@@ -124,6 +148,12 @@ pub fn before_breach(g: &mut Game) -> bool {
 }
 
 pub fn run_phase(g: &Game) -> &'static str {
+    if let Some(o) = g.identity.ob {
+        return o.resume.name();
+    }
+    if g.side == Side::Corp && corp(g) == PRAVDIVOST {
+        return "success";
+    }
     if crate::encounter::resolving_pass(g) {
         return "movement";
     }
@@ -166,39 +196,58 @@ pub fn action_end(g: &mut Game) {
 }
 
 pub fn check_tag_install(g: &Game) -> Result<(), &'static str> {
-    if g.tags == 0
-        && runner(g) == "sebastiao_souza_pessoa_activist_organizer"
-        && g.deal.runner.hand.iter().any(|&id| {
-            card(id).subtypes.iter().any(|s| s == "connection")
-                && crate::rig::price(g, id)
-                    <= g.credits[1] + 2 + g.run.as_ref().map_or(0, |r| r.credits)
-        })
-    {
-        return Err("Unsupported Sebastiao connection installation");
+    if crate::rig::tags::eligible(g) {
+        return Err("Unsupported simultaneous Sebastiao connection installation");
     }
     Ok(())
 }
 
 pub fn take_tag(g: &mut Game) -> Result<bool, &'static str> {
-    check_tag_install(g)?;
+    let install = crate::rig::tags::eligible(g);
+    let reality = corp(g) == REALITY && g.identity.corp_used != Some(g.serial);
     g.tags += 1;
-    if corp(g) == REALITY && g.identity.corp_used != Some(g.serial) {
-        g.identity.corp_used = Some(g.serial);
-        g.side = Side::Corp;
-        g.phase = Phase::Identity;
+    if install && crate::rig::tags::interrupt(g, reality)? {
         return Ok(true);
     }
-    Ok(false)
+    if reality {
+        ask_reality(g);
+    }
+    Ok(reality)
+}
+
+pub(crate) fn ask_reality(g: &mut Game) {
+    g.identity.corp_used = Some(g.serial);
+    g.side = Side::Corp;
+    g.phase = Phase::Identity;
+}
+
+pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
+    g.side = Side::Corp;
+    if g.run.as_ref().is_some_and(|r| r.stolen_focus.is_some()) {
+        g.side = Side::Runner;
+        return crate::run::next(g);
+    }
+    if let Some(site) = g.servers.nihilo.take() {
+        return crate::servers::roots::turn::after_tag(g, site);
+    }
+    if g.servers.rez_offer.take().is_some() {
+        g.phase = Phase::ApproachIce;
+        return Ok(());
+    }
+    if g.run.as_ref().is_some_and(|r| r.encounter.is_some()) {
+        return crate::encounter::after_tag(g);
+    }
+    crate::effects::finish(g);
+    Ok(())
 }
 
 pub fn after_score(g: &mut Game) -> Result<(), &'static str> {
-    if runner(g) == "tao_salonga_telepresence_magician" && g.servers.ice_count() > 1 {
-        return Err("Unsupported Tao score swap");
-    }
     if corp(g) == PRECISION && !g.discard[0].is_empty() {
         g.identity.resume = Some(g.phase);
         g.phase = Phase::Identity;
         g.side = Side::Corp;
+    } else {
+        tao::offer(g, None);
     }
     Ok(())
 }
@@ -217,6 +266,9 @@ pub fn ask_zahya(g: &mut Game) {
 }
 
 pub fn access_trash(g: &mut Game) -> Result<(), &'static str> {
+    if top::power(g) {
+        g.identity.power += 1;
+    }
     for p in &mut g.rig.pieces {
         if card(p.id).id == "audrey_v2" {
             *p.virus.get_or_insert(0) += 1;
@@ -234,7 +286,8 @@ pub fn abilities(g: &Game, out: &mut Vec<Action>) {
     let available = if g.side.is_corp() {
         match corp(g) {
             EARTH => !g.identity.flipped,
-            HYOUBU => true,
+            HYOUBU => !g.deal.runner.hand.is_empty() || !g.deal.runner.deck.is_empty(),
+            top::ID => g.identity.power > 0,
             _ => false,
         }
     } else {
@@ -259,7 +312,8 @@ pub fn activate(g: &mut Game) -> Result<(), &'static str> {
             g.tags = g.tags.saturating_sub(1);
         }
         EARTH => g.identity.flipped = true,
-        HYOUBU => return Err("Unsupported Hyoubu reveal"),
+        HYOUBU => g.phase = Phase::Identity,
+        top::ID => top::open(g)?,
         _ => return Err("Unsupported identity ability"),
     }
     g.clicks[seat] -= 1;
@@ -291,18 +345,84 @@ pub fn success(g: &mut Game, server: &str) {
     }
 }
 
+pub(crate) fn on_success(g: &mut Game) -> bool {
+    if corp(g) != PRAVDIVOST || g.identity.corp_used == Some(g.serial) {
+        return false;
+    }
+    // First successful run consumes the opportunity even without targets.
+    g.identity.corp_used = Some(g.serial);
+    if !g
+        .servers
+        .iter()
+        .any(|s| s.ice.iter().chain(&s.root).any(crate::servers::advanceable))
+    {
+        return false;
+    }
+    g.phase = Phase::Identity;
+    g.side = Side::Corp;
+    true
+}
+
 pub fn choices(g: &Game, out: &mut Vec<Action>) {
+    if let Some(offer) = g.identity.ob {
+        return ob::menu(g, offer, out);
+    }
+    if let Some(swap) = g.identity.swap {
+        return tao::menu(g, swap, out);
+    }
+    if let Some(stage) = g.identity.top {
+        return top::choices(g, stage, out);
+    }
     let choice = Action {
         kind: "choice",
         ..Action::default()
     };
-    if g.side == Side::Runner || corp(g) == NUVEM {
+    if g.side == Side::Runner || corp(g) == NUVEM || g.identity.bangun.is_some() {
         out.extend([true, false].map(|answer| Action {
             answer: Some(answer),
             ..choice
         }));
-    } else if corp(g) == REALITY {
-        out.extend(["gain", "draw"].map(|mode| Action {
+    } else if corp(g) == HYOUBU {
+        if !g.deal.runner.hand.is_empty() {
+            out.push(Action {
+                first_option: Some(true),
+                ..choice
+            })
+        }
+        if !g.deal.runner.deck.is_empty() {
+            out.push(Action {
+                first_option: Some(false),
+                ..choice
+            })
+        }
+    } else if corp(g) == PRAVDIVOST {
+        let pick = Action {
+            purpose: Some("advance"),
+            ..choice
+        };
+        for s in g.servers.iter() {
+            for (ice, row) in [(true, &s.ice), (false, &s.root)] {
+                for (i, p) in row
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, p)| crate::servers::advanceable(p))
+                {
+                    out.push(Action {
+                        kind: "select",
+                        site: Some((s.id, ice, i)),
+                        id: Some(p.id),
+                        ..pick
+                    });
+                }
+            }
+        }
+        out.push(Action {
+            mode: Some("decline"),
+            ..pick
+        });
+    } else if matches!(corp(g), REALITY | mirror::ID) {
+        let other = if corp(g) == REALITY { "draw" } else { "action" };
+        out.extend(["gain", other].map(|mode| Action {
             mode: Some(mode),
             purpose: Some("mode"),
             ..choice
@@ -328,6 +448,70 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if let Some(offer) = g.identity.ob {
+        return ob::apply(g, offer, a);
+    }
+    if let Some(swap) = g.identity.swap {
+        return tao::apply(g, swap, a);
+    }
+    if let Some(site) = g.identity.bangun.take() {
+        if a.answer.ok_or("Missing face-up choice")? {
+            g.servers
+                .get_mut(site)
+                .ok_or("Missing agenda")?
+                .faceup_agenda = true;
+        }
+        g.phase = Phase::Response;
+        return Ok(());
+    }
+    if let Some(stage) = g.identity.top.take() {
+        return top::resolve(g, stage, a);
+    }
+    if g.side == Side::Corp && corp(g) == HYOUBU {
+        let grip = a.first_option.ok_or("Missing reveal source")?;
+        let revealed = if grip {
+            let n = g.deal.runner.hand.len();
+            if n == 0 {
+                return Err("No cards to reveal");
+            }
+            if let Some(samples) = &mut g.samples {
+                samples.push(n);
+            }
+            g.deal.runner.hand[g.deal.chance.random(n)]
+        } else {
+            *g.deal.runner.deck.first().ok_or("Empty stack")?
+        };
+        g.identity.last_reveal = Some((grip, revealed));
+        if g.identity.corp_used != Some(g.serial) {
+            g.identity.corp_used = Some(g.serial);
+            g.credits[0] += 1;
+        }
+        g.phase = Phase::Response;
+        return Ok(());
+    }
+    if g.side == Side::Corp && corp(g) == mirror::ID {
+        return mirror::choose(g, a);
+    }
+    if g.side == Side::Corp && corp(g) == PRAVDIVOST {
+        if let Some(site) = a.site {
+            let p = g
+                .servers
+                .get_mut(site)
+                .ok_or("Missing advancement target")?;
+            if !crate::servers::advanceable(p) || Some(p.id) != a.id {
+                return Err("Illegal free advancement");
+            }
+            // Placing a counter is not taking the basic advance action.
+            p.advancement = p
+                .advancement
+                .checked_add(1)
+                .ok_or("Too many advancement counters")?;
+        } else if a.mode != Some("decline") {
+            return Err("Invalid free advancement choice");
+        }
+        g.side = Side::Runner;
+        return crate::run::after_success(g);
+    }
     if g.side == Side::Runner && runner(g) == LAT {
         if a.answer.ok_or("Missing Lat response")? {
             return crate::rig::draw(g, 1, true);
@@ -337,8 +521,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if g.side == Side::Runner && runner(g) == MERCURY {
         if a.answer.ok_or("Missing Mercury response")? {
-            g.identity.runner_used = Some(g.serial);
-            g.run.as_mut().ok_or("Missing Mercury run")?.central += 1;
+            mercury_bonus(g)?;
         }
         return crate::run::begin_access(g);
     } else if g.side == Side::Runner && runner(g) == MUSLIHAT {
@@ -381,18 +564,10 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
             _ => return Err("Missing Reality Plus reward"),
         }
-        if g.run.as_ref().is_some_and(|r| r.stolen_focus.is_some()) {
-            g.side = Side::Runner;
-            return crate::run::next(g);
-        }
-        if g.servers.rez_offer.take().is_some() {
-            g.phase = Phase::ApproachIce;
+        if crate::rig::tags::after_reality(g) {
             return Ok(());
         }
-        if g.run.as_ref().is_some_and(|r| r.encounter.is_some()) {
-            return crate::encounter::after_tag(g);
-        }
-        crate::effects::finish(g);
+        return after_tag(g);
     } else {
         if let Some(i) = a.archives {
             g.deal.corp.hand.push(g.discard[0].remove(i));
@@ -403,6 +578,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             .resume
             .take()
             .ok_or("Missing recovery continuation")?;
+        tao::offer(g, None);
     }
     Ok(())
 }
@@ -436,6 +612,150 @@ mod tests {
         let mut out = Vec::new();
         g.actions(&mut out);
         out
+    }
+
+    #[test]
+    fn first_trash_or_steal_grants_one_install_from_rd_preserving_hq_and_pile_order() {
+        let mut g = test_game(Side::Corp, &["hedge_fund"], 3, 2);
+        g.identities[0] = id(top::ID).unwrap();
+        let hq = g.deal.corp.hand.clone();
+        g.deal.corp.deck = [
+            "nico_campaign",
+            "hedge_fund",
+            "stoke_the_embers",
+            "spin_doctor",
+        ]
+        .map(|k| id(k).unwrap())
+        .to_vec();
+        access_trash(&mut g).unwrap();
+        assert!(!top::on_steal(&mut g, id("offworld_office").unwrap()));
+        assert_eq!(g.identity.power, 1);
+        g.apply(
+            actions(&g)
+                .into_iter()
+                .find(|a| a.kind == "ability")
+                .unwrap(),
+        )
+        .unwrap();
+        let menu = actions(&g);
+        assert_eq!(menu.len(), 3);
+        assert_eq!(g.identity.power, 0);
+        let mut declined = g.clone();
+        declined.apply(menu[2]).unwrap();
+        assert_eq!(declined.deal.corp.deck, g.deal.corp.deck);
+        assert_eq!(declined.phase, Phase::Response);
+        g.apply(*menu.iter().find(|a| a.deck_position == Some(3)).unwrap())
+            .unwrap();
+        assert_eq!(g.deal.corp.deck.len(), 4);
+        g.apply(actions(&g)[0]).unwrap();
+        assert_eq!(g.deal.corp.hand, hq);
+        assert_eq!(
+            g.deal.corp.deck,
+            ["nico_campaign", "hedge_fund", "spin_doctor"].map(|k| id(k).unwrap())
+        );
+        assert_eq!(g.servers.hq_install_turn, None);
+        assert_eq!(g.clicks[0], 2);
+        assert_eq!(g.phase, Phase::Identity);
+        g.apply(actions(&g)[0]).unwrap();
+        g.apply(actions(&g)[0]).unwrap();
+        let installed = g.servers.get(("remote1", false, 0)).unwrap();
+        assert!(installed.seen);
+        assert_eq!(installed.advancement, 1);
+        assert_eq!(g.credits[0], 4);
+        assert_eq!(g.phase, Phase::Response);
+    }
+
+    #[test]
+    fn hyoubu_reveals_without_drawing_and_pays_only_once() {
+        let mut g = test_game(Side::Corp, &[], 2, 0);
+        g.identities[0] = id(HYOUBU).unwrap();
+        let grip = g.deal.runner.hand.clone();
+        let stack = g.deal.runner.deck.clone();
+        g.samples = Some(Vec::new());
+        for choice in [1, 0] {
+            g.phase = Phase::Action;
+            g.apply(
+                actions(&g)
+                    .into_iter()
+                    .find(|a| a.kind == "ability")
+                    .unwrap(),
+            )
+            .unwrap();
+            g.apply(actions(&g)[choice]).unwrap();
+            assert_eq!(g.credits[0], 1);
+            assert_eq!(g.deal.runner.hand, grip);
+            assert_eq!(g.deal.runner.deck, stack);
+            let (from_grip, shown) = g.identity.last_reveal.unwrap();
+            assert_eq!(from_grip, choice == 0);
+            if from_grip {
+                assert!(grip.contains(&shown));
+            } else {
+                assert_eq!(stack[0], shown);
+            }
+        }
+        assert_eq!(g.samples.unwrap(), [grip.len()]);
+    }
+
+    #[test]
+    fn bangun_exposes_only_accepted_agendas_and_damage_precedes_tag_and_steal() {
+        let mut g = test_game(Side::Corp, &["offworld_office"], 1, 0);
+        g.identities[0] = id(BANGUN).unwrap();
+        g.apply(actions(&g).into_iter().find(|a| a.kind == "play").unwrap())
+            .unwrap();
+        let menu = actions(&g);
+        for facedown in [true, false] {
+            let mut game = g.clone();
+            game.apply(menu[usize::from(facedown)]).unwrap();
+            let target = game.servers.get(("remote1", false, 0)).unwrap();
+            assert_eq!(
+                target.projection(true, Some(Side::Runner))["id"].is_null(),
+                facedown
+            );
+            game.active = Side::Runner;
+            game.side = Side::Runner;
+            game.deal.runner.hand = vec![id("sure_gamble").unwrap(); 3];
+            let mut run = crate::run::Run::default();
+            run.server = "remote1";
+            game.run = Some(run);
+            crate::run::breach(&mut game).unwrap();
+            assert_eq!(game.tags, u8::from(!facedown));
+            assert_eq!(game.deal.runner.hand.len(), if facedown { 3 } else { 1 });
+            assert_eq!((game.phase, game.points[1]), (Phase::Access, 0));
+        }
+    }
+
+    #[test]
+    fn pravdivost_places_on_first_success_before_breach_and_does_not_charge() {
+        let mut g = test_game(Side::Corp, &["offworld_office"], 1, 0);
+        g.identities[0] = id(PRAVDIVOST).unwrap();
+        g.apply(actions(&g).into_iter().find(|a| a.kind == "play").unwrap())
+            .unwrap();
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        let mut run = crate::run::Run::default();
+        run.server = "archives";
+        g.run = Some(run);
+        crate::run::breach(&mut g).unwrap();
+        assert_eq!(
+            (g.side, g.phase, run_phase(&g)),
+            (Side::Corp, Phase::Identity, "success")
+        );
+        let menu = actions(&g);
+        assert_eq!(menu.len(), 2);
+        assert_eq!(menu[1].mode, Some("decline"));
+        for a in menu {
+            let mut play = g.clone();
+            play.apply(a).unwrap();
+            assert_eq!(
+                play.servers.get(("remote1", false, 0)).unwrap().advancement,
+                u8::from(a.site.is_some())
+            );
+            assert_eq!(
+                (play.clicks[0], play.credits[0], play.side, play.phase),
+                (0, 0, Side::Runner, Phase::Response)
+            );
+            assert!(!on_success(&mut play));
+        }
     }
 
     #[test]
@@ -515,6 +835,13 @@ mod tests {
         g.run = Some(r);
         g.phase = Phase::Access;
         assert!(g.visible_hand(Side::Corp).next().unwrap().is_some());
+        // Swaps and other reactions resolve inside the breach. Run-end
+        // prompts also use Identity, but must close access to prior cards.
+        g.run.as_mut().unwrap().stolen_focus = Some(id("offworld_office").unwrap());
+        g.phase = Phase::Identity;
+        assert!(g.visible_hand(Side::Corp).next().unwrap().is_some());
+        g.run.as_mut().unwrap().stolen_focus = None;
+        g.phase = Phase::Access;
         crate::run::finish(&mut g);
         assert_eq!(g.phase, Phase::Identity);
         assert_eq!(g.visible_hand(Side::Corp).next(), Some(None));

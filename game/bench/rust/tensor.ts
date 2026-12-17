@@ -31,7 +31,7 @@ export function compact(v: View, opponent: Readonly<Record<string, number>>, pre
       row.fill(0, 15, 22)
       row.fill(0, 27)
     } else {
-      row.fill(0, 11, 21)
+      row.fill(0, 11, row[1] === 17 ? 20 : 21)
       row[22] = 0
       row.fill(0, 26)
     }

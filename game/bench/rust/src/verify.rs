@@ -25,6 +25,9 @@ struct Report {
     mismatches: BTreeMap<String, usize>,
     first: BTreeMap<String, Value>,
     unsupported_reasons: BTreeMap<String, usize>,
+    // Record one stop per unsupported game. The shortest actionable
+    // reproducer is the seed and the last independently matched decision.
+    stops: Vec<Value>,
     first_unsupported: Option<Value>,
 }
 
@@ -35,9 +38,9 @@ impl Report {
             .unsupported_reasons
             .entry(reason.to_owned())
             .or_default() += 1;
-        self.first_unsupported.get_or_insert_with(
-            || json!({"seed":seed,"step":step,"reason":reason,"action":action}),
-        );
+        let stop = json!({"seed":seed,"step":step,"reason":reason,"action":action});
+        self.first_unsupported.get_or_insert_with(|| stop.clone());
+        self.stops.push(stop);
     }
 
     fn finish(self) -> Result<Value, String> {
@@ -102,7 +105,7 @@ impl Checks<'_> {
                 focus = g.rig.program_focus();
             }
             if g.phase == Phase::Effect {
-                focus = json!({"id":print(g.resolving.unwrap())});
+                focus = crate::effects::focus(g);
             }
             if let Some(r) = &g.run
                 && let Some(id) = r.visible_access(g)
@@ -127,6 +130,16 @@ impl Checks<'_> {
                 focus = json!({"id": print(id)});
                 if let Some(n) = crate::servers::requirement(g, id) {
                     focus["advancement"] = json!(n);
+                }
+                if g.identity.top.is_some() {
+                    focus = crate::identity::top::focus(g);
+                }
+                if let Some(site) = g.identity.bangun {
+                    focus = g
+                        .servers
+                        .get(site)
+                        .unwrap()
+                        .projection(true, Some(Side::Corp));
                 }
             }
             if g.phase == Phase::Teia {
@@ -178,9 +191,10 @@ impl Checks<'_> {
             self.compare("state.goal", &oracle["goal"], json!(g.goals[0]));
         }
         let mut servers = g.servers.projection(g, view.then_some(g.side));
-        crate::encounter::projection(g, &mut servers);
         let mut rig = g.rig.projection();
         crate::breakers::projection(g, &mut rig);
+        crate::rig::hosts::projection(g, &mut servers, &mut rig);
+        crate::encounter::projection(g, &mut servers);
         self.compare(&format!("{field}.servers"), &oracle["servers"], servers);
         self.compare(&format!("{field}.rig"), &oracle["rig"], rig);
         let run = g.run.as_ref().map(|r| {
@@ -193,15 +207,21 @@ impl Checks<'_> {
             } else if g.phase == Phase::BreakerFunding {
                 crate::breakers::funding_phase(g).name()
             } else if let Some(prompt) = g.servers.prompt {
-                prompt.resume.name()
+                if prompt.resume == Phase::Access {
+                    "breach"
+                } else {
+                    prompt.resume.name()
+                }
             } else if g.phase == Phase::Toll {
                 "approach-server"
-            } else if g.phase == Phase::Identity {
+            } else if g.phase == Phase::Identity || g.identity.ob.is_some() {
                 crate::identity::run_phase(g)
-            } else if g.phase == Phase::RigChoice {
-                "run-end"
+            } else if matches!(g.phase, Phase::RigChoice | Phase::Program) {
+                crate::rig::choice_phase(g)
             } else if g.phase == Phase::Trigger {
                 crate::rig::trigger_phase(g)
+            } else if g.phase == Phase::Effect {
+                crate::effects::run_phase(g)
             } else if matches!(
                 g.phase,
                 Phase::SelectAccess
@@ -240,10 +260,12 @@ impl Checks<'_> {
                 .iter()
                 .copied()
                 .filter(|_| side.is_corp())
+                .chain(g.delayed.lockdown)
                 .chain(g.resolving)
+                .chain(g.identity.ob.and_then(|o| o.held))
                 .filter(|&id| card(id).side == side)
                 .chain(g.revealed.filter(|_| !side.is_corp()))
-                .chain(g.rig.program_id().filter(|_| !side.is_corp()))
+                .chain(g.rig.other_program().filter(|_| !side.is_corp()))
                 .map(|id| json!(print(id)))
                 .collect();
             check("other", other);
@@ -300,9 +322,10 @@ impl Checks<'_> {
             let path = action
                 .hand
                 .map(|h| format!("{}.hand.{h}", game.side.name()))
-                .or_else(|| action.rig.map(|i| format!("rig.{i}")))
+                .or_else(|| action.rig.map(|i| crate::rig::hosts::path(game, i)))
                 .or_else(|| action.other.map(|i| format!("runner.other.{i}")))
                 .or_else(|| action.archives.map(|i| format!("corp.discard.{i}")))
+                .or_else(|| action.heap.map(|i| format!("runner.discard.{i}")))
                 .or_else(|| action.runner_score.map(|i| format!("runner.scored.{i}")))
                 .or_else(|| {
                     game.identities
@@ -322,8 +345,12 @@ impl Checks<'_> {
                         .map(|(s, ice, i)| format!("{s}.{}.{i}", if ice { "ice" } else { "root" }))
                 });
             let install = action.purpose == Some("install");
-            let install_cost = if install && action.kind == "select" {
-                (action.fixed_server.is_some()
+            let install_cost = if install
+                && action.kind == "select"
+                && !matches!(game.phase, Phase::Effect | Phase::RigChoice)
+            {
+                (action.credit_cost == Some(0)
+                    || action.fixed_server.is_some()
                     || action
                         .id
                         .is_some_and(|id| card(id).kind != crate::catalog::Kind::Ice))
@@ -339,7 +366,7 @@ impl Checks<'_> {
                 "installCost":install_cost,"fixedServer":action.fixed_server,
                 "discardCount":(remaining>0).then_some(remaining),
                 "access":action.access,
-                "accessCard":action.access_rig.map(|i| format!("rig.{i}")),
+                "accessCard":action.access_rig.map(|i| crate::rig::hosts::path(game, i)),
                 "accessSource":action.access_rig.map(|i| print(game.rig.pieces[i].id)),
                 "dynamic":action.dynamic,
                 "subIndex":action.sub_index,"breakCount":action.break_count,"boostCredits":action.boost_credits,

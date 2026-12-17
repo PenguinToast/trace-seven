@@ -9,7 +9,17 @@ pub(super) fn on_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
         .root
         .then(|| g.servers.get((r.server, false, r.slot.unwrap())).unwrap());
     let archived = !r.root && r.server == "archives";
+    if root.is_some_and(|p| p.faceup()) && card(g.identities[0]).id == crate::identity::BANGUN {
+        crate::encounter::damage(g, 2)?;
+        if g.winner.is_none() {
+            tags(g, 1)?;
+        }
+        return Ok(());
+    }
     match card(id).id.as_str() {
+        "angelique_garza_correa" if root.is_some_and(|p| p.rezzed) && g.credits[0] >= 2 => {
+            return Err("Unsupported Angelique ambush");
+        }
         "urtica_cipher" if r.root => {
             crate::encounter::damage(g, 2 + usize::from(root.unwrap().advancement))?
         }
@@ -104,12 +114,52 @@ pub(super) fn steal(g: &mut Game, id: CardId) -> Result<(), &'static str> {
         g.reason = Some("points");
         return Ok(());
     }
-    if card(g.identities[1]).id == "tao_salonga_telepresence_magician" && g.servers.ice_count() > 1
-    {
-        return Err("Unsupported Tao steal swap");
+    if crate::identity::tao::offer(g, Some(id)) {
+        return Ok(());
     }
+    corp_reactions(g, id)
+}
+
+pub(crate) fn corp_reactions(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    let server = g.run.as_ref().unwrap().server;
+    if crate::servers::roots::on_agenda(g, server, false)? {
+        if matches!(
+            card(g.identities[0]).id.as_str(),
+            "thule_subsea_safety_below"
+                | "poetri_luxury_brands_all_the_rage"
+                | "epiphany_analytica_nations_undivided"
+        ) {
+            return Err("Unsupported Phat identity trigger ordering");
+        }
+        let damage = match card(id).id.as_str() {
+            "sting" | "fujii_asset_retrieval" => steal_damage(g, id),
+            "tomorrows_headline" | "oracle_thinktank" | "witch_hunt" | "next_big_thing"
+            | "send_a_message" | "the_basalt_spire" => {
+                return Err("Unsupported Phat steal trigger ordering");
+            }
+            _ => 0,
+        };
+        g.servers.agenda_turn = Some(g.serial);
+        return crate::servers::roots::phat(g, Some(id), damage);
+    }
+    if crate::identity::top::on_steal(g, id) {
+        return Ok(());
+    }
+    after_steal(g, id)
+}
+
+fn steal_damage(g: &Game, id: CardId) -> usize {
+    if card(id).id == "sting" {
+        1 + g.scored[0].iter().filter(|&&q| q == id).count()
+    } else {
+        2
+    }
+}
+
+pub(crate) fn after_steal(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    let c = card(id);
     let thule = match card(g.identities[0]).id.as_str() {
-        "epiphany_analytica_nations_undivided" | "poetri_luxury_brands_all_the_rage" => {
+        "poetri_luxury_brands_all_the_rage" => {
             return Err("Unsupported Corp identity on steal");
         }
         "thule_subsea_safety_below" => true,
@@ -142,11 +192,7 @@ pub(super) fn steal(g: &mut Game, id: CardId) -> Result<(), &'static str> {
             }
         }
         "sting" | "fujii_asset_retrieval" => {
-            let n = if c.id == "sting" {
-                1 + g.scored[0].iter().filter(|&&q| q == id).count()
-            } else {
-                2
-            };
+            let n = steal_damage(g, id);
             crate::encounter::damage(g, n)?;
             if g.winner.is_some() {
                 return Ok(());
@@ -234,10 +280,11 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
         }
         "mavirus" => {
+            let rezzed = root.is_some_and(|p| p.rezzed);
             if yes {
-                g.rig.purge();
+                crate::rig::purge(g);
             }
-            if root.is_some_and(|p| p.rezzed) {
+            if rezzed {
                 crate::encounter::damage(g, 1)?;
             }
         }

@@ -1,6 +1,6 @@
 # Native training simulator
 
-This is an offline workbench. Use the [TypeScript arena](../neural/README.md) for full-pool learning and for all strength measurements. The native vector and benchmark commands accept the starter and boosted identities, formats and cards, plus the exact System Gateway registrations Built or Mirror against Conduit or Docklands. The reference trace command also supports arbitrary valid paired lists, including the varied research pool. The native catalog loads all printed designs from `data/cards.json` without consulting a ban list. A catalog entry or a legal play quote alone says nothing about whether its effect has been implemented.
+This is an offline workbench. Use the [TypeScript arena](../neural/README.md) for full-pool learning and for all strength measurements. Native policy, vector and benchmark commands require exact registered decklists, including quantities. They accept matching starter or boosted pairs and System Gateway Built or Mirror against Conduit or Docklands. The reference trace command also supports arbitrary valid paired lists, including the varied research pool. The native catalog loads all printed designs from `data/cards.json` without consulting a ban list. A catalog entry or a legal play quote alone says nothing about whether its effect has been implemented.
 
 ## Reproduce the checks
 
@@ -113,3 +113,27 @@ Replace the short trace generation settings with `--seed port-d --limit 320 --ga
 | port-d | Varied | 8,117/28,723 | 2 | 7 | 87 | 0 |
 
 Only four of the 192 longer deals completed. Supported prefixes include early games and setup choices. No coverage statistic here estimates the fraction of complete constructed matches a policy can play.
+
+### Branching at an individual choice
+
+Use `--pick STEP=INDEX` on a single random trace to test an alternative action, with zero-based step and menu indices. The seeded chooser handles all other steps. The oracle rejects duplicate, out-of-range and unreached picks. For example, accepting Ob during a Mavirus ability suspends the purge while the Corp searches, shuffles and installs. Declining a search target after accepting Ob still shuffles R&D.
+
+```powershell
+bun bench/rust/oracle.ts --mode random --seed port-d --pool standard --start 76 --pick 12=0 --limit 18 | Out-File -Encoding utf8 .neural/mavirus.jsonl
+& $sim verify .neural/mavirus.jsonl
+```
+
+Expect exit 1 at this deliberate cutoff. Inspect `prefixSteps`, `truncated`, `unsupported`, `mismatched` and the first stop for each game in `stops`. Seven alternative paths through identity and card choices agreed for all 634 steps. Longer traces caught Wage Workers leaving play during the third install and an accessed HQ card that had to stay visible during Tao's swap. Payouts now check the surviving sources at completion. The Runner loses the access view when the breach ends.
+
+This round also covers more printed events, operations, expend abilities, hosted programs, tag reactions, rez effects and ordering at turn start. The Runner install check reached 122/188 complete prefixes including all 13 hosted cases, 66 unsupported, 4,707/4,975 actions and zero differences. The 576 registered games, 433 Corp installation prefixes, both 96-deal tensor profiles and four neural replay games passed again.
+
+| Seed | Pool | Matched actions | Completed games | Reached cutoff | Unsupported | Mismatched |
+|---|---|---:|---:|---:|---:|---:|
+| port-a | Standard | 6,888/7,673 | 0 | 72 | 24 | 0 |
+| port-a | Varied | 6,638/7,680 | 0 | 69 | 27 | 0 |
+| port-d | Standard | 17,544/28,991 | 6 | 25 | 65 | 0 |
+| port-d | Varied | 17,750/28,723 | 7 | 29 | 60 | 0 |
+
+Of the 125 longer stops, 42 occurred when installing Runner cards, 19 during rez and six during Pinhole Threading. The engine stops at unsupported rules. No constructed matchup has been added to the learner based on prefixes.
+
+A subsequent independent screen (`port-e`, 96 deals per pool, 1,500-prompt cap) exposed eight new differences, including simultaneous Runner reactions and identity counters. Keep this screen separate from the earlier development counts.

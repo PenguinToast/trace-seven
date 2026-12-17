@@ -29,7 +29,9 @@ pub(crate) fn interface(g: &Game, id: CardId) -> Option<Interface> {
     let (target, fee, batch, pump_cost, boost) = match card(id).id.as_str() {
         "mayfly" => ("all", 1, 1, 1, 1),
         "cleaver" => ("barrier", 1, 2, 2, 1),
+        "cats_cradle" => ("code gate", 1, 1, 1, 1),
         "curupira" => ("barrier", 1, 1, 1, 1),
+        "living_mural" => ("sentry", 1, 1, 1, 2),
         "begemot" => ("barrier", 1, 999, 0, 0),
         "hyperbaric" => ("code gate", 1, 1, 0, 0),
         "carmen" => ("sentry", 1, 1, 2, 3),
@@ -84,6 +86,7 @@ pub(crate) fn base_strength(g: &Game, p: &Installed) -> i16 {
     let c = card(p.id);
     let bonus = match c.id.as_str() {
         "begemot" => i16::from(g.core),
+        "living_mural" if p.installed == g.serial && p.used == Some(g.serial) => 3,
         "hyperbaric" => p.power.unwrap_or(0) as i16,
         "gauss" if p.installed == g.serial => 3,
         "shibboleth" if g.points[0].max(g.points[1]) >= 4 => -2,
@@ -110,14 +113,25 @@ pub(crate) fn matches(ice: CardId, target: &str) -> bool {
     target == "all" || subtype(ice, target)
 }
 
+pub(crate) fn ice_type(g: &Game, ice: CardId, target: &str) -> bool {
+    matches(ice, target)
+        || (matches!(target, "sentry" | "barrier" | "code gate")
+            && g.run
+                .as_ref()
+                .and_then(|r| r.encounter.as_ref())
+                .is_some_and(|e| {
+                    e.ice == ice && super::hosts::attached(g, e.site, "chromatophores")
+                }))
+}
+
 /// A free alternative doesn't replace the paid manual batch. Penrose can
 /// cover barriers for one credit only on the turn it was installed.
 pub(crate) fn alternative(g: &Game, p: &Installed, ice: CardId) -> Option<i16> {
     match card(p.id).id.as_str() {
-        "euler" if p.installed == g.serial && subtype(ice, "code gate") => Some(0),
-        "penrose" if p.installed == g.serial && subtype(ice, "barrier") => Some(1),
+        "euler" if p.installed == g.serial && ice_type(g, ice, "code gate") => Some(0),
+        "penrose" if p.installed == g.serial && ice_type(g, ice, "barrier") => Some(1),
         "odore"
-            if subtype(ice, "sentry")
+            if ice_type(g, ice, "sentry")
                 && g.rig
                     .pieces
                     .iter()

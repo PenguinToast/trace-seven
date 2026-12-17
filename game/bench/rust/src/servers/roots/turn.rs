@@ -1,0 +1,578 @@
+//! Simultaneous Corp triggers resolve in the chosen order. Keep addresses
+//! stable when a root leaves play and defer the draw until all prompts close.
+use super::*;
+
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Question {
+    Costa,
+    Holo,
+    Move,
+    Reap,
+    Search,
+    Operation,
+    Charlotte,
+    Luana,
+    Cohort,
+    Advance,
+    Federal,
+    Order(usize),
+    Draw,
+    Filter,
+    Top,
+}
+
+const CLONES: &str = "au_co_the_gold_standard_in_clones";
+
+fn trigger(g: &Game, site: Option<Site>) -> Action {
+    Action {
+        kind: "choice",
+        site,
+        id: Some(site.map_or(g.identities[0], |s| g.servers.get(s).unwrap().id)),
+        trigger: Some(if g.servers.turn_end {
+            "turnEnd"
+        } else {
+            "turnStart"
+        }),
+        purpose: Some("order"),
+        ..Action::default()
+    }
+}
+
+pub(crate) fn triggers(g: &Game, out: &mut Vec<Action>) {
+    out.extend(g.servers.turn_queue.iter().map(|&s| trigger(g, s)));
+}
+
+pub(super) fn forget(g: &mut Game, site: Site) {
+    g.servers.turn_queue.retain_mut(|slot| {
+        if let Some(s) = slot
+            && s.0 == site.0
+            && s.1 == site.1
+        {
+            if s.2 == site.2 {
+                return false;
+            }
+            if s.2 > site.2 {
+                s.2 -= 1;
+            }
+        }
+        true
+    });
+}
+
+pub(crate) fn start(g: &mut Game) -> Result<(), &'static str> {
+    collect(g, false)?;
+    advance(g)
+}
+
+pub(crate) fn end(g: &mut Game) -> Result<(), &'static str> {
+    if g.active == Side::Runner {
+        return crate::rig::turn_end(g);
+    }
+    collect(g, true)?;
+    resume(g)
+}
+
+fn collect(g: &mut Game, end: bool) -> Result<(), &'static str> {
+    let q = &mut g.servers.turn_queue;
+    q.clear();
+    g.servers.turn_end = end;
+    if !end && card(g.identities[0]).id == CLONES {
+        q.push(None);
+    }
+    for s in &g.servers.sites {
+        if !end {
+            for (i, p) in s.ice.iter().enumerate() {
+                if p.rezzed && card(p.id).id == "envelopment" {
+                    q.push(Some((s.id, true, i)));
+                }
+            }
+        }
+        for (i, p) in s.root.iter().enumerate() {
+            if !p.rezzed {
+                continue;
+            }
+            let eligible = match (end, card(p.id).id.as_str()) {
+                (_, "nihilo_agent") => true,
+                (true, "phat_gioan_baotixita" | "adrian_seis") => true,
+                (
+                    false,
+                    "nico_campaign"
+                    | "otto_campaign"
+                    | "anthill_excavation_contract"
+                    | "bladderwort"
+                    | "svyatogor_excavator"
+                    | "refuge_campaign"
+                    | "reaper_function"
+                    | "luana_campos"
+                    | "charlotte_cacador"
+                    | "csr_campaign"
+                    | "gaslight"
+                    | "la_costa_grid"
+                    | "cohort_guidance_program"
+                    | "the_holo_man"
+                    | "federal_fundraising",
+                ) => true,
+                (false, "daily_quest") => !g.servers.last_success.contains(&(s.id, g.serial - 1)),
+                (false, "wall_to_wall" | "warm_reception") => {
+                    return Err("Unsupported Corp turn-start effect");
+                }
+                _ => false,
+            };
+            if eligible {
+                q.push(Some((s.id, false, i)));
+            }
+        }
+    }
+    if end
+        && !q.is_empty()
+        && card(g.identities[0]).id == "jinteki_restoring_humanity"
+        && g.archives_public.contains(&false)
+    {
+        return Err("Unsupported simultaneous Restoring Humanity payout");
+    }
+    Ok(())
+}
+
+pub(crate) fn apply_trigger(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let n = g
+        .servers
+        .turn_queue
+        .iter()
+        .position(|&s| trigger(g, s) == a)
+        .ok_or("Invalid Corp trigger")?;
+    let site = g.servers.turn_queue.remove(n);
+    fire(g, site)?;
+    resume(g)
+}
+
+fn advance(g: &mut Game) -> Result<(), &'static str> {
+    if matches!(g.phase, Phase::RootChoice | Phase::Identity) || g.winner.is_some() {
+        return Ok(());
+    }
+    if g.servers.turn_queue.len() > 1 {
+        g.phase = Phase::CorpTrigger;
+    } else if let Some(site) = g.servers.turn_queue.pop() {
+        fire(g, site)?;
+    }
+    Ok(())
+}
+
+pub(super) fn resume(g: &mut Game) -> Result<(), &'static str> {
+    advance(g)?;
+    if g.winner.is_some()
+        || matches!(g.phase, Phase::RootChoice | Phase::Identity)
+        || !g.servers.turn_queue.is_empty()
+    {
+        return Ok(());
+    }
+    if g.servers.turn_end {
+        crate::rig::turn_end(g)
+    } else {
+        g.after_start();
+        Ok(())
+    }
+}
+
+fn nihilo(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    g.bad_pub += 1;
+    let power = &mut g.servers.get_mut(site).unwrap().power;
+    *power -= 1;
+    if *power == 0 {
+        trash(g, site)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn after_tag(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    g.phase = Phase::End;
+    nihilo(g, site)?;
+    resume(g)
+}
+
+fn trash(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    if corp_trash_trigger(g) {
+        return Err("Unsupported Corp identity trash trigger");
+    }
+    forget(g, site);
+    let id = g.servers.remove_root(site, true).id;
+    g.archive(id, true);
+    Ok(())
+}
+
+fn ask(g: &mut Game, p: Prompt, q: Question) {
+    Prompt {
+        step: Step::Turn(q),
+        ..p
+    }
+    .open(g);
+}
+
+fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
+    g.phase = if g.servers.turn_end {
+        Phase::End
+    } else {
+        Phase::Start
+    };
+    let id = site.map_or(g.identities[0], |s| g.servers.get(s).unwrap().id);
+    let p = Prompt {
+        id,
+        resume: g.phase,
+        site,
+        step: Step::Excavate,
+        first: None,
+    };
+    let Some(s) = site else {
+        if g.servers.clone_power >= 2 {
+            ask(g, p, Question::Filter);
+        }
+        return Ok(());
+    };
+    let name = card(id).id.as_str();
+    match name {
+        "envelopment" => {
+            let c = &mut g.servers.get_mut(s).unwrap().power;
+            *c = c.saturating_sub(1);
+        }
+        "refuge_campaign" => g.credits[0] += 2,
+        "daily_quest" => g.credits[0] += 3,
+        "nico_campaign" | "anthill_excavation_contract" | "otto_campaign" => {
+            let amount = match name {
+                "nico_campaign" => 3,
+                "otto_campaign" => 2,
+                _ => 4,
+            };
+            let c = &mut g.servers.get_mut(s).unwrap().credit;
+            let n = (*c).min(amount);
+            g.credits[0] += i16::from(n);
+            *c -= n;
+            let exhausted = *c == 0;
+            if exhausted {
+                trash(g, s)?;
+            }
+            if name == "anthill_excavation_contract" || exhausted && name == "nico_campaign" {
+                draw(g, 1);
+            }
+            if exhausted && name == "otto_campaign" {
+                g.clicks[0] += 2;
+            }
+        }
+        "bladderwort" => {
+            g.credits[0] += 1;
+            if g.credits[0] <= 4 {
+                crate::encounter::damage(g, 1)?;
+            }
+        }
+        "svyatogor_excavator" => {
+            if installed(g).any(|(other, _)| s != other) {
+                p.open(g);
+            }
+        }
+        "nihilo_agent" if g.servers.turn_end => {
+            if crate::identity::take_tag(g)? {
+                g.servers.nihilo = Some(s);
+            } else {
+                nihilo(g, s)?;
+            }
+        }
+        "nihilo_agent" => {
+            g.tags = g.tags.saturating_sub(1);
+            g.bad_pub = g.bad_pub.saturating_sub(1);
+        }
+        "phat_gioan_baotixita" => g.servers.get_mut(s).unwrap().power += 1,
+        "adrian_seis" | "the_holo_man" => ask(g, p, Question::Move),
+        "reaper_function" => ask(g, p, Question::Reap),
+        "gaslight" => ask(g, p, Question::Search),
+        "csr_campaign" => ask(g, p, Question::Draw),
+        "charlotte_cacador" => {
+            if g.servers.get(s).unwrap().advancement > 0 {
+                ask(g, p, Question::Charlotte)
+            }
+        }
+        "luana_campos" => {
+            if g.bad_pub > 0 {
+                ask(g, p, Question::Luana)
+            }
+        }
+        "cohort_guidance_program" => {
+            if !g.deal.corp.hand.is_empty() || g.archives_public.contains(&false) {
+                ask(g, p, Question::Cohort)
+            }
+        }
+        "la_costa_grid" => ask(g, p, Question::Costa),
+        "federal_fundraising" => {
+            if !g.deal.corp.deck.is_empty() {
+                ask(g, p, Question::Federal)
+            } else if bare(g, s) {
+                ask(g, p, Question::Draw)
+            }
+        }
+        _ => return Err("Unsupported Corp trigger"),
+    }
+    Ok(())
+}
+
+fn bare(g: &Game, site: Site) -> bool {
+    g.servers.iter().any(|s| s.id == site.0 && s.ice.is_empty())
+}
+
+pub(super) fn choices(g: &Game, p: Prompt, q: Question, out: &mut Vec<Action>) {
+    let mut pick = Action {
+        kind: "select",
+        ..Action::default()
+    };
+    match q {
+        Question::Operation => {
+            for (i, &id) in g.deal.corp.deck.iter().enumerate() {
+                if card(id).kind == Kind::Operation {
+                    out.push(Action {
+                        id: Some(id),
+                        stack_slot: Some(i),
+                        ..pick
+                    });
+                }
+            }
+            out.sort_by_key(|a| a.id);
+            out.push(Action {
+                kind: "choice",
+                mode: Some("decline"),
+                ..Action::default()
+            });
+        }
+        Question::Move => {
+            let origin = p.site.unwrap().0;
+            for s in g
+                .servers
+                .iter()
+                .map(|s| s.id)
+                .filter(|&name| name != origin)
+                .chain(["decline"])
+            {
+                out.push(Action {
+                    kind: "choice",
+                    mode: Some(s),
+                    purpose: Some("moveUpgrade"),
+                    ..Action::default()
+                });
+            }
+        }
+        Question::Costa | Question::Holo | Question::Advance => {
+            pick.purpose = Some("advance");
+            for (site, id) in installed(g) {
+                if !matches!(q, Question::Advance)
+                    && (site.0 != p.site.unwrap().0 || site.1 && matches!(q, Question::Costa))
+                {
+                    continue;
+                }
+                out.push(Action {
+                    id: Some(id),
+                    site: Some(site),
+                    ..pick
+                });
+            }
+            if matches!(q, Question::Advance) {
+                out.extend(g.rig.pieces.iter().enumerate().map(|(i, p)| Action {
+                    rig: Some(i),
+                    id: Some(p.id),
+                    ..pick
+                }));
+            }
+        }
+        Question::Cohort => {
+            pick.purpose = Some("trash");
+            for (i, &id) in g.deal.corp.hand.iter().enumerate() {
+                out.push(Action {
+                    hand: Some(i),
+                    id: Some(id),
+                    ..pick
+                });
+            }
+            for (i, &id) in g.discard[0].iter().enumerate() {
+                if !g.archives_public[i] {
+                    out.push(Action {
+                        archives: Some(i),
+                        id: Some(id),
+                        ..pick
+                    });
+                }
+            }
+            out.push(Action {
+                kind: "choice",
+                mode: Some("decline"),
+                purpose: pick.purpose,
+                ..Action::default()
+            });
+        }
+        Question::Order(_) | Question::Top => {
+            let start = if let Question::Order(n) = q { n } else { 0 };
+            pick.purpose = Some(if matches!(q, Question::Top) {
+                "trash"
+            } else {
+                "order"
+            });
+            let old = out.len();
+            for (i, &id) in g.deal.corp.deck.iter().take(3).enumerate().skip(start) {
+                out.push(Action {
+                    id: Some(id),
+                    deck_position: Some(i + 1),
+                    ..pick
+                });
+            }
+            out[old..].sort_by_key(|a| a.id);
+        }
+        _ => {
+            let purpose = matches!(
+                q,
+                Question::Filter | Question::Luana | Question::Draw | Question::Charlotte
+            )
+            .then_some("draw");
+            out.extend([true, false].map(|answer| Action {
+                kind: "choice",
+                answer: Some(answer),
+                purpose,
+                ..Action::default()
+            }));
+        }
+    }
+}
+
+pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<(), &'static str> {
+    let yes = a.answer == Some(true);
+    p.restore(g);
+    match q {
+        Question::Charlotte if yes => {
+            let target = g.servers.get_mut(p.site.unwrap()).unwrap();
+            target.advancement -= 1;
+            target.extra.spent_advancement = true;
+            g.credits[0] += 4;
+            draw(g, 1);
+        }
+        Question::Search if yes => {
+            trash(g, p.site.unwrap())?;
+            if g.deal
+                .corp
+                .deck
+                .iter()
+                .any(|&id| card(id).kind == Kind::Operation)
+            {
+                ask(g, Prompt { site: None, ..p }, Question::Operation);
+            } else {
+                shuffle_deck(g);
+            }
+        }
+        Question::Operation => {
+            if let Some(i) = a.stack_slot {
+                if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
+                    return Err("Unsupported identity reveal trigger");
+                }
+                g.deal.corp.hand.push(g.deal.corp.deck.remove(i));
+            }
+            shuffle_deck(g);
+        }
+        Question::Move => {
+            let dest = a.mode.unwrap();
+            if dest != "decline" {
+                let site = p.site.unwrap();
+                forget(g, site);
+                let old = g.servers.remove_root(site, true);
+                g.servers
+                    .sites
+                    .iter_mut()
+                    .find(|s| s.id == dest)
+                    .unwrap()
+                    .root
+                    .push(old);
+            }
+        }
+        Question::Reap if yes => {
+            trash(g, p.site.unwrap())?;
+            crate::encounter::damage(g, 2)?;
+        }
+        Question::Luana if yes => {
+            g.bad_pub -= 1;
+            g.servers
+                .get_mut(p.site.unwrap())
+                .unwrap()
+                .extra
+                .hosted_bad_pub += 1;
+            g.credits[0] += 3;
+            draw(g, 1);
+        }
+        Question::Draw if yes => draw(g, 1),
+        Question::Filter if yes => {
+            g.servers.clone_power -= 2;
+            if !g.deal.corp.deck.is_empty() {
+                ask(g, p, Question::Top);
+            }
+        }
+        Question::Top => {
+            let n = g.deal.corp.deck.len().min(3);
+            let id = g.deal.corp.deck.remove(a.deck_position.unwrap() - 1);
+            g.archive(id, false);
+            g.deal.corp.hand.extend(g.deal.corp.deck.drain(..n - 1));
+        }
+        Question::Federal => {
+            if yes && g.deal.corp.deck.len() > 1 {
+                ask(g, p, Question::Order(0));
+            } else if bare(g, p.site.unwrap()) {
+                ask(g, p, Question::Draw);
+            }
+        }
+        Question::Order(n) => {
+            let id = g.deal.corp.deck.remove(a.deck_position.unwrap() - 1);
+            g.deal.corp.deck.insert(n, id);
+            if g.deal.corp.deck.len().min(3) > n + 2 {
+                ask(g, p, Question::Order(n + 1));
+            } else if bare(g, p.site.unwrap()) {
+                ask(g, p, Question::Draw);
+            }
+        }
+        Question::Cohort => {
+            if let Some(i) = a.hand {
+                let id = g.deal.corp.hand.remove(i);
+                g.archive(id, false);
+                if card(g.identities[0]).id == CLONES {
+                    g.servers.clone_power += 1;
+                }
+                g.credits[0] += 2;
+                draw(g, 1);
+            } else if let Some(i) = a.archives {
+                g.archives_public[i] = true;
+                ask(g, p, Question::Advance);
+            }
+        }
+        Question::Advance | Question::Costa | Question::Holo => {
+            let holo = matches!(q, Question::Holo);
+            let n = if holo {
+                g.credits[0] -= 4;
+                g.servers.holo_used = Some(g.serial);
+                if g.servers.hq_install_turn == Some(g.serial) {
+                    2
+                } else {
+                    3
+                }
+            } else {
+                1
+            };
+            let counter = if let Some(site) = a.site {
+                &mut g.servers.get_mut(site).unwrap().advancement
+            } else {
+                &mut g.rig.pieces[a.rig.unwrap()].advancement
+            };
+            *counter = counter
+                .checked_add(n)
+                .ok_or("Too many advancement counters")?;
+            if holo {
+                return Ok(());
+            }
+        }
+        _ => {}
+    }
+    resume(g)
+}
+
+fn shuffle_deck(g: &mut Game) {
+    if let Some(samples) = &mut g.samples {
+        samples.extend((2..=g.deal.corp.deck.len()).rev());
+    }
+    g.deal.shuffle(true);
+}

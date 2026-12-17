@@ -1,0 +1,181 @@
+//! Ob searches the real stack of R&D cards only after a positive response.
+//! The accepted card is held aside during the shuffle and never enters HQ.
+use crate::catalog::{Kind, Side, card};
+use crate::deal::CardId;
+use crate::game::{Action, Game, Phase};
+use crate::servers::{self, Site};
+
+const ID: &str = "ob_superheavy_logistics_extract_export_excel";
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Offer {
+    pub(crate) resume: Phase,
+    trigger: CardId,
+    searching: bool,
+    pub(crate) held: Option<CardId>,
+}
+
+pub(crate) fn pause(g: &mut Game, trigger: CardId) -> bool {
+    if super::corp(g) != ID || g.identity.corp_used == Some(g.serial) {
+        return false;
+    }
+    g.identity.ob = Some(Offer {
+        resume: g.phase,
+        trigger,
+        searching: false,
+        held: None,
+    });
+    g.side = Side::Corp;
+    g.phase = Phase::Identity;
+    true
+}
+
+fn candidates(g: &Game, offer: Offer) -> impl Iterator<Item = (usize, CardId)> + '_ {
+    let cost = card(offer.trigger).cost.unwrap_or(0) - 1;
+    g.deal
+        .corp
+        .deck
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(move |&(_, id)| {
+            let c = card(id);
+            c.kind != Kind::Agenda && c.cost == Some(cost) && servers::can_install(g, id)
+        })
+}
+
+pub(super) fn menu(g: &Game, offer: Offer, out: &mut Vec<Action>) {
+    let choice = Action {
+        kind: "choice",
+        ..Default::default()
+    };
+    if !offer.searching {
+        out.extend([true, false].map(|answer| Action {
+            answer: Some(answer),
+            ..choice
+        }));
+        return;
+    }
+    let install = Action {
+        purpose: Some("install"),
+        ..choice
+    };
+    if let Some(id) = offer.held {
+        servers::quotes(
+            g,
+            Action {
+                id: Some(id),
+                ..install
+            },
+            out,
+        );
+        for a in out {
+            a.id = None;
+            a.credit_cost = Some(0);
+        }
+        return;
+    }
+    for (slot, id) in candidates(g, offer) {
+        out.push(Action {
+            kind: "select",
+            id: Some(id),
+            credit_cost: Some(0),
+            stack_slot: Some(slot),
+            ..install
+        });
+    }
+    out.sort_by_key(|a| a.id);
+    out.push(Action {
+        mode: Some("decline"),
+        ..install
+    });
+}
+
+fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
+    g.identity.ob = None;
+    g.phase = offer.resume;
+    match card(offer.trigger).id.as_str() {
+        "mavirus" => crate::rig::purge(g),
+        "charlotte_cacador" => g.credits[0] += 3,
+        "event_horizon" => {
+            g.side = Side::Runner;
+            crate::run::finish(g);
+        }
+        _ => return Err("Unsupported Ob continuation"),
+    }
+    Ok(())
+}
+
+fn shuffle(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
+    if let Some(samples) = &mut g.samples {
+        samples.extend((2..=g.deal.corp.deck.len()).rev());
+    }
+    g.deal.shuffle(true);
+    if offer.held.is_none() {
+        return resume(g, offer);
+    }
+    g.identity.ob = Some(offer);
+    Ok(())
+}
+
+pub(super) fn apply(g: &mut Game, mut offer: Offer, a: Action) -> Result<(), &'static str> {
+    if !offer.searching {
+        if !a.answer.ok_or("Missing Ob response")? {
+            return resume(g, offer);
+        }
+        g.identity.corp_used = Some(g.serial);
+        offer.searching = true;
+        if candidates(g, offer).next().is_none() {
+            return shuffle(g, offer);
+        }
+        g.identity.ob = Some(offer);
+        return Ok(());
+    }
+    if let Some(id) = offer.held {
+        servers::install(g, Action { id: Some(id), ..a })?;
+        if g.phase != Phase::Replace {
+            return after_install(g, offer);
+        }
+        return Ok(());
+    }
+    if let Some(i) = a.stack_slot {
+        if !candidates(g, offer).any(|(slot, id)| slot == i && a.id == Some(id)) {
+            return Err("Invalid Ob target");
+        }
+        offer.held = Some(g.deal.corp.deck.remove(i));
+    } else if a.mode != Some("decline") {
+        return Err("Missing Ob target");
+    }
+    shuffle(g, offer)
+}
+
+pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
+    let id = offer.held.ok_or("Missing Ob card")?;
+    let ice = card(id).kind == Kind::Ice;
+    let site: Site = g
+        .servers
+        .iter()
+        .find_map(|s| {
+            let row = if ice { &s.ice } else { &s.root };
+            row.last()
+                .filter(|p| p.instance == g.servers.installed_count && p.id == id)
+                .map(|_| (s.id, ice, row.len() - 1))
+        })
+        .ok_or("Missing Ob install")?;
+    g.identity.ob = None;
+    g.phase = offer.resume;
+    if ice {
+        servers::check_ice_rez(g, id)?;
+        g.servers.get_mut(site).unwrap().rezzed = true;
+        servers::after_ice_rez(g, site)?;
+    } else {
+        servers::roots::rez(g, site, 0)?;
+    }
+    if g.winner.is_some() {
+        return Ok(());
+    }
+    if g.phase != offer.resume {
+        return Err("Unsupported suspended Ob rez effect");
+    }
+    resume(g, offer)
+}

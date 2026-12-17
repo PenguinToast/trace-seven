@@ -55,30 +55,87 @@ pub(super) fn check_install(g: &Game, id: CardId, cost: i16) -> Result<(), &'sta
     Ok(())
 }
 
-pub(super) fn installed(g: &mut Game, id: CardId) {
+#[derive(Clone, Copy, Debug)]
+pub(super) struct InstallCounters {
+    virus: Option<u16>,
+    power: Option<u16>,
+}
+
+pub(super) fn installed(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     if programs::matches(id, "companion")
         && g.rig.companion.replace(g.serial) != Some(g.serial)
         && g.rig.pieces.iter().any(|p| card(p.id).id == "keiko")
     {
         g.credits[RUNNER] += 1;
     }
-    if !matches!(card(id).kind, Kind::Program | Kind::Hardware) {
-        return;
+    if !matches!(card(id).kind, Kind::Program | Kind::Hardware)
+        || !g
+            .rig
+            .pieces
+            .iter()
+            .any(|p| card(p.id).id == "environmental_testing")
+    {
+        return Ok(());
     }
-    let mut i = 0;
-    while i < g.rig.pieces.len() {
-        let p = &mut g.rig.pieces[i];
+    if g.resolving.is_some()
+        || g.run.is_some()
+        || !g.rig.triggers.is_empty()
+        || matches!(
+            card(id).id.as_str(),
+            "pan_weave"
+                | "wake_implant_v2a_jrj"
+                | "hippocampic_mechanocytes"
+                | "begemot"
+                | "marrow"
+                | "zenit_chip_jz_2mj"
+                | "basilar_synthgland_2kvj"
+                | "keiko"
+        )
+    {
+        return Err("Unsupported simultaneous install and Environmental Testing effects");
+    }
+    // Manual timing offers the entering card first, followed by listeners
+    // in rig order. No counters have appeared before that decision.
+    let i = g.rig.pieces.len() - 1;
+    let incoming = &mut g.rig.pieces[i];
+    let counters = InstallCounters {
+        virus: incoming.virus.take(),
+        power: incoming.power.take(),
+    };
+    if counters.virus.is_some() || counters.power.is_some() || card(id).id == "hush" {
+        g.rig.triggers.push(super::Trigger::Installed(i));
+    }
+    for (n, p) in g.rig.pieces.iter().enumerate() {
         if card(p.id).id == "environmental_testing" {
-            let counter = p.power.get_or_insert(0);
-            *counter += 1;
-            if *counter >= 4 {
-                super::trash_source(g, i);
-                g.credits[RUNNER] += 9;
-                continue;
-            }
+            g.rig.triggers.push(super::Trigger::Installed(n));
         }
-        i += 1;
     }
+    g.rig.install_triggers = Some(counters);
+    super::advance_triggers(g)?;
+    if g.rig.triggers.is_empty() {
+        g.rig.install_triggers = None;
+    }
+    Ok(())
+}
+
+pub(super) fn resolve_install(
+    g: &mut Game,
+    i: usize,
+    counters: InstallCounters,
+) -> Result<(), &'static str> {
+    let p = &mut g.rig.pieces[i];
+    if card(p.id).id == "environmental_testing" {
+        let counter = p.power.get_or_insert(0);
+        *counter += 1;
+        if *counter >= 4 {
+            super::trash_source(g, i);
+            g.credits[RUNNER] += 9;
+        }
+    } else {
+        p.virus = counters.virus;
+        p.power = counters.power;
+    }
+    Ok(())
 }
 
 pub(super) fn program_in_grip(g: &Game) -> bool {
@@ -128,7 +185,10 @@ pub fn encounter_start(g: &Game, ice: CardId) -> Result<(), &'static str> {
     let tags = &card(ice).subtypes;
     for p in &g.rig.pieces {
         match card(p.id).id.as_str() {
-            "curupira" if p.power.unwrap_or(0) >= 3 && programs::matches(ice, "barrier") => {
+            "fransofia_ward" if g.credits[0] >= 15 => {
+                return Err("Unsupported Fransofia Ward encounter bypass");
+            }
+            "curupira" if p.power.unwrap_or(0) >= 3 && programs::ice_type(g, ice, "barrier") => {
                 return Err("Unsupported Curupira bypass choice");
             }
             "malandragem"
@@ -149,10 +209,7 @@ pub fn encounter_start(g: &Game, ice: CardId) -> Result<(), &'static str> {
                 return Err("Unsupported Laser Pointer bypass choice");
             }
             "devil_charm" => return Err("Unsupported Devil Charm encounter choice"),
-            "audrey_v2" if p.virus.unwrap_or(0) > 0 => {
-                return Err("Unsupported Audrey virus-funded break");
-            }
-            "poison_vial" | "endurance" | "arruaceiras_crew" => {
+            "arruaceiras_crew" => {
                 return Err("Unsupported paid encounter effect");
             }
             _ => {}
@@ -162,7 +219,14 @@ pub fn encounter_start(g: &Game, ice: CardId) -> Result<(), &'static str> {
 }
 
 pub fn before_action(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    if g.phase == Phase::Access && a.access == Some("ability") && a.access_rig.is_some() {
+    if g.phase == Phase::Access
+        && a.access == Some("ability")
+        && a.access_rig.is_some()
+        && !(a.purpose == Some("host")
+            && a.access_rig
+                .and_then(|i| g.rig.pieces.get(i))
+                .is_some_and(|p| card(p.id).id == "cupellation"))
+    {
         return Err("Unsupported Runner hosting during access");
     }
     if a.kind == "play"
