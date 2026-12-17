@@ -11,7 +11,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from inference import bucket, buffers, populate, RolloutGraphs
+from inference import bucket, buffers, estimate_shapes, populate, RolloutGraphs
 from model import Policy, schema
 from rollout_bench import fingerprint, graph_runs, parse_args, SETTINGS, sweep
 
@@ -28,6 +28,55 @@ def inputs(device, n, board, moves):
 
 
 class ReplayTest(unittest.TestCase):
+    def test_compact_tail_caps_and_exact_overflow_cost(self):
+        for n, expected in [(1, 1), (2, 4), (5, 8), (9, 16), (17, 32), (33, 64),
+                            (65, 96), (96, 96), (97, 128), (1024, 1024)]:
+            self.assertEqual(bucket(n, 160, 32, compact=True), (expected, 160, 32))
+        for b, a in [(161, 1), (1, 33), (192, 64)]:
+            self.assertEqual(bucket(5, b, a, compact=True), (16, 192, 64))
+        for shape in [(1, 50, 65), (1, 193, 2), (1025, 10, 1)]:
+            self.assertIsNone(bucket(*shape, compact=True))
+        trace = [(3, 80, 5), (4, 160, 32), (1, 161, 3), (2, 150, 71)]
+        self.assertEqual(estimate_shapes(trace, compact=True), dict(
+            graphs=2, fallback=1, lanes=26,
+            board_rows=8*160 + 16*192 + 2*150, action_rows=8*32 + 16*64 + 2*71))
+        self.assertEqual(estimate_shapes(trace), dict(
+            graphs=1, fallback=1, lanes=50,
+            board_rows=48*192 + 2*150, action_rows=48*64 + 2*71))
+
+    @torch.inference_mode()
+    def test_compact_padding_preserves_real_policy_targets_and_memory(self):
+        spec = dict(version=2, dimensions=dict(board=32, actions=36),
+                    cardIds=['sure_gamble', 'palisade'])
+        net = Policy(spec, width=32, depth=2).eval()
+        for n, b, m in [(3, 159, 32), (1, 161, 33)]:
+            data = inputs('cpu', n, b, m)
+            data[1][:, -1, 0] = 2
+            data[2][:, :, 0] = 1
+            data[2][:, -1, 3] = b  # final legal move targets the last board row
+            expected = net(*data)
+            padded = buffers(data, bucket(n, b, m, compact=True))
+            populate(padded, data)
+            got = net(*padded)
+            self.assertTrue(got[0][:n, m:].isneginf().all())
+            torch.testing.assert_close(got[0][:n, :m], expected[0])
+            torch.testing.assert_close(got[1][:n], expected[1])
+            torch.testing.assert_close(got[-1][:n], expected[-1])
+
+    def test_compact_oom_is_scoped_to_one_shape_and_fallback_keeps_every_action(self):
+        net = Mock()
+        net.device.type = 'cuda'
+        graph = RolloutGraphs(net, bf16=True, compact=True)
+        with patch.object(graph, '_capture', side_effect=torch.cuda.OutOfMemoryError()) as capture:
+            for b, m in [(160, 32), (159, 31), (161, 32), (192, 65)]:
+                data = inputs('cpu', 16, b, m)
+                self.assertIs(graph(*data), net.return_value)
+                self.assertIs(net.call_args.args[1], data[1])
+                self.assertIs(net.call_args.args[2], data[2])
+            self.assertEqual(capture.call_count, 2)
+            self.assertEqual(graph.oom, {(16, 160, 32), (16, 192, 64)})
+            self.assertEqual(graph.fallback, 4)
+
     def test_reuse_masks_stale_actions_and_keeps_large_menus_dynamic(self):
         self.assertIsNone(bucket(1, 50, 65))
         self.assertIsNone(bucket(1, 193, 2))
@@ -68,10 +117,15 @@ class ReplayTest(unittest.TestCase):
     def test_replay_reads_updated_weights_and_never_reuses_another_seats_memory(self):
         if not torch.cuda.is_available():
             self.skipTest('CUDA hardware required')
+        for compact in (False, True):
+            with self.subTest(compact=compact):
+                self._check_replay(compact)
+
+    def _check_replay(self, compact):
         net = Policy(schema(2), width=32, depth=2).cuda().eval()
-        graph = RolloutGraphs(net, bf16=False)
+        graph = RolloutGraphs(net, bf16=False, compact=compact)
         previous = None
-        for n, b, m in [(8, 24, 6), (3, 13, 4), (6, 10, 3), (1, 1, 65)]:
+        for n, b, m in [(8, 24, 6), (3, 13, 4), (6, 10, 3), (1, 161, 33), (1, 1, 65)]:
             data = inputs('cuda', n, b, m)
             net.text.weight.mul_(.25)
             net.eval()  # clear the static card table as at a rollout boundary
@@ -81,14 +135,15 @@ class ReplayTest(unittest.TestCase):
             previous = got[-1]
             saved = previous.clone()
             padded = data
-            if m <= 64:
-                padded = buffers(data, 16)
+            size = bucket(n, b, m, compact=compact)
+            if size is not None:
+                padded = buffers(data, size)
                 populate(padded, data)
             expected = net(*padded)
             torch.testing.assert_close(got[0], expected[0][:n, :m])
             torch.testing.assert_close(got[1], expected[1][:n])
             torch.testing.assert_close(got[-1], expected[-1][:n])
-        self.assertEqual((graph.replays, graph.fallback), (3, 1))
+        self.assertEqual((graph.replays, graph.fallback), (4, 1))
 
 
 class SweepTest(unittest.TestCase):

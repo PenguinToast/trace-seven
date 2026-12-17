@@ -204,7 +204,7 @@ def run(args):
     spec = manual_schema(args.runtime, args.forced_passes, args.live_ice)
     model, teacher_free = initialize(args, spec, device)
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, fused=device.type == 'cuda')
-    graphs = {'net': RolloutGraphs(model, args.bf16)} if args.cuda_graphs else None
+    graphs = {'net': RolloutGraphs(model, args.bf16, compact=args.compact_graphs)} if args.cuda_graphs else None
     source = json.loads(args.workload.read_bytes())
     args.output.mkdir(parents=True, exist_ok=False)
     source_hash = hashlib.sha256(args.checkpoint.read_bytes()).hexdigest() if args.checkpoint else None
@@ -262,6 +262,10 @@ def run(args):
                 print(json.dumps(dict(native_s=native_seconds, replayed=retired, verified=len(report), streamed=bool(audit),
                                       recovery_s=checked['recovery_s'], audit_s=checked['audit_s'])), flush=True)
         elapsed = perf_counter() - start
+        if graphs:
+            graph = graphs['net']
+            print(json.dumps(dict(graphs=len(graph.entries), oom=len(graph.oom), replays=graph.replays,
+                                  dynamic=graph.fallback, peak_MiB=torch.cuda.max_memory_allocated() // 2**20)), flush=True)
         sequences, masks = [], []
         digest = hashlib.sha256(json.dumps(results, sort_keys=True).encode())
         decisions = 0
@@ -315,6 +319,8 @@ if __name__ == '__main__':
     p.add_argument('--epochs', type=int, default=0)
     p.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     p.add_argument('--cuda-graphs', action='store_true')
+    p.add_argument('--compact-graphs', action='store_true',
+                   help='Use smaller optional CUDA graph buckets for short batches and narrow menus')
     p.add_argument('--bf16', action='store_true')
     p.add_argument('--batch', type=int, default=512)
     p.add_argument('--length', type=int, default=16)
@@ -324,7 +330,7 @@ if __name__ == '__main__':
     p.set_defaults(entropy=.005, kl_penalty=0., profile=True, bucket=True, belief_mode='none')
     opt = p.parse_args()
     if (min(opt.batch, opt.length, opt.iterations) < 1 or opt.audit_workers < 0 or opt.epochs < 0 or opt.lr <= 0 or
-            (opt.stream_audit and not opt.audit_workers) or
+            (opt.stream_audit and not opt.audit_workers) or (opt.compact_graphs and not opt.cuda_graphs) or
             (opt.cuda_graphs and opt.device != 'cuda') or (opt.transfer and not opt.checkpoint)):
         p.error('Check batch, sequence, optimizer, checkpoint and device settings')
     os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
