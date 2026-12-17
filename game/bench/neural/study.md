@@ -949,3 +949,22 @@ Use `plans.py --install-only --deals plans-c` with the same 98,304 and 96,256 we
 ### Visible subroutine transfer
 
 `profile_trial.py --subroutines` on the same 24 openings as the earlier frozen encoder trial improved Imitation Runner from 16 to 27 wins in 72 games against the three other opponents, a gain of 15.3 points [6.5, 24.1]. The full encoder won 38. Imitation Corp went from 26 to 32 (full 43). Scratch went from 24 to 21 as Corp and 19 to 20 as Runner. Against Hard the compact 4 results were 3, 2, 4 and 3 wins out of 24 for Scratch Corp, Scratch Runner, Imitation Corp and Imitation Runner. With sole Continue bypass these counts were 2, 3, 6 and 4. Repeat with `--captions` to evaluate further transfer before scaling native play.
+
+### How old should the training opponent be?
+
+The 98,304 Imitation Runner won 254/512 in ordinary play, 260/512 attacking immediately and 257/512 after installing then attacking on `plans-b`. The plan versus normal change was +0.59 points [−1.95, 3.12]. The first eligible menu occurred in 199 games. These results and the Scratch repeat do not establish a consistent improvement.
+
+The league probe suggested that changing the age of the opposing policy changes many games even when total wins look similar. Test whether an archive gives better transfer than always using a very recent opponent. Use a single frozen opponent in each block to keep the batch count and the mix of contemporary and historical play unchanged. Keep the ordinary loss, optimizer state, schedules, full v2 observations, learning rates and evaluation field identical. Use fixed dispatch in both arms. Every opponent snapshot used for training comes from that learner's own history. Only the development panel sees the fixed external rival.
+
+```powershell
+$common = @('--from-run','.neural/long-e','--at',131072,'--total',139264,'--imitation','.neural/study/imit-v2.pt','--imitation-lr-scale',2,'--rival','.neural/long-d/imitation-049152.pt','--eval-games',144,'--games',1024,'--workers',16,'--parallel',1024,'--runtime',$env:BUN,'--binary','--headless','--persistent','--bucket','--bf16','--deterministic','--cuda-graphs','--ordinary-beliefs','--temperature',.6,'--resident','--deals','archive-a','--control-cache','.neural/archive-a-controls')
+python -B bench/neural/scale.py .neural/archive-a-recent @common
+python -B bench/neural/scale.py .neural/archive-a-alternating @common --archive-lag 16384 --initial-panels .neural/archive-a-recent
+python -B bench/neural/fork_curve.py .neural/archive-a-recent .neural/archive-a-alternating
+```
+
+Both start from 131,072. The control uses 129,024, 131,072, 133,120 and 135,168. The alternate condition uses 129,024, 116,736, 133,120 and 120,832. The comparison requires identical first-block rollouts before the first older opponent, unaltered archived weights and metadata, paired deal assignments, common controls and complete outcomes. Report transfer to each seat against three different opponents, with Hard separate. The preflight on 98,304 validated eight files and both schedules. It did not train any model.
+
+### Profiling PPO
+
+Use `ppo_bench.py --profile-batches 10` with the existing benchmark arguments to trace ten resident updates after three warm-up batches. Profiling is an extra trial outside the timed comparisons. Reject it if weights, optimizer state or learning metrics differ. Report the 15 most expensive operations by self time separately for CPU and device. Operator time can overlap across streams and does not measure wall time or utilization. The eight-game CPU check at 98,304 matched in both host and resident modes with a two-batch trace. Use `--games 128 --parallel 128 --workers 8 --batches 1024` for the two GPU profiles.

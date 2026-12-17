@@ -19,9 +19,9 @@ from panel import digest
 from scorecard import FINAL, SIDES, TRANSFER, digest as is_digest, evaluate, load, paired, read_rows
 
 
-TREATMENTS = {'scratch': dict(scratch_style=0., scratch_hazard='none', scratch_gae=.8, scratch_milestones='none',
+TREATMENTS = {'scratch': dict(archive_lag=0, scratch_style=0., scratch_hazard='none', scratch_gae=.8, scratch_milestones='none',
                                scratch_routes=False, scratch_ice=0., scratch_pump_gae=False, scratch_main_credit=None),
-              'imitation': dict(imitation_lr_scale=1., imitation_hazard='none', imitation_gae=.8, imitation_milestones='none',
+              'imitation': dict(archive_lag=0, imitation_lr_scale=1., imitation_hazard='none', imitation_gae=.8, imitation_milestones='none',
                                  imitation_routes=False, imitation_ice=0., imitation_pump_gae=False, imitation_main_credit=None)}
 
 
@@ -30,7 +30,9 @@ def read(path):
 
 
 def common(fixed):
-    options = {'lane', *TREATMENTS['scratch'], *TREATMENTS['imitation']}
+    if ('archive_lag' in fixed) != ('archive' in fixed):
+        raise ValueError('Missing archive setting or pinned opponents')
+    options = {'lane', 'archive', *TREATMENTS['scratch'], *TREATMENTS['imitation']}
     return {k: v for k, v in fixed.items() if k not in options}
 
 
@@ -73,7 +75,7 @@ def initial_panel(source, destination, fixed, lane, checkpoint):
     return report
 
 
-def history(root, plan, lane):
+def history(root, plan, lane, *, archive=None):
     """Verify every block, including intermediate checkpoints without panels."""
     fixed = plan['fixed']
     start = first = fixed['anchor']['games']
@@ -86,17 +88,41 @@ def history(root, plan, lane):
     panels = {first: fixed['anchor']['models'][lane]}
     if not all(is_digest(v) for v in (panels[first], fixed['anchor']['past'][lane], fixed['anchor']['parent'])):
         raise ValueError('Unverified anchor')
+    if archive:
+        from scale import Policy, expected_past, sha, verified_block
+        config = dict(fixed['config'])
+        if fixed.get(lane + '_routes'):
+            config['route_features'] = True
+        catalog_hash = None if config.get('route_features') else archive['catalog_hash']
+        previous = archive['inputs'][f'{lane}-{first:06d}.pt']['step']
+        hashes = {}
     protocol = []
     for step in steps:
         end = step['end']
         file = root / f'{lane}-{end:06d}.pt'
         record = read(file.with_suffix('.json'))
-        if (step['start'] != start or end != start + block or step['past'] != start - block
+        past = expected_past(start, block, first, fixed.get('archive_lag', 0)) if archive else start - block
+        if (step['start'] != start or end != start + block or step['past'] != past
                 or any(record[k] != v for k, v in step.items())
                 or record.get('past_style', 0.) != step.get('past_style', 0.)
                 or record['scheduled'] != block or record['incomplete'] != 0
                 or record['sha256'] != digest(file)):
             raise ValueError(f'Unverified or incomplete training block {file}')
+        if archive:
+            # Authenticate the actual opponent before masking this one planned
+            # schedule difference. Both arms have the same verified start.
+            state, info = verified_block(file, fixed, step, previous)
+            if catalog_hash is None:
+                catalog_hash = Policy(state['schema'], **config).catalog_hash
+            if (state['config'] != config or state['catalog_hash'] != catalog_hash
+                    or sha(json.dumps(state['schema'], sort_keys=True).encode()) != archive['schema_sha256']):
+                raise ValueError(f'Changed learner architecture for {file}')
+            del state
+            previous = info['step']
+            expected = hashes[past] if past > first else archive['inputs'][f'{lane}-{past:06d}.pt']['sha256']
+            if record.get('past_sha256') != expected:
+                raise ValueError(f'Incorrect frozen opponent for {file}')
+            hashes[end] = info['sha256']
         assignments = record['assignments']
         if len(assignments) * fixed['games'] != block or not all(is_digest(a) for a in assignments):
             raise ValueError(f'Incomplete assignments in {file}')
@@ -127,7 +153,7 @@ def history(root, plan, lane):
                 or (step.get('hazard', 'none') != 'none' and step.get('milestones', 'none') != 'none')
                 or step['lr'] != rate or step.get('past_style', 0.) != style):
             raise ValueError(f'Incorrect treatment in {file}')
-        protocol.append((dict(step, lr=0., past_style=0., hazard='none', milestones='none', gae=.8,
+        protocol.append((dict(step, past=start - block, lr=0., past_style=0., hazard='none', milestones='none', gae=.8,
                               pump_gae=False, main_credit=None, route_features=False, past_ice_style=0.), assignments))
         if step['evaluate']:
             panels[end] = record['sha256']
@@ -168,6 +194,16 @@ def compare(base, fork, lane=None):
     a, b = [p['fixed'] for p in plans]
     if not a.get('anchor') or common(a) != common(b) or not a['deterministic']:
         raise ValueError('Require matching deterministic forks with the same anchor and settings')
+    archive = None
+    if 'archive' in a or 'archive' in b:
+        from scale import validate_archive
+        recent, older = plans if 'archive' in b else reversed(plans)
+        if recent['fixed'] != {k: v for k, v in older['fixed'].items() if k not in ('archive', 'archive_lag')}:
+            raise ValueError('Compare recent vs archive lag with all other settings equal')
+        validate_archive(older)
+        if recent['steps'] != [dict(s, past=2 * s['start'] - s['end']) for s in older['steps']]:
+            raise ValueError('Only the frozen opponent age may differ between archive and control')
+        archive = older['fixed']['archive']
     lanes = [s for s in TREATMENTS if all(f.get('lane', s) == s for f in (a, b))]
     if lane:
         if lane not in lanes:
@@ -183,11 +219,19 @@ def compare(base, fork, lane=None):
         if len(changes) > 1:
             raise ValueError(f'Vary one intervention at a time for {learner}')
         key, before, after = changes[0]
-        left, right = [history(root, p, learner) for root, p in zip(roots, plans)]
+        left, right = [history(root, p, learner, archive=archive) for root, p in zip(roots, plans)]
         if left[0] != right[0]:
             raise ValueError('Mismatched schedules or training assignments')
         comparisons = []
         report['lanes'][learner] = dict(treatment=key, before=before, after=after, rows=comparisons)
+        if key == 'archive_lag':
+            # The first entire block uses the same recent opponent, including
+            # every rollout after its first optimizer update.
+            count = len(left[0][0][1])
+            x, y = [rollouts(root, p, learner)[:count] for root, p in zip(roots, plans)]
+            if x != y:
+                raise ValueError('Rollouts changed before the first archived opponent')
+            report['lanes'][learner]['initial_rollouts'] = x
         detached = key.endswith(('_hazard', '_milestones')) and {before, after} == {'none', 'detached'}
         if detached:
             first_run, second_run = [rollouts(root, p, learner) for root, p in zip(roots, plans)]

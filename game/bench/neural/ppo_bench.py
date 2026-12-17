@@ -1,6 +1,7 @@
 """Paired PPO throughput from one on-policy rollout. Never write training weights."""
 import argparse
 from copy import deepcopy
+from contextlib import contextmanager, nullcontext
 import hashlib
 import json
 import os
@@ -43,7 +44,35 @@ def state_digest(model, optimizer):
     return digest.hexdigest()
 
 
-def trial(net, checkpoint, sequences, args, staged, device):
+@contextmanager
+def profile_steps(optimizer, device, count):
+    """Trace a separate trial. Keep expensive tracing out of throughput numbers."""
+    completed = 0
+    reports = []
+    def report(trace):
+        ops = [op for op in trace.key_averages() if not op.key.startswith('ProfilerStep')]
+        def ranked(attribute):
+            times = [(getattr(op, attribute), op.key, op.count) for op in ops if getattr(op, attribute) > 0]
+            return dict(total_ms=round(sum(t for t, _, _ in times) / 1000, 2),
+                        operators=[dict(name=name, calls=n, self_ms=round(t / 1000, 3))
+                                   for t, name, n in sorted(times, reverse=True)[:15]])
+        reports.append(dict(cpu=ranked('self_cpu_time_total'), device=ranked('self_device_time_total')))
+    activities = [torch.profiler.ProfilerActivity.CPU]
+    if device.type == 'cuda':
+        activities.append(torch.profiler.ProfilerActivity.CUDA)
+    schedule = torch.profiler.schedule(wait=2, warmup=1, active=count, repeat=1)
+    with torch.profiler.profile(activities=activities, schedule=schedule, on_trace_ready=report) as trace:
+        def step(*_):
+            nonlocal completed
+            completed += 1
+            trace.step()
+        with optimizer.register_step_post_hook(step):
+            yield reports
+    if completed < count + 3 or len(reports) != 1:
+        raise RuntimeError('Need three warmup updates plus the requested profiling batches')
+
+
+def trial(net, checkpoint, sequences, args, staged, device, profile=0):
     model = deepcopy(net)
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, fused=device.type == 'cuda')
     opt.load_state_dict(deepcopy(checkpoint['optimizer']))
@@ -60,15 +89,17 @@ def trial(net, checkpoint, sequences, args, staged, device):
     cache = Resident(sequences, model.spec, args.length, device) if staged else None
     prep = clock()-t0
     metrics, times = [], []
-    for _ in range(args.epochs):
-        before = clock()
-        metrics.append(epoch(model, opt, sequences, args, order, rl=True, resident=cache))
-        times.append(clock()-before)
+    timing = profile_steps(opt, device, profile) if profile else nullcontext()
+    with timing as reports:
+        for _ in range(args.epochs):
+            before = clock()
+            metrics.append(epoch(model, opt, sequences, args, order, rl=True, resident=cache))
+            times.append(clock()-before)
     elapsed = clock()-t0
     return dict(batch=args.batch, resident=staged, seconds=elapsed, prep_s=prep, epochs_s=times,
                 metrics=metrics, choices_per_second=metrics[0]['choices']/elapsed,
                 peak_mib=(torch.cuda.max_memory_allocated()//2**20 if device.type == 'cuda' else None),
-                state_sha256=state_digest(model, opt))
+                state_sha256=state_digest(model, opt), **(dict(profile=reports[0]) if reports else {}))
 
 
 def run(options):
@@ -121,6 +152,11 @@ def run(options):
             expected = key
             if i >= 2:
                 warm[staged].append(sample)
+        if options.profile_batches:
+            traced = trial(net, checkpoint, sequences, args, True, device, options.profile_batches)
+            if expected != (traced['state_sha256'], traced['metrics']):
+                raise RuntimeError('Tracing changed the training result')
+            print(json.dumps(dict(batch=size, profiled=options.profile_batches, **traced['profile'])), flush=True)
         for staged in warm:
             runs = warm[staged]
             summaries.append(dict(batch=size, resident=staged, seconds=median(r['seconds'] for r in runs),
@@ -142,4 +178,6 @@ if __name__ == '__main__':
     p.add_argument('--parallel', type=positive, default=256)
     p.add_argument('--workers', type=positive, default=8)
     p.add_argument('--batches', type=positive, nargs='+', default=[1024, 2048])
+    p.add_argument('--profile-batches', type=positive,
+                   help='Report CPU and device operator times on extra verified resident updates')
     run(p.parse_args())
