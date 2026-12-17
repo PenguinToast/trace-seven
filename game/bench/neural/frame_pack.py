@@ -41,7 +41,7 @@ class FramePacker:
     to those originals. Pass a trusted, locally compiled library only.
     """
 
-    def __init__(self, library, games, cards, *, profile, shadow, ordinals=None, max_bytes=_LIMIT):
+    def __init__(self, library, games, cards, *, profile, shadow, ordinals=None, max_bytes=_LIMIT, pin_memory=False):
         if (sys.byteorder != 'little' or STATE != 48 or profile not in COMPACT_PROFILES
                 or type(shadow) is not bool or type(games) is not int or not 0 < games <= 1 << 24
                 or type(cards) is not int or not 0 < cards <= 32767
@@ -61,6 +61,7 @@ class FramePacker:
         self._fn.argtypes = (ct.c_char_p, ct.c_size_t, word, word, word, ct.POINTER(word),
                              word, word, word, ct.c_void_p, ct.c_size_t, ct.POINTER(word))
         self._fn.restype = ct.c_int64
+        self._pin_memory = pin_memory
         self._host = torch.zeros(0, dtype=torch.int16)
         self.shape = (0, 0, 0)
 
@@ -83,7 +84,7 @@ class FramePacker:
             if required <= capacity:
                 break
             allocation = min(self._limit, 1 << (required - 1).bit_length())
-            self._host = torch.zeros(allocation // 2, dtype=torch.int16)
+            self._host = torch.zeros(allocation // 2, dtype=torch.int16, pin_memory=self._pin_memory)
         self.shape = n, *self._dims
         return host[:required // 2]
 
@@ -95,6 +96,41 @@ class FramePacker:
         slots = raw[:4*n].view(torch.int64)
         x = raw[4*n:].view(n, split + a * 36).int()
         return (x[:, :STATE], x[:, STATE:split].view(n, b, 32), x[:, split:].view(n, a, 36)), slots
+
+
+class FrameForward(Forward):
+    """One integrated fixed-action replay. Blocking readback retires each upload."""
+
+    def __init__(self, model, graphs, games, library):
+        super().__init__(model, graphs, games, optimized=True)
+        self.library = library
+        self._current = None
+
+    def stager(self, begin, count):
+        return FramePacker(self.library, self.games, len(self.model.spec['cardIds']),
+                           profile=self.model.spec['profile'], shadow=True,
+                           ordinals=range(begin, begin + count), pin_memory=self.model.device.type == 'cuda')
+
+    def run_frame(self, batch, stager, frame):
+        if not frame or self._current is not None:
+            raise ValueError('Expected one synchronous driver frame')
+        self._current = stager, frame
+        try:
+            return self.run(batch)
+        finally:
+            self._current = None
+
+    def _pack(self, batch, slots):
+        if self._current is None:
+            raise ValueError('Missing binary policy frame')
+        stager, frame = self._current
+        raw = stager.stage(*frame)
+        n, b, a = stager.shape
+        # Cross-check the local-to-global mapping against the independently
+        # decoded driver batch before indexing any recurrent memory.
+        if n != len(batch) or raw[:4*n].view(torch.int64).tolist() != slots:
+            raise ValueError('Inconsistent frame history mapping')
+        return self._upload(raw, n, b, a)
 
 
 class _StageClock:

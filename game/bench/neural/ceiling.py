@@ -156,6 +156,17 @@ class Frames:
                     pass_ms=elapsed, median_pass_ms=median(elapsed), seconds=seconds,
                     ms_per_frame=1000.*seconds/(repeat*len(shapes)), rows_s=rows*repeat/seconds)
 
+    def measure_range(self, name):
+        """Profile a warm pass without including capture, copies from host or validation."""
+        if self.model.device.type != 'cuda':
+            raise ValueError('NVTX ranges require CUDA')
+        with self._staged() as frames:
+            torch.cuda.synchronize(self.model.device)
+            with torch.cuda.nvtx.range(name):
+                for frame in frames:
+                    self._forward(frame)
+                torch.cuda.synchronize(self.model.device)
+
     def timeline(self, path):
         """Export one separate warm pass. Profiling overhead stays out of measure()."""
         path = Path(path)

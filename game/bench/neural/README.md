@@ -355,3 +355,23 @@ The comparison requires matching schedule, experiment, parent game count, source
 Use `--past-corp-temperature 0.6` in `train.py ppo` or `scale.py` to sharpen a frozen Corp opponent during training. The default is 1. The option requires sampled play against a separate opponent and excludes the other opponent styles. It leaves the frozen Runner, learner action probabilities, validation and all controls unchanged.
 
 For the paired Scratch comparison, run `scale.py` twice with the same source, control directory, seed and development deals. Use `--lane scratch --from-run .neural/long-e --at 131072 --total 135168 --games 1024 --deals pace-a`. Include the nondefault temperature only in the second invocation and use `--initial-panels` from the first. Compare the two output directories with `fork_curve.py`. With two 2,048-game blocks both arms can face exactly the same frozen weights at 129,024 and 131,072. The comparison checks both opponent hashes and the recorded per-rollout settings. Actual sampled moves can differ immediately.
+
+### Integrated Rust packing and hardware counters
+
+After building the local frame library above, compare the two packers on the same deals. Replace EXE with the audited simulator and BUN with the local runtime. Repeat each command with the other lane.
+
+```sh
+python -B bench/neural/native_queue.py .neural/native-b/scratch --exe EXE --runtime BUN --device cuda --games 864 --depths 432 --slots 384 --threads 6 --cohorts 2 --modes packed rust --frame-library "$FRAME_PACK_LIBRARY" --repeat 2
+python -B bench/neural/native_queue.py .neural/native-b/scratch --exe EXE --runtime BUN --device cuda --games 432 --depths 432 --slots 384 --threads 6 --modes packed --repeat 0 --nvtx --timeline-spread
+python -B bench/neural/index_bench.py .neural/native-c2/scratch --exe EXE --runtime BUN --device cuda --games 128 --epochs 1 --nvtx-update dense
+```
+
+The Rust arm keeps each validated wire frame until send and writes the padded int16 matrix into a reusable host buffer. It uses blocking score readback. Compare the packer digest, per-deal input hashes, dispatch, score agreement, warm elapsed time and peak memory. Neither packer changes live training in this comparison.
+
+Prefix the second or third command with `ncu --replay-mode app-range --nvtx --nvtx-include trace7-play-0/ --clock-control none --cache-control none --metrics gpu__time_duration.sum,sm__throughput.avg.pct_of_peak_sustained_elapsed,dram__throughput.avg.pct_of_peak_sustained_elapsed` on a machine with performance counter access. Change the filter to the desired range. Profile in a separate process outside the timed trials.
+
+- `trace7-play-0/` through `trace7-play-2/` enclose eight synchronous rollout calls each at the same initial, middle and draining positions used for timeline export. The full replay must match the original score and dispatch hashes.
+- `trace7-staged-0/` through `trace7-staged-2/` use the matching inputs already on the GPU with incoming memory zeroed. Each range synchronizes once at the end.
+- `trace7-update/` encloses the fourth PPO minibatch including gather, backward, clipping and AdamW. The two passes start from identical weights, moments and block order. The marked pass must reproduce all epoch metrics and the final model and optimizer digest.
+
+Do not combine the external profiler with PyTorch tracing. Counter samples cover the selected work only. Measure wall time separately over a complete unprofiled trial.

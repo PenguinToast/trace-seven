@@ -9,7 +9,8 @@ import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from frame_pack import FramePacker
+from frame_pack import FrameForward, FramePacker
+from model import Policy
 from native import HEADER, END, ROW, POLICY_MAGIC
 from native_forward import Forward
 from test_native_forward import SPEC, request
@@ -37,6 +38,25 @@ def packer(games=4, **kwargs):
 
 @unittest.skipUnless(LIBRARY, 'Set FRAME_PACK_LIBRARY to the compiled frame_pack library')
 class FramePackTest(unittest.TestCase):
+    def test_repeated_local_ids_do_not_mix_history_or_corrupt_next_queue(self):
+        net = Policy(dict(SPEC, profile=SPEC['profile']+'-pass'), width=16, depth=1).eval()
+        baseline = Forward(net, None, 4, optimized=True)
+        current = FrameForward(net, None, 4, LIBRARY)
+        stagers = {offset: current.stager(offset, 2) for offset in (0, 2)}
+        for i, first in enumerate([0, 2, 0, 2, 2, 0]):
+            rows = [request(1, 'runner', 3+i, 5), request(0, 'corp', 5, 3+i)]
+            batch = [dict(r, i=first+r['i']) for r in rows]
+            wire = frame(rows)
+            with self.assertRaisesRegex(ValueError, 'history mapping'):
+                current.run_frame(batch, stagers[2-first], wire)
+            expected = baseline.run(batch)
+            actual = current.run_frame(batch, stagers[first], wire)
+            np.testing.assert_array_equal(actual, expected)
+            self.assertTrue(torch.equal(current._history, baseline._history))
+            self.assertEqual(current.upload_bytes, baseline.upload_bytes)
+        with self.assertRaisesRegex(ValueError, 'Missing binary'):
+            current.run(batch)
+
     def test_zero_padding_after_growth_and_poison_with_retry_history_ids(self):
         games = 20001
         ids = [37, 199, 20000, 22]

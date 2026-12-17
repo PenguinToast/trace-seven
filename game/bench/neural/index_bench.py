@@ -3,16 +3,21 @@
 From game/, run e.g. python -B bench/neural/index_bench.py .neural/native-b/scratch
 --iteration 2 --device cuda --repeat 2. Each trial starts at the same checkpoint
 and AdamW state. The readout stays dense and unused belief targets stay off.
+For an isolated Nsight Compute pass, replace --repeat with --nvtx-update dense
+and filter push/pop ranges with --nvtx --nvtx-include trace7-update/.
 """
 import argparse
+from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 import math
 import os
 from pathlib import Path
 from statistics import median
 import sys
+from unittest.mock import patch
 
 import numpy as np
+import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from collect import positive
@@ -23,27 +28,103 @@ from ppo_bench import profile_steps, state_digest
 from resident import Resident
 
 
-def profile(data, batches, expected):
-    """Separate from timing. Reject any trace changing the trained result."""
+@contextmanager
+def update_range(cache, optimizer, device):
+    """One gather through AdamW, excluding both adjacent metric reductions.
+
+    Only this trial's Resident and optimizer are instrumented. Count across
+    epoch boundaries and require a one-to-one gather/step sequence.
+    """
+    gathered = completed = 0
+    opened = False
+    report = dict(nvtx='trace7-update', update=4)
+    original = cache.gather
+
+    def gather(blocks, length, beliefs):
+        nonlocal gathered, opened
+        if gathered != completed:
+            raise RuntimeError('Expected one optimizer step per PPO gather')
+        gathered += 1
+        if gathered == 4:
+            torch.cuda.synchronize(device)
+            torch.cuda.nvtx.range_push(report['nvtx'])
+            opened = True
+        batch = original(blocks, length, beliefs)
+        if opened:
+            state, board, actions = batch[0]
+            report.update(blocks=len(blocks), length=length, rows=state.size(0),
+                          board_width=board.size(1), action_width=actions.size(1))
+        return batch
+
+    def close():
+        nonlocal opened
+        if opened:
+            opened = False
+            try:
+                torch.cuda.synchronize(device)
+            finally:
+                torch.cuda.nvtx.range_pop()
+
+    def stepped(*_):
+        nonlocal completed
+        completed += 1
+        if completed != gathered:
+            raise RuntimeError('Optimizer step outside a PPO gather')
+        close()
+
+    with patch.object(cache, 'gather', gather), optimizer.register_step_post_hook(stepped):
+        try:
+            yield report
+        finally:
+            close()
+    if completed < 4 or gathered != completed:
+        raise RuntimeError('Need at least four complete PPO updates for NVTX')
+    report['total_updates'] = completed
+
+
+def replay(data, *, batches=None, nvtx=False):
+    """Restore the same initial weights, moments and block order on each pass."""
     net, opt, sequences, args = data
     net, opt = deepcopy((net, opt))
     net.history.flatten_parameters()
     cache = Resident(sequences, net.spec, args.length, net.device, beliefs=False)
     rng = np.random.default_rng(args.seed)
-    with profile_steps(opt, net.device, batches) as reports:
+    if nvtx and batches:
+        raise ValueError('Cannot combine NVTX and torch.profiler')
+    scope = (update_range(cache, opt, net.device) if nvtx else
+             profile_steps(opt, net.device, batches) if batches else nullcontext())
+    with scope as report:
         metrics = [epoch(net, opt, sequences, args, rng, rl=True, resident=cache)
                    for _ in range(args.epochs)]
-    if (state_digest(net, opt), metrics) != expected:
+    return (state_digest(net, opt), metrics), report
+
+
+def profile(data, batches, expected):
+    """Separate from timing. Reject any trace changing the trained result."""
+    actual, reports = replay(data, batches=batches)
+    if actual != expected:
         raise RuntimeError('Profiling changed the training result')
     return reports[0]
+
+
+def profile_update(data):
+    expected, _ = replay(data)
+    actual, report = replay(data, nvtx=True)
+    if actual != expected:
+        raise RuntimeError('NVTX replay changed model, optimizer or training metrics')
+    return dict(**report, exact=True, state_sha256=actual[0], metrics=actual[1])
 
 
 def benchmark(opts):
     data = capture(opts)
     net = data[0]
-    arms = ['dense', *opts.arms]
-    expected, times = {}, {}
     try:
+        if getattr(opts, 'nvtx_update', None):
+            net.configure_indexing(opts.nvtx_update)
+            emit(arm=opts.nvtx_update, **profile_update(data))
+            return
+        arms = ['dense', *opts.arms]
+        expected, times = {}, {}
         for i in range(opts.repeat + 1):
             for arm in (arms if i % 2 == 0 else reversed(arms)):
                 net.configure_indexing(arm)
@@ -78,7 +159,7 @@ def benchmark(opts):
         net.configure_indexing('dense')
 
 
-if __name__ == '__main__':
+def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run', type=Path)
     parser.add_argument('--iteration', type=int, default=0)
@@ -88,13 +169,27 @@ if __name__ == '__main__':
     parser.add_argument('--runtime')
     parser.add_argument('--audit-workers', type=positive)
     parser.add_argument('--epochs', type=positive)
-    parser.add_argument('--repeat', type=int, default=2, help='Warm repeats after one cold pass')
-    parser.add_argument('--arms', nargs='+', choices=INDEX_MODES[1:], default=INDEX_MODES[1:],
+    parser.add_argument('--repeat', type=int, help='Warm repeats after one cold pass (default 2)')
+    parser.add_argument('--arms', nargs='+', choices=INDEX_MODES[1:],
                         help='Alternatives to compare against the automatic dense baseline')
     parser.add_argument('--require-exact', action='store_true')
     parser.add_argument('--profile-batches', type=positive, help='Trace extra updates outside timing')
-    opts = parser.parse_args()
+    parser.add_argument('--nvtx-update', nargs='?', const='dense', choices=INDEX_MODES,
+                        help='Only replay this arm twice, marking update four on the second pass')
+    opts = parser.parse_args(argv)
+    if opts.nvtx_update and (opts.device != 'cuda' or opts.profile_batches or opts.arms
+                             or opts.repeat is not None or opts.require_exact):
+        parser.error('Use --nvtx-update with --device cuda and without benchmark or torch.profiler options')
+    if opts.repeat is None:
+        opts.repeat = 2
+    if opts.arms is None:
+        opts.arms = INDEX_MODES[1:]
     if min(opts.repeat, opts.iteration) < 0 or len(set(opts.arms)) != len(opts.arms):
         parser.error('Expected nonnegative repeat and iteration and no duplicate arms')
+    return opts
+
+
+if __name__ == '__main__':
+    opts = arguments()
     os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
     benchmark(opts)

@@ -71,8 +71,15 @@ class Forward:
             menu = at + 2 * split
             dst[menu:menu + tail] = src[8 + head:8 + head + tail]
             at += 2 * width
-        self.upload_bytes += total * 2
-        raw = self._host[:total].to(device=device, non_blocking=True)
+        return self._upload(self._host[:total], n, b, a)
+
+    def _upload(self, host, n, b, a):
+        piece, move = self.model.spec['dimensions']['board'], self.model.spec['dimensions']['actions']
+        prefix = 4 * n
+        split = STATE + b * piece
+        width = split + a * move
+        self.upload_bytes += host.numel() * 2
+        raw = host.to(device=self.model.device, non_blocking=True)
         index = raw[:prefix].view(torch.int64)
         x = raw[prefix:].view(n, width).int()
         inputs = (x[:, :STATE], x[:, STATE:split].view(n, b, piece), x[:, split:].view(n, a, move))

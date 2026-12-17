@@ -1395,3 +1395,24 @@ Score-pace-a finished every scheduled pair at temperatures 1 and 0.6 for the lag
 Scratch Runner’s mean points at turn eight also fell by 0.287 [−0.512, −0.062]. The two effects make the stronger Scratch Corp a useful opponent to try. Nineteen of Imitation’s 22 extra wins were flatlines and its early scoring effect is uncertain. These results measure the opponent, with no training on either side.
 
 Pace-a tests Scratch alone with two matched 4,096-game forks. Only the frozen Corp temperature changes. Compare the endpoint Runner against Medium, Guarded and the reserved network over the same 144 development deals, then report each separately. Keep Hard and the learner’s Corp performance separate and check losses on points and from damage. Do not select by Hard. Continue the Imitation rate comparison independently.
+
+### Archive-a results at 139,264 games
+
+Both branches completed the planned forks of 8,192 games each. Each arm used the same 144 fresh development deals per seat and opponent. The table gives wins from the common initial policy, recent opponents only, then alternating recent and older opponents. Transfer combines Medium, Guarded and the reserved network. Intervals on the last column cluster by opening.
+
+| Learner | Medium /144 | Guarded /144 | Reserved /144 | Hard /144 | Transfer /432 | Alternating minus recent, pp (95%) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Scratch Corp | 74 → 81 → 80 | 80 → 74 → 76 | 75 → 89 → 76 | 46 → 48 → 45 | 229 → 244 → 232 | −2.8 [−8.4, +2.8] |
+| Scratch Runner | 57 → 56 → 58 | 74 → 78 → 80 | 91 → 79 → 82 | 39 → 38 → 43 | 222 → 213 → 220 | +1.6 [−3.8, +7.0] |
+| Imitation Corp | 85 → 90 → 91 | 88 → 87 → 89 | 84 → 93 → 93 | 65 → 61 → 56 | 257 → 270 → 273 | +0.7 [−3.8, +5.2] |
+| Imitation Runner | 68 → 67 → 65 | 86 → 94 → 96 | 80 → 79 → 90 | 50 → 54 → 47 | 234 → 240 → 251 | +2.5 [−2.1, +7.1] |
+
+Logged training seconds were 678 → 663 for Scratch and 606 → 579 for Imitation. Mean final behavior KL per block was 0.00354 → 0.00330 and 0.000731 → 0.000727 respectively. All four paired Hard intervals also cover zero. The entire Imitation Runner advantage came from the reserved network. The Scratch Runner change is small relative to deal variation and the Corp estimate moved the other way. Retain recent opponents for the next scaling run.
+
+### Wire decoding and integrated staging
+
+The direct signed header reader passed the E72 replay on 15,552 accepted games including 194 recovered games, with 13,052,421 rule transitions and 6,952,259 policy observations. Replaying accepted choices cannot detect unseen rules errors. Keep the live TypeScript verifier.
+
+An in-memory replay of 128 Audit-d Scratch games used 60,336 observations across batches of up to 128, totaling 411,529,318 bytes. Five interleaved warm repetitions gave median receive times of 370.30 → 295.45 ms with immediate hashing and 149.86 → 95.22 ms with deferred hashing. Deferred receive plus send and hashing took 377.95 → 325.74 ms. The same reply bytes, game summaries, transcripts and per-game audit digests were required. This excludes the simulator process, pipe transport and GPU.
+
+In a separate cold CPU integration check, both layouts reproduced scores and dispatch for 3,024 evaluated rows including 2,706 voluntary choices across eight games. Python and Rust elapsed times were 8.33 and 8.35 s respectively. Use [warm integrated measurements](README.md#integrated-rust-packing-and-hardware-counters) to judge real throughput.
