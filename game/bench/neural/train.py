@@ -94,6 +94,10 @@ def arena_config(args):
                   # The baseline ignores them in the optimizer.
                   supervise=getattr(args, 'beliefs', False) or getattr(args, 'belief_mode', None) is not None,
                   routes=getattr(args, 'routes', False))
+    if getattr(args, 'past_corp_temperature', 1.) != 1.:
+        if args.mode != 'ppo':
+            raise ValueError('Frozen Corp temperature is for PPO training only')
+        config['pastCorpTemperature'] = args.past_corp_temperature
     if getattr(args, 'registration_prefix', False):
         if not args.binary or args.version != 2:
             raise ValueError('Registration prefix transport requires full v2 binary observations')
@@ -274,6 +278,7 @@ def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None, e
                 report(past_ice_style=args.past_ice_style, ice_prevalence=ice_prevalence(indexed, jobs, args.deals, model.spec))
         report(iteration=iteration + 1, completed=sum('winner' in g for g in results),
                practice_handicap=args.handicap,
+               **(dict(past_corp_temperature=config['pastCorpTemperature']) if 'pastCorpTemperature' in config else {}),
                **(dict(runner_barrier=args.runner_barrier) if getattr(args, 'runner_barrier', 0.) else {}),
                actor_gae=args.gae, value_lambda=args.value_lambda, advantage_rms=advantage_rms(sequences),
                **(dict(pump_gae=True, pump_advantage=pump_advantage(pump_masks)) if pump_spec is not None else {}),
@@ -419,6 +424,9 @@ def main(args, eval_pool=None):
                 metadata.update(hazard_mode=args.hazard, used_hazard=True)
             if events is not None or history.get('used_milestones'):
                 metadata.update(milestones_mode=args.milestones, used_milestones=True)
+            past_temp = getattr(args, 'past_corp_temperature', 1.)
+            if past_temp != 1. or history.get('used_past_corp_temperature'):
+                metadata.update(past_corp_temperature=past_temp, used_past_corp_temperature=True)
             blend = getattr(args, 'main_credit', None)
             if blend is not None and (getattr(args, 'pump_gae', False) or args.progress != 0.):
                 raise ValueError('Use main-action credit separately from pump credit and shaping')
@@ -544,6 +552,8 @@ def arguments(argv=None):
                                help='vary ICE destinations for same-lineage frozen Corp opponents')
                 p.add_argument('--past-style', type=float, default=0.,
                                help='vary the frozen Corp install distribution on ordinary training deals')
+                p.add_argument('--past-corp-temperature', type=float, default=argparse.SUPPRESS,
+                               help='sample only the frozen Corp opponent at this temperature (default 1)')
                 p.add_argument('--bf16', action='store_true', help='mixed precision for both rollout and PPO')
                 p.add_argument('--matched', action='store_true', help='fix training assignments per deal')
                 p.add_argument('--gae', type=fraction, default=1.)
@@ -574,6 +584,16 @@ def arguments(argv=None):
                 p.add_argument('--results', type=Path, help='new file for per-deal results')
                 p.add_argument('--control-cache', type=Path, help='fixed reference store for dev or confirm')
     args = parser.parse_args(argv)
+    if args.mode == 'ppo' and hasattr(args, 'past_corp_temperature'):
+        temp = args.past_corp_temperature
+        if not math.isfinite(temp) or temp <= 0:
+            parser.error('--past-corp-temperature must be finite and positive')
+        if not args.past or args.opponent not in ('past', 'league'):
+            parser.error('--past-corp-temperature requires --past and --opponent past or league')
+        if temp == 1.:
+            del args.past_corp_temperature  # Keep the existing ready-dispatch hash.
+        elif args.past_style or args.past_ice_style:
+            parser.error('--past-corp-temperature cannot be combined with a past style')
     if args.mode == 'ppo' and hasattr(args, 'runner_barrier'):
         if not math.isfinite(args.runner_barrier) or args.runner_barrier < 0:
             parser.error('--runner-barrier must be finite and nonnegative')

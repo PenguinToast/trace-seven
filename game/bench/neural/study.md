@@ -1382,3 +1382,16 @@ Host assembly improved 1.41× and 1.39×. The GPU path already widens on device.
 Use native-c2 round zero for both compact 5 and compact 6. This fixes the source trajectories, gives both students the same full-policy targets and keeps the prior compact 5 training run separate. The original trajectories came from the direct compact 6 copy of the corresponding 131,072-game policy. Treat use by compact 5 as offline learning on another representation’s trajectories. Fit each lineage separately using 360 games, reserving 72 spread across the deck schedule. The 144 openings for evaluation use a separate development seed.
 
 The primary comparison within each lineage is compact 6 versus compact 5 student wins as Runner across Medium, Guarded and Past. Check the same contrast for direct copies and separately report Hard. Compare both students with their full ancestor to measure remaining transfer loss. The run history changes Runner inputs only. Both seats share the trained parameters, so the student’s Corp play can still change. A direct-copy Corp difference is also possible because the evaluator batches games together.
+
+### Earlier scoring against the same Runner
+
+Score-pace-a finished every scheduled pair at temperatures 1 and 0.6 for the lagged Corp in each lineage. The 131,072 Runner stayed at temperature 1. The first Corp action difference occurred in 431 of 432 Scratch pairs and 424 Imitation pairs. Retain identical games in all denominators.
+
+| Frozen 129,024 Corp | Mean points at turn 8 | Paired change (95%) | Corp wins /432 | Points wins /432 | Flatlines /432 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scratch | 0.493 → 0.644 | +0.150 [0.035, 0.266] | 194 → 224 | 152 → 172 | 41 → 52 |
+| Imitation | 1.632 → 1.683 | +0.051 [−0.096, 0.198] | 221 → 243 | 167 → 170 | 54 → 73 |
+
+Scratch Runner’s mean points at turn eight also fell by 0.287 [−0.512, −0.062]. The two effects make the stronger Scratch Corp a useful opponent to try. Nineteen of Imitation’s 22 extra wins were flatlines and its early scoring effect is uncertain. These results measure the opponent, with no training on either side.
+
+Pace-a tests Scratch alone with two matched 4,096-game forks. Only the frozen Corp temperature changes. Compare the endpoint Runner against Medium, Guarded and the reserved network over the same 144 development deals, then report each separately. Keep Hard and the learner’s Corp performance separate and check losses on points and from damage. Do not select by Hard. Continue the Imitation rate comparison independently.

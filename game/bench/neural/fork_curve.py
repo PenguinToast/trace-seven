@@ -19,16 +19,32 @@ from panel import digest
 from scorecard import FINAL, SIDES, TRANSFER, digest as is_digest, evaluate, load, paired, read_rows
 
 
-TREATMENTS = {'scratch': dict(archive_lag=0, runner_barrier=0., scratch_style=0.,
+TREATMENTS = {'scratch': dict(archive_lag=0, runner_barrier=0., past_corp_temperature=1., scratch_style=0.,
                                scratch_hazard='none', scratch_gae=.8, scratch_milestones='none',
                                scratch_routes=False, scratch_ice=0., scratch_pump_gae=False, scratch_main_credit=None),
-              'imitation': dict(archive_lag=0, runner_barrier=0., imitation_lr_scale=1.,
+              'imitation': dict(archive_lag=0, runner_barrier=0., past_corp_temperature=1., imitation_lr_scale=1.,
                                  imitation_hazard='none', imitation_gae=.8, imitation_milestones='none',
                                  imitation_routes=False, imitation_ice=0., imitation_pump_gae=False, imitation_main_credit=None)}
 
 
 def read(path):
     return json.loads(path.read_text(encoding='utf8'))
+
+
+def past_temperature(row):
+    value = row.get('past_corp_temperature', 1.)
+    if type(value) not in (float, int) or not math.isfinite(value) or value <= 0:
+        raise ValueError('Frozen Corp temperature must be positive and finite')
+    return value
+
+
+def check_temperature(records, expected):
+    meta = [r for r in records if 'teacher_free' in r]
+    games = [r for r in records if 'ordinary_finishes' in r]
+    if (any(past_temperature(r) != expected for r in meta + games)
+            or (expected != 1. and (not games or len(meta) != 1
+                                    or meta[0].get('used_past_corp_temperature') is not True))):
+        raise ValueError('Unexpected frozen Corp temperature in training log')
 
 
 def barrier_setting(row):
@@ -63,6 +79,7 @@ def barrier_log(records, coefficient):
 
 def common(fixed):
     barrier_setting(fixed)
+    past_temperature(fixed)
     if ('archive_lag' in fixed) != ('archive' in fixed):
         raise ValueError('Missing archive setting or pinned opponents')
     options = {'lane', 'archive', *TREATMENTS['scratch'], *TREATMENTS['imitation']}
@@ -184,6 +201,7 @@ def history(root, plan, lane, *, archive=None):
                 or len(record.get('main_advantage', [])) != (len(assignments) if blend is not None else 0)
                 or type(pumps) is not bool or any(row.get('pump_gae', False) is not pumps for row in (step, record))
                 or len(record.get('pump_advantage', [])) != (len(assignments) if pumps else 0)
+                or any(past_temperature(row) != past_temperature(fixed) for row in (step, record))
                 or any(barrier_setting(row) != barrier for row in (step, record))
                 or bool(record.get('runner_exploration')) != bool(barrier)
                 or (step.get('hazard', 'none') != 'none' and step.get('milestones', 'none') != 'none')
@@ -191,7 +209,7 @@ def history(root, plan, lane, *, archive=None):
             raise ValueError(f'Incorrect treatment in {file}')
         protocol.append((dict(step, past=start - block, lr=0., past_style=0., hazard='none', milestones='none', gae=.8,
                               pump_gae=False, main_credit=None, route_features=False, past_ice_style=0.,
-                              runner_barrier=0.), assignments))
+                              runner_barrier=0., past_corp_temperature=1.), assignments))
         if step['evaluate']:
             panels[end] = record['sha256']
         start = end
@@ -218,6 +236,7 @@ def rollouts(root, plan, learner):
         record = read(root / f"{learner}-{step['end']:06d}.json")
         lines = (root / record['log']).read_text(encoding='utf8').splitlines()
         records = [json.loads(s) for s in lines if s.startswith('{')]
+        check_temperature(records, past_temperature(step))
         diagnostics = barrier_log(records, barrier_setting(plan['fixed']))
         if diagnostics and [r.get('schedule') for r in records if 'ordinary_finishes' in r] != record['assignments']:
             raise ValueError('Runner barrier training log differs from scheduled assignments')
@@ -271,6 +290,25 @@ def compare(base, fork, lane=None):
             raise ValueError('Mismatched schedules or training assignments')
         comparisons = []
         report['lanes'][learner] = dict(treatment=key, before=before, after=after, rows=comparisons)
+        if key == 'past_corp_temperature':
+            # Sampling differs from the first rollout. Both frozen opponents
+            # must have the exact same weights throughout a paired fork.
+            opponents = []
+            for root, plan in zip(roots, plans):
+                rollouts(root, plan, learner)
+                opponent_list = []
+                for s in plan['steps']:
+                    if s['lane'] != learner:
+                        continue
+                    saved = read(root / f"{learner}-{s['end']:06d}.json")
+                    digest_expected = a['anchor']['models' if s['past'] == first else 'past'][learner]
+                    if s['past'] not in (first, first - (s['end'] - s['start'])) or saved.get('past_sha256') != digest_expected:
+                        raise ValueError('Require the same pinned Corp for both temperature arms')
+                    opponent_list.append(digest_expected)
+                opponents.append(opponent_list)
+            if opponents[0] != opponents[1]:
+                raise ValueError('Frozen Corp checkpoints differ between arms')
+            report['lanes'][learner]['opponents'] = opponents[0]
         if key == 'archive_lag':
             # The first entire block uses the same recent opponent, including
             # every rollout after its first optimizer update.

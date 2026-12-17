@@ -110,7 +110,7 @@ def _refine(batch, requests, net, answers, memory):
 
 def _decide(batch, networks, memory, pending, generators, record, stats, bf16, temperature, graphs=None,
             refinement=False, styles=None, record_menu=False, ice_style=None, *, packed_rollout=False,
-            drain_hashes=None, readback=None):
+            drain_hashes=None, readback=None, past_corp_temperature=1.):
     # The simulator interleaves opponents. Return answers in its original order.
     answers = [None] * len(batch)
     if readback is not None and (not packed_rollout or generators is None):
@@ -185,6 +185,16 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
         menu = output[:, :width]
         if pilot == 'past' and ice_style is not None:
             menu = ice_style.adjust(menu, seats, rows)
+        if pilot == 'past' and past_corp_temperature != 1.:
+            # _sample normalizes each row by its total. Centering before
+            # scaling keeps a unit weight even at very low temperatures.
+            # This readback holds only frozen logits, never PPO likelihoods.
+            corp = [j for j, (_, side) in enumerate(seats) if side == 'corp']
+            if corp:
+                weights = menu[corp].astype(np.float64)
+                weights -= weights.max(axis=1, keepdims=True)
+                with np.errstate(over='ignore'):
+                    menu[corp] = weights / past_corp_temperature
         moves = (_sample(menu, seats, generators, draws) if generators is not None
                  else menu.argmax(axis=1).tolist())
         for i, move in zip(indices, moves):
@@ -279,6 +289,13 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
     styles = ice_style = None
     amount = config.pop('pastStyle', 0.)
     ice_amount = config.pop('pastIceStyle', 0.)
+    past_corp_temperature = config.pop('pastCorpTemperature', 1.)
+    if (type(past_corp_temperature) not in (int, float) or not np.isfinite(past_corp_temperature)
+            or past_corp_temperature <= 0):
+        raise ValueError('Expected a finite positive frozen Corp temperature')
+    if past_corp_temperature != 1. and (not record or not sample or amount or ice_amount
+            or 'past' not in networks or 'net' not in networks or networks['past'] is networks['net']):
+        raise ValueError('Frozen Corp temperature requires sampled training with a separate frozen opponent and no style')
     if ice_amount:
         if (amount or not record or not sample or 'past' not in networks or 'net' not in networks
                 or networks['net'] is networks['past']):
@@ -398,7 +415,7 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
                 answers = _decide(batch, networks, memory, pending, generators, record, stats,
                                   config.get('bf16', False), temperature, graphs, bool(config.get('refinement')), styles,
                                   record_menu, ice_style, packed_rollout=packed_rollout, drain_hashes=drain,
-                                  readback=readback)
+                                  readback=readback, past_corp_temperature=past_corp_temperature)
                 for w, offset, size in routes:
                     sim.send(w, answers[offset:offset+size])
             turn = (turn + 1) % groups
