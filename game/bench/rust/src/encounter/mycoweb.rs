@@ -219,6 +219,11 @@ impl State {
                 if name == "mycoweb" {
                     return begin(g, site, i);
                 }
+                if name == "tithe" && i == 0 {
+                    // The borrowed arrow deals Corp damage, but any prevention
+                    // or grip-trash prompt returns to Mycoweb's next row.
+                    return take(g, 1, false, Side::Corp, Resume::Fired);
+                }
                 if name == "winchester" {
                     trace::start(g, site, i)?;
                     return Ok(true);

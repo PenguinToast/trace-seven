@@ -43,9 +43,9 @@ pub(crate) struct State {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Steal {
-    Order(Option<Site>),
+    Order(Option<research::Tucana>),
     Poetri,
-    Tucana(Site),
+    Tucana(research::Tucana),
     Printed,
 }
 
@@ -745,8 +745,14 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {
             ..order
         });
         out.push(Action {
-            id: Some(site.map_or(g.identities[0], |s| g.servers.get(s).unwrap().id)),
-            site,
+            id: Some(site.map_or(g.identities[0], |s| s.piece(g).id)),
+            site: site.and_then(research::Tucana::site),
+            archives: match site {
+                Some(research::Tucana::Trashed(i)) => {
+                    Some(g.run.as_ref().unwrap().removed_tucana[i].archive)
+                }
+                _ => None,
+            },
             ..order
         });
         return true;

@@ -182,7 +182,7 @@ fn fire(g: &mut Game, index: usize) -> Result<(), &'static str> {
                 "vera_ivanovna_shuyskaya" => {}
                 "the_powers_that_be" => return install(g, id, Pick::Powers(site, None)),
                 "tucana" => {
-                    research::offer(g, id, Some(site));
+                    research::offer(g, id, Some(research::Tucana::Root(site)));
                     return Ok(());
                 }
                 "malapert_data_vault" => {

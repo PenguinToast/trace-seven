@@ -13,14 +13,45 @@ enum Step {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Search {
-    source: Option<Site>,
+    source: Option<Tucana>,
     step: Step,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::corp) enum Tucana {
+    Root(Site),
+    Trashed(usize),
+}
+
+impl Tucana {
+    pub(super) fn site(self) -> Option<Site> {
+        match self {
+            Self::Root(site) => Some(site),
+            Self::Trashed(_) => None,
+        }
+    }
+
+    pub(super) fn piece(self, g: &Game) -> &crate::servers::Installed {
+        match self {
+            Self::Root(site) => g.servers.get(site).unwrap(),
+            Self::Trashed(i) => &g.run.as_ref().unwrap().removed_tucana[i].copy,
+        }
+    }
+}
+
 pub(crate) fn tucana(g: &mut Game, id: CardId) -> Result<bool, &'static str> {
-    let server = g.run.as_ref().unwrap().access_server();
-    let mut matches = roots::sources(g).filter(|(s, p)| s.0 == server && card(p.id).id == "tucana");
-    let Some((site, _)) = matches.next() else {
+    let r = g.run.as_ref().unwrap();
+    let server = r.access_server();
+    let mut matches = roots::sources(g)
+        .filter(|(s, p)| s.0 == server && card(p.id).id == "tucana")
+        .map(|(site, _)| Tucana::Root(site))
+        .chain(
+            r.removed_tucana
+                .iter()
+                .enumerate()
+                .filter_map(|(i, grid)| (grid.server == server).then_some(Tucana::Trashed(i))),
+        );
+    let Some(site) = matches.next() else {
         return Ok(false);
     };
     if matches.next().is_some()
@@ -45,6 +76,12 @@ pub(crate) fn tucana(g: &mut Game, id: CardId) -> Result<bool, &'static str> {
     }
     drop(matches);
     if matches!(card(id).id.as_str(), "send_a_message" | "the_basalt_spire") {
+        if let Tucana::Trashed(i) = site {
+            let grid = &r.removed_tucana[i];
+            if g.discard[0].get(grid.archive) != Some(&grid.copy.id) {
+                return Err("Unsupported Archives reorder before Tucana trigger");
+            }
+        }
         g.identity.agendas.steal = Some(Steal::Order(Some(site)));
         steal_prompt(g, id);
         return Ok(true);
@@ -54,7 +91,7 @@ pub(crate) fn tucana(g: &mut Game, id: CardId) -> Result<bool, &'static str> {
     Ok(true)
 }
 
-pub(in crate::corp) fn offer(g: &mut Game, id: CardId, site: Option<Site>) {
+pub(in crate::corp) fn offer(g: &mut Game, id: CardId, site: Option<Tucana>) {
     g.identity.agendas.research = Some(Search {
         source: site,
         step: if card(id).id == "architect_deployment_test" && site.is_none() {
@@ -128,10 +165,10 @@ impl Search {
     pub(super) fn focus(self, g: &Game) -> Value {
         match self.step {
             Step::Confirm | Step::Find if self.source.is_none() => g.servers.agenda_focus(),
-            Step::Confirm => g
-                .servers
-                .get(self.source.unwrap())
+            Step::Confirm => self
+                .source
                 .unwrap()
+                .piece(g)
                 .projection(true, Some(Side::Corp)),
             Step::Find => Value::Null,
             Step::Place(id, _) | Step::Discount(id, _) => {
