@@ -21,6 +21,32 @@ fn first(g: &mut Game) {
 }
 
 #[test]
+fn simulation_reset_awards_one_clone_counter_for_the_whole_trash_batch() {
+    let mut g = test_game(
+        Side::Corp,
+        &["simulation_reset", "spin_doctor", "spin_doctor"],
+        3,
+        10,
+    );
+    g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
+    g.deal.corp.deck = vec![id("hedge_fund").unwrap()];
+    first(&mut g);
+    let mut decline = g.clone();
+    choose(&mut decline, |a| a.mode == Some("decline"));
+    assert_eq!(decline.servers.clone_power, 0);
+    choose(&mut g, |a| a.hand == Some(1));
+    assert_eq!(g.servers.clone_power, 0);
+    choose(&mut g, |a| a.hand == Some(0));
+    assert_eq!(g.servers.clone_power, 1);
+    for i in 0..2 {
+        choose(&mut g, |a| a.archives == Some(i));
+    }
+    assert_eq!(g.servers.clone_power, 1);
+    assert_eq!(g.deal.corp.hand.len(), 2);
+    assert_eq!(g.phase, Phase::Response);
+}
+
+#[test]
 fn simulation_reset_shuffles_even_if_hq_is_empty_or_the_corp_declines() {
     for decline in [false, true] {
         let mut g = test_game(Side::Corp, &["simulation_reset"], 3, 10);
@@ -218,6 +244,97 @@ fn kakurenbo_preserves_hq_slots_then_hides_archives_and_advances_the_copy() {
 }
 
 #[test]
+fn kakurenbo_waits_for_teia_and_shelter_then_advances_only_the_original_root() {
+    let mut g = test_game(Side::Runner, &["lago_paranoa_shelter"], 4, 10);
+    first(&mut g);
+    g.deal.runner.deck = vec![id("sure_gamble").unwrap(); 2];
+    g.side = Side::Corp;
+    g.active = Side::Corp;
+    g.phase = Phase::Action;
+    g.clicks[0] = 3;
+    g.credits[0] = 10;
+    g.deal.corp.hand = ["palisade", "kakurenbo", "diviner"]
+        .map(|key| id(key).unwrap())
+        .to_vec();
+    let ice = menu(&g)
+        .into_iter()
+        .find(|a| a.hand == Some(0) && a.server == Some("new"))
+        .unwrap();
+    servers::install(&mut g, ice).unwrap();
+    g.serial += 1;
+    g.clicks[0] = 3;
+    g.acted = false;
+    g.identities[0] = id("a_teia_ip_recovery").unwrap();
+    g.archive(id("regolith_mining_license").unwrap(), true);
+    first(&mut g);
+    choose(&mut g, |a| a.mode == Some("decline"));
+    choose(&mut g, |a| a.archives == Some(0));
+    choose(&mut g, |a| a.server == Some("new"));
+    assert_eq!(g.phase, Phase::Teia);
+    let site = ("remote2", false, 0);
+    for accept in [false, true] {
+        let mut branch = g.clone();
+        if accept {
+            choose(&mut branch, |a| a.fixed_server == Some("remote1"));
+            assert_eq!((branch.phase, branch.side), (Phase::Replace, Side::Corp));
+            choose(&mut branch, |a| a.mode == Some("decline"));
+        } else {
+            choose(&mut branch, |a| a.mode == Some("decline"));
+        }
+        assert_eq!(
+            (branch.phase, branch.side),
+            (Phase::RigChoice, Side::Runner)
+        );
+        assert_eq!(branch.resolving, id("kakurenbo").ok());
+        assert_eq!(branch.servers.get(site).unwrap().advancement, 0);
+        choose(&mut branch, |a| a.answer == Some(accept));
+        assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Corp));
+        assert_eq!(branch.servers.get(site).unwrap().advancement, 2);
+        assert_eq!(branch.servers.removed, [id("kakurenbo").unwrap()]);
+        assert_eq!(branch.deal.runner.hand.len(), usize::from(accept));
+        if accept {
+            let bonus = branch.servers.get(("remote1", true, 1)).unwrap();
+            assert_eq!((bonus.id, bonus.advancement), (id("diviner").unwrap(), 0));
+        }
+    }
+}
+
+#[test]
+fn big_deal_completes_after_the_optional_send_a_message_rez() {
+    let mut g = test_game(Side::Corp, &["pharos", "send_a_message", "big_deal"], 3, 20);
+    for server in ["rd", "new"] {
+        let a = menu(&g)
+            .into_iter()
+            .find(|a| a.hand == Some(0) && a.server == Some(server))
+            .unwrap();
+        servers::install(&mut g, a).unwrap();
+    }
+    let site = ("remote1", false, 0);
+    g.servers.get_mut(site).unwrap().advancement = 1;
+    first(&mut g);
+    choose(&mut g, |a| a.site == Some(site));
+    choose(&mut g, |a| a.answer == Some(true));
+    assert_eq!(g.phase, Phase::Agenda);
+    assert_eq!(g.resolving, id("big_deal").ok());
+    assert_eq!(g.points[0], 3);
+    for rez in [false, true] {
+        let mut branch = g.clone();
+        choose(&mut branch, |a| {
+            if rez {
+                a.id == id("pharos").ok()
+            } else {
+                a.mode == Some("decline")
+            }
+        });
+        assert_eq!((branch.phase, branch.clicks[0]), (Phase::End, 0));
+        assert!(branch.resolving.is_none());
+        assert_eq!(branch.servers.removed, [id("big_deal").unwrap()]);
+        assert_eq!(branch.servers.get(("rd", true, 0)).unwrap().rezzed, rez);
+        assert_eq!(branch.credits[0], g.credits[0]);
+    }
+}
+
+#[test]
 fn trust_operation_waives_the_rez_cost_and_reveals_an_agenda_instead() {
     for name in ["regolith_mining_license", "offworld_office"] {
         let mut g = test_game(Side::Corp, &["trust_operation"], 3, 0);
@@ -238,6 +355,45 @@ fn trust_operation_waives_the_rez_cost_and_reveals_an_agenda_instead() {
             }
         );
         assert_eq!((g.credits[0], g.clicks[0]), (0, 2));
+    }
+}
+
+#[test]
+fn mitosis_advances_only_its_own_installs_after_teia_accepts_or_declines() {
+    let mut g = test_game(
+        Side::Corp,
+        &[
+            "mitosis",
+            "fujii_asset_retrieval",
+            "afshar",
+            "regolith_mining_license",
+        ],
+        3,
+        7,
+    );
+    g.identities[0] = id("a_teia_ip_recovery").unwrap();
+    first(&mut g);
+    choose(&mut g, |a| a.hand == Some(0));
+    let first = ("remote1", false, 0);
+    assert_eq!(g.phase, Phase::Teia);
+    assert_eq!(g.servers.get(first).unwrap().advancement, 0);
+
+    let mut bonus = g.clone();
+    choose(&mut bonus, |a| a.hand == Some(0));
+    assert_eq!(bonus.phase, Phase::Response);
+    assert!(bonus.resolving.is_none());
+    assert_eq!(bonus.servers.get(first).unwrap().advancement, 2);
+    let ice = bonus.servers.get(("remote2", true, 0)).unwrap();
+    assert_eq!((ice.advancement, ice.extra.mitosis), (0, false));
+
+    choose(&mut g, |a| a.mode == Some("decline"));
+    assert_eq!(g.phase, Phase::Effect);
+    assert_eq!(g.servers.get(first).unwrap().advancement, 0);
+    choose(&mut g, |a| a.hand == Some(1));
+    assert_eq!(g.phase, Phase::Response);
+    for site in [first, ("remote2", false, 0)] {
+        let p = g.servers.get(site).unwrap();
+        assert_eq!((p.advancement, p.extra.mitosis), (2, true));
     }
 }
 

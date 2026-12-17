@@ -11,7 +11,7 @@ mod mycoweb;
 pub(crate) use mycoweb::offer_stavka;
 mod printed;
 pub(crate) mod psi;
-mod trace;
+pub(crate) mod trace;
 pub(crate) use entry::priority;
 pub(crate) mod reactions;
 pub(crate) mod zato;
@@ -81,7 +81,7 @@ enum Pending {
     Bounce,
     Drain,
     Boto,
-    Recover,
+    Recover(Site),
     RemoveHeap,
     Lethe,
     LetheDestination(usize),
@@ -93,11 +93,12 @@ enum Pending {
     Draw,
     InspectTop,
     ReturnToDeck,
+    VicsekTrash,
     Recycle(Site),
     Advance,
     Protect,
     PassTag,
-    Install,
+    Install(Site),
     Destination {
         id: CardId,
         hand: Option<usize>,
@@ -254,7 +255,12 @@ pub fn focus(g: &Game) -> Value {
             }
             return face;
         }
-        Pending::Recycle(site) | Pending::Trash(site, _) if *site != e.site => {
+        Pending::Recycle(site)
+        | Pending::Trash(site, _)
+        | Pending::Install(site)
+        | Pending::Recover(site)
+            if *site != e.site =>
+        {
             return standalone_focus(g, *site);
         }
         Pending::Funding(_) | Pending::Crew(_) => {
@@ -587,7 +593,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 | Pending::ReturnToDeck
                 | Pending::Advance
                 | Pending::Drain
-                | Pending::Recover
+                | Pending::Recover(_)
                 | Pending::RemoveHeap
                 | Pending::Lethe
                 | Pending::LetheDestination(_)
@@ -601,7 +607,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 | Pending::Biawak(_)
                 | Pending::Bounce
                 | Pending::Recycle(_)
-                | Pending::Install
+                | Pending::Install(_)
                 | Pending::Destination { .. }
         ) {
             printed_options(g, out);
@@ -782,8 +788,8 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
             }));
             return;
         }
-        Pending::Recover | Pending::Lethe => {
-            pick.purpose = matches!(current(g).pending, Pending::Recover).then_some("recover");
+        Pending::Recover(_) | Pending::Lethe => {
+            pick.purpose = matches!(current(g).pending, Pending::Recover(_)).then_some("recover");
             for (i, &id) in g.discard[0].iter().enumerate() {
                 out.push(Action {
                     archives: Some(i),
@@ -806,9 +812,9 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
                 });
             }
         }
-        Pending::Install => {
+        Pending::Install(site) => {
             pick.purpose = Some("install");
-            let name = card(current(g).ice).id.as_str();
+            let name = card(g.servers.get(site).unwrap().id).id.as_str();
             let ice_only = matches!(name, "mycoweb" | "tributary");
             let eligible = |id| {
                 if ice_only {
@@ -1052,13 +1058,13 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return crate::rig::Stop::Fire.attempt(g);
             }
         }
-        Pending::Recover => {
+        Pending::Recover(_) => {
             if let Some(i) = a.archives {
                 g.archives_public.remove(i);
                 g.deal.corp.hand.push(g.discard[0].remove(i));
             }
         }
-        Pending::Install => {
+        Pending::Install(_) => {
             if let Some(id) = a.id {
                 return ask(
                     g,
@@ -1106,7 +1112,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     .iter()
                     .any(|&id| card(id).kind == Kind::Ice)
             {
-                return ask(g, Pending::Install);
+                return ask(g, Pending::Install(current(g).site));
             }
         }
         Pending::Recycle(_) => {
@@ -1375,7 +1381,8 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 return ask(g, Pending::ReturnToDeck);
             }
             ("empiricist", 1) => {
-                if take(g, 1, false, Side::Corp, Resume::ThenTag)? || crate::identity::take_tag(g)?
+                if take(g, 1, false, Side::Corp, Resume::ThenTag(1))?
+                    || crate::identity::take_tag(g)?
                 {
                     return Ok(());
                 }
@@ -1414,24 +1421,26 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             ("vicsek", 0) => {
                 let tags = g.tags;
                 if tags > 0 {
-                    if take(g, usize::from(tags), false, Side::Corp, Resume::Unsupported)? {
+                    if take(
+                        g,
+                        usize::from(tags),
+                        false,
+                        Side::Corp,
+                        Resume::ThenTag(tags),
+                    )? {
                         return Ok(());
                     }
-                    g.tags = g.tags.checked_add(tags - 1).ok_or("Too many tags")?;
-                    if crate::identity::take_tag(g)? {
+                    if crate::identity::take_tags(g, tags)? {
                         return Ok(());
                     }
                 }
             }
             ("vicsek", 1) => {
                 if crate::identity::take_tag(g)? {
-                    return Err("Unsupported Vicsek tag reaction before self-trash");
+                    current_mut(g).pending = Pending::VicsekTrash;
+                    return Ok(());
                 }
-                return crate::approach::sacrifice::trash(
-                    g,
-                    current(g).site,
-                    crate::approach::AfterTrash::Fired,
-                );
+                return trash_vicsek(g);
             }
             ("tyr", 0) => {
                 take(g, 2, true, Side::Corp, Resume::Fired)?;
@@ -1590,7 +1599,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             ("ansel_2_0", 3) => end = true,
             ("drafter", 0) => {
                 if !g.discard[0].is_empty() {
-                    return ask(g, Pending::Recover);
+                    return ask(g, Pending::Recover(current(g).site));
                 }
             }
             ("ansel_1_0" | "drafter", 1) | ("ansel_2_0", 2) => {
@@ -1601,7 +1610,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     .chain(g.discard[0].iter())
                     .any(|&id| crate::servers::can_install(g, id))
                 {
-                    return ask(g, Pending::Install);
+                    return ask(g, Pending::Install(current(g).site));
                 }
             }
             ("hakarl_1_0", 0) | ("bumi_1_0", 1) => {
@@ -1651,7 +1660,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     .iter()
                     .any(|&id| crate::servers::can_install(g, id))
                 {
-                    return ask(g, Pending::Install);
+                    return ask(g, Pending::Install(current(g).site));
                 }
             }
             ("lamplighter", 1) => end = g.tags > 0,
@@ -2090,10 +2099,19 @@ fn trash_encountered(g: &mut Game) -> Result<(), &'static str> {
     Ok(())
 }
 
+fn trash_vicsek(g: &mut Game) -> Result<(), &'static str> {
+    current_mut(g).pending = Pending::None;
+    g.phase = Phase::EncounterIce;
+    crate::approach::sacrifice::trash(g, current(g).site, crate::approach::AfterTrash::Fired)
+}
+
 /// Funhouse's entry tag precedes priority. A later tag from a fired
 /// subroutine resumes the firing sequence without opening priority twice.
 pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
     g.side = Side::Runner;
+    if matches!(current(g).pending, Pending::VicsekTrash) {
+        return trash_vicsek(g);
+    }
     if matches!(current(g).pending, Pending::Weaken) {
         current_mut(g).pending = Pending::None;
         current_mut(g).reduction += 2;
@@ -2168,7 +2186,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
             | Pending::InspectTop
             | Pending::ReturnToDeck
             | Pending::Recycle(_)
-            | Pending::Recover
+            | Pending::Recover(_)
             | Pending::RemoveHeap
             | Pending::Lethe
             | Pending::LetheDestination(_)
@@ -2183,7 +2201,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
             | Pending::Biawak(_)
             | Pending::Bounce
             | Pending::Advance
-            | Pending::Install
+            | Pending::Install(_)
             | Pending::Destination { .. }
     ) {
         return printed_choice(g, a);
@@ -2273,9 +2291,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         return after_tag(g);
     }
-    // Semak Samun offers damage as a cost paid by the Runner. It
-    // cannot charge the Corp's damage triggers, including Âu Cơ.
-    if a.mode == Some("damage") && reactions::suffer(g, 3, false, Side::Runner, Resume::Fired)? {
+    if a.mode == Some("damage") && semak_cost(g, Resume::Fired)? {
         return Ok(());
     }
     if a.mode == Some("spend") {
@@ -2356,6 +2372,12 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Ok(());
     }
     resolve(g)
+}
+
+// Semak-samun offers unpreventable damage as a cost paid by the Runner.
+// Even outside a run it cannot charge Corp damage triggers such as Âu Cơ.
+pub(crate) fn semak_cost(g: &mut Game, resume: Resume) -> Result<bool, &'static str> {
+    reactions::suffer(g, 3, false, Side::Runner, resume)
 }
 
 #[cfg(test)]
@@ -2619,6 +2641,39 @@ mod tests {
     }
 
     #[test]
+    fn konjin_damage_returns_to_the_original_ice_unless_the_run_ended() {
+        for (name, grip, damage) in [
+            ("anemone", "sure_gamble", 1),
+            ("diviner", "jailbreak", 1),
+            ("karuna", "sure_gamble", 4),
+        ] {
+            let mut g = before_run("konjin", &[grip; 4]);
+            let mut inner = g.servers.sites[0].ice[0].clone();
+            inner.id = id(name).unwrap();
+            inner.instance = 2;
+            g.servers.sites[1].ice.push(inner);
+            let mut g = begin(g);
+            select(&mut g, |a| a.contribution == Some(1));
+            select(&mut g, |a| a.contribution == Some(0));
+            select(&mut g, |a| a.site == Some(("rd", true, 0)));
+            fire(&mut g);
+            if name == "karuna" {
+                assert_eq!(g.discard[1].len(), 2);
+                let mut jack = g.clone();
+                select(&mut jack, |a| a.answer == Some(true));
+                assert!(jack.run.is_none());
+                assert_eq!(jack.discard[1].len(), 2);
+                select(&mut g, |a| a.answer == Some(false));
+            }
+            assert_eq!(g.discard[1].len(), damage);
+            assert_eq!(current(&g).site, ("hq", true, 0));
+            assert_eq!(g.run.as_ref().unwrap().passed_ice, 0);
+            fire(&mut g);
+            assert_eq!(g.run.as_ref().unwrap().passed_ice, 1);
+        }
+    }
+
+    #[test]
     fn konjin_into_boto_either_ends_the_run_or_returns_after_both_trash_offers() {
         let mut g = before_run("konjin", &["cleaver", "carmen", "sure_gamble"]);
         g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
@@ -2705,6 +2760,38 @@ mod tests {
         assert_eq!(menu(&g)[0].id, id("sure_gamble").ok());
         select(&mut g, |a| a.mode == Some("decline"));
         assert_eq!(g.phase, Phase::Movement);
+    }
+
+    #[test]
+    fn vicsek_waits_for_the_tag_install_before_trashing_itself() {
+        let mut g = encounter("vicsek", &["dr_nuka_vrolyck"]);
+        g.identities[1] = id("sebastiao_souza_pessoa_activist_organizer").unwrap();
+        fire(&mut g);
+        assert_eq!((g.tags, g.phase), (1, Phase::RigChoice));
+        assert_eq!(g.servers.sites[0].ice.len(), 1);
+        assert!(g.discard[0].is_empty());
+        let choices = menu(&g);
+        assert_eq!(choices.len(), 2);
+        for choice in choices {
+            let mut branch = g.clone();
+            branch.apply(choice).unwrap();
+            assert_eq!((branch.tags, branch.phase), (1, Phase::Movement));
+            assert!(branch.servers.sites[0].ice.is_empty());
+            assert_eq!(branch.discard[0], [id("vicsek").unwrap()]);
+            assert_eq!(branch.rig.pieces.len(), usize::from(choice.hand.is_some()));
+        }
+    }
+
+    #[test]
+    fn vicsek_repeats_the_original_tags_once_after_damage_reactions() {
+        let mut g = encounter("vicsek", &["strike_fund", "sure_gamble"]);
+        g.tags = 2;
+        fire(&mut g);
+        assert_eq!((g.tags, g.phase), (2, Phase::Damage));
+        assert_eq!(g.discard[1].len(), 2);
+        select(&mut g, |a| a.answer == Some(true));
+        assert_eq!((g.tags, g.phase), (5, Phase::Movement));
+        assert_eq!(g.discard[0], [id("vicsek").unwrap()]);
     }
 
     #[test]
@@ -4084,6 +4171,108 @@ mod tests {
         assert_eq!(g.servers.clone_power, 0);
         assert_eq!(g.deal.runner.hand.len(), 1);
         assert!(g.samples.unwrap().is_empty());
+    }
+
+    #[test]
+    fn mycoweb_can_recover_or_install_a_non_ice_card_through_drafter() {
+        let mut g = before_run("mycoweb", &[]);
+        let mut copy = g.servers.sites[0].ice[0].clone();
+        copy.instance = 2;
+        copy.id = id("drafter").unwrap();
+        g.servers.sites[1].ice.push(copy);
+        let mut g = begin(g);
+        let incoming = id("spin_doctor").unwrap();
+        g.deal.corp.hand.clear();
+        g.archive(incoming, false);
+        fire(&mut g);
+        select(&mut g, |a| a.id == id("drafter").ok());
+        let mut recover = g.clone();
+        select(&mut recover, |a| a.contribution == Some(0));
+        assert_eq!(focus(&recover)["id"], "drafter");
+        select(&mut recover, |a| a.archives == Some(0));
+        assert_eq!(recover.deal.corp.hand, [incoming]);
+        assert_eq!(recover.phase, Phase::Movement);
+        select(&mut g, |a| a.contribution == Some(1));
+        assert_eq!(focus(&g)["id"], "drafter");
+        select(&mut g, |a| a.archives == Some(0));
+        select(&mut g, |a| a.server == Some("new"));
+        assert_eq!(g.servers.sites[3].root[0].id, incoming);
+        assert!(g.discard[0].is_empty());
+        assert_eq!(current(&g).ice, id("mycoweb").unwrap());
+        assert_eq!(g.phase, Phase::Movement);
+    }
+
+    #[test]
+    fn zato_retains_the_destroyed_ice_for_its_draw_and_payment_choices() {
+        let open = |name: &str, row| {
+            let mut g = before_run(name, &[]);
+            let mut grid = g.servers.sites[0].ice[0].clone();
+            grid.instance = 2;
+            grid.id = id("zato_city_grid").unwrap();
+            g.servers.sites[0].root.push(grid);
+            let mut g = begin(g);
+            select(&mut g, |a| a.contribution == Some(row));
+            select(&mut g, |a| a.answer == Some(true));
+            assert!(g.servers.sites[0].ice.is_empty());
+            assert_eq!(g.discard[0], [id(name).unwrap()]);
+            assert_eq!(g.servers.prompt.unwrap().focus(&g)["id"], name);
+            assert_eq!(
+                crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+                "encounter-ice"
+            );
+            g
+        };
+        let mut g = open("sleipnir", 0);
+        g.deal.corp.deck = vec![id("palisade").unwrap()];
+        let before = g.deal.corp.hand.len();
+        select(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.deal.corp.hand.len(), before + 1);
+        assert_eq!(g.phase, Phase::Movement);
+
+        let mut g = open("event_horizon", 1);
+        let mut end = g.clone();
+        select(&mut end, |a| a.mode == Some("resolve"));
+        assert!(end.run.is_none());
+        let before = g.credits[1];
+        g.run.as_mut().unwrap().publicity = 1;
+        g.run.as_mut().unwrap().credits = 1;
+        select(&mut g, |a| a.mode == Some("pay"));
+        select(&mut g, |a| a.contribution == Some(1));
+        assert_eq!(g.credits[1], before - 2);
+        assert_eq!(g.phase, Phase::Movement);
+        assert!(g.run.as_ref().unwrap().fired_subroutine);
+    }
+
+    #[test]
+    fn nanisivik_trace_from_archives_only_trashes_on_a_winning_bid() {
+        let mut g = equipped("palisade", &["cleaver"]);
+        let mut grid = g.servers.sites[0].ice.pop().unwrap();
+        grid.id = id("nanisivik_grid").unwrap();
+        g.servers.sites[0].root.push(grid);
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        g.archive(id("winchester").unwrap(), false);
+        g.credits[1] = 5;
+        let mut g = begin(g);
+        assert_eq!(g.phase, Phase::Jack);
+        for _ in 0..3 {
+            pass(&mut g);
+        }
+        select(&mut g, |a| a.archives == Some(0));
+        select(&mut g, |a| a.contribution == Some(0));
+        assert!(g.archives_public[0]);
+        assert_eq!(g.servers.prompt.unwrap().focus(&g)["id"], "winchester");
+        assert_eq!(g.side, Side::Corp);
+        select(&mut g, |a| a.contribution == Some(0));
+        assert_eq!(g.side, Side::Runner);
+        let mut evade = g.clone();
+        select(&mut evade, |a| a.contribution == Some(4));
+        assert_eq!(evade.rig.pieces.len(), 1);
+        assert!(evade.run.as_ref().unwrap().successful);
+        select(&mut g, |a| a.contribution == Some(0));
+        assert_eq!(g.side, Side::Corp);
+        select(&mut g, |a| a.rig == Some(0));
+        assert_eq!(g.discard[1], [id("cleaver").unwrap()]);
+        assert!(g.run.as_ref().unwrap().successful);
     }
 
     #[test]

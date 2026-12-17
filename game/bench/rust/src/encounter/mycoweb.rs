@@ -172,7 +172,7 @@ impl State {
                     } else {
                         0
                     };
-                    let Some(cost) = servers::ice_fee(g, id, tax - discount) else {
+                    let Some(cost) = servers::installed_ice_fee(g, site, tax - discount) else {
                         return Ok(false);
                     };
                     servers::check_ice_rez(g, id)?;
@@ -218,6 +218,25 @@ impl State {
                 let name = card(g.servers.get(site).unwrap().id).id.as_str();
                 if name == "mycoweb" {
                     return begin(g, site, i);
+                }
+                if name == "drafter" {
+                    // A copied Drafter offers non-ice cards too. Keep its
+                    // face until the Corp selects an installation target.
+                    match i {
+                        0 if !g.discard[0].is_empty() => ask(g, Pending::Recover(site))?,
+                        1 if g
+                            .deal
+                            .corp
+                            .hand
+                            .iter()
+                            .chain(&g.discard[0])
+                            .any(|&id| servers::can_install(g, id)) =>
+                        {
+                            ask(g, Pending::Install(site))?;
+                        }
+                        _ => return Ok(false),
+                    }
+                    return Ok(true);
                 }
                 if name == "tithe" && i == 0 {
                     // The borrowed arrow deals Corp damage, but any prevention
@@ -284,7 +303,7 @@ pub(super) fn begin(g: &mut Game, source: Site, row: u8) -> Result<bool, &'stati
             if source != current(g).site {
                 return Err("Unsupported copied Mycoweb install");
             }
-            ask(g, Pending::Install)?;
+            ask(g, Pending::Install(source))?;
             return Ok(true);
         }
         1 => State::Rez(source),

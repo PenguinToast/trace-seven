@@ -550,3 +550,17 @@ The second training batch exposed interactions outside the earlier replay corpus
 ### Compact 7
 
 Use `--corp-text` for `manual-compact-7`. Workloads include `corp_text: true` and all prerequisites through compact 6. Header flags add four to compact 6. The additional caption hashes encode the available credit withdrawal on Regolith Mining License, Mavirus's purge choice, the remaining Wall to Wall options and Key Performance Indicators' ordering choices. Preserve the selected action's revised caption in memory. Inputs come solely from the projected source, visible counters, prompt progress and legal options. Unknown templates keep the previous code. This profile leaves Runner observations unchanged. A 48-game comparison of the two implementations checked 39,542 transitions, legal menus and observation tensors. Targeted tests also cover rare prompts.
+
+### Replaying every accepted game
+
+Use the [compact replay command](../neural/README.md#replay-all-accepted-manual-games) on the two native-b lanes. On the E48 release, all 6,912 accepted games reproduced their original TypeScript policy digests, terminal results and lengths. That covers 5,865,808 steps including automatic passes and 3,050,634 compact rows. The expanded TypeScript comparison also matched all 50,988 Scratch and 69,399 Imitation steps in the 122 recovered games. The original E40 run still needed those recoveries. Correcting and replaying the old choices cannot estimate the new error rate during live sampling.
+
+The additional rule work covers the following interactions.
+
+* Pending rez effects track the original installation and physical card. Recheck after trashes and derezzes before paying an effect, including during nested reactions. Preserve Barry Wong, Valentina and Ob interruptions, repeated score and steal triggers, and the correct agenda for Send a Message after Divested Trust.
+* Encounter continuations account for Ganked!, Konjin, copied subroutines, Zato and the original ice's location. Hush suppresses the affected copy. Damage, tags and further prompts return to the appropriate continuation.
+* Keep Argus Crackdown damage and a delayed Daily Quest payout in order. Separate the additional A Teia install from targets of Mitosis. Respect card-specific credits for Q-Loop and Paule's Café. Order Ghosttongue and Topan install damage as the player chooses.
+
+For the next legal-play checks, use `oracle.ts --pool standard --seed port-y --start 161 --games 161 --mode random --corp-text --limit 6000` and repeat with `--pool varied --start 271 --games 271`. E47 passed 428 of the 432 games. Three games stopped explicitly and one menu differed. All four cases above and alternate trigger choices became regression tests. E48 matched all 106,285 Standard and 176,087 varied steps with no truncation. Complicated simultaneous triggers and nested abilities still require the independent referee.
+
+The cumulative random corpus from port-e through port-y checked 4,002,118 steps in 6,154 complete games and four capped prefixes. All menus, transitions and compact tensors matched through those recorded steps. All 613 designs appeared in registrations. Logged play, rez and ability selections covered 562 designs across 248,029 actions. These measures count the actions actually taken. Identities and passive effects need separate tests. A capped prefix is never a training result.

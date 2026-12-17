@@ -94,7 +94,8 @@ pub(crate) fn after_score(g: &mut Game) -> Result<(), &'static str> {
     if card(g.identities[RUNNER]).id == "tao_salonga_telepresence_magician" {
         g.rig.triggers.push(Trigger::Identity);
     }
-    for (slot, p) in g.rig.pieces.iter().enumerate() {
+    let eligible = g.rig.score_eligible.take().unwrap_or(g.rig.pieces.len());
+    for (slot, p) in g.rig.pieces.iter().take(eligible).enumerate() {
         if matches!(
             card(p.id).id.as_str(),
             "nanuq" | "hermes" | "pantograph" | "marrow" | "daeg_first_net_cat" | WORD

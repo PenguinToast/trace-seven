@@ -255,7 +255,7 @@ pub struct Servers {
     pub(crate) rez_offer: Option<Site>,
     pub(crate) mic: Option<Phase>,
     pub(crate) bioroid_lock: Option<u32>,
-    pub(crate) rez_order: Vec<Site>,
+    pub(crate) rez_order: Vec<(Site, u32)>,
     pub(crate) first_faction_trash: Option<u32>,
     pub(crate) drago: Option<crate::game::Phase>,
     pub(crate) ice_trash: Option<crate::approach::IceTrash>,
@@ -283,6 +283,7 @@ pub struct Servers {
     pub(crate) agenda_turn: Option<u32>,
     // Stable instances, because scoring or an intervening install can shift a root.
     pub(crate) power_triggers: Vec<u32>,
+    pub(crate) divest: Option<roots::Divest>,
     pub(crate) skip_discard_turn: Option<u32>,
     pub(crate) score_lock_turn: Option<u32>,
     pub(crate) added_archives: Option<u32>,
@@ -338,6 +339,7 @@ impl Default for Servers {
             turn_end: false,
             agenda_turn: None,
             power_triggers: Vec::new(),
+            divest: None,
             skip_discard_turn: None,
             score_lock_turn: None,
             added_archives: None,
@@ -348,6 +350,10 @@ impl Default for Servers {
 }
 
 impl Servers {
+    pub(crate) fn teia_replacing(&self) -> bool {
+        self.pending.as_ref().is_some_and(|p| p.teia)
+    }
+
     // Only one agenda can occupy a remote. Tracking its server keeps the
     // restriction intact when a neighboring upgrade is trashed.
     pub(crate) fn teia_no_score(&self, site: Site, serial: u32) -> bool {
@@ -543,46 +549,25 @@ pub(crate) fn after_barry(g: &mut Game, site: Site) -> Result<(), &'static str> 
 }
 
 pub(crate) fn after_echo(g: &mut Game, site: Site) -> Result<(), &'static str> {
-    if roots::active(g, None, "cybersand_harvester") {
-        let id = g.servers.get(site).unwrap().id;
-        let mut live = roots::sources(g).filter(|(_, p)| card(p.id).id == "cybersand_harvester");
-        let slot = live.next().unwrap().0;
-        if live.next().is_some()
-            || roots::active(g, None, "working_prototype")
-            || matches!(
-                card(id).id.as_str(),
-                "ping"
-                    | "anemone"
-                    | "hafrun"
-                    | "unsmiling_tsarevna"
-                    | "hakarl_1_0"
-                    | "stavka"
-                    | "lycian_multi_munition"
-            )
-        {
-            return Err("Unsupported simultaneous Cybersand rez triggers");
-        }
-        drop(live);
-        let stored = &mut g.servers.get_mut(slot).unwrap().credit;
-        *stored = stored.checked_add(2).ok_or("Too many Cybersand credits")?;
-    }
-    if g.run.as_ref().is_some_and(|r| r.server == site.0)
-        && !crate::rig::hosts::attached(g, site, "hush")
-        && matches!(
-            card(g.servers.get(site).unwrap().id).id.as_str(),
-            "ping"
-                | "anemone"
-                | "hafrun"
-                | "unsmiling_tsarevna"
-                | "hakarl_1_0"
-                | "stavka"
-                | "lycian_multi_munition"
-                | "bumi_1_0"
-                | "grubber"
+    // An ice rez powers each active Harvester. A second printed reaction
+    // can interrupt the queue, so resolve it through manual ordering.
+    let mut listeners = roots::sources(g).filter(|(_, p)| {
+        matches!(
+            card(p.id).id.as_str(),
+            "cybersand_harvester" | "working_prototype"
         )
-        && roots::order_rez(g, site)?
-    {
-        return Ok(());
+    });
+    let any = listeners.next().is_some();
+    let multiple = listeners.next().is_some();
+    drop(listeners);
+    if any {
+        let intrinsic = crate::approach::brasilia::intrinsic(g, site);
+        if g.phase != Phase::ApproachIce && (intrinsic || multiple) {
+            return Err("Unsupported nested ice rez order");
+        }
+        if intrinsic && roots::order_rez(g, site)? {
+            return Ok(());
+        }
     }
     roots::note_rez(g)?;
     crate::approach::on_rez(g, site)
@@ -716,12 +701,24 @@ pub(crate) fn ice_rez_condition(g: &Game, id: CardId) -> bool {
 }
 
 pub(crate) fn ice_fee(g: &Game, id: CardId, extra: i16) -> Option<i16> {
+    ice_price(g, id, extra, false)
+}
+
+// Already-installed copies may have a host effect before their first rez.
+// A newly installed copy from HQ, Archives or R&D has no hosted programs.
+pub(crate) fn installed_ice_fee(g: &Game, site: Site, extra: i16) -> Option<i16> {
+    let id = g.servers.get(site)?.id;
+    ice_price(g, id, extra, crate::rig::hosts::attached(g, site, "hush"))
+}
+
+fn ice_price(g: &Game, id: CardId, extra: i16, suppressed: bool) -> Option<i16> {
     if !ice_rez_condition(g, id) {
         return None;
     }
     let c = card(id);
     let defenses = || g.servers.iter().flat_map(|s| s.ice.iter());
     let reduction = match c.id.as_str() {
+        _ if suppressed => 0,
         "ivik" => defenses()
             .filter(|p| {
                 p.rezzed && (p.extra.lycian_types & 2 != 0 || has_subtype(card(p.id), "code gate"))
@@ -971,7 +968,11 @@ fn install_from_pile(
     {
         return Err("Unsupported simultaneous Tranquility Home Grid installation");
     }
-    if (subroutine || barrier || reanimation || archives_operation || eminent)
+    if (subroutine
+        || barrier
+        || reanimation
+        || (archives_operation && g.resolving.is_none_or(|id| card(id).id != "kakurenbo"))
+        || eminent)
         && card(g.identities[0]).id == "a_teia_ip_recovery"
         && site >= 3
     {
@@ -1385,18 +1386,24 @@ pub(crate) fn after_swap(g: &mut Game, site: Site, next: AfterSwap) -> Result<()
     Ok(())
 }
 
-fn resume_teia(g: &mut Game) {
+fn resume_teia(g: &mut Game) -> Result<(), &'static str> {
     if let Some(next) = g.servers.after_swap.take() {
         next.resume(g);
     } else {
         g.phase = Phase::Response;
+        if g.resolving
+            .is_some_and(|id| matches!(card(id).id.as_str(), "kakurenbo" | "mitosis"))
+        {
+            return crate::effects::after_corp_install(g);
+        }
     }
+    Ok(())
 }
 
 pub(crate) fn teia_replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
     replace(g, a)?;
     if g.phase == Phase::Response {
-        resume_teia(g);
+        resume_teia(g)?;
     } else if g.phase != Phase::Replace {
         return Err("Unsupported reaction to A Teia replacement");
     }
@@ -1442,8 +1449,7 @@ pub(crate) fn teia_resolve(g: &mut Game, a: Action) -> Result<(), &'static str> 
     }
     if a == teia_decline() {
         g.servers.teia = Some((turn, Teia::Spent));
-        resume_teia(g);
-        return Ok(());
+        return resume_teia(g);
     }
     let hand = a.hand.ok_or("Missing A Teia slot")?;
     let &id = g.deal.corp.hand.get(hand).ok_or("Invalid A Teia slot")?;
@@ -1452,7 +1458,7 @@ pub(crate) fn teia_resolve(g: &mut Game, a: Action) -> Result<(), &'static str> 
     }
     install_from_pile(g, a, true, None, false)?;
     if g.phase == Phase::Teia {
-        resume_teia(g);
+        resume_teia(g)?;
     } else if g.servers.after_swap.is_some() && g.phase != Phase::Replace {
         return Err("Unsupported reaction to A Teia bonus install");
     }

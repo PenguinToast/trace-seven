@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 pub(crate) mod agendas;
 mod contests;
+pub(crate) mod detached;
 pub(crate) mod humanoid;
 pub(crate) mod nanisivik;
 pub(crate) mod rewards;
@@ -25,6 +26,7 @@ enum Step {
     Mahkota(Site, i16),
     Contest(contests::State),
     Nanisivik,
+    Detached(detached::Choice),
     Utility(utility::Choice),
     SwapIce,
     Humanoid(humanoid::Choice),
@@ -49,6 +51,7 @@ enum Step {
     VeraOrder(vera::Order),
     Vera(bool, vera::Order),
     Divest(usize),
+    DivestOrder,
     Recall,
     Basalt(u8),
     Sermon(u8),
@@ -76,6 +79,10 @@ pub(crate) struct Prompt {
 }
 
 impl Prompt {
+    pub(crate) fn resolving_ice(self) -> bool {
+        matches!(self.step, Step::Detached(_)) && self.resume == Phase::EncounterIce
+    }
+
     pub(crate) fn ob_install(self) -> bool {
         matches!(self.step, Step::Tranquility(AfterGrid::Ob(_)))
     }
@@ -92,6 +99,11 @@ impl Prompt {
     }
 
     pub fn focus(self, g: &Game) -> Value {
+        if let Step::Detached(choice) = self.step
+            && let Some(face) = choice.focus(g)
+        {
+            return face;
+        }
         if matches!(self.step, Step::Divest(_) | Step::Stegodon(_)) {
             return json!({"id":card(self.id).id, "advancement":card(self.id).advancement});
         }
@@ -139,6 +151,7 @@ impl Prompt {
                 | Step::VeraOrder(_)
                 | Step::AdvanceOrder
                 | Step::PowerOrder(_)
+                | Step::DivestOrder
                 | Step::RezOrder
                 | Step::Hype
                 | Step::Tiered
@@ -266,7 +279,13 @@ fn echo_listeners(g: &Game) -> impl Iterator<Item = Site> + '_ {
 }
 
 pub(super) fn order_rez(g: &mut Game, site: Site) -> Result<bool, &'static str> {
-    if !active(g, None, "working_prototype") && (site.1 || echo_listeners(g).next().is_none()) {
+    if !active(g, None, "working_prototype")
+        && (if site.1 {
+            !active(g, None, "cybersand_harvester")
+        } else {
+            echo_listeners(g).next().is_none()
+        })
+    {
         return Ok(false);
     }
     if site.1 && (g.phase != Phase::ApproachIce || crate::rig::hosts::attached(g, site, "saci")) {
@@ -298,7 +317,11 @@ fn queue_rez(g: &mut Game, printed: Option<Site>, root: bool) -> Result<(), &'st
     // Echo listens to root rezzes too. Its trigger resolves without
     // gaining a counter, but still participates in manual ordering.
     let mut listeners: Vec<_> = sources(g)
-        .filter_map(|(site, p)| (card(p.id).id == "working_prototype").then_some(site))
+        .filter_map(|(site, p)| {
+            (card(p.id).id == "working_prototype"
+                || (!root && card(p.id).id == "cybersand_harvester"))
+                .then_some(site)
+        })
         .collect();
     if root {
         listeners.extend(echo_listeners(g));
@@ -315,12 +338,36 @@ fn queue_rez(g: &mut Game, printed: Option<Site>, root: bool) -> Result<(), &'st
     if let Some(source) = printed {
         listeners.insert(0, source);
     }
-    g.servers.rez_order = listeners;
+    g.servers.rez_order = listeners
+        .into_iter()
+        .map(|site| (site, g.servers.get(site).unwrap().instance))
+        .collect();
     continue_rez(g)
 }
 
+// Hákarl can derez another source. Stavka can trash a source or move
+// a surviving copy into a lower slot. A new install never inherits it.
+fn rez_source(g: &Game, (original, instance): (Site, u32)) -> Option<Site> {
+    let current = if g
+        .servers
+        .get(original)
+        .is_some_and(|p| p.instance == instance)
+    {
+        original
+    } else {
+        // Rebase only after removal. A fresh copy in the old position
+        // cannot satisfy this trigger.
+        installed(g).find_map(|(s, _)| (g.servers.get(s)?.instance == instance).then_some(s))?
+    };
+    (g.servers.get(current)?.rezzed && (current.1 || !crate::rig::fire::blank(g, current.0)))
+        .then_some(current)
+}
+
 pub(crate) fn continue_rez(g: &mut Game) -> Result<(), &'static str> {
-    if let Some(&site) = g.servers.rez_order.first() {
+    let mut queue = std::mem::take(&mut g.servers.rez_order);
+    queue.retain(|&instance| rez_source(g, instance).is_some());
+    g.servers.rez_order = queue;
+    if let Some(site) = g.servers.rez_order.first().and_then(|&n| rez_source(g, n)) {
         if g.servers.rez_order.len() == 1 {
             g.servers.rez_order.clear();
             return resolve_rez(g, site);
@@ -361,6 +408,12 @@ fn resolve_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
                 .power
                 .checked_add(1)
                 .ok_or("Too many prototype power counters")?
+        }
+        "cybersand_harvester" => {
+            p.credit = p
+                .credit
+                .checked_add(2)
+                .ok_or("Too many Cybersand credits")?
         }
         "nihilo_agent" => load_nihilo(g, site)?,
         "superdeep_borehole" => utility::borehole(g, site)?,
@@ -688,7 +741,8 @@ fn paid(g: &Game, site: Site, p: &Installed) -> Option<Action> {
         "b_1001" => g.tags > 0 && g.run.as_ref().is_some_and(|r| r.server != site.0),
         "the_red_room" => p.power > 0 && g.run.as_ref().is_some_and(|r| r.server != site.0),
         "vladisibirsk_city_grid" | "hype_machine" => {
-            (card(p.id).id == "hype_machine" || p.advancement >= 2)
+            (card(p.id).id == "hype_machine"
+                || (p.advancement >= 2 && p.extra.click_used != Some(g.serial)))
                 && g.servers
                     .iter()
                     .find(|s| s.id == site.0)
@@ -1033,7 +1087,7 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         return Ok(());
     }
-    if name == "hype_machine" {
+    if matches!(name, "hype_machine" | "vladisibirsk_city_grid") {
         g.passed = false;
         Prompt {
             id,
@@ -1183,16 +1237,6 @@ pub(super) fn tranquility(g: &mut Game, site: Site) {
 }
 
 pub(crate) fn on_agenda(g: &mut Game, server: &str, score: bool) -> Result<bool, &'static str> {
-    if g.servers.iter().any(|s| {
-        s.id == server
-            && s.ice.iter().enumerate().any(|(i, p)| {
-                p.rezzed
-                    && card(p.id).id == "lamplighter"
-                    && !crate::rig::hosts::attached(g, (s.id, true, i), "hush")
-            })
-    }) {
-        return Err("Unsupported Lamplighter self-trash on agenda");
-    }
     let phat = g.servers.agenda_turn != Some(g.serial) && active(g, None, "phat_gioan_baotixita");
     if !score && phat && active(g, Some(server), "tucana") {
         return Err("Unsupported simultaneous Phat and Tucana on steal");
@@ -1201,17 +1245,25 @@ pub(crate) fn on_agenda(g: &mut Game, server: &str, score: bool) -> Result<bool,
     Ok(phat)
 }
 
+/// The trigger belongs to each scored copy. Send a Message retains its
+/// intrinsic reaction even if recovery moves the stolen agenda back to HQ.
+#[derive(Clone, Debug)]
+pub(crate) struct Divest {
+    slots: Vec<usize>,
+    message: bool,
+}
+
 pub(crate) fn divest(g: &mut Game, stolen: CardId, phat: bool) -> Result<bool, &'static str> {
-    let mut copies = g.scored[0]
+    let slots: Vec<_> = g.scored[0]
         .iter()
         .enumerate()
-        .filter(|&(_, &id)| card(id).id == "divested_trust");
-    let Some((slot, &id)) = copies.next() else {
+        .filter_map(|(i, &id)| (card(id).id == "divested_trust").then_some(i))
+        .collect();
+    if slots.is_empty() {
         return Ok(false);
-    };
-    let server = g.run.as_ref().unwrap().server;
-    if copies.next().is_some()
-        || phat
+    }
+    let server = g.run.as_ref().unwrap().access_server();
+    if phat
         || !g.servers.power_triggers.is_empty()
         || active(g, Some(server), "tucana")
         || active(g, None, "vera_ivanovna_shuyskaya")
@@ -1223,8 +1275,7 @@ pub(crate) fn divest(g: &mut Game, stolen: CardId, phat: bool) -> Result<bool, &
             && g.identity.corp_used != Some(g.serial))
         || matches!(
             card(stolen).id.as_str(),
-            "send_a_message"
-                | "fujii_asset_retrieval"
+            "fujii_asset_retrieval"
                 | "sting"
                 | "witch_hunt"
                 | "the_basalt_spire"
@@ -1237,15 +1288,49 @@ pub(crate) fn divest(g: &mut Game, stolen: CardId, phat: bool) -> Result<bool, &
     }
     g.servers.agenda_turn = Some(g.serial);
     g.run.as_mut().unwrap().stolen_focus = Some(stolen);
+    g.servers.divest = Some(Divest {
+        slots,
+        message: card(stolen).id == "send_a_message",
+    });
+    resume_divest(g)?;
+    Ok(true)
+}
+
+pub(crate) fn resume_divest(g: &mut Game) -> Result<(), &'static str> {
+    let stolen = g
+        .run
+        .as_ref()
+        .and_then(|r| r.stolen_focus)
+        .ok_or("Missing stolen agenda for Divested Trust")?;
+    let state = g
+        .servers
+        .divest
+        .as_ref()
+        .ok_or("Missing Divested Trust state")?;
+    let step = if state.slots.len() + usize::from(state.message) > 1 {
+        Step::DivestOrder
+    } else if let Some(&slot) = state.slots.first() {
+        Step::Divest(slot)
+    } else {
+        let message = state.message;
+        g.servers.divest = None;
+        g.side = Side::Runner;
+        g.phase = Phase::Access;
+        if message {
+            return crate::run::after_steal(g, stolen);
+        }
+        return crate::run::next(g);
+    };
+    let id = g.scored[0][state.slots[0]];
     Prompt {
         id,
         site: None,
         resume: Phase::Access,
-        step: Step::Divest(slot),
+        step,
         first: None,
     }
     .open(g);
-    Ok(true)
+    Ok(())
 }
 
 fn recover_stolen(g: &mut Game, p: Prompt, slot: usize) -> Result<(), &'static str> {
@@ -1770,6 +1855,7 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
     match p.step {
         Step::Contest(s) => return s.choices(g, p, out),
         Step::Nanisivik => return nanisivik::choices(g, p, out),
+        Step::Detached(q) => return q.options(g, out),
         Step::Mahkota(_, fee) => {
             out.extend(split(g, p.site.unwrap(), fee).rev().map(|n| Action {
                 kind: "choice",
@@ -1874,6 +1960,28 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             }));
             return;
         }
+        Step::DivestOrder => {
+            let state = g.servers.divest.as_ref().unwrap();
+            let base = Action {
+                kind: "choice",
+                purpose: Some("order"),
+                trigger: Some("steal"),
+                ..Action::default()
+            };
+            if state.message {
+                out.push(Action {
+                    id: g.run.as_ref().unwrap().stolen_focus,
+                    runner_score: Some(g.scored[1].len() - 1),
+                    ..base
+                });
+            }
+            out.extend(state.slots.iter().map(|&i| Action {
+                id: Some(g.scored[0][i]),
+                corp_score: Some(i),
+                ..base
+            }));
+            return;
+        }
         Step::Divest(_) => {
             out.extend([true, false].map(|answer| Action {
                 kind: "choice",
@@ -1949,14 +2057,20 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             return;
         }
         Step::RezOrder => {
-            out.extend(g.servers.rez_order.iter().map(|&site| Action {
-                kind: "choice",
-                purpose: Some("order"),
-                trigger: Some("rez"),
-                site: Some(site),
-                id: Some(g.servers.get(site).unwrap().id),
-                ..Action::default()
-            }));
+            out.extend(
+                g.servers
+                    .rez_order
+                    .iter()
+                    .filter_map(|&n| rez_source(g, n))
+                    .map(|site| Action {
+                        kind: "choice",
+                        purpose: Some("order"),
+                        trigger: Some("rez"),
+                        site: Some(site),
+                        id: Some(g.servers.get(site).unwrap().id),
+                        ..Action::default()
+                    }),
+            );
             return;
         }
         Step::AgendaRun(q) => return q.choices(g, out),
@@ -2275,6 +2389,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             return Ok(());
         }
         Step::Nanisivik => return nanisivik::answer(g, p, a),
+        Step::Detached(q) => return q.answer(g, p, a),
         Step::Mahkota(target, fee) => {
             p.restore(g);
             return pay_grid(g, p.site.unwrap(), target, fee, a.contribution.unwrap());
@@ -2372,13 +2487,32 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.passed = false;
             return crate::rig::Stop::Window(g.phase, Side::Runner).attempt(g);
         }
+        Step::DivestOrder => {
+            p.restore(g);
+            if let Some(i) = a.corp_score {
+                Prompt {
+                    step: Step::Divest(i),
+                    ..p
+                }
+                .open(g);
+                return Ok(());
+            }
+            g.servers.divest.as_mut().unwrap().message = false;
+            g.side = Side::Runner;
+            return crate::run::after_steal(g, a.id.unwrap());
+        }
         Step::Divest(slot) => {
             p.restore(g);
+            let state = g.servers.divest.as_mut().unwrap();
+            state.slots.retain(|&i| i != slot);
             if a.answer.ok_or("Missing Divested Trust answer")? {
+                if state.slots.len() + usize::from(state.message) > 1 {
+                    return Err("Unsupported ordering remaining Divested Trust reactions");
+                }
+                state.slots.clear();
                 recover_stolen(g, p, slot)?;
             }
-            g.side = Side::Runner;
-            return crate::run::next(g);
+            return resume_divest(g);
         }
         Step::VeraOrder(order) => return order.resolve(g, p, a),
         Step::Vera(choose, order) => {
@@ -2443,8 +2577,20 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         Step::Turn(q) => return turn::answer(g, p, q, a),
         Step::Hype => {
-            let target = g.servers.get(a.site.unwrap()).unwrap().instance;
             p.restore(g);
+            if card(p.id).id == "vladisibirsk_city_grid" {
+                let source = g.servers.get_mut(p.site.unwrap()).unwrap();
+                source.advancement -= 2;
+                source.extra.spent_advancement = true;
+                source.extra.click_used = Some(g.serial);
+                let q = g.servers.get_mut(a.site.unwrap()).unwrap();
+                q.advancement = q
+                    .advancement
+                    .checked_add(2)
+                    .ok_or("Too many advancement counters")?;
+                return Ok(());
+            }
+            let target = g.servers.get(a.site.unwrap()).unwrap().instance;
             let old = trash_installed(g, p.site.unwrap());
             if !crate::identity::ob::pause_hype(g, old.id, target) {
                 hype_advance(g, target)?;
@@ -2455,9 +2601,10 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 .servers
                 .rez_order
                 .iter()
-                .position(|site| Some(*site) == a.site)
+                .position(|&n| rez_source(g, n) == a.site)
                 .ok_or("Unknown rez source")?;
-            let site = g.servers.rez_order.remove(i);
+            g.servers.rez_order.remove(i);
+            let site = a.site.ok_or("Missing rez target")?;
             p.restore(g);
             resolve_rez(g, site)?;
             if g.phase == p.resume && g.winner.is_none() {
@@ -3010,6 +3157,28 @@ mod tests {
             assert_eq!(g.phase, Phase::Response);
             assert!(g.run.is_none() && !g.success);
         }
+    }
+
+    #[test]
+    fn vladisibirsk_moves_exactly_two_counters_to_another_root_once_per_turn() {
+        let mut g = remote(&["vladisibirsk_city_grid"]);
+        g.servers.sites[3].root[0].advancement = 4;
+        let mut agenda = g.servers.sites[3].root[0].clone();
+        agenda.id = id("orbital_superiority").unwrap();
+        agenda.instance = 28;
+        agenda.rezzed = false;
+        agenda.advancement = 1;
+        g.servers.sites[3].root.push(agenda);
+        let grid = |a: &Action| a.kind == "ability" && a.id == id("vladisibirsk_city_grid").ok();
+        answer(&mut g, grid);
+        assert_eq!(g.servers.prompt.unwrap().focus(&g), Value::Null);
+        assert_eq!(options(&g).len(), 1);
+        answer(&mut g, |a| a.purpose == Some("advance"));
+        assert_eq!(g.servers.sites[3].root[0].advancement, 2);
+        assert_eq!(g.servers.sites[3].root[1].advancement, 3);
+        assert!(!options(&g).iter().any(grid));
+        g.serial += 1;
+        assert!(options(&g).iter().any(grid));
     }
 
     #[test]
@@ -3760,6 +3929,67 @@ mod tests {
         answer(&mut g, |a| a.answer == Some(true));
         assert_eq!((g.phase, g.credits[1]), (Phase::Access, 0));
         assert_eq!(g.run.as_ref().unwrap().position, 0);
+    }
+
+    #[test]
+    fn derez_or_trash_during_rez_order_cancels_only_the_original_listener() {
+        for ice_name in ["hakarl_1_0", "stavka"] {
+            let mut g = remote(&["cybersand_harvester"]);
+            let mut ice = g.servers.sites[3].root[0].clone();
+            let mut second = ice.clone();
+            second.instance = 42;
+            g.servers.sites[3].root.push(second);
+            ice.id = id(ice_name).unwrap();
+            ice.instance = 43;
+            g.servers.sites[0].ice.push(ice);
+            g.active = Side::Runner;
+            g.phase = Phase::ApproachIce;
+            let mut run = crate::run::Run::default();
+            run.server = "hq";
+            run.position = 1;
+            g.run = Some(run);
+            crate::servers::after_ice_rez(&mut g, ("hq", true, 0)).unwrap();
+            assert_eq!(options(&g).len(), 3);
+            answer(&mut g, |a| a.site == Some(("hq", true, 0)));
+            answer(&mut g, |a| a.site == Some(("remote1", false, 0)));
+            assert!(g.servers.rez_order.is_empty());
+            let root = &g.servers.sites[3].root;
+            if ice_name == "hakarl_1_0" {
+                assert!(!root[0].rezzed);
+                assert_eq!(root[0].credit, 0);
+            } else {
+                assert_eq!(root.len(), 1);
+            }
+            assert_eq!(root.last().unwrap().instance, 42);
+            assert_eq!(root.last().unwrap().credit, 2);
+        }
+    }
+
+    #[test]
+    fn cybersand_and_ping_order_before_priority_returns() {
+        let mut g = remote(&["cybersand_harvester"]);
+        let mut ice = g.servers.sites[3].root[0].clone();
+        ice.id = id("ping").unwrap();
+        ice.instance = 2;
+        g.servers.sites[0].ice.push(ice);
+        g.active = Side::Runner;
+        g.phase = Phase::ApproachIce;
+        let mut run = crate::run::Run::default();
+        run.server = "hq";
+        run.position = 1;
+        g.run = Some(run);
+        crate::servers::after_ice_rez(&mut g, ("hq", true, 0)).unwrap();
+        let actions = options(&g);
+        assert_eq!(actions.len(), 2);
+        assert_eq!(actions[0].id, id("ping").ok());
+        assert_eq!(actions[1].id, id("cybersand_harvester").ok());
+        for a in actions {
+            let mut b = g.clone();
+            b.apply(a).unwrap();
+            assert_eq!(b.servers.sites[3].root[0].credit, 2);
+            assert_eq!(b.tags, 1);
+            assert_eq!(b.phase, Phase::ApproachIce);
+        }
     }
 
     #[test]

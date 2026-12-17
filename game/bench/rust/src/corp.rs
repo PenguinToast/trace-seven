@@ -721,6 +721,18 @@ pub(crate) fn finish_agenda(g: &mut Game) -> Result<(), &'static str> {
         return crate::effects::after_income(g);
     } else {
         crate::identity::after_score(g)?;
+        // Big Deal stays in play while Send a Message offers a free rez.
+        // Its terminal effect must start only after that choice completes.
+        if resume == Phase::Effect
+            && card(id).id == "send_a_message"
+            && g.resolving.is_some_and(|op| card(op).id == "big_deal")
+            && g.winner.is_none()
+        {
+            if g.phase != Phase::Effect {
+                return Err("Unsupported further score reaction during Big Deal");
+            }
+            crate::effects::finish(g);
+        }
     }
     Ok(())
 }

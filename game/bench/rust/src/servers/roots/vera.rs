@@ -9,6 +9,15 @@ pub(super) struct Order {
     vera: bool,
 }
 
+impl Prompt {
+    pub(crate) fn after_vera_tag(self, g: &mut Game) -> Result<(), &'static str> {
+        let Step::VeraOrder(order) = self.step else {
+            return Err("Missing Vera order after tag");
+        };
+        order.next(g, self)
+    }
+}
+
 impl Order {
     pub(super) fn new(g: &mut Game, id: CardId) -> Self {
         Self {
@@ -101,7 +110,11 @@ impl Order {
             g.side = Side::Runner;
             if crate::identity::take_tag(g)? {
                 if self.pending() {
-                    return Err("Unsupported tag reaction before remaining Vera effects");
+                    g.identity.breach_tag =
+                        Some(crate::identity::BreachTag::Vera(Box::new(Prompt {
+                            step: Step::VeraOrder(self),
+                            ..prompt
+                        })));
                 }
                 return Ok(());
             }

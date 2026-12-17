@@ -82,7 +82,11 @@ pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
         g.rig.shelter_pending = false;
         return offer(g);
     }
-    if matches!(g.phase, Phase::Teia | Phase::RootChoice | Phase::Identity) {
+    // A Teia's bonus installation may itself ask what to replace. The
+    // original root reaction still waits for that Corp choice to finish.
+    if matches!(g.phase, Phase::Teia | Phase::RootChoice | Phase::Identity)
+        || (g.phase == Phase::Replace && g.servers.teia_replacing())
+    {
         return Ok(());
     }
     g.rig.shelter_pending = false;

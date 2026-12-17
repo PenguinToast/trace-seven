@@ -675,6 +675,9 @@ pub(crate) fn choose_without_host(g: &mut Game, index: usize) -> Result<(), &'st
 }
 
 pub(crate) fn next(g: &mut Game) -> Result<(), &'static str> {
+    if g.servers.divest.is_some() {
+        return crate::servers::roots::resume_divest(g);
+    }
     if !g.servers.power_triggers.is_empty() {
         return crate::servers::roots::rewards::resume(g, Side::Runner);
     }
@@ -862,12 +865,16 @@ pub(crate) fn after_manifold(g: &mut Game) -> Result<(), &'static str> {
             .iter()
             .any(|s| s.id == server && !s.ice.is_empty())
         {
-            crate::encounter::damage(g, 2)?;
-            if g.winner.is_some() {
+            crate::encounter::reactions::meat(g, 2, crate::encounter::Resume::Argus)?;
+            if g.winner.is_some() || g.phase == Phase::Damage {
                 return Ok(());
             }
         }
     }
+    after_argus(g)
+}
+
+pub(crate) fn after_argus(g: &mut Game) -> Result<(), &'static str> {
     // With Argus chosen first, damage can flatline the Runner before this payout.
     crate::identity::pay_quest(g);
     if crate::rig::breach_tools::replace(g)? {
@@ -1613,14 +1620,10 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             if order {
                 return Ok(());
             }
-            if plaza && crate::identity::take_tag(g)? {
-                return Err("Unsupported simultaneous Public Access Plaza tag reaction");
+            if plaza {
+                return plaza_tag(g, id, gourmand, false);
             }
-            // The entire trash event resolves before Gourmand draws.
-            if gourmand {
-                g.deal.draw(false, 1)?;
-            }
-            after_trash(g, id)
+            finish_trash_effects(g, id, gourmand)
         }
         _ => Err("Invalid access action"),
     }
@@ -1657,6 +1660,39 @@ pub(crate) fn installed_trash(g: &mut Game) -> Result<bool, &'static str> {
         return Err("Unsupported Aggressive Trendsetting prompt during encounter");
     }
     Ok(hostile)
+}
+
+pub(crate) fn plaza_tag(
+    g: &mut Game,
+    id: CardId,
+    draw: bool,
+    power: bool,
+) -> Result<(), &'static str> {
+    if crate::identity::take_tag(g)? {
+        let r = g.run.as_mut().ok_or("Missing Plaza breach")?;
+        r.slot = None;
+        r.stolen_focus = Some(id);
+        g.identity.breach_tag = Some(crate::identity::BreachTag::Plaza {
+            card: id,
+            draw,
+            power,
+        });
+        return Ok(());
+    }
+    g.identity.power += u8::from(power);
+    finish_trash_effects(g, id, draw)
+}
+
+pub(crate) fn finish_trash_effects(
+    g: &mut Game,
+    id: CardId,
+    draw: bool,
+) -> Result<(), &'static str> {
+    // The entire trash event resolves before Gourmand draws.
+    if draw {
+        g.deal.draw(false, 1)?;
+    }
+    after_trash(g, id)
 }
 
 pub(crate) fn after_trash(g: &mut Game, id: CardId) -> Result<(), &'static str> {
@@ -1841,6 +1877,45 @@ mod tests {
             .find(|a| f(a))
             .unwrap_or_else(|| panic!("Missing {:?} action: {rows:?}", g.phase));
         g.apply(action).unwrap();
+    }
+
+    #[test]
+    fn argus_damage_waits_for_steelskin_then_resumes_the_pending_quest_and_breach() {
+        let mut g = test_game(Side::Corp, &["daily_quest", "palisade"], 3, 10);
+        pick(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        g.phase = Phase::Action;
+        pick(&mut g, |a| a.hand == Some(0) && a.server == Some("remote1"));
+        g.servers.sites[3].root[0].rezzed = true;
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::ApproachServer;
+        g.deal.runner.hand = vec![
+            id("steelskin_scarring").unwrap(),
+            id("sure_gamble").unwrap(),
+        ];
+        g.delayed.lockdown = Some(id("argus_crackdown").unwrap());
+        g.run = Some(Run {
+            server: "remote1",
+            ..Run::default()
+        });
+        let before = g.credits[1];
+        breach(&mut g).unwrap();
+        for quest_first in [false, true] {
+            let mut b = g.clone();
+            pick(&mut b, |a| {
+                a.trigger == Some("success") && a.site.is_some() == quest_first
+            });
+            assert_eq!(b.phase, Phase::Damage);
+            assert_eq!(b.damage.as_ref().unwrap().run_phase(), "success");
+            assert_eq!(b.credits[1], before + if quest_first { 2 } else { 0 });
+            assert!(b.deal.runner.hand.is_empty());
+            pick(&mut b, |a| a.answer == Some(true));
+            assert_eq!(b.discard[1].len(), 2);
+            assert_eq!(b.deal.runner.hand.len(), 2);
+            assert_eq!(b.credits[1], before + 2);
+            assert_eq!(b.phase, Phase::Access);
+            assert_eq!(b.run.as_ref().unwrap().focused(&b), id("daily_quest").ok());
+        }
     }
 
     #[test]

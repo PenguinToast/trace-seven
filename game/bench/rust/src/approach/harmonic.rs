@@ -65,7 +65,9 @@ pub(super) fn order(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if harmonic {
             charge(g, last)?;
         }
-        g.phase = Phase::ApproachIce;
+        if g.phase == Phase::IceRez {
+            g.phase = Phase::ApproachIce;
+        }
         let origin = g
             .servers
             .rez_offer
@@ -86,7 +88,18 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<bool, &'static str> {
         .collect();
     // Even inert Echo reactions appear in a manual order prompt. They
     // add power only for harmonic ice.
-    if echoes.is_empty() || (!harmonic && echoes.len() == 1) {
+    if echoes.is_empty() {
+        return Ok(false);
+    }
+    // A single inert listener can still require a choice when an ice
+    // ability or another card also fires on this rez.
+    if super::brasilia::intrinsic(g, site)
+        || crate::servers::roots::active(g, None, "cybersand_harvester")
+        || crate::servers::roots::active(g, None, "working_prototype")
+    {
+        return Err("Unsupported mixed Echo rez ordering");
+    }
+    if !harmonic && echoes.len() == 1 {
         return Ok(false);
     }
     if g.run.as_ref().and_then(|r| r.encounter.as_ref()).is_some() {
@@ -96,16 +109,19 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<bool, &'static str> {
         charge(g, echoes[0])?;
         return Ok(false);
     }
-    if g.phase != Phase::ApproachIce
-        || super::brasilia::intrinsic(g, site)
-        || crate::servers::roots::active(g, None, "cybersand_harvester")
-        || crate::servers::roots::active(g, None, "working_prototype")
-    {
+    let message = g.phase == Phase::Agenda
+        && g.run.is_some()
+        && g.servers
+            .agenda_id()
+            .is_some_and(|id| card(id).id == "send_a_message");
+    if g.phase != Phase::ApproachIce && !message {
         return Err("Unsupported mixed Echo rez ordering");
     }
     g.servers.rez_offer = Some(site);
     g.run.as_mut().unwrap().echo_order = echoes;
-    g.phase = Phase::IceRez;
+    if !message {
+        g.phase = Phase::IceRez;
+    }
     Ok(true)
 }
 

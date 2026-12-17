@@ -25,7 +25,7 @@ pub(super) enum Question {
 }
 
 fn live(g: &Game, instance: u32) -> Option<Site> {
-    roots::sources(g)
+    roots::rewards::listeners(g)
         .find(|(_, p)| p.instance == instance)
         .map(|(site, _)| site)
 }
@@ -70,7 +70,9 @@ pub(in crate::corp) fn collect(
         for n in power {
             pending.push(Source::Root(n));
         }
-        let instances: Vec<_> = roots::sources(g).map(|(_, p)| p.instance).collect();
+        let instances: Vec<_> = roots::rewards::listeners(g)
+            .map(|(_, p)| p.instance)
+            .collect();
         pending.sort_by_key(|s| match s {
             Source::Root(n) => instances.iter().position(|i| i == n).unwrap_or(usize::MAX),
             _ => usize::MAX,
@@ -155,6 +157,7 @@ fn fire(g: &mut Game, index: usize) -> Result<(), &'static str> {
         Source::Root(n) => {
             let site = live(g, n).ok_or("Missing live score trigger")?;
             match card(g.servers.get(site).unwrap().id).id.as_str() {
+                "lamplighter" => roots::rewards::lamplighter(g, site)?,
                 "phat_gioan_baotixita" => return roots::phat(g, None, 0),
                 "perfect_recall" | "the_red_room" => {
                     let p = g.servers.get_mut(site).unwrap();

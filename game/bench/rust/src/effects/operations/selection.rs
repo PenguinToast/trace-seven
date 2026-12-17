@@ -221,6 +221,9 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
                 out.push(choice("decline", None));
             }
         }
+        "unleash" if g.effect.mode == Some("semak") => {
+            out.extend(["end", "damage"].map(|mode| choice(mode, Some("mode"))));
+        }
         "unleash" if g.effect.mode == Some("draw") => {
             out.extend([true, false].map(|answer| Action {
                 answer: Some(answer),
@@ -294,8 +297,25 @@ fn reset(g: &mut Game, a: Action) -> Result<bool, &'static str> {
             shuffle(g);
             return Ok(false);
         }
-        if card(g.identities[0]).id == "au_co_the_gold_standard_in_clones" {
-            return Err("Unsupported Au Co during Simulation Reset");
+        if crate::identity::corp(g) == "au_co_the_gold_standard_in_clones" {
+            // A single instruction trashes the whole batch. Inert trash
+            // abilities still require a manual order with the identity.
+            if g.effect.selected.iter().any(|&i| {
+                matches!(
+                    card(g.deal.corp.hand[i]).id.as_str(),
+                    "vaporframe_fabricator"
+                        | "nanoetching_matrix"
+                        | "calvin_b4l3y"
+                        | "public_access_plaza"
+                )
+            }) {
+                return Err("Unsupported ordered Au Co and Simulation Reset trash");
+            }
+            g.servers.clone_power = g
+                .servers
+                .clone_power
+                .checked_add(1)
+                .ok_or("Too much clone power")?;
         }
         let mut slots = std::mem::take(&mut g.effect.selected);
         g.modes_left = slots.len();
@@ -483,6 +503,13 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 if g.winner.is_some() {
                     return Ok(());
                 }
+                if g.phase == Phase::Agenda
+                    && g.servers
+                        .agenda_id()
+                        .is_some_and(|id| card(id).id == "send_a_message")
+                {
+                    return Ok(());
+                }
                 if g.phase != Phase::Effect {
                     return Err("Unsupported suspended score during Big Deal");
                 }
@@ -596,7 +623,14 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         }
         "unleash" => {
             use crate::encounter::zato::Arrow;
-            if g.effect.mode == Some("draw") {
+            if g.effect.mode == Some("semak") {
+                // Choosing to end a nonexistent run is legal and does nothing.
+                if a.mode == Some("damage")
+                    && crate::encounter::semak_cost(g, crate::encounter::Resume::Operation)?
+                {
+                    return Ok(());
+                }
+            } else if g.effect.mode == Some("draw") {
                 if a.answer == Some(true) && !draw_corp(g, 2) {
                     return Ok(());
                 }
@@ -608,7 +642,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 if g.run.is_some()
                     || c.unique
                     || c.printed.rows == 0
-                    || (c.id != "unsmiling_tsarevna"
+                    || (!matches!(c.id.as_str(), "unsmiling_tsarevna" | "semak_samun")
                         && (0..c.printed.rows).any(|i| Arrow::printed(&c.id, i).is_none()))
                 {
                     return Err("Unsupported Unleash rez or subroutine");
@@ -627,6 +661,11 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             if let Some(row) = a.contribution {
                 let site = g.effect.site.ok_or("Missing Unleash target")?;
                 let p = g.servers.get(site).ok_or("Missing Unleash ice")?;
+                if card(p.id).id == "semak_samun" {
+                    g.side = Side::Runner;
+                    g.effect.mode = Some("semak");
+                    return Ok(());
+                }
                 if card(p.id).id == "unsmiling_tsarevna" {
                     match row {
                         0 => {
@@ -693,6 +732,32 @@ mod tests {
             assert_eq!(g.phase, Phase::Response);
             assert_eq!(g.discard[0], [id("unleash").unwrap()]);
         }
+    }
+
+    #[test]
+    fn unleash_semak_offers_an_ineffective_end_or_runner_paid_damage() {
+        let mut g = test_game(Side::Corp, &["semak_samun", "unleash"], 3, 0);
+        g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
+        g.tags = 1;
+        g.deal.runner.hand = vec![id("sure_gamble").unwrap(); 3];
+        choose(&mut g, |a| a.kind == "play" && a.server == Some("hq"));
+        for _ in 0..2 {
+            choose(&mut g, |a| a.kind == "continue");
+        }
+        choose(&mut g, |a| a.kind == "play");
+        choose(&mut g, |a| a.kind == "select");
+        choose(&mut g, |a| a.contribution == Some(0));
+        assert_eq!(g.side, Side::Runner);
+        assert!(g.run.is_none());
+        let mut end = g.clone();
+        choose(&mut end, |a| a.mode == Some("end"));
+        assert_eq!(end.deal.runner.hand.len(), 3);
+        assert_eq!((end.phase, end.side), (Phase::Response, Side::Corp));
+        choose(&mut g, |a| a.mode == Some("damage"));
+        assert_eq!(g.discard[1].len(), 3);
+        assert_eq!(g.servers.clone_power, 0);
+        assert_eq!(g.discard[0], [id("unleash").unwrap()]);
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Corp));
     }
 
     #[test]

@@ -238,6 +238,19 @@ impl Choice {
                         g.servers.get_mut(site).unwrap().rezzed = true;
                     }
                 }
+                if !derez
+                    && let [Some(one), Some(two)] = sites
+                    && crate::identity::text(g, Side::Corp)
+                        == "thunderbolt_armaments_peace_through_power"
+                    && [one, two].into_iter().any(|s| {
+                        card(g.servers.get(s).unwrap().id)
+                            .subtypes
+                            .iter()
+                            .any(|t| matches!(t.as_str(), "ap" | "destroyer"))
+                    })
+                {
+                    return Err("Unsupported grouped Laboratory Thunderbolt order");
+                }
                 if derez {
                     g.finish_turn();
                 } else if let [Some(one), Some(two)] = sites
@@ -309,6 +322,18 @@ mod tests {
         g.actions(&mut menu);
         let pick = menu.iter().find(|a| matches(a)).unwrap();
         g.apply(*pick).unwrap();
+    }
+
+    #[test]
+    fn single_laboratory_rez_grants_thunderbolt_before_initiation_priority() {
+        let mut g = ready("lightning_laboratory", "ansel_2_0", false);
+        g.identities[0] = id("thunderbolt_armaments_peace_through_power").unwrap();
+        g.identity.agendas.lab.push((0, None));
+        play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        play(&mut g, |a| a.answer == Some(true));
+        play(&mut g, |a| a.kind == "select");
+        assert_eq!(g.run.as_ref().unwrap().extra_rows(1), 1);
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::Initiation));
     }
 
     #[test]

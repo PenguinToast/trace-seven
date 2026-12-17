@@ -484,6 +484,12 @@ pub(crate) fn after_corp_install(g: &mut Game) -> Result<(), &'static str> {
     if g.phase == Phase::Replace || g.phase == Phase::Identity && g.identity.bangun.is_some() {
         return Ok(());
     }
+    if matches!(name, "kakurenbo" | "mitosis") && g.phase == Phase::Teia {
+        // The bonus card always goes to the other remote. Keep the actual
+        // target while its installation listeners settle, including Shelter.
+        g.effect.site = Some(installs::latest(g)?);
+        return Ok(());
+    }
     let single = installs::supported(name)
         || matches!(name, "pivot" | "red_level_clearance" | "secure_and_protect");
     if !single

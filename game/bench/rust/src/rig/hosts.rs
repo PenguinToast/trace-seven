@@ -72,6 +72,9 @@ pub(crate) fn suppressible(ice: CardId) -> bool {
                 | "seraph"
                 | "funhouse"
                 | "anemone"
+                | "reverb"
+                | "valentao"
+                | "logjam"
                 | "colossus"
                 | "phoneutria"
                 | "ping"
@@ -242,8 +245,11 @@ pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str>
     if (p.host.is_some() && !required(p.id))
         || !p.extra_hosts.is_empty()
         || card(p.id).id == "madani" && !g.rig.madani.is_empty()
-        || g.rig.nested.parent(i).is_some()
-        || g.rig.nested.child(i).is_some()
+        // A program on Muse remains installed. It can return alone, or
+        // it trashes (including its attachments) when the host returns.
+        || g.rig.nested.parent(i).is_some_and(|h| card(g.rig.pieces[h].id).id != "muse")
+        || g.rig.nested.children(i).any(|c| card(p.id).id != "muse" ||
+            g.rig.pieces[c].host.is_some() || g.rig.nested.child(c).is_some())
         || !g.rig.nested.held(i).is_empty()
     {
         return Err("Unsupported hosted cards on F2P return");

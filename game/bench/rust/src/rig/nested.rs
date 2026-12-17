@@ -3,12 +3,18 @@
 use super::*;
 
 #[derive(Clone, Copy, Debug)]
+enum AfterMemory {
+    Knickknack(i16),
+    Operation,
+}
+
+#[derive(Clone, Copy, Debug)]
 enum Choice {
     MarkIce(usize),
     Dragon(usize, bool),
     Bling(usize),
     Knickknack(usize),
-    FreeMemory(i16),
+    FreeMemory(AfterMemory),
     ReturnCopy(CardId),
     Madani(usize),
     Cafe(usize),
@@ -280,8 +286,9 @@ fn no_targets(g: &Game) -> bool {
 }
 
 pub(super) fn reveal(g: &mut Game, slot: usize) -> Result<(), &'static str> {
+    let purpose = credits::Purpose::activation(g.rig.pieces[slot].id);
     g.rig.pieces[slot].used = Some(g.serial);
-    if !credits::pay(g, credits::Purpose::Ability, 1, None)?
+    if !credits::pay(g, purpose, 1, None)?
         || g.rig.shackleton.is_some()
         || !g.rig.spend_order.is_empty()
     {
@@ -312,7 +319,7 @@ pub(super) fn paid(g: &mut Game, slot: usize) -> Result<(), &'static str> {
         } else {
             0
         };
-        if !credits::pay(g, credits::Purpose::Ability, 1, None)?
+        if !credits::pay(g, credits::Purpose::activation(source), 1, None)?
             || g.rig.shackleton.is_some()
             || !g.rig.spend_order.is_empty()
         {
@@ -426,6 +433,17 @@ fn minimal_completion(
         }
     }
     possible[usize::from(need)..].iter().any(|&p| p)
+}
+
+/// Keep the Corp operation in play until the Runner commits all memory
+/// trashes. The game trashes that set, not the Runner or the Corp.
+pub(crate) fn operation_memory(g: &mut Game) -> Result<(), &'static str> {
+    if g.rig.nested.active() || !g.rig.nested.selected.is_empty() {
+        return Err("Unsupported interrupted memory selection");
+    }
+    g.side = Side::Runner;
+    offer(g, Choice::FreeMemory(AfterMemory::Operation));
+    Ok(())
 }
 
 fn memory_choices(g: &Game, out: &mut Vec<Action>) {
@@ -736,7 +754,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     let choice = g.rig.nested.choice.take().unwrap();
     let (id, discount) = match choice {
-        Choice::FreeMemory(printed) => {
+        Choice::FreeMemory(after) => {
             let mut selected = std::mem::take(&mut g.rig.nested.selected);
             selected.push(a.rig.unwrap());
             let freed: u8 = selected
@@ -751,6 +769,10 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             let own = g.rig.trashed_own;
             trash_programs(g, &mut selected);
             g.rig.trashed_own = own;
+            let AfterMemory::Knickknack(printed) = after else {
+                crate::effects::finish(g);
+                return Ok(());
+            };
             g.credits[RUNNER] += printed;
             g.deal.draw(false, 1)?;
             g.phase = Phase::Initiation;
@@ -761,7 +783,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 let printed = card(g.rig.pieces[i].id).cost.unwrap_or(0);
                 trash_source(g, i);
                 if g.rig.memory() > g.rig.max_memory() {
-                    offer(g, Choice::FreeMemory(printed));
+                    offer(g, Choice::FreeMemory(AfterMemory::Knickknack(printed)));
                     return Ok(());
                 }
                 g.credits[RUNNER] += printed;
@@ -1014,6 +1036,47 @@ mod tests {
     }
 
     #[test]
+    fn retribution_waits_for_a_minimal_set_then_trashes_the_programs_together() {
+        let mut runner = test_game(
+            Side::Runner,
+            &["supercorridor", "stargate", "leech", "stargate", "leech"],
+            6,
+            50,
+        );
+        for _ in 0..5 {
+            install_first(&mut runner);
+            if runner.phase == Phase::Program {
+                pick(&mut runner, |a| a.mode == Some("decline"));
+            }
+            pass(&mut runner);
+            pass(&mut runner);
+        }
+        let mut g = test_game(Side::Corp, &["retribution"], 3, 1);
+        g.rig = runner.rig;
+        g.tags = 1;
+        assert_eq!((g.rig.memory(), g.rig.max_memory()), (6, 6));
+        install_first(&mut g);
+        pick(&mut g, |a| a.rig == Some(0));
+        assert_eq!(g.side, Side::Runner);
+        assert_eq!(focus(&g), Value::Null);
+        assert_eq!(menu(&g).len(), 4);
+        let mut one = g.clone();
+        pick(&mut one, |a| a.rig == Some(0));
+        assert_eq!(one.phase, Phase::Response);
+        assert_eq!(one.rig.memory(), 4);
+        pick(&mut g, |a| a.rig == Some(1));
+        // A 2 MU program would now make the first trash unnecessary.
+        assert_eq!(menu(&g).len(), 1);
+        assert_eq!(g.discard[1], [id("supercorridor").unwrap()]);
+        assert_eq!(g.resolving, id("retribution").ok());
+        pick(&mut g, |a| a.rig == Some(3));
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Corp));
+        assert_eq!(g.discard[0], [id("retribution").unwrap()]);
+        assert_eq!(g.discard[1][1..], [id("leech").unwrap(); 2]);
+        assert_eq!(g.rig.memory(), 4);
+    }
+
+    #[test]
     fn memory_selection_must_admit_a_minimal_completion() {
         let cards = [(0, 1), (1, 2), (2, 3)];
         // A single 1 MU program cannot be completed to exactly 2.
@@ -1162,6 +1225,25 @@ mod tests {
             assert_eq!(branch.deal.runner.hand, grip);
             assert_eq!(branch.rig.nested.held(1).len(), 4);
         }
+    }
+
+    #[test]
+    fn f2p_returns_only_the_target_when_muse_hosts_an_installed_program() {
+        let mut g = test_game(Side::Runner, &["muse", "conduit"], 4, 15);
+        install_first(&mut g);
+        pick(&mut g, |a| a.first_option.is_none());
+        pick(&mut g, |a| a.hand == Some(0));
+        assert_eq!(g.rig.nested.child(0), Some(1));
+        let mut child = g.clone();
+        hosts::return_to_grip(&mut child, 1).unwrap();
+        assert_eq!(child.deal.runner.hand, [id("conduit").unwrap()]);
+        assert_eq!(child.rig.nested.child(0), None);
+        assert!(child.discard[RUNNER].is_empty());
+        assert_eq!(child.rig.pieces.len(), 1);
+        hosts::return_to_grip(&mut g, 0).unwrap();
+        assert_eq!(g.deal.runner.hand, [id("muse").unwrap()]);
+        assert_eq!(g.discard[RUNNER], [id("conduit").unwrap()]);
+        assert!(g.rig.pieces.is_empty());
     }
 
     #[test]
