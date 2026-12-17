@@ -1416,3 +1416,32 @@ The direct signed header reader passed the E72 replay on 15,552 accepted games i
 An in-memory replay of 128 Audit-d Scratch games used 60,336 observations across batches of up to 128, totaling 411,529,318 bytes. Five interleaved warm repetitions gave median receive times of 370.30 → 295.45 ms with immediate hashing and 149.86 → 95.22 ms with deferred hashing. Deferred receive plus send and hashing took 377.95 → 325.74 ms. The same reply bytes, game summaries, transcripts and per-game audit digests were required. This excludes the simulator process, pipe transport and GPU.
 
 In a separate cold CPU integration check, both layouts reproduced scores and dispatch for 3,024 evaluated rows including 2,706 voluntary choices across eight games. Python and Rust elapsed times were 8.33 and 8.35 s respectively. Use [warm integrated measurements](README.md#integrated-rust-packing-and-hardware-counters) to judge real throughput.
+
+### Longer critic targets without changing the actor trace
+
+With value lambda .95 the direct weight of the outcome after 80 later voluntary moves is .95^80 ≈ .0165. Terminal-a blends 15% of the result into the completed critic target, raising that direct weight to .164. The actor still uses .8 and the ordinary terminal-only objective. Forced prompts do not advance the clock. Neither future duration nor hidden cards appear in policy inputs. Both losses share network parameters, so policy learning may still change immediately.
+
+Use the [paired control](README.md#terminal-outcome-in-the-critic) from Scratch at 131,072 games for 4,096 new games per arm. Keep Imitation compute for the separate rate study. The primary contrast is Runner wins against Medium and Guarded, paired by 144 shared openings. Inspect Corp for harm and report Past and Hard separately. Compare pre-action Brier error and signed forecast bias within 0–19, 20–79 and 80+ remaining voluntary decisions. Average within each game first. Later rollouts can reach different positions, so changes in these diagnostics alone cannot establish improved play.
+
+A paired CPU smoke on eight complete games reproduced the schedule, actions, rollout and actor advantage hashes, all pre-update diagnostics and 1,586 voluntary choices in each arm. The two value losses differed as expected. The smoke tests implementation only.
+
+### Graph-a and Catalogue-a
+
+Each comparison used an audited 128-game subset of the first Native-c2 rollout per learner, 1,024 rows per full minibatch, one training epoch, the same shuffle and one warm repeat. Graph-a timed updates after staging. Three graph shapes covered 25 of 54 Scratch batches and 29 of 60 Imitation batches. Warm times were 3.560 → 3.496 seconds and 3.674 → 3.479 respectively before capture cost. Replays were bit-exact against padded updates. Padding changed both original updates. Including capture removed the time advantage. All three GPU correctness checks passed.
+
+Catalogue-a includes resident staging. Dense, embedding and index-select seconds were 3.964, 2.811, 4.022 on Scratch and 4.529, 3.205, 4.570 on Imitation. Index-select preserved exact results. Embedding was about 1.41× faster in both but changed both states. Maximum absolute differences on the 32-start combined probability and value probe were .000713 and .01675. Do not substitute embedding in locked runs. [Catalogue-b](README.md#numerical-drift-after-a-faster-training-update) repeats both methods and measures downstream effects on 32 separate, disjoint registrations per lane.
+
+### Phase-a on the 4090
+
+Replay 864 accepted Native-b games per lane with two independent cohorts of 432, each with 384 slots and three Rust threads. Compare one warm pass per mode in the same process. Scores, histories as reflected in later outputs, accepted observations and dispatch matched. Native, model and CPU loads can vary across repetitions.
+
+| Learner | Blocking rows/s | Pipelined rows/s | Blocking choices/s | Pipelined choices/s | Games/s with pipeline |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scratch | 20,065 | 28,073 | 17,541 | 24,541 | 67.2 |
+| Imitation | 20,426 | 29,407 | 17,822 | 25,658 | 67.3 |
+
+Separate blocking-only trials reached 22,592 and 19,401 rows/s. These are fixed-action rates. Live sampling, retaining PPO inputs, the independent live referee, retries, training and saving are still required.
+
+The eight-frame middle traces with blocking readback showed kernels or copies in 53.2% and 44.7% of the host windows. With pipelining these were 58.6% and 50.0%. Corresponding middle samples staged on GPU with zero incoming history showed 91–93%. Idle time coinciding with receive fell from 19.0 to 11.2 ms and from 20.4 to 13.9 ms. The early integrated traces had no usable CUDA events. Do not interpret them as idle. The draining pipelined samples showed only 17.3% and 38.0% activity, with large variation even between staged repeats. These samples measure gaps between observed operations. They do not give achieved compute or memory bandwidth.
+
+The unprofiled staged CUDA-event rates on the pipelined workload fell from 56,056 and 54,402 rows/s at width 384 to 8,311 and 17,481 near width 24–26. Prioritize deeper independent refill queues, overlapping readback in real sampled play, and measuring whole-update time before scaling the GPU.

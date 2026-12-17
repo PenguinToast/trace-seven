@@ -222,6 +222,7 @@ def rollout_jobs(args, iteration, rng):
 def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None, events=None):
     model = networks['net']
     blend = getattr(args, 'main_credit', None)
+    terminal_mix = getattr(args, 'terminal_mix', None)
     pump_spec = model.spec if getattr(args, 'pump_gae', False) else None
     graphs = {k: RolloutGraphs(net, args.bf16) for k, net in networks.items()} if args.cuda_graphs else None
     dispatch = None
@@ -262,6 +263,17 @@ def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None, e
                 main_masks.append((seq, main_credit(seq, model.spec, blend)))
             if weight and not jobs[i].get('practice'):
                 add_progress(seq, results[i]['points'], weight)
+        terminal_report = {}
+        if terminal_mix is not None:
+            import terminal
+            ordinary = [s for i, s in indexed if not jobs[i].get('practice')]
+            for seq in ordinary:
+                terminal.blend(seq, terminal_mix)
+            actor = hashlib.sha256()
+            for seq in sequences:
+                actor.update(seq.advantages)
+            terminal_report = dict(terminal_mix=terminal_mix, actor_sha256=actor.hexdigest(),
+                                   terminal_stats=terminal.diagnostics(ordinary))
         if args.profile:
             # In stable deal/seat order. Include every menu, action, end label
             # and winner so speed trials can detect changed trajectories.
@@ -276,7 +288,7 @@ def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None, e
             if args.past and model.spec['version'] == 2:
                 from styles import ice_prevalence
                 report(past_ice_style=args.past_ice_style, ice_prevalence=ice_prevalence(indexed, jobs, args.deals, model.spec))
-        report(iteration=iteration + 1, completed=sum('winner' in g for g in results),
+        report(iteration=iteration + 1, completed=sum('winner' in g for g in results), **terminal_report,
                practice_handicap=args.handicap,
                **(dict(past_corp_temperature=config['pastCorpTemperature']) if 'pastCorpTemperature' in config else {}),
                **(dict(runner_barrier=args.runner_barrier) if getattr(args, 'runner_barrier', 0.) else {}),
@@ -432,6 +444,12 @@ def main(args, eval_pool=None):
                 raise ValueError('Use main-action credit separately from pump credit and shaping')
             if blend is not None or history.get('used_main_credit'):
                 metadata.update(main_credit=blend, used_main_credit=bool(blend or history.get('used_main_credit')))
+            terminal_mix = getattr(args, 'terminal_mix', None)
+            if terminal_mix is not None and args.progress:
+                raise ValueError('Use terminal critic targets separately from shaping')
+            if terminal_mix is not None or history.get('used_terminal_mix'):
+                metadata.update(terminal_mix=terminal_mix,
+                                used_terminal_mix=bool(terminal_mix or history.get('used_terminal_mix')))
             if getattr(args, 'runner_barrier', 0.) or history.get('used_runner_barrier'):
                 metadata.update(runner_barrier=getattr(args, 'runner_barrier', 0.), used_runner_barrier=True)
             if getattr(args, 'pump_gae', False) or history.get('used_pump_gae'):
@@ -560,6 +578,8 @@ def arguments(argv=None):
                 # Omit a disabled flag from vars(args) to preserve legacy dispatch hashes.
                 p.add_argument('--main-credit', type=fraction, default=argparse.SUPPRESS,
                                help='blend next main-action value into voluntary main advantages (zero logs control)')
+                p.add_argument('--terminal-mix', type=fraction, default=argparse.SUPPRESS,
+                               help='blend the game result into ordinary critic targets (zero logs the control)')
                 p.add_argument('--runner-barrier', type=float, default=argparse.SUPPRESS,
                                help='regularize Runner main actions toward equal mass per legal kind')
                 p.add_argument('--pump-gae', action='store_true', default=argparse.SUPPRESS,

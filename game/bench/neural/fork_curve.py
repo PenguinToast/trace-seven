@@ -19,10 +19,10 @@ from panel import digest
 from scorecard import FINAL, SIDES, TRANSFER, digest as is_digest, evaluate, load, paired, read_rows
 
 
-TREATMENTS = {'scratch': dict(archive_lag=0, runner_barrier=0., past_corp_temperature=1., scratch_style=0.,
+TREATMENTS = {'scratch': dict(archive_lag=0, terminal_mix=None, runner_barrier=0., past_corp_temperature=1., scratch_style=0.,
                                scratch_hazard='none', scratch_gae=.8, scratch_milestones='none',
                                scratch_routes=False, scratch_ice=0., scratch_pump_gae=False, scratch_main_credit=None),
-              'imitation': dict(archive_lag=0, runner_barrier=0., past_corp_temperature=1., imitation_lr_scale=1.,
+              'imitation': dict(archive_lag=0, terminal_mix=None, runner_barrier=0., past_corp_temperature=1., imitation_lr_scale=1.,
                                  imitation_hazard='none', imitation_gae=.8, imitation_milestones='none',
                                  imitation_routes=False, imitation_ice=0., imitation_pump_gae=False, imitation_main_credit=None)}
 
@@ -45,6 +45,33 @@ def check_temperature(records, expected):
             or (expected != 1. and (not games or len(meta) != 1
                                     or meta[0].get('used_past_corp_temperature') is not True))):
         raise ValueError('Unexpected frozen Corp temperature in training log')
+
+
+def terminal_setting(row):
+    value = row.get('terminal_mix')
+    if value is not None and (type(value) not in (int, float) or not 0 <= value <= 1):
+        raise ValueError('Terminal mixture must be a finite fraction')
+    return value
+
+
+def terminal_log(records, mix):
+    """Check the critic setting and keep actor hashes and pre-action diagnostics."""
+    meta = [r for r in records if 'teacher_free' in r]
+    games = [r for r in records if 'ordinary_finishes' in r]
+    if (any(terminal_setting(r) != mix for r in meta + games)
+            or (mix is not None and (not games or len(meta) != 1))
+            or (mix and meta[0].get('used_terminal_mix') is not True)):
+        raise ValueError('Unexpected terminal mixture in training log')
+    if mix is None:
+        return []
+    out = []
+    for g in games:
+        stats = g.get('terminal_stats', {})
+        if (not is_digest(g.get('actor_sha256', '')) or set(stats) != set(SIDES)
+                or any(set(bands) != {'0-19', '20-79', '80+'} for bands in stats.values())):
+            raise ValueError('Missing terminal diagnostics or actor hash')
+        out.append(dict(actor_sha256=g['actor_sha256'], stats=stats))
+    return out
 
 
 def barrier_setting(row):
@@ -193,6 +220,10 @@ def history(root, plan, lane, *, archive=None):
         blend = fixed.get(lane + '_main_credit')
         pumps = fixed.get(lane + '_pump_gae', False)
         barrier = barrier_setting(fixed)
+        mix = terminal_setting(fixed)
+        if (any(terminal_setting(row) != mix for row in (step, record))
+                or len(record.get('critic', [])) != (len(assignments) if mix is not None else 0)):
+            raise ValueError(f'Unexpected terminal mixture in {file}')
         rate = (.00012 if lane == 'scratch' else .000008 * scale) * (1 + start / 16384) ** -.5
         if (not math.isfinite(rate) or rate <= 0 or not math.isfinite(style) or style < 0
                 or not 0 <= gae <= 1 or step.get('gae', .8) != gae or record.get('gae', .8) != gae
@@ -209,7 +240,7 @@ def history(root, plan, lane, *, archive=None):
             raise ValueError(f'Incorrect treatment in {file}')
         protocol.append((dict(step, past=start - block, lr=0., past_style=0., hazard='none', milestones='none', gae=.8,
                               pump_gae=False, main_credit=None, route_features=False, past_ice_style=0.,
-                              runner_barrier=0., past_corp_temperature=1.), assignments))
+                              terminal_mix=None, runner_barrier=0., past_corp_temperature=1.), assignments))
         if step['evaluate']:
             panels[end] = record['sha256']
         start = end
@@ -237,6 +268,10 @@ def rollouts(root, plan, learner):
         lines = (root / record['log']).read_text(encoding='utf8').splitlines()
         records = [json.loads(s) for s in lines if s.startswith('{')]
         check_temperature(records, past_temperature(step))
+        targets = terminal_log(records, terminal_setting(plan['fixed']))
+        if (record.get('critic', []) != targets or
+                (targets and [r['schedule'] for r in records if 'ordinary_finishes' in r] != record['assignments'])):
+            raise ValueError('Terminal diagnostics or assignments differ from training log')
         diagnostics = barrier_log(records, barrier_setting(plan['fixed']))
         if diagnostics and [r.get('schedule') for r in records if 'ordinary_finishes' in r] != record['assignments']:
             raise ValueError('Runner barrier training log differs from scheduled assignments')
@@ -256,6 +291,10 @@ def compare(base, fork, lane=None):
     a, b = [p['fixed'] for p in plans]
     if not a.get('anchor') or common(a) != common(b) or not a['deterministic']:
         raise ValueError('Require matching deterministic forks with the same anchor and settings')
+    if terminal_setting(a) != terminal_setting(b):
+        controls = [{k: v for k, v in fixed.items() if k != 'terminal_mix'} for fixed in (a, b)]
+        if None in (terminal_setting(a), terminal_setting(b)) or controls[0] != controls[1]:
+            raise ValueError('Vary only the terminal mixture and log both arms including zero')
     if barrier_setting(a) != barrier_setting(b):
         controls = [{k: v for k, v in fixed.items() if k not in ('runner_barrier', 'lane')} for fixed in (a, b)]
         if controls[0] != controls[1]:
@@ -323,7 +362,16 @@ def compare(base, fork, lane=None):
             if first_run != second_run:
                 raise ValueError('Rollouts changed in detached control')
             report['lanes'][learner]['identical_rollouts'] = len(first_run)
-        if key == 'runner_barrier' or key.endswith(('_gae', '_milestones', '_routes', '_main_credit')):
+        if key == 'terminal_mix':
+            initial = []
+            for root, plan in zip(roots, plans):
+                step = next(s for s in plan['steps'] if s['lane'] == learner)
+                first_block = read(root / f"{learner}-{step['end']:06d}.json")
+                initial.append(first_block['critic'][0])
+            if initial[0] != initial[1]:
+                raise ValueError('Actor advantages or pre-action diagnostics changed before the first update')
+            report['lanes'][learner]['initial_actor'] = initial[0]['actor_sha256']
+        if key in ('runner_barrier', 'terminal_mix') or key.endswith(('_gae', '_milestones', '_routes', '_main_credit')):
             # These are first applied after a complete rollout. Only later games
             # may change when this is the sole training intervention.
             initial_hashes = [rollouts(root, p, learner)[0] for root, p in zip(roots, plans)]
@@ -348,8 +396,11 @@ def compare(base, fork, lane=None):
             if hazard:
                 old_fatal, new_fatal = flatlines(old_rows, old), flatlines(new_rows, new)
             for seat in SIDES:
-                for group in ('transfer', *TRANSFER, 'hard'):
-                    rivals = TRANSFER if group == 'transfer' else (group,)
+                groups = {'transfer': TRANSFER}
+                if key == 'terminal_mix':
+                    groups['scripted'] = ('medium', 'guarded')
+                groups.update({opponent: (opponent,) for opponent in (*TRANSFER, 'hard')})
+                for group, rivals in groups.items():
                     start, control, treatment = [paired(games, seat, rivals) for games in (initial, old, new)]
                     comparisons.append(dict(end=end, seat=seat, group=group, games=control['games'],
                                             initial=start['wins'], baseline=control['wins'], fork=treatment['wins'],
