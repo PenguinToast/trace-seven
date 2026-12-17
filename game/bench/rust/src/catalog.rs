@@ -52,12 +52,25 @@ pub struct Card {
     pub cost: Option<i16>,
     pub advancement: Option<u8>,
     pub strength: Option<i16>,
+    #[serde(rename = "text", deserialize_with = "printed_rows")]
+    pub printed_rows: u8,
     pub memory: Option<u8>,
     pub points: Option<i8>,
     pub trash: Option<u8>,
     pub subtypes: Vec<String>,
     pub unique: bool,
     pub copies: u8,
+}
+
+// A quoted or gained subroutine is not a printed row. The native engine
+// counts the leading markers once, when it loads the printed catalog.
+fn printed_rows<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    let text = String::deserialize(d)?;
+    let rows = text
+        .lines()
+        .filter(|line| line.starts_with("[subroutine]"))
+        .count();
+    u8::try_from(rows).map_err(serde::de::Error::custom)
 }
 
 static CARDS: LazyLock<Vec<Card>> = LazyLock::new(|| {

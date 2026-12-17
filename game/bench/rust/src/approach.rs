@@ -1,7 +1,7 @@
 //! Manual priority on the way to the next piece of ice.
 use crate::catalog::{Side, card};
 use crate::game::{Action, Game, Phase};
-use crate::servers::Site;
+use crate::servers::{Installed, Site};
 
 /// After initiation, an unprotected server still has a movement window.
 pub fn start(g: &mut Game) {
@@ -33,15 +33,22 @@ fn location(g: &Game) -> Option<Site> {
     Some((run.server, true, run.position.checked_sub(1)?))
 }
 
-fn quote(g: &Game) -> Option<Action> {
-    if g.side != Side::Corp || g.phase != Phase::ApproachIce {
+pub(crate) fn quote(g: &Game, site: Site, p: &Installed) -> Option<Action> {
+    if g.side != Side::Corp || p.rezzed || g.run.as_ref()?.server != site.0 {
         return None;
     }
-    let site = location(g)?;
-    let p = g.servers.get(site)?;
+    let approached = g.phase == Phase::ApproachIce && location(g) == Some(site);
+    let special = card(p.id).id == "rime"
+        && matches!(
+            g.phase,
+            Phase::Initiation | Phase::ApproachIce | Phase::Inward | Phase::ApproachServer
+        );
+    if !approached && !special {
+        return None;
+    }
     let extra = g.resolving.is_some_and(|id| card(id).id == "tread_lightly");
-    let fee = card(p.id).cost? + if extra { 3 } else { 0 };
-    (!p.rezzed && g.credits[0] >= fee).then_some(Action {
+    let fee = crate::servers::ice_fee(g, p.id, if extra { 3 } else { 0 })?;
+    Some(Action {
         kind: "rez",
         id: Some(p.id),
         site: Some(site),
@@ -54,19 +61,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
     if g.side == Side::Runner {
         crate::rig::priority(g, out);
     } else {
-        let ice = quote(g);
-        for s in g.servers.iter() {
-            if let Some(action) = ice
-                && action.site.unwrap().0 == s.id
-            {
-                out.push(action);
-            }
-            for (i, p) in s.root.iter().enumerate() {
-                if let Some(action) = crate::corp::option(g, (s.id, false, i), p) {
-                    out.push(action);
-                }
-            }
-        }
+        crate::corp::options(g, out);
     }
     out.push(Action {
         kind: "continue",
@@ -75,17 +70,20 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
-    if !matches!(g.phase, Phase::ApproachIce | Phase::Inward) || g.run.is_none() {
-        return Err("Expected a run approach window");
-    }
     if action.kind == "rez" {
-        if quote(g) != Some(action) {
+        let site = action.site.ok_or("Missing ice target")?;
+        if !site.1 || g.servers.get(site).and_then(|p| quote(g, site, p)) != Some(action) {
             return Err("Invalid ice rez quote");
         }
+        crate::servers::check_ice_rez(g, action.id.unwrap())?;
         g.credits[0] -= action.credit_cost.unwrap();
-        g.servers.get_mut(action.site.unwrap()).unwrap().rezzed = true;
+        g.servers.get_mut(site).unwrap().rezzed = true;
+        crate::servers::after_ice_rez(g, site)?;
         g.passed = false;
         return Ok(());
+    }
+    if !matches!(g.phase, Phase::ApproachIce | Phase::Inward) || g.run.is_none() {
+        return Err("Expected a run approach window");
     }
     if action.kind != "continue" {
         return Err("Invalid approach action");
@@ -220,6 +218,24 @@ mod tests {
         }
         assert_eq!(g.phase, Phase::ApproachServer);
         assert_eq!(g.run.as_ref().unwrap().position, 0);
+    }
+
+    #[test]
+    fn rime_quotes_during_other_ice_on_the_attacked_server_only() {
+        let mut g = approach(true);
+        g.servers.sites[1].ice[0] = installed("rime");
+        g.servers.sites[2].ice[0] = installed("rime");
+        pass(&mut g);
+        let offers: Vec<_> = menu(&g)
+            .into_iter()
+            .filter(|a| a.id == Some(id("rime").unwrap()))
+            .collect();
+        assert_eq!(offers.len(), 1);
+        assert_eq!(offers[0].site, Some(("rd", true, 0)));
+        assert_eq!(offers[0].credit_cost, Some(3));
+        assert_eq!(g.apply(offers[0]), Err("Unsupported ice rez"));
+        assert_eq!(g.credits[0], 6);
+        assert!(!g.servers.sites[1].ice[0].rezzed);
     }
 
     #[test]

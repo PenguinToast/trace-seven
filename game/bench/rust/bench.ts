@@ -1,11 +1,10 @@
-/** Matched headless economy workload for the TypeScript and Rust engines. */
+/** Matched headless workloads for the TypeScript and Rust engines. */
 import { writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { Match } from '../../engine.ts'
 import { matchups } from '../neural/decks.ts'
-import { economy, randomChoice, runs } from './oracle.ts'
+import { economy, gatewayPair, randomChoice, runs } from './oracle.ts'
 
-const pairs = matchups('starter')
 const timing = { corp: { manualWindows: true }, runner: { manualWindows: true } }
 
 function run(games: number, seed: string, parallel: number, mode: 'economy' | 'runs' | 'random') {
@@ -58,10 +57,13 @@ const { values } = parseArgs({ options: {
   games: { type: 'string', default: '64' }, warmup: { type: 'string', default: '4' },
   seed: { type: 'string', default: 'speed' }, parallel: { type: 'string', default: '16' },
   output: { type: 'string' },
+  pool: { type: 'string', default: 'starter' },
   mode: { type: 'string', default: 'economy' },
 } })
 const games = Number(values.games), warmup = Number(values.warmup), parallel = Number(values.parallel)
-const { seed, mode } = values
+const { seed, mode, pool } = values
+if (pool !== 'starter' && pool !== 'gateway') throw Error('Expected --pool starter or gateway')
+const pairs = pool === 'gateway' ? [0, 1, 2, 3].map(gatewayPair) : matchups('starter')
 if (mode !== 'economy' && mode !== 'runs' && mode !== 'random') throw Error('Unknown workload')
 if (![games, warmup, parallel].every(Number.isSafeInteger) || games < 1 || warmup < 0 || parallel < 1)
   throw Error('Expected positive --games and --parallel, and nonnegative --warmup')

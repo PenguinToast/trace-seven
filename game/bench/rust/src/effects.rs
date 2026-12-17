@@ -12,15 +12,22 @@ pub fn play(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
         | "predictive_planogram"
         | "wildcat_strike"
         | "overclock"
+        | "clean_getaway"
+        | "transfer_of_wealth"
         | "tread_lightly"
         | "jailbreak" => {}
         "public_trail" | "retribution" | "mutual_favor" => {}
+        "sprint" | "hansei_review" | "fully_operational" | "neurospike" => {}
+        _ if g.side == Side::Runner => return crate::rig::event(g, slot, id),
         _ => return Err("Unsupported card effect"),
     }
     let cost = c.cost.ok_or("Unknown cost")?;
     let i = g.side as usize;
     if g.credits[i] < cost {
         return Err("Cannot pay event cost");
+    }
+    if name == "transfer_of_wealth" && g.credits[i] - cost < crate::identity::run_cost(g, "hq") {
+        return Err("Unsupported unaffordable HQ run from Transfer of Wealth");
     }
     g.credits[i] -= cost;
     g.clicks[i] -= 1;
@@ -32,6 +39,38 @@ pub fn play(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
     g.resolving = Some(id);
     g.phase = Phase::Effect;
     match name {
+        "neurospike" => {
+            crate::encounter::damage(g, usize::from(g.scored_this_turn));
+            if g.winner.is_none() {
+                finish(g)
+            }
+        }
+        "hansei_review" => {
+            g.credits[0] += 10;
+            if g.deal.corp.hand.is_empty() {
+                finish(g)
+            }
+        }
+        "sprint" => {
+            draw_corp(g, 3);
+        }
+        "fully_operational" => {
+            g.modes_left = 1 + g
+                .servers
+                .iter()
+                .filter(|s| s.id.starts_with("remote") && !s.root.is_empty() && !s.ice.is_empty())
+                .count();
+        }
+        "transfer_of_wealth" => {
+            return crate::run::initiate(
+                g,
+                Action {
+                    kind: "run",
+                    server: Some("hq"),
+                    ..Action::default()
+                },
+            );
+        }
         "wildcat_strike" => g.side = Side::Corp,
         "seamless_launch" | "retribution" | "mutual_favor" => {
             let mut targets = vec![];
@@ -44,7 +83,9 @@ pub fn play(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
             }
         }
         "public_trail" if g.credits[1] < 8 => {
-            g.tags += 1;
+            if crate::identity::public_trail_tag(g) {
+                return Ok(());
+            }
             finish(g)
         }
         "public_trail" => g.side = Side::Runner,
@@ -54,6 +95,7 @@ pub fn play(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
 }
 
 pub fn finish(g: &mut Game) {
+    let operation = g.resolving.is_some_and(|id| card(id).side.is_corp());
     if let Some(id) = g.resolving.take() {
         if card(id).side.is_corp() {
             g.archive(id, true)
@@ -63,11 +105,33 @@ pub fn finish(g: &mut Game) {
     }
     g.side = g.active;
     g.phase = Phase::Response;
+    if operation {
+        crate::identity::operation(g);
+    }
 }
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
     let name = card(g.resolving.unwrap()).id.as_str();
     match name {
+        "hansei_review" | "sprint" => {
+            for (i, &id) in g.deal.corp.hand.iter().enumerate() {
+                if g.recycled != Some(i) {
+                    out.push(Action {
+                        kind: "select",
+                        hand: Some(i),
+                        id: Some(id),
+                        purpose: Some(if name == "sprint" { "recycle" } else { "trash" }),
+                        ..Action::default()
+                    });
+                }
+            }
+        }
+        "fully_operational" => out.extend(["gain-2-credits", "draw-2-cards"].map(|mode| Action {
+            kind: "choice",
+            mode: Some(mode),
+            purpose: Some("mode"),
+            ..Action::default()
+        })),
         "mutual_favor" => {
             if g.revealed.is_some() {
                 out.extend([true, false].map(|answer| Action {
@@ -189,9 +253,59 @@ fn shuffle_stack(g: &mut Game) {
     g.deal.shuffle(false);
 }
 
+fn draw_corp(g: &mut Game, count: usize) -> bool {
+    if g.deal.draw(true, count).is_ok() {
+        return true;
+    }
+    g.winner = Some(Side::Runner);
+    g.reason = Some("exhaustion");
+    g.phase = Phase::Finished;
+    false
+}
+
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let name = card(g.resolving.ok_or("Missing event")?).id.as_str();
     match name {
+        "hansei_review" => {
+            let q = g.deal.corp.hand.remove(a.hand.ok_or("Missing HQ trash")?);
+            g.archive(q, false);
+        }
+        "sprint" => {
+            let i = a.hand.ok_or("Missing recycle target")?;
+            let Some(first) = g.recycled.take() else {
+                g.recycled = Some(i);
+                return Ok(());
+            };
+            if i == first {
+                return Err("Cannot select the same copy twice");
+            }
+            let piles = &mut g.deal.corp;
+            // Moving a card into R&D puts it on top, in selection order.
+            // The next shuffle consumes exactly the referee's random stream.
+            let one = piles.hand.remove(first);
+            let two = piles.hand.remove(i - usize::from(i > first));
+            piles.deck.extend([two, one]);
+            piles.deck.rotate_right(2);
+            if let Some(s) = &mut g.samples {
+                s.extend((2..=piles.deck.len()).rev());
+            }
+            g.deal.shuffle(true);
+        }
+        "fully_operational" => {
+            match a.mode {
+                Some("gain-2-credits") => g.credits[0] += 2,
+                Some("draw-2-cards") => {
+                    if !draw_corp(g, 2) {
+                        return Ok(());
+                    }
+                }
+                _ => return Err("Unsupported Fully Operational choice"),
+            }
+            g.modes_left -= 1;
+            if g.modes_left > 0 {
+                return Ok(());
+            }
+        }
         "mutual_favor" => {
             if let Some(id) = g.revealed.take() {
                 let hand = g.deal.runner.hand.len();
@@ -219,7 +333,10 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 let selected = a.stack_slot.map(|i| g.deal.runner.deck.remove(i));
                 shuffle_stack(g);
                 if let Some(id) = selected {
-                    if g.success && g.credits[1] >= crate::rig::price(g, id) {
+                    if g.success
+                        && crate::rig::can_install(g, id)
+                        && g.credits[1] >= crate::rig::price(g, id)
+                    {
                         g.revealed = Some(id);
                         return Ok(());
                     }
@@ -237,8 +354,8 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         "public_trail" => {
             if a.mode == Some("pay") {
                 g.credits[1] -= 8;
-            } else {
-                g.tags += 1;
+            } else if crate::identity::public_trail_tag(g) {
+                return Ok(());
             }
         }
         "seamless_launch" => {
@@ -289,4 +406,44 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     finish(g);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::id;
+    use crate::menu::test_game;
+
+    #[test]
+    fn sprint_removes_original_slots_only_after_both_picks() {
+        let mut g = test_game(Side::Corp, &["sprint", "tithe", "tithe"], 3, 5);
+        g.deal.corp.deck = [
+            "hedge_fund",
+            "send_a_message",
+            "palisade",
+            "offworld_office",
+        ]
+        .map(|name| id(name).unwrap())
+        .into();
+        let mut out = Vec::new();
+        g.actions(&mut out);
+        g.apply(*out.iter().find(|a| a.id == id("sprint").ok()).unwrap())
+            .unwrap();
+        g.actions(&mut out);
+        assert_eq!(out.len(), 5);
+        let before = g.deal.corp.hand.clone();
+        let mut expected = vec![before[1], before[3], g.deal.corp.deck[0]];
+        g.deal.chance.clone().shuffle(&mut expected);
+        g.apply(out[3]).unwrap();
+        assert_eq!(g.deal.corp.hand, before);
+        g.actions(&mut out);
+        assert_eq!(
+            out.iter().map(|a| a.hand.unwrap()).collect::<Vec<_>>(),
+            vec![0, 1, 2, 4]
+        );
+        g.apply(out[1]).unwrap();
+        assert_eq!(g.deal.corp.deck, expected);
+        assert_eq!(g.deal.corp.hand, vec![before[0], before[2], before[4]]);
+        assert_eq!(g.phase, Phase::Response);
+    }
 }

@@ -34,6 +34,8 @@ pub enum Phase {
     RigChoice,
     Trigger,
     CorpTrigger,
+    Identity,
+    Teia,
 }
 
 impl Phase {
@@ -56,6 +58,8 @@ impl Phase {
             | Self::Toll
             | Self::RigChoice
             | Self::Trigger
+            | Self::Identity
+            | Self::Teia
             | Self::CorpTrigger => "choice",
             Self::ApproachServer => "approach-server",
             Self::SelectAccess
@@ -91,16 +95,18 @@ pub struct Action {
     pub kind: &'static str,
     pub id: Option<CardId>,
     pub hand: Option<usize>,
+    pub fixed_server: Option<&'static str>,
     pub rig: Option<usize>,
     pub site: Option<(&'static str, bool, usize)>,
     pub ability_index: Option<u8>,
+    pub ability_mode: Option<&'static str>,
     pub access: Option<&'static str>,
     pub dynamic: Option<&'static str>,
     pub mode: Option<&'static str>,
     pub purpose: Option<&'static str>,
     pub answer: Option<bool>,
     pub contribution: Option<i16>,
-    pub break_count: Option<u8>,
+    pub break_count: Option<u16>,
     pub sub_index: Option<u8>,
     pub boost_credits: Option<i16>,
     pub trigger: Option<&'static str>,
@@ -132,9 +138,11 @@ pub struct Game {
     pub credits: [i16; 2],
     pub clicks: [u8; 2],
     pub points: [u8; 2],
+    pub(crate) scored_this_turn: u8,
     pub discard: [Vec<CardId>; 2],
     pub goals: [u8; 2],
     pub identities: [CardId; 2],
+    pub identity: crate::identity::Abilities,
     pub rig: crate::rig::Rig,
     pub servers: crate::servers::Servers,
     pub run: Option<crate::run::Run>,
@@ -143,6 +151,8 @@ pub struct Game {
     pub passed: bool,
     pub scored: [Vec<CardId>; 2],
     pub resolving: Option<CardId>,
+    pub(crate) recycled: Option<usize>,
+    pub(crate) modes_left: usize,
     pub revealed: Option<CardId>,
     pub(crate) samples: Option<Vec<usize>>,
     // Corp operations are public. Ordinary discards from HQ are facedown.
@@ -165,8 +175,10 @@ impl Game {
             credits: [5; 2],
             clicks: [0; 2],
             points: [0; 2],
+            scored_this_turn: 0,
             goals: [corp.goal, runner.goal],
             identities: [corp.identity, runner.identity],
+            identity: Default::default(),
             discard: Default::default(),
             archives_public: Vec::new(),
             selected: Vec::new(),
@@ -178,6 +190,8 @@ impl Game {
             passed: false,
             scored: Default::default(),
             resolving: None,
+            recycled: None,
+            modes_left: 0,
             revealed: None,
             samples: None,
         })
@@ -199,10 +213,15 @@ impl Game {
     }
 
     pub fn visible_hand(&self, owner: Side) -> impl Iterator<Item = Option<CardId>> + '_ {
-        let breach = self
-            .run
-            .as_ref()
-            .filter(|r| r.server == "hq" && owner.is_corp() && r.total > 0);
+        let breach = self.run.as_ref().filter(|r| {
+            r.server == "hq"
+                && owner.is_corp()
+                && r.total > 0
+                && matches!(
+                    self.phase,
+                    Phase::Access | Phase::SelectAccess | Phase::Agenda | Phase::Funding
+                )
+        });
         self.hand(owner).iter().enumerate().map(move |(i, &id)| {
             (self.side == owner || breach.is_some_and(|r| r.seen_hq(i))).then_some(id)
         })
@@ -264,11 +283,17 @@ impl Game {
                             ..basic("purge")
                         });
                     }
+                    crate::identity::abilities(self, out);
                     crate::corp::options(self, out);
                 } else {
                     for server in self.servers.iter() {
+                        let price = crate::identity::run_cost(self, server.id);
+                        if self.credits[1] < price {
+                            continue;
+                        }
                         out.push(Action {
                             server: Some(server.id),
+                            credit_cost: (price > 0).then_some(price),
                             ..basic("run")
                         });
                     }
@@ -278,9 +303,12 @@ impl Game {
                             ..basic("remove-tag")
                         });
                     }
+                    crate::identity::abilities(self, out);
                     crate::rig::options(self, out);
                 }
             }
+            Phase::Identity => crate::identity::choices(self, out),
+            Phase::Teia => crate::servers::teia_options(self, out),
             Phase::Finished => {}
             Phase::Replace => crate::servers::replacements(self, out),
             Phase::Program => crate::rig::replacements(self, out),
@@ -296,6 +324,7 @@ impl Game {
     }
 
     fn start(&mut self, side: Side) {
+        self.scored_this_turn = 0;
         if side == Side::Runner {
             self.success = false
         }
@@ -335,14 +364,18 @@ impl Game {
                 }
                 if self.active == Side::Runner {
                     crate::rig::runner_start(self)?;
-                    if self.phase == Phase::Trigger {
+                    crate::identity::runner_start(self)?;
+                    if matches!(self.phase, Phase::Trigger | Phase::Identity) {
                         return Ok(());
                     }
                 }
                 self.after_start();
             }
             Phase::Response => self.phase = Phase::Action,
-            Phase::End => self.start(self.active.other()),
+            Phase::End => {
+                crate::identity::turn_end(self);
+                self.start(self.active.other());
+            }
             _ => unreachable!(),
         }
         Ok(())
@@ -384,7 +417,7 @@ impl Game {
         if side.is_corp() {
             crate::corp::hand_limit(self)
         } else {
-            5
+            self.rig.hand_limit()
         }
     }
 
@@ -405,6 +438,8 @@ impl Game {
         let (gain, draw, lose) = match card(id).id.as_str() {
             "hedge_fund" | "sure_gamble" => (9, 0, 0),
             "government_subsidy" => (15, 0, 0),
+            "your_digital_life" => ((self.deal.corp.hand.len() - 1) as i16, 0, 0),
+            "nanomanagement" => (0, 0, 0),
             "creative_commission" => (5, 0, 1),
             "vrcation" => (0, 4, 1),
             _ => return crate::effects::play(self, slot, id),
@@ -422,8 +457,14 @@ impl Game {
         self.discard[player].push(id);
         self.credits[player] += gain - cost;
         self.clicks[player] = self.clicks[player].saturating_sub(1 + lose);
+        if card(id).id == "nanomanagement" {
+            self.clicks[player] += 2;
+        }
         if draw != 0 {
             self.deal.draw(self.side.is_corp(), draw)?;
+        }
+        if self.side.is_corp() {
+            crate::identity::operation(self);
         }
         Ok(())
     }
@@ -433,6 +474,15 @@ impl Game {
     pub fn apply(&mut self, a: Action) -> Result<(), &'static str> {
         let corp = self.side.is_corp();
         let seat = self.side as usize;
+        if self.phase == Phase::Identity {
+            return crate::identity::resolve(self, a);
+        }
+        if self.phase == Phase::Teia {
+            return crate::servers::teia_resolve(self, a);
+        }
+        if self.run.is_some() && a.kind == "ability" && a.id == Some(self.identities[1]) {
+            return Err("Unsupported mid-run identity installation");
+        }
         if self.phase == Phase::RigChoice {
             return crate::rig::resolve(self, a);
         }
@@ -448,7 +498,7 @@ impl Game {
         if matches!(self.phase, Phase::Break | Phase::BreakerFunding) {
             return crate::breakers::apply(self, a);
         }
-        if a.dynamic.is_some() && !corp {
+        if a.dynamic.is_some() && a.dynamic != Some("resource-action") && !corp {
             crate::rig::pay(self, a)?;
             self.passed = false;
             return Ok(());
@@ -475,6 +525,7 @@ impl Game {
             }
             (Phase::Start | Phase::Response | Phase::End, "continue") => self.pass()?,
             (Phase::Action, "end-turn") if self.clicks[seat] == 0 => {
+                crate::identity::action_end(self);
                 self.phase = if self.hand(self.side).len() > self.hand_limit(self.side) {
                     Phase::Discard
                 } else {
@@ -503,6 +554,9 @@ impl Game {
                     "play" => self.operation(a)?,
                     "run" if !corp => return crate::run::initiate(self, a),
                     "advance" if corp => crate::servers::advance(self, a)?,
+                    "ability" if a.id == Some(self.identities[seat]) => {
+                        crate::identity::activate(self)?
+                    }
                     "ability" if !corp => crate::rig::activate(self, a)?,
                     "ability" => crate::corp::apply(self, a)?,
                     "remove-tag" if !corp && self.tags > 0 && self.credits[1] >= 2 => {

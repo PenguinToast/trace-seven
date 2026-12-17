@@ -1,10 +1,29 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { decks, validate } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { matchups } from '../neural/decks.ts'
-import { trace } from './oracle.ts'
+import { gatewayPair, trace } from './oracle.ts'
 
 const starter = matchups('starter')[0]
+
+test('Gateway shards preserve the four registered matchups even with a shared Runner identity', () => {
+  const pairs = [['built', 'conduit'], ['built', 'docklands'], ['mirror', 'conduit'], ['mirror', 'docklands']]
+  for (const [index, [corp, runner]] of pairs.entries()) {
+    const pair = gatewayPair(index)
+    assert.deepEqual(pair, [decks[corp], decks[runner]])
+    assert.deepEqual(gatewayPair(index + 28), pair)
+    for (const deck of pair) {
+      assert.equal(deck.format, 'system_gateway')
+      assert.deepEqual(validate(deck), [])
+    }
+    const [header, opening] = trace(pair, { seed: 'gateway-a', index, mode: 'random', limit: 1 })
+    assert.ok(header.type === 'game' && header.seed === 'gateway-a/' + index)
+    assert.ok(opening.type === 'step')
+    assert.equal(opening.state.corp.goal, 7)
+    assert.equal(opening.state.runner.goal, 7)
+  }
+})
 
 test('Economy traces cover both redraws, timing stops, mandatory draws and ordinary discard choices', () => {
   for (let index = 0; index < 4; index++) {

@@ -4,6 +4,7 @@
  *
  * node --experimental-strip-types bench/rust/oracle.ts --mode economy --pool starter --games 4
  * node --experimental-strip-types bench/rust/oracle.ts --mode runs --pool starter --games 2
+ * node --experimental-strip-types bench/rust/oracle.ts --mode random --pool gateway --seed gateway-a --games 32
  * node --experimental-strip-types bench/rust/oracle.ts --mode random --pool varied --seed audit --limit 6000
  * --decks PATH (or - for stdin) accepts [corp,runner] or {corp,runner} registered deck objects.
  */
@@ -11,7 +12,7 @@ import { createHmac } from 'node:crypto'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { cards, validate, type Deck } from '../../catalog.ts'
+import { cards, decks, validate, type Deck } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { canPair } from '../../lists.ts'
 import type { Action, Face, Player, View } from '../../types.ts'
@@ -21,6 +22,15 @@ type Pair = [Deck, Deck]
 type Mode = 'economy' | 'runs' | 'random'
 type Options = { seed: string; index: number; mode: Mode; limit: number }
 const id = (f: Face) => f.id ?? null
+
+// Both Runner lists share an identity. Cycle through registrations by name
+// and absolute game index so a shard keeps the same pair and seed.
+const gateway = ['built', 'mirror'].flatMap(corp =>
+  ['conduit', 'docklands'].map<Pair>(runner => [decks[corp], decks[runner]]))
+
+export function gatewayPair(index: number) {
+  return gateway[index % gateway.length]
+}
 
 function catalog(corp: Deck, runner: Deck) {
   const ids = new Set([corp.identity, runner.identity, ...Object.keys(corp.cards), ...Object.keys(runner.cards)])
@@ -140,7 +150,7 @@ export function randomChoice(seed: string, step: number, actions: Action[]) {
   return Math.floor(word / 2 ** 32 * actions.length)
 }
 
-export function* trace([corp, runner]: Pair, options: Options) {
+export function* trace([corp, runner]: Pair, options: Options, policy?: (v: View) => number) {
   const { index, mode, limit } = options
   const seed = options.seed + '/' + index
   const chance: [number, number][] = []
@@ -160,7 +170,7 @@ export function* trace([corp, runner]: Pair, options: Options) {
   let step = 0, lastRunnerAction = -1
   while (!game.winner && step < limit) {
     const side = game.actingSeat, v = game.project(side)
-    const choice = mode === 'random' ? randomChoice(seed, step, v.actions) :
+    const choice = policy ? policy(v) : mode === 'random' ? randomChoice(seed, step, v.actions) :
       mode === 'runs' ? runs(v, index, lastRunnerAction) : economy(v, index)
     if (side === 'runner' && v.phase === 'action') lastRunnerAction = v.turn
     const action = v.actions[choice]
@@ -195,11 +205,11 @@ async function main() {
   if (![start, games, limit, start + games].every(Number.isSafeInteger) || start < 0 || games < 1 || limit < 1)
     throw Error('Expected nonnegative --start and positive --games and --limit')
   if (mode !== 'economy' && mode !== 'runs' && mode !== 'random') throw Error('Expected --mode economy, runs or random')
-  if (pool !== 'starter' && pool !== 'varied' && pool !== 'standard') throw Error('Unknown pool')
+  if (pool !== 'starter' && pool !== 'varied' && pool !== 'standard' && pool !== 'gateway') throw Error('Unknown pool')
   const fixed = values.decks ? custom(values.decks) : undefined
-  const width = fixed ? 1 : matchups(pool).length
+  const width = fixed || pool === 'gateway' ? 1 : matchups(pool).length
   for (let index = start; index < start + games; index++) {
-    const pair = fixed ?? matchups(pool, Math.floor(index / width))[index % width]
+    const pair = fixed ?? (pool === 'gateway' ? gatewayPair(index) : matchups(pool, Math.floor(index / width))[index % width])
     for (const event of trace(pair, { seed, index, mode, limit }))
       if (!process.stdout.write(JSON.stringify(event) + '\n')) await once(process.stdout, 'drain')
   }

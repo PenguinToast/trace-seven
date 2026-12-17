@@ -22,6 +22,11 @@ pub struct Installed {
 }
 
 impl Installed {
+    /// Faceup installed agendas are public without being rezzed.
+    pub(crate) fn faceup(&self) -> bool {
+        card(self.id).id == "sacrifice_zone_expansion"
+    }
+
     pub(crate) fn projection(&self, remote: bool, viewer: Option<Side>) -> Value {
         let mut face = json!({"id":null});
         if self.advancement > 0 {
@@ -32,7 +37,7 @@ impl Installed {
         }
         // Counters are observable even on an unrezzed root. Its printed
         // advancement requirement, like ice strength, would leak its identity.
-        if !self.rezzed && viewer == Some(Side::Runner) {
+        if !self.rezzed && !self.faceup() && viewer == Some(Side::Runner) {
             if self.seen {
                 face["seenId"] = json!(card(self.id).id);
             }
@@ -40,19 +45,22 @@ impl Installed {
         }
         let c = card(self.id);
         face["id"] = json!(c.id);
-        face[if self.rezzed { "rezzed" } else { "facedown" }] = json!(true);
+        if !self.faceup() {
+            face[if self.rezzed { "rezzed" } else { "facedown" }] = json!(true);
+        }
         if let Some(n) = c.advancement {
             face["advancement"] = json!(n);
         }
         if c.kind == Kind::Ice {
-            let bonus = if remote && c.id == "palisade" { 2 } else { 0 };
-            face["strength"] = json!(c.strength.unwrap_or(0) + bonus);
-            let rows = match c.id.as_str() {
-                "bran_1_0" => 3,
-                "tithe" | "karuna" | "whitespace" => 2,
-                _ => 1,
+            let bonus = match c.id.as_str() {
+                "palisade" if remote => 2,
+                "akhet" if self.advancement >= 3 => 3,
+                "pharos" if self.advancement >= 3 => 5,
+                "colossus" | "logjam" | "tree_line" => i16::from(self.advancement),
+                _ => 0,
             };
-            face["subs"] = json!(vec![[0, 0]; rows]);
+            face["strength"] = json!(c.strength.unwrap_or(0) + bonus);
+            face["subs"] = json!(vec![[0, 0]; usize::from(c.printed_rows)]);
         }
         face
     }
@@ -71,6 +79,7 @@ struct Pending {
     hand: usize,
     site: usize,
     ice: bool,
+    teia: bool,
     // Original row indices. Mandatory replacements precede voluntary picks.
     trash: Vec<usize>,
 }
@@ -82,8 +91,17 @@ impl Pending {
     }
 
     fn affordable(&self, g: &Game) -> bool {
-        !self.ice || (self.row(&g.servers).len() - self.trash.len()) as i16 <= g.credits[0]
+        self.teia
+            || !self.ice
+            || (self.row(&g.servers).len() - self.trash.len()) as i16 <= g.credits[0]
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Teia {
+    Offer(&'static str),
+    NoScore(&'static str),
+    Spent,
 }
 
 #[derive(Debug, Clone)]
@@ -91,10 +109,14 @@ pub struct Servers {
     pub sites: Vec<Server>,
     last_remote: usize,
     pending: Option<Pending>,
+    teia: Option<(u32, Teia)>,
     // Agenda copy in a score area, plus the window or breach to resume.
     pub(crate) agenda: Option<(CardId, Phase)>,
     // Use stable server names because a final payout can remove a remote.
     pub(crate) campaigns: Vec<Site>,
+    pub(crate) agenda_turn: Option<u32>,
+    // Only one agenda per server. Clear this mark when a new copy is installed.
+    sacrifice_bonus: Vec<(&'static str, u32)>,
 }
 
 impl Default for Servers {
@@ -111,13 +133,23 @@ impl Default for Servers {
             sites,
             last_remote: 0,
             pending: None,
+            teia: None,
             agenda: None,
             campaigns: Vec::new(),
+            agenda_turn: None,
+            sacrifice_bonus: Vec::new(),
         }
     }
 }
 
 impl Servers {
+    // Only one agenda can occupy a remote. Tracking its server keeps the
+    // restriction intact when a neighboring upgrade is trashed.
+    pub(crate) fn teia_no_score(&self, site: Site, serial: u32) -> bool {
+        !site.1
+            && matches!(self.teia, Some((turn, Teia::NoScore(server))) if turn == serial && server == site.0)
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = &Server> {
         self.sites.iter()
     }
@@ -133,8 +165,12 @@ impl Servers {
         self.agenda.map(|(id, _)| id)
     }
 
-    pub fn replacement_focus(&self) -> Value {
-        Self::focus(self.replacement_id())
+    pub fn replacement_focus(&self, g: &Game) -> Value {
+        let mut face = Self::focus(self.replacement_id());
+        if let Some(n) = self.replacement_id().and_then(|id| requirement(g, id)) {
+            face["advancement"] = json!(n);
+        }
+        face
     }
 
     pub fn agenda_focus(&self) -> Value {
@@ -184,17 +220,140 @@ impl Servers {
         old
     }
 
-    pub fn projection(&self, viewer: Option<Side>) -> Value {
+    pub fn projection(&self, g: &Game, viewer: Option<Side>) -> Value {
         self.sites
             .iter()
             .enumerate()
             .map(|(i, s)| {
                 let row = |cards: &[Installed]| -> Value {
-                    cards.iter().map(|c| c.projection(i >= 3, viewer)).collect()
+                    cards
+                        .iter()
+                        .map(|p| {
+                            let mut face = p.projection(i >= 3, viewer);
+                            if !p.rezzed && viewer == Some(Side::Runner) {
+                                return face;
+                            }
+                            if let Some(n) = requirement(g, p.id) {
+                                face["advancement"] = json!(n);
+                            }
+                            let c = card(p.id);
+                            let bonus = match c.id.as_str() {
+                                "bathynomus" if s.id == "archives" => 3,
+                                "boto" if g.points[0].max(g.points[1]) >= 4 => 2,
+                                "capacitor" if g.tags > 0 => 2,
+                                "hagen" => {
+                                    -(g.rig
+                                        .pieces
+                                        .iter()
+                                        .filter(|q| has_subtype(card(q.id), "icebreaker"))
+                                        .count() as i16)
+                                }
+                                "scatter_field" if s.ice.len() == 1 => 4,
+                                _ => return face,
+                            };
+                            face["strength"] = json!(c.strength.unwrap_or(0) + bonus);
+                            face
+                        })
+                        .collect()
                 };
                 json!({"id":s.id,"ice":row(&s.ice),"root":row(&s.root)})
             })
             .collect()
+    }
+}
+
+fn has_subtype(c: &Card, name: &str) -> bool {
+    c.subtypes.iter().any(|s| s == name)
+}
+
+pub fn requirement(g: &Game, id: CardId) -> Option<u8> {
+    let c = card(id);
+    // The native subset has no core damage or bad publicity.
+    match c.id.as_str() {
+        "blood_in_the_water" => Some(g.hand(Side::Runner).len() as u8),
+        "freedom_of_information" => Some(c.advancement?.saturating_sub(g.tags)),
+        _ => c.advancement,
+    }
+}
+
+pub(crate) fn after_ice_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    if card(g.servers.get(site).ok_or("No rezzed ice")?.id).id == "ping"
+        && g.run.as_ref().is_some_and(|r| r.server == site.0)
+    {
+        if card(g.identities[0]).id == "nbn_reality_plus" {
+            return Err("Unsupported tag bonus on rez");
+        }
+        g.tags += 1;
+    }
+    Ok(())
+}
+
+pub(crate) fn check_ice_rez(g: &Game, id: CardId) -> Result<(), &'static str> {
+    let c = card(id);
+    if !matches!(
+        c.id.as_str(),
+        "bran_1_0"
+            | "diviner"
+            | "karuna"
+            | "palisade"
+            | "tithe"
+            | "whitespace"
+            | "funhouse"
+            | "ping"
+            | "pharos"
+            | "ballista"
+    ) {
+        return Err("Unsupported ice rez");
+    }
+    if (g.run.is_some()
+        && card(g.identities[0]).id == "thunderbolt_armaments_peace_through_power"
+        && (has_subtype(c, "ap") || has_subtype(c, "destroyer")))
+        || card(g.identities[1]).id == "barry_baz_wong_tri_maf_veteran"
+    {
+        return Err("Unsupported ice rez identity trigger");
+    }
+    Ok(())
+}
+
+/// The price is quoted even when resolving the chosen rez is unsupported.
+pub(crate) fn ice_fee(g: &Game, id: CardId, extra: i16) -> Option<i16> {
+    let c = card(id);
+    let defenses = || g.servers.iter().flat_map(|s| s.ice.iter());
+    let reduction = match c.id.as_str() {
+        "bloop" if !defenses().any(|p| p.rezzed && has_subtype(card(p.id), "harmonic")) => {
+            return None;
+        }
+        "ivik" => defenses()
+            .filter(|p| p.rezzed && has_subtype(card(p.id), "code gate"))
+            .count() as i16,
+        "reverb" => defenses().filter(|p| !p.rezzed).count() as i16 - 1,
+        _ => 0,
+    };
+    let fee = (c.cost? + extra - reduction).max(0);
+    let discount = if c.id == "biawak" && !g.scored[0].is_empty() {
+        10
+    } else {
+        0
+    };
+    (g.credits[0] + discount >= fee).then_some(fee)
+}
+
+/// Installs are independent of access. Interrupt before the engine would
+/// need to resolve an unimplemented ambush or quote an extra steal cost.
+pub(crate) fn supported_access(id: CardId, installed: bool) -> bool {
+    match card(id).id.as_str() {
+        "cerebral_overwriter" | "chekist_scion" | "mr_hendrik" => !installed,
+        "behold"
+        | "byte"
+        | "esca"
+        | "ganked"
+        | "increased_drop_rates"
+        | "mavirus"
+        | "nightmare_archive"
+        | "bellona"
+        | "melies_city_luxury_line"
+        | "sds_drone_deployment" => false,
+        _ => true,
     }
 }
 
@@ -243,6 +402,10 @@ pub fn quotes(g: &Game, play: Action, out: &mut Vec<Action>) {
 /// Pay the click when the destination is chosen. The card remains in HQ
 /// until every required and optional trash decision has been made.
 pub fn install(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    install_from_hand(g, a, false)
+}
+
+fn install_from_hand(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static str> {
     let slot = a.hand.ok_or("Missing Corp hand reference")?;
     let id = *g
         .deal
@@ -251,9 +414,10 @@ pub fn install(g: &mut Game, a: Action) -> Result<(), &'static str> {
         .get(slot)
         .ok_or("Invalid Corp hand reference")?;
     let c = card(id);
-    let dest = a.server.ok_or("Missing install destination")?;
+    let dest =
+        (if teia { a.fixed_server } else { a.server }).ok_or("Missing install destination")?;
     if g.side != Side::Corp
-        || g.clicks[0] == 0
+        || (!teia && g.clicks[0] == 0)
         || a.id != Some(id)
         || !location(c, dest)
         || g.servers.pending.is_some()
@@ -261,25 +425,15 @@ pub fn install(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Err("Invalid Corp installation");
     }
     if !matches!(
-        c.id.as_str(),
-        "offworld_office"
-            | "send_a_message"
-            | "superconducting_hub"
-            | "orbital_superiority"
-            | "nico_campaign"
-            | "urtica_cipher"
-            | "regolith_mining_license"
-            | "manegarm_skunkworks"
-            | "amaze_amusements"
-            | "bran_1_0"
-            | "diviner"
-            | "karuna"
-            | "palisade"
-            | "tithe"
-            | "whitespace"
-            | "funhouse"
+        c.kind,
+        Kind::Agenda | Kind::Ice | Kind::Upgrade | Kind::Asset
     ) {
-        return Err("Unimplemented Corp installation");
+        return Err("Not a Corp install");
+    }
+    // All installs here come from HQ. Stoke the Embers only triggers
+    // when installed from somewhere else.
+    if card(g.identities[0]).id == "bangun_when_disaster_strikes" && c.kind == Kind::Agenda {
+        return Err("Unsupported Bangun agenda install");
     }
     let ice = c.kind == Kind::Ice;
     let (site, fee) = if dest == "new" {
@@ -296,7 +450,7 @@ pub fn install(g: &mut Game, a: Action) -> Result<(), &'static str> {
         let s = &g.servers.sites[i];
         (i, if ice { s.ice.len() as i16 } else { 0 })
     };
-    if a.credit_cost != Some(fee) {
+    if !teia && a.credit_cost != Some(fee) {
         return Err("Invalid install quote");
     }
     if dest == "new" {
@@ -308,18 +462,23 @@ pub fn install(g: &mut Game, a: Action) -> Result<(), &'static str> {
             root: vec![],
         });
     }
-    g.clicks[0] -= 1;
+    if !teia {
+        g.clicks[0] -= 1;
+    }
     let mut pending = Pending {
         id,
         hand: slot,
         site,
         ice,
+        teia,
         trash: Vec::new(),
     };
-    if !ice && c.kind != Kind::Upgrade {
-        // The starter and boosted lists have no Region upgrades.
+    if !ice {
         for (i, p) in g.servers.sites[site].root.iter().enumerate() {
-            if card(p.id).kind != Kind::Upgrade {
+            let old = card(p.id);
+            if (c.kind != Kind::Upgrade && old.kind != Kind::Upgrade)
+                || (has_subtype(c, "region") && has_subtype(old, "region"))
+            {
                 pending.trash.push(i);
             }
         }
@@ -387,8 +546,8 @@ pub fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
             return Ok(());
         }
     }
-    finish(g, pending);
     g.phase = Phase::Response;
+    finish(g, pending);
     Ok(())
 }
 
@@ -397,15 +556,19 @@ fn finish(g: &mut Game, mut pending: Pending) {
     // continues to address the copy shown to the player.
     for &i in &pending.trash {
         let old = &pending.row(&g.servers)[i];
-        g.archive(old.id, old.rezzed);
+        g.archive(old.id, old.rezzed || old.faceup());
     }
     let s = &mut g.servers.sites[pending.site];
+    let faceup = card(pending.id).id == "sacrifice_zone_expansion";
+    if faceup {
+        g.servers.sacrifice_bonus.retain(|&(site, _)| site != s.id);
+    }
     let row = if pending.ice { &mut s.ice } else { &mut s.root };
     pending.trash.sort_unstable();
     for &i in pending.trash.iter().rev() {
         row.remove(i);
     }
-    if pending.ice {
+    if pending.ice && !pending.teia {
         g.credits[0] -= row.len() as i16;
     }
     g.deal.corp.hand.remove(pending.hand);
@@ -415,13 +578,136 @@ fn finish(g: &mut Game, mut pending: Pending) {
         advancement: 0,
         credit: 0,
         serial: g.serial,
-        seen: false,
+        seen: faceup,
     });
+    let server = s.id;
+    if pending.site < 3 || card(g.identities[0]).id != "a_teia_ip_recovery" {
+        return;
+    }
+    if pending.teia {
+        let restriction = if card(pending.id).kind == Kind::Agenda {
+            Teia::NoScore(server)
+        } else {
+            Teia::Spent
+        };
+        g.servers.teia = Some((g.serial, restriction));
+    } else if let Some((turn, status)) = g.servers.teia
+        && turn == g.serial
+    {
+        // Replacing a bonus agenda with another card removes the restriction.
+        if matches!(card(pending.id).kind, Kind::Agenda | Kind::Asset)
+            && matches!(status, Teia::NoScore(target) if server == target)
+        {
+            g.servers.teia = Some((g.serial, Teia::Spent));
+        }
+    } else {
+        let target = g
+            .servers
+            .iter()
+            .skip(3)
+            .find(|s| s.id != server)
+            .map_or("new", |s| s.id);
+        // The first remote install consumes the opportunity even with no
+        // eligible follow-up and even if the Corp declines.
+        let offer = g.deal.corp.hand.iter().any(|&id| teia_eligible(id, target));
+        g.servers.teia = Some((
+            g.serial,
+            if offer {
+                Teia::Offer(target)
+            } else {
+                Teia::Spent
+            },
+        ));
+        if offer {
+            g.phase = Phase::Teia;
+        }
+    }
+}
+
+fn teia_eligible(id: CardId, server: &str) -> bool {
+    let c = card(id);
+    matches!(
+        c.kind,
+        Kind::Ice | Kind::Asset | Kind::Agenda | Kind::Upgrade
+    ) && location(c, server)
+}
+
+fn teia_pick(id: CardId, hand: usize, server: &'static str) -> Action {
+    Action {
+        kind: "select",
+        purpose: Some("install"),
+        hand: Some(hand),
+        id: Some(id),
+        fixed_server: Some(server),
+        ..Action::default()
+    }
+}
+
+fn teia_decline() -> Action {
+    Action {
+        purpose: Some("install"),
+        ..decline()
+    }
+}
+
+pub(crate) fn teia_options(g: &Game, out: &mut Vec<Action>) {
+    let Some((_, Teia::Offer(server))) = g.servers.teia else {
+        return;
+    };
+    for (hand, &id) in g.deal.corp.hand.iter().enumerate() {
+        if teia_eligible(id, server) {
+            out.push(teia_pick(id, hand, server));
+        }
+    }
+    out.push(teia_decline());
+}
+
+pub(crate) fn teia_resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let Some((turn, Teia::Offer(server))) = g.servers.teia else {
+        return Err("Missing A Teia install");
+    };
+    if g.phase != Phase::Teia || g.side != Side::Corp || turn != g.serial {
+        return Err("Invalid A Teia window");
+    }
+    if a == teia_decline() {
+        g.servers.teia = Some((turn, Teia::Spent));
+        g.phase = Phase::Response;
+        return Ok(());
+    }
+    let hand = a.hand.ok_or("Missing A Teia slot")?;
+    let &id = g.deal.corp.hand.get(hand).ok_or("Invalid A Teia slot")?;
+    if !teia_eligible(id, server) || a != teia_pick(id, hand, server) {
+        return Err("Invalid A Teia install");
+    }
+    install_from_hand(g, a, true)?;
+    if g.phase == Phase::Teia {
+        g.phase = Phase::Response;
+    }
+    Ok(())
 }
 
 fn advanceable(p: &Installed) -> bool {
     let c = card(p.id);
-    c.kind == Kind::Agenda || c.id == "urtica_cipher"
+    c.kind == Kind::Agenda
+        || matches!(
+            c.id.as_str(),
+            "akhet"
+                | "cerebral_overwriter"
+                | "charlotte_cacador"
+                | "chekist_scion"
+                | "clearinghouse"
+                | "colossus"
+                | "drago_ivanov"
+                | "idiosyncresis"
+                | "logjam"
+                | "mestnichestvo"
+                | "pharos"
+                | "syailendra"
+                | "tree_line"
+                | "ubiquitous_vig"
+                | "urtica_cipher"
+                | "vladisibirsk_city_grid"
+        )
 }
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
@@ -429,25 +715,25 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         return;
     }
     for s in g.servers.iter() {
-        for (i, p) in s.root.iter().enumerate() {
-            if advanceable(p) {
-                out.push(Action {
-                    kind: "advance",
-                    id: Some(p.id),
-                    site: Some((s.id, false, i)),
-                    credit_cost: Some(1),
-                    ..Action::default()
-                });
+        for (ice, row) in [(true, &s.ice), (false, &s.root)] {
+            for (i, p) in row.iter().enumerate() {
+                if advanceable(p) {
+                    out.push(Action {
+                        kind: "advance",
+                        id: Some(p.id),
+                        site: Some((s.id, ice, i)),
+                        credit_cost: Some(1),
+                        ..Action::default()
+                    });
+                }
             }
         }
     }
 }
 
 pub fn advance(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    let p = a
-        .site
-        .and_then(|site| g.servers.get_mut(site))
-        .ok_or("Missing advancement target")?;
+    let site = a.site.ok_or("Missing advancement target")?;
+    let p = g.servers.get(site).ok_or("Missing advancement target")?;
     if g.side != Side::Corp
         || g.clicks[0] == 0
         || g.credits[0] < 1
@@ -457,9 +743,26 @@ pub fn advance(g: &mut Game, a: Action) -> Result<(), &'static str> {
     {
         return Err("Invalid advancement");
     }
+    let identity = card(g.identities[0]).id.as_str();
+    let weyland = p.advancement == 0 && identity == "weyland_consortium_built_to_last";
+    let sacrifice = p.faceup() && !g.servers.sacrifice_bonus.contains(&(site.0, g.serial));
+    if sacrifice && (weyland || identity == "the_zwicky_group_invisible_hands") {
+        return Err("Unsupported agenda advancement triggers");
+    }
+    let p = g.servers.get_mut(site).unwrap();
     p.advancement = p.advancement.checked_add(1).ok_or("Too many counters")?;
     g.clicks[0] -= 1;
     g.credits[0] -= 1;
+    if weyland {
+        g.credits[0] += 2;
+    }
+    if sacrifice {
+        g.servers
+            .sacrifice_bonus
+            .retain(|&(_, turn)| turn == g.serial);
+        g.servers.sacrifice_bonus.push((site.0, g.serial));
+        g.credits[0] += 3;
+    }
     Ok(())
 }
 
@@ -492,6 +795,181 @@ mod tests {
     }
 
     #[test]
+    fn teia_filters_hq_preserves_copy_order_and_only_blocks_the_bonus_agenda() {
+        let mut g = position(&[
+            "diviner",
+            "the_red_room",
+            "offworld_office",
+            "hedge_fund",
+            "flagship",
+            "offworld_office",
+        ]);
+        g.identities[0] = id("a_teia_ip_recovery").unwrap();
+        let first = *installs(&g, 0).last().unwrap();
+        g.apply(first).unwrap();
+        assert_eq!(g.phase, Phase::Teia);
+        let mut menu = Vec::new();
+        g.actions(&mut menu);
+        let office = id("offworld_office").unwrap();
+        assert_eq!(
+            menu,
+            [
+                teia_pick(office, 1, "new"),
+                teia_pick(office, 4, "new"),
+                teia_decline()
+            ]
+        );
+        assert!(g.apply(teia_pick(office, 1, "remote1")).is_err());
+        g.apply(menu[1]).unwrap();
+        assert_eq!((g.phase, g.clicks[0]), (Phase::Response, 2));
+        let site = ("remote2", false, 0);
+        g.servers.get_mut(site).unwrap().advancement = 4;
+        g.actions(&mut menu);
+        assert!(!menu.iter().any(|a| a.kind == "score"));
+        let mut next_turn = g.clone();
+        next_turn.serial += 2;
+        next_turn.actions(&mut menu);
+        assert!(menu.iter().any(|a| a.kind == "score"));
+        g.phase = Phase::Action;
+        let agenda = installs(&g, 1);
+        assert_eq!(
+            agenda.iter().map(|a| a.server.unwrap()).collect::<Vec<_>>(),
+            ["remote1", "remote2"]
+        );
+        g.apply(agenda[1]).unwrap();
+        assert_eq!(g.phase, Phase::Response);
+        assert!(!g.servers.teia_no_score(site, g.serial));
+    }
+
+    #[test]
+    fn teia_follows_replacements_and_waives_ice_fees_in_the_other_remote() {
+        let mut g = position(&["diviner", "tithe", "palisade", "whitespace"]);
+        for _ in 0..2 {
+            let first = *installs(&g, 0).last().unwrap();
+            install(&mut g, first).unwrap();
+        }
+        g.identities[0] = id("a_teia_ip_recovery").unwrap();
+        g.serial += 2;
+        g.credits[0] = 1;
+        let outer = installs(&g, 0)
+            .into_iter()
+            .find(|a| a.server == Some("remote1"))
+            .unwrap();
+        g.apply(outer).unwrap();
+        assert_eq!(g.phase, Phase::Replace);
+        g.apply(decline()).unwrap();
+        assert_eq!((g.phase, g.credits[0], g.clicks[0]), (Phase::Teia, 0, 0));
+        let mut menu = Vec::new();
+        g.actions(&mut menu);
+        assert_eq!(menu[0].fixed_server, Some("remote2"));
+        g.apply(menu[0]).unwrap();
+        assert_eq!(g.phase, Phase::Replace);
+        g.actions(&mut menu);
+        assert_eq!(menu[1], decline());
+        g.apply(menu[1]).unwrap();
+        assert_eq!(
+            (g.phase, g.credits[0], g.clicks[0]),
+            (Phase::Response, 0, 0)
+        );
+        assert_eq!(
+            g.servers.get(("remote2", true, 1)).unwrap().id,
+            id("whitespace").unwrap()
+        );
+    }
+
+    #[test]
+    fn teia_counts_the_first_remote_install_even_when_empty_or_declined() {
+        for empty in [true, false] {
+            let mut g = position(&["diviner", "palisade", "hedge_fund"]);
+            g.identities[0] = id("a_teia_ip_recovery").unwrap();
+            let central = installs(&g, 0)[0];
+            g.apply(central).unwrap();
+            assert_eq!(g.phase, Phase::Response);
+            g.phase = Phase::Action;
+            if !empty {
+                g.deal.corp.hand.push(id("tithe").unwrap());
+            }
+            let remote = *installs(&g, 0).last().unwrap();
+            g.apply(remote).unwrap();
+            if !empty {
+                assert_eq!(g.phase, Phase::Teia);
+                g.apply(teia_decline()).unwrap();
+            }
+            assert_eq!(g.phase, Phase::Response);
+            g.phase = Phase::Action;
+            g.deal
+                .corp
+                .hand
+                .extend([id("diviner").unwrap(), id("nico_campaign").unwrap()]);
+            let next = *installs(&g, 1).last().unwrap();
+            g.apply(next).unwrap();
+            assert_eq!(g.phase, Phase::Response);
+            assert_eq!(g.servers.sites.len(), 5);
+        }
+    }
+
+    #[test]
+    fn region_replacement_is_mandatory_and_earth_station_limits_remote_creation() {
+        let mut g = position(&["tranquility_home_grid", "la_costa_grid", "azef_protocol"]);
+        g.identities[0] = id("earth_station_sea_headquarters").unwrap();
+        let first = installs(&g, 0);
+        assert_eq!(first.len(), 1);
+        install(&mut g, first[0]).unwrap();
+        let second = installs(&g, 0);
+        assert_eq!(second.len(), 1);
+        assert_eq!(second[0].server, Some("remote1"));
+        install(&mut g, second[0]).unwrap();
+        assert_eq!(g.discard[0], [id("tranquility_home_grid").unwrap()]);
+        assert_eq!(g.servers.sites[3].root[0].id, id("la_costa_grid").unwrap());
+        assert_eq!(installs(&g, 0).len(), 1);
+    }
+
+    #[test]
+    fn sacrifice_is_public_and_earns_one_bonus_per_turn() {
+        let mut g = position(&["sacrifice_zone_expansion"]);
+        let first = installs(&g, 0)[0];
+        install(&mut g, first).unwrap();
+        let site = ("remote1", false, 0);
+        let p = g.servers.get(site).unwrap();
+        assert!(p.seen && !p.rezzed);
+        assert_eq!(
+            p.projection(true, Some(Side::Runner)),
+            json!({"id":"sacrifice_zone_expansion","advancement":4})
+        );
+        let mut menu = vec![];
+        options(&g, &mut menu);
+        advance(&mut g, menu[0]).unwrap();
+        assert_eq!(g.credits[0], 7);
+        advance(&mut g, menu[0]).unwrap();
+        assert_eq!(g.credits[0], 6);
+        g.serial += 2;
+        g.clicks[0] = 3;
+        advance(&mut g, menu[0]).unwrap();
+        assert_eq!(g.credits[0], 8);
+        assert_eq!(g.servers.get(site).unwrap().advancement, 3);
+    }
+
+    #[test]
+    fn built_to_last_pays_for_the_first_counter_and_changing_grip_changes_score_menu() {
+        let mut g = position(&["blood_in_the_water"]);
+        g.identities[0] = id("weyland_consortium_built_to_last").unwrap();
+        let first = installs(&g, 0)[0];
+        install(&mut g, first).unwrap();
+        let mut menu = vec![];
+        options(&g, &mut menu);
+        advance(&mut g, menu[0]).unwrap();
+        assert_eq!(g.credits[0], 6);
+        advance(&mut g, menu[0]).unwrap();
+        assert_eq!(g.credits[0], 5);
+        g.phase = Phase::Response;
+        g.actions(&mut menu);
+        assert!(!menu.iter().any(|a| a.kind == "score"));
+        g.deal.runner.hand.truncate(2);
+        g.actions(&mut menu);
+        assert_eq!(menu[0].kind, "score");
+    }
+
+    #[test]
     fn remote_projections_hide_printed_properties_but_share_advancement() {
         let mut g = position(&["offworld_office", "palisade"]);
         let choices = installs(&g, 0);
@@ -510,7 +988,7 @@ mod tests {
         advance(&mut g, menu[0]).unwrap();
         assert_eq!((g.clicks[0], g.credits[0]), (0, 4));
         assert_eq!(
-            g.servers.projection(Some(Side::Corp))[3],
+            g.servers.projection(&g, Some(Side::Corp))[3],
             json!({
                 "id":"remote1",
                 "ice":[{"id":"palisade","facedown":true,"strength":4,"subs":[[0,0]]}],
@@ -519,7 +997,7 @@ mod tests {
             })
         );
         assert_eq!(
-            g.servers.projection(Some(Side::Runner))[3],
+            g.servers.projection(&g, Some(Side::Runner))[3],
             json!({
                 "id":"remote1","ice":[{"id":null}],"root":[{"id":null,"counters":{"advancement":1}}]
             })
@@ -544,7 +1022,7 @@ mod tests {
         assert_eq!(g.hand(Side::Corp).len(), 2);
         assert_eq!(g.clicks[0], 1);
         assert_eq!(g.servers.ice_count(), 1);
-        assert_eq!(g.servers.replacement_focus(), json!({"id":"karuna"}));
+        assert_eq!(g.servers.replacement_focus(&g), json!({"id":"karuna"}));
         let mut offered = Vec::new();
         g.actions(&mut offered);
         assert_eq!(offered.len(), 1);
@@ -607,7 +1085,7 @@ mod tests {
         let second = installs(&g, 0)[0];
         g.apply(second).unwrap();
         assert_eq!(
-            g.servers.replacement_focus(),
+            g.servers.replacement_focus(&g),
             json!({"id":"offworld_office","advancement":4})
         );
         g.apply(decline()).unwrap();

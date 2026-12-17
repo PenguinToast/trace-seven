@@ -15,7 +15,8 @@ pub struct Run {
     pub encounter: Option<crate::encounter::Encounter>,
     pub root: bool,
     roots: Vec<usize>,
-    central: usize,
+    pub(crate) central: usize,
+    pub(crate) broke: bool,
     hidden: Vec<usize>,
     stolen: bool,
     amaze: bool,
@@ -54,6 +55,11 @@ pub fn initiate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if g.resolving.is_none() {
         g.clicks[1] -= 1;
     }
+    let fee = crate::identity::run_cost(g, server);
+    if fee > 0 && (credits > 0 || g.credits[1] < fee) {
+        return Err("Unsupported identity run fee payment");
+    }
+    g.credits[1] -= fee;
     g.rig.note_run(server);
     g.run = Some(Run {
         server,
@@ -62,7 +68,7 @@ pub fn initiate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         ..Run::default()
     });
     g.phase = Phase::Initiation;
-    Ok(())
+    crate::rig::run_start(g)
 }
 
 pub(crate) fn finish(g: &mut Game) {
@@ -80,7 +86,7 @@ pub(crate) fn finish(g: &mut Game) {
     crate::effects::finish(g);
 }
 
-fn choose(g: &mut Game, index: usize) {
+fn choose(g: &mut Game, index: usize) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
     let mut damage = 0;
     r.root = index < r.roots.len();
@@ -106,21 +112,34 @@ fn choose(g: &mut Game, index: usize) {
         };
         r.hidden.remove(i)
     });
+    let installed = r.root;
+    let id = g
+        .run
+        .as_ref()
+        .unwrap()
+        .focused(g)
+        .ok_or("Invalid access target")?;
+    if !crate::servers::supported_access(id, installed) {
+        return Err("Unsupported access effect");
+    }
+    let r = g.run.as_mut().unwrap();
     r.index += 1;
     g.phase = Phase::Access;
     if damage != 0 {
         crate::encounter::damage(g, damage);
     }
+    Ok(())
 }
 
-pub(crate) fn next(g: &mut Game) {
+pub(crate) fn next(g: &mut Game) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
     r.slot = None;
     match r.remaining.len() + r.roots.len() + usize::from(r.central > 0) {
         0 => finish(g),
-        1 => choose(g, 0),
+        1 => return choose(g, 0),
         _ => g.phase = Phase::SelectAccess,
     }
+    Ok(())
 }
 
 fn breach(g: &mut Game) -> Result<(), &'static str> {
@@ -139,6 +158,11 @@ fn breach(g: &mut Game) -> Result<(), &'static str> {
             g.phase = Phase::Toll;
             return Ok(());
         }
+    }
+    if g.servers.iter().any(|other| {
+        other.id != server && other.root.iter().any(|p| p.faceup() && p.advancement > 0)
+    }) {
+        return Err("Unsupported Sacrifice Zone Expansion success trigger");
     }
     let r = g.run.as_mut().unwrap();
     r.roots.extend(0..s.root.len());
@@ -161,6 +185,7 @@ fn breach(g: &mut Game) -> Result<(), &'static str> {
     }
     g.run.as_mut().unwrap().central = n;
     g.success = true;
+    crate::identity::success(g, server);
     crate::rig::success(g, server)?;
     if g.phase == Phase::Trigger {
         return Ok(());
@@ -169,6 +194,13 @@ fn breach(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(crate) fn after_success(g: &mut Game) -> Result<(), &'static str> {
+    if crate::identity::before_breach(g) {
+        return Ok(());
+    }
+    begin_access(g)
+}
+
+pub(crate) fn begin_access(g: &mut Game) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
     let n = r.central;
     match r.server {
@@ -182,8 +214,7 @@ pub(crate) fn after_success(g: &mut Game) -> Result<(), &'static str> {
     }
     r.central = r.hidden.len().min(n);
     r.total = r.remaining.len() + r.roots.len() + r.central;
-    next(g);
-    Ok(())
+    next(g)
 }
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
@@ -236,7 +267,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 let site = (r.server, false, i);
                 let p = g.servers.get(site).unwrap();
                 out.push(Action {
-                    id: p.rezzed.then_some(p.id),
+                    id: (p.rezzed || p.faceup()).then_some(p.id),
                     site: Some(site),
                     ..choice
                 });
@@ -305,8 +336,7 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
     let p = card(id);
     let steal = match action.access {
         Some("leave") if p.kind != Kind::Agenda => {
-            next(g);
-            return Ok(());
+            return next(g);
         }
         Some("steal") if p.kind == Kind::Agenda => {
             if !matches!(
@@ -321,6 +351,12 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
             true
         }
         Some("trash") if p.trash.is_some() && (r.root || r.server != "archives") => {
+            if matches!(
+                p.id.as_str(),
+                "calvin_b4l3y" | "nanoetching_matrix" | "vaporframe_fabricator"
+            ) {
+                return Err("Unsupported access trash effect");
+            }
             let cost = i16::from(p.trash.unwrap());
             if cost > g.credits[1] + r.credits {
                 return Err("Cannot afford trash");
@@ -378,6 +414,11 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
             g.reason = Some("points");
             return Ok(());
         }
+        if card(g.identities[1]).id == "tao_salonga_telepresence_magician"
+            && g.servers.ice_count() > 1
+        {
+            return Err("Unsupported Tao steal swap");
+        }
         if crate::corp::on_steal(g, id) {
             return Ok(());
         }
@@ -389,10 +430,10 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
             r.total += 1;
         }
         g.rig.trashed = true;
+        crate::identity::access_trash(g)?;
         g.archive(id, true)
     }
-    next(g);
-    Ok(())
+    next(g)
 }
 
 pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
@@ -417,7 +458,10 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
             return breach(g);
         }
-        (Phase::ApproachIce | Phase::Inward, _) => return crate::approach::apply(g, a),
+        (Phase::ApproachIce | Phase::Inward, _)
+        | (Phase::Initiation | Phase::ApproachServer, "rez") => {
+            return crate::approach::apply(g, a);
+        }
         (Phase::Funding, "choice") => {
             return access(
                 g,
@@ -443,7 +487,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
             } else {
                 r.roots.len() + r.remaining.len()
             };
-            choose(g, index);
+            choose(g, index)?;
         }
         (Phase::Access, "choice") => return access(g, a),
         (Phase::Jack, "jack-out") => finish(g),
