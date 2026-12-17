@@ -1180,5 +1180,12 @@
     "changes": [
       "When you host a public multiplayer room, staying connected keeps your open seat visible in the lobby for 12 hours after your last activity anywhere in Trace Seven."
     ]
+  },
+  {
+    "id": "set-aside-removals",
+    "title": "Removed from game",
+    "changes": [
+      "After a player chooses which faceup cards to keep, the table shows both players which cards were removed from the game."
+    ]
   }
 ]

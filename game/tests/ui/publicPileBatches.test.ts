@@ -16,13 +16,15 @@ function runnerTurn(g: Game) {
   while (g.project('corp').decision === 'corp') step(g, 'select')
 }
 
-function expectPublic(before: Frame, after: Frame, ...expected: Omit<PublicPileBatch, 'events'>[]) {
+function expectPublic(before: Frame, after: Frame, ...expected: (Omit<PublicPileBatch, 'events' | 'source'> & { source?: string })[]) {
   for (const seat of ['runner', 'corp', 'spectator', 'omni'] as const) {
     const live = after[seat]!
     for (const view of [live, restoreView(JSON.parse(JSON.stringify(compactView(live))))]) {
       const events = boardEvents(before[seat]!, view)
       const batches = publicPileBatches(events, view)
-      assert.deepEqual(batches.map(({ side, destination, ids }) => ({ side, destination, ids })), expected, seat)
+      assert.deepEqual(batches.map(({ side, destination, ids, source, fromAside }) => ({
+        side, destination, ids, ...source && { source: source.id }, ...fromAside && { fromAside },
+      })), expected, seat)
       // Only these particular events can relinquish their individual flights.
       for (const batch of batches)
         assert.ok(batch.events.length && batch.events.every(e => events.includes(e)))
@@ -46,7 +48,7 @@ test('The Price shows the original four copies even across a nested trigger and 
   assert.equal(replacement.zone, 'installed')
   const after = g.frame()
   for (const next of [reaction, after])
-    expectPublic(before, next, { side: 'runner', destination: 'discard', ids: ['overclock', 'overclock', 'strike_fund', 'cleaver'] })
+    expectPublic(before, next, { side: 'runner', destination: 'discard', source: 'the_price', ids: ['overclock', 'overclock', 'strike_fund', 'cleaver'] })
   expectPublic(reaction, after)
 })
 
@@ -64,7 +66,7 @@ test('A short Gachapon pile remains readable after every card has returned to a 
   assert.ok(!g.runner.other.some(c => c.zone === 'aside'))
   const after = g.frame()
   for (const next of [aside, after])
-    expectPublic(before, next, { side: 'runner', destination: 'aside', ids: ['overclock', 'overclock', 'sure_gamble'] })
+    expectPublic(before, next, { side: 'runner', destination: 'aside', source: 'gachapon', ids: ['overclock', 'overclock', 'sure_gamble'] })
   expectPublic(aside, after)
 })
 
@@ -78,7 +80,7 @@ test('Deep Dive names only its own public list, even with a complete deck order 
   const before = g.frame()
   step(g, 'play', dive)
   const after = g.frame()
-  expectPublic(before, after, { side: 'corp', destination: 'aside', ids })
+  expectPublic(before, after, { side: 'corp', destination: 'aside', source: 'deep_dive', ids })
   assert.ok(before.omni && after.omni)
   const events = boardEvents(before.omni, after.omni)
   const aside = events.find(e => e.kind === 'aside')!
@@ -93,6 +95,36 @@ test('Deep Dive names only its own public list, even with a complete deck order 
   assert.deepEqual(publicPileBatches(events, { ...after.omni, logMessages: ambiguous }), [])
 })
 
+test('Gachapon shows only the committed remainder as removed, preserving duplicate copies', () => {
+  const g = fixture(true), toy = install(g, 'gachapon')
+  runnerTurn(g)
+  for (const id of ['sure_gamble', 'overclock', 'overclock', 'sure_gamble', 'overclock', 'overclock'])
+    add(g, id, 'deck')
+  step(g, 'ability', toy)
+  const aside = g.frame()
+  for (let n = 0; g.project('runner').phase === 'choice' && n < 6; n++) {
+    expectPublic(aside, g.frame())
+    g.apply('runner', g.project('runner').actions[0].key)
+  }
+  expectPublic(aside, g.frame(), { side: 'runner', destination: 'removed', source: 'gachapon',
+    fromAside: true, ids: ['overclock', 'overclock', 'sure_gamble'] })
+})
+
+test('Adjacent removals keep their own projected source, including anonymous and shared effects', () => {
+  const g = fixture(true), view = g.project('corp')
+  const removal = { kind: 'remove', side: 'runner', zone: 'deck', id: 'cleaver', at: 1 } as const
+  const first = { kind: 'card', id: 'ashen_epilogue', uid: 'first' } as const
+  const next = { ...first, uid: 'next' }
+  const groups = publicPileBatches([
+    { ...removal, cause: first },
+    { ...removal, cause: next },
+    { ...removal, cause: { kind: 'hidden' } },
+    { ...removal, cause: { kind: 'sources', sources: [first, next] } },
+    { ...removal, id: undefined, cause: first },
+  ], view)
+  assert.deepEqual(groups.map(g => [g.source, g.ids.length]), [[first, 1], [next, 1], [undefined, 2]])
+})
+
 test('Ashen Epilogue shows the five public removals while the draw stays private', () => {
   const g = fixture(true), event = add(g, 'ashen_epilogue')
   runnerTurn(g)
@@ -102,7 +134,7 @@ test('Ashen Epilogue shows the five public removals while the draw stays private
   const ids = g.runner.other.filter(c => c.marks.removed && c !== event).map(c => c.id)
   assert.equal(ids.length, 5)
   assert.ok(after.corp.runner.hand.length && after.corp.runner.hand.every(f => !f.id))
-  expectPublic(before, after, { side: 'runner', destination: 'removed', ids })
+  expectPublic(before, after, { side: 'runner', destination: 'removed', source: 'ashen_epilogue', ids })
 })
 
 test('Private R&D looks never become public reveals, including in open recordings', () => {
