@@ -5,6 +5,7 @@ use crate::servers::roots::agendas::LabPair;
 
 #[derive(Clone, Copy, Debug)]
 enum Barry {
+    Reaction,
     Single(crate::servers::Site),
     Laboratory(LabPair, bool),
 }
@@ -174,6 +175,24 @@ pub(crate) fn laboratory(g: &mut Game, pair: LabPair, first: bool) -> Result<(),
     if g.rig.offer.is_none() {
         // With no legal target the identical second check also has none.
         return pair.after_barry(g);
+    }
+    Ok(())
+}
+
+/// The shared rez frame has already captured both players' listeners.
+/// Check the current grip and credits only once Barry's turn arrives.
+pub(crate) fn barry_reaction(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    if g.rig.offer.is_some() || g.rig.pending.is_some() || g.rig.nested.active() {
+        return Err("Unsupported overlapping Barry installs");
+    }
+    Offer {
+        source: g.identities[RUNNER],
+        resume: g.phase,
+        zone: Source::Barry(Barry::Reaction),
+    }
+    .begin(g);
+    if g.rig.offer.is_some() {
+        g.side = Side::Runner;
     }
     Ok(())
 }
@@ -484,7 +503,7 @@ impl Offer {
         }
         g.rig.offer = None;
         if matches!(self.zone, Source::Jeitinho) && g.winner.is_none() {
-            return crate::encounter::bypass::after_install(g);
+            return crate::reactions::resume(g);
         }
         if matches!(self.zone, Source::Connection) && g.winner.is_none() {
             return super::tags::complete(g);
@@ -494,6 +513,12 @@ impl Offer {
         }
         if g.winner.is_none() {
             g.phase = self.resume;
+            if let Source::Barry(Barry::Reaction) = self.zone {
+                // Restoring the interrupted phase unwinds the rez frame.
+                // It alone may finish the parent, even after a decline.
+                g.side = Side::Corp;
+                return Ok(());
+            }
             if let Source::Barry(Barry::Laboratory(pair, first)) = self.zone {
                 g.side = Side::Runner;
                 if first {

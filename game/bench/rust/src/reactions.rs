@@ -419,6 +419,17 @@ impl Window {
             return Err("Unanswered reaction order");
         }
         let frame = Frame {
+            encounter: if self.event == "encounter" {
+                Some(
+                    g.run
+                        .as_ref()
+                        .and_then(|r| r.encounter.as_ref())
+                        .ok_or("Missing encounter window")?
+                        .instance,
+                )
+            } else {
+                None
+            },
             window: self,
             first: g.active,
             running_rig: None,
@@ -435,6 +446,9 @@ impl Window {
 struct Frame {
     window: Window,
     first: Side,
+    // A forced encounter can reach the same phase as its interrupted
+    // parent while a different physical installation holds priority.
+    encounter: Option<u32>,
     running_rig: Option<u32>,
     after_effect: Option<Finish>,
     ordering: bool,
@@ -444,6 +458,17 @@ struct Frame {
 pub(crate) struct Stack(Vec<Frame>);
 
 impl Stack {
+    /// Bypass or removal retires the innermost encounter only. Leave the
+    /// interrupted outer encounter and any unrelated windows intact.
+    pub(crate) fn close_encounter(&mut self, instance: u32) -> Result {
+        let frame = self.0.last().ok_or("No encounter to close")?;
+        if frame.encounter != Some(instance) || frame.ordering {
+            return Err("Wrong encounter continuation");
+        }
+        self.0.pop();
+        Ok(())
+    }
+
     pub(crate) fn end_run(&mut self) {
         self.0.retain(|f| {
             !matches!(
@@ -645,6 +670,12 @@ fn unwind(g: &mut Game, depth: usize) -> Result {
     while g.reactions.0.len() > depth
         && g.reactions.0.last().is_some_and(|f| {
             !f.ordering
+                && f.encounter.is_none_or(|id| {
+                    g.run
+                        .as_ref()
+                        .and_then(|r| r.encounter.as_ref())
+                        .is_some_and(|e| e.instance == id)
+                })
                 && f.window
                     .interrupted
                     .is_some_and(|(phase, _)| phase == g.phase)

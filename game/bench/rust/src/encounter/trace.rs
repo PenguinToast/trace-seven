@@ -119,7 +119,7 @@ impl Bid {
             Outcome::Won(1) if g.rig.has_kind(Kind::Hardware) => {
                 return ask(g, Pending::Trash(site, Kind::Hardware));
             }
-            Outcome::Won(2) => return crate::rig::Stop::Fire.attempt(g),
+            Outcome::Won(2) => return super::row::stop(g, site).attempt(g),
             _ => {}
         }
         resolve(g)

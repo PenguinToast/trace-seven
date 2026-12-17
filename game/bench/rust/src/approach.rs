@@ -159,7 +159,17 @@ fn laboratory_rez(g: &Game, site: Site) -> bool {
 }
 
 fn interrupt_lab(g: &mut Game, site: Site) -> bool {
-    if !laboratory_rez(g, site) || g.servers.rez_offer.is_some() || g.servers.rez_resume.is_some() {
+    laboratory_rez(g, site) && interrupt_prompt(g, site)
+}
+
+// Only the rez frame can finish the parent agenda. Legacy single prompts
+// without a frame still use their own agenda action handler.
+fn interrupt_agenda(g: &mut Game, site: Site) -> bool {
+    g.phase == Phase::Agenda && crate::reactions::current(g, "rez") && interrupt_prompt(g, site)
+}
+
+fn interrupt_prompt(g: &mut Game, site: Site) -> bool {
+    if g.servers.rez_offer.is_some() || g.servers.rez_resume.is_some() {
         return false;
     }
     g.servers.rez_resume = Some(g.phase);
@@ -179,7 +189,11 @@ pub(crate) fn finish_ice_prompt(g: &mut Game) -> Result<(), &'static str> {
     g.servers.rez_offer = None;
     if let Some(phase) = g.servers.rez_resume.take() {
         g.phase = phase;
-        g.side = Side::Runner;
+        g.side = match phase {
+            Phase::Initiation => Side::Runner,
+            Phase::Agenda => Side::Corp,
+            _ => return Err("Unknown interrupted rez parent"),
+        };
         return crate::reactions::returned(g);
     } else {
         g.phase = Phase::ApproachIce;
@@ -257,6 +271,9 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             return Err("Unsupported nested Lycian subtype prompt");
         }
         g.servers.get_mut(site).unwrap().extra.lycian_types = 0;
+        if interrupt_agenda(g, site) {
+            return Ok(());
+        }
         g.servers.rez_offer = Some(site);
         if g.phase == Phase::ApproachIce {
             g.phase = Phase::IceRez;
@@ -275,6 +292,9 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     match name {
         "flyswatter" => crate::rig::purge(g)?,
         "wave" => {
+            if interrupt_lab(g, site) || interrupt_agenda(g, site) {
+                return Ok(());
+            }
             if !message && g.phase != Phase::ApproachIce {
                 return Err("Unsupported nested Wave rez");
             }
@@ -285,7 +305,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
         }
         "pulse" => g.clicks[1] = g.clicks[1].saturating_sub(1),
         "bumi_1_0" if !trojans(g).is_empty() => {
-            if interrupt_lab(g, site) {
+            if interrupt_lab(g, site) || interrupt_agenda(g, site) {
                 return Ok(());
             }
             if !message && g.phase != Phase::ApproachIce {
@@ -332,6 +352,9 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             }
         }
         "klevetnik" if g.rig.has_kind(crate::catalog::Kind::Resource) => {
+            if interrupt_agenda(g, site) {
+                return Ok(());
+            }
             if g.phase != Phase::ApproachIce {
                 return Err("Unsupported nested Klevetnik rez");
             }
@@ -339,6 +362,9 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             g.phase = Phase::IceRez;
         }
         "unsmiling_tsarevna" => {
+            if interrupt_agenda(g, site) {
+                return Ok(());
+            }
             if !message && g.phase != Phase::ApproachIce {
                 return Err("Unsupported nested Tsarevna rez");
             }
@@ -348,7 +374,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             }
         }
         "anemone" | "hafrun" if !g.deal.corp.hand.is_empty() => {
-            if interrupt_lab(g, site) {
+            if interrupt_lab(g, site) || interrupt_agenda(g, site) {
                 return Ok(());
             }
             if g.phase != Phase::ApproachIce {
@@ -650,9 +676,7 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if let Some(mask) = a.ice_type {
         g.servers.get_mut(site).unwrap().extra.lycian_types = mask;
-        g.servers.rez_offer = None;
-        g.phase = Phase::ApproachIce;
-        return Ok(());
+        return finish_ice_prompt(g);
     }
     if liability(g, site) {
         g.servers.rez_offer = None;

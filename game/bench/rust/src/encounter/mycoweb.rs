@@ -9,12 +9,7 @@ pub(super) enum State {
     Stavka(Site),
     Copy(Site, u8),
     Row(Site),
-    Draw(Site, usize),
-    Horizon(Site, u8),
-    JackOut(Site),
 }
-
-const HORIZON_COST: i16 = 3;
 
 pub(crate) fn offer_stavka(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let e = g
@@ -31,39 +26,20 @@ pub(crate) fn offer_stavka(g: &mut Game, site: Site) -> Result<(), &'static str>
     )
 }
 
-fn resolve_horizon(g: &mut Game, site: Site, row: u8) -> Result<bool, &'static str> {
-    if row == 1 {
-        crate::rig::Stop::Fire.attempt(g)?;
-    } else if g.rig.has_kind(Kind::Program) {
-        ask(g, Pending::Trash(site, Kind::Program))?;
-    } else {
-        return Ok(false);
-    }
-    Ok(true)
-}
-
 fn rows(g: &Game, site: Site, p: &Installed) -> u8 {
-    if crate::rig::hosts::attached(g, site, "hush") {
-        return card(p.id).printed.rows;
-    }
-    match card(p.id).id.as_str() {
-        "winchester" if site.0 == "hq" => 3,
-        "envelopment" => p.power.saturating_add(1),
-        "echo" => p.power,
-        _ => card(p.id).printed.rows,
-    }
+    let suppressed = crate::rig::hosts::attached(g, site, "hush");
+    let extra = if suppressed {
+        0
+    } else {
+        g.run.as_ref().unwrap().extra_rows(p.instance)
+    };
+    base_rows(site, p, suppressed).saturating_add(extra)
 }
 
 impl State {
     pub(super) fn focus(self, g: &Game) -> Option<Value> {
         let site = match self {
-            Self::Rez(s)
-            | Self::Stavka(s)
-            | Self::Copy(s, _)
-            | Self::Row(s)
-            | Self::Draw(s, _)
-            | Self::Horizon(s, _)
-            | Self::JackOut(s) => s,
+            Self::Rez(s) | Self::Stavka(s) | Self::Copy(s, _) | Self::Row(s) => s,
         };
         if site == current(g).site {
             return None;
@@ -102,27 +78,6 @@ impl State {
             kind: "choice",
             ..Default::default()
         };
-        if matches!(self, Self::Horizon(..)) {
-            out.extend(["pay", "resolve"].map(|mode| Action {
-                mode: Some(mode),
-                purpose: Some("mode"),
-                credit_cost: (mode == "pay").then_some(HORIZON_COST),
-                ..a
-            }));
-            return;
-        }
-        if matches!(self, Self::Draw(..) | Self::JackOut(_)) {
-            out.extend([true, false].map(|answer| Action {
-                purpose: Some(if matches!(self, Self::JackOut(_)) {
-                    "jackOut"
-                } else {
-                    "draw"
-                }),
-                answer: Some(answer),
-                ..a
-            }));
-            return;
-        }
         if let Self::Row(site) = self {
             out.extend(
                 (0..rows(g, site, g.servers.get(site).unwrap())).map(|i| Action {
@@ -153,15 +108,6 @@ impl State {
                 }
                 crate::approach::sacrifice::choose(g, site, a)?;
                 return Ok(true);
-            }
-            Self::Horizon(site, row) => {
-                if a.mode == Some("pay") {
-                    // pay resumes the original encounter, even when the
-                    // borrowed toll requires multiple funding selections.
-                    pay(g, HORIZON_COST, None)?;
-                    return Ok(true);
-                }
-                return resolve_horizon(g, site, row);
             }
             Self::Rez(_) => {
                 if let Some(site) = a.site {
@@ -205,116 +151,21 @@ impl State {
                 )?;
                 return Ok(true);
             }
-            Self::Draw(_, count) => {
-                if a.answer == Some(true) && !crate::effects::draw_corp(g, count) {
-                    return Ok(true);
-                }
-            }
-            Self::JackOut(_) => {
-                if a.answer == Some(true) {
-                    g.run.as_mut().unwrap().withdrawal = true;
-                    crate::run::finish(g);
-                    return Ok(true);
-                }
-            }
             Self::Row(site) => {
                 if g.effect.pending_fire {
                     return Err("Unsupported Raindrops copied subroutine");
                 }
-                let i = a.contribution.unwrap() as u8;
-                let name = card(g.servers.get(site).unwrap().id).id.as_str();
-                if name == "mycoweb" {
-                    return begin(g, site, i);
+                let index = a.contribution.unwrap() as u8;
+                let p = g
+                    .servers
+                    .get(site)
+                    .ok_or("Missing borrowed subroutine source")?;
+                let suppressed = crate::rig::hosts::attached(g, site, "hush");
+                let (count, after) = installed_rows(g, site, p, suppressed)?;
+                if index >= count - after {
+                    return Err("Unsupported borrowed gained subroutine");
                 }
-                if name == "drafter" {
-                    // A copied Drafter offers non-ice cards too. Keep its
-                    // face until the Corp selects an installation target.
-                    match i {
-                        0 if !g.discard[0].is_empty() => ask(g, Pending::Recover(site))?,
-                        1 if g
-                            .deal
-                            .corp
-                            .hand
-                            .iter()
-                            .chain(&g.discard[0])
-                            .any(|&id| servers::can_install(g, id)) =>
-                        {
-                            ask(g, Pending::Install(site))?;
-                        }
-                        _ => return Ok(false),
-                    }
-                    return Ok(true);
-                }
-                if name == "tithe" && i == 0 {
-                    // The borrowed arrow deals Corp damage, but any prevention
-                    // or grip-trash prompt returns to Mycoweb's next row.
-                    return take(g, 1, false, Side::Corp, Resume::Fired);
-                }
-                if name == "karuna" {
-                    if i == 1 {
-                        return take(g, 2, false, Side::Corp, Resume::Fired);
-                    }
-                    // Damage prevention and trash reactions finish before the
-                    // Runner decides. Keep Karunā as the prompt's source, but
-                    // resume Mycoweb's next row if the Runner stays.
-                    let suspended = take(g, 2, false, Side::Corp, Resume::Karuna)?;
-                    if g.winner.is_none() {
-                        current_mut(g).pending =
-                            Pending::Printed(printed::Prompt::Mycoweb(Self::JackOut(site)));
-                        if !suspended {
-                            g.phase = Phase::EncounterChoice;
-                        }
-                    }
-                    return Ok(true);
-                }
-                if name == "winchester" {
-                    trace::start(g, site, i)?;
-                    return Ok(true);
-                }
-                if name == "stavka" && i < 2 {
-                    if !g.rig.has_kind(Kind::Program) {
-                        return Ok(false);
-                    }
-                    ask(g, Pending::Trash(site, Kind::Program))?;
-                    return Ok(true);
-                }
-                if name == "sleipnir" && i == 1 {
-                    if g.deal.corp.hand.is_empty() && g.discard[0].is_empty() {
-                        return Ok(false);
-                    }
-                    ask(g, Pending::Recycle(site))?;
-                    return Ok(true);
-                }
-                if name == "event_horizon" && i < 2 {
-                    use crate::rig::credits::{Purpose, money};
-                    if money(g, Purpose::Other) < HORIZON_COST {
-                        return resolve_horizon(g, site, i);
-                    }
-                    let prompt = printed::Prompt::Mycoweb(Self::Horizon(site, i));
-                    ask(g, Pending::Printed(prompt))?;
-                    g.side = Side::Runner;
-                    return Ok(true);
-                }
-                let draw = match (name, i) {
-                    ("sleipnir" | "piranhas", 0) => 1,
-                    ("unsmiling_tsarevna", 2) => 2,
-                    ("flywheel", 0 | 1) => {
-                        g.credits[0] += 1;
-                        1
-                    }
-                    _ => 0,
-                };
-                if draw > 0 {
-                    let state = Self::Draw(site, draw);
-                    ask(g, Pending::Printed(printed::Prompt::Mycoweb(state)))?;
-                    return Ok(true);
-                }
-                let row =
-                    zato::Arrow::printed(name, i).ok_or("Unsupported copied Mycoweb subroutine")?;
-                if row.fire(g) {
-                    crate::rig::Stop::Fire.attempt(g)?;
-                    return Ok(true);
-                }
+                return row::fire(g, site, index);
             }
         }
         Ok(false)

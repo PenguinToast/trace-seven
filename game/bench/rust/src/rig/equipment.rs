@@ -104,7 +104,7 @@ pub fn encounter_start(g: &Game, ice: CardId) -> Vec<usize> {
     let tags = &card(ice).subtypes;
     let mut matches = Vec::new();
     for (i, p) in g.rig.pieces.iter().enumerate() {
-        if super::muted(g, i) {
+        if !crate::reactions::triggers(p.id).on_encounter || super::muted(g, i) {
             continue;
         }
         match card(p.id).id.as_str() {

@@ -2,14 +2,13 @@
 //! trash cost. Nanisivik is firing a card in Archives. In both cases retain
 //! the public face and the original window, never a stale server slot.
 use super::*;
+use crate::encounter::row::{self, Draw, HORIZON_COST, Prompt as Instruction};
 use crate::encounter::trace::{Bid, Outcome};
 use crate::rig::credits::{self, Purpose};
 
-const TOLL: i16 = 3;
-
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Choice {
-    Draw,
+    Draw(Draw),
     Trace(Bid),
     Trash(Kind),
     Horizon(u8),
@@ -17,10 +16,7 @@ pub(super) enum Choice {
 }
 
 pub(crate) fn supports(name: &str, row: u8) -> bool {
-    matches!(
-        (name, row),
-        ("winchester" | "event_horizon", 0 | 1) | ("sleipnir" | "piranhas", 0)
-    )
+    Instruction::printed(name, row).is_some()
 }
 
 pub(crate) fn start(g: &mut Game, id: CardId, row: u8, resume: Phase) -> Result<(), &'static str> {
@@ -28,12 +24,18 @@ pub(crate) fn start(g: &mut Game, id: CardId, row: u8, resume: Phase) -> Result<
         .as_mut()
         .ok_or("Missing standalone run")?
         .fired_subroutine = true;
-    let choice = match card(id).id.as_str() {
-        "winchester" => Choice::Trace(Bid::new(g, row)),
-        "sleipnir" | "piranhas" => Choice::Draw,
-        "event_horizon" if credits::money(g, Purpose::Other) >= TOLL => Choice::Horizon(row),
-        "event_horizon" => return resolve_horizon(g, id, resume, row),
-        _ => return Err("Unsupported standalone ice subroutine"),
+    let choice = match Instruction::printed(&card(id).id, row)
+        .ok_or("Unsupported standalone ice subroutine")?
+    {
+        Instruction::Trace(i) => Choice::Trace(Bid::new(g, i)),
+        Instruction::Draw(draw) => {
+            draw.begin(g);
+            Choice::Draw(draw)
+        }
+        Instruction::Horizon(i) if credits::money(g, Purpose::Other) >= HORIZON_COST => {
+            Choice::Horizon(i)
+        }
+        Instruction::Horizon(i) => return resolve_horizon(g, id, resume, i),
     };
     choice.open(g, id, resume);
     Ok(())
@@ -51,14 +53,18 @@ fn finish(g: &mut Game, resume: Phase) -> Result<(), &'static str> {
     }
 }
 
+fn stop(g: &mut Game, resume: Phase) -> Result<(), &'static str> {
+    g.side = Side::Runner;
+    match resume {
+        Phase::ApproachServer => crate::rig::Stop::Toll.attempt(g),
+        Phase::EncounterIce => crate::rig::Stop::Window(Phase::Movement, Side::Runner).attempt(g),
+        _ => Err("Missing standalone stop continuation"),
+    }
+}
+
 fn resolve_horizon(g: &mut Game, id: CardId, resume: Phase, row: u8) -> Result<(), &'static str> {
     if row == 1 {
-        g.side = Side::Runner;
-        return if resume == Phase::ApproachServer {
-            crate::rig::Stop::Toll.attempt(g)
-        } else {
-            crate::rig::Stop::Window(Phase::Movement, Side::Runner).attempt(g)
-        };
+        return stop(g, resume);
     }
     if g.rig.has_kind(Kind::Program) {
         Choice::Trash(Kind::Program).open(g, id, resume);
@@ -112,17 +118,8 @@ impl Choice {
                     }
                 }
             }
-            Self::Draw => out.extend([true, false].map(|answer| Action {
-                purpose: Some("draw"),
-                answer: Some(answer),
-                ..a
-            })),
-            Self::Horizon(_) => out.extend(["pay", "resolve"].map(|mode| Action {
-                purpose: Some("mode"),
-                mode: Some(mode),
-                credit_cost: (mode == "pay").then_some(TOLL),
-                ..a
-            })),
+            Self::Draw(draw) => draw.options(out),
+            Self::Horizon(_) => row::horizon_options(out),
             Self::Funding => out.extend(credits::choices(g).map(|n| Action {
                 contribution: Some(n),
                 ..a
@@ -133,16 +130,20 @@ impl Choice {
     pub(super) fn answer(self, g: &mut Game, p: Prompt, a: Action) -> Result<(), &'static str> {
         p.restore(g);
         match self {
-            Self::Draw => {
-                if a.answer == Some(true) && !crate::effects::draw_corp(g, 1) {
+            Self::Draw(draw) => {
+                if !draw.resolve(g, a) {
                     return Ok(());
                 }
             }
-            Self::Trace(bid) => match bid.advance(g, a, false)? {
+            Self::Trace(bid) => match bid.advance(g, a, card(p.id).id == "trebuchet")? {
                 Outcome::More(next) => {
                     Self::Trace(next).open(g, p.id, p.resume);
                     return Ok(());
                 }
+                Outcome::Won(_) if card(p.id).id == "trebuchet" => {
+                    g.run.as_mut().ok_or("Missing standalone run")?.access_lock = true;
+                }
+                Outcome::Won(2) => return stop(g, p.resume),
                 Outcome::Won(row) => {
                     let kind = match row {
                         0 => Kind::Program,
@@ -160,7 +161,7 @@ impl Choice {
                 return resolve_horizon(g, p.id, p.resume, row);
             }
             Self::Horizon(_) | Self::Funding => {
-                if !credits::pay_toll(g, TOLL, a.contribution)? {
+                if !credits::pay_toll(g, HORIZON_COST, a.contribution)? {
                     Self::Funding.open(g, p.id, p.resume);
                     return Ok(());
                 }

@@ -27,6 +27,7 @@ export function reactionRegistry() {
   return {
     count: ids.length,
     install: ids.filter(id => registry[id].install),
+    encounter: ids.filter(id => registry[id].encounter),
     steal: ids.filter(id => registry[id].steal),
     score: ids.filter(id => registry[id].score),
     trash: ids.filter(id => registry[id].trash),

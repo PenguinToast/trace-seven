@@ -127,6 +127,7 @@ impl Reaction {
             | Resume::Saisentan(_)
             | Resume::Karuna
             | Resume::Abaasy => "encounter-ice",
+            Resume::IceRez(Phase::Agenda) => "breach",
             Resume::IceRez(phase) => phase.name(),
             Resume::Methuselah(_) | Resume::RunStart => "initiation",
             Resume::SacrificeZone | Resume::Argus => "success",
