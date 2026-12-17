@@ -1,9 +1,40 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { curriculum, stages } from '../../bench/neural/curriculum.ts'
+import { curriculum, openingHandicap, stages } from '../../bench/neural/curriculum.ts'
+import { matchups } from '../../bench/neural/decks.ts'
 import { encode } from '../../bench/neural/encode2.ts'
 import { cards, deckCopies, validate } from '../../catalog.ts'
-import type { Match } from '../../engine.ts'
+import { Match } from '../../engine.ts'
+
+test('An opening handicap changes only the public Corp score while preserving both decks and deal streams', () => {
+  for (const pool of ['starter', 'varied', 'standard'] as const) {
+    const [corp, runner] = matchups(pool)[0]
+    const make = () => new Match('opening-lead', corp, runner)
+    const plain = make(), lead = make()
+    assert.throws(() => openingHandicap(lead, lead.goal))
+    openingHandicap(lead, 5)
+    assert.throws(() => openingHandicap(lead, 1))
+    for (let steps = 0; steps < 3; steps++) {
+      for (const side of ['corp', 'runner'] as const) {
+        const a = plain.project(side), b = lead.project(side)
+        assert.equal(b.corp.points, a.corp.points + 5)
+        assert.equal(b.corp.goal, a.corp.goal)
+        assert.equal(b.runner.points, a.runner.points)
+        assert.deepEqual(a.decklist, b.decklist)
+        assert.deepEqual(a[side].hand, b[side].hand)
+        assert.deepEqual(lead[side].deck.map(p => p.id), plain[side].deck.map(p => p.id))
+      }
+      if (steps === 2) break
+      for (const game of [plain, lead]) {
+        const actor = game.actingSeat
+        const keep = game.project(actor).actions.find(a => a.kind === 'keep')
+        assert.ok(keep)
+        game.apply(actor, keep.key)
+      }
+    }
+    assert.throws(() => openingHandicap(plain, 1))
+  }
+})
 
 function start(stage: typeof stages[number]) {
   const index = stages.indexOf(stage)

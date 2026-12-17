@@ -10,6 +10,18 @@ import { matchups } from './decks.ts'
 export const stages = ['score', 'advance', 'economy', 'build', 'install', 'steal', 'defend', 'race'] as const
 type Stage = typeof stages[number]
 
+/** An alternative to late-game puzzles. Keep the real opening, including both
+ * complete decks, and put the Corp a few points closer to victory. Both seats
+ * see the new total before making a choice. No move is recommended or forced. */
+export function openingHandicap(game: Match, points: number) {
+  const current = game.project('corp').corp
+  if (!Number.isInteger(points) || points < 1 || points > 6 || current.points + points >= current.goal ||
+      game.winner || game.corp.extraPoints || game.project(game.actingSeat).phase !== 'mulligan')
+    throw Error('Expected a non-winning handicap on a fresh training deal')
+  game.corp.extraPoints = points
+  game.corp.points += points
+}
+
 // Keep setup draws independent of the engine seed stream and of policy RNG.
 function sampler(seed: string) {
   let state = createHash('sha256').update('position/' + seed).digest().readUInt32LE() || 1

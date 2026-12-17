@@ -42,7 +42,7 @@ python -B bench/neural/train.py eval --checkpoint .neural/study/imit-v2.pt --poo
 python -B bench/neural/scorecard.py --games 48 --details .neural/study/imit-breakdown.json .neural/study/imit-guarded.jsonl
 ```
 
-Before opening the independent field, require a convincing development result against the full panel. For one predeclared confirmation rotation, use `--pool confirm --games 576` with a fresh common prefix and the four fixed opponents. Score with `python -B bench/neural/scorecard.py --final --games 576 --details .neural/confirm-summary.json .neural/hard.jsonl .neural/medium.jsonl .neural/guarded.jsonl .neural/past.jsonl`. The scorecard checks a pinned hash of the deal-to-deck schedule. In **each seat**, require at least 55% against Hard, a Wilson 95% lower bound above 50%, and a positive lower bound on the matched improvement. Against the equal mix of the other three opponents, require the paired 95% lower bound above minus five percentage points. Inspect individual regressions and the family breakdown before interpreting a pass.
+Before opening the independent field, require a convincing development result against the full panel. For one predeclared confirmation rotation, use `panel.py --confirm --games 576` with the chosen settings, final pilot and separate frozen pilot. It generates a fresh common prefix, isolates the four sets of controls, and runs the final scorecard. To verify it again, run `python -B bench/neural/scorecard.py --final --games 576 --details .neural/confirm-summary.json .neural/confirm/hard.jsonl .neural/confirm/medium.jsonl .neural/confirm/guarded.jsonl .neural/confirm/past.jsonl` for a panel in `.neural/confirm`. The scorecard checks a pinned hash of the deal-to-deck schedule and recomputes each control checksum. In **each seat**, require at least 55% against Hard, a Wilson 95% lower bound above 50%, and a positive lower bound on the matched improvement. Against the equal mix of the other three opponents, require the paired 95% lower bound above minus five percentage points. Inspect individual regressions and the family breakdown before interpreting a pass.
 
 ## Hybrid planning
 
@@ -82,7 +82,7 @@ python -B bench/neural/curve.py .neural/scale-a
 The two learners share encoder version 2, width 192, depth three, auxiliary heads, 512 games per rollout and separate optimizers. The scratch policy starts from seed 17, matching the initial seed of the supervised fit. Only imitation gets the 2,196,557 pretraining choices. The settings are practical training recipes. The comparison does not isolate initialization alone. The initial learning rates are .00012 for scratch and .000008 for imitation, with identical decay by game count. Compare wall time, learner decisions and games separately. A long policy trajectory can include many observations from the same underlying deal.
 
 - Alternate 2,048-game blocks. Hash all per-deal assignments so earlier differences in game length and minibatch shuffling cannot change which games, exercises, seats and opponent types are sampled. Actual future draws can diverge. The exercise fraction falls from 50% to 20% after 4,096 games and 10% after 16,384. The first two blocks use self-play. Later blocks use the league with a snapshot one block behind the starting weights, from the same branch.
-- Measure both policies at zero and after 4,096, 16,384 and 65,536 games per branch. The command stops at 16,384. Decide whether the trends merit running the final stage. Rerunning with a higher `--until` resumes at a verified block boundary within the same plan. Interrupted attempts remain on disk. Keep the source, initial weights, panel opponent and settings fixed. No evaluation outcomes feed back into the optimizer. The scorecard rejects a stalled evaluation. More than 0.5% incomplete training games in a block stops the run for investigation.
+- Measure both policies at zero and after 4,096, 16,384, 32,768 and 65,536 games per branch. The original plan omitted the 32,768 measurement. The command stops at 16,384. Decide whether the trends merit running the final stage. Rerunning with a higher `--until` resumes at a verified block boundary within the same plan. Interrupted attempts remain on disk. Keep the source, initial weights, panel opponent and settings fixed. No evaluation outcomes feed back into the optimizer. The scorecard rejects a stalled evaluation. More than 0.5% incomplete training games in a block stops the run for investigation.
 - `curve.py` supports partially completed runs and `--json`. The first 48 development deals cover all lists but only a third of the family pairs. Repeated looks are exploratory. Use a broader field and fresh deals to check a promising direction. Look for improvement across both seats, agreement between independent deals and more ordinary Corp points wins. Separate exercises and outcomes by opposing pilot.
 - For an individual comparison use `python -B bench/neural/panel.py .neural/panel --checkpoint .neural/study/imit-ppo.pt --past .neural/study/imit-v2.pt --games 48 --sample --deals gen-check-a`. It saves the plan, logs, individual outcomes and family breakdowns. Only `--confirm` selects the final field and generates its own unseen deal prefix. The scale experiment always uses development lists.
 
@@ -166,4 +166,59 @@ For exact same-machine comparisons, add `--deterministic` on both runs. In two f
 
 For the 8,192-game imitation checkpoint, run the same panel at temperature 1 and .6, keeping the frozen opponent at 1. Use `--deals choice-concentration-b --games 48 --workers 5 --parallel 160 --profile --sample --selective --runtime bun --binary --headless` with the same parent directory. The first run played 720 games. The second reused all 336 control games with identical results and played 384 challenger games. Summed evaluation time dropped from 59.4 to 43.8 seconds, including both the cache benefit and the change in candidate behavior. A separate deterministic four-deal panel produced byte-identical JSONL across cold and warm runs with the same candidate.
 
-Transfer rose from 73 to 82 of 144 games as Corp and 50 to 64 as Runner. Against Hard the corresponding changes were 17 to 18 and 10 to six of 48. The clustered 95% intervals on transfer changes include zero in both seats. Replicate on the full family matrix with 144 deals and the fresh prefix `choice-concentration-replication` before interpreting the direction.
+Transfer rose from 73 to 82 of 144 games as Corp and 50 to 64 as Runner. Against Hard the corresponding changes were 17 to 18 and 10 to six of 48. The clustered 95% intervals on transfer changes include zero in both seats.
+
+Replicating on the full family matrix with 144 deals and the fresh prefix `choice-concentration-replication`, the order of the two runs was reversed. The second used 1,008 cached references and ran all 1,152 challenger games. All paired controls matched. Each cell shows wins with temperature 1 → .6.
+
+| Challenger | Medium / 144 | Guarded / 144 | Frozen / 144 | Transfer / 432 | Hard / 144 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | 72 → 79 | 73 → 89 | 92 → 103 | 237 → 271 | 37 → 44 |
+| Runner | 48 → 50 | 71 → 75 | 68 → 76 | 187 → 201 | 26 → 30 |
+
+Corp transfer improved 7.9 percentage points (paired 95% interval +2.8 to +12.9). Runner gained 3.2 points (−2.7 to +9.2). Use .6 as a candidate setting in further development tests, with the original temperature as the control. Opponent cards still come from the development field, and both Hard rates remain far below the promotion criteria.
+
+For scratch at 12,288, the 48-deal screen gave 9 → 16 of 144 Corp transfer wins, 20 → 14 Runner transfer wins, and 0 → 3 and 3 → 1 wins against Hard out of 48. The direction differs between seats. Avoid assuming that lower temperatures benefit every policy.
+
+### Which parts of scoring have the learners discovered?
+
+Use the validation command above with each checkpoint and a distinct output. The `opportunities` section measures the probability assigned to each category of direct actions when that category appears among multiple legal options. It sums over equivalent choices in the same prompt. It excludes generic target selectors and indirect effects. A selected action does not guarantee a successful resolution.
+
+| Policy on the same validation positions | Play agenda | Advance agenda | Score | Steal |
+| --- | ---: | ---: | ---: | ---: |
+| Voluntary prompts | 14,839 | 4,988 | 1,173 | 103 |
+| Teacher selections | 9.1% | 68.4% | 97.7% | 100% |
+| Scratch at 8,192 | 20.5% | 19.3% | 81.3% | 86.8% |
+| Scratch at 12,288 | 20.4% | 26.2% | 88.1% | 88.1% |
+| Score trial, win-only | 18.3% | 27.0% | 90.6% | 89.7% |
+| Score trial, temporary incentive | 15.6% | 15.2% | 82.1% | 94.8% |
+| Imitation at 8,192 | 18.1% | 68.7% | 98.5% | 99.4% |
+
+On the same positions the scratch network at 12,288 put a scoring move first 99.1% of the time when available. Its mean agenda prediction on hidden roots remained .772, far above the observed .222. These are teacher-reached positions and the teacher can make mistakes. The comparison locates differences in behavior without providing any training data to the scratch network. During self-play `--profile` also reports counts for ordinary learner seats, separating single-option prompts from real choices and counting the distinct seats that saw or took each opportunity.
+
+### Changing the opening and the action representation
+
+Compare the usual eight exercises with `--handicap 5`. This replaces the exercises with freshly shuffled openings, normal mulligans and five public starting points for the Corp. Both sides can see how far the Corp is from victory. This option is limited to practice games in neural self-play. For two separate action experiments keep the original exercises and try `--server-context` or `--kind-balance .5` alone. Use a separate output path each time.
+
+```sh
+python -B bench/neural/train.py ppo --checkpoint .neural/scale-a/scratch-012288.pt --past .neural/scale-a/scratch-010240.pt --teacher-free --ordinary-beliefs --beliefs --opponent league --games 256 --iterations 4 --start 12288 --deals openings-c --seed 17 --matched --selective --curriculum .5 --pool varied --workers 4 --parallel 128 --runtime bun --binary --headless --profile --deterministic --persistent --bf16 --bucket --batch 1024 --lr .00009 --entropy .003 --gae .8 --value-lambda .95 --kl-penalty .2 --output .neural/openings-c/puzzle.pt
+```
+
+Both opening trials completed 1,024 games on identical assignments, including 506 ordinary games. Exclude the first rollout before any learning. The remaining ordinary games contained 274 learner Corp seats and 311 learner Runner seats. Count distinct Corp seats for the first four columns. A score choice can be unavailable even when a play or advance was offered.
+
+| Practice | Played an agenda | Advanced an agenda | Offered a score | Finished with ≥4 points | Corp points wins | All Corp wins | Runner wins |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Usual puzzles | 254 | 167 | 51 | 14 | 7 | 33 | 273 |
+| Five-point lead | 255 | 188 | 57 | 22 | 9 | 40 | 272 |
+
+The lead gave a small positive signal for advancement, with only two additional wins on points. Against a changing self-play opponent this is inconclusive. The first rollouts already differed in outcomes, since replacing puzzles changes the sizes and shapes of the inference batches. Keep the unmodified whole-game screen separate.
+
+### Continuing across trainer changes
+
+A new study can start from a paired checkpoint and its lagged opponents. Supply the same base imitation weights and the same frozen evaluation opponent. The trainer verifies the parent manifest, model hashes, architecture, optimizer presence, game counts, ancestry and matched assignments. It reevaluates both starting policies with the new code and fixed controls before training. Keep the old study intact. For a new study `--fade` counts games from its starting checkpoint.
+
+```sh
+python -B bench/neural/scale.py .neural/scale-b --from-run .neural/scale-a --at 16384 --imitation .neural/study/imit-v2.pt --rival .neural/study/imit-ppo.pt --deals paired-4090-b --total 65536 --until 32768 --eval-games 144 --workers 6 --parallel 192 --games 512 --runtime bun --binary --headless --persistent --bucket --bf16 --ordinary-beliefs --temperature .6
+python -B bench/neural/curve.py .neural/scale-b
+```
+
+Compare checkpoints within a study. Older panels sometimes evaluated frozen controls together with the candidate. The curve tool rejects changed control winners even for those legacy panels. A new control suite may legitimately differ from an old one.

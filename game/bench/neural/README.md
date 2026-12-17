@@ -37,6 +37,13 @@ The network learns a shared card embedding from design IDs, printed stats and a 
 
 During imitation, the GRU starts fresh for each shuffled block of 16 consecutive seat observations by default. During play it persists for the whole game. PPO starts each block from the recorded pre-action memory. Forced choices update memory and train the critic but have no policy loss. Imitation accuracy credits ties for the highest score. It is a teacher agreement measure. Game results are the strength test.
 
+Two experimental settings for `fit` and `ppo` change the policy at a training boundary. Subsequent inference and training use the new checkpoint configuration automatically. Existing checkpoints retain their original behavior.
+
+- `--server-context` supplies the pooled server token as a missing target for advances, scores and rez choices. It follows the source piece's visible server link in version 2. Explicit targets take precedence.
+- `--kind-balance 1` subtracts the log of the number of options of each kind from its logits. At equal scores, each kind then has equal total probability. Values between zero and one apply a partial correction. This still weights cards with multiple destinations more heavily within a kind. Pass zero to remove a previous correction. The learner applies the same transformation to its behavior probabilities and PPO updates.
+
+`diagnose.py --carry-history` measures validation positions with the same persistent memory as in the arena. A second, independent history withholds the opponent's registration from the start of the match. Without the flag, both histories reset every 16 observations for comparison with the original imitation setup.
+
 New collections and random starts default to encoder version 2. It adds the seat's previous choice, ice subroutines, known marks, hosting, traversal, funding and break details. Learned messages connect pieces to hosts and servers before scoring moves. An auxiliary head learns to predict visible changes up to that seat's next observation, including intervening opposing moves. It predicts changes in credits, clicks, points, cards, hand size, tags, memory, bad publicity and server count. It skips terminal observations. The chosen index selects an output after policy computation. It never enters the decision. Old checkpoints and corpora select their own schema. Use `--version 1` for a new run with the archived adapter.
 
 ## Self-play and comparison
@@ -75,6 +82,8 @@ python -B bench/neural/train.py ppo --teacher-free --beliefs --ordinary-beliefs 
 See the [second experiment and evaluation protocol](study.md) for the curriculum, hybrid pilot, development field and reserved confirmation tests.
 
 Evaluation replaces one baseline pilot at a time on the same deals against the same opponent. By default both are Hard. Use `--sample` for stochastic play or omit it to examine greedy behavior. Use the same pool, parallelism, seed, deal prefix and start offset to repeat a comparison. The paired intervals use the sample deviation of per-deal win differences and are approximate. Small samples and related lists limit their interpretation.
+
+The current panel logs include a control key and checksum for each opponent. The scorecard verifies the exported control outcomes against that checksum, including the seat assignments and deal indices. Legacy development logs remain available for analysis. A final verdict requires the newer isolated, verifiable controls. Keep the original JSONL and plan with each report.
 
 ## First experiment on an RTX 4090
 

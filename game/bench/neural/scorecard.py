@@ -8,6 +8,10 @@ import math
 from pathlib import Path
 import re
 from statistics import NormalDist
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from controls import control_checksum
 
 
 SIDES = ('corp', 'runner')
@@ -40,7 +44,7 @@ def digest(value, size=64):
 def load(rows, start, games, final):
     """One seed prefix and index define a cluster shared by every player and seat."""
     settings, deals, list_ids, labels = {}, {}, {}, {}
-    controls = {}
+    controls, keys, baselines = {}, {}, defaultdict(list)
     opponents, past = set(), None
     for row in rows:
         current = dict({key: row[key] for key in SETTINGS}, selective=row.get('selective', False),
@@ -70,12 +74,21 @@ def load(rows, start, games, final):
         if type(i) is not int or i < 0:
             raise ValueError('Expected a nonnegative deal index')
         pilots = row['corp'], row['runner']
+        if 'net' not in pilots and 'hard' not in pilots:
+            raise ValueError('Expected --baseline hard for every opponent')
         rival = next((p for p in pilots if p not in ('hard', 'net')), 'hard')
         reference = row.get('control_reference')
-        if (reference is not None and not digest(reference)) or (final and current['split_controls'] and not reference):
+        key = row.get('control_key')
+        # Historical development logs may only have the reference. A final
+        # verdict requires a key so the exported games can be checked again.
+        if (reference is not None and not digest(reference)) or (
+                (key is not None or final) and
+                (not digest(key) or not reference or current['split_controls'] is not True)):
             raise ValueError('Invalid control reference')
-        if controls.setdefault(rival, reference) != reference:
+        if controls.setdefault(rival, reference) != reference or keys.setdefault(rival, key) != key:
             raise ValueError('Mixed control references')
+        if key and 'net' not in pilots:
+            baselines[rival].append(row)
         if row.get('past') is not None or 'past' in pilots:
             if not digest(row.get('past')) or row['past'] == current['checkpoint']:
                 raise ValueError('Expected a distinct frozen past checkpoint')
@@ -152,8 +165,11 @@ def load(rows, start, games, final):
             encoded = json.dumps(schedule, separators=(',', ':')).encode()
             if hashlib.sha256(encoded).hexdigest() != CONFIRM_SHA256:
                 raise ValueError('Unexpected confirmation lineup or deal order')
-    if any(controls.values()) and not all(controls.values()):
+    if (any(controls.values()) and not all(controls.values())) or (any(keys.values()) and not all(keys.values())):
         raise ValueError('Missing control references')
+    for rival, key in keys.items():
+        if key and control_checksum(key, baselines[rival]) != controls[rival]:
+            raise ValueError(f'Control results do not match the reference for {rival}')
     return dict(settings, past=past, start=start, games=len(deals), controls=controls), ordered, sorted(opponents)
 
 

@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 import hashlib
 import json
+import math
 from pathlib import Path
 import subprocess
 import sys
@@ -40,7 +41,39 @@ def schedule(total, block):
             yield dict(lane=lane, start=start, end=end,
                        curriculum=.5 if start < 4096 else .2 if start < 16384 else .1,
                        past=max(0, start - block), lr=rate * (1 + start / 16384) ** -.5,
-                       evaluate=end in (4096, 16384, 65536) or end == total)
+                       evaluate=end in (4096, 16384, 32768, 65536) or end == total)
+
+
+def anchor(parent, at, block, fixed, spec):
+    """Pin the actual starting and lagged policies for a new paired experiment."""
+    if at < 2 * block or at % block:
+        raise ValueError('Branch at a complete league boundary with a prior snapshot')
+    manifest = parent / 'experiment.json'
+    origin = json.loads(manifest.read_text(encoding='utf8'))['fixed']
+    if any(origin[k] != fixed[k] for k in ('imitation', 'rival', 'config')):
+        raise ValueError('Mismatched starting weights, rival or architecture')
+    result = dict(games=at, parent=digest(manifest), source=origin['source'])
+    for kind, end in [('models', at), ('past', at - block)]:
+        hashes, assignments = {}, None
+        for lane in LANES:
+            file = parent / f'{lane}-{end:06d}.pt'
+            record = json.loads(file.with_suffix('.json').read_text(encoding='utf8'))
+            hashes[lane] = digest(file)
+            if (record['sha256'] != hashes[lane] or record['lane'] != lane or record['start'] != end - block
+                    or record['end'] != end or record['scheduled'] != block
+                    or not 0 <= record['incomplete'] <= .005 * block):
+                raise ValueError(f'Invalid parent block for {file}')
+            if (not record['assignments'] or len(record['assignments']) * origin['games'] != block
+                    or (assignments is not None and record['assignments'] != assignments)):
+                raise ValueError('Unmatched training assignments in parent')
+            assignments = record['assignments']
+            _, state = load(file, spec, 'cpu')
+            metadata = state['metadata']
+            if (metadata.get('teacher_free') is not (lane == 'scratch') or metadata.get('games') != end
+                    or state['config'] != fixed['config'] or not state.get('optimizer')):
+                raise ValueError(f'Invalid optimizer or learner ancestry for {file}')
+        result[kind] = hashes
+    return result
 
 
 def stats(lines):
@@ -65,11 +98,17 @@ def stats(lines):
 
 def run(args):
     root = args.directory.resolve()
+    if bool(args.from_run) != bool(args.at) or (args.from_run and args.from_run.resolve() == root):
+        raise ValueError('Branch with --from-run and --at into a separate directory')
+    if args.at >= (args.until or args.total):
+        raise ValueError('Schedule at least one new paired block')
+    if not math.isfinite(args.temperature) or args.temperature <= 0:
+        raise ValueError('Use a positive evaluation temperature')
     if args.block % args.games:
         raise ValueError('The block size must be a multiple of games per update')
     if args.until and (args.until > args.total or args.until % args.block):
         raise ValueError('Stop only on a block boundary within the planned schedule')
-    steps = list(schedule(args.total, args.block))
+    steps = [s for s in schedule(args.total, args.block) if s['start'] >= args.at]
     seed = args.imitation.resolve()
     rival = args.rival.resolve()
     import torch
@@ -86,7 +125,10 @@ def run(args):
                  evaluation=args.eval_games, runtime=runtime_identity(args.runtime), groups=args.groups, binary=args.binary,
                  bf16=args.bf16, batch=args.batch, bucket=args.bucket,
                  headless=args.headless, persistent=args.persistent, progress=args.progress,
-                 fade=args.fade, ordinary_beliefs=args.ordinary_beliefs, deterministic=args.deterministic)
+                 fade=args.fade, ordinary_beliefs=args.ordinary_beliefs, deterministic=args.deterministic,
+                 temperature=args.temperature)
+    if args.from_run:
+        fixed['anchor'] = anchor(args.from_run, args.at, args.block, fixed, spec)
     engine = ['--runtime', args.runtime, '--groups', args.groups]
     if args.binary:
         engine.append('--binary')
@@ -116,6 +158,12 @@ def run(args):
             raise RuntimeError('Inputs changed since launch')
 
     def verified(lane, end):
+        if args.from_run and end <= args.at:
+            file = args.from_run / f'{lane}-{end:06d}.pt'
+            kind = 'models' if end == args.at else 'past'
+            if end not in (args.at, args.at - args.block) or digest(file) != fixed['anchor'][kind][lane]:
+                raise RuntimeError(f'Parent checkpoint changed: {file}')
+            return file
         file = checkpoint(lane, end)
         metrics = json.loads(file.with_suffix('.json').read_text(encoding='utf8'))
         if digest(file) != metrics['sha256']:
@@ -139,6 +187,7 @@ def run(args):
                             '--games', args.eval_games, '--deals', args.deals + '-development',
                             '--workers', args.workers, '--parallel', args.parallel,
                             '--sample', '--selective', '--profile', *engine,
+                            '--temperature', args.temperature,
                             '--control-cache', root / 'controls'], folder.with_suffix('.log'))
         report = json.loads((folder / 'report.json').read_text(encoding='utf8'))
         overview = dict(lane=lane, end=end, report=folder.name, seats={
@@ -148,18 +197,20 @@ def run(args):
             json.dump(overview, f, indent=2, allow_nan=False)
         print(json.dumps(overview), flush=True)
 
-    # Save the random starting weights used in the comparison. Both
-    # learners start their first PPO block with fresh optimizer state.
     initial = checkpoint('scratch', 0)
-    if not initial.exists():
-        torch.manual_seed(17)
-        model = Policy(spec, **cfg)
-        save(initial, model, torch.optim.AdamW(model.parameters()), 0, teacher_free=True, games=0)
-    initial_state = torch.load(initial, map_location='cpu', weights_only=True)
-    if initial_state['step'] != 0 or not initial_state['metadata']['teacher_free']:
-        raise ValueError('Expected a random initial policy')
+    if not args.at:
+        # Save the actual random initialization, before even one gradient.
+        if not initial.exists():
+            torch.manual_seed(17)
+            model = Policy(spec, **cfg)
+            save(initial, model, torch.optim.AdamW(model.parameters()), 0, teacher_free=True, games=0)
+        initial_state = torch.load(initial, map_location='cpu', weights_only=True)
+        if initial_state['step'] != 0 or not initial_state['metadata']['teacher_free']:
+            raise ValueError('Expected a random initial policy')
     for lane in LANES:
-        panel(lane, 0, initial if lane == 'scratch' else seed)
+        # Never combine measurements from the old runtime with new ones.
+        model_file = verified(lane, args.at) if args.at else (initial if lane == 'scratch' else seed)
+        panel(lane, args.at, model_file)
     for step in steps:
         lane, start, end = step['lane'], step['start'], step['end']
         if args.until and end > args.until:
@@ -186,7 +237,8 @@ def run(args):
                 train.append('--persistent')
             if args.ordinary_beliefs:
                 train.append('--ordinary-beliefs')
-            train += ['--progress', args.progress, '--fade', args.fade]
+            # The fade is relative to this experiment's starting weights.
+            train += ['--progress', args.progress, '--progress-start', args.at, '--fade', args.at + args.fade]
             if lane == 'scratch':
                 train.append('--teacher-free')
             if start:
@@ -232,9 +284,12 @@ if __name__ == '__main__':
     parser.add_argument('--deals', required=True)
     parser.add_argument('--total', type=positive, default=65536, help='planned PPO games per lane')
     parser.add_argument('--until', type=positive, help='stop after both learners reach this block boundary')
+    parser.add_argument('--from-run', type=Path, help='parent study with verified, matched league snapshots')
+    parser.add_argument('--at', type=positive, default=0, help='cumulative games at the parent boundary')
     parser.add_argument('--block', type=positive, default=2048)
     parser.add_argument('--games', type=positive, default=512, help='deals per frozen rollout')
     parser.add_argument('--eval-games', type=positive, default=144)
+    parser.add_argument('--temperature', type=float, default=1., help='evaluation challenger only')
     parser.add_argument('--workers', type=positive, default=6)
     parser.add_argument('--parallel', type=positive, default=192)
     parser.add_argument('--runtime', default='node')
@@ -248,5 +303,5 @@ if __name__ == '__main__':
     parser.add_argument('--deterministic', action='store_true')
     parser.add_argument('--ordinary-beliefs', action='store_true')
     parser.add_argument('--progress', type=fraction, default=0.)
-    parser.add_argument('--fade', type=positive, default=8192)
+    parser.add_argument('--fade', type=positive, default=8192, help='games to fade progress after the starting checkpoint')
     run(parser.parse_args())

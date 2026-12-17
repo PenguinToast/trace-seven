@@ -14,7 +14,7 @@ import * as first from './encode.ts'
 import * as second from './encode2.ts'
 import { matchups, type Pool } from './decks.ts'
 import { attack, counters, plan, type Search } from './planning.ts'
-import { curriculum } from './curriculum.ts'
+import { curriculum, openingHandicap } from './curriculum.ts'
 import { options } from './options.ts'
 import { observeStack, type StackMemory } from './stackMemory.ts'
 import { writeReply } from './wire.ts'
@@ -30,7 +30,7 @@ function encoder(version = 1) {
 }
 
 type Options = {
-  training?: boolean; persistent?: boolean
+  training?: boolean; persistent?: boolean; handicap?: number
   pool: Pool; seed: string; games: number; shard: number; workers: number; maxSteps: number
   file?: string; parallel: number; manual?: boolean; decks?: [Deck, Deck]; version?: number; search?: number
   selective?: boolean; supervise?: boolean; routes?: boolean; binary?: boolean; headless?: boolean
@@ -90,12 +90,17 @@ function setup(config: Options) {
   return (index: number, practice = false) => {
     const deal = seed + '/' + index
     if (practice && (decks || (pool !== 'varied' && pool !== 'standard'))) throw Error('Invalid curriculum pool')
-    const lesson = practice && (pool === 'varied' || pool === 'standard') ? curriculum(deal, index, pool, manual, headless) : undefined
+    const lesson = practice && !config.handicap && (pool === 'varied' || pool === 'standard')
+      ? curriculum(deal, index, pool, manual, headless) : undefined
     const [corp, runner] = lesson ? [lesson.corp, lesson.runner] :
       decks ?? matchups(pool, Math.floor(index / width))[index % width]
     const timing = manual ? { corp: { manualWindows: true }, runner: { manualWindows: true } } : undefined
     const game = lesson?.game ?? new Match(deal, corp, runner, undefined, undefined, false,
       corp.format === runner.format ? corp.format : undefined, timing, headless ? 'headless' : 'full')
+    if (practice && config.handicap) {
+      if (!config.training) throw Error('Opening handicaps are training-only')
+      openingHandicap(game, config.handicap)
+    }
     const previous: Partial<Record<Side, number[]>> = {}
     const schedule = !decks && (pool === 'dev' || pool === 'confirm') ? [corp.name, runner.name] : undefined
     return { game, deal, lists: { corp: runner.cards, runner: corp.cards }, corp, runner,

@@ -77,6 +77,17 @@ class CurveTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Wrong checkpoint'):
             curve(self.root)
 
+    def test_reject_changed_frozen_control_before_caching(self):
+        for lane in ('scratch', 'imitation'):
+            self.panel(lane, 0, lambda *args: False)
+        log = self.root / 'imitation-000000-panel/past.jsonl'
+        rows = [json.loads(line) for line in log.read_text().splitlines()]
+        record = next(r['outcome'] for r in rows if 'net' not in (r['corp'], r['runner']))
+        record['winner'] = 'runner' if record['winner'] == 'corp' else 'corp'
+        log.write_text(''.join(json.dumps(r) + '\n' for r in rows))
+        with self.assertRaisesRegex(ValueError, 'changed control winners'):
+            curve(self.root)
+
 
 if __name__ == '__main__':
     unittest.main()
