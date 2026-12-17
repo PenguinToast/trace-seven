@@ -3,7 +3,7 @@
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
-use crate::servers::{Installed, Site};
+use crate::servers::{Installed, Site, roots};
 
 pub fn hand_limit(g: &Game) -> usize {
     5 + usize::from(card(g.identities[0]).id == "haas_bioroid_precision_design")
@@ -24,12 +24,7 @@ pub(crate) fn option(g: &Game, site: Site, p: &Installed) -> Option<Action> {
         ..Action::default()
     };
     if g.phase == Phase::Action {
-        if g.active != Side::Corp
-            || g.clicks[0] == 0
-            || !p.rezzed
-            || p.credit == 0
-            || c.id != "regolith_mining_license"
-        {
+        if g.active != Side::Corp || g.clicks[0] == 0 || !p.rezzed || !roots::click(g, site, p) {
             return None;
         }
         a.kind = "ability";
@@ -99,6 +94,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             }
         }
     }
+    roots::paid_options(g, out);
 }
 
 fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
@@ -120,6 +116,9 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         _ => return Err("Unsupported agenda on score"),
     };
     if !win {
+        if roots::active(g, Some(site.0), "malapert_data_vault") {
+            return Err("Unsupported Malapert score search");
+        }
         match card(g.identities[0]).id.as_str() {
             "haas_bioroid_precision_design" if intrinsic => {
                 return Err("Unsupported score trigger ordering");
@@ -150,6 +149,10 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         if g.tags > 0 {
             crate::encounter::damage(g, 4);
         } else {
+            crate::identity::check_tag_install(g)?;
+            if card(g.identities[0]).id == "nbn_reality_plus" {
+                return Err("Unsupported tag bonus on score");
+            }
             g.tags += 1;
         }
     } else if intrinsic {
@@ -280,22 +283,12 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     match a.kind {
         "score" => score(g, site)?,
-        "rez" => {
-            let stored = match card(p.id).id.as_str() {
-                "nico_campaign" => 9,
-                "regolith_mining_license" => 15,
-                "urtica_cipher" | "manegarm_skunkworks" | "amaze_amusements" => 0,
-                _ => return Err("Unsupported rez effect"),
-            };
-            let p = g.servers.get_mut(site).unwrap();
-            p.rezzed = true;
-            p.credit = stored;
-            g.credits[0] -= a.credit_cost.unwrap();
-        }
-        "ability" => {
+        "rez" => roots::rez(g, site, a.credit_cost.unwrap())?,
+        "ability" if card(p.id).id == "regolith_mining_license" => {
             g.clicks[0] -= 1;
             withdraw(g, site);
         }
+        "ability" => roots::activate(g, a)?,
         _ => return Err("Invalid Corp action"),
     }
     Ok(())
@@ -304,6 +297,10 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
 /// After the start priority window and before the mandatory draw. Multiple
 /// campaigns ask for an ordering even if each would pay the same amount.
 pub fn start(g: &mut Game) -> Result<(), &'static str> {
+    roots::start(g)?;
+    if g.winner.is_some() || g.phase == Phase::RootChoice {
+        return Ok(());
+    }
     for s in &g.servers.sites {
         for (i, p) in s.root.iter().enumerate() {
             if p.rezzed && card(p.id).id == "nico_campaign" {

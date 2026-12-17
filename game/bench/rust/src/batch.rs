@@ -115,7 +115,12 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
         i32::from(crate::rig::focus_id(g).unwrap_or(0)),
         i32::from(crate::breakers::focus_id(g).unwrap_or(0)),
         i32::from(crate::encounter::pending_id(g).unwrap_or(0)),
-        i32::from(g.servers.agenda_id().unwrap_or(0)),
+        i32::from(
+            g.servers
+                .agenda_id()
+                .or_else(|| g.servers.prompt.map(|p| p.id))
+                .unwrap_or(0),
+        ),
         i32::from(if g.side.is_corp() && g.phase == Phase::Replace {
             g.servers.replacement_id().unwrap_or(0)
         } else {
@@ -181,6 +186,11 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
                 ]);
             }
         }
+    }
+    // Optional public removed-from-game pile after all variable-length rows.
+    if !g.servers.removed.is_empty() {
+        obs.push(g.servers.removed.len() as i32);
+        obs.extend(g.servers.removed.iter().copied().map(i32::from));
     }
     // The suffix can be read without traversing the variable-length zones.
     // These counters affect legal costs, scoring damage, and optional triggers.

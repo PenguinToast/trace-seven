@@ -83,7 +83,7 @@ pub fn play(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
             }
         }
         "public_trail" if g.credits[1] < 8 => {
-            if crate::identity::public_trail_tag(g) {
+            if crate::identity::take_tag(g)? {
                 return Ok(());
             }
             finish(g)
@@ -346,7 +346,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         "retribution" => {
             let index = a.rig.ok_or("Missing trash target")?;
-            g.discard[1].push(g.rig.pieces.remove(index).id);
+            crate::rig::trash_source(g, index);
             if g.rig.memory() > g.rig.max_memory() {
                 return Err("Unsupported memory overflow");
             }
@@ -354,7 +354,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         "public_trail" => {
             if a.mode == Some("pay") {
                 g.credits[1] -= 8;
-            } else if crate::identity::public_trail_tag(g) {
+            } else if crate::identity::take_tag(g)? {
                 return Ok(());
             }
         }

@@ -66,3 +66,27 @@ The final three observation words give the current Runner hand limit, points sco
 ## Expansion criteria
 
 Keep the TypeScript engine authoritative. Add effects with focused trigger, targeting, cost, timing and visibility checks. Then exercise both ordinary and adversarial decks against the trace generator, including all paths for delayed effects, replacements and movement between hidden zones. Repeat on new seeds and compare end-to-end rollout throughput with the same policies and timing. Starter coverage cannot establish parity for other identities, arbitrary card combinations or future sets.
+
+### Wider Runner and Corp checks
+
+`node --experimental-strip-types bench/rust/runner_probe.ts --verify $sim` tests all 188 installable Runner designs on validated Open lists with ordinary shuffled openings. It plays through the installation to the next Runner decision. It reports unreachable targets separately and exits 1 if any probe stops early. Use repeated `--card ID` arguments to narrow the test or omit `--verify` to emit oracle JSONL. Run `node --experimental-strip-types --test bench/rust/runner_probe.test.ts` to check setup coverage, including the 13 designs that require ice. All 188 were reachable. Of the 4,975 actions, 4,406 matched, with 50 complete prefixes, 138 explicit unsupported stops and zero discrepancies. These prefixes do not establish ability support.
+
+The next round added Corp paid windows and start effects, several root abilities including Moon Pool and Spin Doctor, paid Runner abilities, additional run events and guarded identity triggers. The same 192 mixed-pool traces now match 4,095/7,673 Standard and 4,029/7,680 varied actions. There were no differences up to the stops. Of the 149 unsupported stops, 45 were Runner installs, 26 card effects, 19 root rez effects and 17 ice rez effects. The other 43 traces hit the 80-step cutoff. Keep this broader pool outside the native learner. The previous 576 complete traces and all 433 Corp installation prefixes passed again.
+
+## Manual policy and PPO parity
+
+Use `policy` for a policy/value experiment on supported pairs. It drives the same manual timing in both engines, including prompts with a single legal choice. The Rust process emits one little-endian frame per batch. The header gives magic `0x37545001`, payload bytes, active rows and terminals. Each terminal gives a deal number, winning side and step count. Each active descriptor gives a deal number and word count followed by that seat's int16 row. All header/descriptor fields and returned menu indices are uint32. The Python driver strips routing fields and results before inference, rejects hidden labels and retains separate recurrent memory per seat and deal.
+
+The `manual-compact-1` checkpoint has a distinct schema. It uses the v2 model architecture and a subset of the features. It retains both registrations, visible faces and counters, prompts by phase/window, ordered server rows, legal card and destination pointers, access information and the acting seat's previous choice. It omits prompt text, additional fact rows, inferred history and most action previews. A language-independent mode code replaces the label hash. See `tensor.ts` for the reference built from the acting projection. The verifier checks every emitted word. Never treat this as full v2 observation parity.
+
+```powershell
+node --experimental-strip-types bench/rust/bench.ts --pool gateway --mode random --seed native-cpu-a --games 4 --parallel 3 --output .neural/tensor-small.json
+node --experimental-strip-types bench/rust/tensor_probe.ts --workload .neural/tensor-small.json --exe $sim
+python -B bench/neural/native.py .neural/tensor-small.json .neural/native-cpu-a --exe $sim --width 32 --depth 1 --epochs 1 --batch 128
+python -B bench/neural/native.py .neural/tensor-small.json .neural/ref-cpu-a --reference --runtime bun --width 32 --depth 1 --epochs 1 --batch 128
+node --experimental-strip-types bench/rust/tensor_probe.ts --workload .neural/native-cpu-a/0000.json --choices .neural/native-cpu-a/0000.choices.json --exe $sim
+```
+
+Use new output directories. With zero epochs the script measures rollout only. `--checkpoint PATH --transfer` explicitly initializes from full v2 weights, retaining the original teacher ancestry. Each invocation starts fresh AdamW state. To test the 4090 add `--device cuda --bf16 --cuda-graphs`. Measure both engines with the same flags and compare trajectory hashes before interpreting throughput.
+
+With 48 games each at 16 slots, seeds `tensor-s` for starter and `tensor-g` for Gateway, the two manual implementations agreed on 52,148 prompts, 12,307 decisions with alternatives, 116,270 menu entries and all outcomes. The test caught hidden Archives orientation and the visible counter left on Overclock after run credits expire. The four-game CPU experiment then matched all 3,476 on-policy steps and 741 decisions with alternatives. All 76 model tensors and the optimizer moment tensors were identical after one PPO epoch. This is a consistency test. The established full-pool learning curves and opponent panels still use the TS referee.

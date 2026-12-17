@@ -1,0 +1,64 @@
+/** The reference for the reduced, manual-timing policy input in src/tensor.rs.
+ * Start from the live acting projection. Privileged oracle data is never used. */
+import { cards } from '../../catalog.ts'
+import type { View } from '../../types.ts'
+import { encode } from '../neural/encode2.ts'
+
+const ids = new Map(Object.keys(cards).sort().map((id, i) => [id, i + 1]))
+
+export function compact(v: View, opponent: Readonly<Record<string, number>>, previous?: readonly number[]) {
+  const { state, board, actions } = encode({ ...v, focus: undefined }, opponent, {}, previous)
+  // Exclude prompt text, inferred history, extra facts and previews. Keep
+  // identities and ordered face rows, including the two registered lists.
+  state.fill(0, 28, 38)
+  state.fill(0, 40)
+  const faces = board.filter(row => row[1] <= 17)
+  for (const row of faces) {
+    if (row[1] === 14) {
+      row.fill(0, 15, 22)
+      row.fill(0, 27)
+    } else {
+      row.fill(0, 11, 21)
+      row[22] = 0
+      row.fill(0, 26)
+    }
+  }
+  let access = 0
+  if (v.accessing?.id) {
+    const row = Array<number>(32).fill(0)
+    row[0] = ids.get(v.accessing.id)!
+    row[1] = 18
+    row[4] = row[15] = 1
+    access = faces.push(row)
+  }
+  for (const row of board) if (row[1] === 22) faces.push(row)
+  actions.forEach((row, i) => {
+    const a = v.actions[i]
+    if (a.access && access) {
+      row[0] = faces[access - 1][0]
+      row[2] = access
+    }
+    // Keep the card and destination references. Subroutine and payment
+    // previews differ across engines, so discard indirect pointers to them.
+    row[3] = row[4] > 0 ? faces.findIndex(b => b[1] === 14 && b[2] === row[4]) + 1 : 0
+    const target = faces[(row[3] || row[2]) - 1]
+    row[24] = target?.[2] ?? 0
+    row[25] = target?.[3] ?? 0
+    row[7] = row[10] = row[11] = 0
+    row.fill(0, 17, 20)
+    row[21] = 0
+    row.fill(0, 26)
+    // A language-independent discriminator for modes that share a card.
+    let code = 0
+    const mode = typeof a.mode === 'string' ? a.mode : a.abilityMode ?? a.trigger
+    for (const c of mode ?? '') code = Math.imul(code, 31) + c.charCodeAt(0)
+    row[22] = (code & 63) - 32
+    row[23] = ((code >>> 6) & 63) - 32
+  })
+  return { state, board: faces, actions }
+}
+
+export function words(row: ReturnType<typeof compact>) {
+  return Int16Array.from([row.board.length, row.actions.length, -1, 0, ...row.state,
+    ...row.board.flat(), ...row.actions.flat(), ...row.board.map(() => -1)])
+}

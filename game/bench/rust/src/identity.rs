@@ -52,11 +52,12 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
         return Ok(());
     }
     if g.rig.pieces.iter().any(|p| {
-        p.credit > 0
-            && matches!(
-                card(p.id).id.as_str(),
-                "daily_casts" | "smartware_distributor"
-            )
+        matches!(card(p.id).id.as_str(), "fermenter" | "rezeki")
+            || (p.credit > 0
+                && matches!(
+                    card(p.id).id.as_str(),
+                    "daily_casts" | "smartware_distributor"
+                ))
     }) {
         return Err("Unsupported identity and installed turn-start ordering");
     }
@@ -100,7 +101,12 @@ pub fn before_breach(g: &mut Game) -> bool {
 }
 
 pub fn run_phase(g: &Game) -> &'static str {
-    if runner(g) == MERCURY {
+    if g.side == Side::Corp
+        && corp(g) == REALITY
+        && g.run.as_ref().is_some_and(|r| r.encounter.is_some())
+    {
+        "encounter-ice"
+    } else if runner(g) == MERCURY {
         "breach"
     } else {
         "run-end"
@@ -130,15 +136,30 @@ pub fn action_end(g: &mut Game) {
     }
 }
 
-pub fn public_trail_tag(g: &mut Game) -> bool {
+pub fn check_tag_install(g: &Game) -> Result<(), &'static str> {
+    if g.tags == 0
+        && runner(g) == "sebastiao_souza_pessoa_activist_organizer"
+        && g.deal.runner.hand.iter().any(|&id| {
+            card(id).subtypes.iter().any(|s| s == "connection")
+                && crate::rig::price(g, id)
+                    <= g.credits[1] + 2 + g.run.as_ref().map_or(0, |r| r.credits)
+        })
+    {
+        return Err("Unsupported Sebastiao connection installation");
+    }
+    Ok(())
+}
+
+pub fn take_tag(g: &mut Game) -> Result<bool, &'static str> {
+    check_tag_install(g)?;
     g.tags += 1;
     if corp(g) == REALITY && g.identity.corp_used != Some(g.serial) {
         g.identity.corp_used = Some(g.serial);
         g.side = Side::Corp;
         g.phase = Phase::Identity;
-        return true;
+        return Ok(true);
     }
-    false
+    Ok(false)
 }
 
 pub fn after_score(g: &mut Game) -> Result<(), &'static str> {
@@ -313,6 +334,9 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 }
             }
             _ => return Err("Missing Reality Plus reward"),
+        }
+        if g.run.as_ref().is_some_and(|r| r.encounter.is_some()) {
+            return crate::encounter::after_tag(g);
         }
         crate::effects::finish(g);
     } else {

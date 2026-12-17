@@ -9,6 +9,7 @@ use trace7_sim::{
     catalog::{Deck, Registration, Side},
     verify::verify,
 };
+mod policy;
 mod vector;
 
 #[derive(Deserialize)]
@@ -178,7 +179,7 @@ fn bench(spec: Workload) -> Result<Value, String> {
 fn main() -> Result<std::process::ExitCode, String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.len() != 2 {
-        return Err("Expected verify TRACE.jsonl or bench/vector WORKLOAD.json".into());
+        return Err("Expected verify TRACE.jsonl or bench/vector/policy WORKLOAD.json".into());
     }
     let source: Box<dyn Read> = if args[1] == "-" {
         Box::new(std::io::stdin())
@@ -189,6 +190,16 @@ fn main() -> Result<std::process::ExitCode, String> {
     let report = match args[0].as_str() {
         "verify" => verify(input)?,
         "bench" => bench(serde_json::from_reader(input).map_err(|e| e.to_string())?)?,
+        "policy" if args[1] != "-" => {
+            let spec: Workload = serde_json::from_reader(input).map_err(|e| e.to_string())?;
+            policy::stream(
+                &spec,
+                &spec.pairs()?,
+                std::io::stdin().lock(),
+                std::io::stdout().lock(),
+            )?;
+            return Ok(std::process::ExitCode::SUCCESS);
+        }
         "vector" if args[1] != "-" => {
             let spec: Workload = serde_json::from_reader(input).map_err(|e| e.to_string())?;
             vector::stream(
@@ -199,7 +210,7 @@ fn main() -> Result<std::process::ExitCode, String> {
             )?;
             return Ok(std::process::ExitCode::SUCCESS);
         }
-        _ => return Err("Expected verify, bench or vector with a workload file".into()),
+        _ => return Err("Expected verify, bench, vector or policy with a workload file".into()),
     };
     println!("{report}");
     Ok(if report["passed"] == true {

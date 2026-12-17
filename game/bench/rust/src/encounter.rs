@@ -258,6 +258,8 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
     if g.side == Side::Runner {
         crate::rig::arissana(g, out);
         crate::breakers::options(g, out);
+    } else {
+        crate::servers::roots::paid_options(g, out);
     }
     out.push(Action {
         kind: "continue",
@@ -294,10 +296,9 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
         match (name, i) {
             ("palisade" | "ping", _) | ("bran_1_0" | "pharos", 1 | 2) => end = true,
             ("pharos", 0) => {
-                if card(g.identities[0]).id == "nbn_reality_plus" {
-                    return Err("Unsupported tag bonus on Pharos");
+                if crate::identity::take_tag(g)? {
+                    return Ok(());
                 }
-                g.tags += 1;
             }
             ("ballista", 0) => {
                 if g.rig.has_kind(Kind::Program) {
@@ -342,7 +343,9 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     g.phase = Phase::EncounterChoice;
                     return Ok(());
                 }
-                g.tags += 1;
+                if crate::identity::take_tag(g)? {
+                    return Ok(());
+                }
             }
             _ => return Err("Unsupported ice subroutine"),
         }
@@ -355,6 +358,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
         }
     }
     crate::breakers::pass_ice(g);
+    g.run.as_mut().unwrap().passed_ice += 1;
     g.phase = Phase::Movement;
     Ok(())
 }
@@ -447,6 +451,18 @@ fn pay(g: &mut Game, n: i16) -> Result<(), &'static str> {
     resolve(g)
 }
 
+/// Funhouse's entry tag precedes priority. A later tag from a fired
+/// subroutine resumes the firing sequence without opening priority twice.
+pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
+    g.side = Side::Runner;
+    if current(g).fired == 0 {
+        g.phase = Phase::EncounterIce;
+        g.passed = false;
+        return Ok(());
+    }
+    resolve(g)
+}
+
 fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if card(current(g).ice).id == "ballista" {
         let mut valid = Vec::new();
@@ -483,11 +499,10 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Ok(());
     }
     if a.mode == Some("take-tag") {
-        g.tags += 1;
-        if current(g).fired == 0 {
-            g.phase = Phase::EncounterIce;
+        if crate::identity::take_tag(g)? {
             return Ok(());
         }
+        return after_tag(g);
     }
     if a.mode == Some("pay") {
         let range = funding(g);
@@ -563,6 +578,37 @@ mod tests {
         assert_eq!((g.phase, g.side), (Phase::EncounterIce, Side::Runner));
         pass(g);
         pass(g);
+    }
+
+    #[test]
+    fn reality_plus_resumes_funhouse_before_priority_or_after_the_last_subroutine() {
+        for fired in [false, true] {
+            let mut g = encounter("funhouse", &[]);
+            let reality = id("nbn_reality_plus").unwrap();
+            if !fired {
+                g.identities[0] = reality;
+            }
+            g.apply(menu(&g)[1]).unwrap();
+            if fired {
+                g.identities[0] = reality;
+                g.credits[1] = 0;
+                fire(&mut g);
+            }
+            assert_eq!((g.phase, g.side), (Phase::Identity, Side::Corp));
+            assert_eq!(crate::identity::run_phase(&g), "encounter-ice");
+            let old = g.credits[0];
+            g.apply(menu(&g)[0]).unwrap();
+            assert_eq!(g.credits[0], old + 2);
+            assert_eq!(g.side, Side::Runner);
+            assert_eq!(
+                g.phase,
+                if fired {
+                    Phase::Movement
+                } else {
+                    Phase::EncounterIce
+                }
+            );
+        }
     }
 
     #[test]

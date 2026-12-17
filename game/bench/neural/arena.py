@@ -167,7 +167,7 @@ def _label(trajectory, targets):
 @torch.inference_mode()
 def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bool,
          record: bool = False, pool: WorkerPool | None = None, graphs=None,
-         schedule=None) -> tuple[list[dict], list[Trajectory]]:
+         schedule=None, simulator=rollout) -> tuple[list[dict], list[Trajectory]]:
     start = perf_counter()
     if record and (config.get('search') or config.get('refinement')):
         raise ValueError('Hybrid evaluations are off-policy and cannot produce PPO trajectories')
@@ -216,7 +216,7 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
             net.eval()
         # Prefetch while the GPU works. Fixed cohorts keep the next batch
         # independent of which OS pipe happens to finish first.
-        sim = stack.enter_context(rollout(command, config, jobs, pool))
+        sim = stack.enter_context(simulator(command, config, jobs, pool))
         turn = 0
         while len(results) < len(jobs):
             batch, routes = [], []

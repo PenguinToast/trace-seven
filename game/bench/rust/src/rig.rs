@@ -65,6 +65,7 @@ pub struct Rig {
     pending: Option<PendingProgram>,
     grip_trash: Vec<usize>,
     first_program: Option<u32>,
+    trashed_program: Option<u32>,
     basic_draw: Option<u32>,
     az_discount: Option<u32>,
     companion: Option<u32>,
@@ -336,6 +337,16 @@ pub fn install(g: &mut Game, a: Action) -> Result<(), &'static str> {
         "side_hustle" => 1,
         "docklands_pass"
         | "t400_memory_diamond"
+        | "dr_nuka_vrolyck"
+        | "fermenter"
+        | "gourmand"
+        | "rezeki"
+        | "coalescence"
+        | "self_modifying_code"
+        | "simulchip"
+        | "gachapon"
+        // No supported installed cards supply spendable hosted credits.
+        | "the_twinning"
         | "pennyshaver"
         | "keiko"
         | "dreamnet"
@@ -397,15 +408,20 @@ fn place(g: &mut Game, id: CardId, cost: i16, credit: i16) {
         .iter()
         .position(|p| (c.unique && p.id == id) || (console(id) && console(p.id)))
     {
-        g.discard[RUNNER].push(g.rig.pieces.remove(i).id);
+        trash_source(g, i);
     }
     g.rig.pieces.push(Installed {
         id,
         installed: g.serial,
         credit,
         advancement: 0,
-        virus: (c.id == "hantu").then_some(2),
+        virus: match c.id.as_str() {
+            "fermenter" => Some(1),
+            "hantu" => Some(2),
+            _ => None,
+        },
         power: match c.id.as_str() {
+            "dr_nuka_vrolyck" | "coalescence" => Some(2),
             "propeller" => Some(4),
             "revolver" => Some(6),
             _ => None,
@@ -468,6 +484,7 @@ pub fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
     // Keep the selected heap order, removing only after the last decision.
     for &i in &pending.trash {
         g.discard[RUNNER].push(g.rig.pieces[i].id);
+        g.rig.trashed_program = Some(g.serial);
     }
     pending.trash.sort_unstable();
     for &i in pending.trash.iter().rev() {
@@ -495,6 +512,15 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             ..Action::default()
         };
         let available = match card(p.id).id.as_str() {
+            "dr_nuka_vrolyck" => {
+                if p.power.unwrap_or(0) > 0 {
+                    out.push(Action {
+                        dynamic: Some("resource-action"),
+                        ..action
+                    });
+                }
+                continue;
+            }
             "friend_of_a_friend" => {
                 for mode in ["remove-tag", "take-tag"] {
                     if mode == "take-tag" && g.tags > 0 {
@@ -519,7 +545,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             }
             "telework_contract" => p.used != Some(g.serial),
             "red_team" => g.rig.attempted_centrals != ALL,
-            "smartware_distributor" | "pennyshaver" | "conduit" => true,
+            "smartware_distributor" | "pennyshaver" | "conduit" | "fermenter" => true,
             _ => false,
         };
         if available {
@@ -575,16 +601,54 @@ pub fn priority(g: &Game, out: &mut Vec<Action>) {
     }
     arissana(g, out);
     for (i, p) in g.rig.pieces.iter().enumerate() {
+        if let Some(a) = paid_ability(g, i, p) {
+            out.push(a);
+        }
+    }
+    for (i, p) in g.rig.pieces.iter().enumerate() {
         if let Some(a) = pump(g, i, p) {
             out.push(a);
         }
     }
 }
 
+pub(crate) fn paid_ability(g: &Game, slot: usize, p: &Installed) -> Option<Action> {
+    let legal = match card(p.id).id.as_str() {
+        "coalescence" => g.active == Side::Runner && p.power.unwrap_or(0) > 0,
+        "self_modifying_code" => {
+            !g.deal.runner.deck.is_empty()
+                && g.credits[RUNNER] + g.run.as_ref().map_or(0, |r| r.credits) >= 2
+        }
+        "gachapon" => !g.deal.runner.deck.is_empty(),
+        "simulchip" => g.rig.trashed_program == Some(g.serial) || g.rig.has_kind(Kind::Program),
+        _ => false,
+    };
+    legal.then_some(Action {
+        kind: "ability",
+        id: Some(p.id),
+        rig: Some(slot),
+        ..Action::default()
+    })
+}
+
 pub fn pay(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let slot = a.rig.ok_or("Missing paid ability slot")?;
     let p = g.rig.pieces.get(slot).ok_or("Invalid paid ability slot")?;
-    if g.side != Side::Runner || g.phase.window().is_none() || pump(g, slot, p) != Some(a) {
+    if g.side != Side::Runner || g.phase.window().is_none() {
+        return Err("Wrong Runner paid window");
+    }
+    if paid_ability(g, slot, p) == Some(a) {
+        if card(p.id).id == "simulchip" {
+            return Err("Unsupported Simulchip installation from heap");
+        }
+        if card(p.id).id != "coalescence" {
+            return Err("Unsupported paid stack install");
+        }
+        *g.rig.pieces[slot].power.as_mut().unwrap() -= 1;
+        g.credits[RUNNER] += 2;
+        return Ok(());
+    }
+    if pump(g, slot, p) != Some(a) {
         return Err("Unsupported or unaffordable Runner paid ability");
     }
     if programs::pump_counters(p).is_some() {
@@ -604,6 +668,22 @@ pub fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     let mut trash = false;
     match card(p.id).id.as_str() {
+        "dr_nuka_vrolyck" if a.dynamic == Some("resource-action") => {
+            let power = p.power.as_mut().ok_or("Missing Dr. Nuka power counters")?;
+            if *power == 0 {
+                return Err("Dr. Nuka has no remaining power");
+            }
+            *power -= 1;
+            if *power == 0 {
+                trash_source(g, slot);
+            }
+            g.clicks[RUNNER] -= 1;
+            return g.deal.draw(false, 3).map(|_| ());
+        }
+        "fermenter" => {
+            g.credits[RUNNER] += 2 * p.virus.unwrap_or(0) as i16;
+            trash = true;
+        }
         "friend_of_a_friend" if a.dynamic == Some("resource-action") => {
             match a.ability_mode {
                 Some("remove-tag") => {
@@ -612,7 +692,10 @@ pub fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 }
                 Some("take-tag") if g.tags == 0 => {
                     g.credits[RUNNER] += 9;
-                    g.tags = 1;
+                    crate::identity::take_tag(g)?;
+                    g.clicks[RUNNER] -= 1;
+                    trash_source(g, slot);
+                    return Ok(());
                 }
                 _ => return Err("Invalid Friend of a Friend mode"),
             }
@@ -664,7 +747,7 @@ pub fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     p.used = Some(g.serial);
     g.clicks[RUNNER] -= 1;
     if trash {
-        g.discard[RUNNER].push(g.rig.pieces.remove(slot).id);
+        trash_source(g, slot);
     }
     Ok(())
 }
@@ -767,6 +850,9 @@ pub fn run_end(g: &mut Game) -> bool {
                 g.rig.triggers.push(Trigger::Installed(i));
             }
         }
+        if g.resolving.is_some_and(|id| card(id).id == "bravado") {
+            g.rig.triggers.push(Trigger::Event);
+        }
     }
     if g.rig.triggers.len() > 1 {
         g.phase = Phase::Trigger;
@@ -789,7 +875,10 @@ fn run_end_effect(g: &mut Game, source: Trigger) -> bool {
             return true;
         }
         Trigger::Installed(i) => i,
-        Trigger::Event => unreachable!("No resolving event on run-end queue"),
+        Trigger::Event => {
+            g.credits[RUNNER] += 6 + g.run.as_ref().unwrap().passed_ice as i16;
+            return false;
+        }
     };
     if g.rig.pieces[i].trash_at_run_end {
         trash_source(g, i);
@@ -801,7 +890,11 @@ fn run_end_effect(g: &mut Game, source: Trigger) -> bool {
 }
 
 pub(crate) fn trash_source(g: &mut Game, i: usize) {
-    g.discard[RUNNER].push(g.rig.pieces.remove(i).id);
+    let id = g.rig.pieces.remove(i).id;
+    if card(id).kind == Kind::Program {
+        g.rig.trashed_program = Some(g.serial);
+    }
+    g.discard[RUNNER].push(id);
     // Later choices must refer to the same physical copies.
     if let Some(source) = &mut g.rig.run_source
         && *source > i
@@ -835,11 +928,12 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
     g.rig.stole = false;
     g.rig.trashed = false;
     for (i, p) in g.rig.pieces.iter().enumerate() {
-        if p.credit > 0
-            && matches!(
-                card(p.id).id.as_str(),
-                "smartware_distributor" | "daily_casts"
-            )
+        if matches!(card(p.id).id.as_str(), "fermenter" | "rezeki")
+            || (p.credit > 0
+                && matches!(
+                    card(p.id).id.as_str(),
+                    "smartware_distributor" | "daily_casts"
+                ))
         {
             g.rig.triggers.push(Trigger::Installed(i));
         }
@@ -864,7 +958,7 @@ pub fn success(g: &mut Game, server: &str) -> Result<(), &'static str> {
     if g.resolving.is_some_and(|id| {
         matches!(
             card(id).id.as_str(),
-            "jailbreak" | "clean_getaway" | "transfer_of_wealth"
+            "jailbreak" | "clean_getaway" | "transfer_of_wealth" | "tailgate"
         )
     }) {
         g.rig.triggers.push(Trigger::Event);
@@ -919,7 +1013,14 @@ impl Trigger {
                         g.deal.draw(false, 1)?;
                     }
                     "clean_getaway" => g.credits[RUNNER] += 6,
+                    "tailgate" => g.run.as_mut().unwrap().central += 2,
                     "transfer_of_wealth" => {
+                        crate::identity::check_tag_install(g)?;
+                        if card(g.identities[0]).id == "nbn_reality_plus" {
+                            return Err(
+                                "Unsupported Reality Plus reward during Transfer of Wealth",
+                            );
+                        }
                         let amount = g.credits[0].min(3);
                         g.credits[0] -= amount;
                         g.tags += 1;
@@ -932,7 +1033,8 @@ impl Trigger {
         };
         let p = &mut g.rig.pieces[i];
         match card(p.id).id.as_str() {
-            "leech" => *p.virus.get_or_insert(0) += 1,
+            "leech" | "fermenter" => *p.virus.get_or_insert(0) += 1,
+            "rezeki" => g.credits[RUNNER] += 1,
             "pennyshaver" => p.credit += 1,
             "dreamnet" => {
                 g.deal.draw(false, 1)?;
@@ -1066,6 +1168,138 @@ mod tests {
             g.apply(action(g, "continue")).unwrap();
         }
         assert_eq!(g.phase, Phase::Access);
+    }
+
+    #[test]
+    fn nuka_draws_three_per_click_and_trashes_before_the_last_draw() {
+        let mut g = game(&["dr_nuka_vrolyck"]);
+        play(&mut g, "play");
+        let draw = action(&g, "ability");
+        assert_eq!(draw.dynamic, Some("resource-action"));
+        play(&mut g, "ability");
+        assert_eq!(g.rig.projection()[0]["counters"], json!({"power":1}));
+        assert_eq!(g.deal.runner.hand.len(), 3);
+        play(&mut g, "ability");
+        assert_eq!((g.deal.runner.hand.len(), g.clicks[1]), (6, 1));
+        assert_eq!(g.discard[1], [id("dr_nuka_vrolyck").unwrap()]);
+        assert!(g.apply(draw).is_err());
+    }
+
+    #[test]
+    fn fermenter_regrows_after_purge_and_can_be_trashed_for_zero() {
+        let mut g = game(&["fermenter", "rezeki"]);
+        play(&mut g, "play");
+        g.apply(action(&g, "play")).unwrap();
+        play(&mut g, "choice");
+        assert_eq!(g.rig.pieces[0].virus, Some(1));
+        g.rig.purge();
+        let mut empty = g.clone();
+        play(&mut empty, "ability");
+        assert_eq!(empty.credits[1], 17);
+        g.serial += 2;
+        runner_start(&mut g).unwrap();
+        assert_eq!(g.phase, Phase::Trigger);
+        assert_eq!(action(&g, "choice").trigger, Some("turnStart"));
+        play(&mut g, "choice");
+        assert_eq!(g.rig.pieces[0].virus, Some(1));
+        play(&mut g, "ability");
+        assert_eq!(g.credits[1], 20);
+        assert_eq!(g.discard[1], [id("fermenter").unwrap()]);
+    }
+
+    #[test]
+    fn coalescence_pays_only_on_own_turn_and_resets_priority() {
+        let mut g = game(&["coalescence"]);
+        g.apply(action(&g, "play")).unwrap();
+        let paid = action(&g, "ability");
+        assert_eq!(paid.dynamic, None);
+        let mut corp = g.clone();
+        corp.active = Side::Corp;
+        assert!(corp.apply(paid).is_err());
+        g.passed = true;
+        g.apply(paid).unwrap();
+        assert!(!g.passed);
+        g.apply(paid).unwrap();
+        assert_eq!(
+            (g.credits[1], g.clicks[1], g.rig.pieces[0].power),
+            (22, 3, Some(0))
+        );
+        assert!(g.apply(paid).is_err());
+    }
+
+    #[test]
+    fn carpe_diem_samples_one_mark_then_reuses_it_for_the_next_event() {
+        let mut g = game(&["carpe_diem", "carpe_diem"]);
+        g.samples = Some(vec![]);
+        g.apply(action(&g, "play")).unwrap();
+        let mark = g.identity.mark.unwrap();
+        assert_eq!(g.credits[1], 23);
+        let mut rows = vec![];
+        g.actions(&mut rows);
+        assert_eq!((rows[0].answer, rows[1].answer), (Some(true), Some(false)));
+        g.apply(rows[1]).unwrap();
+        for _ in 0..2 {
+            g.apply(action(&g, "continue")).unwrap();
+        }
+        g.apply(action(&g, "play")).unwrap();
+        g.apply(rows[0]).unwrap();
+        assert_eq!(g.samples.as_deref(), Some([3].as_slice()));
+        assert_eq!(g.run.as_ref().unwrap().server, mark);
+        assert_eq!((g.credits[1], g.clicks[1]), (26, 2));
+    }
+
+    #[test]
+    fn bravado_pays_for_passed_ice_even_on_jack_out_but_not_for_a_stopped_run() {
+        let mut g = game(&["bravado"]);
+        let mut no_ice = g.clone();
+        play(&mut no_ice, "play");
+        assert_eq!(no_ice.credits[1], 17);
+        g.servers.sites[1].ice.push(crate::servers::Installed {
+            id: id("palisade").unwrap(),
+            rezzed: false,
+            advancement: 0,
+            credit: 0,
+            serial: 1,
+            seen: false,
+        });
+        g.apply(action(&g, "play")).unwrap();
+        let target = action(&g, "choice");
+        assert_eq!(target.mode, Some("rd"));
+        g.apply(target).unwrap();
+        let mut stopped = g.clone();
+        stopped.servers.sites[1].ice[0].rezzed = true;
+        for _ in 0..6 {
+            g.apply(action(&g, "continue")).unwrap();
+            stopped.apply(action(&stopped, "continue")).unwrap();
+        }
+        assert_eq!(stopped.phase, Phase::Response);
+        assert_eq!(stopped.credits[1], 23);
+        g.apply(action(&g, "jack-out")).unwrap();
+        assert_eq!(g.credits[1], 24);
+        assert_eq!(g.discard[1], [id("bravado").unwrap()]);
+    }
+
+    #[test]
+    fn tailgate_hq_multiaccess_and_gourmand_use_the_same_physical_rig_slot() {
+        let mut g = game(&["gourmand", "tailgate"]);
+        g.deal.corp.hand = vec![id("tithe").unwrap(); 4];
+        play(&mut g, "play");
+        g.apply(action(&g, "play")).unwrap();
+        to_access(&mut g);
+        assert_eq!(g.run.as_ref().unwrap().total, 3);
+        let mut rows = vec![];
+        g.actions(&mut rows);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(
+            (rows[1].access, rows[1].access_rig, rows[1].credit_cost),
+            (Some("trash"), Some(0), None)
+        );
+        g.apply(rows[1]).unwrap();
+        assert!(g.apply(rows[1]).is_err());
+        assert_eq!((g.credits[1], g.deal.runner.hand.len()), (17, 1));
+        assert_eq!(g.discard[0], [id("tithe").unwrap()]);
+        assert_eq!(g.discard[1], [id("gourmand").unwrap()]);
+        assert_eq!(g.run.as_ref().unwrap().index, 2);
     }
 
     #[test]

@@ -36,6 +36,7 @@ pub enum Phase {
     CorpTrigger,
     Identity,
     Teia,
+    RootChoice,
 }
 
 impl Phase {
@@ -60,6 +61,7 @@ impl Phase {
             | Self::Trigger
             | Self::Identity
             | Self::Teia
+            | Self::RootChoice
             | Self::CorpTrigger => "choice",
             Self::ApproachServer => "approach-server",
             Self::SelectAccess
@@ -101,6 +103,8 @@ pub struct Action {
     pub ability_index: Option<u8>,
     pub ability_mode: Option<&'static str>,
     pub access: Option<&'static str>,
+    // Access abilities belong to the accessed card's menu, not a rig action.
+    pub access_rig: Option<usize>,
     pub dynamic: Option<&'static str>,
     pub mode: Option<&'static str>,
     pub purpose: Option<&'static str>,
@@ -139,6 +143,7 @@ pub struct Game {
     pub clicks: [u8; 2],
     pub points: [u8; 2],
     pub(crate) scored_this_turn: u8,
+    mirror_actions: Vec<&'static str>,
     pub discard: [Vec<CardId>; 2],
     pub goals: [u8; 2],
     pub identities: [CardId; 2],
@@ -176,6 +181,7 @@ impl Game {
             clicks: [0; 2],
             points: [0; 2],
             scored_this_turn: 0,
+            mirror_actions: Vec::new(),
             goals: [corp.goal, runner.goal],
             identities: [corp.identity, runner.identity],
             identity: Default::default(),
@@ -309,6 +315,7 @@ impl Game {
             }
             Phase::Identity => crate::identity::choices(self, out),
             Phase::Teia => crate::servers::teia_options(self, out),
+            Phase::RootChoice => crate::servers::roots::choices(self, out),
             Phase::Finished => {}
             Phase::Replace => crate::servers::replacements(self, out),
             Phase::Program => crate::rig::replacements(self, out),
@@ -325,6 +332,7 @@ impl Game {
 
     fn start(&mut self, side: Side) {
         self.scored_this_turn = 0;
+        self.mirror_actions.clear();
         if side == Side::Runner {
             self.success = false
         }
@@ -358,7 +366,9 @@ impl Game {
             Phase::Start => {
                 if self.active.is_corp() {
                     crate::corp::start(self)?;
-                    if self.winner.is_some() || self.phase == Phase::CorpTrigger {
+                    if self.winner.is_some()
+                        || matches!(self.phase, Phase::CorpTrigger | Phase::RootChoice)
+                    {
                         return Ok(());
                     }
                 }
@@ -385,6 +395,17 @@ impl Game {
         let n = self.hand(self.side).len();
         if slot >= n || self.selected.contains(&slot) {
             return Err("Invalid discard slot");
+        }
+        if self.side == Side::Runner
+            && card(self.identities[1]).id == "magdalene_keino_chemutai_cryptarchitect"
+            && n - self.selected.len() == self.hand_limit(self.side) + 1
+            && self.selected.iter().copied().chain([slot]).any(|i| {
+                let id = self.deal.runner.hand[i];
+                matches!(card(id).kind, Kind::Program | Kind::Hardware)
+                    && crate::rig::can_install(self, id)
+            })
+        {
+            return Err("Unsupported Magdalene discard installation");
         }
         self.selected.push(slot);
         if n - self.selected.len() > self.hand_limit(self.side) {
@@ -477,6 +498,12 @@ impl Game {
         if self.phase == Phase::Identity {
             return crate::identity::resolve(self, a);
         }
+        if self.phase == Phase::RootChoice {
+            return crate::servers::roots::resolve(self, a);
+        }
+        if corp && a.kind == "ability" && a.site.is_some() && self.phase.window().is_some() {
+            return crate::servers::roots::activate(self, a);
+        }
         if self.phase == Phase::Teia {
             return crate::servers::teia_resolve(self, a);
         }
@@ -498,7 +525,10 @@ impl Game {
         if matches!(self.phase, Phase::Break | Phase::BreakerFunding) {
             return crate::breakers::apply(self, a);
         }
-        if a.dynamic.is_some() && a.dynamic != Some("resource-action") && !corp {
+        if !corp
+            && ((a.dynamic.is_some() && a.dynamic != Some("resource-action"))
+                || (a.kind == "ability" && a.rig.is_some() && self.phase.window().is_some()))
+        {
             crate::rig::pay(self, a)?;
             self.passed = false;
             return Ok(());
@@ -533,6 +563,30 @@ impl Game {
                 };
             }
             (Phase::Action, kind) if self.clicks[seat] > 0 => {
+                if corp
+                    && card(self.identities[0]).id == "mirrormorph_endless_iteration"
+                    && self.mirror_actions.len() < 3
+                {
+                    // Printed abilities are keyed by physical copy. Basic
+                    // installs share a kind regardless of target or print.
+                    let class = match kind {
+                        "play" if a.id.is_some_and(|id| card(id).kind == Kind::Operation) => {
+                            "operation"
+                        }
+                        "play" => "install",
+                        "ability" if self.mirror_actions.contains(&kind) => {
+                            return Err("Unsupported Mirrormorph ability copy");
+                        }
+                        _ => kind,
+                    };
+                    if let [one, two] = self.mirror_actions.as_slice()
+                        && one != two
+                        && !self.mirror_actions.contains(&class)
+                    {
+                        return Err("Unsupported Mirrormorph third distinct action");
+                    }
+                    self.mirror_actions.push(class);
+                }
                 match kind {
                     "credit" => {
                         self.credits[seat] += 1;

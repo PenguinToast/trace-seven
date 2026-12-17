@@ -203,6 +203,9 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
             id: Some(p.id),
             ..ability
         };
+        if let Some(a) = crate::rig::paid_ability(g, i, p) {
+            emit(a);
+        }
         if p.virus.unwrap_or(0) > 0 && card(p.id).id == "leech" {
             emit(base);
         }
@@ -474,7 +477,9 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if let Some(slot) = a.rig {
         let id = g.rig.pieces[slot].id;
-        if card(id).id == "leech" {
+        if crate::rig::paid_ability(g, slot, &g.rig.pieces[slot]) == Some(a) {
+            crate::rig::pay(g, a)?;
+        } else if card(id).id == "leech" {
             *g.rig.pieces[slot].virus.as_mut().unwrap() -= 1;
             current_mut(g).reduction += 1;
         } else if a.ability_mode == Some("trash") {
