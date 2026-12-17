@@ -598,3 +598,59 @@ python -B bench/neural/ppo_bench.py --checkpoint .neural/scale-b/scratch-032768.
 The reversed pairs on Node 26.2.0 and Bun 1.4.4 matched on observations, menus, choices, outcomes and delayed labels across 16 commands, each with 7,278 observations and 5,571 decisions with alternatives including warmup. Reply bytes fell from 43,868,635 to 23,455,945 per command (46.5%). Median warm time for 4,590 steps went from 2.148 to 2.136 seconds for Node and from 3.287 to 2.858 seconds for Bun. CPU load varied during the test. These figures do not establish an end-to-end speedup on the GPU.
 
 On each lane the CPU PPO comparison matched rollout digests, metrics and model plus optimizer hashes in all six host and resident trials. Scratch hashes started with `08e3625e` and `2dea99f8`, imitation with `a2dca2f3` and `fc1a3347`. A separate check with nonzero route weights and 735 live observations found no answer, result or hidden target in any live row. It matched all 20 Corp and 94 Runner delayed milestone labels.
+
+### Continuation to 65,536 games
+
+The last scale-d panel used the same 144 development deals per opponent and seat. Both lanes reused the fixed controls. Transfer pools Medium, Guarded and frozen Past equally. Hard remains separate. The intervals below describe changes in percentage points since 32,768, paired by opening across opponents. They do not account for training variance, repeated looks or model selection.
+
+| Learner and seat | Transfer wins /432 | Change (approximate 95%) | Hard wins /144 | Change (approximate 95%) |
+|---|---:|---:|---:|---:|
+| Scratch Corp | 193 | +15.0 [9.0, 21.1] | 12 | +2.8 [−3.0, 8.6] |
+| Scratch Runner | 148 | +5.6 [1.1, 10.0] | 21 | −3.5 [−10.5, 3.6] |
+| Imitation Corp | 306 | +6.5 [0.5, 12.4] | 57 | +1.4 [−8.1, 10.8] |
+| Imitation Runner | 249 | +5.8 [0.5, 11.0] | 49 | +13.2 [4.9, 21.4] |
+
+The reference Hard won 366 and 304 transfer games, and 84 and 60 mirror games as Corp and Runner respectively. Imitation Runner lost to Corp points 73 times against Hard, equal to Hard Runner's points losses on those deals. It lost 22 games to damage against 11 for the reference. Scratch Corp scored to win just seven games against Hard. Neither learner merits confirmation. Reproduce with `curve.py .neural/long-d` and `outcomes.py .neural/long-d --at 65536`.
+
+### Is the Runner avoiding ice or failing the encounter?
+
+`breaker_audit.py` compares matched `run_audit.py` folders. In 24 scale-d development deals per opponent, the number of transfer games with a printed icebreaker in the rig at any run commitment rose from 7 to 10 to 22 out of 72 for Scratch. Imitation had 64, 69 and 66. These totals include hosted or inactive programs. At 65,536 the two learners ran on advanced remotes 123 and 185 times, accessed cards on 26 and 65 runs and stole on 13 and 57. Scratch revisited Archives or a remote after a same-turn access there another 154 times with zero steals. Public state might have changed, and repeated runs can have other uses.
+
+Use the same frozen CPU policy in both seats for four matched late-game positions from the varied training pool. Rerun at 49,152 and 65,536 with fresh folders. These synthetic starts do not enter the usual curriculum.
+
+```powershell
+foreach ($lane in 'scratch','imitation') {
+  python -B bench/neural/breaker_probe.py ".neural/breaker-c-$lane" --checkpoint ".neural/long-d/$lane-065536.pt" --runtime $env:BUN --games 128
+}
+python -B bench/neural/breaker_audit.py .neural/actions-c-scratch .neural/actions-c-imitation
+```
+
+The Runner has three clicks and a matching program in grip. The installed variant charges the install cost and one click. Committed begins after legal passes and the basic run, before the encounter. Open moves the guard into HQ. Every copy remains present, and the hidden remote, deck orders, resources before costs and random streams match. An installation in the setup does not enact triggered abilities. Each row gives first-turn counts at temperature .6 over the same 128 deals.
+
+| Policy | Installed from grip | Stole from guarded remote starting in grip | Stole starting installed | Stole after commitment | Stole when open |
+|---|---:|---:|---:|---:|---:|
+| Scratch 49,152 | 0 | 0 | 0 | 127 | 128 |
+| Scratch 65,536 | 0 | 0 | 0 | 128 | 128 |
+| Imitation 49,152 | 34 | 35 | 88 | 128 | 128 |
+| Imitation 65,536 | 26 | 23 | 115 | 128 | 128 |
+
+The install column tracks just the designated program. Another program or route can also win. The initial run in Committed is setup and never credited to the learner. The `attacked` and `ready` flags count voluntary basic runs only. A steal requires the matching selected access action. At temperature 1 Scratch still initiated zero attacks on this protected remote with the breaker installed, and completed 127 after commitment. It won 81 installed starts on the first turn by other routes. The small remaining central decks make that easy. These results isolate avoidance on this deal distribution. They do not establish how often a protected run is best in real games.
+
+### Redundant plays from hand
+
+At 49,152, `copy_probe.py` sampled the frozen CPU policies at temperature 1 on 48 paired development openings, both seats and four opponents. For k distinct copies with equivalent observed rows, matching action features except for the source pointer and no incoming messages, subtract log(k) from each logit. Keep every action, value estimate and memory transition. This corrects a possible multiplicity bias without assuming two actual copies are always interchangeable.
+
+```powershell
+foreach ($lane in 'scratch','imitation') {
+  python -B bench/neural/copy_probe.py ".neural/copy-probe-a-$lane" --checkpoint ".neural/long-d/$lane-049152.pt" --past .neural/study/imit-ppo.pt --runtime $env:BUN --games 48 --parallel 64 --workers 2 --deals copy-probe-a
+}
+```
+
+| Seat | Affected transfer menus with a play, baseline | Transfer wins /144 before → after | Paired change in points (approximate 95%) | Hard wins /48 before → after |
+|---|---:|---:|---:|---:|
+| Scratch Corp | 1,866/6,404 | 54 → 57 | +2.1 [−4.2, 8.4] | 3 → 4 |
+| Scratch Runner | 1,226/5,239 | 39 → 39 | 0 [−2.8, 2.8] | 8 → 7 |
+| Imitation Corp | 1,821/6,337 | 96 → 96 | 0 [−3.9, 3.9] | 19 → 16 |
+| Imitation Runner | 2,480/7,448 | 78 → 82 | +2.8 [−3.3, 8.9] | 13 → 14 |
+
+The deal, including its repeated opponents, is the unit of uncertainty. No clear gain in either seat. Keep this adjustment out of the default policy. Do not compare these raw rates to the cooler scale-d panel on other deals.

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { curriculum, openingHandicap, stages } from '../../bench/neural/curriculum.ts'
+import { breakerLesson, curriculum, openingHandicap, stages } from '../../bench/neural/curriculum.ts'
 import { matchups } from '../../bench/neural/decks.ts'
 import { encode } from '../../bench/neural/encode2.ts'
-import { cards, deckCopies, validate } from '../../catalog.ts'
+import { cards, deckCopies, validate, type Deck } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 
 test('An opening handicap changes only the public Corp score while preserving both decks and deal streams', () => {
@@ -48,27 +48,107 @@ function move(g: Match, kind: string, server?: string) {
   g.apply(v.side, a.key)
 }
 
+function inventory(game: Match, corp: Deck, runner: Deck) {
+  const zones = [
+    ...game.servers.flatMap(s => [...s.ice, ...s.root]), ...game.rig,
+    ...[game.corp, game.runner].flatMap(p => [...p.hand, ...p.deck, ...p.scored, ...p.discard, ...p.other]),
+  ]
+  assert.equal(new Set(zones.map(p => p.uid)).size, zones.length)
+  for (const deck of [corp, runner]) {
+    const v = game.project(deck.side)
+    assert.deepEqual(validate(deck), [])
+    assert.deepEqual(v.decklist, deck.cards)
+    assert.equal(v[deck.side].goal, 7)
+    const actual = zones.filter(p => p.owner === deck.side).map(p => p.id).sort()
+    assert.deepEqual(actual, deckCopies(deck.cards))
+  }
+}
+
 test('Curriculum conserves every physical copy in two complete legal registrations', () => {
   for (const pool of ['varied', 'standard'] as const) {
     for (let i = 0; i < stages.length * 3; i++) {
       const { game, corp, runner } = curriculum('inventory/' + i, i, pool)
-      const zones = [
-        ...game.servers.flatMap(s => [...s.ice, ...s.root]), ...game.rig,
-        ...[game.corp, game.runner].flatMap(p => [...p.hand, ...p.deck, ...p.scored, ...p.discard, ...p.other]),
-      ]
+      inventory(game, corp, runner)
       assert.ok(!game.winner && game.project(game.actingSeat).actions.length > 1)
-      for (const deck of [corp, runner]) {
-        const v = game.project(deck.side)
-        assert.deepEqual(validate(deck), [])
-        assert.deepEqual(v.decklist, deck.cards)
-        assert.equal(v[deck.side].goal, 7)
-        const actual = zones.filter(p => p.owner === deck.side).map(p => p.id).sort()
-        assert.deepEqual(actual, deckCopies(deck.cards))
-      }
     }
   }
   for (const pool of ['swiss', 'dev', 'confirm', 'all', 'starter'])
     assert.throws(() => curriculum('inventory', 0, pool as 'standard'), /training pool/)
+})
+
+test('Breaker diagnostics keep both registrations and hidden orders fixed across interventions', () => {
+  assert.throws(() => breakerLesson('invalid', 0, 'dev' as 'standard', 'grip'), /training pool/)
+  for (const pool of ['standard', 'varied'] as const) {
+    for (let i = 0; i < 16; i++) {
+      const deal = 'lesson/' + i
+      const { game: base, guard, breaker, corp, runner } = breakerLesson(deal, i, pool, 'grip')
+      const ids = (pieces: { id: string }[]) => pieces.map(p => p.id)
+      for (const variant of ['grip', 'installed', 'open'] as const) {
+        const start = breakerLesson(deal, i, pool, variant, false, true)
+        const g = start.game, installed = variant === 'installed', open = variant === 'open'
+        assert.deepEqual([start.guard, start.breaker, start.corp, start.runner], [guard, breaker, corp, runner])
+        inventory(g, corp, runner)
+        assert.equal(g.turn, base.turn)
+        for (const side of ['corp', 'runner'] as const) {
+          for (const zone of ['deck', 'scored', 'discard'] as const)
+            assert.deepEqual(ids(g[side][zone]), ids(base[side][zone]))
+          assert.ok(g.project(side)[side === 'corp' ? 'runner' : 'corp'].hand.every(p => !p.id))
+        }
+        const grip = ids(base.runner.hand)
+        assert.ok(grip.includes(breaker))
+        if (installed) grip.splice(grip.indexOf(breaker), 1)
+        assert.deepEqual(ids(g.runner.hand), grip)
+        assert.deepEqual(ids(g.corp.hand), [...ids(base.corp.hand), ...open ? [guard] : []])
+        assert.deepEqual(ids(g.rig), installed ? [breaker] : [])
+        assert.equal(g.runner.credits, base.runner.credits - (installed ? cards[breaker].cost! : 0))
+        assert.equal(g.runner.clicks, installed ? 2 : 3)
+        const view = g.project('runner')
+        const remote = view.servers.find(s => s.id === 'remote1')!
+        assert.ok(view.actions.length > 1 && remote.root[0].counters!.advancement! > 0)
+        assert.equal(remote.root[0].id, undefined)
+        assert.deepEqual(remote.ice.map(f => f.id), open ? [] : [guard])
+      }
+    }
+  }
+})
+
+test('Committed diagnostics charge the run and stop before solving the encounter', () => {
+  for (const manual of [false, true]) {
+    const make = (variant: 'installed' | 'committed') => breakerLesson('breaker-probe-a/88', 88, 'varied', variant, manual).game
+    const direct = make('installed'), continued = make('committed')
+    for (let i = 0; i < 6 && direct.project(direct.actingSeat).phase !== 'action'; i++) move(direct, 'continue')
+    move(direct, 'run', 'remote1')
+    assert.equal(continued.runner.clicks, direct.runner.clicks)
+    assert.equal(continued.project('runner').run?.server, 'remote1')
+    assert.equal(continued.actingSeat, direct.actingSeat)
+    const state = (g: Match) => encode(g.project(g.actingSeat), {}, {})
+    assert.deepEqual(state(direct), state(continued))
+  }
+})
+
+test('Runner can pay the actual install, pump and break costs to steal for the win', () => {
+  for (const pool of ['standard', 'varied'] as const) {
+    for (let i = 0; i < 16; i++) {
+      for (const variant of ['grip', 'installed', 'open', 'committed'] as const) {
+        const { game: g, breaker } = breakerLesson('lesson/' + i, i, pool, variant, i % 6 === 0, true)
+        let install = variant === 'grip', broke = false
+        for (let step = 0; step < 35 && !g.winner; step++) {
+          const v = g.project(g.actingSeat)
+          const move = v.phase === 'action'
+            ? v.actions.find(a => install ? a.kind === 'play' && a.id === breaker : a.kind === 'run' && a.server === 'remote1')
+            : v.actions.find(a => a.kind === 'dynamic-ability' && a.id === breaker)
+              ?? v.actions.find(a => a.access === 'steal' || a.kind === 'continue')
+          assert.ok(move)
+          if (move.kind === 'play') install = false
+          if (move.kind === 'dynamic-ability') broke = true
+          g.apply(v.side, move.key)
+        }
+        assert.equal(broke, variant !== 'open')
+        assert.equal(g.winner, 'runner')
+        assert.equal(g.winCondition, 'points')
+      }
+    }
+  }
 })
 
 test('A seat cannot see private orders, rival hands or unrezzed guards', () => {
