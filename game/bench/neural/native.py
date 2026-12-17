@@ -22,7 +22,7 @@ from arena import play
 from native_audit import audit_games, replace_games
 from inference import RolloutGraphs
 from learning import Sequence, credit, epoch, pump_advantage
-from model import LIVE_PROFILE, PROFILE, Policy, schema, save, load
+from model import LIVE_PROFILE, SUB_PROFILE, PROFILE, Policy, schema, save, load
 
 
 SEATS = ('corp', 'runner')
@@ -39,10 +39,11 @@ def read(pipe, size):
 
 
 class Driver:
-    def __init__(self, process, jobs, width, forced_passes=False, *, shadow=False, audit=False, live_ice=False,
+    def __init__(self, process, jobs, width, forced_passes=False, *, shadow=False, audit=False, live_ice=False, subroutines=False,
                  on_complete=None):
         self.on_complete = on_complete
         self.live_ice = live_ice
+        self.subroutines = subroutines
         self.shadow = shadow
         self.hashes = [hashlib.sha256() for _ in jobs] if shadow or audit else None
         self.process, self.jobs, self.width = process, jobs, width
@@ -56,7 +57,7 @@ class Driver:
             raise RuntimeError('Out-of-order policy frame')
         source = self.process.stdout
         magic, size, n, done = HEADER.unpack(read(source, HEADER.size))
-        if (magic != POLICY_MAGIC + 4*self.live_ice + 2*self.shadow + self.forced_passes or size > 2**29 or done > len(self.active)
+        if (magic != POLICY_MAGIC + 4*(self.live_ice + self.subroutines) + 2*self.shadow + self.forced_passes or size > 2**29 or done > len(self.active)
                 or n != min(self.width, self.remaining[0] - done)):
             raise ValueError('Invalid manual policy header')
         buf = read(source, size)
@@ -132,7 +133,8 @@ class Manual:
         self.digests = None
         self.workload = workload
         self.spec = json.loads(workload.read_bytes())
-        if type(self.spec.get('live_ice', False)) is not bool:
+        if (any(type(self.spec.get(k, False)) is not bool for k in ('live_ice', 'subroutines'))
+                or self.spec.get('subroutines') and not self.spec.get('live_ice')):
             raise ValueError('Invalid observation profile')
         self.exe, self.reference = exe, reference
         self.trace = None
@@ -154,6 +156,7 @@ class Manual:
         with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
             driver = Driver(proc, jobs, self.spec['parallel'], self.spec['forced_passes'],
                             shadow=self.shadow, audit=self.retry is not None, live_ice=self.spec.get('live_ice', False),
+                            subroutines=self.spec.get('subroutines', False),
                             on_complete=self.audit.submit if self.audit else None)
             try:
                 yield driver
@@ -170,8 +173,10 @@ class Manual:
                     proc.kill()
 
 
-def manual_schema(runtime, forced_passes, live_ice=False):
-    profile = LIVE_PROFILE if live_ice else PROFILE
+def manual_schema(runtime, forced_passes, live_ice=False, subroutines=False):
+    if subroutines and not live_ice:
+        raise ValueError('Subroutine observations require live ice')
+    profile = SUB_PROFILE if subroutines else LIVE_PROFILE if live_ice else PROFILE
     return dict(schema(2, runtime), profile=profile + ('-pass' if forced_passes else ''))
 
 
@@ -201,7 +206,8 @@ def run(args):
     if args.bf16 and device.type != 'cuda':
         raise ValueError('Use CUDA for bfloat16')
     rng = np.random.default_rng(args.seed)
-    spec = manual_schema(args.runtime, args.forced_passes, args.live_ice)
+    live_ice = args.live_ice or args.subroutines
+    spec = manual_schema(args.runtime, args.forced_passes, live_ice, args.subroutines)
     model, teacher_free = initialize(args, spec, device)
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, fused=device.type == 'cuda')
     graphs = {'net': RolloutGraphs(model, args.bf16, compact=args.compact_graphs)} if args.cuda_graphs else None
@@ -211,7 +217,7 @@ def run(args):
     record = dict(vars(args), checkpoint_sha256=source_hash, profile=spec['profile'])
     (args.output / 'args.json').write_text(json.dumps(record, default=str), encoding='utf8')
     for i in range(args.iterations):
-        info = dict(source, forced_passes=args.forced_passes, live_ice=args.live_ice,
+        info = dict(source, forced_passes=args.forced_passes, live_ice=live_ice, subroutines=args.subroutines,
                     seed=source['seed'] if i == 0 else f"{source['seed']}/epoch-{i}")
         info.pop('result', None)
         if args.audit_workers:
@@ -310,6 +316,8 @@ if __name__ == '__main__':
                    help='Keep full actor credit across Runner pump-only menus outside encounters')
     p.add_argument('--live-ice', action='store_true',
                    help='Use compact v3 with public deck positions, encounter and breaker features')
+    p.add_argument('--subroutines', action='store_true',
+                   help='Use compact v4 with all v3 features and visible subroutine rows')
     p.add_argument('--forced-passes', action='store_true',
                    help='Resolve forced Continue windows without an inference step')
     p.add_argument('--checkpoint', type=Path)

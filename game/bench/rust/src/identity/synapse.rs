@@ -6,6 +6,7 @@ use crate::{rig::untag, servers};
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Resume {
     Payout,
+    Oracle(usize),
     Runner(untag::Resume),
     EndLine,
     Nihilo,
@@ -120,6 +121,7 @@ impl Offer {
     fn finish(self, g: &mut Game) -> Result<(), &'static str> {
         g.identity.synapse = None;
         match self.resume {
+            Resume::Oracle(slot) => crate::corp::recover_oracle(g, slot),
             Resume::Payout => {
                 g.credits[0] += 2;
                 g.phase = Phase::Response;

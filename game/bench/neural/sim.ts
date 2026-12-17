@@ -13,7 +13,7 @@ import type { Side } from '../../types.ts'
 import { choose as historical } from '../guarded.ts'
 import * as first from './encode.ts'
 import * as second from './encode2.ts'
-import { COMPACT_PROFILE, LIVE_PROFILE, observation } from '../rust/tensor.ts'
+import { COMPACT_PROFILE, LIVE_PROFILE, SUB_PROFILE, observation } from '../rust/tensor.ts'
 import { matchups, type Pool } from './decks.ts'
 import { attack, counters, plan, type Search } from './planning.ts'
 import { breakerLesson, curriculum, openingHandicap } from './curriculum.ts'
@@ -39,8 +39,8 @@ function encoder(version = 1) {
 }
 
 type BreakerVariant = 'open' | 'grip' | 'installed' | 'committed'
-type Probe = { compact: boolean; forcedPasses: boolean; liveIce?: boolean }
-type Base = typeof COMPACT_PROFILE | typeof LIVE_PROFILE
+type Probe = { compact: boolean; forcedPasses: boolean; liveIce?: boolean; subroutines?: boolean }
+type Base = typeof COMPACT_PROFILE | typeof LIVE_PROFILE | typeof SUB_PROFILE
 type Profile = Base | `${Base}-pass`
 type Pilots<T> = Partial<Record<'net' | 'past', T>>
 type Options = {
@@ -131,7 +131,8 @@ function pack(dimensions: typeof first.dimensions, row: Observation, answer = -1
 function pilotProfiles(config: Options) {
   const { profiles, timingProbe: probe } = config
   if (probe !== undefined && (!probe || typeof probe.compact !== 'boolean' || typeof probe.forcedPasses !== 'boolean' ||
-      (probe.liveIce !== undefined && typeof probe.liveIce !== 'boolean') || (probe.liveIce && !probe.compact)))
+      (probe.liveIce !== undefined && typeof probe.liveIce !== 'boolean') || (probe.liveIce && !probe.compact) ||
+      (probe.subroutines !== undefined && typeof probe.subroutines !== 'boolean') || (probe.subroutines && !probe.liveIce)))
     throw Error('Invalid timing probe')
   if (profiles === undefined) return
   if (!profiles || typeof profiles !== 'object' || Array.isArray(profiles)) throw Error('Invalid pilot profiles')
@@ -140,11 +141,12 @@ function pilotProfiles(config: Options) {
     if ((pilot !== 'net' && pilot !== 'past') || typeof profile !== 'string') throw Error('Invalid pilot profile')
     const forcedPasses = profile.endsWith('-pass')
     const base = forcedPasses ? profile.slice(0, -5) : profile
-    if (base !== COMPACT_PROFILE && base !== LIVE_PROFILE) throw Error('Unknown compact profile')
-    const liveIce = base === LIVE_PROFILE
-    if (probe && (!probe.compact || probe.forcedPasses !== forcedPasses || !!probe.liveIce !== liveIce))
+    if (base !== COMPACT_PROFILE && base !== LIVE_PROFILE && base !== SUB_PROFILE) throw Error('Unknown compact profile')
+    const subroutines = base === SUB_PROFILE, liveIce = base === LIVE_PROFILE || subroutines
+    if (probe && (!probe.compact || probe.forcedPasses !== forcedPasses || !!probe.liveIce !== liveIce ||
+        !!probe.subroutines !== subroutines))
       throw Error('Timing probe disagrees with compact profile')
-    modes[pilot] = { compact: true, forcedPasses, liveIce }
+    modes[pilot] = { compact: true, forcedPasses, liveIce, subroutines }
   }
   if (!modes.net && !modes.past) return
   if (config.version !== 2 || config.manual !== true || config.selective || config.file || config.training ||
@@ -351,7 +353,7 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
       }
       const menu: ReturnType<typeof options> = selective ? options(v) : v
       const obs = prefix ? suffix(menu, memory[side], previous[side], prefix.length)
-        : mode?.compact ? observation(menu, list, previous[side], mode.liveIce) : encode(menu, list, memory[side], previous[side])
+        : mode?.compact ? observation(menu, list, previous[side], mode.liveIce, mode.subroutines) : encode(menu, list, memory[side], previous[side])
       const data = pack(schema.dimensions, obs, -1, supervise && pilot === 'net' ? game : undefined, prefix)
       const end = data.length - 2 * (obs.board.length + (prefix?.length ?? 0))
       if (supervise && pilot === 'net') {

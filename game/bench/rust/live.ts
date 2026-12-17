@@ -9,7 +9,7 @@ export function effects(e?: SubEffect) {
   return [+!!e?.end, e?.damage ?? 0, +!!e?.tag, e?.creditLoss ?? 0, +!!e?.trash, +!!e?.noSteal]
 }
 
-export function enrich(v: View, encoded: ReturnType<typeof compact>): void {
+export function enrich(v: View, encoded: ReturnType<typeof compact>, subroutines = false): void {
   const { board, actions } = encoded
   let cursor = board.findIndex(row => row[1] === 13 || row[1] === 14)
   let current = 0, ice: Face | undefined
@@ -19,12 +19,25 @@ export function enrich(v: View, encoded: ReturnType<typeof compact>): void {
     row[12] = f.id ? f.strength ?? 0 : 0
     if (zone === 15) {
       row[13] = row[14] = 0
-      // A retained seenId on a facedown ice reveals no live properties.
-      if (f.id && f.subs) for (const s of f.subs) if (!s.broken && !s.fired) {
-        row[13]++
-        if (s.subEffect?.end) row[14]++
-      }
       row[16] = +(f.uid === v.run?.ice)
+      // A retained seenId on a facedown ice reveals no live properties.
+      if (f.id && f.subs) for (let i = 0; i < f.subs.length; i++) {
+        const s = f.subs[i], e = s.subEffect
+        if (!s.broken && !s.fired) {
+          row[13]++
+          if (e?.end) row[14]++
+        }
+        if (subroutines) {
+          // Append after all existing faces, access and previous action.
+          // Keep the absolute position of settled rows and both links.
+          const fact = [row[0], 24, row[2], i + 1, +s.broken, +s.fired, +!!s.granted, +!!e?.end,
+            e?.damage ?? 0, +!!e?.core, +!!e?.tag, e?.creditLoss ?? 0, +!!e?.trash, +!!e?.noSteal,
+            +!!e?.returnToGrip, +!!e?.selfTrash, row[3], row[16], 0, 0, cursor, row[21]]
+          fact.length = row.length
+          fact.fill(0, 22)
+          board.push(fact)
+        }
+      }
       if (row[16]) {
         current = cursor
         ice = f

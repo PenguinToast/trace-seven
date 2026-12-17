@@ -663,6 +663,7 @@ fn mark_break(g: &mut Game, slot: Option<usize>, i: u8) {
     if first || g.rig.sole_breaker != slot {
         g.rig.sole_breaker = if first { slot } else { None };
     }
+    encounter::settle(g, i);
     current_mut(g).broken |= 1 << i;
     let before = current(g).before;
     if i == before {

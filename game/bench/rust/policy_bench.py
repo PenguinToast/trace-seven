@@ -72,7 +72,7 @@ def replay(command, threads, spec, evidence, frames, counts, expected=None):
     """First replay checks each old digest. Timed ones check the whole byte stream."""
     hashes = [hashlib.sha256() for _ in evidence] if expected is None else None
     digest = hashlib.sha256()
-    magic = 0x37545003 + 4*spec.get('live_ice', False) + 2*(threads > 0) + spec['forced_passes']
+    magic = 0x37545003 + 4*(spec.get('live_ice', False) + spec.get('subroutines', False)) + 2*(threads > 0) + spec['forced_passes']
     env = dict(os.environ, TRACE7_POLICY_THREADS=str(threads)) if threads else None
     requests = sum(len(f[0]) for f in frames)
     sent = voluntary = 0

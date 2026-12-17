@@ -13,8 +13,11 @@ interface Slot {
   game: Match
   previous: Partial<Record<Side, number[]>>
 }
-const spec: { seed: string; games: number; parallel: number; pairs: [Deck, Deck][]; forced_passes?: boolean; live_ice?: boolean; ordinals?: number[] } =
+const spec: { seed: string; games: number; parallel: number; pairs: [Deck, Deck][]; forced_passes?: boolean; live_ice?: boolean; subroutines?: boolean; ordinals?: number[] } =
   JSON.parse(readFileSync(process.argv[2], 'utf8'))
+if ((spec.subroutines !== undefined && typeof spec.subroutines !== 'boolean') ||
+    (spec.live_ice !== undefined && typeof spec.live_ice !== 'boolean') || (spec.subroutines && !spec.live_ice))
+  throw Error('Invalid observation profile')
 const lanes = Array<Slot | undefined>(Math.min(spec.games, spec.parallel)).fill(undefined)
 const timing = { corp: { manualWindows: true }, runner: { manualWindows: true } }
 const done: number[] = []
@@ -40,7 +43,7 @@ while (true) {
     const { game, previous, id } = slot
     const [corp, runner] = spec.pairs[id % spec.pairs.length]
     const side = game.actingSeat, v = slot.view ?? game.project(side)
-    const row = observation(v, side === 'corp' ? runner.cards : corp.cards, previous[side], spec.live_ice)
+    const row = observation(v, side === 'corp' ? runner.cards : corp.cards, previous[side], spec.live_ice, spec.subroutines)
     const packed = words(row)
     rows.push(Buffer.from(Uint32Array.of(id, packed.length).buffer), Buffer.from(packed.buffer))
     dispatch.push(choice => {
@@ -62,7 +65,7 @@ while (true) {
     })
   }
   const n = dispatch.length
-  const magic = POLICY_MAGIC + 4 * Number(!!spec.live_ice) + Number(!!spec.forced_passes)
+  const magic = POLICY_MAGIC + 4 * (Number(!!spec.live_ice) + Number(!!spec.subroutines)) + Number(!!spec.forced_passes)
   const terminal = spec.forced_passes ? 4 : 3
   const packet = Buffer.concat([Buffer.from(Uint32Array.of(magic, 0, n, done.length / terminal, ...done).buffer), ...rows])
   packet.writeUInt32LE(packet.length - 16, 4)

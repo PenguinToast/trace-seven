@@ -9,12 +9,19 @@ import { effects } from './live.ts'
 // No rule callbacks are evaluated. Echo, Envelopment and Winchester use
 // the public preview as a template for their live row counts.
 export function previews() {
-  const ice = Object.fromEntries(Object.keys(icePreview).sort().map(id =>
-    [id, icePreview[id].subs.map(effects)]))
+  const entries = Object.keys(icePreview).sort().map(id => [id, icePreview[id].subs] as const)
+  const ice = Object.fromEntries(entries.map(([id, subs]) => [id, subs.map(effects)]))
+  const replacement = registry.tsakhia_bankhar_gantulga.replacementSub!.effect.subEffect
+  // Keep v3's six fields unchanged. Only a few cards need these additional
+  // public flags for the per-subroutine facts. Preserve their row indices.
+  const details = Object.fromEntries([...entries,
+    ['@before', [stickAndPokeSub.subEffect]] as const, ['@after', [thunderboltSub.subEffect]] as const,
+    ['@granted', [eSub.effect.subEffect]] as const, ['@replacement', [replacement]] as const,
+  ].map(([id, subs]) => [id, subs.map(e => [+!!e?.core, +!!e?.returnToGrip, +!!e?.selfTrash])] as const)
+    .filter(([, rows]) => rows.some(row => row.some(Boolean))))
   return {
     ice, before: effects(stickAndPokeSub.subEffect), after: effects(thunderboltSub.subEffect),
-    granted: effects(eSub.effect.subEffect),
-    replacement: effects(registry.tsakhia_bankhar_gantulga.replacementSub!.effect.subEffect),
+    granted: effects(eSub.effect.subEffect), replacement: effects(replacement), details,
   }
 }
 

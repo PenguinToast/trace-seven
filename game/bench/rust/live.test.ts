@@ -17,6 +17,9 @@ test('native public subroutine previews match the current registry, including co
   assert.deepEqual(JSON.parse(readFileSync(new URL('./preview.json', import.meta.url), 'utf8')), expected)
   assert.deepEqual(expected.ice.diviner, [[1, 1, 0, 0, 0, 0]])
   assert.deepEqual(expected.after, [1, 0, 0, 0, 1, 0])
+  assert.deepEqual(expected.details.bloop[0], [1, 0, 0])
+  assert.deepEqual(expected.details.f2p[0], [0, 1, 0])
+  assert.deepEqual(expected.details.envelopment.at(-1), [0, 0, 1])
 })
 
 test('a real partial break restores strength, current ice, live ends and indexed targets from the full encoder', () => {
@@ -31,6 +34,11 @@ test('a real partial break restores strength, current ice, live ends and indexed
     const size = words(row).length
     enrich(v, row)
     assert.equal(words(row).length, size)
+    const detailed = compact(v, opponent, previous)
+    enrich(v, detailed, true)
+    assert.deepEqual(detailed.actions, row.actions)
+    assert.deepEqual(detailed.board.slice(0, row.board.length), row.board)
+    assert.deepEqual(detailed.board.slice(row.board.length), full.board.filter(b => b[1] === 24))
     const ice = row.board.findIndex(b => b[1] === 15)
     assert.equal(row.board[ice][16], 1)
     for (const [i, b] of row.board.entries()) {
@@ -71,7 +79,7 @@ test('an unrezzed ice is targetable without revealing its strength or live subro
   const observation = () => {
     const v = view()
     const result = compact(v, opponent)
-    enrich(v, result)
+    enrich(v, result, true)
     return result
   }
   const before = observation()
@@ -83,6 +91,37 @@ test('an unrezzed ice is targetable without revealing its strength or live subro
   const seen = observation().board.find(b => b[1] === 15)!
   assert.ok(seen[0] > 0)
   assert.deepEqual(seen.slice(12, 17), [0, 0, 0, 0, 1])
+  assert.ok(!observation().board.some(b => b[1] === 24))
+})
+
+test('appended rows retain fired, granted and printed effects on each publicly visible host', () => {
+  const g = fixture()
+  const wall = rez(g, 'envelopment', 'rd')
+  rez(g, 'bloop', 'hq')
+  put(g, 'f2p', 'archives')
+  const r = run(g, wall)
+  r.subs[1].fired = true
+  for (const side of ['corp', 'runner'] as const) {
+    const v = decisionView(g, { phase: 'movement', side,
+      options: [{ kind: 'continue', label: 'Continue', labelMessage: msg('Continue') }] })
+    const other = decks[side === 'runner' ? 'starter-corp' : 'starter-runner'].cards
+    const row = compact(v, other)
+    const n = row.board.length
+    enrich(v, row, true)
+    const facts = row.board.slice(n)
+    assert.deepEqual(facts, encode(v, other, {}).board.filter(b => b[1] === 24))
+    assert.equal(facts.length, side === 'runner' ? 8 : 10)
+    for (const fact of facts) {
+      const ice = row.board[fact[20] - 1], server = row.board[fact[21] - 1]
+      assert.deepEqual([ice[0], ice[1], server[1], server[2]], [fact[0], 15, 14, fact[2]])
+    }
+    const current = facts.filter(b => b[17])
+    assert.deepEqual(current.map(b => b[6]), [1, 1, 1, 1, 0])
+    assert.equal(current[1][5], 1)
+    assert.equal(current[4][15], 1)
+    assert.equal(facts[0][9], 1)
+    assert.equal(facts.some(b => b[14]), side === 'corp')
+  }
 })
 
 test('viewed deck positions survive as previous actions without erasing ordinary choice ordinals', () => {

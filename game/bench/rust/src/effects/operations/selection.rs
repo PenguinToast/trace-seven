@@ -588,9 +588,17 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             }
         }
         "unleash" => {
+            use crate::encounter::zato::Arrow;
             if let Some(site) = a.site {
                 let id = g.servers.get(site).unwrap().id;
-                if card(id).id != "palisade" {
+                let c = card(id);
+                // Standalone fixed text only. Unique ice can move the target
+                // by retiring an earlier copy on the same server during rez.
+                if g.run.is_some()
+                    || c.unique
+                    || c.printed.rows == 0
+                    || (0..c.printed.rows).any(|i| Arrow::printed(&c.id, i).is_none())
+                {
                     return Err("Unsupported Unleash rez or subroutine");
                 }
                 servers::check_ice_rez(g, id)?;
@@ -598,10 +606,20 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 p.rezzed = true;
                 p.seen = true;
                 servers::after_ice_rez(g, site)?;
+                if g.phase != Phase::Effect || g.servers.rez_offer.is_some() {
+                    return Err("Unsupported nested Unleash rez choice");
+                }
                 g.effect.site = Some(site);
                 return Ok(());
             }
-            // Palisade can only end the run. Unleash fires outside a run.
+            if let Some(row) = a.contribution {
+                let site = g.effect.site.ok_or("Missing Unleash target")?;
+                let p = g.servers.get(site).ok_or("Missing Unleash ice")?;
+                // An end-the-run instruction has no effect outside a run.
+                Arrow::printed(&card(p.id).id, row as u8)
+                    .ok_or("Unsupported Unleash subroutine")?
+                    .fire(g);
+            }
         }
         _ => return Err("Unsupported operation selection"),
     }
@@ -618,6 +636,35 @@ mod tests {
         let mut menu = Vec::new();
         g.actions(&mut menu);
         g.apply(menu.into_iter().find(accepts).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn unleash_rezzes_for_free_and_only_fires_the_chosen_row_outside_a_run() {
+        for (ice, row, loss) in [
+            ("virtual_service_agent", None, 0),
+            ("virtual_service_agent", Some(0), 1),
+            ("whitespace", Some(0), 3),
+            ("whitespace", Some(1), 0),
+        ] {
+            let mut g = test_game(Side::Corp, &[ice, "unleash"], 3, 0);
+            g.tags = 1;
+            g.credits[1] = 4;
+            choose(&mut g, |a| a.kind == "play" && a.server == Some("hq"));
+            for _ in 0..2 {
+                choose(&mut g, |a| a.kind == "continue");
+            }
+            choose(&mut g, |a| a.kind == "play");
+            choose(&mut g, |a| a.kind == "select");
+            assert_eq!(crate::effects::focus(&g)["id"], ice);
+            assert!(g.servers.sites[0].ice[0].rezzed);
+            assert_eq!((g.tags, g.credits), (0, [0, 4]));
+            choose(&mut g, |a| {
+                a.purpose == Some("fireSub") && a.contribution == row
+            });
+            assert_eq!(g.credits, [0, 4 - loss]);
+            assert_eq!(g.phase, Phase::Response);
+            assert_eq!(g.discard[0], [id("unleash").unwrap()]);
+        }
     }
 
     #[test]

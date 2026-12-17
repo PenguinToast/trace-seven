@@ -7,6 +7,7 @@ use crate::game::{Action, Game, Phase};
 pub const ACTION: usize = 36;
 pub(crate) const PROFILE: &str = "manual-compact-2";
 pub(crate) const LIVE_PROFILE: &str = "manual-compact-3";
+pub(crate) const SUB_PROFILE: &str = "manual-compact-4";
 pub(crate) const LEGACY_PROFILE: &str = "manual-compact-1";
 const PHASES: &[&str] = &[
     "mulligan",
@@ -110,7 +111,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         Phase::Damage => g.damage.as_ref().unwrap().run_phase(),
         Phase::Replace if crate::encounter::placing(g) => "encounter-ice",
         Phase::Replace | Phase::Program if g.servers.agenda_id().is_some() => "breach",
-        Phase::Finished if run.lost_at_initiation => "initiation",
+        Phase::Finished if let Some(phase) = run.lost_in_window => phase.name(),
         Phase::Finished if crate::encounter::resolving_pass(g) => "movement",
         Phase::Finished if run.encounter.is_some() => "encounter-ice",
         // Successful-run damage (e.g. Argus Crackdown) can flatline the
@@ -130,6 +131,14 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
             Phase::ApproachIce if crate::approach::vacant(g) => "movement",
             phase => phase.name(),
         },
+        // Ob can install under Tranquility after paying a trash cost.
+        // The original encounter is suspended until that cost resolves,
+        // even when its ICE is no longer installed.
+        _ if let Some(p) = g.servers.prompt
+            && p.ob_install() =>
+        {
+            p.resume.name()
+        }
         _ if let Some(p) = g.servers.prompt => match p.resume {
             Phase::ApproachIce if crate::approach::vacant(g) => "movement",
             Phase::EncounterIce if run.encounter.is_none() => "movement",
@@ -252,6 +261,23 @@ impl Encoder {
             return Err("Incompatible live action rows");
         }
         crate::live::enrich(game, menu, words)?;
+        self.remember(menu, words)
+    }
+
+    pub fn with_subroutines(
+        &mut self,
+        game: &Game,
+        menu: &[Action],
+        words: &mut Vec<i16>,
+    ) -> Result<(), &'static str> {
+        if self.legacy_replay || self.choices.len() != menu.len() {
+            return Err("Incompatible live action rows");
+        }
+        crate::live::with_subroutines(game, menu, words)?;
+        self.remember(menu, words)
+    }
+
+    fn remember(&mut self, menu: &[Action], words: &[i16]) -> Result<(), &'static str> {
         let start = 52 + 32 * words[0] as usize;
         self.choices
             .as_flattened_mut()

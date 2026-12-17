@@ -22,8 +22,8 @@ pub struct Run {
     pub credits: i16,
     pub(crate) publicity: i16,
     pub(crate) successful: bool,
-    // A run-start flatline leaves the run on the table before approach.
-    pub(crate) lost_at_initiation: bool,
+    // Terminal effects leave the interrupted run window on the table.
+    pub(crate) lost_in_window: Option<Phase>,
     pub(crate) fired_subroutine: bool,
     pub(crate) ryo_trash: bool,
     pub(crate) breached_target: bool,
@@ -417,7 +417,7 @@ fn begin(g: &mut Game, server: &'static str, free: bool) -> Result<(), &'static 
     g.phase = Phase::Initiation;
     crate::servers::roots::run_start(g)?;
     if g.winner.is_some() {
-        g.run.as_mut().unwrap().lost_at_initiation = true;
+        g.run.as_mut().unwrap().lost_in_window = Some(Phase::Initiation);
         return Ok(());
     }
     crate::rig::run_start(g)?;
@@ -1471,8 +1471,17 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             // Public Access Plaza will not actually give a tag.
             let order =
                 p.id == "public_access_plaza" && crate::identity::top::order_plaza(g, id, plaza);
-            crate::identity::runner_trash(g)?;
+            let can_pause = !hostile
+                && !payout
+                && trend.is_none()
+                && p.id != "public_access_plaza"
+                && g.servers.power_triggers.is_empty()
+                && (tool.is_none() || lampades || carnivore);
+            crate::identity::begin_trash(g, can_pause)?;
             g.archive(id, true);
+            if crate::identity::ordering_trash(g) {
+                return pause_trash(g, id);
+            }
             if let Some(agenda) = trend {
                 let r = g.run.as_mut().unwrap();
                 r.stolen_focus = Some(id);
@@ -1556,14 +1565,21 @@ pub(crate) fn installed_trash(g: &mut Game) -> Result<bool, &'static str> {
 pub(crate) fn after_trash(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     crate::identity::access_trash(g)?;
     if crate::identity::ordering_trash(g) {
-        let run = g.run.as_mut().unwrap();
-        run.slot = None;
-        run.stolen_focus = Some(id);
-        g.phase = Phase::Identity;
-        g.side = Side::Runner;
-        return Ok(());
+        return pause_trash(g, id);
     }
     next(g)
+}
+
+fn pause_trash(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    let run = g
+        .run
+        .as_mut()
+        .ok_or("Missing access for Runner trash order")?;
+    run.slot = None;
+    run.stolen_focus = Some(id);
+    g.phase = Phase::Identity;
+    g.side = Side::Runner;
+    Ok(())
 }
 
 pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {

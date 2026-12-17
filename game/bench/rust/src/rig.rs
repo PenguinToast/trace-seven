@@ -4329,6 +4329,9 @@ mod tests {
         assert!(g.run.is_none());
         assert_eq!(g.points[1], 0);
         assert_eq!(g.rig.pieces[1].virus, None);
+        // Stargate qualifies for retaliation without an access or a steal.
+        assert!(crate::menu::available(&g, "oppo_research"));
+        assert!(!crate::menu::available(&g, "game_over"));
     }
 
     #[test]
@@ -5840,6 +5843,35 @@ mod tests {
     }
 
     #[test]
+    fn simulchip_revolver_orders_counters_before_returning_to_priority() {
+        let mut g = game(&["environmental_testing", "simulchip", "revolver"]);
+        play(&mut g, "play");
+        play(&mut g, "play");
+        g.apply(action(&g, "play")).unwrap();
+        play(&mut g, "choice");
+        g.rig.pieces[0].power = Some(3);
+        g.credits[RUNNER] = 0;
+        g.apply(action(&g, "run")).unwrap();
+        g.apply(action(&g, "ability")).unwrap();
+        g.apply(action(&g, "select")).unwrap();
+        g.apply(action(&g, "select")).unwrap();
+        let mut order = vec![];
+        g.actions(&mut order);
+        assert_eq!(order.len(), 2);
+        assert_eq!(g.rig.pieces[1].power, None);
+        for (a, slot) in order.into_iter().zip([1, 0]) {
+            assert_eq!((a.rig, a.trigger), (Some(slot), Some("install")));
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            assert_eq!(branch.phase, Phase::Initiation);
+            assert_eq!(branch.credits[RUNNER], 9);
+            assert_eq!(branch.rig.pieces.len(), 1);
+            assert_eq!(branch.rig.pieces[0].id, id("revolver").unwrap());
+            assert_eq!(branch.rig.pieces[0].power, Some(6));
+        }
+    }
+
+    #[test]
     fn simulchip_installs_before_environmental_testing_pays_and_returns_to_the_run() {
         let mut g = game(&["environmental_testing", "simulchip", "azimat"]);
         for _ in 0..3 {
@@ -6364,8 +6396,8 @@ mod tests {
     fn solidarity_only_charges_once_and_can_pay_to_clear_a_tag() {
         let mut g = game(&["solidarity_badge"]);
         play(&mut g, "play");
-        tags::on_trash(&mut g).unwrap();
-        tags::on_trash(&mut g).unwrap();
+        crate::identity::runner_trash(&mut g).unwrap();
+        crate::identity::runner_trash(&mut g).unwrap();
         assert_eq!(g.rig.pieces[0].power, Some(1));
         g.serial += 2;
         g.tags = 1;

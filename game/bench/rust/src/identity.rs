@@ -47,8 +47,9 @@ pub struct Abilities {
     editorial: Option<editorial::Pending>,
     pub(crate) agendas: crate::corp::agendas::State,
     score_order: Option<ScoreOrder>,
-    // None identifies Loup, Some(i) is a particular installed Audrey.
+    // None identifies Loup, Some(i) is an installed trigger source.
     access_order: Vec<Option<usize>>,
+    before_access_trash: bool,
     pub(crate) ob: Option<ob::Offer>,
     // Install-and-rez can be nested inside an Excavator trigger outside a run.
     pub(crate) ob_rez: Option<ob::Offer>,
@@ -525,7 +526,20 @@ pub fn ask_zahya(g: &mut Game) {
 
 /// Trashing ice mid-encounter is a Runner trash but never an access.
 pub(crate) fn runner_trash(g: &mut Game) -> Result<(), &'static str> {
-    crate::rig::tags::on_trash(g)?;
+    begin_trash(g, false)
+}
+
+pub(crate) fn begin_trash(g: &mut Game, can_pause: bool) -> Result<(), &'static str> {
+    let waiting = crate::rig::tags::on_trash(g);
+    if !waiting.is_empty() {
+        if !can_pause || corp(g) == top::ID || ordering_trash(g) {
+            return Err("Unsupported nested Runner trash order");
+        }
+        g.identity.before_access_trash = true;
+        g.identity
+            .access_order
+            .extend(waiting.into_iter().map(Some));
+    }
     if top::power(g) {
         g.identity.power += 1;
     }
@@ -533,7 +547,9 @@ pub(crate) fn runner_trash(g: &mut Game) -> Result<(), &'static str> {
 }
 
 fn resolve_trash(g: &mut Game, slot: Option<usize>) -> Result<(), &'static str> {
-    if let Some(i) = slot {
+    if g.identity.before_access_trash {
+        crate::rig::tags::resolve_trash(g, slot.unwrap());
+    } else if let Some(i) = slot {
         *g.rig.pieces[i].virus.get_or_insert(0) += 1;
     } else {
         g.identity.runner_used = Some(g.serial);
@@ -551,7 +567,11 @@ fn trash_choices(g: &Game) -> impl Iterator<Item = Action> + '_ {
     g.identity.access_order.iter().map(|&rig| Action {
         kind: "choice",
         purpose: Some("order"),
-        trigger: Some("accessTrash"),
+        trigger: Some(if g.identity.before_access_trash {
+            "trash"
+        } else {
+            "accessTrash"
+        }),
         id: Some(rig.map_or(g.identities[1], |i| g.rig.pieces[i].id)),
         rig,
         ..Default::default()
@@ -915,6 +935,11 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if g.identity.access_order.len() == 1 {
             let last = g.identity.access_order.pop().unwrap();
             resolve_trash(g, last)?;
+            if std::mem::take(&mut g.identity.before_access_trash) {
+                let id = g.run.as_ref().unwrap().stolen_focus.unwrap();
+                g.phase = Phase::Access;
+                return crate::run::after_trash(g, id);
+            }
             return crate::run::next(g);
         }
         return Ok(());
@@ -949,6 +974,9 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 .faceup_agenda = true;
         }
         g.phase = Phase::Response;
+        if crate::corp::agendas::research::free(g) {
+            return crate::corp::agendas::after_install(g);
+        }
         return crate::effects::after_corp_install(g);
     }
     if let Some(stage) = g.identity.top.take() {
@@ -1284,6 +1312,50 @@ mod tests {
             }
         }
         assert_eq!(g.samples.unwrap(), [grip.len()]);
+    }
+
+    #[test]
+    fn bangun_resumes_eminent_domain_after_both_agenda_orientations() {
+        let mut g = test_game(Side::Corp, &["eminent_domain"], 3, 5);
+        g.identities[0] = id(BANGUN).unwrap();
+        let agenda = id("above_the_law").unwrap();
+        g.deal.corp.deck = vec![agenda];
+        let install = actions(&g)
+            .into_iter()
+            .find(|a| a.kind == "play" && a.server == Some("new"))
+            .unwrap();
+        g.apply(install).unwrap();
+        g.apply(actions(&g)[1]).unwrap();
+        g.servers.sites[3].root[0].advancement = 3;
+        let score = actions(&g).into_iter().find(|a| a.kind == "score").unwrap();
+        g.apply(score).unwrap();
+        g.apply(actions(&g)[0]).unwrap();
+        let pick = actions(&g)
+            .into_iter()
+            .find(|a| a.id == Some(agenda))
+            .unwrap();
+        g.apply(pick).unwrap();
+        let dest = actions(&g)
+            .into_iter()
+            .find(|a| a.server == Some("new"))
+            .unwrap();
+        g.apply(dest).unwrap();
+        assert_eq!(g.phase, Phase::Identity);
+        let site = g.identity.bangun.unwrap();
+        assert!(crate::corp::agendas::research::free(&g));
+        let answers = actions(&g);
+        assert_eq!(answers.len(), 2);
+        for a in answers {
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            let installed = branch.servers.get(site).unwrap();
+            assert_eq!(installed.id, agenda);
+            assert_eq!(installed.faceup_agenda, a.answer.unwrap());
+            assert!(installed.seen);
+            assert!(branch.identity.bangun.is_none());
+            assert!(branch.servers.agenda_id().is_none());
+            assert_eq!(branch.phase, Phase::Response);
+        }
     }
 
     #[test]

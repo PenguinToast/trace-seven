@@ -8,6 +8,7 @@ pub(super) enum State {
     Rez(Site),
     Copy(Site, u8),
     Row(Site),
+    Draw(Site, usize),
 }
 
 fn rows(p: &Installed) -> u8 {
@@ -21,17 +22,12 @@ fn rows(p: &Installed) -> u8 {
 impl State {
     pub(super) fn focus(self, g: &Game) -> Option<Value> {
         let site = match self {
-            Self::Rez(s) | Self::Copy(s, _) | Self::Row(s) => s,
+            Self::Rez(s) | Self::Copy(s, _) | Self::Row(s) | Self::Draw(s, _) => s,
         };
         if site == current(g).site {
             return None;
         }
-        let mut face = g
-            .servers
-            .get(site)?
-            .projection(site.0.starts_with("remote"), Some(g.side));
-        crate::rig::hosts::project_ice(g, site, &mut face, &mut g.rig.projection());
-        Some(face)
+        Some(standalone_focus(g, site))
     }
 
     fn targets(self, g: &Game) -> impl Iterator<Item = Action> + '_ {
@@ -68,6 +64,14 @@ impl State {
             kind: "choice",
             ..Default::default()
         };
+        if matches!(self, Self::Draw(..)) {
+            out.extend([true, false].map(|answer| Action {
+                purpose: Some("draw"),
+                answer: Some(answer),
+                ..a
+            }));
+            return;
+        }
         if let Self::Row(site) = self {
             out.extend((0..rows(g.servers.get(site).unwrap())).map(|i| Action {
                 purpose: Some("fireSub"),
@@ -124,6 +128,11 @@ impl State {
                 )?;
                 return Ok(true);
             }
+            Self::Draw(_, count) => {
+                if a.answer == Some(true) && !crate::effects::draw_corp(g, count) {
+                    return Ok(true);
+                }
+            }
             Self::Row(site) => {
                 if g.effect.pending_fire {
                     return Err("Unsupported Raindrops copied subroutine");
@@ -132,6 +141,20 @@ impl State {
                 let name = card(g.servers.get(site).unwrap().id).id.as_str();
                 if name == "mycoweb" {
                     return begin(g, site, i);
+                }
+                let draw = match (name, i) {
+                    ("sleipnir" | "piranhas", 0) => 1,
+                    ("unsmiling_tsarevna", 2) => 2,
+                    ("flywheel", 0 | 1) => {
+                        g.credits[0] += 1;
+                        1
+                    }
+                    _ => 0,
+                };
+                if draw > 0 {
+                    let state = Self::Draw(site, draw);
+                    ask(g, Pending::Printed(printed::Prompt::Mycoweb(state)))?;
+                    return Ok(true);
                 }
                 let row =
                     zato::Arrow::printed(name, i).ok_or("Unsupported copied Mycoweb subroutine")?;

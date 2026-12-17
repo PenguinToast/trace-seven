@@ -19,7 +19,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import play
 from input_probe import parts, replay
-from model import LIVE_PROFILE, PROFILE, batch_rows, load, save, schema
+from model import LIVE_PROFILE, SUB_PROFILE, PROFILE, batch_rows, load, save, schema
 from panel import digest
 from timing import assignments, summary, timing_probe
 from train import reference_hash
@@ -96,11 +96,11 @@ def epoch(net, data, optimizer=None):
                     value_mse=round(v/m, 6)) for s, (k,c,n,v,m) in totals.items()}
 
 
-def compact_student(teacher, forced_passes, live_ice=False):
+def compact_student(teacher, forced_passes, live_ice=False, subroutines=False):
     """Transfer a full policy only. Native replay requires the exact input and history profile."""
     if teacher.spec['version'] != 2 or 'profile' in teacher.spec or teacher.config.get('route_features'):
         raise ValueError('Compact transfer requires a full v2 policy without a route head')
-    profile = (LIVE_PROFILE if live_ice else PROFILE) + ('-pass' if forced_passes else '')
+    profile = (SUB_PROFILE if subroutines else LIVE_PROFILE if live_ice else PROFILE) + ('-pass' if forced_passes else '')
     student = deepcopy(teacher).requires_grad_(True)
     student.spec['profile'] = profile
     return student
@@ -110,7 +110,8 @@ def panel(net, args, filename):
     jobs = assignments(args.deals)
     config = dict(seed=args.prefix, pool='starter', parallel=96, maxSteps=6000, runtime=args.runtime,
                   workers=2, binary=True, headless=True, manual=True, selective=False,
-                  temperature=.6, timingProbe=timing_probe(True, args.forced_passes, getattr(args, 'live_ice', False)))
+                  temperature=.6, timingProbe=timing_probe(True, args.forced_passes, getattr(args, 'live_ice', False),
+                                                          getattr(args, 'subroutines', False)))
     with WorkerPool() as pool:
         results, _ = play(config, jobs, {'net': net.eval()}, sample=True, pool=pool)
     path = args.output / (filename + '.json')
@@ -135,7 +136,8 @@ def run(args):
     if type(ancestry) is not bool:
         raise ValueError('Unknown policy ancestry')
     lane = 'scratch' if ancestry else 'imitation'
-    student = compact_student(teacher, args.forced_passes, getattr(args, 'live_ice', False))
+    student = compact_student(teacher, args.forced_passes, getattr(args, 'live_ice', False),
+                              getattr(args, 'subroutines', False))
     opt = torch.optim.AdamW(student.parameters(), lr=args.lr, weight_decay=0.)
     meta = dict(teacher_free=ancestry, lane=lane, source=source,
                 simulator=reference_hash(), profile=student.spec['profile'], torch=str(torch.__version__),
@@ -177,6 +179,8 @@ if __name__ == '__main__':
     p.add_argument('--prefix', default='timing-a')
     p.add_argument('--runtime', default='node')
     p.add_argument('--forced-passes', action='store_true', help='Bypass sole Continue only for the compact model')
+    p.add_argument('--subroutines', action='store_true', default=argparse.SUPPRESS,
+                   help='Distill both seats to compact v4, with optional --forced-passes')
     p.add_argument('--live-ice', action='store_true', default=argparse.SUPPRESS,
                    help='Distill both seats to compact v3, with optional --forced-passes')
     args = p.parse_args()

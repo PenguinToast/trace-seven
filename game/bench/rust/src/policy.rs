@@ -133,7 +133,7 @@ impl<'a> Session<'a> {
         let width = spec.parallel.min(spec.games);
         let count = workers.len() + 1;
         let magic = MAGIC
-            + 4 * u32::from(spec.live_ice)
+            + 4 * (u32::from(spec.live_ice) + u32::from(spec.subroutines))
             + 2 * u32::from(self.provisional)
             + u32::from(spec.forced_passes);
         let terminal = if spec.forced_passes { 4 } else { 3 };
@@ -294,7 +294,9 @@ impl<'a> Session<'a> {
             row.previous[g.side as usize],
             &mut row.words,
         );
-        if self.spec.live_ice {
+        if self.spec.subroutines {
+            encoder.with_subroutines(g, &row.menu, &mut row.words)?;
+        } else if self.spec.live_ice {
             encoder.enrich(g, &row.menu, &mut row.words)?;
         }
         std::mem::swap(&mut row.actions, &mut encoder.choices);

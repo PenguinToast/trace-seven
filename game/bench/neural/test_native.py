@@ -63,6 +63,17 @@ class ManualTests(unittest.TestCase):
         d.receive(0)
         d.send(0, [0, 0])
 
+    def test_subroutine_profile_cannot_consume_a_live_ice_only_stream(self):
+        rows = frame([(0, observation(0)), (1, observation(1))])
+        for offset in (4, 8):
+            d = driver(HEADER.pack(POLICY_MAGIC + offset, len(rows)-16, 2, 0) + rows[16:])
+            d.live_ice = d.subroutines = True
+            if offset == 4:
+                self.assertRaises(ValueError, d.receive, 0)
+            else:
+                d.receive(0)
+                d.send(0, [0, 0])
+
     def test_count_only_non_bypassed_steps_in_trace(self):
         first = frame([(0, observation(0)), (1, observation(1))])
         first = HEADER.pack(POLICY_MAGIC + 1, len(first)-16, 2, 0) + first[16:]

@@ -184,8 +184,7 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
         "red_level_clearance" if g.effect.mode.is_some() => operations::install_focus(g),
         "scapegoat" if g.effect.mode.is_some() => json!(null),
         "unleash" if g.effect.site.is_some() => {
-            let id = g.servers.get(g.effect.site.unwrap()).unwrap().id;
-            json!({"id":card(id).id,"rezzed":true,"strength":card(id).strength,"subs":vec![[0,0];usize::from(card(id).printed.rows)]})
+            crate::encounter::standalone_focus(g, g.effect.site.unwrap())
         }
         "secure_and_protect" => operations::install_focus(g),
         "big_deal" if g.effect.site.is_none() => json!(null),
@@ -735,7 +734,7 @@ pub(crate) fn shuffle_stack(g: &mut Game) {
     g.deal.shuffle(false);
 }
 
-fn draw_corp(g: &mut Game, count: usize) -> bool {
+pub(crate) fn draw_corp(g: &mut Game, count: usize) -> bool {
     if g.deal.draw(true, count).is_ok() {
         return true;
     }

@@ -683,6 +683,25 @@ fn withdraw(g: &mut Game, site: Site) -> bool {
     true
 }
 
+// Synapse may still be resolving an installation after the Corp paid the tag.
+// Keep the agenda in the Runner's score area until those choices finish.
+pub(crate) fn recover_oracle(g: &mut Game, i: usize) -> Result<(), &'static str> {
+    let id = *g.scored[1].get(i).ok_or("Missing Oracle Thinktank")?;
+    if card(id).id != "oracle_thinktank" {
+        return Err("Changed Oracle Thinktank source");
+    }
+    g.points[1] -= 1;
+    g.scored[1].remove(i);
+    agendas::removed(g, Side::Runner, i);
+    g.deal.corp.deck.insert(0, id);
+    if let Some(samples) = &mut g.samples {
+        samples.extend((2..=g.deal.corp.deck.len()).rev());
+    }
+    g.deal.shuffle(true);
+    g.phase = Phase::Response;
+    Ok(())
+}
+
 pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if a.id.is_some_and(|id| card(id).id == "next_big_thing") && a.kind == "ability" {
         return agendas::activate(g, a);
@@ -701,15 +720,11 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         g.clicks[0] -= 1;
         g.tags -= 1;
-        g.points[1] -= 1;
-        g.scored[1].remove(i);
-        agendas::removed(g, Side::Runner, i);
-        g.deal.corp.deck.insert(0, id);
-        if let Some(samples) = &mut g.samples {
-            samples.extend((2..=g.deal.corp.deck.len()).rev());
+        use crate::identity::synapse;
+        if synapse::removed(g, synapse::Resume::Oracle(i))? {
+            return Ok(());
         }
-        g.deal.shuffle(true);
-        return Ok(());
+        return recover_oracle(g, i);
     }
     let site = a.site.ok_or("Missing Corp source")?;
     let p = g.servers.get(site).ok_or("Unknown Corp source")?;
@@ -1472,6 +1487,35 @@ mod tests {
     }
 
     #[test]
+    fn oracle_recovery_waits_for_synapse_install_before_moving_and_shuffling() {
+        let mut g = roots(&[]);
+        g.identities[0] = id("synapse_global_faster_than_thought").unwrap();
+        g.phase = Phase::Action;
+        g.deal.corp.hand = vec![id("daily_quest").unwrap()];
+        g.scored[1].push(id("oracle_thinktank").unwrap());
+        g.points[1] = 1;
+        g.tags = 1;
+        let before = g.deal.chance.counter();
+        let len = g.deal.corp.deck.len();
+        let ability = menu(&g)
+            .into_iter()
+            .find(|a| a.runner_score == Some(0))
+            .unwrap();
+        g.apply(ability).unwrap();
+        assert_eq!((g.phase, g.tags, g.points[1]), (Phase::Identity, 0, 1));
+        assert_eq!(g.deal.chance.counter(), before);
+        play(&mut g, "select");
+        assert_eq!((g.scored[1].len(), g.deal.corp.deck.len()), (1, len));
+        play(&mut g, "choice");
+        assert_eq!(
+            (g.phase, g.side, g.points[1]),
+            (Phase::Response, Side::Corp, 0)
+        );
+        assert!(g.scored[1].is_empty() && g.deal.corp.hand.is_empty());
+        assert_eq!(g.deal.chance.counter() - before, len as u64);
+    }
+
+    #[test]
     fn orbital_tags_or_deals_damage_but_winning_agenda_resolves_first() {
         for (tags, grip, points, remaining, reason) in [
             (0, 3, 0, 3, None),
@@ -1684,9 +1728,11 @@ mod tests {
         }
     }
 
-    #[test]
-    fn letheia_without_ice_resumes_success_or_allows_jacking_out() {
+    fn letheia_trash(ob: bool) -> Game {
         let mut g = roots(&["letheia_nisei"]);
+        if ob {
+            g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        }
         let mut upgrade = g.servers.sites[3].root.pop().unwrap();
         upgrade.rezzed = true;
         g.servers.sites[0].root.push(upgrade);
@@ -1710,6 +1756,84 @@ mod tests {
             .unwrap();
         g.apply(trash).unwrap();
         assert_eq!(g.discard[0], [id("letheia_nisei").unwrap()]);
+        g
+    }
+
+    #[test]
+    fn letheia_waits_for_ob_and_uses_the_ice_count_before_the_trash() {
+        let mut g = letheia_trash(true);
+        assert_eq!((g.phase, g.side), (Phase::Identity, Side::Corp));
+        assert_eq!(crate::identity::run_phase(&g), "approach-server");
+        let rime = id("rime").unwrap();
+        g.deal.corp.deck = vec![rime];
+        for decision in menu(&g) {
+            let mut b = g.clone();
+            b.apply(decision).unwrap();
+            if decision.answer == Some(true) {
+                let ice = menu(&b).into_iter().find(|a| a.id == Some(rime)).unwrap();
+                b.apply(ice).unwrap();
+                let dest = menu(&b)
+                    .into_iter()
+                    .find(|a| a.server == Some("hq"))
+                    .unwrap();
+                b.apply(dest).unwrap();
+                assert!(b.servers.sites[0].ice[0].rezzed);
+            } else {
+                assert_eq!(b.deal.corp.deck, [rime]);
+            }
+            assert_eq!(b.side, Side::Runner);
+            assert_eq!(b.run.as_ref().unwrap().position, 0);
+            let options = menu(&b);
+            assert_eq!(options.len(), 2);
+            assert!(options.iter().all(|a| a.purpose == Some("jackOut")));
+            b.apply(
+                options
+                    .into_iter()
+                    .find(|a| a.answer == Some(false))
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(b.phase, Phase::Access);
+        }
+    }
+
+    #[test]
+    fn spin_doctor_exhaustion_keeps_the_interrupted_approach_window() {
+        let mut g = roots(&["spin_doctor"]);
+        g.deal.corp.hand.push(id("ping").unwrap());
+        g.phase = Phase::Action;
+        let hq = |g: &Game| {
+            menu(g)
+                .into_iter()
+                .find(|a| a.server == Some("hq"))
+                .unwrap()
+        };
+        g.apply(hq(&g)).unwrap();
+        g.deal.corp.deck.truncate(1);
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::Action;
+        g.clicks[1] = 4;
+        g.apply(hq(&g)).unwrap();
+        for _ in 0..3 {
+            play(&mut g, "continue");
+        }
+        assert_eq!(g.phase, Phase::ApproachIce);
+        let doctor = menu(&g)
+            .into_iter()
+            .find(|a| a.id == id("spin_doctor").ok() && a.kind == "rez")
+            .unwrap();
+        g.apply(doctor).unwrap();
+        assert_eq!(g.reason, Some("exhaustion"));
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "approach-ice"
+        );
+    }
+
+    #[test]
+    fn letheia_without_ice_resumes_success_or_allows_jacking_out() {
+        let g = letheia_trash(false);
         for decision in menu(&g) {
             assert_eq!(decision.purpose, Some("jackOut"));
             let mut b = g.clone();

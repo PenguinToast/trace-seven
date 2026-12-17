@@ -70,6 +70,31 @@ fn open(g: &mut Game, name: &str) -> Result<bool, &'static str> {
     Ok(true)
 }
 
+// Keep the position calculated before the trash. A nested Ob search can
+// change the ICE count before Letheia resumes and offers the Runner a choice.
+pub(crate) fn after_letheia(
+    g: &mut Game,
+    id: CardId,
+    site: Site,
+    position: usize,
+) -> Result<(), &'static str> {
+    let run = g.run.as_mut().ok_or("Missing Letheia run")?;
+    if run.server != site.0 {
+        return Err("Unsupported redirect during Letheia");
+    }
+    run.position = position;
+    Prompt {
+        id,
+        site: Some(site),
+        resume: Phase::ApproachServer,
+        first: None,
+        step: Step::Contest(State::Jack),
+    }
+    .open(g);
+    g.side = Side::Runner;
+    Ok(())
+}
+
 impl State {
     pub(super) fn focus(self, g: &Game, p: Prompt) -> Value {
         match self {
@@ -147,15 +172,12 @@ impl State {
             }
             Self::Trash if a.answer == Some(true) => {
                 let position = g.servers.iter().find(|s| s.id == site.0).unwrap().ice.len();
+                p.restore(g);
                 let old = trash_installed(g, site);
-                if crate::identity::ob::pause(g, old.id) {
-                    return Err("Unsupported Ob during Letheia redirect");
+                if crate::identity::ob::pause_letheia(g, old.id, site, position) {
+                    return Ok(());
                 }
-                g.run.as_mut().unwrap().position = position;
-                p.step = Step::Contest(Self::Jack);
-                p.open(g);
-                g.side = Side::Runner;
-                return Ok(());
+                return after_letheia(g, old.id, site, position);
             }
             Self::Jack => {
                 p.restore(g);

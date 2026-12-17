@@ -18,6 +18,8 @@ struct Previews {
     after: Effect,
     granted: Effect,
     replacement: Effect,
+    // Core damage, return to grip and self-trash, sparse by public print.
+    details: HashMap<String, Vec<[i16; 3]>>,
 }
 
 static PREVIEW: LazyLock<Previews> =
@@ -58,6 +60,8 @@ fn ice(
     board: &mut [Face],
     menu: &[Action],
     actions: &mut [Choice],
+    address: i16,
+    mut facts: Option<&mut Vec<Face>>,
 ) -> Result<(), &'static str> {
     let (row, rest) = board.split_first_mut().unwrap();
     let server = &g.servers.sites[row[2] as usize - 1];
@@ -117,15 +121,25 @@ fn ice(
         (count + after, 0, after, 0, false, false)
     };
     let base = PREVIEW.ice.get(name).ok_or("Missing public ice preview")?;
-    let effect = |i: u8| -> Result<Effect, &'static str> {
-        let mut fx = if replacement {
-            PREVIEW.replacement
+    let mask = |i: u8| 1u32.checked_shl(u32::from(i)).unwrap_or(0);
+    let settled = |i: u8| spent & mask(i) != 0;
+    let effect = |i: u8| -> Result<(Effect, &str, usize), &'static str> {
+        let (no_end, replacement) = if let Some(e) = encounter.filter(|_| settled(i)) {
+            (
+                e.settled_no_end & mask(i) != 0,
+                e.settled_bankhar & mask(i) != 0,
+            )
+        } else {
+            (no_end, replacement)
+        };
+        let (mut fx, source, index) = if replacement {
+            (PREVIEW.replacement, "@replacement", 0)
         } else if i < before {
-            PREVIEW.before
+            (PREVIEW.before, "@before", 0)
         } else if i >= count - after {
-            PREVIEW.after
+            (PREVIEW.after, "@after", 0)
         } else if name == "starlit_knight" && usize::from(i - before) >= base.len() {
-            PREVIEW.granted
+            (PREVIEW.granted, "@granted", 0)
         } else {
             // Envelopment's last arrow always trashes itself. Counters add
             // conditional or unconditional ends before it, never after it.
@@ -135,20 +149,66 @@ fn ice(
                 "envelopment" => 0,
                 _ => usize::from(i - before),
             };
-            *base.get(index).ok_or("Unknown public ice row")?
+            (
+                *base.get(index).ok_or("Unknown public ice row")?,
+                name,
+                index,
+            )
         };
         if no_end {
             fx[0] = 0;
         }
-        Ok(fx)
+        Ok((fx, source, index))
     };
-    let settled = |i: u8| i < 32 && spent & (1 << i) != 0;
     row[13] = 0;
     row[14] = 0;
     for i in 0..count {
+        if facts.is_none() && settled(i) {
+            continue;
+        }
+        let (fx, source, index) = effect(i)?;
         if !settled(i) {
             row[13] += 1;
-            row[14] += effect(i)?[0];
+            row[14] += fx[0];
+        }
+        if let Some(facts) = &mut facts {
+            // A replacement changes the effect but not the row's origin.
+            // Envelopment's single printed arrow follows its variable rows.
+            let granted = i < before
+                || i >= count - after
+                || if name == "envelopment" {
+                    i + 1 < count - after
+                } else {
+                    i - before >= c.printed.rows
+                };
+            let [core, bounce, self_trash] = PREVIEW
+                .details
+                .get(source)
+                .map_or([0; 3], |rows| rows[index]);
+            let mut fact = [0; 32];
+            fact[..18].copy_from_slice(&[
+                row[0],
+                24,
+                row[2],
+                i16::from(i) + 1,
+                i16::from(encounter.is_some_and(|e| e.broken & mask(i) != 0)),
+                i16::from(encounter.is_some_and(|e| e.fired & mask(i) != 0)),
+                i16::from(granted),
+                fx[0],
+                fx[1],
+                core,
+                fx[2],
+                fx[3],
+                fx[4],
+                fx[5],
+                bounce,
+                self_trash,
+                row[3],
+                row[16],
+            ]);
+            fact[20] = address;
+            fact[21] = row[21];
+            facts.push(fact);
         }
     }
     if current {
@@ -157,7 +217,7 @@ fn ice(
                 if i >= count || settled(i) {
                     return Err("Unavailable compact subroutine");
                 }
-                let fx = effect(i)?;
+                let (fx, _, _) = effect(i)?;
                 row[21] = fx[0];
                 row[26..31].copy_from_slice(&fx[1..]);
             }
@@ -169,7 +229,40 @@ fn ice(
 /// Apply after compact encoding and before caching this seat's selected row.
 /// Public deckPosition is an explicit offer. Never read a private stack slot.
 pub fn enrich(game: &Game, menu: &[Action], words: &mut [i16]) -> Result<(), &'static str> {
-    const START: usize = 4 + 48;
+    fill(game, menu, words, None)
+}
+
+const START: usize = 4 + 48;
+
+/// Append visible row facts to the existing board without rebasing a
+/// single face, including the previous selection or a card being accessed.
+pub fn with_subroutines(
+    game: &Game,
+    menu: &[Action],
+    words: &mut Vec<i16>,
+) -> Result<(), &'static str> {
+    let mut facts = Vec::new();
+    fill(game, menu, words, Some(&mut facts))?;
+    if !facts.is_empty() {
+        let n = words[0] as usize;
+        words[0] = i16::try_from(n + facts.len()).map_err(|_| "Too many subroutine facts")?;
+        let start = START + n * 32;
+        let end = start + facts.len() * 32;
+        let actions = menu.len() * tensor::ACTION;
+        words.resize(words.len() + facts.len() * 33, -1);
+        words.copy_within(start..start + actions, end);
+        words[start..end].copy_from_slice(facts.as_flattened());
+        words[end + actions..].fill(-1);
+    }
+    Ok(())
+}
+
+fn fill(
+    game: &Game,
+    menu: &[Action],
+    words: &mut [i16],
+    mut facts: Option<&mut Vec<Face>>,
+) -> Result<(), &'static str> {
     if words.len() < START || words[0] < 0 || words[1] as usize != menu.len() {
         return Err("Invalid compact header");
     }
@@ -196,7 +289,14 @@ pub fn enrich(game: &Game, menu: &[Action], words: &mut [i16]) -> Result<(), &'s
                 rig(game, slot, &mut board[i..])?;
             }
             15 => {
-                ice(game, &mut board[i..], menu, actions)?;
+                ice(
+                    game,
+                    &mut board[i..],
+                    menu,
+                    actions,
+                    i as i16 + 1,
+                    facts.as_deref_mut(),
+                )?;
                 if board[i][16] != 0 {
                     current = Some(i);
                 }
@@ -273,6 +373,84 @@ mod tests {
         faces.iter().find(|r| r[1] == 15).unwrap()
     }
 
+    fn subroutines(g: &Game, previous: Option<Choice>) -> Vec<Face> {
+        let (faces, moves) = frame(g, previous);
+        let mut words = vec![];
+        let menu = menu(g);
+        Encoder::default().encode(g, &[], &menu, previous, &mut words);
+        with_subroutines(g, &menu, &mut words).unwrap();
+        let n = words[0] as usize;
+        let split = START + n * 32;
+        let augmented = words[START..split].as_chunks::<32>().0;
+        assert_eq!(&augmented[..faces.len()], faces.as_slice());
+        assert_eq!(&words[split..words.len() - n], moves.as_flattened());
+        assert!(words[words.len() - n..].iter().all(|&x| x == -1));
+        let extra = &augmented[faces.len()..];
+        for fact in extra {
+            let parent = faces[fact[20] as usize - 1];
+            let server = faces[fact[21] as usize - 1];
+            assert_eq!((fact[1], parent[1], server[1]), (24, 15, 14));
+            assert_eq!((fact[0], fact[2]), (parent[0], server[2]));
+            assert_eq!((fact[16], fact[17]), (parent[3], parent[16]));
+            assert_eq!(fact[21], parent[21]);
+        }
+        extra.to_vec()
+    }
+
+    #[test]
+    fn variable_rows_keep_the_printed_trash_and_distinct_public_effects() {
+        let mut g = game("envelopment", &[]);
+        g.servers.sites[0].ice[0].power = 2;
+        for (i, name) in ["bloop", "f2p"].iter().enumerate() {
+            let mut p = g.servers.sites[0].ice[0].clone();
+            p.id = id(name).unwrap();
+            p.instance = i as u32 + 2;
+            p.power = 0;
+            g.servers.sites[1].ice.push(p);
+        }
+        let facts = subroutines(&g, None);
+        assert_eq!(facts.len(), 8);
+        assert_eq!(&facts[0][6..8], &[1, 1]);
+        assert_eq!(&facts[1][6..8], &[1, 1]);
+        assert_eq!((facts[2][6], facts[2][15]), (0, 1));
+        assert_eq!(facts[3][9], 1);
+        assert_eq!(facts[6][14], 1);
+    }
+
+    #[test]
+    fn settled_rows_retain_bankhar_or_banner_after_firing() {
+        for name in ["tsakhia_bankhar_gantulga", "banner"] {
+            let mut g = game("palisade", &[name]);
+            play(&mut g, "play");
+            play(&mut g, "continue");
+            play(&mut g, "continue");
+            let bankhar = name != "banner";
+            if bankhar {
+                g.rig.bankhar = Some((g.serial, "hq"));
+                g.deal.runner.hand.push(id("sure_gamble").unwrap());
+            }
+            play(&mut g, "run");
+            for _ in 0..4 {
+                play(&mut g, "continue");
+            }
+            if !bankhar {
+                g.run
+                    .as_mut()
+                    .unwrap()
+                    .encounter
+                    .as_mut()
+                    .unwrap()
+                    .reduction = 10;
+                play(&mut g, "ability");
+            }
+            play(&mut g, "continue");
+            play(&mut g, "continue");
+            assert_eq!(g.phase, crate::game::Phase::Movement);
+            let facts = subroutines(&g, None);
+            assert_eq!(&facts[0][4..9], &[0, 1, 0, 0, i16::from(bankhar)]);
+        }
+    }
+
     #[test]
     fn an_ice_back_is_current_without_exposing_live_properties_even_after_a_disclosure() {
         let mut g = game("palisade", &[]);
@@ -281,16 +459,19 @@ mod tests {
         play(&mut g, "continue");
         play(&mut g, "continue");
         let hidden = frame(&g, None);
+        assert!(subroutines(&g, None).is_empty());
         assert_eq!(&ice(&hidden.0)[12..=16], &[0, 0, 0, 0, 1]);
         g.servers.sites[0].ice[0].id = id("bran_1_0").unwrap();
         g.deal.corp.deck.reverse();
         assert_eq!(hidden, frame(&g, None));
         g.servers.sites[0].ice[0].seen = true;
         let revealed = frame(&g, None);
+        assert!(subroutines(&g, None).is_empty());
         assert!(ice(&revealed.0)[0] > 0);
         assert_eq!(&ice(&revealed.0)[12..=16], &[0, 0, 0, 0, 1]);
         play(&mut g, "continue");
         assert_eq!(g.side, Side::Corp);
+        assert_eq!(subroutines(&g, None).len(), 3);
         assert_eq!(&ice(&frame(&g, None).0)[12..=16], &[6, 3, 2, 0, 1]);
     }
 
@@ -339,6 +520,10 @@ mod tests {
         let (faces, remaining) = frame(&g, None);
         assert_eq!(&ice(&faces)[13..15], &[2, 0]);
         assert_eq!(remaining[1][21], 0);
+        let facts = subroutines(&g, Some(choices[1]));
+        // The middle row broke before Banner. It retains its original end.
+        assert_eq!(&facts[1][3..8], &[2, 1, 0, 0, 1]);
+        assert_eq!(&facts[2][3..8], &[3, 0, 0, 0, 0]);
     }
 
     #[test]
