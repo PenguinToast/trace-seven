@@ -1562,3 +1562,18 @@ At 163,840 games the same 144 development openings per seat and rival give the f
 Compared with 131,072, transfer changed +0.7 points [−5.6, +7.0] as Corp and +7.4 [+2.1, +12.7] as Runner. Guarded accounts for 20 of the 32 additional Runner wins over the two intervals. Neither seat demonstrated improvement against Hard. These are repeated exploratory comparisons on reused openings. Continue the locked allocation and assess generalization separately.
 
 The second interval logged 2,807,704 learner steps and 2,393,380 voluntary choices over 1,593.11 training seconds (10.28 games/s and 1,762 learner steps/s). Compared with the first interval the actor's input packing and memory work rose from 196 to 459 seconds, inference from 241 to 347 seconds and rollout read time from 23 to 31 seconds. The same trainer and number of games ran under different CPU load, including Rust compilation and verification. Exclude these concurrent blocks from controlled hardware comparisons.
+
+### Imitation rate, second repeat and allocation
+
+The six-way check in `lr_study.py` verified the same parent optimizer, fixed model and opponent hashes, identical opening rollout within each repeat, and distinct training prefixes across repeats. First-rollout digest B starts with `90df0181`. As in A, 1×, 3× and 6× correspond to trainer settings 2, 6 and 12. Each fork continued independently from 131,072 through 135,168 games. All evaluations are development only.
+
+| Rate | Training seconds | Final KL in each 2,048-game block | Transfer Corp /432 | Runner /432 | Hard Corp /144 | Runner /144 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Parent B | — | — | 286 | 247 | 55 | 41 |
+| 1× | 356.08 | .00066, .00068 | 282 | 245 | 56 | 38 |
+| 3× | 305.13 | .00185, .00191 | 293 | 258 | 61 | 41 |
+| 6× | 341.26 | .00431, .00359 | 283 | 232 | 57 | 37 |
+
+At 3× the gains over 1× on B were +2.5 points for Corp [−1.7, +6.8] and +3.0 for Runner [−1.6, +7.6]. Hard changed +3.5 [−5.5, +12.4] and +2.1 [−7.3, +11.4]. At this rate, transfer wins added over the parent per training hour were +90 and −67 in A, +83 and +130 in B. These rates extrapolate small, noisy changes over about five minutes of training. The measured time includes variable host contention.
+
+The most interesting secondary comparison is Runner against Medium and Guarded alone. At 3× versus 1×, A gained 15/288 (+5.2 points [−1.0, +11.4]) and B gained 14/288 (+4.9 [−1.0, +10.7]). Against the original parent those same changes were −4/288 and +10/288. Neither rate improved on both the starting policy and the control in both seats on both repeats. Keep the six local forks and the 131,072 Imitation benchmark. Pause routine Imitation growth, continue the locked Scratch schedule and reserve 3× as the rate to revisit in a targeted experiment. No inference about a permanent plateau follows from these short runs. The evaluation rival remains isolated.
