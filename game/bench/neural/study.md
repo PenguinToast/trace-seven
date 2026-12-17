@@ -920,3 +920,20 @@ The change from full to compact 3 with pass bypass on non-Hard games was −25.0
 Each entry is the share of greedy actions differing from the original full policy. Visible rows are its zone 24 subroutines with validated ice and server links. Structural rows omit the effect fields. Text restores the actor's prompt, menu caption hashes and its previous chosen caption. With both groups restored the imitation value mean squared error relative to the reference fell from 0.100 to 0.0018 for Corp and 0.045 to 0.0027 for Runner. Restoring only the rows gave 0.013 for each seat. The large changes despite fixed weights make representation transfer a material concern.
 
 A second check using `input_probe.py --live-ice` fed the same full recurrent state to each comparison. Restoring just the current menu captions reduced disagreements from 19.6% to 12.9% and 27.0% to 16.9% for Scratch Corp and Runner, and from 14.7% to 10.8% and 10.7% to 9.0% for Imitation. This isolates an immediate sensitivity to the caption fields. Actual transfer requires playing through the changed decisions and recurrent states. No hidden label is used in either diagnostic.
+
+### Two-click outcomes at 65,536 games
+
+With earlier Corp checkpoints at 63,488, both 512-deal panels completed all three arms. The intervals resample paired deals. Outcomes count every opening, including the fallback cases.
+
+| Lane | Eligible | Fallback | Normal wins | Run first | Install then run | Install plan minus normal, points |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scratch | 164 | 1 | 126 | 126 | 141 | +2.93 [0.59, 5.47] |
+| Imitation | 175 | 5 | 266 | 268 | 268 | +0.39 [−2.15, 2.93] |
+
+In Scratch the second run needed an override 140 times. The policy chose it on its own 23 times. For Imitation the counts were 76 and 94. In the subset with no rezzed ice the plan went from 19 to 30 Scratch wins in 98 opportunities. With a visible matching subtype it went from 10 to 14 in 66. Treat the subsets as exploratory. Repeat the entire test with `--deals plans-b` on the 98,304 Runner and 96,256 Corp in each lane. The opponent here is recent self-play. Wins against independent opponents and other decks remain the important test of transfer.
+
+### Checkpoint averaging
+
+From 81,920 to 98,304 the Imitation Corp lost 35 net wins against the other policies. Medium went from 92 to 85, Guarded 109 to 90 and Past 91 to 82. The drop was 8.1 percentage points [2.7, 13.5] on the same deals, with nine of twelve Corp families declining. Hard went from 56 to 68, a gain of 8.3 points [−1.4, 18.1]. All 12 additional Hard wins in aggregate came from three Runner families. These families were identified after seeing results. All control outcomes stayed fixed.
+
+To check whether smoothing weights helps, use `average.py RUN OUT.pt --lane scratch --end 98304 --count 8`, then repeat with `--lane imitation`. Take the last eight consecutive 2,048-game checkpoints per lane (83,968 through 98,304). Average learned parameters in double precision and preserve fixed buffers. The artifact records the source experiment and weights, including the teacher-free flag. It carries no optimizer. Use it only for inference. Evaluate against the last single checkpoint with the same frozen evaluator, control cache and 144 development deals. Compare the three other opponents as well as Hard in each seat with `curve.compare_panels`. Do not choose a different window based on the strongest past Hard result.
