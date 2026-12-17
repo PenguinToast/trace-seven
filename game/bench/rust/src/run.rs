@@ -2,31 +2,17 @@
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
+use crate::reactions::Source;
 
 pub(crate) mod breach_cards;
 pub(crate) use breach_cards::{after_steal, corp_reactions};
+mod trash;
 
 #[derive(Clone, Debug)]
 pub(crate) struct RetainedGrid {
     pub server: &'static str,
     pub copy: crate::servers::Installed,
     pub archive: usize,
-}
-
-#[derive(Clone, Copy, Debug)]
-enum TrashStage {
-    Order(crate::servers::Site),
-    OrderPower { offer: bool },
-    Payout,
-    PayoutThenDamage,
-    PayoutThenPower,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct TrashReward {
-    id: CardId,
-    draw: bool,
-    stage: TrashStage,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -151,10 +137,6 @@ pub struct Run {
     pub(crate) include_root: bool,
     // A retained Tranquility in that same root waits for the answer.
     pub(crate) include_grid: Option<usize>,
-    // Rezzed asset in Archives, still being accessed while its Corp
-    // controller orders or resolves its payout. Gourmand draws only after
-    // the entire trash window, including damage reactions.
-    trash_reward: Option<TrashReward>,
     // HQ card chosen for Vaporframe. The accessed card remains in Archives.
     pub(crate) vaporframe: Option<usize>,
     pub(crate) recovering: bool,
@@ -321,16 +303,9 @@ impl Run {
         }
         false
     }
-    pub(crate) fn ordering_reward(&self) -> bool {
-        matches!(
-            self.trash_reward.map(|r| r.stage),
-            Some(TrashStage::Order(_) | TrashStage::OrderPower { .. })
-        )
-    }
-
     pub fn focused(&self, g: &Game) -> Option<CardId> {
-        if let Some(reward) = self.trash_reward {
-            return Some(reward.id);
+        if let Some((id, _)) = crate::reactions::access_trash(g) {
+            return Some(id);
         }
         let i = self.slot?;
         if g.effect.aside_access {
@@ -516,14 +491,19 @@ fn begin(g: &mut Game, server: &'static str, free: bool) -> Result<(), &'static 
         ..Run::default()
     });
     g.phase = Phase::Initiation;
-    crate::servers::roots::run_start(g)?;
+    let mut window = crate::reactions::Window::interrupt(g, "runStart", Phase::RootChoice, |g| {
+        g.side = Side::Runner;
+        Ok(())
+    });
+    crate::servers::roots::run_start(g, &mut window)?;
+    crate::rig::run_start(g, &mut window)?;
+    if !window.is_empty() {
+        window.start(g)?;
+    }
     if g.winner.is_some() {
         g.run.as_mut().unwrap().lost_in_window = Some(Phase::Initiation);
         return Ok(());
     }
-    crate::rig::run_start(g)?;
-    // Game::apply drains the Corp queue only after the active Runner's
-    // reactions, including any optional charge, give back initiation.
     Ok(())
 }
 
@@ -563,7 +543,7 @@ pub(crate) fn finish(g: &mut Game) {
         }
         return;
     }
-    g.servers.subscriptions.clear();
+    g.reactions.end_run();
     if let Some(r) = &mut g.run
         && !r.ended
     {
@@ -1095,7 +1075,7 @@ pub(crate) fn access_counted(g: &mut Game) -> Result<(), &'static str> {
         "archives" => {
             let flipped = g.archives_public.iter().filter(|&&public| !public).count();
             g.archives_public.fill(true);
-            if flipped >= 2 && g.rig.pieces.iter().any(|p| card(p.id).id == "nurse_hanh") {
+            if flipped >= 2 && g.rig.active_count(g.serial, "nurse_hanh") > 0 {
                 g.deal.draw(false, 2)?;
             }
             r.remaining.extend(0..g.discard[0].len());
@@ -1332,7 +1312,7 @@ fn remove_accessed(g: &mut Game, terminal: bool) -> Result<CardId, &'static str>
             }
             "rd" => (g.deal.corp.deck.remove(i), &mut r.hidden),
             _ => {
-                g.archives_public.remove(i);
+                g.reactions.remove_archive(&mut g.archives_public, i);
                 (g.discard[0].remove(i), &mut r.remaining)
             }
         }
@@ -1602,14 +1582,8 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             {
                 return Err("Unsupported simultaneous Aggressive Trendsetting triggers");
             }
-            if payout {
-                let epiphany = crate::identity::corp(g) == "epiphany_analytica_nations_undivided"
-                    && g.identity.corp_used != Some(g.serial);
-                if !g.servers.power_triggers.is_empty()
-                    || (hostile && (p.id != "nanoetching_matrix" || epiphany))
-                {
-                    return Err("Unsupported simultaneous trash payout triggers");
-                }
+            if payout && !g.servers.power_triggers.is_empty() {
+                return Err("Unsupported simultaneous trash payout triggers");
             }
             if r.root
                 && crate::servers::roots::yakov(g, r.access_server())
@@ -1631,6 +1605,13 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                     });
                 }
             }
+            // The listener can itself be the trashed card. Capture its
+            // physical installation before removing and rebasing any slots.
+            let r = g.run.as_ref().unwrap();
+            let damage = damage_site
+                .filter(|s| *s != (r.access_server(), false, r.slot.unwrap()))
+                .map(|s| Source::installed(g, s))
+                .transpose()?;
             remove_accessed(g, false)?;
             let r = g.run.as_mut().unwrap();
             if daniela {
@@ -1651,8 +1632,8 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 && crate::identity::top::order_plaza(g, id, plaza, gourmand);
             // In manual timing even an inert printed ability is ordered.
             // Reserve the first-trash trigger before begin_trash awards it.
-            let order_power = printed_payout && crate::identity::top::power(g);
-            if order_power && (hostile || trend.is_some() || !g.servers.power_triggers.is_empty()) {
+            let order_power = (printed_payout || hostile) && crate::identity::top::power(g);
+            if order_power && (trend.is_some() || !g.servers.power_triggers.is_empty()) {
                 return Err("Unsupported simultaneous Epiphany trash triggers");
             }
             let can_pause = !hostile
@@ -1674,30 +1655,23 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 g.side = Side::Runner;
                 return Ok(());
             }
-            let offer = payout
-                && (p.id != "vaporframe_fabricator"
-                    || crate::servers::roots::utility::installable(g)
-                        .next()
-                        .is_some());
-            if order_power || offer {
-                g.run.as_mut().unwrap().trash_reward = Some(TrashReward {
-                    id,
-                    draw: gourmand,
-                    stage: if order_power {
-                        TrashStage::OrderPower { offer }
-                    } else {
-                        damage_site.map_or(TrashStage::Payout, TrashStage::Order)
-                    },
-                });
-                g.phase = Phase::AccessChoice;
-                g.side = Side::Corp;
-                return Ok(());
-            }
-            if hostile {
+            if hostile || payout || order_power {
                 if order || p.id == "public_access_plaza" {
                     return Err("Unsupported Hostile Architecture trash ordering");
                 }
-                return breach_cards::hostile(g, id, gourmand);
+                let damage = if hostile && damage.is_none() {
+                    Some(Source::archive(g, g.discard[0].len() - 1)?)
+                } else {
+                    damage
+                };
+                return trash::open(
+                    g,
+                    id,
+                    gourmand,
+                    printed_payout.then_some(payout),
+                    order_power,
+                    damage,
+                );
             }
             if order {
                 return Ok(());

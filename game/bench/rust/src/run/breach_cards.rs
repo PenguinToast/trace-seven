@@ -1,5 +1,4 @@
 //! Card-specific access costs and interrupts.
-use super::{TrashReward, TrashStage};
 use crate::catalog::{Card, Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
@@ -397,45 +396,9 @@ fn ganked(g: &mut Game, a: Action) -> Result<(), &'static str> {
     crate::encounter::start(g, site)
 }
 
-/// Keep the accessed card visible while its damage resolves. When damage
-/// goes first the outstanding payout retains that card through nested draws.
-pub(super) fn hostile(g: &mut Game, id: CardId, draw: bool) -> Result<(), &'static str> {
-    let r = g.run.as_mut().unwrap();
-    if r.trash_reward.is_none() {
-        r.stolen_focus = Some(id);
-    }
-    g.side = Side::Runner;
-    g.phase = Phase::Access;
-    crate::encounter::reactions::meat(g, 2, crate::encounter::Resume::Hostile(id, draw))?;
-    if g.winner.is_some() || g.phase == Phase::Damage {
-        return Ok(());
-    }
-    after_hostile(g, id, draw)
-}
-
-pub(crate) fn after_hostile(g: &mut Game, id: CardId, draw: bool) -> Result<(), &'static str> {
-    if g.run.as_ref().unwrap().trash_reward.is_some() {
-        g.side = Side::Corp;
-        g.phase = Phase::AccessChoice;
-        return Ok(());
-    }
-    g.phase = Phase::Access;
-    super::finish_trash_effects(g, id, draw)
-}
-
 fn finish_reward(g: &mut Game) -> Result<(), &'static str> {
-    let r = g.run.as_mut().unwrap();
-    let TrashReward { id, draw, stage } =
-        r.trash_reward.take().ok_or("Missing access trash reward")?;
-    r.vaporframe = None;
-    match stage {
-        TrashStage::PayoutThenDamage => return hostile(g, id, draw),
-        TrashStage::PayoutThenPower => g.identity.power += 1,
-        _ => {}
-    }
-    g.side = Side::Runner;
-    g.phase = Phase::Access;
-    super::finish_trash_effects(g, id, draw)
+    g.run.as_mut().unwrap().vaporframe = None;
+    crate::reactions::resume(g)
 }
 
 pub(crate) fn replace_vaporframe(g: &mut Game, a: Action) -> Result<(), &'static str> {
@@ -489,30 +452,11 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         return crate::corp::agendas::after_install(g);
     }
-    if let Some(TrashReward { id, draw, stage }) = r.trash_reward {
+    if let Some((id, _)) = crate::reactions::access_trash(g) {
         let mut menu = vec![];
         options(g, &mut menu);
         if g.side != Side::Corp || !menu.contains(&a) {
             return Err("Invalid Corp trash payout");
-        }
-        if let TrashStage::Order(site) = stage {
-            let reward = g.run.as_mut().unwrap().trash_reward.as_mut().unwrap();
-            if a.site == Some(site) {
-                reward.stage = TrashStage::Payout;
-                return hostile(g, id, draw);
-            }
-            reward.stage = TrashStage::PayoutThenDamage;
-            return Ok(());
-        }
-        if let TrashStage::OrderPower { offer } = stage {
-            let reward = g.run.as_mut().unwrap().trash_reward.as_mut().unwrap();
-            reward.stage = if a.archives.is_some() {
-                TrashStage::PayoutThenPower
-            } else {
-                g.identity.power += 1;
-                TrashStage::Payout
-            };
-            return if offer { Ok(()) } else { finish_reward(g) };
         }
         if let Some(hand) = r.vaporframe {
             utility::free_install(g, hand, a)?;
@@ -662,36 +606,6 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
     let r = g.run.as_ref().unwrap();
-    if let Some(TrashReward { id, stage, .. }) = r.trash_reward
-        && r.ordering_reward()
-    {
-        // The card's own trash ability comes before the listener in the menu.
-        // The accessed copy has already moved from the server to Archives.
-        let pick = Action {
-            kind: "choice",
-            purpose: Some("order"),
-            trigger: Some("trash"),
-            ..Action::default()
-        };
-        out.push(Action {
-            id: Some(id),
-            archives: Some(g.discard[0].len() - 1),
-            ..pick
-        });
-        if let TrashStage::Order(site) = stage {
-            out.push(Action {
-                id: Some(g.servers.get(site).unwrap().id),
-                site: Some(site),
-                ..pick
-            });
-        } else {
-            out.push(Action {
-                id: Some(g.identities[0]),
-                ..pick
-            });
-        }
-        return;
-    }
     if r.include_root || r.trend.is_some() {
         out.extend([true, false].map(|answer| Action {
             kind: "choice",
@@ -720,7 +634,7 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
             mode: Some("decline"),
             ..Action::default()
         });
-    } else if name == Some("vaporframe_fabricator") && r.trash_reward.is_some() {
+    } else if name == Some("vaporframe_fabricator") && crate::reactions::access_trash(g).is_some() {
         if let Some(hand) = r.vaporframe {
             utility::destinations(g, hand, out);
             if card(g.deal.corp.hand[hand]).kind != Kind::Ice {
@@ -2005,14 +1919,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn hostile_and_nanoetching_finish_the_selected_trigger_before_the_other() {
-        let mut g = test_game(
-            Side::Corp,
-            &["hostile_architecture", "nanoetching_matrix"],
-            3,
-            12,
-        );
+    fn hostile_access(asset: &str, server: &'static str) -> (Game, Action) {
+        let mut g = test_game(Side::Corp, &["hostile_architecture", asset], 3, 12);
         for _ in 0..2 {
             for kind in ["play", "rez", "continue", "continue"] {
                 let a = menu(&g)
@@ -2027,7 +1935,7 @@ mod tests {
         g.credits[1] = 10;
         g.deal.runner.hand = vec![id("steelskin_scarring").unwrap(), id("cleaver").unwrap()];
         g.run = Some(Run {
-            server: "remote2",
+            server,
             roots: vec![0],
             ..Run::default()
         });
@@ -2036,6 +1944,98 @@ mod tests {
             .into_iter()
             .find(|a| a.access == Some("trash"))
             .unwrap();
+        (g, trash)
+    }
+
+    #[test]
+    fn three_trash_sources_reorder_after_a_nested_damage_choice() {
+        let (mut g, trash) = hostile_access("nanoetching_matrix", "remote2");
+        let identity = id("epiphany_analytica_nations_undivided").unwrap();
+        let matrix = id("nanoetching_matrix").unwrap();
+        let hostile = id("hostile_architecture").unwrap();
+        g.identities[0] = identity;
+        g.apply(trash).unwrap();
+        for first in 0..3 {
+            for second in 0..2 {
+                let mut b = g.clone();
+                let mut pending = vec![matrix, identity, hostile];
+                for pick in [Some(first), Some(second), None] {
+                    if let Some(index) = pick {
+                        assert_eq!(b.side, Side::Corp);
+                        let actions = menu(&b);
+                        assert!(actions.iter().all(|a| a.trigger == Some("trash")));
+                        let ids: Vec<_> = actions.iter().map(|a| a.id.unwrap()).collect();
+                        assert_eq!(ids, pending);
+                        b.apply(actions[index]).unwrap();
+                    }
+                    let source = pending.remove(pick.unwrap_or(0));
+                    if source == matrix {
+                        assert_eq!(menu(&b)[0].answer, Some(true));
+                        choose(&mut b, 0);
+                    } else if source == hostile {
+                        assert_eq!((b.phase, b.side), (Phase::Damage, Side::Runner));
+                        assert_eq!(b.run.as_ref().unwrap().visible_access(&b), Some(matrix));
+                        assert_eq!(b.identity.power, u8::from(!pending.contains(&identity)));
+                        choose(&mut b, 1); // Decline Steelskin Scarring.
+                    }
+                }
+                assert_eq!(b.identity.power, 1);
+                assert_eq!(b.credits[0], g.credits[0] + 2);
+                assert_eq!(b.discard[1].len(), 2);
+                assert!(b.deal.runner.hand.is_empty());
+                assert!(b.run.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn hostile_seeing_its_own_trash_can_flatline_before_epiphany_gains_power() {
+        let (mut g, trash) = hostile_access("nanoetching_matrix", "remote1");
+        g.identities[0] = id("epiphany_analytica_nations_undivided").unwrap();
+        g.deal.runner.hand.truncate(1);
+        g.apply(trash).unwrap();
+        let actions = menu(&g);
+        assert_eq!(actions.len(), 2);
+        assert_eq!(actions[0].id, Some(g.identities[0]));
+        assert_eq!(actions[1].id, id("hostile_architecture").ok());
+        assert_eq!(actions[1].archives, Some(0));
+        for (i, action) in actions.into_iter().enumerate() {
+            let mut b = g.clone();
+            b.apply(action).unwrap();
+            assert_eq!(b.reason, Some("flatline"));
+            assert_eq!(b.identity.power, u8::from(i == 0));
+        }
+    }
+
+    #[test]
+    fn vaporframe_replacing_hostile_cancels_only_the_pending_installed_trigger() {
+        let (mut g, trash) = hostile_access("vaporframe_fabricator", "remote2");
+        g.identities[0] = id("epiphany_analytica_nations_undivided").unwrap();
+        let asset = id("regolith_mining_license").unwrap();
+        g.deal.corp.hand = vec![asset];
+        g.apply(trash).unwrap();
+        assert_eq!(menu(&g).len(), 3);
+        choose(&mut g, 0); // Vaporframe, before either listener.
+        assert_eq!(menu(&g)[0].hand, Some(0));
+        choose(&mut g, 0);
+        let install = menu(&g)
+            .into_iter()
+            .find(|a| a.server == Some("remote1"))
+            .unwrap();
+        g.apply(install).unwrap();
+        assert!(g.run.is_none());
+        assert_eq!(g.servers.sites[3].root[0].id, asset);
+        assert_eq!(
+            g.discard[0].last().copied(),
+            id("hostile_architecture").ok()
+        );
+        assert_eq!(g.identity.power, 1);
+        assert_eq!(g.deal.runner.hand.len(), 2);
+    }
+
+    #[test]
+    fn hostile_and_nanoetching_finish_the_selected_trigger_before_the_other() {
+        let (mut g, trash) = hostile_access("nanoetching_matrix", "remote2");
         g.apply(trash).unwrap();
         let balance = g.credits[0];
         let matrix = id("nanoetching_matrix").unwrap();

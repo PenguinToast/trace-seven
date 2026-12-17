@@ -232,7 +232,7 @@ impl State {
             Step::Boost { then_ice } => {
                 if let Some(site) = a.site {
                     let other = g.servers.get_mut(site).unwrap();
-                    other.rezzed = false;
+                    other.derez();
                     other.seen = true;
                     crate::rig::hosts::saci(g, site);
                     g.servers.get_mut(self.grid).unwrap().extra.brasilia = Some(g.serial);

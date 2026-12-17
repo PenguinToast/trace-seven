@@ -35,20 +35,7 @@ pub(super) fn spend_airblade(g: &mut Game, i: usize, n: u16) -> Result<(), &'sta
     if n == 0 {
         return Ok(());
     }
-    if g.rig.hardware_in_run.replace(g.serial) != Some(g.serial) {
-        let mut backs = g
-            .rig
-            .pieces
-            .iter_mut()
-            .filter(|p| card(p.id).id == "the_back");
-        if let Some(p) = backs.next() {
-            if backs.next().is_some() {
-                return Err("Unsupported multiple The Back triggers");
-            }
-            p.used = Some(g.serial);
-            *p.power.get_or_insert(0) += 1;
-        }
-    }
+    crate::rig::credits::hardware_used(g)?;
     let power = g.rig.pieces[i].power.as_mut().unwrap();
     *power -= n;
     if *power == 0 {

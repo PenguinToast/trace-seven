@@ -119,12 +119,7 @@ fn bid(g: &mut Game, n: i16) -> Result<(), &'static str> {
     } else {
         card(g.identities[1]).link.unwrap_or(0)
     };
-    let link = i32::from(base)
-        + g.rig
-            .pieces
-            .iter()
-            .filter(|p| card(p.id).id == "cybertrooper_talut")
-            .count() as i32;
+    let link = i32::from(base) + g.rig.active_count(g.serial, "cybertrooper_talut") as i32;
     if 7 + i32::from(g.effect.credits) > i32::from(n) + link {
         g.side = Side::Corp;
         g.effect.mode = Some("target");

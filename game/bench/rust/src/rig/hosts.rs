@@ -265,7 +265,7 @@ pub(super) fn purge_listener(g: &mut Game, i: usize) {
 
 pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str> {
     return_from_ice(g, i)?;
-    if g.rig.memory() > g.rig.max_memory() || usize::from(g.core) > g.rig.hand_limit() {
+    if g.rig.memory() > g.rig.max_memory() || usize::from(g.core) > g.rig.hand_limit(g.serial) {
         return Err("Unsupported Runner limit change on return");
     }
     Ok(())
@@ -412,26 +412,6 @@ pub(crate) fn encounter(g: &mut Game, site: Site) {
     let offset = modifier(g, site);
     let e = g.run.as_mut().unwrap().encounter.as_mut().unwrap();
     e.bonus += offset;
-}
-
-// Check the actual host and legal targets after the break activation has
-// been paid. A target can spend its last power counter during the break.
-pub(crate) fn flux(g: &Game, site: Site) -> Result<Option<CardId>, &'static str> {
-    let mut listeners = g
-        .rig
-        .pieces
-        .iter()
-        .filter(|p| p.host == Some(site) && card(p.id).id == "flux_capacitor");
-    let Some(first) = listeners.next() else {
-        return Ok(None);
-    };
-    if !g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0) {
-        return Ok(None);
-    }
-    if listeners.next().is_some() {
-        return Err("Unsupported simultaneous Flux Capacitor charges");
-    }
-    Ok(Some(first.id))
 }
 
 #[cfg(test)]

@@ -2,7 +2,7 @@
 use crate::catalog::{Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
-use crate::servers::Site;
+use crate::reactions::{Source, Window};
 
 pub(crate) fn available(g: &Game) -> bool {
     let Some(run) = &g.run else {
@@ -65,68 +65,21 @@ pub(crate) fn restart(g: &mut Game) -> bool {
     true
 }
 
-// Run-start effects wait for the active Runner's reactions to finish.
-// Installed cards precede scored cards, including in manual order menus.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Source {
-    Installed(Site, u32),
-    Stegodon(usize),
-    Laboratory(usize),
-    Sync(CardId),
-}
-
-impl Source {
-    pub(crate) fn order(self, g: &Game) -> Action {
-        let (id, site, corp_score) = match self {
-            Self::Installed(site, _) => (g.servers.get(site).unwrap().id, Some(site), None),
-            Self::Sync(id) => (id, None, None),
-            Self::Stegodon(slot) | Self::Laboratory(slot) => (g.scored[0][slot], None, Some(slot)),
-        };
-        Action {
-            kind: "choice",
-            purpose: Some("order"),
-            trigger: Some("runStart"),
-            id: Some(id),
-            site,
-            corp_score,
-            corp_other: if matches!(self, Self::Sync(_)) {
-                let removed = &g.servers.removed;
-                let slot = g.delayed.lockdown_slot.unwrap_or(removed.len());
-                Some(
-                    removed[..slot]
-                        .iter()
-                        .filter(|&&c| card(c).side == Side::Corp)
-                        .count(),
-                )
-            } else {
-                None
-            },
-            ..Default::default()
-        }
-    }
-}
-
 fn stegodon(id: CardId) -> bool {
     card(id).id == "stegodon_mk_iv"
 }
 
-pub(crate) fn collect(g: &mut Game) -> Result<(), &'static str> {
-    let spent = &g.identity.agendas.stegodon;
-    let mut labs = g
-        .identity
-        .agendas
-        .lab
-        .iter()
-        .filter(|(_, server)| server.is_none());
-    let laboratory = labs.next().map(|&(slot, _)| slot);
-    if labs.next().is_some() {
-        return Err("Unsupported multiple Lightning Laboratory run-start offers");
-    }
+pub(crate) fn collect(
+    g: &Game,
+    w: &mut Window,
+    handler: fn(&mut Game, Action) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    let state = &g.identity.agendas;
     for (slot, &id) in g.scored[0].iter().enumerate() {
-        if stegodon(id) && !spent.contains(&(slot, g.serial)) {
-            g.servers.subscriptions.push(Source::Stegodon(slot));
-        } else if laboratory == Some(slot) {
-            g.servers.subscriptions.push(Source::Laboratory(slot));
+        if (stegodon(id) && !state.stegodon.contains(&(slot, g.serial)))
+            || state.lab.contains(&(slot, None))
+        {
+            w.push(Source::corp_score(g, slot)?, "runStart", handler);
         }
     }
     // Resolving lockdowns follow installed and scored sources in the
@@ -136,7 +89,7 @@ pub(crate) fn collect(g: &mut Game) -> Result<(), &'static str> {
         .lockdown
         .filter(|&id| card(id).id == "sync_rerouting")
     {
-        g.servers.subscriptions.push(Source::Sync(id));
+        w.push(Source::lockdown(id), "runStart", handler);
     }
     Ok(())
 }
@@ -169,7 +122,7 @@ pub(crate) fn resolve(g: &mut Game, slot: usize, a: Action) -> Result<(), &'stat
     used.retain(|&(_, serial)| serial == g.serial);
     used.push((slot, g.serial));
     let p = g.servers.get_mut(site).unwrap();
-    p.rezzed = false;
+    p.derez();
     p.seen = true;
     p.extra.lycian_types = 0;
     crate::rig::hosts::saci(g, site);
@@ -296,7 +249,7 @@ mod tests {
                 (branch.side, branch.phase),
                 (Side::Runner, Phase::Initiation)
             );
-            assert!(branch.servers.subscriptions.is_empty());
+            assert!(!crate::reactions::resolving(&branch, "runStart"));
         }
     }
 

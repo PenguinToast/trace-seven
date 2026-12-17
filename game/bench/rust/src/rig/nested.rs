@@ -182,7 +182,6 @@ impl State {
 
 pub(super) fn knickknack(g: &mut Game, i: usize) {
     if g.rig.pieces.len() > 1 {
-        g.rig.starting_run = true;
         offer(g, Choice::Knickknack(i));
     }
 }
@@ -831,7 +830,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.credits[RUNNER] += printed;
             g.deal.draw(false, 1)?;
             g.phase = Phase::Initiation;
-            return resume_triggers(g);
+            return Ok(());
         }
         Choice::Knickknack(_) => {
             if let Some(i) = a.rig {
@@ -845,7 +844,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.deal.draw(false, 1)?;
             }
             g.phase = Phase::Initiation;
-            return resume_triggers(g);
+            return Ok(());
         }
         Choice::Bling(_) => {
             if a.answer == Some(true) {

@@ -113,7 +113,7 @@ fn swap(g: &mut Game, a: Action) -> Result<(), &'static str> {
         incoming
     } else {
         let i = a.archives.ok_or("Missing Mitra Archives slot")?;
-        g.archives_public.remove(i);
+        g.reactions.remove_archive(&mut g.archives_public, i);
         let incoming = g.discard[0].remove(i);
         g.archive(prior, public);
         incoming

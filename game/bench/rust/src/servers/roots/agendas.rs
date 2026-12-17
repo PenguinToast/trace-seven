@@ -101,7 +101,7 @@ fn laboratory_pair(g: &mut Game, targets: [Site; 2]) -> Result<(), &'static str>
         if g.active != Side::Runner
             || g.phase != Phase::Initiation
             || g.run.as_ref().is_none_or(|r| r.server != targets[0].0)
-            || !g.servers.rez_order.is_empty()
+            || crate::reactions::resolving(g, "rez")
         {
             return Err("Unsupported interrupted Laboratory rez with Barry");
         }
@@ -469,7 +469,7 @@ mod tests {
                 (branch.side, branch.phase),
                 (Side::Runner, Phase::Initiation)
             );
-            assert!(branch.servers.subscriptions.is_empty());
+            assert!(!crate::reactions::resolving(&branch, "runStart"));
         }
     }
 
@@ -518,7 +518,7 @@ mod tests {
                 assert_eq!(state.tags, u8::from(sync_first));
                 assert_eq!(state.credits[1], if sync_first { 10 } else { 6 });
                 assert_eq!((state.side, state.phase), (Side::Runner, Phase::Initiation));
-                assert!(state.servers.subscriptions.is_empty());
+                assert!(!crate::reactions::resolving(&state, "runStart"));
             }
         }
     }
@@ -625,7 +625,7 @@ mod tests {
         play(&mut g, |a| a.hand == Some(0));
         assert!(g.deal.runner.hand.is_empty() && g.deal.corp.hand.is_empty());
         assert_eq!((g.side, g.phase), (Side::Runner, Phase::Initiation));
-        assert!(g.servers.rez_order.is_empty() && g.servers.rez_resume.is_none());
+        assert!(!crate::reactions::resolving(&g, "rez") && g.servers.rez_resume.is_none());
     }
 
     #[test]
@@ -807,7 +807,7 @@ mod tests {
         play(&mut g, |a| a.site == Some(echo));
         // The last pending trigger fired automatically. The inert Echo on
         // Palisade didn't charge it again.
-        assert!(g.servers.rez_order.is_empty());
+        assert!(!crate::reactions::resolving(&g, "rez"));
         assert_eq!(g.servers.get(echo).unwrap().power, 1);
         for site in [left, right] {
             assert_eq!(g.servers.get(site).unwrap().power, 2);

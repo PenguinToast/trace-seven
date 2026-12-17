@@ -206,8 +206,8 @@ pub(super) fn resolve(g: &mut Game, slot: usize, a: Action) -> Result<(), &'stat
                 }
                 return store(g, slot);
             }
-            g.phase = Phase::Trigger;
-            super::resume_triggers(g)
+            g.phase = Phase::Initiation;
+            Ok(())
         }
         SHELTER => {
             if accepted {
@@ -246,9 +246,9 @@ pub(crate) fn store(g: &mut Game, slot: usize) -> Result<(), &'static str> {
         .ok_or("Missing Methuselah after trash")?;
     p.credit += 2;
     p.used = Some(g.serial);
-    g.phase = Phase::Trigger;
+    g.phase = Phase::Initiation;
     g.side = Side::Runner;
-    super::resume_triggers(g)
+    Ok(())
 }
 
 pub(crate) fn after_mill(g: &mut Game) -> Result<(), &'static str> {

@@ -330,7 +330,7 @@ fn reset(g: &mut Game, a: Action) -> Result<bool, &'static str> {
     slots.sort_unstable();
     for i in slots.into_iter().rev() {
         g.discard[0].remove(i);
-        g.archives_public.remove(i);
+        g.reactions.remove_archive(&mut g.archives_public, i);
     }
     shuffle(g);
     Ok(!draw_corp(g, g.modes_left))
@@ -353,7 +353,7 @@ fn targets(g: &mut Game, name: &str, a: Action) -> Result<bool, &'static str> {
     if name == "realloc" {
         for site in chosen {
             let ice = g.servers.get_mut(site).ok_or("Derez target disappeared")?;
-            ice.rezzed = false;
+            ice.derez();
             ice.seen = true;
             g.credits[0] += card(ice.id).cost.unwrap_or(0);
         }

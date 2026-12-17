@@ -172,7 +172,7 @@ pub(super) fn depths(g: &mut Game, a: Action) -> Result<(), &'static str> {
             let piece = &mut g.rig.pieces[i];
             let power = piece.power.as_mut().unwrap();
             *power = power.checked_add(1).ok_or("Power overflow")?;
-            if card(piece.id).id == "environmental_testing" && *power >= 4 {
+            if card(piece.id).id == "environmental_testing" && *power >= 4 && !rig::muted(g, i) {
                 rig::trash_source(g, i);
                 g.credits[1] += 9;
             }

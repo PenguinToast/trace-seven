@@ -78,7 +78,11 @@ fn expel(g: &mut Game, slot: usize) {
 pub(crate) const WORD: &str = "word_on_the_street";
 
 pub(crate) fn before_score(g: &mut Game) {
-    if let Some(i) = g.rig.pieces.iter().position(|p| card(p.id).id == WORD) {
+    let source = g
+        .rig
+        .active(g.serial)
+        .find_map(|(i, p)| (card(p.id).id == WORD).then_some(i));
+    if let Some(i) = source {
         let id = super::remove_source(g, i);
         g.scored[0].push(id);
         g.points[0] -= 1;
@@ -96,6 +100,9 @@ pub(crate) fn after_score(g: &mut Game) -> Result<(), &'static str> {
     }
     let eligible = g.rig.score_eligible.take().unwrap_or(g.rig.pieces.len());
     for (slot, p) in g.rig.pieces.iter().take(eligible).enumerate() {
+        if super::muted(g, slot) {
+            continue;
+        }
         if matches!(
             card(p.id).id.as_str(),
             "nanuq" | "hermes" | "pantograph" | "marrow" | "daeg_first_net_cat" | WORD

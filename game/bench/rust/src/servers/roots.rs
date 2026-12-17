@@ -2,10 +2,11 @@
 //! can have a safe install, rez or prompt while a later trigger still stops.
 use super::{Installed, Site};
 use crate::catalog::{Kind, Side, card};
-use crate::corp::score_ice::{self, Source};
+use crate::corp::score_ice;
 use crate::corp::yagi;
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
+use crate::reactions::Source;
 use serde_json::{Value, json};
 
 pub(crate) mod agendas;
@@ -18,14 +19,13 @@ mod rez;
 pub(crate) mod utility;
 mod vera;
 pub(crate) use contests::{after_letheia, approach_psi, success_psi};
+pub(crate) use rez::mixed_echo;
 use rez::queue_rez;
-pub(crate) use rez::{RezTrigger, continue_rez, mixed_echo};
 pub(crate) use utility::{corp_trash, damage_trash, next_central, reduced_service, vovo_discount};
 
 #[derive(Clone, Copy, Debug)]
 enum Step {
     AgendaRun(agendas::Choice),
-    AdvanceOrder,
     Mahkota(Site, i16),
     Contest(contests::State),
     Nanisivik,
@@ -43,7 +43,6 @@ enum Step {
     InstallOrder,
     Tranquility(AfterGrid),
     PhatOrder(usize),
-    Tiered,
     Stegodon(usize),
     Tributary,
     CentralOrder,
@@ -51,7 +50,6 @@ enum Step {
     Sacrifice,
     PowerOrder(rewards::Agenda),
     Phat(usize),
-    RezOrder(Side),
     VeraOrder(vera::Order),
     Vera(bool, vera::Order),
     Divest(usize),
@@ -154,12 +152,9 @@ impl Prompt {
             Step::PhatOrder(_)
                 | Step::InstallOrder
                 | Step::VeraOrder(_)
-                | Step::AdvanceOrder
                 | Step::PowerOrder(_)
                 | Step::DivestOrder
-                | Step::RezOrder(_)
                 | Step::Hype
-                | Step::Tiered
                 | Step::CentralOrder
                 | Step::SacrificeOrder
         ) {
@@ -1475,151 +1470,63 @@ pub(crate) fn hand_penalty(g: &Game) -> usize {
         .sum()
 }
 
-// An earlier reaction can derez or trash the source, or shift the slot of
-// a surviving copy. Never transfer the listener to a replacement.
-fn active_source(g: &Game, original: Site, instance: u32) -> Option<Site> {
-    let same = |s| g.servers.get(s).is_some_and(|p| p.instance == instance);
-    let current = if same(original) {
-        original
-    } else {
-        installed(g).find_map(|(s, _)| same(s).then_some(s))?
-    };
-    (g.servers.get(current)?.rezzed && (current.1 || !crate::rig::fire::blank(g, current.0)))
-        .then_some(current)
-}
-
-pub(crate) fn run_start(g: &mut Game) -> Result<(), &'static str> {
-    score_ice::collect(g)?;
+/// One runStart batch. The Corp's sources match before any Runner prompt
+/// resolves, even if a run-start installation later changes the board.
+pub(crate) fn run_start(
+    g: &mut Game,
+    w: &mut crate::reactions::Window,
+) -> Result<(), &'static str> {
     let first = g.servers.first_run.replace(g.serial) != Some(g.serial);
-    let tributary = if first {
-        let mut ice = g
-            .servers
-            .iter()
-            .flat_map(|s| {
-                s.ice.iter().enumerate().filter_map(move |(i, p)| {
-                    (p.rezzed && card(p.id).id == "tributary").then_some((s.id, true, i))
-                })
-            })
-            .filter(|&site| !crate::rig::hosts::attached(g, site, "hush"));
-        let site = ice.next();
-        if site.is_some()
-            && (ice.next().is_some()
-                || active(g, None, "tiered_subscription")
-                || !g.servers.subscriptions.is_empty())
-        {
-            return Err("Unsupported simultaneous Tributary run-start triggers");
-        }
-        site
-    } else {
-        None
-    };
-    // Archives is tracked separately, even if the asset was unrezzed or
-    // protected at the time of that turn's first Archives run.
-    if g.run.as_ref().is_some_and(|r| r.server == "archives")
-        && g.servers.first_archives.replace(g.serial) != Some(g.serial)
-    {
-        let n = sources(g)
-            .filter(|(site, p)| {
-                card(p.id).id == "front_company"
-                    && g.servers.iter().any(|s| s.id == site.0 && s.ice.is_empty())
-            })
-            .count();
-        if n > 0 {
-            if n > 1
-                || tributary.is_some()
-                || !g.servers.subscriptions.is_empty()
-                || (first && active(g, None, "tiered_subscription"))
-                || g.rig.pieces.iter().any(|p| {
-                    matches!(
-                        card(p.id).id.as_str(),
-                        "side_hustle" | "knickknack_obrian" | "methuselah" | "prognostic_q_loop"
-                    )
-                })
-            {
-                return Err("Unsupported simultaneous Front Company run start");
+    let archives = g.run.as_ref().is_some_and(|r| r.server == "archives")
+        && g.servers.first_archives.replace(g.serial) != Some(g.serial);
+    if first || archives {
+        for (site, id) in installed(g) {
+            match card(id).id.as_str() {
+                "front_company" if archives => (),
+                "tributary" | "tiered_subscription" if first => (),
+                _ => continue,
             }
-            crate::encounter::damage(g, 2)?;
+            let source = Source::installed(g, site)?;
+            if source.resolve(g).is_some() {
+                w.push(source, "runStart", start_source);
+            }
         }
     }
-    if !first {
-        return Ok(());
-    }
-    let mut listeners: Vec<_> = sources(g)
-        .filter(|(_, p)| card(p.id).id == "tiered_subscription")
-        .map(|(site, p)| Source::Installed(site, p.instance))
-        .collect();
-    if let Some(site) = tributary {
-        listeners.push(Source::Installed(
-            site,
-            g.servers.get(site).unwrap().instance,
-        ));
-    }
-    listeners.append(&mut g.servers.subscriptions);
-    g.servers.subscriptions = listeners;
-    Ok(())
+    score_ice::collect(g, w, start_source)
 }
 
-pub(super) fn advance_order(g: &mut Game, site: Site) {
-    Prompt {
-        id: g.servers.get(site).unwrap().id,
-        site: Some(site),
-        step: Step::AdvanceOrder,
-        resume: Phase::Response,
-        first: None,
-    }
-    .open(g)
-}
-
-pub(crate) fn subscription_order(g: &mut Game) -> Result<(), &'static str> {
-    // Laboratory can rez Hákarl and derez a pending Tiered Subscription.
-    // Validate even the final source before resolving it automatically.
-    let mut pending = std::mem::take(&mut g.servers.subscriptions);
-    pending.retain_mut(|source| {
-        let Source::Installed(site, instance) = source else {
-            return true;
-        };
-        let Some(current) = active_source(g, *site, *instance) else {
-            return false;
-        };
-        *site = current;
-        !current.1 || !crate::rig::hosts::attached(g, current, "hush")
-    });
-    g.servers.subscriptions = pending;
-    if g.servers.subscriptions.len() > 1 {
-        if g.phase != Phase::Initiation {
-            return Err("Unsupported Runner run-start choice before Tiered Subscriptions");
-        }
-        let first = g.servers.subscriptions[0].order(g);
-        Prompt {
-            id: first.id.unwrap(),
-            site: None,
-            resume: Phase::Initiation,
-            first: None,
-            step: Step::Tiered,
-        }
-        .open(g);
-    } else if let Some(source) = g.servers.subscriptions.pop() {
-        start_source(g, source)?;
-    }
-    Ok(())
-}
-
-fn start_source(g: &mut Game, source: Source) -> Result<(), &'static str> {
-    match source {
-        Source::Installed(site, _) if site.1 => {
+fn start_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let id = a.id.ok_or("Missing run-start source")?;
+    match card(id).id.as_str() {
+        "tributary" => {
             Prompt {
-                id: g.servers.get(site).unwrap().id,
-                site: Some(site),
+                id,
+                site: a.site,
                 resume: Phase::Initiation,
                 first: None,
                 step: Step::Tributary,
             }
             .open(g);
         }
-        Source::Installed(_, _) => g.credits[0] += 1,
-        Source::Stegodon(slot) => stegodon(g, slot),
-        Source::Laboratory(slot) => return agendas::start(g, slot),
-        Source::Sync(_) => return crate::run::sync_start(g),
+        "front_company" => {
+            let site = a.site.ok_or("Missing Front Company")?;
+            if g.servers.iter().any(|s| s.id == site.0 && s.ice.is_empty()) {
+                crate::encounter::take(
+                    g,
+                    2,
+                    false,
+                    Side::Corp,
+                    crate::encounter::Resume::RunStart,
+                )?;
+            }
+        }
+        "tiered_subscription" => g.credits[0] += 1,
+        "stegodon_mk_iv" => stegodon(g, a.corp_score.ok_or("Missing Stegodon")?),
+        "lightning_laboratory" => {
+            return agendas::start(g, a.corp_score.ok_or("Missing Laboratory")?);
+        }
+        "sync_rerouting" => return crate::run::sync_start(g),
+        _ => return Err("Unknown run-start listener"),
     }
     Ok(())
 }
@@ -2036,32 +1943,8 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             );
             return;
         }
-        Step::RezOrder(_) => {
-            out.extend(rez::choices(g).map(|(_, choice)| choice));
-            return;
-        }
         Step::AgendaRun(q) => return q.choices(g, out),
-        Step::AdvanceOrder => {
-            let a = Action {
-                kind: "choice",
-                purpose: Some("order"),
-                trigger: Some("advance"),
-                id: Some(g.identities[0]),
-                ..Action::default()
-            };
-            out.push(a);
-            out.push(Action {
-                id: Some(p.id),
-                site: p.site,
-                ..a
-            });
-            return;
-        }
         Step::PowerOrder(agenda) => return rewards::choices(g, p, agenda, out),
-        Step::Tiered => {
-            out.extend(g.servers.subscriptions.iter().map(|source| source.order(g)));
-            return;
-        }
         Step::Stegodon(_) => {
             out.extend(score_ice::targets(g));
             out.push(Action {
@@ -2267,7 +2150,7 @@ fn shuffle(g: &mut Game, p: Prompt, second: Option<usize>) -> Result<(), &'stati
     let mut agendas = 0;
     for i in selected(p.first, second) {
         let id = g.discard[0].remove(i);
-        g.archives_public.remove(i);
+        g.reactions.remove_archive(&mut g.archives_public, i);
         if card(id).kind == Kind::Agenda {
             agendas += 1
         }
@@ -2456,7 +2339,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             let instance = g.servers.get(a.site.unwrap()).unwrap().instance;
             g.servers.get_mut(p.site.unwrap()).unwrap().extra.trieste = Some(instance);
             p.restore(g);
-            return rez::after_trigger(g, p.resume);
+            return crate::reactions::returned(g);
         }
         Step::Mercia => {
             if let Some(hand) = a.hand {
@@ -2603,35 +2486,12 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 hype_advance(g, target)?;
             }
         }
-        Step::RezOrder(side) => return rez::select(g, p, side, a),
         Step::AgendaRun(q) => return q.answer(g, p, a),
-        Step::AdvanceOrder => {
-            // Built to Last and Sacrifice Zone grant fixed payouts without
-            // a decision between them. Either order resolves both once.
-            g.credits[0] += 5;
-            p.restore(g);
-        }
         Step::PowerOrder(agenda) => return rewards::resolve(g, p, agenda, a),
         Step::Stegodon(slot) => {
             score_ice::resolve(g, slot, a)?;
             p.restore(g);
             g.side = Side::Runner;
-            return subscription_order(g);
-        }
-        Step::Tiered => {
-            let i = g
-                .servers
-                .subscriptions
-                .iter()
-                .position(|s| s.order(g) == a)
-                .ok_or("Missing run-start source")?;
-            p.restore(g);
-            g.side = Side::Runner;
-            let source = g.servers.subscriptions.remove(i);
-            start_source(g, source)?;
-            if g.phase == Phase::Initiation {
-                return subscription_order(g);
-            }
         }
         Step::PhatOrder(n) => {
             p.restore(g);
@@ -2733,7 +2593,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         Step::Basalt(_) => {
             let slot = a.archives.unwrap();
-            g.archives_public.remove(slot);
+            g.reactions.remove_archive(&mut g.archives_public, slot);
             g.deal.corp.hand.push(g.discard[0].remove(slot));
             p.restore(g);
         }
@@ -3221,6 +3081,40 @@ mod tests {
     }
 
     #[test]
+    fn tributary_can_enable_previously_inert_front_company_in_the_same_window() {
+        let mut g = remote(&["front_company"]);
+        let mut ice = g.servers.sites[3].root[0].clone();
+        ice.id = id("tributary").unwrap();
+        ice.instance = 2;
+        g.servers.sites[3].ice.push(ice);
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::Action;
+        g.clicks[1] = 4;
+        g.deal.runner.hand = vec![id("sure_gamble").unwrap(); 3];
+        answer(&mut g, |a| a.kind == "run" && a.server == Some("archives"));
+        let order = options(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].id, id("tributary").ok());
+        assert_eq!(order[1].id, id("front_company").ok());
+        for (index, first) in order.into_iter().enumerate() {
+            let mut branch = g.clone();
+            branch.apply(first).unwrap();
+            answer(&mut branch, |a| a.answer == Some(true));
+            assert_eq!(
+                (branch.phase, branch.side),
+                (Phase::Initiation, Side::Runner)
+            );
+            assert_eq!(branch.servers.sites[2].ice.len(), 1);
+            assert_eq!(
+                branch.deal.runner.hand.len(),
+                if index == 0 { 1 } else { 3 }
+            );
+            assert!(!crate::reactions::resolving(&branch, "runStart"));
+        }
+    }
+
+    #[test]
     fn front_company_tracks_first_run_and_first_archives_independently() {
         let mut g = remote(&["front_company"]);
         g.side = Side::Runner;
@@ -3407,7 +3301,7 @@ mod tests {
             }
             assert_eq!(counters(&trial), (1, 2));
             assert_eq!((trial.phase, trial.side), (Phase::ApproachIce, Side::Corp));
-            assert!(trial.servers.rez_order.is_empty());
+            assert!(!crate::reactions::resolving(&trial, "rez"));
         }
     }
 
@@ -3454,7 +3348,7 @@ mod tests {
                 trial.apply(order[2]).unwrap();
             }
             assert_eq!((trial.phase, trial.side), (Phase::Response, Side::Corp));
-            assert!(trial.servers.rez_order.is_empty());
+            assert!(!crate::reactions::resolving(&trial, "rez"));
             for s in [1, 3] {
                 assert_eq!(trial.servers.sites[s].ice[0].power, 2);
             }
@@ -4131,7 +4025,7 @@ mod tests {
             assert_eq!(options(&g).len(), 3);
             answer(&mut g, |a| a.site == Some(("hq", true, 0)));
             answer(&mut g, |a| a.site == Some(("remote1", false, 0)));
-            assert!(g.servers.rez_order.is_empty());
+            assert!(!crate::reactions::resolving(&g, "rez"));
             let root = &g.servers.sites[3].root;
             if ice_name == "hakarl_1_0" {
                 assert!(!root[0].rezzed);

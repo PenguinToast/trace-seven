@@ -533,7 +533,7 @@ impl Choice {
             Self::Derez(_) => {
                 let site = a.site.unwrap();
                 let target = g.servers.get_mut(site).unwrap();
-                target.rezzed = false;
+                target.derez();
                 target.seen = true;
                 if site.1 {
                     super::hosts::saci(g, site);

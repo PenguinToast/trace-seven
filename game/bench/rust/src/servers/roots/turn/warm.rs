@@ -114,7 +114,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
                         .servers
                         .get_mut(site)
                         .ok_or("Missing Warm Reception target")?;
-                    c.rezzed = false;
+                    c.derez();
                     c.seen = true;
                     c.extra.lycian_types = 0;
                     if site.1 {

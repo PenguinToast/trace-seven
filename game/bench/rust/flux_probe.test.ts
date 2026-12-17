@@ -21,6 +21,23 @@ function checkHost(row: Step, broken: number) {
   assert.deepEqual(ice.subs, [0, 1, 2].map(i => [Number(i < broken), 0]))
 }
 
+test('A full break can create a valid Flux target after both abilities match', () => {
+  const early = steps('curupira', false), late = steps('curupira', true)
+  const order = early.find(r => r.actions[0].pickPurpose === 'order')!
+  assert.deepEqual(early.slice(0, order.step), late.slice(0, order.step))
+  assert.deepEqual(order.tensor, late[order.step].tensor)
+  assert.deepEqual(order.actions.map(a => [a.id, a.trigger, a.card]), [
+    ['flux_capacitor', 'break', 'hq.ice.0.hosted.0'],
+    ['curupira', 'fullBreak', 'rig.0'],
+  ])
+  assert.equal(early.length, order.step + 2)
+  assert.equal(power(early.at(-1)!), 1)
+  const offer = late[order.step + 1]
+  assert.equal(power(offer), 1)
+  assert.deepEqual(offer.actions.map(a => a.id ?? a.mode), ['curupira', 'decline'])
+  assert.equal(power(late.at(-1)!), 2)
+})
+
 for (const method of ['clicks', 'cleaver', 'endurance'] as const) {
   test(`Hosted Flux offers one charge after the first activation with ${method}`, () => {
     const decline = steps(method, false), accept = steps(method, true)

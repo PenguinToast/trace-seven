@@ -38,6 +38,8 @@ pub use equipment::{before_action, encounter_start, played};
 
 #[derive(Clone, Debug)]
 pub struct Installed {
+    // Referee-only. Copies of one print can enter play on the same turn.
+    pub(crate) instance: u32,
     pub id: CardId,
     pub host: Option<crate::servers::Site>,
     pub installed: u32,
@@ -108,6 +110,7 @@ impl PendingProgram {
 
 #[derive(Default, Clone, Debug)]
 pub struct Rig {
+    next_instance: u32,
     pub pieces: Vec<Installed>,
     muted: Vec<(usize, u32)>,
     pub(crate) funding: Option<credits::Allocation>,
@@ -123,7 +126,7 @@ pub struct Rig {
     pub(crate) hardware_in_run: Option<u32>,
     pub(crate) shackleton: Option<crate::servers::Site>,
     pub(crate) pending_break: Option<crate::breakers::PendingBreak>,
-    pub(crate) after_flux: Option<crate::breakers::AfterFlux>,
+    pub(crate) break_window: Option<crate::breakers::BreakWindow>,
     pub(crate) sole_breaker: Option<usize>,
     offer: Option<offers::Offer>,
     tag: Option<tags::Pending>,
@@ -157,7 +160,6 @@ pub struct Rig {
     score_window: Option<Phase>,
     // Installs made by a nested Barry rez cannot react to the earlier score.
     score_eligible: Option<usize>,
-    starting_run: bool,
     window: Option<window::Choice>,
     alarm_pending: Option<Vec<Trigger>>,
     // Runner-private event, valid until the next choice. The compact
@@ -287,11 +289,30 @@ impl Rig {
         self.pieces.iter().filter_map(|p| card(p.id).memory).sum()
     }
 
-    pub fn hand_limit(&self) -> usize {
-        5 + self
-            .pieces
+    pub(crate) fn muted(&self, slot: usize, serial: u32) -> bool {
+        self.muted
+            .iter()
+            .any(|&(i, end)| slot == i && end >= serial)
+    }
+
+    /// Active text only. Muting leaves the physical card, its type, hosted
+    /// cards, and counters in play, so never use this to enumerate targets.
+    pub(crate) fn active(&self, serial: u32) -> impl Iterator<Item = (usize, &Installed)> {
+        self.pieces
             .iter()
             .enumerate()
+            .filter(move |&(i, _)| !self.muted(i, serial))
+    }
+
+    pub(crate) fn active_count(&self, serial: u32, name: &str) -> usize {
+        self.active(serial)
+            .filter(|(_, p)| card(p.id).id == name)
+            .count()
+    }
+
+    pub fn hand_limit(&self, serial: u32) -> usize {
+        5 + self
+            .active(serial)
             .map(|(slot, p)| match card(p.id).id.as_str() {
                 "hackerspace"
                     if ["companion", "connection"].iter().all(|t| {
@@ -491,46 +512,80 @@ impl Rig {
 
 const RUNNER: usize = Side::Runner as usize;
 
-pub fn run_start(g: &mut Game) -> Result<(), &'static str> {
+pub(crate) fn run_start(
+    g: &mut Game,
+    window: &mut crate::reactions::Window,
+) -> Result<(), &'static str> {
+    use crate::reactions::Source;
+
+    // Capture occurrences before either side resolves an effect. An earlier
+    // trigger can add a charge target, draw hardware or remove a listener.
     let first = g.rig.first_run.replace(g.serial) != Some(g.serial);
-    for (i, p) in g.rig.pieces.iter().enumerate() {
-        match card(p.id).id.as_str() {
-            "side_hustle" if !muted(g, i) => g.rig.triggers.push(Trigger::Installed(i)),
-            "masterwork_v37" if !g.deal.runner.hand.is_empty() => {
-                g.rig.triggers.push(Trigger::Installed(i));
-            }
-            "knickknack_obrian" if first && g.rig.pieces.len() > 1 => {
-                g.rig.triggers.push(Trigger::Installed(i));
-            }
-            "methuselah" if !g.deal.runner.hand.is_empty() => {
-                g.rig.triggers.push(Trigger::Installed(i));
-            }
-            "prognostic_q_loop" if first && !g.deal.runner.deck.is_empty() => {
-                g.rig.triggers.push(Trigger::Installed(i))
-            }
-            _ => {}
-        }
-    }
-    if window::available(g) {
-        if g.phase != Phase::Initiation {
-            return Err("Unsupported simultaneous Corp and Window run-start effects");
-        }
-        g.rig.triggers.push(Trigger::Event);
-    }
     if g.run.as_ref().is_some_and(|r| r.server == "rd")
         && g.rig.first_rd_run.replace(g.serial) != Some(g.serial)
         && card(g.identities[RUNNER]).id == "captain_padma_isbister_intrepid_explorer"
-        && g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0)
     {
-        if !g.rig.triggers.is_empty() {
-            return Err("Unsupported simultaneous Padma charge and run-start triggers");
-        }
-        g.rig.charge = Some((g.identities[RUNNER], Phase::Initiation, true));
-        g.phase = Phase::RigChoice;
-        return Ok(());
+        window.push(Source::identity(g, Side::Runner), "runStart", |g, _| {
+            if g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0) {
+                g.rig.charge = Some((g.identities[RUNNER], Phase::Initiation, true));
+                g.phase = Phase::RigChoice;
+            }
+            Ok(())
+        });
     }
-    g.rig.starting_run = g.rig.triggers.len() > 1;
-    advance_triggers(g)
+    for (i, p) in g.rig.active(g.serial) {
+        let listen = match card(p.id).id.as_str() {
+            "side_hustle" | "masterwork_v37" | "methuselah" => true,
+            "knickknack_obrian" | "prognostic_q_loop" => first,
+            _ => false,
+        };
+        if listen {
+            window.push(Source::rig(g, i)?, "runStart", run_start_ability);
+        }
+    }
+    if g.resolving
+        .is_some_and(|id| card(id).id == "window_of_opportunity")
+    {
+        window.push(Source::event(g)?, "runStart", |g, _| {
+            window::start(g);
+            Ok(())
+        });
+    }
+    Ok(())
+}
+
+fn run_start_ability(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let i = a.rig.ok_or("Missing run-start installation")?;
+    let p = &mut g.rig.pieces[i];
+    match card(p.id).id.as_str() {
+        "prognostic_q_loop" => upkeep::preview(g, i),
+        "knickknack_obrian" => nested::knickknack(g, i),
+        "methuselah" => {
+            if g.deal
+                .runner
+                .hand
+                .iter()
+                .any(|&id| card(id).kind == Kind::Hardware)
+            {
+                g.rig.resource_choice = Some(i);
+                g.phase = Phase::RigChoice;
+            }
+        }
+        "masterwork_v37" => {
+            let source = p.id;
+            offers::masterwork(g, source);
+        }
+        "side_hustle" => {
+            p.credit += 1;
+            if p.credit >= 6 {
+                g.credits[RUNNER] += p.credit;
+                trash_source(g, i);
+                g.deal.draw(false, 1)?;
+            }
+        }
+        _ => return Err("Unknown run-start listener"),
+    }
+    Ok(())
 }
 
 fn az_applies(g: &Game, id: CardId) -> bool {
@@ -1038,7 +1093,9 @@ fn place_paid(
         forced_trash(g, i);
     }
     adjust_encounter(g, id, 1);
+    g.rig.next_instance += 1;
     g.rig.pieces.push(Installed {
+        instance: g.rig.next_instance,
         id,
         host,
         installed: g.serial,
@@ -1388,40 +1445,12 @@ pub fn access_abilities(g: &Game, out: &mut Vec<Action>) {
     }
 }
 
-/// Each supported passive needs a suppression check at its listener as well
-/// as the ability menu. Payment and timing effects stay gated individually.
+/// Suppress the installed copy, not its printed title. First-use flags
+/// still record each occurrence before collecting active listeners.
 pub(crate) fn mute(g: &mut Game, slot: usize) -> Result<(), &'static str> {
     let p = g.rig.pieces.get(slot).ok_or("Missing Klevetnik target")?;
-    if !matches!(
-        card(p.id).id.as_str(),
-        "rent_rioters"
-            | "friend_of_a_friend"
-            | "telework_contract"
-            | "juli_moreira_lee"
-            | "hannah_wheels_pilintra"
-            | "dr_nuka_vrolyck"
-            | "eru_ayase_pessoa"
-            | "valentina_ferreira_carvalho"
-            | "verbal_plasticity"
-            | "lago_paranoa_shelter"
-            | "arruaceiras_crew"
-            | "smartware_distributor"
-            | "daily_casts"
-            | "side_hustle"
-            | "penumbral_toolkit"
-            | "manuel_lattes_de_moura"
-            | "pretty_mary_da_silva"
-            | "the_class_act"
-            | "the_twinning"
-            | "dreamnet"
-            | "red_team"
-            | "mystic_maemi"
-            | "paladin_poemu"
-            | "fencer_fueno"
-            | "trickster_taka"
-            | "cookbook"
-    ) {
-        return Err("Unsupported Klevetnik resource suppression");
+    if card(p.id).kind != Kind::Resource {
+        return Err("Invalid Klevetnik target");
     }
     let until = g.serial + if g.active == Side::Runner { 1 } else { 2 };
     g.rig.muted.retain(|&(i, end)| i != slot && end >= g.serial);
@@ -1432,10 +1461,7 @@ pub(crate) fn mute(g: &mut Game, slot: usize) -> Result<(), &'static str> {
 }
 
 pub(crate) fn muted(g: &Game, slot: usize) -> bool {
-    g.rig
-        .muted
-        .iter()
-        .any(|&(i, end)| slot == i && end >= g.serial)
+    g.rig.muted(slot, g.serial)
 }
 
 /// Rotary is installed on the opposing side. The Corp can pay the
@@ -1749,6 +1775,7 @@ pub(crate) fn paid_abilities(g: &Game, slot: usize, p: &Installed) -> impl Itera
             .as_ref()
             .is_some_and(|r| !r.redirected && r.encounter.is_some());
     let legal = match card(p.id).id.as_str() {
+        _ if muted(g, slot) => false,
         "banner" => {
             encountering
                 && ability_pool >= 2
@@ -2622,15 +2649,15 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             let p = &mut g.rig.pieces[i];
             let power = p.power.as_mut().unwrap();
             *power += 1;
-            if *power >= 4 && card(p.id).id == "environmental_testing" {
+            if *power >= 4 && card(p.id).id == "environmental_testing" && !muted(g, i) {
                 trash_source(g, i);
                 g.credits[RUNNER] += 9;
             }
         }
         g.rig.charge = None;
         g.phase = resume;
-        if let Some(next) = g.rig.after_flux.take() {
-            return next.resume(g);
+        if resume == Phase::EncounterIce && g.rig.break_window.is_some() {
+            return crate::reactions::resume(g);
         }
         if resume == Phase::Trigger {
             return resume_triggers(g);
@@ -2770,6 +2797,9 @@ pub fn run_end(g: &mut Game) -> bool {
             !r.successful && !r.no_success && g.servers.iter().any(|s| s.id == r.server)
         });
         for (i, p) in g.rig.pieces.iter().enumerate() {
+            if !p.trash_at_run_end && muted(g, i) {
+                continue;
+            }
             if p.trash_at_run_end
                 || (first_mark && card(p.id).id == "info_bounty")
                 || (p.used == Some(g.serial) && card(p.id).id == "virtuoso")
@@ -2778,10 +2808,7 @@ pub fn run_end(g: &mut Game) -> bool {
                         .as_ref()
                         .is_some_and(|r| matches!(r.server, "hq" | "rd") && r.index >= 3))
                 || (g.rig.successful_rd && card(p.id).id == "conduit")
-                || (failed
-                    && source == Some(i)
-                    && card(p.id).id == "hannah_wheels_pilintra"
-                    && !muted(g, i))
+                || (failed && source == Some(i) && card(p.id).id == "hannah_wheels_pilintra")
             {
                 g.rig.triggers.push(Trigger::Installed(i));
             }
@@ -3112,6 +3139,9 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
     g.rig.stole = false;
     g.rig.trashed = false;
     for (i, p) in g.rig.pieces.iter().enumerate() {
+        if muted(g, i) {
+            continue;
+        }
         if matches!(
             card(p.id).id.as_str(),
             "fermenter"
@@ -3133,12 +3163,11 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
                 | "virtuoso"
                 | "tunnel_vision"
                 | "backstitching"
-        ) || (card(p.id).id == resources::BANKHAR && !muted(g, i))
-            || (companions::loads(p.id) && !muted(g, i))
+                | resources::BANKHAR
+        ) || companions::loads(p.id)
             || (card(p.id).id == "amelia_earhart" && p.power.unwrap_or(0) >= 3)
             || (card(p.id).id == "solidarity_badge" && p.power.unwrap_or(0) > 0)
             || (p.credit > 0
-                && !muted(g, i)
                 && matches!(
                     card(p.id).id.as_str(),
                     "smartware_distributor" | "daily_casts" | "open_market"
@@ -3267,8 +3296,6 @@ impl Trigger {
                 "turnEnd"
             } else if g.rig.ending_run {
                 "runEnd"
-            } else if g.rig.starting_run {
-                "runStart"
             } else if g.rig.loading_on_steal {
                 "steal"
             } else if g.rig.score_window.is_some() {
@@ -3373,7 +3400,6 @@ impl Trigger {
             Self::Event => {
                 match card(g.resolving.ok_or("Missing event")?).id.as_str() {
                     "jailbreak" => return draw::success(g, 1, 0),
-                    "window_of_opportunity" => window::start(g),
                     "clean_getaway" => g.credits[RUNNER] += 6,
                     "joy_ride" => return draw::success(g, 5, 0),
                     "finality" => g.run.as_mut().unwrap().central += 3,
@@ -3440,20 +3466,6 @@ impl Trigger {
                 g.phase = Phase::RigChoice;
             }
             "bling" if g.rig.ending_turn => g.discard[RUNNER].append(&mut g.rig.bling),
-            "prognostic_q_loop" => upkeep::preview(g, i),
-            "knickknack_obrian" => nested::knickknack(g, i),
-            "methuselah" => {
-                if g.deal
-                    .runner
-                    .hand
-                    .iter()
-                    .any(|&id| card(id).kind == Kind::Hardware)
-                {
-                    g.rig.starting_run = true;
-                    g.rig.resource_choice = Some(i);
-                    g.phase = Phase::RigChoice;
-                }
-            }
             "gamedragon_pro" => nested::dragon(g, i, true),
             "climactic_showdown" => challenge::showdown(g, i),
             "maglectric_rapid_748_mod" => challenge::maglectric(g, i),
@@ -3466,10 +3478,6 @@ impl Trigger {
                     g.rig.resource_choice = Some(i);
                     g.phase = Phase::RigChoice;
                 }
-            }
-            "masterwork_v37" => {
-                let source = p.id;
-                offers::masterwork(g, source);
             }
             "solidarity_badge" => {
                 g.rig.tag = Some(tags::Pending::Badge(i));
@@ -3498,7 +3506,7 @@ impl Trigger {
                     let host = p.host.ok_or("Tranquilizer missing host")?;
                     let ice = g.servers.get_mut(host).ok_or("Missing Tranquilizer ice")?;
                     if ice.rezzed {
-                        ice.rezzed = false;
+                        ice.derez();
                         ice.seen = true;
                         hosts::saci(g, host);
                     }
@@ -3537,14 +3545,6 @@ impl Trigger {
                 g.credits[RUNNER] += take;
                 if p.credit == 0 {
                     trash_source(g, i);
-                }
-            }
-            "side_hustle" => {
-                p.credit += 1;
-                if p.credit >= 6 {
-                    g.credits[RUNNER] += p.credit;
-                    trash_source(g, i);
-                    g.deal.draw(false, 1)?;
                 }
             }
             "smartware_distributor" => {
@@ -3597,7 +3597,7 @@ pub fn choice_phase(g: &Game) -> &'static str {
     {
         return choice.phase();
     }
-    if g.rig.starting_run {
+    if crate::reactions::resolving(g, "runStart") {
         return "initiation";
     }
     if g.rig.stargate.is_some() {
@@ -3662,7 +3662,7 @@ pub fn trigger_phase(g: &Game) -> &'static str {
         choice_phase(g)
     } else if g.rig.ending_run {
         "run-end"
-    } else if g.rig.starting_run {
+    } else if crate::reactions::resolving(g, "runStart") {
         "initiation"
     } else if g.rig.loading_on_steal {
         "breach"
@@ -3751,11 +3751,7 @@ pub(crate) fn resume_triggers(g: &mut Game) -> Result<(), &'static str> {
         g.finish_turn();
         return Ok(());
     }
-    if g.rig.starting_run {
-        g.rig.starting_run = false;
-        g.phase = Phase::Initiation;
-        Ok(())
-    } else if std::mem::take(&mut g.rig.loading_on_steal) {
+    if std::mem::take(&mut g.rig.loading_on_steal) {
         let id = g
             .run
             .as_mut()
@@ -4010,6 +4006,61 @@ mod tests {
         assert_eq!((g.phase, g.credits[1]), (Phase::Initiation, 0));
         assert_eq!(g.deal.runner.deck.len(), 2);
         assert_eq!(g.rig.pieces.len(), 2);
+    }
+
+    #[test]
+    fn run_start_padma_checks_for_power_after_the_chosen_masterwork_install() {
+        let mut start = game(&["masterwork_v37", "endurance"]);
+        let padma = id("captain_padma_isbister_intrepid_explorer").unwrap();
+        start.identities[1] = padma;
+        start.deal.runner.deck = vec![id("sure_gamble").unwrap(); 3];
+        play(&mut start, "play");
+        let mut menu = vec![];
+        start.actions(&mut menu);
+        start
+            .apply(*menu.iter().find(|a| a.server == Some("rd")).unwrap())
+            .unwrap();
+        start.actions(&mut menu);
+        assert_eq!(menu.len(), 2);
+        assert_eq!((menu[0].id, menu[0].rig), (Some(padma), None));
+        assert_eq!(menu[1].rig, Some(0));
+        assert!(menu.iter().all(|a| a.trigger == Some("runStart")));
+
+        for (first, expected) in [(menu[0], 3), (menu[1], 4)] {
+            let mut g = start.clone();
+            g.apply(first).unwrap();
+            let install = action(&g, "select");
+            assert_eq!(install.hand, Some(0));
+            g.apply(install).unwrap();
+            if first.rig.is_some() {
+                assert_eq!(choice_phase(&g), "initiation");
+                let charge = action(&g, "select");
+                assert_eq!(charge.rig, Some(0));
+                g.apply(charge).unwrap();
+            }
+            assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
+            assert_eq!(g.rig.pieces[0].id, id("endurance").unwrap());
+            assert_eq!(g.rig.pieces[0].power, Some(expected));
+            assert!(!crate::reactions::resolving(&g, "runStart"));
+        }
+    }
+
+    #[test]
+    fn run_start_removes_knickknacks_trashed_listener_before_the_next_order() {
+        let mut g = game(&["knickknack_obrian", "side_hustle", "side_hustle"]);
+        for _ in 0..3 {
+            play(&mut g, "play");
+        }
+        g.apply(action(&g, "run")).unwrap();
+        let first = action(&g, "choice");
+        assert_eq!(first.rig, Some(0));
+        g.apply(first).unwrap();
+        let trash = action(&g, "select");
+        assert_eq!(trash.rig, Some(1));
+        g.apply(trash).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
+        assert_eq!(g.discard[1], [id("side_hustle").unwrap()]);
+        assert_eq!(g.rig.pieces[1].credit, 2);
     }
 
     #[test]
@@ -6067,13 +6118,13 @@ mod tests {
         let mut g = game(&["t400_memory_diamond", "t400_memory_diamond"]);
         for count in 0..=2 {
             assert_eq!(g.rig.max_memory(), 4 + count);
-            assert_eq!(g.rig.hand_limit(), 5 + usize::from(count));
+            assert_eq!(g.rig.hand_limit(g.serial), 5 + usize::from(count));
             if count < 2 {
                 play(&mut g, "play");
             }
         }
         g.rig.pieces.remove(0);
-        assert_eq!((g.rig.max_memory(), g.rig.hand_limit()), (5, 6));
+        assert_eq!((g.rig.max_memory(), g.rig.hand_limit(g.serial)), (5, 6));
     }
 
     #[test]
@@ -7670,6 +7721,78 @@ mod tests {
     }
 
     #[test]
+    fn klevetnik_hides_both_paid_modes_and_restores_their_rig_order() {
+        let mut g = game(&["no_free_lunch", "stoneship_chart_room"]);
+        play(&mut g, "play");
+        g.apply(action(&g, "play")).unwrap();
+        g.tags = 1;
+        let stale = action(&g, "ability");
+        mute(&mut g, 0).unwrap();
+        let modes = |g: &Game| {
+            let mut menu = vec![];
+            g.actions(&mut menu);
+            menu.into_iter()
+                .filter_map(|a| a.ability_mode)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(modes(&g), ["draw"]);
+        assert!(pay(&mut g, stale).is_err());
+        assert_eq!(g.rig.pieces.len(), 2);
+        g.serial += 2;
+        assert_eq!(modes(&g), ["gain", "remove-tag", "draw"]);
+    }
+
+    #[test]
+    fn klevetnik_keeps_virus_history_and_does_not_silence_other_install_listeners() {
+        let mut g = game(&["the_nihilist", "environmental_testing", "leech"]);
+        play(&mut g, "play");
+        play(&mut g, "play");
+        mute(&mut g, 0).unwrap();
+        play(&mut g, "play");
+        assert_eq!(g.rig.first_virus, Some(g.serial));
+        assert_eq!(g.rig.pieces[0].virus.unwrap_or(0), 0);
+        assert_eq!(g.rig.pieces[1].power, Some(1));
+    }
+
+    #[test]
+    fn klevetnik_suppresses_both_the_scoring_cost_and_the_score_trigger() {
+        let mut g = game(&[
+            "word_on_the_street",
+            "daeg_first_net_cat",
+            "juli_moreira_lee",
+        ]);
+        for _ in 0..3 {
+            play(&mut g, "play");
+        }
+        mute(&mut g, 0).unwrap();
+        let points = g.points;
+        g.serial += 1;
+        g.active = Side::Corp;
+        g.side = Side::Corp;
+        companions::before_score(&mut g);
+        assert_eq!(g.points, points);
+        assert!(g.scored[0].is_empty());
+        companions::after_score(&mut g).unwrap();
+        assert_eq!(g.phase, Phase::RigChoice);
+        assert_eq!(g.rig.charge.unwrap().0, id("daeg_first_net_cat").unwrap());
+        assert_eq!(g.rig.pieces[0].id, id("word_on_the_street").unwrap());
+    }
+
+    #[test]
+    fn klevetnik_preserves_the_first_hardware_use_even_with_a_blank_listener() {
+        let mut g = game(&["the_back"]);
+        play(&mut g, "play");
+        mute(&mut g, 0).unwrap();
+        credits::hardware_used(&mut g).unwrap();
+        assert_eq!(g.rig.hardware_in_run, Some(g.serial));
+        assert_eq!(g.rig.pieces[0].power, None);
+        g.serial += 2;
+        credits::hardware_used(&mut g).unwrap();
+        credits::hardware_used(&mut g).unwrap();
+        assert_eq!(g.rig.pieces[0].power, Some(1));
+    }
+
+    #[test]
     fn klevetnik_suppresses_passives_without_erasing_the_turn_history() {
         let mut g = game(&["verbal_plasticity", "valentina_ferreira_carvalho"]);
         play(&mut g, "play");
@@ -7720,7 +7843,7 @@ mod tests {
         assert_eq!(credits::installed(&g, credits::Purpose::StealthProgram), 0);
         next.serial += 2;
         next.apply(action(&next, "run")).unwrap();
-        assert_eq!(next.phase, Phase::Trigger);
+        assert!(crate::reactions::ordering(&next));
         assert_eq!(action(&next, "choice").trigger, Some("runStart"));
         assert_eq!(
             credits::installed(&next, credits::Purpose::StealthProgram),

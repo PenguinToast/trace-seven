@@ -7,6 +7,9 @@ use serde_json::{Value, json};
 
 use crate::rig::programs::{self, interface};
 
+mod listeners;
+pub(crate) use listeners::{BreakWindow, waiting_for_tag};
+
 pub(crate) fn pump_price(g: &Game, id: CardId) -> Option<i16> {
     interface(g, id)
         .filter(|b| b.boost > 0)
@@ -52,7 +55,7 @@ pub(crate) fn strength(g: &Game, i: usize) -> i16 {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum PendingBreak {
-    Umbrella(usize, Option<bool>, Option<Payment>),
+    Umbrella(usize, Option<bool>, SubMask),
     Pelangi(usize),
     Bypass(usize),
     Select {
@@ -79,32 +82,6 @@ pub(crate) struct Payment {
     // Preserve the selected interface through the last funding prompt.
     fee: i16,
     batch: u16,
-}
-
-/// A planned break pauses between paid activations, never between the
-/// subroutines selected by a single activation.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum AfterFlux {
-    Paid(Payment),
-    Counters(u16),
-}
-
-impl AfterFlux {
-    pub(crate) fn resume(self, g: &mut Game) -> Result<(), &'static str> {
-        // Charging Environmental Testing can remove an earlier rig slot.
-        // sole_breaker follows the first activation's physical source.
-        let slot = g
-            .rig
-            .sole_breaker
-            .ok_or("Missing breaker after Flux charge")?;
-        match self {
-            Self::Paid(mut p) => {
-                p.slot = slot;
-                pay(g, p, None, false)
-            }
-            Self::Counters(batch) => spend_counters(g, slot, batch, true),
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -341,9 +318,8 @@ fn spend_counters(g: &mut Game, slot: usize, batch: u16, full: bool) -> Result<(
         }
         if full {
             automatic_break(g, slot, batch)?;
-            if g.rig.charge.is_some() && n + 1 < activations {
-                g.rig.after_flux = Some(AfterFlux::Counters(batch));
-                return Ok(());
+            if g.rig.break_window.is_some() && n + 1 < activations {
+                return listeners::counters(g, slot, batch);
             }
         } else {
             manual(g, Some(slot), batch)?;
@@ -730,125 +706,25 @@ fn mark_break(g: &mut Game, slot: Option<usize>, i: u8) {
 // A manual target is visibly broken immediately. The break and full-break
 // reactions wait for the whole activation, including an optional Done.
 fn finish_break(g: &mut Game, slot: Option<usize>, prior: SubMask) -> Result<(), &'static str> {
-    let e = current(g);
-    let flux = if prior == 0 {
-        crate::rig::hosts::flux(g, e.site)?
-    } else {
-        None
-    };
-    if flux.is_some() {
-        let full = e.broken.count_ones() == u32::from(e.count);
-        let source = slot.map(|i| card(g.rig.pieces[i].id).id.as_str());
-        if matches!(card(e.ice).id.as_str(), "gold_farmer" | "lethe")
-            || source == Some("umbrella")
-            || full
-                && matches!(
-                    source,
-                    Some("orca" | "curupira" | "lobisomem" | "abaasy" | "bukhgalter" | "makler")
-                )
-            || (encounter::strength(e) <= 0
-                && g.rig.weak_broken != Some(g.serial)
-                && g.rig
-                    .pieces
-                    .iter()
-                    .any(|p| card(p.id).id == "the_tungsten_tailor"))
-        {
-            return Err("Unsupported simultaneous Flux Capacitor break effects");
-        }
+    if g.rig.break_window.is_some() {
+        return Err("Nested break activation");
     }
-    let losses = if card(e.ice).id == "gold_farmer" {
-        (e.broken & !prior & !granted_mask(e)).count_ones()
-    } else {
-        0
-    };
-    // One demand per newly broken printed subroutine. During the Runner's
-    // turn their first weak-break or full-break reward is available to lose.
-    let farmer = |g: &mut Game| {
-        for _ in 0..losses {
-            crate::rig::credits::corp_loss(g, 1);
-        }
-    };
-    if g.active == Side::Corp {
-        farmer(g);
-    }
-    if !slot.is_some_and(|s| card(g.rig.pieces[s].id).id == "umbrella") {
-        weak_break(g);
-    }
-    if let Some(slot) = slot {
-        program_break(g, slot);
-    }
-    if g.active == Side::Runner {
-        farmer(g);
-    }
-    if let Some(id) = flux {
-        g.rig.charge = Some((id, Phase::EncounterIce, true));
-        g.phase = Phase::RigChoice;
-    }
-    Ok(())
-}
-
-fn program_break(g: &mut Game, slot: usize) {
-    let full = current(g).broken.count_ones() == u32::from(current(g).count)
-        && g.rig.sole_breaker == Some(slot);
-    let p = &mut g.rig.pieces[slot];
-    let name = card(p.id).id.as_str();
-    if name == "mayfly" {
-        p.trash_at_run_end = true;
-    }
-    if full && name == "orca" && p.used.replace(g.serial) != Some(g.serial) {
-        let id = p.id;
-        if g.rig.pieces.iter().any(|q| q.power.unwrap_or(0) > 0) {
-            g.rig.charge = Some((id, Phase::EncounterIce, true));
-            g.phase = Phase::RigChoice;
-        }
-        return;
-    }
-    if full
-        && (name == "curupira"
-            || name == "lobisomem" && programs::ice_type(g, current(g).ice, "code gate"))
-    {
-        let p = &mut g.rig.pieces[slot];
-        *p.power.get_or_insert(0) += 1;
-    }
-    let p = &mut g.rig.pieces[slot];
-    if full
-        && matches!(name, "abaasy" | "bukhgalter" | "makler")
-        && p.used.replace(g.serial) != Some(g.serial)
-    {
-        match name {
-            "bukhgalter" => g.credits[1] += 2,
-            "makler" => g.credits[1] += 1,
-            "abaasy" if !g.deal.runner.hand.is_empty() => {
-                g.rig.pending_break = Some(PendingBreak::Exchange(slot));
+    if let Some(i) = slot {
+        let p = &mut g.rig.pieces[i];
+        // The source's own onBreak finishes before listeners are matched.
+        match card(p.id).id.as_str() {
+            "mayfly" => p.trash_at_run_end = true,
+            "umbrella" => {
+                g.side = g.active;
                 g.phase = Phase::Break;
+                g.rig.pending_break = Some(PendingBreak::Umbrella(i, None, prior));
+                g.rig.break_window = Some(BreakWindow::default());
+                return Ok(());
             }
             _ => {}
         }
     }
-}
-
-fn weak_break(g: &mut Game) {
-    if encounter::strength(current(g)) <= 0 && g.rig.weak_broken.replace(g.serial) != Some(g.serial)
-    {
-        g.credits[1] += g
-            .rig
-            .pieces
-            .iter()
-            .filter(|p| card(p.id).id == "the_tungsten_tailor")
-            .count() as i16;
-    }
-}
-
-// Umbrella fires once per paid activation, even when several subroutines
-// were selected. The active player commits before either player draws.
-fn umbrella(g: &mut Game, slot: usize, next: Option<Payment>) -> Result<(), &'static str> {
-    if card(current(g).ice).id == "gold_farmer" {
-        return Err("Unsupported Gold Farmer after Umbrella draw");
-    }
-    g.side = g.active;
-    g.phase = Phase::Break;
-    g.rig.pending_break = Some(PendingBreak::Umbrella(slot, None, next));
-    Ok(())
+    listeners::emit(g, slot, prior)
 }
 
 pub(crate) fn manual(g: &mut Game, rig: Option<usize>, batch: u16) -> Result<(), &'static str> {
@@ -1000,26 +876,17 @@ fn pay(
                 *piece.power.as_mut().unwrap() -= 1;
             }
             if !p.full {
-                manual(g, Some(p.slot), p.batch)?;
-                if card(id).id == "umbrella" && g.rig.pending_break.is_none() {
-                    return umbrella(g, p.slot, None);
-                }
-                return Ok(());
+                return manual(g, Some(p.slot), p.batch);
             }
             automatic_break(g, p.slot, p.batch)?;
-            // Like plannedActivation, recheck affordability after each
-            // activation. A Gold Farmer trigger can consume the credits
-            // quoted for the next break. Already broken arrows stay broken.
-            let more = live(current(g)) != 0
-                && (p.fee <= 0 || credits::money(g, credits::Purpose::Ability) >= p.fee);
-            if card(id).id == "umbrella" {
-                return umbrella(g, p.slot, more.then_some(p));
-            }
-            if !more {
+            if live(current(g)) == 0 {
                 return Ok(());
             }
-            if g.rig.charge.is_some() {
-                g.rig.after_flux = Some(AfterFlux::Paid(p));
+            if g.rig.break_window.is_some() {
+                return listeners::paid(g, p);
+            }
+            // A Gold Farmer trigger may spend the next activation's credits.
+            if p.fee > 0 && credits::money(g, credits::Purpose::Ability) < p.fee {
                 return Ok(());
             }
         }
@@ -1067,25 +934,8 @@ pub(crate) fn outside_pump(g: &mut Game, slot: usize) -> Result<(), &'static str
 /// A tool may trash itself before the subroutine selection, but hardware
 /// listeners only fire once the entire activation has resolved.
 fn after_break(g: &mut Game, id: CardId) -> Result<(), &'static str> {
-    if g.rig.pending_break.is_none()
-        && card(id).kind == Kind::Hardware
-        && g.rig.hardware_in_run.replace(g.serial) != Some(g.serial)
-    {
-        let mut listeners = g
-            .rig
-            .pieces
-            .iter_mut()
-            .filter(|p| card(p.id).id == "the_back");
-        if let Some(p) = listeners.next() {
-            if g.rig.charge.is_some() {
-                return Err("Unsupported hardware use during Flux charge");
-            }
-            if listeners.next().is_some() {
-                return Err("Unsupported simultaneous hardware break triggers");
-            }
-            *p.power.get_or_insert(0) += 1;
-            p.used = Some(g.serial);
-        }
+    if g.rig.pending_break.is_none() && card(id).kind == Kind::Hardware {
+        return listeners::hardware(g);
     }
     Ok(())
 }
@@ -1114,28 +964,6 @@ fn tool_break(g: &mut Game, slot: usize, id: CardId, batch: u16) -> Result<(), &
 }
 
 pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    let lethe = g
-        .run
-        .as_ref()
-        .and_then(|r| r.encounter.as_ref())
-        .is_some_and(|e| card(e.ice).id == "lethe" && e.broken.count_ones() < u32::from(e.count));
-    activate(g, a)?;
-    if lethe
-        && let Some(e) = g.run.as_ref().and_then(|r| r.encounter.as_ref())
-        && e.broken.count_ones() == u32::from(e.count)
-        && !crate::rig::hosts::attached(g, e.site, "hush")
-    {
-        if g.rig.pending_break.is_some() || g.phase != Phase::EncounterIce {
-            return Err("Unsupported simultaneous Lethe full-break tag reaction");
-        }
-        // The break is complete. Reality Plus (and other tag reactions) can
-        // use the normal after_tag continuation back to Runner priority.
-        crate::identity::take_tag(g)?;
-    }
-    Ok(())
-}
-
-fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let mut valid = false;
     choices(g, |candidate| valid |= candidate == a);
     if !valid {
@@ -1143,10 +971,10 @@ fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if let Some(pending) = g.rig.pending_break {
         match pending {
-            PendingBreak::Umbrella(slot, first, next) => {
+            PendingBreak::Umbrella(slot, first, prior) => {
                 let draw = a.answer.ok_or("Missing draw choice")?;
                 let Some(first) = first else {
-                    g.rig.pending_break = Some(PendingBreak::Umbrella(slot, Some(draw), next));
+                    g.rig.pending_break = Some(PendingBreak::Umbrella(slot, Some(draw), prior));
                     g.side = g.active.other();
                     return Ok(());
                 };
@@ -1167,10 +995,7 @@ fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 if runner {
                     g.deal.draw(false, 1)?;
                 }
-                weak_break(g);
-                if let Some(p) = next {
-                    return pay(g, p, None, false);
-                }
+                return listeners::emit(g, Some(slot), prior);
             }
             PendingBreak::Pelangi(_) => {
                 current_mut(g).gained_types |= 1 << a.ice_type.unwrap();
@@ -1210,7 +1035,7 @@ fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     }
                     g.deal.draw(false, 1)?;
                 }
-                g.phase = Phase::EncounterIce;
+                return crate::reactions::resume(g);
             }
             PendingBreak::Fund(mut p) => {
                 let mut paid = !g.rig.spend_order.is_empty();
@@ -1272,9 +1097,6 @@ fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 }
                 finish_break(g, rig, prior)?;
                 if let Some(id) = trashed.or_else(|| rig.map(|slot| g.rig.pieces[slot].id)) {
-                    if card(id).id == "umbrella" && g.rig.pending_break.is_none() {
-                        return umbrella(g, rig.unwrap(), None);
-                    }
                     after_break(g, id)?;
                 }
             }
@@ -1431,6 +1253,9 @@ mod tests {
             if g.phase == Phase::Program {
                 take(&mut g, "choice");
             }
+            if g.phase == Phase::Trigger && menu(&g)[0].trigger == Some("install") {
+                take(&mut g, "choice");
+            }
             take(&mut g, "continue");
             take(&mut g, "continue");
         }
@@ -1440,6 +1265,107 @@ mod tests {
         }
         assert_eq!(g.phase, Phase::EncounterIce);
         g
+    }
+
+    #[test]
+    fn full_break_and_break_share_an_order_even_when_charge_has_no_target_yet() {
+        let mut g = encounter("palisade", &["flux_capacitor", "curupira"]);
+        take(&mut g, "dynamic-ability");
+        let order = menu(&g);
+        assert_eq!(
+            order.iter().map(|a| (a.rig, a.trigger)).collect::<Vec<_>>(),
+            [(Some(0), Some("break")), (Some(1), Some("fullBreak"))]
+        );
+        // The source was already matched when there were no legal targets.
+        // Resolving it first consumes the opportunity without a charge.
+        let mut early = g.clone();
+        early.apply(order[0]).unwrap();
+        assert_eq!(early.phase, Phase::EncounterIce);
+        assert_eq!(early.rig.pieces[1].power, Some(1));
+        g.apply(order[1]).unwrap();
+        assert_eq!(crate::rig::focus_id(&g), id("flux_capacitor").ok());
+        assert_eq!(g.rig.pieces[1].power, Some(1));
+        take(&mut g, "select");
+        assert_eq!(g.rig.pieces[1].power, Some(2));
+        assert_eq!(g.phase, Phase::EncounterIce);
+    }
+
+    #[test]
+    fn trigger_order_is_per_event_and_seat_before_gold_farmer_collects() {
+        for active in [Side::Runner, Side::Corp] {
+            let mut g = encounter("gold_farmer", &["makler", "the_tungsten_tailor"]);
+            g.identities[0] = id("gamenet_where_dreams_are_real").unwrap();
+            g.active = active;
+            g.credits[1] = 2;
+            let corp = g.credits[0];
+            take(&mut g, "dynamic-ability");
+            let order = menu(&g);
+            // Break matches before fullBreak, even with Makler first in rig.
+            assert_eq!(
+                order.iter().map(|a| (a.rig, a.trigger)).collect::<Vec<_>>(),
+                [(Some(1), Some("break")), (Some(0), Some("fullBreak"))]
+            );
+            assert_eq!(g.credits, [corp, 0]);
+            for choice in order {
+                let mut branch = g.clone();
+                branch.apply(choice).unwrap();
+                // On the Corp turn both losses resolve against an empty pool.
+                let paid = if active == Side::Runner { 2 } else { 0 };
+                assert_eq!(branch.credits, [corp + paid, 2 - paid]);
+                assert_eq!(
+                    (branch.phase, branch.side),
+                    (Phase::EncounterIce, Side::Runner)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn active_seat_finishes_both_charges_before_lethe_interrupts_with_a_tag() {
+        let mut g = encounter("lethe", &["flux_capacitor", "dr_nuka_vrolyck", "orca"]);
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        take(&mut g, "dynamic-ability");
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(g.tags, 0);
+        for first in 0..2 {
+            let mut branch = g.clone();
+            branch.apply(order[first]).unwrap();
+            for i in [first, 1 - first] {
+                assert_eq!(branch.tags, 0);
+                assert_eq!(crate::rig::focus_id(&branch), order[i].id);
+                take(&mut branch, "select");
+            }
+            assert_eq!(branch.rig.pieces[1].power, Some(4));
+            assert_eq!(
+                (branch.phase, branch.side, branch.tags),
+                (Phase::Identity, Side::Corp, 1)
+            );
+            take(&mut branch, "choice");
+            assert_eq!(
+                (branch.phase, branch.side),
+                (Phase::EncounterIce, Side::Runner)
+            );
+            assert!(branch.rig.break_window.is_none());
+        }
+    }
+
+    #[test]
+    fn first_activation_reactions_resume_the_same_counter_break_after_a_removal() {
+        let mut g = encounter(
+            "bran_1_0",
+            &["environmental_testing", "flux_capacitor", "endurance"],
+        );
+        g.rig.pieces[0].power = Some(3);
+        g.rig.pieces[2].power = Some(4);
+        let before = g.credits[1];
+        take(&mut g, "dynamic-ability");
+        assert_eq!(current(&g).broken, 3);
+        take(&mut g, "select");
+        assert_eq!(g.credits[1], before + 9);
+        assert_eq!(g.rig.pieces[1].id, id("endurance").unwrap());
+        assert_eq!(g.rig.pieces[1].power, Some(0));
+        assert_eq!((g.phase, current(&g).broken), (Phase::EncounterIce, 7));
     }
 
     #[test]

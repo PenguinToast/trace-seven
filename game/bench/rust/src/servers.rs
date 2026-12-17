@@ -2,6 +2,7 @@
 use crate::catalog::{Card, Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
+use crate::reactions::{self, Source, Window};
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 
@@ -16,6 +17,7 @@ static REMOTES: LazyLock<[String; 128]> =
 // The referee retains an explicitly depleted counter in the visible face.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ExtraCounters {
+    derez_epoch: u32,
     pub(crate) borehole: Option<u8>,
     pub(crate) click_used: Option<u32>,
     // Lycian's public subtypes, in the same bit order as Pelangi.
@@ -50,6 +52,15 @@ pub struct Installed {
 }
 
 impl Installed {
+    pub(crate) fn derez(&mut self) {
+        self.extra.derez_epoch += 1;
+        self.rezzed = false;
+    }
+
+    pub(crate) fn derez_epoch(&self) -> u32 {
+        self.extra.derez_epoch
+    }
+
     /// Faceup installed agendas are public without being rezzed.
     pub(crate) fn faceup(&self) -> bool {
         self.faceup_agenda
@@ -253,7 +264,6 @@ pub struct Servers {
     pub(crate) rez_resume: Option<Phase>,
     pub(crate) mic: Option<Phase>,
     pub(crate) bioroid_lock: Option<u32>,
-    pub(crate) rez_order: Vec<roots::RezTrigger>,
     pub(crate) echo_order: Vec<Site>,
     pub(crate) first_faction_trash: Option<u32>,
     pub(crate) drago: Option<crate::game::Phase>,
@@ -267,7 +277,6 @@ pub struct Servers {
     root_installs: Vec<(&'static str, u32)>,
     pub(crate) holo_used: Option<u32>,
     pub(crate) first_run: Option<u32>,
-    pub(crate) subscriptions: Vec<crate::corp::score_ice::Source>,
     pub(crate) first_archives: Option<u32>,
     pub(crate) last_success: Vec<(&'static str, u32)>,
     pub(crate) installed_trash: Option<u32>,
@@ -287,8 +296,6 @@ pub struct Servers {
     pub(crate) score_lock_turn: Option<u32>,
     pub(crate) added_archives: Option<u32>,
     pub(crate) witch_turn: Option<u32>,
-    // Only one agenda per server. Clear this mark when a new copy is installed.
-    sacrifice_bonus: Vec<(&'static str, u32)>,
 }
 
 impl Default for Servers {
@@ -314,7 +321,6 @@ impl Default for Servers {
             rez_resume: None,
             mic: None,
             bioroid_lock: None,
-            rez_order: Vec::new(),
             echo_order: Vec::new(),
             first_faction_trash: None,
             drago: None,
@@ -328,7 +334,6 @@ impl Default for Servers {
             root_installs: Vec::new(),
             holo_used: None,
             first_run: None,
-            subscriptions: Vec::new(),
             first_archives: None,
             last_success: Vec::new(),
             installed_trash: None,
@@ -345,7 +350,6 @@ impl Default for Servers {
             score_lock_turn: None,
             added_archives: None,
             witch_turn: None,
-            sacrifice_bonus: Vec::new(),
         }
     }
 }
@@ -750,9 +754,8 @@ fn ice_price(g: &Game, id: CardId, extra: i16, suppressed: bool) -> Option<i16> 
     };
     let surcharge = g
         .rig
-        .pieces
-        .iter()
-        .filter(|p| match card(p.id).id.as_str() {
+        .active(g.serial)
+        .filter(|(_, p)| match card(p.id).id.as_str() {
             "fransofia_ward" => true,
             "cats_cradle" => has_subtype(c, "code gate"),
             _ => false,
@@ -1190,7 +1193,7 @@ fn finish(g: &mut Game, mut pending: Pending) {
         }
         Origin::Archives(slot) => {
             g.discard[0].remove(slot);
-            g.archives_public.remove(slot);
+            g.reactions.remove_archive(&mut g.archives_public, slot);
         }
         Origin::SetAside => g.effect.recovered = None,
     }
@@ -1307,9 +1310,6 @@ fn note_remote_install(g: &mut Game, server: &'static str, id: CardId, bonus: bo
 // when its upgrade is not rezzed and let the caller resume after reactions.
 pub(crate) fn note_root(g: &mut Game, index: usize, id: CardId) -> Option<Site> {
     let s = &g.servers.sites[index];
-    if card(id).id == "sacrifice_zone_expansion" {
-        g.servers.sacrifice_bonus.retain(|&(site, _)| site != s.id);
-    }
     if card(id).id == "calvin_b4l3y" {
         g.servers
             .calvin_used
@@ -1559,10 +1559,12 @@ pub fn advance(g: &mut Game, a: Action) -> Result<(), &'static str> {
     {
         return Err("Invalid advancement");
     }
-    let identity = card(g.identities[0]).id.as_str();
+    // Match both occurrences before marking this copy. Built to Last
+    // checks the counter total, Sacrifice Zone the first advance this turn.
+    let identity = crate::identity::corp(g);
     let weyland = p.advancement == 0 && identity == "weyland_consortium_built_to_last";
-    let sacrifice = card(p.id).id == "sacrifice_zone_expansion"
-        && !g.servers.sacrifice_bonus.contains(&(site.0, g.serial));
+    let sacrifice =
+        card(p.id).id == "sacrifice_zone_expansion" && p.extra.last_advance != Some(g.serial);
     if sacrifice && identity == "the_zwicky_group_invisible_hands" {
         return Err("Unsupported agenda advancement triggers");
     }
@@ -1571,21 +1573,26 @@ pub fn advance(g: &mut Game, a: Action) -> Result<(), &'static str> {
     p.extra.last_advance = Some(g.serial);
     g.clicks[0] -= 1;
     g.credits[0] -= 1;
-    if weyland && !sacrifice {
-        g.credits[0] += 2;
+    if !weyland && !sacrifice {
+        return Ok(());
+    }
+    let mut window = Window::new("advance", Phase::RootChoice, |g| {
+        g.phase = Phase::Response;
+        Ok(())
+    });
+    if weyland {
+        window.push(Source::identity(g, Side::Corp), "advance", |g, _| {
+            g.credits[0] += 2;
+            reactions::resume(g)
+        });
     }
     if sacrifice {
-        g.servers
-            .sacrifice_bonus
-            .retain(|&(_, turn)| turn == g.serial);
-        g.servers.sacrifice_bonus.push((site.0, g.serial));
-        if weyland {
-            roots::advance_order(g, site);
-        } else {
+        window.push(Source::installed(g, site)?, "advance", |g, _| {
             g.credits[0] += 3;
-        }
+            reactions::resume(g)
+        });
     }
-    Ok(())
+    window.start(g)
 }
 
 #[cfg(test)]
@@ -1769,6 +1776,44 @@ mod tests {
         advance(&mut g, menu[0]).unwrap();
         assert_eq!(g.credits[0], 8);
         assert_eq!(g.servers.get(site).unwrap().advancement, 3);
+    }
+
+    #[test]
+    fn built_to_last_and_sacrifice_order_after_cost_then_pay_once_each() {
+        let mut g = position(&["sacrifice_zone_expansion"]);
+        g.identities[0] = id("weyland_consortium_built_to_last").unwrap();
+        let install = installs(&g, 0)[0];
+        let play = |g: &mut Game, kind: &str| {
+            let mut menu = Vec::new();
+            g.actions(&mut menu);
+            g.apply(menu.into_iter().find(|a| a.kind == kind).unwrap())
+                .unwrap();
+        };
+        g.apply(install).unwrap();
+        play(&mut g, "continue");
+        play(&mut g, "continue");
+        play(&mut g, "advance");
+        assert_eq!((g.clicks[0], g.credits[0]), (1, 4));
+        assert_eq!(g.servers.sites[3].root[0].advancement, 1);
+        let mut order = Vec::new();
+        g.actions(&mut order);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].id, Some(g.identities[0]));
+        assert_eq!(order[1].id, install.id);
+        assert_eq!(order[1].site, Some(("remote1", false, 0)));
+        for action in order {
+            assert_eq!(action.purpose, Some("order"));
+            assert_eq!(action.trigger, Some("advance"));
+            let mut branch = g.clone();
+            branch.apply(action).unwrap();
+            assert_eq!((branch.side, branch.phase), (Side::Corp, Phase::Response));
+            assert_eq!(branch.credits[0], 9);
+            play(&mut branch, "continue");
+            play(&mut branch, "continue");
+            play(&mut branch, "advance");
+            assert_eq!((branch.phase, branch.credits[0]), (Phase::Response, 8));
+            assert_eq!(branch.servers.sites[3].root[0].advancement, 2);
+        }
     }
 
     #[test]

@@ -198,6 +198,7 @@ pub struct Game {
     pub(crate) samples: Option<Vec<usize>>,
     // Corp operations are public. Ordinary discards from HQ are facedown.
     pub(crate) archives_public: Vec<bool>,
+    pub(crate) reactions: crate::reactions::Stack,
     selected: Vec<usize>,
 }
 
@@ -225,6 +226,7 @@ impl Game {
             identity: Default::default(),
             discard: Default::default(),
             archives_public: Vec::new(),
+            reactions: Default::default(),
             selected: Vec::new(),
             rig: Default::default(),
             servers: Default::default(),
@@ -279,6 +281,9 @@ impl Game {
 
     pub fn actions(&self, out: &mut Vec<Action>) {
         out.clear();
+        if crate::reactions::ordering(self) {
+            return crate::reactions::options(self, out);
+        }
         let player = self.side as usize;
         match self.phase {
             Phase::Mulligan => out.extend([basic("keep"), basic("mulligan")]),
@@ -567,7 +572,7 @@ impl Game {
         if side.is_corp() {
             crate::corp::hand_limit(self) as i16
         } else {
-            self.rig.hand_limit() as i16
+            self.rig.hand_limit(self.serial) as i16
                 - i16::from(self.core)
                 - crate::servers::roots::hand_penalty(self) as i16
         }
@@ -587,7 +592,8 @@ impl Game {
             }
             // The Archives ability spends a click. The replay refunds it.
             self.discard[0].remove(slot);
-            self.archives_public.remove(slot);
+            self.reactions
+                .remove_archive(&mut self.archives_public, slot);
             if crate::corp::zwicky(self) {
                 crate::effects::begin_income(self, id, cost, 5, true);
                 return Ok(());
@@ -686,18 +692,10 @@ impl Game {
         if let Some(reason) = self.run.as_ref().and_then(|r| r.interrupt) {
             return Err(reason);
         }
-        // A rez can open a second decision, including a Reality Plus tag.
-        if !self.servers.rez_order.is_empty() && self.phase == Phase::ApproachIce {
-            crate::servers::roots::continue_rez(self)?;
-        }
+        crate::reactions::returned(self)?;
         if self.phase == Phase::ApproachIce {
             crate::approach::brasilia::resume(self)?;
             crate::approach::finish_thunderbolt(self)?;
-        }
-        // The active Runner's run-start reactions can take several actions.
-        // Offer Corp triggers only after priority returns to initiation.
-        if self.phase == Phase::Initiation && !self.servers.subscriptions.is_empty() {
-            crate::servers::roots::subscription_order(self)?;
         }
         crate::rig::resources::after_install(self)?;
         crate::rig::after_resource_action(self);
@@ -728,6 +726,9 @@ impl Game {
 
     fn resolve_action(&mut self, a: Action) -> Result<(), &'static str> {
         crate::rig::before_action(self, a)?;
+        if crate::reactions::ordering(self) {
+            return crate::reactions::choose(self, a);
+        }
         let corp = self.side.is_corp();
         let seat = self.side as usize;
         if self.phase == Phase::Identity {

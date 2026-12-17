@@ -172,7 +172,7 @@ pub(crate) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {
 
 pub(crate) fn pay_bloop(g: &mut Game, target: Site) {
     let p = g.servers.get_mut(target).unwrap();
-    p.rezzed = false;
+    p.derez();
     p.seen = true;
     crate::rig::hosts::saci(g, target);
 }

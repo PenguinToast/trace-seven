@@ -179,7 +179,7 @@ pub(crate) fn choose(g: &mut Game, source: Site, a: Action) -> Result<(), &'stat
         "anvil" => AfterTrash::Anvil(p.instance),
         "hakarl_1_0" => {
             let target = g.servers.get_mut(site).ok_or("Missing derez target")?;
-            target.rezzed = false;
+            target.derez();
             target.seen = true;
             g.servers.bioroid_lock = Some(g.serial);
             crate::rig::hosts::saci(g, site);

@@ -1053,7 +1053,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
         }
         Pending::LetheDestination(i) => {
-            g.archives_public.remove(i);
+            g.reactions.remove_archive(&mut g.archives_public, i);
             let id = g.discard[0].remove(i);
             let pos = if a.first_option.unwrap() {
                 0
@@ -1092,7 +1092,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         Pending::Recover(_) => {
             if let Some(i) = a.archives {
-                g.archives_public.remove(i);
+                g.reactions.remove_archive(&mut g.archives_public, i);
                 g.deal.corp.hand.push(g.discard[0].remove(i));
             }
         }
@@ -1153,7 +1153,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     g.deal.corp.hand.remove(i);
                 } else if let Some(i) = a.archives {
                     g.discard[0].remove(i);
-                    g.archives_public.remove(i);
+                    g.reactions.remove_archive(&mut g.archives_public, i);
                 }
                 g.deal.corp.deck.insert(0, id);
                 if let Some(samples) = &mut g.samples {
@@ -1866,7 +1866,7 @@ pub(crate) fn encounter_end(g: &mut Game) {
     {
         crate::rig::purge(g);
         let ice = g.servers.get_mut(site).unwrap();
-        ice.rezzed = false;
+        ice.derez();
         ice.seen = true;
         crate::rig::hosts::saci(g, site);
     }
@@ -1881,7 +1881,7 @@ pub(crate) fn baklan(g: &mut Game, slot: usize, spent: i16) -> Result<(), &'stat
         }
         let site = current(g).site;
         let ice = g.servers.get_mut(site).ok_or("Missing Baklan target")?;
-        ice.rezzed = false;
+        ice.derez();
         ice.seen = true;
         crate::rig::hosts::saci(g, site);
         // Tag reactions still see the encounter window, with the ice
@@ -2077,7 +2077,7 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.deal.corp.hand.remove(i)
     } else {
         let i = p.source.archives.unwrap();
-        g.archives_public.remove(i);
+        g.reactions.remove_archive(&mut g.archives_public, i);
         g.discard[0].remove(i)
     };
     for &i in &p.trash {
@@ -2299,6 +2299,9 @@ fn trash_vicsek(g: &mut Game) -> Result<(), &'static str> {
 /// subroutine resumes the firing sequence without opening priority twice.
 pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
     g.side = Side::Runner;
+    if crate::breakers::waiting_for_tag(g) {
+        return crate::reactions::resume(g);
+    }
     if matches!(current(g).pending, Pending::BaklanDerez) {
         return finish_baklan(g);
     }
@@ -4518,6 +4521,7 @@ mod tests {
         current_mut(&mut g).broken = 1;
         for (slot, program) in ["monkeywrench", "botulus"].into_iter().enumerate() {
             g.rig.pieces.push(crate::rig::Installed {
+                instance: 1,
                 id: id(program).unwrap(),
                 host: Some(("hq", true, slot)),
                 installed: 1,

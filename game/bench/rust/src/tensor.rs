@@ -159,12 +159,16 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         {
             p.resume.name()
         }
-        _ if let Some(p) = g.servers.prompt => match p.resume {
-            Phase::ApproachIce if crate::approach::vacant(g) => "movement",
-            Phase::EncounterIce if run.encounter.is_none() => "movement",
-            Phase::Access | Phase::Agenda => "breach",
-            phase => phase.name(),
-        },
+        _ if let Some(resume) = crate::reactions::interrupted_phase(g)
+            .or_else(|| g.servers.prompt.map(|p| p.resume)) =>
+        {
+            match resume {
+                Phase::ApproachIce if crate::approach::vacant(g) => "movement",
+                Phase::EncounterIce if run.encounter.is_none() => "movement",
+                Phase::Access | Phase::Agenda => "breach",
+                phase => phase.name(),
+            }
+        }
         Phase::Toll => "approach-server",
         Phase::Identity => crate::identity::run_phase(g),
         _ if g.identity.ob.is_some() => crate::identity::run_phase(g),
@@ -197,7 +201,8 @@ pub(crate) fn current_ice(g: &Game) -> Option<crate::servers::Site> {
     }
     let resume = match g.phase {
         Phase::BreakerFunding => crate::breakers::funding_phase(g),
-        _ => g.servers.prompt.map_or(g.phase, |p| p.resume),
+        _ => crate::reactions::interrupted_phase(g)
+            .unwrap_or_else(|| g.servers.prompt.map_or(g.phase, |p| p.resume)),
     };
     if !run.vacated
         && resume != Phase::Inward
