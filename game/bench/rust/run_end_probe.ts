@@ -4,8 +4,7 @@
  *
  * node --experimental-strip-types bench/rust/run_end_probe.ts [--case N] [--verify EXE]
  */
-import { spawnSync } from 'node:child_process'
-import { parseArgs } from 'node:util'
+import { reactionCases, runCases } from './reaction_check.ts'
 import { decks, validate, type Deck } from '../../catalog.ts'
 import { canPair } from '../../lists.ts'
 import type { View } from '../../types.ts'
@@ -127,26 +126,5 @@ export function probe(plan: Plan) {
   throw Error('Missing finish for ' + plan.event)
 }
 
-if (import.meta.main) {
-  const { values } = parseArgs({ options: { case: { type: 'string' }, verify: { type: 'string' } } })
-  const cases = Object.values(scenarios)
-  if (values.case !== undefined && !cases[Number(values.case)]) throw Error('Unknown run-end case')
-  for (const [index, plan] of cases.entries()) {
-    if (values.case !== undefined && index !== Number(values.case)) continue
-    const rows = probe(plan)
-    const input = rows.map(row => JSON.stringify(row) + '\n').join('')
-    if (!values.verify) { process.stdout.write(input); continue }
-    const result = spawnSync(values.verify, ['verify', '-'], { input, encoding: 'utf8', windowsHide: true })
-    if (result.error) throw result.error
-    if (!result.stdout) throw Error('Verifier failed: ' + result.stderr)
-    const r = JSON.parse(result.stdout), steps = rows.length - 2, end = rows.at(-1)!
-    const terminal = end.type === 'end' && !end.truncated
-    const matched = result.status === (terminal ? 0 : 1) && r.passed === terminal && r.games === 1 &&
-      r.truncated === Number(!terminal) && r.complete === Number(terminal) &&
-      r.prefixSteps === steps && r.checkedTensors === steps && r.differentTensors === 0 &&
-      r.mismatched === 0 && r.unsupported === 0
-    console.log(JSON.stringify({ index, ...plan, steps, terminal, matched, prefix: r.prefixSteps,
-      first: r.firstUnsupported ?? r.ruleFailures[0] ?? r.tensorFailures[0] }))
-    if (!matched) process.exitCode = 1
-  }
-}
+export const check = reactionCases(Object.values(scenarios), probe, true)
+if (import.meta.main) runCases(check)

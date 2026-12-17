@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { probe } from './pass_probe.ts'
+import { plans, probe } from './pass_probe.ts'
 
 type Ice = { id?: string, hosted?: { id?: string }[] }
 function sample(plan: Parameters<typeof probe>[0]) {
@@ -103,4 +103,37 @@ test('Phonêutria still matches alongside Sisyphus when the grip is too short fo
   assert.deepEqual(orders[0].actions.map(a => a.id), ['phoneutria', 'sisyphus_protocol'])
   assert.equal(orders[0].state.runner.hand.length, 3)
   assert.equal(last.runner.tags, 0)
+})
+
+test('Ending a run inside a repeated encounter preserves the other matched pass ability', () => {
+  const cases = plans.filter(p => p.name === 'forcedEnd')
+  assert.equal(cases.length, 4)
+  for (const plan of cases) {
+    const rows = probe(plan).filter(r => r.type === 'step')
+    const [order] = rows.filter(r => r.actions[0].trigger === 'passIce')
+    assert.deepEqual(order.actions.map(a => a.card), ['corp.scored.0', 'corp.scored.1'])
+    assert.equal(order.choice, Number(!!plan.last))
+    const offers = rows.filter(r => r.actions[0].pickPurpose === 'mode')
+    assert.equal(offers.length, 2)
+    for (const row of offers) {
+      assert.equal(row.view.run?.phase, 'movement')
+      assert.equal(row.side, 'corp')
+      const ice = row.view.servers.find(s => s.id === 'hq')!.ice[0]
+      assert.deepEqual('subs' in ice && ice.subs, [[0, 1], [0, 1]])
+      assert.deepEqual(row.actions.map(a => a.mode), ['decline', 'pay', 'trash'])
+    }
+    assert.deepEqual(offers.map(r => r.actions[r.choice].mode), [plan.declineFirst ? 'decline' : 'pay', plan.cost])
+    assert.deepEqual(offers.map(r => r.view.runner.credits), plan.declineFirst ? [7, 7] : [7, 4])
+    const encounters = rows.filter(r => r.phase === 'encounter-ice' && r.side === 'runner')
+    assert.deepEqual(encounters.map(r => r.view.runner.credits), [10, 7])
+    assert.equal(offers[1].step > encounters[1].step, !plan.declineFirst)
+    assert.ok(!rows.some(r => r.phase === 'movement' || r.phase === 'access'))
+    const last = rows.at(-1)!
+    assert.equal(last.phase, 'response')
+    assert.equal(last.side, 'runner')
+    assert.ok(!last.view.run)
+    assert.equal(last.state.runner.credits, 4)
+    assert.equal(last.state.corp.credits, order.state.corp.credits - 1 - Number(!plan.declineFirst && plan.cost === 'pay'))
+    assert.equal(last.state.corp.discard.length, order.state.corp.discard.length + Number(plan.cost === 'trash'))
+  }
 })

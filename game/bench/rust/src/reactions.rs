@@ -6,6 +6,7 @@ use crate::catalog::{Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase, TriggerSubject};
 use crate::servers::Site;
+use std::num::NonZeroU32;
 
 pub(crate) mod hq;
 mod registry;
@@ -261,31 +262,83 @@ impl Source {
     }
 }
 
+/// Unlike a listener, an occurrence target need not stay active. Track
+/// the installation across movement and derez, but never a replacement.
+fn installed_site(g: &Game, instance: NonZeroU32) -> Option<Site> {
+    g.servers.iter().find_map(|s| {
+        [(true, &s.ice), (false, &s.root)]
+            .into_iter()
+            .find_map(|(ice, row)| {
+                row.iter()
+                    .position(|p| p.instance == instance.get())
+                    .map(|i| (s.id, ice, i))
+            })
+    })
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Subject {
+    Label(TriggerSubject),
+    Installed(NonZeroU32),
+}
+
+impl Subject {
+    fn public(self, g: &Game) -> Option<TriggerSubject> {
+        match self {
+            Self::Label(label) => Some(label),
+            Self::Installed(instance) => {
+                let site = installed_site(g, instance)?;
+                let p = g.servers.get(site)?;
+                (p.rezzed || p.faceup()).then_some(TriggerSubject::Server(site))
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Pending {
     source: Source,
     event: &'static str,
-    subject: Option<TriggerSubject>,
+    subject: Option<Subject>,
     run: Handler,
 }
 
 impl Pending {
-    fn option(self, g: &Game, siblings: &[Pending]) -> Option<Action> {
-        // Public target labels distinguish multiple occurrences from the
-        // same physical source. Drop the label once the ambiguity is gone.
-        let trigger_subject = self.subject.filter(|_| {
-            siblings
-                .iter()
-                .filter(|p| p.source == self.source)
-                .nth(1)
-                .is_some()
-        });
-        Some(Action {
+    fn option(self, g: &Game, siblings: &[Pending], index: usize) -> Option<Action> {
+        let mut a = Action {
             purpose: Some("order"),
             trigger: Some(self.event),
-            trigger_subject,
             ..self.source.resolve(g)?
-        })
+        };
+        // Match explainOrder in engine/reactions.ts. The last occurrence
+        // still owns its target even though no label is needed on the menu.
+        if let Some(subject) = self.subject
+            && siblings.len() > 1
+            && siblings
+                .iter()
+                .enumerate()
+                .any(|(i, p)| i != index && p.source == self.source)
+        {
+            a.trigger_subject = subject.public(g);
+            if matches!(subject, Subject::Installed(_)) {
+                // Like the engine's private choiceValue, disambiguate
+                // otherwise identical options (e.g. two derezzed targets).
+                // stack_slot is an unencoded private selection index. Only
+                // an ordinal among identical choices goes here, never an ID.
+                let mut ordinal = 0;
+                for (i, p) in siblings.iter().enumerate() {
+                    if i != index
+                        && p.source == self.source
+                        && p.event == self.event
+                        && p.subject.and_then(|s| s.public(g)) == a.trigger_subject
+                    {
+                        ordinal += usize::from(i < index);
+                        a.stack_slot = Some(ordinal);
+                    }
+                }
+            }
+        }
+        Some(a)
     }
 }
 
@@ -305,6 +358,8 @@ enum Continuation {
         finish: Finish,
     },
     Return(Finish),
+    Ob(crate::identity::ob::Offer),
+    ObTrash(crate::identity::ob::Offer),
     Restore {
         parent: Phase,
         side: Side,
@@ -347,6 +402,26 @@ impl Window {
         Self {
             interrupted: Some((g.phase, g.side)),
             ..Self::new(event, phase, finish)
+        }
+    }
+
+    pub(crate) fn ob_trash(offer: crate::identity::ob::Offer) -> Self {
+        Self {
+            event: "trash",
+            phase: Phase::Identity,
+            after: Continuation::ObTrash(offer),
+            interrupted: None,
+            pending: Vec::new(),
+        }
+    }
+
+    pub(crate) fn ob_rez(g: &Game, offer: crate::identity::ob::Offer) -> Self {
+        Self {
+            event: "rez",
+            phase: Phase::RootChoice,
+            after: Continuation::Ob(offer),
+            interrupted: Some((g.phase, g.side)),
+            pending: Vec::new(),
         }
     }
 
@@ -405,9 +480,33 @@ impl Window {
         self.pending.push(Pending {
             source,
             event,
-            subject,
+            subject: subject.map(Subject::Label),
             run,
         });
+    }
+
+    /// Capture the target while matching, separately from the listener.
+    /// Live server installations are numbered from one.
+    pub(crate) fn push_installed(
+        &mut self,
+        g: &Game,
+        source: Source,
+        event: &'static str,
+        target: Site,
+        run: Handler,
+    ) -> Result {
+        let instance = g
+            .servers
+            .get(target)
+            .and_then(|p| NonZeroU32::new(p.instance))
+            .ok_or("Missing installed reaction target")?;
+        self.pending.push(Pending {
+            source,
+            event,
+            subject: Some(Subject::Installed(instance)),
+            run,
+        });
+        Ok(())
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -433,6 +532,7 @@ impl Window {
             window: self,
             first: g.active,
             running_rig: None,
+            target: None,
             after_effect: None,
             ordering: false,
         };
@@ -450,6 +550,7 @@ struct Frame {
     // parent while a different physical installation holds priority.
     encounter: Option<u32>,
     running_rig: Option<u32>,
+    target: Option<NonZeroU32>,
     after_effect: Option<Finish>,
     ordering: bool,
 }
@@ -470,12 +571,7 @@ impl Stack {
     }
 
     pub(crate) fn end_run(&mut self) {
-        self.0.retain(|f| {
-            !matches!(
-                f.window.event,
-                "runStart" | "approachIce" | "approachServer" | "encounter" | "passIce"
-            )
-        });
+        self.0.retain(|f| !closes_with_run(f.window.event));
     }
 
     fn rebase(&mut self, slot: usize, index: fn(&mut Origin) -> Option<&mut usize>) {
@@ -620,6 +716,28 @@ pub(crate) fn suspended_access(g: &Game) -> bool {
     })
 }
 
+pub(crate) fn ob_trash(g: &Game) -> Option<crate::identity::ob::Offer> {
+    match g.reactions.0.last()?.window.after {
+        Continuation::ObTrash(offer) => Some(offer),
+        _ => None,
+    }
+}
+
+pub(crate) fn ob_rez(g: &Game) -> Option<crate::identity::ob::Offer> {
+    match g.reactions.0.last()?.window.after {
+        Continuation::Ob(offer) => Some(offer),
+        _ => None,
+    }
+}
+
+pub(crate) fn interrupt_parent(g: &Game, event: &str) -> Option<Phase> {
+    g.reactions
+        .0
+        .last()
+        .filter(|f| f.window.event == event)
+        .and_then(|f| f.window.interrupted.map(|p| p.0))
+}
+
 pub(crate) fn interrupted_phase(g: &Game) -> Option<Phase> {
     let f = g.reactions.0.last()?;
     if !f.ordering {
@@ -662,6 +780,21 @@ pub(crate) fn returned(g: &mut Game) -> Result {
     unwind(g, 0)
 }
 
+/// Only the top handler can return to its caller. The normal unwind
+/// checks for child windows before advancing to the next matched source.
+pub(crate) fn restore_interrupt(g: &mut Game, event: &str) -> Result {
+    let (phase, side) = g
+        .reactions
+        .0
+        .last()
+        .filter(|f| f.window.event == event && !f.ordering && f.after_effect.is_none())
+        .and_then(|f| f.window.interrupted)
+        .ok_or("Missing interrupted reaction")?;
+    g.side = side;
+    g.phase = phase;
+    Ok(())
+}
+
 fn unwind(g: &mut Game, depth: usize) -> Result {
     if g.winner.is_some() {
         g.reactions.0.clear();
@@ -692,10 +825,10 @@ pub(crate) fn ordering(g: &Game) -> bool {
 
 pub(crate) fn options(g: &Game, out: &mut Vec<Action>) {
     let frame = g.reactions.0.last().expect("missing reaction order");
-    for p in &frame.window.pending {
+    for (i, p) in frame.window.pending.iter().enumerate() {
         if card(p.source.id).side == g.side {
             out.push(
-                p.option(g, &frame.window.pending)
+                p.option(g, &frame.window.pending, i)
                     .expect("invalidated offered reaction"),
             );
         }
@@ -711,7 +844,10 @@ pub(crate) fn choose(g: &mut Game, action: Action) -> Result {
     let pending = &g.reactions.0.last().unwrap().window.pending;
     let selected = pending
         .iter()
-        .position(|p| card(p.source.id).side == g.side && p.option(g, pending) == Some(action))
+        .enumerate()
+        .position(|(i, p)| {
+            card(p.source.id).side == g.side && p.option(g, pending, i) == Some(action)
+        })
         .ok_or("Invalid reaction selection")?;
     let frame = g.reactions.0.pop().unwrap();
     fire(g, frame, selected, action)?;
@@ -733,7 +869,7 @@ pub(crate) fn resume(g: &mut Game) -> Result {
     dispatch(g, frame)
 }
 
-fn fire(g: &mut Game, mut frame: Frame, selected: usize, a: Action) -> Result {
+fn fire(g: &mut Game, mut frame: Frame, selected: usize, mut a: Action) -> Result {
     // Remove before executing. A new child order cannot select the same
     // occurrence a second time.
     let p = frame.window.pending.remove(selected);
@@ -745,6 +881,11 @@ fn fire(g: &mut Game, mut frame: Frame, selected: usize, a: Action) -> Result {
         Origin::Rig(instance) => Some(instance),
         _ => None,
     };
+    frame.target = match p.subject {
+        Some(Subject::Installed(instance)) => Some(instance),
+        _ => None,
+    };
+    a.stack_slot = None;
     frame.ordering = false;
     g.reactions.0.push(frame);
     (p.run)(g, a)
@@ -758,16 +899,32 @@ pub(crate) fn running_rig(g: &Game) -> Option<usize> {
     g.rig.pieces.iter().position(|p| p.instance == instance)
 }
 
+/// Selected occurrence of the current frame only, even after a child
+/// instruction has moved or derezzed the installation.
+pub(crate) fn target_site(g: &Game) -> Option<Site> {
+    let frame = g.reactions.0.last()?;
+    installed_site(g, frame.target.filter(|_| !frame.ordering)?)
+}
+
+// Match engine/reactions.ts windowClosed. An end request suppresses
+// prospective priority windows, not reactions to an ice already passed.
+fn closes_with_run(event: &str) -> bool {
+    matches!(
+        event,
+        "runStart" | "approachIce" | "approachServer" | "encounter"
+    )
+}
+
 fn dispatch(g: &mut Game, mut frame: Frame) -> Result {
     if g.winner.is_some() {
         g.reactions.0.clear();
         return Ok(());
     }
     let w = &mut frame.window;
-    if matches!(
-        w.event,
-        "runStart" | "approachIce" | "approachServer" | "encounter" | "passIce"
-    ) && g.run.as_ref().is_some_and(|r| r.ended || r.redirected)
+    if closes_with_run(w.event)
+        && g.run
+            .as_ref()
+            .is_some_and(|r| r.stop_requested || r.ended || r.redirected)
     {
         w.pending.clear();
     }
@@ -793,7 +950,7 @@ fn dispatch(g: &mut Game, mut frame: Frame) -> Result {
             return Ok(());
         }
         let a = w.pending[first]
-            .option(g, &w.pending)
+            .option(g, &w.pending, first)
             .ok_or("Missing reaction source")?;
         return fire(g, frame, first, a);
     }
@@ -814,5 +971,8 @@ fn dispatch(g: &mut Game, mut frame: Frame) -> Result {
             finish(g)
         }
         Continuation::AccessTrash { id, draw, finish } => finish(g, id, draw),
+        Continuation::Ob(offer) | Continuation::ObTrash(offer) => {
+            crate::identity::ob::resume(g, offer)
+        }
     }
 }

@@ -71,7 +71,7 @@ pub(super) fn options(g: &Game, site: Site, out: &mut Vec<Action>) {
 pub(super) fn choose(g: &mut Game, site: Site, a: Action) -> Result<(), &'static str> {
     if let Some(slot) = g.servers.barrier_source {
         let pick = source(g, slot);
-        if g.phase == Phase::Agenda
+        if (g.phase == Phase::Agenda || g.servers.rez_resume == Some(Phase::Agenda))
             && let Some(r) = &mut g.run
         {
             if r.server == "hq" && r.central > 0 && pick.hand.is_some() {
@@ -117,6 +117,9 @@ pub(crate) fn resume(g: &mut Game) -> Result<(), &'static str> {
         return Err("Unsupported reaction to Ablative Barrier installation");
     }
     g.servers.barrier_source = None;
+    if g.servers.rez_resume.is_some() {
+        return super::finish_ice_prompt(g);
+    }
     g.servers.rez_offer = None;
     g.side = Side::Corp;
     g.phase = if g.servers.agenda.is_some() {

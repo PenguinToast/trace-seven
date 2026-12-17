@@ -104,6 +104,11 @@ fn phase(key: &str) -> i16 {
 /// the timing point where that choice interrupted it. Shared with the oracle
 /// verifier so the projected timing it checks is the one a policy observes.
 pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
+    // A run event stays in play through all delayed choices. Only the
+    // current run owns timing. A child run or breach has a new Run value.
+    if run.ended {
+        return "run-end";
+    }
     if let Some(next) = g.servers.after_swap {
         return next.run_phase();
     }
@@ -138,7 +143,13 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         }
         Phase::IceRez | Phase::Finished if g.servers.rez_resume == Some(Phase::Agenda) => "breach",
         Phase::IceRez if crate::reactions::current(g, "passIce") => "movement",
-        Phase::IceRez if run.ob_rez.is_some() => "encounter-ice",
+        Phase::IceRez if let Some(ob) = crate::reactions::ob_rez(g) => ob.run_phase(),
+        Phase::IceRez if let Some(parent) = crate::reactions::interrupt_parent(g, "rez") => {
+            match parent {
+                Phase::Agenda | Phase::Access => "breach",
+                phase => phase.name(),
+            }
+        }
         Phase::Finished if let Some(phase) = g.servers.rez_resume => phase.name(),
         Phase::IceRez => g
             .servers

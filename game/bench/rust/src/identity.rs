@@ -228,7 +228,9 @@ pub fn run_phase(g: &Game) -> &'static str {
     if g.run.as_ref().is_some_and(|r| r.ending_tags) {
         return "run-end";
     }
-    if let Some(o) = g.identity.ob {
+    // The trash order precedes the optional search prompt. Both belong
+    // to the same suspended run, even when another listener goes first.
+    if let Some(o) = g.identity.ob.or_else(|| crate::reactions::ob_trash(g)) {
         return o.run_phase();
     }
     if g.side == Side::Corp && matches!(corp(g), PRAVDIVOST | MELIES) {
@@ -408,6 +410,9 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
         .agenda_id()
         .is_some_and(|id| card(id).id == "send_a_message")
     {
+        if crate::reactions::current(g, "rez") {
+            return crate::reactions::restore_interrupt(g, "rez");
+        }
         return crate::corp::finish_agenda(g);
     }
     if let Some(pending) = g.identity.breach_tag.take() {

@@ -19,7 +19,6 @@ pub(crate) mod rez;
 pub(crate) mod utility;
 pub(crate) use contests::{after_letheia, approach_psi};
 use rez::AfterRez;
-pub(crate) use rez::mixed_echo;
 pub(crate) use utility::{corp_trash, damage_trash, reduced_service, vovo_discount};
 
 #[derive(Clone, Copy, Debug)]
@@ -248,6 +247,7 @@ pub(crate) fn double_discount(g: &Game) -> bool {
     g.servers.double_turn != Some(g.serial) && active(g, None, "synchrocyclotron")
 }
 
+#[cfg(test)]
 pub(crate) fn echo_listeners(g: &Game) -> impl Iterator<Item = Site> + '_ {
     g.servers.iter().flat_map(move |s| {
         s.ice.iter().enumerate().filter_map(move |(k, p)| {
@@ -258,17 +258,6 @@ pub(crate) fn echo_listeners(g: &Game) -> impl Iterator<Item = Site> + '_ {
     })
 }
 
-pub(super) fn order_rez(g: &mut Game, site: Site) -> Result<bool, &'static str> {
-    if !active(g, None, "working_prototype") && !active(g, None, "cybersand_harvester") {
-        return Ok(false);
-    }
-    if g.phase != Phase::ApproachIce || crate::rig::hosts::attached(g, site, "saci") {
-        return Err("Unsupported nested Working Prototype trigger");
-    }
-    rez::queue_ice(g, Some(site))?;
-    Ok(true)
-}
-
 fn load_nihilo(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let source = g.servers.get_mut(site).ok_or("Missing Nihilo Agent")?;
     source.power = source
@@ -276,10 +265,6 @@ fn load_nihilo(g: &mut Game, site: Site) -> Result<(), &'static str> {
         .checked_add(3)
         .ok_or("Too many Nihilo power counters")?;
     Ok(())
-}
-
-pub(crate) fn note_rez(g: &mut Game) -> Result<(), &'static str> {
-    rez::queue_ice(g, None)
 }
 
 fn campaign_credits(name: &str) -> u8 {
@@ -366,7 +351,7 @@ pub(crate) fn rez_with(
         g.servers.get_mut(site).unwrap().rezzed = true;
         return rez::root(g, None, after);
     }
-    if matches!(after, AfterRez::Install) {
+    if matches!(after, AfterRez::Install | AfterRez::Ob(_)) {
         // A free install-and-rez waives additional costs too.
         return reveal_paid(g, site, 0, after);
     }
@@ -592,21 +577,14 @@ fn reveal_paid(
     // The printed ability participates even with no available target.
     // Resolve it on the same frame as Prototype and Echo so that a child
     // choice cannot complete the interrupted agenda before its siblings.
-    let printed = campaign_credits(&c.id) > 0
-        || matches!(
-            c.id.as_str(),
-            "superdeep_borehole"
-                | "reduced_service"
-                | "trieste_model_bioroids"
-                | "perfect_recall"
-                | "dr_vientiane_keeling"
-                | "nihilo_agent"
-                | "spin_doctor"
-        );
+    let printed = crate::reactions::triggers(id).rez;
     rez::root(g, printed.then_some(site), after)
 }
 
 pub(crate) fn click(g: &Game, site: Site, p: &Installed) -> bool {
+    if site.1 && crate::rig::hosts::attached(g, site, "hush") {
+        return false;
+    }
     match card(p.id).id.as_str() {
         "ezam" => g.servers.ice_count() > 1,
         "regolith_mining_license" => p.credit > 0,
@@ -871,7 +849,13 @@ pub(crate) fn scored_ability(g: &mut Game, a: Action) -> Result<(), &'static str
 pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let site = a.site.ok_or("Missing paid source")?;
     let p = g.servers.get(site).ok_or("Invalid paid source")?;
-    if g.phase == Phase::Action && site.1 && p.rezzed && card(p.id).id == "ezam" {
+    if site.1 && (g.phase != Phase::Action || !click(g, site, p)) {
+        return Err("Inactive ice ability");
+    }
+    if !p.rezzed || g.side != Side::Corp {
+        return Err("Inactive paid source");
+    }
+    if site.1 && card(p.id).id == "ezam" {
         Prompt {
             id: p.id,
             resume: Phase::Response,
@@ -881,9 +865,6 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         .open(g);
         return Ok(());
-    }
-    if site.1 || !p.rezzed || g.side != Side::Corp {
-        return Err("Inactive paid source");
     }
     let id = p.id;
     let name = card(id).id.as_str();

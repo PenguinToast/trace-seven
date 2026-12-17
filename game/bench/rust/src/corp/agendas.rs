@@ -1034,7 +1034,7 @@ pub(super) fn resolve(
         g.phase = resume;
         let instance = g.servers.get(site).unwrap().instance;
         let (old, yakov) = roots::trash_for_ob(g, a.site.unwrap());
-        if old.rezzed && crate::identity::ob::pause_azef(g, old.id, instance, yakov) {
+        if old.rezzed && crate::identity::ob::pause_azef(g, old.id, instance, yakov)? {
             return Ok(());
         }
         if yakov.is_some() {

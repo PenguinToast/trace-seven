@@ -624,7 +624,6 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if g.servers.rez_offer.is_some() {
             return Ok(());
         }
-        crate::approach::finish_thunderbolt(g)?;
     } else if a != decline_rez() {
         let site = a.site.ok_or("No free rez target")?;
         let q = g.servers.get(site).ok_or("Unknown free rez target")?;
@@ -633,8 +632,8 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         crate::servers::supported_ice(q.id)?;
         g.servers.get_mut(site).unwrap().rezzed = true;
-        if name == "send_a_message" && roots::rez::single(g, site, roots::rez::AfterRez::Agenda)? {
-            return Ok(());
+        if name == "send_a_message" {
+            return roots::rez::single(g, site, roots::rez::AfterRez::Agenda);
         }
         crate::servers::after_ice_rez(g, site)?;
         if g.servers.rez_offer.is_some() || g.phase == Phase::RigChoice {

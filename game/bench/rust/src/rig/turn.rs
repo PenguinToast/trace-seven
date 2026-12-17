@@ -61,7 +61,17 @@ fn identity(g: &mut Game, _: Action) -> Result {
 }
 
 fn installed(g: &mut Game, a: Action) -> Result {
-    effect(g, a.rig.ok_or("Missing Runner turn source")?)?;
+    let i = a.rig.ok_or("Missing Runner turn source")?;
+    let p = &mut g.rig.pieces[i];
+    if card(p.id).id == "time_bomb" {
+        let n = p.power.as_mut().unwrap();
+        if *n >= 3 {
+            return challenge::Sabotage::TimeBomb(i).begin(g);
+        }
+        *n += 1;
+    } else {
+        effect(g, i)?;
+    }
     if g.phase == Phase::Trigger {
         reactions::resume(g)?;
     }
@@ -91,14 +101,6 @@ fn effect(g: &mut Game, i: usize) -> Result {
         "solidarity_badge" => {
             g.rig.tag = Some(tags::Pending::Badge(i));
             g.phase = Phase::RigChoice;
-        }
-        "time_bomb" => {
-            let n = p.power.as_mut().unwrap();
-            if *n >= 3 {
-                challenge::Sabotage::TimeBomb(i).begin(g);
-            } else {
-                *n += 1;
-            }
         }
         "matryoshka" => p.flipped = 0,
         "info_bounty" | "tunnel_vision" | "backstitching" | "virtuoso" => {
@@ -155,4 +157,37 @@ pub(crate) fn test_runner_start(g: &mut Game) -> Result {
 #[cfg(test)]
 pub(crate) fn test_turn_end(g: &mut Game) -> Result {
     g.turn_end_reactions()
+}
+
+#[test]
+fn time_bomb_from_empty_hq_orders_rd_receipts_before_remaining_income() {
+    use crate::{catalog::id, menu::test_game};
+
+    let mut g = test_game(Side::Runner, &[], 4, 5);
+    g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
+    let bomb = id("time_bomb").unwrap();
+    let asset = id("nanoetching_matrix").unwrap();
+    g.deal.corp.hand.clear();
+    g.deal.corp.deck = vec![asset, asset, id("hedge_fund").unwrap()];
+    place(&mut g, bomb, 0, None).unwrap();
+    g.rig.pieces[0].power = Some(3);
+    place(&mut g, id("rezeki").unwrap(), 0, None).unwrap();
+    g.turn_start_reactions().unwrap();
+    let mut menu = vec![];
+    g.actions(&mut menu);
+    g.apply(*menu.iter().find(|a| a.id == Some(bomb)).unwrap())
+        .unwrap();
+    assert_eq!((g.side, g.credits[1]), (Side::Corp, 5));
+    assert_eq!(g.discard[1], [bomb]);
+    assert_eq!(g.archives_public, [false; 3]);
+    g.actions(&mut menu);
+    assert_eq!(
+        menu.iter().map(|a| a.archives).collect::<Vec<_>>(),
+        [Some(0), Some(1)]
+    );
+    g.apply(menu[1]).unwrap();
+    assert_eq!((g.side, g.phase), (Side::Runner, Phase::Response));
+    assert_eq!(g.credits[1], 6);
+    assert_eq!(g.servers.clone_power, 0);
+    assert!(g.rig.challenge.is_none());
 }

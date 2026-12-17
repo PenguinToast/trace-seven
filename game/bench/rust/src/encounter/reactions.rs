@@ -648,7 +648,7 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
                     state.open(g);
                     return Ok(());
                 }
-                sabotage(g, Vec::new(), state.resume)?;
+                return sabotage(g, Vec::new(), state);
             }
         }
         Prompt::Buffer { start, .. } => {
@@ -746,7 +746,7 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
                         state.open(g);
                         return Ok(());
                     }
-                    sabotage(g, Vec::new(), state.resume)?;
+                    return sabotage(g, Vec::new(), state);
                 }
                 _ => return Err("Unknown damage reaction"),
             }
@@ -761,13 +761,15 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
                     return Ok(());
                 }
             }
-            sabotage(g, std::mem::take(picked), state.resume)?;
+            let picked = std::mem::take(picked);
+            return sabotage(g, picked, state);
         }
     }
     state.advance(g)
 }
 
-fn sabotage(g: &mut Game, picked: Vec<usize>, resume: Resume) -> Result<(), &'static str> {
+fn sabotage(g: &mut Game, picked: Vec<usize>, mut state: Reaction) -> Result<(), &'static str> {
+    let resume = state.resume;
     if matches!(
         resume,
         Resume::Access | Resume::Thule | Resume::Ambush | Resume::Stolen(_)
@@ -787,8 +789,16 @@ fn sabotage(g: &mut Game, picked: Vec<usize>, resume: Resume) -> Result<(), &'st
             g.deal.corp.deck.len() - drawn,
         );
     }
-    crate::effects::sabotage_trash(g, picked, 2);
-    Ok(())
+    // The Corp may order printed trash abilities with Âu Cơ before Esa's
+    // damage instruction (and its remaining listeners) can finish.
+    state.prompt = Prompt::Sabotage(Vec::new());
+    state.open(g);
+    crate::effects::sabotage_trash(g, &picked, 2, |g| {
+        g.damage
+            .take()
+            .ok_or("Missing Esa damage reaction")?
+            .advance(g)
+    })
 }
 
 #[test]

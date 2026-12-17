@@ -5,8 +5,7 @@
  * node --experimental-strip-types bench/rust/turn_probe.ts [--case N] [--verify EXE]
  * Cases are zero-based. Default stdout is private referee JSONL.
  */
-import { spawnSync } from 'node:child_process'
-import { parseArgs } from 'node:util'
+import { reactionCases, runCases } from './reaction_check.ts'
 import { validate, type Deck } from '../../catalog.ts'
 import { canPair } from '../../lists.ts'
 import { trace } from './oracle.ts'
@@ -154,24 +153,5 @@ export function probe({ name, order, variant }: Plan) {
   throw Error('Did not reach the next decision for ' + name)
 }
 
-if (import.meta.main) {
-  const { values } = parseArgs({ options: { case: { type: 'string' }, verify: { type: 'string' } } })
-  const cases = [...plans()]
-  if (values.case !== undefined && !cases[Number(values.case)]) throw Error('Unknown turn case')
-  for (const [index, plan] of cases.entries()) {
-    if (values.case !== undefined && index !== Number(values.case)) continue
-    const rows = probe(plan)
-    const input = rows.map(row => JSON.stringify(row) + '\n').join('')
-    if (!values.verify) { process.stdout.write(input); continue }
-    const result = spawnSync(values.verify, ['verify', '-'], { input, encoding: 'utf8', windowsHide: true })
-    if (result.error) throw result.error
-    if (!result.stdout) throw Error('Verifier failed: ' + result.stderr)
-    const r = JSON.parse(result.stdout), steps = rows.length - 2
-    const matched = result.status === 1 && r.passed === false && r.games === 1 && r.truncated === 1 &&
-      r.prefixSteps === steps && r.checkedTensors === steps && r.differentTensors === 0 &&
-      r.mismatched === 0 && r.unsupported === 0
-    console.log(JSON.stringify({ index, ...plan, steps, matched, prefix: r.prefixSteps,
-      first: r.firstUnsupported ?? r.ruleFailures[0] ?? r.tensorFailures[0] }))
-    if (!matched) process.exitCode = 1
-  }
-}
+export const check = reactionCases([...plans()], probe)
+if (import.meta.main) runCases(check)
