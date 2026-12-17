@@ -64,19 +64,65 @@ def populate(static, inputs):
 class RolloutGraphs:
     """One instance per pilot, reused across in-place optimizer updates.
 
-    The model must retain its parameters, precision and device. Its normal
-    catalog cache is bypassed at capture so every replay reads live weights.
+    The model must retain its parameters, precision and device. By default
+    every replay recomputes the catalog. Lean inference skips the belief head
+    and shares a private, fixed-address card table across all captured sizes.
+    Call invalidate_catalog() when leasing a pilot for a new rollout.
     """
 
-    def __init__(self, net, bf16, *, compact=False):
+    def __init__(self, net, bf16, *, compact=False, lean=False):
         if net.device.type != 'cuda':
             raise ValueError('Rollout graphs require CUDA')
         self.net = net
         self.bf16 = bf16
         self.compact = compact
+        self.lean = lean
+        self._cards = self._card_versions = None
         self.entries = {}
         self.oom = set()
         self.fallback = self.replays = 0
+
+    def invalidate_catalog(self):
+        """Also required after writes through .data that bypass tensor versions."""
+        self._card_versions = None
+        if self.lean:
+            self.net._catalog = None
+
+    def _refresh_catalog(self):
+        # This runs on the replay stream *outside* capture. The first capture
+        # waits for that stream. Later refreshes must never rebind the table.
+        net = self.net
+        sources = (net.design.weight, net.text.weight, net.prints)
+        # Inference tensors lack mutation counters. Fail safe for those and
+        # for a pilot left in training mode by rebuilding on every invocation.
+        versions = None
+        if not net.training and not any(t.is_inference() for t in sources):
+            versions = tuple((id(t), t._version) for t in sources)
+            if versions == self._card_versions:
+                return
+        self.invalidate_catalog()
+        # Match Policy.forward even if the caller's autocast scope differs
+        # from the graph. Never reuse a cast of a previous weight version.
+        with torch.inference_mode(), torch.autocast(net.device.type, dtype=torch.bfloat16,
+                                                    enabled=self.bf16, cache_enabled=False):
+            cards = net.design.weight + net.text(net.prints) * 8.
+            if self._cards is None:
+                self._cards = cards
+            else:
+                self._cards.copy_(cards)
+        self._card_versions = versions
+
+    def _forward(self, inputs, *, capture=False):
+        if not self.lean:
+            return self.net(*inputs)
+        # Policy uses its cache only in inference mode. Dynamic fallbacks
+        # deliberately compute a fresh table in the caller's precision.
+        self.net._catalog = self._cards if capture else None
+        try:
+            with torch.inference_mode():
+                return self.net(*inputs, compute_belief=False)
+        finally:
+            self.net._catalog = None
 
     def _capture(self, static):
         net = self.net
@@ -88,11 +134,11 @@ class RolloutGraphs:
                                                        enabled=self.bf16, cache_enabled=False):
             # Warm up cuBLAS, attention, and the GRU on a side stream.
             for _ in range(3):
-                net(*static)
+                self._forward(static, capture=True)
             net._catalog = None
             try:
                 with torch.cuda.graph(graph, stream=stream):
-                    output = net(*static)
+                    output = self._forward(static, capture=True)
             finally:
                 net._catalog = None
         current.wait_stream(stream)
@@ -114,13 +160,19 @@ class RolloutGraphs:
         n, menus = actions.shape[:2]
         size = bucket(n, board.size(1), menus, compact=self.compact)
         inputs = state, board, actions, hidden
+        if self.lean and size is not None and size not in self.oom:
+            try:
+                self._refresh_catalog()
+            except torch.cuda.OutOfMemoryError:
+                # Never replay a captured graph against stale weights.
+                size = None
         if size in self.entries:
             populate(self.entries[size][0], inputs)
         elif size is not None and size not in self.oom:
             self._prepare(inputs, size)
         if size not in self.entries:
             self.fallback += 1
-            return self.net(*inputs)
+            return self._forward(inputs)
         _, graph, output = self.entries[size]
         graph.replay()
         self.replays += 1

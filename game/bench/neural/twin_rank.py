@@ -99,17 +99,31 @@ def splits(data):
 
 def summary(data, anchor, score, mask):
     y = data.y[mask]
-    # When predictions tie we use the original draw (including untouched games).
-    original = data.gap[mask] >= 0
+    # True selects the sampled move A, including ties and untouched games.
+    sampled = np.ones_like(y, dtype=bool)
+    policy = data.gap[mask] >= 0
     suggested = score[mask] >= 0
-    delta = (suggested.astype(int) - original.astype(int))*y
     compare = y != 0
+
     def correct(decision):
         return int(np.sum((decision == (y > 0)) & compare))
+
+    def paired(decision, reference):
+        # y is win(A) - win(B). Keep every scheduled pair in both rates.
+        delta = (decision.astype(int) - reference.astype(int)) * y
+        return dict(switches=int((decision != reference).sum()), winner_flips=int((delta != 0).sum()),
+                    winner_flip_pct=float(100*(delta != 0).mean()), gains=int((delta > 0).sum()),
+                    losses=int((delta < 0).sum()), paired_pp=float(100*delta.mean()))
+
+    ranked = paired(suggested, policy)
+    # Preserve the original screen fields. Top-level winner_flips counts A versus B.
     return dict(pairs=len(y), reached=int(data.reached[mask].sum()), changed=int(data.changed[mask].sum()),
-                winner_flips=int(compare.sum()), policy_correct=correct(original), fit_correct=correct(suggested),
-                switches=int((original != suggested).sum()), gains=int((delta > 0).sum()), losses=int((delta < 0).sum()),
-                paired_pp=float(100*delta.mean()), zero_mse=float(np.mean(y*y)),
+                winner_flips=int(compare.sum()), winner_flip_pct=float(100*compare.mean()),
+                policy_correct=correct(policy), fit_correct=correct(suggested),
+                switches=ranked['switches'], gains=ranked['gains'], losses=ranked['losses'],
+                paired_pp=ranked['paired_pp'], fit_vs_policy=ranked,
+                policy_vs_sampled=paired(policy, sampled), fit_vs_sampled=paired(suggested, sampled),
+                zero_mse=float(np.mean(y*y)),
                 policy_mse=float(np.mean((y-anchor[mask])**2)), fit_mse=float(np.mean((y-score[mask])**2)))
 
 

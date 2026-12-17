@@ -248,8 +248,43 @@ def differences(old, new):
                 max_value_difference=float(np.abs(v-w).max()))
 
 
+class Pipeline:
+    """Stage one independent cohort while the prior cohort is on device.
+
+    Keep two outstanding copies at most, all on one stream. The second
+    submission uses a different host buffer. The previous frame must be
+    completed and answered before the same simulator advances again.
+    """
+
+    def __init__(self, first, cohorts):
+        from arena import _Readback
+        from native_forward import Forward
+        if not first.optimized:
+            raise ValueError('Pipeline requires packed inference')
+        self.workers = [first] + [
+            Forward(first.model, first.graphs, first.games, optimized=True) for _ in range(cohorts-1)]
+        self.copies = [_Readback(first.model.device) for _ in self.workers]
+        self.wait_s = self.submit_s = 0.
+
+    @torch.inference_mode()
+    def submit(self, lane, batch):
+        worker, copy = self.workers[lane], self.copies[lane]
+        logits, value, _, ready = worker.step(batch, bf16=worker.graphs is not None)
+        host = copy.start(torch.cat((logits.float(), value[:, None]), dim=1))
+        self.submit_s += perf_counter() - ready
+        return worker.shape, (copy, host)
+
+    def finish(self, receipt):
+        copy, host = receipt
+        before = perf_counter()
+        copy.wait()
+        result = host.numpy().copy()
+        self.wait_s += perf_counter() - before
+        return result
+
+
 @torch.inference_mode()
-def execute(queues, exe, threads, cohorts=1, forward=None, sample=None, timeline=None):
+def execute(queues, exe, threads, cohorts=1, forward=None, sample=None, timeline=None, *, pipeline=False):
     if not 1 <= cohorts <= len(queues) or threads < cohorts or threads % cohorts:
         raise ValueError('Need a positive and equal number of threads per cohort')
     lengths = [len(d.choices) for q in queues for d in q.deals]
@@ -268,14 +303,34 @@ def execute(queues, exe, threads, cohorts=1, forward=None, sample=None, timeline
     if gpu:
         torch.cuda.synchronize()
         torch.cuda.reset_peak_memory_stats()
+    pipe = Pipeline(forward, cohorts) if pipeline else None
+
+    def answer(job, sim, receipt=None):
+        nonlocal outgoing, send_s
+        if receipt is not None:
+            order, menus, output = receipt
+            scores = pipe.finish(output)
+            outgoing += scores.nbytes
+            frames.append((order, menus, scores))
+        if timeline is not None:
+            timeline.step()
+        before = perf_counter()
+        answers = [job.deals[j].choices[len(sim.trace[j])] for j, _ in sim.pending]
+        sim.send(0, answers)
+        send_s += perf_counter() - before
+
     host_start = process_time()
     start = perf_counter()
     for i in range(0, len(queues), cohorts):
         with ExitStack() as stack:
             jobs = [(q, stack.enter_context(actor(exe, q, threads//cohorts))) for q in queues[i:i+cohorts]]
-            active = list(jobs)
+            lanes = {job.begin: lane for lane, (job, _) in enumerate(jobs)}
+            active, pending = list(jobs), None
             while active:
                 for job, sim in active:
+                    if pending is not None and pending[1] is sim:
+                        answer(*pending)
+                        pending = None
                     before = perf_counter()
                     reply = sim.receive(0)
                     read_s += perf_counter() - before
@@ -307,7 +362,13 @@ def execute(queues, exe, threads, cohorts=1, forward=None, sample=None, timeline
                     dispatch_hash.update(order)
                     if sample is not None:
                         sample.observe(batch)
-                    if forward is not None:
+                    if pipe is not None:
+                        shape, receipt = pipe.submit(lanes[job.begin], batch)
+                        shapes.append(shape)
+                        if pending is not None:
+                            answer(*pending)
+                        pending = (job, sim, (order, menus, receipt))
+                    elif forward is not None:
                         scores = forward.run(batch)
                         shapes.append(forward.shape)
                         outgoing += scores.nbytes
@@ -319,13 +380,11 @@ def execute(queues, exe, threads, cohorts=1, forward=None, sample=None, timeline
                             sim.cpu = t.user + t.system
                         except psutil.Error:
                             sim.monitor = None
-                    if timeline is not None:
-                        timeline.step()
-                    before = perf_counter()
-                    answers = [job.deals[j].choices[len(sim.trace[j])] for j, _ in sim.pending]
-                    sim.send(0, answers)
-                    send_s += perf_counter() - before
+                    if pipe is None:
+                        answer(job, sim)
                 active = [(q, sim) for q, sim in active if sim.remaining[0]]
+            if pending is not None:
+                raise RuntimeError('Unanswered cohort')
             for job, sim in jobs:
                 begins.append(job.begin)
                 cpu.append(sim.cpu)
@@ -350,8 +409,13 @@ def execute(queues, exe, threads, cohorts=1, forward=None, sample=None, timeline
     if forward is None:
         return report, None
     tensors = canonical(frames, sum(sizes))
-    report.update(scores=tensors[0], upload_bytes=forward.upload_bytes, pack_s=forward.pack_s,
-                  forward_s=forward.forward_s, shapes=estimate_shapes(shapes, compact=True))
+    workers = pipe.workers if pipe is not None else [forward]
+    report.update(scores=tensors[0], upload_bytes=sum(w.upload_bytes for w in workers),
+                  pack_s=sum(w.pack_s for w in workers), shapes=estimate_shapes(shapes, compact=True))
+    if pipe is None:
+        report['forward_s'] = forward.forward_s
+    else:
+        report.update(submit_s=pipe.submit_s, wait_copy_s=pipe.wait_s)
     if timeline is not None:
         report['profiled'] = True
     return report, tensors
@@ -369,6 +433,9 @@ def run(args):
         deals = deals[:args.games]
     if any(len(deals) % depth for depth in args.depths):
         raise ValueError('Choose depths dividing the number of games')
+    if (set(args.modes) - {'forecast', 'ceiling'}
+            and min(args.cohorts) > len(deals)//min(args.depths)):
+        raise ValueError('No cohort fits these queues. Reduce --cohorts or --depths, or increase --games')
     emit(stage='source', profile=TEXT_PROFILE+'-pass', lane=args.lane.name, games=len(deals),
          source=digest(ck), binary=digest(args.exe), threads=args.threads, torch=str(torch.__version__),
          hardware=torch.cuda.get_device_name() if args.device == 'cuda' and 'forecast' not in args.modes else 'cpu',
@@ -376,7 +443,7 @@ def run(args):
     torch.set_num_threads(2)
     torch.use_deterministic_algorithms(True)
     torch.set_float32_matmul_precision('high')
-    model = graphs = None
+    model = graphs = lean = None
     if set(args.modes) - {'sim', 'forecast'}:
         from native_forward import Forward
         from ceiling import Frames
@@ -388,6 +455,8 @@ def run(args):
         model.eval()
         if args.device == 'cuda':
             graphs = RolloutGraphs(model, True, compact=True)
+            if 'lean' in args.modes:
+                lean = RolloutGraphs(model, True, compact=True, lean=True)
     reference = None
     seen = set()
     for depth in args.depths:
@@ -416,17 +485,21 @@ def run(args):
                     modes = [m for m in args.modes if m != 'ceiling']
                     for step in range(args.repeat+1):
                         for mode in (reversed(modes) if step % 2 else modes):
+                            runner = lean if mode == 'lean' else graphs
+                            if mode == 'lean':
+                                runner.invalidate_catalog()
                             forward = (None if mode == 'sim' else
-                                       Forward(model, graphs, len(deals), optimized=mode == 'packed'))
-                            captured_before = len(graphs.entries) if graphs else 0
-                            row, scores = execute(queues, args.exe, args.threads, cohort, forward)
+                                       Forward(model, runner, len(deals), optimized=mode in ('packed','lean','pipeline')))
+                            captured_before = len(runner.entries) if runner else 0
+                            row, scores = execute(queues, args.exe, args.threads, cohort, forward,
+                                                  pipeline=mode == 'pipeline')
                             if scores is not None:
                                 if reference is None:
                                     reference = scores
                                 row.update(differences(reference, scores))
-                                if graphs:
-                                    row.update(captured_before=captured_before, captured=len(graphs.entries),
-                                               oom=sorted(graphs.oom))
+                                if runner:
+                                    row.update(captured_before=captured_before, captured=len(runner.entries),
+                                               oom=sorted(runner.oom))
                             dispatch_key = row['dispatch']
                             if matched.setdefault(('order', cohort), dispatch_key) != dispatch_key:
                                 raise ValueError('Dispatch changed between repeats or packing modes')
@@ -436,20 +509,25 @@ def run(args):
                                  first_trial=step == 0, warm=step > 0, cold=step == 0, **row)
                             del scores, forward
                 if args.timeline is not None:
-                    trace(args, queues, model, graphs, len(deals))
+                    trace(args, queues, model, lean or graphs, len(deals), matched)
 
 
-def trace(args, queues, model, graphs, games):
+def trace(args, queues, model, graphs, games, matched):
     from native_forward import Forward
-    mode = 'packed' if 'packed' in args.modes else 'dense'
-    forward = Forward(model, graphs, games, optimized=mode == 'packed')
+    mode = next(m for m in ('pipeline', 'lean', 'packed', 'dense') if m in args.modes)
+    if mode == 'lean':
+        graphs.invalidate_catalog()
+    forward = Forward(model, graphs, games, optimized=mode != 'dense')
     activities = [torch.profiler.ProfilerActivity.CPU]
     if args.device == 'cuda':
         activities.append(torch.profiler.ProfilerActivity.CUDA)
     with torch.profiler.profile(activities=activities, schedule=torch.profiler.schedule(
             wait=4, warmup=2, active=8, repeat=1),
             on_trace_ready=lambda p: p.export_chrome_trace(str(args.timeline))) as profiler:
-        row, _ = execute(queues, args.exe, args.threads, args.cohorts[0], forward, timeline=profiler)
+        row, _ = execute(queues, args.exe, args.threads, args.cohorts[0], forward, timeline=profiler,
+                         pipeline=mode == 'pipeline')
+    if row['scores'] != matched['hash'] or row['dispatch'] != matched['order', args.cohorts[0]]:
+        raise ValueError('Profiled scores or dispatch changed')
     if not args.timeline.is_file():
         # A short or partial trace cannot show all requested frames.
         raise ValueError('Too few frames for profile')
@@ -467,7 +545,7 @@ if __name__ == '__main__':
     p.add_argument('--slots', type=positive, nargs='+', default=[384,512,1024])
     p.add_argument('--threads', type=positive, default=6)
     p.add_argument('--cohorts', type=positive, nargs='+', default=[1])
-    p.add_argument('--modes', nargs='+', choices=['forecast','sim','ceiling','dense','packed'], default=['forecast'])
+    p.add_argument('--modes', nargs='+', choices=['forecast','sim','ceiling','dense','packed','lean','pipeline'], default=['forecast'])
     p.add_argument('--repeat', type=int, default=1, help='Warm passes after the first')
     p.add_argument('--frames', type=positive, default=24)
     p.add_argument('--ceiling-repeat', type=positive, default=8)
@@ -477,6 +555,10 @@ if __name__ == '__main__':
             or ('forecast' in opts.modes and len(opts.modes) > 1)
             or any(c > opts.threads or opts.threads % c for c in opts.cohorts)):
         p.error('Use forecast alone, positive thread shares and nonnegative repeat count')
+    if 'pipeline' in opts.modes and ('packed' not in opts.modes or 'lean' in opts.modes):
+        p.error('Compare the pipeline to packed inference separately from lean graphs')
+    if 'lean' in opts.modes and (opts.device != 'cuda' or 'packed' not in opts.modes):
+        p.error('Compare --modes packed lean on CUDA to check every output')
     if opts.timeline and (opts.timeline.exists() or not set(opts.modes) & {'dense','packed'}
                           or len(opts.depths)*len(opts.slots)*len(opts.cohorts) != 1):
         p.error('Use a new trace path with a single integrated configuration')

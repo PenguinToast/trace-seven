@@ -10,7 +10,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from arena import play
+from arena import _Readback, _draws, play
 from learning import Sequence, credit
 from model import Policy, batch_rows
 from native import END, HEADER, ROW, POLICY_LIMIT, POLICY_MAGIC, Manual
@@ -37,7 +37,7 @@ def request(i, side, b, a):
     return dict(i=i, side=side, row=row.tobytes())
 
 
-def manual(net, packed, frames, *, retry=False, record_menu=False, defer_hashes=False):
+def manual(net, packed, frames, *, retry=False, record_menu=False, defer_hashes=False, pinned_readback=False):
     """Drive the real binary reader with scripted native and TS responses."""
     profile = net.spec['profile']
     version = int(profile.split('-')[2])
@@ -69,7 +69,8 @@ def manual(net, packed, frames, *, retry=False, record_menu=False, defer_hashes=
         process.stdout, process.stdin = BytesIO(stream), BytesIO()
         process.wait.return_value = 0
         result, trajectories = play(settings, jobs, {'net': net}, sample=True, record=True,
-                                    simulator=sim, record_menu=record_menu, packed_rollout=packed)
+                                    simulator=sim, record_menu=record_menu, packed_rollout=packed,
+                                    pinned_readback=pinned_readback)
     return result, trajectories, sim
 
 
@@ -176,11 +177,13 @@ class NativeForwardTest(unittest.TestCase):
         for profile in ('manual-compact-5-pass', 'manual-compact-6', 'manual-compact-7'):
             net = Policy(dict(SPEC, profile=profile), width=16, depth=1)
             keep_menu = profile.endswith('7')
-            for packed, defer in ((False, False), (True, False), (True, True)):
-                results, kept, sim = manual(net, packed, primary, record_menu=keep_menu, defer_hashes=defer)
+            for packed, defer, pinned in ((False, False, False), (True, False, False), (True, True, False),
+                                          (True, False, True), (True, True, True)):
+                options = dict(record_menu=keep_menu, defer_hashes=defer, pinned_readback=pinned)
+                results, kept, sim = manual(net, packed, primary, **options)
                 self.assertTrue(net.training)
                 self.assertEqual([t.job for t in kept], [0, 0, 2, 2])
-                replay = manual(net, packed, recovery, retry=True, record_menu=keep_menu, defer_hashes=defer)
+                replay = manual(net, packed, recovery, retry=True, **options)
                 self.assertEqual(sim.trace[1], replay[2].trace[0][:3])
                 merged = replace_games(results, kept, sim, *replay)
                 observed = []
@@ -206,11 +209,43 @@ class NativeForwardTest(unittest.TestCase):
                 else:
                     dense = current
 
+    def test_readback_waits_after_drawing_and_also_on_cpu_work_failure(self):
+        # Emulate a delayed copy with a poisoned destination on CPU. The
+        # sampler must not read it before wait(), even on singleton menus.
+        events = []
+
+        class Delayed(_Readback):
+            def start(self, scores):
+                events.append('start')
+                self.source = scores
+                self.destination = super().start(scores)
+                return self.destination.fill_(float('nan'))
+
+            def wait(self):
+                events.append('wait')
+                self.destination.copy_(self.source)
+
+        def draw(*args):
+            events.append('draw')
+            return _draws(*args)
+
+        frames = [([(0, 'runner', 8, 1)], []), ([(0, 'corp', 3, 2)], []), ([], [(0, 1, 2)])]
+        with patch('arena._Readback', Delayed), patch('arena._draws', side_effect=draw):
+            manual(self.net, True, frames, retry=True, pinned_readback=True)
+        self.assertEqual(events, ['start', 'draw', 'wait'] * 2)
+        events.clear()
+        with patch('arena._Readback', Delayed), patch('arena._draws', side_effect=ValueError('draw error')):
+            with self.assertRaisesRegex(ValueError, 'draw error'):
+                manual(self.net, True, frames, retry=True, pinned_readback=True)
+        self.assertEqual(events, ['start', 'wait'])
+
     def test_packed_path_rejects_evaluation_other_pilots_and_incompatible_profiles(self):
         sim = Mock()
         sim.spec = dict(captions=True, run_history=True, corp_text=True)
         job = dict(index=0, corp='net', runner='net')
         config = dict(seed='test', parallel=1, maxSteps=POLICY_LIMIT)
+        with self.assertRaisesRegex(ValueError, 'packed'):
+            play(config, [job], {'net': self.net}, sample=True, record=True, simulator=sim, pinned_readback=True)
         for changes in (dict(record=False), dict(sample=False), dict(networks={'net': self.net, 'past': self.net}),
                         dict(jobs=[dict(job, runner='hard')]), dict(config=dict(config, search=1)),
                         dict(simulator=Mock(spec_set=[]))):
