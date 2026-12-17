@@ -14,9 +14,12 @@ pub(crate) mod detached;
 pub(crate) mod humanoid;
 pub(crate) mod nanisivik;
 pub(crate) mod rewards;
+mod rez;
 pub(crate) mod utility;
 mod vera;
 pub(crate) use contests::{after_letheia, approach_psi, success_psi};
+use rez::queue_rez;
+pub(crate) use rez::{RezTrigger, continue_rez, mixed_echo};
 pub(crate) use utility::{corp_trash, damage_trash, next_central, reduced_service, vovo_discount};
 
 #[derive(Clone, Copy, Debug)]
@@ -47,7 +50,7 @@ enum Step {
     Sacrifice,
     PowerOrder(rewards::Agenda),
     Phat(usize),
-    RezOrder,
+    RezOrder(Side),
     VeraOrder(vera::Order),
     Vera(bool, vera::Order),
     Divest(usize),
@@ -152,7 +155,7 @@ impl Prompt {
                 | Step::AdvanceOrder
                 | Step::PowerOrder(_)
                 | Step::DivestOrder
-                | Step::RezOrder
+                | Step::RezOrder(_)
                 | Step::Hype
                 | Step::Tiered
                 | Step::CentralOrder
@@ -308,119 +311,6 @@ pub(crate) fn note_rez(g: &mut Game) -> Result<(), &'static str> {
     queue_rez(g, None, false)
 }
 
-// Keep the matched effect while a printed ice ability asks a question.
-// An Echo checks the subject's subtype, even if it resolves much later.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct RezTrigger {
-    original: Site,
-    instance: u32,
-    charge_echo: bool,
-}
-
-pub(crate) fn mixed_echo(
-    g: &mut Game,
-    printed: Option<Site>,
-    harmonic: bool,
-) -> Result<(), &'static str> {
-    matched_rez(g, printed, true, Some(harmonic))
-}
-
-// Resolve one trigger per physical copy, including the copy just rezzed.
-// A printed ability that asks a question suspends the remaining order.
-fn queue_rez(g: &mut Game, printed: Option<Site>, root: bool) -> Result<(), &'static str> {
-    // Pure ice orders reach here only after any separate Echo order.
-    matched_rez(g, printed, !root, root.then_some(false))
-}
-
-fn matched_rez(
-    g: &mut Game,
-    printed: Option<Site>,
-    ice: bool,
-    echo: Option<bool>,
-) -> Result<(), &'static str> {
-    if !g.servers.rez_order.is_empty() {
-        return Err("Unsupported nested rez during trigger ordering");
-    }
-    // Echo listens to root rezzes too. Its trigger resolves without
-    // gaining a counter, but still participates in manual ordering.
-    let mut listeners: Vec<_> = sources(g)
-        .filter_map(|(site, p)| {
-            (card(p.id).id == "working_prototype"
-                || (ice && card(p.id).id == "cybersand_harvester"))
-                .then_some(site)
-        })
-        .collect();
-    if echo.is_some() {
-        listeners.extend(echo_listeners(g));
-        if listeners.len() > 1 {
-            listeners.sort_by_key(|site| {
-                (
-                    g.servers.iter().position(|s| s.id == site.0),
-                    !site.1,
-                    site.2,
-                )
-            });
-        }
-    }
-    if let Some(source) = printed {
-        listeners.insert(0, source);
-    }
-    g.servers.rez_order = listeners
-        .into_iter()
-        .map(|site| {
-            let p = g.servers.get(site).unwrap();
-            RezTrigger {
-                original: site,
-                instance: p.instance,
-                charge_echo: echo == Some(true) && card(p.id).id == "echo",
-            }
-        })
-        .collect();
-    continue_rez(g)
-}
-
-// Hákarl can derez another source. Stavka can trash a source or move
-// a surviving copy into a lower slot. A new install never inherits it.
-fn rez_source(g: &Game, trigger: RezTrigger) -> Option<Site> {
-    let RezTrigger {
-        original, instance, ..
-    } = trigger;
-    let current = if g
-        .servers
-        .get(original)
-        .is_some_and(|p| p.instance == instance)
-    {
-        original
-    } else {
-        // Rebase only after removal. A fresh copy in the old position
-        // cannot satisfy this trigger.
-        installed(g).find_map(|(s, _)| (g.servers.get(s)?.instance == instance).then_some(s))?
-    };
-    (g.servers.get(current)?.rezzed && (current.1 || !crate::rig::fire::blank(g, current.0)))
-        .then_some(current)
-}
-
-pub(crate) fn continue_rez(g: &mut Game) -> Result<(), &'static str> {
-    let mut queue = std::mem::take(&mut g.servers.rez_order);
-    queue.retain(|&instance| rez_source(g, instance).is_some());
-    g.servers.rez_order = queue;
-    if let Some(site) = g.servers.rez_order.first().and_then(|&n| rez_source(g, n)) {
-        if g.servers.rez_order.len() == 1 {
-            let pending = g.servers.rez_order.pop().unwrap();
-            return pending.resolve(g, site);
-        }
-        Prompt {
-            id: g.servers.get(site).unwrap().id,
-            resume: g.phase,
-            site: Some(site),
-            step: Step::RezOrder,
-            first: None,
-        }
-        .open(g);
-    }
-    Ok(())
-}
-
 fn campaign_credits(name: &str) -> u8 {
     match name {
         "nico_campaign" => 9,
@@ -428,16 +318,6 @@ fn campaign_credits(name: &str) -> u8 {
         "otto_campaign" => 6,
         "regolith_mining_license" => 15,
         _ => 0,
-    }
-}
-
-impl RezTrigger {
-    fn resolve(self, g: &mut Game, site: Site) -> Result<(), &'static str> {
-        if self.charge_echo {
-            crate::approach::harmonic::charge(g, site)
-        } else {
-            resolve_rez(g, site)
-        }
     }
 }
 
@@ -2103,21 +1983,8 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             );
             return;
         }
-        Step::RezOrder => {
-            out.extend(
-                g.servers
-                    .rez_order
-                    .iter()
-                    .filter_map(|&n| rez_source(g, n))
-                    .map(|site| Action {
-                        kind: "choice",
-                        purpose: Some("order"),
-                        trigger: Some("rez"),
-                        site: Some(site),
-                        id: Some(g.servers.get(site).unwrap().id),
-                        ..Action::default()
-                    }),
-            );
+        Step::RezOrder(_) => {
+            out.extend(rez::choices(g).map(|(_, choice)| choice));
             return;
         }
         Step::AgendaRun(q) => return q.choices(g, out),
@@ -2643,21 +2510,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 hype_advance(g, target)?;
             }
         }
-        Step::RezOrder => {
-            let i = g
-                .servers
-                .rez_order
-                .iter()
-                .position(|&n| rez_source(g, n) == a.site)
-                .ok_or("Unknown rez source")?;
-            let pending = g.servers.rez_order.remove(i);
-            let site = a.site.ok_or("Missing rez target")?;
-            p.restore(g);
-            pending.resolve(g, site)?;
-            if g.phase == p.resume && g.winner.is_none() {
-                continue_rez(g)?;
-            }
-        }
+        Step::RezOrder(side) => return rez::select(g, p, side, a),
         Step::AgendaRun(q) => return q.answer(g, p, a),
         Step::AdvanceOrder => {
             // Built to Last and Sacrifice Zone grant fixed payouts without
