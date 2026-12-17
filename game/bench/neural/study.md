@@ -1327,3 +1327,22 @@ For each branch the first two iterations were repeated from the same weights wit
 This estimates reuse, without a measured speedup. Padding changes kernel dimensions and can change floating-point updates. Compare the padded eager path against the original path separately from graph replay. Include capture time, memory use and optimizer stability.
 
 A separate CPU staging probe with synthetic behavior, real menus and archived action indices compared four alternating warm trials on 32 games per branch. Median row hashing and staging fell from 151 to 116 ms on native-c2 Scratch and 118 to 89 ms on native-b Imitation. Checksums, layouts and tensor bytes agreed. Device upload and PPO were excluded. The likely end-to-end saving is small, so the alternate constructor remains benchmark-only.
+
+### Full timing after eight native-c2 updates
+
+The two independent 131,072-game checkpoints each played 3,456 additional games with the run-history representation. The TypeScript development suite used 144 fresh matched deals per seat and opponent. All 4,608 live games finished without stalls or exclusions. The first panel generated 1,008 controls and each later panel reused all of them. Hard won 76/144 as Corp and 68/144 as Runner against itself.
+
+| Lane and seat | Medium | Guarded | Frozen | Combined change in points (paired 95%) | Hard | Hard change in points (paired 95%) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scratch Corp | 67 → 73 | 87 → 93 | 64 → 78 | +6.0 [0.4, 11.6] | 31 → 30 | −0.7 [−8.3, 6.9] |
+| Scratch Runner | 54 → 57 | 58 → 58 | 67 → 74 | +2.3 [−2.8, 7.5] | 26 → 30 | +2.8 [−3.6, 9.2] |
+| Imitation Corp | 81 → 79 | 101 → 105 | 77 → 83 | +1.9 [−2.3, 6.0] | 43 → 53 | +6.9 [−2.2, 16.1] |
+| Imitation Runner | 63 → 61 | 84 → 76 | 72 → 81 | −0.2 [−4.9, 4.4] | 44 → 30 | −9.7 [−18.0, −1.5] |
+
+The combined column pools Medium, Guarded and the frozen network. Hard is separate. Fourteen of Scratch Corp's 26 extra wins came from the frozen rival. Imitation Runner lost ten wins across Medium and Guarded while gaining nine against the frozen rival. These intervals measure deal variation within one training run and omit variation across starts and multiple comparisons. Keep exploring Scratch and diagnose the Runner transfer loss. No candidate qualifies for confirmation.
+
+### Where to measure PPO cost
+
+Two integrated 864-game traces on the 4090 replayed the expected scores and dispatch but contained CPU events only. Treat the GPU timeline as missing. The separate PPO profiler on 128 games per lane did record device activity for ten batches of 1,024 rows. The largest reported device operator was `aten::_index_put_impl_` in both lanes. Kernel rows can overlap operator rows in that report, so don't add their times. Test catalogue reads separately from card-to-card links and use unprofiled cloned updates for wall time.
+
+A CPU check using 12 freshly audited Scratch games and two PPO epochs exercised two padded shapes on four of ten minibatches. Reversing the eager arms reproduced each arm's hashes. Across arms, the largest parameter difference was 2.74e−7 and the largest fixed-probe difference was 4.77e−7. Even in FP32, rounded padding changes the optimizer trajectory. Keep it outside locked training while comparing graph replay with a padded reference.

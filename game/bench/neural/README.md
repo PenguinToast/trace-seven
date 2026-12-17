@@ -302,3 +302,16 @@ Analyze either file with `python -B bench/neural/timeline.py TRACE.json`. Idle m
 * Use `python -B bench/neural/ppo_shapes.py .neural/native-b/scratch --exe EXE` with a binary that matches **all** accepted transcripts. Repeat for Imitation. This CPU replay checks the actual shuffle and minibatch allocations. It estimates reuse and excess padding for fixed graph shapes without running CUDA.
 * Use `python -B bench/neural/host_bench.py .neural/native-c2/scratch --iteration 0 --games 32 --exe EXE --repeat 4` to compare CPU packing on a verified subset. It uses placeholder recurrent states and action probabilities for measuring memory layout only. For actual updates `pack_bench.py` now derives the compact 5, 6 or 7 profile from the archived run and refuses inconsistent flags.
 * Only a trainer requesting failure capture writes unverified indices. Offline verification leaves the source directory unchanged even on an invalid archived move.
+
+### PPO update comparisons on the same data
+
+Use the research Python from `game/` with a compatible release executable and the local Bun path. Repeat each command with the other lane. These commands collect and audit a fresh subset before cloning the initial weights and optimizer. They never write trained weights.
+
+```sh
+python -B bench/neural/ppo_graph.py .neural/native-c2/scratch --games 128 --device cuda --slots 3 --exe EXE --runtime BUN --repeat 1
+python -B bench/neural/index_bench.py .neural/native-c2/scratch --games 128 --device cuda --arms embedding select --epochs 1 --profile-batches 8 --exe EXE --runtime BUN --repeat 1
+```
+
+* The first command replays identical PPO batches with their original shapes, with board and menu padding rounded to multiples of 16 and 8, and with graph replay at those same rounded shapes. All arms handle the remaining shapes and partial batches with the original update. The comparison times setup separately from the replay loop, which includes gathering, refreshing static inputs, clipping, nonfinite checks and AdamW. Graph replay must reproduce every padded minibatch metric, the final weight and optimizer digest and a fixed FP32 probe. Padding alone may change these. The catalogue is fitted to this batch for timing. Use `ppo_shapes.py` for prospective coverage.
+* The second command isolates retrieval of design vectors for board rows and actions with `embedding` and `index_select`. The existing `members`, `lookup` and `both` variants target links between rows. All retain gradients through hidden-design index zero. The default training path is unchanged.
+* For a CPU check run the graph command with `--device cpu --games 12 --epochs 2 --slots 2`. It compares the two eager paths. Run `test_ppo_graph.py` via unittest discovery on CUDA to exercise two captured shapes, an ordinary tail and reused shapes after the optimizer changes the weights.

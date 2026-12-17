@@ -52,13 +52,14 @@ class IndexTest(unittest.TestCase):
                 hidden = torch.arange(32, dtype=torch.float32).view(2, 16).requires_grad_()
                 with patch('model._row_indices', wraps=model._row_indices) as indexed:
                     out = net(*inputs, hidden, selected=selected, return_chosen=True)
-                self.assertEqual(indexed.call_count, {'dense': 0, 'members': 2, 'lookup': 2, 'both': 4}[mode])
+                self.assertEqual(indexed.call_count, {'members': 2, 'lookup': 2, 'both': 4}.get(mode, 0))
                 logits, value, belief, memory, effects, chosen = out
                 self.assertTrue(torch.equal(logits.isneginf(), inputs[2][:, :, 1] == 0))
                 score = logits.log_softmax(1)[torch.arange(4), selected].sum()
                 (score + value.sum() + belief.sum() + memory.sum() + effects.sum() + chosen.sum()).backward()
                 grads = {k: p.grad.clone() for k, p in net.named_parameters()}
                 self.assertGreater(grads['send.0.weight'].abs().sum().item(), 0)
+                self.assertGreater(grads['design.weight'][0].abs().sum().item(), 0)
                 if mode == 'dense':
                     expected = [x.detach() for x in out], hidden.grad, grads
                 else:
