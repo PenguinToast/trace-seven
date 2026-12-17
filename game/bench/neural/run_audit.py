@@ -190,6 +190,11 @@ def run(args):
     if hashes.get('past') == hashes['net']:
         raise ValueError('Expected a different frozen opponent')
     nets = {p: load(path, spec, device)[0] for p, path in checkpoints.items()}
+    if args.rd_penalty:
+        if args.run_update:
+            raise ValueError('Apply one intervention per audit')
+        from rd_probe import RepeatProbe
+        nets['net'] = RepeatProbe(nets['net'], args.rd_penalty)
     if args.run_update:
         from run_update import apply_update
         apply_update(nets['net'], args.run_update, hashes['net'], args.deals)
@@ -203,6 +208,7 @@ def run(args):
                 opponents=args.opponents, seed=args.seed, sample=args.sample, checkpoints=hashes,
                 reference=reference_hash(), device=args.device, torch=str(torch.__version__),
                 analysis=digest(Path(__file__)), update_code=digest(Path(__file__).with_name('run_update.py')))
+    plan.update(rd_penalty=args.rd_penalty, rd_code=digest(Path(__file__).with_name('rd_probe.py')))
     args.directory.mkdir(parents=True, exist_ok=False)
     (args.directory / 'plan.json').write_text(json.dumps(plan, indent=2), encoding='utf8')
     report, lineups = {}, {}
@@ -247,6 +253,7 @@ def arguments(argv=None):
     p.add_argument('--checkpoint', type=Path, required=True)
     p.add_argument('--past', type=Path)
     p.add_argument('--run-update', type=Path, help='apply a frozen Runner logit adjustment during this audit')
+    p.add_argument('--rd-penalty', type=float, default=0., help='subtract from known non-agenda R&D repeat logits')
     p.add_argument('--opponents', nargs='+', choices=OPPONENTS, default=OPPONENTS)
     p.add_argument('--games', type=positive, default=48, help='per seat and opponent')
     p.add_argument('--deals', default='dev-run-audit-1', help='fixed match seed prefix')
