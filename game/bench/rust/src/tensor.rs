@@ -109,6 +109,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         return "success";
     }
     match g.phase {
+        Phase::RootChoice if run.replacement_ice.is_some_and(|p| p.pending_jack) => "encounter-ice",
         Phase::EncounterIce if run.encounter.is_none() => "movement",
         Phase::EncounterChoice if crate::encounter::resolving_pass(g) => "movement",
         Phase::EncounterChoice | Phase::Break => "encounter-ice",

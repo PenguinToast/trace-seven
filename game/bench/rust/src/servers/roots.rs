@@ -211,6 +211,12 @@ pub(crate) fn sources(g: &Game) -> impl Iterator<Item = (Site, &Installed)> {
 
 pub(crate) fn active(g: &Game, server: Option<&str>, name: &str) -> bool {
     sources(g).any(|(site, p)| server.is_none_or(|s| s == site.0) && card(p.id).id == name)
+        || (name == "tucana"
+            && g.run.as_ref().is_some_and(|r| {
+                r.removed_tucana
+                    .iter()
+                    .any(|grid| server.is_none_or(|id| id == grid.server))
+            }))
 }
 
 // Snapshot before the target leaves play: Yákov can pay for his own trash.

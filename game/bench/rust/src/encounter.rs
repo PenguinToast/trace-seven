@@ -2379,6 +2379,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     g.side = Side::Runner;
     g.passed = false;
     if g.run.as_ref().unwrap().redirected {
+        g.run.as_mut().unwrap().replacement_ice = None;
         if g.run.as_ref().unwrap().encounter.is_some() {
             encounter_end(g);
             crate::breakers::pass_ice(g);
@@ -2387,9 +2388,13 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Ok(());
     }
     if g.run.as_ref().unwrap().encounter.is_none() {
-        // The paid window still has to close. A trashed ice is never passed.
+        // A trashed ice is never passed. A swap leaves a new physical copy
+        // at this position, which the Runner passes as the window closes.
         if !crate::run::finish_if_vanished(g) {
             g.phase = Phase::Movement;
+            if let Some(replacement) = g.run.as_mut().unwrap().replacement_ice.take() {
+                return replacement.pass(g);
+            }
         }
         return Ok(());
     }
@@ -4182,6 +4187,40 @@ mod tests {
                 assert_eq!((g.phase, g.side), (Phase::Movement, Side::Runner));
                 assert_eq!(current(&g).fired, 0b1111);
             }
+        }
+    }
+
+    #[test]
+    fn mycoweb_resumes_after_copied_tithe_damage_before_copying_whitespace() {
+        let mut g = equipped("mycoweb", &["airbladex_jsrf_ed"]);
+        g.rig.pieces[0].power = Some(1);
+        let grip = id("sure_gamble").unwrap();
+        g.deal.runner.hand = vec![grip];
+        for (instance, name) in [(2, "tithe"), (3, "whitespace")] {
+            let mut ice = g.servers.sites[0].ice[0].clone();
+            ice.id = id(name).unwrap();
+            ice.instance = instance;
+            g.servers.sites[1].ice.push(ice);
+        }
+        let mut g = begin(g);
+        fire(&mut g);
+        select(&mut g, |a| a.id == id("tithe").ok());
+        select(&mut g, |a| a.contribution == Some(0));
+        assert_eq!(g.phase, Phase::Damage);
+        assert_eq!(current(&g).fired, 0b0111);
+        let before = g.credits;
+        for prevent in [false, true] {
+            let mut g = g.clone();
+            select(&mut g, |a| a.contribution == Some(prevent.into()));
+            assert_eq!(g.deal.runner.hand.contains(&grip), prevent);
+            assert_eq!(g.discard[1].contains(&grip), !prevent);
+            assert_eq!(current(&g).fired, 0b1111);
+            select(&mut g, |a| a.id == id("whitespace").ok());
+            assert_eq!(focus(&g)["id"], "whitespace");
+            select(&mut g, |a| a.contribution == Some(0));
+            assert_eq!(g.credits, [before[0], before[1] - 3]);
+            assert_eq!(g.phase, Phase::Movement);
+            assert_eq!(current(&g).ice, id("mycoweb").unwrap());
         }
     }
 

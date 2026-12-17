@@ -6,6 +6,13 @@ use crate::game::{Action, Game, Phase};
 pub(crate) mod breach_cards;
 pub(crate) use breach_cards::{after_steal, corp_reactions};
 
+#[derive(Clone, Debug)]
+pub(crate) struct RetainedGrid {
+    pub server: &'static str,
+    pub copy: crate::servers::Installed,
+    pub archive: usize,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Run {
     pub server: &'static str,
@@ -71,6 +78,7 @@ pub struct Run {
     // The current approach, including movement. A removed card no longer
     // has a public board address even when another ice takes its old slot.
     pub(crate) approached_ice: Option<u32>,
+    pub(crate) replacement_ice: Option<crate::corp::yagi::Replacement>,
     // Backup Plan marks a physical installation, not a title or server slot.
     pub(crate) last_ice: Option<u32>,
     pub(crate) retry_ice: Option<u32>,
@@ -92,6 +100,9 @@ pub struct Run {
     pub(crate) breach_server: Option<&'static str>,
     // A trashed Mahkota keeps modifying trash costs at its server during this run.
     removed_grid: Option<&'static str>,
+    // An active Tucana trashed during access retains a snapshot through
+    // this run. The old root slot can already point at a different card.
+    pub(crate) removed_tucana: Vec<RetainedGrid>,
     removed_daniela: Option<&'static str>,
     pub(crate) roots: Vec<usize>,
     pub(crate) central: usize,
@@ -1496,6 +1507,20 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             {
                 return Err("Unsupported simultaneous Yakov trash triggers");
             }
+            let r = g.run.as_ref().unwrap();
+            if r.root && !r.standalone && p.id == "tucana" {
+                let server = r.access_server();
+                let site = (server, false, r.slot.unwrap());
+                let snapshot = crate::servers::roots::sources(g)
+                    .find_map(|(s, card)| (s == site).then(|| card.clone()));
+                if let Some(snapshot) = snapshot {
+                    g.run.as_mut().unwrap().removed_tucana.push(RetainedGrid {
+                        server,
+                        copy: snapshot,
+                        archive: g.discard[0].len(),
+                    });
+                }
+            }
             remove_accessed(g, false)?;
             let r = g.run.as_mut().unwrap();
             if daniela {
@@ -2023,6 +2048,55 @@ mod tests {
         pick(&mut g, |a| a.access == Some("steal"));
         assert!(g.deal.runner.hand.is_empty());
         assert!(g.deal.runner.deck.ends_with(&bottom));
+    }
+
+    #[test]
+    fn only_a_rezzed_tucana_persists_for_the_next_access_in_its_server() {
+        for rezzed in [false, true] {
+            let mut g = test_game(Side::Corp, &["tucana", "slash_and_burn_agriculture"], 3, 12);
+            pick(&mut g, |a| {
+                a.kind == "play" && a.server == Some("new") && a.hand == Some(0)
+            });
+            g.phase = Phase::Action;
+            pick(&mut g, |a| a.kind == "play" && a.server == Some("remote1"));
+            pick(&mut g, |a| a.mode == Some("decline"));
+            assert_eq!(g.servers.sites[3].root.len(), 2);
+            g.servers.sites[3].root[0].rezzed = rezzed;
+            g.credits[1] = 5;
+            g.side = Side::Runner;
+            g.active = Side::Runner;
+            g.run = Some(Run {
+                server: "remote1",
+                root: true,
+                roots: vec![1],
+                index: 1,
+                total: 2,
+                slot: Some(0),
+                successful: true,
+                ..Default::default()
+            });
+            g.phase = Phase::Access;
+            pick(&mut g, |a| a.access == Some("trash"));
+            assert_eq!(
+                g.run.as_ref().unwrap().removed_tucana.len(),
+                usize::from(rezzed)
+            );
+            assert!(!crate::servers::roots::active(&g, Some("hq"), "tucana"));
+            pick(&mut g, |a| a.access == Some("steal"));
+            if rezzed {
+                assert_eq!((g.phase, g.side), (Phase::Agenda, Side::Corp));
+                let focus = crate::corp::agendas::focus(&g);
+                assert_eq!(focus["id"], "tucana");
+                assert_eq!(focus["rezzed"], true);
+                pick(&mut g, |a| a.answer == Some(false));
+            }
+            assert!(g.run.is_none());
+            assert!(!crate::servers::roots::active(
+                &g,
+                Some("remote1"),
+                "tucana"
+            ));
+        }
     }
 
     #[test]

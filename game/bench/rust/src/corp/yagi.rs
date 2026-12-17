@@ -19,6 +19,34 @@ pub(crate) enum Next {
     Done,
 }
 
+/// A swap ends the encounter, but the replacement is passed only after both
+/// players have passed priority. Its slot may change in the meantime.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Replacement {
+    instance: u32,
+    pub(crate) pending_jack: bool,
+}
+
+impl Replacement {
+    pub(crate) fn pass(self, g: &mut Game) -> Result<(), &'static str> {
+        let r = g.run.as_ref().ok_or("Missing Yagi-Uda movement")?;
+        let Some(slot) = r.position.checked_sub(1) else {
+            return Ok(());
+        };
+        let site = (r.server, true, slot);
+        if let Some(p) = g.servers.get(site).filter(|p| p.instance == self.instance) {
+            if p.rezzed {
+                return Err("Unsupported Yagi-Uda replacement rezzed before passing");
+            }
+            let r = g.run.as_mut().unwrap();
+            r.approached_ice = Some(self.instance);
+            r.passed_ice += 1;
+            crate::approach::pass_click(g, site, false)?;
+        }
+        Ok(())
+    }
+}
+
 pub(crate) fn score(g: &mut Game, advancement: u8) {
     if advancement > 3 {
         agendas::load_counters(g, advancement - 3);
@@ -103,6 +131,9 @@ impl Choice {
                 Ok(grid.map_or(Next::Choose(Self::Jack), Next::Grid))
             }
             Self::Jack => {
+                if let Some(replacement) = &mut g.run.as_mut().unwrap().replacement_ice {
+                    replacement.pending_jack = false;
+                }
                 if a.answer == Some(true) {
                     g.run.as_mut().ok_or("Missing Yagi-Uda run")?.withdrawal = true;
                     crate::run::finish(g);
@@ -118,10 +149,13 @@ impl Choice {
 fn swap(g: &mut Game, site: Site, hand: usize) -> Result<Option<Site>, &'static str> {
     let id = g.deal.corp.hand[hand];
     let r = g.run.as_ref().ok_or("Missing run for Yagi-Uda")?;
-    if let Some(e) = &r.encounter {
+    let current = r.encounter.as_ref().is_some_and(|e| e.site == site);
+    if current && (r.ganked.is_some() || r.redirected || crate::encounter::nested(g)) {
+        return Err("Unsupported Yagi-Uda in forced or redirected encounter");
+    }
+    if !current && r.encounter.is_some() {
         let old = g.servers.get(site).ok_or("Missing Yagi-Uda slot")?;
-        if e.site == site
-            || (site.1 && old.rezzed && card(old.id).id == "rime")
+        if (site.1 && old.rezzed && card(old.id).id == "rime")
             || crate::rig::hosts::attached(g, site, "monkeywrench")
         {
             return Err("Unsupported Yagi-Uda change to active encounter");
@@ -136,6 +170,14 @@ fn swap(g: &mut Game, site: Site, hand: usize) -> Result<Option<Site>, &'static 
         return Err("Unsupported Yagi-Uda A Teia trigger");
     }
     let seen = r.seen_hq(hand, id);
+    if current {
+        // The approach pointer remains attached to the old copy until the
+        // new one is passed. A swap during movement never passes it again.
+        if g.phase == Phase::EncounterIce {
+            crate::breakers::pass_ice(g);
+        }
+        g.run.as_mut().unwrap().encounter = None;
+    }
     if site.1 {
         crate::rig::hosts::edit_ice(g, site.0, &[site.2], Some(site.2));
     }
@@ -161,6 +203,15 @@ fn swap(g: &mut Game, site: Site, hand: usize) -> Result<Option<Site>, &'static 
     let r = g.run.as_mut().unwrap();
     if g.phase == Phase::ApproachIce && r.approached_ice == Some(old.instance) {
         r.approached_ice = Some(g.servers.installed_count);
+    } else if g.phase == Phase::EncounterIce && current {
+        r.replacement_ice = Some(Replacement {
+            instance: g.servers.installed_count,
+            pending_jack: true,
+        });
+    } else if let Some(p) = &mut r.replacement_ice
+        && p.instance == old.instance
+    {
+        p.instance = g.servers.installed_count;
     }
     r.leave_hq(&[hand]);
     g.deal.corp.hand.remove(hand);
@@ -293,6 +344,68 @@ mod tests {
         }
         assert_eq!(g.credits[0], 0);
         assert!(!options(&g).iter().any(|a| a.corp_score.is_some()));
+    }
+
+    #[test]
+    fn yagi_ends_the_encounter_but_passes_its_replacement_only_after_priority() {
+        let mut g = scored(5);
+        g.servers.sites[0].ice.push(installed("palisade", 2));
+        g.deal.corp.hand = vec![id("tithe").unwrap()];
+        run(&mut g, "hq");
+        for _ in 0..4 {
+            select(&mut g, |a| a.kind == "continue");
+        }
+        assert_eq!((g.phase, g.side), (Phase::EncounterIce, Side::Corp));
+        select(&mut g, |a| a.corp_score == Some(0));
+        select(&mut g, |a| a.site == Some(("hq", true, 0)));
+        select(&mut g, |a| a.hand == Some(0));
+        let r = g.run.as_ref().unwrap();
+        assert!(r.encounter.is_none());
+        assert_eq!(r.passed_ice, 0);
+        assert_eq!(crate::tensor::run_phase(&g, r), "encounter-ice");
+        select(&mut g, |a| a.answer == Some(false));
+        assert_eq!((g.phase, g.side), (Phase::EncounterIce, Side::Corp));
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "movement"
+        );
+        let mut repeated = g.clone();
+        select(&mut repeated, |a| a.corp_score == Some(0));
+        select(&mut repeated, |a| a.site == Some(("hq", true, 0)));
+        let swap_back = options(&repeated)[0];
+        assert_eq!(swap_back.id, id("palisade").ok());
+        repeated.apply(swap_back).unwrap();
+        // Returning the same physical card never restores a visible link
+        // to it before this paid window closes.
+        let replacement = repeated.servers.sites[0].ice[0].instance;
+        let r = repeated.run.as_ref().unwrap();
+        assert_ne!(r.approached_ice, Some(replacement));
+        assert_eq!(crate::tensor::run_phase(&repeated, r), "movement");
+        select(&mut repeated, |a| a.answer == Some(false));
+        for _ in 0..2 {
+            select(&mut repeated, |a| a.kind == "continue");
+        }
+        let r = repeated.run.as_ref().unwrap();
+        assert_eq!(r.passed_ice, 1);
+        assert_eq!(r.approached_ice, Some(replacement));
+        select(&mut g, |a| a.kind == "continue");
+        assert_eq!(g.run.as_ref().unwrap().passed_ice, 0);
+        select(&mut g, |a| a.kind == "continue");
+        let r = g.run.as_ref().unwrap();
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(r.passed_ice, 1);
+        assert!(r.replacement_ice.is_none());
+        // The Corp sees the incoming Tithe's strength and subroutines.
+        // Neither is visible to the Runner.
+        let visible = g.servers.projection(&g, Some(Side::Corp));
+        assert_eq!(visible[0]["ice"][0]["strength"], 1);
+        assert_eq!(
+            visible[0]["ice"][0]["subs"],
+            serde_json::json!([[0, 0], [0, 0]])
+        );
+        let hidden = g.servers.projection(&g, Some(Side::Runner));
+        assert!(hidden[0]["ice"][0].get("subs").is_none());
+        assert_eq!(r.approached_ice, Some(g.servers.sites[0].ice[0].instance));
     }
 
     #[test]
