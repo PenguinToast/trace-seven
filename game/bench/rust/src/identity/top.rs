@@ -16,7 +16,7 @@ pub(crate) enum Stage {
     Plaza(CardId, bool),
 }
 
-pub(super) fn power(g: &mut Game) -> bool {
+pub(crate) fn power(g: &mut Game) -> bool {
     if super::corp(g) != ID || g.identity.corp_used == Some(g.serial) {
         return false;
     }

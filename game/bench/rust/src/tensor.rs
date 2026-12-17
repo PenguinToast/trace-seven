@@ -6,6 +6,7 @@ use crate::game::{Action, Game, Phase};
 
 pub const ACTION: usize = 36;
 pub(crate) const PROFILE: &str = "manual-compact-2";
+pub(crate) const LIVE_PROFILE: &str = "manual-compact-3";
 pub(crate) const LEGACY_PROFILE: &str = "manual-compact-1";
 const PHASES: &[&str] = &[
     "mulligan",
@@ -129,6 +130,8 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
             phase => phase.name(),
         },
         _ if let Some(p) = g.servers.prompt => match p.resume {
+            Phase::ApproachIce if crate::approach::vacant(g) => "movement",
+            Phase::EncounterIce if run.encounter.is_none() => "movement",
             Phase::Access => "breach",
             phase => phase.name(),
         },
@@ -157,7 +160,7 @@ type Choice = [i16; ACTION];
 
 // The projected run keeps pointing to an unrezzed ice from approach through
 // the jack-out choice. Inward movement already points past that ice.
-fn current_ice(g: &Game) -> Option<crate::servers::Site> {
+pub(crate) fn current_ice(g: &Game) -> Option<crate::servers::Site> {
     let run = g.run.as_ref()?;
     if let Some(e) = &run.encounter {
         return Some(e.site);
@@ -236,6 +239,25 @@ impl Encoder {
             .find_map(|(i, &(id, row))| (key == id).then_some((i as i16 + 1, row)))
             .unwrap_or_default()
     }
+    /// Upgrade just the current packed row. The selected live action must
+    /// also become the next observation's previous action for this seat.
+    pub fn enrich(
+        &mut self,
+        game: &Game,
+        menu: &[Action],
+        words: &mut [i16],
+    ) -> Result<(), &'static str> {
+        if self.legacy_replay || self.choices.len() != menu.len() {
+            return Err("Incompatible live action rows");
+        }
+        crate::live::enrich(game, menu, words)?;
+        let start = 52 + 32 * words[0] as usize;
+        self.choices
+            .as_flattened_mut()
+            .copy_from_slice(&words[start..start + ACTION * menu.len()]);
+        Ok(())
+    }
+
     pub fn encode(
         &mut self,
         g: &Game,

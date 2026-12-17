@@ -528,7 +528,9 @@ pub(crate) fn after_ice_rez(g: &mut Game, mut site: Site) -> Result<(), &'static
 }
 
 pub(crate) fn after_barry(g: &mut Game, site: Site) -> Result<(), &'static str> {
-    crate::approach::thunderbolt(g, site)?;
+    if crate::approach::thunderbolt(g, site)? {
+        return Ok(());
+    }
     if crate::approach::brasilia::offer(g, site)? {
         return Ok(());
     }

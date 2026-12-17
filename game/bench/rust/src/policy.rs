@@ -32,7 +32,10 @@ pub(super) fn stream(
     mut output: impl Write,
 ) -> Result<(), String> {
     let width = spec.parallel.min(spec.games);
-    let magic = MAGIC + 2 * u32::from(provisional) + u32::from(spec.forced_passes);
+    let magic = MAGIC
+        + 4 * u32::from(spec.live_ice)
+        + 2 * u32::from(provisional)
+        + u32::from(spec.forced_passes);
     let terminal = if spec.forced_passes { 4 } else { 3 };
     let mut slots: Vec<Option<Slot>> = (0..width).map(|_| None).collect();
     let lists: Vec<_> = pairs.iter().map(registrations).collect();
@@ -85,6 +88,9 @@ pub(super) fn stream(
                 row.previous[g.side as usize],
                 &mut words,
             );
+            if spec.live_ice {
+                encoder.enrich(g, &row.menu, &mut words)?;
+            }
             std::mem::swap(&mut row.actions, &mut encoder.choices);
             push(&mut buf, &[row.deal as u32, words.len() as u32]);
             for &v in &words {

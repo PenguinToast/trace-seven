@@ -4,9 +4,11 @@ import { cards } from '../../catalog.ts'
 import type { Match } from '../../engine.ts'
 import type { View } from '../../types.ts'
 import { encode } from '../neural/encode2.ts'
+import { enrich } from './live.ts'
 
 const ids = new Map(Object.keys(cards).sort().map((id, i) => [id, i + 1]))
 export const COMPACT_PROFILE = 'manual-compact-2'
+export const LIVE_PROFILE = 'manual-compact-3'
 export const POLICY_MAGIC = 0x37545003
 
 export function forcedPasses(game: Match, steps: number) {
@@ -86,6 +88,12 @@ export function compact(v: View, opponent: Readonly<Record<string, number>>, pre
     }
   })
   return { state, board: faces, actions }
+}
+
+export function observation(v: View, opponent: Readonly<Record<string, number>>, previous?: readonly number[], liveIce = false) {
+  const row = compact(v, opponent, previous)
+  if (liveIce) enrich(v, row)
+  return row
 }
 
 export function words(row: ReturnType<typeof compact>) {

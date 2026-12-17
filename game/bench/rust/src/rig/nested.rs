@@ -340,8 +340,8 @@ pub(super) fn paid(g: &mut Game, slot: usize) -> Result<(), &'static str> {
         offer(g, Choice::Madani(slot));
         return Ok(());
     }
-    if g.resolving.is_some() {
-        return Err("Unsupported Gachapon removal order during a run event");
+    if g.resolving.is_some() && g.run.as_ref().is_none_or(|r| r.event_slot.is_none()) {
+        return Err("Unsupported Gachapon removal order outside a live run event");
     }
     let id = g.rig.pieces[slot].id;
     trash_source(g, slot);
@@ -376,11 +376,9 @@ pub(super) fn focus(g: &Game) -> Value {
 }
 
 fn other_offset(g: &Game) -> usize {
-    g.servers
-        .removed
-        .iter()
-        .filter(|&&id| card(id).side == Side::Runner)
-        .count()
+    // The event retains its original slot between earlier and later
+    // removals. Gachapon's set-aside cards follow all of them.
+    crate::run::other_cards(g, Side::Runner).count()
 }
 
 fn install(g: &Game, id: CardId, discount: i16) -> Option<Action> {
@@ -1080,6 +1078,46 @@ mod tests {
         assert_eq!(
             g.discard[RUNNER],
             ["cupellation", "muse", "propeller"].map(|name| id(name).unwrap())
+        );
+    }
+
+    #[test]
+    fn gachapon_preserves_the_played_event_between_past_and_new_removals() {
+        let mut g = test_game(Side::Runner, &["gachapon", "jailbreak"], 4, 15);
+        let earlier = id("devil_charm").unwrap();
+        let event = id("jailbreak").unwrap();
+        let cards = [
+            "sure_gamble",
+            "cleaver",
+            "muse",
+            "propeller",
+            "overclock",
+            "cupellation",
+        ]
+        .map(|name| id(name).unwrap());
+        g.deal.runner.deck = cards.to_vec();
+        g.servers.removed.push(earlier);
+        install_first(&mut g);
+        pass(&mut g);
+        pass(&mut g);
+        install_first(&mut g);
+        pick(&mut g, |a| a.mode == Some("hq"));
+        assert_eq!(g.phase, Phase::Initiation);
+        pick(&mut g, |a| a.id == id("gachapon").ok());
+        assert!(
+            menu(&g)
+                .iter()
+                .any(|a| a.id == Some(cards[1]) && a.other == Some(3))
+        );
+        pick(&mut g, |a| a.mode == Some("decline"));
+        for i in [2, 4, 6] {
+            pick(&mut g, |a| a.other == Some(i));
+        }
+        assert_eq!(g.phase, Phase::Initiation);
+        assert_eq!(crate::run::event_slot(&g), 1);
+        assert_eq!(
+            crate::run::other_cards(&g, Side::Runner).collect::<Vec<_>>(),
+            [earlier, event, cards[1], cards[3], cards[5]]
         );
     }
 

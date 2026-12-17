@@ -171,7 +171,7 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
     // Even a mandatory skip names the event. The event-specific prompt
     // (for instance sabotage after a successful run) has not opened yet.
     if g.effect.event_toll.is_some() {
-        if name == "overclock" {
+        if matches!(name, "overclock" | "concerto" | "aircheck" | "trick_shot") {
             return json!({"id":name,"counters":{"credit":g.effect.credits}});
         }
         return json!({"id":name});

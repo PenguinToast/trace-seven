@@ -262,18 +262,25 @@ pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static s
     if ice {
         servers::check_ice_rez(g, id)?;
         g.servers.get_mut(site).unwrap().rezzed = true;
-        if card(id).id == "stavka" && matches!(offer.ice, Some(crate::approach::AfterTrash::Fired))
-        {
-            g.run.as_mut().ok_or("Missing Ob run")?.ob_rez = Some(offer);
+        if card(id).id == "stavka" {
+            if let Some(run) = g.run.as_mut() {
+                if matches!(offer.ice, Some(crate::approach::AfterTrash::Fired)) {
+                    run.ob_rez = Some(offer);
+                }
+            } else {
+                g.identity.ob_rez = Some(offer);
+            }
         }
         servers::after_ice_rez(g, site)?;
-        if let Some(run) = &mut g.run
-            && run.ob_rez.is_some()
-        {
+        let pending = match g.run.as_mut() {
+            Some(run) => &mut run.ob_rez,
+            None => &mut g.identity.ob_rez,
+        };
+        if pending.is_some() {
             if g.phase == Phase::IceRez && g.servers.rez_offer == Some(site) {
                 return Ok(());
             }
-            run.ob_rez = None;
+            *pending = None;
         }
     } else {
         servers::roots::rez(g, site, 0)?;

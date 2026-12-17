@@ -96,7 +96,9 @@ pub(crate) fn available(g: &Game, site: Site) -> bool {
 
 pub(super) fn offer(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if available(g, site) {
-        if (g.phase != Phase::ApproachIce && g.run.as_ref().is_none_or(|r| r.ob_rez.is_none()))
+        if (g.phase != Phase::ApproachIce
+            && g.identity.ob_rez.is_none()
+            && g.run.as_ref().is_none_or(|r| r.ob_rez.is_none()))
             || g.identity.ob.is_some()
         {
             return Err("Unsupported nested sacrifice on rez");
@@ -122,6 +124,15 @@ pub(crate) fn choose(g: &mut Game, source: Site, a: Action) -> Result<(), &'stat
         return Ok(());
     };
     let p = g.servers.get(source).ok_or("Missing ice source")?;
+    // Stavka still offers to trash outside a run. The resulting strength
+    // bonus is run-scoped and Ob has already consumed its once-per-turn use.
+    if g.run.is_none() && g.identity.ob_rez.is_some() && card(p.id).id == "stavka" {
+        if g.identity.corp_used != Some(g.serial) {
+            return Err("Unsupported unspent Ob during Stavka rez");
+        }
+        crate::servers::roots::trash_installed(g, site);
+        return Ok(());
+    }
     let after = match card(p.id).id.as_str() {
         "stavka" => AfterTrash::Stavka(p.instance),
         "anvil" => AfterTrash::Anvil(p.instance),

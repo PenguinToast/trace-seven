@@ -16,7 +16,7 @@ pub struct Run {
     pub(crate) encounters: usize,
     pub(crate) free_agendas: Vec<CardId>,
     // Cards removed during a run are placed after its resolving event.
-    event_slot: Option<usize>,
+    pub(crate) event_slot: Option<usize>,
     // The public run balance includes event credits. Track the temporary
     // bad-publicity portion separately for manual allocation.
     pub credits: i16,
@@ -28,6 +28,8 @@ pub struct Run {
     pub(crate) helia_used: bool,
     pub(crate) fire: Option<(CardId, usize)>,
     pub(crate) standalone: bool,
+    // An off-run breach can suspend the original run's final consequences.
+    pub(crate) suspended: Option<Box<Run>>,
     // A single Détente access has neither a run nor a breach. Use the
     // access queue for payment and reactions only.
     pub(crate) direct_hq: bool,
@@ -52,6 +54,9 @@ pub struct Run {
     pub total: usize,
     pub index: usize,
     pub encounter: Option<crate::encounter::Encounter>,
+    // The current approach, including movement. A removed card no longer
+    // has a public board address even when another ice takes its old slot.
+    pub(crate) approached_ice: Option<u32>,
     // Backup Plan marks a physical installation, not a title or server slot.
     pub(crate) last_ice: Option<u32>,
     pub(crate) retry_ice: Option<u32>,
@@ -61,6 +66,7 @@ pub struct Run {
     pub(crate) mitra: Option<crate::approach::mitra::Prompt>,
     pub(crate) vacated: bool,
     pub(crate) ob_rez: Option<crate::identity::ob::Offer>,
+    pub(crate) window_target: Option<u32>,
     // Payment is complete while an outside-pool spend trigger is resolving.
     paid_access: bool,
     approach_order: Vec<crate::servers::Site>,
@@ -99,6 +105,7 @@ pub struct Run {
     // Thunderbolt grants one additional row per rez to that physical
     // installation until this run ends, including repeat encounters.
     pub(crate) thunderbolt: Vec<u32>,
+    pub(crate) thunder_order: Option<crate::approach::ThunderOrder>,
     pub(crate) weakened_ice: Vec<u32>,
     pub(crate) access_lock: bool,
     pub(crate) approached: bool,
@@ -446,8 +453,12 @@ pub(crate) fn finish(g: &mut Game) {
     if g.run.as_ref().is_some_and(|r| r.standalone) {
         // A click ability can start a breach outside a run. The access
         // queue is shared, but this is not a new run-end timing window.
-        g.run = None;
-        crate::effects::finish(g);
+        g.run = g.run.take().unwrap().suspended.map(|outer| *outer);
+        if g.run.is_some() {
+            finish(g);
+        } else {
+            crate::effects::finish(g);
+        }
         return;
     }
     g.servers.subscriptions.clear();
@@ -493,6 +504,12 @@ pub(crate) fn finish(g: &mut Game) {
 
 pub(crate) fn complete_end(g: &mut Game) {
     crate::breakers::finish(g);
+    if let Some(first) = g.rig.pending_zahya.take() {
+        g.run = Some(*first);
+        g.rig.ending_run = true;
+        crate::identity::ask_zahya(g);
+        return;
+    }
     g.run = None;
     if g.resolving.is_some_and(|id| card(id).id == "direct_access") {
         g.side = Side::Runner;
@@ -865,8 +882,19 @@ pub(crate) fn direct_hq(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(crate) fn standalone_rd(g: &mut Game) -> Result<(), &'static str> {
-    let rd = g.servers.iter().find(|s| s.id == "rd").unwrap();
-    if rd
+    standalone_breach(g, "rd")
+}
+
+pub(crate) fn follow_up_hq(g: &mut Game) -> Result<(), &'static str> {
+    if g.run.as_ref().is_none_or(|r| !r.ended || r.standalone) {
+        return Err("Invalid Virtuoso follow-up");
+    }
+    standalone_breach(g, "hq")
+}
+
+fn standalone_breach(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
+    let target = g.servers.iter().find(|s| s.id == server).unwrap();
+    if target
         .root
         .iter()
         .any(|p| p.rezzed && matches!(card(p.id).id.as_str(), "flagship" | "adrian_seis"))
@@ -874,10 +902,11 @@ pub(crate) fn standalone_rd(g: &mut Game) -> Result<(), &'static str> {
         return Err("Unsupported restricted standalone breach");
     }
     g.run = Some(Run {
-        server: "rd",
+        server,
+        suspended: g.run.take().map(Box::new),
         standalone: true,
         central: 1,
-        roots: (0..rd.root.len()).collect(),
+        roots: (0..target.root.len()).collect(),
         ..Run::default()
     });
     crate::effects::breach::begin(g)

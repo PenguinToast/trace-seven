@@ -44,7 +44,7 @@ pub(in crate::corp) fn collect(
         let applies = match card(p.id).id.as_str() {
             "phat_gioan_baotixita" => phat,
             "djupstad_grid" | "malapert_data_vault" | "tucana" => site.0 == server,
-            "magistrate_revontulet" | "the_powers_that_be" => true,
+            "magistrate_revontulet" | "the_powers_that_be" | "vera_ivanovna_shuyskaya" => true,
             _ => false,
         };
         if applies {
@@ -175,6 +175,11 @@ fn fire(g: &mut Game, index: usize) -> Result<(), &'static str> {
                     }
                 }
                 "magistrate_revontulet" => g.credits[1] = (g.credits[1] - 3).max(0),
+                "vera_ivanovna_shuyskaya" if !g.deal.runner.hand.is_empty() => {
+                    roots::vera_score(g, site);
+                    return Ok(());
+                }
+                "vera_ivanovna_shuyskaya" => {}
                 "the_powers_that_be" => return install(g, id, Pick::Powers(site, None)),
                 "tucana" => {
                     research::offer(g, id, Some(site));

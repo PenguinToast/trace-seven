@@ -74,6 +74,8 @@ pub(super) fn installed(
                     ))
         });
     let az = super::az_applies(g, id) && g.rig.az_discount != Some(g.serial);
+    let hiram = card(id).kind == Kind::Hardware
+        && card(g.identities[RUNNER]).id == "hiram_0mission_svensson_shadow_of_the_past";
     let environment = matches!(card(id).kind, Kind::Program | Kind::Hardware)
         && g.rig
             .pieces
@@ -100,6 +102,7 @@ pub(super) fn installed(
         return Err("Unsupported additional Topan install reaction");
     }
     if !topan
+        && !hiram
         && !virus_trigger
         && !environment
         && !az
@@ -177,7 +180,8 @@ pub(super) fn installed(
             || g.rig.offer.is_some_and(|offer| {
                 let source = card(offer.source).id.as_str();
                 match card(id).id.as_str() {
-                    "azimat" => source.starts_with("arissana_"),
+                    "azimat" => source.starts_with("arissana_") || source == "simulchip",
+                    "cupellation" => source == "simulchip",
                     "rising_tide" => source == "self_modifying_code",
                     "simulchip" => source == "pantograph",
                     _ => false,
@@ -243,7 +247,7 @@ pub(super) fn installed(
     {
         g.rig.triggers.push(super::Trigger::Installed(i));
     }
-    if az || topan {
+    if az || topan || hiram {
         g.rig.triggers.push(super::Trigger::Identity);
     }
     for (n, p) in g.rig.pieces.iter().enumerate() {

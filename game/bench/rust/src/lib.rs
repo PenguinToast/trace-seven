@@ -9,6 +9,7 @@ pub mod effects;
 pub mod encounter;
 pub mod game;
 pub mod identity;
+pub mod live;
 pub mod menu;
 pub mod rig;
 pub mod run;

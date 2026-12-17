@@ -4,7 +4,7 @@
 use crate::catalog::{Registration, Side, card};
 use crate::deal::{CardId, Chance};
 use crate::game::{Action, Game, Phase};
-use crate::tensor::{ACTION, Encoder, LEGACY_PROFILE, PROFILE, registrations};
+use crate::tensor::{ACTION, Encoder, LEGACY_PROFILE, LIVE_PROFILE, PROFILE, registrations};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -566,6 +566,9 @@ fn tensor_profile(header: &Value) -> Result<Option<&'static str>, &'static str> 
         (None | Some(Value::Bool(false)), None) => Ok(None),
         (Some(Value::Bool(true)), None) => Ok(Some(LEGACY_PROFILE)),
         (Some(Value::Bool(true)), Some(profile)) if profile == PROFILE => Ok(Some(PROFILE)),
+        (Some(Value::Bool(true)), Some(profile)) if profile == LIVE_PROFILE => {
+            Ok(Some(LIVE_PROFILE))
+        }
         (Some(Value::Bool(true)), Some(profile)) if profile == LEGACY_PROFILE => {
             Ok(Some(LEGACY_PROFILE))
         }
@@ -610,6 +613,7 @@ fn tensor_words(
 
 #[derive(Default)]
 struct TensorReplay {
+    live_ice: bool,
     encoder: Encoder,
     lists: Vec<[i16; FACE]>,
     previous: [Option<[i16; ACTION]>; 2],
@@ -624,7 +628,7 @@ impl TensorReplay {
         choice: usize,
         expected: &[i16],
         check: &mut Checks,
-    ) {
+    ) -> Result<(), &'static str> {
         let seat = g.side as usize;
         self.native.clear();
         self.encoder.encode(
@@ -634,10 +638,14 @@ impl TensorReplay {
             self.previous[seat],
             &mut self.native,
         );
+        if self.live_ice {
+            self.encoder.enrich(g, actions, &mut self.native)?;
+        }
         // Like the policy wire, remember the native selection for this seat.
         // No expected words or referee fields enter the next observation.
         self.previous[seat] = Some(self.encoder.choices[choice]);
         check.tensor(expected, &self.native, g, actions);
+        Ok(())
     }
 }
 
@@ -784,6 +792,7 @@ impl Replay {
                 .chain((2..=runner.copies.len()).rev())
                 .collect(),
             tensors: profile.map(|profile| TensorReplay {
+                live_ice: profile == LIVE_PROFILE,
                 encoder: Encoder::for_replay(profile),
                 lists: registrations(&[corp, runner]),
                 ..TensorReplay::default()
@@ -925,7 +934,8 @@ pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
                         *replay = None;
                     } else {
                         if let (Some(t), Some(words)) = (&mut game.tensors, expected) {
-                            t.check(&game.game, &game.actions, choice, &words, &mut check);
+                            t.check(&game.game, &game.actions, choice, &words, &mut check)
+                                .map_err(error)?;
                         }
                         game.pending_choice = activity;
                         if let Err(reason) = game.apply(choice) {
