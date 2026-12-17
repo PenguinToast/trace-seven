@@ -14,7 +14,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from collect import positive
 from controls import runtime_identity
-from fork_curve import barrier_log, barrier_setting, initial_panel
+from fork_curve import barrier_log, barrier_setting, check_temperature, initial_panel, past_temperature
 from hazard import MODES
 from panel import digest
 from model import Policy, load, save, schema
@@ -47,7 +47,8 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
              scratch_hazard='none', imitation_hazard='none', scratch_gae=.8, imitation_gae=.8,
              scratch_milestones='none', imitation_milestones='none', scratch_routes=False, imitation_routes=False,
              scratch_ice=0., imitation_ice=0., scratch_pump_gae=False, imitation_pump_gae=False,
-             scratch_main_credit=None, imitation_main_credit=None, *, at=0, archive_lag=0, runner_barrier=0.):
+             scratch_main_credit=None, imitation_main_credit=None, *, at=0, archive_lag=0, runner_barrier=0.,
+             past_corp_temperature=1.):
     """Freeze the curriculum and opponent before observing any game results."""
     if total % block:
         raise ValueError('Use complete training blocks')
@@ -58,6 +59,9 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
     if not math.isfinite(scratch_style) or scratch_style < 0:
         raise ValueError('Use a finite nonnegative scratch style')
     barrier_setting(dict(runner_barrier=runner_barrier))
+    if (past_temperature(dict(past_corp_temperature=past_corp_temperature)) != 1.
+            and (scratch_style or scratch_ice or imitation_ice)):
+        raise ValueError('Do not mix frozen Corp temperature with other opponent interventions')
     if lane is not None and (lane not in LANES or (lane == 'scratch' and imitation_lr_scale != 1.)
                              or (lane == 'imitation' and scratch_style)):
         raise ValueError('Requested treatment does not apply to the selected lane')
@@ -96,6 +100,8 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
                         past=expected_past(start, block, at, archive_lag),
                         lr=rate * (1 + start / 16384) ** -.5,
                         evaluate=end == 4096 or end % 16384 == 0 or end == total)
+            if past_corp_temperature != 1. and step['past']:
+                step['past_corp_temperature'] = past_corp_temperature
             if scratch_style and lane == 'scratch' and step['past']:
                 step['past_style'] = scratch_style
             if routes[lane]:
@@ -163,13 +169,14 @@ def anchor(parent, at, block, fixed, spec, *, new_rival=False):
     return result
 
 
-def stats(lines, gae=None, pump_gae=False, main_credit=None, runner_barrier=0.):
+def stats(lines, gae=None, pump_gae=False, main_credit=None, runner_barrier=0., past_corp_temperature=1.):
     records = [json.loads(line) for line in lines if line.startswith('{')]
     games = [row for row in records if 'ordinary_finishes' in row]
     reports = [row['ppo'] for row in records if 'ppo' in row]
     if not games or not reports or 'peak_MiB' not in records[-1]:
         raise RuntimeError('Malformed training log')
     try:
+        check_temperature(records, past_corp_temperature)
         exploration = barrier_log(records, runner_barrier)
     except ValueError as exc:
         raise RuntimeError(str(exc)) from exc
@@ -262,7 +269,11 @@ def verified_block(path, fixed, step, previous):
     barrier = barrier_setting(fixed)
     if any(barrier_setting(r) != barrier for r in (step, metrics)):
         raise ValueError(f'Unexpected Runner barrier for {path}')
-    summary = stats(lines, step.get('gae', .8), step.get('pump_gae', False), step.get('main_credit'), barrier)
+    expected_temp = past_temperature(fixed) if step['past'] else 1.
+    if any(past_temperature(row) != expected_temp for row in (step, metrics)):
+        raise ValueError(f'Unexpected frozen Corp temperature for {path}')
+    summary = stats(lines, step.get('gae', .8), step.get('pump_gae', False), step.get('main_credit'),
+                    barrier, expected_temp)
     block = step['end'] - step['start']
     if (any(metrics.get(k) != v for k, v in {**step, **summary}.items())
             or summary['scheduled'] != block or not 0 <= summary['incomplete'] <= .005 * block
@@ -288,6 +299,7 @@ def verified_block(path, fixed, step, previous):
     progress = dict(initial=fixed['progress'], fade=start + fixed['fade'], start=start)
     if (metadata.get('teacher_free') is not (step['lane'] == 'scratch')
             or metadata.get('games') != step['end'] or not state.get('optimizer')
+            or past_temperature(metadata) != expected_temp
             or 'average' in metadata or metadata.get('inference_only')
             or metadata.get('progress_schedule') != progress or metadata.get('belief_mode') != 'shared'
             or (step.get('past_style') and not metadata.get('used_past_style'))
@@ -436,8 +448,11 @@ def run(args):
                     args.scratch_milestones, args.imitation_milestones, args.scratch_routes, args.imitation_routes,
                     args.scratch_ice, args.imitation_ice, args.scratch_pump_gae, args.imitation_pump_gae,
                     args.scratch_main_credit, args.imitation_main_credit,
-                    at=args.at, archive_lag=args.archive_lag, runner_barrier=args.runner_barrier)
+                    at=args.at, archive_lag=args.archive_lag, runner_barrier=args.runner_barrier,
+                    past_corp_temperature=args.past_corp_temperature)
     steps = [s for s in plan if s['start'] >= args.at]
+    if args.past_corp_temperature != 1. and not any('past_corp_temperature' in step for step in steps):
+        raise ValueError('Temperature requires scheduled games with a frozen Corp opponent')
     if args.scratch_style and not any('past_style' in step for step in steps):
         raise ValueError('Schedule at least one block against a frozen Scratch opponent')
     if (args.scratch_ice or args.imitation_ice) and not any('past_ice_style' in step for step in steps):
@@ -472,6 +487,8 @@ def run(args):
         fixed['imitation_lr_scale'] = args.imitation_lr_scale
     if args.scratch_style:
         fixed['scratch_style'] = args.scratch_style
+    if args.past_corp_temperature != 1.:
+        fixed['past_corp_temperature'] = args.past_corp_temperature
     if args.runner_barrier:
         fixed['runner_barrier'] = args.runner_barrier
     for lane in lanes:
@@ -655,13 +672,16 @@ def run(args):
                     if args.from_run:
                         past_hash = digest(past_file)
                 train += ['--opponent', 'league', '--past', past_file]
+                if 'past_corp_temperature' in step:
+                    train += ['--past-corp-temperature', step['past_corp_temperature']]
                 if 'past_style' in step:
                     train += ['--past-style', step['past_style']]
                 if 'past_ice_style' in step:
                     train += ['--past-ice-style', step['past_ice_style']]
             invoke('train.py', train, log)
             result = stats(log.read_text(encoding='utf8').splitlines(), step.get('gae', .8),
-                           step.get('pump_gae', False), step.get('main_credit'), args.runner_barrier)
+                           step.get('pump_gae', False), step.get('main_credit'), args.runner_barrier,
+                           past_temperature(step))
             if args.from_run:
                 if digest(past_file) != past_hash:
                     raise RuntimeError(f'Frozen opponent changed during training: {past_file}')
@@ -680,6 +700,7 @@ def run(args):
                     state['metadata']['games'] != end or state['config'] != expected or
                     state['metadata'].get('main_credit') != step.get('main_credit') or
                     state['metadata'].get('pump_gae', False) is not step.get('pump_gae', False) or
+                    past_temperature(state['metadata']) != past_temperature(step) or
                     barrier_setting(state['metadata']) != args.runner_barrier or
                     (args.runner_barrier and state['metadata'].get('used_runner_barrier') is not True) or
                     (step.get('past_ice_style') and not state['metadata'].get('used_past_ice_style'))):
@@ -732,6 +753,8 @@ def arguments(argv=None):
                         help='multiply only the imitation PPO learning rate')
     parser.add_argument('--scratch-style', type=float, default=0.,
                         help='vary the frozen Scratch Corp opponent during league training only')
+    parser.add_argument('--past-corp-temperature', type=float, default=1.,
+                        help='temperature of the frozen training opponent in its Corp games')
     parser.add_argument('--runner-barrier', type=float, default=0.,
                         help='legal-move log-barrier loss on Runner main actions in each trained lane')
     for lane in LANES:

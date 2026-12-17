@@ -1,8 +1,11 @@
 """Isolation of the optional training-only frozen Corp styles."""
+from contextlib import nullcontext, redirect_stderr
+import io
 from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import torch
@@ -12,6 +15,7 @@ from arena import _decide, play
 from styles import CorpStyles, assignment, prevalence
 from test_arena import Counter
 from test_learning import observation
+from train import arena_config, arguments
 
 
 class StyleTest(unittest.TestCase):
@@ -49,6 +53,65 @@ class StyleTest(unittest.TestCase):
         self.assertEqual(moves, [1, 0])
         self.assertEqual(list(pending), [(1, 'corp')])
         self.assertAlmostEqual(pending[1, 'corp'][0][1], -np.log(3), places=6)
+
+    def test_frozen_corp_temperature_only_changes_one_pilot_and_seat(self):
+        class Biased(Counter):
+            def forward(self, *args, **kwargs):
+                logits, *rest = super().forward(*args, **kwargs)
+                logits[:, 0] = 1.
+                return logits, *rest
+
+        models = dict(net=Biased(self.spec), past=Biased(self.spec))
+        jobs = [dict(index=i, corp=c, runner=r) for i, (c, r) in enumerate([
+            ('past', 'net'), ('net', 'past'), ('net', 'net'), ('net', 'net'), ('past', 'net')])]
+
+        def rollout(*options):
+            args = arguments(['ppo', '--output', 'out.pt', '--opponent', 'league', '--past', 'lag.pt', *options])
+            batch = [dict(i=i, side=side, pilot=jobs[i][side], row=observation(1 if i == 4 else 2,
+                          side=int(side == 'runner')).tobytes())
+                     for i, side in enumerate(['corp', 'runner', 'corp', 'runner', 'corp'])]
+            replies = iter([dict(batch=batch, results=[]),
+                            dict(batch=[], results=[dict(i=i, winner='runner') for i in range(len(jobs))])])
+            moves = []
+
+            def simulator(command, config, jobs, pool):
+                self.assertNotIn('pastCorpTemperature', config)
+                return nullcontext(SimpleNamespace(remaining=[1], receive=lambda w: next(replies),
+                                                   send=lambda w, answers: moves.extend(answers)))
+
+            # The same quantile lies between sigmoid(1) and sigmoid(2).
+            with patch('arena._draws', lambda seats, _: np.full(len(seats), .8, dtype=np.float32)):
+                _, traces = play(arena_config(args), jobs, models, True, record=True,
+                                 simulator=simulator, record_menu=True)
+            return moves, traces
+
+        normal, reference = rollout()
+        cooled, traces = rollout('--past-corp-temperature', '.5')
+        self.assertEqual(normal, [1, 1, 1, 1, 0])
+        self.assertEqual(cooled, [0, 1, 1, 1, 0])
+        self.assertEqual([t.job for t in traces], [2, 3])
+        for baseline, actual in zip(reference, traces, strict=True):
+            for expected, item in zip(baseline[0], actual[0], strict=True):
+                np.testing.assert_array_equal(expected, item)
+            self.assertAlmostEqual(actual[0][1], -np.log1p(np.exp(1)), places=6)
+
+    def test_temperature_requires_separate_sampled_training_opponent(self):
+        models = dict(net=self.net, past=Counter(self.spec))
+        for sample, record, pilots in [(False, True, models), (True, False, models),
+                                       (True, True, dict(net=self.net)),
+                                       (True, True, dict(net=self.net, past=self.net))]:
+            with self.assertRaisesRegex(ValueError, 'temperature'):
+                play(dict(pastCorpTemperature=.5), [self.job], pilots, sample, record=record)
+        base = ['ppo', '--output', 'out.pt', '--past', 'lag.pt', '--opponent', 'past']
+        flag = '--past-corp-temperature'
+        self.assertEqual(vars(arguments(base)), vars(arguments(base + [flag, '1'])))
+        for extra in ([flag, '0'], [flag, '-1'], [flag, 'nan'], [flag, 'inf'],
+                      [flag, '.5', '--past-style', '1'], [flag, '.5', '--past-ice-style', '1']):
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                arguments(base + extra)
+        for mode in (['ppo', '--output', 'out.pt'], ['eval', '--checkpoint', 'net.pt']):
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                arguments(mode + [flag, '.5'])
 
     def test_postgame_prevalence_uses_one_menu_per_turn(self):
         row = np.zeros(52 + 4*21 + 24, dtype=np.int16)

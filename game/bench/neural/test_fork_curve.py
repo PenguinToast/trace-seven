@@ -20,6 +20,17 @@ def write(path, value):
 
 
 class ScheduleTest(unittest.TestCase):
+    def test_temperature_applies_only_to_frozen_opponents(self):
+        original = list(schedule(8192, 2048))
+        self.assertEqual(list(schedule(8192, 2048, past_corp_temperature=1.)), original)
+        self.assertEqual(list(schedule(8192, 2048, past_corp_temperature=.6)),
+                         [dict(s, past_corp_temperature=.6) if s['past'] else s for s in original])
+        for bad in [0., -1., True, float('nan'), float('inf')]:
+            with self.assertRaisesRegex(ValueError, 'temperature'):
+                list(schedule(8192, 2048, past_corp_temperature=bad))
+        with self.assertRaisesRegex(ValueError, 'temperature'):
+            list(schedule(8192, 2048, past_corp_temperature=.6, scratch_ice=2.))
+
     def test_runner_barrier_is_shared_and_zero_preserves_existing_plans(self):
         cli = ['out', '--imitation', 'seed', '--rival', 'frozen', '--deals', 'branch']
         self.assertEqual(arguments(cli).runner_barrier, 0.)
@@ -137,6 +148,42 @@ class ForkTest(unittest.TestCase):
                 all_rows.extend(rows)
             write(target / 'report.json', evaluate(all_rows, games=4, details=True))
         write(root / (name + '-dev.json'), summary)
+
+    def test_temperature_changes_first_games_but_never_the_frozen_corp(self):
+        for root, amount in [(self.base, 1.), (self.fork, .6)]:
+            plan = read(root / 'experiment.json')
+            fixed = plan['fixed']
+            fixed.pop('scratch_style', None)
+            fixed.pop('imitation_lr_scale', None)
+            fixed['lane'] = 'scratch'
+            setting = dict(past_corp_temperature=amount) if amount != 1. else {}
+            fixed.update(setting)
+            steps = plan['steps'] = [s for s in plan['steps'] if s['lane'] == 'scratch']
+            for step in steps:
+                block = root / f"scratch-{step['end']:06d}.json"
+                body = read(block)
+                for row in [step, body]:
+                    row.pop('past_style', None)
+                    row.update(setting)
+                pin = self.anchor['past' if step['start'] == 16 else 'models']['scratch']
+                log = block.with_suffix('.log')
+                write(block, dict(body, past_sha256=pin, log=log.name))
+                records = [dict(teacher_free=True, used_past_corp_temperature=amount != 1., **setting)]
+                records.extend(dict(ordinary_finishes=4, schedule=h, **setting,
+                                    rollout_sha256=('a' if amount == 1. else 'b')*64) for h in body['assignments'])
+                log.write_text(''.join(json.dumps(r) + '\n' for r in records))
+            write(root / 'experiment.json', plan)
+        report = compare(self.base, self.fork)['lanes']['scratch']
+        self.assertEqual(report['opponents'], ['e'*64, 'a'*64])
+        records[-1].pop('past_corp_temperature')
+        log.write_text(''.join(json.dumps(r) + '\n' for r in records))
+        with self.assertRaisesRegex(ValueError, 'temperature'):
+            compare(self.base, self.fork)
+        records[-1].update(setting)
+        log.write_text(''.join(json.dumps(r) + '\n' for r in records))
+        write(block, dict(read(block), past_sha256='b'*64))
+        with self.assertRaisesRegex(ValueError, 'pinned Corp'):
+            compare(self.base, self.fork)
 
     def test_both_interventions_or_one_lanes_paired_deal_intervals(self):
         report = compare(self.base, self.fork)

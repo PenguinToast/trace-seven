@@ -349,3 +349,9 @@ python -B bench/neural/distill_trial.py .neural/distill-history-v6 .neural/disti
 ```
 
 The comparison requires matching schedule, experiment, parent game count, source observation profile, training simulator fingerprint, PyTorch version, split and fit parameters. Within each lane both variants must also use exactly the same action archive, including its recovered games. The fit checks the simulator again before saving. Freeze the source directory and runtime throughout. The evaluator holds ten panels on one development suite with one set of controls. It compares direct copies, students and full ancestors separately.
+
+### Training against a sharper frozen Corp
+
+Use `--past-corp-temperature 0.6` in `train.py ppo` or `scale.py` to sharpen a frozen Corp opponent during training. The default is 1. The option requires sampled play against a separate opponent and excludes the other opponent styles. It leaves the frozen Runner, learner action probabilities, validation and all controls unchanged.
+
+For the paired Scratch comparison, run `scale.py` twice with the same source, control directory, seed and development deals. Use `--lane scratch --from-run .neural/long-e --at 131072 --total 135168 --games 1024 --deals pace-a`. Include the nondefault temperature only in the second invocation and use `--initial-panels` from the first. Compare the two output directories with `fork_curve.py`. With two 2,048-game blocks both arms can face exactly the same frozen weights at 129,024 and 131,072. The comparison checks both opponent hashes and the recorded per-rollout settings. Actual sampled moves can differ immediately.
