@@ -67,6 +67,7 @@ pub(crate) fn suppressible(ice: CardId) -> bool {
             card(ice).id.as_str(),
             "virtual_service_agent"
                 | "boto"
+                | "biawak"
                 | "grubber"
                 | "paywall"
                 | "seraph"
@@ -238,10 +239,19 @@ pub(super) fn purge_listener(g: &mut Game, i: usize) {
     }
 }
 
+pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str> {
+    return_from_ice(g, i)?;
+    if g.rig.memory() > g.rig.max_memory() || usize::from(g.core) > g.rig.hand_limit() {
+        return Err("Unsupported Runner limit change on return");
+    }
+    Ok(())
+}
+
+/// The encounter caller enforces memory before firing another subroutine.
 /// Returning a program to grip does not satisfy Simulchip's trash condition.
 /// Cupellation itself returns. Its faceup, uninstalled Corp card is archived
 /// once by remove_source, just as when the host leaves by any other means.
-pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str> {
+pub(crate) fn return_from_ice(g: &mut Game, i: usize) -> Result<(), &'static str> {
     let p = &g.rig.pieces[i];
     if (p.host.is_some() && !required(p.id))
         || !p.extra_hosts.is_empty()
@@ -267,9 +277,6 @@ pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str>
         e.bonus -= contribution(p, e.site);
     }
     let id = super::remove_source(g, i);
-    if g.rig.memory() > g.rig.max_memory() || usize::from(g.core) > g.rig.hand_limit() {
-        return Err("Unsupported Runner limit change on F2P return");
-    }
     if card(id).id == "nanuq" {
         g.servers.removed.push(id);
     } else {

@@ -2013,6 +2013,19 @@ mod tests {
     }
 
     #[test]
+    fn arissana_monkeywrench_updates_strength_inside_the_encounter() {
+        let mut g = encounter("palisade", &[]);
+        g.identities[1] = id("arissana_rocha_nahu_street_artist").unwrap();
+        g.deal.runner.hand = vec![id("monkeywrench").unwrap()];
+        let prior = encounter::strength(current(&g));
+        take(&mut g, "ability");
+        take(&mut g, "select");
+        take(&mut g, "select");
+        assert_eq!(g.phase, Phase::EncounterIce);
+        assert_eq!(encounter::strength(current(&g)), prior - 2);
+    }
+
+    #[test]
     fn gold_farmer_may_interrupt_a_full_break_after_the_first_activation() {
         let mut g = encounter("gold_farmer", &["curupira"]);
         current_mut(&mut g).reduction = 10;

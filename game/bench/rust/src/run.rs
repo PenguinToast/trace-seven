@@ -717,7 +717,11 @@ pub(crate) fn next(g: &mut Game) -> Result<(), &'static str> {
         let remaining = r.central + r.deferred_hq;
         r.central = remaining.min(r.hidden.len());
         r.deferred_hq = remaining - r.central;
-        r.total = r.index + r.roots.len() + r.central;
+    }
+    if r.flagship.is_none() {
+        // Access candidates are refreshed between cards. Hermes can
+        // remove a pending root during the prior card's steal reactions.
+        r.total = r.index + r.roots.len() + r.remaining.len() + r.central;
     }
     match r.remaining.len() + r.roots.len() + usize::from(r.central > 0) {
         0 => finish(g),

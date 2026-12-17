@@ -738,7 +738,7 @@ fn ice_price(g: &Game, id: CardId, extra: i16, suppressed: bool) -> Option<i16> 
         })
         .count() as i16;
     let fee = (c.cost? + extra + surcharge - reduction).max(0);
-    let discount = if c.id == "biawak" && crate::corp::can_forfeit(g) {
+    let discount = if !suppressed && c.id == "biawak" && crate::corp::can_forfeit(g) {
         10
     } else {
         0

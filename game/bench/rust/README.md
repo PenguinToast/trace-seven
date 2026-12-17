@@ -619,3 +619,11 @@ E59 fixes a skipped choice when trashing Yákov to pay for Azef Protocol with Ob
 For Vaporframe Fabricator, pay the access trash cost, switch to the Corp's eligible HQ installs and then restore Runner priority. The free install restricts the root at the attacked server while allowing ice. That case matched the full 1,516-step game. An install with further unsupported interruptions still goes to the referee. Each scored Sisyphus can prompt separately after passing ice. E59 matched both source orders and all nine combinations of decline, credits and HQ trash through the next movement choice. Those 18 scripted continuations share a prefix.
 
 E60 matched all 6,912 native-b games again. In native-c2 the accepted trajectories for Scratch rounds 0 and 1 matched all 864 games. Later rounds include unsupported interactions and a menu discrepancy when rezzing Biawak. Continue verifying the entire independent TypeScript trace before every update.
+
+### Mid-encounter installs and interruptions
+
+* E61 removes Biawak's optional forfeit and its affordability discount while Hush is attached. A Corp that can cover the full cost still has the normal rez.
+* E62 updates the current encounter's strength if Monkeywrench arrives after encounter entry. Losing a console to Anvil or F2P can require a program trash before resolving the next subroutine. Preserve temporary boosts and the original side through that choice. Negative maximum hand size from losing Marrow is checked at cleanup. Audrey's interruption after the ice leaves play shows movement.
+* The access count shown during steal reactions remains fixed if Hermes returns another root to HQ. Recount when advancing to the next access.
+
+The E62 verifier matched the complete, accepted replacement trajectories for all nine native-c2 disputes (8,299 steps). The same build replayed all 6,912 native-b games and 6,882 of 6,912 native-c2 games. Scratch had 11 explicit stops and Imitation 19. The combined check counted 11,552,224 matching steps with no mismatches or regressions. It returned a nonzero status because 30 games still need the referee. This replays accepted trajectories after fixes. It cannot estimate the unknown error rate of new Rust games.

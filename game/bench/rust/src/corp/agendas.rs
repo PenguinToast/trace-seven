@@ -730,9 +730,8 @@ fn hermes(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if let Some(r) = g.run.as_mut()
             && server == r.access_server()
         {
-            if r.roots.contains(&i) {
-                r.total -= 1;
-            }
+            // The visible access snapshot stays fixed during the current
+            // steal. Recount the remaining cards in run::next.
             r.roots.retain_mut(|k| {
                 if *k == i {
                     return false;

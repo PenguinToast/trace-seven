@@ -892,7 +892,10 @@ pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
         }
         crate::servers::check_ice_rez(g, action.id.unwrap())?;
         g.passed = false;
-        if card(action.id.unwrap()).id == "biawak" && crate::corp::can_forfeit(g) {
+        if card(action.id.unwrap()).id == "biawak"
+            && crate::corp::can_forfeit(g)
+            && !crate::rig::hosts::attached(g, site, "hush")
+        {
             if crate::servers::roots::grid_funds(g, site.0) > 0 {
                 return Err("Unsupported Mahkota payment after forfeit");
             }
@@ -1630,6 +1633,26 @@ mod tests {
         assert_eq!(g.credits, [initial[0] + 1, initial[1] - 1]);
         assert_eq!((g.phase, g.side), (Phase::Movement, Side::Runner));
         assert_eq!(g.run.as_ref().unwrap().passed_ice, 0);
+    }
+
+    #[test]
+    fn hush_blocks_biawak_forfeit_on_the_quote_and_at_payment() {
+        let mut g = approach(false);
+        let host = ("rd", true, 1);
+        *g.servers.get_mut(host).unwrap() = installed("biawak");
+        g.scored[0] = vec![id("vulnerability_audit").unwrap()];
+        g.points[0] = 3;
+        g.rig.pieces[0].id = id("hush").unwrap();
+        g.rig.pieces[0].host = Some(host);
+        g.credits[0] = 12;
+        pass(&mut g);
+        assert!(quote(&g, host, g.servers.get(host).unwrap()).is_none());
+        g.credits[0] = 14;
+        let action = quote(&g, host, g.servers.get(host).unwrap()).unwrap();
+        g.apply(action).unwrap();
+        assert!(g.servers.get(host).unwrap().rezzed);
+        assert_eq!((g.credits[0], g.points[0]), (0, 3));
+        assert_eq!(g.phase, Phase::ApproachIce);
     }
 
     #[test]

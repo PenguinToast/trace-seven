@@ -988,15 +988,19 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return Err("Unsupported hosted trash for Thunderbolt");
             }
             crate::rig::trash_source(g, i);
-            if g.rig.memory() > g.rig.max_memory() || usize::from(g.core) > g.rig.hand_limit() {
-                return Err("Unsupported Runner limit change after Thunderbolt");
-            }
         }
         Pending::TrashAny | Pending::TrashSupport | Pending::Sorocaban(_) => {
             if matches!(current(g).pending, Pending::Sorocaban(_)) {
                 current_mut(g).sorocaban_spent = true;
             }
-            crate::servers::roots::corp_trash(g, a.rig.unwrap())?;
+            let i = a.rig.unwrap();
+            if card(current(g).ice).id == "anvil" {
+                // Anvil instructs the Runner to trash their own card.
+                crate::rig::remove_modifier(g, i);
+                crate::rig::trash_source(g, i);
+            } else {
+                crate::servers::roots::corp_trash(g, i)?;
+            }
             if card(current(g).ice).id == "tyr" {
                 g.credits[0] += 3;
             }
@@ -1038,7 +1042,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             };
             g.deal.corp.deck.insert(pos, id);
         }
-        Pending::Bounce => crate::rig::hosts::return_to_grip(g, a.rig.unwrap())?,
+        Pending::Bounce => crate::rig::hosts::return_from_ice(g, a.rig.unwrap())?,
         Pending::InspectTop => {
             if a.answer == Some(true) {
                 g.deal.corp.deck.rotate_left(1);
@@ -1145,6 +1149,15 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         _ => unreachable!(),
     }
+    // Losing a memory provider interrupts the current subroutine before
+    // another arrow fires or the encounter's strength changes expire.
+    if g.rig.memory() > g.rig.max_memory() {
+        return crate::rig::encounter_memory(g);
+    }
+    finish_printed(g)
+}
+
+pub(crate) fn finish_printed(g: &mut Game) -> Result<(), &'static str> {
     current_mut(g).pending = Pending::None;
     g.side = Side::Runner;
     g.phase = Phase::EncounterIce;
@@ -3423,6 +3436,28 @@ mod tests {
     }
 
     #[test]
+    fn audrey_grip_trash_reactions_keep_movement_visible_after_crew_trashes_the_ice() {
+        let mut g = begin(equipped("palisade", &["arruaceiras_crew", "audrey_v2"]));
+        g.deal.runner.hand = vec![id("strike_fund").unwrap()];
+        select(&mut g, |a| a.ability_mode == Some("weaken"));
+        select(&mut g, |a| a.ability_mode == Some("trash"));
+        let pool = g.credits[1];
+        select(&mut g, |a| a.dynamic == Some("pump"));
+        select(&mut g, |a| a.hand == Some(0));
+        assert_eq!(g.phase, Phase::Damage);
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "movement"
+        );
+        select(&mut g, |a| a.answer == Some(true));
+        assert_eq!((g.phase, g.credits[1]), (Phase::EncounterIce, pool + 2));
+        assert_eq!(crate::breakers::strength(&g, 0), 0);
+        pass(&mut g);
+        pass(&mut g);
+        assert_eq!(g.phase, Phase::Movement);
+    }
+
+    #[test]
     fn crew_trash_closes_priority_without_firing_or_passing_the_ice() {
         let mut g = begin(equipped("palisade", &["arruaceiras_crew"]));
         let pool = g.credits[1];
@@ -3564,6 +3599,60 @@ mod tests {
             assert_eq!(g.credits[0], balance);
         }
         assert_eq!(g.credits[1], 5);
+    }
+
+    #[test]
+    fn losing_a_console_holds_subroutines_until_the_runner_frees_memory() {
+        for name in ["anvil", "f2p"] {
+            let mut g = equipped(name, &["hermes", "cleaver"]);
+            for program in ["cleaver", "cleaver", "buzzsaw", "buzzsaw"] {
+                let mut piece = g.rig.pieces[1].clone();
+                piece.id = id(program).unwrap();
+                g.rig.pieces.push(piece);
+            }
+            assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 5));
+            let mut g = begin(g);
+            crate::breakers::boost(&mut g, 1, 2);
+            fire(&mut g);
+            select(&mut g, |a| a.rig == Some(0));
+            assert_eq!(
+                (g.phase, g.side, g.tags),
+                (Phase::RigChoice, Side::Runner, 0)
+            );
+            assert_eq!(crate::rig::choice_phase(&g), "encounter-ice");
+            assert_eq!(crate::rig::focus_id(&g), None);
+            assert_eq!(current(&g).boosts[0], 2);
+            let options = menu(&g);
+            assert_eq!(options.len(), 5);
+            assert!(options.iter().enumerate().all(|(i, a)| {
+                a.kind == "select" && a.purpose == Some("trash") && a.rig == Some(i)
+            }));
+            g.apply(options[4]).unwrap();
+            assert_eq!((g.rig.memory(), g.rig.max_memory()), (4, 4));
+            assert_eq!(
+                (g.phase, g.tags),
+                (Phase::Movement, u8::from(name == "f2p"))
+            );
+            assert_eq!(g.discard[1].last().copied(), id("buzzsaw").ok());
+            assert_eq!(
+                g.deal.runner.hand.contains(&id("hermes").unwrap()),
+                name == "f2p"
+            );
+        }
+    }
+
+    #[test]
+    fn f2p_returns_marrow_and_fires_the_tag_before_discard_checks_negative_hand_size() {
+        let mut g = equipped("f2p", &["hermes"]);
+        g.rig.pieces[0].id = id("marrow").unwrap();
+        g.core = 6;
+        assert_eq!(g.hand_size(Side::Runner), 2);
+        let mut g = begin(g);
+        fire(&mut g);
+        select(&mut g, |a| a.rig == Some(0));
+        assert_eq!((g.phase, g.tags, g.winner), (Phase::Movement, 1, None));
+        assert_eq!(g.hand_size(Side::Runner), -1);
+        assert_eq!(g.deal.runner.hand, [id("marrow").unwrap()]);
     }
 
     #[test]

@@ -18,7 +18,7 @@ pub(crate) mod fire;
 pub(crate) mod heap;
 pub(crate) mod hosts;
 mod nested;
-pub(crate) use nested::{after_install as resume_paid_install, operation_memory};
+pub(crate) use nested::{after_install as resume_paid_install, encounter_memory, operation_memory};
 pub(crate) mod offers;
 mod plan;
 pub(crate) mod replacement;
@@ -1066,6 +1066,11 @@ fn place_paid(
         cupellation: None,
         boomerang: None,
     });
+    // The current encounter caches host modifiers on entry. A program
+    // installed during that window can also weaken a different layer.
+    if let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut()) {
+        e.bonus += hosts::contribution(g.rig.pieces.last().unwrap(), e.site);
+    }
     g.rig.nested.installed(g.rig.pieces.len() - 1);
     if g.resolving
         .is_some_and(|id| matches!(card(id).id.as_str(), "rigging_up" | "beta_build"))
@@ -2646,10 +2651,19 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         let heap = g.discard[RUNNER].len();
         g.discard[RUNNER].push(g.deal.runner.hand.remove(i));
+        // Losing the encountered ice changes the run immediately. The paid
+        // window saved in rig.audrey still resumes after the trash reactions.
+        let phase = if resume == Phase::EncounterIce
+            && g.run.as_ref().is_some_and(|r| r.encounter.is_none())
+        {
+            Phase::Movement
+        } else {
+            resume
+        };
         if crate::encounter::reactions::grip_trash(
             g,
             heap,
-            crate::encounter::Resume::Audrey(resume),
+            crate::encounter::Resume::Audrey(phase),
         )? {
             return Ok(());
         }
@@ -2945,13 +2959,17 @@ pub(crate) fn trash_source(g: &mut Game, i: usize) {
     remove_source(g, i);
 }
 
-/// A Corp trash and a return to the stack do not discount Boi-Tatá.
-pub(crate) fn lose_to_corp(g: &mut Game, i: usize) {
+pub(crate) fn remove_modifier(g: &mut Game, i: usize) {
     // An ice subroutine can trash a program modifying that same
     // encounter. Its cached strength must reflect the new attachments.
     if let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut()) {
         e.bonus -= hosts::contribution(&g.rig.pieces[i], e.site);
     }
+}
+
+/// A Corp trash and a return to the stack do not discount Boi-Tatá.
+pub(crate) fn lose_to_corp(g: &mut Game, i: usize) {
+    remove_modifier(g, i);
     forced_trash(g, i);
 }
 
@@ -3819,6 +3837,49 @@ mod tests {
             g.actions(&mut menu);
             assert!(!menu.iter().any(|a| a.kind == "ability"));
         }
+    }
+
+    #[test]
+    fn hermes_preserves_the_current_access_total_during_steal_reactions() {
+        let mut g = game(&["hermes"]);
+        play(&mut g, "play");
+        g.identities[0] = id("epiphany_analytica_nations_undivided").unwrap();
+        g.servers.sites[1].root.push(crate::servers::Installed {
+            id: id("the_holo_man").unwrap(),
+            instance: 4,
+            faceup_agenda: false,
+            rezzed: false,
+            advancement: 0,
+            credit: 0,
+            power: 0,
+            extra: Default::default(),
+            serial: 1,
+            seen: false,
+        });
+        g.deal.corp.deck = vec![id("oracle_thinktank").unwrap()];
+        g.run = Some(crate::run::Run::default());
+        let run = g.run.as_mut().unwrap();
+        run.server = "rd";
+        run.roots = vec![0];
+        run.central = 1;
+        crate::run::begin_access(&mut g).unwrap();
+        let mut options = Vec::new();
+        g.actions(&mut options);
+        let central = options.into_iter().find(|a| a.site.is_none()).unwrap();
+        g.apply(central).unwrap();
+        let mut choices = Vec::new();
+        g.actions(&mut choices);
+        g.apply(
+            choices
+                .into_iter()
+                .find(|a| a.access == Some("steal"))
+                .unwrap(),
+        )
+        .unwrap();
+        g.apply(action(&g, "select")).unwrap();
+        let r = g.run.as_ref().unwrap();
+        assert!(r.roots.is_empty());
+        assert_eq!((r.index, r.total, g.side), (1, 2, Side::Corp));
     }
 
     #[test]

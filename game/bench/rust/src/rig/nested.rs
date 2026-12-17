@@ -6,6 +6,7 @@ use super::*;
 enum AfterMemory {
     Knickknack(i16),
     Operation,
+    Encounter,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -435,14 +436,27 @@ fn minimal_completion(
     possible[usize::from(need)..].iter().any(|&p| p)
 }
 
-/// Keep the Corp operation in play until the Runner commits all memory
-/// trashes. The game trashes that set, not the Runner or the Corp.
 pub(crate) fn operation_memory(g: &mut Game) -> Result<(), &'static str> {
+    free_memory(g, AfterMemory::Operation)
+}
+
+pub(crate) fn encounter_memory(g: &mut Game) -> Result<(), &'static str> {
+    if g.rig.nested.resume.is_some() {
+        return Err("Unsupported nested encounter memory selection");
+    }
+    free_memory(g, AfterMemory::Encounter)?;
+    g.rig.nested.resume = Some(Phase::EncounterIce);
+    Ok(())
+}
+
+/// Hold the original instruction until the Runner commits all memory
+/// trashes. The game trashes that set, not the Runner or the Corp.
+fn free_memory(g: &mut Game, after: AfterMemory) -> Result<(), &'static str> {
     if g.rig.nested.active() || !g.rig.nested.selected.is_empty() {
         return Err("Unsupported interrupted memory selection");
     }
     g.side = Side::Runner;
-    offer(g, Choice::FreeMemory(AfterMemory::Operation));
+    offer(g, Choice::FreeMemory(after));
     Ok(())
 }
 
@@ -766,9 +780,27 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 offer(g, choice);
                 return Ok(());
             }
+            if matches!(after, AfterMemory::Encounter) {
+                for &i in &selected {
+                    let p = &g.rig.pieces[i];
+                    if card(p.id).id == "hush"
+                        && g.run
+                            .as_ref()
+                            .and_then(|r| r.encounter.as_ref())
+                            .is_some_and(|e| p.host == Some(e.site) && card(e.ice).id != "f2p")
+                    {
+                        return Err("Unsupported restoring encounter text during memory trash");
+                    }
+                    remove_modifier(g, i);
+                }
+            }
             let own = g.rig.trashed_own;
             trash_programs(g, &mut selected);
             g.rig.trashed_own = own;
+            if matches!(after, AfterMemory::Encounter) {
+                g.rig.nested.resume = None;
+                return crate::encounter::finish_printed(g);
+            }
             let AfterMemory::Knickknack(printed) = after else {
                 crate::effects::finish(g);
                 return Ok(());
