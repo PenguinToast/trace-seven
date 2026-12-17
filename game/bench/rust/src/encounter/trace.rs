@@ -163,12 +163,7 @@ impl Bid {
             1
         } else {
             card(g.identities[1]).link.unwrap_or(0)
-        } + g
-            .rig
-            .pieces
-            .iter()
-            .filter(|p| card(p.id).id == "cybertrooper_talut")
-            .count() as i16;
+        } + g.rig.active_count(g.serial, "cybertrooper_talut") as i16;
         let base = if flipped {
             0
         } else if trebuchet {

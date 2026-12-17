@@ -529,9 +529,6 @@ impl Offer {
                 }
                 return Ok(());
             }
-            if matches!(self.zone, Source::Masterwork) && g.rig.starting_run {
-                return super::resume_triggers(g);
-            }
         }
         Ok(())
     }

@@ -457,6 +457,7 @@ pub(crate) fn spend(g: &mut Game, slot: usize) -> Result<u8, &'static str> {
 
 pub(crate) fn removed(g: &mut Game, side: Side, i: usize) {
     if side == Side::Corp {
+        g.reactions.score_removed(i);
         g.identity.agendas.counters.retain_mut(|(slot, _, _)| {
             if *slot == i {
                 return false;
@@ -1115,7 +1116,7 @@ pub(super) fn resolve(
     } else if name == "elivagar_bifurcation" {
         if let Some(site) = a.site {
             let p = g.servers.get_mut(site).unwrap();
-            p.rezzed = false;
+            p.derez();
             p.seen = true;
             crate::rig::hosts::saci(g, site);
         }
@@ -1138,7 +1139,7 @@ pub(super) fn resolve(
         for (j, &original) in picks.iter().enumerate() {
             let i = original - picks[..j].iter().filter(|&&k| k < original).count();
             let target = if archives {
-                g.archives_public.remove(i);
+                g.reactions.remove_archive(&mut g.archives_public, i);
                 g.discard[0].remove(i)
             } else {
                 g.deal.corp.hand.remove(i)

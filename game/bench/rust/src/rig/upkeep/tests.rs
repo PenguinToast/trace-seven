@@ -38,11 +38,16 @@ fn hackerspace_has_an_independent_discount_and_ordered_children() {
         pass(&mut g);
     }
     assert_eq!(g.credits[RUNNER], 0);
-    assert_eq!(g.rig.hand_limit(), 7);
+    assert_eq!(g.hand_limit(Side::Runner), 7);
+    mute(&mut g, 0).unwrap();
+    assert_eq!(g.hand_limit(Side::Runner), 5);
+    assert_eq!(hosts::path(&g, 2), "rig.0.hosted.1");
+    g.serial += 2;
+    assert_eq!(g.hand_limit(Side::Runner), 7);
     assert_eq!(hosts::path(&g, 2), "rig.0.hosted.1");
     trash_source(&mut g, 1);
     assert_eq!(hosts::path(&g, 1), "rig.0.hosted.0");
-    assert_eq!(g.rig.hand_limit(), 5);
+    assert_eq!(g.rig.hand_limit(g.serial), 5);
     trash_source(&mut g, 0);
     assert!(g.rig.pieces.is_empty());
     assert_eq!(g.discard[RUNNER].len(), 3);

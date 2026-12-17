@@ -1,0 +1,492 @@
+//! Matched manual reaction windows (engine/reactions.ts). Match all
+//! occurrences of an instruction in order before starting to resolve any.
+//! Only the top window can ask for an order. A selected effect owns control
+//! until it calls resume, possibly after nested decisions or child windows.
+use crate::catalog::{Side, card};
+use crate::deal::CardId;
+use crate::game::{Action, Game, Phase, TriggerSubject};
+use crate::servers::Site;
+
+#[cfg(test)]
+mod tests;
+
+type Result<T = ()> = std::result::Result<T, &'static str>;
+type Handler = fn(&mut Game, Action) -> Result;
+type Finish = fn(&mut Game) -> Result;
+type TrashFinish = fn(&mut Game, CardId, bool) -> Result;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Origin {
+    Identity,
+    Rig(u32),
+    Board {
+        site: Site,
+        instance: u32,
+        epoch: u32,
+    },
+    Archives(usize),
+    CorpScore(usize),
+    Event,
+    Lockdown,
+}
+
+/// Referee-only reference. A public menu receives the current slot, never
+/// the instance number or the opposing player's pending matches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Source {
+    id: CardId,
+    origin: Origin,
+}
+
+impl Source {
+    pub(crate) fn identity(g: &Game, side: Side) -> Self {
+        Self {
+            id: g.identities[side as usize],
+            origin: Origin::Identity,
+        }
+    }
+
+    pub(crate) fn rig(g: &Game, slot: usize) -> Result<Self> {
+        let p = g.rig.pieces.get(slot).ok_or("Missing rig source")?;
+        Ok(Self {
+            id: p.id,
+            origin: Origin::Rig(p.instance),
+        })
+    }
+
+    pub(crate) fn installed(g: &Game, site: Site) -> Result<Self> {
+        let p = g.servers.get(site).ok_or("Missing installed source")?;
+        Ok(Self {
+            id: p.id,
+            origin: Origin::Board {
+                site,
+                instance: p.instance,
+                epoch: p.derez_epoch(),
+            },
+        })
+    }
+
+    pub(crate) fn event(g: &Game) -> Result<Self> {
+        let id = g.resolving.ok_or("Missing run event")?;
+        Ok(Self {
+            id,
+            origin: Origin::Event,
+        })
+    }
+
+    pub(crate) fn lockdown(id: CardId) -> Self {
+        Self {
+            id,
+            origin: Origin::Lockdown,
+        }
+    }
+
+    pub(crate) fn corp_score(g: &Game, slot: usize) -> Result<Self> {
+        let id = *g.scored[0].get(slot).ok_or("Missing scored agenda")?;
+        Ok(Self {
+            id,
+            origin: Origin::CorpScore(slot),
+        })
+    }
+
+    pub(crate) fn archive(g: &Game, slot: usize) -> Result<Self> {
+        let id = *g.discard[0].get(slot).ok_or("Missing Archives source")?;
+        Ok(Self {
+            id,
+            origin: Origin::Archives(slot),
+        })
+    }
+
+    // CR 9.6.10. Check whether the original physical source still applies.
+    // Never rematch the ability's condition or admit a newly installed copy.
+    pub(crate) fn resolve(self, g: &Game) -> Option<Action> {
+        let mut a = Action {
+            kind: "choice",
+            id: Some(self.id),
+            ..Action::default()
+        };
+        match self.origin {
+            Origin::Identity => {
+                if crate::identity::text(g, card(self.id).side) != card(self.id).id {
+                    return None;
+                }
+            }
+            Origin::Rig(instance) => {
+                let i = g
+                    .rig
+                    .pieces
+                    .iter()
+                    .position(|p| p.instance == instance && p.id == self.id)?;
+                if crate::rig::muted(g, i) {
+                    return None;
+                }
+                a.rig = Some(i);
+            }
+            Origin::Board {
+                site,
+                instance,
+                epoch,
+            } => {
+                let same =
+                    |p: &crate::servers::Installed| p.instance == instance && p.id == self.id;
+                let site = if g.servers.get(site).is_some_and(same) {
+                    site
+                } else {
+                    g.servers.iter().find_map(|s| {
+                        let row = if site.1 { &s.ice } else { &s.root };
+                        row.iter().position(same).map(|i| (s.id, site.1, i))
+                    })?
+                };
+                let p = g.servers.get(site)?;
+                if !(p.rezzed || p.faceup())
+                    || p.derez_epoch() != epoch
+                    || site.1 && crate::rig::hosts::attached(g, site, "hush")
+                    || !site.1 && crate::rig::fire::blank(g, site.0)
+                {
+                    return None;
+                }
+                a.site = Some(site);
+            }
+            Origin::CorpScore(i) => {
+                if g.scored[0].get(i) != Some(&self.id) {
+                    return None;
+                }
+                a.corp_score = Some(i);
+            }
+            Origin::Event => {
+                if g.resolving != Some(self.id) {
+                    return None;
+                }
+                a.other = Some(crate::run::event_slot(g));
+            }
+            Origin::Lockdown => {
+                if g.delayed.lockdown != Some(self.id) {
+                    return None;
+                }
+                let removed = &g.servers.removed;
+                let slot = g.delayed.lockdown_slot.unwrap_or(removed.len());
+                a.corp_other = Some(
+                    removed
+                        .get(..slot)?
+                        .iter()
+                        .filter(|&&id| card(id).side == Side::Corp)
+                        .count(),
+                );
+            }
+            Origin::Archives(i) => {
+                if g.discard[0].get(i) != Some(&self.id) {
+                    return None;
+                }
+                a.archives = Some(i);
+            }
+        }
+        Some(a)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Pending {
+    source: Source,
+    event: &'static str,
+    subject: Option<TriggerSubject>,
+    run: Handler,
+}
+
+impl Pending {
+    fn option(self, g: &Game, siblings: &[Pending]) -> Option<Action> {
+        // Public target labels distinguish multiple occurrences from the
+        // same physical source. Drop the label once the ambiguity is gone.
+        let trigger_subject = self.subject.filter(|_| {
+            siblings
+                .iter()
+                .filter(|p| p.source == self.source)
+                .nth(1)
+                .is_some()
+        });
+        Some(Action {
+            purpose: Some("order"),
+            trigger: Some(self.event),
+            trigger_subject,
+            ..self.source.resolve(g)?
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Continuation {
+    Return(Finish),
+    AccessTrash {
+        id: CardId,
+        draw: bool,
+        finish: TrashFinish,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Window {
+    event: &'static str,
+    phase: Phase,
+    after: Continuation,
+    interrupted: Option<(Phase, Side)>,
+    pending: Vec<Pending>,
+}
+
+impl Window {
+    pub(crate) fn new(event: &'static str, phase: Phase, finish: Finish) -> Self {
+        Self {
+            event,
+            phase,
+            after: Continuation::Return(finish),
+            interrupted: None,
+            pending: Vec::new(),
+        }
+    }
+
+    /// These abilities run at an existing priority window. A child prompt
+    /// suspends the frame until that timing point returns.
+    pub(crate) fn interrupt(g: &Game, event: &'static str, phase: Phase, finish: Finish) -> Self {
+        Self {
+            interrupted: Some((g.phase, g.side)),
+            ..Self::new(event, phase, finish)
+        }
+    }
+
+    pub(crate) fn trash(phase: Phase, id: CardId, draw: bool, finish: TrashFinish) -> Self {
+        Self {
+            event: "trash",
+            phase,
+            interrupted: None,
+            after: Continuation::AccessTrash { id, draw, finish },
+            pending: Vec::new(),
+        }
+    }
+
+    pub(crate) fn push(&mut self, source: Source, event: &'static str, run: Handler) {
+        self.push_for(source, event, None, run);
+    }
+
+    pub(crate) fn push_for(
+        &mut self,
+        source: Source,
+        event: &'static str,
+        subject: Option<TriggerSubject>,
+        run: Handler,
+    ) {
+        self.pending.push(Pending {
+            source,
+            event,
+            subject,
+            run,
+        });
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.pending.is_empty()
+    }
+
+    pub(crate) fn start(self, g: &mut Game) -> Result {
+        if ordering(g) {
+            return Err("Unanswered reaction order");
+        }
+        let frame = Frame {
+            window: self,
+            first: g.active,
+            ordering: false,
+        };
+        let depth = g.reactions.0.len();
+        dispatch(g, frame, None)?;
+        unwind(g, depth)
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Frame {
+    window: Window,
+    first: Side,
+    ordering: bool,
+}
+
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Stack(Vec<Frame>);
+
+impl Stack {
+    pub(crate) fn end_run(&mut self) {
+        self.0.retain(|f| {
+            !matches!(
+                f.window.event,
+                "runStart" | "approachIce" | "approachServer" | "encounter"
+            )
+        });
+    }
+
+    fn rebase(&mut self, slot: usize, index: fn(&mut Origin) -> Option<&mut usize>) {
+        for frame in &mut self.0 {
+            frame.window.pending.retain_mut(|p| {
+                if let Some(i) = index(&mut p.source.origin) {
+                    if *i == slot {
+                        return false;
+                    }
+                    *i -= usize::from(*i > slot);
+                }
+                true
+            });
+        }
+    }
+
+    pub(crate) fn score_removed(&mut self, slot: usize) {
+        self.rebase(slot, |source| match source {
+            Origin::CorpScore(i) => Some(i),
+            _ => None,
+        });
+    }
+
+    // Like rig and server instances, remember the original physical card
+    // even if a neighbor leaves. Re-archiving the same print cannot revive it.
+    pub(crate) fn remove_archive(&mut self, visibility: &mut Vec<bool>, slot: usize) -> bool {
+        self.rebase(slot, |source| match source {
+            Origin::Archives(i) => Some(i),
+            _ => None,
+        });
+        visibility.remove(slot)
+    }
+}
+
+pub(crate) fn access_trash(g: &Game) -> Option<(CardId, bool)> {
+    g.reactions
+        .0
+        .iter()
+        .rev()
+        .find_map(|f| match f.window.after {
+            Continuation::AccessTrash { id, draw, .. } => Some((id, draw)),
+            _ => None,
+        })
+}
+
+pub(crate) fn resolving(g: &Game, event: &str) -> bool {
+    g.reactions.0.iter().rev().any(|f| f.window.event == event)
+}
+
+pub(crate) fn interrupted_phase(g: &Game) -> Option<Phase> {
+    let f = g.reactions.0.last()?;
+    if !f.ordering {
+        return None;
+    }
+    f.window.interrupted.map(|(phase, _)| phase)
+}
+
+/// Only implicit continuations with a saved priority window can advance
+/// here. Explicit child prompts must call resume from their own handler.
+pub(crate) fn returned(g: &mut Game) -> Result {
+    unwind(g, 0)
+}
+
+fn unwind(g: &mut Game, depth: usize) -> Result {
+    if g.winner.is_some() {
+        g.reactions.0.clear();
+        return Ok(());
+    }
+    while g.reactions.0.len() > depth
+        && g.reactions.0.last().is_some_and(|f| {
+            !f.ordering
+                && f.window
+                    .interrupted
+                    .is_some_and(|(phase, _)| phase == g.phase)
+        })
+    {
+        resume(g)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn ordering(g: &Game) -> bool {
+    g.reactions.0.last().is_some_and(|f| f.ordering)
+}
+
+pub(crate) fn options(g: &Game, out: &mut Vec<Action>) {
+    let frame = g.reactions.0.last().expect("missing reaction order");
+    for p in &frame.window.pending {
+        if card(p.source.id).side == g.side {
+            out.push(
+                p.option(g, &frame.window.pending)
+                    .expect("invalidated offered reaction"),
+            );
+        }
+    }
+}
+
+pub(crate) fn choose(g: &mut Game, action: Action) -> Result {
+    if !ordering(g) {
+        return Err("No reaction order");
+    }
+    let frame = g.reactions.0.pop().unwrap();
+    dispatch(g, frame, Some(action))?;
+    returned(g)
+}
+
+pub(crate) fn resume(g: &mut Game) -> Result {
+    if ordering(g) {
+        return Err("Missing reaction order decision");
+    }
+    let frame = g.reactions.0.pop().ok_or("Missing reaction continuation")?;
+    dispatch(g, frame, None)
+}
+
+fn dispatch(g: &mut Game, mut frame: Frame, choice: Option<Action>) -> Result {
+    if g.winner.is_some() {
+        g.reactions.0.clear();
+        return Ok(());
+    }
+    let w = &mut frame.window;
+    if matches!(
+        w.event,
+        "runStart" | "approachIce" | "approachServer" | "encounter"
+    ) && g.run.as_ref().is_some_and(|r| r.ended || r.redirected)
+    {
+        w.pending.clear();
+    }
+    // Check only the seat about to resolve. A child can change the
+    // opposing player's available sources before their queue opens.
+    for owner in [frame.first, frame.first.other()] {
+        let mine = |p: &Pending| card(p.source.id).side == owner;
+        w.pending
+            .retain(|p| !mine(p) || p.source.resolve(g).is_some());
+        let mut ready = w.pending.iter().enumerate().filter(|(_, p)| mine(p));
+        let Some((first, _)) = ready.next() else {
+            continue;
+        };
+        g.phase = w.phase;
+        g.side = owner;
+        let selected = if let Some(a) = choice {
+            w.pending
+                .iter()
+                .position(|p| mine(p) && p.option(g, &w.pending) == Some(a))
+                .ok_or("Invalid reaction selection")?
+        } else if ready.next().is_some() {
+            frame.ordering = true;
+            g.reactions.0.push(frame);
+            return Ok(());
+        } else {
+            first
+        };
+        // Remove before dispatch. A nested action, including a new order
+        // window, can never select the same occurrence a second time.
+        let a = w.pending[selected]
+            .option(g, &w.pending)
+            .ok_or("Missing reaction source")?;
+        let p = w.pending.remove(selected);
+        if let Some((phase, side)) = w.interrupted {
+            g.phase = phase;
+            g.side = side;
+        }
+        frame.ordering = false;
+        g.reactions.0.push(frame);
+        return (p.run)(g, a);
+    }
+    if choice.is_some() {
+        return Err("Expired reaction order");
+    }
+    match w.after {
+        Continuation::Return(finish) => finish(g),
+        Continuation::AccessTrash { id, draw, finish } => finish(g, id, draw),
+    }
+}

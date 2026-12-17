@@ -156,7 +156,7 @@ pub(super) fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.servers.removed.push(id);
                 let site = current(g).site;
                 let old = g.servers.get_mut(site).ok_or("Missing bypassed ice")?;
-                old.rezzed = false;
+                old.derez();
                 old.seen = true;
                 rig::hosts::saci(g, site);
             }

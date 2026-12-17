@@ -32,7 +32,7 @@ impl Zone {
             Self::Hand => g.deal.corp.hand.remove(i),
             Self::Deck => g.deal.corp.deck.remove(i),
             Self::Archives => {
-                g.archives_public.remove(i);
+                g.reactions.remove_archive(&mut g.archives_public, i);
                 g.discard[0].remove(i)
             }
         }

@@ -424,7 +424,7 @@ pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static s
         servers::roots::rez(g, site, 0)?;
         // A root's own rez effect and the listeners matched by this rez
         // resolve before the original trash instruction can continue.
-        if g.phase == Phase::RootChoice && !g.servers.rez_order.is_empty() {
+        if g.phase == Phase::RootChoice && crate::reactions::resolving(g, "rez") {
             if g.identity.ob_rez.is_some() {
                 return Err("Unsupported nested Ob rez order");
             }
@@ -547,7 +547,9 @@ mod tests {
                 (branch.phase, branch.credits[0]),
                 (Phase::Response, before + 3)
             );
-            assert!(branch.identity.ob_rez.is_none() && branch.servers.rez_order.is_empty());
+            assert!(
+                branch.identity.ob_rez.is_none() && !crate::reactions::resolving(&branch, "rez")
+            );
         }
     }
 

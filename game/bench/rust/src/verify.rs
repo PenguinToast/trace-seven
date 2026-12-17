@@ -238,7 +238,7 @@ impl Checks<'_> {
                     focus["advancement"] = json!(n);
                 }
                 if r.ganked.is_some()
-                    || r.ordering_reward()
+                    || crate::reactions::ordering(g)
                     || (r.stolen_focus.is_some()
                         && (r.include_root
                             || g.phase == Phase::Trigger
@@ -372,6 +372,9 @@ impl Checks<'_> {
                     }
                 }
             }
+            if crate::reactions::ordering(g) {
+                focus = Value::Null;
+            }
             self.compare("view.focus", &oracle["focus"], focus);
             self.compare("view.accessing", &oracle["accessing"], accessing);
         } else {
@@ -474,7 +477,7 @@ impl Checks<'_> {
                         || print(game.identities[0]) == "nebula_talent_management_making_stars"
                         || print(game.identities[0]) == crate::identity::MELIES
                         || crate::servers::roots::active(game, None, "mercia_b4ll4rd")
-                        || game.rig.pieces.iter().any(|p| {
+                        || game.rig.active(game.serial).any(|(_, p)| {
                             matches!(print(p.id), "cacophony" | "underdome_irregulars")
                         })
                         || game.servers.skip_discard_turn == Some(game.serial)

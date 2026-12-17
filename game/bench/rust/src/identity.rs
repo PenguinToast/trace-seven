@@ -1132,7 +1132,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if g.identity.campus_recover {
             let i = a.archives.ok_or("Missing campus recovery target")?;
             g.deal.corp.hand.push(g.discard[0].remove(i));
-            g.archives_public.remove(i);
+            g.reactions.remove_archive(&mut g.archives_public, i);
             g.identity.campus_recover = false;
         } else if a.answer.ok_or("Missing campus trash choice")? {
             corp_trash_rd(g, 0);
@@ -1194,7 +1194,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     } else {
         if let Some(i) = a.archives {
             g.deal.corp.hand.push(g.discard[0].remove(i));
-            g.archives_public.remove(i);
+            g.reactions.remove_archive(&mut g.archives_public, i);
         }
         g.phase = g
             .identity

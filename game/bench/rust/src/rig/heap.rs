@@ -5,7 +5,7 @@ use super::{Action, Game, Phase, RUNNER, Side, card};
 pub(super) fn use_hardware(g: &mut Game) -> Result<(), &'static str> {
     if g.run.as_ref().is_some_and(|r| !r.ended)
         && g.rig.hardware_in_run.replace(g.serial) != Some(g.serial)
-        && g.rig.pieces.iter().any(|p| card(p.id).id == "the_back")
+        && g.rig.active_count(g.serial, "the_back") > 0
     {
         return Err("Unsupported simultaneous heap hardware and The Back");
     }

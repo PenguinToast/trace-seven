@@ -774,7 +774,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                     return Err("Invalid Kompromat target");
                 }
                 let ice = g.servers.get_mut(site).unwrap();
-                ice.rezzed = false;
+                ice.derez();
                 ice.seen = true;
                 rig::hosts::saci(g, site);
             } else if a == choice("decline", None) {

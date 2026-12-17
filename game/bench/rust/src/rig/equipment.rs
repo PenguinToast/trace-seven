@@ -74,8 +74,8 @@ pub(super) fn installed(
     let virus = card(id).kind == Kind::Program && programs::matches(id, "virus");
     let first_virus = virus && g.rig.first_virus.replace(g.serial) != Some(g.serial);
     let virus_trigger = virus
-        && g.rig.pieces.iter().enumerate().any(|(i, p)| {
-            (card(p.id).id == "cookbook" && !super::muted(g, i))
+        && g.rig.active(g.serial).any(|(_, p)| {
+            card(p.id).id == "cookbook"
                 || (first_virus
                     && matches!(
                         card(p.id).id.as_str(),
@@ -84,9 +84,9 @@ pub(super) fn installed(
         });
     let az = super::az_applies(g, id) && g.rig.az_discount != Some(g.serial);
     let talut = if programs::matches(id, "icebreaker") && !programs::matches(id, "ai") {
-        g.rig.pieces.iter().enumerate().find_map(|(i, p)| {
-            (card(p.id).id == "cybertrooper_talut" && !super::muted(g, i)).then_some(i)
-        })
+        g.rig
+            .active(g.serial)
+            .find_map(|(i, p)| (card(p.id).id == "cybertrooper_talut").then_some(i))
     } else {
         None
     };
@@ -97,11 +97,8 @@ pub(super) fn installed(
             .is_some_and(|p| p.power.is_some() || p.virus.is_some() || card(id).id == "begemot");
     let hiram = card(id).kind == Kind::Hardware
         && card(g.identities[RUNNER]).id == "hiram_0mission_svensson_shadow_of_the_past";
-    let environment = matches!(card(id).kind, Kind::Program | Kind::Hardware)
-        && g.rig
-            .pieces
-            .iter()
-            .any(|p| card(p.id).id == "environmental_testing");
+    let testing = g.rig.active_count(g.serial, "environmental_testing");
+    let environment = matches!(card(id).kind, Kind::Program | Kind::Hardware) && testing > 0;
     let lily = first_program && g.rig.pieces.iter().any(|p| card(p.id).id == "lilypad");
     let masterwork = card(id).kind == Kind::Hardware
         && g.rig.first_hardware.replace(g.serial) != Some(g.serial)
@@ -198,7 +195,7 @@ pub(super) fn installed(
             || g.rig
                 .offer
                 .is_some_and(|o| card(o.source).id == "simulchip"))
-        && !g.rig.pieces.iter().any(|p| {
+        && !g.rig.active(g.serial).any(|(_, p)| {
             matches!(
                 card(p.id).id.as_str(),
                 "avgustina_ivanovskaya" | "the_nihilist"
@@ -243,12 +240,7 @@ pub(super) fn installed(
         && !bling
         && !masterwork
         && groove.is_none()
-        && g.rig
-            .pieces
-            .iter()
-            .filter(|p| card(p.id).id == "environmental_testing")
-            .count()
-            == 1;
+        && testing == 1;
     // Hermes has no install effect of its own. Stamp Az's discount in
     // the ordinary queue, then resume the interrupted success event.
     let event_hermes = az
@@ -309,12 +301,15 @@ pub(super) fn installed(
         g.rig.triggers.push(super::Trigger::Identity);
     }
     for (n, p) in g.rig.pieces.iter().enumerate() {
+        if super::muted(g, n) {
+            continue;
+        }
         if environment && card(p.id).id == "environmental_testing"
             || talut == Some(n)
             || lily && card(p.id).id == "lilypad"
             || masterwork && card(p.id).id == "masterwork_v37"
             || bling && card(p.id).id == "bling"
-            || virus && card(p.id).id == "cookbook" && !super::muted(g, n)
+            || virus && card(p.id).id == "cookbook"
             || first_virus
                 && matches!(
                     card(p.id).id.as_str(),
@@ -493,6 +488,9 @@ pub fn encounter_start(g: &Game, ice: CardId) -> Vec<usize> {
     let tags = &card(ice).subtypes;
     let mut matches = Vec::new();
     for (i, p) in g.rig.pieces.iter().enumerate() {
+        if super::muted(g, i) {
+            continue;
+        }
         match card(p.id).id.as_str() {
             "alarm_clock"
                 if g.rig.run_source == Some(i)
@@ -525,7 +523,11 @@ pub fn played(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     let run = programs::matches(id, "run");
     let first_run = run && g.rig.first_run_event.replace(g.serial) != Some(g.serial);
     let mut triggers = 0;
-    for p in &mut g.rig.pieces {
+    for i in 0..g.rig.pieces.len() {
+        if super::muted(g, i) {
+            continue;
+        }
+        let p = &mut g.rig.pieces[i];
         match card(p.id).id.as_str() {
             "touchstone" if first => {
                 p.credit += 1;

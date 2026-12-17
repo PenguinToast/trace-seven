@@ -259,7 +259,7 @@ pub(crate) fn after_runner_end(g: &mut Game) -> bool {
 
 pub(super) fn derez_lycian(g: &mut Game, site: Site) {
     let p = g.servers.get_mut(site).unwrap();
-    p.rezzed = false;
+    p.derez();
     p.seen = true;
     p.extra.lycian_types = 0;
     crate::rig::hosts::saci(g, site);
@@ -1128,7 +1128,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
                 );
             }
             g.discard[0].remove(i);
-            g.archives_public.remove(i);
+            g.reactions.remove_archive(&mut g.archives_public, i);
             let hand = Some(g.deal.corp.hand.len());
             g.deal.corp.hand.push(id);
             return crate::effects::play_operation(

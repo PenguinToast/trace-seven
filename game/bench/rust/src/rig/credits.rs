@@ -87,6 +87,28 @@ pub(crate) fn triggers(g: &Game) -> impl Iterator<Item = super::Action> + '_ {
     })
 }
 
+/// A hardware use counts even if The Back is currently blank. Its
+/// activation may already have trashed its source and moved the listener.
+pub(crate) fn hardware_used(g: &mut Game) -> Result<(), &'static str> {
+    if g.rig.hardware_in_run.replace(g.serial) != Some(g.serial) {
+        let slot = {
+            let mut listeners = g
+                .rig
+                .active(g.serial)
+                .filter(|(_, p)| card(p.id).id == "the_back");
+            let Some((slot, _)) = listeners.next() else {
+                return Ok(());
+            };
+            if g.rig.charge.is_some() || listeners.next().is_some() {
+                return Err("Unsupported simultaneous hardware break triggers");
+            }
+            slot
+        };
+        reward(g, slot);
+    }
+    Ok(())
+}
+
 // Occurrences are queued in event order, then in rig order within each
 // event. The player may select any of them before the payment resumes.
 fn rewards(g: &mut Game, companion: bool, hardware: bool, empties: Vec<usize>) {
@@ -95,7 +117,7 @@ fn rewards(g: &mut Game, companion: bool, hardware: bool, empties: Vec<usize>) {
         && g.rig.hardware_in_run.replace(g.serial) != Some(g.serial)
     {
         for (i, p) in g.rig.pieces.iter().enumerate() {
-            if card(p.id).id == "the_back" {
+            if card(p.id).id == "the_back" && !super::muted(g, i) {
                 g.rig.spend_order.push(i);
             }
         }

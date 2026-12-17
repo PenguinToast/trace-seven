@@ -7,6 +7,7 @@ const ESA: &str = "esa_afontov_eco_insurrectionist";
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Resume {
     LightTheFire,
+    RunStart,
     Unsupported,
     Install,
     MutualFavor,
@@ -36,7 +37,7 @@ pub(crate) enum Resume {
     Access,
     Thule,
     Stolen(CardId),
-    Hostile(CardId, bool),
+    Hostile,
     Chisel,
     Upkeep,
     Audrey(Phase),
@@ -129,12 +130,12 @@ impl Reaction {
             | Resume::Karuna
             | Resume::Abaasy => "encounter-ice",
             Resume::IceRez(phase) => phase.name(),
-            Resume::Methuselah(_) => "initiation",
+            Resume::Methuselah(_) | Resume::RunStart => "initiation",
             Resume::SacrificeZone | Resume::Argus | Resume::SuccessInstall => "success",
             Resume::Access
             | Resume::Thule
             | Resume::PaidAccess
-            | Resume::Hostile(_, _)
+            | Resume::Hostile
             | Resume::Stolen(_)
             | Resume::Ambush
             | Resume::Bangun
@@ -206,6 +207,7 @@ impl Reaction {
         g.side = Side::Runner;
         match self.resume {
             Resume::Unsupported => return Err("Unsupported suspended damage"),
+            Resume::RunStart => g.phase = Phase::Initiation,
             Resume::Install => {
                 g.phase = Phase::Response;
                 crate::rig::resume_paid_install(g)?;
@@ -302,9 +304,7 @@ impl Reaction {
             Resume::IceRez(_) => return crate::approach::finish_ice_prompt(g),
             Resume::Access => return crate::run::next(g),
             Resume::Thule => return crate::corp::agendas::after_thule(g),
-            Resume::Hostile(id, draw) => {
-                return crate::run::breach_cards::after_hostile(g, id, draw);
-            }
+            Resume::Hostile => return crate::reactions::resume(g),
             Resume::Chisel => return super::after_chisel(g),
             Resume::Upkeep => return crate::rig::companions::resume(g),
             Resume::Audrey(_) => return crate::rig::audrey_paid(g),
@@ -314,7 +314,7 @@ impl Reaction {
             Resume::Eye => return crate::run::finish_eye(g),
             Resume::Abaasy => {
                 g.deal.draw(false, 1)?;
-                g.phase = Phase::EncounterIce;
+                return crate::reactions::resume(g);
             }
             Resume::Moshing => return crate::rig::economy::after_moshing(g),
             Resume::Price => crate::effects::after_price(g),

@@ -62,13 +62,15 @@ fn host(g: &mut Game, i: usize, first: Option<usize>, second: Option<usize>) {
 
 pub(super) fn preview(g: &mut Game, i: usize) {
     if !g.deal.runner.deck.is_empty() {
-        g.rig.starting_run = true;
         Choice::Preview(i).ask(g)
     }
 }
 
 pub(crate) fn action_end(g: &mut Game) -> Result<bool, &'static str> {
     for (i, p) in g.rig.pieces.iter().enumerate() {
+        if muted(g, i) {
+            continue;
+        }
         if card(p.id).id == "underdome_irregulars"
             || (card(p.id).id == "cacophony" && p.power.unwrap_or(0) >= 2)
         {
@@ -249,14 +251,18 @@ impl Choice {
     pub(super) fn resolve(self, g: &mut Game, a: Action) -> Result<(), &'static str> {
         let yes = a.answer == Some(true);
         g.side = Side::Runner;
-        g.phase = Phase::Trigger;
-        match self {
-            Self::Preview(_) if yes => {
+        if matches!(self, Self::Preview(_)) {
+            if yes {
                 g.rig.inspected = [
                     g.deal.runner.deck.first().copied(),
                     g.deal.runner.deck.get(1).copied(),
                 ];
             }
+            g.phase = Phase::Initiation;
+            return Ok(());
+        }
+        g.phase = Phase::Trigger;
+        match self {
             Self::Alarm(i) if yes => {
                 g.rig.alarm_pending = Some(std::mem::take(&mut g.rig.triggers));
                 g.rig.run_source = Some(i);

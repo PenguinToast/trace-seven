@@ -649,7 +649,7 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     *j -= 1;
                 }
             }
-            g.archives_public.remove(i);
+            g.reactions.remove_archive(&mut g.archives_public, i);
             g.deal.corp.hand.push(g.discard[0].remove(i));
         } else if a.answer.ok_or("Missing recovery decision")? {
             run.recovering = true;

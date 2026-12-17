@@ -29,15 +29,8 @@ fn targets(g: &Game) -> impl Iterator<Item = Action> + '_ {
         })
 }
 
-pub(super) fn available(g: &Game) -> bool {
-    g.resolving
-        .is_some_and(|id| card(id).id == "window_of_opportunity")
-        && targets(g).next().is_some()
-}
-
 pub(super) fn start(g: &mut Game) {
-    if available(g) {
-        g.rig.starting_run = true;
+    if targets(g).next().is_some() {
         g.rig.window = Some(Choice::Derez);
         g.phase = Phase::RigChoice;
     }
@@ -81,7 +74,6 @@ impl Choice {
 
     pub(super) fn resolve(self, g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.rig.window = None;
-        g.phase = Phase::Trigger;
         match self {
             Self::Derez => {
                 let site = a.site.ok_or("Missing Window ice")?;
@@ -90,13 +82,15 @@ impl Choice {
                 if !site.1 || r.server != site.0 || !ice.rezzed {
                     return Err("Invalid Window target");
                 }
-                ice.rezzed = false;
+                ice.derez();
                 ice.seen = true;
                 r.window_target = Some(ice.instance);
                 hosts::saci(g, site);
-                resume_triggers(g)
+                g.phase = Phase::Initiation;
+                Ok(())
             }
             Self::Rez(site) => {
+                g.phase = Phase::Trigger;
                 if a.answer.ok_or("Missing Window rez decision")? {
                     let ice = g.servers.get(site).ok_or("Missing Window target")?;
                     if ice.rezzed

@@ -289,7 +289,7 @@ pub(super) fn resolve(g: &mut Game, id: CardId, a: Action) -> Result<(), &'stati
                     g.deal.corp.hand.remove(i)
                 } else {
                     let i = a.archives.ok_or("Missing Descent target")?;
-                    g.archives_public.remove(i);
+                    g.reactions.remove_archive(&mut g.archives_public, i);
                     g.discard[0].remove(i)
                 };
                 g.deal.corp.deck.insert(0, target);

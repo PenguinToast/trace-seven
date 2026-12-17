@@ -180,9 +180,7 @@ pub(crate) fn finish_ice_prompt(g: &mut Game) -> Result<(), &'static str> {
     if let Some(phase) = g.servers.rez_resume.take() {
         g.phase = phase;
         g.side = Side::Runner;
-        if !g.servers.rez_order.is_empty() {
-            return crate::servers::roots::continue_rez(g);
-        }
+        return crate::reactions::returned(g);
     } else {
         g.phase = Phase::ApproachIce;
         g.side = Side::Corp;
