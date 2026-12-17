@@ -7,6 +7,16 @@ use serde_json::{Value, json};
 enum Source {
     Mercury,
     Cupellation(usize),
+    Power { slot: usize, limit: u16 },
+}
+
+impl Source {
+    fn slot(self) -> Option<usize> {
+        match self {
+            Self::Mercury => None,
+            Self::Cupellation(i) | Self::Power { slot: i, .. } => Some(i),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -23,11 +33,23 @@ impl Queue {
 
 pub(crate) fn begin(g: &mut Game) -> Result<(), &'static str> {
     let mercury = crate::identity::before_breach(g);
-    if g.run.as_ref().unwrap().server == "hq" {
-        for (i, p) in g.rig.pieces.iter().enumerate() {
-            if card(p.id).id == "cupellation" {
-                g.effect.breach.pending.push(Source::Cupellation(i));
-            }
+    let server = g.run.as_ref().unwrap().server;
+    if matches!(server, "hq" | "rd") {
+        for (slot, p) in g.rig.pieces.iter().enumerate() {
+            // Replacements never enter this queue. Multiple copies may be
+            // ordered independently, and each spends only its own power.
+            let source = match (card(p.id).id.as_str(), server) {
+                ("cupellation", "hq") => Source::Cupellation(slot),
+                ("devadatta_drone", "rd") if p.power.unwrap_or(0) > 0 => {
+                    Source::Power { slot, limit: 1 }
+                }
+                ("wake_implant_v2a_jrj", "rd") if p.power.unwrap_or(0) > 0 => {
+                    Source::Power { slot, limit: 3 }
+                }
+                ("the_twinning", _) => Source::Power { slot, limit: 2 },
+                _ => continue,
+            };
+            g.effect.breach.pending.push(source);
         }
     }
     if !g.effect.breach.active() {
@@ -56,6 +78,11 @@ fn next(g: &mut Game, mut selected: Option<Source>) -> Result<(), &'static str> 
                 _ => return Ok(()),
             }
         };
+        if let Source::Power { slot, .. } = source
+            && g.rig.pieces[slot].power.unwrap_or(0) == 0
+        {
+            continue;
+        }
         if let Source::Cupellation(i) = source {
             if g.rig.pieces[i].cupellation.is_none() {
                 continue;
@@ -76,12 +103,23 @@ pub(super) fn focus(g: &Game) -> Value {
     match g.effect.breach.asking {
         None => Value::Null,
         Some(Source::Mercury) => json!({"id":card(g.identities[1]).id}),
-        Some(Source::Cupellation(i)) => g.rig.projection()[i].clone(),
+        Some(Source::Cupellation(i) | Source::Power { slot: i, .. }) => {
+            g.rig.projection()[i].clone()
+        }
     }
 }
 
 pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
     let q = &g.effect.breach;
+    if let Some(Source::Power { slot, limit }) = q.asking {
+        let n = g.rig.pieces[slot].power.unwrap_or(0).min(limit);
+        out.extend((0..=n).map(|amount| Action {
+            kind: "choice",
+            contribution: Some(amount as i16),
+            ..Default::default()
+        }));
+        return;
+    }
     if q.asking.is_some() {
         out.extend([true, false].map(|answer| Action {
             kind: "choice",
@@ -91,10 +129,8 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
         return;
     }
     for &s in &q.pending {
-        let (id, rig) = match s {
-            Source::Mercury => (g.identities[1], None),
-            Source::Cupellation(i) => (g.rig.pieces[i].id, Some(i)),
-        };
+        let rig = s.slot();
+        let id = rig.map_or(g.identities[1], |i| g.rig.pieces[i].id);
         out.push(Action {
             kind: "choice",
             id: Some(id),
@@ -109,15 +145,27 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
 pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let q = &mut g.effect.breach;
     if let Some(s) = q.asking.take() {
-        if a.answer.ok_or("Missing breach decision")? {
+        if let Source::Power { slot, limit } = s {
+            let n = a
+                .contribution
+                .and_then(|x| u16::try_from(x).ok())
+                .filter(|&x| x <= limit)
+                .ok_or("Invalid breach power amount")?;
+            let p = &mut g.rig.pieces[slot];
+            let power = p.power.as_mut().ok_or("Missing breach power")?;
+            *power = power.checked_sub(n).ok_or("Insufficient breach power")?;
+            g.run.as_mut().unwrap().central += usize::from(n);
+        } else if a.answer.ok_or("Missing breach decision")? {
             match s {
+                Source::Power { .. } => unreachable!(),
                 Source::Mercury => crate::identity::mercury_bonus(g)?,
                 Source::Cupellation(i) => {
                     for p in &mut q.pending {
-                        if let Source::Cupellation(k) = p
-                            && *k > i
-                        {
-                            *k -= 1;
+                        match p {
+                            Source::Cupellation(k) | Source::Power { slot: k, .. } if *k > i => {
+                                *k -= 1
+                            }
+                            _ => {}
                         }
                     }
                     g.credits[1] -= 1;
@@ -128,13 +176,87 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         next(g, None)
     } else {
-        let s = a.rig.map_or(Source::Mercury, Source::Cupellation);
         let i = q
             .pending
             .iter()
-            .position(|&p| p == s)
+            .position(|p| p.slot() == a.rig)
             .ok_or("Missing breach source")?;
-        q.pending.remove(i);
+        let s = q.pending.remove(i);
         next(g, Some(s))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{catalog::id, menu::test_game, rig::credits};
+
+    fn menu(g: &Game) -> Vec<Action> {
+        let mut actions = Vec::new();
+        g.actions(&mut actions);
+        actions
+    }
+
+    fn take(g: &mut Game, f: impl Fn(&Action) -> bool) {
+        let a = menu(g).into_iter().find(f).unwrap();
+        g.apply(a).unwrap();
+    }
+
+    fn installed(names: &[&str]) -> Game {
+        let mut g = test_game(Side::Runner, names, 4, 20);
+        for _ in names {
+            take(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+            if g.phase == Phase::Program {
+                take(&mut g, |a| a.mode == Some("decline"));
+            }
+            for _ in 0..2 {
+                take(&mut g, |a| a.kind == "continue");
+            }
+        }
+        g.deal.corp.deck = vec![id("hedge_fund").unwrap(); 6];
+        g
+    }
+
+    fn rd(g: &mut Game) {
+        take(g, |a| a.kind == "run" && a.server == Some("rd"));
+        for _ in 0..7 {
+            take(g, |a| a.kind == "continue");
+        }
+    }
+
+    #[test]
+    fn rd_power_is_ordered_and_spent_per_copy() {
+        let mut g = installed(&["devadatta_drone", "devadatta_drone"]);
+        rd(&mut g);
+        assert_eq!(menu(&g).len(), 2);
+        take(&mut g, |a| a.trigger == Some("breach") && a.rig == Some(1));
+        assert_eq!(
+            menu(&g).iter().map(|a| a.contribution).collect::<Vec<_>>(),
+            [Some(0), Some(1)]
+        );
+        take(&mut g, |a| a.contribution == Some(1));
+        take(&mut g, |a| a.contribution == Some(0));
+        assert_eq!(g.rig.pieces[0].power, Some(2));
+        assert_eq!(g.rig.pieces[1].power, Some(1));
+        assert_eq!(g.run.as_ref().unwrap().total, 2);
+    }
+
+    #[test]
+    fn twinning_counts_first_positive_installed_payment_each_turn_and_caps_spending() {
+        let mut g = installed(&["azimat", "the_twinning"]);
+        credits::spend(&mut g, 0, 0);
+        assert_eq!(g.rig.pieces[1].power, None);
+        for turn in 0..3 {
+            g.serial += 2;
+            credits::refill(&mut g);
+            credits::spend(&mut g, 0, 1);
+            credits::spend(&mut g, 0, 1);
+            assert_eq!(g.rig.pieces[1].power, Some(turn + 1));
+        }
+        rd(&mut g);
+        assert_eq!(menu(&g).len(), 3);
+        take(&mut g, |a| a.contribution == Some(2));
+        assert_eq!(g.rig.pieces[1].power, Some(1));
+        assert_eq!(g.run.as_ref().unwrap().total, 3);
     }
 }

@@ -75,6 +75,11 @@ pub(crate) fn saci(g: &mut Game, site: Site) {
 
 pub(crate) fn purge(g: &mut Game) {
     g.rig.purge();
+    for p in g.servers.sites.iter_mut().flat_map(|s| &mut s.ice) {
+        if let Some(n) = &mut p.extra.virus {
+            *n = 0;
+        }
+    }
     let mut i = 0;
     while i < g.rig.pieces.len() {
         if card(g.rig.pieces[i].id).id == "physarum_entangler" {
@@ -83,6 +88,22 @@ pub(crate) fn purge(g: &mut Game) {
             i += 1;
         }
     }
+}
+
+/// Returning a program to grip does not satisfy Simulchip's trash condition.
+pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str> {
+    let p = &g.rig.pieces[i];
+    if p.host.is_some() || p.cupellation.is_some() || card(p.id).id == "madani" {
+        return Err("Unsupported hosted cards on F2P return");
+    }
+    let old = g.rig.trashed_program;
+    let id = super::remove_source(g, i);
+    g.rig.trashed_program = old;
+    if g.rig.memory() > g.rig.max_memory() || usize::from(g.core) > g.rig.hand_limit() {
+        return Err("Unsupported Runner limit change on F2P return");
+    }
+    g.deal.runner.hand.push(id);
+    Ok(())
 }
 
 /// Apply all changes to a server in its old coordinates. Deleting a slot in

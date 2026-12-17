@@ -156,6 +156,9 @@ pub fn before_breach(g: &mut Game) -> bool {
 }
 
 pub fn run_phase(g: &Game) -> &'static str {
+    if g.run.as_ref().is_some_and(|r| r.ending_tags) {
+        return "run-end";
+    }
     if let Some(o) = g.identity.ob {
         return o.resume.name();
     }
@@ -177,6 +180,17 @@ pub fn run_phase(g: &Game) -> &'static str {
         "breach"
     } else {
         "run-end"
+    }
+}
+
+/// The Corp trashing its own R&D card can pay Nuvem before the current
+/// operation finishes. Its later optional trash shares the same turn limit.
+pub(crate) fn corp_trash_rd(g: &mut Game, slot: usize) {
+    let id = g.deal.corp.deck.remove(slot);
+    g.archive(id, false);
+    if g.active.is_corp() && corp(g) == NUVEM && g.identity.corp_used != Some(g.serial) {
+        g.identity.corp_used = Some(g.serial);
+        g.credits[0] += 2;
     }
 }
 
@@ -223,6 +237,22 @@ pub fn take_tag(g: &mut Game) -> Result<bool, &'static str> {
     Ok(reality)
 }
 
+/// The two tags arrive together, after the last access. All earlier
+/// Runner triggers have drained before this Corp run-end ability.
+pub(crate) fn amaze_tags(g: &mut Game) -> bool {
+    let reality = corp(g) == REALITY && g.identity.corp_used != Some(g.serial);
+    let install = crate::rig::tags::eligible(g);
+    g.tags += 2;
+    if install {
+        crate::rig::tags::end_install(g, reality);
+        return true;
+    }
+    if reality {
+        ask_reality(g);
+    }
+    reality
+}
+
 pub(crate) fn ask_reality(g: &mut Game) {
     g.identity.corp_used = Some(g.serial);
     g.side = Side::Corp;
@@ -230,6 +260,10 @@ pub(crate) fn ask_reality(g: &mut Game) {
 }
 
 pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
+    if g.run.as_ref().is_some_and(|r| r.ending_tags) {
+        crate::run::complete_end(g);
+        return Ok(());
+    }
     g.side = Side::Corp;
     if g.run.as_ref().is_some_and(|r| r.stolen_focus.is_some()) {
         g.side = Side::Runner;
@@ -407,13 +441,17 @@ pub fn success(g: &mut Game, server: &str) {
     {
         g.identity.flipped = false;
     }
+}
+
+pub(crate) fn first_mark_success(g: &mut Game, server: &str) -> bool {
     if runner(g) == SABLE
         && g.identity.mark == Some(server)
         && g.identity.runner_used != Some(g.serial)
     {
         g.identity.runner_used = Some(g.serial);
-        g.clicks[1] += 1;
+        return true;
     }
+    false
 }
 
 pub(crate) fn on_success(g: &mut Game) -> bool {
@@ -626,12 +664,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         crate::run::finish(g);
     } else if corp(g) == NUVEM {
         if a.answer.ok_or("Missing Nuvem response")? {
-            let q = g.deal.corp.deck.remove(0);
-            g.archive(q, false);
-            if g.identity.corp_used != Some(g.serial) {
-                g.identity.corp_used = Some(g.serial);
-                g.credits[0] += 2;
-            }
+            corp_trash_rd(g, 0);
         }
         g.phase = Phase::Response;
     } else if corp(g) == REALITY {

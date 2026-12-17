@@ -17,6 +17,7 @@ static REMOTES: LazyLock<[String; 128]> =
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ExtraCounters {
     pub(crate) hosted_bad_pub: u8,
+    pub(crate) virus: Option<u8>,
     pub(crate) spent_power: bool,
     pub(crate) spent_advancement: bool,
 }
@@ -50,6 +51,9 @@ impl Installed {
         if self.extra.hosted_bad_pub > 0 {
             face["counters"]["hostedBadPub"] = json!(self.extra.hosted_bad_pub);
         }
+        if let Some(n) = self.extra.virus {
+            face["counters"]["virus"] = json!(n);
+        }
         if self.credit > 0 {
             face["counters"]["credit"] = json!(self.credit);
         }
@@ -82,6 +86,7 @@ impl Installed {
         if c.kind == Kind::Ice {
             let bonus = match c.id.as_str() {
                 "palisade" if remote => 2,
+                "sandstone" => -i16::from(self.extra.virus.unwrap_or_default()),
                 "akhet" if self.advancement >= 3 => 3,
                 "pharos" if self.advancement >= 3 => 5,
                 "colossus" | "logjam" | "tree_line" => i16::from(self.advancement),
@@ -119,6 +124,7 @@ struct Pending {
     id: CardId,
     origin: Origin,
     free: bool,
+    split_discount: i16,
     site: usize,
     ice: bool,
     teia: bool,
@@ -135,7 +141,8 @@ impl Pending {
     fn affordable(&self, g: &Game) -> bool {
         self.free
             || !self.ice
-            || (self.row(&g.servers).len() - self.trash.len()) as i16 <= g.credits[0]
+            || (self.row(&g.servers).len() - self.trash.len()) as i16
+                <= g.credits[0] + self.split_discount
     }
 }
 
@@ -337,9 +344,17 @@ impl Servers {
                                         .count() as i16)
                                 }
                                 "scatter_field" if s.ice.len() == 1 => 4,
-                                _ => return face,
+                                _ => 0,
                             };
-                            face["strength"] = json!(c.strength.unwrap_or(0) + bonus);
+                            if c.kind == Kind::Ice {
+                                let run =
+                                    g.run.as_ref().map_or(0, |r| r.strength_bonus(p.instance));
+                                if bonus != 0 || run != 0 {
+                                    face["strength"] = json!(
+                                        face["strength"].as_i64().unwrap() + i64::from(bonus + run)
+                                    );
+                                }
+                            }
                             face
                         })
                         .collect()
@@ -391,6 +406,15 @@ pub(crate) fn check_ice_rez(g: &Game, id: CardId) -> Result<(), &'static str> {
     if !matches!(
         c.id.as_str(),
         "bran_1_0"
+            | "capacitor"
+            | "sandstone"
+            | "ivik"
+            | "empiricist"
+            | "hagen"
+            | "ezam"
+            | "f2p"
+            | "lamplighter"
+            | "loot_box"
             | "bumi_1_0"
             | "winchester"
             | "flywheel"
@@ -446,11 +470,14 @@ pub(crate) fn check_ice_rez(g: &Game, id: CardId) -> Result<(), &'static str> {
         && card(g.identities[0]).id == "thunderbolt_armaments_peace_through_power"
         && (has_subtype(c, "ap") || has_subtype(c, "destroyer")))
         || (card(g.identities[1]).id == "barry_baz_wong_tri_maf_veteran"
-            && g.deal
-                .runner
-                .hand
-                .iter()
-                .any(|&id| matches!(card(id).kind, Kind::Resource | Kind::Hardware)))
+            && g.deal.runner.hand.iter().any(|&id| {
+                matches!(card(id).kind, Kind::Resource | Kind::Hardware)
+                    && crate::rig::can_install_discount(
+                        g,
+                        id,
+                        g.run.as_ref().map_or(0, |r| r.credits),
+                    )
+            }))
     {
         return Err("Unsupported ice rez identity trigger");
     }
@@ -548,6 +575,9 @@ pub fn install(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 fn install_from_pile(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static str> {
     let subroutine = g.phase == Phase::EncounterChoice;
+    let reanimation = g.phase == Phase::Effect
+        && g.resolving
+            .is_some_and(|id| card(id).id == "reanimation_protocol");
     let use_click = !teia && !subroutine && !matches!(g.phase, Phase::Effect | Phase::Identity);
     let held = g.identity.ob.and_then(|p| p.held);
     let (origin, source) = match (a.hand, a.stack_slot, a.archives) {
@@ -555,7 +585,9 @@ fn install_from_pile(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static
         (None, Some(i), None) if g.phase == Phase::Identity && i < 3 => {
             (Origin::Rd(i), g.deal.corp.deck.get(i).copied())
         }
-        (None, None, Some(i)) if subroutine => (Origin::Archives(i), g.discard[0].get(i).copied()),
+        (None, None, Some(i)) if subroutine || reanimation => {
+            (Origin::Archives(i), g.discard[0].get(i).copied())
+        }
         (None, None, None) if held.is_some() && g.phase == Phase::Identity => {
             (Origin::SetAside, held)
         }
@@ -609,7 +641,10 @@ fn install_from_pile(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static
                 .is_some_and(|e| card(e.ice).id == "drafter"))
         || g.resolving
             .is_some_and(|id| card(id).id == "key_performance_indicators");
-    if !teia && a.credit_cost != Some(if free { 0 } else { fee }) {
+    if reanimation && (!ice || !matches!(origin, Origin::Archives(_))) {
+        return Err("Invalid Reanimation Protocol target");
+    }
+    if !teia && !reanimation && a.credit_cost != Some(if free { 0 } else { fee }) {
         return Err("Invalid install quote");
     }
     if !ice
@@ -622,8 +657,9 @@ fn install_from_pile(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static
     {
         return Err("Unsupported simultaneous Tranquility Home Grid installation");
     }
-    if subroutine && card(g.identities[0]).id == "a_teia_ip_recovery" && site >= 3 {
-        return Err("Unsupported A Teia installation during encounter");
+    if (subroutine || reanimation) && card(g.identities[0]).id == "a_teia_ip_recovery" && site >= 3
+    {
+        return Err("Unsupported A Teia installation during another effect");
     }
     if dest == "new" {
         let id = REMOTES[g.servers.last_remote].as_str();
@@ -641,6 +677,7 @@ fn install_from_pile(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static
         id,
         origin,
         free,
+        split_discount: if reanimation { 10 } else { 0 },
         site,
         ice,
         teia,
@@ -741,15 +778,27 @@ fn finish(g: &mut Game, mut pending: Pending) {
         g.bad_pub += old.extra.hosted_bad_pub;
         g.archive(old.id, old.rezzed || old.faceup());
     }
+    pending.trash.sort_unstable();
+    if !g.servers.turn_queue.is_empty() {
+        let server = g.servers.sites[pending.site].id;
+        for &i in pending.trash.iter().rev() {
+            roots::turn::forget(g, (server, pending.ice, i));
+        }
+    }
     let s = &mut g.servers.sites[pending.site];
     let faceup = card(pending.id).id == "sacrifice_zone_expansion";
     if faceup {
         g.servers.sacrifice_bonus.retain(|&(site, _)| site != s.id);
     }
     let row = if pending.ice { &mut s.ice } else { &mut s.root };
-    pending.trash.sort_unstable();
     for &i in pending.trash.iter().rev() {
         row.remove(i);
+    }
+    // Reanimation divides the discount only after replacements are trashed.
+    // Keep the incoming ice in Archives until the split has been chosen.
+    if pending.split_discount > 0 {
+        g.phase = Phase::Effect;
+        return;
     }
     if pending.ice && !pending.free {
         g.credits[0] -= row.len() as i16;

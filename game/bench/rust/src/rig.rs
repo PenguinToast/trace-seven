@@ -101,6 +101,7 @@ pub struct Rig {
     companion: Option<u32>,
     first_success: Option<u32>,
     first_trash: Option<u32>,
+    spent_installed: Option<u32>,
     first_resource: Option<u32>,
     pub successful_centrals: u8,
     attempted_centrals: u8,
@@ -692,14 +693,32 @@ fn place(
     if c.id == "the_class_act" {
         g.deal.class_act = true;
     }
-    match c.id.as_str() {
-        "pan_weave" | "wake_implant_v2a_jrj" | "hippocampic_mechanocytes" => {
-            crate::encounter::runner_damage(g, 1)
-        }
-        "begemot" | "marrow" | "zenit_chip_jz_2mj" => crate::encounter::runner_core_damage(g, 1),
-        "basilar_synthgland_2kvj" => crate::encounter::runner_core_damage(g, 2),
-        _ => Ok(()),
+    let (amount, core) = match c.id.as_str() {
+        "pan_weave" | "wake_implant_v2a_jrj" | "hippocampic_mechanocytes" => (1, false),
+        "begemot" | "marrow" | "zenit_chip_jz_2mj" => (1, true),
+        "basilar_synthgland_2kvj" => (2, true),
+        _ => return Ok(()),
+    };
+    if g.rig.offer.is_some()
+        || g.resolving.is_some()
+        || g.run.is_some()
+        || !matches!(g.phase, Phase::Action | Phase::Response)
+    {
+        // A nested installation has a different continuation.
+        return if core {
+            crate::encounter::runner_core_damage(g, amount)
+        } else {
+            crate::encounter::runner_damage(g, amount)
+        };
     }
+    crate::encounter::take(
+        g,
+        amount,
+        core,
+        Side::Runner,
+        crate::encounter::Resume::Install,
+    )?;
+    Ok(())
 }
 
 fn decline() -> Action {
@@ -763,7 +782,9 @@ pub fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let mut pending = g.rig.pending.take().unwrap();
     // Keep the selected heap order, removing only after the last decision.
     for &i in &pending.trash {
-        if let Some(id) = g.rig.pieces[i].cupellation {
+        // Archive hosted cards in the chosen trash order. The subsequent
+        // reverse-index removal must not archive the same card again.
+        if let Some(id) = g.rig.pieces[i].cupellation.take() {
             g.archive(id, true);
         }
         g.discard[RUNNER].push(g.rig.pieces[i].id);
@@ -1603,7 +1624,7 @@ pub(crate) fn trash_source(g: &mut Game, i: usize) {
     g.discard[RUNNER].push(id);
 }
 
-fn remove_source(g: &mut Game, i: usize) -> CardId {
+pub(crate) fn remove_source(g: &mut Game, i: usize) -> CardId {
     if let Some(r) = &mut g.run {
         r.no_break.retain_mut(|slot| {
             if *slot == i {
@@ -1708,6 +1729,9 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
 
 /// Installed sources precede the resolving event, in rig order.
 pub fn success(g: &mut Game, server: &str) -> Result<(), &'static str> {
+    if crate::identity::first_mark_success(g, server) {
+        g.rig.triggers.push(Trigger::Identity);
+    }
     let bit = central(server);
     for (i, p) in g.rig.pieces.iter().enumerate() {
         match card(p.id).id.as_str() {
@@ -1716,9 +1740,6 @@ pub fn success(g: &mut Game, server: &str) -> Result<(), &'static str> {
             }
             "eru_ayase_pessoa" | "stargate" if g.rig.run_source == Some(i) => {
                 return Err("Unsupported alternative breach from run ability");
-            }
-            "wake_implant_v2a_jrj" if bit == RD && p.power.unwrap_or(0) > 0 => {
-                return Err("Unsupported WAKE Implant R&D access prompt");
             }
             "wake_implant_v2a_jrj" if bit == HQ => g.rig.triggers.push(Trigger::Installed(i)),
             "pan_weave" if bit == HQ && !g.rig.hq_success() && g.credits[0] > 0 => {
@@ -1730,9 +1751,6 @@ pub fn success(g: &mut Game, server: &str) -> Result<(), &'static str> {
             "whistleblower" => return Err("Unsupported Whistleblower naming prompt"),
             "nga" if g.rig.first_success != Some(g.serial) => {
                 return Err("Unsupported NGA sabotage prompt");
-            }
-            "devadatta_drone" if bit == RD => {
-                return Err("Unsupported Devadatta Drone extra access");
             }
             "detente" if bit == HQ && !g.rig.hq_success() && !g.deal.corp.hand.is_empty() => {
                 return Err("Unsupported Detente hosting prompt");
@@ -1828,6 +1846,10 @@ impl Trigger {
                     g.credits[1] += 2;
                 }
                 g.identity.digital = g.identity.accessed;
+                return Ok(());
+            }
+            Self::Identity if g.run.is_some() => {
+                g.clicks[RUNNER] += 1;
                 return Ok(());
             }
             Self::Identity => return crate::identity::runner_start(g),
@@ -2039,7 +2061,7 @@ pub(crate) fn resume_triggers(g: &mut Game) -> Result<(), &'static str> {
     } else if g.run.is_some() {
         crate::run::after_success(g)
     } else {
-        g.phase = Phase::Response;
+        g.after_start();
         Ok(())
     }
 }
@@ -2293,6 +2315,49 @@ mod tests {
         g.apply(a).unwrap();
         assert_eq!(g.side, Side::Corp);
         assert_eq!(g.deal.runner.hand.len(), 2);
+    }
+
+    #[test]
+    fn replacing_cupellation_archives_its_hosted_card_exactly_once() {
+        let mut g = game(&["cupellation", "revolver"]);
+        play(&mut g, "play");
+        let hosted = id("regolith_mining_license").unwrap();
+        g.rig.pieces[0].cupellation = Some(hosted);
+        g.apply(action(&g, "play")).unwrap();
+        assert_eq!(g.phase, Phase::Program);
+        g.apply(action(&g, "select")).unwrap();
+        assert_eq!(g.discard[0], [hosted]);
+        assert_eq!(g.archives_public, [true]);
+        assert_eq!(g.discard[1], [id("cupellation").unwrap()]);
+        assert_eq!(g.rig.pieces[0].id, id("revolver").unwrap());
+    }
+
+    #[test]
+    fn sable_and_transfer_can_resolve_in_either_order_before_the_hq_sample() {
+        let mut g = game(&["transfer_of_wealth"]);
+        g.identities[1] = id("nyusha_sable_sintashta_symphonic_prodigy").unwrap();
+        g.identity.mark = Some("hq");
+        g.credits[0] = 8;
+        g.apply(action(&g, "play")).unwrap();
+        let start = (g.clicks, g.credits, g.deal.chance.counter());
+        for _ in 0..7 {
+            g.apply(action(&g, "continue")).unwrap();
+        }
+        assert_eq!(g.phase, Phase::Trigger);
+        assert_eq!((g.clicks, g.credits, g.deal.chance.counter()), start);
+        let mut choices = vec![];
+        g.actions(&mut choices);
+        assert_eq!(choices.len(), 2);
+        assert_eq!(choices[0].id, Some(g.identities[1]));
+        assert_eq!(choices[1].id, id("transfer_of_wealth").ok());
+        for first in choices {
+            let mut branch = g.clone();
+            branch.apply(first).unwrap();
+            assert_eq!(branch.phase, Phase::Access);
+            assert_eq!(branch.clicks[1], start.0[1] + 1);
+            assert_eq!((branch.credits, branch.tags), ([5, start.1[1] + 6], 1));
+            assert!(!crate::identity::first_mark_success(&mut branch, "hq"));
+        }
     }
 
     #[test]
@@ -3100,7 +3165,7 @@ mod tests {
     }
 
     #[test]
-    fn mantle_funds_an_outside_pump_and_refills_before_runner_priority() {
+    fn mantle_funds_an_outside_pump_and_refills_after_both_start_passes() {
         let mut g = game(&["mantle", "cleaver"]);
         play(&mut g, "play");
         g.apply(action(&g, "play")).unwrap();
@@ -3115,6 +3180,12 @@ mod tests {
         g.finish_turn();
         assert_eq!(g.rig.pieces[0].credit, 0);
         g.finish_turn();
+        for _ in 0..2 {
+            assert_eq!(g.phase, Phase::Start);
+            assert_eq!(g.rig.pieces[0].credit, 0);
+            g.apply(action(&g, "continue")).unwrap();
+        }
+        assert_eq!(g.phase, Phase::Response);
         assert_eq!(g.rig.pieces[0].credit, 1);
     }
 

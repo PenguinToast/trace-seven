@@ -7,6 +7,42 @@ import { gatewayPair, interventions, trace } from './oracle.ts'
 
 const starter = matchups('starter')[0]
 
+test('Optional tensors keep the actual previous selection for each seat through forced passes', () => {
+  const options = { seed: 'tensors', index: 1, mode: 'economy' as const, limit: 42 }
+  const legacy = Array.from(trace(starter, options))
+  const previous = new Map<string, number[]>()
+  let forced = 0
+  for (const e of trace(starter, { ...options, tensors: true })) {
+    if (e.type === 'game') {
+      assert.equal(e.tensors, true)
+      assert.ok(!('tensors' in legacy[0]))
+      continue
+    }
+    if (e.type === 'end') break
+    const expected = legacy[e.step + 1]
+    assert.ok(expected.type === 'step' && !('tensor' in expected))
+    assert.equal(e.choice, expected.choice)
+    assert.deepEqual(e.chance, expected.chance)
+    const t = e.tensor
+    assert.ok(t)
+    assert.equal(t.length, 52 + t[0] * 33 + t[1] * 36)
+    assert.equal(t[1], e.actions.length)
+    assert.equal(t[4], Number(e.side === 'runner'))
+    const boardEnd = 52 + t[0] * 32
+    const prior = previous.get(e.side)
+    if (prior) {
+      assert.deepEqual(t.slice(boardEnd - 32, boardEnd - 15), [prior[0], 22, 0,
+        ...[1, 24, 25, 4, 5, 6, 11, 12, 13, 14, 15, 16, 22, 23].map(j => prior[j])])
+    } else {
+      for (let i = 53; i < boardEnd; i += 32) assert.notEqual(t[i], 22)
+    }
+    if (t[1] === 1 && e.actions[0].kind === 'continue') forced++
+    previous.set(e.side, t.slice(boardEnd + 36 * e.choice, boardEnd + 36 * (e.choice + 1)))
+  }
+  assert.equal(previous.size, 2)
+  assert.ok(forced > 0)
+})
+
 test('A branch changes only the requested decision and then follows the new legal history', () => {
   const options = { seed: 'branch', index: 0, mode: 'random' as const, limit: 5 }
   const original = Array.from(trace(starter, options))

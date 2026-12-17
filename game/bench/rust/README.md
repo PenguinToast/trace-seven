@@ -165,3 +165,20 @@ The next replay addressed simultaneous score, resource and tag triggers, Runner 
 | port-e | Varied | 28,486/62,081 | 27 | 0 | 69 | 0 |
 
 On this revision all 576 complete gated games, all 433 Corp installation prefixes and both compact tensor profiles matched again. The Runner probe reached 131/188 full prefixes (4,743 of 4,975 actions) with 57 explicit stops. Of the 192 long port-e games only 47 finished. Zero mismatches up to a stop does not establish support for an entire deck.
+
+### Mixed decks and policy input checks
+
+Use `--tensors` on the TS oracle to embed the compact observation and the prior action separately for each acting seat. The verifier checks all signed 16-bit words of the state, board and legal moves at comparable prompts. It includes the last decision before an unsupported step if the menu matches. A tensor mismatch fails the result while allowing the rules comparison to continue. Compare `differentTensors`, `tensorDifferences` and `firstTensor` separately from rules failures. A trace with no tensor data verifies only the rules.
+
+```powershell
+bun bench/rust/oracle.ts --tensors --mode random --games 96 --seed port-f --pool standard --limit 3000 | Out-File -Encoding utf8 .neural/standard-f.jsonl
+& $sim verify .neural/standard-f.jsonl
+```
+
+Repeat with `--pool varied` and a separate file. A nonzero exit with a JSON report is expected if any game stops. Count unsupported actions, cutoffs and actual mismatches separately. Keep the exact per-seat deck prerequisites on the training interface while adding effects to the verifier.
+
+The first 192 mixed port-e games with tensor validation found 3,425 differences despite matching game rules up to each stop. The fixes cover public identity counters, the destination of an install during a run and the visibility of ice subroutines in approach and movement. More coverage exposed an early refill of recurring credits. Both players get their start-window priority before the refill and the turn-start effects.
+
+The next rules pass added trigger continuations through damage and sabotage, agenda recovery, optional power spending during breaches, Corp trash abilities and installs, ice encounters and operation choices. The revised port-e replay matched 67,905 tensors, 67,792 transitions and 78 complete games. It stopped at 113 unsupported actions and one step limit. On **fresh** port-f games the first build finished 49, explicitly stopped at 134 and diverged in nine. The first disagreements covered Corp income during a deck trash, a run fee offer, simultaneous success triggers, run-end tags, moving a hosted card, game-ending damage and a card leaving Archives during access. Once inspected, these deals are regression probes.
+
+After the fixes the port-f replay matched 55,390 tensors and 55,252 transitions. It finished 20 of 96 Standard games and 34 of 96 varied games, with 138 explicit stops and zero disagreements. One later branch of a previously diverging game needed the opportunity to replace ice before choosing how to pay for its installation. Both port-e pools kept their previous coverage with zero disagreements. Port-a and port-d reached 14,060 and 40,814 actions respectively. The 576 gated games, 433 Corp installation prefixes and 131 of 188 Runner installation prefixes matched again. The other 57 Runner installs were explicit unsupported stops. Keep training gated until the combinations work throughout a game.

@@ -3,6 +3,7 @@
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
+use crate::servers::roots::turn::{self, AfterTrash};
 use crate::servers::{self, Site};
 
 const ID: &str = "ob_superheavy_logistics_extract_export_excel";
@@ -11,6 +12,9 @@ const ID: &str = "ob_superheavy_logistics_extract_export_excel";
 pub(crate) struct Offer {
     pub(crate) resume: Phase,
     trigger: CardId,
+    // An Excavator can trash any other card. Its benefit belongs to the
+    // source of the trash, independently of the card Ob prices.
+    turn: Option<AfterTrash>,
     searching: bool,
     pub(crate) held: Option<CardId>,
 }
@@ -22,11 +26,20 @@ pub(crate) fn pause(g: &mut Game, trigger: CardId) -> bool {
     g.identity.ob = Some(Offer {
         resume: g.phase,
         trigger,
+        turn: None,
         searching: false,
         held: None,
     });
     g.side = Side::Corp;
     g.phase = Phase::Identity;
+    true
+}
+
+pub(crate) fn pause_turn(g: &mut Game, trigger: CardId, after: AfterTrash) -> bool {
+    if !pause(g, trigger) {
+        return false;
+    }
+    g.identity.ob.as_mut().unwrap().turn = Some(after);
     true
 }
 
@@ -94,9 +107,18 @@ pub(super) fn menu(g: &Game, offer: Offer, out: &mut Vec<Action>) {
 fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
     g.identity.ob = None;
     g.phase = offer.resume;
+    if let Some(after) = offer.turn {
+        return turn::after_ob(g, offer.trigger, after);
+    }
     match card(offer.trigger).id.as_str() {
         "mavirus" => crate::rig::purge(g),
+        "regolith_mining_license" => g.phase = Phase::Response,
+        "humanoid_resources" => servers::roots::humanoid::after_trash(g, offer.trigger),
         "charlotte_cacador" => g.credits[0] += 3,
+        "bass_ch1r180g4" => {
+            g.clicks[0] += 2;
+            g.phase = Phase::Response;
+        }
         "event_horizon" => {
             g.side = Side::Runner;
             crate::run::finish(g);
@@ -150,6 +172,9 @@ pub(super) fn apply(g: &mut Game, mut offer: Offer, a: Action) -> Result<(), &'s
 }
 
 pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
+    if g.servers.prompt.is_some() {
+        return Err("Unsupported suspended Ob install effect");
+    }
     let id = offer.held.ok_or("Missing Ob card")?;
     let ice = card(id).kind == Kind::Ice;
     let site: Site = g
