@@ -55,7 +55,7 @@ def summary(folder, rounds, lane, elapsed, run_history=False, corp_text=False):
                 decisions_s=totals['decisions']/elapsed)
 
 
-def compare_rollouts(packed, control, rounds, *, overlap=False, readback=False):
+def compare_rollouts(packed, control, rounds, *, overlap=False, readback=False, pipeline=False):
     """Compare sampled transcriptions and all saved updates from the same starting policy."""
     def log(folder):
         return [json.loads(line) for line in folder.with_suffix('.log').read_bytes().splitlines()]
@@ -88,6 +88,8 @@ def compare_rollouts(packed, control, rounds, *, overlap=False, readback=False):
                     stages={k: sum(r[k] for r in times)
                             for k in ('rollout_s', 'credit_s', 'staging_s', 'save_s')},
                     ppo_s=sum(sum(r['epochs_s']) for r in times))
+    if pipeline:
+        return dict(exact_rounds=rounds, pipeline=rates(a), alternating=rates(b))
     if readback:
         return dict(exact_rounds=rounds, pinned=rates(a), blocking=rates(b))
     if overlap:
@@ -139,6 +141,10 @@ def run(args):
                 '--seed', 17, '--epochs', 2, '--resident', '--device', args.device]
         if args.pinned_readback:
             opts.append('--pinned-readback')
+        if args.split_cohorts:
+            opts.append('--split-cohorts')
+        if args.pipeline:
+            opts.append('--pipeline')
         if args.defer_hashes:
             opts.append('--defer-hashes')
         if args.packed_rollout:
@@ -161,9 +167,11 @@ def run(args):
 
         # Both drivers read the same initial checkpoint. The control
         # has no effect on the subsequent optimizer state.
-        n = args.compare_dense or args.compare_packed or args.compare_blocking
+        n = args.compare_dense or args.compare_packed or args.compare_blocking or args.compare_alternating
         if n:
-            if args.compare_blocking:
+            if args.compare_alternating:
+                suffix, flag = '-alternating', '--pipeline'
+            elif args.compare_blocking:
                 suffix, flag = '-blocking', '--pinned-readback'
             elif args.compare_packed:
                 suffix, flag = '-packed', '--defer-hashes'
@@ -184,7 +192,7 @@ def run(args):
             if lane != 'scratch':
                 launch(baseline, control, rounds[:n])
             comparison = compare_rollouts(folder, baseline, n, overlap=bool(args.compare_packed),
-                                          readback=bool(args.compare_blocking))
+                                          readback=bool(args.compare_blocking), pipeline=bool(args.compare_alternating))
             (root / (lane + '-packing.json')).write_text(json.dumps(comparison, indent=2), encoding='utf8')
             print(json.dumps(dict(lane=lane, **comparison)), flush=True)
         print(json.dumps(dict(lane=lane, **performance[lane])), flush=True)
@@ -194,6 +202,7 @@ def run(args):
         model, state = load(after, dict(base, profile=ARMS[arm]), 'cpu')
         if (saved['packed_rollout'] is not args.packed_rollout or saved['defer_hashes'] is not args.defer_hashes
                 or saved['pinned_readback'] is not args.pinned_readback
+                or saved['split_cohorts'] is not args.split_cohorts or saved['pipeline'] is not args.pipeline
                 or saved['checkpoint_sha256'] != digest(before) or saved['workload_sha256'] != plan['workload']
                 or state['metadata']['teacher_free'] is not (lane == 'scratch')
                 or state['metadata']['games'] != performance[lane]['games']
@@ -225,7 +234,11 @@ if __name__ == '__main__':
     p.add_argument('--runtime', default='node')
     p.add_argument('--defer-hashes', action='store_true', help='Overlap hash and row copies with packed inference')
     p.add_argument('--pinned-readback', action='store_true', help='Test packed pinned readback on all rollouts')
+    p.add_argument('--split-cohorts', action='store_true', help='split one update across two Rust processes')
+    p.add_argument('--pipeline', action='store_true', help='launch both cohorts before waiting on replies')
     comparison = p.add_mutually_exclusive_group()
+    comparison.add_argument('--compare-alternating', type=positive, metavar='ROUNDS',
+                            help='compare pipelined and blocking answers on identical split schedules')
     comparison.add_argument('--compare-blocking', type=positive, metavar='ROUNDS',
                             help='Repeat with synchronous readback and require exact parity')
     comparison.add_argument('--compare-packed', type=positive, metavar='ROUNDS',
@@ -254,7 +267,14 @@ if __name__ == '__main__':
         p.error('Pinned readback requires packed input in both arms of a comparison')
     if (args.defer_hashes or args.compare_dense or args.pinned_readback) and not args.packed_rollout:
         p.error('Use --packed-rollout with deferred hashes, pinned readback or staging comparisons')
-    if (args.compare_dense or args.compare_packed or args.compare_blocking or 0) > args.iterations:
+    if args.split_cohorts and (not args.packed_rollout or args.threads % 2 or args.threads > 64
+                               or not args.smoke and args.slots % 2 or args.compare_dense):
+        p.error('Split cohorts need packed input, even slots and an even number of Rust threads up to 64')
+    if args.pipeline and (not args.split_cohorts or not args.pinned_readback or args.compare_blocking):
+        p.error('Pipelining requires two cohorts and pinned readback in both arms')
+    if args.compare_alternating and not args.pipeline:
+        p.error('Use --compare-alternating with --pipeline')
+    if (args.compare_dense or args.compare_packed or args.compare_blocking or args.compare_alternating or 0) > args.iterations:
         p.error('Keep the comparison prefix no longer than --iterations')
     if not args.deals or not args.seed or args.seed == args.deals:
         p.error('Choose different training and development deal prefixes')

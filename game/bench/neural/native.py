@@ -311,6 +311,12 @@ def run(args):
     captions = args.captions or run_history
     packed_rollout = getattr(args, 'packed_rollout', False)
     pinned_readback = getattr(args, 'pinned_readback', False)
+    split = getattr(args, 'split_cohorts', False)
+    pipeline = getattr(args, 'pipeline', False)
+    if split and not (packed_rollout and not args.reference and args.audit_workers and args.stream_audit):
+        raise ValueError('Split cohorts require packed native self-play and the live referee')
+    if pipeline and not (split and pinned_readback):
+        raise ValueError('Pipelining requires two cohorts with pinned score readback')
     if pinned_readback and not packed_rollout:
         raise ValueError('Asynchronous readback requires packed self-play')
     defer_hashes = getattr(args, 'defer_hashes', False)
@@ -358,14 +364,21 @@ def run(args):
         else:
             verifier = nullcontext()
         with verifier as audit:
-            sim = Manual(file, args.exe, args.reference, shadow=bool(args.audit_workers),
-                         audit=audit, defer_hashes=defer_hashes, save_failure=True)
+            if split:
+                from native_cohorts import Cohorts
+                sim = Cohorts(file, args.exe, audit=audit, defer_hashes=defer_hashes)
+            else:
+                sim = Manual(file, args.exe, args.reference, shadow=bool(args.audit_workers),
+                             audit=audit, defer_hashes=defer_hashes, save_failure=True)
             settings = dict(runtime=args.runtime, parallel=info['parallel'], seed=info['seed'], maxSteps=POLICY_LIMIT,
                             profile=True, bf16=args.bf16)
             jobs = [dict(index=j, corp='net', runner='net') for j in range(info['games'])]
-            results, trajectories = play(settings, jobs, {'net': model}, sample=True, record=True,
+            # Recovery replays the original indices in one TS subset. Only
+            # the primary provisional rollout may use independent Rust shards.
+            primary = dict(settings, workers=2, groups=2) if split else settings
+            results, trajectories = play(primary, jobs, {'net': model}, sample=True, record=True,
                                          simulator=sim, graphs=graphs, packed_rollout=packed_rollout,
-                                         pinned_readback=pinned_readback)
+                                         pinned_readback=pinned_readback, pipeline=pipeline)
             choices = file.with_suffix('.choices.json')
             choices.write_text(json.dumps(sim.trace), encoding='utf8')
             if args.audit_workers:
@@ -526,6 +539,8 @@ if __name__ == '__main__':
     p.add_argument('--epochs', type=int, default=0)
     p.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     p.add_argument('--cuda-graphs', action='store_true')
+    p.add_argument('--split-cohorts', action='store_true', help='split the same update over two Rust processes')
+    p.add_argument('--pipeline', action='store_true', help='submit the other cohort before collecting a pinned reply')
     p.add_argument('--pinned-readback', action='store_true',
                    help='Queue scores to pinned memory during CPU work in packed inference')
     p.add_argument('--defer-hashes', action='store_true',

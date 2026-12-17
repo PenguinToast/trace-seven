@@ -239,6 +239,72 @@ class NativeForwardTest(unittest.TestCase):
                 manual(self.net, True, frames, retry=True, pinned_readback=True)
         self.assertEqual(events, ['start', 'wait'])
 
+    def test_pipelined_answers_match_alternating_on_uneven_cohort_tails(self):
+        from contextlib import contextmanager
+        streams = [
+            [(1, 'runner', 4, 1), (0, 'corp', 5, 2)],
+            [(1, 'corp', 3, 6), (0, 'runner', 7, 4)],
+            [(0, 'corp', 8, 3)],
+            [(0, 'runner', 2, 7)],
+            [(0, 'corp', 2, 1)],
+        ]
+        launched = []
+
+        class Delayed(_Readback):
+            def start(self, scores):
+                if hasattr(self, 'source'):
+                    raise RuntimeError('Reusing a live host buffer')
+                launched.append('start')
+                self.source = scores.clone()
+                self.destination = super().start(scores)
+                return self.destination.fill_(float('nan'))
+
+            def wait(self):
+                if hasattr(self, 'source'):
+                    launched.append('wait')
+                    self.destination.copy_(self.source)
+                    del self.source
+
+        def trial(pipe):
+            positions, trace = [0, 0], [[], []]
+            driver = Mock(remaining=[1, 1], defer_hashes=True)
+
+            def receive(w):
+                i = positions[w]
+                self.assertEqual(i, len(trace[w]))
+                if i == (2 if w else len(streams)):
+                    driver.remaining[w] = 0
+                    return dict(results=[dict(i=w, winner='corp', steps=i)], batch=[])
+                positions[w] += 1
+                row = next(entry for entry in streams[i] if entry[0] == w)
+                return dict(results=[], batch=[dict(request(*row), pilot='net')])
+
+            driver.receive.side_effect = receive
+            driver.send.side_effect = lambda w, answers: trace[w].extend(answers)
+
+            @contextmanager
+            def simulator(*args):
+                yield driver
+
+            simulator.spec = dict(captions=True, run_history=True, corp_text=True)
+            config = dict(seed='two-pipes', workers=2, groups=2, parallel=2, maxSteps=POLICY_LIMIT)
+            jobs = [dict(index=i, corp='net', runner='net') for i in range(2)]
+            with patch('arena._Readback', Delayed):
+                results, trajectories = play(config, jobs, {'net': self.net}, sample=True, record=True,
+                                             record_menu=True, packed_rollout=True, pinned_readback=True,
+                                             simulator=simulator, pipeline=pipe)
+            self.assertEqual(driver.drain_hashes.call_count, 7)
+            self.assertEqual(list(map(len, trajectories)), [3, 2, 1, 1])
+            return results, trace, [[(r.tobytes(), l, v, h.tobytes(), m.tobytes())
+                                    for r, l, v, h, m in t] for t in trajectories]
+
+        control = trial(False)
+        self.assertEqual(launched, ['start', 'wait'] * 7)
+        launched.clear()
+        self.assertEqual(control, trial(True))
+        self.assertEqual(launched[:3], ['start', 'start', 'wait'])
+        self.assertEqual(launched.count('wait'), 7)
+
     def test_packed_path_rejects_evaluation_other_pilots_and_incompatible_profiles(self):
         sim = Mock()
         sim.spec = dict(captions=True, run_history=True, corp_text=True)

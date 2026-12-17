@@ -389,3 +389,15 @@ python -B bench/neural/catalogue_probe.py .neural/native-c2/scratch --device cud
 ```
 
 Repeat on Imitation. Compare dense indexing with embedding lookup on the computed catalogue using the same rollout, initial weights, optimizer and ordered PPO batches. Each method must reproduce its own updates exactly. Score the resulting models and the anchor on a second audited set of fixed histories with a fresh seed and no identical registration in the fit set or repeated within the probe. Each network advances its own recurrent state. The comparison uses FP32 at unit temperature, with KL from reference to candidate, top-action changes inside and outside a one-point probability margin, and value drift by seat. This tests sensitivity on the same positions. Use live development matches to evaluate playing strength.
+
+### Two live simulators per update
+
+```sh
+python -B bench/neural/native_trial.py .neural/duet-a --scratch SCRATCH --imitation IMITATION --past PAST --exe EXE --runtime BUN --packed-rollout --run-history --defer-hashes --pinned-readback --split-cohorts --pipeline --compare-alternating 2 --seed duet-a --deals duet-a-development --threads 6 --workers 12 --slots 384 --iterations 2
+```
+
+Use even global totals for games, slots and Rust threads. Each process handles half of the same preselected round with the original registration, deal seed, global ordinal and policy RNG per seat. The replay protocol carries only the deal seeds. All choices come from live sampling. Each cohort has a separate pinned input and output buffer and recurrent table. On the shared stream, submit a new frame from the other cohort before resolving the previous one. Empty cohorts still release outstanding answers.
+
+`--compare-alternating` runs the identical split schedule with blocking collection of pinned results. At each update the trial requires matching choices, audit evidence, policy inputs, retained values, histories, likelihoods, credit and checkpoint bytes including the optimizer. The same independent TypeScript workers validate both arms. Any recovery replays the original deal with fresh states in a single TypeScript batch before updating weights. Both arms keep the same game budget, frequency and starting policy. Changing from one simulator to two changes batch membership, so comparisons to the old single simulator need their own measurement.
+
+For a CPU correctness check add `--smoke --device cpu --workers 2 --threads 2 --games 2 --parallel 2` and use a fresh directory. Two games per update are too few for a speed or strength conclusion.

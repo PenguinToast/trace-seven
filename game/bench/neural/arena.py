@@ -108,9 +108,62 @@ def _refine(batch, requests, net, answers, memory):
         answers[i] = _resolve(dict(outcomes=pairs, moves=request['moves']), iter(()))
 
 
+def _record(pending, seats, rows, moves, output, width, record_menu):
+    """Retain each sampled input and its pre-action quantities for PPO."""
+    for seat, row, move, step in zip(seats, rows, moves, output, strict=True):
+        row[2] = move
+        if seat not in pending:
+            pending[seat] = Trajectory(seat[0])
+        sample = (row, float(step[move]), float(step[width]), step[width+1:])
+        if record_menu:
+            sample += (step[:int(row[1])].copy(),)
+        pending[seat].append(sample)
+
+
+def _submit(batch, memory, pending, generators, stats, bf16, record_menu, drain_hashes, readback):
+    """Submit a packed self-play frame. Resolve exactly once before reusing its cohort."""
+    start = perf_counter()
+    logits, values, hidden, ready = memory.step(batch, bf16=bf16)
+    width = logits.size(1)
+    scores = torch.cat((logits.float().log_softmax(dim=-1), values[:, None], hidden), dim=1)
+    frame = readback.start(scores)
+    before_work = perf_counter()
+    try:
+        if drain_hashes is not None:
+            drain_hashes()
+        seats = [(item['i'], item['side']) for item in batch]
+        rows = [words(item['row']).copy() for item in batch]
+        draws = _draws(seats, generators)
+    except BaseException:
+        readback.wait()
+        raise
+    stats['pack_s'] += ready - start
+    done = perf_counter()
+    stats['inference_s'] += done - ready
+    stats['overlap_work_s'] += done - before_work
+    stats['batches'] += 1
+    stats['neural_steps'] += len(batch)
+    stats['max_batch'] = max(stats['max_batch'], len(batch))
+
+    def finish():
+        before_wait = perf_counter()
+        readback.wait()
+        stats['readback_wait_s'] += perf_counter() - before_wait
+        # The trajectory must outlive the reusable, pinned host buffer.
+        output = frame.numpy().copy()
+        stats['readback_bytes'] += output.nbytes
+        inferred = perf_counter()
+        stats['inference_s'] += inferred - before_wait
+        moves = _sample(output[:, :width], seats, generators, draws)
+        _record(pending, seats, rows, moves, output, width, record_menu)
+        stats['sample_record_s'] += perf_counter() - inferred
+        return moves
+    return finish
+
+
 def _decide(batch, networks, memory, pending, generators, record, stats, bf16, temperature, graphs=None,
             refinement=False, styles=None, record_menu=False, ice_style=None, *, packed_rollout=False,
-            drain_hashes=None, readback=None, past_corp_temperature=1.):
+            drain_hashes=None, readback=None, past_corp_temperature=1., defer_answer=False):
     # The simulator interleaves opponents. Return answers in its original order.
     answers = [None] * len(batch)
     if readback is not None and (not packed_rollout or generators is None):
@@ -118,6 +171,13 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
     if packed_rollout and (not record or refinement or any(
             item['pilot'] != 'net' or 'search' in item or 'row' not in item for item in batch)):
         raise ValueError('Expected one complete manual training batch without search')
+    if readback is not None:
+        if temperature != 1.:
+            raise ValueError('Pinned readback requires unit training temperature')
+        finish = _submit(batch, memory, pending, generators, stats, bf16, record_menu, drain_hashes, readback)
+        return finish if defer_answer else finish()
+    if defer_answer:
+        raise ValueError('Delayed answers require pinned readback')
     if any('search' in item for item in batch):
         _search(batch, networks['net'], answers, memory)
     for pilot in ('net', 'past'):
@@ -127,9 +187,8 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
         start = perf_counter()
         net = networks[pilot]
         keep = record and pilot == 'net'
-        if readback is None:
-            seats = [(batch[i]['i'], batch[i]['side']) for i in indices]
-            rows = [words(batch[i]['row']) for i in indices]
+        seats = [(batch[i]['i'], batch[i]['side']) for i in indices]
+        rows = [words(batch[i]['row']) for i in indices]
         if packed_rollout:
             logits, values, hidden, ready = memory.step(batch, bf16=bf16)
         else:
@@ -152,32 +211,13 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
         # and likelihoods used by PPO. No per-seat GPU random launches.
         if keep:
             scores = torch.cat((scores, values[:, None], hidden), dim=1)
-        draws = None
-        if readback is not None:
-            frame = readback.start(scores)
-            before_work = perf_counter()
-            try:
-                if drain_hashes is not None:
-                    drain_hashes()
-                seats = [(batch[i]['i'], batch[i]['side']) for i in indices]
-                rows = [words(batch[i]['row']).copy() for i in indices]
-                draws = _draws(seats, generators)
-            finally:
-                before_wait = perf_counter()
-                readback.wait()
-            stats['readback_wait_s'] += perf_counter() - before_wait
-            stats['overlap_work_s'] += before_wait - before_work
-            # PPO retains views of pre-action history across all later
-            # frames. Give this result its own ordinary, unpinned storage.
-            output = frame.numpy().copy()
-        else:
-            if drain_hashes is not None:
-                # Hash the unmodified wire bytes before the blocking copy.
-                before_hash = perf_counter()
-                drain_hashes()
-                rows = [row.copy() for row in rows]
-                stats['overlap_work_s'] += perf_counter() - before_hash
-            output = scores.cpu().numpy()
+        if drain_hashes is not None:
+            # Hash the unmodified wire bytes before the blocking copy.
+            before_hash = perf_counter()
+            drain_hashes()
+            rows = [row.copy() for row in rows]
+            stats['overlap_work_s'] += perf_counter() - before_hash
+        output = scores.cpu().numpy()
         if 'readback_bytes' in stats:
             stats['readback_bytes'] += output.nbytes
         inferred = perf_counter()
@@ -195,7 +235,7 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
                 weights -= weights.max(axis=1, keepdims=True)
                 with np.errstate(over='ignore'):
                     menu[corp] = weights / past_corp_temperature
-        moves = (_sample(menu, seats, generators, draws) if generators is not None
+        moves = (_sample(menu, seats, generators) if generators is not None
                  else menu.argmax(axis=1).tolist())
         for i, move in zip(indices, moves):
             answers[i] = move
@@ -207,16 +247,8 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
                     menu[i, moves[i]] = -np.inf
                     answers[j] = [moves[i], int(menu[i].argmax())]
         if keep:
-            for seat, row, move, step in zip(seats, rows, moves, output):
-                if drain_hashes is None and readback is None:
-                    row = row.copy()
-                row[2] = move
-                if seat not in pending:
-                    pending[seat] = Trajectory(seat[0])
-                sample = (row, float(step[move]), float(step[width]), step[width+1:])
-                if record_menu:
-                    sample += (step[:int(row[1])].copy(),)
-                pending[seat].append(sample)
+            retained = rows if drain_hashes is not None else (row.copy() for row in rows)
+            _record(pending, seats, retained, moves, output, width, record_menu)
         stats['batches'] += 1
         stats['neural_steps'] += len(indices)
         stats['max_batch'] = max(stats['max_batch'], len(indices))
@@ -270,7 +302,7 @@ def pilot_profiles(config, jobs, networks):
 def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bool,
          record: bool = False, pool: WorkerPool | None = None, graphs=None,
          schedule=None, simulator=rollout, record_menu=False, *, packed_rollout=False,
-         pinned_readback=False) -> tuple[list[dict], list[Trajectory]]:
+         pinned_readback=False, pipeline=False) -> tuple[list[dict], list[Trajectory]]:
     start = perf_counter()
     if pinned_readback and not packed_rollout:
         raise ValueError('Pinned readback requires packed rollouts')
@@ -335,6 +367,8 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
     if config.get('groups', 1) < 1:
         raise ValueError('Expected positive worker groups')
     groups = min(workers, config.get('groups', 1))
+    if pipeline and (not pinned_readback or workers != 2 or groups != 2 or schedule is not None):
+        raise ValueError('Pipelined training requires pinned readback and two alternating cohorts')
     if schedule is not None and (not record or not sample or groups > 1 or workers < 2):
         raise ValueError('Ready schedules require multi-worker sampled training without alternating groups')
     stats = dict(workers=workers, parallel=parallel, batches=0, neural_steps=0, max_batch=0,
@@ -362,6 +396,16 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
             readback = _Readback(networks['net'].device)
             stats['readback_wait_s'] = 0.
     with ExitStack() as stack:
+        if pipeline:
+            # The simulator and both seat histories for each deal stay on
+            # one cohort. Separate host buffers allow concurrent copies.
+            model = networks['net']
+            memories = [memory, Forward(model, graphs['net'] if graphs else None, len(jobs), optimized=True)]
+            buffers = [readback, _Readback(model.device)]
+            delayed = None
+            for buffer in buffers:
+                # Even an exception on the other pipe must drain a pending copy.
+                stack.callback(buffer.wait)
         for net in networks.values():
             stack.callback(net.train, net.training)
             net.eval()
@@ -411,7 +455,21 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
                     if seat not in generators:
                         key = [policy_seed, config['seed'], jobs[i]['index'], side]
                         generators[seat] = random.Random(json.dumps(key))
-            if batch:
+            if pipeline:
+                # Launch the other cohort before waiting for this one. Even
+                # an empty or retired cohort must release the previous answer.
+                current = None
+                if batch:
+                    if routes != [(turn, 0, len(batch))] or (delayed and delayed[0] == turn):
+                        raise RuntimeError('Reused an outstanding training cohort')
+                    finish = _decide(batch, networks, memories[turn], pending, generators, record, stats,
+                                     config.get('bf16', False), temperature, graphs, record_menu=record_menu,
+                                     packed_rollout=True, drain_hashes=drain, readback=buffers[turn], defer_answer=True)
+                    current = (turn, finish)
+                if delayed is not None:
+                    sim.send(delayed[0], delayed[1]())
+                delayed = current
+            elif batch:
                 answers = _decide(batch, networks, memory, pending, generators, record, stats,
                                   config.get('bf16', False), temperature, graphs, bool(config.get('refinement')), styles,
                                   record_menu, ice_style, packed_rollout=packed_rollout, drain_hashes=drain,
@@ -419,12 +477,14 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
                 for w, offset, size in routes:
                     sim.send(w, answers[offset:offset+size])
             turn = (turn + 1) % groups
+        if pipeline and delayed is not None:
+            raise RuntimeError('Incomplete pipelined rollout')
         if schedule is not None:
             schedule.finish()
     if config.get('profile'):
         elapsed = perf_counter() - start
         if packed_rollout:
-            stats['upload_bytes'] = memory.upload_bytes
+            stats['upload_bytes'] = sum(m.upload_bytes for m in memories) if pipeline else memory.upload_bytes
         steps = sum(g['steps'] for g in results.values())
         stats.update(seconds=elapsed, games=len(results), steps=steps, games_per_second=len(results) / elapsed,
                      steps_per_second=steps / elapsed, neural_per_second=stats['neural_steps'] / elapsed,
