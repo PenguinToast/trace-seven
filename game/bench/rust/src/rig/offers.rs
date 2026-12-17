@@ -476,7 +476,11 @@ impl Offer {
             return Err("Unsupported additional trigger after interrupted install");
         }
         if matches!(self.zone, Source::ArissanaPlaced) && g.rig.temporary_program.is_some() {
-            g.rig.arissana_pending = true;
+            g.run
+                .as_mut()
+                .ok_or("Missing temporary install run")?
+                .deferred
+                .push(super::run_end::Deferred::Temporary(g.identities[RUNNER]));
         }
         g.rig.offer = None;
         if matches!(self.zone, Source::Jeitinho) && g.winner.is_none() {

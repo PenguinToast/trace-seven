@@ -49,8 +49,10 @@ pub struct Run {
     pub(crate) helia_used: Vec<usize>,
     pub(crate) fire: Option<(CardId, usize)>,
     pub(crate) standalone: bool,
-    // An off-run breach can suspend the original run's final consequences.
+    // Off-run breaches and nested runs park the previous run here.
+    // Its pending matches stay on the shared reaction stack.
     pub(crate) suspended: Option<Box<Run>>,
+    pub(crate) deferred: Vec<crate::rig::run_end::Deferred>,
     // Détente and Deep Dive use the access queue for reactions and
     // payments without creating a run or breach in the player's view.
     pub(crate) outside_run: bool,
@@ -158,7 +160,7 @@ pub struct Run {
     pub(crate) access_lock: bool,
     pub(crate) approached: bool,
     pub(crate) adrian: Option<bool>,
-    amaze: bool,
+    amaze: Option<CardId>,
     pub(crate) ending_tags: bool,
 }
 
@@ -443,6 +445,15 @@ pub(super) fn accepted_toll(g: &mut Game, server: &'static str) -> Result<(), &'
 }
 
 fn begin(g: &mut Game, server: &'static str, free: bool) -> Result<(), &'static str> {
+    start(g, server, free, None)
+}
+
+fn start(
+    g: &mut Game,
+    server: &'static str,
+    free: bool,
+    parent: Option<Box<Run>>,
+) -> Result<(), &'static str> {
     let s = g
         .servers
         .iter()
@@ -485,6 +496,10 @@ fn begin(g: &mut Game, server: &'static str, free: bool) -> Result<(), &'static 
         server,
         position,
         event_slot: g.resolving.map(|_| event_slot(g)),
+        retry_ice: parent
+            .as_ref()
+            .and_then(|r| if free { r.last_ice } else { None }),
+        suspended: parent,
         fire: g.rig.fire_start.take(),
         credits: credits + i16::from(g.bad_pub),
         publicity: i16::from(g.bad_pub),
@@ -543,10 +558,19 @@ pub(crate) fn finish(g: &mut Game) {
         }
         return;
     }
+    if g.run.as_ref().is_some_and(|r| r.ended) {
+        let result = if crate::reactions::current(g, "runEnd") {
+            crate::reactions::resume(g)
+        } else {
+            Err("Missing parent run-end window")
+        };
+        if let Err(reason) = result {
+            g.run.as_mut().unwrap().interrupt = Some(reason);
+        }
+        return;
+    }
     g.reactions.end_run();
-    if let Some(r) = &mut g.run
-        && !r.ended
-    {
+    if let Some(r) = &mut g.run {
         if g.identity
             .agendas
             .sisyphus
@@ -590,60 +614,54 @@ pub(crate) fn finish(g: &mut Game) {
         r.publicity = 0;
         r.ended = true;
     }
-    if crate::rig::run_end(g) {
-        return;
+    if let Err(reason) = crate::rig::run_end::begin(g) {
+        g.run.as_mut().unwrap().interrupt = Some(reason);
     }
-    if g.run.as_ref().is_some_and(|r| r.amaze && r.stolen) {
-        g.run.as_mut().unwrap().ending_tags = true;
-        if crate::identity::amaze_tags(g) {
-            return;
-        }
-    }
-    complete_end(g);
 }
 
-pub(crate) fn complete_end(g: &mut Game) {
-    crate::breakers::finish(g);
-    if let Some(first) = g.rig.pending_zahya.take() {
-        g.run = Some(*first);
-        g.rig.ending_run = true;
-        crate::identity::ask_zahya(g);
-        return;
+impl Run {
+    pub(crate) fn pending_amaze(&self) -> Option<CardId> {
+        self.amaze.filter(|_| self.stolen)
     }
-    g.run = None;
+}
+
+pub(crate) fn complete_end(g: &mut Game) -> Result<(), &'static str> {
+    crate::breakers::finish(g);
+    let run = g.run.take().ok_or("Missing completed run")?;
+    g.side = Side::Runner;
+    if let Some(mut parent) = run.suspended {
+        // The two runs shared one event. Restore the suspended board
+        // context but retain the balance left by the nested run.
+        if parent.expired_event_credits.is_some() {
+            parent.expired_event_credits = Some(g.effect.credits);
+        }
+        g.run = Some(*parent);
+        if !crate::reactions::current(g, "runEnd") {
+            return Err("Missing suspended run-end window");
+        }
+        return crate::reactions::resume(g);
+    }
     if g.resolving.is_some_and(|id| card(id).id == "direct_access") {
-        g.side = Side::Runner;
         g.effect.direct = true;
         g.phase = Phase::Effect;
-        return;
+    } else {
+        crate::effects::finish(g);
     }
-    crate::effects::finish(g);
+    Ok(())
 }
 
 pub(crate) fn second_run(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
-    if g.run
-        .as_ref()
-        .is_none_or(|r| !r.ended || (r.amaze && r.stolen))
-    {
-        return Err("Unsupported suspended run before second remote");
+    if !crate::reactions::current(g, "runEnd") || g.run.as_ref().is_none_or(|r| !r.ended) {
+        return Err("Missing run-end source for second run");
     }
-    crate::rig::close_first(g)?;
-    crate::breakers::finish(g);
     let previous = g.run.take().unwrap();
     g.effect.again = true;
-    if g.resolving
-        .is_some_and(|id| card(id).id == "always_have_a_backup_plan")
-    {
-        // The retry skips all run tolls and restrictions, but it is a new
-        // run, including bad publicity credits and start-of-run triggers.
-        begin(g, previous.server, true)?;
-        if let Some(r) = &mut g.run {
-            r.retry_ice = previous.last_ice;
-        }
-        return Ok(());
-    }
-    // The second target and any toll were accepted during the prior run.
-    accepted_toll(g, server)
+    let retry = g
+        .resolving
+        .is_some_and(|id| card(id).id == "always_have_a_backup_plan");
+    // A retry starts a fresh run on the original server without tolls.
+    let server = if retry { previous.server } else { server };
+    start(g, server, retry, Some(Box::new(previous)))
 }
 
 fn choose(g: &mut Game, index: usize) -> Result<(), &'static str> {
@@ -815,10 +833,11 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
     r.roots.extend(0..s.root.len());
     // This persistent run-end consequence depends on stealing, even on
     // a breach where Flagship prevented the run being declared successful.
-    r.amaze = !blank
-        && s.root
-            .iter()
-            .any(|p| p.rezzed && card(p.id).id == "amaze_amusements");
+    r.amaze = s
+        .root
+        .iter()
+        .find(|p| !blank && p.rezzed && card(p.id).id == "amaze_amusements")
+        .map(|p| p.id);
     if !blank
         && let Some(active) = s
             .root
@@ -2508,7 +2527,7 @@ mod tests {
         g.identities[1] = id("sebastiao_souza_pessoa_activist_organizer").unwrap();
         g.run = Some(Run {
             server: "hq",
-            amaze: true,
+            amaze: Some(id("amaze_amusements").unwrap()),
             stolen: true,
             ..Default::default()
         });

@@ -19,6 +19,7 @@ pub(crate) mod heap;
 pub(crate) mod hosts;
 mod install;
 mod nested;
+pub(crate) mod run_end;
 #[cfg(test)]
 pub(crate) use nested::after_install as resume_paid_install;
 pub(crate) use nested::{encounter_memory, operation_memory};
@@ -134,8 +135,6 @@ pub struct Rig {
     tag: Option<tags::Pending>,
     arissana_used: Option<u32>,
     temporary_program: Option<usize>,
-    // The identity's delayed trigger survives an early trash of the program.
-    arissana_pending: bool,
     pub(crate) run_source: Option<usize>,
     resource_toll: Option<&'static str>,
     pub(crate) eru_cost: bool,
@@ -147,22 +146,16 @@ pub struct Rig {
     tree_install: bool,
     pub(crate) run_click: Option<u32>,
     conduit_at_end: Option<usize>,
-    boomerangs: Vec<Trigger>,
     pub(crate) lampades: Option<usize>,
     pub(crate) hosting_access: Option<usize>,
     triggers: Vec<Trigger>,
     installs: Vec<install::Frame>,
-    pub(crate) ending_run: bool,
-    // The first central's accesses still determine Zahya's reward once a
-    // nested second run returns to the original run-end window.
-    pub(crate) pending_zahya: Option<Box<crate::run::Run>>,
     upkeep: Option<usize>,
     window: Option<window::Choice>,
     alarm_pending: Option<Vec<Trigger>>,
     // Runner-private event, valid until the next choice. The compact
     // pilot has no log channel and never sees these deck positions.
     pub(crate) inspected: [Option<CardId>; 2],
-    successful_rd: bool,
     pending: Option<PendingProgram>,
     grip_trash: Vec<usize>,
     first_program: Option<u32>,
@@ -227,11 +220,8 @@ pub struct Rig {
 enum Trigger {
     Fire(CardId, usize),
     Installed(usize),
-    Boomerang(CardId, Option<usize>),
     Event,
-    Zahya,
     Identity,
-    Arissana,
 }
 
 const HQ: u8 = 1;
@@ -2635,229 +2625,24 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     )
 }
 
-pub(crate) fn close_first(g: &mut Game) -> Result<(), &'static str> {
-    if g.rig.ending_run
-        && matches!(g.rig.triggers.as_slice(), [Trigger::Zahya])
-        && g.rig.pending_zahya.is_none()
-        && g.resolving
-            .is_some_and(|id| matches!(card(id).id.as_str(), "aircheck" | "trick_shot"))
-    {
-        g.rig.pending_zahya = Some(Box::new(g.run.as_ref().unwrap().clone()));
-        g.rig.triggers.clear();
-    }
-    if !g.rig.ending_run || !g.rig.triggers.is_empty() {
-        return Err("Unsupported second run nested inside unresolved run-end triggers");
-    }
-    g.rig.ending_run = false;
-    g.rig.successful_rd = false;
-    Ok(())
-}
-
-/// A Conduit prompt can suspend the order picker. Collect the active
-/// sources once even when finishing a run resumes more than once.
-pub fn run_end(g: &mut Game) -> bool {
-    if !g.rig.ending_run {
-        g.rig.ending_run = true;
-        let source = g.rig.run_source.take();
-        g.side = Side::Runner;
-        if crate::identity::zahya(g)
-            && !g.resolving.is_some_and(|id| card(id).id == "direct_access")
-        {
-            g.rig.triggers.push(Trigger::Zahya);
-        }
-        let first_mark = g
-            .run
-            .as_ref()
-            .is_some_and(|r| g.identity.mark == Some(r.server))
-            && g.rig.mark_ended.replace(g.serial) != Some(g.serial);
-        let failed = g.run.as_ref().is_some_and(|r| {
-            !r.successful && !r.no_success && g.servers.iter().any(|s| s.id == r.server)
-        });
-        for (i, p) in g.rig.pieces.iter().enumerate() {
-            if !p.trash_at_run_end && muted(g, i) {
-                continue;
-            }
-            if p.trash_at_run_end
-                || (first_mark && card(p.id).id == "info_bounty")
-                || (p.used == Some(g.serial) && card(p.id).id == "virtuoso")
-                || (card(p.id).id == "amelia_earhart"
-                    && g.run
-                        .as_ref()
-                        .is_some_and(|r| matches!(r.server, "hq" | "rd") && r.index >= 3))
-                || (g.rig.successful_rd && card(p.id).id == "conduit")
-                || (failed && source == Some(i) && card(p.id).id == "hannah_wheels_pilintra")
-            {
-                g.rig.triggers.push(Trigger::Installed(i));
-            }
-        }
-        if g.resolving.is_some_and(|id| {
-            matches!(
-                card(id).id.as_str(),
-                "bravado" | "raindrops_cut_stone" | "window_of_opportunity" | "beta_build"
-            ) || (matches!(card(id).id.as_str(), "aircheck" | "trick_shot")
-                && !g.effect.again
-                && (card(id).id == "trick_shot" || g.run.as_ref().unwrap().successful)
-                && g.servers.iter().any(|s| s.id.starts_with("remote")))
-                || (card(id).id == "kompromat" && g.run.as_ref().unwrap().successful)
-                || (card(id).id == "charm_offensive"
-                    && g.servers.iter().any(|s| {
-                        s.ice
-                            .iter()
-                            .chain(&s.root)
-                            .any(|p| p.rezzed && g.run.as_ref().unwrap().charm.contains(&p.id))
-                    }))
-                || (card(id).id == "always_have_a_backup_plan"
-                    && !g.effect.again
-                    && !g.run.as_ref().unwrap().successful
-                    && g.servers
-                        .iter()
-                        .any(|s| s.id == g.run.as_ref().unwrap().server))
-        }) {
-            g.rig.triggers.push(Trigger::Event);
-        }
-        if std::mem::take(&mut g.rig.arissana_pending) {
-            g.rig.triggers.push(Trigger::Arissana);
-        }
-        // Delayed abilities from trashed copies belong to this run only.
-        let deferred = std::mem::take(&mut g.rig.boomerangs);
-        if g.run.as_ref().is_some_and(|r| r.successful) {
-            g.rig.triggers.extend(deferred);
-        }
-    }
-    if g.rig.triggers.len() > 1 {
-        g.phase = Phase::Trigger;
-        return true;
-    }
-    if let Some(source) = g.rig.triggers.pop()
-        && run_end_effect(g, source)
-    {
-        return true;
-    }
-    g.rig.ending_run = false;
-    g.rig.successful_rd = false;
-    false
-}
-
-fn run_end_effect(g: &mut Game, source: Trigger) -> bool {
-    let i = match source {
-        Trigger::Boomerang(id, _) => return nested::return_copy(g, id),
-        Trigger::Identity | Trigger::Fire(..) => {
-            unreachable!("turn or install trigger during run end")
-        }
-        Trigger::Arissana => {
-            if let Some(slot) = g.rig.temporary_program.take() {
-                trash_source(g, slot);
-            }
-            return false;
-        }
-        Trigger::Zahya => {
-            crate::identity::ask_zahya(g);
-            return true;
-        }
-        Trigger::Installed(i) => i,
-        Trigger::Event => {
-            if g.resolving
-                .is_some_and(|id| card(id).id == "charm_offensive")
-            {
-                g.phase = Phase::Effect;
-                return true;
-            }
-            if g.resolving
-                .is_some_and(|id| card(id).id == "window_of_opportunity")
-            {
-                return window::end(g);
-            }
-            if g.resolving.is_some_and(|id| card(id).id == "beta_build") {
-                if let Some(i) = g.effect.installed.take() {
-                    let id = remove_source(g, i);
-                    g.deal.runner.deck.insert(0, id);
-                }
-                return false;
-            }
-            if g.resolving
-                .is_some_and(|id| matches!(card(id).id.as_str(), "aircheck" | "trick_shot"))
-            {
-                return crate::effects::offer_second(g);
-            }
-            if g.resolving.is_some_and(|id| card(id).id == "kompromat") {
-                // Re-evaluate the attacked server only when the Runner
-                // resolves this trigger, after the breach and any trash.
-                return crate::effects::kompromat(g);
-            }
-            if g.resolving
-                .is_some_and(|id| card(id).id == "always_have_a_backup_plan")
-            {
-                crate::effects::offer_retry(g);
-                return true;
-            }
-            if g.resolving
-                .is_some_and(|id| card(id).id == "raindrops_cut_stone")
-            {
-                let count = usize::from(g.effect.power);
-                match draw::interrupt(g, count, draw::Resume::Raindrops) {
-                    Ok(true) => return true,
-                    Ok(false) => {
-                        if let Err(reason) = g.deal.draw(false, count) {
-                            g.run.as_mut().unwrap().interrupt = Some(reason);
-                            return true;
-                        }
-                    }
-                    Err(reason) => {
-                        g.run.as_mut().unwrap().interrupt = Some(reason);
-                        return true;
-                    }
-                }
-                g.credits[RUNNER] += 3;
-            } else {
-                g.credits[RUNNER] += 6 + g.run.as_ref().unwrap().passed_ice as i16;
-            }
-            return false;
-        }
-    };
-    if card(g.rig.pieces[i].id).id == "virtuoso" {
-        g.rig.pieces[i].used = None;
-        if !g.rig.triggers.is_empty() {
-            g.run.as_mut().unwrap().interrupt =
-                Some("Unsupported nested run-end triggers during Virtuoso");
-        } else if let Err(reason) = crate::run::follow_up_hq(g) {
-            g.run.as_mut().unwrap().interrupt = Some(reason);
-        }
-        return true;
-    }
-    if card(g.rig.pieces[i].id).id == "info_bounty" {
-        if g.run.as_ref().unwrap().breached_target {
-            g.credits[RUNNER] += 2;
-        }
-        return false;
-    }
-    if card(g.rig.pieces[i].id).id == "amelia_earhart" {
-        *g.rig.pieces[i].power.get_or_insert(0) += 1;
-        return false;
-    }
-    if card(g.rig.pieces[i].id).id == "hannah_wheels_pilintra" {
-        return crate::identity::end_tags(g, 1);
-    }
-    if g.rig.pieces[i].trash_at_run_end {
-        trash_source(g, i);
-        return false;
-    }
-    g.rig.conduit_at_end = Some(i);
-    g.phase = Phase::RigChoice;
-    true
-}
-
 pub(crate) fn trash_boomerang(g: &mut Game, i: usize) {
     let id = g.rig.pieces[i].id;
     let heap = g.discard[RUNNER].len();
     trash_source(g, i);
-    g.rig.boomerangs.push(Trigger::Boomerang(id, Some(heap)));
+    g.run
+        .as_mut()
+        .unwrap()
+        .deferred
+        .push(run_end::Deferred::ReturnCopy(id, Some(heap)));
 }
 
 pub(crate) fn remove_heap(g: &mut Game, i: usize) -> CardId {
     g.reactions.heap_removed(i);
-    for trigger in g.rig.boomerangs.iter_mut().chain(&mut g.rig.triggers) {
-        if let Trigger::Boomerang(_, slot) = trigger {
-            *slot = slot.and_then(|n| (n != i).then(|| n - usize::from(n > i)));
+    if let Some(r) = &mut g.run {
+        for source in &mut r.deferred {
+            if let run_end::Deferred::ReturnCopy(_, slot) = source {
+                *slot = slot.and_then(|n| (n != i).then(|| n - usize::from(n > i)));
+            }
         }
     }
     g.discard[RUNNER].remove(i)
@@ -3151,7 +2936,6 @@ pub fn success(g: &mut Game, server: &str) -> Result<(), &'static str> {
         g.rig.triggers.push(Trigger::Fire(id, heap));
     }
     g.rig.first_success = Some(g.serial);
-    g.rig.successful_rd = bit == RD;
     g.rig.successful_centrals |= bit;
     advance_triggers(g)
 }
@@ -3165,8 +2949,6 @@ impl Trigger {
                 "purge"
             } else if g.rig.ending_action {
                 "actionEnd"
-            } else if g.rig.ending_run {
-                "runEnd"
             } else if g.run.is_some() {
                 "success"
             } else {
@@ -3180,11 +2962,6 @@ impl Trigger {
                 heap: Some(heap),
                 ..choice
             },
-            Self::Boomerang(id, heap) => Action {
-                id: Some(id),
-                heap: heap.filter(|&i| g.discard[RUNNER].get(i) == Some(&id)),
-                ..choice
-            },
             Self::Installed(i) => Action {
                 rig: Some(i),
                 id: Some(g.rig.pieces[i].id),
@@ -3195,7 +2972,7 @@ impl Trigger {
                 id: g.resolving,
                 ..choice
             },
-            Self::Zahya | Self::Arissana | Self::Identity => Action {
+            Self::Identity => Action {
                 id: Some(g.identities[RUNNER]),
                 ..choice
             },
@@ -3223,9 +3000,6 @@ impl Trigger {
             }
             Self::Identity => return crate::identity::runner_start(g),
             Self::Fire(..) => return fire::burn(g),
-            Self::Zahya | Self::Arissana | Self::Boomerang(..) => {
-                return Err("Invalid trigger window for Runner identity");
-            }
             Self::Event => {
                 match card(g.resolving.ok_or("Missing event")?).id.as_str() {
                     "jailbreak" => return draw::success(g, 1, 0),
@@ -3419,7 +3193,7 @@ pub fn choice_phase(g: &Game) -> &'static str {
         return resume.name();
     }
     if let Some(selection) = g.rig.drawing {
-        if g.rig.ending_run {
+        if g.run.as_ref().is_some_and(|r| r.ended) {
             return "run-end";
         }
         return draw::run_phase(selection);
@@ -3470,7 +3244,7 @@ pub fn trigger_phase(g: &Game) -> &'static str {
         window.name()
     } else if !g.rig.installs.is_empty() {
         choice_phase(g)
-    } else if g.rig.ending_run {
+    } else if g.run.as_ref().is_some_and(|r| r.ended) {
         "run-end"
     } else if crate::reactions::resolving(g, "runStart") {
         "initiation"
@@ -3498,12 +3272,6 @@ pub fn apply_trigger(g: &mut Game, a: Action) -> Result<(), &'static str> {
         .position(|t| t.action(g) == a)
         .ok_or("Invalid Runner trigger")?;
     let trigger = g.rig.triggers.remove(i);
-    if g.rig.ending_run {
-        if !run_end_effect(g, trigger) {
-            crate::run::finish(g);
-        }
-        return Ok(());
-    }
     trigger.resolve(g)?;
     if matches!(
         g.phase,
