@@ -148,3 +148,20 @@ python -B bench/neural/ppo_bench.py --checkpoint .neural/scale-b/scratch-032768.
 Use `scale.py --scratch-gae VALUE --imitation-gae VALUE` for a matched actor trace experiment. Both default to .8. The critic stays at .95. `--new-rival` permits a new evaluation opponent at a continuation boundary and binds both the parent and replacement identities. Keep that rival, all source, controls and training settings other than the selected treatment fixed across both arms. See [the study](study.md) for commands and measured results.
 
 For development panels a challenger that explicitly exhausts 3,000 simulation steps receives no win. The denominator includes that game. Inspect `capped_nonwins` in the report for the affected indices and seats. The panel stops above 0.5% capped challenger games. Any missing winner without a recorded cap, any incomplete control or any unfinished confirmation game invalidates the panel.
+
+## Manual PPO on mixed registrations
+
+From `game/`, build the [Rust simulator](../rust/README.md) in release mode. Use compatible full v2 checkpoints and a separate frozen v2 opponent. Substitute local paths for the uppercase names.
+
+```sh
+python bench/neural/profile_trial.py .neural/profiles --native-transfer --runtime BUN --deals profiles-dev --games 144 --scratch SCRATCH --imitation IMITATION --past PAST
+python bench/neural/native_trial.py .neural/native-a --runtime BUN --exe EXE --seed native-a --deals native-a-development --scratch SCRATCH --imitation IMITATION --past PAST
+```
+
+The first command measures the immediate change from full to compact 5 with forced Continue bypass on the **same manual** windows. The second changes the weights within compact 5. Its two lanes start with exact copies of the full model parameters, independent optimizers and no auxiliary prediction losses. Every round has 161 Standard and 271 varied pairs, covering all 613 playable designs in the current catalog. Both sides use that lane's current policy throughout each round. The Rust process gets the schedule while the network gets only seat-specific observations, both registered lists and the legal menu. Every voluntary timing action stays available. The simulator applies sole Continue actions without invoking the policy or updating its memory.
+
+The default runs eight rounds per lane. Scratch uses a learning rate of 0.000003 and Imitation uses 0.000006. Use two PPO epochs per round, sequence length 16, batch size 1,024, entropy coefficient 0.003, KL penalty 0.2, BF16 and CUDA graphs. Keep the verified trajectory batch resident between epochs. Streaming TypeScript replay checks every game before each update. A disputed trajectory is replaced in its entirety and independently replayed. Any unresolved disagreement stops the update. Wall rates in `performance.json` include program startup, rollouts, reference checks, retries, training and saving, excluding the separate development panels.
+
+Each lane faces Medium, Guarded, a frozen neural opponent and Hard from both seats before and after training on 144 matched development deals. All four panels share one set of isolated controls. Inspect `comparisons.json` for paired changes in wins and intervals. Use a new directory per invocation and a fixed source snapshot, as editing a dependency during evaluation invalidates that panel. For a preflight, add `--validate` to prepare and check both starting policies and the schedule without training. For a small CPU integration check add `--smoke --device cpu --iterations 2 --workers 2 --games 2 --parallel 2`. A smoke run only keeps the first and last pair in each training round.
+
+The schedule can also be piped to a local workload file with `node --experimental-strip-types bench/rust/policy_probe.ts --seed native-a --rounds 8 --shards 1 --shard 0` using byte-preserving redirection. Use `--round 0` for a single registration round. Omit both round options to reproduce legacy seed assignments.

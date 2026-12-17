@@ -9,7 +9,7 @@ import unittest
 
 import numpy as np
 
-from native import Driver, HEADER, END, ROW, POLICY_MAGIC, PROFILE, LIVE_PROFILE, initialize
+from native import schedules, Driver, HEADER, END, ROW, POLICY_MAGIC, PROFILE, LIVE_PROFILE, initialize
 from native_audit import audit_games, replace_games
 
 
@@ -33,6 +33,17 @@ def driver(data):
 
 
 class ManualTests(unittest.TestCase):
+    def test_preselect_all_registration_pairs_and_deal_seeds_before_the_first_update(self):
+        a = dict(seed='league/0/0', games=2, parallel=1, pairs=[['c', 'r'], ['d', 's']])
+        b = dict(a, seed='league/1/0', pairs=[['c', 's'], ['d', 'r']])
+        self.assertEqual(schedules({'rounds': [a, b]}, 2, 2), [dict(a, parallel=2), dict(b, parallel=2)])
+        self.assertEqual(schedules(a, 2), [a, dict(a, seed='league/0/0/epoch-1')])
+        self.assertEqual(a['parallel'], 1)
+        for rounds in [[a], [a, a], [a, dict(b, pairs=b['pairs'][:1])],
+                       [a, dict(b, parallel=0)], [a, dict(b, ordinals=[1, 0])]]:
+            self.assertRaises(ValueError, schedules, dict(rounds=rounds), 2)
+        self.assertRaises(ValueError, schedules, dict(rounds=[a, b]), 2, 3)
+
     def test_old_live_frames_and_compact_transfer_are_rejected(self):
         rows = frame([(0, observation(0)), (1, observation(1))])
         for forced in (False, True):

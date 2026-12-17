@@ -7,6 +7,7 @@ import argparse
 from contextlib import contextmanager, nullcontext
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 from struct import Struct
@@ -201,6 +202,33 @@ def initialize(args, spec, device):
     return model, ancestry
 
 
+def schedules(source, iterations, parallel=None):
+    """Resolve a fixed workload or an entire preselected sequence before PPO."""
+    if not isinstance(source, dict) or type(iterations) is not int or iterations < 1:
+        raise ValueError('Expected a positive number of scheduled iterations')
+    if 'rounds' not in source:
+        # Keep the original deal IDs for existing single-workload experiments.
+        rounds = [dict(source, seed=source['seed'] if i == 0 else f"{source['seed']}/epoch-{i}")
+                  for i in range(iterations)]
+    else:
+        rounds = source['rounds']
+        if (set(source) != {'rounds'} or not isinstance(rounds, list) or len(rounds) != iterations
+                or any(not isinstance(r, dict) or set(r) != {'seed', 'games', 'parallel', 'pairs'}
+                       or type(r['games']) is not int or r['games'] < 1 or r['games'] != rounds[0]['games']
+                       or not isinstance(r['pairs'], list) or r['games'] != len(r['pairs'])
+                       or any(not isinstance(pair, list) or len(pair) != 2 for pair in r['pairs'])
+                       or not isinstance(r['seed'], str) or not r['seed']
+                       or type(r['parallel']) is not int or not 1 <= r['parallel'] <= r['games']
+                       for r in rounds)
+                or len({r['seed'] for r in rounds}) != iterations):
+            raise ValueError('Require one distinct complete registration round per iteration')
+    if parallel is not None:
+        if type(parallel) is not int or parallel < 1 or any(r['games'] < parallel for r in rounds):
+            raise ValueError('Invalid number of simultaneous games')
+        rounds = [dict(r, parallel=parallel) for r in rounds]
+    return rounds
+
+
 def run(args):
     torch.set_num_threads(2)
     torch.manual_seed(args.seed)
@@ -216,14 +244,16 @@ def run(args):
     model, teacher_free = initialize(args, spec, device)
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, fused=device.type == 'cuda')
     graphs = {'net': RolloutGraphs(model, args.bf16, compact=args.compact_graphs)} if args.cuda_graphs else None
-    source = json.loads(args.workload.read_bytes())
+    raw = args.workload.read_bytes()
+    rounds = schedules(json.loads(raw), args.iterations, args.parallel)
     args.output.mkdir(parents=True, exist_ok=False)
     source_hash = hashlib.sha256(args.checkpoint.read_bytes()).hexdigest() if args.checkpoint else None
-    record = dict(vars(args), checkpoint_sha256=source_hash, profile=spec['profile'])
+    record = dict(vars(args), checkpoint_sha256=source_hash, profile=spec['profile'],
+                  workload_sha256=hashlib.sha256(raw).hexdigest())
     (args.output / 'args.json').write_text(json.dumps(record, default=str), encoding='utf8')
-    for i in range(args.iterations):
-        info = dict(source, forced_passes=args.forced_passes, live_ice=live_ice, subroutines=subroutines, captions=args.captions,
-                    seed=source['seed'] if i == 0 else f"{source['seed']}/epoch-{i}")
+    for i, source in enumerate(rounds):
+        info = dict(source, forced_passes=args.forced_passes, live_ice=live_ice,
+                    subroutines=subroutines, captions=args.captions)
         info.pop('result', None)
         if args.audit_workers:
             info.setdefault('mode', 'policy')
@@ -327,8 +357,15 @@ def run(args):
                               forced_passes=sum(r.get('forced_passes', 0) for r in results),
                               games=len(results), corp_wins=sum(r['winner']=='corp' for r in results),
                               decisions=decisions, decisions_per_second=decisions/elapsed)), flush=True)
+        # Stage only the final, credited batch after all repairs and audits.
+        resident = None
+        if args.epochs and getattr(args, 'resident', False):
+            from resident import Resident
+            resident = Resident(sequences, model.spec, args.length, model.device)
         for _ in range(args.epochs):
-            print(json.dumps(dict(ppo=epoch(model, opt, sequences, args, rng, rl=True))), flush=True)
+            metrics = epoch(model, opt, sequences, args, rng, rl=True, resident=resident)
+            print(json.dumps(dict(ppo=metrics)), flush=True)
+        del resident
         if args.epochs:
             save(args.output / f'{i:04d}.pt', model, opt, (i+1)*args.epochs, teacher_free=teacher_free,
                  games=(i+1)*len(results), profile=spec['profile'], source=str(args.checkpoint))
@@ -363,6 +400,7 @@ if __name__ == '__main__':
     p.add_argument('--transfer', action='store_true')
     p.add_argument('--seed', type=int, default=17)
     p.add_argument('--iterations', type=int, default=1)
+    p.add_argument('--parallel', type=int, help='Override the number of simultaneous deals in every round')
     p.add_argument('--epochs', type=int, default=0)
     p.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     p.add_argument('--cuda-graphs', action='store_true')
@@ -374,9 +412,16 @@ if __name__ == '__main__':
     p.add_argument('--width', type=int, default=64)
     p.add_argument('--depth', type=int, default=2)
     p.add_argument('--lr', type=float, default=1e-4)
-    p.set_defaults(entropy=.005, kl_penalty=0., profile=True, bucket=True, belief_mode='none')
+    p.add_argument('--resident', action='store_true', help='stage the frozen PPO rollout once per update')
+    p.add_argument('--entropy', type=float, default=.005)
+    p.add_argument('--kl-penalty', type=float, default=0.)
+    p.set_defaults(profile=True, bucket=True, belief_mode='none')
     opt = p.parse_args()
-    if (min(opt.batch, opt.length, opt.iterations) < 1 or opt.audit_workers < 0 or opt.epochs < 0 or opt.lr <= 0 or
+    if not math.isfinite(opt.lr) or opt.lr <= 0:
+        p.error('--lr must be finite and positive')
+    if not all(math.isfinite(x) and x >= 0 for x in (opt.entropy, opt.kl_penalty)):
+        p.error('--entropy and --kl-penalty must be finite and nonnegative')
+    if (min(opt.batch, opt.length, opt.iterations) < 1 or opt.audit_workers < 0 or opt.epochs < 0 or
             (opt.stream_audit and not opt.audit_workers) or (opt.repair_mismatches and not opt.stream_audit) or
             (opt.compact_graphs and not opt.cuda_graphs) or
             (opt.cuda_graphs and opt.device != 'cuda') or (opt.transfer and not opt.checkpoint)):
