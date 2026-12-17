@@ -19,6 +19,76 @@ pub(super) enum Question {
     Draw,
     Filter,
     Top,
+    Wall(Wall),
+    WallAdvance(Wall),
+}
+
+// The asset may leave play on the first pick. The number of modes was
+// fixed at the trigger and the remaining choices still resolve.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Wall {
+    single: bool,
+    used: u8,
+}
+
+impl Wall {
+    const MODES: [&'static str; 4] = ["draw", "gain", "advance", "return"];
+
+    fn choices(self, g: &Game, out: &mut Vec<Action>) {
+        let choice = Action {
+            kind: "choice",
+            purpose: Some("mode"),
+            ..Action::default()
+        };
+        for (i, mode) in Self::MODES.into_iter().enumerate() {
+            if self.used & (1 << i) == 0 && (mode != "advance" || g.servers.ice_count() > 0) {
+                out.push(Action {
+                    mode: Some(mode),
+                    ..choice
+                });
+            }
+        }
+        if !self.single {
+            out.push(Action {
+                mode: Some("done"),
+                ..choice
+            });
+        }
+    }
+
+    fn next(self, g: &mut Game, p: Prompt) {
+        if !self.single && self.used.count_ones() < 3 && g.winner.is_none() {
+            ask(g, p, Question::Wall(self));
+        }
+    }
+
+    fn choose(mut self, g: &mut Game, mut p: Prompt, mode: &str) {
+        if mode == "done" {
+            return;
+        }
+        self.used |= 1 << Self::MODES.iter().position(|&m| m == mode).unwrap();
+        match mode {
+            "draw" => draw(g, 1),
+            "gain" => g.credits[0] += 1,
+            "advance" => return ask(g, p, Question::WallAdvance(self)),
+            "return" => {
+                let site = p.site.take().unwrap();
+                forget(g, site);
+                g.deal.corp.hand.push(g.servers.remove_root(site, true).id);
+            }
+            _ => unreachable!(),
+        }
+        self.next(g, p);
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum AfterTrash {
+    Excavate,
+    Campaign,
+    Nihilo,
+    Search,
+    Reap,
 }
 
 const CLONES: &str = "au_co_the_gold_standard_in_clones";
@@ -42,7 +112,7 @@ pub(crate) fn triggers(g: &Game, out: &mut Vec<Action>) {
     out.extend(g.servers.turn_queue.iter().map(|&s| trigger(g, s)));
 }
 
-pub(super) fn forget(g: &mut Game, site: Site) {
+pub(in crate::servers) fn forget(g: &mut Game, site: Site) {
     g.servers.turn_queue.retain_mut(|slot| {
         if let Some(s) = slot
             && s.0 == site.0
@@ -62,6 +132,32 @@ pub(super) fn forget(g: &mut Game, site: Site) {
 pub(crate) fn start(g: &mut Game) -> Result<(), &'static str> {
     collect(g, false)?;
     advance(g)
+}
+
+// In manual timing Envelopment still gives the Corp an ordering decision
+// on the Runner's turn. These triggers are inert on that turn.
+pub(crate) fn after_runner_start(g: &mut Game) {
+    g.servers.turn_end = false;
+    g.servers.turn_queue.clear();
+    for s in &g.servers.sites {
+        for (i, p) in s.ice.iter().enumerate() {
+            if p.rezzed && card(p.id).id == "envelopment" {
+                g.servers.turn_queue.push(Some((s.id, true, i)));
+            }
+        }
+    }
+    order_inert(g);
+}
+
+fn order_inert(g: &mut Game) {
+    if g.servers.turn_queue.len() > 1 {
+        g.side = Side::Corp;
+        g.phase = Phase::CorpTrigger;
+    } else {
+        g.servers.turn_queue.clear();
+        g.side = Side::Runner;
+        g.phase = Phase::Response;
+    }
 }
 
 pub(crate) fn end(g: &mut Game) -> Result<(), &'static str> {
@@ -111,10 +207,11 @@ fn collect(g: &mut Game, end: bool) -> Result<(), &'static str> {
                     | "la_costa_grid"
                     | "cohort_guidance_program"
                     | "the_holo_man"
+                    | "wall_to_wall"
                     | "federal_fundraising",
                 ) => true,
                 (false, "daily_quest") => !g.servers.last_success.contains(&(s.id, g.serial - 1)),
-                (false, "wall_to_wall" | "warm_reception") => {
+                (false, "warm_reception") => {
                     return Err("Unsupported Corp turn-start effect");
                 }
                 _ => false,
@@ -142,6 +239,10 @@ pub(crate) fn apply_trigger(g: &mut Game, a: Action) -> Result<(), &'static str>
         .position(|&s| trigger(g, s) == a)
         .ok_or("Invalid Corp trigger")?;
     let site = g.servers.turn_queue.remove(n);
+    if g.active == Side::Runner {
+        order_inert(g);
+        return Ok(());
+    }
     fire(g, site)?;
     resume(g)
 }
@@ -179,7 +280,7 @@ fn nihilo(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let power = &mut g.servers.get_mut(site).unwrap().power;
     *power -= 1;
     if *power == 0 {
-        trash(g, site)?;
+        trash(g, site, AfterTrash::Nihilo)?;
     }
     Ok(())
 }
@@ -190,13 +291,47 @@ pub(crate) fn after_tag(g: &mut Game, site: Site) -> Result<(), &'static str> {
     resume(g)
 }
 
-fn trash(g: &mut Game, site: Site) -> Result<(), &'static str> {
-    if corp_trash_trigger(g) {
-        return Err("Unsupported Corp identity trash trigger");
-    }
+pub(super) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &'static str> {
     forget(g, site);
-    let id = g.servers.remove_root(site, true).id;
-    g.archive(id, true);
+    let old = trash_installed(g, site);
+    if old.rezzed && crate::identity::ob::pause_turn(g, old.id, after) {
+        return Ok(());
+    }
+    reward(g, old.id, after)
+}
+
+pub(crate) fn after_ob(g: &mut Game, id: CardId, after: AfterTrash) -> Result<(), &'static str> {
+    reward(g, id, after)?;
+    resume(g)
+}
+
+fn reward(g: &mut Game, id: CardId, after: AfterTrash) -> Result<(), &'static str> {
+    match after {
+        AfterTrash::Excavate => g.credits[0] += 3,
+        AfterTrash::Campaign if card(id).id == "otto_campaign" => g.clicks[0] += 2,
+        AfterTrash::Campaign => draw(g, 1),
+        AfterTrash::Nihilo => {}
+        AfterTrash::Reap => crate::encounter::damage(g, 2)?,
+        AfterTrash::Search => {
+            if g.deal
+                .corp
+                .deck
+                .iter()
+                .any(|&id| card(id).kind == Kind::Operation)
+            {
+                Prompt {
+                    id,
+                    resume: g.phase,
+                    site: None,
+                    step: Step::Turn(Question::Operation),
+                    first: None,
+                }
+                .open(g);
+            } else {
+                shuffle_deck(g);
+            }
+        }
+    }
     Ok(())
 }
 
@@ -237,6 +372,11 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
         "refuge_campaign" => g.credits[0] += 2,
         "public_access_plaza" => g.credits[0] += 1,
         "daily_quest" => g.credits[0] += 3,
+        "wall_to_wall" => {
+            let single =
+                sources(g).any(|(site, piece)| site != s && card(piece.id).kind == Kind::Asset);
+            ask(g, p, Question::Wall(Wall { single, used: 0 }));
+        }
         "nico_campaign" | "anthill_excavation_contract" | "otto_campaign" => {
             let amount = match name {
                 "nico_campaign" => 3,
@@ -247,15 +387,10 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
             let n = (*c).min(amount);
             g.credits[0] += i16::from(n);
             *c -= n;
-            let exhausted = *c == 0;
-            if exhausted {
-                trash(g, s)?;
-            }
-            if name == "anthill_excavation_contract" || exhausted && name == "nico_campaign" {
+            if *c == 0 {
+                trash(g, s, AfterTrash::Campaign)?;
+            } else if name == "anthill_excavation_contract" {
                 draw(g, 1);
-            }
-            if exhausted && name == "otto_campaign" {
-                g.clicks[0] += 2;
             }
         }
         "bladderwort" => {
@@ -323,6 +458,17 @@ pub(super) fn choices(g: &Game, p: Prompt, q: Question, out: &mut Vec<Action>) {
         ..Action::default()
     };
     match q {
+        Question::Wall(w) => w.choices(g, out),
+        Question::WallAdvance(_) => {
+            for (site, id) in installed(g).filter(|(site, _)| site.1) {
+                out.push(Action {
+                    id: Some(id),
+                    site: Some(site),
+                    purpose: Some("advance"),
+                    ..pick
+                });
+            }
+        }
         Question::Operation => {
             for (i, &id) in g.deal.corp.deck.iter().enumerate() {
                 if card(id).kind == Kind::Operation {
@@ -441,6 +587,15 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
     let yes = a.answer == Some(true);
     p.restore(g);
     match q {
+        Question::Wall(w) => w.choose(g, p, a.mode.unwrap()),
+        Question::WallAdvance(w) => {
+            let target = g.servers.get_mut(a.site.unwrap()).unwrap();
+            target.advancement = target
+                .advancement
+                .checked_add(1)
+                .ok_or("Too many advancement counters")?;
+            w.next(g, p);
+        }
         Question::Charlotte if yes => {
             let target = g.servers.get_mut(p.site.unwrap()).unwrap();
             target.advancement -= 1;
@@ -449,17 +604,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
             draw(g, 1);
         }
         Question::Search if yes => {
-            trash(g, p.site.unwrap())?;
-            if g.deal
-                .corp
-                .deck
-                .iter()
-                .any(|&id| card(id).kind == Kind::Operation)
-            {
-                ask(g, Prompt { site: None, ..p }, Question::Operation);
-            } else {
-                shuffle_deck(g);
-            }
+            trash(g, p.site.unwrap(), AfterTrash::Search)?;
         }
         Question::Operation => {
             if let Some(i) = a.stack_slot {
@@ -486,8 +631,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
             }
         }
         Question::Reap if yes => {
-            trash(g, p.site.unwrap())?;
-            crate::encounter::damage(g, 2)?;
+            trash(g, p.site.unwrap(), AfterTrash::Reap)?;
         }
         Question::Luana if yes => {
             g.bad_pub -= 1;

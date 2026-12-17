@@ -14,7 +14,7 @@ pub fn hand_limit(g: &Game) -> usize {
 }
 
 pub(crate) fn option(g: &Game, site: Site, p: &Installed) -> Option<Action> {
-    if g.side != Side::Corp || site.1 {
+    if g.side != Side::Corp || (site.1 && g.phase != Phase::Action) {
         return None;
     }
     let c = card(p.id);
@@ -88,6 +88,11 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         return;
     }
     for s in g.servers.iter() {
+        if g.phase == Phase::Action {
+            for (i, p) in s.ice.iter().enumerate() {
+                out.extend(option(g, (s.id, true, i), p));
+            }
+        }
         if g.run.as_ref().is_some_and(|r| r.server == s.id) {
             for (i, p) in s.ice.iter().enumerate() {
                 if let Some(a) = crate::approach::quote(g, (s.id, true, i), p) {
@@ -422,6 +427,11 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return Err("Unsupported Basalt Spire HQ multiaccess");
             }
             run.recovering = false;
+            // Recovery removes a still-pending Archives access, but does
+            // not change the count when recovering a card already seen.
+            if run.remaining.contains(&i) {
+                run.total -= 1;
+            }
             run.remaining.retain(|&j| j != i);
             for j in &mut run.remaining {
                 if *j > i {
@@ -487,6 +497,7 @@ fn withdraw(g: &mut Game, site: Site) -> bool {
     }
     let trashed = g.servers.remove_root(site, true);
     g.archive(trashed.id, true);
+    crate::identity::ob::pause(g, trashed.id);
     true
 }
 

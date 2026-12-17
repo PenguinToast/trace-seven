@@ -4,6 +4,21 @@ use crate::game::{Action, Game, Phase};
 use crate::servers::{Installed, Site};
 use serde_json::Value;
 
+/// Tao and ezaM exchange whole pieces with their hosted programs attached.
+pub(crate) fn swap_ice(g: &mut Game, first: Site, second: Site) {
+    let a = g.servers.get(first).unwrap().clone();
+    let b = g.servers.get(second).unwrap().clone();
+    *g.servers.get_mut(first).unwrap() = b;
+    *g.servers.get_mut(second).unwrap() = a;
+    for p in &mut g.rig.pieces {
+        if p.host == Some(first) {
+            p.host = Some(second);
+        } else if p.host == Some(second) {
+            p.host = Some(first);
+        }
+    }
+}
+
 pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if crate::rig::hosts::attached(g, site, "hush") {
         return Err("Unsupported suppression on rez with Hush");
@@ -188,8 +203,7 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return Ok(());
             }
         } else {
-            crate::encounter::damage(g, 2)?;
-            if g.winner.is_some() {
+            if crate::encounter::take(g, 2, false, Side::Corp, crate::encounter::Resume::IceRez)? {
                 return Ok(());
             }
         }

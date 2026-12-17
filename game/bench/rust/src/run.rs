@@ -37,11 +37,19 @@ pub struct Run {
     pub(crate) protected: Vec<CardId>,
     pub(crate) no_break: Vec<usize>,
     pub(crate) restricted_ice: Option<crate::servers::Site>,
+    // Store each affected physical copy per ezaM activation. A later install
+    // at the same position cannot inherit a previous piece's bonus.
+    pub(crate) boosted_ice: Vec<u32>,
     pub(crate) access_lock: bool,
     amaze: bool,
+    pub(crate) ending_tags: bool,
 }
 
 impl Run {
+    pub(crate) fn strength_bonus(&self, instance: u32) -> i16 {
+        self.boosted_ice.iter().filter(|&&x| x == instance).count() as i16
+    }
+
     pub(crate) fn access_server(&self) -> &'static str {
         self.other_root.unwrap_or(self.server)
     }
@@ -79,6 +87,18 @@ impl Run {
 
 pub fn initiate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let server = a.server.ok_or("Missing run target")?;
+    // A basic run opts in to its printed price directly. A run originating
+    // in a played event can still be declined after the event resolves.
+    let fee = crate::identity::run_cost(g, server);
+    if fee > 0 && g.resolving.is_some() && g.credits[1] >= fee {
+        g.effect.event_toll = Some(server);
+        g.phase = Phase::Effect;
+        return Ok(());
+    }
+    accepted_toll(g, server)
+}
+
+pub(super) fn accepted_toll(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
     let s = g
         .servers
         .iter()
@@ -126,8 +146,15 @@ pub(crate) fn finish(g: &mut Game) {
         return;
     }
     if g.run.as_ref().is_some_and(|r| r.amaze && r.stolen) {
-        g.tags += 2;
+        g.run.as_mut().unwrap().ending_tags = true;
+        if crate::identity::amaze_tags(g) {
+            return;
+        }
     }
+    complete_end(g);
+}
+
+pub(crate) fn complete_end(g: &mut Game) {
     crate::breakers::finish(g);
     g.run = None;
     crate::effects::finish(g);
@@ -269,7 +296,10 @@ pub(crate) fn after_success(g: &mut Game) -> Result<(), &'static str> {
     if crate::identity::on_success(g) {
         return Ok(());
     }
-    if g.delayed.lockdown.is_some() {
+    if g.delayed
+        .lockdown
+        .is_some_and(|id| card(id).id == "argus_crackdown")
+    {
         let server = g.run.as_ref().unwrap().server;
         if g.servers
             .iter()
@@ -404,7 +434,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         Phase::Funding => {
             let p = card(r.focused(g).unwrap());
             let cost = if p.kind == Kind::Agenda {
-                5
+                breach_cards::steal_fee(g, p)
             } else {
                 trash_cost(g, r, p).unwrap()
             };
@@ -551,7 +581,7 @@ fn payment(g: &mut Game, cost: i16, contribution: Option<i16>) -> Result<bool, &
         if !(lower..=upper).contains(&n) {
             return Err("Invalid Azimat contribution");
         }
-        g.rig.pieces[i].credit -= n;
+        crate::rig::credits::spend(g, i, n);
         g.credits[1] -= cost - n;
         return Ok(true);
     }
@@ -627,13 +657,16 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
             if p.kind != Kind::Agenda
                 || r.access_lock
                 || r.other_root.is_some()
-                || breach_cards::extra_cost(p) =>
+                || breach_cards::extra_cost(g, p) =>
         {
             next(g)
         }
         Some("steal") if p.kind == Kind::Agenda && r.other_root.is_none() => {
+            let fee = breach_cards::steal_fee(g, p);
+            if fee > 0 && !payment(g, fee, action.contribution)? {
+                return Ok(());
+            }
             match p.id.as_str() {
-                "bellona" if !payment(g, 5, action.contribution)? => return Ok(()),
                 "melies_city_luxury_line" => {
                     g.clicks[1] = g.clicks[1]
                         .checked_sub(1)
@@ -787,4 +820,94 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
         _ => return Err("Illegal run action"),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{catalog::id, menu::test_game};
+
+    fn pick(g: &mut Game, f: impl Fn(&Action) -> bool) {
+        let mut rows = Vec::new();
+        g.actions(&mut rows);
+        let action = *rows
+            .iter()
+            .find(|a| f(a))
+            .unwrap_or_else(|| panic!("Missing {:?} action: {rows:?}", g.phase));
+        g.apply(action).unwrap();
+    }
+
+    #[test]
+    fn a_run_event_is_spent_before_the_optional_earth_station_toll() {
+        let mut g = test_game(Side::Runner, &["transfer_of_wealth"], 4, 5);
+        g.identities[0] = id("earth_station_sea_headquarters").unwrap();
+        pick(&mut g, |a| a.kind == "play");
+        assert_eq!((g.phase, g.clicks[1], g.credits[1]), (Phase::Effect, 3, 5));
+        let mut refuse = g.clone();
+        pick(&mut refuse, |a| a.answer == Some(false));
+        assert!(refuse.run.is_none());
+        assert_eq!(refuse.discard[1], [id("transfer_of_wealth").unwrap()]);
+        assert_eq!(
+            (refuse.phase, refuse.clicks[1], refuse.credits[1]),
+            (Phase::Response, 3, 5)
+        );
+        pick(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.run.as_ref().unwrap().server, "hq");
+        assert_eq!(
+            (g.phase, g.clicks[1], g.credits[1]),
+            (Phase::Initiation, 3, 4)
+        );
+    }
+
+    #[test]
+    fn tags_at_run_end_resolve_connection_before_reality_and_do_not_retrigger() {
+        let mut g = test_game(Side::Runner, &["friend_of_a_friend"], 3, 2);
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        g.identities[1] = id("sebastiao_souza_pessoa_activist_organizer").unwrap();
+        g.run = Some(Run {
+            server: "hq",
+            amaze: true,
+            stolen: true,
+            ..Default::default()
+        });
+        finish(&mut g);
+        assert_eq!(
+            (g.tags, g.side, g.phase),
+            (2, Side::Runner, Phase::RigChoice)
+        );
+        pick(&mut g, |a| a.hand == Some(0));
+        assert_eq!(
+            (g.credits[1], g.side, g.phase),
+            (1, Side::Corp, Phase::Identity)
+        );
+        assert_eq!(crate::identity::run_phase(&g), "run-end");
+        pick(&mut g, |a| a.mode == Some("draw"));
+        assert!(g.run.is_none());
+        assert_eq!(
+            (g.tags, g.side, g.phase),
+            (2, Side::Runner, Phase::Response)
+        );
+    }
+
+    #[test]
+    fn archives_recovery_reduces_the_pending_total() {
+        let mut g = test_game(Side::Runner, &[], 4, 2);
+        let spire = id("the_basalt_spire").unwrap();
+        let wage = id("wage_workers").unwrap();
+        let next = id("svyatogor_excavator").unwrap();
+        for card in [spire, wage, next] {
+            g.archive(card, false);
+        }
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("archives"));
+        for _ in 0..7 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        pick(&mut g, |a| a.archives == Some(0));
+        pick(&mut g, |a| a.access == Some("steal"));
+        pick(&mut g, |a| a.answer == Some(true));
+        pick(&mut g, |a| a.archives == Some(0));
+        let r = g.run.as_ref().unwrap();
+        assert_eq!((r.index, r.total, r.focused(&g)), (2, 2, Some(next)));
+        assert_eq!(g.deal.corp.hand.last(), Some(&wage));
+    }
 }

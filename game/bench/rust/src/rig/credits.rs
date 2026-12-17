@@ -2,11 +2,28 @@
 //! credits stay on the physical card through each individual payment.
 use super::{Game, card};
 
+/// A split payment that draws zero credits from its installed source
+/// doesn't consume the turn's first spend. Keep this history even when
+/// The Twinning is installed later in the turn.
+pub(crate) fn spend(g: &mut Game, slot: usize, n: i16) {
+    if n == 0 {
+        return;
+    }
+    g.rig.pieces[slot].credit -= n;
+    if g.rig.spent_installed.replace(g.serial) != Some(g.serial) {
+        for p in &mut g.rig.pieces {
+            if card(p.id).id == "the_twinning" {
+                *p.power.get_or_insert(0) += 1;
+            }
+        }
+    }
+}
+
 pub(crate) fn refill(g: &mut Game) {
     for p in &mut g.rig.pieces {
         match card(p.id).id.as_str() {
-            "azimat" => p.credit = 2,
-            "mantle" => p.credit = 1,
+            "azimat" => p.credit = p.credit.max(2),
+            "mantle" => p.credit = p.credit.max(1),
             _ => {}
         }
     }

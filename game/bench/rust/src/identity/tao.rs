@@ -62,17 +62,7 @@ pub(super) fn apply(g: &mut Game, mut swap: Swap, a: Action) -> Result<(), &'sta
             g.identity.swap = Some(swap);
             return Ok(());
         };
-        let first_card = g.servers.get(first).unwrap().clone();
-        let second_card = g.servers.get(site).unwrap().clone();
-        *g.servers.get_mut(first).unwrap() = second_card;
-        *g.servers.get_mut(site).unwrap() = first_card;
-        for p in &mut g.rig.pieces {
-            if p.host == Some(site) {
-                p.host = Some(first)
-            } else if p.host == Some(first) {
-                p.host = Some(site)
-            }
-        }
+        crate::approach::swap_ice(g, first, site);
     } else if swap.first.is_some() || a.mode != Some("decline") {
         return Err("Missing second swap target");
     }

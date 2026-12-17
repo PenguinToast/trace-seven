@@ -64,21 +64,40 @@ fn tags(g: &mut Game, n: u8) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(super) fn extra_cost(p: &Card) -> bool {
-    matches!(
-        p.id.as_str(),
-        "bellona" | "melies_city_luxury_line" | "sds_drone_deployment"
-    )
+pub(super) fn steal_fee(g: &Game, p: &Card) -> i16 {
+    let printed = if p.id == "bellona" { 5 } else { 0 };
+    if !g
+        .delayed
+        .lockdown
+        .is_some_and(|id| card(id).id == "napd_cordon")
+    {
+        return printed;
+    }
+    let advancement = g
+        .run
+        .as_ref()
+        .filter(|r| r.root)
+        .and_then(|r| g.servers.get((r.access_server(), false, r.slot?)))
+        .map_or(0, |p| i16::from(p.advancement));
+    printed + 4 + 2 * advancement
+}
+
+pub(super) fn extra_cost(g: &Game, p: &Card) -> bool {
+    steal_fee(g, p) > 0
+        || matches!(
+            p.id.as_str(),
+            "melies_city_luxury_line" | "sds_drone_deployment"
+        )
 }
 
 pub(super) fn agenda_options(g: &Game, p: &Card, out: &mut Vec<Action>) {
-    let fee = if p.id == "bellona" { 5 } else { 0 };
-    let allowed = match p.id.as_str() {
-        "bellona" => g.credits[1] + g.run.as_ref().unwrap().credits >= fee,
-        "melies_city_luxury_line" => g.clicks[1] > 0,
-        "sds_drone_deployment" => g.rig.has_kind(Kind::Program),
-        _ => true,
-    };
+    let fee = steal_fee(g, p);
+    let allowed = g.credits[1] + g.run.as_ref().unwrap().credits >= fee
+        && match p.id.as_str() {
+            "melies_city_luxury_line" => g.clicks[1] > 0,
+            "sds_drone_deployment" => g.rig.has_kind(Kind::Program),
+            _ => true,
+        };
     if allowed {
         out.push(Action {
             kind: "choice",
@@ -87,7 +106,7 @@ pub(super) fn agenda_options(g: &Game, p: &Card, out: &mut Vec<Action>) {
             ..Action::default()
         });
     }
-    if extra_cost(p) {
+    if extra_cost(g, p) {
         out.push(Action {
             kind: "choice",
             access: Some("leave"),
@@ -195,8 +214,13 @@ pub(crate) fn after_steal(g: &mut Game, id: CardId) -> Result<(), &'static str> 
         }
         "sting" | "fujii_asset_retrieval" => {
             let n = steal_damage(g, id);
-            crate::encounter::damage(g, n)?;
-            if g.winner.is_some() {
+            if crate::encounter::take(
+                g,
+                n,
+                false,
+                Side::Corp,
+                crate::encounter::Resume::Stolen(id),
+            )? {
                 return Ok(());
             }
         }
@@ -206,8 +230,8 @@ pub(crate) fn after_steal(g: &mut Game, id: CardId) -> Result<(), &'static str> 
         return Ok(());
     }
     if thule {
+        g.run.as_mut().unwrap().stolen_focus = Some(id);
         if g.clicks[1] >= 1 && g.credits[1] + g.run.as_ref().unwrap().credits >= 2 {
-            g.run.as_mut().unwrap().stolen_focus = Some(id);
             g.phase = Phase::AccessChoice;
             return Ok(());
         }
@@ -217,8 +241,7 @@ pub(crate) fn after_steal(g: &mut Game, id: CardId) -> Result<(), &'static str> 
 }
 
 fn core_then_next(g: &mut Game) -> Result<(), &'static str> {
-    crate::encounter::core_damage(g, 1)?;
-    if g.winner.is_some() {
+    if crate::encounter::take(g, 1, true, Side::Corp, crate::encounter::Resume::Access)? {
         return Ok(());
     }
     super::next(g)
@@ -240,7 +263,9 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let id = r.focused(g).ok_or("Missing access choice source")?;
     let name = card(id).id.as_str();
     if name == "nightmare_archive" {
-        super::remove_accessed(g, false)?;
+        // A flatline ends the game before the empty remote is cleaned up.
+        let lethal = a.mode == Some("damage") && g.deal.runner.hand.is_empty();
+        super::remove_accessed(g, lethal)?;
         match a.mode {
             Some("score") => {
                 g.points[1] -= 1;
@@ -249,6 +274,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
             Some("damage") => {
                 g.servers.removed.push(id);
+                g.run.as_mut().unwrap().stolen_focus = Some(id);
                 return core_then_next(g);
             }
             _ => return Err("Invalid Nightmare Archive mode"),
@@ -434,6 +460,33 @@ mod tests {
     }
 
     #[test]
+    fn lethal_nightmare_removes_the_card_but_preempts_remote_cleanup() {
+        let mut g = test_game(Side::Corp, &["nightmare_archive"], 3, 8);
+        let install = menu(&g)
+            .into_iter()
+            .find(|a| a.server == Some("new"))
+            .unwrap();
+        g.apply(install).unwrap();
+        g.deal.runner.hand.clear();
+        g.side = Side::Runner;
+        g.active = Side::Runner;
+        g.run = Some(Run {
+            server: "remote1",
+            ..Default::default()
+        });
+        crate::run::breach(&mut g).unwrap();
+        assert_eq!(g.phase, Phase::AccessChoice);
+        choose(&mut g, 1);
+        assert_eq!((g.winner, g.reason), (Some(Side::Corp), Some("flatline")));
+        assert_eq!(g.servers.removed, [id("nightmare_archive").unwrap()]);
+        assert!(
+            g.servers
+                .iter()
+                .any(|s| s.id == "remote1" && s.root.is_empty())
+        );
+    }
+
+    #[test]
     fn nightmare_archive_moves_once_and_resumes_the_same_rd_breach() {
         for damage in [false, true] {
             let mut g = rd(&["nightmare_archive", "let_them_dream"]);
@@ -453,6 +506,24 @@ mod tests {
             assert!(g.run.is_none());
             assert_eq!(g.points[1], i16::from(damage));
         }
+    }
+
+    #[test]
+    fn cordon_adds_to_the_printed_steal_cost_but_leaves_decline_free() {
+        let mut g = rd(&["bellona"]);
+        g.delayed.lockdown = Some(id("napd_cordon").unwrap());
+        g.credits[1] = 8;
+        assert_eq!(menu(&g).len(), 1);
+        assert_eq!(menu(&g)[0].access, Some("leave"));
+        g.credits[1] = 9;
+        assert_eq!(menu(&g)[0].credit_cost, Some(9));
+        let mut leave = g.clone();
+        choose(&mut leave, 1);
+        assert_eq!(leave.credits[1], 9);
+        assert!(leave.scored[1].is_empty());
+        choose(&mut g, 0);
+        assert_eq!(g.credits[1], 0);
+        assert_eq!(g.scored[1], [id("bellona").unwrap()]);
     }
 
     #[test]

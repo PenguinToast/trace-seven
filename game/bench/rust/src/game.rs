@@ -39,6 +39,7 @@ pub enum Phase {
     RootChoice,
     AccessChoice,
     IceRez,
+    Damage,
 }
 
 impl Phase {
@@ -64,6 +65,7 @@ impl Phase {
             | Self::Identity
             | Self::Teia
             | Self::RootChoice
+            | Self::Damage
             | Self::IceRez
             | Self::CorpTrigger => "choice",
             Self::ApproachServer => "approach-server",
@@ -173,6 +175,7 @@ pub struct Game {
     pub(crate) modes_left: usize,
     pub(crate) effect: crate::effects::Pending,
     pub(crate) delayed: crate::effects::Delayed,
+    pub(crate) damage: Option<crate::encounter::Reaction>,
     pub revealed: Option<CardId>,
     pub(crate) samples: Option<Vec<usize>>,
     // Corp operations are public. Ordinary discards from HQ are facedown.
@@ -217,6 +220,7 @@ impl Game {
             modes_left: 0,
             effect: Default::default(),
             delayed: Default::default(),
+            damage: None,
             revealed: None,
             samples: None,
         })
@@ -344,6 +348,7 @@ impl Game {
             Phase::Identity => crate::identity::choices(self, out),
             Phase::Teia => crate::servers::teia_options(self, out),
             Phase::RootChoice => crate::servers::roots::choices(self, out),
+            Phase::Damage => crate::encounter::reactions::options(self, out),
             Phase::IceRez => crate::approach::rez_options(self, out),
             Phase::Finished => {}
             Phase::Replace => crate::servers::replacements(self, out),
@@ -364,7 +369,6 @@ impl Game {
         self.scored_this_turn = 0;
         self.acted = false;
         if side == Side::Runner {
-            crate::rig::credits::refill(self);
             self.success = false
         }
         self.active = side;
@@ -381,13 +385,17 @@ impl Game {
         self.clicks[side as usize] = if side.is_corp() {
             3
         } else {
-            self.rig.base_clicks()
+            self.rig
+                .base_clicks()
+                .saturating_sub(std::mem::take(&mut self.delayed.click_penalty))
         };
         self.phase = Phase::Start;
     }
 
     pub(crate) fn after_start(&mut self) {
-        if self.active.is_corp() && self.deal.draw(true, 1).is_err() {
+        if self.active == Side::Runner {
+            crate::servers::roots::turn::after_runner_start(self);
+        } else if self.deal.draw(true, 1).is_err() {
             self.winner = Some(Side::Runner);
             self.reason = Some("exhaustion");
             self.phase = Phase::Finished;
@@ -409,12 +417,18 @@ impl Game {
                 if self.active.is_corp() {
                     crate::corp::start(self)?;
                     if self.winner.is_some()
-                        || matches!(self.phase, Phase::CorpTrigger | Phase::RootChoice)
+                        || matches!(
+                            self.phase,
+                            Phase::CorpTrigger | Phase::RootChoice | Phase::Identity
+                        )
                     {
                         return Ok(());
                     }
                 }
                 if self.active == Side::Runner {
+                    // Both seats have passed start-window priority. Recurring
+                    // sources refill immediately before turn-start triggers.
+                    crate::rig::credits::refill(self);
                     crate::rig::runner_start(self)?;
                     if matches!(self.phase, Phase::RigChoice | Phase::Trigger) {
                         return Ok(());
@@ -493,7 +507,7 @@ impl Game {
         }
     }
 
-    fn operation(&mut self, a: Action) -> Result<(), &'static str> {
+    pub(crate) fn operation(&mut self, a: Action) -> Result<(), &'static str> {
         let player = self.side as usize;
         if a.dynamic == Some("discard-action") {
             let slot = a.archives.ok_or("Missing Archives slot")?;
@@ -599,6 +613,9 @@ impl Game {
         if self.phase == Phase::RootChoice {
             return crate::servers::roots::resolve(self, a);
         }
+        if self.phase == Phase::Damage {
+            return crate::encounter::reactions::apply(self, a);
+        }
         if corp
             && self.run.is_some()
             && self.phase.window().is_some()
@@ -695,6 +712,7 @@ impl Game {
                 self.after_action_end();
             }
             (Phase::Action, kind) if self.clicks[seat] > 0 => {
+                self.delayed.first_action = !self.acted;
                 self.acted = true;
                 crate::identity::mirror::begin(self, a);
                 match kind {
@@ -750,6 +768,9 @@ impl Game {
             }
             (Phase::Replace, _) => {
                 crate::servers::replace(self, a)?;
+                if crate::servers::roots::humanoid::after_replacement(self) {
+                    return Ok(());
+                }
                 return crate::effects::after_corp_install(self);
             }
             (Phase::Program, _) => {

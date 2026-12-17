@@ -3,7 +3,7 @@
 use crate::catalog::{Kind, Side, card};
 use crate::game::{Action, Game};
 
-fn available(g: &Game, name: &str, clicks: u8) -> bool {
+pub(crate) fn available(g: &Game, name: &str, clicks: u8) -> bool {
     match name {
         // Additional costs require an installed card.
         "isolation" | "sell_out" => g.rig.has_kind(Kind::Resource),

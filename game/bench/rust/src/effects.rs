@@ -7,12 +7,20 @@ pub(crate) mod breach;
 mod events;
 pub(crate) mod expend;
 mod operations;
-pub(crate) use events::{before_breach, success_prompt};
+pub(crate) use events::{
+    after_cost, before_breach, sabotage_options, sabotage_trash, success_prompt,
+};
 pub(crate) use operations::after_corp_install;
+pub(crate) use operations::contest::{operation_options, play_operation};
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Delayed {
     pub(crate) lockdown: Option<CardId>,
+    pub(crate) first_action: bool,
+    pub(crate) click_penalty: u8,
+    mandate_turn: Option<u32>,
+    // Parent operation remains in the public play area during the nested play.
+    pub(crate) commandment: Option<(CardId, bool)>,
     pub(crate) groove: Option<CardId>,
     pub(crate) esa: bool,
 }
@@ -21,6 +29,7 @@ pub(crate) struct Delayed {
 /// numbers only refer to a zone that cannot change before the next choice.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Pending {
+    pub(crate) event_toll: Option<&'static str>,
     expend: Option<CardId>,
     breach: breach::Queue,
     hand: Option<usize>,
@@ -79,10 +88,11 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
     use serde_json::json;
     let name = card(g.resolving.or(g.delayed.groove).unwrap()).id.as_str();
     match name {
+        "scapenet" => json!(null),
+        "sudden_commandment" if g.effect.mode.is_none() => json!(null),
+        "digital_rights_management" if g.effect.mode.is_none() => json!(null),
+        "bigger_picture" if g.effect.mode.is_some() => json!(null),
         "cultivate" | "chastushka" | "illumination" => json!(null),
-        "running_hot" | "finality" if g.effect.mode == Some("esa") => {
-            json!({"id":card(g.identities[1]).id})
-        }
         "running_hot" | "finality" => json!(null),
         "key_performance_indicators" if g.effect.mode == Some("draw-and-shuffle") => json!(null),
         "key_performance_indicators" if g.effect.mode == Some("install-ice-for-free") => g
@@ -101,17 +111,21 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
         "business_as_usual" if matches!(g.effect.mode, Some("advance" | "remove-virus")) => {
             json!(null)
         }
-        "top_down_solutions" => match g.effect.hand {
-            Some(slot) => {
-                let id = g.deal.corp.hand[slot];
-                let mut face = json!({"id": card(id).id});
-                if let Some(n) = crate::servers::requirement(g, id) {
-                    face["advancement"] = json!(n);
+        "top_down_solutions" | "digital_rights_management" | "active_policing"
+            if g.effect.mode != Some("bonus") =>
+        {
+            match g.effect.hand {
+                Some(slot) => {
+                    let id = g.deal.corp.hand[slot];
+                    let mut face = json!({"id": card(id).id});
+                    if let Some(n) = crate::servers::requirement(g, id) {
+                        face["advancement"] = json!(n);
+                    }
+                    face
                 }
-                face
+                None => json!(null),
             }
-            None => json!(null),
-        },
+        }
         "reanimation_protocol" => match g.effect.archive {
             Some(slot) => {
                 let mut face = json!({"id":card(g.discard[0][slot]).id});
@@ -238,9 +252,11 @@ pub fn finish(g: &mut Game) {
     let expended = g.effect.expend.is_some();
     g.effect = Pending::default();
     let operation = g.resolving.is_some_and(|id| card(id).side.is_corp());
-    let terminal = g.resolving.is_some_and(|id| card(id).id == "oppo_research");
+    let terminal = g
+        .resolving
+        .is_some_and(|id| matches!(card(id).id.as_str(), "oppo_research" | "active_policing"));
     if let Some(id) = g.resolving.take() {
-        if card(id).id == "argus_crackdown" {
+        if matches!(card(id).id.as_str(), "argus_crackdown" | "napd_cordon") {
             g.delayed.lockdown = Some(id);
         } else if card(id).side.is_corp() {
             g.archive(id, true)
@@ -252,6 +268,11 @@ pub fn finish(g: &mut Game) {
     g.phase = Phase::Response;
     if operation || (expended && card(g.identities[0]).id == "nuvem_sa_law_of_the_land") {
         crate::identity::operation(g);
+    }
+    if let Some((id, first)) = g.delayed.commandment.take() {
+        g.resolving = Some(id);
+        operations::after_commandment(g, first);
+        return;
     }
     if terminal {
         // Finish resolving the operation, including any responses to its
@@ -269,6 +290,14 @@ pub fn finish(g: &mut Game) {
 }
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
+    if g.effect.event_toll.is_some() {
+        out.extend([true, false].map(|answer| Action {
+            kind: "choice",
+            answer: Some(answer),
+            ..Default::default()
+        }));
+        return;
+    }
     if let Some(id) = g.effect.expend {
         return expend::options(g, id, out);
     }
@@ -434,6 +463,13 @@ fn draw_corp(g: &mut Game, count: usize) -> bool {
 }
 
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if let Some(server) = g.effect.event_toll.take() {
+        if a.answer.ok_or("Missing run toll decision")? {
+            return crate::run::accepted_toll(g, server);
+        }
+        finish(g);
+        return Ok(());
+    }
     if let Some(id) = g.effect.expend {
         return expend::resolve(g, id, a);
     }

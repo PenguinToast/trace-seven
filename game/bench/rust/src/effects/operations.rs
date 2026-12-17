@@ -2,6 +2,9 @@
 //! A suspended install still owns its exact copy in HQ or Archives.
 use super::*;
 use crate::servers;
+pub(crate) mod contest;
+#[cfg(test)]
+mod tests;
 
 const INCOME: &str = "gain-4-credits-draw-2-return-1-to-r-d";
 const DAMAGE: &str = "deal-net-damage-per-tag-up-to-3";
@@ -9,6 +12,15 @@ const DRAW: &str = "draw-and-shuffle";
 const ICE: &str = "install-ice-for-free";
 const ADVANCE: &str = "place-1-advancement-counter";
 const GAIN: &str = "gain-2-credits";
+
+pub(super) fn after_commandment(g: &mut Game, first: bool) {
+    if first && threat(g) && g.credits[0] >= 3 {
+        g.effect.mode = Some("bonus");
+        g.phase = Phase::Effect;
+    } else {
+        finish(g);
+    }
+}
 
 pub(super) fn supported(name: &str) -> bool {
     matches!(
@@ -25,6 +37,18 @@ pub(super) fn supported(name: &str) -> bool {
             | "argus_crackdown"
             | "cultivate"
             | "key_performance_indicators"
+            | "armed_asset_protection"
+            | "backroom_machinations"
+            | "end_of_the_line"
+            | "measured_response"
+            | "shipment_from_vladisibirsk"
+            | "flood_the_market"
+            | "digital_rights_management"
+            | "active_policing"
+            | "napd_cordon"
+            | "bigger_picture"
+            | "scapenet"
+            | "sudden_commandment"
     )
 }
 
@@ -41,7 +65,96 @@ pub(super) fn shuffle(g: &mut Game) {
 
 pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
     match name {
-        "argus_crackdown" => {}
+        "argus_crackdown" | "napd_cordon" => {}
+        "armed_asset_protection" => {
+            let mut types = 0u16;
+            for (&id, &public) in g.discard[0].iter().zip(&g.archives_public) {
+                if public {
+                    types |= 1 << (card(id).kind as u8);
+                }
+            }
+            g.credits[0] += 3 + types.count_ones() as i16;
+            if types & (1 << (Kind::Agenda as u8)) != 0 {
+                g.credits[0] += 2;
+            }
+        }
+        "backroom_machinations" => {
+            remove_tags(g, 1)?;
+            // Added directly to score. This neither scores an installed
+            // agenda nor triggers "when scored" or Neurospike.
+            let id = g.resolving.take().ok_or("Missing Backroom Machinations")?;
+            g.scored[0].push(id);
+            g.points[0] += 1;
+            if g.points[0] >= i16::from(g.goals[0]) {
+                g.phase = Phase::Finished;
+                g.winner = Some(Side::Corp);
+                g.reason = Some("points");
+            } else {
+                finish(g);
+                crate::identity::operation(g);
+            }
+            return Ok(());
+        }
+        "measured_response" if g.credits[1] >= 8 => {
+            g.side = Side::Runner;
+            return Ok(());
+        }
+        "end_of_the_line" | "measured_response" => {
+            if name == "end_of_the_line" {
+                remove_tags(g, 1)?;
+            }
+            crate::encounter::damage(g, 4)?;
+            if g.winner.is_some() {
+                return Ok(());
+            }
+        }
+        "bigger_picture" => return Ok(()),
+        "scapenet" => return contest::trace(g),
+        "sudden_commandment" => {
+            let first = g.delayed.mandate_turn != Some(g.serial);
+            g.delayed.mandate_turn = Some(g.serial);
+            if draw_corp(g, 2) {
+                g.effect.first_mode = first.then_some("first");
+                let mut choices = vec![];
+                operation_options(g, &mut choices, false);
+                if choices.is_empty() {
+                    after_commandment(g, first);
+                }
+            }
+            return Ok(());
+        }
+        "shipment_from_vladisibirsk" | "flood_the_market" => {
+            g.modes_left = if name == "flood_the_market" { 1 } else { 4 };
+            if g.servers
+                .iter()
+                .any(|s| s.ice.iter().chain(&s.root).any(servers::advanceable))
+            {
+                return Ok(());
+            }
+        }
+        "digital_rights_management" => {
+            g.servers.score_lock_turn = Some(g.serial);
+            if g.deal
+                .corp
+                .deck
+                .iter()
+                .any(|&id| card(id).kind == Kind::Agenda)
+            {
+                return Ok(());
+            }
+            return after_search(g);
+        }
+        "active_policing" => {
+            if g.servers.witch_turn == Some(g.serial)
+                || card(g.identities[0]).id == "nuvem_sa_law_of_the_land"
+            {
+                return Err("Unsupported simultaneous terminal operation triggers");
+            }
+            if !can_install(g) {
+                policing(g);
+            }
+            return Ok(());
+        }
         "cultivate" => {
             g.modes_left = g.deal.corp.deck.len().min(5);
             if g.modes_left > 0 {
@@ -120,6 +233,55 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
+fn remove_tags(g: &mut Game, n: u8) -> Result<(), &'static str> {
+    g.tags = g.tags.checked_sub(n).ok_or("Insufficient tags")?;
+    if n > 0 {
+        crate::rig::tags::removed(g);
+    }
+    Ok(())
+}
+
+fn policing(g: &mut Game) {
+    g.delayed.click_penalty += 1;
+    if threat(g) && g.credits[0] >= 2 {
+        g.effect.mode = Some("bonus");
+        g.phase = Phase::Effect;
+    } else {
+        finish(g);
+    }
+}
+
+fn remote(g: &Game, id: CardId) -> bool {
+    if !matches!(card(id).kind, Kind::Agenda | Kind::Asset | Kind::Upgrade) {
+        return false;
+    }
+    let mut quotes = vec![];
+    servers::quotes(
+        g,
+        Action {
+            id: Some(id),
+            ..Default::default()
+        },
+        &mut quotes,
+    );
+    quotes.iter().any(|a| remote_site(a.server))
+}
+
+fn remote_site(server: Option<&str>) -> bool {
+    server.is_some_and(|s| s == "new" || s.starts_with("remote"))
+}
+
+fn after_search(g: &mut Game) -> Result<(), &'static str> {
+    shuffle(g);
+    if g.deal.corp.hand.iter().any(|&id| remote(g, id)) {
+        g.effect.mode = Some("install");
+        g.modes_left = 1;
+    } else {
+        finish(g);
+    }
+    Ok(())
+}
+
 fn can_install(g: &Game) -> bool {
     g.deal
         .corp
@@ -132,7 +294,10 @@ pub(crate) fn after_corp_install(g: &mut Game) -> Result<(), &'static str> {
     if !g.resolving.is_some_and(|id| {
         matches!(
             card(id).id.as_str(),
-            "top_down_solutions" | "key_performance_indicators"
+            "top_down_solutions"
+                | "key_performance_indicators"
+                | "digital_rights_management"
+                | "active_policing"
         )
     }) || g.phase == Phase::Replace
     {
@@ -142,6 +307,12 @@ pub(crate) fn after_corp_install(g: &mut Game) -> Result<(), &'static str> {
         return Err("Unsupported simultaneous operation install trigger");
     }
     g.effect.hand = None;
+    if g.resolving
+        .is_some_and(|id| card(id).id == "active_policing")
+    {
+        policing(g);
+        return Ok(());
+    }
     if g.effect.mode == Some(ICE) {
         kpi_next(g);
         return Ok(());
@@ -274,6 +445,34 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
         ..Default::default()
     };
     match name {
+        "measured_response" | "active_policing" | "sudden_commandment"
+            if name == "measured_response" || g.effect.mode == Some("bonus") =>
+        {
+            out.extend([true, false].map(|answer| Action {
+                kind: "choice",
+                answer: Some(answer),
+                ..Default::default()
+            }));
+        }
+        "scapenet" => contest::options(g, out),
+        "sudden_commandment" => operation_options(g, out, false),
+        "bigger_picture" if g.effect.mode.is_none() => {
+            out.extend(["tag", "take"].map(|m| choice(m, Some("mode"))));
+        }
+        "bigger_picture" => {
+            out.extend((0..=g.tags).map(|n| Action {
+                kind: "choice",
+                contribution: Some(i16::from(n)),
+                purpose: Some("removeTags"),
+                ..Default::default()
+            }));
+        }
+        "shipment_from_vladisibirsk" | "flood_the_market" => {
+            business_targets(g, "advance", out);
+            if out.last().is_some_and(|a| a.mode == Some("decline")) {
+                out.pop();
+            }
+        }
         "cultivate" => {
             for (i, &id) in g.deal.corp.deck.iter().take(g.modes_left).enumerate() {
                 if !g.effect.selected.contains(&i) {
@@ -369,7 +568,7 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
             }
             Some(mode) => business_targets(g, mode, out),
         },
-        "top_down_solutions" => {
+        "top_down_solutions" | "active_policing" => {
             if let Some(slot) = g.effect.hand {
                 servers::quotes(
                     g,
@@ -400,11 +599,23 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
             }
         }
         "reanimation_protocol" if g.effect.server.is_some() => {
-            out.extend((0..=10).map(|n| Action {
-                kind: "choice",
-                contribution: Some(n),
-                ..Default::default()
-            }))
+            let fee = g
+                .servers
+                .iter()
+                .find(|s| Some(s.id) == g.effect.server)
+                .unwrap()
+                .ice
+                .len() as i16;
+            let default = fee.min(10);
+            out.extend(
+                std::iter::once(default)
+                    .chain((0..=10).filter(|&n| n != default && fee - n <= g.credits[0]))
+                    .map(|n| Action {
+                        kind: "choice",
+                        contribution: Some(n),
+                        ..Default::default()
+                    }),
+            )
         }
         "reanimation_protocol" if g.effect.archive.is_some() => {
             let id = g.discard[0][g.effect.archive.unwrap()];
@@ -436,9 +647,19 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
                 }
             }
         }
-        "pivot" => {
+        "digital_rights_management" if g.effect.mode.is_some() => {
+            options(g, "top_down_solutions", out);
+            if g.effect.hand.is_some() {
+                out.retain(|a| remote_site(a.server));
+            } else {
+                out.retain(|a| a.id.is_none_or(|id| remote(g, id)));
+            }
+        }
+        "pivot" | "digital_rights_management" => {
             for (i, &id) in g.deal.corp.deck.iter().enumerate() {
-                if matches!(card(id).kind, Kind::Operation | Kind::Agenda) {
+                if card(id).kind == Kind::Agenda
+                    || name == "pivot" && card(id).kind == Kind::Operation
+                {
                     out.push(Action {
                         stack_slot: Some(i),
                         id: Some(id),
@@ -456,13 +677,78 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
 
 pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'static str> {
     match name {
+        "scapenet" => return contest::resolve(g, a),
+        "sudden_commandment" | "active_policing" if g.effect.mode == Some("bonus") => {
+            if a.answer == Some(true) {
+                if name == "active_policing" {
+                    g.credits[0] -= 2;
+                    g.delayed.click_penalty += 1;
+                } else {
+                    g.credits[0] -= 3;
+                    g.clicks[0] += 1;
+                }
+            }
+        }
+        "sudden_commandment" => return contest::commandment(g, a),
+        "bigger_picture" => match a.mode {
+            Some("tag") => {
+                if crate::identity::take_tag(g)? {
+                    return Ok(());
+                }
+            }
+            Some("take") => {
+                g.effect.mode = a.mode;
+                return Ok(());
+            }
+            _ => {
+                let n = a.contribution.ok_or("Missing tag count")?;
+                remove_tags(g, u8::try_from(n).map_err(|_| "Invalid tag count")?)?;
+                let transfer = g.credits[1].min(5 * n);
+                g.credits[1] -= transfer;
+                g.credits[0] += transfer;
+            }
+        },
+        "shipment_from_vladisibirsk" | "flood_the_market" => {
+            let n = if name == "flood_the_market" {
+                g.servers
+                    .iter()
+                    .filter(|s| {
+                        s.id.starts_with("remote") && !s.root.is_empty() && !s.ice.is_empty()
+                    })
+                    .count() as u8
+            } else {
+                1
+            };
+            let site = a.site.ok_or("Missing advancement target")?;
+            let p = g
+                .servers
+                .get_mut(site)
+                .ok_or("Invalid advancement target")?;
+            p.advancement = p.advancement.checked_add(n).ok_or("Advancement overflow")?;
+            if p.advancement == 0 {
+                p.extra.spent_advancement = true;
+            }
+            g.modes_left -= 1;
+            if g.modes_left > 0 {
+                return Ok(());
+            }
+        }
+        "measured_response" => {
+            if a.answer == Some(true) {
+                g.credits[1] -= 8;
+            } else {
+                crate::encounter::damage(g, 4)?;
+                if g.winner.is_some() {
+                    return Ok(());
+                }
+            }
+        }
         "key_performance_indicators" => return kpi(g, a),
         "cultivate" => {
             let i = a.stack_slot.ok_or("Missing Cultivate R&D slot")?;
             match g.effect.mode {
                 Some("trash") => {
-                    let id = g.deal.corp.deck.remove(i);
-                    g.archive(id, false);
+                    crate::identity::corp_trash_rd(g, i);
                     g.modes_left -= 1;
                     g.effect.mode = Some("recover");
                 }
@@ -515,7 +801,13 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             }
         }
         "business_as_usual" => return business(g, a),
-        "top_down_solutions" => {
+        "digital_rights_management" if g.effect.mode.is_none() => {
+            if let Some(i) = a.stack_slot {
+                g.deal.corp.hand.push(g.deal.corp.deck.remove(i));
+            }
+            return after_search(g);
+        }
+        "top_down_solutions" | "digital_rights_management" | "active_policing" => {
             if let Some(slot) = g.effect.hand {
                 servers::install(
                     g,
@@ -531,6 +823,10 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 g.effect.hand = Some(i);
                 return Ok(());
             }
+            if name == "active_policing" {
+                policing(g);
+                return Ok(());
+            }
         }
         "reanimation_protocol" => {
             if let Some(i) = a.archives {
@@ -538,7 +834,20 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 return Ok(());
             }
             if let Some(s) = a.server {
-                g.effect.server = Some(s);
+                let i = g.effect.archive.ok_or("Missing reanimation target")?;
+                servers::install(
+                    g,
+                    Action {
+                        archives: Some(i),
+                        id: Some(g.discard[0][i]),
+                        ..a
+                    },
+                )?;
+                g.effect.server = Some(if s == "new" {
+                    g.servers.sites.last().unwrap().id
+                } else {
+                    s
+                });
                 return Ok(());
             }
             reanimate(g, a.contribution.ok_or("Missing install discount")?)?;
@@ -625,23 +934,22 @@ fn reanimate(g: &mut Game, discount: i16) -> Result<(), &'static str> {
     let i = g.effect.archive.ok_or("Missing reanimation target")?;
     let id = g.discard[0][i];
     let server = g.effect.server.ok_or("Missing reanimation server")?;
-    if server == "new" || !matches!(server, "hq" | "rd" | "archives") {
-        return Err("Unsupported remote reanimation install");
-    }
     let s = g
         .servers
         .sites
         .iter()
         .position(|s| s.id == server)
         .ok_or("Unknown server")?;
-    if !g.servers.sites[s].ice.is_empty() {
-        return Err("Unsupported reanimation replacement");
+    let depth = g.servers.sites[s].ice.len();
+    let install = (depth as i16 - discount).max(0);
+    if !(0..=10).contains(&discount) || install > g.credits[0] {
+        return Err("Invalid reanimation discount");
     }
-    // An empty central costs zero to protect. Any discount spent there
-    // still comes out of the ten credits available for the rez.
+    if card(id).id == "piranhas" {
+        return Err("Unsupported additional Piranhas reanimation cost");
+    }
     servers::check_ice_rez(g, id)?;
-    let cost =
-        servers::ice_fee(g, id, discount - 10).ok_or("Unsupported unaffordable reanimation")?;
+    g.credits[0] -= install;
     g.discard[0].remove(i);
     g.archives_public.remove(i);
     g.servers.installed_count += 1;
@@ -649,7 +957,7 @@ fn reanimate(g: &mut Game, discount: i16) -> Result<(), &'static str> {
         instance: g.servers.installed_count,
         faceup_agenda: false,
         id,
-        rezzed: true,
+        rezzed: false,
         advancement: 0,
         credit: 0,
         power: 0,
@@ -657,8 +965,17 @@ fn reanimate(g: &mut Game, discount: i16) -> Result<(), &'static str> {
         serial: g.serial,
         seen: true,
     });
+    // The install always stands. If the remaining discount cannot cover
+    // the rez, the printed ability reveals only the new copy instead.
+    let Some(cost) = servers::ice_fee(g, id, discount - 10) else {
+        if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
+            return Err("Unsupported Hyoubu reveal on reanimation");
+        }
+        return Ok(());
+    };
     g.credits[0] -= cost;
-    servers::after_ice_rez(g, (server, true, 0))?;
+    g.servers.sites[s].ice[depth].rezzed = true;
+    servers::after_ice_rez(g, (server, true, depth))?;
     if g.phase != Phase::Effect {
         return Err("Unsupported reanimation rez continuation");
     }

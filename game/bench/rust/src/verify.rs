@@ -4,6 +4,7 @@
 use crate::catalog::{Registration, Side, card};
 use crate::deal::{CardId, Chance};
 use crate::game::{Action, Game, Phase};
+use crate::tensor::{ACTION, Encoder, registrations};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -22,6 +23,10 @@ struct Report {
     checked_states: usize,
     checked_menus: usize,
     checked_samples: usize,
+    checked_tensors: usize,
+    different_tensors: usize,
+    tensor_differences: BTreeMap<String, usize>,
+    first_tensor: BTreeMap<String, Value>,
     mismatches: BTreeMap<String, usize>,
     first: BTreeMap<String, Value>,
     unsupported_reasons: BTreeMap<String, usize>,
@@ -47,7 +52,7 @@ impl Report {
         if self.games == 0 {
             return Err("No oracle games".into());
         }
-        let passed = self.complete == self.games;
+        let passed = self.complete == self.games && self.different_tensors == 0;
         let coverage = if self.steps == 0 {
             0.0
         } else {
@@ -157,6 +162,9 @@ impl Checks<'_> {
             if g.phase == Phase::EncounterChoice {
                 focus = crate::encounter::focus(g);
             }
+            if g.phase == Phase::Damage {
+                focus = crate::encounter::reactions::focus(g);
+            }
             if g.phase == Phase::RigChoice {
                 focus = crate::rig::focus(g);
             }
@@ -235,7 +243,7 @@ impl Checks<'_> {
                 .removed
                 .iter()
                 .copied()
-                .filter(|_| side.is_corp())
+                .chain(g.delayed.commandment.map(|(id, _)| id))
                 .chain(g.delayed.lockdown)
                 .chain(g.resolving)
                 .chain(g.identity.ob.and_then(|o| o.held))
@@ -375,9 +383,178 @@ fn names(ids: &[CardId]) -> Value {
     ids.iter().map(|&id| json!(print(id))).collect()
 }
 
+const BOARD_START: usize = 4 + 48;
+const FACE: usize = 32;
+
+// Validate every declared row, even after a rules stop. A trace that loses
+// its suffix must not masquerade as a successful policy comparison.
+fn tensor_words(
+    row: &Value,
+    declared: bool,
+    options: usize,
+) -> Result<Option<Vec<i16>>, &'static str> {
+    match (declared, row.get("tensor")) {
+        (false, None) => Ok(None),
+        (false, Some(_)) => Err("tensor without game declaration"),
+        (true, None) => Err("missing declared tensor"),
+        (true, Some(raw)) => {
+            let words =
+                Vec::<i16>::deserialize(raw).map_err(|_| "expected an int16 tensor array")?;
+            if words.len() < BOARD_START
+                || words[0] <= 0
+                || words[1] <= 0
+                || words[1] as usize != options
+            {
+                return Err("invalid tensor dimensions or menu length");
+            }
+            let board = words[0] as usize;
+            let end = BOARD_START + board * FACE + options * ACTION;
+            if words.len() != end + board {
+                return Err("incorrect tensor length");
+            }
+            if words[2..4] != [-1, 0] || words[end..].iter().any(|&w| w != -1) {
+                return Err("unexpected labels in policy tensor");
+            }
+            Ok(Some(words))
+        }
+    }
+}
+
+#[derive(Default)]
+struct TensorReplay {
+    encoder: Encoder,
+    lists: Vec<[i16; FACE]>,
+    previous: [Option<[i16; ACTION]>; 2],
+    native: Vec<i16>,
+}
+
+impl TensorReplay {
+    fn check(
+        &mut self,
+        g: &Game,
+        actions: &[Action],
+        choice: usize,
+        expected: &[i16],
+        check: &mut Checks,
+    ) {
+        let seat = g.side as usize;
+        self.native.clear();
+        self.encoder.encode(
+            g,
+            &self.lists,
+            actions,
+            self.previous[seat],
+            &mut self.native,
+        );
+        // Like the policy wire, remember the native selection for this seat.
+        // No expected words or referee fields enter the next observation.
+        self.previous[seat] = Some(self.encoder.choices[choice]);
+        check.tensor(expected, &self.native, g, actions);
+    }
+}
+
+impl Checks<'_> {
+    fn tensor(&mut self, expected: &[i16], actual: &[i16], g: &Game, menu: &[Action]) {
+        self.report.checked_tensors += 1;
+        if expected == actual {
+            return;
+        }
+        // A policy mismatch must not truncate rule coverage or resynchronize
+        // the native history. Count differing prompts separately from words.
+        self.report.different_tensors += 1;
+        let mut note = |field: String,
+                        oracle: i16,
+                        native: i16,
+                        slot: Option<usize>,
+                        zone: Option<i16>,
+                        action: Option<&str>| {
+            *self
+                .report
+                .tensor_differences
+                .entry(field.clone())
+                .or_default() += 1;
+            if self.report.first_tensor.len() < 32 && !self.report.first_tensor.contains_key(&field)
+            {
+                self.report.first_tensor.insert(field, json!({
+                    "seed":self.seed, "step":self.step, "side":g.side.name(), "phase":g.phase.name(),
+                    "slot":slot, "zone":zone, "action":action, "oracle":oracle, "native":native
+                }));
+            }
+        };
+        for (i, name) in [
+            "dimension.board",
+            "dimension.actions",
+            "header.choice",
+            "header.result",
+        ]
+        .iter()
+        .enumerate()
+        {
+            if expected[i] != actual[i] {
+                note((*name).into(), expected[i], actual[i], None, None, None);
+            }
+        }
+        for j in 4..BOARD_START {
+            if expected[j] != actual[j] {
+                note(
+                    format!("state.{}", j - 4),
+                    expected[j],
+                    actual[j],
+                    None,
+                    None,
+                    None,
+                );
+            }
+        }
+        // Split each side at its own offsets so a missing board row cannot
+        // shift the entire action menu into the discrepancy report.
+        let parts = |words: &[i16]| {
+            let board = BOARD_START + words[0] as usize * FACE;
+            (board, board + words[1] as usize * ACTION)
+        };
+        let (a, end_a) = parts(expected);
+        let (b, end_b) = parts(actual);
+        for j in BOARD_START..a.min(b) {
+            if expected[j] != actual[j] {
+                let slot = (j - BOARD_START) / FACE;
+                let zone = expected[BOARD_START + slot * FACE + 1];
+                note(
+                    format!("board.{zone}.{}", (j - BOARD_START) % FACE),
+                    expected[j],
+                    actual[j],
+                    Some(slot),
+                    Some(zone),
+                    None,
+                );
+            }
+        }
+        for (j, (&oracle, &native)) in expected[a..end_a].iter().zip(&actual[b..end_b]).enumerate()
+        {
+            if oracle != native {
+                let slot = j / ACTION;
+                note(
+                    format!("action.{}", j % ACTION),
+                    oracle,
+                    native,
+                    Some(slot),
+                    None,
+                    Some(menu[slot].kind),
+                );
+            }
+        }
+        for (slot, (&oracle, &native)) in expected[end_a..].iter().zip(&actual[end_b..]).enumerate()
+        {
+            if oracle != native {
+                note("label".into(), oracle, native, Some(slot), None, None);
+            }
+        }
+    }
+}
+
 struct Replay {
     game: Game,
     actions: Vec<Action>,
+    tensors: Option<TensorReplay>,
     // Independently replay the known random calls for the supported rules.
     // Rejections consume extra words, so also compare the engine counter.
     stream: Chance,
@@ -385,7 +562,7 @@ struct Replay {
 }
 
 impl Replay {
-    fn new(seed: &str, header: &Value) -> Result<Self, String> {
+    fn new(seed: &str, header: &Value, tensors: bool) -> Result<Self, String> {
         let deck = |side: Side| {
             let list =
                 Registration::deserialize(&header[side.name()]).map_err(|e| e.to_string())?;
@@ -403,6 +580,10 @@ impl Replay {
                 .rev()
                 .chain((2..=runner.copies.len()).rev())
                 .collect(),
+            tensors: tensors.then(|| TensorReplay {
+                lists: registrations(&[corp, runner]),
+                ..TensorReplay::default()
+            }),
         })
     }
 
@@ -473,6 +654,7 @@ impl Replay {
 pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
     let mut report = Report::default();
     let mut active: Option<(String, usize, Option<Replay>)> = None;
+    let mut tensors = false;
     for (index, line) in input.lines().enumerate() {
         let line = line.map_err(|e| e.to_string())?;
         let line = line.trim().trim_start_matches('\u{feff}');
@@ -489,8 +671,13 @@ pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
                 return Err(error("missing end or unsupported header version"));
             }
             let seed = row["seed"].as_str().ok_or_else(|| error("missing seed"))?;
+            tensors = match row.get("tensors") {
+                None => false,
+                Some(Value::Bool(declared)) => *declared,
+                _ => return Err(error("invalid tensors declaration")),
+            };
             report.games += 1;
-            let replay = match Replay::new(seed, &row) {
+            let replay = match Replay::new(seed, &row, tensors) {
                 Ok(replay) => Some(replay),
                 Err(reason) => {
                     report.unsupported(seed, 0, &reason, &Value::Null);
@@ -523,14 +710,20 @@ pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
                     .ok_or_else(|| error("illegal oracle choice"))?
                     as usize;
                 check.report.steps += 1;
+                let expected = tensor_words(&row, tensors, menu.len()).map_err(error)?;
                 if let Some(game) = replay {
                     game.check(&row, &mut check, Some(menu));
                     if check.failed {
                         check.report.mismatched += 1;
                         *replay = None;
-                    } else if let Err(reason) = game.apply(choice) {
-                        check.report.unsupported(seed, *step, reason, &menu[choice]);
-                        *replay = None;
+                    } else {
+                        if let (Some(t), Some(words)) = (&mut game.tensors, expected) {
+                            t.check(&game.game, &game.actions, choice, &words, &mut check);
+                        }
+                        if let Err(reason) = game.apply(choice) {
+                            check.report.unsupported(seed, *step, reason, &menu[choice]);
+                            *replay = None;
+                        }
                     }
                 }
                 *step += 1;
@@ -563,4 +756,94 @@ pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
         return Err("Oracle ended without an end record".into());
     }
     report.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn compact(board: i16) -> Vec<i16> {
+        let mut t = vec![0; BOARD_START + board as usize * FACE + ACTION];
+        t[..4].copy_from_slice(&[board, 1, -1, 0]);
+        t[BOARD_START + 1] = 13;
+        t.resize(t.len() + board as usize, -1);
+        t
+    }
+
+    #[test]
+    fn declared_rows_reject_non_int16_values_wrong_dimensions_and_labels() {
+        let t = compact(1);
+        let row = json!({"tensor":t});
+        assert_eq!(tensor_words(&row, true, 1).unwrap(), Some(t.clone()));
+        assert!(tensor_words(&row, true, 2).is_err());
+        assert!(tensor_words(&row, false, 1).is_err());
+        assert_eq!(tensor_words(&json!({}), false, 1).unwrap(), None);
+        for bad in [json!(0.5), json!(-32769), json!(32768), Value::Null] {
+            let mut malformed = row.clone();
+            malformed["tensor"][4] = bad;
+            assert!(tensor_words(&malformed, true, 1).is_err());
+        }
+        let mut malformed = row.clone();
+        malformed["tensor"][t.len() - 1] = json!(1);
+        assert!(tensor_words(&malformed, true, 1).is_err());
+        assert!(tensor_words(&json!({"tensor":&t[..t.len()-1]}), true, 1).is_err());
+    }
+
+    #[test]
+    fn missing_rows_are_rejected_even_after_an_unsupported_registration() {
+        let input = concat!(
+            r#"{"type":"game","seed":"bad","version":1,"tensors":true}"#,
+            "\n",
+            r#"{"type":"step","step":0,"state":{},"chance":[],"actions":[{}],"choice":0}"#
+        );
+        assert_eq!(
+            verify(input.as_bytes()).unwrap_err(),
+            "Oracle line 2: missing declared tensor"
+        );
+    }
+
+    #[test]
+    fn tensor_mismatch_fails_the_gate_without_truncating_rules_or_shifting_actions() {
+        let g = crate::menu::test_game(Side::Runner, &[], 4, 5);
+        let menu = [Action {
+            kind: "credit",
+            ..Default::default()
+        }];
+        let mut report = Report {
+            games: 1,
+            complete: 1,
+            steps: 3,
+            prefix_steps: 3,
+            ..Default::default()
+        };
+        let mut check = Checks {
+            report: &mut report,
+            seed: "test",
+            step: 0,
+            failed: false,
+        };
+        let expected = compact(1);
+        let mut native = compact(2);
+        native[5] = 42;
+        native[BOARD_START + 3] = 1;
+        native[BOARD_START + 2 * FACE + 4] = 2;
+        check.tensor(&expected, &native, &g, &menu);
+        check.step += 1;
+        check.tensor(&expected, &native, &g, &menu);
+        check.tensor(&expected, &expected, &g, &menu);
+        assert!(!check.failed);
+        let result = report.finish().unwrap();
+        assert_eq!(result["checkedTensors"], 3);
+        assert_eq!(result["differentTensors"], 2);
+        assert_eq!(result["mismatched"], 0);
+        assert_eq!(result["coverage"], 1.0);
+        assert_eq!(result["passed"], false);
+        assert_eq!(
+            result["tensorDifferences"],
+            json!({"dimension.board":2,"state.1":2,"board.13.3":2,"action.4":2})
+        );
+        assert_eq!(result["firstTensor"]["state.1"]["step"], 0);
+        assert_eq!(result["firstTensor"]["board.13.3"]["slot"], 0);
+        assert_eq!(result["firstTensor"]["action.4"]["action"], "credit");
+    }
 }

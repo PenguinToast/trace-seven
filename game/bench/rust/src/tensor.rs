@@ -99,6 +99,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
     }
     match g.phase {
         Phase::EncounterChoice | Phase::Break => "encounter-ice",
+        Phase::Damage => g.damage.as_ref().unwrap().run_phase(),
         Phase::Replace if crate::encounter::placing(g) => "encounter-ice",
         Phase::Finished if run.encounter.is_some() => "encounter-ice",
         Phase::IceRez => "approach-ice",
@@ -125,6 +126,24 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
 }
 type Face = [i16; 32];
 type Choice = [i16; ACTION];
+
+// The projected run keeps pointing to an unrezzed ice from approach through
+// the jack-out choice. Inward movement already points past that ice.
+fn current_ice(g: &Game) -> Option<crate::servers::Site> {
+    let run = g.run.as_ref()?;
+    if let Some(e) = &run.encounter {
+        return Some(e.site);
+    }
+    let resume = match g.phase {
+        Phase::BreakerFunding => crate::breakers::funding_phase(g),
+        _ => g.servers.prompt.map_or(g.phase, |p| p.resume),
+    };
+    if resume != Phase::Inward && matches!(run_phase(g, run), "approach-ice" | "movement") {
+        Some((run.server, true, run.position.checked_sub(1)?))
+    } else {
+        None
+    }
+}
 
 fn face(id: Option<CardId>, zone: i16) -> Face {
     let mut row = [0; 32];
@@ -222,7 +241,13 @@ impl Encoder {
             identity[i] = board.len() as i16 + 1;
             let mut identity_face = face(Some(g.identities[i]), 3 + j);
             if s.is_corp() {
-                identity_face[9] = i16::from(g.identity.power);
+                identity_face[9] = i16::from(
+                    if card(g.identities[i]).id == "au_co_the_gold_standard_in_clones" {
+                        g.servers.clone_power
+                    } else {
+                        g.identity.power
+                    },
+                );
             }
             board.push(identity_face);
             if g.side == s {
@@ -251,7 +276,7 @@ impl Encoder {
                 .removed
                 .iter()
                 .copied()
-                .filter(|_| s.is_corp())
+                .chain(g.delayed.commandment.map(|(id, _)| id))
                 .chain(g.delayed.lockdown)
                 .chain(g.resolving)
                 .chain(
@@ -339,6 +364,7 @@ impl Encoder {
                     row[7] = p.advancement as i16;
                     row[8] = p.credit as i16;
                     row[9] = p.power as i16;
+                    row[10] = p.extra.virus.unwrap_or(0) as i16;
                     row[21] = slot as i16 + 1;
                     board.push(row);
                     if zone == 15 {
@@ -354,10 +380,7 @@ impl Encoder {
                             {
                                 if public
                                     && card(program.id).id == "chromatophores"
-                                    && g.run
-                                        .as_ref()
-                                        .and_then(|r| r.encounter.as_ref())
-                                        .is_some_and(|e| e.site == host)
+                                    && current_ice(g) == Some(host)
                                 {
                                     board[parent as usize - 1][23..26].fill(1);
                                 }
@@ -502,14 +525,9 @@ impl Encoder {
                 0
             };
             row[2] = source;
-            let install = purpose == Some("install")
-                && a.kind == "select"
-                && g.phase == Phase::EncounterChoice;
-            let destination = a
-                .server
-                .or(a.fixed_server)
-                .or_else(|| g.run.as_ref().filter(|_| install).map(|r| r.server))
-                .or(a.mode);
+            // Brân fixes the destination. Ansel and Drafter first select a
+            // card, then offer destinations independently of the attacked site.
+            let destination = a.server.or(a.fixed_server).or(a.mode);
             if let Some(s) = destination {
                 (row[4], row[3]) = self.site(s);
             }
@@ -589,6 +607,119 @@ mod tests {
         let mut packed = vec![];
         encoder.encode(g, &[], &menu, None, &mut packed);
         (encoder.board, packed)
+    }
+
+    fn protect_hq(g: &mut Game, name: &str, rezzed: bool) {
+        g.servers.sites[0].ice.push(crate::servers::Installed {
+            instance: 1,
+            faceup_agenda: false,
+            id: id(name).unwrap(),
+            rezzed,
+            advancement: 0,
+            credit: 0,
+            power: 0,
+            extra: Default::default(),
+            serial: 1,
+            seen: false,
+        });
+    }
+
+    #[test]
+    fn install_selection_and_history_only_point_at_an_explicit_destination() {
+        for name in ["ansel_1_0", "drafter", "bran_1_0"] {
+            let mut g = test_game(Side::Runner, &[], 4, 8);
+            g.deal.corp.hand = vec![id("palisade").unwrap()];
+            protect_hq(&mut g, name, true);
+            pick(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+            pass(&mut g, 6);
+            assert_eq!((g.phase, g.side), (Phase::EncounterChoice, Side::Corp));
+            let mut menu = vec![];
+            g.actions(&mut menu);
+            let i = menu.iter().position(|a| a.hand == Some(0)).unwrap();
+            let mut encoder = Encoder::default();
+            encoder.encode(&g, &[], &menu, None, &mut vec![]);
+            let selected = encoder.choices[i];
+            let site = i16::from(name == "bran_1_0");
+            assert_eq!((selected[4], selected[24]), (site, site));
+            assert_eq!(selected[3] > 0, site == 1);
+            encoder.encode(&g, &[], &menu, Some(selected), &mut vec![]);
+            let prior = encoder.board.last().unwrap();
+            assert_eq!((prior[1], prior[4], prior[6]), (22, site, site));
+        }
+    }
+
+    #[test]
+    fn chromatophores_changes_visible_types_without_exposing_unrezzed_ice() {
+        let mut g = test_game(Side::Runner, &["chromatophores"], 4, 8);
+        protect_hq(&mut g, "funhouse", false);
+        pick(&mut g, |a| a.kind == "play");
+        pick(&mut g, |a| a.purpose == Some("hostOnIce"));
+        pass(&mut g, 2);
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        for timing in [
+            Phase::Initiation,
+            Phase::ApproachIce,
+            Phase::Movement,
+            Phase::Jack,
+            Phase::ApproachServer,
+        ] {
+            assert_eq!((g.phase, g.side), (timing, Side::Runner));
+            let mut other = g.clone();
+            other.servers.sites[0].ice[0].id = id("palisade").unwrap();
+            assert_eq!(encode(&g).1, encode(&other).1);
+            pass(&mut g, 1);
+            if timing != Phase::Jack {
+                assert_eq!(g.side, Side::Corp);
+                let board = encode(&g).0;
+                let ice = board.iter().find(|r| r[1] == 15).unwrap();
+                let active = i16::from(matches!(timing, Phase::ApproachIce | Phase::Movement));
+                assert_eq!(&ice[23..26], &[active, 1, active]);
+                pass(&mut g, 1);
+            }
+        }
+    }
+
+    #[test]
+    fn scapenet_removal_is_public_to_both_seats_and_trace_ties_evade() {
+        let mut g = test_game(Side::Runner, &["simulchip"], 4, 8);
+        pick(&mut g, |a| a.kind == "play");
+        g.active = Side::Corp;
+        g.side = Side::Corp;
+        g.phase = Phase::Action;
+        g.clicks[0] = 3;
+        g.credits = [1, 7];
+        g.success = true;
+        g.deal.corp.hand = vec![id("scapenet").unwrap()];
+        pick(&mut g, |a| a.kind == "play");
+        assert_eq!(g.side, Side::Runner); // Corp has no credits to bid.
+        let mut tied = g.clone();
+        pick(&mut tied, |a| a.contribution == Some(7));
+        assert_eq!(tied.phase, Phase::Response);
+        assert_eq!(tied.rig.pieces.len(), 1);
+        pick(&mut g, |a| a.contribution == Some(6));
+        pick(&mut g, |a| a.rig == Some(0));
+        assert!(g.rig.pieces.is_empty() && g.discard[1].is_empty());
+        for _ in 0..2 {
+            let rows = encode(&g).0;
+            let other: Vec<_> = rows.iter().filter(|r| r[1] == 12).collect();
+            assert_eq!(other.len(), 1);
+            assert_eq!(other[0][0], id("simulchip").unwrap() as i16);
+            pass(&mut g, 1);
+        }
+    }
+
+    #[test]
+    fn clone_power_is_public_after_corp_damage_only() {
+        let mut g = test_game(Side::Runner, &["sure_gamble", "cleaver"], 4, 8);
+        g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
+        crate::encounter::runner_damage(&mut g, 1).unwrap();
+        assert_eq!(encode(&g).0[0][9], 0);
+        crate::encounter::damage(&mut g, 1).unwrap();
+        assert_eq!(encode(&g).0[0][9], 1);
+        pick(&mut g, |a| a.kind == "credit");
+        pass(&mut g, 1);
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(encode(&g).0[0][9], 1);
     }
 
     #[test]

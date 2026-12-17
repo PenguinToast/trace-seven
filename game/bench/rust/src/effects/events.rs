@@ -69,23 +69,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             finish(g)
         }
         "running_hot" | "finality" => {
-            if card(g.identities[1]).id == "esa_afontov_eco_insurrectionist"
-                && !g.deal.runner.hand.is_empty()
-            {
-                if g.hand_limit(Side::Runner) == 0 {
-                    return Err("Unsupported core damage at zero hand size");
-                }
-                g.core += 1;
-                crate::encounter::runner_damage(g, 1)?;
-                if !g.delayed.esa {
-                    g.delayed.esa = true;
-                    g.effect.mode = Some("esa");
-                    return Ok(());
-                }
-            } else {
-                crate::encounter::runner_core_damage(g, 1)?;
-            }
-            if g.winner.is_some() {
+            if crate::encounter::take(g, 1, true, Side::Runner, crate::encounter::Resume::Event)? {
                 return Ok(());
             }
             return after_cost(g, name);
@@ -283,29 +267,7 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
         "in_the_groove" => {
             out.extend(["gain-1-credit", "draw-1-card"].map(|m| choice(m, Some("mode"))))
         }
-        "running_hot" | "finality" if g.effect.mode == Some("esa") => {
-            out.extend([true, false].map(|answer| Action {
-                kind: "choice",
-                answer: Some(answer),
-                ..Default::default()
-            }));
-        }
-        "chastushka" | "running_hot" | "finality" => {
-            for (i, &id) in g.deal.corp.hand.iter().enumerate() {
-                if !g.effect.selected.contains(&i) {
-                    out.push(Action {
-                        kind: "select",
-                        id: Some(id),
-                        hand: Some(i),
-                        purpose: Some("trash"),
-                        ..Default::default()
-                    });
-                }
-            }
-            if g.effect.selected.len() + g.deal.corp.deck.len() >= g.modes_left {
-                out.push(choice("decline", Some("trash")))
-            }
-        }
+        "chastushka" => sabotage_options(g, &g.effect.selected, g.modes_left, out),
         "lie_low" if g.effect.mode.is_some() => out.extend((0..=g.tags.min(2)).map(|n| Action {
             kind: "choice",
             contribution: Some(i16::from(n)),
@@ -410,7 +372,7 @@ fn bahia(g: &mut Game, a: Action) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn after_cost(g: &mut Game, name: &str) -> Result<(), &'static str> {
+pub(crate) fn after_cost(g: &mut Game, name: &str) -> Result<(), &'static str> {
     g.side = Side::Runner;
     g.effect = Pending::default();
     match name {
@@ -436,12 +398,34 @@ fn sabotage(g: &mut Game, name: &str, n: usize) -> Result<(), &'static str> {
     Ok(())
 }
 
+pub(crate) fn sabotage_options(g: &Game, picked: &[usize], amount: usize, out: &mut Vec<Action>) {
+    for (i, &id) in g.deal.corp.hand.iter().enumerate() {
+        if !picked.contains(&i) {
+            out.push(Action {
+                kind: "select",
+                id: Some(id),
+                hand: Some(i),
+                purpose: Some("trash"),
+                ..Default::default()
+            });
+        }
+    }
+    if picked.len() + g.deal.corp.deck.len() >= amount {
+        out.push(choice("decline", Some("trash")));
+    }
+}
+
 fn trash_sabotage(g: &mut Game, name: &str) -> Result<(), &'static str> {
-    let mut picked = std::mem::take(&mut g.effect.selected);
+    let picked = std::mem::take(&mut g.effect.selected);
+    sabotage_trash(g, picked, g.modes_left);
+    after_cost(g, name)
+}
+
+pub(crate) fn sabotage_trash(g: &mut Game, mut picked: Vec<usize>, amount: usize) {
     for &i in &picked {
         g.archive(g.deal.corp.hand[i], false);
     }
-    let n = g.deal.corp.deck.len().min(g.modes_left - picked.len());
+    let n = g.deal.corp.deck.len().min(amount - picked.len());
     if !picked.is_empty() && card(g.identities[0]).id == "au_co_the_gold_standard_in_clones" {
         g.servers.clone_power = g.servers.clone_power.saturating_add(1);
     }
@@ -453,7 +437,6 @@ fn trash_sabotage(g: &mut Game, name: &str) -> Result<(), &'static str> {
         let id = g.deal.corp.deck.remove(0);
         g.archive(id, false);
     }
-    after_cost(g, name)
 }
 
 pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'static str> {
@@ -466,14 +449,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 g.credits[1] += 1
             }
         }
-        "running_hot" | "finality" if g.effect.mode == Some("esa") => {
-            if a.answer == Some(true) {
-                g.deal.draw(false, 1)?;
-                return sabotage(g, name, 2);
-            }
-            return after_cost(g, name);
-        }
-        "chastushka" | "running_hot" | "finality" => {
+        "chastushka" => {
             if let Some(i) = a.hand {
                 g.effect.selected.push(i);
                 if g.effect.selected.len() < g.modes_left.min(g.deal.corp.hand.len()) {

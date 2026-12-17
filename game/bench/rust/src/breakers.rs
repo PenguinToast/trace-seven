@@ -346,18 +346,22 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
             });
         }
     }
-    let n_pot = card(e.ice).id == "n_pot";
+    let fee = match card(e.ice).id.as_str() {
+        "n_pot" => Some(3),
+        "f2p" if g.tags == 0 => Some(2),
+        _ => None,
+    };
     if left > 0
         && (g.clicks[1] > 0
             && matches!(
                 card(e.ice).id.as_str(),
                 "bran_1_0" | "hakarl_1_0" | "ansel_1_0" | "bumi_1_0"
             )
-            || n_pot && pool >= 3)
+            || fee.is_some_and(|n| pool >= n))
     {
         emit(Action {
             kind: "runner-ability",
-            credit_cost: n_pot.then_some(3),
+            credit_cost: fee,
             id: Some(e.ice),
             site: Some(e.site),
             break_count: Some(1),
@@ -519,7 +523,7 @@ fn pay(g: &mut Game, mut p: Payment, mut contribution: Option<i16>) {
         g.credits[1] -= p.price(g) - n;
         if n > 0 {
             if let Some(i) = crate::rig::credits::slot(g, "mantle") {
-                g.rig.pieces[i].credit -= n;
+                crate::rig::credits::spend(g, i, n);
             } else {
                 g.run.as_mut().unwrap().credits -= n;
             }
@@ -683,7 +687,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 None,
             );
         }
-    } else if card(current(g).ice).id == "n_pot" {
+    } else if matches!(card(current(g).ice).id.as_str(), "n_pot" | "f2p") {
         encounter::native_payment(g)?;
     } else {
         g.clicks[1] -= 1;

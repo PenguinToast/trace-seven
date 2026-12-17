@@ -68,13 +68,17 @@ pub(crate) fn interrupt(g: &mut Game, reality: bool) -> Result<bool, &'static st
         g.rig.tag = Some(Pending::AfterReality);
         return Ok(false);
     }
+    end_install(g, reality);
+    Ok(true)
+}
+
+pub(crate) fn end_install(g: &mut Game, reality: bool) {
     g.rig.tag = Some(if reality {
         Pending::BeforeReality
     } else {
         Pending::Resume
     });
     offers::connection(g);
-    Ok(true)
 }
 
 pub(crate) fn after_reality(g: &mut Game) -> bool {

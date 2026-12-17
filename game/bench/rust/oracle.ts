@@ -6,6 +6,7 @@
  * node --experimental-strip-types bench/rust/oracle.ts --mode runs --pool starter --games 2
  * node --experimental-strip-types bench/rust/oracle.ts --mode random --pool gateway --seed gateway-a --games 32
  * node --experimental-strip-types bench/rust/oracle.ts --mode random --pool varied --seed audit --limit 6000
+ * --tensors includes every acting seat's compact int16 policy input, even on forced passes.
  * --decks PATH (or - for stdin) accepts [corp,runner] or {corp,runner} registered deck objects.
  */
 import { createHmac } from 'node:crypto'
@@ -15,12 +16,13 @@ import { parseArgs } from 'node:util'
 import { cards, decks, validate, type Deck } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { canPair } from '../../lists.ts'
-import type { Action, Face, Player, View } from '../../types.ts'
+import type { Action, Face, Player, Side, View } from '../../types.ts'
 import { matchups } from '../neural/decks.ts'
+import { compact, words } from './tensor.ts'
 
 type Pair = [Deck, Deck]
 type Mode = 'economy' | 'runs' | 'random'
-type Options = { seed: string; index: number; mode: Mode; limit: number }
+type Options = { seed: string; index: number; mode: Mode; limit: number; tensors?: boolean }
 const id = (f: Face) => f.id ?? null
 
 // Both Runner lists share an identity. Cycle through registrations by name
@@ -190,10 +192,15 @@ export function* trace([corp, runner]: Pair, options: Options, policy?: (v: View
   const timing = { corp: { manualWindows: true }, runner: { manualWindows: true } }
   const game = new RecordedMatch(seed, corp, runner, undefined, undefined, false,
     corp.format === runner.format ? corp.format : undefined, timing, 'headless')
-  yield { type: 'game' as const, version: 1, index, seed, mode, corp, runner, catalog: catalog(corp, runner) }
+  const previous: Partial<Record<Side, number[]>> = {}
+  yield { type: 'game' as const, version: 1, index, seed, mode, corp, runner, catalog: catalog(corp, runner),
+    ...(options.tensors && { tensors: true }) }
   let step = 0, lastRunnerAction = -1
   while (!game.winner && step < limit) {
     const side = game.actingSeat, v = game.project(side)
+    // Encode before policy selection, from the seat projection and the other
+    // registration. Never construct features from the referee trace.
+    const row = options.tensors ? compact(v, side === 'corp' ? runner.cards : corp.cards, previous[side]) : undefined
     const choice = policy ? policy(v) : mode === 'random' ? randomChoice(seed, step, v.actions) :
       mode === 'runs' ? runs(v, index, lastRunnerAction) : economy(v, index)
     if (side === 'runner' && v.phase === 'action') lastRunnerAction = v.turn
@@ -201,7 +208,9 @@ export function* trace([corp, runner]: Pair, options: Options, policy?: (v: View
     if (!action) throw Error('No legal selection for ' + seed + ' at step ' + step)
     const view = { ...board(v), side, focus: v.focus && piece(v.focus), accessing: v.accessing, prompt: v.prompt }
     yield { type: 'step' as const, step, side, phase: v.phase, window: v.window ?? null,
-      state: referee(game), view, actions: legal(v), choice, chance: chance.splice(0) }
+      state: referee(game), view, actions: legal(v), choice, chance: chance.splice(0),
+      ...(row && { tensor: Array.from(words(row)) }) }
+    if (row) previous[side] = row.actions[choice]
     game.apply(side, action.key)
     step++
   }
@@ -223,6 +232,7 @@ async function main() {
     pool: { type: 'string', default: 'starter' }, mode: { type: 'string', default: 'economy' },
     limit: { type: 'string', default: '6000' }, start: { type: 'string', default: '0' },
     decks: { type: 'string' },
+    tensors: { type: 'boolean', default: false },
     pick: { type: 'string', multiple: true },
   } })
   const { pool, mode, seed } = values
@@ -237,7 +247,7 @@ async function main() {
   for (let index = start; index < start + games; index++) {
     const pair = fixed ?? (pool === 'gateway' ? gatewayPair(index) : matchups(pool, Math.floor(index / width))[index % width])
     const branch = values.pick && interventions(seed + '/' + index, values.pick)
-    for (const event of trace(pair, { seed, index, mode, limit }, branch?.policy))
+    for (const event of trace(pair, { seed, index, mode, limit, tensors: values.tensors }, branch?.policy))
       if (!process.stdout.write(JSON.stringify(event) + '\n')) await once(process.stdout, 'drain')
     branch?.finish()
   }

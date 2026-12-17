@@ -1,0 +1,265 @@
+//! Damage suspends the caller until all resulting choices have resolved.
+//! The heap indices refer to cards actually trashed by this damage instance.
+use super::*;
+
+const ESA: &str = "esa_afontov_eco_insurrectionist";
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Resume {
+    Unsupported,
+    Install,
+    Event,
+    Fired,
+    ThenTag,
+    IceRez,
+    Access,
+    Stolen(CardId),
+}
+
+#[derive(Clone, Debug)]
+enum Prompt {
+    Order,
+    Offer(Option<usize>),
+    Sabotage(Vec<usize>),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Reaction {
+    resume: Resume,
+    // None denotes Esa. A heap index distinguishes copies of the same event.
+    waiting: Vec<Option<usize>>,
+    prompt: Prompt,
+    delayed_clone: bool,
+}
+
+impl Reaction {
+    pub(crate) fn run_phase(&self) -> &'static str {
+        match self.resume {
+            Resume::Fired | Resume::ThenTag => "encounter-ice",
+            Resume::IceRez => "approach-ice",
+            Resume::Access | Resume::Stolen(_) => "breach",
+            _ => unreachable!(),
+        }
+    }
+
+    fn open(self, g: &mut Game) {
+        g.phase = Phase::Damage;
+        g.side = if matches!(self.prompt, Prompt::Sabotage(_)) {
+            Side::Corp
+        } else {
+            Side::Runner
+        };
+        g.damage = Some(self);
+    }
+
+    fn advance(mut self, g: &mut Game) -> Result<(), &'static str> {
+        if !self.waiting.is_empty() {
+            self.prompt = if self.waiting.len() == 1 {
+                Prompt::Offer(self.waiting.pop().unwrap())
+            } else {
+                Prompt::Order
+            };
+            self.open(g);
+            return Ok(());
+        }
+        if self.delayed_clone {
+            g.servers.clone_power = g.servers.clone_power.saturating_add(1);
+        }
+        g.side = Side::Runner;
+        match self.resume {
+            Resume::Unsupported => return Err("Unsupported suspended damage"),
+            Resume::Install => g.phase = Phase::Response,
+            Resume::Event => {
+                let name = card(g.resolving.ok_or("Missing damage event")?).id.as_str();
+                return crate::effects::after_cost(g, name);
+            }
+            Resume::Fired | Resume::ThenTag => {
+                g.phase = Phase::EncounterIce;
+                if matches!(self.resume, Resume::ThenTag) && crate::identity::take_tag(g)? {
+                    return Ok(());
+                }
+                return super::resolve(g);
+            }
+            Resume::IceRez => {
+                g.servers.rez_offer = None;
+                g.phase = Phase::ApproachIce;
+                g.side = Side::Corp;
+            }
+            Resume::Access => return crate::run::next(g),
+            Resume::Stolen(id) => {
+                if !crate::corp::on_steal(g, id) {
+                    return crate::run::next(g);
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// True when the caller must stop for a prompt or a flatline.
+pub(crate) fn take(
+    g: &mut Game,
+    n: usize,
+    core: bool,
+    source: Side,
+    resume: Resume,
+) -> Result<bool, &'static str> {
+    if n == 0 {
+        return Ok(false);
+    }
+    if g.damage.is_some() {
+        return Err("Unsupported nested damage");
+    }
+    if g.run.is_some()
+        && g.rig
+            .pieces
+            .iter()
+            .any(|p| card(p.id).id == "airbladex_jsrf_ed")
+    {
+        return Err("Unsupported Airblade net damage prevention");
+    }
+    // Match.sufferDamage never samples or trashes cards for a lethal hit.
+    if n > g.deal.runner.hand.len() {
+        g.phase = Phase::Finished;
+        g.winner = Some(Side::Corp);
+        g.reason = Some("flatline");
+        return Ok(true);
+    }
+    if core {
+        if n > g.hand_limit(Side::Runner) {
+            return Err("Unsupported negative hand size after core damage");
+        }
+        g.core += n as u8;
+    }
+    let mut waiting = Vec::new();
+    for _ in 0..n {
+        if let Some(samples) = &mut g.samples {
+            samples.push(g.deal.runner.hand.len());
+        }
+        let i = g.deal.chance.random(g.deal.runner.hand.len());
+        let id = g.deal.runner.hand.remove(i);
+        if matches!(card(id).id.as_str(), "steelskin_scarring" | "strike_fund") {
+            waiting.push(Some(g.discard[1].len()));
+        }
+        g.discard[1].push(id);
+    }
+    if core && !g.delayed.esa && card(g.identities[1]).id == ESA {
+        g.delayed.esa = true;
+        waiting.push(None);
+    }
+    // Active player resolves their window first. On Runner turns the new
+    // public counter is not visible while they decide on their reactions.
+    let clone =
+        source == Side::Corp && card(g.identities[0]).id == "au_co_the_gold_standard_in_clones";
+    let delayed_clone = clone && !waiting.is_empty() && g.active == Side::Runner;
+    if clone && !delayed_clone {
+        g.servers.clone_power = g.servers.clone_power.saturating_add(1);
+    }
+    if waiting.is_empty() {
+        return Ok(false);
+    }
+    if matches!(resume, Resume::Unsupported) {
+        return Err("Unsupported damage reaction continuation");
+    }
+    if let Resume::Stolen(id) = resume {
+        g.run.as_mut().unwrap().stolen_focus = Some(id);
+    }
+    Reaction {
+        resume,
+        waiting,
+        prompt: Prompt::Order,
+        delayed_clone,
+    }
+    .advance(g)?;
+    Ok(true)
+}
+
+fn source(g: &Game, heap: Option<usize>) -> CardId {
+    heap.map_or(g.identities[1], |i| g.discard[1][i])
+}
+
+pub(crate) fn focus(g: &Game) -> Value {
+    match g.damage.as_ref().unwrap().prompt {
+        Prompt::Offer(heap) => json!({"id":card(source(g, heap)).id}),
+        _ => Value::Null,
+    }
+}
+
+pub(crate) fn options(g: &Game, out: &mut Vec<Action>) {
+    let state = g.damage.as_ref().unwrap();
+    match &state.prompt {
+        Prompt::Order => out.extend(state.waiting.iter().map(|&heap| Action {
+            kind: "choice",
+            purpose: Some("order"),
+            trigger: Some(if heap.is_some() { "trash" } else { "damage" }),
+            heap,
+            id: Some(source(g, heap)),
+            ..Default::default()
+        })),
+        Prompt::Offer(_) => out.extend([true, false].map(|answer| Action {
+            kind: "choice",
+            answer: Some(answer),
+            ..Default::default()
+        })),
+        Prompt::Sabotage(picked) => crate::effects::sabotage_options(g, picked, 2, out),
+    }
+}
+
+pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
+    let mut menu = Vec::new();
+    options(g, &mut menu);
+    if !menu.contains(&action) {
+        return Err("Invalid damage reaction");
+    }
+    let mut state = g.damage.take().unwrap();
+    match &mut state.prompt {
+        Prompt::Order => {
+            let i = state
+                .waiting
+                .iter()
+                .position(|&k| k == action.heap)
+                .unwrap();
+            state.prompt = Prompt::Offer(state.waiting.remove(i));
+            state.open(g);
+            return Ok(());
+        }
+        Prompt::Offer(heap) if action.answer == Some(true) => {
+            match card(source(g, *heap)).id.as_str() {
+                "strike_fund" => g.credits[1] += 2,
+                "steelskin_scarring" => {
+                    g.deal.draw(false, 2)?;
+                }
+                ESA => {
+                    // A hand or pile mutation can invalidate pending accesses,
+                    // including the indices that conceal unaccessed cards in HQ.
+                    if g.run.as_ref().is_some_and(|r| {
+                        matches!(state.resume, Resume::Access)
+                            && (r.central > 0 || matches!(r.server, "hq" | "archives"))
+                    }) {
+                        return Err("Unsupported sabotage during a central breach");
+                    }
+                    g.deal.draw(false, 1)?;
+                    if !g.deal.corp.hand.is_empty() {
+                        state.prompt = Prompt::Sabotage(Vec::new());
+                        state.open(g);
+                        return Ok(());
+                    }
+                    crate::effects::sabotage_trash(g, Vec::new(), 2);
+                }
+                _ => return Err("Unknown damage reaction"),
+            }
+        }
+        Prompt::Offer(_) => {}
+        Prompt::Sabotage(picked) => {
+            if let Some(i) = action.hand {
+                picked.push(i);
+                if picked.len() < 2.min(g.deal.corp.hand.len()) {
+                    state.open(g);
+                    return Ok(());
+                }
+            }
+            crate::effects::sabotage_trash(g, std::mem::take(picked), 2);
+        }
+    }
+    state.advance(g)
+}

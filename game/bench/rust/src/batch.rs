@@ -309,6 +309,8 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
                 Some("purge") => 15,
                 Some("hostOnIce") => 16,
                 Some("returnToDeck") => 17,
+                Some("playOperation") => 18,
+                Some("removeTags") => 19,
                 _ => unreachable!(),
             },
             match a.mode {
@@ -344,6 +346,9 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
                 Some("draw-1-card") => -19,
                 Some("remove-tags") => -20,
                 Some("untag") => -21,
+                Some("return") => -22,
+                Some("tag") => -23,
+                Some("take") => -24,
                 Some(s) => 11 + server(Some(s)),
             },
             a.answer.map_or(-1, i32::from),
@@ -571,6 +576,32 @@ mod tests {
         assert_eq!(actions[STRIDE + 10], -3);
         assert_eq!(actions[21], 6);
         assert_eq!(actions[STRIDE + 21], 6);
+    }
+
+    #[test]
+    fn bigger_picture_separates_tag_modes_from_the_capped_transfer_amount() {
+        let mut g = crate::menu::test_game(Side::Corp, &["bigger_picture"], 3, 0);
+        g.tags = 2;
+        g.credits[1] = 7;
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        g.apply(*menu.iter().find(|a| a.kind == "play").unwrap())
+            .unwrap();
+        g.actions(&mut menu);
+        let mut actions = vec![];
+        pack(&g, &mut vec![], &menu, &mut actions);
+        assert_eq!((actions[14], actions[STRIDE + 14]), (-23, -24));
+        g.apply(menu[1]).unwrap();
+        g.actions(&mut menu);
+        actions.clear();
+        pack(&g, &mut vec![], &menu, &mut actions);
+        let choices: Vec<_> = actions
+            .chunks_exact(STRIDE)
+            .map(|r| (r[13], r[16]))
+            .collect();
+        assert_eq!(choices, [(19, 0), (19, 1), (19, 2)]);
+        g.apply(menu[2]).unwrap();
+        assert_eq!((g.tags, g.credits), (0, [7, 0]));
     }
 
     #[test]
