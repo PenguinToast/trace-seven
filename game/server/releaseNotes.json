@@ -1166,5 +1166,12 @@
     "changes": [
       "When your opponent discards at the end of their turn, the cards now fan out. You see the Runner’s discards faceup and the Corp’s facedown."
     ]
+  },
+  {
+    "id": "public-cards-on-table",
+    "title": "Public cards",
+    "changes": [
+      "When an effect sets cards aside faceup or trashes cards from the stack, both players now see those cards on the table, even the ones the Runner can’t install."
+    ]
   }
 ]

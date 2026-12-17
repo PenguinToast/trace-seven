@@ -32,6 +32,7 @@ import { animateTrash } from './trashFlight.ts'
 import { animateInstall } from './installMotion.ts'
 import { hostChanges } from './hosted.ts'
 import { hostedPositions, hostArrivals } from './hostMotion.ts'
+import { useStepChanges } from './ChangeFeedback.tsx'
 import { RunMotion } from './runMotion.ts'
 import { useIceMotion } from './iceMotion.ts'
 import { animateObjective } from './objectiveMotion.ts'
@@ -69,6 +70,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   const [rows] = useState(() => new CardRows())
   const previousOrder = useRef(rigOrder)
   const timeline = [b.id, b.branch, snap.admin ? 'admin' : snap.perspective, v.side, playback?.segment ?? (review ? 'final' : 'live')].join('/')
+  const frame = useStepChanges(snap, timeline, step, playback)
   const branch = useRef(timeline)
   const damage = useDamageCue()
   const [counters] = useState(() => new CounterMotion())
@@ -147,13 +149,18 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       (!v[far].hand.length && p[far].hand.some(f => f.id && positions.current.has(f.uid)))
     const { redraws, draws } = v.winner || !events.length ? { redraws: [], draws: [] } : drawBatches(events, p, v, openFan)
     const dealing = !!draws.length || !!redraws.length
+    // A chooser made entirely of revealed faces already turns them over
+    // in place. Keep that flight and suppress only the replaced ones.
+    const publicEvents = frame.pools?.length ? new Set(frame.pools.flatMap(batch =>
+      batch.destination === 'reveal' && table.current!.querySelector('.pickSheet .pickReveal') ? [] : batch.events)) : undefined
+    const individual = publicEvents ? events.filter(e => !publicEvents.has(e)) : events
     // Damage losses have their own receipt. Any separate trash is still a
     // real departure, including hosted cards leaving a scored agenda.
-    const trash = v.winner ? [] : events.filter(e => e.kind === 'trash' || e.kind === 'sabotage')
+    const trash = v.winner ? [] : individual.filter(e => e.kind === 'trash' || e.kind === 'sabotage')
       .filter(e => e.kind === 'sabotage' || (e.zone && !e.removed))
     const archived = trash.flatMap(e => rdLosses(e, v.side))
     let grip: CardLoss[] | undefined
-    const { transfers, discards, reveals } = showPile && !rewound && p !== v ? zoneMoves(events, p, v, openFan) : { transfers: [], discards: [], reveals: [] }
+    const { transfers, discards, reveals } = showPile && !rewound && p !== v ? zoneMoves(events, p, v, openFan, publicEvents) : { transfers: [], discards: [], reveals: [] }
     // An older tape without public IDs keeps its original trip to the pile.
     // Keep just one reading area when a discard itself triggers a loss.
     const theirs = discards.length ? discards.filter(d => d.side === far) : discards
@@ -171,7 +178,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     // The Runner can keep playing while the Corp reads a loss. Only
     // supersede it when another receipt or a new prompt needs the space.
     if (receiptFlight.current && (rewound || p !== v)) {
-      if (rewound || !showPile || spread || archived.length || reveals.length || (v.prompt && v.prompt !== p.prompt) ||
+      if (rewound || !showPile || spread || publicEvents || archived.length || reveals.length || (v.prompt && v.prompt !== p.prompt) ||
           (v.traceBid && !p.traceBid)) {
         receiptFlight.current()
         receiptFlight.current = undefined
@@ -322,8 +329,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     else {
       const play = events.findLast(e => e.kind === 'play')
       const fromHand = pending && play?.side === v.side && play.uid === pending.uid && play.zone === 'hand'
-      const busy = !!(awards.length || hits.length || dealing || trash.length || transfers.length || discards.length || shuffles.length || reveals.length)
-      plays.update(p, v, events, positions.current, busy, cardArt, fromHand ? pending.drop : undefined)
+      const busy = !!(publicEvents || awards.length || hits.length || dealing || trash.length || transfers.length || discards.length || shuffles.length || reveals.length)
+      plays.update(p, v, individual, positions.current, busy, cardArt, fromHand ? pending.drop : undefined)
       if (play) flight.current = undefined
     }
     const arriving = new Map(installs.map(e => [e.uid, e]))
@@ -428,7 +435,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   }, [v, timeline, stackCopies, groupRig, rigOrder])
 
   useIceMotion(v, timeline)
-  return { table, timeline, rememberPlay, counters, origins, plays, impact: damage.impact,
+  return { table, timeline, frame, rememberPlay, counters, origins, plays, impact: damage.impact,
     hands: { change, positions, atHand, watchHand, reduce, cardArt } }
 }
 

@@ -127,6 +127,16 @@ Call `measureFlightMat` with the other takeoff measurements. Pass the result to 
 
 `trackFlight` owns all animations in the batch. It cleans up on completion or cancellation of the longest animation, or an explicit `end`. Use `startTogether` when two surfaces have to match frame for frame. `input: 'finish'` accelerates a running batch without seeking it. Supply `advance` only if you can check that the destination remains valid. Use `groupFlights` to keep ownership of effects still finishing across revisions.
 
+### Show a public group
+
+Read a faceup set-aside, Stack trash, deck removal or multi-card reveal from the [new events for this viewer](publicPileBatches.ts). For a set-aside, use the typed card list in that event's own caption. Keep order and duplicates. Never fill gaps from the other hand, a private search, the final pile or an unconfirmed selection. Keep the old flight for a recording without the necessary public references. Single reveals, damage, R&D trashes and end-of-turn discards have separate presentations.
+
+Share the group between the [chooser](../cards/CardChooser.tsx) and the [mat](PublicPool.tsx). If the actions cover the whole group in order, the action cards also serve as the reveal. Otherwise, offer an inspect-only list alongside the actions. The other seat gets the same printings without action buttons or pending selections. Suppress the individual flights for the exact events shown. Preserve adjacent transfers, other trashes and the full log.
+
+The mat grid fits the space between the player counters and the action panel. The CSS animation clock advances pages of up to six cards. React only changes the page at the end of a hold. Animate opacity and transforms, reserve the cut for trash, and use stationary pages with reduced motion. Keep the mat through a quick install or resolution while the space is free. Input, a competing receipt, a change of perspective or a rewind can interrupt it. A new chooser only describes its own step.
+
+On a short mat, reserve a line above the group if this update plays a card. Leave the group in place as the play caption fades. A [breach replacement](runBridge.ts) can draw a trail in the same step. Mount it inside the table's effect layer so it passes behind the card names.
+
 ### Show end-of-turn discards
 
 The discard benchmark watches three consecutive Runner turns as Corp. Compare the first discard with the next two. Each “Public discard” sample includes a 200 ms wait after the spread layer disappears. To compare launch CPU in DevTools, count the same number of board layer updates on both builds. Stopping when the cards appear can charge one build for an extra update.
