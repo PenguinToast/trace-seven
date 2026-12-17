@@ -66,6 +66,13 @@ impl AfterTrash {
                     return Ok(());
                 }
                 g.side = Side::Runner;
+                // Envelopment was encountered during an access. Its own
+                // trash ends that encounter without passing another ice.
+                if g.run.as_mut().unwrap().ganked.take().is_some() {
+                    g.phase = Phase::Access;
+                    g.passed = false;
+                    return crate::run::next(g);
+                }
                 g.phase = Phase::Movement;
             }
             Self::Mic(resume) if g.clicks[1] > 0 => {
@@ -206,6 +213,9 @@ pub(crate) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &
     }
     let (old, yakov) = crate::servers::roots::trash_for_ob(g, site);
     if old.rezzed && crate::identity::ob::pause_ice(g, old.id, after, yakov) {
+        if g.run.as_ref().is_some_and(|r| r.ganked.is_some()) {
+            return Err("Unsupported Ob installation during Ganked ice trash");
+        }
         return Ok(());
     }
     if yakov.is_some() {

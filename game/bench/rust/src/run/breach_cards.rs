@@ -364,12 +364,15 @@ fn ganked(g: &mut Game, a: Action) -> Result<(), &'static str> {
     {
         return Err("Unsupported off-server Ganked encounter");
     }
-    // These rows resolve without moving the suspended access. Pharos
-    // uses normal tag timing and Tree Line pays out before its stop.
+    // Envelopment can trash itself after the power-counter stops. A
+    // separate Zato trash would need its own suspended-access return.
     let ice = card(a.id.unwrap());
+    if ice.id == "envelopment" && crate::servers::roots::active(g, Some(site.0), "zato_city_grid") {
+        return Err("Unsupported Zato during Ganked Envelopment");
+    }
     if !matches!(
         ice.id.as_str(),
-        "event_horizon" | "ballista" | "pharos" | "tree_line"
+        "event_horizon" | "ballista" | "pharos" | "tree_line" | "envelopment"
     ) && (ice.printed.rows == 0
         || (0..ice.printed.rows)
             .any(|i| crate::encounter::zato::Arrow::printed(&ice.id, i).is_none()))
@@ -789,6 +792,42 @@ mod tests {
             assert!(g.run.is_none());
             assert_eq!(g.discard[0], [id("ganked").unwrap()]);
             assert_eq!(g.deal.corp.deck, [id("hedge_fund").unwrap()]);
+        }
+    }
+
+    #[test]
+    fn ganked_envelopment_either_stops_the_run_or_trashes_itself_before_the_next_access() {
+        for power in [0, 4] {
+            let mut g = test_game(Side::Runner, &[], 3, 5);
+            let mut ice = unrezzed_ice("envelopment");
+            ice.rezzed = true;
+            ice.power = power;
+            g.servers.sites[1].ice.push(ice);
+            begin(&mut g, &["ganked", "hedge_fund"]);
+            choose(&mut g, 0);
+            let run = g.run.as_ref().unwrap();
+            assert_eq!(run.visible_access(&g), id("ganked").ok());
+            assert_eq!(run.encounter.as_ref().unwrap().count, power + 1);
+            for _ in 0..2 {
+                let pass = menu(&g).into_iter().find(|a| a.kind == "continue").unwrap();
+                g.apply(pass).unwrap();
+            }
+            if power == 0 {
+                assert!(g.servers.sites[1].ice.is_empty());
+                assert_eq!(
+                    g.discard[0],
+                    [id("ganked").unwrap(), id("envelopment").unwrap()]
+                );
+                assert_eq!((g.phase, g.side), (Phase::Access, Side::Runner));
+                let run = g.run.as_ref().unwrap();
+                assert_eq!((run.index, run.total, run.passed_ice), (2, 2, 0));
+                assert!(run.ganked.is_none() && run.encounter.is_none());
+                assert_eq!(run.focused(&g), id("hedge_fund").ok());
+            } else {
+                assert!(g.run.is_none());
+                assert_eq!(g.servers.sites[1].ice[0].power, power);
+                assert_eq!(g.discard[0], [id("ganked").unwrap()]);
+            }
         }
     }
 

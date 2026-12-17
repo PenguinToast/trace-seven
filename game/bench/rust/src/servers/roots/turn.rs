@@ -525,6 +525,9 @@ pub(crate) fn after_tag(g: &mut Game, site: Site) -> Result<(), &'static str> {
 pub(super) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &'static str> {
     forget(g, site);
     let (old, yakov) = trash_for_ob(g, site);
+    if old.rezzed && yakov.is_some() && crate::identity::ob::runner_trash(old.id) {
+        return Err("Unsupported Yákov and printed trash ordering");
+    }
     if old.rezzed && crate::identity::ob::pause_turn(g, old.id, after, yakov) {
         return Ok(());
     }

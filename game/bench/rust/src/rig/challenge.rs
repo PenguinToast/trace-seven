@@ -171,11 +171,7 @@ pub(crate) fn outer_pass(g: &mut Game, simultaneous: bool) -> Result<(), &'stati
         .enumerate()
         .filter(|(_, p)| card(p.id).id == "sipa");
     if let Some((i, _)) = cards.next() {
-        if cards.next().is_some()
-            || simultaneous
-            || r.pass_click.is_some()
-            || card(e.ice).id == "tatu_bola"
-        {
+        if cards.next().is_some() || simultaneous || r.pass_click.is_some() {
             return Err("Unsupported simultaneous Sipa pass triggers");
         }
         prompt(g, Choice::Sipa(i));
@@ -403,8 +399,7 @@ impl Choice {
                     crate::approach::swap_ice(g, current, site);
                     g.run.as_mut().unwrap().encounter.as_mut().unwrap().site = site;
                 }
-                g.phase = Phase::Movement;
-                return Ok(());
+                return crate::encounter::after_sipa(g);
             }
             Self::Cookbook(_) => {
                 if a.answer == Some(true) {
@@ -544,28 +539,7 @@ impl Choice {
                     super::hosts::saci(g, site);
                 }
             }
-            Self::Baklan(i) => {
-                let e = g.run.as_ref().unwrap().encounter.as_ref().unwrap();
-                let site = e.site;
-                let derez = crate::encounter::strength(e) <= a.contribution.unwrap();
-                trash_source(g, i);
-                if derez {
-                    g.servers.get_mut(site).unwrap().rezzed = false;
-                    super::hosts::saci(g, site);
-                }
-                g.phase = Phase::EncounterIce;
-                if crate::identity::take_tag(g)? {
-                    if derez {
-                        return Err("Unsupported tag reaction during Baklan derez");
-                    }
-                    // The tag reaction returns via encounter::after_tag.
-                    return Ok(());
-                }
-                if derez {
-                    return crate::encounter::after_derez(g);
-                }
-                return Ok(());
-            }
+            Self::Baklan(i) => return crate::encounter::baklan(g, i, a.contribution.unwrap()),
         }
         g.phase = Phase::Trigger;
         g.side = Side::Runner;

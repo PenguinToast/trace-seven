@@ -183,20 +183,20 @@ impl Prompt {
                             | "reverb"
                             | "kessleroid"
                             | "flyswatter"
+                            | "hafrun"
+                            | "descent"
                             | "tatu_bola"
                             | "sleipnir"
                             | "maskirovka"
                             | "tithe"
                             | "tocsin"
-                    ) || g
-                        .rig
-                        .pieces
-                        .iter()
-                        .any(|p| matches!(card(p.id).id.as_str(), "arruaceiras_crew" | "chisel"))
-                        || crate::servers::roots::active(g, Some(site.0), "zato_city_grid")
+                    ) || crate::servers::roots::active(g, Some(site.0), "zato_city_grid")
                     {
                         return Err("Unsupported forced encounter interaction");
                     }
+                    // Crew can weaken the inner ice, and Chisel can add a
+                    // virus counter. Both use trash_encountered if they
+                    // would actually remove it, which guards nested trash.
                     let outer = g.run.as_mut().unwrap().encounter.take().unwrap();
                     return enter(g, site, Some(Outer::Priority(Box::new(outer))));
                 }

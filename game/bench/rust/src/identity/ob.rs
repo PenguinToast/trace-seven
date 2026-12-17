@@ -23,6 +23,7 @@ pub(crate) struct Offer {
     // source of the trash, independently of the card Ob prices.
     turn: Option<AfterTrash>,
     yakov: Option<Yakov>,
+    inert: bool,
     ice: Option<crate::approach::AfterTrash>,
     letheia: Option<(Site, usize)>,
     hype: Option<u32>,
@@ -41,6 +42,7 @@ pub(crate) fn pause(g: &mut Game, trigger: CardId) -> bool {
         trigger,
         turn: None,
         yakov: None,
+        inert: false,
         ice: None,
         letheia: None,
         hype: None,
@@ -54,6 +56,16 @@ pub(crate) fn pause(g: &mut Game, trigger: CardId) -> bool {
     true
 }
 
+// These printed effects match their own trash even when the Corp
+// trashes the card. Manual priority orders them before the condition
+// (trashed by the Runner) is checked at resolution.
+pub(crate) fn runner_trash(trigger: CardId) -> bool {
+    matches!(
+        card(trigger).id.as_str(),
+        "calvin_b4l3y" | "nanoetching_matrix" | "vaporframe_fabricator" | "public_access_plaza"
+    )
+}
+
 pub(crate) fn pause_turn(
     g: &mut Game,
     trigger: CardId,
@@ -65,25 +77,36 @@ pub(crate) fn pause_turn(
     }
     let offer = g.identity.ob.as_mut().unwrap();
     offer.turn = Some(after);
+    offer.inert = runner_trash(trigger);
     offer.yakov = yakov.map(|(id, site)| Yakov::Order(id, site));
     true
 }
 
 pub(crate) fn ordering(g: &Game) -> bool {
-    matches!(g.identity.ob.and_then(|o| o.yakov), Some(Yakov::Order(..)))
+    g.identity
+        .ob
+        .is_some_and(|o| o.inert || matches!(o.yakov, Some(Yakov::Order(..))))
 }
 
 // A trashed Yákov is already in Archives when the Corp picks the order.
 fn order(g: &Game, offer: Offer) -> Option<[Action; 2]> {
-    let Yakov::Order(id, site) = offer.yakov? else {
-        return None;
-    };
     let ob = Action {
         kind: "choice",
         purpose: Some("order"),
         trigger: Some("trash"),
         id: Some(g.identities[0]),
         ..Action::default()
+    };
+    if offer.inert {
+        let source = Action {
+            id: Some(offer.trigger),
+            archives: Some(g.discard[0].len() - 1),
+            ..ob
+        };
+        return Some([source, ob]);
+    }
+    let Yakov::Order(id, site) = offer.yakov? else {
+        return None;
     };
     let yakov = Action {
         id: Some(id),
@@ -268,14 +291,19 @@ fn shuffle(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
 }
 
 pub(super) fn apply(g: &mut Game, mut offer: Offer, a: Action) -> Result<(), &'static str> {
-    if let Some([ob, yakov]) = order(g, offer) {
-        if a == ob {
+    if let Some(choices) = order(g, offer) {
+        if !choices.contains(&a) {
+            return Err("Invalid Ob trash order");
+        }
+        if offer.inert {
+            // Either order leaves only Ob's yes/no question. No Runner
+            // trash benefit can resolve after the Corp's own action.
+            offer.inert = false;
+        } else if a == choices[0] {
             offer.yakov = Some(Yakov::AfterOb);
-        } else if a == yakov {
+        } else {
             g.credits[0] += 2;
             offer.yakov = None;
-        } else {
-            return Err("Invalid Ob trash order");
         }
         g.identity.ob = Some(offer);
         return Ok(());

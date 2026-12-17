@@ -561,7 +561,9 @@ pub(super) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 pub(crate) fn focus(g: &Game) -> Value {
-    if matches!(g.identity.agendas.steal, Some(Steal::Order(_))) {
+    if crate::identity::hq_trash::ordering(g)
+        || matches!(g.identity.agendas.steal, Some(Steal::Order(_)))
+    {
         return Value::Null;
     }
     if let Some(s) = g.identity.agendas.dividend {
@@ -789,6 +791,10 @@ pub(super) fn handles(g: &Game, name: &str) -> bool {
 }
 
 pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {
+    if crate::identity::hq_trash::ordering(g) {
+        out.extend(crate::identity::hq_trash::choices(g));
+        return true;
+    }
     if let Some(Steal::Order(site)) = g.identity.agendas.steal {
         let order = Action {
             kind: "choice",
@@ -971,6 +977,9 @@ pub(super) fn resolve(
     resume: Phase,
 ) -> Result<(), &'static str> {
     let name = card(id).id.as_str();
+    if crate::identity::hq_trash::ordering(g) {
+        return crate::identity::hq_trash::choose(g, a);
+    }
     if let Some(Steal::Order(site)) = g.identity.agendas.steal {
         let mut menu = Vec::new();
         options(g, name, &mut menu);
@@ -1114,12 +1123,7 @@ pub(super) fn resolve(
         }
         let trash = name == "longevity_serum" && !archives;
         let picks = std::mem::take(&mut g.identity.agendas.selected);
-        if trash
-            && !picks.is_empty()
-            && crate::identity::corp(g) == "au_co_the_gold_standard_in_clones"
-        {
-            g.servers.clone_power = g.servers.clone_power.saturating_add(1);
-        }
+        let start = g.discard[0].len();
         for (j, &original) in picks.iter().enumerate() {
             let i = original - picks[..j].iter().filter(|&&k| k < original).count();
             let target = if archives {
@@ -1135,6 +1139,7 @@ pub(super) fn resolve(
             }
         }
         if trash && !g.discard[0].is_empty() {
+            crate::identity::hq_trash::collect(g, start)?;
             g.identity.agendas.recycling = true;
             return Ok(());
         }

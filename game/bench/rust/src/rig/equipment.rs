@@ -178,12 +178,13 @@ pub(super) fn installed(
     // A paid install or successful run may pause at Cookbook. Both
     // retain the outer continuation until the Runner answers. An event
     // returns to its remaining installs, Gachapon to its keep selection.
-    let nested_cookbook = (g.rig.nested.resume().is_some()
-        || (super::event_install(g) && g.run.is_some() && g.rig.offer.is_none()))
-        && g.rig
-            .pieces
-            .last()
-            .is_some_and(|p| p.virus.is_none() && p.power.is_none() && p.credit == 0)
+    let success_install = super::event_install(g) && g.run.is_some() && g.rig.offer.is_none();
+    let nested_cookbook = (g.rig.nested.resume().is_some() || success_install)
+        && g.rig.pieces.last().is_some_and(|p| {
+            // Success events resume their remaining install modes after
+            // either order of printed starting counters and Cookbook.
+            (p.virus.is_none() || success_install) && p.power.is_none() && p.credit == 0
+        })
         && talut.is_none()
         && groove.is_none()
         && install_damage(id).is_none();

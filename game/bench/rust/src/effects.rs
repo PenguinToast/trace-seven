@@ -213,6 +213,7 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
         "ip_enforcement" | "kakurenbo" | "retirement_plan" | "trust_operation" | "peer_review"
         | "pivot" => operations::install_focus(g),
         "sudden_commandment" if g.effect.mode.is_none() => json!(null),
+        "simulation_reset" if crate::identity::hq_trash::ordering(g) => json!(null),
         "digital_rights_management" if g.effect.mode.is_none() => json!(null),
         "bigger_picture" if g.effect.mode.is_some() => json!(null),
         "cultivate" | "chastushka" | "illumination" | "harmony_ar_therapy" | "burner" => {
@@ -1405,6 +1406,42 @@ mod tests {
         pick(&mut g, |a| a.purpose == Some("order"));
         assert_eq!(g.deal.corp.deck, [cards[4], cards[1], cards[3], cards[5]]);
         assert_eq!(g.archives_public, [false, true]);
+    }
+
+    #[test]
+    fn illumination_resumes_after_either_order_of_cookbook_and_virus_counters() {
+        let mut g = test_game(
+            Side::Runner,
+            &["illumination", "cookbook", "fermenter", "gourmand"],
+            4,
+            10,
+        );
+        g.deal.corp.deck = vec![id("hedge_fund").unwrap()];
+        play_first(&mut g);
+        for _ in 0..12 {
+            if g.phase == Phase::Effect {
+                break;
+            }
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        pick(&mut g, |a| a.id == id("cookbook").ok());
+        pick(&mut g, |a| a.id == id("fermenter").ok());
+        let orders = menu(&g);
+        assert_eq!(orders.len(), 2);
+        for order in orders {
+            assert_eq!(order.trigger, Some("install"));
+            for yes in [false, true] {
+                let mut b = g.clone();
+                b.apply(order).unwrap();
+                pick(&mut b, |a| a.answer == Some(yes));
+                assert_eq!(b.rig.pieces[1].virus, Some(1 + u16::from(yes)));
+                assert_eq!(b.phase, Phase::Effect);
+                assert_eq!(b.modes_left, 1);
+                pick(&mut b, |a| a.id == id("gourmand").ok());
+                pick(&mut b, |a| a.mode == Some("decline"));
+                assert_eq!(b.phase, Phase::Access);
+            }
+        }
     }
 
     #[test]

@@ -4,6 +4,7 @@ use crate::catalog::{Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 pub(crate) mod editorial;
+pub(crate) mod hq_trash;
 pub(crate) mod mirror;
 pub(crate) mod ob;
 pub(crate) mod synapse;
@@ -60,12 +61,14 @@ pub struct Abilities {
     score_order: Option<ScoreOrder>,
     // None identifies Loup, Some(i) is an installed trigger source.
     access_order: Vec<Option<usize>>,
+    hq_order: Vec<Option<usize>>,
     before_access_trash: bool,
     pub(crate) ob: Option<ob::Offer>,
     // Install-and-rez can be nested inside an Excavator trigger outside a run.
     pub(crate) ob_rez: Option<ob::Offer>,
     swap: Option<tao::Swap>,
     pub(crate) bangun: Option<crate::servers::Site>,
+    pub(crate) after_bangun: Option<crate::servers::Site>,
     pub(crate) top: Option<top::Stage>,
     pub(crate) power: u8,
     pub(crate) after_steal: bool,
@@ -1021,6 +1024,10 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 .faceup_agenda = true;
         }
         g.phase = Phase::Response;
+        if let Some(grid) = g.identity.after_bangun.take() {
+            crate::servers::roots::tranquility(g, grid);
+            return Ok(());
+        }
         if crate::corp::agendas::research::free(g) {
             return crate::corp::agendas::after_install(g);
         }

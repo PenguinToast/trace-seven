@@ -1486,6 +1486,53 @@ mod tests {
     }
 
     #[test]
+    fn failed_hannah_run_expires_hantu_pump_before_sebastiao_install() {
+        let mut corp = crate::menu::test_game(Side::Corp, &["palisade"], 3, 10);
+        let ice = menu(&corp)
+            .into_iter()
+            .find(|a| a.kind == "play" && a.server == Some("new"))
+            .unwrap();
+        corp.apply(ice).unwrap();
+        corp.servers.get_mut(("remote1", true, 0)).unwrap().rezzed = true;
+        let mut g = crate::menu::test_game(
+            Side::Runner,
+            &["hantu", "hannah_wheels_pilintra", "lago_paranoa_shelter"],
+            4,
+            20,
+        );
+        g.servers = corp.servers;
+        g.identities[1] = id("sebastiao_souza_pessoa_activist_organizer").unwrap();
+        for _ in 0..2 {
+            take(&mut g, "play");
+            take(&mut g, "continue");
+            take(&mut g, "continue");
+        }
+        let run = menu(&g)
+            .into_iter()
+            .find(|a| a.ability_mode == Some("run"))
+            .unwrap();
+        g.apply(run).unwrap();
+        g.apply(menu(&g)[0]).unwrap();
+        for _ in 0..4 {
+            take(&mut g, "continue");
+        }
+        assert_eq!(g.phase, Phase::EncounterIce);
+        let pump = menu(&g)
+            .into_iter()
+            .find(|a| a.dynamic == Some("pump"))
+            .unwrap();
+        g.apply(pump).unwrap();
+        assert_eq!(strength(&g, 0), 4);
+        take(&mut g, "continue");
+        take(&mut g, "continue");
+        assert_eq!((g.phase, g.tags), (Phase::RigChoice, 1));
+        assert!(g.run.as_ref().unwrap().ended);
+        assert_eq!(g.rig.pieces[0].virus, Some(1));
+        assert_eq!(strength(&g, 0), 2);
+        assert_eq!(menu(&g)[0].id, id("lago_paranoa_shelter").ok());
+    }
+
+    #[test]
     fn pressure_spike_separates_the_threat_boost_from_the_printed_pump() {
         let mut g = encounter("palisade", &["pressure_spike"]);
         assert!(

@@ -40,6 +40,7 @@ enum Step {
     Hype,
     Trieste,
     Turn(turn::Question),
+    InstallOrder,
     Tranquility(AfterGrid),
     PhatOrder(usize),
     Tiered,
@@ -151,6 +152,7 @@ impl Prompt {
         if matches!(
             self.step,
             Step::PhatOrder(_)
+                | Step::InstallOrder
                 | Step::VeraOrder(_)
                 | Step::AdvanceOrder
                 | Step::PowerOrder(_)
@@ -1126,7 +1128,7 @@ enum AfterGrid {
     Install(CardId, u8),
 }
 
-pub(super) fn tranquility(g: &mut Game, site: Site) {
+pub(crate) fn tranquility(g: &mut Game, site: Site) {
     // A retained Grid fires after replacements and before the source of
     // the install continues. Ob's card is installed, no longer set aside.
     let after = if let Some(offer) = g.identity.ob.take() {
@@ -1157,7 +1159,11 @@ pub(super) fn tranquility(g: &mut Game, site: Site) {
             _ => Phase::Response,
         },
         site: Some(site),
-        step: Step::Tranquility(after),
+        step: if g.identity.bangun.is_some() {
+            Step::InstallOrder
+        } else {
+            Step::Tranquility(after)
+        },
         first: None,
     }
     .open(g);
@@ -1463,7 +1469,7 @@ pub(crate) fn hand_penalty(g: &Game) -> usize {
 }
 
 pub(crate) fn run_start(g: &mut Game) -> Result<(), &'static str> {
-    score_ice::collect(g);
+    score_ice::collect(g)?;
     let first = g.servers.first_run.replace(g.serial) != Some(g.serial);
     let tributary = if first {
         let mut ice = g
@@ -1554,20 +1560,26 @@ pub(crate) fn subscription_order(g: &mut Game) -> Result<(), &'static str> {
         }
         .open(g);
     } else if let Some(source) = g.servers.subscriptions.pop() {
-        match source {
-            Source::Installed(site) if site.1 => {
-                Prompt {
-                    id: g.servers.get(site).unwrap().id,
-                    site: Some(site),
-                    resume: Phase::Initiation,
-                    first: None,
-                    step: Step::Tributary,
-                }
-                .open(g);
+        start_source(g, source)?;
+    }
+    Ok(())
+}
+
+fn start_source(g: &mut Game, source: Source) -> Result<(), &'static str> {
+    match source {
+        Source::Installed(site) if site.1 => {
+            Prompt {
+                id: g.servers.get(site).unwrap().id,
+                site: Some(site),
+                resume: Phase::Initiation,
+                first: None,
+                step: Step::Tributary,
             }
-            Source::Installed(_) => g.credits[0] += 1,
-            Source::Stegodon(slot) => stegodon(g, slot),
+            .open(g);
         }
+        Source::Installed(_) => g.credits[0] += 1,
+        Source::Stegodon(slot) => stegodon(g, slot),
+        Source::Laboratory(slot) => return agendas::start(g, slot),
     }
     Ok(())
 }
@@ -2053,6 +2065,23 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
                 answer: Some(yes),
                 ..Default::default()
             }));
+            return;
+        }
+        Step::InstallOrder => {
+            for site in [None, p.site] {
+                out.push(Action {
+                    kind: "choice",
+                    purpose: Some("order"),
+                    trigger: Some("install"),
+                    site,
+                    id: Some(if site.is_some() {
+                        p.id
+                    } else {
+                        g.identities[0]
+                    }),
+                    ..Default::default()
+                });
+            }
             return;
         }
         Step::Tranquility(_) => {
@@ -2557,10 +2586,8 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 .ok_or("Missing run-start source")?;
             p.restore(g);
             g.side = Side::Runner;
-            match g.servers.subscriptions.remove(i) {
-                Source::Installed(_) => g.credits[0] += 1,
-                Source::Stegodon(slot) => stegodon(g, slot),
-            }
+            let source = g.servers.subscriptions.remove(i);
+            start_source(g, source)?;
             if g.phase == Phase::Initiation {
                 return subscription_order(g);
             }
@@ -2590,6 +2617,22 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return Err("Unsupported split Cayambe Grid toll");
             }
             return crate::run::breach(g);
+        }
+        Step::InstallOrder => {
+            // Only ordinary installs reach this order. Both matches were
+            // collected after replacement, so the chosen root is stable.
+            if a.site == p.site {
+                Prompt {
+                    step: Step::Tranquility(AfterGrid::Basic),
+                    resume: Phase::Identity,
+                    ..p
+                }
+                .open(g);
+            } else {
+                p.restore(g);
+                g.identity.after_bangun = p.site;
+                g.phase = Phase::Identity;
+            }
         }
         Step::Tranquility(after) => {
             p.restore(g);
@@ -3530,6 +3573,34 @@ mod tests {
     }
 
     #[test]
+    fn excavator_orders_inert_trash_with_ob_without_collecting_the_runner_reward() {
+        let mut g = remote(&["svyatogor_excavator", "nanoetching_matrix"]);
+        pick(&mut g, "continue");
+        pick(&mut g, "continue");
+        answer(&mut g, |a| a.server == Some("new"));
+        pick(&mut g, "rez");
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        g.phase = Phase::Start;
+        let credits = g.credits[0];
+        turn::start(&mut g).unwrap();
+        pick(&mut g, "select");
+        let order = options(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].archives, Some(0));
+        assert_eq!(order[0].id, id("nanoetching_matrix").ok());
+        assert_eq!(order[1].id, Some(g.identities[0]));
+        for a in order {
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            assert!(!crate::identity::ob::ordering(&branch));
+            assert_eq!(branch.credits[0], credits);
+            answer(&mut branch, |a| a.answer == Some(false));
+            assert_eq!(branch.phase, Phase::Response);
+            assert_eq!(branch.credits[0], credits + 3);
+        }
+    }
+
+    #[test]
     fn excavating_bass_defers_excavator_income_and_never_grants_bass_clicks() {
         let mut g = remote(&["svyatogor_excavator", "bass_ch1r180g4"]);
         pick(&mut g, "continue");
@@ -4025,6 +4096,41 @@ mod tests {
         assert_eq!(g.servers.sites.len(), 3);
         assert_eq!(g.servers.sites[0].ice.len(), 2);
         assert_eq!(g.servers.sites[0].root[0].id, id("mercia_b4ll4rd").unwrap());
+    }
+
+    #[test]
+    fn bangun_and_tranquility_keep_both_install_choices_in_either_order() {
+        let mut g = remote(&["tranquility_home_grid", "slash_and_burn_agriculture"]);
+        g.identities[0] = id(crate::identity::BANGUN).unwrap();
+        g.serial += 2;
+        g.phase = Phase::Action;
+        answer(&mut g, |a| a.hand == Some(0) && a.server == Some("remote1"));
+        answer(&mut g, |a| a.mode == Some("decline"));
+        let order = options(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].id, Some(g.identities[0]));
+        assert_eq!(order[1].site, Some(("remote1", false, 0)));
+        for selected in order {
+            assert_eq!(
+                (selected.trigger, selected.purpose),
+                (Some("install"), Some("order"))
+            );
+            for face_up in [true, false] {
+                let mut b = g.clone();
+                b.apply(selected).unwrap();
+                if selected.site.is_some() {
+                    answer(&mut b, |a| a.first_option == Some(true));
+                }
+                answer(&mut b, |a| a.answer == Some(face_up));
+                if selected.site.is_none() {
+                    answer(&mut b, |a| a.first_option == Some(true));
+                }
+                assert_eq!(b.phase, Phase::Response);
+                assert_eq!(b.credits[0], g.credits[0] + 2);
+                assert_eq!(b.servers.sites[3].root[1].faceup_agenda, face_up);
+                assert!(b.identity.bangun.is_none() && b.identity.after_bangun.is_none());
+            }
+        }
     }
 
     #[test]

@@ -122,6 +122,10 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
             }
         }
         "simulation_reset" => {
+            if crate::identity::hq_trash::ordering(g) {
+                out.extend(crate::identity::hq_trash::choices(g));
+                return;
+            }
             let recycle = g.effect.mode.is_some();
             let pile = if recycle {
                 &g.discard[0]
@@ -285,6 +289,10 @@ fn collect(g: &mut Game, name: &str) -> bool {
 }
 
 fn reset(g: &mut Game, a: Action) -> Result<bool, &'static str> {
+    if crate::identity::hq_trash::ordering(g) {
+        crate::identity::hq_trash::choose(g, a)?;
+        return Ok(true);
+    }
     if g.effect.mode.is_none() {
         if let Some(i) = a.hand {
             g.effect.selected.push(i);
@@ -297,26 +305,7 @@ fn reset(g: &mut Game, a: Action) -> Result<bool, &'static str> {
             shuffle(g);
             return Ok(false);
         }
-        if crate::identity::corp(g) == "au_co_the_gold_standard_in_clones" {
-            // A single instruction trashes the whole batch. Inert trash
-            // abilities still require a manual order with the identity.
-            if g.effect.selected.iter().any(|&i| {
-                matches!(
-                    card(g.deal.corp.hand[i]).id.as_str(),
-                    "vaporframe_fabricator"
-                        | "nanoetching_matrix"
-                        | "calvin_b4l3y"
-                        | "public_access_plaza"
-                )
-            }) {
-                return Err("Unsupported ordered Au Co and Simulation Reset trash");
-            }
-            g.servers.clone_power = g
-                .servers
-                .clone_power
-                .checked_add(1)
-                .ok_or("Too much clone power")?;
-        }
+        let start = g.discard[0].len();
         let mut slots = std::mem::take(&mut g.effect.selected);
         g.modes_left = slots.len();
         for &i in &slots {
@@ -326,6 +315,7 @@ fn reset(g: &mut Game, a: Action) -> Result<bool, &'static str> {
         for i in slots.into_iter().rev() {
             g.deal.corp.hand.remove(i);
         }
+        crate::identity::hq_trash::collect(g, start)?;
         g.effect.mode = Some("recycle");
         return Ok(true);
     }

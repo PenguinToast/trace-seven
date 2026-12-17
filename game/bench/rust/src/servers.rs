@@ -974,7 +974,8 @@ fn install_from_pile(
             && !crate::corp::agendas::research::free(g)
             || (!use_click && !subroutine && g.phase != Phase::Effect && held.is_none())
             || card(g.identities[0]).id == "a_teia_ip_recovery"
-            || crate::identity::text(g, Side::Corp) == crate::identity::BANGUN
+            || !use_click
+                && crate::identity::text(g, Side::Corp) == crate::identity::BANGUN
                 && c.kind == Kind::Agenda)
     {
         return Err("Unsupported simultaneous Tranquility Home Grid installation");
