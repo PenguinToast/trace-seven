@@ -20,9 +20,9 @@ from scorecard import FINAL, SIDES, TRANSFER, digest as is_digest, evaluate, loa
 
 
 TREATMENTS = {'scratch': dict(scratch_style=0., scratch_hazard='none', scratch_gae=.8, scratch_milestones='none',
-                               scratch_routes=False, scratch_ice=0.),
+                               scratch_routes=False, scratch_ice=0., scratch_pump_gae=False),
               'imitation': dict(imitation_lr_scale=1., imitation_hazard='none', imitation_gae=.8, imitation_milestones='none',
-                                 imitation_routes=False, imitation_ice=0.)}
+                                 imitation_routes=False, imitation_ice=0., imitation_pump_gae=False)}
 
 
 def read(path):
@@ -114,14 +114,17 @@ def history(root, plan, lane):
                        for row in (step, record))):
             raise ValueError(f'Incorrect route or opponent intervention in {file}')
         gae = fixed.get(lane + '_gae', .8)
+        pumps = fixed.get(lane + '_pump_gae', False)
         rate = (.00012 if lane == 'scratch' else .000008 * scale) * (1 + start / 16384) ** -.5
         if (not math.isfinite(rate) or rate <= 0 or not math.isfinite(style) or style < 0
                 or not 0 <= gae <= 1 or step.get('gae', .8) != gae or record.get('gae', .8) != gae
+                or type(pumps) is not bool or any(row.get('pump_gae', False) is not pumps for row in (step, record))
+                or len(record.get('pump_advantage', [])) != (len(assignments) if pumps else 0)
                 or (step.get('hazard', 'none') != 'none' and step.get('milestones', 'none') != 'none')
                 or step['lr'] != rate or step.get('past_style', 0.) != style):
             raise ValueError(f'Incorrect treatment in {file}')
         protocol.append((dict(step, lr=0., past_style=0., hazard='none', milestones='none', gae=.8,
-                              route_features=False, past_ice_style=0.), assignments))
+                              pump_gae=False, route_features=False, past_ice_style=0.), assignments))
         if step['evaluate']:
             panels[end] = record['sha256']
         start = end

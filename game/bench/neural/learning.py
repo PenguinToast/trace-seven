@@ -98,15 +98,42 @@ def dataset(folder, spec):
     return preserve_coverage(train, validation, spec)
 
 
-def credit(seq, actor_lambda, value_lambda):
+def pump_window(row, dims):
+    """One Continue and otherwise only pumps, outside a live Runner encounter.
+
+    Both encoders share the kind and pump columns in encode.ts. Use the
+    projected run phase even if a choice obscures the current UI phase.
+    """
+    count = int(row[1])
+    if count < 2 or row[4] != 1 or row[4 + 24] == 10:  # encounter-ice
+        return False
+    start = 4 + dims['state'] + int(row[0]) * dims['board']
+    stride = dims['actions']
+    found = False
+    for at in range(start, start + count * stride, stride):
+        if row[at + 1] == 12:  # Continue
+            if found or row[at + 20]:
+                return False
+            found = True
+        elif row[at + 20] != 1:
+            return False
+    return found
+
+
+def credit(seq, actor_lambda, value_lambda, *, pump_spec=None):
     """Undiscounted GAE on one seat's decision clock, before shuffling blocks.
 
     For zero intermediate rewards the lambda return is the convex combination
     of the next decision's old value and its lambda return. Forced transitions
-    consume no decisions. They still receive a value target.
+    consume no decisions. They still receive a value target. With pump_spec,
+    return a diagnostic mask of windows using actor lambda one. The window's
+    own PPO term is unchanged by its lambda, which only affects earlier steps.
     """
     if seq.result not in (-1, 1) or len(seq.rows) != len(seq.behavior):
         raise ValueError('Expected one complete seat trajectory')
+    if pump_spec is not None and pump_spec['version'] not in (1, 2):
+        raise ValueError('Check pump and encounter codes for the new encoder')
+    windows = np.zeros(len(seq.rows), dtype=bool) if pump_spec is not None else None
     seq.returns = np.empty(len(seq.rows), dtype=np.float32)
     seq.advantages = np.empty_like(seq.returns)
     actor = critic = seq.result
@@ -115,8 +142,26 @@ def credit(seq, actor_lambda, value_lambda):
         seq.returns[i] = critic
         seq.advantages[i] = actor - old
         if seq.rows[i][1] > 1:
-            actor = old + actor_lambda * (actor - old)
+            decay = actor_lambda
+            if windows is not None and pump_window(seq.rows[i], pump_spec['dimensions']):
+                windows[i] = True
+                decay = 1.
+            actor = old + decay * (actor - old)
             critic = old + value_lambda * (critic - old)
+    return windows
+
+
+def pump_advantage(masked):
+    """Summarize final actor inputs once per voluntary Runner choice."""
+    counts, squares = [0, 0], [0., 0.]
+    for seq, windows in masked:
+        for row, advantage, eligible in zip(seq.rows, seq.advantages, windows, strict=True):
+            if row[4] == 1 and row[1] > 1:
+                group = int(eligible)
+                counts[group] += 1
+                squares[group] += float(advantage) ** 2
+    return {key: dict(count=n, rms=round((squares[i] / n) ** .5, 6) if n else None)
+            for i, (key, n) in enumerate(zip(('other', 'eligible'), counts))}
 
 
 def batches(sequences, length, batch_size, rng, bucket=False):
