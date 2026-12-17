@@ -125,5 +125,10 @@ pub(crate) fn resume(g: &mut Game) -> Result<(), &'static str> {
     } else {
         Phase::ApproachIce
     };
+    // The installation is complete, including any replacements. Defer
+    // returning priority to the Corp until the active Runner has reacted.
+    if g.phase == Phase::ApproachIce {
+        crate::rig::resources::during_run(g, Phase::ApproachIce)?;
+    }
     Ok(())
 }

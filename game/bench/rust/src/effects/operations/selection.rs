@@ -153,6 +153,7 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
         }
         "red_level_clearance" => {
             if let Some(i) = g.effect.hand {
+                let start = out.len();
                 servers::quotes(
                     g,
                     Action {
@@ -162,6 +163,11 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
                     },
                     out,
                 );
+                // The pending card is the focus. Destinations only quote
+                // the server and cost, without another card selection.
+                for option in &mut out[start..] {
+                    option.id = None;
+                }
             } else {
                 for (i, &id) in g.deal.corp.hand.iter().enumerate() {
                     if card(id).kind != Kind::Agenda && servers::can_install(g, id) {
@@ -428,16 +434,19 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             }
         }
         "complete_image" => {
-            if g.deal.runner.hand.is_empty() {
-                crate::encounter::damage(g, 1)?;
-            } else {
-                let n = g.discard[1].len();
-                crate::encounter::damage(g, 1)?;
-                if g.winner.is_some() || g.discard[1].get(n).copied() == a.id {
-                    return Ok(());
-                }
+            if g.run.is_some() {
+                return Err("Unsupported Complete Image during a run");
             }
-            if g.winner.is_some() {
+            let named = a.id.ok_or("Missing Complete Image name")?;
+            let start = g.discard[1].len();
+            if crate::encounter::take(
+                g,
+                1,
+                false,
+                Side::Corp,
+                crate::encounter::Resume::CompleteImage(named),
+            )? || g.discard[1].get(start) == Some(&named)
+            {
                 return Ok(());
             }
         }
@@ -598,4 +607,42 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
     }
     finish(g);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{catalog::id, menu::test_game};
+
+    fn choose(g: &mut Game, accepts: impl Fn(&Action) -> bool) {
+        let mut menu = Vec::new();
+        g.actions(&mut menu);
+        g.apply(menu.into_iter().find(accepts).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn complete_image_repeats_only_after_the_named_cards_damage_reaction_finishes() {
+        let mut g = test_game(Side::Corp, &["complete_image"], 3, 20);
+        g.points[1] = 3;
+        g.success = true;
+        g.deal.runner.hand = vec![id("strike_fund").unwrap(); 2];
+        choose(&mut g, |a| a.kind == "play");
+        let before = g.credits[1];
+        for (guess, accept) in [("strike_fund", true), ("carnivore", false)] {
+            choose(&mut g, |a| a.id == id(guess).ok());
+            assert_eq!((g.phase, g.side), (Phase::Damage, Side::Runner));
+            assert_eq!(g.resolving, id("complete_image").ok());
+            assert_eq!(g.clicks[0], 2);
+            choose(&mut g, |a| a.answer == Some(accept));
+            assert_eq!(g.credits[1], before + 2);
+            assert_eq!(g.side, Side::Corp);
+            if accept {
+                assert_eq!(g.phase, Phase::Effect);
+                assert!(g.discard[0].is_empty());
+            }
+        }
+        assert_eq!((g.phase, g.clicks[0]), (Phase::End, 0));
+        assert_eq!(g.discard[0], [id("complete_image").unwrap()]);
+        assert_eq!(g.discard[1].len(), 2);
+    }
 }

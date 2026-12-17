@@ -5,6 +5,7 @@ use super::*;
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Arrow {
     End,
+    EndAtMost(i16),
     Transfer(i16, i16),
 }
 
@@ -27,6 +28,7 @@ impl Arrow {
             ("maskirovka", 0) => Self::Transfer(2, 0),
             ("afshar" | "tocsin", 0) | ("syailendra", 1) => Self::Transfer(0, 2),
             ("mestnichestvo" | "whitespace", 0) => Self::Transfer(0, 3),
+            ("whitespace", 1) => Self::EndAtMost(6),
             ("tithe", 1) => Self::Transfer(1, 0),
             _ => return None,
         })
@@ -34,12 +36,14 @@ impl Arrow {
 
     pub(crate) fn fire(self, g: &mut Game) -> bool {
         g.run.as_mut().unwrap().fired_subroutine = true;
-        if let Self::Transfer(income, loss) = self {
-            g.credits[0] += income;
-            crate::rig::credits::corp_loss(g, loss);
-            false
-        } else {
-            true
+        match self {
+            Self::End => true,
+            Self::EndAtMost(limit) => g.credits[1] <= limit,
+            Self::Transfer(income, loss) => {
+                g.credits[0] += income;
+                crate::rig::credits::corp_loss(g, loss);
+                false
+            }
         }
     }
 }

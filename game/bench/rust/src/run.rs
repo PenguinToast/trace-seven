@@ -22,6 +22,8 @@ pub struct Run {
     pub credits: i16,
     pub(crate) publicity: i16,
     pub(crate) successful: bool,
+    // A run-start flatline leaves the run on the table before approach.
+    pub(crate) lost_at_initiation: bool,
     pub(crate) fired_subroutine: bool,
     pub(crate) ryo_trash: bool,
     pub(crate) breached_target: bool,
@@ -415,6 +417,7 @@ fn begin(g: &mut Game, server: &'static str, free: bool) -> Result<(), &'static 
     g.phase = Phase::Initiation;
     crate::servers::roots::run_start(g)?;
     if g.winner.is_some() {
+        g.run.as_mut().unwrap().lost_at_initiation = true;
         return Ok(());
     }
     crate::rig::run_start(g)?;

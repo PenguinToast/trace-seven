@@ -88,8 +88,10 @@ pub(crate) fn thunderbolt(g: &mut Game, site: Site) -> Result<bool, &'static str
         return Err("Unsupported simultaneous or nested Thunderbolt rez");
     }
     if brasilia::intrinsic(g, site) {
-        if !matches!(card(p.id).id.as_str(), "hakarl_1_0" | "anemone" | "hafrun")
-            || crate::rig::hosts::attached(g, site, "saci")
+        if !matches!(
+            card(p.id).id.as_str(),
+            "hakarl_1_0" | "anemone" | "hafrun" | "bumi_1_0"
+        ) || crate::rig::hosts::attached(g, site, "saci")
         {
             return Err("Unsupported Thunderbolt order with this rez ability");
         }
@@ -413,17 +415,7 @@ pub(crate) fn rez_options(g: &Game, out: &mut Vec<Action>) {
     let site = g.servers.rez_offer.unwrap();
     if card(g.servers.get(site).unwrap().id).id == "biawak" {
         let price = approach_price(g, site).unwrap();
-        for (i, &id) in g.scored[0].iter().enumerate() {
-            if card(id).id != crate::rig::companions::WORD {
-                out.push(Action {
-                    kind: "select",
-                    id: Some(id),
-                    corp_score: Some(i),
-                    purpose: Some("forfeit"),
-                    ..Default::default()
-                });
-            }
-        }
+        crate::corp::forfeit_choices(g, out);
         if g.credits[0] >= price {
             out.push(Action {
                 kind: "choice",
@@ -578,25 +570,7 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if card(g.servers.get(site).unwrap().id).id == "biawak" {
         let mut cost = approach_price(g, site).ok_or("Missing Biawak quote")?;
         if let Some(i) = a.corp_score {
-            let id = g.scored[0][i];
-            if card(id).id == "megaprix_qualifier"
-                || g.delayed.commandment.is_some()
-                || g.delayed.lockdown.is_some()
-            {
-                return Err(
-                    "Unsupported Biawak forfeiture with variable points or lingering operation",
-                );
-            }
-            let points = card(id)
-                .points
-                .ok_or("Unsupported forfeiture of a converted agenda")?;
-            g.scored[0].remove(i);
-            g.points[0] -= i16::from(points);
-            crate::corp::agendas::removed(g, Side::Corp, i);
-            g.servers.removed.push(id);
-            if card(id).id == "greenmail" {
-                g.credits[0] += 4;
-            }
+            crate::corp::forfeit_for_rez(g, i)?;
             cost = (cost - 10).max(0);
         }
         g.credits[0] -= cost;
@@ -1192,6 +1166,33 @@ mod tests {
         assert_eq!((g.phase, g.side), (Phase::ApproachIce, Side::Corp));
         assert_eq!(g.credits[0], before - 1);
         assert_eq!(g.servers.sites[2].ice.len(), 2);
+    }
+
+    #[test]
+    fn thunderbolt_orders_with_bumi_even_without_a_trojan_target() {
+        let mut g = approach(false);
+        g.identities[0] = id("thunderbolt_armaments_peace_through_power").unwrap();
+        let site = ("rd", true, 1);
+        let mut ice = installed("bumi_1_0");
+        ice.instance = 85;
+        *g.servers.get_mut(site).unwrap() = ice;
+        pass(&mut g);
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.kind == "rez" && a.site == Some(site))
+            .unwrap();
+        g.apply(rez).unwrap();
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].site, Some(site));
+        assert_eq!(order[1].id, Some(g.identities[0]));
+        for choice in order {
+            let mut b = g.clone();
+            b.apply(choice).unwrap();
+            assert_eq!(b.phase, Phase::ApproachIce);
+            assert_eq!(b.run.as_ref().unwrap().extra_rows(85), 1);
+            assert!(b.servers.rez_offer.is_none());
+        }
     }
 
     #[test]

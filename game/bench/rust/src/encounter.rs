@@ -1662,7 +1662,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return Ok(());
                 }
             }
-            ("whitespace", 1) => end = g.credits[1] <= 6,
             ("diviner", _) => {
                 if take(g, 1, false, Side::Corp, Resume::Diviner(false))? {
                     return Ok(());
@@ -2798,6 +2797,75 @@ mod tests {
     }
 
     #[test]
+    fn shelter_interrupts_a_barrier_install_without_entering_the_encounter() {
+        let mut g = equipped("ablative_barrier", &["lago_paranoa_shelter"]);
+        let site = ("hq", true, 0);
+        g.servers.get_mut(site).unwrap().rezzed = false;
+        g.points[1] = 3;
+        g.credits[0] = 10;
+        g.deal.corp.hand = vec![id("the_powers_that_be").unwrap()];
+        let steel = id("steelskin_scarring").unwrap();
+        let gamble = id("sure_gamble").unwrap();
+        g.deal.runner.deck = vec![steel, gamble, gamble, gamble];
+        select(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        for _ in 0..3 {
+            pass(&mut g);
+        }
+        select(&mut g, |a| a.kind == "rez" && a.site == Some(site));
+        select(&mut g, |a| a.hand == Some(0));
+        select(&mut g, |a| a.server == Some("new"));
+        assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Runner));
+        let timing = |g: &Game| crate::tensor::run_phase(g, g.run.as_ref().unwrap());
+        assert_eq!(timing(&g), "approach-ice");
+        let mut declined = g.clone();
+        select(&mut declined, |a| a.answer == Some(false));
+        assert!(declined.discard[1].is_empty());
+        select(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.phase, Phase::Damage);
+        assert_eq!(timing(&g), "approach-ice");
+        assert_eq!(g.discard[1], [steel]);
+        select(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.deal.runner.hand, [gamble; 3]);
+        for state in [declined, g] {
+            assert_eq!((state.phase, state.side), (Phase::ApproachIce, Side::Corp));
+            assert!(state.run.as_ref().unwrap().encounter.is_none());
+            assert!(menu(&state).iter().any(|a| a.kind == "rez"));
+        }
+    }
+
+    #[test]
+    fn klevetnik_silences_both_crew_abilities_on_only_the_selected_copy() {
+        let mut g = equipped("palisade", &["arruaceiras_crew"; 2]);
+        crate::rig::mute(&mut g, 0).unwrap();
+        let mut g = begin(g);
+        let abilities = |g: &Game| {
+            menu(g)
+                .into_iter()
+                .filter_map(|a| Some((a.rig?, a.ability_mode?)))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(abilities(&g), [(1, "weaken")]);
+        select(&mut g, |a| a.ability_mode == Some("weaken"));
+        assert_eq!(abilities(&g), [(1, "trash")]);
+        assert_eq!(g.tags, 1);
+    }
+
+    #[test]
+    fn hush_blocks_starlit_knight_grants_but_preserves_printed_tags() {
+        let mut g = before_run("starlit_knight", &["hush"]);
+        select(&mut g, |a| a.kind == "play");
+        select(&mut g, |a| a.site == Some(("hq", true, 0)));
+        pass(&mut g);
+        pass(&mut g);
+        g.points[0] = 4;
+        g.tags = 3;
+        let mut g = begin(g);
+        assert_eq!(current(&g).count, 2);
+        fire(&mut g);
+        assert_eq!((g.phase, g.tags), (Phase::Movement, 5));
+    }
+
+    #[test]
     fn starlit_knight_preserves_all_granted_rows_after_seven_tags() {
         let mut g = before_run("starlit_knight", &[]);
         g.points[0] = 4;
@@ -3615,6 +3683,56 @@ mod tests {
         fire(&mut g);
         assert_eq!(g.tags, 1);
         assert_eq!(g.phase, Phase::Movement);
+    }
+
+    #[test]
+    fn prana_prevents_only_the_new_hit_before_diviner_tests_the_trashed_copy() {
+        let mut g = before_run("diviner", &["sure_gamble"]);
+        g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
+        let mut prana = g.servers.sites[0].ice[0].clone();
+        prana.id = id("prana_condenser").unwrap();
+        prana.instance = 2;
+        g.servers.sites.push(crate::servers::Server {
+            id: "remote1",
+            root: vec![prana],
+            ice: Vec::new(),
+        });
+        // A pre-existing odd-cost card cannot satisfy Diviner when all
+        // damage is prevented.
+        g.discard[1].push(id("sure_gamble").unwrap());
+        let mut g = begin(g);
+        fire(&mut g);
+        assert_eq!((g.phase, g.side), (Phase::Damage, Side::Corp));
+        assert_eq!(reactions::focus(&g)["id"], "prana_condenser");
+        assert!(g.samples.as_ref().unwrap().is_empty());
+        let mut declined = g.clone();
+        declined.apply(menu(&g)[1]).unwrap();
+        assert_eq!(declined.phase, Phase::Response);
+        assert!(declined.run.is_none());
+        assert_eq!(declined.samples.unwrap(), [1]);
+        assert_eq!(declined.servers.clone_power, 1);
+        assert_eq!(declined.servers.sites[3].root[0].power, 0);
+        let credits = g.credits[0];
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.credits[0], credits + 3);
+        assert_eq!(g.servers.sites[3].root[0].power, 1);
+        assert_eq!(g.servers.clone_power, 0);
+        assert_eq!(g.deal.runner.hand.len(), 1);
+        assert!(g.samples.unwrap().is_empty());
+    }
+
+    #[test]
+    fn copied_whitespace_checks_current_pool_without_firing_its_first_row() {
+        let mut g = encounter("mycoweb", &[]);
+        let condition = zato::Arrow::printed("whitespace", 1).unwrap();
+        g.credits[1] = 7;
+        assert!(!condition.fire(&mut g));
+        assert_eq!(g.credits[1], 7);
+        g.credits[1] = 6;
+        g.run.as_mut().unwrap().credits = 3;
+        assert!(condition.fire(&mut g));
+        assert_eq!(g.credits[1], 6);
     }
 
     #[test]

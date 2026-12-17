@@ -30,14 +30,11 @@ pub(super) fn memory(id: CardId) -> u8 {
 pub(super) fn check_install(g: &Game, id: CardId) -> Result<(), &'static str> {
     let console = programs::matches(id, "console");
     for p in &g.rig.pieces {
-        if console && programs::matches(p.id, "console") {
-            if g.rig.memory() + memory(p.id) > g.rig.max_memory() + memory(id) {
-                return Err("Unsupported memory overflow after console replacement");
-            }
-            if card(p.id).id == "madani" && !g.rig.madani.is_empty() {
-                return Err("Unsupported replacement of Madani with hosted programs");
-            }
-            continue;
+        if console
+            && programs::matches(p.id, "console")
+            && g.rig.memory() + memory(p.id) > g.rig.max_memory() + memory(id)
+        {
+            return Err("Unsupported memory overflow after console replacement");
         }
     }
     Ok(())
@@ -45,6 +42,7 @@ pub(super) fn check_install(g: &Game, id: CardId) -> Result<(), &'static str> {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct InstallCounters {
+    talut_target: Option<CardId>,
     virus: Option<u16>,
     power: Option<u16>,
     credit: i16,
@@ -74,6 +72,18 @@ pub(super) fn installed(
                     ))
         });
     let az = super::az_applies(g, id) && g.rig.az_discount != Some(g.serial);
+    let talut = if programs::matches(id, "icebreaker") && !programs::matches(id, "ai") {
+        g.rig.pieces.iter().enumerate().find_map(|(i, p)| {
+            (card(p.id).id == "cybertrooper_talut" && !super::muted(g, i)).then_some(i)
+        })
+    } else {
+        None
+    };
+    let order_strength = talut.is_some()
+        && g.rig
+            .pieces
+            .last()
+            .is_some_and(|p| p.power.is_some() || p.virus.is_some() || card(id).id == "begemot");
     let hiram = card(id).kind == Kind::Hardware
         && card(g.identities[RUNNER]).id == "hiram_0mission_svensson_shadow_of_the_past";
     let environment = matches!(card(id).kind, Kind::Program | Kind::Hardware)
@@ -103,6 +113,7 @@ pub(super) fn installed(
     }
     if !topan
         && !hiram
+        && !order_strength
         && !virus_trigger
         && !environment
         && !az
@@ -111,6 +122,9 @@ pub(super) fn installed(
         && !bling
         && groove.is_none()
     {
+        if talut.is_some() {
+            g.rig.pieces.last_mut().unwrap().install_strength += 2;
+        }
         if card(id).id == "asmund_pudlat" {
             super::upkeep::search(g, g.rig.pieces.len() - 1, None);
         } else if card(id).id == "read_write_share" {
@@ -197,12 +211,22 @@ pub(super) fn installed(
             .filter(|p| card(p.id).id == "environmental_testing")
             .count()
             == 1;
+    // Hermes has no install effect of its own. Stamp Az's discount in
+    // the ordinary queue, then resume the interrupted success event.
+    let event_hermes = az
+        && card(id).id == "hermes"
+        && super::event_install(g)
+        && !environment
+        && !bling
+        && !masterwork
+        && groove.is_none();
     if (g
         .resolving
         .is_some_and(|id| !matches!(card(id).id.as_str(), "the_price" | "rigging_up"))
         && !run_hardware
         && !paid_bling
         && !in_muse
+        && !event_hermes
         && !passive_environment)
         || (g.run.is_some()
             && !paid_lily
@@ -210,6 +234,7 @@ pub(super) fn installed(
             && !run_hardware
             && !paid_bling
             && !in_muse
+            && !event_hermes
             && !passive_environment)
         || !g.rig.triggers.is_empty()
         || matches!(
@@ -230,6 +255,7 @@ pub(super) fn installed(
     let i = g.rig.pieces.len() - 1;
     let incoming = &mut g.rig.pieces[i];
     let counters = InstallCounters {
+        talut_target: talut.map(|_| id),
         virus: incoming.virus.take(),
         power: incoming.power.take(),
         credit: if super::credits::recurring(&card(id).id).is_some() {
@@ -252,6 +278,7 @@ pub(super) fn installed(
     }
     for (n, p) in g.rig.pieces.iter().enumerate() {
         if environment && card(p.id).id == "environmental_testing"
+            || talut == Some(n)
             || lily && card(p.id).id == "lilypad"
             || masterwork && card(p.id).id == "masterwork_v37"
             || bling && card(p.id).id == "bling"
@@ -293,7 +320,17 @@ pub(super) fn resolve_install(
     counters: InstallCounters,
 ) -> Result<(), &'static str> {
     let p = &mut g.rig.pieces[i];
-    if card(p.id).id == "bling" {
+    if card(p.id).id == "cybertrooper_talut" {
+        // Environmental Testing can leave play before this trigger, so
+        // the entering breaker need not be at its original rig index.
+        let target = g
+            .rig
+            .pieces
+            .last_mut()
+            .filter(|p| Some(p.id) == counters.talut_target && p.installed == g.serial)
+            .ok_or("Unsupported changed Talut install target")?;
+        target.install_strength += 2;
+    } else if card(p.id).id == "bling" {
         if !g.deal.runner.deck.is_empty() {
             super::nested::bling(g, i);
         }

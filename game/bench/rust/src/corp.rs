@@ -132,6 +132,54 @@ pub(crate) fn can_forfeit(g: &Game) -> bool {
         .any(|&id| card(id).id != crate::rig::companions::WORD)
 }
 
+pub(crate) fn forfeit_choices(g: &Game, out: &mut Vec<Action>) {
+    for (i, &id) in g.scored[0].iter().enumerate() {
+        if card(id).id != crate::rig::companions::WORD {
+            out.push(Action {
+                kind: "select",
+                id: Some(id),
+                corp_score: Some(i),
+                purpose: Some("forfeit"),
+                ..Default::default()
+            });
+        }
+    }
+}
+
+pub(crate) fn forfeit_for_rez(g: &mut Game, slot: usize) -> Result<(), &'static str> {
+    let id = *g.scored[0].get(slot).ok_or("Missing agenda to forfeit")?;
+    let name = card(id).id.as_str();
+    if name == crate::rig::companions::WORD {
+        return Err("Card cannot be forfeited");
+    }
+    if name == "megaprix_qualifier"
+        || g.delayed.commandment.is_some()
+        || g.delayed.lockdown.is_some()
+    {
+        return Err("Unsupported forfeiture with variable points or lingering operation");
+    }
+    let points = match name {
+        "myoshu" => 2,
+        "backroom_machinations" => 1,
+        _ => i16::from(
+            card(id)
+                .points
+                .ok_or("Unsupported forfeiture of a converted agenda")?,
+        ),
+    };
+    if name == "greenmail" && zwicky(g) {
+        return Err("Unsupported Zwicky payout during forfeit");
+    }
+    g.scored[0].remove(slot);
+    g.points[0] -= points;
+    agendas::removed(g, Side::Corp, slot);
+    g.servers.removed.push(id);
+    if name == "greenmail" {
+        g.credits[0] += 4;
+    }
+    Ok(())
+}
+
 pub(crate) fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if card(g.servers.get(site).unwrap().id).id == "azef_protocol" {
         return agendas::azef(g, site);
@@ -613,7 +661,7 @@ pub(crate) fn finish_agenda(g: &mut Game) -> Result<(), &'static str> {
     g.phase = resume;
     if resume == Phase::Access {
         g.side = Side::Runner;
-        agendas::after_message(g, id)?;
+        agendas::after_reaction(g, id)?;
     } else if resume == Phase::Effect && card(id).id == "the_zwicky_group_invisible_hands" {
         return crate::effects::after_income(g);
     } else {
@@ -1169,20 +1217,65 @@ mod tests {
     }
 
     #[test]
-    fn simultaneous_campus_gate_is_independent_of_private_central_choice() {
+    fn tucana_and_basalt_resume_the_other_stolen_trigger_in_either_order() {
+        let mut g = roots(&["tucana"]);
+        let spire = id("the_basalt_spire").unwrap();
+        let tucana = id("tucana").unwrap();
+        g.servers.sites[3].root[0].rezzed = true;
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::Access;
+        g.scored[1].push(spire);
+        g.archive(id("ping").unwrap(), false);
+        let mut run = crate::run::Run::default();
+        run.server = "remote1";
+        g.run = Some(run);
+        assert!(agendas::research::tucana(&mut g, spire).unwrap());
+        let order = menu(&g);
+        assert_eq!(
+            order.iter().map(|a| a.id).collect::<Vec<_>>(),
+            [Some(spire), Some(tucana)]
+        );
+        for (i, trigger) in order.into_iter().enumerate() {
+            let mut branch = g.clone();
+            branch.apply(trigger).unwrap();
+            let first = agendas::focus(&branch);
+            assert_eq!(first["id"], card(trigger.id.unwrap()).id);
+            let no = menu(&branch)
+                .into_iter()
+                .find(|a| a.answer == Some(false))
+                .unwrap();
+            branch.apply(no).unwrap();
+            assert_eq!(branch.phase, Phase::Agenda);
+            assert_eq!(agendas::focus(&branch)["id"], card([tucana, spire][i]).id);
+            assert_eq!(branch.scored[1], [spire]);
+        }
+    }
+
+    #[test]
+    fn simultaneous_campus_order_is_independent_of_private_central_choice() {
         let mut g = roots(&["adrian_seis"]);
         g.identities[0] = id(crate::identity::MELIES).unwrap();
         let mut piece = g.servers.sites[3].root.pop().unwrap();
         piece.rezzed = true;
         g.servers.sites[0].root.push(piece);
+        let mut menus = Vec::new();
         for campus in ["hq", "rd", "archives"] {
+            let mut g = g.clone();
             g.identity.campus = Some(campus);
-            assert_eq!(
-                servers::roots::success(&mut g, "hq"),
-                Err("Unsupported simultaneous campus success triggers")
-            );
+            servers::roots::success(&mut g, "hq").unwrap();
+            let mut run = crate::run::Run::default();
+            run.server = "hq";
+            g.run = Some(run);
+            assert!(servers::roots::success_psi(&mut g).unwrap());
+            let mut menu = Vec::new();
+            g.actions(&mut menu);
+            assert_eq!(menu.len(), 2);
+            assert!(menu.iter().all(|a| a.trigger == Some("success")));
+            menus.push(menu);
             assert!(!crate::identity::campus_trigger(&g, "remote1"));
         }
+        assert!(menus.windows(2).all(|pair| pair[0] == pair[1]));
     }
 
     #[test]

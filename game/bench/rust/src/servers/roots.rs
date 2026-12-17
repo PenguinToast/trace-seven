@@ -1498,8 +1498,7 @@ pub(crate) fn sacrifice(g: &mut Game) -> Result<bool, &'static str> {
 
 pub(crate) fn success(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
     if crate::identity::campus_trigger(g, server)
-        && (active(g, Some(server), "adrian_seis")
-            || active(g, Some(server), "daily_quest")
+        && (active(g, Some(server), "daily_quest")
             || active(g, None, "reduced_service")
             || g.delayed.manifold == Some(server)
             || g.delayed
@@ -1579,7 +1578,7 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
         ..Action::default()
     };
     match p.step {
-        Step::Contest(s) => return s.choices(g, out),
+        Step::Contest(s) => return s.choices(g, p, out),
         Step::Nanisivik => return nanisivik::choices(g, p, out),
         Step::Mahkota(_, fee) => {
             out.extend(split(g, p.site.unwrap(), fee).rev().map(|n| Action {
@@ -2377,6 +2376,33 @@ mod tests {
         trash_installed(&mut g, site);
         assert_eq!(g.credits[0], before + 2);
         assert_eq!(g.discard[0].len(), 1);
+    }
+
+    #[test]
+    fn plutus_alternatives_hide_nonforfeitable_cards_and_resolve_greenmail_first() {
+        let mut g = test_game(
+            Side::Corp,
+            &["plutus", "hedge_fund", "ping", "ballista"],
+            3,
+            12,
+        );
+        let agenda = id("greenmail").unwrap();
+        g.scored[0] = vec![id(crate::rig::companions::WORD).unwrap(), agenda];
+        g.points[0] = 1 + i16::from(card(agenda).points.unwrap());
+        answer(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        pick(&mut g, "rez");
+        let mut trash = g.clone();
+        answer(&mut trash, |a| a.answer == Some(false));
+        assert_eq!(options(&trash).len(), 3);
+        let before = g.credits[0];
+        answer(&mut g, |a| a.answer == Some(true));
+        assert_eq!(options(&g).len(), 1);
+        assert!(!g.servers.get(("remote1", false, 0)).unwrap().rezzed);
+        answer(&mut g, |a| a.corp_score == Some(1));
+        assert_eq!((g.credits[0], g.points[0]), (before + 4, 1));
+        assert!(g.servers.get(("remote1", false, 0)).unwrap().rezzed);
+        assert_eq!(g.servers.removed, [agenda]);
+        assert_eq!(g.deal.corp.hand.len(), 3);
     }
 
     #[test]

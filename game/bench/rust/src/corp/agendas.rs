@@ -35,14 +35,15 @@ pub(crate) struct State {
     search: Option<search::Step>,
     azef: Option<Site>,
     kimberlite: Option<i16>,
-    message: Option<Message>,
+    steal: Option<Steal>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Message {
-    Order,
-    Install,
-    Rez,
+enum Steal {
+    Order(Option<Site>),
+    Poetri,
+    Tucana(Site),
+    Printed,
 }
 
 pub(super) fn azef(g: &mut Game, site: Site) -> Result<(), &'static str> {
@@ -84,7 +85,7 @@ pub(crate) fn next_score_trigger(g: &mut Game) -> Option<Result<(), &'static str
     advance_order(g)
 }
 
-fn poetri_prompt(g: &mut Game, id: CardId) {
+fn steal_prompt(g: &mut Game, id: CardId) {
     g.servers.agenda_turn = Some(g.serial);
     g.run.as_mut().unwrap().stolen_focus = Some(id);
     g.servers.agenda = Some((id, Phase::Access));
@@ -95,15 +96,19 @@ fn poetri_prompt(g: &mut Game, id: CardId) {
 pub(crate) fn order_message(g: &mut Game, id: CardId) {
     // Targets are checked when the ability resolves. In particular, Poétri
     // can supply the first unrezzed ice for Send a Message.
-    g.identity.agendas.message = Some(Message::Order);
-    poetri_prompt(g, id);
+    g.identity.agendas.steal = Some(Steal::Order(None));
+    steal_prompt(g, id);
 }
 
-pub(super) fn after_message(g: &mut Game, id: CardId) -> Result<(), &'static str> {
-    let pending = match g.identity.agendas.message.take() {
-        Some(Message::Order) => return Err("Unresolved Poetri trigger order"),
-        Some(Message::Install) => poetri(g, id),
-        Some(Message::Rez) => super::on_steal(g, id),
+pub(super) fn after_reaction(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    let pending = match g.identity.agendas.steal.take() {
+        Some(Steal::Order(_)) => return Err("Unresolved steal trigger order"),
+        Some(Steal::Tucana(site)) => {
+            research::offer(g, id, Some(site));
+            true
+        }
+        Some(Steal::Poetri) => poetri(g, id),
+        Some(Steal::Printed) => super::on_steal(g, id),
         None => false,
     };
     if !pending {
@@ -127,7 +132,7 @@ pub(crate) fn poetri(g: &mut Game, id: CardId) -> bool {
         return false;
     }
     g.identity.agendas.install = Some(Pick::Poetri(None));
-    poetri_prompt(g, id);
+    steal_prompt(g, id);
     true
 }
 
@@ -337,7 +342,7 @@ pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
         Pick::Hybrid(_) | Pick::Top(_) | Pick::Powers(..) => crate::identity::after_score(g),
         Pick::Poetri(_) => {
             g.side = Side::Runner;
-            after_message(g, id)
+            after_reaction(g, id)
         }
     }
 }
@@ -443,7 +448,7 @@ pub(super) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 pub(crate) fn focus(g: &Game) -> Value {
-    if g.identity.agendas.message == Some(Message::Order) {
+    if matches!(g.identity.agendas.steal, Some(Steal::Order(_))) {
         return Value::Null;
     }
     if let Some(s) = g.identity.agendas.dividend {
@@ -653,7 +658,7 @@ fn hermes(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 pub(super) fn handles(g: &Game, name: &str) -> bool {
     g.identity.agendas.install.is_some()
-        || g.identity.agendas.message == Some(Message::Order)
+        || matches!(g.identity.agendas.steal, Some(Steal::Order(_)))
         || g.identity.agendas.psi.is_some()
         || g.identity.agendas.research.is_some()
         || g.identity.agendas.dividend.is_some()
@@ -672,7 +677,7 @@ pub(super) fn handles(g: &Game, name: &str) -> bool {
 }
 
 pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {
-    if g.identity.agendas.message == Some(Message::Order) {
+    if let Some(Steal::Order(site)) = g.identity.agendas.steal {
         let order = Action {
             kind: "choice",
             purpose: Some("order"),
@@ -685,7 +690,8 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {
             ..order
         });
         out.push(Action {
-            id: Some(g.identities[0]),
+            id: Some(site.map_or(g.identities[0], |s| g.servers.get(s).unwrap().id)),
+            site,
             ..order
         });
         return true;
@@ -847,21 +853,31 @@ pub(super) fn resolve(
     resume: Phase,
 ) -> Result<(), &'static str> {
     let name = card(id).id.as_str();
-    if g.identity.agendas.message == Some(Message::Order) {
+    if let Some(Steal::Order(site)) = g.identity.agendas.steal {
+        let mut menu = Vec::new();
+        options(g, name, &mut menu);
+        if !menu.contains(&a) {
+            return Err("Invalid steal trigger order");
+        }
         g.servers.agenda = None;
         g.side = Side::Runner;
         g.phase = resume;
         let pending = if a.runner_score.is_some() {
-            g.identity.agendas.message = Some(Message::Install);
+            g.identity.agendas.steal = Some(site.map_or(Steal::Poetri, Steal::Tucana));
             super::on_steal(g, id)
         } else {
-            g.identity.agendas.message = Some(Message::Rez);
-            poetri(g, id)
+            g.identity.agendas.steal = Some(Steal::Printed);
+            if let Some(site) = site {
+                research::offer(g, id, Some(site));
+                true
+            } else {
+                poetri(g, id)
+            }
         };
         return if pending {
             Ok(())
         } else {
-            after_message(g, id)
+            after_reaction(g, id)
         };
     }
     if let Some(i) = g.identity.agendas.runner {

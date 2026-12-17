@@ -205,7 +205,7 @@ pub struct Rig {
     pending_resource: bool,
     first_root: Option<u32>,
     shelter_pending: bool,
-    shelter_encounter: bool,
+    shelter_run: Option<Phase>,
     shelter_ob: Option<crate::identity::ob::Offer>,
     // Bankhar marks a public server on the current turn, never a hidden ice.
     pub(crate) bankhar: Option<(u32, &'static str)>,
@@ -1012,16 +1012,6 @@ fn place_paid(
         // The game resolves uniqueness, so Boi-Tatá does not get a discount.
         forced_trash(g, i);
     }
-    let install_strength = if programs::matches(id, "icebreaker") && !programs::matches(id, "ai") {
-        2 * g
-            .rig
-            .pieces
-            .iter()
-            .filter(|p| card(p.id).id == "cybertrooper_talut")
-            .count() as i16
-    } else {
-        0
-    };
     if c.id == "the_tungsten_tailor"
         && let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut())
     {
@@ -1031,7 +1021,7 @@ fn place_paid(
         id,
         host,
         installed: g.serial,
-        install_strength,
+        install_strength: 0,
         copies: 0,
         extra_hosts: vec![],
         flipped: 0,
@@ -1393,6 +1383,7 @@ pub(crate) fn mute(g: &mut Game, slot: usize) -> Result<(), &'static str> {
             | "valentina_ferreira_carvalho"
             | "verbal_plasticity"
             | "lago_paranoa_shelter"
+            | "arruaceiras_crew"
             | "smartware_distributor"
             | "the_class_act"
             | "the_twinning"
@@ -1802,7 +1793,9 @@ pub(crate) fn paid_abilities(g: &Game, slot: usize, p: &Installed) -> impl Itera
         }
         "coalescence" => g.active == Side::Runner && p.power.unwrap_or(0) > 0,
         "self_modifying_code" => !g.deal.runner.deck.is_empty() && ability_pool >= 2,
-        "the_wizards_chest" => g.rig.all_centrals(),
+        // Last-turn successes persist through the next Runner start window.
+        // The Chest requires all three on the current turn.
+        "the_wizards_chest" => g.rig.first_success == Some(g.serial) && g.rig.all_centrals(),
         "paules_cafe" => {
             mode = Some("install");
             ability_pool >= 1 && !p.extra_hosts.is_empty()
@@ -3525,8 +3518,8 @@ pub fn choice_phase(g: &Game) -> &'static str {
     if g.run.as_ref().is_some_and(|r| r.ryo_trash) {
         return "success";
     }
-    if g.rig.shelter_encounter {
-        return "encounter-ice";
+    if let Some(phase) = g.rig.shelter_run {
+        return phase.name();
     }
     if let Some(q) = &g.rig.untag {
         return q.phase();
@@ -3741,6 +3734,80 @@ mod tests {
             g.apply(action(g, "continue")).unwrap();
         }
         assert_eq!(g.phase, Phase::Action);
+    }
+
+    #[test]
+    fn talut_orders_power_and_strength_but_not_a_static_modifier() {
+        for (name, power) in [("revolver", 6), ("propeller", 4)] {
+            let mut g = game(&["cybertrooper_talut", name]);
+            play(&mut g, "play");
+            g.apply(action(&g, "play")).unwrap();
+            let base = card(id(name).unwrap()).strength.unwrap();
+            assert_eq!(crate::breakers::strength(&g, 1), base);
+            assert_eq!(g.rig.pieces[1].power, None);
+            let mut menu = vec![];
+            g.actions(&mut menu);
+            assert_eq!(menu.len(), 2);
+            for (order, i) in menu.into_iter().zip([1, 0]) {
+                assert_eq!((order.trigger, order.rig), (Some("install"), Some(i)));
+                let mut branch = g.clone();
+                branch.apply(order).unwrap();
+                assert_eq!(branch.phase, Phase::Response);
+                assert_eq!(branch.rig.pieces[1].power, Some(power));
+                assert_eq!(crate::breakers::strength(&branch, 1), base + 2);
+                branch.serial += 1;
+                assert_eq!(crate::breakers::strength(&branch, 1), base);
+            }
+        }
+        for (name, boost) in [("gauss", 5), ("mayfly", 0)] {
+            let mut g = game(&["cybertrooper_talut", name]);
+            play(&mut g, "play");
+            play(&mut g, "play");
+            let base = card(id(name).unwrap()).strength.unwrap();
+            assert_eq!(crate::breakers::strength(&g, 1), base + boost);
+        }
+    }
+
+    #[test]
+    fn wizards_chest_does_not_reuse_central_runs_in_either_start_window() {
+        let mut g = game(&["the_wizards_chest"]);
+        g.apply(action(&g, "play")).unwrap();
+        g.rig.successful_centrals = ALL;
+        g.rig.first_success = Some(g.serial);
+        assert_eq!(action(&g, "ability").rig, Some(0));
+        for side in [Side::Corp, Side::Runner] {
+            g.serial += 1;
+            g.active = side;
+            g.side = Side::Runner;
+            g.phase = Phase::Start;
+            let mut menu = vec![];
+            g.actions(&mut menu);
+            assert!(!menu.iter().any(|a| a.kind == "ability"));
+        }
+    }
+
+    #[test]
+    fn bahia_installs_hermes_using_az_once_then_resumes_access() {
+        let mut g = game(&["bahia_bands", "hermes", "simulchip"]);
+        g.identities[RUNNER] = id("az_mccaffrey_mechanical_prodigy").unwrap();
+        g.apply(action(&g, "play")).unwrap();
+        g.apply(action(&g, "choice")).unwrap();
+        for _ in 0..7 {
+            g.apply(action(&g, "continue")).unwrap();
+        }
+        for mode in ["draw-2-cards", "install-at-a-1-credit-discount"] {
+            let a = action(&g, "choice");
+            assert_eq!(a.mode, Some(mode));
+            g.apply(a).unwrap();
+        }
+        let select = action(&g, "select");
+        assert_eq!(select.id, Some(id("hermes").unwrap()));
+        assert_eq!(select.credit_cost, Some(0));
+        g.apply(select).unwrap();
+        assert_eq!(g.rig.pieces[0].id, id("hermes").unwrap());
+        assert_eq!(g.rig.az_discount, Some(g.serial));
+        assert_eq!(price(&g, id("simulchip").unwrap()), 1);
+        assert_eq!(g.phase, Phase::Access);
     }
 
     #[test]
@@ -4704,6 +4771,29 @@ mod tests {
             assert_eq!(branch.rig.pieces[1].virus, Some(1));
             assert!(branch.rig.madani.is_empty());
         }
+    }
+
+    #[test]
+    fn replacing_madani_trashes_its_uninstalled_programs_after_the_console() {
+        let mut g = game(&["madani", "muse", "cleaver", "madani"]);
+        play(&mut g, "play");
+        g.apply(action(&g, "ability")).unwrap();
+        for _ in 0..2 {
+            g.apply(action(&g, "select")).unwrap();
+        }
+        assert_eq!(g.phase, Phase::Response);
+        for _ in 0..2 {
+            g.apply(action(&g, "continue")).unwrap();
+        }
+        play(&mut g, "play");
+        assert!(g.rig.madani.is_empty());
+        assert_eq!(g.rig.projection(), json!([{"id":"madani"}]));
+        assert_eq!(
+            g.discard[1],
+            ["madani", "muse", "cleaver"].map(|name| id(name).unwrap())
+        );
+        assert_eq!(g.rig.trashed_program, None);
+        assert_eq!(g.rig.trashed_own, None);
     }
 
     #[test]

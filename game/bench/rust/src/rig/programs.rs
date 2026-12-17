@@ -102,10 +102,10 @@ pub(crate) fn interface(g: &Game, id: CardId) -> Option<Interface> {
 pub(crate) fn base_strength(g: &Game, p: &Installed) -> i16 {
     let c = card(p.id);
     let bonus = match c.id.as_str() {
+        "gauss" if p.installed == g.serial => 3,
         "begemot" => i16::from(g.core),
         "living_mural" if p.installed == g.serial && p.used == Some(g.serial) => 3,
         "hyperbaric" => p.power.unwrap_or(0) as i16,
-        "gauss" if p.installed == g.serial => 3,
         "shibboleth" if g.points[0].max(g.points[1]) >= 4 => -2,
         "echelon" => breaker_count(g),
         "rising_tide" => g.discard[RUNNER]

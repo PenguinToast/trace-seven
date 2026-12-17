@@ -33,19 +33,22 @@ pub(crate) fn tucana(g: &mut Game, id: CardId) -> Result<bool, &'static str> {
         )
         || matches!(
             card(id).id.as_str(),
-            "send_a_message"
-                | "fujii_asset_retrieval"
+            "fujii_asset_retrieval"
                 | "sting"
                 | "tomorrows_headline"
                 | "oracle_thinktank"
                 | "witch_hunt"
-                | "the_basalt_spire"
                 | "next_big_thing"
         )
     {
         return Err("Unsupported simultaneous Tucana steal triggers");
     }
     drop(matches);
+    if matches!(card(id).id.as_str(), "send_a_message" | "the_basalt_spire") {
+        g.identity.agendas.steal = Some(Steal::Order(Some(site)));
+        steal_prompt(g, id);
+        return Ok(true);
+    }
     g.servers.agenda_turn = Some(g.serial);
     offer(g, id, Some(site));
     Ok(true)
