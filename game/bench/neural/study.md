@@ -209,16 +209,38 @@ Both opening trials completed 1,024 games on identical assignments, including 50
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Usual puzzles | 254 | 167 | 51 | 14 | 7 | 33 | 273 |
 | Five-point lead | 255 | 188 | 57 | 22 | 9 | 40 | 272 |
+| Puzzles with server context | 257 | 160 | 46 | 11 | 2 | 25 | 280 |
+| Puzzles with half kind correction | 234 | 166 | 63 | 19 | 2 | 34 | 276 |
 
 The lead gave a small positive signal for advancement, with only two additional wins on points. Against a changing self-play opponent this is inconclusive. The first rollouts already differed in outcomes, since replacing puzzles changes the sizes and shapes of the inference batches. Keep the unmodified whole-game screen separate.
+
+The two action interventions abruptly changed the input or probability of moves in a trained model. Both finished fewer games by scoring. The kind correction increased the number of Corp seats getting a scoring opportunity but reduced the proportion that played any agenda. Retain the original model for the next paired run. Learning these features from initialization remains untested.
+
+### Comparing longer imitation and self-play
+
+Continue the first imitation checkpoint for two more epochs on the same three corpora with `--batch 1024 --bucket --checkpoint .neural/study/imit-v2.pt --lr .00012 --seed 43 --epochs 2 --output .neural/study/imit-v2-e3.pt`. Top-score agreement on the same validation choices rose to 84.41%. Compare all checkpoints on `choice-concentration-replication` at temperature .6. Each panel after the first reused all 1,008 controls and played 1,152 new games.
+
+| Model | Corp transfer / 432 | Runner transfer / 432 | Corp vs Hard / 144 | Runner vs Hard / 144 |
+| --- | ---: | ---: | ---: | ---: |
+| One imitation epoch | 250 | 163 | 51 | 27 |
+| Three imitation epochs | 277 | 179 | 50 | 28 |
+| One epoch plus 8,192 self-play games | 271 | 201 | 44 | 30 |
+
+Against the one-epoch starting point, the two extra epochs gained 6.3 percentage points in Corp transfer (paired 95% interval −0.1 to +12.6) and 3.7 in Runner transfer (−1.8 to +9.2). Self-play gained 4.9 (−1.0 to +10.7) and 8.8 (+3.5 to +14.1). Runner gained 23 of the 38 extra wins against the frozen neural opponent. The gains against the other two opponents were smaller. Neither recipe established a convincing improvement against Hard.
+
+Repeating the validation probe with `diagnose.py --carry-history` altered the three-epoch model's Corp and Runner teacher negative log likelihoods from .434 and .453 to .432 and .450. For the imitation model after 8,192 games they went from .597 and .611 to .595 and .606. These differences are small. Scratch at 16,384 moved from .271 to .228 probability of advancing on voluntary opportunities. Its mean agenda prediction on hidden roots rose from .813 to .821 against .222 observed on these teacher positions. Compare these results with ordinary self-play calibration before attributing them to the model or to the very different opponents.
 
 ### Continuing across trainer changes
 
 A new study can start from a paired checkpoint and its lagged opponents. Supply the same base imitation weights and the same frozen evaluation opponent. The trainer verifies the parent manifest, model hashes, architecture, optimizer presence, game counts, ancestry and matched assignments. It reevaluates both starting policies with the new code and fixed controls before training. Keep the old study intact. For a new study `--fade` counts games from its starting checkpoint.
 
 ```sh
-python -B bench/neural/scale.py .neural/scale-b --from-run .neural/scale-a --at 16384 --imitation .neural/study/imit-v2.pt --rival .neural/study/imit-ppo.pt --deals paired-4090-b --total 65536 --until 32768 --eval-games 144 --workers 6 --parallel 192 --games 512 --runtime bun --binary --headless --persistent --bucket --bf16 --ordinary-beliefs --temperature .6
+python -B bench/neural/scale.py .neural/scale-b --from-run .neural/scale-a --at 16384 --imitation .neural/study/imit-v2.pt --rival .neural/study/imit-ppo.pt --deals paired-4090-b --total 65536 --until 32768 --eval-games 144 --workers 6 --parallel 192 --games 512 --runtime bun --binary --headless --persistent --bucket --bf16 --deterministic --cuda-graphs --ordinary-beliefs --temperature .6
 python -B bench/neural/curve.py .neural/scale-b
 ```
 
 Compare checkpoints within a study. Older panels sometimes evaluated frozen controls together with the candidate. The curve tool rejects changed control winners even for those legacy panels. A new control suite may legitimately differ from an old one.
+
+The `rollout_bench.py` workload with 128 games, seed 17 and the two scratch checkpoints in the [performance example](README.md#local-performance-options) used 25,607 neural decisions on all three graph passes and on the identically padded reference. All four trajectory hashes matched, including recurrent inputs, chosen moves, log probabilities, values and game results. Capture plus the first run took 12.95 seconds. Warm replays took 10.14 and 9.22 seconds. Padded inference without graphs took 26.54 seconds. Dynamic inference took 28.05 and 20.47 seconds with 25,688 decisions and a distinct, repeatable trajectory hash. Other training ran at the same time on this 4090. These are rollout times under contention, with no PPO updates.
+
+Two independent PPO processes starting at the same scratch checkpoint used 48 games per rollout, two updates, three workers, 48 slots, seed 17 and `--deterministic --bf16 --cuda-graphs`. The two rollout hashes and all 104 final model tensors matched across processes.
