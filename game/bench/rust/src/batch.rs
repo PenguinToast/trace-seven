@@ -407,6 +407,7 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
                 Some("accessTrash") => 11,
                 Some("removeTag") => 12,
                 Some("purge") => 13,
+                Some("bypass") => 14,
                 _ => unreachable!(),
             },
         ]);

@@ -18,6 +18,9 @@ enum Class {
 
 fn class(g: &Game, a: Action) -> Class {
     match a.kind {
+        // Petty Cash in Archives is a printed ability of that copy.
+        // It is available only as the first action and removes itself.
+        "play" if a.dynamic == Some("discard-action") => Class::Basic("discard-action"),
         "play" if a.id.is_some_and(|id| card(id).kind == Kind::Operation) => {
             Class::Basic("operation")
         }
@@ -91,9 +94,9 @@ pub(crate) fn finish(g: &mut Game) {
         return;
     }
     match g.phase {
-        Phase::Response => g.phase = Phase::Identity,
+        Phase::Response if !g.delayed.terminal => g.phase = Phase::Identity,
         // Terminal operation, even if another click was available.
-        Phase::Discard | Phase::End => g.credits[0] += 1,
+        Phase::Response | Phase::Discard | Phase::End => g.credits[0] += 1,
         _ => return,
     }
     g.identity.mirror.pending = false;

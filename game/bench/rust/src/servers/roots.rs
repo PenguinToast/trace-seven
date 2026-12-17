@@ -13,10 +13,10 @@ mod contests;
 pub(crate) mod humanoid;
 pub(crate) mod nanisivik;
 pub(crate) mod rewards;
-mod utility;
+pub(crate) mod utility;
 mod vera;
 pub(crate) use contests::{after_letheia, approach_psi, success_psi};
-pub(crate) use utility::{corp_trash, damage_trash, reduced_service, vovo_discount};
+pub(crate) use utility::{corp_trash, damage_trash, next_central, reduced_service, vovo_discount};
 
 #[derive(Clone, Copy, Debug)]
 enum Step {
@@ -40,6 +40,7 @@ enum Step {
     Tiered,
     Stegodon(usize),
     Tributary,
+    CentralOrder,
     SacrificeOrder,
     Sacrifice,
     PowerOrder(rewards::Agenda),
@@ -84,7 +85,10 @@ impl Prompt {
     }
 
     pub(crate) fn successful(self) -> bool {
-        matches!(self.step, Step::Sacrifice | Step::SacrificeOrder) || self.success_psi()
+        matches!(
+            self.step,
+            Step::Sacrifice | Step::SacrificeOrder | Step::CentralOrder
+        ) || self.success_psi()
     }
 
     pub fn focus(self, g: &Game) -> Value {
@@ -138,6 +142,7 @@ impl Prompt {
                 | Step::RezOrder
                 | Step::Hype
                 | Step::Tiered
+                | Step::CentralOrder
                 | Step::SacrificeOrder
         ) {
             return Value::Null;
@@ -219,10 +224,12 @@ pub(crate) fn active(g: &Game, server: Option<&str>, name: &str) -> bool {
             }))
 }
 
+const YAKOV: &str = "yakov_erikovich_avdakov";
+
 // Snapshot before the target leaves play: Yákov can pay for his own trash.
 // Moves, cards replaced during install and retirements by game rules bypass this.
 pub(crate) fn yakov(g: &mut Game, server: &str) -> bool {
-    let pays = active(g, Some(server), "yakov_erikovich_avdakov");
+    let pays = active(g, Some(server), YAKOV);
     if pays {
         g.credits[0] += 2;
     }
@@ -1052,7 +1059,11 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if matches!(name, "b_1001" | "the_red_room") {
         if name == "b_1001" {
+            use crate::identity::synapse;
             g.tags -= 1;
+            if synapse::removed(g, synapse::Resume::B1001(g.phase))? {
+                return Ok(());
+            }
         } else {
             let p = g.servers.get_mut(site).unwrap();
             p.power -= 1;
@@ -1606,9 +1617,9 @@ pub(crate) fn collect_sacrifices(g: &mut Game) -> Result<(), &'static str> {
     if run.sacrifices.is_empty() {
         return Ok(());
     }
-    if active(g, Some(server), "adrian_seis")
+    if !run.central_order.is_empty()
+        || active(g, Some(server), "adrian_seis")
         || active(g, Some(server), "daily_quest")
-        || active(g, None, "reduced_service")
         || crate::identity::campus_trigger(g, server)
         || (card(g.identities[0]).id == "pravdivost_consulting_political_solutions"
             && g.identity.corp_used != Some(g.serial))
@@ -1654,7 +1665,6 @@ pub(crate) fn next_sacrifice(g: &mut Game) -> Result<bool, &'static str> {
 pub(crate) fn success(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
     if crate::identity::campus_trigger(g, server)
         && (active(g, Some(server), "daily_quest")
-            || active(g, None, "reduced_service")
             || g.delayed.manifold == Some(server)
             || g.delayed
                 .lockdown
@@ -1663,9 +1673,7 @@ pub(crate) fn success(g: &mut Game, server: &'static str) -> Result<(), &'static
         return Err("Unsupported simultaneous campus success triggers");
     }
     utility::central_success(g, server)?;
-    if active(g, Some(server), "adrian_seis")
-        && (active(g, Some(server), "daily_quest") || active(g, None, "reduced_service"))
-    {
+    if active(g, Some(server), "adrian_seis") && active(g, Some(server), "daily_quest") {
         return Err("Unsupported simultaneous Adrian Seis success triggers");
     }
     if active(g, Some(server), "daily_quest") && !crate::identity::defer_quest(g, server)? {
@@ -1770,6 +1778,19 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             }));
             return;
         }
+        Step::CentralOrder => {
+            for &site in &g.run.as_ref().unwrap().central_order {
+                out.push(Action {
+                    kind: "choice",
+                    purpose: Some("order"),
+                    trigger: Some("success"),
+                    site,
+                    id: Some(site.map_or(g.identities[0], |s| g.servers.get(s).unwrap().id)),
+                    ..Default::default()
+                });
+            }
+            return;
+        }
         Step::SacrificeOrder => {
             for &site in &g.run.as_ref().unwrap().sacrifices {
                 out.push(Action {
@@ -1865,11 +1886,21 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
         Step::VeraOrder(order) => return order.options(g, p, out),
         Step::Vera(choose, _) => {
             if choose {
-                out.extend(g.deal.runner.hand.iter().map(|&id| Action {
-                    kind: "choice",
-                    id: Some(id),
-                    ..Default::default()
-                }));
+                // Identical titles can occupy distinct places in the grip.
+                // The slot is private to the simulator and never encoded.
+                out.extend(
+                    g.deal
+                        .runner
+                        .hand
+                        .iter()
+                        .enumerate()
+                        .map(|(slot, &id)| Action {
+                            kind: "choice",
+                            id: Some(id),
+                            stack_slot: Some(slot),
+                            ..Default::default()
+                        }),
+                );
             } else {
                 out.extend([true, false].map(|answer| Action {
                     kind: "choice",
@@ -2186,6 +2217,10 @@ pub(crate) fn uninstall(g: &mut Game, site: Site) -> Installed {
 
 pub(crate) fn trash_installed(g: &mut Game, site: Site) -> Installed {
     yakov(g, site.0);
+    archive_installed(g, site)
+}
+
+fn archive_installed(g: &mut Game, site: Site) -> Installed {
     let old = uninstall(g, site);
     g.archive(old.id, old.rezzed || old.faceup());
     old
@@ -2243,6 +2278,15 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         Step::Mahkota(target, fee) => {
             p.restore(g);
             return pay_grid(g, p.site.unwrap(), target, fee, a.contribution.unwrap());
+        }
+        Step::CentralOrder => {
+            p.restore(g);
+            g.side = Side::Runner;
+            utility::resolve_central(g, a.site)?;
+            if next_central(g)? {
+                return Ok(());
+            }
+            return crate::run::after_sacrifice(g);
         }
         Step::SacrificeOrder => {
             let pending = &mut g.run.as_mut().unwrap().sacrifices;
@@ -2354,12 +2398,15 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 crate::encounter::Resume::Score(p.resume)
             };
             if choose {
-                let slot = g
-                    .deal
-                    .runner
-                    .hand
-                    .iter()
-                    .position(|&id| Some(id) == a.id)
+                let slot = a
+                    .stack_slot
+                    .filter(|&i| {
+                        g.deal
+                            .runner
+                            .hand
+                            .get(i)
+                            .is_some_and(|&id| Some(id) == a.id)
+                    })
                     .ok_or("Missing revealed card")?;
                 let heap = g.discard[1].len();
                 g.discard[1].push(g.deal.runner.hand.remove(slot));
@@ -2807,8 +2854,79 @@ mod tests {
         assert_eq!(crate::identity::run_cost(&g, "hq"), 0);
         success(&mut g, "remote1").unwrap();
         assert_eq!(crate::identity::run_cost(&g, "remote1"), 6);
+        g.run.insert(Default::default()).server = "archives";
         success(&mut g, "archives").unwrap();
+        assert!(!next_central(&mut g).unwrap());
         assert_eq!(crate::identity::run_cost(&g, "remote1"), 4);
+    }
+
+    #[test]
+    fn central_order_waits_for_the_runner_then_offers_either_corp_trigger_first() {
+        for (name, server) in [
+            ("earth_station_sea_headquarters", "hq"),
+            ("nebula_talent_management_making_stars", "rd"),
+        ] {
+            let mut g = remote(&["reduced_service"]);
+            answer(&mut g, |a| a.contribution == Some(2));
+            let site = ("remote1", false, 0);
+            let mut runner = test_game(Side::Runner, &["nga"], 4, 12);
+            pick(&mut runner, "play");
+            g.rig = runner.rig;
+            g.identities[0] = id(name).unwrap();
+            g.identity.flipped = true;
+            g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+            g.deal.corp.deck = g.deal.corp.hand.clone();
+            g.side = Side::Runner;
+            g.active = Side::Runner;
+            g.phase = Phase::ApproachServer;
+            g.run.insert(Default::default()).server = server;
+            crate::run::breach(&mut g).unwrap();
+            assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Runner));
+            assert!(g.identity.flipped);
+            assert_eq!(g.servers.get(site).unwrap().power, 2);
+            answer(&mut g, |a| a.answer == Some(false));
+            assert_eq!((g.phase, g.side), (Phase::RootChoice, Side::Corp));
+            assert_eq!(
+                crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+                "success"
+            );
+            let menu = options(&g);
+            assert_eq!(menu.len(), 2);
+            assert_eq!(menu[0].id, Some(g.identities[0]));
+            assert_eq!(menu[1].site, Some(site));
+            for a in menu {
+                assert_eq!((a.purpose, a.trigger), (Some("order"), Some("success")));
+                let mut branch = g.clone();
+                branch.apply(a).unwrap();
+                assert!(!branch.identity.flipped);
+                assert_eq!(branch.servers.get(site).unwrap().power, 1);
+                assert_eq!((branch.side, branch.phase), (Side::Runner, Phase::Access));
+                assert!(branch.run.unwrap().central_order.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn central_order_tracks_each_reduced_service_once_and_ignores_empty_copies() {
+        let mut g = remote(&["reduced_service"]);
+        answer(&mut g, |a| a.contribution == Some(2));
+        let mut copy = g.servers.sites[3].root[0].clone();
+        copy.instance += 1;
+        g.servers.sites[1].root.push(copy.clone());
+        copy.instance += 1;
+        copy.power = 0;
+        g.servers.sites[2].root.push(copy);
+        g.run.insert(Default::default()).server = "hq";
+        success(&mut g, "hq").unwrap();
+        assert!(next_central(&mut g).unwrap());
+        let menu = options(&g);
+        assert_eq!(menu.len(), 2);
+        assert_eq!(menu[0].site, Some(("rd", false, 0)));
+        assert_eq!(menu[1].site, Some(("remote1", false, 0)));
+        g.apply(menu[1]).unwrap();
+        assert_eq!(g.servers.sites[1].root[0].power, 1);
+        assert_eq!(g.servers.sites[2].root[0].power, 0);
+        assert_eq!(g.servers.sites[3].root[0].power, 1);
     }
 
     #[test]
@@ -3177,6 +3295,62 @@ mod tests {
         assert_eq!(g.credits[0], credits + 4);
         assert_eq!(g.servers.sites[3].root[0].credit, 15);
         assert_eq!(g.deal.corp.hand, [id("hedge_fund").unwrap(); 2]);
+    }
+
+    #[test]
+    fn excavating_yakov_orders_the_archived_copy_with_ob_before_excavator_income() {
+        let mut g = remote(&["svyatogor_excavator", YAKOV]);
+        pick(&mut g, "continue");
+        pick(&mut g, "continue");
+        answer(&mut g, |a| a.server == Some("new"));
+        pick(&mut g, "rez");
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        g.archive(id("hedge_fund").unwrap(), false);
+        g.deal.corp.deck = vec![
+            id("tranquility_home_grid").unwrap(),
+            id("hedge_fund").unwrap(),
+        ];
+        let before = g.credits[0];
+        g.phase = Phase::Start;
+        turn::start(&mut g).unwrap();
+        pick(&mut g, "select");
+        assert_eq!(g.credits[0], before);
+        assert!(crate::identity::ob::ordering(&g));
+        let order = options(&g);
+        assert_eq!(order.len(), 2);
+        assert!(
+            order
+                .iter()
+                .all(|a| a.purpose == Some("order") && a.trigger == Some("trash"))
+        );
+        assert_eq!(order[0].id, Some(g.identities[0]));
+        assert_eq!((order[1].id, order[1].archives), (id(YAKOV).ok(), Some(1)));
+        for (first, &choice) in order.iter().enumerate() {
+            let mut branch = g.clone();
+            branch.apply(choice).unwrap();
+            assert!(!crate::identity::ob::ordering(&branch));
+            let interim = before + if first == 1 { 2 } else { 0 };
+            assert_eq!(branch.credits[0], interim);
+            let mut decline = branch.clone();
+            answer(&mut decline, |a| a.answer == Some(false));
+            assert_eq!(
+                (decline.phase, decline.credits[0]),
+                (Phase::Response, before + 5)
+            );
+            assert_ne!(decline.identity.corp_used, Some(g.serial));
+            answer(&mut branch, |a| a.answer == Some(true));
+            pick(&mut branch, "select");
+            assert_eq!(branch.credits[0], interim);
+            answer(&mut branch, |a| a.server == Some("new"));
+            assert_eq!(
+                (branch.phase, branch.credits[0]),
+                (Phase::Response, before + 5)
+            );
+            assert_eq!(branch.identity.corp_used, Some(g.serial));
+            let grid = &branch.servers.sites.last().unwrap().root[0];
+            assert_eq!(card(grid.id).id, "tranquility_home_grid");
+            assert!(grid.rezzed);
+        }
     }
 
     #[test]

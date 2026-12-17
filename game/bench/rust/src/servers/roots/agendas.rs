@@ -6,6 +6,7 @@ use super::*;
 pub(super) enum Choice {
     Spend(&'static str),
     Ice(&'static str, bool, Option<usize>),
+    RezOrder([Site; 2]),
     Pass(Site, bool),
 }
 
@@ -38,6 +39,14 @@ pub(crate) fn start(g: &mut Game) -> Result<(), &'static str> {
     }
     let server = g.run.as_ref().ok_or("No Laboratory run")?.server;
     ask(g, g.scored[0][i], Phase::Initiation, Choice::Spend(server));
+    Ok(())
+}
+
+fn laboratory_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    crate::servers::after_ice_rez(g, site)?;
+    if g.phase != Phase::Initiation || g.servers.rez_offer.is_some() {
+        return Err("Unsupported nested Laboratory rez interrupt");
+    }
     Ok(())
 }
 
@@ -112,7 +121,7 @@ pub(crate) fn pass(g: &mut Game, site: Site, other: bool) -> Result<(), &'static
 
 impl Choice {
     pub(super) fn focus(self, id: CardId) -> Value {
-        if matches!(self, Self::Pass(_, true)) {
+        if matches!(self, Self::Pass(_, true) | Self::RezOrder(_)) {
             return Value::Null;
         }
         let c = card(id);
@@ -131,6 +140,13 @@ impl Choice {
             Self::Spend(_) => out.extend([true, false].map(|yes| Action {
                 answer: Some(yes),
                 purpose: Some("optional"),
+                ..base
+            })),
+            Self::RezOrder(sites) => out.extend(sites.map(|site| Action {
+                id: Some(g.servers.get(site).unwrap().id),
+                site: Some(site),
+                purpose: Some("order"),
+                trigger: Some("rez"),
                 ..base
             })),
             Self::Ice(server, derez, skip) => {
@@ -186,6 +202,16 @@ impl Choice {
                     }
                 }
             }
+            Self::RezOrder(sites) => {
+                let [mut first, mut second] = sites;
+                if a.site == Some(second) {
+                    std::mem::swap(&mut first, &mut second);
+                } else if a.site != Some(first) {
+                    return Err("Invalid Laboratory rez order");
+                }
+                laboratory_rez(g, first)?;
+                laboratory_rez(g, second)?;
+            }
             Self::Ice(server, derez, first) => {
                 let second = a.site.map(|s| s.2);
                 if first.is_none()
@@ -195,8 +221,10 @@ impl Choice {
                     ask(g, p.id, p.resume, Self::Ice(server, derez, second));
                     return Ok(());
                 }
-                for i in first.into_iter().chain(second) {
-                    let site = (server, true, i);
+                // Both pieces become active before the simultaneous rez event.
+                // Preserve selection order even when the two titles match.
+                let sites = [first, second].map(|i| i.map(|i| (server, true, i)));
+                for site in sites.into_iter().flatten() {
                     let id = g.servers.get(site).ok_or("Missing Laboratory ice")?.id;
                     if derez {
                         turn::derez_lycian(g, site);
@@ -208,14 +236,21 @@ impl Choice {
                         }
                         crate::servers::check_ice_rez(g, id)?;
                         g.servers.get_mut(site).unwrap().rezzed = true;
-                        crate::servers::after_ice_rez(g, site)?;
-                        if g.phase != p.resume || g.servers.rez_offer.is_some() {
-                            return Err("Unsupported nested Laboratory rez interrupt");
-                        }
                     }
                 }
                 if derez {
                     g.finish_turn();
+                } else if let [Some(one), Some(two)] = sites
+                    && [one, two]
+                        .into_iter()
+                        .all(|s| crate::approach::brasilia::intrinsic(g, s))
+                {
+                    g.rig.ice_rez = Some(g.serial);
+                    ask(g, p.id, p.resume, Self::RezOrder([one, two]));
+                } else {
+                    for site in sites.into_iter().flatten() {
+                        laboratory_rez(g, site)?;
+                    }
                 }
             }
             Self::Pass(site, trash) => {
@@ -274,6 +309,35 @@ mod tests {
         g.actions(&mut menu);
         let pick = menu.iter().find(|a| matches(a)).unwrap();
         g.apply(*pick).unwrap();
+    }
+
+    #[test]
+    fn laboratory_batches_both_rezzes_even_when_neither_bumi_has_a_target() {
+        let mut g = ready("lightning_laboratory", "bumi_1_0", false);
+        let mut second = g.servers.sites[0].ice[0].clone();
+        second.instance = 2;
+        g.servers.sites[0].ice.push(second);
+        g.identity.agendas.lab.push((0, None));
+        play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        play(&mut g, |a| a.answer == Some(true));
+        let sites = [("hq", true, 1), ("hq", true, 0)];
+        for site in sites {
+            play(&mut g, |a| a.site == Some(site));
+        }
+        let mut menu = Vec::new();
+        g.actions(&mut menu);
+        assert!(g.servers.sites[0].ice.iter().all(|p| p.rezzed));
+        assert_eq!(menu.len(), 2);
+        for (action, site) in menu.into_iter().zip(sites) {
+            assert_eq!(action.site, Some(site));
+            assert_eq!(action.trigger, Some("rez"));
+            let mut branch = g.clone();
+            branch.apply(action).unwrap();
+            assert_eq!(
+                (branch.side, branch.phase),
+                (Side::Runner, Phase::Initiation)
+            );
+        }
     }
 
     #[test]

@@ -180,7 +180,8 @@ pub(crate) fn corp_reactions(g: &mut Game, id: CardId) -> Result<(), &'static st
     // now-empty ordering menu or a Corp scoring continuation.
     g.phase = Phase::Access;
     g.side = Side::Runner;
-    let server = g.run.as_ref().unwrap().server;
+    // A steal belongs to the accessed server even when the run targeted another one.
+    let server = g.run.as_ref().unwrap().access_server();
     let phat = crate::servers::roots::on_agenda(g, server, false)?;
     if crate::servers::roots::divest(g, id, phat)? {
         return Ok(());
@@ -852,6 +853,41 @@ mod tests {
                 assert_eq!(b.credits[0], g.credits[0]);
             }
         }
+    }
+
+    #[test]
+    fn perfect_recall_uses_the_breached_server_when_it_differs_from_the_run_target() {
+        let mut g = rd(&["offworld_office", "hedge_fund"]);
+        let r = g.run.as_mut().unwrap();
+        r.server = "archives";
+        r.breach_server = Some("rd");
+        for k in [1, 2] {
+            let mut p = unrezzed_ice("perfect_recall");
+            p.instance += k as u32;
+            p.rezzed = true;
+            g.servers.sites[k].root.push(p);
+        }
+        choose(&mut g, 0);
+        assert_eq!(g.servers.sites[1].root[0].power, 1);
+        assert_eq!(g.servers.sites[2].root[0].power, 0);
+    }
+
+    #[test]
+    fn vera_trashes_the_selected_copy_and_preserves_remaining_grip_order() {
+        let mut g = rd(&["kingmaking"]);
+        let mut vera = unrezzed_ice("vera_ivanovna_shuyskaya");
+        vera.rezzed = true;
+        g.servers.sites[0].root.push(vera);
+        let first = id("vrcation").unwrap();
+        let middle = id("simulchip").unwrap();
+        g.deal.runner.hand = vec![first, middle, first];
+        choose(&mut g, 0);
+        choose(&mut g, 0);
+        assert_eq!(menu(&g).len(), 3);
+        assert!(menu(&g).iter().all(|a| a.hand.is_none()));
+        choose(&mut g, 2);
+        assert_eq!(g.deal.runner.hand, [first, middle]);
+        assert_eq!(g.discard[1].last(), Some(&first));
     }
 
     #[test]

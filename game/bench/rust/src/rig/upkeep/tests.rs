@@ -70,6 +70,7 @@ fn pudlat_excludes_every_copy_of_the_first_name_before_shuffling() {
 #[test]
 fn nihilist_can_spend_two_different_sources_and_corp_can_deny_the_draw() {
     let mut g = test_game(Side::Runner, &[], 4, 10);
+    g.identities[0] = id("epiphany_analytica_nations_undivided").unwrap();
     place(&mut g, id("the_nihilist").unwrap(), 0, None).unwrap();
     place(&mut g, id("fermenter").unwrap(), 0, None).unwrap();
     pick(&mut g, |a| a.rig == Some(1));
@@ -84,10 +85,13 @@ fn nihilist_can_spend_two_different_sources_and_corp_can_deny_the_draw() {
     let mut allow = g.clone();
     pick(&mut allow, |a| a.answer == Some(false));
     assert_eq!(allow.deal.runner.hand.len(), 2);
+    assert_eq!(allow.identity.power, 0);
     pick(&mut g, |a| a.answer == Some(true));
     assert!(g.deal.runner.hand.is_empty());
     assert_eq!(g.discard[0].last(), Some(&top));
     assert_eq!(g.archives_public.last(), Some(&false));
+    assert_eq!(g.identity.power, 1);
+    assert_eq!(g.rig.first_trash, Some(g.serial));
 }
 
 #[test]

@@ -80,7 +80,7 @@ class ScoreTest(unittest.TestCase):
         rows = [dict(r, manual=True, binary=True) for r in fixtures(3, FINAL, cached=True)]
         original = evaluate(rows)
         self.assertNotIn('profiles', original['settings'])
-        for version in (2, 3, 4, 5, 6):
+        for version in range(2, 8):
             for suffix in ('', '-pass'):
                 profiles = {'net': f'manual-compact-{version}{suffix}'}
                 diagnostic = evaluate(dict(r, profiles=profiles) for r in rows)

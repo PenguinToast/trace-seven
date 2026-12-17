@@ -12,6 +12,7 @@ enum Source {
     Topan,
     Connection,
     Pantograph,
+    Jeitinho,
     Masterwork,
     Barry(crate::servers::Site),
     Artist,
@@ -22,6 +23,24 @@ pub(super) struct Offer {
     pub(super) source: CardId,
     pub(super) resume: Phase,
     zone: Source,
+}
+
+pub(crate) fn jeitinho(g: &mut Game, slot: usize) -> Result<(), &'static str> {
+    let source = *g.discard[RUNNER].get(slot).ok_or("Missing Jeitinho")?;
+    if card(source).id != "jeitinho" || g.clicks[RUNNER] == 0 || !super::can_install(g, source) {
+        return Err("Illegal Jeitinho install");
+    }
+    if g.rig.offer.is_some() || g.rig.pending.is_some() || g.rig.nested.active() {
+        return Err("Unsupported nested Jeitinho installation");
+    }
+    g.clicks[RUNNER] -= 1;
+    super::remove_heap(g, slot);
+    g.rig.offer = Some(Offer {
+        source,
+        resume: Phase::EncounterIce,
+        zone: Source::Jeitinho,
+    });
+    super::begin_install(g, source, None, 0)
 }
 
 pub(crate) fn activate_identity(g: &mut Game, a: Action) -> Result<(), &'static str> {
@@ -408,6 +427,9 @@ impl Offer {
             }
         }
         g.rig.offer = None;
+        if matches!(self.zone, Source::Jeitinho) && g.winner.is_none() {
+            return crate::encounter::bypass::after_install(g);
+        }
         if matches!(self.zone, Source::Connection) && g.winner.is_none() {
             return super::tags::complete(g);
         }

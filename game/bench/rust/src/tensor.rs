@@ -13,6 +13,7 @@ pub(crate) const LIVE_PROFILE: &str = "manual-compact-3";
 pub(crate) const SUB_PROFILE: &str = "manual-compact-4";
 pub(crate) const TEXT_PROFILE: &str = "manual-compact-5";
 pub(crate) const HISTORY_PROFILE: &str = "manual-compact-6";
+pub(crate) const CORP_PROFILE: &str = "manual-compact-7";
 pub(crate) const LEGACY_PROFILE: &str = "manual-compact-1";
 const PHASES: &[&str] = &[
     "mulligan",
@@ -121,6 +122,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         Phase::EncounterChoice if crate::encounter::resolving_pass(g) => "movement",
         Phase::EncounterChoice | Phase::Break => "encounter-ice",
         Phase::Damage => g.damage.as_ref().unwrap().run_phase(),
+        Phase::Identity | Phase::Replace if let Some(off) = g.identity.synapse => off.run_phase(),
         Phase::Replace if crate::encounter::placing(g) => "encounter-ice",
         Phase::Replace | Phase::Program if g.servers.agenda_id().is_some() => "breach",
         Phase::Finished if let Some(phase) = run.lost_in_window => phase.name(),
@@ -291,6 +293,18 @@ impl Encoder {
             crate::captions::captions(game, menu, words)?;
         }
         self.remember(menu, words)
+    }
+
+    pub fn corp_text(
+        &mut self,
+        g: &Game,
+        menu: &[Action],
+        words: &mut [i16],
+    ) -> Result<(), &'static str> {
+        if crate::captions::corp::apply(g, menu, words) {
+            self.remember(menu, words)?;
+        }
+        Ok(())
     }
 
     fn remember(&mut self, menu: &[Action], words: &[i16]) -> Result<(), &'static str> {

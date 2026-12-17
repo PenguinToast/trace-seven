@@ -1,6 +1,6 @@
 //! Tagged Runner effects. An install interrupts the source of the tag,
 //! including the middle of a success trigger or an ICE firing sequence.
-use super::{Action, CardId, Game, Phase, Side, card, offers, programs};
+use super::{Action, Game, Phase, Side, card, offers, programs};
 const SEBASTIAO: &str = "sebastiao_souza_pessoa_activist_organizer";
 
 #[derive(Debug, Clone, Copy)]
@@ -180,13 +180,18 @@ pub(super) fn after_valentina(g: &mut Game) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(crate) fn trash_cost(g: &Game, id: CardId) -> usize {
+pub(crate) fn trash_cost(g: &Game, slot: usize) -> usize {
+    let id = g.rig.pieces[slot].id;
     usize::from(card(g.identities[1]).id == SEBASTIAO && programs::matches(id, "connection"))
-        + usize::from(card(id).id == "manuel_lattes_de_moura" && g.points.iter().any(|&n| n >= 3))
+        + usize::from(
+            card(id).id == "manuel_lattes_de_moura"
+                && !super::muted(g, slot)
+                && g.points.iter().any(|&n| n >= 3),
+        )
 }
 
 pub(crate) fn pay_trash(g: &mut Game, i: usize) -> Result<(), &'static str> {
-    let n = trash_cost(g, g.rig.pieces[i].id);
+    let n = trash_cost(g, i);
     if n > g.deal.corp.hand.len() {
         return Err("Not enough cards in HQ");
     }
@@ -210,6 +215,7 @@ pub(crate) fn access(g: &mut Game) -> bool {
             .pieces
             .iter()
             .position(|p| card(p.id).id == "pretty_mary_da_silva")
+        && !super::muted(g, i)
     {
         g.rig.tag = Some(Pending::Mary(i));
         g.side = Side::Runner;

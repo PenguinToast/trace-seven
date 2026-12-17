@@ -16,7 +16,7 @@ const config = { seed: 'profile', pool: 'starter', games: 1, parallel: 1, worker
 // Follow the same legal game in a separate referee, remembering only the
 // requests each recurrent pilot actually receives. Install and run into ice.
 function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play>[1],
-  expected: Record<Side, 'hard' | 'full' | '2' | '2-pass' | '3' | '3-pass' | '4' | '4-pass' | '5' | '5-pass' | '6' | '6-pass'>) {
+  expected: Record<Side, 'hard' | 'full' | `${2 | 3 | 4 | 5 | 6 | 7}${'' | '-pass'}`>) {
   const start = setup(options)
   const { game, lists, deal, corp } = start(job.index)
   assert.equal(corp.identity, decks[options.timingProbe ? 'built' : 'starter-corp'].identity)
@@ -43,12 +43,13 @@ function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play
     assert.equal(reply.value.pilot, job[side])
     assert.equal(reply.value.side, side)
     const x = mode === 'full' && observeDecision(v, 'hard', memory[side], list)
+    const version = Number(mode.split('-')[0])
     const row = x ? encode(v, list, memory[side], previous[side])
-      : observation(v, list, previous[side], /^[3456]/.test(mode), /^[456]/.test(mode), /^[56]/.test(mode),
-        mode.startsWith('6') ? history : undefined)
+      : observation(v, list, previous[side], version >= 3, version >= 4, version >= 5,
+        version >= 6 ? history : undefined, version >= 7)
     assert.ok(reply.value.row.equals(Buffer.from(words(row).buffer)), 'Wrong input at step ' + step)
-    if (/^[3456]/.test(mode) && row.board.some(r => r[1] === 15 && r[16])) live++
-    if (mode.startsWith('6') && row.board.some(r => r[1] === 14 && r[16])) visits++
+    if (version >= 3 && row.board.some(r => r[1] === 15 && r[16])) live++
+    if (version >= 6 && row.board.some(r => r[1] === 14 && r[16])) visits++
     const pick = v.actions.findIndex(a =>
       (a.kind === 'play' && a.server === 'hq' && a.id && cards[a.id].type === 'ice' && v.corp.clicks === 3) ||
       (a.kind === 'run' && a.server === 'hq' && v.runner.clicks === 4) || a.kind === 'rez')
@@ -88,6 +89,12 @@ test('only the compact-6 Runner receives projected run history on encoded prompt
   assert.ok(counters.passes > 0 && counters.visits > 0)
 })
 
+test('compact-7 keeps the compact-6 Runner history through automatic passes', () => {
+  const counters = check({ ...config, maxSteps: 96, profiles: { net: 'manual-compact-7-pass' } },
+    { index: 0, corp: 'net', runner: 'net' }, { corp: '7-pass', runner: '7-pass' })
+  assert.ok(counters.passes > 0 && counters.visits > 0)
+})
+
 test('omitted pilots keep full observations and scripted Hard still acts on its own windows', () => {
   const counters = check({ ...config, profiles: { past: 'manual-compact-3' } },
     { index: 0, corp: 'net', runner: 'past' }, { corp: 'full', runner: '3' })
@@ -106,7 +113,7 @@ test('Gateway timing uses the requested student observations and counts skipped 
 
 test('invalid pilot names, incompatible profiles and unsupported compact training fail before play', () => {
   const profiles = { net: 'manual-compact-3' } as const
-  for (const bad of ['{"hard":"manual-compact-2"}', '{"past":"manual-compact-7"}', '{"net":null}', 'null', '[]'])
+  for (const bad of ['{"hard":"manual-compact-2"}', '{"past":"manual-compact-8"}', '{"net":null}', 'null', '[]'])
     assert.throws(() => setup({ ...config, profiles: JSON.parse(bad) }), /profile/)
   for (const extra of [{ version: 1 }, { manual: false }, { selective: true }, { registrationPrefix: true },
     { search: 1 }, { training: true }, { supervise: true }])
@@ -117,4 +124,7 @@ test('invalid pilot names, incompatible profiles and unsupported compact trainin
   assert.throws(() => setup({ ...config, timingProbe: { compact: true, forcedPasses: false, runHistory: true } }), /timing probe/)
   const timingProbe = { compact: true, forcedPasses: false, liveIce: true, subroutines: true, captions: true }
   assert.throws(() => setup({ ...config, profiles: { net: 'manual-compact-6' }, timingProbe }), /disagrees/)
+  assert.throws(() => setup({ ...config, timingProbe: { ...timingProbe, corpText: true } }), /timing probe/)
+  assert.throws(() => setup({ ...config, timingProbe: { ...timingProbe, runHistory: true },
+    profiles: { net: 'manual-compact-7' } }), /disagrees/)
 })

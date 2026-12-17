@@ -19,7 +19,7 @@ from profile_trial import ARMS, contrast, evaluate_candidate, transfer
 RATES = {'scratch': 3e-6, 'imitation': 6e-6}
 
 
-def summary(folder, rounds, lane, elapsed, run_history=False):
+def summary(folder, rounds, lane, elapsed, run_history=False, corp_text=False):
     """Count each accepted game once. Include every retry and audit in elapsed time."""
     records = [json.loads(line) for line in folder.with_suffix('.log').read_bytes().splitlines()]
     updates = [r for r in records if 'iteration' in r]
@@ -36,6 +36,7 @@ def summary(folder, rounds, lane, elapsed, run_history=False):
         n = spec['games']
         if (not audit['streamed'] or not snapshot['forced_passes'] or not snapshot['captions']
                 or snapshot.get('run_history', False) is not run_history
+                or snapshot.get('corp_text', False) is not corp_text
                 or any(snapshot[k] != v for k, v in spec.items())
                 or record['iteration'] != i or record['games'] != n
                 or record['teacher_free'] is not (lane == 'scratch')
@@ -57,7 +58,8 @@ def summary(folder, rounds, lane, elapsed, run_history=False):
 def run(args):
     torch.set_num_threads(2)
     root = args.directory
-    arm = 'v6-pass' if args.run_history else 'v5-pass'
+    history = args.run_history or args.corp_text
+    arm = 'v7-pass' if args.corp_text else 'v6-pass' if history else 'v5-pass'
     base = schema(2, args.runtime)
     command = [*sim_command(args.runtime)[:-1], SCRIPT.with_name('policy_probe.ts'), '--seed', args.seed,
                '--rounds', str(args.iterations), '--shards', '1', '--shard', '0']
@@ -95,7 +97,9 @@ def run(args):
                 '--audit-workers', args.workers, '--parallel', args.slots, '--iterations', args.iterations,
                 '--lr', rate, '--kl-penalty', .2, '--entropy', .003, '--length', 16, '--batch', 1024,
                 '--seed', 17, '--epochs', 2, '--resident', '--device', args.device]
-        if args.run_history:
+        if args.corp_text:
+            opts.append('--corp-text')
+        elif history:
             opts.append('--run-history')
         if args.device == 'cuda':
             opts.extend(['--bf16', '--cuda-graphs', '--compact-graphs'])
@@ -104,7 +108,7 @@ def run(args):
         with folder.with_suffix('.log').open('xb') as f:
             subprocess.run(list(map(str, opts)), stdout=f, check=True, env=env)
         verify()
-        performance[lane] = summary(folder, rounds, lane, time.monotonic()-start, args.run_history)
+        performance[lane] = summary(folder, rounds, lane, time.monotonic()-start, history, args.corp_text)
         print(json.dumps(dict(lane=lane, **performance[lane])), flush=True)
         before = root / (lane + '.pt')
         after = folder / f'{len(rounds)-1:04d}.pt'
@@ -139,6 +143,7 @@ if __name__ == '__main__':
     for key in (*RATES, 'past', 'exe'):
         p.add_argument('--' + key, type=Path, required=True)
     p.add_argument('--runtime', default='node')
+    p.add_argument('--corp-text', action='store_true', help='Use compact 7 with extra Corp captions')
     p.add_argument('--run-history', action='store_true',
                    help='Use compact 6 for training and both matched evaluation checkpoints')
     p.add_argument('--seed', required=True, help='Training deal prefix')

@@ -5,8 +5,8 @@ use crate::catalog::{Registration, Side, card};
 use crate::deal::{CardId, Chance};
 use crate::game::{Action, Game, Phase};
 use crate::tensor::{
-    ACTION, Encoder, HISTORY_PROFILE, LEGACY_PROFILE, LIVE_PROFILE, PROFILE, RunHistory,
-    SUB_PROFILE, TEXT_PROFILE, registrations,
+    ACTION, CORP_PROFILE, Encoder, HISTORY_PROFILE, LEGACY_PROFILE, LIVE_PROFILE, PROFILE,
+    RunHistory, SUB_PROFILE, TEXT_PROFILE, registrations,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -251,6 +251,7 @@ impl Checks<'_> {
                 && !crate::identity::ordering_score(g)
                 && !crate::identity::ordering_quest(g)
                 && !crate::identity::ordering_trash(g)
+                && !crate::identity::ob::ordering(g)
             {
                 let id = crate::identity::focus(g);
                 focus = json!({"id": print(id)});
@@ -573,6 +574,9 @@ fn tensor_profile(header: &Value) -> Result<Option<&'static str>, &'static str> 
         (Some(Value::Bool(true)), Some(profile)) if profile == TEXT_PROFILE => {
             Ok(Some(TEXT_PROFILE))
         }
+        (Some(Value::Bool(true)), Some(profile)) if profile == CORP_PROFILE => {
+            Ok(Some(CORP_PROFILE))
+        }
         (Some(Value::Bool(true)), Some(profile)) if profile == HISTORY_PROFILE => {
             Ok(Some(HISTORY_PROFILE))
         }
@@ -624,6 +628,7 @@ struct TensorReplay {
     subroutines: bool,
     captions: bool,
     history: Option<RunHistory>,
+    corp_text: bool,
     encoder: Encoder,
     lists: Vec<[i16; FACE]>,
     previous: [Option<[i16; ACTION]>; 2],
@@ -653,6 +658,9 @@ impl TensorReplay {
                 .with_subroutines(g, actions, &mut self.native, self.captions)?;
         } else if self.live_ice {
             self.encoder.enrich(g, actions, &mut self.native)?;
+        }
+        if self.corp_text {
+            self.encoder.corp_text(g, actions, &mut self.native)?;
         }
         if let Some(history) = &mut self.history {
             history.observe(g, &mut self.native)?;
@@ -810,11 +818,16 @@ impl Replay {
             tensors: profile.map(|profile| TensorReplay {
                 live_ice: matches!(
                     profile,
-                    LIVE_PROFILE | SUB_PROFILE | TEXT_PROFILE | HISTORY_PROFILE
+                    LIVE_PROFILE | SUB_PROFILE | TEXT_PROFILE | HISTORY_PROFILE | CORP_PROFILE
                 ),
-                subroutines: matches!(profile, SUB_PROFILE | TEXT_PROFILE | HISTORY_PROFILE),
-                captions: matches!(profile, TEXT_PROFILE | HISTORY_PROFILE),
-                history: (profile == HISTORY_PROFILE).then(RunHistory::default),
+                subroutines: matches!(
+                    profile,
+                    SUB_PROFILE | TEXT_PROFILE | HISTORY_PROFILE | CORP_PROFILE
+                ),
+                captions: matches!(profile, TEXT_PROFILE | HISTORY_PROFILE | CORP_PROFILE),
+                history: matches!(profile, HISTORY_PROFILE | CORP_PROFILE)
+                    .then(RunHistory::default),
+                corp_text: profile == CORP_PROFILE,
                 encoder: Encoder::for_replay(profile),
                 lists: registrations(&[corp, runner]),
                 ..TensorReplay::default()

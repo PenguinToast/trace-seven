@@ -33,6 +33,9 @@ pub struct Run {
     pub(crate) publicity: i16,
     pub(crate) successful: bool,
     pub(crate) quest_payout: bool,
+    // None identifies the Corp identity. Each Reduced Service has its own
+    // board address and can trigger only once for this successful run.
+    pub(crate) central_order: Vec<Option<crate::servers::Site>>,
     // Pending Sacrifice Zone copies for this success, including after
     // interrupted damage. A decline only removes the copy from this run.
     pub(crate) sacrifices: Vec<crate::servers::Site>,
@@ -808,7 +811,6 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
     g.run.as_mut().unwrap().central = n;
     g.run.as_mut().unwrap().successful = true;
     g.success = true;
-    crate::identity::success(g, server);
     crate::rig::success(g, server)?;
     crate::servers::roots::success(g, server)?;
     if matches!(
@@ -827,6 +829,9 @@ pub(crate) fn after_success(g: &mut Game) -> Result<(), &'static str> {
         g.credits[1] += 2;
     }
     crate::servers::roots::collect_sacrifices(g)?;
+    if crate::servers::roots::next_central(g)? {
+        return Ok(());
+    }
     after_sacrifice(g)
 }
 
@@ -1563,8 +1568,9 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             g.rig.trashed = true;
             // Manual timing offers the intrinsic trash trigger even if
             // Public Access Plaza will not actually give a tag.
-            let order =
-                p.id == "public_access_plaza" && crate::identity::top::order_plaza(g, id, plaza);
+            let gourmand = tool.is_some() && !lampades && !carnivore;
+            let order = p.id == "public_access_plaza"
+                && crate::identity::top::order_plaza(g, id, plaza, gourmand);
             let can_pause = !hostile
                 && !payout
                 && trend.is_none()
@@ -1579,14 +1585,13 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             if let Some(agenda) = trend {
                 let r = g.run.as_mut().unwrap();
                 r.stolen_focus = Some(id);
-                r.trend = Some((agenda, tool.is_some() && !lampades && !carnivore));
+                r.trend = Some((agenda, gourmand));
                 g.phase = Phase::AccessChoice;
                 g.side = Side::Runner;
                 return Ok(());
             }
             if payout {
-                g.run.as_mut().unwrap().trash_reward =
-                    Some((id, tool.is_some() && !lampades && !carnivore));
+                g.run.as_mut().unwrap().trash_reward = Some((id, gourmand));
                 g.phase = Phase::AccessChoice;
                 g.side = Side::Corp;
                 return Ok(());
@@ -1595,27 +1600,25 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 if order || p.id == "public_access_plaza" {
                     return Err("Unsupported Hostile Architecture trash ordering");
                 }
-                let draw = tool.is_some() && !lampades && !carnivore;
                 g.run.as_mut().unwrap().stolen_focus = Some(id);
                 crate::encounter::reactions::meat(
                     g,
                     2,
-                    crate::encounter::Resume::Hostile(id, draw),
+                    crate::encounter::Resume::Hostile(id, gourmand),
                 )?;
                 if g.winner.is_some() || g.phase == Phase::Damage {
                     return Ok(());
                 }
-            }
-            // Gourmand draws after the trash event, including any damage
-            // from Hostile Architecture. It cannot supply a card for the hit.
-            if tool.is_some() && !lampades && !carnivore {
-                g.deal.draw(false, 1)?;
             }
             if order {
                 return Ok(());
             }
             if plaza && crate::identity::take_tag(g)? {
                 return Err("Unsupported simultaneous Public Access Plaza tag reaction");
+            }
+            // The entire trash event resolves before Gourmand draws.
+            if gourmand {
+                g.deal.draw(false, 1)?;
             }
             after_trash(g, id)
         }
@@ -2188,6 +2191,44 @@ mod tests {
             assert_eq!(r.focused(&g), Some(ice));
             assert_eq!(r.slot, Some(usize::from(slot == 2)));
             assert_eq!(r.index, r.total);
+        }
+    }
+
+    #[test]
+    fn gourmand_draws_after_both_plaza_and_epiphany_but_before_access_rewards() {
+        let mut g = test_game(Side::Runner, &["gourmand", "audrey_v2"], 4, 12);
+        g.identities[0] = id("epiphany_analytica_nations_undivided").unwrap();
+        g.identities[1] = id("rene_loup_arcemont_party_animal").unwrap();
+        pick(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        pick(&mut g, |a| a.kind == "play");
+        pick(&mut g, |a| a.mode == Some("decline"));
+        g.deal.corp.hand = vec![id("public_access_plaza").unwrap()];
+        g.deal.runner.deck = vec![id("sure_gamble").unwrap(), id("devil_charm").unwrap()];
+        g.run = Some(Run {
+            server: "hq",
+            central: 1,
+            ..Default::default()
+        });
+        begin_access(&mut g).unwrap();
+        pick(&mut g, |a| a.access_rig == Some(0));
+        assert_eq!((g.phase, g.side), (Phase::Identity, Side::Corp));
+        assert!(g.deal.runner.hand.is_empty());
+        assert_eq!(g.deal.runner.deck.len(), 2);
+        for plaza_first in [false, true] {
+            let mut branch = g.clone();
+            pick(&mut branch, |a| {
+                a.trigger == Some("trash") && a.archives.is_some() == plaza_first
+            });
+            assert_eq!(branch.identity.power, 1);
+            assert_eq!(branch.deal.runner.hand, [id("sure_gamble").unwrap()]);
+            pick(&mut branch, |a| {
+                a.trigger == Some("accessTrash") && a.rig == Some(0)
+            });
+            assert_eq!(branch.deal.runner.hand, g.deal.runner.deck);
+            assert!(branch.run.is_none());
         }
     }
 

@@ -686,9 +686,14 @@ pub fn run_cost(g: &Game, server: &str) -> i16 {
         }
 }
 
+pub(crate) fn flips_on_success(g: &Game, server: &str) -> bool {
+    g.identity.flipped
+        && ((corp(g) == EARTH && server == "hq")
+            || (corp(g) == NEBULA && matches!(server, "hq" | "rd")))
+}
+
 pub fn success(g: &mut Game, server: &str) {
-    if (corp(g) == EARTH && server == "hq") || (corp(g) == NEBULA && matches!(server, "hq" | "rd"))
-    {
+    if flips_on_success(g, server) {
         g.identity.flipped = false;
     }
 }

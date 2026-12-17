@@ -1089,6 +1089,15 @@ pub fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
 fn finish(g: &mut Game, mut pending: Pending) {
     if pending.ice {
         let server = g.servers.sites[pending.site].id;
+        if g.identity.synapse.is_some()
+            && let Some(r) = &mut g.run
+            && r.server == server
+            && r.encounter.is_none()
+            && let Some(slot) = r.position.checked_sub(1)
+        {
+            r.position -= pending.trash.iter().filter(|&&i| i < slot).count();
+            r.vacated |= pending.trash.contains(&slot);
+        }
         if g.run.is_some() {
             crate::encounter::outer_install(g, server, &pending.trash);
         }

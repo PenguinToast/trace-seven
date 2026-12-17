@@ -30,6 +30,7 @@ pub(crate) struct Delayed {
     // eligibility for Sudden Commandment's first-mandate bonus.
     pub(crate) operation_parents: Vec<(CardId, bool)>,
     pub(crate) commandment_slot: Option<usize>,
+    pub(crate) terminal: bool,
     pub(crate) groove: Option<CardId>,
     pub(crate) esa: bool,
 }
@@ -504,17 +505,9 @@ pub fn finish(g: &mut Game) {
     }
     g.delayed.commandment_slot = None;
     if terminal {
-        // Finish resolving the operation, including any responses to its
-        // tags, before the terminal rule closes the action phase.
-        g.clicks[0] = 0;
-        crate::identity::action_end(g);
-        g.phase = if g.hand(g.side).len() > g.hand_limit(g.side)
-            && g.servers.skip_discard_turn != Some(g.serial)
-        {
-            Phase::Discard
-        } else {
-            Phase::End
-        };
+        // Skip the remaining action windows, but the ordinary actionEnd
+        // triggers still run once the operation and its reactions finish.
+        g.delayed.terminal = true;
     }
 }
 
@@ -1196,6 +1189,41 @@ mod tests {
             assert_eq!(g.clicks[1], 1);
             assert_eq!(g.discard[1].last().copied(), id(name).ok());
         }
+    }
+
+    #[test]
+    fn terminal_play_still_offers_mercia_before_discard() {
+        let mut g = test_game(
+            Side::Corp,
+            &["mercia_b4ll4rd", "oppo_research", "tithe"],
+            3,
+            10,
+        );
+        g.identities[0] = id("mirrormorph_endless_iteration").unwrap();
+        g.rig.stole = true;
+        pick(&mut g, |a| a.hand == Some(0) && a.server == Some("hq"));
+        pick(&mut g, |a| a.kind == "rez");
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        pick(&mut g, |a| a.kind == "credit");
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        let before = g.credits[0];
+        play_first(&mut g);
+        // Mirrormorph pays for three distinct actions before Mercia.
+        assert_eq!(g.credits[0], before - 2 + 1);
+        assert_eq!((g.phase, g.tags, g.clicks[0]), (Phase::RootChoice, 2, 0));
+        assert_eq!(g.discard[0], [id("oppo_research").unwrap()]);
+        let mut decline = g.clone();
+        pick(&mut decline, |a| a.mode == Some("decline"));
+        assert_eq!(decline.phase, Phase::End);
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.server == Some("rd"));
+        assert_eq!(g.phase, Phase::End);
+        assert_eq!(g.servers.sites[1].ice[0].id, id("tithe").unwrap());
+        assert_eq!(g.servers.sites[1].root[0].id, id("mercia_b4ll4rd").unwrap());
     }
 
     #[test]

@@ -23,6 +23,8 @@ struct Workload {
     #[serde(default)]
     run_history: bool,
     #[serde(default)]
+    corp_text: bool,
+    #[serde(default)]
     forced_passes: bool,
     games: usize,
     warmup: usize,
@@ -111,6 +113,9 @@ fn execute(n: usize, spec: &Workload, pairs: &[[Deck; 2]]) -> Result<Value, Stri
 
 impl Workload {
     fn validate_size(&self) -> Result<(), String> {
+        if self.corp_text && !self.run_history {
+            return Err("Corp text requires run history".into());
+        }
         if self.run_history && !self.captions {
             return Err("Run history requires caption observations".into());
         }
@@ -304,9 +309,12 @@ mod tests {
             (5, true),
             (6, false),
             (6, true),
+            (7, false),
+            (7, true),
         ] {
             let (live, subs) = (version >= 3, version >= 4);
             spec.run_history = version >= 6;
+            spec.corp_text = version >= 7;
             spec.captions = version >= 5;
             spec.subroutines = subs;
             spec.live_ice = live;

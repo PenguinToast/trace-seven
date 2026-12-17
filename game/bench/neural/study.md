@@ -1102,3 +1102,29 @@ Use `restore.py TRACE --checkpoint FULL --games 24 --captions` and repeat with `
 | Imitation with bypass | 6,135 | 9.49% | 7.03% | 4.86% | .2887 → .1084 |
 
 `run_history` restores turn success, per-server history and root age together from the full encoder. Compact 6 implements a smaller set of Runner-only public observations, omitting stopped-run flags and using consecutive projected handles. Test that implementation separately in real games. The Corp signal is different. On 2,293 Scratch and 3,951 Imitation voluntary choices, restoring full text from compact 5 with bypass reduces disagreement from 12.43% to 9.73% and 7.11% to 5.52%. Agreement measures transfer sensitivity. Win rates determine which changes to retain.
+
+### Public run history on 72 development deals
+
+Profiles-f compares the 131,072 full weights through compact 5 and 6. Both use manual windows, omit sole Continue decisions, sample at 0.6 and play both seats against the same opponents on the same deals. Runner wins against Medium, Guarded and Past rose from 86 to 111 of 216 for Imitation, +11.57 percentage points (paired 95% interval +3.8 to +19.3). The changes by opponent were +7, +11 and +7. Hard went from 19 to 13 of 72 (−20.4 to +3.8 pp). Scratch fell from 86 to 80 of 216 (−9.9 to +4.4 pp), and from 17 to 13 against Hard (−17.1 to +6.0 pp). All 576 Corp outcomes including step counts were identical. Check survival against damage before scaling up this change. The two lineages respond differently.
+
+### Eight rounds of audited manual self-play
+
+Native-b used the native-a training and development seeds with new starting weights at 131,072. Both lanes trained on all 3,456 scheduled pairs, including every design each round. Compact 5 with sole Continue bypass, both current seats, 384 slots, six Rust threads, twelve Bun referees, fresh optimizers and the [native trial settings](README.md) were fixed before play. Hold the opponent policies and 1,008 isolated controls fixed across four panels. Each panel adds 1,152 live games. The transfer column pools Medium, Guarded and a frozen 49,152 Imitation opponent. Intervals are paired differences in percentage points on these 144 development deals per seat, without a correction for multiple comparisons.
+
+| Lineage | Seat | Transfer wins /432 | Change, 95% interval | Hard wins /144 | Change, 95% interval |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Scratch | Corp | 232 → 235 | +0.7 [−5.4, +6.8] | 32 → 31 | −0.7 [−9.0, +7.6] |
+| Scratch | Runner | 149 → 162 | +3.0 [−2.1, +8.1] | 26 → 29 | +2.1 [−4.5, +8.6] |
+| Imitation | Corp | 256 → 263 | +1.6 [−3.4, +6.7] | 48 → 50 | +1.4 [−7.7, +10.4] |
+| Imitation | Runner | 164 → 188 | +5.6 [+0.4, +10.7] | 28 → 34 | +4.2 [−4.7, +13.0] |
+
+Imitation Runner gained 13 against Guarded, 11 against Past and none against Medium. Its final transfer record is still 116 wins behind the fixed Hard Runner on those deals. A paired test within each lane measures short-term adaptation to compact observations and manual timing. It cannot isolate the contribution of the runtime or a particular training component. Long-e and profiles-f use different deal panels.
+
+| Lineage | Expanded steps | Voluntary decisions | Wall s | Games/s | Decisions/s | Reruns | Of which disputed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scratch | 3,131,964 | 1,286,699 | 521.44 | 6.63 | 2,468 | 54 | 17 |
+| Imitation | 2,733,844 | 1,373,351 | 526.64 | 6.56 | 2,608 | 68 | 20 |
+
+The frozen E40 binary took 166.1 and 169.7 seconds respectively in provisional rollout with overlapping audit. Reruns added 76.9 and 93.3 seconds. Remaining referee wait was 11.6 and 11.8 seconds. Every replacement started from the original deal with clean memory and passed a fresh full audit before training. Other local CPU work overlapped. Timing includes saving and excludes evaluation.
+
+Replaying the final accepted choices on E45 matched all 37 disputed games (40,671 steps) and 37 of 85 explicitly unsupported games (36,389 steps). The remaining 48 stopped explicitly, including nested installs and forced encounters. These are regression cases selected for earlier failures. The only valid estimate of the new fallback rate requires a fresh run.

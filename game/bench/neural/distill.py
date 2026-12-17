@@ -19,7 +19,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import play
 from input_probe import parts, replay
-from model import HISTORY_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, PROFILE, batch_rows, load, save, schema
+from model import CORP_PROFILE, HISTORY_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, PROFILE, batch_rows, load, save, schema
 from panel import digest
 from timing import assignments, summary, timing_probe
 from train import reference_hash
@@ -96,11 +96,11 @@ def epoch(net, data, optimizer=None):
                     value_mse=round(v/m, 6)) for s, (k,c,n,v,m) in totals.items()}
 
 
-def compact_student(teacher, forced_passes, live_ice=False, subroutines=False, captions=False, run_history=False):
+def compact_student(teacher, forced_passes, live_ice=False, subroutines=False, captions=False, run_history=False, corp_text=False):
     """Transfer a full policy only. Native replay requires the exact input and history profile."""
     if teacher.spec['version'] != 2 or 'profile' in teacher.spec or teacher.config.get('route_features'):
         raise ValueError('Compact transfer requires a full v2 policy without a route head')
-    base = (HISTORY_PROFILE if run_history else TEXT_PROFILE if captions else SUB_PROFILE if subroutines
+    base = (CORP_PROFILE if corp_text else HISTORY_PROFILE if run_history else TEXT_PROFILE if captions else SUB_PROFILE if subroutines
             else LIVE_PROFILE if live_ice else PROFILE)
     profile = base + ('-pass' if forced_passes else '')
     student = deepcopy(teacher).requires_grad_(True)
@@ -115,7 +115,8 @@ def panel(net, args, filename):
                   temperature=.6, timingProbe=timing_probe(True, args.forced_passes, getattr(args, 'live_ice', False),
                                                           getattr(args, 'subroutines', False),
                                                           getattr(args, 'captions', False),
-                                                          getattr(args, 'run_history', False)))
+                                                          getattr(args, 'run_history', False),
+                                                          getattr(args, 'corp_text', False)))
     with WorkerPool() as pool:
         results, _ = play(config, jobs, {'net': net.eval()}, sample=True, pool=pool)
     path = args.output / (filename + '.json')
@@ -142,7 +143,7 @@ def run(args):
     lane = 'scratch' if ancestry else 'imitation'
     student = compact_student(teacher, args.forced_passes, getattr(args, 'live_ice', False),
                               getattr(args, 'subroutines', False), getattr(args, 'captions', False),
-                              getattr(args, 'run_history', False))
+                              getattr(args, 'run_history', False), getattr(args, 'corp_text', False))
     opt = torch.optim.AdamW(student.parameters(), lr=args.lr, weight_decay=0.)
     meta = dict(teacher_free=ancestry, lane=lane, source=source,
                 simulator=reference_hash(), profile=student.spec['profile'], torch=str(torch.__version__),
@@ -184,6 +185,7 @@ if __name__ == '__main__':
     p.add_argument('--prefix', default='timing-a')
     p.add_argument('--runtime', default='node')
     p.add_argument('--forced-passes', action='store_true', help='Bypass sole Continue only for the compact model')
+    p.add_argument('--corp-text', action='store_true', default=argparse.SUPPRESS, help='Use compact 7 with extra Corp captions')
     p.add_argument('--run-history', action='store_true', default=argparse.SUPPRESS,
                    help='Distill both seats to compact v6, with optional --forced-passes')
     p.add_argument('--captions', action='store_true', default=argparse.SUPPRESS,

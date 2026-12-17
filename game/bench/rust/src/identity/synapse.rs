@@ -8,6 +8,8 @@ pub(crate) enum Resume {
     Payout,
     Oracle(usize),
     Runner(untag::Resume),
+    B1001(Phase),
+    Liability(u32),
     EndLine,
     Nihilo,
     Operation(crate::effects::operations::TagEffect),
@@ -20,7 +22,7 @@ pub(crate) struct Offer {
 }
 
 pub(crate) fn first(g: &mut Game) -> bool {
-    corp(g) == SYNAPSE && g.identity.corp_used.replace(g.serial) != Some(g.serial)
+    first_corp(g, SYNAPSE)
 }
 
 fn candidates(g: &Game) -> impl Iterator<Item = Action> + '_ {
@@ -46,7 +48,9 @@ pub(crate) fn removed(g: &mut Game, resume: Resume) -> Result<bool, &'static str
     if !first(g) || candidates(g).next().is_none() {
         return Ok(false);
     }
-    if g.run.is_some() || g.identity.synapse.is_some() {
+    if (g.run.is_some() && !matches!(resume, Resume::B1001(_) | Resume::Liability(_)))
+        || g.identity.synapse.is_some()
+    {
         return Err("Unsupported Synapse nested or mid-run install");
     }
     g.phase = Phase::Identity;
@@ -56,6 +60,14 @@ pub(crate) fn removed(g: &mut Game, resume: Resume) -> Result<bool, &'static str
 }
 
 impl Offer {
+    pub(crate) fn run_phase(self) -> &'static str {
+        match self.resume {
+            Resume::B1001(phase) => phase.name(),
+            Resume::Liability(_) => "approach-ice",
+            _ => unreachable!("Synapse offer outside a run"),
+        }
+    }
+
     pub(super) fn choices(self, g: &Game, out: &mut Vec<Action>) {
         let choice = Action {
             kind: "choice",
@@ -131,6 +143,31 @@ impl Offer {
                 g.side = Side::Runner;
                 next.finish(g)
             }
+            Resume::B1001(phase) => {
+                g.phase = phase;
+                g.side = Side::Runner;
+                g.passed = false;
+                crate::rig::Stop::Window(phase, Side::Runner).attempt(g)
+            }
+            Resume::Liability(instance) => {
+                g.phase = Phase::ApproachIce;
+                g.side = Side::Corp;
+                g.passed = false;
+                // Installation can replace the ice whose cost was paid, or
+                // shift it inward. Only that physical copy can finish rezzing.
+                let run = g.run.as_ref().ok_or("Missing Synapse rez run")?;
+                let site = (run.server, true, run.position.saturating_sub(1));
+                if !run.vacated {
+                    let p = g
+                        .servers
+                        .get_mut(site)
+                        .filter(|p| p.instance == instance)
+                        .ok_or("Missing Synapse rez target")?;
+                    p.rezzed = true;
+                    crate::servers::after_ice_rez(g, site)?;
+                }
+                Ok(())
+            }
             Resume::Operation(effect) => effect.resume(g),
             Resume::Nihilo => {
                 g.bad_pub = g.bad_pub.saturating_sub(1);
@@ -142,5 +179,81 @@ impl Offer {
                 crate::effects::operations::damage(g, 4, false)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::id;
+    use crate::menu::test_game;
+
+    fn pick(g: &mut Game, predicate: impl Fn(&Action) -> bool) {
+        let mut actions = vec![];
+        g.actions(&mut actions);
+        let a = actions.iter().find(|a| predicate(a)).unwrap();
+        g.apply(*a).unwrap();
+    }
+
+    fn run(g: &mut Game) {
+        g.identities[0] = id(SYNAPSE).unwrap();
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::Action;
+        g.clicks[1] = 4;
+        g.tags = 2;
+        pick(g, |a| a.kind == "run" && a.server == Some("hq"));
+        pick(g, |a| a.kind == "continue");
+    }
+
+    #[test]
+    fn removing_a_tag_for_b1001_installs_before_the_run_ends() {
+        let mut g = test_game(Side::Corp, &["b_1001", "spin_doctor"], 3, 10);
+        pick(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        pick(&mut g, |a| a.kind == "rez");
+        run(&mut g);
+        pick(&mut g, |a| a.kind == "ability" && a.id == id("b_1001").ok());
+        assert_eq!((g.phase, g.tags), (Phase::Identity, 1));
+        let run = g.run.as_ref().unwrap();
+        assert_eq!(crate::tensor::run_phase(&g, run), "initiation");
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.server == Some("new"));
+        assert!(g.run.is_none());
+        assert!(g.servers.get(("remote2", false, 0)).unwrap().seen);
+        assert!(!first(&mut g));
+    }
+
+    #[test]
+    fn piranhas_pays_before_synapse_and_only_rezzes_if_it_survived() {
+        let mut g = test_game(Side::Corp, &["piranhas", "palisade"], 3, 10);
+        pick(&mut g, |a| a.hand == Some(0) && a.server == Some("hq"));
+        run(&mut g);
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        let site = ("hq", true, 0);
+        pick(&mut g, |a| a.kind == "rez");
+        pick(&mut g, |a| a.first_option == Some(false));
+        assert_eq!((g.phase, g.tags, g.credits[0]), (Phase::Identity, 1, 5));
+        assert!(!g.servers.get(site).unwrap().rezzed);
+        let mut declined = g.clone();
+        pick(&mut declined, |a| a.mode == Some("decline"));
+        assert!(declined.servers.get(site).unwrap().rezzed);
+        assert_eq!(
+            (declined.phase, declined.credits[0]),
+            (Phase::ApproachIce, 5)
+        );
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.server == Some("hq"));
+        assert_eq!(g.phase, Phase::Replace);
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "approach-ice"
+        );
+        pick(&mut g, |a| a.site == Some(site));
+        assert_eq!((g.phase, g.credits[0]), (Phase::ApproachIce, 5));
+        assert_eq!(g.servers.get(site).unwrap().id, id("palisade").unwrap());
+        assert!(!g.servers.get(site).unwrap().rezzed);
+        assert!(crate::approach::vacant(&g));
     }
 }

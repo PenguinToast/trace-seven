@@ -168,7 +168,10 @@ impl Reaction {
         g.side = Side::Runner;
         match self.resume {
             Resume::Unsupported => return Err("Unsupported suspended damage"),
-            Resume::Install => g.phase = Phase::Response,
+            Resume::Install => {
+                g.phase = Phase::Response;
+                crate::rig::resume_paid_install(g)?;
+            }
             Resume::MutualFavor => crate::effects::finish(g),
             Resume::InstallQueue(_) => {
                 g.phase = Phase::Trigger;
@@ -222,8 +225,10 @@ impl Reaction {
                 return crate::identity::after_score(g);
             }
             Resume::CorpAction => {
+                // A paid damage ability still gets its normal response window,
+                // including when it spent the last click of the turn.
                 g.side = Side::Corp;
-                g.after_action_end();
+                g.phase = Phase::Response;
             }
             Resume::SacrificeZone => {
                 g.phase = Phase::ApproachServer;
@@ -715,4 +720,27 @@ fn sabotage(g: &mut Game, picked: Vec<usize>, resume: Resume) -> Result<(), &'st
     }
     crate::effects::sabotage_trash(g, picked, 2);
     Ok(())
+}
+
+#[test]
+fn last_click_damage_returns_to_corp_priority_after_grip_reaction() {
+    let mut g = crate::menu::test_game(Side::Corp, &[], 0, 5);
+    g.deal.runner.hand = vec![crate::catalog::id("strike_fund").unwrap()];
+    assert!(take(&mut g, 1, false, Side::Corp, Resume::CorpAction).unwrap());
+    assert_eq!((g.phase, g.side), (Phase::Damage, Side::Runner));
+    for answer in [true, false] {
+        let mut branch = g.clone();
+        let mut menu = Vec::new();
+        branch.actions(&mut menu);
+        let choice = menu.iter().find(|a| a.answer == Some(answer)).unwrap();
+        branch.apply(*choice).unwrap();
+        assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Corp));
+        for _ in 0..2 {
+            branch.actions(&mut menu);
+            let pass = menu.iter().find(|a| a.kind == "continue").unwrap();
+            branch.apply(*pass).unwrap();
+        }
+        branch.actions(&mut menu);
+        assert_eq!(menu[0].kind, "end-turn");
+    }
 }

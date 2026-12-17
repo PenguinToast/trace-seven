@@ -163,7 +163,10 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             }
         }
         // Send a Message explicitly waives all costs, including liability.
-        "piranhas" | "valentao" if !matches!(g.phase, Phase::ApproachIce | Phase::Agenda) => {
+        "piranhas" | "valentao"
+            if !matches!(g.phase, Phase::ApproachIce | Phase::Agenda)
+                && g.identity.ob_rez.is_none() =>
+        {
             if crate::identity::editorial::bad_pub(g) {
                 return Err("Unsupported Editorial Division nested Piranhas rez");
             }
@@ -878,8 +881,13 @@ pub(crate) fn finish_rez(g: &mut Game, site: Site, publicity: bool) -> Result<()
                 return Ok(());
             }
         } else {
+            use crate::identity::synapse;
             g.tags -= 1;
             // The Corp paid a rez cost. Runner tag-removal listeners do not fire.
+            let instance = g.servers.get(site).unwrap().instance;
+            if synapse::removed(g, synapse::Resume::Liability(instance))? {
+                return Ok(());
+            }
         }
     }
     g.servers.get_mut(site).unwrap().rezzed = true;

@@ -1,5 +1,6 @@
 //! Optional v2 caption features. Mirror ../captions.ts with public menu
 //! fields only. In particular, never look up a card by its hidden source.
+pub(crate) mod corp;
 use crate::catalog::{Kind, Side, card};
 use crate::game::{Action, Game, Phase};
 use crate::tensor::ACTION;
