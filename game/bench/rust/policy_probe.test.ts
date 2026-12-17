@@ -67,6 +67,18 @@ test('invalid rounds and partial or ambiguous manifests fail before emitting wor
   }
 })
 
+test('diagnostic prefixes are incomplete by default and never invent a missing answer', () => {
+  const work = schedule('prefix', 1)
+  const choices = [[0, 0], []]
+  const records = [...replay(work, choices, 0, 1)]
+  const end = records.at(-1)!
+  assert.ok(end.type === 'end' && end.step === 1 && end.truncated && !end.winner)
+  assert.throws(() => [...replay(work, choices, 0)], /Missing or invalid action/)
+  assert.throws(() => [...replay(work, choices, 0, 4)], /Missing or invalid action/)
+  assert.throws(() => [...replay(work, choices, undefined, 1)], /single deal/)
+  assert.throws(() => [...replay(work, choices, 0, 0)], /rule step count/)
+})
+
 test('replay requires one complete manual policy trace per scheduled game', () => {
   const work = schedule('replay-a', 1)
   assert.equal(work.games, 2)

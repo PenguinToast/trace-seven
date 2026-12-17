@@ -80,6 +80,27 @@ class ManualTests(unittest.TestCase):
         self.assertEqual([h.digest() for h in d.hashes], [hashlib.sha256().digest()] * 2)
         self.assertFalse(proc.stdin.getvalue())
 
+    def test_interrupted_shadow_preserves_prefix_but_never_publishes_it_as_a_result(self):
+        config = dict(version=2, seed='failure', parallel=1, maxSteps=POLICY_LIMIT)
+        jobs = [dict(index=0, corp='net', runner='net')]
+        wire = (POLICY_MAGIC + 2).to_bytes(4, 'little') + frame([(0, observation(0))])[4:]
+        with tempfile.TemporaryDirectory() as root, patch('native.subprocess.Popen') as popen:
+            path = Path(root)/'0001.json'
+            path.write_text(json.dumps(dict(seed='failure', parallel=1, games=1, forced_passes=False)))
+            for action in (1, 0):
+                sim = Manual(path, 'unused', shadow=True)
+                proc = popen.return_value.__enter__.return_value
+                proc.stdout, proc.stdin = BytesIO(wire), BytesIO()
+                with self.assertRaises(EOFError):
+                    with sim(['bun', 'unused'], config, jobs, None) as d:
+                        d.receive(0)
+                        d.send(0, [action])
+                        d.receive(0)
+                self.assertIsNone(sim.trace)
+                self.assertIsNone(sim.digests)
+                self.assertEqual(json.loads(path.with_suffix('.failed.json').read_bytes()), [[1]])
+                self.assertFalse(path.with_suffix('.choices.json').exists())
+
     def test_manual_retry_requires_answers_even_if_hashes_drained(self):
         row = observation(1)
         config = dict(version=2, seed='retry', parallel=1, maxSteps=POLICY_LIMIT)
