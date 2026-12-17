@@ -247,6 +247,107 @@ mod tests {
         .unwrap()
     }
 
+    fn schedule() -> Workload {
+        let mut spec = teaching("starter");
+        spec.pairs.extend(teaching("boosted").pairs);
+        spec.parallel = 5;
+        spec.games = 8;
+        // Short R&D piles finish on different mandatory draws so replacements
+        // interleave ongoing deals. These synthetic pairs are shadow-only.
+        for (turns, [corp, _]) in spec.pairs.iter_mut().enumerate() {
+            corp.cards = [
+                ("hedge_fund".to_string(), 3),
+                ("palisade".to_string(), 3 - turns),
+            ]
+            .into();
+        }
+        spec
+    }
+
+    fn read(bytes: &mut &[u8]) -> u32 {
+        let (word, rest) = bytes.split_at(4);
+        *bytes = rest;
+        u32::from_le_bytes(word.try_into().unwrap())
+    }
+
+    #[test]
+    fn policy_uneven_shards_preserve_refill_order_and_every_wire_byte() {
+        let mut spec = schedule();
+        assert!(spec.pairs().is_err());
+        let pairs = spec.provisional_pairs().unwrap();
+        for (live, bypass) in [(false, false), (true, true)] {
+            spec.live_ice = live;
+            spec.forced_passes = bypass;
+            let session = policy::Session::new(&spec, &pairs, true);
+            let run = |threads| {
+                let mut output = vec![];
+                let first = [1, 0, 1, 0, 0].map(u32::to_le_bytes);
+                session
+                    .run(
+                        threads,
+                        first.as_flattened().chain(std::io::repeat(0)),
+                        &mut output,
+                    )
+                    .unwrap();
+                output
+            };
+            let serial = run(1);
+            assert!(serial == run(3), "worker count changed bytes");
+            let mut remaining = serial.as_slice();
+            let mut finished = vec![];
+            let mut saw_refill = false;
+            while !remaining.is_empty() {
+                assert_eq!(
+                    read(&mut remaining),
+                    0x37545005 + 4 * u32::from(live) + u32::from(bypass)
+                );
+                let size = read(&mut remaining) as usize;
+                let n = read(&mut remaining);
+                let done = read(&mut remaining);
+                let (mut frame, rest) = remaining.split_at(size);
+                remaining = rest;
+                for _ in 0..done {
+                    finished.push(read(&mut frame));
+                    assert_eq!(read(&mut frame), 1); // exhausted Corp deck
+                    let steps = read(&mut frame);
+                    if bypass {
+                        assert!(read(&mut frame) < steps);
+                    }
+                }
+                let mut deals = vec![];
+                for _ in 0..n {
+                    deals.push(read(&mut frame));
+                    let words = read(&mut frame) as usize;
+                    frame = &frame[2 * words..];
+                }
+                assert!(frame.is_empty());
+                assert_eq!(n == 0, remaining.is_empty());
+                saw_refill |= deals == [0, 5, 2, 6, 4];
+            }
+            assert!(saw_refill);
+            assert_eq!(finished[..2], [1, 3]);
+            finished.sort_unstable();
+            assert_eq!(finished, (0..8).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn policy_reject_bad_last_lane_or_short_reply_before_producing_another_frame() {
+        let spec = schedule();
+        let pairs = spec.provisional_pairs().unwrap();
+        let session = policy::Session::new(&spec, &pairs, true);
+        let words = [0, 0, 1, 0, 2].map(u32::to_le_bytes);
+        let answer = words.as_flattened();
+        for n in [answer.len(), answer.len() - 1] {
+            let mut output = vec![];
+            let error = session.run(3, &answer[..n], &mut output).unwrap_err();
+            if n == answer.len() {
+                assert_eq!(error, "Invalid policy index");
+            }
+            assert_eq!(output.len(), 16 + read(&mut &output[4..]) as usize);
+        }
+    }
+
     #[test]
     fn teaching_requires_exact_copy_counts_on_both_sides() {
         for tier in ["starter", "boosted"] {

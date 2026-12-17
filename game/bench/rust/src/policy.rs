@@ -2,6 +2,8 @@
 //! batches of menu indices. Keep game IDs and winners in the driver header.
 use super::Workload;
 use std::io::{Read, Write};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::thread;
 use trace7_sim::{
     catalog::Deck,
     game::{Action, Game},
@@ -16,7 +18,16 @@ struct Slot {
     previous: [Option<[i16; ACTION]>; 2],
     menu: Vec<Action>,
     actions: Vec<[i16; ACTION]>,
+    words: Vec<i16>,
+    answer: usize,
+    failure: Option<Failure>,
 }
+
+enum Failure {
+    Apply(&'static str),
+    Observe(String),
+}
+
 const MAGIC: u32 = 0x37545003;
 fn push(out: &mut Vec<u8>, words: &[u32]) {
     for w in words {
@@ -24,129 +35,270 @@ fn push(out: &mut Vec<u8>, words: &[u32]) {
     }
 }
 
+fn append_row(buf: &mut Vec<u8>, slot: &Slot) {
+    push(buf, &[slot.deal as u32, slot.words.len() as u32]);
+    // Grow once per row. On little-endian targets the compiler can turn
+    // these adjacent stores into a vector copy without a byte cast.
+    let start = buf.len();
+    buf.resize(start + slot.words.len() * 2, 0);
+    for (dst, word) in buf[start..].chunks_exact_mut(2).zip(&slot.words) {
+        dst.copy_from_slice(&word.to_le_bytes());
+    }
+}
+
+type Shard = Vec<Option<Slot>>;
+struct Worker {
+    request: SyncSender<Shard>,
+    result: Receiver<Shard>,
+}
+
+pub(super) struct Session<'a> {
+    spec: &'a Workload,
+    pairs: &'a [[Deck; 2]],
+    lists: Vec<Vec<[i16; 32]>>,
+    provisional: bool,
+}
+
+fn threads(setting: Option<&str>, width: usize) -> Result<usize, String> {
+    match setting.unwrap_or("1").parse::<usize>() {
+        Ok(n @ 1..=64) => Ok(n.min(width)),
+        _ => Err("TRACE7_POLICY_THREADS must be between 1 and 64".into()),
+    }
+}
+
 pub(super) fn stream(
     spec: &Workload,
     pairs: &[[Deck; 2]],
     provisional: bool,
-    mut input: impl Read,
-    mut output: impl Write,
+    input: impl Read,
+    output: impl Write,
 ) -> Result<(), String> {
-    let width = spec.parallel.min(spec.games);
-    let magic = MAGIC
-        + 4 * u32::from(spec.live_ice)
-        + 2 * u32::from(provisional)
-        + u32::from(spec.forced_passes);
-    let terminal = if spec.forced_passes { 4 } else { 3 };
-    let mut slots: Vec<Option<Slot>> = (0..width).map(|_| None).collect();
-    let lists: Vec<_> = pairs.iter().map(registrations).collect();
-    let mut encoder = Encoder::default();
-    let mut words = Vec::new();
-    let mut done = Vec::new();
-    let mut buf = Vec::new();
-    let mut next = 0;
-    loop {
-        for slot in &mut slots {
-            if slot.is_none() && next < spec.games {
-                let [corp, runner] = &pairs[next % pairs.len()];
-                let game = Game::new(&format!("{}/{}", spec.seed, next), corp, runner)?;
-                *slot = Some(Slot {
-                    deal: next,
-                    game,
-                    steps: 0,
-                    passes: 0,
-                    previous: [None; 2],
-                    menu: Vec::new(),
-                    actions: Vec::new(),
-                });
-                next += 1;
-            }
+    let setting = std::env::var_os("TRACE7_POLICY_THREADS");
+    let count = threads(
+        setting.as_ref().map(|s| s.to_str().unwrap_or("")),
+        spec.parallel.min(spec.games),
+    )?;
+    Session::new(spec, pairs, provisional).run(count, input, output)
+}
+
+impl<'a> Session<'a> {
+    pub(super) fn new(spec: &'a Workload, pairs: &'a [[Deck; 2]], provisional: bool) -> Self {
+        Self {
+            spec,
+            pairs,
+            lists: pairs.iter().map(registrations).collect(),
+            provisional,
         }
-        let n = slots.iter().flatten().count();
-        buf.clear();
-        push(
-            &mut buf,
-            &[magic, 0, n as u32, done.len() as u32 / terminal],
-        );
-        push(&mut buf, &done);
-        done.clear();
-        for row in slots.iter_mut().flatten() {
-            let g = &row.game;
-            if row.steps >= 6000 {
-                return Err(format!("Incomplete policy game {}", row.deal));
+    }
+
+    pub(super) fn run(
+        &self,
+        count: usize,
+        input: impl Read,
+        output: impl Write,
+    ) -> Result<(), String> {
+        thread::scope(|scope| {
+            let mut workers = Vec::new();
+            // One shard stays on the caller. Each other worker owns one
+            // contiguous shard during a tick and returns the same allocation.
+            // There is at most one job in flight per worker. Dropping the
+            // senders on any I/O or rules error also releases idle workers.
+            for _ in 1..count {
+                let (request, jobs) = sync_channel::<Shard>(1);
+                let (send, result) = sync_channel(1);
+                thread::Builder::new()
+                    .spawn_scoped(scope, move || {
+                        let mut encoder = Encoder::default();
+                        while let Ok(mut shard) = jobs.recv() {
+                            self.tick(&mut shard, &mut encoder);
+                            if send.send(shard).is_err() {
+                                break;
+                            }
+                        }
+                    })
+                    .map_err(|e| e.to_string())?;
+                workers.push(Worker { request, result });
             }
-            if row.menu.is_empty() {
-                g.actions(&mut row.menu);
+            self.drive(&workers, input, output)
+        })
+    }
+
+    fn drive(
+        &self,
+        workers: &[Worker],
+        mut input: impl Read,
+        mut output: impl Write,
+    ) -> Result<(), String> {
+        let spec = self.spec;
+        let width = spec.parallel.min(spec.games);
+        let count = workers.len() + 1;
+        let magic = MAGIC
+            + 4 * u32::from(spec.live_ice)
+            + 2 * u32::from(self.provisional)
+            + u32::from(spec.forced_passes);
+        let terminal = if spec.forced_passes { 4 } else { 3 };
+        let mut shards: Vec<Shard> = (0..count)
+            .map(|i| {
+                let len = width / count + usize::from(i < width % count);
+                (0..len).map(|_| None).collect()
+            })
+            .collect();
+        let mut encoder = Encoder::default();
+        let mut done = Vec::new();
+        let mut buf = Vec::new();
+        let mut next = 0;
+        loop {
+            // Only the coordinator assigns deal numbers, including when
+            // slots in different shards become vacant in the same batch.
+            for slot in shards.iter_mut().flatten() {
+                if next == spec.games {
+                    break;
+                }
+                if slot.is_none() {
+                    let [corp, runner] = &self.pairs[next % self.pairs.len()];
+                    let game = Game::new(&format!("{}/{}", spec.seed, next), corp, runner)?;
+                    *slot = Some(Slot {
+                        deal: next,
+                        game,
+                        steps: 0,
+                        passes: 0,
+                        previous: [None; 2],
+                        menu: Vec::new(),
+                        actions: Vec::new(),
+                        words: Vec::new(),
+                        answer: 0,
+                        failure: None,
+                    });
+                    next += 1;
+                }
             }
-            if row.menu.is_empty() {
-                return Err("Empty policy menu".into());
-            }
-            words.clear();
-            encoder.encode(
-                g,
-                &lists[row.deal % pairs.len()],
-                &row.menu,
-                row.previous[g.side as usize],
-                &mut words,
+            let n = shards.iter().flatten().flatten().count();
+            buf.clear();
+            push(
+                &mut buf,
+                &[magic, 0, n as u32, done.len() as u32 / terminal],
             );
-            if spec.live_ice {
-                encoder.enrich(g, &row.menu, &mut words)?;
-            }
-            std::mem::swap(&mut row.actions, &mut encoder.choices);
-            push(&mut buf, &[row.deal as u32, words.len() as u32]);
-            for &v in &words {
-                buf.extend(v.to_le_bytes())
-            }
-        }
-        let len = u32::try_from(buf.len() - 16).map_err(|_| "Policy frame too large")?;
-        buf[4..8].copy_from_slice(&len.to_le_bytes());
-        output
-            .write_all(&buf)
-            .and_then(|_| output.flush())
-            .map_err(|e| e.to_string())?;
-        if n == 0 {
-            return Ok(());
-        }
-        input
-            .read_exact(&mut buf[..4 * n])
-            .map_err(|e| e.to_string())?;
-        let choices = buf[..4 * n]
-            .chunks_exact(4)
-            .map(|word| u32::from_le_bytes(word.try_into().unwrap()) as usize);
-        if slots
-            .iter()
-            .flatten()
-            .zip(choices.clone())
-            .any(|(s, i)| i >= s.menu.len())
-        {
-            return Err("Invalid policy index".into());
-        }
-        for (slot, i) in slots.iter_mut().filter(|s| s.is_some()).zip(choices) {
-            let s = slot.as_mut().unwrap();
-            s.previous[s.game.side as usize] = Some(s.actions[i]);
-            if let Err(reason) = s.advance(i, spec.forced_passes) {
-                if !provisional
-                    || !(reason.starts_with("Unsupported ") || reason.starts_with("Unimplemented "))
-                {
-                    return Err(format!("deal {} step {}: {reason}", s.deal, s.steps));
+            push(&mut buf, &done);
+            done.clear();
+            for row in shards.iter_mut().flatten().flatten() {
+                // New slots have no pending observation. Continuing slots
+                // were projected in parallel immediately after their move.
+                if let Some(Failure::Observe(error)) = row.failure.take() {
+                    return Err(error);
                 }
-                // Code 2 retires this slot. Discard both seats and replay
-                // the same deal from the start in TypeScript.
-                eprintln!("shadow replay deal {} step {}: {reason}", s.deal, s.steps);
-                done.extend([s.deal as u32, 2, s.steps]);
+                if row.words.is_empty() {
+                    self.observe(row, &mut encoder)?;
+                }
+                append_row(&mut buf, row);
+            }
+            let len = u32::try_from(buf.len() - 16).map_err(|_| "Policy frame too large")?;
+            buf[4..8].copy_from_slice(&len.to_le_bytes());
+            output
+                .write_all(&buf)
+                .and_then(|_| output.flush())
+                .map_err(|e| e.to_string())?;
+            if n == 0 {
+                return Ok(());
+            }
+            input
+                .read_exact(&mut buf[..4 * n])
+                .map_err(|e| e.to_string())?;
+            // Validate the whole reply before any game advances.
+            for (row, word) in shards
+                .iter_mut()
+                .flatten()
+                .flatten()
+                .zip(buf[..4 * n].chunks_exact(4))
+            {
+                let i = u32::from_le_bytes(word.try_into().unwrap()) as usize;
+                if i >= row.menu.len() {
+                    return Err("Invalid policy index".into());
+                }
+                row.answer = i;
+            }
+            if n < width && n <= count {
+                // One long game can outlive the rest by thousands of prompts.
+                // Avoid waking the entire pool for a sparse final batch.
+                for shard in &mut shards {
+                    self.tick(shard, &mut encoder);
+                }
+            } else {
+                for (worker, shard) in workers.iter().zip(&mut shards[1..]) {
+                    worker
+                        .request
+                        .send(std::mem::take(shard))
+                        .map_err(|_| "Policy worker stopped")?;
+                }
+                self.tick(&mut shards[0], &mut encoder);
+                for (worker, shard) in workers.iter().zip(&mut shards[1..]) {
+                    *shard = worker.result.recv().map_err(|_| "Policy worker stopped")?;
+                }
+            }
+            // Commit errors and terminals in wire order, not finish order.
+            // All action errors precede observation errors on the next frame.
+            for slot in shards.iter_mut().flatten() {
+                let Some(s) = slot else { continue };
+                let outcome = if let Some(Failure::Apply(reason)) = s.failure {
+                    if !self.provisional
+                        || !(reason.starts_with("Unsupported ")
+                            || reason.starts_with("Unimplemented "))
+                    {
+                        return Err(format!("deal {} step {}: {reason}", s.deal, s.steps));
+                    }
+                    // Retire both seats for full replay in TypeScript.
+                    eprintln!("shadow replay deal {} step {}: {reason}", s.deal, s.steps);
+                    2
+                } else if let Some(side) = s.game.winner {
+                    side as u32
+                } else {
+                    continue;
+                };
+                done.extend([s.deal as u32, outcome, s.steps]);
                 if spec.forced_passes {
                     done.push(s.passes);
                 }
                 *slot = None;
-                continue;
-            }
-            if let Some(side) = s.game.winner {
-                done.extend([s.deal as u32, side as u32, s.steps]);
-                if spec.forced_passes {
-                    done.push(s.passes);
-                }
-                *slot = None;
             }
         }
+    }
+
+    fn tick(&self, shard: &mut Shard, encoder: &mut Encoder) {
+        for s in shard.iter_mut().flatten() {
+            s.previous[s.game.side as usize] = Some(s.actions[s.answer]);
+            if let Err(reason) = s.advance(s.answer, self.spec.forced_passes) {
+                s.failure = Some(Failure::Apply(reason));
+            } else if s.game.winner.is_none()
+                && let Err(e) = self.observe(s, encoder)
+            {
+                s.failure = Some(Failure::Observe(e));
+            }
+        }
+    }
+
+    fn observe(&self, row: &mut Slot, encoder: &mut Encoder) -> Result<(), String> {
+        let g = &row.game;
+        if row.steps >= 6000 {
+            return Err(format!("Incomplete policy game {}", row.deal));
+        }
+        if row.menu.is_empty() {
+            g.actions(&mut row.menu);
+        }
+        if row.menu.is_empty() {
+            return Err("Empty policy menu".into());
+        }
+        row.words.clear();
+        encoder.encode(
+            g,
+            &self.lists[row.deal % self.lists.len()],
+            &row.menu,
+            row.previous[g.side as usize],
+            &mut row.words,
+        );
+        if self.spec.live_ice {
+            encoder.enrich(g, &row.menu, &mut row.words)?;
+        }
+        std::mem::swap(&mut row.actions, &mut encoder.choices);
+        Ok(())
     }
 }
 
@@ -168,5 +320,19 @@ impl Slot {
             self.menu.clear();
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn thread_setting_defaults_to_serial_and_is_bounded_by_active_lanes() {
+        assert_eq!(threads(None, 3).unwrap(), 1);
+        assert_eq!(threads(Some("4"), 3).unwrap(), 3);
+        for n in ["", "-1", "0", "65", "auto"] {
+            assert!(threads(Some(n), 3).is_err());
+        }
     }
 }

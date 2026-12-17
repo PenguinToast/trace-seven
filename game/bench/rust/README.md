@@ -403,3 +403,29 @@ Fresh `port-u` with the same scheduling recipe and compact 3 produced 415 matche
 Add `--stream-audit` to `native.py --audit-workers N` to replay each complete game in the first available reference worker. A retired game only enters the audit after it plays through from the beginning in TypeScript. Its original deal ID and new choices replace the provisional ones. Require all worker exits, submitted choices, input schedule and ordered replay evidence to match before entering PPO. With streaming, `audit_s` measures the final wait. Much of the verification work takes place during `native_s`. Compare total time as well.
 
 The optional `--pump-gae` uses the same actor-credit experiment as the full learner. With eight deals from `policy_probe.ts --seed stream-a --per-pool 4`, compact 3, forced Continue bypass, that flag, two Bun workers and one CPU PPO epoch, streaming matched the sequential check on every choice, game digest, winner, policy parameter and optimizer tensor. Both counted 109 eligible windows among 1,178 voluntary Runner decisions.
+
+### Replaying the policy protocol without inference
+
+Set `TRACE7_POLICY_THREADS` to an integer from 1 to 64 (default 1) to parallelize the native policy transport. The pool is capped by active capacity. The caller handles one shard, assigns new deals in slot order and validates each entire response before dispatching any action. Workers reuse encoders. The caller drains small trailing batches locally. Game IDs, recurrent observation history and output ordering stay stable.
+
+```powershell
+python -B bench/rust/policy_bench.py .neural/check-scratch/0000.json --exe bench/rust/target/release/trace7-sim.exe --threads 1 2 4 6 --repeat 5
+python -B bench/rust/policy_bench.py .neural/check-scratch/0000.json --exe bench/rust/target/release/trace7-sim.exe --threads 1 6 --repeat 2 --bun bun
+```
+
+Supply a complete audited iteration reproducible on the native engine with its adjacent choices and audit files. An untimed native pass checks every per-game digest. Timed passes check all terminal rows and the ordered frame hash, excluding only the runtime-specific magic number. The clock includes process launch, rules, observations, pipes, hashing and shutdown. Response construction, inference and learning are excluded. Warm rates use the middle 80% of requests. A decision requires multiple legal options. This distinction matters when many visits are forced.
+
+On the 96-pair compact 3 `shadow-a` transcripts at 65,536 games with forced Continue bypass, Scratch made 27,843 choices in 106,079 rules steps, Imitation 45,836 in 82,985. Medians from five native repetitions per thread setting follow. Every frame and outcome agreed. Timings vary under concurrent training.
+
+| Lane | Threads | Wall s | Games/s | Decisions/s | Warm decisions/s |
+|---|---:|---:|---:|---:|---:|
+| Scratch | 1 | 0.326 | 294 | 85,380 | 103,508 |
+| Scratch | 2 | 0.272 | 353 | 102,364 | 135,886 |
+| Scratch | 4 | 0.279 | 345 | 99,921 | 139,661 |
+| Scratch | 6 | 0.262 | 367 | 106,351 | 151,455 |
+| Imitation | 1 | 0.333 | 288 | 137,505 | 147,352 |
+| Imitation | 2 | 0.260 | 370 | 176,573 | 200,010 |
+| Imitation | 4 | 0.263 | 365 | 174,300 | 202,197 |
+| Imitation | 6 | 0.250 | 384 | 183,398 | 214,466 |
+
+A separate two-pass check interleaving Bun 1.4.4 with one and six Rust threads also matched. Single-process Bun took 25.08 and 26.02 seconds for Scratch and Imitation respectively (3.84 and 3.74 games/s, 1,112 and 1,783 decisions/s, 1,138 and 1,848 warm decisions/s). Six Rust threads took 0.274 and 0.279 seconds. These are replay speeds for the manual timing protocol. A full trainer also runs the policy, packs trajectories, verifies mixed games and learns.
