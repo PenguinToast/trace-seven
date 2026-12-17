@@ -9,13 +9,14 @@ import { type Deck, validate } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { canPair } from '../../lists.ts'
 import type { Side, View } from '../../types.ts'
-import { compact, forcedPasses, words } from './tensor.ts'
+import { observation, forcedPasses, words } from './tensor.ts'
 
 export type Workload = {
   seed: string
   games: number
   pairs: [Deck, Deck][]
   forced_passes?: boolean
+  live_ice?: boolean
 }
 
 export type Request = { deal: number; choices: number[]; complete: boolean }
@@ -30,6 +31,7 @@ export function auditor(spec: Workload) {
   if (!spec || typeof spec.seed !== 'string' || !spec.seed ||
       !Number.isSafeInteger(spec.games) || spec.games < 1 || spec.games > 0xffffffff ||
       !Array.isArray(spec.pairs) || !spec.pairs.length ||
+      (spec.live_ice !== undefined && typeof spec.live_ice !== 'boolean') ||
       (spec.forced_passes !== undefined && typeof spec.forced_passes !== 'boolean'))
     throw Error('Invalid audit workload')
   for (const pair of spec.pairs) {
@@ -56,7 +58,7 @@ export function auditor(spec: Workload) {
       const side = game.actingSeat, v = view ?? game.project(side)
       if (!Number.isSafeInteger(choice) || choice < 0 || choice >= v.actions.length)
         throw Error('Invalid audit choice for deal ' + deal + ' at step ' + steps)
-      const row = compact(v, side === 'corp' ? runner.cards : corp.cards, previous[side])
+      const row = observation(v, side === 'corp' ? runner.cards : corp.cards, previous[side], spec.live_ice)
       const packed = words(row)
       const bytes = Buffer.from(packed.buffer, packed.byteOffset, packed.byteLength)
       word.writeUInt32LE(bytes.length)

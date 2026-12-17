@@ -50,6 +50,8 @@ pub struct Abilities {
     // None identifies Loup, Some(i) is a particular installed Audrey.
     access_order: Vec<Option<usize>>,
     pub(crate) ob: Option<ob::Offer>,
+    // Install-and-rez can be nested inside an Excavator trigger outside a run.
+    pub(crate) ob_rez: Option<ob::Offer>,
     swap: Option<tao::Swap>,
     pub(crate) bangun: Option<crate::servers::Site>,
     pub(crate) top: Option<top::Stage>,
@@ -190,7 +192,7 @@ pub fn before_breach(g: &mut Game) -> bool {
         && g.identity.runner_used != Some(g.serial)
         && g.run
             .as_ref()
-            .is_some_and(|r| matches!(r.access_server(), "rd" | "hq") && !r.broke)
+            .is_some_and(|r| !r.standalone && matches!(r.access_server(), "rd" | "hq") && !r.broke)
     {
         g.phase = Phase::Identity;
         return true;
@@ -303,9 +305,15 @@ pub fn check_tag_install(g: &Game) -> Result<(), &'static str> {
 }
 
 pub fn take_tag(g: &mut Game) -> Result<bool, &'static str> {
+    take_tags(g, 1)
+}
+
+/// Becoming tagged is checked before the whole packet. A reaction sees
+/// every tag from the packet, and fires at most once for that packet.
+pub(crate) fn take_tags(g: &mut Game, count: u8) -> Result<bool, &'static str> {
     let install = crate::rig::tags::eligible(g);
     let reality = corp(g) == REALITY && g.identity.corp_used != Some(g.serial);
-    g.tags += 1;
+    g.tags = g.tags.checked_add(count).ok_or("Too many tags")?;
     if install && crate::rig::tags::interrupt(g, reality)? {
         return Ok(true);
     }
@@ -408,6 +416,12 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
         return Ok(());
     }
     g.side = Side::Corp;
+    if g.servers
+        .agenda_id()
+        .is_some_and(|id| card(id).id == "send_a_message")
+    {
+        return crate::corp::finish_agenda(g);
+    }
     if g.run.as_ref().is_some_and(|r| r.stolen_focus.is_some()) {
         g.side = Side::Runner;
         return crate::run::next(g);

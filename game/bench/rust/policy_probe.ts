@@ -8,7 +8,7 @@ import type { Deck } from '../../catalog.ts'
 import { matchups } from '../neural/decks.ts'
 import { trace } from './oracle.ts'
 
-type Schedule = { seed: string; games: number; parallel: number; pairs: [Deck, Deck][]; forced_passes?: boolean }
+type Schedule = { seed: string; games: number; parallel: number; pairs: [Deck, Deck][]; forced_passes?: boolean; live_ice?: boolean }
 
 export function schedule(seed: string, perPool: number): Schedule {
   if (!seed || !Number.isSafeInteger(perPool) || perPool < 1) throw Error('Invalid policy schedule')
@@ -32,7 +32,7 @@ export function* replay(work: Schedule, choices: number[][]) {
     const actions = choices[index]
     if (!Array.isArray(actions) || !actions.length || actions.length > 6000) throw Error('Invalid length for game ' + index)
     let i = 0
-    const options = { seed, index, mode: 'policy' as const, limit: 6000, tensors: true }
+    const options = { seed, index, mode: 'policy' as const, limit: 6000, tensors: true, liveIce: work.live_ice }
     for (const row of trace(pairs[index], options, view => {
       const a = actions[i++]
       if (!Number.isSafeInteger(a) || !view.actions[a]) throw Error('Missing or invalid action in game ' + index + ' at step ' + (i - 1))

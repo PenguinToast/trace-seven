@@ -209,7 +209,21 @@ pub fn projection(g: &Game, rig: &mut Value) {
     }
 }
 
+fn only_breakers(g: &Game) -> bool {
+    g.delayed
+        .lockdown
+        .is_some_and(|id| card(id).id == "next_activation_command")
+}
+
 pub(crate) fn may_break(g: &Game, slot: usize) -> bool {
+    if only_breakers(g)
+        && !card(g.rig.pieces[slot].id)
+            .subtypes
+            .iter()
+            .any(|s| s == "icebreaker")
+    {
+        return false;
+    }
     g.run.as_ref().is_none_or(|r| {
         !r.no_break.contains(&slot)
             && !r
@@ -545,6 +559,7 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
                 "bran_1_0" | "hakarl_1_0" | "ansel_1_0" | "ansel_2_0" | "bumi_1_0" | "tyr"
             )
             || fee.is_some_and(|n| pool >= n))
+        && !only_breakers(g)
         && !crate::rig::hosts::attached(g, e.site, "hush")
     {
         emit(Action {
@@ -1740,6 +1755,26 @@ mod tests {
         g.apply(rows[1]).unwrap();
         assert_eq!(current(&g).broken, 3);
         assert!(g.rig.pieces.is_empty());
+    }
+
+    #[test]
+    fn next_activation_restricts_tools_and_bioroid_clicks_but_preserves_breakers() {
+        let mut g = encounter("bran_1_0", &["endurance", "cleaver"]);
+        g.rig.pieces[0].power = Some(4);
+        g.clicks[1] = 2;
+        assert!(menu(&g).iter().any(|a| a.kind == "runner-ability"));
+        assert!(
+            menu(&g)
+                .iter()
+                .any(|a| a.rig == Some(0) && a.break_count.is_some())
+        );
+        g.delayed.lockdown = Some(id("next_activation_command").unwrap());
+        assert!(
+            !menu(&g)
+                .iter()
+                .any(|a| a.kind == "runner-ability" || a.rig == Some(0))
+        );
+        assert!(may_break(&g, 1));
     }
 
     #[test]

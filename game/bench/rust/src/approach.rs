@@ -55,12 +55,18 @@ pub(crate) fn swap_ice(g: &mut Game, first: Site, second: Site) {
     }
 }
 
-pub(crate) fn thunderbolt(g: &mut Game, site: Site) -> Result<(), &'static str> {
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ThunderOrder {
+    Choose(Site),
+    AfterIce(u32),
+}
+
+pub(crate) fn thunderbolt(g: &mut Game, site: Site) -> Result<bool, &'static str> {
     use crate::servers::roots::active;
-    if card(g.identities[0]).id != "thunderbolt_armaments_peace_through_power"
+    if crate::identity::text(g, Side::Corp) != "thunderbolt_armaments_peace_through_power"
         || g.run.as_ref().is_none_or(|r| r.ended || r.standalone)
     {
-        return Ok(());
+        return Ok(false);
     }
     let p = g.servers.get(site).ok_or("Missing Thunderbolt target")?;
     if !card(p.id)
@@ -68,10 +74,10 @@ pub(crate) fn thunderbolt(g: &mut Game, site: Site) -> Result<(), &'static str> 
         .iter()
         .any(|s| matches!(s.as_str(), "ap" | "destroyer"))
     {
-        return Ok(());
+        return Ok(false);
     }
     if g.phase != Phase::ApproachIce
-        || brasilia::intrinsic(g, site)
+        || g.run.as_ref().unwrap().thunder_order.is_some()
         || active(g, Some(site.0), "brasilia_government_grid")
         || active(g, None, "working_prototype")
         || active(g, None, "cybersand_harvester")
@@ -81,12 +87,47 @@ pub(crate) fn thunderbolt(g: &mut Game, site: Site) -> Result<(), &'static str> 
     {
         return Err("Unsupported simultaneous or nested Thunderbolt rez");
     }
+    if brasilia::intrinsic(g, site) {
+        if !matches!(card(p.id).id.as_str(), "hakarl_1_0" | "anemone" | "hafrun")
+            || crate::rig::hosts::attached(g, site, "saci")
+        {
+            return Err("Unsupported Thunderbolt order with this rez ability");
+        }
+        g.run.as_mut().unwrap().thunder_order = Some(ThunderOrder::Choose(site));
+        g.phase = Phase::IceRez;
+        g.side = Side::Corp;
+        return Ok(true);
+    }
+    grant(g, p.instance)?;
+    Ok(false)
+}
+
+fn thunder_prompt(g: &Game) -> Option<Site> {
+    match g.run.as_ref()?.thunder_order? {
+        ThunderOrder::Choose(site) => Some(site),
+        ThunderOrder::AfterIce(_) => None,
+    }
+}
+
+// A printed on-rez ability can ask another question. Wait for that answer
+// before adding the granted row to the same physical copy.
+pub(crate) fn finish_thunderbolt(g: &mut Game) -> Result<(), &'static str> {
+    if g.phase == Phase::ApproachIce
+        && let Some(ThunderOrder::AfterIce(instance)) = g.run.as_ref().and_then(|r| r.thunder_order)
+    {
+        g.run.as_mut().unwrap().thunder_order = None;
+        grant(g, instance)?;
+    }
+    Ok(())
+}
+
+fn grant(g: &mut Game, instance: u32) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
-    if r.extra_rows(p.instance) >= 31 {
+    if r.extra_rows(instance) >= 31 {
         return Err("Too many Thunderbolt subroutines");
     }
-    r.boosted_ice.push(p.instance);
-    r.thunderbolt.push(p.instance);
+    r.boosted_ice.push(instance);
+    r.thunderbolt.push(instance);
     Ok(())
 }
 
@@ -188,8 +229,20 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             g.phase = Phase::IceRez;
         }
         "ping" => {
+            let message = g.phase == Phase::Agenda
+                && g.servers
+                    .agenda_id()
+                    .is_some_and(|id| card(id).id == "send_a_message");
             let nested = g.phase != Phase::ApproachIce;
             if crate::identity::take_tag(g)? {
+                // The agenda itself owns this continuation. An approach-ice
+                // prompt here would hide the interrupted breach.
+                if message && g.phase == Phase::Identity {
+                    if let Some(run) = &mut g.run {
+                        run.stolen_focus = g.servers.agenda_id();
+                    }
+                    return Ok(());
+                }
                 if nested {
                     return Err("Unsupported nested tag bonus on rez");
                 }
@@ -248,7 +301,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
 }
 
 pub(crate) fn rez_focus(g: &Game) -> Value {
-    if harmonic::ordering(g) {
+    if thunder_prompt(g).is_some() || harmonic::ordering(g) {
         return Value::Null;
     }
     if let Some(prompt) = mitra::current(g) {
@@ -274,6 +327,16 @@ pub(crate) fn rez_focus(g: &Game) -> Value {
         .projection(site.0.starts_with("remote"), Some(Side::Corp));
     let server = g.servers.iter().find(|s| s.id == site.0).unwrap();
     face["strength"] = serde_json::json!(server.ice_strength(g, site.2, server.rime_bonus()));
+    if let Some(run) = &g.run
+        && !crate::rig::hosts::attached(g, site, "hush")
+    {
+        for _ in 0..run.extra_rows(g.servers.get(site).unwrap().instance) {
+            face["subs"]
+                .as_array_mut()
+                .unwrap()
+                .push(serde_json::json!([0, 0]));
+        }
+    }
     crate::rig::hosts::project_ice(g, site, &mut face, &mut g.rig.projection());
     face
 }
@@ -297,6 +360,25 @@ fn trojans(g: &Game) -> Vec<Action> {
 pub(crate) fn rez_options(g: &Game, out: &mut Vec<Action>) {
     if harmonic::ordering(g) {
         return harmonic::order_options(g, out);
+    }
+    if let Some(site) = thunder_prompt(g) {
+        let ice = Action {
+            kind: "choice",
+            purpose: Some("order"),
+            trigger: Some("rez"),
+            site: Some(site),
+            id: Some(g.servers.get(site).unwrap().id),
+            ..Action::default()
+        };
+        out.extend([
+            ice,
+            Action {
+                site: None,
+                id: Some(g.identities[0]),
+                ..ice
+            },
+        ]);
+        return;
     }
     if let Some(prompt) = mitra::current(g) {
         return prompt.options(g, out);
@@ -448,6 +530,17 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if harmonic::ordering(g) {
         return harmonic::order(g, a);
     }
+    if let Some(site) = thunder_prompt(g) {
+        let instance = g.servers.get(site).unwrap().instance;
+        g.phase = Phase::ApproachIce;
+        if a.site.is_some() {
+            g.run.as_mut().unwrap().thunder_order = Some(ThunderOrder::AfterIce(instance));
+        } else {
+            g.run.as_mut().unwrap().thunder_order = None;
+            grant(g, instance)?;
+        }
+        return on_rez(g, site);
+    }
     if let Some(prompt) = mitra::current(g) {
         return prompt.choose(g, a);
     }
@@ -536,7 +629,12 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.servers.rez_offer = None;
         g.phase = Phase::ApproachIce;
         sacrifice::choose(g, site, a)?;
-        if let Some(offer) = g.run.as_mut().and_then(|r| r.ob_rez.take()) {
+        if let Some(offer) = g
+            .run
+            .as_mut()
+            .and_then(|r| r.ob_rez.take())
+            .or_else(|| g.identity.ob_rez.take())
+        {
             return crate::identity::ob::resume(g, offer);
         }
         return Ok(());
@@ -628,7 +726,11 @@ pub fn start(g: &mut Game) {
     g.passed = false;
     // Initiation keeps the original position through both players' windows.
     // If a sacrifice removed that position, movement starts inside the ice.
-    g.phase = if location(g).is_none_or(|site| g.servers.get(site).is_none()) {
+    let approached = location(g)
+        .and_then(|site| g.servers.get(site))
+        .map(|p| p.instance);
+    g.run.as_mut().unwrap().approached_ice = approached;
+    g.phase = if approached.is_none() {
         g.run.as_mut().unwrap().position = 0;
         Phase::Movement
     } else {
@@ -640,6 +742,7 @@ pub fn start(g: &mut Game) {
 pub fn inward(g: &mut Game) -> Result<(), &'static str> {
     let run = g.run.as_mut().unwrap();
     run.encounter = None;
+    run.approached_ice = None;
     run.vacated = false;
     run.position = run.position.saturating_sub(1);
     g.side = Side::Runner;
@@ -1083,6 +1186,43 @@ mod tests {
         assert_eq!((g.phase, g.side), (Phase::ApproachIce, Side::Corp));
         assert_eq!(g.credits[0], before - 1);
         assert_eq!(g.servers.sites[2].ice.len(), 2);
+    }
+
+    #[test]
+    fn thunderbolt_rez_order_changes_when_the_new_subroutine_is_visible() {
+        let mut g = approach(false);
+        g.identities[0] = id("thunderbolt_armaments_peace_through_power").unwrap();
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        let site = ("rd", true, 1);
+        let mut ice = installed("anemone");
+        ice.instance = 84;
+        *g.servers.get_mut(site).unwrap() = ice;
+        pass(&mut g);
+        g.apply(
+            menu(&g)
+                .into_iter()
+                .find(|a| a.kind == "rez" && a.site == Some(site))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(menu(&g).len(), 2);
+        for order in menu(&g) {
+            let mut b = g.clone();
+            b.apply(order).unwrap();
+            assert_eq!(
+                rez_focus(&b)["subs"].as_array().unwrap().len(),
+                if order.site.is_some() { 1 } else { 2 }
+            );
+            b.apply(
+                menu(&b)
+                    .into_iter()
+                    .find(|a| a.mode == Some("decline"))
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(b.run.as_ref().unwrap().extra_rows(84), 1);
+            assert_eq!(b.phase, Phase::ApproachIce);
+        }
     }
 
     #[test]
@@ -1702,6 +1842,23 @@ mod tests {
         );
         assert_eq!(
             crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "movement"
+        );
+        let mut branch = g.clone();
+        branch.identities[0] = id("leo_construction_labor_solutions").unwrap();
+        let mut bran = installed("bran_1_0");
+        bran.rezzed = true;
+        branch.servers.sites[1].ice[0] = bran;
+        branch
+            .apply(
+                menu(&branch)
+                    .into_iter()
+                    .find(|a| a.id == Some(branch.identities[0]))
+                    .unwrap(),
+            )
+            .unwrap();
+        assert_eq!(
+            crate::tensor::run_phase(&branch, branch.run.as_ref().unwrap()),
             "movement"
         );
         pass(&mut g);

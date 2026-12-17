@@ -3,7 +3,7 @@ import { readFileSync, readSync, writeSync } from 'node:fs'
 import type { Deck } from '../../catalog.ts'
 import type { Side, View } from '../../types.ts'
 import { Match } from '../../engine.ts'
-import { POLICY_MAGIC, compact, forcedPasses, words } from './tensor.ts'
+import { POLICY_MAGIC, observation, forcedPasses, words } from './tensor.ts'
 
 interface Slot {
   id: number
@@ -13,7 +13,7 @@ interface Slot {
   game: Match
   previous: Partial<Record<Side, number[]>>
 }
-const spec: { seed: string; games: number; parallel: number; pairs: [Deck, Deck][]; forced_passes?: boolean; ordinals?: number[] } =
+const spec: { seed: string; games: number; parallel: number; pairs: [Deck, Deck][]; forced_passes?: boolean; live_ice?: boolean; ordinals?: number[] } =
   JSON.parse(readFileSync(process.argv[2], 'utf8'))
 const lanes = Array<Slot | undefined>(Math.min(spec.games, spec.parallel)).fill(undefined)
 const timing = { corp: { manualWindows: true }, runner: { manualWindows: true } }
@@ -40,7 +40,7 @@ while (true) {
     const { game, previous, id } = slot
     const [corp, runner] = spec.pairs[id % spec.pairs.length]
     const side = game.actingSeat, v = slot.view ?? game.project(side)
-    const row = compact(v, side === 'corp' ? runner.cards : corp.cards, previous[side])
+    const row = observation(v, side === 'corp' ? runner.cards : corp.cards, previous[side], spec.live_ice)
     const packed = words(row)
     rows.push(Buffer.from(Uint32Array.of(id, packed.length).buffer), Buffer.from(packed.buffer))
     dispatch.push(choice => {
@@ -62,7 +62,7 @@ while (true) {
     })
   }
   const n = dispatch.length
-  const magic = POLICY_MAGIC + Number(!!spec.forced_passes)
+  const magic = POLICY_MAGIC + 4 * Number(!!spec.live_ice) + Number(!!spec.forced_passes)
   const terminal = spec.forced_passes ? 4 : 3
   const packet = Buffer.concat([Buffer.from(Uint32Array.of(magic, 0, n, done.length / terminal, ...done).buffer), ...rows])
   packet.writeUInt32LE(packet.length - 16, 4)

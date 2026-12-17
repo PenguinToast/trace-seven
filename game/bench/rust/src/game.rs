@@ -654,6 +654,7 @@ impl Game {
         }
         if self.phase == Phase::ApproachIce {
             crate::approach::brasilia::resume(self)?;
+            crate::approach::finish_thunderbolt(self)?;
         }
         // The active Runner's run-start reactions can take several actions.
         // Offer Corp triggers only after priority returns to initiation.

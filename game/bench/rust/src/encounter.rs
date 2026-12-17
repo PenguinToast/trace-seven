@@ -225,27 +225,6 @@ pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
 
 fn enter(g: &mut Game, site: Site, outer: Option<Box<Encounter>>) -> Result<(), &'static str> {
     let ice = g.servers.get(site).ok_or("Missing encountered ice")?.id;
-    if g.delayed
-        .lockdown
-        .is_some_and(|id| card(id).id == "next_activation_command")
-        && (matches!(
-            card(ice).id.as_str(),
-            "bran_1_0"
-                | "hakarl_1_0"
-                | "ansel_1_0"
-                | "ansel_2_0"
-                | "bumi_1_0"
-                | "tyr"
-                | "n_pot"
-                | "f2p"
-        ) || g
-            .rig
-            .pieces
-            .iter()
-            .any(|p| !card(p.id).subtypes.iter().any(|s| s == "icebreaker")))
-    {
-        return Err("Unsupported non-breaker abilities under NEXT Activation Command");
-    }
     let name = card(ice).id.as_str();
     let p = g.servers.get(site).unwrap();
     let server = g.servers.iter().find(|s| s.id == site.0).unwrap();
@@ -1189,7 +1168,7 @@ pub(crate) fn prevented(g: &mut Game) -> Result<(), &'static str> {
 
 // Forced encounters can be nested inside the first ice at the chosen server.
 // Bankhar applies only while that original encounter and resource are live.
-fn bankhar(g: &Game) -> bool {
+pub(crate) fn bankhar(g: &Game) -> bool {
     let mut current = Some(current(g));
     while let Some(e) = current {
         if e.bankhar
@@ -1616,8 +1595,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 }
             }
             ("cloud_eater", 1) => {
-                g.tags += 1;
-                if crate::identity::take_tag(g)? {
+                if crate::identity::take_tags(g, 2)? {
                     return Ok(());
                 }
             }
@@ -2049,7 +2027,9 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
         g.phase = Phase::Movement;
         return Ok(());
     }
-    if current(g).fired == 0 {
+    // The Cloud Eater end choice can still grant tags when every sub was
+    // broken. In that case priority is already over.
+    if current(g).fired == 0 && !current(g).cloud_offered {
         g.phase = Phase::EncounterIce;
         g.passed = false;
         return Ok(());
@@ -2496,6 +2476,45 @@ mod tests {
     }
 
     #[test]
+    fn konjin_into_boto_either_ends_the_run_or_returns_after_both_trash_offers() {
+        let mut g = before_run("konjin", &["cleaver", "carmen", "sure_gamble"]);
+        g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
+        let operation = id("hedge_fund").unwrap();
+        g.deal.corp.hand = vec![operation];
+        let mut inner = g.servers.sites[0].ice[0].clone();
+        inner.id = id("boto").unwrap();
+        inner.instance = 2;
+        g.servers.sites[1].ice.push(inner);
+        let mut g = begin(g);
+        select(&mut g, |a| a.contribution == Some(0));
+        select(&mut g, |a| a.contribution == Some(1));
+        select(&mut g, |a| a.site == Some(("rd", true, 0)));
+        fire(&mut g);
+        assert_eq!(g.deal.runner.hand.len(), 1);
+        assert_eq!(g.samples.as_deref(), Some([3, 2].as_slice()));
+        let power = g.servers.clone_power;
+        for _ in 0..2 {
+            assert_eq!(g.side, Side::Corp);
+            assert_eq!(current(&g).site, ("rd", true, 0));
+            let mut paid = g.clone();
+            select(&mut paid, |a| a.hand == Some(0));
+            assert!(paid.run.is_none());
+            assert_eq!(paid.phase, Phase::Response);
+            assert_eq!(paid.discard[0], [operation]);
+            assert_eq!(paid.archives_public, [false]);
+            assert_eq!(paid.servers.clone_power, power + 1);
+            select(&mut g, |a| a.mode == Some("decline"));
+        }
+        assert_eq!(g.deal.corp.hand, [operation]);
+        assert_eq!(current(&g).site, ("hq", true, 0));
+        assert_eq!(g.run.as_ref().unwrap().passed_ice, 0);
+        assert_eq!(g.servers.clone_power, power);
+        fire(&mut g);
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.run.as_ref().unwrap().passed_ice, 1);
+    }
+
+    #[test]
     fn konjin_keeps_the_corp_bid_sealed_until_both_sides_commit() {
         let g = encounter("konjin", &[]);
         assert_eq!(current(&g).count, 0);
@@ -2543,6 +2562,47 @@ mod tests {
         assert_eq!(menu(&g)[0].id, id("sure_gamble").ok());
         select(&mut g, |a| a.mode == Some("decline"));
         assert_eq!(g.phase, Phase::Movement);
+    }
+
+    #[test]
+    fn cloud_eater_grants_both_tags_before_sebastiao_and_delays_damage_until_install() {
+        let mut g = before_run(
+            "cloud_eater",
+            &[
+                "dr_nuka_vrolyck",
+                "sure_gamble",
+                "sure_gamble",
+                "sure_gamble",
+            ],
+        );
+        g.identities[1] = id("sebastiao_souza_pessoa_activist_organizer").unwrap();
+        g.servers.sites[0].ice[0].extra.cloud_eater_rez = Some(g.serial);
+        let mut g = begin(g);
+        let mut broken = g.clone();
+        fire(&mut g);
+        assert_eq!(
+            (g.tags, g.phase, current(&g).fired),
+            (2, Phase::RigChoice, 3)
+        );
+        assert!(g.samples.as_ref().unwrap().is_empty());
+        assert!(g.discard[1].is_empty());
+        assert_eq!(g.deal.runner.hand.len(), 4);
+        select(&mut g, |a| a.hand == Some(0));
+        assert_eq!(g.rig.pieces[0].id, id("dr_nuka_vrolyck").unwrap());
+        assert_eq!(g.discard[1], [id("sure_gamble").unwrap(); 3]);
+        assert_eq!(current(&g).fired, 7);
+        select(&mut g, |a| a.mode == Some("tags"));
+        assert_eq!((g.tags, g.phase), (4, Phase::Movement));
+
+        // If no subs fire the optional two tags at encounter end are the
+        // first packet. Finishing the install must not reopen priority.
+        current_mut(&mut broken).broken = 7;
+        fire(&mut broken);
+        select(&mut broken, |a| a.mode == Some("tags"));
+        assert_eq!((broken.tags, broken.phase), (2, Phase::RigChoice));
+        select(&mut broken, |a| a.mode == Some("decline"));
+        assert_eq!(broken.phase, Phase::Movement);
+        assert!(broken.discard[1].is_empty());
     }
 
     #[test]

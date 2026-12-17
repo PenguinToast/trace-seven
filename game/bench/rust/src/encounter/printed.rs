@@ -142,8 +142,7 @@ impl Prompt {
             Self::Cloud => match a.mode {
                 Some("trash") if !g.rig.pieces.is_empty() => return ask(g, Pending::TrashAny),
                 Some("tags") => {
-                    g.tags += 1;
-                    if crate::identity::take_tag(g)? {
+                    if crate::identity::take_tags(g, 2)? {
                         return Ok(());
                     }
                 }
@@ -170,6 +169,9 @@ impl Prompt {
                     if !matches!(
                         name,
                         "whitespace"
+                            // Boto only trashes from HQ. Its optional end-run
+                            // rows never change the suspended ice's location.
+                            | "boto"
                             | "palisade"
                             | "ping"
                             | "reverb"

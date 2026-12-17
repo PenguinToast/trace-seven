@@ -183,6 +183,9 @@ pub(crate) fn corp_reactions(g: &mut Game, id: CardId) -> Result<(), &'static st
     g.side = Side::Runner;
     let server = g.run.as_ref().unwrap().server;
     let phat = crate::servers::roots::on_agenda(g, server, false)?;
+    if crate::servers::roots::divest(g, id, phat)? {
+        return Ok(());
+    }
     if crate::servers::roots::vera(g, id, phat)? {
         return Ok(());
     }
@@ -657,6 +660,135 @@ mod tests {
                 std::mem::swap(&mut state.deal.corp.hand[1], &mut state.deal.corp.deck[0]);
                 assert_eq!(before, observation(&state));
             }
+        }
+    }
+
+    #[test]
+    fn divested_trust_recovers_only_the_latest_stolen_copy_and_cannot_prevent_a_win() {
+        let mut g = rd(&["offworld_office"]);
+        let office = id("offworld_office").unwrap();
+        let trust = id("divested_trust").unwrap();
+        g.scored[0].push(trust);
+        g.scored[1].push(office);
+        g.points = [1, 2];
+        let mut winning = g.clone();
+        winning.goals[1] = 4;
+        choose(&mut winning, 0);
+        assert_eq!(winning.winner, Some(Side::Runner));
+        assert_eq!(winning.scored[0], [trust]);
+        let hand = g.deal.corp.hand.len();
+        choose(&mut g, 0);
+        assert_eq!(menu(&g).len(), 2);
+        for a in menu(&g) {
+            assert_eq!(a.purpose, Some("forfeit"));
+            let mut b = g.clone();
+            b.apply(a).unwrap();
+            assert_eq!(b.phase, Phase::Response);
+            if a.answer == Some(true) {
+                assert_eq!(b.points, [0, 2]);
+                assert_eq!(b.scored[1], [office]);
+                assert_eq!(b.servers.removed, [trust]);
+                assert_eq!(b.deal.corp.hand[hand..], [office]);
+                assert_eq!(b.credits[0], g.credits[0] + 5);
+            } else {
+                assert_eq!(b.points, [1, 4]);
+                assert_eq!(b.scored[1], [office, office]);
+                assert_eq!(b.scored[0], [trust]);
+                assert_eq!(b.deal.corp.hand.len(), hand);
+                assert_eq!(b.credits[0], g.credits[0]);
+            }
+        }
+    }
+
+    #[test]
+    fn vera_reveal_can_interrupt_the_tag_and_epiphany_in_any_order() {
+        let mut g = rd(&["oracle_thinktank"]);
+        g.identities[0] = id("epiphany_analytica_nations_undivided").unwrap();
+        let vera = id("vera_ivanovna_shuyskaya").unwrap();
+        g.servers.sites[0].root.push(crate::servers::Installed {
+            instance: 4,
+            faceup_agenda: false,
+            id: vera,
+            rezzed: true,
+            advancement: 0,
+            credit: 0,
+            power: 0,
+            extra: Default::default(),
+            serial: 1,
+            seen: false,
+        });
+        choose(&mut g, 0);
+        assert_eq!(menu(&g).len(), 3);
+        for first in 0..3 {
+            for second in 0..2 {
+                let mut b = g.clone();
+                for index in [first, second] {
+                    if menu(&b)[0].answer.is_some() {
+                        choose(&mut b, 1);
+                    }
+                    let choice = menu(&b)[index];
+                    assert_eq!(choice.trigger, Some("steal"));
+                    b.apply(choice).unwrap();
+                }
+                if b.phase == Phase::RootChoice {
+                    choose(&mut b, 1);
+                }
+                assert_eq!((b.tags, b.identity.power), (1, 1));
+                assert_eq!((b.phase, b.side), (Phase::Response, Side::Runner));
+                assert_eq!(b.deal.runner.hand, g.deal.runner.hand);
+            }
+        }
+        choose(&mut g, 2);
+        assert!(
+            menu(&g)
+                .iter()
+                .all(|a| a.id.is_none() && a.answer.is_some())
+        );
+        choose(&mut g, 0);
+        assert_eq!(menu(&g).len(), g.deal.runner.hand.len());
+        choose(&mut g, 1);
+        assert_eq!(g.discard[1].last().copied(), id("cleaver").ok());
+        assert_eq!(menu(&g).len(), 2);
+    }
+
+    #[test]
+    fn send_a_message_resumes_the_breach_after_either_reality_plus_reward() {
+        let mut g = rd(&["send_a_message"]);
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        g.deal.corp.deck.extend([id("hedge_fund").unwrap(); 3]);
+        g.servers.sites[1].ice.push(crate::servers::Installed {
+            instance: 4,
+            faceup_agenda: false,
+            id: id("ping").unwrap(),
+            rezzed: false,
+            advancement: 0,
+            credit: 0,
+            power: 0,
+            extra: Default::default(),
+            serial: 1,
+            seen: false,
+        });
+        choose(&mut g, 0);
+        choose(&mut g, 0);
+        assert_eq!((g.tags, g.phase), (1, Phase::Identity));
+        assert_eq!(crate::identity::run_phase(&g), "breach");
+        assert!(g.servers.rez_offer.is_none());
+        // R&D access is still private even while the rez trigger is pending.
+        assert!(g.run.as_ref().unwrap().visible_access(&g).is_none());
+        for a in menu(&g) {
+            let mut b = g.clone();
+            b.apply(a).unwrap();
+            assert_eq!(b.phase, Phase::Response);
+            assert_eq!(b.side, Side::Runner);
+            assert!(b.run.is_none() && b.servers.agenda.is_none());
+            assert_eq!(
+                b.credits[0] - g.credits[0],
+                if a.mode == Some("gain") { 2 } else { 0 }
+            );
+            assert_eq!(
+                b.deal.corp.hand.len() - g.deal.corp.hand.len(),
+                if a.mode == Some("draw") { 2 } else { 0 }
+            );
         }
     }
 

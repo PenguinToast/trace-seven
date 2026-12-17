@@ -25,6 +25,7 @@ pub(crate) mod resources;
 mod safecracker;
 pub(crate) mod tags;
 pub(crate) mod untag;
+mod window;
 pub(crate) use draw::{bahia_draw, draw, turn_end, vic};
 pub(crate) use hosts::purge;
 pub(crate) use upkeep::{action_end, resume_alarm};
@@ -127,6 +128,7 @@ pub struct Rig {
     // The identity's delayed trigger survives an early trash of the program.
     arissana_pending: bool,
     pub(crate) run_source: Option<usize>,
+    resource_toll: Option<&'static str>,
     pub(crate) eru_cost: bool,
     stargate: Option<usize>,
     tool: Option<breach_tools::Prompt>,
@@ -141,11 +143,15 @@ pub struct Rig {
     triggers: Vec<Trigger>,
     install_triggers: Option<equipment::InstallCounters>,
     pub(crate) ending_run: bool,
+    // The first central's accesses still determine Zahya's reward once a
+    // nested second run returns to the original run-end window.
+    pub(crate) pending_zahya: Option<Box<crate::run::Run>>,
     ending_turn: bool,
     upkeep: Option<usize>,
     loading_on_steal: bool,
     score_window: Option<Phase>,
     starting_run: bool,
+    window: Option<window::Choice>,
     alarm_pending: Option<Vec<Trigger>>,
     // Runner-private event, valid until the next choice. The compact
     // pilot has no log channel and never sees these deck positions.
@@ -190,12 +196,13 @@ pub struct Rig {
     outer_broken: Option<u32>,
     pub(crate) weak_broken: Option<u32>,
     mark_ended: Option<u32>,
+    mark_success: Option<u32>,
     first_trash: Option<u32>,
     spent_installed: Option<u32>,
     first_resource: Option<u32>,
-    // A resource action can include a whole run. Retain the specific
-    // installed copy and grant its click only after the action resolves.
-    juli: Option<u32>,
+    // The first resource action can install (or trash) Juli before its
+    // action trigger. Look up the live listener only when the action ends.
+    pending_resource: bool,
     first_root: Option<u32>,
     shelter_pending: bool,
     shelter_encounter: bool,
@@ -458,6 +465,7 @@ impl Rig {
             "the_back" => self.hardware_in_run == Some(serial),
             "dreamnet" | "nga" | "world_tree" => self.first_success == Some(serial),
             "info_bounty" => self.mark_ended == Some(serial),
+            "virtuoso" => self.mark_success == Some(serial),
             "sipa" => self.outer_broken == Some(serial),
             "the_tungsten_tailor" => self.weak_broken == Some(serial),
             "cacophony" => self.first_trash == Some(serial) || self.stolen_at == Some(serial),
@@ -473,14 +481,6 @@ impl Rig {
 const RUNNER: usize = Side::Runner as usize;
 
 pub fn run_start(g: &mut Game) -> Result<(), &'static str> {
-    if g.resolving
-        .is_some_and(|id| card(id).id == "window_of_opportunity")
-        && g.servers
-            .iter()
-            .any(|s| s.id == g.run.as_ref().unwrap().server && s.ice.iter().any(|p| p.rezzed))
-    {
-        return Err("Unsupported Window of Opportunity derez");
-    }
     let first = g.rig.first_run.replace(g.serial) != Some(g.serial);
     for (i, p) in g.rig.pieces.iter().enumerate() {
         match card(p.id).id.as_str() {
@@ -499,6 +499,12 @@ pub fn run_start(g: &mut Game) -> Result<(), &'static str> {
             }
             _ => {}
         }
+    }
+    if window::available(g) {
+        if g.phase != Phase::Initiation {
+            return Err("Unsupported simultaneous Corp and Window run-start effects");
+        }
+        g.rig.triggers.push(Trigger::Event);
     }
     if g.run.as_ref().is_some_and(|r| r.server == "rd")
         && g.rig.first_rd_run.replace(g.serial) != Some(g.serial)
@@ -1357,6 +1363,7 @@ pub(crate) fn mute(g: &mut Game, slot: usize) -> Result<(), &'static str> {
         "rent_rioters"
             | "friend_of_a_friend"
             | "telework_contract"
+            | "hannah_wheels_pilintra"
             | "dr_nuka_vrolyck"
             | "eru_ayase_pessoa"
             | "valentina_ferreira_carvalho"
@@ -1915,21 +1922,10 @@ pub fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Err("Resource suppressed by Klevetnik");
     }
     let resource = a.id.is_some_and(|id| card(id).kind == Kind::Resource);
-    let juli = if resource && g.rig.first_resource.replace(g.serial) != Some(g.serial) {
-        g.rig
-            .pieces
-            .iter()
-            .enumerate()
-            .find(|(i, p)| {
-                card(p.id).id == "juli_moreira_lee" && !muted(g, *i) && p.power.unwrap_or(0) > 0
-            })
-            .map(|(_, p)| p.installed)
-    } else {
-        None
-    };
+    let first = resource && g.rig.first_resource.replace(g.serial) != Some(g.serial);
     let untag = g.tags > 0 && matches!(a.ability_mode, Some("extra-clicks" | "remove-tag"));
     activate_source(g, a)?;
-    g.rig.juli = juli;
+    g.rig.pending_resource = first;
     if untag {
         return untag::resolve(g, untag::Resume::Window(Phase::Response));
     }
@@ -1940,9 +1936,9 @@ pub(crate) fn after_resource_action(g: &mut Game) {
     if g.phase != Phase::Response || g.run.is_some() || g.resolving.is_some() {
         return;
     }
-    if let Some(stamp) = g.rig.juli.take()
-        && let Some(i) = g.rig.pieces.iter().position(|p| {
-            p.installed == stamp && card(p.id).id == "juli_moreira_lee" && p.power.unwrap_or(0) > 0
+    if std::mem::take(&mut g.rig.pending_resource)
+        && let Some((i, _)) = g.rig.pieces.iter().enumerate().find(|(i, p)| {
+            card(p.id).id == "juli_moreira_lee" && !muted(g, *i) && p.power.unwrap_or(0) > 0
         })
     {
         g.clicks[RUNNER] += 1;
@@ -2181,6 +2177,9 @@ fn choice_slot(g: &Game) -> Option<usize> {
 }
 
 pub fn focus_id(g: &Game) -> Option<CardId> {
+    if let Some(window) = g.rig.window {
+        return window.focus(g);
+    }
     if g.run.as_ref().is_some_and(|r| r.ryo_trash) {
         return Some(g.identities[RUNNER]);
     }
@@ -2234,6 +2233,11 @@ pub fn focus_id(g: &Game) -> Option<CardId> {
 }
 
 pub fn focus(g: &Game) -> Value {
+    if let Some(window) = g.rig.window {
+        return window
+            .focus(g)
+            .map_or(Value::Null, |id| json!({"id":card(id).id}));
+    }
     if g.run.as_ref().is_some_and(|r| r.ryo_trash) {
         return json!({"id":card(g.identities[RUNNER]).id});
     }
@@ -2298,6 +2302,9 @@ fn available_central(g: &Game, server: &str) -> bool {
 }
 
 pub fn choices(g: &Game, out: &mut Vec<Action>) {
+    if let Some(window) = g.rig.window {
+        return window.choices(g, out);
+    }
     if g.run.as_ref().is_some_and(|r| r.ryo_trash) {
         out.extend(g.deal.corp.hand.iter().enumerate().map(|(i, &id)| Action {
             kind: "select",
@@ -2413,7 +2420,11 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
         kind: "choice",
         ..Action::default()
     };
-    if g.run.is_some() {
+    if let Some(server) = g.rig.resource_toll
+        && !can_pay_resource_toll(g, server)
+    {
+        out.push(choice);
+    } else if g.run.is_some() || g.rig.resource_toll.is_some() {
         out.extend([true, false].map(|yes| Action {
             answer: Some(yes),
             ..choice
@@ -2429,6 +2440,11 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
     }
 }
 
+fn can_pay_resource_toll(g: &Game, server: &str) -> bool {
+    g.credits[RUNNER] >= crate::identity::run_cost(g, server)
+        && g.clicks[RUNNER] >= crate::servers::roots::run_clicks(g, server)
+}
+
 fn resource_target(g: &Game, server: &str) -> bool {
     if !crate::servers::roots::can_run(g, server) {
         return false;
@@ -2439,7 +2455,9 @@ fn resource_target(g: &Game, server: &str) -> bool {
         .map(|i| card(g.rig.pieces[i].id).id.as_str())
     {
         Some("hannah_wheels_pilintra") => server.starts_with("remote"),
-        Some("debbie_downtown_moreira") => crate::identity::run_cost(g, server) <= g.credits[1],
+        // A toll is optional after committing the resource action. Only a
+        // prohibition removes the server from the first choice.
+        Some("debbie_downtown_moreira") => true,
         _ => available_central(g, server),
     }
 }
@@ -2464,6 +2482,9 @@ pub(crate) fn audrey_paid(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if let Some(window) = g.rig.window {
+        return window.resolve(g, a);
+    }
     if g.run.as_ref().is_some_and(|r| r.ryo_trash) {
         let mut menu = Vec::new();
         choices(g, &mut menu);
@@ -2603,15 +2624,31 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         crate::run::finish(g);
         return Ok(());
     }
-    let server = a.mode.ok_or("Missing resource run target")?;
-    if a.purpose != Some("run") || !resource_target(g, server) {
-        return Err("Invalid resource run target");
-    }
-    if card(g.rig.pieces[i].id).id == "hannah_wheels_pilintra"
-        && crate::identity::run_cost(g, server) > 0
-    {
-        return Err("Unsupported optional toll on Hannah run");
-    }
+    let server = if let Some(server) = g.rig.resource_toll {
+        if a.mode.is_some()
+            || a.purpose.is_some()
+            || can_pay_resource_toll(g, server) != a.answer.is_some()
+        {
+            return Err("Invalid resource run toll decision");
+        }
+        g.rig.resource_toll = None;
+        if a.answer != Some(true) {
+            g.rig.run_source = None;
+            g.phase = Phase::Response;
+            return Ok(());
+        }
+        server
+    } else {
+        let server = a.mode.ok_or("Missing resource run target")?;
+        if a.purpose != Some("run") || !resource_target(g, server) {
+            return Err("Invalid resource run target");
+        }
+        if crate::identity::run_cost(g, server) > 0 {
+            g.rig.resource_toll = Some(server);
+            return Ok(());
+        }
+        server
+    };
     // Cancel initiate's basic click. The resource already paid its own cost.
     g.clicks[RUNNER] += 1;
     crate::run::initiate(
@@ -2625,6 +2662,15 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 pub(crate) fn close_first(g: &mut Game) -> Result<(), &'static str> {
+    if g.rig.ending_run
+        && matches!(g.rig.triggers.as_slice(), [Trigger::Zahya])
+        && g.rig.pending_zahya.is_none()
+        && g.resolving
+            .is_some_and(|id| matches!(card(id).id.as_str(), "aircheck" | "trick_shot"))
+    {
+        g.rig.pending_zahya = Some(Box::new(g.run.as_ref().unwrap().clone()));
+        g.rig.triggers.clear();
+    }
     if !g.rig.ending_run || !g.rig.triggers.is_empty() {
         return Err("Unsupported second run nested inside unresolved run-end triggers");
     }
@@ -2656,12 +2702,16 @@ pub fn run_end(g: &mut Game) -> bool {
         for (i, p) in g.rig.pieces.iter().enumerate() {
             if p.trash_at_run_end
                 || (first_mark && card(p.id).id == "info_bounty")
+                || (p.used == Some(g.serial) && card(p.id).id == "virtuoso")
                 || (card(p.id).id == "amelia_earhart"
                     && g.run
                         .as_ref()
                         .is_some_and(|r| matches!(r.server, "hq" | "rd") && r.index >= 3))
                 || (g.rig.successful_rd && card(p.id).id == "conduit")
-                || (failed && source == Some(i) && card(p.id).id == "hannah_wheels_pilintra")
+                || (failed
+                    && source == Some(i)
+                    && card(p.id).id == "hannah_wheels_pilintra"
+                    && !muted(g, i))
             {
                 g.rig.triggers.push(Trigger::Installed(i));
             }
@@ -2743,7 +2793,7 @@ fn run_end_effect(g: &mut Game, source: Trigger) -> bool {
             if g.resolving
                 .is_some_and(|id| card(id).id == "window_of_opportunity")
             {
-                return false;
+                return window::end(g);
             }
             if g.resolving.is_some_and(|id| card(id).id == "beta_build") {
                 if let Some(i) = g.effect.installed.take() {
@@ -2792,6 +2842,16 @@ fn run_end_effect(g: &mut Game, source: Trigger) -> bool {
             return false;
         }
     };
+    if card(g.rig.pieces[i].id).id == "virtuoso" {
+        g.rig.pieces[i].used = None;
+        if !g.rig.triggers.is_empty() {
+            g.run.as_mut().unwrap().interrupt =
+                Some("Unsupported nested run-end triggers during Virtuoso");
+        } else if let Err(reason) = crate::run::follow_up_hq(g) {
+            g.run.as_mut().unwrap().interrupt = Some(reason);
+        }
+        return true;
+    }
     if card(g.rig.pieces[i].id).id == "info_bounty" {
         if g.run.as_ref().unwrap().breached_target {
             g.credits[RUNNER] += 2;
@@ -2876,9 +2936,6 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
         });
     }
     let piece = g.rig.pieces.remove(i);
-    if card(piece.id).id == "juli_moreira_lee" {
-        g.rig.juli = None;
-    }
     if card(piece.id).id == "gamedragon_pro"
         && let Some(r) = &mut g.run
     {
@@ -2969,9 +3026,6 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
     g.rig.stole = false;
     g.rig.trashed = false;
     for (i, p) in g.rig.pieces.iter().enumerate() {
-        if card(p.id).id == "virtuoso" {
-            return Err("Unsupported start-of-turn Runner choice");
-        }
         if matches!(
             card(p.id).id.as_str(),
             "fermenter"
@@ -2987,6 +3041,7 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
                 | "time_bomb"
                 | "matryoshka"
                 | "info_bounty"
+                | "virtuoso"
                 | "tunnel_vision"
                 | "backstitching"
         ) || (card(p.id).id == resources::BANKHAR && !muted(g, i))
@@ -3035,6 +3090,19 @@ pub fn success(g: &mut Game, server: &str) -> Result<(), &'static str> {
         g.rig.triggers.push(Trigger::Identity);
     }
     let bit = central(server);
+    // The first success on the mark consumes this turn's limit even if
+    // Virtuoso is installed later. Its HQ bonus is a fixed trigger.
+    if g.identity.mark == Some(server) && g.rig.mark_success.replace(g.serial) != Some(g.serial) {
+        for slot in 0..g.rig.pieces.len() {
+            if card(g.rig.pieces[slot].id).id == "virtuoso" && !muted(g, slot) {
+                if server == "hq" {
+                    g.run.as_mut().unwrap().central += 1;
+                } else {
+                    g.rig.pieces[slot].used = Some(g.serial);
+                }
+            }
+        }
+    }
     for (i, p) in g.rig.pieces.iter().enumerate() {
         if muted(g, i) {
             continue;
@@ -3178,6 +3246,11 @@ impl Trigger {
                 if offers::via_topan(g) {
                     return crate::encounter::reactions::topan(g);
                 }
+                // Hiram's private look has no state effect. Keep the listener
+                // in the order menu without projecting R&D into either seat.
+                if card(g.identities[RUNNER]).id == "hiram_0mission_svensson_shadow_of_the_past" {
+                    return Ok(());
+                }
                 g.rig.az_discount = Some(g.serial);
                 return Ok(());
             }
@@ -3227,6 +3300,7 @@ impl Trigger {
             Self::Event => {
                 match card(g.resolving.ok_or("Missing event")?).id.as_str() {
                     "jailbreak" => return draw::success(g, 1, 0),
+                    "window_of_opportunity" => window::start(g),
                     "clean_getaway" => g.credits[RUNNER] += 6,
                     "joy_ride" => return draw::success(g, 5, 0),
                     "finality" => g.run.as_mut().unwrap().central += 3,
@@ -3340,7 +3414,9 @@ impl Trigger {
                 }
             }
             "matryoshka" => p.flipped = 0,
-            "info_bounty" | "tunnel_vision" | "backstitching" => crate::identity::identify_mark(g),
+            "info_bounty" | "tunnel_vision" | "backstitching" | "virtuoso" => {
+                crate::identity::identify_mark(g)
+            }
             "leech" | "fermenter" | "botulus" => *p.virus.get_or_insert(0) += 1,
             "tranquilizer" => {
                 let n = p.virus.get_or_insert(0);
@@ -4812,6 +4888,79 @@ mod tests {
     }
 
     #[test]
+    fn hiram_orders_the_private_look_before_or_after_basilar_core_damage() {
+        let mut g = game(&[
+            "basilar_synthgland_2kvj",
+            "sure_gamble",
+            "cleaver",
+            "carmen",
+        ]);
+        g.identities[1] = id("hiram_0mission_svensson_shadow_of_the_past").unwrap();
+        let deck = g.deal.corp.deck.clone();
+        g.apply(action(&g, "play")).unwrap();
+        assert_eq!(g.core, 0);
+        let mut order = vec![];
+        g.actions(&mut order);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[1].id, Some(g.identities[1]));
+        for a in order {
+            assert_eq!(a.trigger, Some("install"));
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            assert_eq!(branch.deal.corp.deck, deck);
+            assert_eq!((branch.phase, branch.core), (Phase::Response, 2));
+            assert_eq!(branch.deal.runner.hand.len(), 1);
+            assert!(branch.rig.az_discount.is_none());
+        }
+    }
+
+    #[test]
+    fn window_rez_follows_the_derezzed_copy_not_its_slot() {
+        let mut g = game(&["window_of_opportunity"]);
+        g.servers.sites[1].ice.push(crate::servers::Installed {
+            instance: 7,
+            faceup_agenda: false,
+            id: id("palisade").unwrap(),
+            rezzed: true,
+            advancement: 0,
+            credit: 0,
+            power: 0,
+            extra: Default::default(),
+            serial: 1,
+            seen: false,
+        });
+        g.apply(action(&g, "play")).unwrap();
+        let mut servers = vec![];
+        g.actions(&mut servers);
+        g.apply(*servers.iter().find(|a| a.mode == Some("rd")).unwrap())
+            .unwrap();
+        let derez = action(&g, "select");
+        assert_eq!(derez.purpose, Some("derez"));
+        g.apply(derez).unwrap();
+        assert_eq!(g.phase, Phase::Initiation);
+        let ice = &g.servers.sites[1].ice[0];
+        assert!(ice.seen && !ice.rezzed);
+        let mut replacement = ice.clone();
+        replacement.instance += 1;
+        g.servers.sites[1].ice.insert(0, replacement);
+        crate::run::finish(&mut g);
+        assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Corp));
+        let mut choices = vec![];
+        g.actions(&mut choices);
+        assert_eq!(choices.len(), 2);
+        for a in choices {
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            let row = &branch.servers.sites[1].ice;
+            assert!(!row[0].rezzed);
+            assert_eq!(row[1].rezzed, a.answer.unwrap());
+            assert_eq!(branch.credits[0], g.credits[0]);
+            assert!(branch.run.is_none());
+            assert_eq!((branch.side, branch.phase), (Side::Runner, Phase::Response));
+        }
+    }
+
+    #[test]
     fn bravado_pays_for_passed_ice_even_on_jack_out_but_not_for_a_stopped_run() {
         let mut g = game(&["bravado"]);
         let mut no_ice = g.clone();
@@ -4960,6 +5109,83 @@ mod tests {
     }
 
     #[test]
+    fn juli_can_enter_during_the_resource_action_that_she_refunds() {
+        let mut g = game(&[
+            "friend_of_a_friend",
+            "telework_contract",
+            "juli_moreira_lee",
+        ]);
+        g.identities[RUNNER] = id("sebastiao_souza_pessoa_activist_organizer").unwrap();
+        play(&mut g, "play");
+        play(&mut g, "play");
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        g.apply(
+            menu.into_iter()
+                .find(|a| a.ability_mode == Some("take-tag"))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            (g.phase, g.tags, g.clicks[RUNNER]),
+            (Phase::RigChoice, 1, 1)
+        );
+        let choice = action(&g, "select");
+        assert_eq!(choice.id, id("juli_moreira_lee").ok());
+        play(&mut g, "select");
+        assert_eq!((g.clicks[RUNNER], g.rig.pieces[1].power), (2, Some(3)));
+        play(&mut g, "ability");
+        assert_eq!((g.clicks[RUNNER], g.rig.pieces[1].power), (1, Some(3)));
+    }
+
+    #[test]
+    fn debbie_keeps_tolled_servers_and_spends_a_single_click_even_on_decline() {
+        let mut g = game(&["debbie_downtown_moreira"]);
+        g.identities[0] = id("earth_station_sea_headquarters").unwrap();
+        play(&mut g, "play");
+        g.credits[RUNNER] = 0;
+        g.apply(action(&g, "ability")).unwrap();
+        let mut targets = vec![];
+        g.actions(&mut targets);
+        assert_eq!(
+            targets.iter().filter_map(|a| a.mode).collect::<Vec<_>>(),
+            ["hq", "rd", "archives"]
+        );
+        let mut free = g.clone();
+        free.apply(targets[2]).unwrap();
+        assert_eq!(
+            (free.run.unwrap().server, free.clicks[RUNNER]),
+            ("archives", 2)
+        );
+        for available in [0, 1] {
+            let mut prompt = g.clone();
+            prompt.credits[RUNNER] = available;
+            prompt.apply(targets[0]).unwrap();
+            assert!(prompt.run.is_none());
+            assert!(prompt.apply(targets[0]).is_err());
+            let mut options = vec![];
+            prompt.actions(&mut options);
+            assert_eq!(options.len(), if available == 0 { 1 } else { 2 });
+            for a in options {
+                assert_eq!(a.answer.is_some(), available == 1);
+                let mut branch = prompt.clone();
+                branch.apply(a).unwrap();
+                assert_eq!(branch.clicks[RUNNER], 2);
+                if a.answer == Some(true) {
+                    assert_eq!(branch.run.unwrap().server, "hq");
+                    assert_eq!(branch.credits[RUNNER], 0);
+                } else {
+                    assert!(branch.run.is_none() && branch.rig.run_source.is_none());
+                    assert_eq!(
+                        (branch.phase, branch.credits[RUNNER]),
+                        (Phase::Response, available)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn hannah_refunds_before_choosing_and_tags_only_her_own_failed_run() {
         let mut g = game(&["hannah_wheels_pilintra"]);
         play(&mut g, "play");
@@ -4987,6 +5213,13 @@ mod tests {
         won.run.as_mut().unwrap().successful = true;
         crate::run::finish(&mut won);
         assert_eq!(won.tags, 0);
+        let mut suppressed = g.clone();
+        mute(&mut suppressed, 0).unwrap();
+        crate::run::finish(&mut suppressed);
+        assert_eq!((suppressed.phase, suppressed.tags), (Phase::Response, 0));
+        let mut abilities = vec![];
+        options(&suppressed, &mut abilities);
+        assert!(abilities.is_empty());
         g.identities[0] = id("nbn_reality_plus").unwrap();
         crate::run::finish(&mut g);
         assert_eq!((g.phase, g.side, g.tags), (Phase::Identity, Side::Corp, 1));
@@ -5065,6 +5298,38 @@ mod tests {
         assert_eq!(g.credits[1], 0);
         assert_eq!(g.rig.memory(), 3);
         assert_eq!(g.rig.pieces.last().unwrap().id, incoming);
+    }
+
+    #[test]
+    fn virtuoso_follow_up_uses_a_fresh_hq_access_count_and_no_second_mercury_offer() {
+        let mut g = game(&["virtuoso"]);
+        g.identities[1] = id("mercury_chrome_libertador").unwrap();
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap(); 3];
+        play(&mut g, "play");
+        g.identity.mark = Some("rd");
+        let mut actions = Vec::new();
+        g.actions(&mut actions);
+        g.apply(
+            actions
+                .into_iter()
+                .find(|a| a.kind == "run" && a.server == Some("rd"))
+                .unwrap(),
+        )
+        .unwrap();
+        let r = g.run.as_mut().unwrap();
+        r.central = 3;
+        r.successful = true;
+        success(&mut g, "rd").unwrap();
+        crate::run::finish(&mut g);
+        assert_eq!(g.phase, Phase::Access);
+        let r = g.run.as_ref().unwrap();
+        assert_eq!((r.server, r.index, r.total), ("hq", 1, 1));
+        assert!(r.standalone);
+        g.apply(action(&g, "choice")).unwrap();
+        assert_eq!(g.phase, Phase::Response);
+        assert!(g.run.is_none());
+        assert!(g.rig.limit_used(&g.rig.pieces[0], g.serial));
+        assert!(!g.rig.hq_success());
     }
 
     #[test]
@@ -5310,6 +5575,36 @@ mod tests {
             g.discard[1],
             ["mayfly", "sure_gamble"].map(|s| id(s).unwrap())
         );
+    }
+
+    #[test]
+    fn simulchip_installs_before_environmental_testing_pays_and_returns_to_the_run() {
+        let mut g = game(&["environmental_testing", "simulchip", "azimat"]);
+        for _ in 0..3 {
+            play(&mut g, "play");
+        }
+        g.discard[RUNNER].push(id("cupellation").unwrap());
+        g.rig.pieces[0].power = Some(3);
+        g.credits[RUNNER] = 0;
+        g.apply(action(&g, "run")).unwrap();
+        g.apply(action(&g, "ability")).unwrap();
+        let cost = action(&g, "select");
+        assert_eq!(cost.id, id("azimat").ok());
+        g.apply(cost).unwrap();
+        let mut choices = vec![];
+        g.actions(&mut choices);
+        for name in ["cupellation", "azimat"] {
+            let mut branch = g.clone();
+            let install = choices.iter().find(|a| a.id == id(name).ok()).unwrap();
+            branch.apply(*install).unwrap();
+            assert_eq!(
+                (branch.phase, branch.credits[RUNNER]),
+                (Phase::Initiation, 9)
+            );
+            assert_eq!(branch.rig.pieces.len(), 1);
+            assert_eq!(branch.rig.pieces[0].id, id(name).unwrap());
+            assert!(branch.discard[RUNNER].contains(&id("environmental_testing").unwrap()));
+        }
     }
 
     #[test]

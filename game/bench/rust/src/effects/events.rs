@@ -177,11 +177,14 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             if !matches!(
                 card(g.identities[0]).id.as_str(),
                 "weyland_consortium_built_to_last"
+                    | "leo_construction_labor_solutions"
                     | crate::identity::BANGUN
                     | "the_zwicky_group_invisible_hands"
             ) || !matches!(
                 card(g.identities[1]).id.as_str(),
-                "zahya_sadeghi_versatile_smuggler" | "tao_salonga_telepresence_magician"
+                "zahya_sadeghi_versatile_smuggler"
+                    | "tao_salonga_telepresence_magician"
+                    | "mercury_chrome_libertador"
             ) {
                 return Err("Unsupported Direct Access identity blanking");
             }

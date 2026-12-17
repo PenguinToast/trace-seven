@@ -214,6 +214,7 @@ fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         }
         "project_yagi_uda" if Some(installed.advancement) == c.advancement => false,
         "blood_in_the_water"
+        | "divested_trust"
         | "salvo_testing"
         | "sisyphus_protocol"
         | "aggressive_trendsetting"
@@ -590,6 +591,12 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.servers.get_mut(site).unwrap().rezzed = true;
         crate::servers::after_ice_rez(g, site)?;
         if g.servers.rez_offer.is_some() || g.phase == Phase::RigChoice {
+            return Ok(());
+        }
+        if g.phase == Phase::Identity {
+            if name != "send_a_message" || a.id.is_none_or(|id| card(id).id != "ping") {
+                return Err("Unsupported identity reaction after free rez");
+            }
             return Ok(());
         }
     }

@@ -21,6 +21,7 @@ fn forced_passes_preserve_every_choice_and_terminal() {
     let play = |forced_passes| {
         let spec = Workload {
             forced_passes,
+            live_ice: false,
             games: 1,
             parallel: 1,
             seed: "pass".into(),
@@ -268,6 +269,7 @@ fn stack_search_shows_choices_without_exposing_their_private_stack_slots() {
 // workload fields it reads once the registered pairs have been validated.
 struct Workload {
     forced_passes: bool,
+    live_ice: bool,
     games: usize,
     parallel: usize,
     seed: String,
@@ -280,6 +282,7 @@ mod policy;
 fn policy_memory_is_private_to_each_seat_and_resets_when_a_slot_is_reused() {
     let spec = Workload {
         forced_passes: false,
+        live_ice: false,
         games: 3,
         parallel: 2,
         seed: "history".into(),

@@ -123,6 +123,8 @@ fn swap(g: &mut Game, a: Action) -> Result<(), &'static str> {
     };
     crate::rig::hosts::edit_ice(g, site.0, &[site.2], Some(site.2));
     g.servers.installed_count += 1;
+    // During approach, the new ice really does replace the current one.
+    g.run.as_mut().unwrap().approached_ice = Some(g.servers.installed_count);
     *g.servers.get_mut(site).unwrap() = Installed {
         instance: g.servers.installed_count,
         faceup_agenda: false,

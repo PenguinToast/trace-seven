@@ -66,6 +66,8 @@ pub(crate) fn suppressible(ice: CardId) -> bool {
         || matches!(
             card(ice).id.as_str(),
             "virtual_service_agent"
+                | "anemone"
+                | "colossus"
                 | "phoneutria"
                 | "ping"
                 | "hafrun"
@@ -254,7 +256,7 @@ pub(crate) fn edit_ice(g: &mut Game, server: &str, removed: &[usize], insert: Op
     }
 }
 
-fn modifier(g: &Game, site: Site) -> i16 {
+pub(crate) fn modifier(g: &Game, site: Site) -> i16 {
     let mut delta = 0;
     for p in &g.rig.pieces {
         if let Some(host) = p.host
