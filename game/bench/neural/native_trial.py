@@ -55,7 +55,7 @@ def summary(folder, rounds, lane, elapsed, run_history=False, corp_text=False):
                 decisions_s=totals['decisions']/elapsed)
 
 
-def compare_rollouts(packed, dense, rounds):
+def compare_rollouts(packed, control, rounds, *, overlap=False):
     """Compare sampled transcriptions and all saved updates from the same starting policy."""
     def log(folder):
         return [json.loads(line) for line in folder.with_suffix('.log').read_bytes().splitlines()]
@@ -64,11 +64,11 @@ def compare_rollouts(packed, dense, rounds):
         return [(r['rollout_sha256'], r['behavior_sha256'], r['teacher_free'], r['decisions'])
                 for r in rows if 'iteration' in r]
 
-    a, b = log(packed), log(dense)
+    a, b = log(packed), log(control)
     if len(signature(b)) != rounds or signature(a)[:rounds] != signature(b):
         raise ValueError('Rollout or PPO input mismatch')
     for i in range(rounds):
-        file, other = (folder / f'{i:04d}.json' for folder in (packed, dense))
+        file, other = (folder / f'{i:04d}.json' for folder in (packed, control))
         for suffix in ('.json', '.choices.json', '.provisional.json', '.disputed.json'):
             x, y = file.with_suffix(suffix), other.with_suffix(suffix)
             if x.exists() != y.exists() or x.exists() and digest(x) != digest(y):
@@ -88,6 +88,8 @@ def compare_rollouts(packed, dense, rounds):
                     stages={k: sum(r[k] for r in times)
                             for k in ('rollout_s', 'credit_s', 'staging_s', 'save_s')},
                     ppo_s=sum(sum(r['epochs_s']) for r in times))
+    if overlap:
+        return dict(exact_rounds=rounds, overlap=rates(a), packed=rates(b))
     return dict(exact_rounds=rounds, packed=rates(a), dense=rates(b))
 
 
@@ -133,6 +135,8 @@ def run(args):
                 '--audit-workers', args.workers, '--parallel', args.slots, '--iterations', args.iterations,
                 '--lr', rate, '--kl-penalty', .2, '--entropy', .003, '--length', 16, '--batch', 1024,
                 '--seed', 17, '--epochs', 2, '--resident', '--device', args.device]
+        if args.defer_hashes:
+            opts.append('--defer-hashes')
         if args.packed_rollout:
             opts.append('--packed-rollout')
         if args.corp_text:
@@ -151,25 +155,25 @@ def run(args):
             verify()
             return summary(output, workload, lane, elapsed, history, args.corp_text)
 
-        # Both drivers read the very same initial checkpoint. The dense
-        # control has no effect on the subsequent packed optimizer state.
-        if args.compare_dense:
-            n = args.compare_dense
-            dense = root / (lane + '-dense')
+        # Both drivers read the same initial checkpoint. The control
+        # has no effect on the subsequent optimizer state.
+        n = args.compare_dense or args.compare_packed
+        if n:
+            baseline = root / (lane + ('-packed' if args.compare_packed else '-dense'))
             prefix = root / (lane + '-prefix.json')
             prefix.write_text(json.dumps(dict(rounds=rounds[:n])), encoding='utf8')
             control = opts.copy()
-            control.remove('--packed-rollout')
+            control.remove('--defer-hashes' if args.compare_packed else '--packed-rollout')
             control[control.index(schedule)] = prefix
-            control[control.index(folder)] = dense
+            control[control.index(folder)] = baseline
             control[control.index('--iterations')+1] = n
             if lane == 'scratch':
-                launch(dense, control, rounds[:n])
+                launch(baseline, control, rounds[:n])
         performance[lane] = launch(folder, opts, rounds)
-        if args.compare_dense:
+        if n:
             if lane != 'scratch':
-                launch(dense, control, rounds[:n])
-            comparison = compare_rollouts(folder, dense, n)
+                launch(baseline, control, rounds[:n])
+            comparison = compare_rollouts(folder, baseline, n, overlap=bool(args.compare_packed))
             (root / (lane + '-packing.json')).write_text(json.dumps(comparison, indent=2), encoding='utf8')
             print(json.dumps(dict(lane=lane, **comparison)), flush=True)
         print(json.dumps(dict(lane=lane, **performance[lane])), flush=True)
@@ -177,7 +181,7 @@ def run(args):
         after = folder / f'{len(rounds)-1:04d}.pt'
         saved = json.loads((folder / 'args.json').read_bytes())
         model, state = load(after, dict(base, profile=ARMS[arm]), 'cpu')
-        if (saved['packed_rollout'] is not args.packed_rollout
+        if (saved['packed_rollout'] is not args.packed_rollout or saved['defer_hashes'] is not args.defer_hashes
                 or saved['checkpoint_sha256'] != digest(before) or saved['workload_sha256'] != plan['workload']
                 or state['metadata']['teacher_free'] is not (lane == 'scratch')
                 or state['metadata']['games'] != performance[lane]['games']
@@ -207,6 +211,9 @@ if __name__ == '__main__':
     for key in (*RATES, 'past', 'exe'):
         p.add_argument('--' + key, type=Path, required=True)
     p.add_argument('--runtime', default='node')
+    p.add_argument('--defer-hashes', action='store_true', help='Overlap hash and row copies with packed inference')
+    p.add_argument('--compare-packed', type=positive, metavar='ROUNDS',
+                   help='Repeat the prefix with packed transfer and immediate hashes, requiring exact parity')
     p.add_argument('--compare-dense', type=positive, metavar='ROUNDS',
                    help='Repeat this prefix from initialization with dense staging and require exact parity')
     p.add_argument('--packed-rollout', action='store_true', help='Use packed staging for every self-play attempt')
@@ -225,8 +232,12 @@ if __name__ == '__main__':
     p.add_argument('--device', choices=('cuda', 'cpu'), default='cuda')
     p.add_argument('--validate', action='store_true', help='Only prepare and verify the two initial policies')
     args = p.parse_args()
-    if args.compare_dense and (not args.packed_rollout or args.compare_dense > args.iterations):
-        p.error('Use --packed-rollout with a comparison prefix no longer than --iterations')
+    if args.compare_packed and not args.defer_hashes or args.compare_dense and args.defer_hashes:
+        p.error('Use --compare-packed only with --defer-hashes and --compare-dense only without it')
+    if (args.defer_hashes or args.compare_dense) and not args.packed_rollout:
+        p.error('Use --packed-rollout with deferred hashes or staging comparisons')
+    if (args.compare_dense or args.compare_packed or 0) > args.iterations:
+        p.error('Keep the comparison prefix no longer than --iterations')
     if not args.deals or not args.seed or args.seed == args.deals:
         p.error('Choose different training and development deal prefixes')
     if args.smoke:

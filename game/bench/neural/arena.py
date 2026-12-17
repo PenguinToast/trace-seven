@@ -80,7 +80,8 @@ def _refine(batch, requests, net, answers, memory):
 
 
 def _decide(batch, networks, memory, pending, generators, record, stats, bf16, temperature, graphs=None,
-            refinement=False, styles=None, record_menu=False, ice_style=None, *, packed_rollout=False):
+            refinement=False, styles=None, record_menu=False, ice_style=None, *, packed_rollout=False,
+            drain_hashes=None):
     # The simulator interleaves opponents. Return answers in its original order.
     answers = [None] * len(batch)
     if packed_rollout and (not record or refinement or any(
@@ -119,6 +120,13 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
         # and likelihoods used by PPO. No per-seat GPU random launches.
         if keep:
             scores = torch.cat((scores, values[:, None], hidden), dim=1)
+        if drain_hashes is not None:
+            # Kernel launches above are asynchronous. Hash the unmodified
+            # wire bytes and prepare writable PPO rows before the readback.
+            before_hash = perf_counter()
+            drain_hashes()
+            rows = [row.copy() for row in rows]
+            stats['overlap_work_s'] += perf_counter() - before_hash
         output = scores.cpu().numpy()
         if 'readback_bytes' in stats:
             stats['readback_bytes'] += output.nbytes
@@ -140,7 +148,8 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
                     answers[j] = [moves[i], int(menu[i].argmax())]
         if keep:
             for seat, row, move, step in zip(seats, rows, moves, output):
-                row = row.copy()
+                if drain_hashes is None:
+                    row = row.copy()
                 row[2] = move
                 if seat not in pending:
                     pending[seat] = Trajectory(seat[0])
@@ -285,6 +294,9 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
         # Prefetch while the GPU works. Fixed cohorts keep the next batch
         # independent of which OS pipe happens to finish first.
         sim = stack.enter_context(simulator(command, config, jobs, pool))
+        drain = sim.drain_hashes if packed_rollout and getattr(sim, 'defer_hashes', False) else None
+        if drain is not None:
+            stats['overlap_work_s'] = 0.
         turn = 0
         while len(results) < len(jobs):
             batch, routes = [], []
@@ -328,7 +340,7 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
             if batch:
                 answers = _decide(batch, networks, memory, pending, generators, record, stats,
                                   config.get('bf16', False), temperature, graphs, bool(config.get('refinement')), styles,
-                                  record_menu, ice_style, packed_rollout=packed_rollout)
+                                  record_menu, ice_style, packed_rollout=packed_rollout, drain_hashes=drain)
                 for w, offset, size in routes:
                     sim.send(w, answers[offset:offset+size])
             turn = (turn + 1) % groups

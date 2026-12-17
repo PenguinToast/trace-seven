@@ -1216,3 +1216,30 @@ History-split-a replayed frozen 131,072-game policies on 144 fresh development o
 Imitation gained six against Medium, 26 against Guarded and three against Past. Its losses on points fell from 225 to 188 while flatlines rose from 31 to 33. Against Hard the direction reversed from the earlier 72-opening trial. The interaction between age and run fields was +3.7 pp [−2.1, +9.5] on the first three. These exploratory intervals leave room for substantial opponent effects. Reproduce with `history_split.py summary .neural/history-split-a`.
 
 Native-c will use the combined history for both lineages, fresh training prefix `native-c` and development prefix `native-c-development`. Keep eight separate 432-game updates, 384 slots, the two original rates, two PPO epochs and a fresh independent rules audit on every game. Repeat the first two updates in each lane with dense observation transfer as a packing control. Compare playing strength to the original weights with that same observation profile. A comparison across native-b and native-c would mix registration seeds, simulator changes and history features.
+
+### Queue depth and transfer costs on the 4090
+
+Queue-a used the first 864 accepted native-b games per lineage. Scratch replayed 361,094 policy rows. Each replay used six Rust threads in total. The main table uses one warm repetition after a first pass. All replays matched the archived referee evidence. Scores and values matched bit for bit across both input layouts, repeat orders and simulator group counts for a fixed width and queue depth. Changing the refill schedule to depth 864 changed 121 top moves on Scratch and 126 on Imitation. The archived actions stayed fixed.
+
+| Frozen policy | Depth | Groups | Median rows | Simulator rows/s | Dense rows/s | Packed rows/s | Packed voluntary/s | Packed games/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scratch | 432 | 1 | 93 | 67,325 | 18,404 | 20,640 | 18,043 | 49.4 |
+| Scratch | 432 | 2 | 93 | 95,065 | 19,979 | 22,738 | 19,877 | 54.4 |
+| Scratch | 864 | 1 | 217 | 65,186 | 16,911 | 21,067 | 18,417 | 50.4 |
+| Imitation | 432 | 1 | 22 | 49,327 | 18,800 | 19,723 | 17,209 | 45.2 |
+| Imitation | 432 | 2 | 22 | 86,330 | 18,641 | 21,043 | 18,360 | 48.2 |
+| Imitation | 864 | 1 | 19 | 73,553 | 19,955 | 22,418 | 19,560 | 51.3 |
+
+At 432 games per queue with 384 slots, the packed layout reduced uploads from 8.23 to 4.12 GB for Scratch and 7.62 to 3.81 GB for Imitation. The two groups alternated independent simulations. Relative to packed with one group, the time spent receiving frames fell from 4.86 to 3.49 seconds for Scratch and 5.22 to 4.01 seconds for Imitation. Joining queues increased padding and changed scores. Preserve the update cadence in the learner.
+
+The separate warm staged benchmark reported 35.6k and 41.6k rows/s at depths 432 and 864 for Scratch. It reported 41.3k and 42.5k for Imitation. It reused 48 complete frames eight times with zero incoming memories. Its original uniform sample averaged 135 rows in the first configuration against 158 in replay. The next benchmark samples systematically across frame widths. Dense timings here also precede a correction to how quickly the benchmark drops completed histories. Do not use these numbers for a memory comparison.
+
+Half-second whole-device samples in the two-group packed intervals averaged 59% kernel activity, 34% memory activity and 204 W on Scratch and 54%, 24% and 186 W on Imitation. Those intervals had 31 and 35 samples respectively. Other CPU work overlapped and host CPU utilization ranged from 37% to 83% across warm intervals. These counters do not measure delivered FLOPs or bytes per second. Frozen replay excludes sampling, recording, fresh verification, recovery and learning. Compare live training separately.
+
+### Graph shapes on archived games
+
+Shapes-a used the same 96 archived manual games within each branch, an E30 release, the 65,536-game weights and six Rust threads. The median of three warm replays per setting gave Scratch 5,649 → 6,849 voluntary choices/s (19.5 → 23.6 games/s) and Imitation 13,489 → 14,965 (28.3 → 31.3 games/s). Scratch tried the original CUDA graph buckets first, Imitation the smaller ones first. Fixed actions, archived observations and final results agreed. Scores repeated within each setting. Changing padding changed 77/27,843 top actions on Scratch and 41/45,836 on Imitation. Mean total variation was .00132 and .00072. Do not pool strength estimates across the two settings.
+
+### Overlapping observation hashing with the GPU
+
+For packed training, `--defer-hashes --compare-packed 2` adds a separate measurement of moving SHA256 and PPO row copies into the interval between launching a forward pass and reading back its results. Keep a single immutable packet pending and finalize every observation before hashing its decision. This is opt-in. The initial CPU smoke used two updates of two games per branch with compact 6. Both arms matched on accepted observations, action sequences, outcomes, behavior, credit and saved optimizer state. A CPU smoke cannot measure CUDA overlap.
