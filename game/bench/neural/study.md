@@ -225,10 +225,49 @@ Continue the first imitation checkpoint for two more epochs on the same three co
 | One imitation epoch | 250 | 163 | 51 | 27 |
 | Three imitation epochs | 277 | 179 | 50 | 28 |
 | One epoch plus 8,192 self-play games | 271 | 201 | 44 | 30 |
+| One epoch plus 16,384 self-play games | 282 | 224 | 58 | 45 |
 
 Against the one-epoch starting point, the two extra epochs gained 6.3 percentage points in Corp transfer (paired 95% interval −0.1 to +12.6) and 3.7 in Runner transfer (−1.8 to +9.2). Self-play gained 4.9 (−1.0 to +10.7) and 8.8 (+3.5 to +14.1). Runner gained 23 of the 38 extra wins against the frozen neural opponent. The gains against the other two opponents were smaller. Neither recipe established a convincing improvement against Hard.
 
 Repeating the validation probe with `diagnose.py --carry-history` altered the three-epoch model's Corp and Runner teacher negative log likelihoods from .434 and .453 to .432 and .450. For the imitation model after 8,192 games they went from .597 and .611 to .595 and .606. These differences are small. Scratch at 16,384 moved from .271 to .228 probability of advancing on voluntary opportunities. Its mean agenda prediction on hidden roots rose from .813 to .821 against .222 observed on these teacher positions. Compare these results with ordinary self-play calibration before attributing them to the model or to the very different opponents.
+
+At 16,384, all six non-Hard cells improved over the one-epoch starting point. Corp transfer gained 7.4 points (+1.1 to +13.7) and Runner transfer gained 14.1 (+8.6 to +19.6). Gains were largest against the frozen neural opponent. In the second 8,192 games, Runner wins against Guarded fell from 75 to 72 but rose against Medium and the frozen pilot. Treat the repeated comparisons as exploratory. On this field the Hard win rates were still just 40.3% and 31.3%.
+
+### How much do hidden-card beliefs depend on the opposing policy?
+
+Freeze both 16,384-game networks. Play each of four different Corp pilots against the scratch Runner on the same 271 deals with no exercises. Replay both predictors on the same full Runner histories. Neither policy receives gradients or hidden information during play. Keep this calibration rotation separate from strength evaluation.
+
+```sh
+python -B bench/neural/belief_probe.py --scratch .neural/scale-a/scratch-016384.pt --imitation .neural/scale-a/imitation-016384.pt --runner scratch --output .neural/study/cross-beliefs-16k.json --deals cross-beliefs-a --workers 5 --parallel 160 --games 271 --runtime bun
+```
+
+| Corp | Hidden root observations | Actual agendas | Scratch prediction | Imitation prediction | Scratch Brier | Imitation Brier | Constant Brier |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scratch | 16,294 | 76.6% | 78.2% | 47.5% | .151 | .298 | .179 |
+| Imitation | 23,528 | 47.9% | 81.5% | 47.8% | .375 | .116 | .250 |
+| Medium | 22,380 | 38.9% | 80.7% | 42.5% | .431 | .103 | .238 |
+| Guarded | 22,909 | 46.0% | 78.1% | 45.6% | .377 | .108 | .248 |
+
+The constant predictor uses each row's empirical prevalence. Lower Brier is better. Repeated observations include the same installed card across turns. The scratch predictor beats the constant only against its own Corp. The imitation predictor fails on the scratch Corp. This motivates training against a wider range of Corp installation strategies and checking whether beliefs adjust within a game. It also cautions against using either unmodified prediction head as a universal prior for hidden-world search.
+
+With `--runner imitation`, the agenda proportions were 67.3%, 38.7%, 26.5% and 16.3% against the same four Corp policies in table order. Scratch predicted 73.4%, 81.8%, 81.4% and 83.9%. Imitation predicted 35.8%, 37.5%, 31.0% and 18.0%. The Runner also influences which hidden positions persist. With the scratch Runner and `--older` repeated for the initial, 4,096, 8,192 and smaller `pure-growth` teacher-free checkpoints, the observed proportions were 68.7%, 68.8%, 70.6% and 88.8%. Reintroducing those snapshots alone would miss the low-agenda regimes.
+
+### Does the joint auxiliary loss improve play?
+
+Start all arms from seed 17 with fresh weights. The scratch arms never receive teacher data. The imitation arms use exactly the same complete training deals, first ensuring coverage of all designs and then filling the remainder at random. The fit sample includes 248,122 choices on 1,024 games at the default settings. Stage zero is before the first PPO game, after fitting for the imitation arms. All arms keep policy, value and visible change prediction. They receive the same data layout and have the same network architecture.
+
+- `none` ignores every belief label.
+- `shared` propagates the joint loss through the belief head into the shared network. Its weight is .2, as in the earlier training runs.
+- `detached` predicts the same labels from detached representations. Its gradients are clipped separately after the policy gradients. A separate AdamW parameter group isolates its moments and updates. Missing targets do not advance the head's optimizer state.
+
+The intervention covers presence in the opposing hand, agendas at unknown roots and printed end-the-run text on ice. No hidden labels or belief predictions enter action selection. For PPO, use fresh ordinary starts for the belief loss and omit artificial exercises from that loss. Every arm still trains on the same scheduled exercises. Both arms with labels use the same label definitions. If policies diverge, they can reach different states.
+
+```sh
+python -B bench/neural/ablate.py .neural/belief-a --data .neural/study/varied-v2 --rival .neural/study/imit-ppo.pt --deals joint-belief-pilot-a --runtime bun --fit-games 1024 --games 1024 --eval-games 48 --workers 5 --parallel 160
+python -B bench/neural/belief_curve.py .neural/belief-a
+```
+
+First check identical non-probe weights, rollout digests and choices for `none` and `detached`. The analysis checks every candidate outcome and step count. Play all candidate matches even when the parameters match. Use the fixed control store across all arms, stages and lanes. For each side compare shared against none at the same training budget and compare gains from stage zero. Prioritize the equal mixture of Medium, Guarded and the frozen pilot, keep Hard separate and examine all individual opponents. Belief accuracy alone cannot establish a playing advantage.
 
 ### Continuing across trainer changes
 
@@ -244,3 +283,7 @@ Compare checkpoints within a study. Older panels sometimes evaluated frozen cont
 The `rollout_bench.py` workload with 128 games, seed 17 and the two scratch checkpoints in the [performance example](README.md#local-performance-options) used 25,607 neural decisions on all three graph passes and on the identically padded reference. All four trajectory hashes matched, including recurrent inputs, chosen moves, log probabilities, values and game results. Capture plus the first run took 12.95 seconds. Warm replays took 10.14 and 9.22 seconds. Padded inference without graphs took 26.54 seconds. Dynamic inference took 28.05 and 20.47 seconds with 25,688 decisions and a distinct, repeatable trajectory hash. Other training ran at the same time on this 4090. These are rollout times under contention, with no PPO updates.
 
 Two independent PPO processes starting at the same scratch checkpoint used 48 games per rollout, two updates, three workers, 48 slots, seed 17 and `--deterministic --bf16 --cuda-graphs`. The two rollout hashes and all 104 final model tensors matched across processes.
+
+Both original learners completed 16,384 games with matched assignments, 4,564 exercises and no incomplete matches. In the last block, pooling the two pilots in each league, the Corp won by points in 71 of 1,656 ordinary scratch games and 665 of 1,656 imitation games. The original 48-deal panel gave 23/144 and 21/144 transfer wins for scratch and 75/144 and 70/144 for imitation, in Corp and Runner order. Against Hard the corresponding counts were 0/48, 3/48, 14/48 and 9/48.
+
+With the new runtime at 16,384, fresh development deals and challenger temperature .6, scratch won 75/432 and 74/432 in transfer, and 4/144 and 15/144 against Hard. Imitation won 265/432 and 210/432 in transfer, and 43/144 and 37/144 against Hard. The difference from earlier estimates illustrates the uncertainty of individual panels.

@@ -62,7 +62,10 @@ def arena_config(args):
                   ordinaryBeliefs=getattr(args, 'ordinary_beliefs', False),
                   handicap=getattr(args, 'handicap', 0),
                   search=getattr(args, 'search', 0), selective=args.selective,
-                  supervise=getattr(args, 'beliefs', False), routes=getattr(args, 'routes', False))
+                  # Matched ablations collect the same labels in all arms.
+                  # The baseline ignores them in the optimizer.
+                  supervise=getattr(args, 'beliefs', False) or getattr(args, 'belief_mode', None) is not None,
+                  routes=getattr(args, 'routes', False))
     if args.decks:
         config['decks'] = json.loads(args.decks.read_text(encoding='utf8'))
     return config
@@ -259,8 +262,16 @@ def main(args, eval_pool=None):
     else:
         if args.output.exists():
             raise FileExistsError('Choose a new checkpoint output path')
-        optimizer = torch.optim.AdamW(net.parameters(), lr=args.lr, fused=device.type == 'cuda')
-        if checkpoint and not args.reset_optimizer:
+        restore = bool(checkpoint and not args.reset_optimizer)
+        split = len(checkpoint['optimizer']['param_groups']) == 2 if restore else args.belief_mode is not None
+        params = net.parameters()
+        if split:
+            # Execute exactly the same AdamW kernels for non-probe parameters
+            # with and without a trained probe. AdamW has per-parameter state.
+            trunk = [p for name, p in net.named_parameters() if not name.startswith('belief.')]
+            params = [dict(params=trunk), dict(params=net.belief.parameters())]
+        optimizer = torch.optim.AdamW(params, lr=args.lr, fused=device.type == 'cuda')
+        if restore:
             optimizer.load_state_dict(checkpoint['optimizer'])
             for group in optimizer.param_groups:
                 group['lr'] = args.lr
@@ -274,9 +285,10 @@ def main(args, eval_pool=None):
             if args.teacher_free and not pure:
                 raise ValueError('Teacher-free training requires self-play and verified teacher-free checkpoints')
             history = checkpoint.get('metadata', {}) if checkpoint else {}
-            if args.ordinary_beliefs and not args.beliefs:
-                raise ValueError('--ordinary-beliefs requires --beliefs')
+            if args.ordinary_beliefs and not (args.beliefs or args.belief_mode):
+                raise ValueError('--ordinary-beliefs requires --beliefs or --belief-mode')
             metadata = dict(teacher_free=pure, games=history.get('games', 0),
+                            belief_mode=args.belief_mode or ('shared' if args.beliefs else 'none'),
                             progress_schedule=dict(initial=args.progress, fade=args.fade, start=args.progress_start),
                             used_progress=bool(history.get('used_progress') or args.progress),
                             used_handicap=bool(history.get('used_handicap') or args.handicap))
@@ -289,13 +301,22 @@ def main(args, eval_pool=None):
                 extra_train, extra_valid = dataset(extra, spec)
                 train.extend(extra_train)
                 valid.extend(extra_valid)
+            if args.fit_games:
+                from ablation_data import balanced_subset
+                train = balanced_subset(train, spec, args.fit_games, args.seed)
+                fingerprint = hashlib.sha256()
+                for s in train:
+                    for row in s.rows:
+                        fingerprint.update(row)
+                report(fit_sha256=fingerprint.hexdigest())
             report(training_seats=len(train), validation_seats=len(valid),
                    training_designs=len(set().union(*(designs(s, spec) for s in train[::2]))))
             for i in range(args.epochs):
                 metrics = epoch(net, optimizer, train, args, rng)
                 step += metrics['choices']
                 report(epoch=i+1, train=metrics, validation=epoch(net, None, valid, args, rng) if valid else None)
-                save(args.output, net, optimizer, step, teacher_free=False)
+                save(args.output, net, optimizer, step, teacher_free=False,
+                     belief_mode=args.belief_mode or 'shared', fit_games=len(train) // 2)
     report(seconds=round(time.monotonic() - start, 2),
            peak_MiB=torch.cuda.max_memory_allocated(device) // 2**20 if device.type == 'cuda' else None)
 
@@ -320,6 +341,8 @@ def arguments(argv=None):
         if mode != 'eval':
             p.add_argument('--output', type=Path, required=True)
             p.add_argument('--reset-optimizer', action='store_true')
+            p.add_argument('--belief-mode', choices=['none', 'shared', 'detached'],
+                           help='use no belief loss, joint training, or an isolated probe on the same labels')
             p.add_argument('--epochs', type=positive, default=1 if mode == 'fit' else 2)
             p.add_argument('--batch', type=positive, default=512)
             p.add_argument('--bucket', action='store_true', help='group similar-size history blocks')
@@ -331,6 +354,7 @@ def arguments(argv=None):
             p.add_argument('--lr', type=float, default=3e-4 if mode == 'fit' else 1e-5)
         if mode == 'fit':
             p.add_argument('data', type=Path)
+            p.add_argument('--fit-games', type=positive, help='sample complete training deals preserving design coverage')
             p.add_argument('--include', type=Path, action='append', default=[], help='additional training corpus')
         else:
             pools = ['all', 'standard', 'open', 'starter', 'varied']
@@ -383,7 +407,10 @@ def arguments(argv=None):
                 p.add_argument('--temperature', type=float, default=1., help='challenger only, with --sample')
                 p.add_argument('--results', type=Path, help='new file for per-deal results')
                 p.add_argument('--control-cache', type=Path, help='fixed reference store for dev or confirm')
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.mode == 'ppo' and args.beliefs and args.belief_mode:
+        parser.error('Use --belief-mode alone. --beliefs means --belief-mode shared.')
+    return args
 
 
 if __name__ == '__main__':

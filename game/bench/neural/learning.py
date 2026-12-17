@@ -146,7 +146,10 @@ def batches(sequences, length, batch_size, rng, bucket=False):
         yield blocks[full:]
 
 
-def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., beliefs=False, slots=None):
+def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., beliefs=None,
+           slots=None, detached=False):
+    if beliefs is None:
+        beliefs = not rl
     device = net.device
     n = len(blocks) * length
     rows, memories, following = [], [], []
@@ -182,7 +185,8 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
     effect_loss = torch.zeros((), device=device)
     with torch.set_grad_enabled(optimizer is not None):
         with torch.autocast(device.type, dtype=torch.bfloat16, enabled=amp):
-            output = net(state, board, actions, hidden=hidden, selected=answer if following else None)
+            output = net(state, board, actions, hidden=hidden, selected=answer if following else None,
+                         detach_belief=detached)
             logits, value, belief, _ = output[:4]
         if following:
             valid_effects = torch.as_tensor([x is not None for x in following], device=device)
@@ -208,25 +212,38 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
             policy = -(selected * active).sum() / choices
             loss = policy + .1 * critic
         accuracy = torch.zeros(4, device=device)
-        if beliefs or not rl:
+        probe_loss = None
+        if beliefs or detached:
             labels = np.full(belief.shape, -1, dtype=np.float32)
-            for dst, row in zip(labels, rows):
-                b = int(row[0])
-                dst[:b] = row[-b:]
-            labels = torch.from_numpy(labels).to(device)
-            mask = (labels >= 0) * valid[:, None]
-            auxiliary = F.binary_cross_entropy_with_logits(belief, labels.clamp_min(0), reduction='none')
-            auxiliary = (auxiliary * mask).sum() / mask.sum().clamp_min(1)
-            loss = loss + .2 * auxiliary
-            with torch.no_grad():
-                err = (belief.sigmoid() - labels).square()
-                roots = mask * (board[:, :, 1] == 16)
-                accuracy = torch.stack([(err * mask).sum(), mask.sum(), (err * roots).sum(), roots.sum()])
+            for dst, row, real in zip(labels, rows, targets[:, 1]):
+                if real:
+                    b = int(row[0])
+                    dst[:b] = row[-b:]
+            # No head gradients on an unlabeled batch. Even a zero gradient
+            # tensor would advance AdamW's moments and trigger weight decay.
+            if (labels >= 0).any():
+                labels = torch.from_numpy(labels).to(device)
+                mask = labels >= 0
+                auxiliary = F.binary_cross_entropy_with_logits(belief, labels.clamp_min(0), reduction='none')
+                auxiliary = .2 * ((auxiliary * mask).sum() / mask.sum())
+                if detached:
+                    probe_loss = auxiliary
+                else:
+                    loss = loss + auxiliary
+                with torch.no_grad():
+                    err = (belief.sigmoid() - labels).square()
+                    roots = mask & (board[:, :, 1] == 16)
+                    accuracy = torch.stack([(err * mask).sum(), mask.sum(), (err * roots).sum(), roots.sum()])
         loss = loss + .2 * effect_loss
         if optimizer is not None:
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(net.parameters(), 1., error_if_nonfinite=True)
+            if probe_loss is not None:
+                # Until now the probe has no gradients. Its detached graph
+                # and separate clip cannot rescale the policy's AdamW update.
+                probe_loss.backward()
+                torch.nn.utils.clip_grad_norm_(net.belief.parameters(), 1., error_if_nonfinite=True)
             optimizer.step()
         hits = (selected >= logp.amax(1) - 1e-6).float() * active
         totals = torch.stack([active.sum(), hits.sum(), policy * active.sum(), valid.sum(),
@@ -235,6 +252,11 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
 
 
 def epoch(net, optimizer, sequences, args, rng, rl=False):
+    mode = getattr(args, 'belief_mode', None)
+    if mode is None:
+        mode = 'shared' if not rl or getattr(args, 'beliefs', False) else 'none'
+    if mode not in ('none', 'shared', 'detached'):
+        raise ValueError('Expected belief mode none, shared or detached')
     net.train(optimizer is not None)
     amp = net.device.type == 'cuda' and torch.cuda.is_bf16_supported() and (not rl or args.bf16)
     metrics = torch.zeros(13, device=net.device, dtype=torch.float64)
@@ -242,8 +264,8 @@ def epoch(net, optimizer, sequences, args, rng, rl=False):
     chunks = batches(sequences, args.length, args.batch, rng, bucket=getattr(args, 'bucket', False))
     for i, chunk in enumerate(chunks, 1):
         metrics += update(net, optimizer, chunk, args.length, rl, amp,
-                          args.entropy if rl else 0., args.kl_penalty if rl else 0., rl and args.beliefs,
-                          slots=allocation)
+                          args.entropy if rl else 0., args.kl_penalty if rl else 0., beliefs=mode != 'none',
+                          slots=allocation, detached=mode == 'detached')
         if i % 250 == 0:
             print(f'  batch {i}, choices {int(metrics[0]):,}, loss {float(metrics[2]/metrics[0]):.4f}', flush=True)
     count, correct, policy, steps, critic, entropy, drift, clipped, effect_loss, brier, labels, roots, slots = metrics.tolist()

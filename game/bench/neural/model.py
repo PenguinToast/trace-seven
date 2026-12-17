@@ -183,7 +183,7 @@ class Policy(nn.Module):
                                messages * (destination > 0).unsqueeze(-1))
         return self.local_norm(pieces + self.receive(inbox))
 
-    def forward(self, state, board, actions, hidden, selected=None):
+    def forward(self, state, board, actions, hidden, selected=None, detach_belief=False):
         # No positional embeddings on sets. Preserve actual ice and deck
         # positions explicitly. A zero pointer is a missing source or target.
         side = state[:, :1].long()
@@ -241,7 +241,8 @@ class Policy(nn.Module):
             counts.scatter_add_(1, kinds, torch.ones_like(kinds))
             logits = logits - balance * counts.gather(1, kinds).float().log()
         value = self.value(context).gather(1, side).squeeze(1).float()
-        belief = self.belief(pieces + context[:, None]).squeeze(2).float()
+        features = pieces + context[:, None]
+        belief = self.belief(features.detach() if detach_belief else features).squeeze(2).float()
         prediction = logits.masked_fill(~legal, -torch.inf), value, belief, final[0].float()
         if selected is None:
             return prediction
