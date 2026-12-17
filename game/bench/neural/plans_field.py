@@ -1,4 +1,4 @@
-"""Frozen Runner plans against the dev field. Replay every candidate triple, no PPO or control seats."""
+"""Frozen action plans against the dev field. Replay every candidate triple, no PPO or control seats."""
 import argparse
 from collections import Counter, defaultdict
 from contextlib import contextmanager
@@ -37,31 +37,31 @@ def check_result(game):
     raise ValueError('Missing outcome or unverified cap')
 
 
-def results(driver, games, lane, opponent):
+def results(driver, games, lane, opponent, arms=ARMS):
     """Keep the simulation's identity/list labels and evidence for every actual cap."""
     for i, game in enumerate(games):
         if game['i'] != i:
             raise ValueError('Unmatched simulator job')
         check_result(game)
     for j, row in enumerate(driver.results(games)):
-        arms = games[3*j:3*j+3]
-        lineup = _lineup(arms[0], 'dev')
-        for name, game in zip(ARMS, arms, strict=True):
+        triple = games[3*j:3*j+3]
+        lineup = _lineup(triple[0], 'dev')
+        for name, game in zip(arms, triple, strict=True):
             if _lineup(game, 'dev') != lineup:
                 raise ValueError('Lineup changed between interventions')
             if 'step_cap' in game:
                 row[name].update(step_cap=LIMIT, turns=game['turns'])
-        if row['event'] and row['event']['follow'] == 'incomplete':
+        if row.get('event') and row['event'].get('follow') == 'incomplete':
             row['event']['follow'] = 'step-cap'
         yield dict(row, lane=lane, opponent=opponent, corp=lineup[0], runner=lineup[1], schedule=lineup[3])
 
 
-def paired(rows, arm, reference):
+def paired(rows, arm, reference, seat='runner'):
     """Each resampled opening carries its entire field, including zero changes."""
     deltas = Counter()
     signs = Counter()
     for row in rows:
-        d = int(row[arm]['winner'] == 'runner') - int(row[reference]['winner'] == 'runner')
+        d = int(row[arm]['winner'] == seat) - int(row[reference]['winner'] == seat)
         deltas[row['index']] += d
         signs[d] += 1
     n = len(rows)
@@ -106,7 +106,7 @@ def summarize(rows):
                 differential_caps=different, blocked_by_caps=blocked)
 
 
-def report(rows, games):
+def report(rows, games, aggregate=summarize):
     """Require all eight cells per deal, even if the plan never fires in a cell."""
     expected = {(lane, o, i) for lane in LANES for o in FIELD for i in range(games)}
     lineups, labels = {}, {}
@@ -127,29 +127,33 @@ def report(rows, games):
     groups = {}
     for lane in LANES:
         candidates = [r for r in rows if r['lane'] == lane]
-        groups[lane] = {name: summarize([r for r in candidates if r['opponent'] in opponents])
+        groups[lane] = {name: aggregate([r for r in candidates if r['opponent'] in opponents])
                         for name, opponents in [('transfer', TRANSFER), *((o, (o,)) for o in FIELD)]}
     return dict(deals=games, triples=len(rows), candidate_games=3*len(rows),
                 blocked_by_caps=any(s['blocked_by_caps'] for g in groups.values() for s in g.values()),
                 lanes=groups)
 
 
-def batch(config, pool, networks, breakers, lane, opponent, start, size):
+def batch(config, pool, networks, breakers, lane, opponent, start, size, *, scoring=False):
     from arena import play
-    jobs = [dict(index=i, corp=opponent, runner='net') for i in range(start, start+size) for _ in ARMS]
+    arms, factory, corp, runner = ARMS, Triples, opponent, 'net'
+    if scoring:
+        import score_plans
+        arms, factory, corp, runner = score_plans.ARMS, score_plans.Triples, 'net', opponent
+    jobs = [dict(index=i, corp=corp, runner=runner) for i in range(start, start+size) for _ in arms]
     driver = None
 
     @contextmanager
     def simulator(*params):
         nonlocal driver
         with rollout(*params) as raw:
-            driver = Triples(raw, jobs, config['seed'], breakers)
+            driver = factory(raw, jobs, config['seed'], breakers)
             yield driver
 
     games, paths = play(config, jobs, networks, sample=True, record=False, pool=pool, simulator=simulator)
     if paths:
         raise ValueError('Evaluation may not generate training trajectories')
-    return list(results(driver, games, lane, opponent))
+    return list(results(driver, games, lane, opponent, arms))
 
 
 def collect(args):
@@ -170,6 +174,13 @@ def collect(args):
     if not fixed['training'] or fixed['training'].lower().startswith('confirm'):
         raise ValueError('Use a development seed')
     runtime = args.runtime or fixed['runtime']['executable']
+    scoring = getattr(args, 'scoring', False)
+    labels, aggregate = breaker_types, summarize
+    extra = ()
+    if scoring:
+        import score_plans
+        labels, aggregate = score_plans.agendas, score_plans.summarize
+        extra = ('score_plans.py',)
     paths = {lane: args.run / f'{lane}-{args.end:06d}.pt' for lane in LANES}
 
     def fingerprint():
@@ -178,7 +189,7 @@ def collect(args):
                     weights={lane: digest(p) for lane, p in paths.items()},
                     metrics={lane: digest(p.with_suffix('.json')) for lane, p in paths.items()},
                     reference=reference_hash(), scripts={n: digest(here / n) for n in
-                    ('plans_field.py', 'plans.py', 'deviation.py', 'average.py', 'scale.py', 'scorecard.py')})
+                    ('plans_field.py', 'plans.py', 'deviation.py', 'average.py', 'scale.py', 'scorecard.py', *extra)})
 
     frozen = fingerprint()
     if (frozen['past'] != fixed['rival'] or len(set([*frozen['weights'].values(), fixed['rival']])) != 3
@@ -190,7 +201,7 @@ def collect(args):
     torch.manual_seed(SEED)
     torch.set_float32_matmul_precision('high')
     spec = schema(2, runtime)
-    breakers = breaker_types(spec['cardIds'], {c['id']: c for c in json.loads(CATALOG.read_bytes())})
+    breakers = labels(spec['cardIds'], {c['id']: c for c in json.loads(CATALOG.read_bytes())})
     past, state = load(args.past, spec, args.device)
     parents = {'past': dict(metadata=state['metadata'], sha256=frozen['past'])}
     del state
@@ -213,7 +224,10 @@ def collect(args):
     # The arena uses independent seat RNGs keyed by seed, prefix and deal.
     # All three jobs run concurrently on one worker. No archived outcomes
     # enter the comparison, and there are no scripted-vs-scripted controls.
-    config = dict(pool='dev', seed=fixed['training']+'-development', workers=args.workers,
+    prefix = getattr(args, 'deals', None) or fixed['training']+'-development'
+    if prefix.lower().startswith('confirm'):
+        raise ValueError('Use a development seed')
+    config = dict(pool='dev', seed=prefix, workers=args.workers,
                   parallel=3*parallel, runtime=runtime, binary=True, headless=True, manual=False,
                   selective=True, maxSteps=LIMIT, version=2, deterministic=True,
                   temperature=fixed['temperature'])
@@ -224,12 +238,13 @@ def collect(args):
             for lane, net in networks.items():
                 pilots = dict(net=net, past=past) if opponent == 'past' else dict(net=net)
                 for start in range(0, games, parallel):
-                    data.extend(batch(config, pool, pilots, breakers, lane, opponent, start, parallel))
+                    data.extend(batch(config, pool, pilots, breakers, lane, opponent, start, parallel,
+                                      scoring=scoring))
                 print(lane, opponent, games, 'triples', round(perf_counter()-started, 1), 's', flush=True)
     if frozen != fingerprint():
         raise ValueError('Evaluation files changed during play')
-    summary = report(data, games)
-    result = dict(config=config, policy_seed=SEED, sample=True, past_temperature=1., device=args.device,
+    summary = report(data, games, aggregate)
+    result = dict(config=config, seat='corp' if scoring else 'runner', policy_seed=SEED, sample=True, past_temperature=1., device=args.device,
                   torch=str(torch.__version__), parents=parents, frozen=frozen, end=args.end,
                   seconds=perf_counter()-started, data=data, summary=summary)
     with args.out.open('x', encoding='utf8') as output:
@@ -242,6 +257,8 @@ if __name__ == '__main__':
     p.add_argument('run', type=Path)
     p.add_argument('past', type=Path)
     p.add_argument('out', type=Path)
+    p.add_argument('--deals', help='Separate seed prefix for new development openings')
+    p.add_argument('--scoring', action='store_true', help='Test Corp scoring plans instead of Runner plans')
     p.add_argument('--end', type=positive, default=98304)
     p.add_argument('--games', type=positive, help='Deals per opponent per lane, defaults to the scale panel size')
     p.add_argument('--parallel', type=positive, default=48, help='Triples in one inference batch')
