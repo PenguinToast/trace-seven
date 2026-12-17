@@ -30,6 +30,12 @@
   margin-inline-start: .5em;
   display: inline-block;
 }
+.opponentDiscard[data-compact] .discardHeading {
+  font-size: 16px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+.opponentDiscard[data-compact] .pilePath { margin-inline-start: .2em; }
 .discardNames { z-index: 1; }
 .discardTitle {
   /* A long title can grow over its own printing, keeping controls clear. */
@@ -37,6 +43,16 @@
   padding: 4px;
   text-wrap: balance;
   overflow-wrap: anywhere;
+}
+.opponentDiscard[data-compact=tiny] .discardTitle {
+  /* Keep long names below the illustration, including scripts that
+     need a fallback for Barlow Condensed. */
+  font-family: cond, "Arial Narrow", "Liberation Sans Narrow", system-ui, sans-serif;
+  font-stretch: ultra-condensed;
+  font-size: 15px;
+  padding: 2px 1px;
+  text-wrap: pretty;
+  hyphens: auto;
 }
 .discardSheet, .discardRest {
   translate: -50% -50%;

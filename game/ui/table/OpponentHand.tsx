@@ -122,7 +122,9 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
   // space on a scrolling mat can otherwise turn into an extra scroll step.
   const available = open ? (Math.floor(space) - fanPadding) / fanScale : space
   if (!always && available < min) return
-  const slots = open ? Math.max(1, Math.floor((width - 24) / 40)) : count
+  // Capacity is geometry. Hidden Grip fans render their actual count
+  // from the view and don't need a second fit when a sleeve leaves.
+  const slots = Math.max(1, Math.floor((width - 24) / 40))
   const shown = Math.min(count, slots)
   const size = open ? Math.min(maxHeight, (width - 10) / (.715 * (1.16 + .83 * (shown - 1))))
     : above || 78
@@ -167,27 +169,29 @@ export function useOpponentHand(table: RefObject<HTMLElement | null>, controls: 
     if (!count || !fit) return
     const access = privateHQ && fit.slots > 0
     const visible = access ? faces.some(f => f.id) : open && !privateHQ
+    const style = {
+      '--opponent-height': fit.height + 'px',
+      '--opponent-space': fit.footprint + 'px',
+      '--opponent-extra': fit.extra + 'px',
+      '--hq-clearance': fit.hqClearance && fit.hqClearance + 'px',
+      '--opponent-width': fit.width + 'px',
+      '--opponent-above': fit.above + 'px',
+    } as CSSProperties
     return {
       fit,
       kind: visible ? open ? 'open' : 'mixed' : 'hidden',
       grid: fit.grid,
       tuckLog: fit.tuckLog,
-      style: {
-        '--opponent-height': fit.height + 'px',
-        '--opponent-space': fit.footprint + 'px',
-        '--opponent-extra': fit.extra + 'px',
-        '--hq-clearance': fit.hqClearance && fit.hqClearance + 'px',
-        '--opponent-width': fit.width + 'px',
-        '--opponent-above': fit.above + 'px',
-      },
-      hand: access ? <RunnerHQ key={controls.timeline + '/' + fit.slots} controls={controls} slots={fit.slots} matchId={snap.brief.id} />
-        : visible ? <OpenHand controls={controls} slots={fit.slots} />
-        : <HiddenHand controls={controls} />,
+      // Only the space reserved in the far row affects the rest of the board.
+      rowInset: fit.grid ? Math.max(0, fit.footprint - fit.above) + 'px' : undefined,
+      hand: access ? <RunnerHQ key={controls.timeline + '/' + fit.slots} controls={controls} style={style} slots={fit.slots} matchId={snap.brief.id} />
+        : visible ? <OpenHand controls={controls} style={style} slots={fit.slots} />
+        : <HiddenHand controls={controls} style={style} />,
     }
   }, [controls, count, fit, faces, privateHQ, open, snap.brief.id])
 }
 
-function RunnerHQ({ controls, slots, matchId }: { controls: BoardControls; slots: number; matchId: string }) {
+function RunnerHQ({ controls, slots, matchId, style }: { controls: BoardControls; slots: number; matchId: string; style: CSSProperties }) {
   const { v } = controls
   const fan = useRef<HTMLDivElement>(null)
   const previous = useRef<Fan>(undefined)
@@ -201,12 +205,12 @@ function RunnerHQ({ controls, slots, matchId }: { controls: BoardControls; slots
     previous.current = hqFan(root, faces, focus)
     if (before) return flipHQ(root, before, previous.current)
   }, [sequence, focus, slots])
-  return faces.some(f => f.id) ? <OpenHand controls={controls} slots={slots} access={faces} fan={fan} />
-    : <HiddenHand controls={controls} fan={fan} capacity={slots} />
+  return faces.some(f => f.id) ? <OpenHand controls={controls} style={style} slots={slots} access={faces} fan={fan} />
+    : <HiddenHand controls={controls} style={style} fan={fan} capacity={slots} />
 }
 
-function HiddenHand({ controls, fan, capacity }: {
-  controls: BoardControls; fan?: RefObject<HTMLDivElement | null>; capacity?: number
+function HiddenHand({ controls, fan, capacity, style }: {
+  controls: BoardControls; fan?: RefObject<HTMLDivElement | null>; capacity?: number; style: CSSProperties
 }) {
   const { t, quantity } = useLanguage()
   const side = rival(controls.v.side)
@@ -215,7 +219,7 @@ function HiddenHand({ controls, fan, capacity }: {
   const shown = slots < faces.length ? slots - 1 : slots
   const title = side === 'corp' ? 'HQ' : 'Grip'
   return <div className="opponentHand" data-side={side} data-hand="hidden" ref={fan} data-private-hq={fan && true}
-    style={{ '--intervals': Math.max(1, slots - 1) } as CSSProperties}>
+    style={{ ...style, '--intervals': Math.max(1, slots - 1) } as CSSProperties}>
     <button className="bare opponentFan" aria-label={t(title) + ' · ' + quantity(faces.length, 'card')}
       aria-haspopup="dialog" onClick={() => controls.inspect({ title, faces, side })}>
       {Array.from({ length: shown }, (_, i) => <FanBack key={i} index={i} count={slots} side={side} back={controls.cardBacks?.[side]} />)}

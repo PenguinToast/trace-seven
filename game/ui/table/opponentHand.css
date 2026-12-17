@@ -189,7 +189,7 @@
    the near hand every time the opposite fan opens, closes or changes size. */
 .table[data-hand-grid] .opponentHand + :is(.serverrow, .rig) {
   align-self: end;
-  height: calc(100% - max(0px, var(--opponent-space) - var(--opponent-above)));
+  height: calc(100% - var(--opponent-row-inset));
 }
 .table[data-hand-grid] .opponentHand {
   position: absolute;

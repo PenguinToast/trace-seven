@@ -7,7 +7,7 @@ import type { CardLoss } from './cardLoss.ts'
 import { cardFlight } from './cardFlight.ts'
 import { readLosses, recapLosses, revealLoss } from './lossMotion.ts'
 import { installedSelector, midX, midY, visibleBox } from './motionElements.ts'
-import { afterBoardScroll, appendEffect, finishDeparture } from './motionLifecycle.ts'
+import { afterBoardScroll, appendEffect, finishDeparture, measureFlightMat } from './motionLifecycle.ts'
 import { departingSleeves, handOrigin, previousHandSlot, type HandSlot } from './handOrigins.ts'
 import { pileDestination } from './pileAnchor.ts'
 import { runnerBox } from './runLight.ts'
@@ -84,7 +84,8 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
   return afterBoardScroll(table, () => {
     if (table.matches('[data-seek]') || document.querySelector('dialog[open], .pickImpact')) return
     const arena = table.querySelector('.arena')!
-    const mat = arena.getBoundingClientRect()
+    const stage = named && measureFlightMat(arena)
+    const mat = stage ? stage.box : arena.getBoundingClientRect()
     const heap = pileDestination(table, 'runner', mat, 'discard')
     const last = hits.at(-1)!
     const origins = new Map(still ? [] : hits.map(hit => [hit, source(table, hit, last)]))
@@ -188,7 +189,7 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
       ? recapLosses(flight, scene, table, faces, arrival, still) : undefined
     if (!moves.length) return
     appendEffect(table, layer)
-    if (revealed || recap) return readLosses(flight, arena, mat, heap.el ? [arena, heap.el] : [arena], { recap, still, titles })
+    if (stage && (revealed || recap)) return readLosses(flight, stage, heap.el ? [heap.el] : [], { recap, still, titles })
     return finishDeparture(layer, moves)
   }, { receipt: !!named, hold: holdHand([...losses.map(loss => loss.slot), ...sleeves]) })
 }

@@ -10,7 +10,7 @@ import { MatchOpening } from './MatchOpening.tsx'
 import { reframeBoard } from './focus.ts'
 import { useChoiceEcho } from './choiceEcho.ts'
 import { useLivePointers } from './livePointers.ts'
-import { Arena } from './Arena.tsx'
+import { Arena, FarHand } from './Arena.tsx'
 import { useOpponentHand } from './OpponentHand.tsx'
 import { useHandMotion } from './motion.tsx'
 import { ChoiceReader } from './ChoiceReader.tsx'
@@ -74,7 +74,7 @@ export function Table(match: TableProps) {
     <div
       ref={motion.table}
       style={{
-        ...opponent?.style,
+        '--opponent-row-inset': opponent?.rowInset ?? '0px',
         '--host-here': JSON.stringify(t('Host here')),
         '--read-card': JSON.stringify(t('Read') + ' '),
         '--goal-prefix': JSON.stringify(t('Goal') + ' & '),
@@ -135,7 +135,9 @@ export function Table(match: TableProps) {
       <ChangeAnnouncement changes={changes} />
       <Seats controls={board} match={seats} hitRevision={impact?.revision} hitType={hit?.type} covered={covered} />
       {board.reading && <ChoiceReader key={board.reading.uid} face={board.reading} board={board} close={controls.back} />}
-      <Mat intro={lessonBoard} controls={board} stage={decision.stage} covered={covered} opponentHand={opponent?.hand} />
+      <FarHand value={opponent?.hand}>
+        <Mat intro={lessonBoard} controls={board} stage={decision.stage} covered={covered} />
+      </FarHand>
       {match.editor?.panel ?? <DecisionPanel keyboard={keyboard} match={match} controls={controls} changes={changes} />}
       {controls.popup === 'shortcuts' && <ShortcutDialog keyboard={keyboard} close={() => board.open('')} />}
       <TableDialogs changes={changes} match={match} controls={controls} keyboard={keyboard} />

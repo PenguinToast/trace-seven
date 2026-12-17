@@ -17,10 +17,12 @@ export function receiptArea(mat: DOMRect, height = 152) {
   return new DOMRect(mat.x, top, mat.width, mat.bottom - top)
 }
 
-export function pilePath(parent: Element, from: 'HQ' | 'Grip' | 'R&D', suffix = '') {
+export function pilePath(parent: Element, from: 'HQ' | 'Grip' | 'R&D',
+  { suffix = '', showOrigin = true }: { suffix?: string; showOrigin?: boolean } = {}) {
   const path = document.createElement('span')
   path.className = 'pilePath'
-  path.append(motionText(msg(from)), document.createElement('span'),
+  if (showOrigin) path.append(motionText(msg(from)))
+  path.append(document.createElement('span'),
     motionText(msg(from === 'Grip' ? 'Heap' : 'Archives')) + suffix)
   parent.append(path)
 }

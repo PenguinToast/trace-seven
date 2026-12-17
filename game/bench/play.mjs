@@ -3,6 +3,7 @@
 // PERF_CHROME can point to a full Chrome for Testing executable.
 // PERF_ACTION=payout or advance records three rapid presses as the Corp.
 // PERF_ACTION=damage or recap records the Corp view of an ambush.
+// PERF_ACTION=discard watches public discards on three consecutive Runner turns.
 // PERF_ACTION=encounter compares the first run and two repeats. Desktop keeps chat open.
 // PERF_ACTION=inspect compares opening and closing one card eight times in a match.
 // PERF_BUSY=1 uses eight defended servers and eight installed Runner cards.
@@ -20,7 +21,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { gameTips } from '../gameTips.ts'
-import { localServer } from '../tests/server/testServer.ts'
+import { localServer, session } from '../tests/server/testServer.ts'
 import { button, card, choiceMatch } from '../tests/audit/choiceMatch.mjs'
 import { compositor, gapStats } from './compositor.mjs'
 
@@ -28,14 +29,14 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
 const prefix = 'play:'
 const stacks = !!process.env.PERF_STACKS
 const action = process.env.PERF_ACTION ?? 'runner'
-assert(['runner', 'encounter', 'inspect', 'payout', 'advance', 'damage', 'recap'].includes(action), 'Unknown PERF_ACTION')
+assert(['runner', 'encounter', 'inspect', 'payout', 'advance', 'damage', 'recap', 'discard'].includes(action), 'Unknown PERF_ACTION')
 const gpuDetails = process.env.PERF_GPU === '1'
 const losses = action === 'damage' ? 1 : action === 'recap' ? 2 : 0
 const warmInput = process.env.PERF_WARM_INPUT === '1'
 const foreground = process.env.PERF_FOREGROUND === '1'
 const busy = process.env.PERF_BUSY === '1'
 const phone = process.env.PERF_PHONE === '1'
-assert(!(busy || phone) || ['runner', 'encounter', 'inspect'].includes(action))
+assert(!(busy || phone) || ['runner', 'encounter', 'inspect', 'discard'].includes(action))
 const installMs = process.env.PERF_INSTALL_MS === undefined ? undefined : Number(process.env.PERF_INSTALL_MS)
 assert(installMs === undefined || action === 'encounter' && Number.isFinite(installMs) && installMs >= 0)
 const endMs = process.env.PERF_END_MS === undefined ? undefined : Number(process.env.PERF_END_MS)
@@ -149,8 +150,11 @@ async function fixture(server, t) {
       root: i < 3 ? [] : [i % 2 ? 'regolith_mining_license' : 'spin_doctor'],
     })),
   })
-  for (const key of ['continue', 'credit', 'credit', 'credit', 'end-turn']) await move(corp, key)
-  await move(corp, (await view(corp)).actions[0].key) // Discard down to five.
+  async function passCorpTurn() {
+    for (const key of ['continue', 'credit', 'credit', 'credit', 'end-turn']) await move(corp, key)
+    await move(corp, (await view(corp)).actions[0].key) // Discard down to five.
+  }
+  await passCorpTurn()
   if (busy) {
     const board = await view(runner)
     assert.equal(board.rig.length, rig.length)
@@ -161,12 +165,32 @@ async function fixture(server, t) {
     for (const [i, text] of ['Ready when you are.', 'Good luck!', 'You too!', "I’ll keep.", 'Same here.', 'GLHF'].entries())
       await (i % 2 ? runner : corp).send('chat', { match: id, text })
   }
+  if (action === 'discard') {
+    const { watch, stamp } = session(id)
+    async function prepareDiscard(nextTurn) {
+      if (nextTurn) await passCorpTurn()
+      let s = await watch(runner)
+      while (s.view.runner.clicks) {
+        const { hand, handSize } = s.view.runner
+        await move(runner, hand.length < handSize + 3 ? 'draw' : 'credit')
+        s = await watch(runner)
+      }
+      assert.equal(s.view.runner.hand.length - s.view.runner.handSize, 3)
+      const { key } = s.view.actions.find(a => a.kind === 'end-turn')
+      const discards = s.view.runner.hand.slice(0, 3).map(f => f.uid)
+      return {
+        revision: s.brief.revision,
+        discard: () => runner.send('move', { ...stamp(s), key: 'discard/' + key, discards }),
+      }
+    }
+    return { id, peer: corp, view, prepareDiscard }
+  }
   return { id, peer: runner, view }
 }
 
 test('Chrome gameplay frames and layout', async t => {
   const server = await localServer(t)
-  const { id, peer, view, ambush } = await fixture(server, t)
+  const { id, peer, view, ambush, prepareDiscard } = await fixture(server, t)
   await server.db.query('UPDATE accounts SET profile=$1 WHERE username=$2',
     [JSON.stringify({ seenTips: Object.keys(gameTips) }), peer.token])
   const browser = await chromium.launch({
@@ -214,7 +238,7 @@ test('Chrome gameplay frames and layout', async t => {
   }
   await page.goto(new URL('/match/' + id, server.url()).href)
   const credit = page.locator('.basicCell[data-kind=credit]')
-  await (losses ? page.locator('.table') : credit).waitFor()
+  await (losses || prepareDiscard ? page.locator('.table') : credit).waitFor()
   await page.evaluate(() => document.fonts.ready)
   if (foreground) await page.bringToFront()
   const gap = n => page.waitForTimeout(n)
@@ -299,6 +323,20 @@ test('Chrome gameplay frames and layout', async t => {
       await receipt.waitFor({ state: 'detached' })
       await gap(200)
       assert.equal((await view(peer)).events.findLast(e => e.kind === 'damage').lost.length, losses)
+    }
+  } else if (prepareDiscard) {
+    for (let turn = 1; turn <= 3; turn++) {
+      await mark('Prepare turn ' + turn)
+      const { revision, discard } = await prepareDiscard(turn > 1)
+      await page.locator('.table[data-revision="' + revision + '"]').waitFor()
+      await gap(1200)
+      await mark('Public discard ' + turn)
+      await discard()
+      const spread = page.locator('.opponentDiscard')
+      await spread.waitFor({ state: 'attached' })
+      assert.equal(await spread.locator('.discardSheet').count(), 3)
+      await spread.waitFor({ state: 'detached' })
+      await gap(200)
     }
   } else if (action === 'payout') await play('Regolith x3', card(page, 'Regolith'), 3)
   else if (action === 'advance') await play('Advance x3', card(page, 'Send a Message'), 3)
