@@ -913,7 +913,11 @@ fn pay(
                     break;
                 }
             }
-            let more = live(current(g)) != 0;
+            // Like plannedActivation, recheck affordability after each
+            // activation. A Gold Farmer trigger can consume the credits
+            // quoted for the next break. Already broken arrows stay broken.
+            let more = live(current(g)) != 0
+                && (p.fee <= 0 || credits::money(g, credits::Purpose::Ability) >= p.fee);
             if card(id).id == "umbrella" {
                 return umbrella(g, p.slot, more.then_some(p));
             }
@@ -2006,6 +2010,31 @@ mod tests {
         take(&mut h, "dynamic-ability");
         assert_eq!(current(&h).broken, 7);
         assert_eq!(h.rig.pieces[0].power, Some(0));
+    }
+
+    #[test]
+    fn gold_farmer_may_interrupt_a_full_break_after_the_first_activation() {
+        let mut g = encounter("gold_farmer", &["curupira"]);
+        current_mut(&mut g).reduction = 10;
+        g.run.as_mut().unwrap().credits = 1;
+        g.credits[1] = 1;
+        take(&mut g, "dynamic-ability");
+        assert_eq!(g.phase, Phase::BreakerFunding);
+        // Spending the run credit first leaves the other credit exposed to
+        // Gold Farmer. Paying from the pool first protects the run credit.
+        for (amount, broken, power) in [(1, 1, None), (0, 3, Some(1))] {
+            let mut branch = g.clone();
+            let spend = menu(&branch)
+                .into_iter()
+                .find(|a| a.contribution == Some(amount))
+                .unwrap();
+            branch.apply(spend).unwrap();
+            assert_eq!(branch.phase, Phase::EncounterIce);
+            assert_eq!(current(&branch).broken, broken);
+            assert_eq!(branch.rig.pieces[0].power, power);
+            assert_eq!(branch.credits[1], 0);
+            assert_eq!(branch.run.as_ref().unwrap().credits, 0);
+        }
     }
 
     #[test]
