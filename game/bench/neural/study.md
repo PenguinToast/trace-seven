@@ -1346,3 +1346,22 @@ The combined column pools Medium, Guarded and the frozen network. Hard is separa
 Two integrated 864-game traces on the 4090 replayed the expected scores and dispatch but contained CPU events only. Treat the GPU timeline as missing. The separate PPO profiler on 128 games per lane did record device activity for ten batches of 1,024 rows. The largest reported device operator was `aten::_index_put_impl_` in both lanes. Kernel rows can overlap operator rows in that report, so don't add their times. Test catalogue reads separately from card-to-card links and use unprofiled cloned updates for wall time.
 
 A CPU check using 12 freshly audited Scratch games and two PPO epochs exercised two padded shapes on four of ten minibatches. Reversing the eager arms reproduced each arm's hashes. Across arms, the largest parameter difference was 2.74e−7 and the largest fixed-probe difference was 4.77e−7. Even in FP32, rounded padding changes the optimizer trajectory. Keep it outside locked training while comparing graph replay with a padded reference.
+
+### Preserving strength during compact transfer
+
+Distill-b fit a compact 5 student to its own lineage’s 131,072-game full policy over two epochs on 360 audited games, holding out another 72 for validation. The six subsequent CPU evaluations shared 144 independent development openings per opponent and seat. All used manual timing. Direct transfer and student play bypassed sole Continue menus. Each panel played 1,152 live games without stalls or exclusions. The first generated 1,008 controls and the next five reused every one. Hard won 87/144 as Corp and 57/144 as Runner in self-matches.
+
+| Lane and seat | Full → direct → student vs Medium, Guarded and Past /432 | Student vs direct in points, paired 95% | Full → direct → student vs Hard /144 |
+| --- | ---: | ---: | ---: |
+| Scratch Corp | 237 → 237 → 233 | −0.9 [−6.9, 5.1] | 33 → 39 → 40 |
+| Scratch Runner | 185 → 159 → 170 | +2.5 [−2.7, 7.8] | 33 → 27 → 33 |
+| Imitation Corp | 298 → 262 → 290 | +6.5 [0.8, 12.1] | 55 → 46 → 51 |
+| Imitation Runner | 242 → 165 → 224 | +13.7 [8.4, 18.9] | 51 → 23 → 35 |
+
+The Imitation Runner gained 23, 25 and 11 games against Medium, Guarded and Past respectively. Against Hard it still trailed the full policy by 11.1 points [−21.2, −1.1]. Keep self-distillation as an Imitation transfer candidate. Scratch’s intervals include no improvement. This pilot estimates transfer within one set of openings, with no adjustment for multiple comparisons. It does not test subsequent PPO or equivalence to the full policy.
+
+### Testing pressure to score earlier
+
+On native-c2 after training, Scratch Runner lost 224 games on points and 19 to damage in 432 games against Medium, Guarded and Past. Imitation Runner lost 185 on points and 29 to damage. Hard Runner lost 140 and 11 on those same openings. Excess losses on points account for 84 of the 92 missing Scratch wins and 45 of the 63 missing Imitation wins. This identifies how the games ended. Many different decisions could have caused those losses.
+
+Score-pace-a tests one possible training intervention. Pair the same 131,072 Runner with the same-lineage 129,024 Corp at temperatures 1 and 0.6. Use 432 varied training openings per lineage. The primary diagnostic is the paired difference in Corp points through turn 8. Check the first positive score through turn 8, points wins and flatlines separately. A stronger points threat would justify testing that opponent mix in training. Keep the Runner at temperature 1 and all evaluation opponents out of this diagnostic.
