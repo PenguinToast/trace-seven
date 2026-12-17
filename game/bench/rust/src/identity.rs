@@ -32,13 +32,6 @@ pub(crate) const MELIES: &str = "melies_u_only_the_brightest";
 pub(crate) const UNTAIAN: &str = "pt_untaian_lifes_building_blocks";
 const SYNAPSE: &str = "synapse_global_faster_than_thought";
 
-#[derive(Debug, Clone, Copy)]
-enum ScoreOrder {
-    Choose { resume: Phase, effect: bool },
-    RecoverFirst { effect: bool },
-    Recovered,
-}
-
 #[derive(Debug, Clone)]
 pub(crate) enum BreachTag {
     Plaza {
@@ -56,7 +49,6 @@ pub struct Abilities {
     campus_recover: bool,
     editorial: Option<editorial::Pending>,
     pub(crate) agendas: crate::corp::agendas::State,
-    score_order: Option<ScoreOrder>,
     // None identifies Loup, Some(i) is an installed trigger source.
     access_order: Vec<Option<usize>>,
     before_access_trash: bool,
@@ -257,7 +249,7 @@ pub fn run_phase(g: &Game) -> &'static str {
         return "run-end";
     }
     if let Some(o) = g.identity.ob {
-        return o.resume.name();
+        return o.run_phase();
     }
     if g.side == Side::Corp && (ordering_quest(g) || matches!(corp(g), PRAVDIVOST | MELIES)) {
         return "success";
@@ -477,63 +469,13 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(crate) fn order_score(g: &mut Game, effect: bool) -> bool {
-    if corp(g) != PRECISION {
-        return false;
-    }
-    g.identity.score_order = Some(ScoreOrder::Choose {
-        resume: g.phase,
-        effect,
-    });
-    g.phase = Phase::Identity;
-    true
-}
-
-pub(crate) fn ordering_score(g: &Game) -> bool {
-    matches!(g.identity.score_order, Some(ScoreOrder::Choose { .. }))
-}
-
-fn score_triggers(g: &Game) -> [Action; 2] {
-    let score = Action {
-        kind: "choice",
-        purpose: Some("order"),
-        trigger: Some("score"),
-        ..Default::default()
-    };
-    [
-        Action {
-            id: g.scored[0].last().copied(),
-            corp_score: Some(g.scored[0].len() - 1),
-            ..score
-        },
-        Action {
-            id: Some(g.identities[0]),
-            ..score
-        },
-    ]
-}
-
-fn after_recovery(g: &mut Game) -> Result<(), &'static str> {
-    if let Some(result) = crate::corp::agendas::advance_order(g) {
-        return result;
-    }
-    if let Some(ScoreOrder::RecoverFirst { effect }) = g.identity.score_order {
-        g.identity.score_order = Some(ScoreOrder::Recovered);
-        let id = *g.scored[0].last().ok_or("Missing scored agenda")?;
-        return crate::corp::resolve_scored(g, id, effect);
-    }
-    crate::rig::companions::after_score(g)
-}
-
+/// Agenda prompts also serve standalone paid abilities. Only an actual
+/// score window can resume a pending listener.
 pub fn after_score(g: &mut Game) -> Result<(), &'static str> {
-    if let Some(result) = crate::corp::agendas::next_score_trigger(g) {
-        return result;
+    if crate::reactions::resolving(g, "score") {
+        return crate::reactions::resume(g);
     }
-    if matches!(g.identity.score_order, Some(ScoreOrder::Recovered)) {
-        g.identity.score_order = None;
-        return after_recovery(g);
-    }
-    recover(g)
+    Ok(())
 }
 
 pub(crate) fn recover(g: &mut Game) -> Result<(), &'static str> {
@@ -543,7 +485,7 @@ pub(crate) fn recover(g: &mut Game) -> Result<(), &'static str> {
         g.side = Side::Corp;
         Ok(())
     } else {
-        after_recovery(g)
+        after_score(g)
     }
 }
 
@@ -852,10 +794,6 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
     if let Some(pending) = g.identity.editorial {
         return pending.options(g, out);
     }
-    if ordering_score(g) {
-        out.extend(score_triggers(g));
-        return;
-    }
     if let Some(offer) = g.identity.ob {
         return ob::menu(g, offer, out);
     }
@@ -993,19 +931,6 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if let Some(pending) = g.identity.editorial {
         return pending.resolve(g, a);
-    }
-    if let Some(ScoreOrder::Choose { resume, effect }) = g.identity.score_order {
-        let [agenda, identity] = score_triggers(g);
-        if a != agenda && a != identity {
-            return Err("Invalid score trigger");
-        }
-        g.phase = resume;
-        if a == agenda {
-            g.identity.score_order = None;
-            return crate::corp::resolve_scored(g, agenda.id.unwrap(), effect);
-        }
-        g.identity.score_order = Some(ScoreOrder::RecoverFirst { effect });
-        return after_score(g);
     }
     if let Some(offer) = g.identity.ob {
         return ob::apply(g, offer, a);
@@ -1195,7 +1120,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             .resume
             .take()
             .ok_or("Missing recovery continuation")?;
-        return after_recovery(g);
+        return after_score(g);
     }
     Ok(())
 }
@@ -1524,7 +1449,7 @@ mod tests {
         g.archive(copy, true);
         g.archive(copy, false);
         g.phase = Phase::Response;
-        after_score(&mut g).unwrap();
+        recover(&mut g).unwrap();
         let options = actions(&g);
         assert_eq!(options.len(), 3);
         assert_eq!(options[2].mode, Some("decline"));

@@ -1,97 +1,68 @@
-//! Manual Corp timing. Freeze each source at scoring, before any ability
-//! installs another copy or moves cards around. Resolve the live source at
-//! its current position. A fresh install never joins a pending order.
+//! Collect the Corp's score matches in intrinsic, identity, installed
+//! (ice before root at each server) and score-area order. The shared frame
+//! already owns the originating phase and the pending Runner matches.
 use super::*;
-
-#[derive(Clone, Copy, Debug)]
-enum Source {
-    Printed(usize, bool),
-    Salvo(usize),
-    Identity,
-    Root(u32),
-}
-
-#[derive(Clone, Debug)]
-pub(super) struct Queue {
-    id: CardId,
-    pending: Vec<Source>,
-}
+use crate::reactions::{self, Source, Window, triggers};
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Question {
-    Order,
     Salvo(usize),
     Malapert(Site, bool),
 }
 
-fn live(g: &Game, instance: u32) -> Option<Site> {
-    roots::rewards::listeners(g)
-        .find(|(_, p)| p.instance == instance)
-        .map(|(site, _)| site)
-}
-
 pub(in crate::corp) fn collect(
-    g: &mut Game,
+    g: &Game,
+    window: &mut Window,
     server: &str,
     id: CardId,
-    intrinsic: Option<bool>,
-    phat: bool,
+    first: bool,
     issuaq: bool,
-) -> Result<bool, &'static str> {
-    let identity = card(g.identities[0]).id.as_str();
-    let mut pending = Vec::new();
-    for (site, p) in roots::sources(g) {
-        let applies = match card(p.id).id.as_str() {
-            "phat_gioan_baotixita" => phat,
-            "djupstad_grid" | "malapert_data_vault" | "tucana" => site.0 == server,
-            "magistrate_revontulet" | "the_powers_that_be" | "vera_ivanovna_shuyskaya" => true,
-            _ => false,
-        };
-        if applies {
-            pending.push(Source::Root(p.instance));
+) -> Result<(), &'static str> {
+    if triggers(id).score {
+        window.push(
+            Source::corp_score(g, g.scored[0].len() - 1)?,
+            "score",
+            printed,
+        );
+    }
+    let identity = triggers(g.identities[0]);
+    if identity.on_score && (!identity.when_score || issuaq) {
+        window.push(Source::identity(g, Side::Corp), "score", fire);
+    }
+    for (site, piece) in roots::rewards::listeners(g) {
+        let rules = triggers(piece.id);
+        if !rules.on_score {
+            continue;
         }
+        if rules.when_score
+            && !match card(piece.id).id.as_str() {
+                "phat_gioan_baotixita" | "the_red_room" => first,
+                "djupstad_grid"
+                | "malapert_data_vault"
+                | "tucana"
+                | "perfect_recall"
+                | "lamplighter" => site.0 == server,
+                _ => return Err("Unknown installed score condition"),
+            }
+        {
+            continue;
+        }
+        window.push(Source::installed(g, site)?, "score", fire);
     }
     for (i, &agenda) in g.scored[0].iter().enumerate() {
-        if card(agenda).id == "salvo_testing" {
-            pending.push(Source::Salvo(i));
+        // Non-agendas such as Word can be worth points here. Their
+        // installed-only score conditions no longer hold.
+        if card(agenda).kind == Kind::Agenda && triggers(agenda).on_score {
+            window.push(Source::corp_score(g, i)?, "score", fire);
         }
     }
-    // Ordinary single-source scores already have a direct resolution; retain
-    // the power-counter-only queue for simple scores.
-    if pending.is_empty()
-        && identity != "poetri_luxury_brands_all_the_rage"
-        && !issuaq
-        && (g.servers.power_triggers.is_empty() || identity != "haas_bioroid_precision_design")
-    {
-        return Ok(false);
-    }
-    if !g.servers.power_triggers.is_empty() {
-        let power = std::mem::take(&mut g.servers.power_triggers);
-        for n in power {
-            pending.push(Source::Root(n));
-        }
-        let instances: Vec<_> = roots::rewards::listeners(g)
-            .map(|(_, p)| p.instance)
-            .collect();
-        pending.sort_by_key(|s| match s {
-            Source::Root(n) => instances.iter().position(|i| i == n).unwrap_or(usize::MAX),
-            _ => usize::MAX,
-        });
-    }
-    if issuaq
-        || matches!(
-            identity,
-            "haas_bioroid_precision_design" | "poetri_luxury_brands_all_the_rage"
-        )
-    {
-        pending.insert(0, Source::Identity);
-    }
-    if let Some(effect) = intrinsic {
-        pending.insert(0, Source::Printed(g.scored[0].len() - 1, effect));
-    }
-    g.identity.agendas.queue = Some(Queue { id, pending });
-    next(g)?;
-    Ok(true)
+    Ok(())
+}
+
+fn printed(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    let award = reactions::scoring(g)?;
+    g.phase = award.parent;
+    resolve_scored(g, award.id)
 }
 
 fn prompt(g: &mut Game, id: CardId, q: Question) {
@@ -101,45 +72,19 @@ fn prompt(g: &mut Game, id: CardId, q: Question) {
     g.identity.agendas.question = Some(q);
 }
 
-pub(super) fn next(g: &mut Game) -> Result<(), &'static str> {
-    let mut queue = g
-        .identity
-        .agendas
-        .queue
-        .take()
-        .ok_or("Missing score order")?;
-    queue.pending.retain(|&q| match q {
-        Source::Root(n) => live(g, n).is_some(),
-        _ => true,
-    });
-    if queue.pending.is_empty() {
-        return crate::rig::companions::after_score(g);
-    }
-    let ask = queue.pending.len() > 1;
-    let id = queue.id;
-    g.identity.agendas.queue = Some(queue);
-    if ask {
-        prompt(g, id, Question::Order);
-        return Ok(());
-    }
-    fire(g, 0)
-}
-
-fn fire(g: &mut Game, index: usize) -> Result<(), &'static str> {
-    let queue = g
-        .identity
-        .agendas
-        .queue
-        .as_mut()
-        .ok_or("Missing score order")?;
-    let id = queue.id;
-    match queue.pending.remove(index) {
-        Source::Printed(_, effect) => return resolve_scored(g, id, effect),
-        Source::Salvo(i) => {
+fn fire(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let award = reactions::scoring(g)?;
+    let id = award.id;
+    g.phase = award.parent;
+    match (a.corp_score, a.site) {
+        (Some(i), _) => {
+            if card(g.scored[0][i]).id != "salvo_testing" {
+                return Err("Unknown scored agenda listener");
+            }
             prompt(g, id, Question::Salvo(i));
             return Ok(());
         }
-        Source::Identity => match card(g.identities[0]).id.as_str() {
+        (None, None) => match card(g.identities[0]).id.as_str() {
             "haas_bioroid_precision_design" => return crate::identity::recover(g),
             "poetri_luxury_brands_all_the_rage" => return install(g, id, Pick::Top(None)),
             "issuaq_adaptics_sustaining_diversity" => {
@@ -154,58 +99,49 @@ fn fire(g: &mut Game, index: usize) -> Result<(), &'static str> {
             }
             _ => return Err("Unknown score identity"),
         },
-        Source::Root(n) => {
-            let site = live(g, n).ok_or("Missing live score trigger")?;
-            match card(g.servers.get(site).unwrap().id).id.as_str() {
-                "lamplighter" => roots::rewards::lamplighter(g, site)?,
-                "phat_gioan_baotixita" => return roots::phat(g, site, g.phase),
-                "perfect_recall" | "the_red_room" => {
-                    let p = g.servers.get_mut(site).unwrap();
-                    p.power = p
-                        .power
-                        .checked_add(1)
-                        .ok_or("Too many agenda power counters")?;
-                }
-                "djupstad_grid" => {
-                    if crate::encounter::take(
-                        g,
-                        1,
-                        true,
-                        Side::Corp,
-                        crate::encounter::Resume::Score(g.phase),
-                    )? {
-                        return Ok(());
-                    }
-                }
-                "magistrate_revontulet" => g.credits[1] = (g.credits[1] - 3).max(0),
-                "vera_ivanovna_shuyskaya" if !g.deal.runner.hand.is_empty() => {
-                    roots::vera_score(g, site);
+        (None, Some(site)) => match card(g.servers.get(site).unwrap().id).id.as_str() {
+            "lamplighter" => return roots::rewards::lamplighter(g, site),
+            "phat_gioan_baotixita" => return roots::phat(g, site, g.phase),
+            "perfect_recall" | "the_red_room" => roots::rewards::charge(g, site)?,
+            "djupstad_grid" => {
+                if crate::encounter::take(
+                    g,
+                    1,
+                    true,
+                    Side::Corp,
+                    crate::encounter::Resume::Score(g.phase),
+                )? {
                     return Ok(());
                 }
-                "vera_ivanovna_shuyskaya" => {}
-                "the_powers_that_be" => return install(g, id, Pick::Powers(site, None)),
-                "tucana" => {
-                    research::offer(g, id, Some(research::Tucana::Root(site)));
-                    return Ok(());
-                }
-                "malapert_data_vault" => {
-                    if !g.deal.corp.deck.is_empty() {
-                        prompt(g, id, Question::Malapert(site, false));
-                        return Ok(());
-                    }
-                }
-                _ => return Err("Unknown score trigger"),
             }
-        }
+            "magistrate_revontulet" => g.credits[1] = (g.credits[1] - 3).max(0),
+            "vera_ivanovna_shuyskaya" if !g.deal.runner.hand.is_empty() => {
+                roots::vera_score(g, site);
+                return Ok(());
+            }
+            "vera_ivanovna_shuyskaya" => {}
+            "the_powers_that_be" => return install(g, id, Pick::Powers(site, None)),
+            "tucana" => {
+                research::offer(g, id, Some(research::Tucana::Root(site)));
+                return Ok(());
+            }
+            "malapert_data_vault" => {
+                if !g.deal.corp.deck.is_empty() {
+                    prompt(g, id, Question::Malapert(site, false));
+                    return Ok(());
+                }
+            }
+            _ => return Err("Unknown score trigger"),
+        },
     }
-    next(g)
+    reactions::resume(g)
 }
 
 fn install(g: &mut Game, id: CardId, pick: Pick) -> Result<(), &'static str> {
     let mut options = Vec::new();
     pick.choices(g, &mut options);
     if options.len() <= 1 {
-        return next(g);
+        return reactions::resume(g);
     }
     g.identity.agendas.install = Some(pick);
     g.servers.agenda = Some((id, g.phase));
@@ -217,7 +153,6 @@ fn install(g: &mut Game, id: CardId, pick: Pick) -> Result<(), &'static str> {
 impl Question {
     pub(super) fn focus(self, g: &Game) -> Value {
         match self {
-            Self::Order => Value::Null,
             Self::Salvo(i) => {
                 let c = card(g.scored[0][i]);
                 json!({"id": c.id,"advancement": c.advancement})
@@ -239,29 +174,6 @@ impl Question {
                 answer: Some(yes),
                 ..choice
             })),
-            Self::Order => {
-                let queue = g.identity.agendas.queue.as_ref().unwrap();
-                for source in &queue.pending {
-                    let mut a = Action {
-                        purpose: Some("order"),
-                        trigger: Some("score"),
-                        ..choice
-                    };
-                    match *source {
-                        Source::Identity => a.id = Some(g.identities[0]),
-                        Source::Printed(i, _) | Source::Salvo(i) => {
-                            a.id = Some(g.scored[0][i]);
-                            a.corp_score = Some(i);
-                        }
-                        Source::Root(n) => {
-                            let site = live(g, n).unwrap();
-                            a.site = Some(site);
-                            a.id = Some(g.servers.get(site).unwrap().id);
-                        }
-                    }
-                    out.push(a);
-                }
-            }
             Self::Malapert(_, false) => out.extend([true, false].map(|answer| Action {
                 answer: Some(answer),
                 ..choice
@@ -286,17 +198,10 @@ impl Question {
             }
         }
     }
-    pub(super) fn answer(
-        self,
-        g: &mut Game,
-        a: Action,
-        i: usize,
-        resume: Phase,
-    ) -> Result<(), &'static str> {
+    pub(super) fn answer(self, g: &mut Game, a: Action, resume: Phase) -> Result<(), &'static str> {
         let (id, _) = g.servers.agenda.take().unwrap();
         g.phase = resume;
         match self {
-            Self::Order => return fire(g, i),
             Self::Salvo(_) => {
                 if a.answer == Some(true)
                     && crate::encounter::take(
@@ -335,6 +240,6 @@ impl Question {
                 shuffle(g);
             }
         }
-        next(g)
+        reactions::resume(g)
     }
 }

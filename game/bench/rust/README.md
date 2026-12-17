@@ -744,3 +744,13 @@ The fresh audit-f experiment used both frozen native-c2 0007 policies and new se
 E80 reproduced 1,722 of those accepted transcripts, including the four Scratch recoveries and one Imitation recovery. The strict replayer aborted on an invalid archived move in Imitation block 1, deal 82. An isolated diagnostic excluded every diverging game, drained the remaining batch and checked every other digest and choice sequence. No new failures appeared. Six Imitation cases remain, including simultaneous installs, Hush, a forced encounter, a run-event toll and an incorrect rez price. This is a fixed-action regression result. Collect fresh rollouts to measure the generalization of any recovery reduction. Do not feed divergent trajectories into PPO.
 
 E80 passed 821 Rust tests, Clippy, 142 TypeScript tests, the six original suites and the E78–79 probes. The separate 20,736-game archive again matched all 17,639,435 steps and 9,261,748 policy inputs, including the 242 earlier recoveries.
+
+### E81 · Scoring and interrupted operations
+
+Scoring records the installed turn and advancement count, pays the costs and checks for victory. A nonterminal award opens a single window for the printed ability and both seats' reactions. The source's zone matters. Word on the Street can contribute negative points from the Corp score area but can only listen while installed. A listener can match without a current target, such as Precision Design with empty Archives. Resolve it against the board left by earlier selections.
+
+The frame saves the interrupted phase. During Big Deal, scoring can lead to an install, a free rez, a Runner decision or several rounds of ordering before the terminal operation finishes. Lamplighter can trash itself, trigger Ob and Yákov, and change the contents of its server. Resume only the original surviving matches. An immediate win ends these chains.
+
+Run `node --experimental-strip-types bench/rust/score_order_probe.ts --verify <exe>`. Cases 25 and 26 exercise the same-turn Word cost before Azef's additional trash cost, including the flatline path. The probes observe physical sources, menus, visible state and policy tensors at each decision.
+
+E81 matched 29 score traces (5,396 steps, five terminals), including the 11 Big Deal cases that previously stopped, and eight additional Ob and Yákov branches after Lamplighter (584 steps). All 823 Rust tests, Clippy, 148 TypeScript tests, the previous probes and six original suites passed. The 20,736-game archive matched every result, 17,639,435 steps and 9,261,748 policy inputs including the 242 earlier recoveries.

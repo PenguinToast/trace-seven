@@ -1568,13 +1568,8 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             };
             let hostile = damage_site.is_some();
             let r = g.run.as_ref().unwrap();
-            if trend.is_some()
-                && (payout || p.id == "public_access_plaza" || !g.servers.power_triggers.is_empty())
-            {
+            if trend.is_some() && (payout || p.id == "public_access_plaza") {
                 return Err("Unsupported simultaneous Aggressive Trendsetting triggers");
-            }
-            if payout && !g.servers.power_triggers.is_empty() {
-                return Err("Unsupported simultaneous trash payout triggers");
             }
             if r.root
                 && crate::servers::roots::yakov(g, r.access_server())
@@ -1624,14 +1619,13 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             // In manual timing even an inert printed ability is ordered.
             // Reserve the first-trash trigger before begin_trash awards it.
             let order_power = (printed_payout || hostile) && crate::identity::top::power(g);
-            if order_power && (trend.is_some() || !g.servers.power_triggers.is_empty()) {
+            if order_power && trend.is_some() {
                 return Err("Unsupported simultaneous Epiphany trash triggers");
             }
             let can_pause = !hostile
                 && !payout
                 && trend.is_none()
                 && p.id != "public_access_plaza"
-                && g.servers.power_triggers.is_empty()
                 && (tool.is_none() || lampades || carnivore);
             crate::identity::begin_trash(g, can_pause)?;
             g.archive(id, true);

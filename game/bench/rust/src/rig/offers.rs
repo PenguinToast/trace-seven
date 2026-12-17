@@ -468,14 +468,6 @@ impl Offer {
             Source::Artist => 1,
             _ => 0,
         };
-        if matches!(self.zone, Source::Barry(_))
-            && g.active == Side::Corp
-            && self.resume == Phase::Agenda
-            && g.identity.ob_rez.is_none()
-        {
-            // Only cards present before this install can listen to the score.
-            g.rig.score_eligible.get_or_insert(g.rig.pieces.len());
-        }
         super::begin_install(g, id, None, discount)
     }
 

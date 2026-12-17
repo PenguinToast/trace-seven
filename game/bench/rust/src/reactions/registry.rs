@@ -12,6 +12,7 @@ use std::sync::LazyLock;
 struct Rules {
     count: usize,
     steal: Vec<String>,
+    score: Vec<String>,
     trash: Vec<String>,
     stolen_active: Vec<String>,
     on: BTreeMap<String, Vec<String>>,
@@ -21,6 +22,9 @@ struct Rules {
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Triggers {
     pub steal: bool,
+    pub score: bool,
+    pub on_score: bool,
+    pub when_score: bool,
     pub trash: bool,
     pub stolen_active: bool,
     pub on_steal: bool,
@@ -39,6 +43,9 @@ static INDEX: LazyLock<Vec<Triggers>> = LazyLock::new(|| {
         }
     };
     mark(&rules.steal, |t| t.steal = true);
+    mark(&rules.score, |t| t.score = true);
+    mark(&rules.on["score"], |t| t.on_score = true);
+    mark(&rules.when["score"], |t| t.when_score = true);
     mark(&rules.trash, |t| t.trash = true);
     mark(&rules.stolen_active, |t| t.stolen_active = true);
     mark(&rules.on["steal"], |t| t.on_steal = true);

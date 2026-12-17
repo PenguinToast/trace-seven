@@ -155,9 +155,6 @@ pub struct Rig {
     // nested second run returns to the original run-end window.
     pub(crate) pending_zahya: Option<Box<crate::run::Run>>,
     upkeep: Option<usize>,
-    score_window: Option<Phase>,
-    // Installs made by a nested Barry rez cannot react to the earlier score.
-    score_eligible: Option<usize>,
     window: Option<window::Choice>,
     alarm_pending: Option<Vec<Trigger>>,
     // Runner-private event, valid until the next choice. The compact
@@ -3053,11 +3050,6 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
         r.helia_used.retain_mut(rebase);
     }
     let piece = g.rig.pieces.remove(i);
-    if let Some(n) = &mut g.rig.score_eligible
-        && i < *n
-    {
-        *n -= 1;
-    }
     if card(piece.id).id == "gamedragon_pro"
         && let Some(r) = &mut g.run
     {
@@ -3299,8 +3291,6 @@ impl Trigger {
                 "actionEnd"
             } else if g.rig.ending_run {
                 "runEnd"
-            } else if g.rig.score_window.is_some() {
-                "score"
             } else if g.run.is_some() {
                 "success"
             } else {
@@ -3353,10 +3343,6 @@ impl Trigger {
                     return Ok(());
                 }
                 g.rig.az_discount = Some(g.serial);
-                return Ok(());
-            }
-            Self::Identity if g.rig.score_window.is_some() => {
-                crate::identity::tao::offer(g, None);
                 return Ok(());
             }
             Self::Identity if g.run.is_some() => {
@@ -3422,9 +3408,6 @@ impl Trigger {
         if g.rig.purging.is_some() {
             hosts::purge_listener(g, i);
             return Ok(());
-        }
-        if g.rig.score_window.is_some() {
-            return companions::score_trigger(g, i);
         }
         if companions::loads(g.rig.pieces[i].id) {
             companions::trigger(g, i);
@@ -3717,13 +3700,8 @@ pub(crate) fn resume_triggers(g: &mut Game) -> Result<(), &'static str> {
         g.after_action_end();
         return Ok(());
     }
-    if crate::reactions::resolving(g, "turnEnd") {
-        return crate::reactions::resume(g);
-    }
-    if let Some(phase) = g.rig.score_window.take() {
-        g.phase = phase;
-        g.side = Side::Corp;
-        Ok(())
+    if crate::reactions::resolving(g, "turnEnd") || crate::reactions::resolving(g, "score") {
+        crate::reactions::resume(g)
     } else if g.run.is_some() {
         crate::run::after_success(g)
     } else {
@@ -5536,6 +5514,7 @@ mod tests {
         play(&mut g, "play");
         let mut trashed = g.clone();
         trash_source(&mut trashed, 0);
+        g.scored[0].push(id("offworld_office").unwrap());
         companions::after_score(&mut g).unwrap();
         for result in [&g, &trashed] {
             assert!(result.rig.pieces.is_empty());
@@ -7106,7 +7085,7 @@ mod tests {
             assert_eq!(g.phase, Phase::Response);
             assert_eq!(g.side, g.active);
             assert!(g.run.is_none() && g.servers.agenda_id().is_none());
-            assert!(g.rig.score_eligible.is_none());
+            assert!(!crate::reactions::resolving(&g, "score"));
             assert_eq!(g.rig.pieces[0].id, hermes);
             // The other unrezzed card is a legal target on the next score.
             g.active = Side::Corp;
@@ -7734,6 +7713,7 @@ mod tests {
         companions::before_score(&mut g);
         assert_eq!(g.points, points);
         assert!(g.scored[0].is_empty());
+        g.scored[0].push(id("offworld_office").unwrap());
         companions::after_score(&mut g).unwrap();
         assert_eq!(g.phase, Phase::RigChoice);
         assert_eq!(g.rig.charge.unwrap().0, id("daeg_first_net_cat").unwrap());

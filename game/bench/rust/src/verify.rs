@@ -271,7 +271,6 @@ impl Checks<'_> {
                 };
             }
             if g.phase == Phase::Identity
-                && !crate::identity::ordering_score(g)
                 && !crate::identity::ordering_quest(g)
                 && !crate::identity::ordering_trash(g)
                 && !crate::identity::ob::ordering(g)
