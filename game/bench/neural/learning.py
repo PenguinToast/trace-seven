@@ -14,6 +14,16 @@ import milestones
 from model import BOARD, CHANGES, COMPACT_PROFILES, STATE, batch_rows
 
 
+DEFAULT_MECHANICS_WEIGHT = .2
+
+
+def check_mechanics_weight(weight, net):
+    if type(weight) not in (int, float) or not math.isfinite(weight) or weight < 0:
+        raise ValueError('Mechanics weight must be finite and nonnegative')
+    if weight != DEFAULT_MECHANICS_WEIGHT and net.effects is None:
+        raise ValueError('Changing the mechanics weight requires a mechanics head')
+
+
 @dataclass
 class Sequence:
     # One seat, one deal. For PPO, the corresponding on-policy log probability,
@@ -351,7 +361,8 @@ def runner_exploration(state, actions, logp, active, num_kinds):
 
 def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., beliefs=None,
            slots=None, detached=False, hazard=None, resident=None, runner_barrier=0., exploration=None,
-           *, backward_only=False, change_indices=CHANGES):
+           *, backward_only=False, change_indices=CHANGES, mechanics_weight=DEFAULT_MECHANICS_WEIGHT):
+    check_mechanics_weight(mechanics_weight, net)
     if beliefs is None:
         beliefs = not rl
     if backward_only and (not rl or optimizer is None or beliefs or detached or hazard is not None):
@@ -424,7 +435,10 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
                 err = (belief.sigmoid() - labels).square()
                 roots = mask & (board[:, :, 1] == 16)
                 accuracy = torch.stack([(err * mask).sum(), mask.sum(), (err * roots).sum(), roots.sum()])
-        loss = loss + .2 * effect_loss
+        # Keep reporting the unweighted prediction error even when disabled.
+        # Omit the term at zero so AdamW leaves the unused head untouched.
+        if mechanics_weight:
+            loss = loss + mechanics_weight * effect_loss
         if outcomes is not None:
             outcome_loss = hazard.loss(output[5], outcomes)
             if hazard.mode == 'shared':
@@ -467,6 +481,7 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
     net.train(optimizer is not None)
     amp = net.device.type == 'cuda' and torch.cuda.is_bf16_supported() and (not rl or args.bf16)
     coefficient = getattr(args, 'runner_barrier', 0.) if rl else 0.
+    mechanics_weight = getattr(args, 'mechanics_weight', DEFAULT_MECHANICS_WEIGHT) if rl else DEFAULT_MECHANICS_WEIGHT
     exploration = torch.zeros(6, device=net.device, dtype=torch.float64) if coefficient else None
     metrics = torch.zeros(13, device=net.device, dtype=torch.float64)
     allocation = dict(steps=0, board=0, actions=0) if rl and getattr(args, 'profile', False) else None
@@ -475,7 +490,7 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
         metrics += update(net, optimizer, chunk, args.length, rl, amp,
                           args.entropy if rl else 0., args.kl_penalty if rl else 0., beliefs=mode != 'none',
                           slots=allocation, detached=mode == 'detached', hazard=hazard, resident=resident,
-                          runner_barrier=coefficient, exploration=exploration)
+                          runner_barrier=coefficient, exploration=exploration, mechanics_weight=mechanics_weight)
         if i % 250 == 0:
             print(f'  batch {i}, choices {int(metrics[0]):,}, loss {float(metrics[2]/metrics[0]):.4f}', flush=True)
     count, correct, policy, steps, critic, entropy, drift, clipped, effect_loss, brier, labels, roots, slots = metrics.tolist()
@@ -496,6 +511,8 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
                                             play_mass=round(play/max(1, play_n), 6))
     if net.effects is not None:
         result['change_loss'] = round(effect_loss/steps, 5)
+        if mechanics_weight != DEFAULT_MECHANICS_WEIGHT:
+            result['mechanics_weight'] = mechanics_weight
     if labels:
         result['belief_brier'] = round(brier/labels, 5)
     if slots:

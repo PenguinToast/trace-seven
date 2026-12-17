@@ -1,6 +1,6 @@
 """Does one seat's PPO gradient agree with the other seat's?
 
-Replay fixed first-round compact-5-pass actions with the TS referee. The
+Replay fixed first-round compact-5/6-pass actions with the TS referee. The
 archive records actions and observation hashes, not the original BF16
 log-probabilities, values or recurrent states. Reconstruct those in FP32 on
 CPU at the frozen pre-update weights. This is a directional diagnostic, not
@@ -20,8 +20,8 @@ from torch.nn import functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from collect import positive, sim_command
-from learning import Sequence, _host_batch, batches, credit
-from model import CHANGES, TEXT_PROFILE, batch_rows, load
+from learning import DEFAULT_MECHANICS_WEIGHT, Sequence, _host_batch, batches, credit, check_mechanics_weight
+from model import CHANGES, HISTORY_PROFILE, TEXT_PROFILE, batch_rows, load
 from native import Manual, SEATS, manual_schema, schedules
 from native_audit import POLICY_LIMIT, _verify
 from panel import digest
@@ -110,7 +110,7 @@ def counts(blocks, length):
     return np.array([voluntary, real, following, main])
 
 
-def losses(net, blocks, length, denominator, entropy_bonus, kl_penalty):
+def losses(net, blocks, length, denominator, entropy_bonus, kl_penalty, mechanics_weight=DEFAULT_MECHANICS_WEIGHT):
     """Additive contributions to learning.update(..., rl=True, beliefs=False).
 
     Microbatches retain the whole logical batch's denominators. Main uses the
@@ -135,7 +135,7 @@ def losses(net, blocks, length, denominator, entropy_bonus, kl_penalty):
     return (actor[main].sum() / max(1, choices),
             actor[~main].sum() / max(1, choices),
             .25 * ((value - y).square() * valid).sum() / real,
-            .2 * (error * effects).sum() / max(1, following))
+            mechanics_weight * (error * effects).sum() / max(1, following))
 
 
 def trunk(net):
@@ -154,6 +154,8 @@ def gradients(net, games, halves, args, micro_blocks):
                 raise ValueError('Mixed seat history')
             sequences.append(seq)
             groups[id(seq)] = side, halves[i]
+    weight = getattr(args, 'mechanics_weight', DEFAULT_MECHANICS_WEIGHT)
+    check_mechanics_weight(weight, net)
     params = trunk(net)
     grad = torch.zeros(2, 2, 4, sum(p.numel() for p in params))
     totals = np.zeros((2, 2, 4), dtype=np.int64)
@@ -167,7 +169,7 @@ def gradients(net, games, halves, args, micro_blocks):
             totals[key] += counts(group, args.length)
             for start in range(0, len(group), micro_blocks):
                 terms = losses(net, group[start:start+micro_blocks], args.length, denominator,
-                               args.entropy, args.kl_penalty)
+                               args.entropy, args.kl_penalty, weight)
                 for j, loss in enumerate(terms):
                     partial = torch.autograd.grad(loss, params, allow_unused=True, retain_graph=j < 3)
                     offset = 0
@@ -197,21 +199,41 @@ def alignment(g):
                 cross_all=cosine(corp, runner))
 
 
+def effect_alignment(g):
+    """Contrast the auxiliary direction with actors from different games.
+
+    The full direction sums over both seats as in the actual optimizer.
+    The split pairs exclude each actor's games from the auxiliary gradient.
+    """
+    actors = g[:, :, :2].sum(2)
+    auxiliary = g[:, :, 3].sum(0)
+
+    def cosine(x, y):
+        scale = float(x.norm()) * float(y.norm())
+        return float(x @ y) / scale if scale else None
+
+    return dict(actor=[cosine(actor.sum(0), auxiliary.sum(0)) for actor in actors],
+                disjoint=[[cosine(actor[i], auxiliary[1-i]) for i in (0, 1)] for actor in actors])
+
+
 def measure(folder, games, split_seed, runtime, micro_blocks):
     from types import SimpleNamespace
     args = SimpleNamespace(**json.loads((folder / 'args.json').read_bytes()))
     spec = json.loads((folder / '0000.json').read_bytes())
     path = folder.with_suffix('.pt')
     workload = folder.parent / 'workload.json'
-    if (args.profile != TEXT_PROFILE + '-pass' or args.transfer or args.belief_mode != 'none'
+    history = args.profile == HISTORY_PROFILE + '-pass'
+    if (args.profile != TEXT_PROFILE + '-pass' and not history or args.transfer or args.belief_mode != 'none'
             or args.pump_gae or not args.stream_audit or Path(args.checkpoint).resolve() != path.resolve()
             or digest(path) != args.checkpoint_sha256 or digest(workload) != args.workload_sha256):
-        raise ValueError('Require the original audited compact-5-pass initial checkpoint and workload')
+        raise ValueError('Require the original audited compact-5/6-pass initial checkpoint and workload')
     first = schedules(json.loads(workload.read_bytes()), args.iterations, args.parallel)[0]
+    if history:
+        first['run_history'] = True
     if (spec != dict(first, forced_passes=True, live_ice=True, subroutines=True, captions=True, mode='policy', warmup=0)
             or games < 2 or games % 2 or games > spec['games']):
         raise ValueError('Use an even number of complete deals from round zero')
-    net, ck = load(path, manual_schema(runtime, True, True, True, True), 'cpu')
+    net, ck = load(path, manual_schema(runtime, True, True, True, True, history), 'cpu')
     if (net.effects is None or folder.name not in ('scratch', 'imitation')
             or ck['metadata'].get('teacher_free') is not (folder.name == 'scratch')):
         raise ValueError('Missing dynamics head or incorrect checkpoint ancestry')
@@ -226,7 +248,8 @@ def measure(folder, games, split_seed, runtime, micro_blocks):
     stats = dict(main=alignment(g[:, :, 0]), other=alignment(g[:, :, 1]),
                  actor=alignment(g[:, :, :2].sum(2)), value=alignment(g[:, :, 2]),
                  dynamics=alignment(g[:, :, 3]), shared=alignment(g.sum(2)))
-    return dict(lane=folder.name, source=args.checkpoint_sha256, schedule=digest(folder/'0000.json'),
+    return dict(lane=folder.name, profile=args.profile, effect_alignment=effect_alignment(g),
+                mechanics_weight=getattr(args, 'mechanics_weight', DEFAULT_MECHANICS_WEIGHT), source=args.checkpoint_sha256, schedule=digest(folder/'0000.json'),
                 choices=digest(folder/'0000.choices.json'), audit=digest(folder/'0000.audit.json'),
                 halves=[ids[::2], ids[1::2]], split_seed=split_seed, seats=SEATS,
                 reconstruction='frozen CPU FP32, logical batch mean pre-clip', batch=args.batch,

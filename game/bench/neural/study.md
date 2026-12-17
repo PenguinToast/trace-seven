@@ -1449,3 +1449,35 @@ The unprofiled staged CUDA-event rates on the pipelined workload fell from 56,05
 ### Live pipeline preflight
 
 The [two-cohort trial](README.md#two-live-simulators-per-update) passed both matched CPU updates on each lineage. Each update used the first and last registrations of a distinct rotation, both seats and full manual windows with automatic sole Continue. The referee, transcripts, behavior and training data, model and optimizer all agreed. The associated two-opening development panels completed. The comparison covers eight matched games split across the two learners. A delayed-buffer unit test also checked a five-frame cohort against a two-frame cohort, including every sampled move, probability vector and pre-action memory. Do not interpret timings from these tiny CPU trials as GPU results.
+
+### Exchanging playsets in Scratch training
+
+Exchange-a reused the Native-c2 Scratch checkpoint, driver, frozen simulator, seeds and eight 432-game updates. Exchange whole playsets between training lists, preserving aggregate design counts and deck legality. Both players see the resulting registrations. The same TypeScript development panels measured transfer from the original and varied training fields.
+
+| Scratch after 3,456 games | Medium | Guarded | Frozen rival | Combined /432 | Hard /144 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Corp original | 73 | 93 | 78 | 244 | 30 |
+| Corp exchanged | 64 | 94 | 66 | 224 | 27 |
+| Runner original | 57 | 58 | 74 | 189 | 30 |
+| Runner exchanged | 56 | 63 | 71 | 190 | 40 |
+
+Across the three transfer opponents, the paired changes in percentage points were −4.63 [−10.2, 1.0] as Corp and +0.23 [−5.1, 5.6] as Runner. The separate Runner Hard gain of 10 wins had an interval spanning −0.2 to +14.1 points. Keep the original field for scaling. The varied lists remain useful for differential testing.
+
+The original run took 401.64 seconds for 3,078,707 steps and 3,227 voluntary decisions/s. Exchange took 444.70 seconds for 3,121,589 steps and 2,968 voluntary decisions/s. Concurrent CPU load differed. The original needed 24 retries including three disputes. Exchange needed 36 including nine disputes. The TypeScript referee checked all games, with complete replacement trajectories for every retry.
+
+### Which way does the mechanics objective push?
+
+On Native-c2 update zero, take 24 matched training deals per learner at split seed 17. Replay the accepted compact-6-pass choices against TypeScript and reconstruct seat histories in CPU FP32. The two halves each contain 12 whole games. These diagnostics use gradients before clipping and AdamW. They differ from the original BF16 optimization.
+
+| Learner / seat | Actor norm | Value norm | Mechanics norm | Actor vs joint mechanics cosine | Cross-half cosines |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Scratch Corp | .02104 | .09248 | .00698 | −.005 | .000, −.016 |
+| Scratch Runner | .03331 | .10296 | .04780 | −.501 | −.471, −.195 |
+| Imitation Corp | .02088 | .09725 | .02309 | .007 | −.080, .081 |
+| Imitation Runner | .04784 | .12202 | .01880 | .228 | .152, .210 |
+
+The first three columns use the selected seat only. Cosines compare the seat's policy gradient with the sum of both seats' next-observation gradients. The cross-half columns compare one half's actor to the other half's mechanics update and then reverse them. Scratch Runner opposed this auxiliary in both comparisons. The value gradient is large in both lineages. Alignment on a small fixed sample gives a reason to test removal. It cannot tell us which policy will win.
+
+In an earlier 72-game Runner sample per lane at 114,688 games against Medium, Guarded and the frozen rival, Scratch got an access on 191 of 371 committed runs with installed ice but none rezzed. Imitation did so on 281 of 369. Programs were already present in 191 and 329 of those runs respectively. Open servers were closer at 1,028/1,065 and 569/585. The agents chose different servers and run frequencies. Test whether letting each move query the registrations and public board independently helps. Keep the checkpoint, deals, PPO and opponent panel matched to the same control as the loss experiment. Compare both seats against the three transfer opponents, with Hard reported separately.
+
+The two-round CPU smoke test started all three Scratch arms with the same 886 voluntary decisions, accepted actions, observations and behavioral training inputs. Round two yielded 937, 635 and 905 decisions respectively. All three development panels completed with the same controls. These four-game arms validate the comparison only. The planned 4090 trial uses 3,456 games per arm and 144 fresh development deals.

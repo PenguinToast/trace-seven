@@ -2,6 +2,7 @@
 import random
 import sys
 import unittest
+from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -107,6 +108,57 @@ class PlayerTest(unittest.TestCase):
         credit(seq, 1., 1.)
         np.testing.assert_allclose(seq.returns, -np.ones(5))
         np.testing.assert_allclose(seq.advantages, [-1.1, -1.7, -.1, -1.2, -1.8])
+
+    def test_mechanics_weight_scales_only_the_auxiliary_gradient(self):
+        net = Policy(self.net.spec, width=32, depth=2, mechanics=True)
+        rows = [observation(n, side=1) for n in (2, 1, 3)]
+        rows[0][4 + STATE + BOARD + 1] = 3
+        rows[1][4 + 5] = 7
+        seq = Sequence(rows, 1, [(-np.log(n), .1, np.zeros(32, np.float32)) for n in (2, 1, 3)])
+        credit(seq, .8, .95)
+        opt = torch.optim.AdamW(net.parameters())
+
+        def gradients(**options):
+            totals = update(net, opt, [(seq, 0)], 4, True, False, backward_only=True, **options)
+            grads = {k: p.grad for k, p in net.named_parameters() if p.grad is not None}
+            return totals, grads
+
+        totals, original = gradients()
+        torch.testing.assert_close(gradients(mechanics_weight=.2), (totals, original), rtol=0, atol=0)
+        zero_metrics, zero = gradients(mechanics_weight=0.)
+        half_metrics, half = gradients(mechanics_weight=.1)
+        self.assertGreater(totals[8].item(), 0.)
+        for metrics in (zero_metrics, half_metrics):
+            torch.testing.assert_close(metrics, totals, rtol=0, atol=0)
+        self.assertTrue(any(k.startswith('effects.') for k in original))
+        self.assertTrue(any(k.startswith('readout.') and not torch.equal(v, zero[k]) for k, v in original.items()))
+        for name, grad in original.items():
+            if name.startswith('effects.'):
+                self.assertNotIn(name, zero)
+            if name.startswith(('policy.', 'value.')):
+                torch.testing.assert_close(zero[name], grad, rtol=0, atol=0)
+            torch.testing.assert_close(half[name], .5 * (grad + zero.get(name, 0.)), rtol=1e-5, atol=1e-7)
+
+        # Exercise epoch plumbing with live Adam moments. A zero gradient would
+        # still change the head here, unlike a genuinely omitted loss term.
+        args = SimpleNamespace(length=4, batch=4, entropy=.003, kl_penalty=.2)
+        before = epoch(net, opt, [seq], args, random.Random(3), rl=True)
+        self.assertNotIn('mechanics_weight', before)
+        params = deepcopy(net.effects.state_dict())
+        moments = [deepcopy(opt.state[p]) for p in net.effects.parameters()]
+        args.mechanics_weight = 0.
+        after = epoch(net, opt, [seq], args, random.Random(3), rl=True)
+        self.assertEqual(after['mechanics_weight'], 0.)
+        self.assertGreater(after['change_loss'], 0.)
+        torch.testing.assert_close(net.effects.state_dict(), params, rtol=0, atol=0)
+        torch.testing.assert_close([opt.state[p] for p in net.effects.parameters()], moments, rtol=0, atol=0)
+
+    def test_mechanics_weight_rejects_invalid_or_missing_objective(self):
+        for weight in (-.1, float('inf'), float('nan'), False):
+            with self.subTest(weight=weight), self.assertRaisesRegex(ValueError, 'finite and nonnegative'):
+                update(self.net, None, [], 1, True, False, mechanics_weight=weight)
+        with self.assertRaisesRegex(ValueError, 'mechanics head'):
+            update(self.net, None, [], 1, True, False, mechanics_weight=.1)
 
 
 if __name__ == '__main__':

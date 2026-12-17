@@ -8,7 +8,7 @@ import torch
 
 from learning import batches, main_credit, update
 from model import batch_rows
-from seat_grad import alignment, gradients, reconstruct, trunk
+from seat_grad import alignment, effect_alignment, gradients, reconstruct, trunk
 from test_belief_loss import learner, seat
 
 
@@ -46,6 +46,20 @@ class SeatGradientTests(unittest.TestCase):
                        args.entropy, args.kl_penalty, beliefs=False)
                 reference += torch.cat([p.grad.flatten() for p in trunk(net)]) / n
         torch.testing.assert_close(g.sum((0, 1, 2)), reference, atol=1e-6, rtol=1e-4)
+
+        args.mechanics_weight = 0.
+        off, _, _ = gradients(net, games, {0: 0, 1: 1}, args, micro_blocks=1)
+        torch.testing.assert_close(g[:, :, :3], off[:, :, :3])
+        self.assertEqual(float(off[:, :, 3].norm()), 0.)
+        self.assertEqual(effect_alignment(off)['actor'], [None, None])
+
+    def test_opposite_half_uses_both_seats_without_reusing_an_actor_game(self):
+        g = torch.zeros(2, 2, 4, 2)
+        g[0, :, 0] = torch.eye(2)
+        g[1, :, 1] = -torch.eye(2)
+        g[0, :, 3, 0] = torch.tensor([0., 1.])
+        g[1, :, 3, 1] = torch.tensor([1., 0.])
+        self.assertEqual(effect_alignment(g)['disjoint'], [[1., 1.], [-1., -1.]])
 
     def test_behavior_memory_matches_full_seat_and_resets_between_seats(self):
         net, _ = learner()
