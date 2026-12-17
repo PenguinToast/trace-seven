@@ -720,7 +720,7 @@ impl Game {
             return crate::encounter::reactions::apply(self, a);
         }
         if corp && a.kind == "ability" && a.corp_score.is_some() && self.phase.window().is_some() {
-            return crate::servers::roots::basalt(self, a);
+            return crate::servers::roots::scored_ability(self, a);
         }
         if corp
             && self.run.is_some()

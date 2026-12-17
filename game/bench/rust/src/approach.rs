@@ -209,14 +209,20 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     match name {
         "flyswatter" => crate::rig::purge(g),
         "wave" => {
-            if g.phase != Phase::ApproachIce
+            let message = g.phase == Phase::Agenda
+                && g.servers
+                    .agenda_id()
+                    .is_some_and(|id| card(id).id == "send_a_message");
+            if (!message && g.phase != Phase::ApproachIce)
                 || crate::servers::roots::active(g, None, "working_prototype")
                 || crate::servers::roots::active(g, None, "cybersand_harvester")
             {
                 return Err("Unsupported simultaneous Wave rez");
             }
             g.servers.rez_offer = Some(site);
-            g.phase = Phase::IceRez;
+            if !message {
+                g.phase = Phase::IceRez;
+            }
         }
         "pulse" => g.clicks[1] = g.clicks[1].saturating_sub(1),
         "bumi_1_0" if !trojans(g).is_empty() => {

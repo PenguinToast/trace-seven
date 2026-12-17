@@ -723,7 +723,13 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
             }
         }
         "nihilo_agent" => {
-            g.tags = g.tags.saturating_sub(1);
+            if g.tags > 0 {
+                use crate::identity::synapse;
+                g.tags -= 1;
+                if synapse::removed(g, synapse::Resume::Nihilo)? {
+                    return Ok(());
+                }
+            }
             g.bad_pub = g.bad_pub.saturating_sub(1);
         }
         "phat_gioan_baotixita" => g.servers.get_mut(s).unwrap().power += 1,

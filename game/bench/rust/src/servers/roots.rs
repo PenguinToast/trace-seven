@@ -746,26 +746,44 @@ pub(crate) fn paid_options(g: &Game, out: &mut Vec<Action>) {
                 out.extend(paid(g, (s.id, false, i), p));
             }
         }
-        if !g.deal.corp.deck.is_empty() {
-            for &(slot, n, turn) in &g.identity.agendas.basalt {
-                if n > 0 && turn != g.serial {
-                    out.push(Action {
-                        kind: "ability",
-                        id: Some(g.scored[0][slot]),
-                        corp_score: Some(slot),
-                        ..Default::default()
-                    });
-                }
+        for (slot, &id) in g.scored[0].iter().enumerate() {
+            if card(id).id == "false_lead"
+                || (!g.deal.corp.deck.is_empty()
+                    && g.identity
+                        .agendas
+                        .basalt
+                        .iter()
+                        .any(|&(i, n, turn)| i == slot && n > 0 && turn != g.serial))
+            {
+                out.push(Action {
+                    kind: "ability",
+                    id: Some(id),
+                    corp_score: Some(slot),
+                    ..Default::default()
+                });
             }
         }
     }
 }
 
-pub(crate) fn basalt(g: &mut Game, a: Action) -> Result<(), &'static str> {
+pub(crate) fn scored_ability(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let mut legal = Vec::new();
     paid_options(g, &mut legal);
     if !legal.contains(&a) {
-        return Err("Invalid Basalt Spire activation");
+        return Err("Invalid scored ability");
+    }
+    let slot = a.corp_score.ok_or("Missing scored source")?;
+    if card(g.scored[0][slot]).id == "false_lead" {
+        // Forfeiting is the cost. The click threshold is tested afterwards,
+        // including in Corp windows when the effect can do nothing.
+        g.servers.removed.push(g.scored[0].remove(slot));
+        g.points[0] -= 1;
+        crate::corp::agendas::removed(g, Side::Corp, slot);
+        if g.clicks[1] >= 2 {
+            g.clicks[1] -= 2;
+        }
+        g.passed = false;
+        return Ok(());
     }
     let (_, counters, used) = g
         .identity

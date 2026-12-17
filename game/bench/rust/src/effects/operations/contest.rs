@@ -46,6 +46,9 @@ pub(super) fn commandment(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Err("Unsupported recursive mandate or simultaneous play triggers");
     }
     let parent = g.resolving.take().ok_or("Missing mandate")?;
+    // Keep the parent's address through the bonus decision, even when
+    // its child enters the public pile permanently or becomes a lockdown.
+    g.delayed.commandment_slot = Some(crate::run::other_cards(g, Side::Corp).count());
     g.delayed.commandment = Some((parent, first));
     g.effect = Pending::default();
     play_operation(g, a)?;

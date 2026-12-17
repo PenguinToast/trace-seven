@@ -215,6 +215,7 @@ fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         "project_yagi_uda" if Some(installed.advancement) == c.advancement => false,
         "blood_in_the_water"
         | "divested_trust"
+        | "false_lead"
         | "salvo_testing"
         | "sisyphus_protocol"
         | "aggressive_trendsetting"
@@ -867,6 +868,37 @@ mod tests {
             option(&g, site, g.servers.get(site).unwrap()).unwrap().kind,
             "score"
         );
+    }
+
+    #[test]
+    fn false_lead_forfeits_before_testing_clicks_and_preserves_other_agendas() {
+        let mut g = roots(&["false_lead"]);
+        g.servers.sites[3].root[0].advancement = 3;
+        play(&mut g, "score");
+        g.scored[0].push(id("the_basalt_spire").unwrap());
+        g.identity.agendas.basalt.push((1, 2, 0));
+        let choices: Vec<_> = menu(&g)
+            .into_iter()
+            .filter(|a| a.corp_score.is_some())
+            .collect();
+        assert_eq!(
+            choices
+                .iter()
+                .map(|a| a.corp_score.unwrap())
+                .collect::<Vec<_>>(),
+            [0, 1]
+        );
+        for (before, after) in [(1, 1), (2, 0), (4, 2)] {
+            let mut b = g.clone();
+            b.clicks[1] = before;
+            b.passed = true;
+            b.apply(choices[0]).unwrap();
+            assert!(!b.passed);
+            assert_eq!((b.clicks[1], b.points[0]), (after, g.points[0] - 1));
+            assert_eq!(b.servers.removed.last().copied(), id("false_lead").ok());
+            assert_eq!(b.identity.agendas.basalt, [(0, 2, 0)]);
+            assert!(b.apply(choices[0]).is_err());
+        }
     }
 
     #[test]

@@ -2976,6 +2976,37 @@ mod tests {
     }
 
     #[test]
+    fn f2p_returns_an_ice_program_without_converting_its_counters_to_strength() {
+        for (program, server, bonus) in [
+            ("botulus", "hq", 0),
+            ("botulus", "archives", 0),
+            ("monkeywrench", "hq", -2),
+        ] {
+            let mut g = before_run("f2p", &[program]);
+            if server == "archives" {
+                let mut other = g.servers.sites[0].ice[0].clone();
+                other.instance = 2;
+                g.servers.sites[2].ice.push(other);
+            }
+            select(&mut g, |a| a.kind == "play");
+            select(&mut g, |a| a.site == Some((server, true, 0)));
+            if g.phase == Phase::Program {
+                select(&mut g, |a| a.kind == "choice");
+            }
+            pass(&mut g);
+            pass(&mut g);
+            let mut g = begin(g);
+            assert_eq!(current(&g).bonus, bonus);
+            fire(&mut g);
+            select(&mut g, |a| a.rig == Some(0));
+            assert_eq!((g.phase, g.tags), (Phase::Movement, 1));
+            assert_eq!(current(&g).bonus, 0);
+            assert_eq!(g.deal.runner.hand, [id(program).unwrap()]);
+            assert!(g.rig.pieces.is_empty() && g.discard[1].is_empty());
+        }
+    }
+
+    #[test]
     fn f2p_untagged_break_pays_one_corp_demand_per_activation() {
         let mut g = encounter("f2p", &[]);
         g.identities[0] = id("gamenet_where_dreams_are_real").unwrap();

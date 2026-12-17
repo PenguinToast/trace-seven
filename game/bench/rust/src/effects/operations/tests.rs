@@ -44,6 +44,29 @@ fn simulation_reset_shuffles_even_if_hq_is_empty_or_the_corp_declines() {
 }
 
 #[test]
+fn enforcement_resumes_after_synapse_without_repeating_the_payment() {
+    let mut g = test_game(Side::Corp, &["ip_enforcement", "palisade"], 3, 10);
+    g.identities[0] = id("synapse_global_faster_than_thought").unwrap();
+    g.tags = 3;
+    let agenda = id("offworld_office").unwrap();
+    g.scored[1].push(agenda);
+    g.points[1] = 2;
+    first(&mut g);
+    choose(&mut g, |a| a.contribution == Some(2));
+    assert_eq!((g.phase, g.tags, g.credits[0]), (Phase::Identity, 1, 8));
+    assert_eq!(g.deal.corp.hand, [id("palisade").unwrap()]);
+    choose(&mut g, |a| a.hand == Some(0));
+    choose(&mut g, |a| a.server == Some("hq"));
+    assert_eq!((g.phase, g.points[1]), (Phase::Effect, 2));
+    choose(&mut g, |a| a.runner_score == Some(0));
+    choose(&mut g, |a| a.server == Some("new"));
+    assert_eq!((g.tags, g.credits[0], g.points[1]), (1, 8, 0));
+    assert_eq!(g.discard[0], [id("ip_enforcement").unwrap()]);
+    let installed = g.servers.get(("remote1", false, 0)).unwrap();
+    assert_eq!((installed.id, installed.advancement), (agenda, 1));
+}
+
+#[test]
 fn enforcement_holds_the_recovered_agenda_exactly_once_until_installation() {
     let mut g = test_game(Side::Corp, &["ip_enforcement"], 3, 10);
     let op = id("ip_enforcement").unwrap();
@@ -399,6 +422,34 @@ fn protection_counts_only_distinct_faceup_types_before_the_operation_is_archived
     first(&mut public);
     assert_eq!((g.credits[0], public.credits[0]), (4, 7));
     assert_eq!(g.discard[0].len(), 4);
+}
+
+#[test]
+fn synapse_waits_for_the_selected_install_before_taking_credits() {
+    let mut g = test_game(Side::Corp, &["bigger_picture", "offworld_office"], 3, 1);
+    g.identities[0] = id("synapse_global_faster_than_thought").unwrap();
+    g.tags = 2;
+    g.credits[1] = 7;
+    first(&mut g);
+    choose(&mut g, |a| a.mode == Some("take"));
+    let mut keep = g.clone();
+    choose(&mut keep, |a| a.contribution == Some(0));
+    assert_eq!(
+        (keep.phase, keep.tags, keep.credits),
+        (Phase::Response, 2, [1, 7])
+    );
+    assert_ne!(keep.identity.corp_used, Some(keep.serial));
+    choose(&mut g, |a| a.contribution == Some(2));
+    assert_eq!((g.phase, g.tags, g.credits), (Phase::Identity, 0, [1, 7]));
+    let mut declined = g.clone();
+    choose(&mut declined, |a| a.mode == Some("decline"));
+    assert_eq!(declined.credits, [8, 0]);
+    choose(&mut g, |a| a.hand == Some(0));
+    assert_eq!(g.credits, [1, 7]);
+    choose(&mut g, |a| a.server == Some("new"));
+    assert_eq!((g.phase, g.credits), (Phase::Response, [8, 0]));
+    assert_eq!(g.discard[0], [id("bigger_picture").unwrap()]);
+    assert!(g.servers.sites[3].root[0].seen);
 }
 
 #[test]
