@@ -1,0 +1,544 @@
+//! Native full-priority match state. This is a differential workbench.
+//! Unsupported actions stop a trajectory instead of granting a pass or a win.
+use crate::catalog::{Deck, Kind, Side, card};
+use crate::deal::{CardId, Deal, Piles};
+use crate::menu::hand_options;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Mulligan,
+    Start,
+    Response,
+    Action,
+    Discard,
+    End,
+    Finished,
+    Initiation,
+    Movement,
+    Jack,
+    ApproachServer,
+    SelectAccess,
+    Access,
+    Replace,
+    Program,
+    Effect,
+    ApproachIce,
+    Inward,
+    Agenda,
+    Funding,
+    EncounterIce,
+    EncounterChoice,
+    Break,
+    BreakerFunding,
+    Toll,
+    RigChoice,
+    Trigger,
+    CorpTrigger,
+}
+
+impl Phase {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Mulligan => "mulligan",
+            Self::Start => "start-window",
+            Self::Response => "response",
+            Self::Action => "action",
+            Self::Discard => "choice",
+            Self::End => "end-window",
+            Self::Finished => "finished",
+            Self::Initiation => "initiation",
+            Self::Movement | Self::Jack | Self::Inward => "movement",
+            Self::ApproachIce => "approach-ice",
+            Self::EncounterIce => "encounter-ice",
+            Self::EncounterChoice
+            | Self::Break
+            | Self::BreakerFunding
+            | Self::Toll
+            | Self::RigChoice
+            | Self::Trigger
+            | Self::CorpTrigger => "choice",
+            Self::ApproachServer => "approach-server",
+            Self::SelectAccess
+            | Self::Replace
+            | Self::Program
+            | Self::Effect
+            | Self::Agenda
+            | Self::Funding => "choice",
+            Self::Access => "access",
+        }
+    }
+    pub fn window(self) -> Option<&'static str> {
+        if self == Self::Inward {
+            return Some("inward");
+        }
+        matches!(
+            self,
+            Self::Start
+                | Self::Response
+                | Self::End
+                | Self::Initiation
+                | Self::Movement
+                | Self::ApproachServer
+                | Self::ApproachIce
+                | Self::EncounterIce
+        )
+        .then(|| self.name())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Action {
+    pub kind: &'static str,
+    pub id: Option<CardId>,
+    pub hand: Option<usize>,
+    pub rig: Option<usize>,
+    pub site: Option<(&'static str, bool, usize)>,
+    pub ability_index: Option<u8>,
+    pub access: Option<&'static str>,
+    pub dynamic: Option<&'static str>,
+    pub mode: Option<&'static str>,
+    pub purpose: Option<&'static str>,
+    pub answer: Option<bool>,
+    pub contribution: Option<i16>,
+    pub break_count: Option<u8>,
+    pub sub_index: Option<u8>,
+    pub boost_credits: Option<i16>,
+    pub trigger: Option<&'static str>,
+    pub other: Option<usize>,
+    // Private permutation reference. Never packed or used as an option feature.
+    pub(crate) stack_slot: Option<usize>,
+    pub archives: Option<usize>,
+    pub server: Option<&'static str>,
+    pub credit_cost: Option<i16>,
+    pub click_cost: Option<u8>,
+}
+fn basic(kind: &'static str) -> Action {
+    Action {
+        kind,
+        ..Action::default()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Game {
+    pub turn: u32,
+    pub serial: u32,
+    pub active: Side,
+    pub side: Side,
+    pub phase: Phase,
+    pub winner: Option<Side>,
+    pub reason: Option<&'static str>,
+    pub deal: Deal,
+    pub credits: [i16; 2],
+    pub clicks: [u8; 2],
+    pub points: [u8; 2],
+    pub discard: [Vec<CardId>; 2],
+    pub goals: [u8; 2],
+    pub identities: [CardId; 2],
+    pub rig: crate::rig::Rig,
+    pub servers: crate::servers::Servers,
+    pub run: Option<crate::run::Run>,
+    pub success: bool,
+    pub tags: u8,
+    pub passed: bool,
+    pub scored: [Vec<CardId>; 2],
+    pub resolving: Option<CardId>,
+    pub revealed: Option<CardId>,
+    pub(crate) samples: Option<Vec<usize>>,
+    // Corp operations are public. Ordinary discards from HQ are facedown.
+    pub(crate) archives_public: Vec<bool>,
+    selected: Vec<usize>,
+}
+
+impl Game {
+    pub fn new(seed: &str, corp: &Deck, runner: &Deck) -> Result<Self, String> {
+        let deal = Deal::new(seed, &corp.copies, &runner.copies)?;
+        Ok(Self {
+            turn: 0,
+            serial: 0,
+            active: Side::Corp,
+            side: Side::Corp,
+            phase: Phase::Mulligan,
+            winner: None,
+            reason: None,
+            deal,
+            credits: [5; 2],
+            clicks: [0; 2],
+            points: [0; 2],
+            goals: [corp.goal, runner.goal],
+            identities: [corp.identity, runner.identity],
+            discard: Default::default(),
+            archives_public: Vec::new(),
+            selected: Vec::new(),
+            rig: Default::default(),
+            servers: Default::default(),
+            run: None,
+            success: false,
+            tags: 0,
+            passed: false,
+            scored: Default::default(),
+            resolving: None,
+            revealed: None,
+            samples: None,
+        })
+    }
+
+    pub fn piles(&self, owner: Side) -> &Piles {
+        if owner.is_corp() {
+            &self.deal.corp
+        } else {
+            &self.deal.runner
+        }
+    }
+    pub fn hand(&self, owner: Side) -> &[CardId] {
+        &self.piles(owner).hand
+    }
+    pub fn archive(&mut self, id: CardId, public: bool) {
+        self.discard[0].push(id);
+        self.archives_public.push(public);
+    }
+
+    pub fn visible_hand(&self, owner: Side) -> impl Iterator<Item = Option<CardId>> + '_ {
+        let breach = self
+            .run
+            .as_ref()
+            .filter(|r| r.server == "hq" && owner.is_corp() && r.total > 0);
+        self.hand(owner).iter().enumerate().map(move |(i, &id)| {
+            (self.side == owner || breach.is_some_and(|r| r.seen_hq(i))).then_some(id)
+        })
+    }
+    pub fn visible_discard(&self, owner: Side) -> impl Iterator<Item = Option<CardId>> + '_ {
+        self.discard[owner as usize]
+            .iter()
+            .enumerate()
+            .map(move |(i, &id)| {
+                (!owner.is_corp() || self.side == owner || self.archives_public[i]).then_some(id)
+            })
+    }
+
+    pub fn actions(&self, out: &mut Vec<Action>) {
+        out.clear();
+        let player = self.side as usize;
+        match self.phase {
+            Phase::Mulligan => out.extend([basic("keep"), basic("mulligan")]),
+            Phase::Start | Phase::Response | Phase::End => {
+                crate::corp::options(self, out);
+                crate::rig::priority(self, out);
+                out.push(basic("continue"));
+            }
+            Phase::Discard => {
+                for (i, &id) in self.hand(self.side).iter().enumerate() {
+                    if !self.selected.contains(&i) {
+                        out.push(Action {
+                            id: Some(id),
+                            hand: Some(i),
+                            ..basic("select")
+                        });
+                    }
+                }
+            }
+            Phase::Action if self.clicks[player] == 0 => out.push(basic("end-turn")),
+            Phase::Action => {
+                out.push(basic("credit"));
+                if !self.piles(self.side).deck.is_empty() {
+                    out.push(basic("draw"));
+                }
+                hand_options(self, out);
+                if self.side.is_corp() {
+                    crate::servers::options(self, out);
+                    if self.tags > 0 && self.credits[0] >= 2 {
+                        for (i, p) in self.rig.pieces.iter().enumerate() {
+                            if card(p.id).kind == Kind::Resource {
+                                out.push(Action {
+                                    id: Some(p.id),
+                                    rig: Some(i),
+                                    credit_cost: Some(2),
+                                    ..basic("trash-resource")
+                                });
+                            }
+                        }
+                    }
+                    if self.clicks[player] >= 3 {
+                        out.push(Action {
+                            click_cost: Some(3),
+                            ..basic("purge")
+                        });
+                    }
+                    crate::corp::options(self, out);
+                } else {
+                    for server in self.servers.iter() {
+                        out.push(Action {
+                            server: Some(server.id),
+                            ..basic("run")
+                        });
+                    }
+                    if self.tags > 0 && self.credits[1] >= 2 {
+                        out.push(Action {
+                            credit_cost: Some(2),
+                            ..basic("remove-tag")
+                        });
+                    }
+                    crate::rig::options(self, out);
+                }
+            }
+            Phase::Finished => {}
+            Phase::Replace => crate::servers::replacements(self, out),
+            Phase::Program => crate::rig::replacements(self, out),
+            Phase::Agenda => crate::corp::agenda_options(self, out),
+            Phase::RigChoice => crate::rig::choices(self, out),
+            Phase::Trigger => crate::rig::triggers(self, out),
+            Phase::CorpTrigger => crate::corp::triggers(self, out),
+            Phase::EncounterIce | Phase::EncounterChoice => crate::encounter::options(self, out),
+            Phase::Break | Phase::BreakerFunding => crate::breakers::options(self, out),
+            Phase::Effect => crate::effects::options(self, out),
+            _ => crate::run::options(self, out),
+        }
+    }
+
+    fn start(&mut self, side: Side) {
+        if side == Side::Runner {
+            self.success = false
+        }
+        self.active = side;
+        self.side = side;
+        self.serial += 1;
+        self.turn += side.is_corp() as u32;
+        self.clicks[side as usize] = if side.is_corp() { 3 } else { 4 };
+        self.phase = Phase::Start;
+    }
+
+    pub(crate) fn after_start(&mut self) {
+        if self.active.is_corp() && self.deal.draw(true, 1).is_err() {
+            self.winner = Some(Side::Runner);
+            self.reason = Some("exhaustion");
+            self.phase = Phase::Finished;
+        } else {
+            self.phase = Phase::Response;
+        }
+    }
+
+    fn pass(&mut self) -> Result<(), &'static str> {
+        if !self.passed {
+            self.side = self.side.other();
+            self.passed = true;
+            return Ok(());
+        }
+        self.passed = false;
+        self.side = self.active;
+        match self.phase {
+            Phase::Start => {
+                if self.active.is_corp() {
+                    crate::corp::start(self)?;
+                    if self.winner.is_some() || self.phase == Phase::CorpTrigger {
+                        return Ok(());
+                    }
+                }
+                if self.active == Side::Runner {
+                    crate::rig::runner_start(self)?;
+                    if self.phase == Phase::Trigger {
+                        return Ok(());
+                    }
+                }
+                self.after_start();
+            }
+            Phase::Response => self.phase = Phase::Action,
+            Phase::End => self.start(self.active.other()),
+            _ => unreachable!(),
+        }
+        Ok(())
+    }
+
+    fn choose_discard(&mut self, slot: usize) -> Result<(), &'static str> {
+        let n = self.hand(self.side).len();
+        if slot >= n || self.selected.contains(&slot) {
+            return Err("Invalid discard slot");
+        }
+        self.selected.push(slot);
+        if n - self.selected.len() > self.hand_limit(self.side) {
+            return Ok(());
+        }
+        // Resolve all selections in order, then remove by original position.
+        // Until the last prompt each index still addresses the original hand.
+        let player = self.side as usize;
+        let hand = if self.side.is_corp() {
+            &mut self.deal.corp.hand
+        } else {
+            &mut self.deal.runner.hand
+        };
+        for &i in &self.selected {
+            self.discard[player].push(hand[i]);
+            if self.side.is_corp() {
+                self.archives_public.push(false);
+            }
+        }
+        self.selected.sort_unstable();
+        for &i in self.selected.iter().rev() {
+            hand.remove(i);
+        }
+        self.selected.clear();
+        self.phase = Phase::End;
+        Ok(())
+    }
+
+    pub fn hand_limit(&self, side: Side) -> usize {
+        if side.is_corp() {
+            crate::corp::hand_limit(self)
+        } else {
+            5
+        }
+    }
+
+    fn operation(&mut self, a: Action) -> Result<(), &'static str> {
+        let player = self.side as usize;
+        let slot = a.hand.ok_or("Missing play slot")?;
+        let id = *self.hand(self.side).get(slot).ok_or("Invalid play slot")?;
+        if Some(id) != a.id {
+            return Err("Mismatched play");
+        }
+        match card(id).kind {
+            Kind::Asset | Kind::Upgrade | Kind::Ice | Kind::Agenda => {
+                return crate::servers::install(self, a);
+            }
+            Kind::Resource | Kind::Hardware | Kind::Program => return crate::rig::install(self, a),
+            _ => {}
+        }
+        let (gain, draw, lose) = match card(id).id.as_str() {
+            "hedge_fund" | "sure_gamble" => (9, 0, 0),
+            "government_subsidy" => (15, 0, 0),
+            "creative_commission" => (5, 0, 1),
+            "vrcation" => (0, 4, 1),
+            _ => return crate::effects::play(self, slot, id),
+        };
+        let cost = card(id).cost.ok_or("Missing printed price")?;
+        if self.credits[player] < cost {
+            return Err("Unaffordable play");
+        }
+        if self.side.is_corp() {
+            self.deal.corp.hand.remove(slot);
+            self.archives_public.push(true);
+        } else {
+            self.deal.runner.hand.remove(slot);
+        }
+        self.discard[player].push(id);
+        self.credits[player] += gain - cost;
+        self.clicks[player] = self.clicks[player].saturating_sub(1 + lose);
+        if draw != 0 {
+            self.deal.draw(self.side.is_corp(), draw)?;
+        }
+        Ok(())
+    }
+
+    /// Consume an action from the current ordered menu. Batch callers check
+    /// indices before entry. Do not expose this state to the learning policy.
+    pub fn apply(&mut self, a: Action) -> Result<(), &'static str> {
+        let corp = self.side.is_corp();
+        let seat = self.side as usize;
+        if self.phase == Phase::RigChoice {
+            return crate::rig::resolve(self, a);
+        }
+        if self.phase == Phase::Trigger {
+            return crate::rig::apply_trigger(self, a);
+        }
+        if self.phase == Phase::CorpTrigger {
+            return crate::corp::apply_trigger(self, a);
+        }
+        if matches!(self.phase, Phase::EncounterIce | Phase::EncounterChoice) {
+            return crate::encounter::apply(self, a);
+        }
+        if matches!(self.phase, Phase::Break | Phase::BreakerFunding) {
+            return crate::breakers::apply(self, a);
+        }
+        if a.dynamic.is_some() && !corp {
+            crate::rig::pay(self, a)?;
+            self.passed = false;
+            return Ok(());
+        }
+        if self.phase == Phase::Agenda {
+            return crate::corp::resolve_agenda(self, a);
+        }
+        if matches!(a.kind, "rez" | "score") && corp && !a.site.is_some_and(|s| s.1) {
+            crate::corp::apply(self, a)?;
+            self.passed = false;
+            return Ok(());
+        }
+        if self.run.is_some() {
+            return crate::run::apply(self, a);
+        }
+        match (self.phase, a.kind) {
+            (Phase::Mulligan, "keep" | "mulligan") => {
+                self.deal.mulligan(corp, a.kind == "mulligan")?;
+                if corp {
+                    self.side = Side::Runner;
+                } else {
+                    self.start(Side::Corp);
+                }
+            }
+            (Phase::Start | Phase::Response | Phase::End, "continue") => self.pass()?,
+            (Phase::Action, "end-turn") if self.clicks[seat] == 0 => {
+                self.phase = if self.hand(self.side).len() > self.hand_limit(self.side) {
+                    Phase::Discard
+                } else {
+                    Phase::End
+                };
+            }
+            (Phase::Action, kind) if self.clicks[seat] > 0 => {
+                match kind {
+                    "credit" => {
+                        self.credits[seat] += 1;
+                        self.clicks[seat] -= 1;
+                    }
+                    "purge" if corp && self.clicks[seat] >= 3 => {
+                        self.rig.purge();
+                        self.clicks[seat] -= 3;
+                    }
+                    "draw" if !self.piles(self.side).deck.is_empty() => {
+                        let count = if corp {
+                            1
+                        } else {
+                            crate::rig::basic_draw(self)
+                        };
+                        self.deal.draw(corp, count)?;
+                        self.clicks[seat] -= 1;
+                    }
+                    "play" => self.operation(a)?,
+                    "run" if !corp => return crate::run::initiate(self, a),
+                    "advance" if corp => crate::servers::advance(self, a)?,
+                    "ability" if !corp => crate::rig::activate(self, a)?,
+                    "ability" => crate::corp::apply(self, a)?,
+                    "remove-tag" if !corp && self.tags > 0 && self.credits[1] >= 2 => {
+                        self.tags -= 1;
+                        self.credits[1] -= 2;
+                        self.clicks[1] -= 1;
+                    }
+                    "trash-resource" if corp && self.tags > 0 && self.credits[0] >= 2 => {
+                        let i = a.rig.ok_or("Missing resource")?;
+                        let p = self.rig.pieces.get(i).ok_or("Unknown resource")?;
+                        if card(p.id).kind != Kind::Resource {
+                            return Err("Invalid resource");
+                        }
+                        self.discard[1].push(self.rig.pieces.remove(i).id);
+                        self.credits[0] -= 2;
+                        self.clicks[0] -= 1;
+                    }
+                    _ => return Err("Unimplemented action"),
+                }
+                if self.phase == Phase::Action {
+                    self.phase = Phase::Response;
+                }
+            }
+            (Phase::Effect, _) => return crate::effects::resolve(self, a),
+            (Phase::Replace, _) => return crate::servers::replace(self, a),
+            (Phase::Program, _) => {
+                crate::rig::replace(self, a)?;
+                if self.resolving.is_some() && self.phase == Phase::Response {
+                    crate::effects::finish(self);
+                }
+            }
+            (Phase::Discard, "select") => {
+                self.choose_discard(a.hand.ok_or("Missing discard slot")?)?
+            }
+            _ => return Err("Invalid action for phase"),
+        }
+        Ok(())
+    }
+}

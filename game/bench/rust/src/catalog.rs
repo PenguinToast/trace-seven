@@ -1,0 +1,133 @@
+//! Printed-card registry and stable model vocabulary. Legality is an input to
+//! deck construction, never a filter on the simulator's vocabulary.
+use crate::deal::CardId;
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
+
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Side {
+    Corp,
+    Runner,
+}
+
+impl Side {
+    pub fn other(self) -> Self {
+        match self {
+            Self::Corp => Self::Runner,
+            Self::Runner => Self::Corp,
+        }
+    }
+    pub fn is_corp(self) -> bool {
+        self == Self::Corp
+    }
+    pub fn name(self) -> &'static str {
+        if self.is_corp() { "corp" } else { "runner" }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Agenda,
+    Asset,
+    Event,
+    Hardware,
+    Ice,
+    Identity,
+    Operation,
+    Program,
+    Resource,
+    Upgrade,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Card {
+    pub id: String,
+    pub side: Side,
+    #[serde(rename = "type")]
+    pub kind: Kind,
+    pub cost: Option<i16>,
+    pub advancement: Option<u8>,
+    pub strength: Option<i16>,
+    pub memory: Option<u8>,
+    pub points: Option<i8>,
+    pub trash: Option<u8>,
+    pub subtypes: Vec<String>,
+    pub unique: bool,
+    pub copies: u8,
+}
+
+static CARDS: LazyLock<Vec<Card>> = LazyLock::new(|| {
+    let mut cards: Vec<Card> =
+        serde_json::from_str(include_str!("../../../data/cards.json")).expect("printed catalog");
+    cards.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+    assert!(cards.len() <= i16::MAX as usize && cards.windows(2).all(|p| p[0].id < p[1].id));
+    cards
+});
+
+pub fn count() -> usize {
+    CARDS.len()
+}
+
+pub fn id(name: &str) -> Result<CardId, String> {
+    CARDS
+        .binary_search_by(|c| c.id.as_str().cmp(name))
+        .map(|i| (i + 1) as CardId)
+        .map_err(|_| format!("Unknown print {name}"))
+}
+
+pub fn card(id: CardId) -> &'static Card {
+    &CARDS[id as usize - 1]
+}
+
+#[derive(Deserialize)]
+pub struct Registration {
+    pub identity: String,
+    pub side: Side,
+    pub cards: BTreeMap<String, usize>,
+    pub format: String,
+}
+
+#[derive(Clone)]
+pub struct Deck {
+    pub identity: CardId,
+    pub copies: Vec<CardId>,
+    pub goal: u8,
+}
+
+impl Registration {
+    /// Expand an engine-validated registration. The oracle owns format checks
+    /// and special deck construction exceptions.
+    pub fn expand(&self, expected: Side) -> Result<Deck, String> {
+        let identity = id(&self.identity)?;
+        if expected != self.side
+            || card(identity).side != self.side
+            || card(identity).kind != Kind::Identity
+        {
+            return Err("Registration has wrong identity or seat".to_string());
+        }
+        let mut copies = Vec::with_capacity(64);
+        for (name, n) in &self.cards {
+            let print = id(name)?;
+            if card(print).kind == Kind::Identity
+                || card(print).side != self.side
+                || *n == 0
+                || *n > card(print).copies as usize
+            {
+                return Err(format!("Invalid registration for {name}"));
+            }
+            copies.extend(std::iter::repeat_n(print, *n));
+        }
+        if copies.len() < 5 {
+            return Err("Cannot draw an opening hand".to_string());
+        }
+        Ok(Deck {
+            identity,
+            copies,
+            goal: if self.format == "starter" { 6 } else { 7 },
+        })
+    }
+}
