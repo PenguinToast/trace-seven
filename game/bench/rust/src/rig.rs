@@ -4,9 +4,13 @@ use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 use serde_json::{Value, json};
 
+mod draw;
 mod economy;
+mod equipment;
+pub(crate) use draw::{draw, turn_end};
 pub(crate) mod programs;
 pub use economy::event;
+pub use equipment::{before_action, encounter_start};
 
 #[derive(Clone, Debug)]
 pub struct Installed {
@@ -67,6 +71,12 @@ pub struct Rig {
     first_program: Option<u32>,
     trashed_program: Option<u32>,
     basic_draw: Option<u32>,
+    first_run_event: Option<u32>,
+    first_run: Option<u32>,
+    hosting: Option<usize>,
+    drawing: Option<draw::Selection>,
+    audrey: Option<(usize, Phase)>,
+    madani: Vec<CardId>,
     az_discount: Option<u32>,
     companion: Option<u32>,
     first_success: Option<u32>,
@@ -135,19 +145,28 @@ impl Rig {
         5 + self
             .pieces
             .iter()
-            .filter(|p| card(p.id).id == "t400_memory_diamond")
-            .count()
+            .map(|p| match card(p.id).id.as_str() {
+                "t400_memory_diamond" | "supercorridor" => 1,
+                "marrow" => 3,
+                "hippocampic_mechanocytes" => p.power.unwrap_or(0) as usize,
+                _ => 0,
+            })
+            .sum::<usize>()
+    }
+
+    pub fn base_clicks(&self) -> u8 {
+        4 + u8::from(
+            self.pieces
+                .iter()
+                .any(|p| card(p.id).id == "basilar_synthgland_2kvj"),
+        )
     }
 
     pub fn max_memory(&self) -> u8 {
         4 + self
             .pieces
             .iter()
-            .map(|p| match card(p.id).id.as_str() {
-                "pennyshaver" | "dzmz_optimizer" | "t400_memory_diamond" => 1,
-                "keiko" => 2,
-                _ => 0,
-            })
+            .map(|p| equipment::memory(p.id))
             .sum::<u8>()
     }
 
@@ -174,7 +193,13 @@ impl Rig {
                     row["strength"] = json!(strength);
                 }
                 // The engine retains a zero counter after withdrawing the last credit.
-                if p.credit > 0 || (p.used.is_some() && !matches!(c.kind, Kind::Program)) {
+                if p.credit > 0
+                    || (p.used.is_some()
+                        && matches!(
+                            c.id.as_str(),
+                            "pennyshaver" | "smartware_distributor" | "telework_contract"
+                        ))
+                {
                     row["counters"] = json!({"credit": p.credit});
                 }
                 if let Some(virus) = p.virus {
@@ -186,6 +211,14 @@ impl Rig {
                 if p.advancement > 0 {
                     row["counters"]["advancement"] = json!(p.advancement);
                 }
+                if c.id == "madani" && !self.madani.is_empty() {
+                    row["hosted"] = Value::Array(
+                        self.madani
+                            .iter()
+                            .map(|&id| json!({"id":card(id).id}))
+                            .collect(),
+                    );
+                }
                 row
             })
             .collect()
@@ -193,7 +226,11 @@ impl Rig {
 
     pub fn limit_used(&self, p: &Installed, serial: u32) -> bool {
         match card(p.id).id.as_str() {
-            "telework_contract" | "abaasy" | "bukhgalter" | "makler" => p.used == Some(serial),
+            "telework_contract" | "abaasy" | "bukhgalter" | "makler" | "baker" | "stargate"
+            | "eru_ayase_pessoa" => p.used == Some(serial),
+            "swift" => self.first_run_event == Some(serial),
+            "pan_weave" => self.hq_success(),
+            "zenit_chip_jz_2mj" => self.successful_centrals != 0,
             "dzmz_optimizer" => self.first_program == Some(serial),
             "verbal_plasticity" => self.basic_draw == Some(serial),
             "keiko" => self.companion == Some(serial),
@@ -206,9 +243,24 @@ impl Rig {
 const RUNNER: usize = Side::Runner as usize;
 
 pub fn run_start(g: &mut Game) -> Result<(), &'static str> {
+    let first = g.rig.first_run.replace(g.serial) != Some(g.serial);
     for (i, p) in g.rig.pieces.iter().enumerate() {
-        if card(p.id).id == "side_hustle" {
-            g.rig.triggers.push(Trigger::Installed(i));
+        match card(p.id).id.as_str() {
+            "side_hustle" => g.rig.triggers.push(Trigger::Installed(i)),
+            "knickknack_obrian" if first && g.rig.pieces.len() > 1 => {
+                return Err("Unsupported Knickknack trash at run start");
+            }
+            "methuselah"
+                if g.hand(Side::Runner)
+                    .iter()
+                    .any(|&id| card(id).kind == Kind::Hardware) =>
+            {
+                return Err("Unsupported Methuselah run-start choice");
+            }
+            "prognostic_q_loop" if first && !g.deal.runner.deck.is_empty() => {
+                return Err("Unsupported Prognostic Q-Loop stack preview");
+            }
+            _ => {}
         }
     }
     g.rig.starting_run = g.rig.triggers.len() > 1;
@@ -356,6 +408,58 @@ pub fn install(g: &mut Game, a: Action) -> Result<(), &'static str> {
         | "verbal_plasticity"
         | "dzmz_optimizer"
         | "leech"
+        | "alarm_clock"
+        | "amanuensis"
+        | "audrey_v2"
+        | "arruaceiras_crew"
+        | "avgustina_ivanovskaya"
+        | "baker"
+        | "basilar_synthgland_2kvj"
+        | "backstitching"
+        | "bling"
+        | "capybara"
+        | "cookbook"
+        | "cordyceps"
+        | "cupellation"
+        | "daeg_first_net_cat"
+        | "detente"
+        | "devadatta_drone"
+        | "devil_charm"
+        | "endurance"
+        | "environmental_testing"
+        | "eru_ayase_pessoa"
+        | "hannah_wheels_pilintra"
+        | "hermes"
+        | "hippocampic_mechanocytes"
+        | "k2cp_turbine"
+        | "knickknack_obrian"
+        | "laser_pointer"
+        | "lilypad"
+        | "madani"
+        | "malandragem"
+        | "marrow"
+        | "methuselah"
+        | "mu_safecracker"
+        | "mystic_maemi"
+        | "nga"
+        | "no_free_lunch"
+        | "paladin_poemu"
+        | "pan_weave"
+        | "pantograph"
+        | "pelangi"
+        | "poison_vial"
+        | "prognostic_q_loop"
+        | "stoneship_chart_room"
+        | "stargate"
+        | "supercorridor"
+        | "the_class_act"
+        | "swift"
+        | "trickster_taka"
+        | "tsakhia_bankhar_gantulga"
+        | "virtuoso"
+        | "wake_implant_v2a_jrj"
+        | "whistleblower"
+        | "zenit_chip_jz_2mj"
         | "conduit" => 0,
         _ if programs::interface(g, id).is_some() => 0,
         _ => return Err("Unimplemented Runner install"),
@@ -364,12 +468,7 @@ pub fn install(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if g.clicks[RUNNER] == 0 || !can_install(g, id) || a.credit_cost != Some(cost) {
         return Err("Unaffordable or stale Runner install");
     }
-    if c.id == "pennyshaver"
-        && g.rig.pieces.iter().any(|p| card(p.id).id == "keiko")
-        && g.rig.memory() >= g.rig.max_memory()
-    {
-        return Err("Unsupported memory overflow after console replacement");
-    }
+    equipment::check_install(g, id, cost)?;
     g.deal.runner.hand.remove(slot);
     g.clicks[RUNNER] -= 1;
     // Even with enough free MU, manual timing offers the opportunity to
@@ -383,12 +482,12 @@ pub fn install(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.rig.pending = Some(pending);
         g.phase = Phase::Program;
     } else {
-        place(g, id, cost, credit);
+        place(g, id, cost, credit)?;
     }
     Ok(())
 }
 
-fn place(g: &mut Game, id: CardId, cost: i16, credit: i16) {
+fn place(g: &mut Game, id: CardId, cost: i16, credit: i16) -> Result<(), &'static str> {
     let c = card(id);
     g.credits[RUNNER] -= cost;
     if c.kind == Kind::Program {
@@ -396,10 +495,6 @@ fn place(g: &mut Game, id: CardId, cost: i16, credit: i16) {
     }
     if az_applies(g, id) {
         g.rig.az_discount = Some(g.serial);
-    }
-    if c.id == "keiko" && g.rig.companion.replace(g.serial) != Some(g.serial) {
-        // Keiko sees its own installation. It is the only supported companion.
-        g.credits[RUNNER] += 1;
     }
     let console = |id| card(id).subtypes.iter().any(|s| s == "console");
     if let Some(i) = g
@@ -417,11 +512,14 @@ fn place(g: &mut Game, id: CardId, cost: i16, credit: i16) {
         advancement: 0,
         virus: match c.id.as_str() {
             "fermenter" => Some(1),
-            "hantu" => Some(2),
+            "hantu" | "cordyceps" | "pelangi" => Some(2),
             _ => None,
         },
         power: match c.id.as_str() {
-            "dr_nuka_vrolyck" | "coalescence" => Some(2),
+            "hyperbaric" => Some(1),
+            "hippocampic_mechanocytes" => Some(2),
+            "dr_nuka_vrolyck" | "coalescence" | "devadatta_drone" | "malandragem" => Some(2),
+            "endurance" | "nga" | "poison_vial" => Some(3),
             "propeller" => Some(4),
             "revolver" => Some(6),
             _ => None,
@@ -429,6 +527,18 @@ fn place(g: &mut Game, id: CardId, cost: i16, credit: i16) {
         used: None,
         trash_at_run_end: false,
     });
+    equipment::installed(g, id);
+    if c.id == "the_class_act" {
+        g.deal.class_act = true;
+    }
+    match c.id.as_str() {
+        "pan_weave" | "wake_implant_v2a_jrj" | "hippocampic_mechanocytes" => {
+            crate::encounter::damage(g, 1)
+        }
+        "begemot" | "marrow" | "zenit_chip_jz_2mj" => crate::encounter::core_damage(g, 1),
+        "basilar_synthgland_2kvj" => crate::encounter::core_damage(g, 2),
+        _ => Ok(()),
+    }
 }
 
 fn decline() -> Action {
@@ -495,9 +605,36 @@ pub fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
     } else {
         pending.cost
     };
-    place(g, pending.id, cost, 0);
     g.phase = Phase::Response;
-    Ok(())
+    place(g, pending.id, cost, 0)
+}
+
+/// Access abilities are offered in installation order, after paying the trash price.
+pub fn access_abilities(g: &Game, out: &mut Vec<Action>) {
+    let Some(r) = &g.run else { return };
+    if r.focused(g).is_none_or(|id| card(id).kind == Kind::Agenda) {
+        return;
+    }
+    for (i, source) in g.rig.pieces.iter().enumerate() {
+        let choice = Action {
+            kind: "choice",
+            access_rig: Some(i),
+            ..Action::default()
+        };
+        match card(source.id).id.as_str() {
+            "gourmand" if r.root || r.server != "archives" => out.push(Action {
+                access: Some("trash"),
+                ..choice
+            }),
+            "cupellation" if g.credits[RUNNER] + r.credits > 0 => out.push(Action {
+                access: Some("ability"),
+                purpose: Some("host"),
+                credit_cost: Some(1),
+                ..choice
+            }),
+            _ => {}
+        }
+    }
 }
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
@@ -512,6 +649,40 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             ..Action::default()
         };
         let available = match card(p.id).id.as_str() {
+            "hannah_wheels_pilintra" => {
+                if g.servers.iter().any(|s| s.id.starts_with("remote")) {
+                    out.push(Action {
+                        ability_mode: Some("run"),
+                        dynamic: Some("resource-action"),
+                        ..action
+                    });
+                }
+                out.push(Action {
+                    ability_mode: Some("extra-clicks"),
+                    dynamic: Some("resource-action"),
+                    ..action
+                });
+                continue;
+            }
+            "eru_ayase_pessoa" => {
+                if p.used != Some(g.serial) {
+                    out.push(Action {
+                        dynamic: Some("resource-action"),
+                        ..action
+                    });
+                }
+                continue;
+            }
+            "baker" | "stargate" => p.used != Some(g.serial),
+            "madani" => {
+                if equipment::program_in_grip(g) {
+                    out.push(Action {
+                        ability_mode: Some("host"),
+                        ..action
+                    });
+                }
+                continue;
+            }
             "dr_nuka_vrolyck" => {
                 if p.power.unwrap_or(0) > 0 {
                     out.push(Action {
@@ -601,9 +772,7 @@ pub fn priority(g: &Game, out: &mut Vec<Action>) {
     }
     arissana(g, out);
     for (i, p) in g.rig.pieces.iter().enumerate() {
-        if let Some(a) = paid_ability(g, i, p) {
-            out.push(a);
-        }
+        out.extend(paid_abilities(g, i, p));
     }
     for (i, p) in g.rig.pieces.iter().enumerate() {
         if let Some(a) = pump(g, i, p) {
@@ -612,8 +781,59 @@ pub fn priority(g: &Game, out: &mut Vec<Action>) {
     }
 }
 
-pub(crate) fn paid_ability(g: &Game, slot: usize, p: &Installed) -> Option<Action> {
+pub(crate) fn paid_abilities(g: &Game, slot: usize, p: &Installed) -> impl Iterator<Item = Action> {
+    let mut mode = None;
+    let mut extra = None;
+    let mut base = Action {
+        kind: "ability",
+        id: Some(p.id),
+        rig: Some(slot),
+        ..Action::default()
+    };
+    let available = g.credits[RUNNER] + g.run.as_ref().map_or(0, |r| r.credits);
     let legal = match card(p.id).id.as_str() {
+        "audrey_v2" => {
+            base.dynamic = Some("pump");
+            !g.deal.runner.hand.is_empty()
+        }
+        "hyperbaric" => {
+            base.dynamic = Some("pump");
+            base.credit_cost = Some(2);
+            available >= 2
+        }
+        "pelangi" => g.phase == Phase::EncounterIce && p.virus.unwrap_or(0) > 0,
+        "madani" => {
+            mode = Some("install");
+            g.rig
+                .madani
+                .iter()
+                .any(|&id| can_pay_install(g, id, available))
+        }
+        "prognostic_q_loop" => available >= 1 && !g.deal.runner.deck.is_empty(),
+        "no_free_lunch" => {
+            mode = Some("gain");
+            if g.tags > 0 {
+                extra = Some(Action {
+                    ability_mode: Some("remove-tag"),
+                    ..base
+                });
+            }
+            true
+        }
+        "stoneship_chart_room" => {
+            mode = Some("draw");
+            if g.rig
+                .pieces
+                .iter()
+                .any(|target| target.power.unwrap_or(0) > 0)
+            {
+                extra = Some(Action {
+                    ability_mode: Some("charge"),
+                    ..base
+                });
+            }
+            true
+        }
         "coalescence" => g.active == Side::Runner && p.power.unwrap_or(0) > 0,
         "self_modifying_code" => {
             !g.deal.runner.deck.is_empty()
@@ -623,12 +843,13 @@ pub(crate) fn paid_ability(g: &Game, slot: usize, p: &Installed) -> Option<Actio
         "simulchip" => g.rig.trashed_program == Some(g.serial) || g.rig.has_kind(Kind::Program),
         _ => false,
     };
-    legal.then_some(Action {
-        kind: "ability",
-        id: Some(p.id),
-        rig: Some(slot),
-        ..Action::default()
-    })
+    legal
+        .then_some(Action {
+            ability_mode: mode,
+            ..base
+        })
+        .into_iter()
+        .chain(extra)
 }
 
 pub fn pay(g: &mut Game, a: Action) -> Result<(), &'static str> {
@@ -637,7 +858,44 @@ pub fn pay(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if g.side != Side::Runner || g.phase.window().is_none() {
         return Err("Wrong Runner paid window");
     }
-    if paid_ability(g, slot, p) == Some(a) {
+    if paid_abilities(g, slot, p).any(|x| x == a) {
+        match card(p.id).id.as_str() {
+            "audrey_v2" => {
+                if g.run.is_some() {
+                    return Err("Unsupported Audrey pump during run");
+                }
+                g.rig.audrey = Some((slot, g.phase));
+                g.phase = Phase::RigChoice;
+                return Ok(());
+            }
+            "hyperbaric" => {
+                if g.run.as_ref().is_some_and(|r| r.credits > 0) {
+                    return Err("Unsupported Hyperbaric power payment from run credits");
+                }
+                g.credits[RUNNER] -= 2;
+                *g.rig.pieces[slot].power.get_or_insert(0) += 1;
+                return Ok(());
+            }
+            "madani" => return Err("Unsupported paid Madani install"),
+            "pelangi" => return Err("Unsupported temporary Pelangi ice subtype"),
+            "prognostic_q_loop" => return Err("Unsupported Prognostic Q-Loop reveal"),
+            "stoneship_chart_room" if a.ability_mode == Some("charge") => {
+                return Err("Unsupported Stoneship Chart Room charge target");
+            }
+            "stoneship_chart_room" | "no_free_lunch" => {
+                match a.ability_mode {
+                    Some("gain") => g.credits[RUNNER] += 3,
+                    Some("remove-tag") => g.tags -= 1,
+                    Some("draw") => {
+                        g.deal.draw(false, 2)?;
+                    }
+                    _ => unreachable!(),
+                }
+                trash_source(g, slot);
+                return Ok(());
+            }
+            _ => {}
+        }
         if card(p.id).id == "simulchip" {
             return Err("Unsupported Simulchip installation from heap");
         }
@@ -668,6 +926,41 @@ pub fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     let mut trash = false;
     match card(p.id).id.as_str() {
+        "hannah_wheels_pilintra" if a.dynamic == Some("resource-action") => {
+            if a.ability_mode != Some("extra-clicks") {
+                return Err("Unsupported Hannah remote run");
+            }
+            g.clicks[RUNNER] += 1;
+            g.tags = g.tags.saturating_sub(1);
+            trash_source(g, slot);
+            return Ok(());
+        }
+        "baker" | "stargate" | "eru_ayase_pessoa" if p.used != Some(g.serial) => {
+            let name = card(p.id).id.as_str();
+            p.used = Some(g.serial);
+            if name == "eru_ayase_pessoa" && crate::identity::take_tag(g)? {
+                return Err("Unsupported Eru tag reaction before run");
+            }
+            g.rig.run_source = Some(slot);
+            let server = if name == "stargate" { "rd" } else { "archives" };
+            return crate::run::initiate(
+                g,
+                Action {
+                    kind: "run",
+                    server: Some(server),
+                    ..Action::default()
+                },
+            );
+        }
+        "madani" if a.ability_mode == Some("host") => {
+            if !equipment::program_in_grip(g) {
+                return Err("No program to host on Madani");
+            }
+            g.clicks[RUNNER] -= 1;
+            g.rig.hosting = Some(slot);
+            g.phase = Phase::RigChoice;
+            return Ok(());
+        }
         "dr_nuka_vrolyck" if a.dynamic == Some("resource-action") => {
             let power = p.power.as_mut().ok_or("Missing Dr. Nuka power counters")?;
             if *power == 0 {
@@ -756,10 +1049,16 @@ fn choice_slot(g: &Game) -> Option<usize> {
     if g.phase != Phase::RigChoice {
         return None;
     }
+    if let Some(p) = g.rig.drawing {
+        return Some(p.slot);
+    }
+    if let Some((slot, _)) = g.rig.audrey {
+        return Some(slot);
+    }
     if g.run.is_some() {
         g.rig.conduit_at_end
     } else {
-        g.rig.run_source
+        g.rig.hosting.or(g.rig.run_source)
     }
 }
 
@@ -780,6 +1079,24 @@ fn available_central(g: &Game, server: &str) -> bool {
 }
 
 pub fn choices(g: &Game, out: &mut Vec<Action>) {
+    if g.rig.audrey.is_some() {
+        for (i, &id) in g.deal.runner.hand.iter().enumerate() {
+            out.push(Action {
+                kind: "select",
+                id: Some(id),
+                hand: Some(i),
+                purpose: Some("trash"),
+                ..Action::default()
+            });
+        }
+        return;
+    }
+    if let Some(p) = g.rig.drawing {
+        return p.options(g, out);
+    }
+    if g.rig.hosting.is_some() {
+        return equipment::host_options(g, out);
+    }
     if let Some(id) = economy::pending(g) {
         return economy::options(g, id, out);
     }
@@ -804,6 +1121,32 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if let Some((_, resume)) = g.rig.audrey {
+        let i = a.hand.ok_or("Missing Audrey pump cost")?;
+        let id = *g
+            .deal
+            .runner
+            .hand
+            .get(i)
+            .ok_or("Invalid Audrey pump cost")?;
+        if a.kind != "select" || a.purpose != Some("trash") || a.id != Some(id) {
+            return Err("Invalid Audrey grip selection");
+        }
+        if matches!(card(id).id.as_str(), "steelskin_scarring" | "strike_fund") {
+            return Err("Unsupported grip trash reaction to Audrey pump");
+        }
+        g.discard[RUNNER].push(g.deal.runner.hand.remove(i));
+        // Outside encounters this strength boost expires immediately.
+        g.rig.audrey = None;
+        g.phase = resume;
+        return Ok(());
+    }
+    if let Some(p) = g.rig.drawing {
+        return p.resolve(g, a);
+    }
+    if g.rig.hosting.is_some() {
+        return equipment::host(g, a);
+    }
     if let Some(id) = economy::pending(g) {
         return economy::resolve(g, id, a);
     }
@@ -891,15 +1234,24 @@ fn run_end_effect(g: &mut Game, source: Trigger) -> bool {
 
 pub(crate) fn trash_source(g: &mut Game, i: usize) {
     let id = g.rig.pieces.remove(i).id;
+    if card(id).id == "the_class_act" {
+        g.deal.class_act = false;
+    }
+    if card(id).id == "madani" {
+        g.discard[RUNNER].append(&mut g.rig.madani);
+    }
     if card(id).kind == Kind::Program {
         g.rig.trashed_program = Some(g.serial);
     }
     g.discard[RUNNER].push(id);
     // Later choices must refer to the same physical copies.
-    if let Some(source) = &mut g.rig.run_source
-        && *source > i
+    let remaining = |source: usize| (source != i).then(|| source - usize::from(source > i));
+    g.rig.run_source = g.rig.run_source.and_then(remaining);
+    g.rig.sole_breaker = g.rig.sole_breaker.and_then(remaining);
+    if let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut())
+        && i < e.boosts.len()
     {
-        *source -= 1;
+        e.boosts.remove(i);
     }
     for t in &mut g.rig.triggers {
         if let Trigger::Installed(slot) = t
@@ -928,6 +1280,15 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
     g.rig.stole = false;
     g.rig.trashed = false;
     for (i, p) in g.rig.pieces.iter().enumerate() {
+        match card(p.id).id.as_str() {
+            "mystic_maemi" | "paladin_poemu" | "trickster_taka" => {
+                return Err("Unsupported companion hosted credits");
+            }
+            "backstitching" | "virtuoso" | "alarm_clock" | "tsakhia_bankhar_gantulga" => {
+                return Err("Unsupported start-of-turn Runner choice");
+            }
+            _ => {}
+        }
         if matches!(card(p.id).id.as_str(), "fermenter" | "rezeki")
             || (p.credit > 0
                 && matches!(
@@ -938,6 +1299,9 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
             g.rig.triggers.push(Trigger::Installed(i));
         }
     }
+    if g.identity.digital && !g.rig.triggers.is_empty() {
+        return Err("Unsupported digital Hoshiko turn-start ordering");
+    }
     advance_triggers(g)
 }
 
@@ -946,10 +1310,43 @@ pub fn success(g: &mut Game, server: &str) -> Result<(), &'static str> {
     let bit = central(server);
     for (i, p) in g.rig.pieces.iter().enumerate() {
         match card(p.id).id.as_str() {
+            "eru_ayase_pessoa" | "stargate" if g.rig.run_source == Some(i) => {
+                return Err("Unsupported alternative breach from run ability");
+            }
+            "wake_implant_v2a_jrj" if bit == RD && p.power.unwrap_or(0) > 0 => {
+                return Err("Unsupported WAKE Implant R&D access prompt");
+            }
+            "wake_implant_v2a_jrj" if bit == HQ => g.rig.triggers.push(Trigger::Installed(i)),
+            "pan_weave" if bit == HQ && !g.rig.hq_success() && g.credits[0] > 0 => {
+                g.rig.triggers.push(Trigger::Installed(i))
+            }
+            "zenit_chip_jz_2mj" if bit != 0 && g.rig.successful_centrals == 0 => {
+                g.rig.triggers.push(Trigger::Installed(i))
+            }
+            "whistleblower" => return Err("Unsupported Whistleblower naming prompt"),
+            "nga" if g.rig.first_success != Some(g.serial) => {
+                return Err("Unsupported NGA sabotage prompt");
+            }
+            "devadatta_drone" if bit == RD => {
+                return Err("Unsupported Devadatta Drone extra access");
+            }
+            "detente" if bit == HQ && !g.rig.hq_success() && !g.deal.corp.hand.is_empty() => {
+                return Err("Unsupported Detente hosting prompt");
+            }
+            "cordyceps"
+                if bit != 0
+                    && p.virus.unwrap_or(0) > 0
+                    && g.servers.ice_count() > 1
+                    && g.servers
+                        .iter()
+                        .any(|s| s.id == server && !s.ice.is_empty()) =>
+            {
+                return Err("Unsupported Cordyceps ice swap");
+            }
             "red_team" if g.rig.run_source != Some(i) => continue,
             "leech" if bit == 0 => continue,
-            "dreamnet" if g.rig.first_success == Some(g.serial) => continue,
-            "leech" | "pennyshaver" | "red_team" | "dreamnet" => {
+            "dreamnet" | "endurance" if g.rig.first_success == Some(g.serial) => continue,
+            "leech" | "pennyshaver" | "red_team" | "dreamnet" | "endurance" => {
                 g.rig.triggers.push(Trigger::Installed(i))
             }
             _ => {}
@@ -1036,6 +1433,15 @@ impl Trigger {
             "leech" | "fermenter" => *p.virus.get_or_insert(0) += 1,
             "rezeki" => g.credits[RUNNER] += 1,
             "pennyshaver" => p.credit += 1,
+            "endurance" | "wake_implant_v2a_jrj" => *p.power.get_or_insert(0) += 1,
+            "pan_weave" if g.credits[0] > 0 => {
+                g.credits[0] -= 1;
+                g.credits[1] += 1;
+            }
+            "pan_weave" => {}
+            "zenit_chip_jz_2mj" => {
+                g.deal.draw(false, 1)?;
+            }
             "dreamnet" => {
                 g.deal.draw(false, 1)?;
                 // No installed link providers are currently supported, and
@@ -1171,6 +1577,176 @@ mod tests {
     }
 
     #[test]
+    fn class_act_policy_gets_revealed_candidates_only_at_runner_decision() {
+        fn features(g: &Game) -> (Vec<i16>, Vec<i16>) {
+            let mut menu = Vec::new();
+            let mut words = Vec::new();
+            g.actions(&mut menu);
+            let mut encoder = crate::tensor::Encoder::default();
+            encoder.encode(g, &[], &menu, None, &mut words);
+            let ids = encoder.choices.iter().map(|r| r[0]).collect();
+            (words, ids)
+        }
+        let mut g = game(&["the_class_act"]);
+        g.deal.runner.deck = ["sure_gamble", "cleaver", "madani", "overclock"]
+            .map(|s| id(s).unwrap())
+            .to_vec();
+        play(&mut g, "play");
+        let mut different = g.clone();
+        different.deal.runner.deck.swap(0, 3);
+        assert_eq!(features(&g), features(&different));
+        g.apply(action(&g, "draw")).unwrap();
+        let mut hidden = g.clone();
+        hidden.deal.runner.deck.swap(2, 3);
+        let (rows, ids) = features(&g);
+        assert_eq!(features(&hidden).0, rows);
+        assert_eq!(
+            ids,
+            ["cleaver", "sure_gamble"].map(|s| id(s).unwrap() as i16)
+        );
+        let mut corp = g.clone();
+        corp.apply(action(&corp, "select")).unwrap();
+        corp.apply(action(&corp, "continue")).unwrap();
+        assert_eq!(corp.side, Side::Corp);
+        let mut other = corp.clone();
+        other.deal.runner.hand[0] = id("madani").unwrap();
+        assert_eq!(features(&corp), features(&other));
+    }
+
+    #[test]
+    fn class_act_shows_only_the_draw_prefix_and_draws_again_after_discard() {
+        let mut g = game(&["the_class_act"]);
+        let deck = [
+            "sure_gamble",
+            "cleaver",
+            "madani",
+            "overclock",
+            "fermenter",
+            "leech",
+        ];
+        g.deal.runner.deck = deck.map(|s| id(s).unwrap()).to_vec();
+        play(&mut g, "play");
+        let mut event_draw = g.clone();
+        assert!(event_draw.deal.draw(false, 3).is_err());
+        assert!(event_draw.deal.runner.hand.is_empty());
+        g.apply(action(&g, "draw")).unwrap();
+        assert_eq!(g.phase, Phase::RigChoice);
+        assert_eq!(g.side, Side::Runner);
+        let mut choices = Vec::new();
+        g.actions(&mut choices);
+        assert_eq!(choices.len(), 2);
+        assert_eq!(choices[0].id, Some(id("cleaver").unwrap()));
+        assert_eq!(choices[0].deck_position, Some(2));
+        assert_eq!(choices[1].id, Some(id("sure_gamble").unwrap()));
+        g.apply(choices[0]).unwrap();
+        assert_eq!(g.deal.runner.hand, [id("sure_gamble").unwrap()]);
+        assert_eq!(g.deal.runner.deck.last(), Some(&id("cleaver").unwrap()));
+        g.phase = Phase::End;
+        g.passed = true;
+        g.side = Side::Corp;
+        g.apply(action(&g, "continue")).unwrap();
+        assert_eq!(g.phase, Phase::Start);
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(g.deal.runner.hand.len(), 5);
+        assert_eq!(g.deal.runner.deck, [id("cleaver").unwrap()]);
+        assert!(!g.deal.runner_drawn);
+    }
+
+    #[test]
+    fn lat_asks_only_on_the_runners_own_turn_and_only_with_equal_hand_sizes() {
+        let mut g = game(&["leech"]);
+        g.identities[1] = id("lat_ethical_freelancer").unwrap();
+        g.deal.corp.hand.truncate(1);
+        let mut other = g.clone();
+        other.active = Side::Corp;
+        turn_end(&mut other).unwrap();
+        assert_eq!(other.phase, Phase::Start);
+        turn_end(&mut g).unwrap();
+        assert_eq!(g.phase, Phase::Identity);
+        let a = action(&g, "choice");
+        assert_eq!(a.answer, Some(true));
+        g.apply(a).unwrap();
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(g.deal.runner.hand.len(), 2);
+    }
+
+    #[test]
+    fn madani_hosts_faceup_without_using_memory_or_installing_programs() {
+        let mut g = game(&["madani", "cupellation", "cleaver", "sure_gamble"]);
+        play(&mut g, "play");
+        g.apply(action(&g, "ability")).unwrap();
+        g.apply(action(&g, "select")).unwrap();
+        assert_eq!(g.phase, Phase::RigChoice);
+        assert_eq!(action(&g, "select").hand, Some(0));
+        g.apply(action(&g, "choice")).unwrap();
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.rig.memory(), 0);
+        assert_eq!(
+            g.rig.projection(),
+            json!([{"id":"madani","hosted":[{"id":"cupellation"}]}])
+        );
+        let a = action(&g, "ability");
+        assert_eq!(a.ability_mode, Some("install"));
+        assert!(g.apply(a).is_err());
+    }
+
+    #[test]
+    fn paid_resource_modes_trash_the_correct_copy_and_reset_priority() {
+        let mut g = game(&["no_free_lunch", "stoneship_chart_room"]);
+        play(&mut g, "play");
+        g.apply(action(&g, "play")).unwrap();
+        g.tags = 1;
+        let mut options = Vec::new();
+        g.actions(&mut options);
+        assert_eq!(
+            options
+                .iter()
+                .filter_map(|a| a.ability_mode)
+                .collect::<Vec<_>>(),
+            ["gain", "remove-tag", "draw"]
+        );
+        g.apply(options[1]).unwrap();
+        assert_eq!(g.tags, 0);
+        assert_eq!(g.rig.pieces.len(), 1);
+        assert_eq!(g.discard[1], [id("no_free_lunch").unwrap()]);
+        g.apply(action(&g, "ability")).unwrap();
+        assert_eq!(g.deal.runner.hand.len(), 2);
+        assert!(g.rig.pieces.is_empty());
+        assert_eq!(g.phase, Phase::Response);
+        assert!(!g.passed);
+    }
+
+    #[test]
+    fn hyperbaric_power_persists_after_the_paid_window() {
+        let mut g = game(&["hyperbaric"]);
+        g.apply(action(&g, "play")).unwrap();
+        let before = g.credits[1];
+        g.apply(action(&g, "ability")).unwrap();
+        g.apply(action(&g, "continue")).unwrap();
+        g.apply(action(&g, "continue")).unwrap();
+        assert_eq!(g.credits[1], before - 2);
+        assert_eq!(g.rig.pieces[0].power, Some(2));
+        assert_eq!(programs::base_strength(&g, &g.rig.pieces[0]), 2);
+    }
+
+    #[test]
+    fn begemot_core_and_hippocampic_power_adjust_strength_and_hand_limit() {
+        let mut g = game(&["begemot", "sure_gamble"]);
+        play(&mut g, "play");
+        assert_eq!(g.core, 1);
+        assert_eq!(g.hand_limit(Side::Runner), 4);
+        assert_eq!(programs::base_strength(&g, &g.rig.pieces[0]), 3);
+        assert_eq!(g.discard[1], [id("sure_gamble").unwrap()]);
+        g.deal.runner.hand = vec![
+            id("hippocampic_mechanocytes").unwrap(),
+            id("cleaver").unwrap(),
+        ];
+        play(&mut g, "play");
+        assert_eq!(g.hand_limit(Side::Runner), 6);
+        assert_eq!(g.discard[1].last(), Some(&id("cleaver").unwrap()));
+    }
+
+    #[test]
     fn nuka_draws_three_per_click_and_trashes_before_the_last_draw() {
         let mut g = game(&["dr_nuka_vrolyck"]);
         play(&mut g, "play");
@@ -1259,6 +1835,7 @@ mod tests {
             rezzed: false,
             advancement: 0,
             credit: 0,
+            power: 0,
             serial: 1,
             seen: false,
         });
@@ -1641,10 +2218,11 @@ mod tests {
 
     #[test]
     fn pump_uses_run_credits_and_offers_a_choice_if_both_sources_available() {
-        let mut g = game(&["cleaver"]);
+        let mut g = game(&["cleaver", "overclock"]);
         play(&mut g, "play");
-        g.apply(action(&g, "run")).unwrap();
-        g.run.as_mut().unwrap().credits = 5;
+        g.apply(action(&g, "play")).unwrap();
+        g.apply(action(&g, "choice")).unwrap();
+        assert_eq!(g.run.as_ref().unwrap().credits, 5);
         g.credits[RUNNER] = 0;
         let a = action(&g, "ability");
         g.apply(a).unwrap();

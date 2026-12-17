@@ -2,6 +2,181 @@
 use crate::catalog::{Side, card};
 use crate::game::{Action, Game, Phase};
 use crate::servers::{Installed, Site};
+use serde_json::Value;
+
+pub(crate) fn corp_start(g: &mut Game) -> Result<(), &'static str> {
+    if g.servers.clone_power >= 2 {
+        return Err("Unsupported Au Co turn-start search");
+    }
+    let countdowns = g
+        .servers
+        .iter()
+        .flat_map(|s| &s.ice)
+        .filter(|p| p.rezzed && card(p.id).id == "envelopment")
+        .count();
+    if countdowns > 1
+        || countdowns == 1
+            && (card(g.identities[0]).id == "au_co_the_gold_standard_in_clones"
+                || g.servers.iter().flat_map(|s| &s.root).any(|p| {
+                    p.rezzed
+                        && matches!(
+                            card(p.id).id.as_str(),
+                            "svyatogor_excavator"
+                                | "nico_campaign"
+                                | "refuge_campaign"
+                                | "bladderwort"
+                        )
+                }))
+    {
+        return Err("Unsupported Envelopment turn-start order");
+    }
+    for server in &mut g.servers.sites {
+        for ice in &mut server.ice {
+            if ice.rezzed && card(ice.id).id == "envelopment" {
+                ice.power = ice.power.saturating_sub(1);
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    let p = g.servers.get_mut(site).ok_or("Missing rezzed ice")?;
+    let name = card(p.id).id.as_str();
+    match name {
+        "envelopment" => p.power = 4,
+        "piranhas" => g.bad_pub += 1,
+        _ => {}
+    }
+    if !g.run.as_ref().is_some_and(|r| r.server == site.0) {
+        return Ok(());
+    }
+    match name {
+        "flyswatter" => g.rig.purge(),
+        "ping" => {
+            if g.phase != Phase::ApproachIce && card(g.identities[0]).id == "nbn_reality_plus" {
+                return Err("Unsupported nested tag bonus on rez");
+            }
+            if crate::identity::take_tag(g)? {
+                g.servers.rez_offer = Some(site);
+            }
+        }
+        "anemone" if !g.deal.corp.hand.is_empty() => {
+            if g.phase != Phase::ApproachIce {
+                return Err("Unsupported nested Anemone rez");
+            }
+            g.servers.rez_offer = Some(site);
+            g.phase = Phase::IceRez;
+        }
+        "hakarl_1_0"
+            if g.servers.iter().any(|s| {
+                s.root.iter().any(|p| p.rezzed)
+                    || s.ice
+                        .iter()
+                        .enumerate()
+                        .any(|(i, p)| p.rezzed && site != (s.id, true, i))
+            }) =>
+        {
+            return Err("Unsupported Hakarl derez lock");
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+pub(crate) fn rez_focus(g: &Game) -> Value {
+    let site = g.servers.rez_offer.unwrap();
+    g.servers
+        .get(site)
+        .unwrap()
+        .projection(site.0.starts_with("remote"), Some(Side::Corp))
+}
+
+pub(crate) fn rez_options(g: &Game, out: &mut Vec<Action>) {
+    for (hand, &id) in g.deal.corp.hand.iter().enumerate() {
+        out.push(Action {
+            kind: "select",
+            id: Some(id),
+            hand: Some(hand),
+            purpose: Some("trash"),
+            ..Action::default()
+        });
+    }
+    out.push(Action {
+        kind: "choice",
+        mode: Some("decline"),
+        purpose: Some("trash"),
+        ..Action::default()
+    });
+}
+
+pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let mut menu = vec![];
+    rez_options(g, &mut menu);
+    if !menu.contains(&a) {
+        return Err("Invalid Anemone rez choice");
+    }
+    if let Some(hand) = a.hand {
+        let id = g.deal.corp.hand.remove(hand);
+        g.archive(id, false);
+        if card(g.identities[0]).id == "au_co_the_gold_standard_in_clones" {
+            g.servers.clone_power += 1;
+        }
+        crate::encounter::damage(g, 2)?;
+        if g.winner.is_some() {
+            return Ok(());
+        }
+    }
+    g.servers.rez_offer = None;
+    g.phase = Phase::ApproachIce;
+    Ok(())
+}
+
+pub(crate) fn extra_abilities(g: &Game, s: &crate::servers::Server, out: &mut Vec<Action>) {
+    if g.run.as_ref().is_none_or(|r| r.server != s.id) {
+        return;
+    }
+    for (i, p) in s.ice.iter().enumerate() {
+        if p.rezzed && card(p.id).id == "event_horizon" {
+            out.push(Action {
+                kind: "ability",
+                site: Some((s.id, true, i)),
+                id: Some(p.id),
+                ..Action::default()
+            });
+        }
+    }
+}
+
+pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let site = a.site.ok_or("No ice source")?;
+    let p = g.servers.get(site).ok_or("Invalid ice source")?;
+    if !site.1
+        || !p.rezzed
+        || card(p.id).id != "event_horizon"
+        || a.id != Some(p.id)
+        || g.run.as_ref().is_none_or(|r| r.server != site.0)
+    {
+        return Err("Inactive ice ability");
+    }
+    if card(g.identities[0]).id == "ob_superheavy_logistics_extract_export_excel" {
+        return Err("Unsupported Corp identity trash trigger");
+    }
+    if g.run.as_ref().is_some_and(|r| r.encounter.is_some()) {
+        return Err("Unsupported Event Horizon while encounter rows remain visible");
+    }
+    let n = g.servers.sites.iter().position(|s| s.id == site.0).unwrap();
+    let s = &mut g.servers.sites[n];
+    let id = s.ice.remove(site.2).id;
+    if n >= 3 && s.ice.is_empty() && s.root.is_empty() {
+        g.servers.sites.remove(n);
+    }
+    g.archive(id, true);
+    g.side = Side::Runner;
+    g.passed = false;
+    crate::run::finish(g);
+    Ok(())
+}
 
 /// After initiation, an unprotected server still has a movement window.
 pub fn start(g: &mut Game) {
@@ -120,6 +295,7 @@ mod tests {
             rezzed: false,
             advancement: 0,
             credit: 0,
+            power: 0,
             serial: 1,
             seen: false,
         }
@@ -237,6 +413,54 @@ mod tests {
         assert_eq!(g.apply(offers[0]), Err("Unsupported ice rez"));
         assert_eq!(g.credits[0], 6);
         assert!(!g.servers.sites[1].ice[0].rezzed);
+    }
+
+    #[test]
+    fn ping_resumes_the_corp_rez_window_after_reality_plus() {
+        let mut g = approach(false);
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        g.servers.sites[1].ice[1] = installed("ping");
+        pass(&mut g);
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.site == Some(("rd", true, 1)))
+            .unwrap();
+        g.apply(rez).unwrap();
+        assert_eq!((g.phase, g.side, g.tags), (Phase::Identity, Side::Corp, 1));
+        let credits = g.credits[0];
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!(
+            (g.phase, g.side, g.credits[0]),
+            (Phase::ApproachIce, Side::Corp, credits + 2)
+        );
+        pass(&mut g);
+        assert_eq!((g.phase, g.side), (Phase::ApproachIce, Side::Runner));
+        pass(&mut g);
+        assert_eq!(g.phase, Phase::EncounterIce);
+    }
+
+    #[test]
+    fn anemone_hq_cost_is_hidden_and_only_paid_when_accepted() {
+        let mut g = approach(false);
+        g.servers.sites[1].ice[1] = installed("anemone");
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        g.deal.runner.hand = vec![id("sure_gamble").unwrap(); 2];
+        pass(&mut g);
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.site == Some(("rd", true, 1)))
+            .unwrap();
+        g.apply(rez).unwrap();
+        assert_eq!(g.phase, Phase::IceRez);
+        let mut declined = g.clone();
+        declined.apply(menu(&declined)[1]).unwrap();
+        assert_eq!(declined.deal.runner.hand.len(), 2);
+        assert_eq!(declined.deal.corp.hand.len(), 1);
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::ApproachIce, Side::Corp));
+        assert_eq!(g.archives_public.last(), Some(&false));
+        assert!(g.deal.runner.hand.is_empty() && g.deal.corp.hand.is_empty());
+        assert!(g.winner.is_none());
     }
 
     #[test]

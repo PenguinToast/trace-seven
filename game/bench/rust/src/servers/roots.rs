@@ -155,7 +155,12 @@ fn paid(g: &Game, site: Site, p: &Installed) -> Option<Action> {
 
 pub(crate) fn paid_options(g: &Game, out: &mut Vec<Action>) {
     if g.side == Side::Corp && g.phase.window().is_some() {
-        out.extend(sources(g).filter_map(|(site, p)| paid(g, site, p)));
+        for s in g.servers.iter() {
+            crate::approach::extra_abilities(g, s, out);
+            for (i, p) in s.root.iter().enumerate().filter(|(_, p)| p.rezzed) {
+                out.extend(paid(g, (s.id, false, i), p));
+            }
+        }
     }
 }
 
@@ -256,6 +261,13 @@ pub(crate) fn start(g: &mut Game) -> Result<(), &'static str> {
             return Err("Unsupported mixed Corp turn-start effects");
         }
     }
+    // AU Co. participates in trigger ordering even at zero power. A later
+    // simultaneous trigger can grant power before the optional filter.
+    if (effect.is_some() || campaign)
+        && card(g.identities[0]).id == "au_co_the_gold_standard_in_clones"
+    {
+        return Err("Unsupported AU Co. turn-start order");
+    }
     let Some((site, id)) = effect else {
         return Ok(());
     };
@@ -270,7 +282,7 @@ pub(crate) fn start(g: &mut Game) -> Result<(), &'static str> {
             }
             g.credits[0] += 1;
             if g.credits[0] <= 4 {
-                crate::encounter::damage(g, 1)
+                crate::encounter::damage(g, 1)?
             }
         }
         "svyatogor_excavator" => {
@@ -587,6 +599,15 @@ mod tests {
         g.apply(a).unwrap();
         pick(&mut g, "rez");
         g
+    }
+
+    #[test]
+    fn au_co_must_order_with_bladderwort_even_without_power() {
+        let mut g = remote(&["bladderwort"]);
+        g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
+        let before = g.credits;
+        assert_eq!(start(&mut g), Err("Unsupported AU Co. turn-start order"));
+        assert_eq!(g.credits, before);
     }
 
     #[test]

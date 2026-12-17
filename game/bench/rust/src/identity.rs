@@ -12,13 +12,17 @@ const ZAHYA: &str = "zahya_sadeghi_versatile_smuggler";
 const RENE: &str = "rene_loup_arcemont_party_animal";
 const MERCURY: &str = "mercury_chrome_libertador";
 const MUSLIHAT: &str = "muslihat_multifarious_marketeer";
+const LAT: &str = "lat_ethical_freelancer";
 const SABLE: &str = "nyusha_sable_sintashta_symphonic_prodigy";
 const NEBULA: &str = "nebula_talent_management_making_stars";
 const NUVEM: &str = "nuvem_sa_law_of_the_land";
 const REALITY: &str = "nbn_reality_plus";
+const HOSHIKO: &str = "hoshiko_shiro_untold_protagonist";
 
 #[derive(Debug, Clone, Default)]
 pub struct Abilities {
+    pub(crate) accessed: bool,
+    pub(crate) digital: bool,
     runner_used: Option<u32>,
     corp_used: Option<u32>,
     played_operation: Option<u32>,
@@ -42,12 +46,31 @@ fn runner(g: &Game) -> &str {
 
 pub fn turn_end(g: &mut Game) {
     g.identity.mark = None;
+    if g.active == Side::Runner && runner(g) == HOSHIKO {
+        if !g.identity.digital && g.identity.accessed {
+            g.credits[1] += 2;
+        }
+        g.identity.digital = g.identity.accessed;
+    }
+    g.identity.accessed = false;
     if g.active.is_corp() && corp(g) == RESTORING && g.archives_public.contains(&false) {
         g.credits[0] += 1;
     }
 }
 
+pub(crate) fn lat_draw(g: &Game) -> bool {
+    g.active == Side::Runner
+        && runner(g) == LAT
+        && g.deal.runner.hand.len() == g.deal.corp.hand.len()
+}
+
 pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
+    if g.identity.digital {
+        // A Class Act interruption must resume both draw and credit loss.
+        g.deal.draw(false, 1)?;
+        g.credits[1] = (g.credits[1] - 1).max(0);
+        return Ok(());
+    }
     if !matches!(runner(g), MUSLIHAT | SABLE) {
         return Ok(());
     }
@@ -101,6 +124,12 @@ pub fn before_breach(g: &mut Game) -> bool {
 }
 
 pub fn run_phase(g: &Game) -> &'static str {
+    if crate::encounter::resolving_pass(g) {
+        return "movement";
+    }
+    if g.run.as_ref().is_some_and(|r| r.stolen_focus.is_some()) {
+        return "breach";
+    }
     if g.side == Side::Corp
         && corp(g) == REALITY
         && g.run.as_ref().is_some_and(|r| r.encounter.is_some())
@@ -188,6 +217,11 @@ pub fn ask_zahya(g: &mut Game) {
 }
 
 pub fn access_trash(g: &mut Game) -> Result<(), &'static str> {
+    for p in &mut g.rig.pieces {
+        if card(p.id).id == "audrey_v2" {
+            *p.virus.get_or_insert(0) += 1;
+        }
+    }
     if runner(g) == RENE && g.identity.runner_used != Some(g.serial) {
         g.identity.runner_used = Some(g.serial);
         g.credits[1] += 1;
@@ -294,6 +328,13 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if g.side == Side::Runner && runner(g) == LAT {
+        if a.answer.ok_or("Missing Lat response")? {
+            return crate::rig::draw(g, 1, true);
+        }
+        g.finish_turn();
+        return Ok(());
+    }
     if g.side == Side::Runner && runner(g) == MERCURY {
         if a.answer.ok_or("Missing Mercury response")? {
             g.identity.runner_used = Some(g.serial);
@@ -326,6 +367,11 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         match a.mode {
             Some("gain") => g.credits[0] += 2,
             Some("draw") => {
+                if g.run.as_ref().is_some_and(|r| {
+                    r.stolen_focus.is_some() && r.central > 0 && matches!(r.server, "hq" | "rd")
+                }) {
+                    return Err("Unsupported Reality Plus draw during central multiaccess");
+                }
                 if g.deal.draw(true, 2).is_err() {
                     g.phase = Phase::Finished;
                     g.winner = Some(Side::Runner);
@@ -334,6 +380,14 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 }
             }
             _ => return Err("Missing Reality Plus reward"),
+        }
+        if g.run.as_ref().is_some_and(|r| r.stolen_focus.is_some()) {
+            g.side = Side::Runner;
+            return crate::run::next(g);
+        }
+        if g.servers.rez_offer.take().is_some() {
+            g.phase = Phase::ApproachIce;
+            return Ok(());
         }
         if g.run.as_ref().is_some_and(|r| r.encounter.is_some()) {
             return crate::encounter::after_tag(g);
@@ -358,6 +412,25 @@ mod tests {
     use super::*;
     use crate::catalog::id;
     use crate::menu::test_game;
+
+    #[test]
+    fn hoshiko_flips_on_access_but_gains_only_when_becoming_digital() {
+        let mut g = test_game(Side::Runner, &[], 4, 0);
+        g.identities[1] = id(HOSHIKO).unwrap();
+        g.success = true;
+        turn_end(&mut g);
+        assert!(!g.identity.digital);
+        g.identity.accessed = true;
+        turn_end(&mut g);
+        assert_eq!(g.credits[1], 2);
+        runner_start(&mut g).unwrap();
+        assert_eq!((g.credits[1], g.deal.runner.hand.len()), (1, 1));
+        g.identity.accessed = true;
+        turn_end(&mut g);
+        assert_eq!(g.credits[1], 1);
+        turn_end(&mut g);
+        assert!(!g.identity.digital);
+    }
 
     fn actions(g: &Game) -> Vec<Action> {
         let mut out = Vec::new();

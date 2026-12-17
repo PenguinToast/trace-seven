@@ -29,6 +29,9 @@ pub(crate) fn interface(g: &Game, id: CardId) -> Option<Interface> {
     let (target, fee, batch, pump_cost, boost) = match card(id).id.as_str() {
         "mayfly" => ("all", 1, 1, 1, 1),
         "cleaver" => ("barrier", 1, 2, 2, 1),
+        "curupira" => ("barrier", 1, 1, 1, 1),
+        "begemot" => ("barrier", 1, 999, 0, 0),
+        "hyperbaric" => ("code gate", 1, 1, 0, 0),
         "carmen" => ("sentry", 1, 1, 2, 3),
         "principia" => ("barrier", 1, 1, 2, 2),
         "buzzsaw" => ("code gate", 1, 2, 3, 1),
@@ -80,6 +83,8 @@ pub(crate) fn interface(g: &Game, id: CardId) -> Option<Interface> {
 pub(crate) fn base_strength(g: &Game, p: &Installed) -> i16 {
     let c = card(p.id);
     let bonus = match c.id.as_str() {
+        "begemot" => i16::from(g.core),
+        "hyperbaric" => p.power.unwrap_or(0) as i16,
         "gauss" if p.installed == g.serial => 3,
         "shibboleth" if g.points[0].max(g.points[1]) >= 4 => -2,
         "echelon" => breaker_count(g),
@@ -89,7 +94,16 @@ pub(crate) fn base_strength(g: &Game, p: &Installed) -> i16 {
             .count() as i16,
         _ => 0,
     };
-    c.strength.unwrap_or(0) + bonus
+    let turbines = if subtype(p.id, "icebreaker") && !subtype(p.id, "ai") {
+        g.rig
+            .pieces
+            .iter()
+            .filter(|p| card(p.id).id == "k2cp_turbine")
+            .count() as i16
+    } else {
+        0
+    };
+    c.strength.unwrap_or(0) + bonus + 2 * turbines
 }
 
 pub(crate) fn matches(ice: CardId, target: &str) -> bool {

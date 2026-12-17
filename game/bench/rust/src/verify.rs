@@ -105,16 +105,21 @@ impl Checks<'_> {
                 focus = json!({"id":print(g.resolving.unwrap())});
             }
             if let Some(r) = &g.run
-                && let Some(id) = r.focused(g)
+                && let Some(id) = r.visible_access(g)
             {
                 focus = json!({"id":print(id)});
                 accessing = json!({"id":print(id),"from":r.server,"index":r.index,"total":r.total});
-                if r.root {
-                    let p = g.servers.get((r.server, false, r.slot.unwrap())).unwrap();
+                if r.root
+                    && let Some(slot) = r.slot
+                {
+                    let p = g.servers.get((r.server, false, slot)).unwrap();
                     focus = p.projection(r.server.starts_with("remote"), None);
                 }
                 if let Some(n) = crate::servers::requirement(g, id) {
                     focus["advancement"] = json!(n);
+                }
+                if r.stolen_focus.is_some() {
+                    focus = json!({"id":print(g.identities[0])});
                 }
             }
             if g.phase == Phase::Identity {
@@ -129,6 +134,9 @@ impl Checks<'_> {
             }
             if let Some(prompt) = g.servers.prompt {
                 focus = prompt.focus(g);
+            }
+            if g.phase == Phase::IceRez {
+                focus = crate::approach::rez_focus(g);
             }
             if g.phase == Phase::EncounterChoice {
                 focus = crate::encounter::focus(g);
@@ -180,6 +188,8 @@ impl Checks<'_> {
                 || g.phase == Phase::Finished && r.encounter.is_some()
             {
                 "encounter-ice"
+            } else if g.phase == Phase::IceRez || g.servers.rez_offer.is_some() {
+                "approach-ice"
             } else if g.phase == Phase::BreakerFunding {
                 crate::breakers::funding_phase(g).name()
             } else if let Some(prompt) = g.servers.prompt {
@@ -196,6 +206,7 @@ impl Checks<'_> {
                 g.phase,
                 Phase::SelectAccess
                     | Phase::Access
+                    | Phase::AccessChoice
                     | Phase::Finished
                     | Phase::Funding
                     | Phase::Agenda
@@ -221,7 +232,7 @@ impl Checks<'_> {
             check("goal", json!(g.goals[i]));
             check("handSize", json!(g.hand_limit(side)));
             check("tags", json!(if side.is_corp() { 0 } else { g.tags }));
-            check("badPub", json!(0));
+            check("badPub", json!(if side.is_corp() { g.bad_pub } else { 0 }));
             check("scored", names(&g.scored[i]));
             let other = g
                 .servers
@@ -255,7 +266,7 @@ impl Checks<'_> {
                         .collect(),
                 );
             } else {
-                check("core", json!(0));
+                check("core", json!(if side.is_corp() { 0 } else { g.core }));
                 check("deck", names(&piles.deck));
                 check("hand", names(&piles.hand));
                 check("discard", names(&g.discard[i]));
@@ -274,7 +285,9 @@ impl Checks<'_> {
                 // engine/actions suppresses the preview until all pending
                 // actionEnd effects have run, even if none will actually fire.
                 "end-turn"
-                    if print(game.identities[0]) == "nebula_talent_management_making_stars" =>
+                    if print(game.identities[0]) == "nebula_talent_management_making_stars"
+                        || game.servers.skip_discard_turn == Some(game.serial)
+                        || game.scored[0].iter().any(|&id| print(id) == "witch_hunt") =>
                 {
                     0
                 }
@@ -290,6 +303,7 @@ impl Checks<'_> {
                 .or_else(|| action.rig.map(|i| format!("rig.{i}")))
                 .or_else(|| action.other.map(|i| format!("runner.other.{i}")))
                 .or_else(|| action.archives.map(|i| format!("corp.discard.{i}")))
+                .or_else(|| action.runner_score.map(|i| format!("runner.scored.{i}")))
                 .or_else(|| {
                     game.identities
                         .iter()
@@ -307,23 +321,33 @@ impl Checks<'_> {
                         .site
                         .map(|(s, ice, i)| format!("{s}.{}.{i}", if ice { "ice" } else { "root" }))
                 });
-            let install = action.purpose == Some("install") && action.kind == "select";
+            let install = action.purpose == Some("install");
+            let install_cost = if install && action.kind == "select" {
+                (action.fixed_server.is_some()
+                    || action
+                        .id
+                        .is_some_and(|id| card(id).kind != crate::catalog::Kind::Ice))
+                .then_some(0)
+            } else {
+                action.credit_cost.filter(|_| install)
+            };
             let actual = json!({
                 "kind":action.kind,"id":action.id.map(print),"hand":action.hand,
                 "card":path,"abilityIndex":action.ability_index,
                 "abilityMode":action.ability_mode,
-                "server":action.server,"creditCost":action.credit_cost,"clickCost":action.click_cost,
-                "installCost":install.then_some(0),"fixedServer":action.fixed_server.or_else(||game.run.as_ref().filter(|_|install).map(|r|r.server)),
+                "server":action.server,"creditCost":action.credit_cost.filter(|_| !install),"clickCost":action.click_cost,
+                "installCost":install_cost,"fixedServer":action.fixed_server,
                 "discardCount":(remaining>0).then_some(remaining),
                 "access":action.access,
                 "accessCard":action.access_rig.map(|i| format!("rig.{i}")),
                 "accessSource":action.access_rig.map(|i| print(game.rig.pieces[i].id)),
                 "dynamic":action.dynamic,
                 "subIndex":action.sub_index,"breakCount":action.break_count,"boostCredits":action.boost_credits,
+                "deckPosition":action.deck_position,
                 "answer":action.answer,
                 "trigger":action.trigger,
                 "mode":action.contribution.map_or_else(||json!(action.mode),|n|json!(n)),
-                "pickPurpose":if action.archives.is_some() && action.purpose.is_none(){Some("access")}else if game.phase==Phase::Discard {Some("discard")}else{action.purpose}
+                "pickPurpose":if action.archives.is_some() && action.purpose.is_none() && action.dynamic!=Some("discard-action"){Some("access")}else if game.phase==Phase::Discard {Some("discard")}else{action.purpose}
             });
             for (key, value) in actual.as_object().unwrap() {
                 if expected[key] != *value {

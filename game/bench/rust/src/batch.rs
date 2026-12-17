@@ -133,8 +133,11 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
     obs.push(server(g.run.as_ref().map(|r| r.server)));
     if let Some(r) = &g.run {
         let private_rd = g.side.is_corp() && r.server == "rd" && !r.root;
-        let shown = if !g.side.is_corp() && matches!(g.phase, Phase::Access | Phase::Funding) {
-            r.focused(g)
+        let shown = if g.phase == Phase::AccessChoice
+            || r.stolen_focus.is_some()
+            || (!g.side.is_corp() && matches!(g.phase, Phase::Access | Phase::Funding))
+        {
+            r.visible_access(g)
         } else {
             None
         };
@@ -223,19 +226,35 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
                 Some("steal") => 1,
                 Some("leave") => 2,
                 Some("trash") => 3,
+                Some("ability") => 4,
                 None => 0,
                 _ => unreachable!(),
             },
             match a.dynamic {
                 Some("pump") => 1,
+                Some("discard-action") => 15,
                 Some("auto-pump-and-break") => 2,
                 Some("resource-action") => match a.ability_mode {
                     None => 3,
                     Some("take-tag") => 4,
                     Some("remove-tag") => 5,
+                    Some("run") => 13,
+                    Some("extra-clicks") => 14,
                     _ => unreachable!(),
                 },
-                None => 0,
+                None => match a.ability_mode {
+                    None => 0,
+                    Some("take-tag") => 4,
+                    Some("remove-tag") => 5,
+                    Some("draw") => 6,
+                    Some("charge") => 7,
+                    Some("install") => 8,
+                    Some("host") => 9,
+                    Some("gain") => 10,
+                    Some("power") => 11,
+                    Some("trash") => 12,
+                    _ => unreachable!(),
+                },
                 _ => unreachable!(),
             },
             match a.purpose {
@@ -252,6 +271,9 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
                 Some("order") => 10,
                 Some("recover") => 11,
                 Some("recycle") => 12,
+                Some("host") => 13,
+                Some("optional") => 14,
+                Some("purge") => 15,
                 _ => unreachable!(),
             },
             match a.mode {
@@ -269,6 +291,10 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
                 Some("gain-2-credits") => -1,
                 Some("draw-2-cards") => -2,
                 Some("trash") => -3,
+                Some("damage") => -4,
+                Some("score") => -5,
+                Some("power") => -6,
+                Some("host") => -7,
                 Some(s) => 11 + server(Some(s)),
             },
             a.answer.map_or(-1, i32::from),

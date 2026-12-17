@@ -104,6 +104,9 @@ pub struct Deal {
     pub runner: Piles,
     pub chance: Chance,
     next_mulligan: Option<bool>,
+    // Draw interrupts apply even to draws deep inside a resolving card.
+    pub(crate) runner_drawn: bool,
+    pub(crate) class_act: bool,
 }
 
 impl Deal {
@@ -116,6 +119,8 @@ impl Deal {
             runner,
             chance,
             next_mulligan: Some(true),
+            runner_drawn: false,
+            class_act: false,
         })
     }
 
@@ -144,6 +149,12 @@ impl Deal {
     }
 
     pub fn draw(&mut self, corp: bool, n: usize) -> Result<usize, &'static str> {
+        if !corp && n > 0 {
+            if self.class_act && !self.runner_drawn && !self.runner.deck.is_empty() {
+                return Err("Unsupported Class Act interrupt during another effect");
+            }
+            self.runner_drawn = true;
+        }
         let piles = if corp {
             &mut self.corp
         } else {

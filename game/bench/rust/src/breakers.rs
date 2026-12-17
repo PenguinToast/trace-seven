@@ -130,6 +130,14 @@ pub fn projection(g: &Game, rig: &mut Value) {
     }
 }
 
+fn break_limit(e: &Encounter, id: CardId) -> u8 {
+    match card(e.ice).id.as_str() {
+        "semak_samun" if !card(id).subtypes.iter().any(|s| s == "fracter") => 0,
+        "afshar" if e.site.0 == "hq" => u8::from(e.broken == 0),
+        _ => e.count,
+    }
+}
+
 fn choices(g: &Game, mut emit: impl FnMut(Action)) {
     if g.side != Side::Runner {
         return;
@@ -203,9 +211,7 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
             id: Some(p.id),
             ..ability
         };
-        if let Some(a) = crate::rig::paid_ability(g, i, p) {
-            emit(a);
-        }
+        crate::rig::paid_abilities(g, i, p).for_each(&mut emit);
         if p.virus.unwrap_or(0) > 0 && card(p.id).id == "leech" {
             emit(base);
         }
@@ -215,7 +221,7 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
                 ..base
             });
         }
-        if left == 0 || strength(g, i) < encounter::strength(e) {
+        if left == 0 || break_limit(e, p.id) == 0 || strength(g, i) < encounter::strength(e) {
             continue;
         }
         if let Some(fee) = programs::alternative(g, p, e.ice)
@@ -244,7 +250,7 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
             });
         }
     }
-    if left > 0 && g.clicks[1] > 0 && card(e.ice).id == "bran_1_0" {
+    if left > 0 && g.clicks[1] > 0 && matches!(card(e.ice).id.as_str(), "bran_1_0" | "hakarl_1_0") {
         emit(Action {
             kind: "runner-ability",
             id: Some(e.ice),
@@ -264,7 +270,8 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
         };
         let standard = programs::matches(e.ice, b.target);
         let alternate = programs::alternative(g, p, e.ice);
-        if left > 0 && (standard || alternate.is_some()) {
+        let limit = break_limit(e, p.id);
+        if left > 0 && limit > 0 && (standard || alternate.is_some()) {
             let gap = (encounter::strength(e) - strength(g, i)).max(0);
             let boost_cost = if gap == 0 {
                 Some(0)
@@ -278,6 +285,7 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
             // A shortcut can never substitute a trash cost if power runs out.
             let revolver = card(p.id).id == "revolver";
             if let Some(spend) = boost_cost
+                && left <= i16::from(limit)
                 && (!revolver || p.power.unwrap_or(0) >= left as u16)
             {
                 let (fee, batch) = alternate.map_or((b.fee, b.batch), |price| (price, 1));
@@ -334,6 +342,9 @@ fn mark_break(g: &mut Game, slot: Option<usize>, i: u8) {
     if name == "mayfly" {
         p.trash_at_run_end = true;
     }
+    if full && name == "curupira" {
+        *p.power.get_or_insert(0) += 1;
+    }
     if full
         && matches!(name, "abaasy" | "bukhgalter" | "makler")
         && p.used.replace(g.serial) != Some(g.serial)
@@ -352,6 +363,9 @@ fn mark_break(g: &mut Game, slot: Option<usize>, i: u8) {
 
 fn manual(g: &mut Game, rig: Option<usize>, batch: u16) {
     let available = live(current(g));
+    let batch = rig.map_or(batch, |slot| {
+        batch.min(u16::from(break_limit(current(g), g.rig.pieces[slot].id)))
+    });
     if available.count_ones() == 1 {
         mark_break(g, rig, available.trailing_zeros() as u8);
     } else {
@@ -477,7 +491,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if let Some(slot) = a.rig {
         let id = g.rig.pieces[slot].id;
-        if crate::rig::paid_ability(g, slot, &g.rig.pieces[slot]) == Some(a) {
+        if crate::rig::paid_abilities(g, slot, &g.rig.pieces[slot]).any(|x| x == a) {
             crate::rig::pay(g, a)?;
         } else if card(id).id == "leech" {
             *g.rig.pieces[slot].virus.as_mut().unwrap() -= 1;
@@ -489,9 +503,6 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return Err("Unsupported Revolver selection after self-trash");
             }
             crate::rig::trash_source(g, slot);
-            if current(g).boosts.len() > slot {
-                current_mut(g).boosts.remove(slot);
-            }
             manual(g, None, 1);
         } else {
             let b = interface(g, id).unwrap();
@@ -587,6 +598,34 @@ mod tests {
         }
         assert_eq!(g.phase, Phase::EncounterIce);
         g
+    }
+
+    #[test]
+    fn special_break_restrictions_cover_both_shortcuts_and_individual_activations() {
+        let g = encounter("semak_samun", &["mayfly"]);
+        assert!(
+            menu(&g)
+                .iter()
+                .all(|a| a.break_count.is_none() && a.dynamic != Some("auto-pump-and-break"))
+        );
+        let mut g = encounter("afshar", &["unity"]);
+        assert!(
+            menu(&g)
+                .iter()
+                .all(|a| a.dynamic != Some("auto-pump-and-break"))
+        );
+        let one = menu(&g)
+            .into_iter()
+            .find(|a| a.break_count.is_some())
+            .unwrap();
+        g.apply(one).unwrap();
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!(g.phase, Phase::EncounterIce);
+        assert!(
+            menu(&g)
+                .iter()
+                .all(|a| a.break_count.is_none() && a.dynamic != Some("auto-pump-and-break"))
+        );
     }
 
     #[test]
@@ -688,6 +727,19 @@ mod tests {
         g.apply(rows[1]).unwrap();
         assert_eq!(current(&g).broken, 3);
         assert!(g.rig.pieces.is_empty());
+    }
+
+    #[test]
+    fn curupira_gains_one_power_for_a_full_break_and_turbine_excludes_ai() {
+        let mut g = encounter("palisade", &["k2cp_turbine", "curupira"]);
+        assert_eq!(strength(&g, 1), 3);
+        take(&mut g, "dynamic-ability");
+        assert_eq!(g.rig.pieces[1].power, Some(1));
+        let ai = encounter("palisade", &["k2cp_turbine", "mayfly"]);
+        assert_eq!(
+            strength(&ai, 1),
+            card(ai.rig.pieces[1].id).strength.unwrap()
+        );
     }
 
     #[test]

@@ -1,0 +1,451 @@
+//! Card-specific access costs and interrupts.
+use crate::catalog::{Card, Kind, Side, card};
+use crate::deal::CardId;
+use crate::game::{Action, Game, Phase};
+
+pub(super) fn on_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    let r = g.run.as_ref().unwrap();
+    let root = r
+        .root
+        .then(|| g.servers.get((r.server, false, r.slot.unwrap())).unwrap());
+    let archived = !r.root && r.server == "archives";
+    match card(id).id.as_str() {
+        "urtica_cipher" if r.root => {
+            crate::encounter::damage(g, 2 + usize::from(root.unwrap().advancement))?
+        }
+        "mr_hendrik" if r.root => return Err("Unsupported Mr Hendrik payment"),
+        "ganked"
+            if !archived
+                && g.servers
+                    .iter()
+                    .any(|s| s.id == r.server && s.ice.iter().any(|p| p.rezzed)) =>
+        {
+            return Err("Unsupported Ganked encounter");
+        }
+        "esca" => {
+            g.credits[1] = (g.credits[1] - 1).max(0);
+            if g.tags > 0 {
+                crate::encounter::damage(g, 1)?;
+            }
+        }
+        "chekist_scion" if r.root => tags(g, 1 + root.unwrap().advancement)?,
+        "nightmare_archive" | "increased_drop_rates" => g.phase = Phase::AccessChoice,
+        "mavirus" => ask_corp(g),
+        "behold" | "byte" if !archived && g.credits[0] >= 4 => ask_corp(g),
+        "cerebral_overwriter" if r.root && g.credits[0] >= 3 => ask_corp(g),
+        _ => {}
+    }
+    Ok(())
+}
+
+fn ask_corp(g: &mut Game) {
+    g.phase = Phase::AccessChoice;
+    g.side = Side::Corp;
+}
+
+fn tags(g: &mut Game, n: u8) -> Result<(), &'static str> {
+    if card(g.identities[0]).id == "nbn_reality_plus" {
+        return Err("Unsupported Reality Plus access trigger");
+    }
+    crate::identity::check_tag_install(g)?;
+    g.tags += n;
+    Ok(())
+}
+
+pub(super) fn extra_cost(p: &Card) -> bool {
+    matches!(
+        p.id.as_str(),
+        "bellona" | "melies_city_luxury_line" | "sds_drone_deployment"
+    )
+}
+
+pub(super) fn agenda_options(g: &Game, p: &Card, out: &mut Vec<Action>) {
+    let fee = if p.id == "bellona" { 5 } else { 0 };
+    let allowed = match p.id.as_str() {
+        "bellona" => g.credits[1] + g.run.as_ref().unwrap().credits >= fee,
+        "melies_city_luxury_line" => g.clicks[1] > 0,
+        "sds_drone_deployment" => g.rig.has_kind(Kind::Program),
+        _ => true,
+    };
+    if allowed {
+        out.push(Action {
+            kind: "choice",
+            access: Some("steal"),
+            credit_cost: Some(fee),
+            ..Action::default()
+        });
+    }
+    if extra_cost(p) {
+        out.push(Action {
+            kind: "choice",
+            access: Some("leave"),
+            ..Action::default()
+        });
+    }
+}
+
+pub(super) fn steal(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    let c = card(id);
+    let r = g.run.as_ref().unwrap();
+    if c.id == "project_vacheron" && (r.root || r.server != "archives") {
+        return Err("Unsupported delayed Project Vacheron points");
+    }
+    let points =
+        i16::from(c.points.ok_or("Missing agenda value")?) - i16::from(c.id == "let_them_dream");
+    let win = g.points[1] + points >= i16::from(g.goals[1]);
+    super::remove_accessed(g, win)?;
+    g.run.as_mut().unwrap().stolen = true;
+    g.rig.stole = true;
+    g.scored[1].push(id);
+    g.points[1] += points;
+    if win {
+        g.phase = Phase::Finished;
+        g.winner = Some(Side::Runner);
+        g.reason = Some("points");
+        return Ok(());
+    }
+    if card(g.identities[1]).id == "tao_salonga_telepresence_magician" && g.servers.ice_count() > 1
+    {
+        return Err("Unsupported Tao steal swap");
+    }
+    let thule = match card(g.identities[0]).id.as_str() {
+        "epiphany_analytica_nations_undivided" | "poetri_luxury_brands_all_the_rage" => {
+            return Err("Unsupported Corp identity on steal");
+        }
+        "thule_subsea_safety_below" => true,
+        _ => false,
+    };
+    if thule
+        && matches!(
+            c.id.as_str(),
+            "send_a_message"
+                | "fujii_asset_retrieval"
+                | "sting"
+                | "tomorrows_headline"
+                | "oracle_thinktank"
+                | "witch_hunt"
+                | "the_basalt_spire"
+        )
+    {
+        return Err("Unsupported Thule steal ordering");
+    }
+    match c.id.as_str() {
+        "next_big_thing" => {
+            return Err("Unsupported stolen agenda effect");
+        }
+        "witch_hunt" => g.bad_pub += 1,
+        "tomorrows_headline" | "oracle_thinktank" => {
+            if crate::identity::take_tag(g)? {
+                g.servers.agenda_turn = Some(g.serial);
+                g.run.as_mut().unwrap().stolen_focus = Some(id);
+                return Ok(());
+            }
+        }
+        "sting" | "fujii_asset_retrieval" => {
+            let n = if c.id == "sting" {
+                1 + g.scored[0].iter().filter(|&&q| q == id).count()
+            } else {
+                2
+            };
+            crate::encounter::damage(g, n)?;
+            if g.winner.is_some() {
+                return Ok(());
+            }
+        }
+        _ => {}
+    }
+    if crate::corp::on_steal(g, id) {
+        return Ok(());
+    }
+    if thule {
+        if g.clicks[1] >= 1 && g.credits[1] + g.run.as_ref().unwrap().credits >= 2 {
+            g.run.as_mut().unwrap().stolen_focus = Some(id);
+            g.phase = Phase::AccessChoice;
+            return Ok(());
+        }
+        return core_then_next(g);
+    }
+    super::next(g)
+}
+
+fn core_then_next(g: &mut Game) -> Result<(), &'static str> {
+    crate::encounter::core_damage(g, 1)?;
+    if g.winner.is_some() {
+        return Ok(());
+    }
+    super::next(g)
+}
+
+pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let r = g.run.as_ref().unwrap();
+    if r.stolen_focus.is_some() {
+        if !a.answer.ok_or("Missing Thule payment decision")? {
+            return core_then_next(g);
+        }
+        if r.credits > 0 {
+            return Err("Unsupported Thule run-credit payment");
+        }
+        g.clicks[1] -= 1;
+        g.credits[1] -= 2;
+        return super::next(g);
+    }
+    let id = r.focused(g).ok_or("Missing access choice source")?;
+    let name = card(id).id.as_str();
+    if name == "nightmare_archive" {
+        super::remove_accessed(g, false)?;
+        match a.mode {
+            Some("score") => {
+                g.points[1] -= 1;
+                g.scored[1].push(id);
+                return super::next(g);
+            }
+            Some("damage") => {
+                g.servers.removed.push(id);
+                return core_then_next(g);
+            }
+            _ => return Err("Invalid Nightmare Archive mode"),
+        }
+    }
+    if name == "sds_drone_deployment" {
+        let i = a.rig.ok_or("Missing SDS program")?;
+        if !g
+            .rig
+            .pieces
+            .get(i)
+            .is_some_and(|p| Some(p.id) == a.id && card(p.id).kind == Kind::Program)
+        {
+            return Err("Invalid SDS program");
+        }
+        crate::rig::trash_source(g, i);
+        return steal(g, id);
+    }
+    let yes = a.answer.ok_or("Missing access decision")?;
+    let root = r
+        .root
+        .then(|| g.servers.get((r.server, false, r.slot.unwrap())).unwrap());
+    g.phase = Phase::Access;
+    g.side = Side::Runner;
+    match name {
+        "increased_drop_rates" => {
+            if yes {
+                tags(g, 1)?;
+            } else {
+                g.bad_pub = g.bad_pub.saturating_sub(1);
+            }
+        }
+        "mavirus" => {
+            if yes {
+                g.rig.purge();
+            }
+            if root.is_some_and(|p| p.rezzed) {
+                crate::encounter::damage(g, 1)?;
+            }
+        }
+        "behold" | "byte" if yes => {
+            g.credits[0] -= 4;
+            tags(g, if name == "behold" { 2 } else { 1 })?;
+            if name == "byte" {
+                crate::encounter::damage(g, 3)?;
+            }
+        }
+        "cerebral_overwriter" if yes => {
+            g.credits[0] -= 3;
+            let n = usize::from(root.unwrap().advancement);
+            if n > 0 {
+                crate::encounter::core_damage(g, n)?;
+            }
+        }
+        "behold" | "byte" | "cerebral_overwriter" => {}
+        _ => return Err("Unexpected access prompt"),
+    }
+    Ok(())
+}
+
+pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
+    let r = g.run.as_ref().unwrap();
+    let name = r.focused(g).map(|id| card(id).id.as_str());
+    if name == Some("sds_drone_deployment") {
+        for (i, p) in g.rig.pieces.iter().enumerate() {
+            if card(p.id).kind == Kind::Program {
+                out.push(Action {
+                    kind: "select",
+                    rig: Some(i),
+                    id: Some(p.id),
+                    purpose: Some("trash"),
+                    ..Action::default()
+                });
+            }
+        }
+    } else if name == Some("nightmare_archive") {
+        out.extend(["score", "damage"].map(|mode| Action {
+            kind: "choice",
+            mode: Some(mode),
+            purpose: Some("mode"),
+            ..Action::default()
+        }));
+    } else {
+        let purpose = match name {
+            Some("mavirus") => Some("purge"),
+            None => None,
+            _ => Some("optional"),
+        };
+        out.extend([true, false].map(|answer| Action {
+            kind: "choice",
+            answer: Some(answer),
+            purpose,
+            ..Action::default()
+        }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        catalog::id,
+        menu::test_game,
+        run::{Run, begin_access},
+    };
+
+    fn menu(g: &Game) -> Vec<Action> {
+        let mut actions = Vec::new();
+        g.actions(&mut actions);
+        actions
+    }
+
+    fn begin(g: &mut Game, names: &[&str]) {
+        g.deal.corp.deck = names.iter().map(|name| id(name).unwrap()).collect();
+        g.run = Some(Run {
+            server: "rd",
+            central: names.len(),
+            ..Run::default()
+        });
+        begin_access(g).unwrap();
+    }
+
+    fn rd(names: &[&str]) -> Game {
+        let mut g = test_game(
+            Side::Runner,
+            &["sure_gamble", "cleaver", "carmen", "unity"],
+            3,
+            5,
+        );
+        begin(&mut g, names);
+        g
+    }
+
+    fn choose(g: &mut Game, index: usize) {
+        g.apply(menu(g)[index]).unwrap();
+    }
+
+    #[test]
+    fn nightmare_archive_moves_once_and_resumes_the_same_rd_breach() {
+        for damage in [false, true] {
+            let mut g = rd(&["nightmare_archive", "let_them_dream"]);
+            assert_eq!(g.phase, Phase::AccessChoice);
+            choose(&mut g, usize::from(damage));
+            assert_eq!(g.core, u8::from(damage));
+            assert_eq!(g.points[1], if damage { 0 } else { -1 });
+            assert_eq!(g.scored[1].len(), usize::from(!damage));
+            assert_eq!(g.servers.removed.len(), usize::from(damage));
+            assert!(!g.rig.stole && !g.rig.trashed);
+            let r = g.run.as_ref().unwrap();
+            assert_eq!(
+                (r.index, r.total, r.focused(&g)),
+                (2, 2, Some(id("let_them_dream").unwrap()))
+            );
+            choose(&mut g, 0);
+            assert!(g.run.is_none());
+            assert_eq!(g.points[1], i16::from(damage));
+        }
+    }
+
+    #[test]
+    fn steal_costs_are_optional_and_paid_before_the_transfer() {
+        let mut g = rd(&["bellona"]);
+        assert_eq!(menu(&g)[0].credit_cost, Some(5));
+        let mut leave = g.clone();
+        choose(&mut leave, 1);
+        assert_eq!((leave.credits[1], leave.points[1]), (5, 0));
+        g.credits[1] = 4;
+        assert_eq!(menu(&g).len(), 1);
+        assert_eq!(menu(&g)[0].access, Some("leave"));
+        g.resolving = Some(id("overclock").unwrap());
+        g.run.as_mut().unwrap().credits = 3;
+        choose(&mut g, 0);
+        assert_eq!((g.phase, g.points[1]), (Phase::Funding, 0));
+        let payment = menu(&g)
+            .into_iter()
+            .find(|a| a.contribution == Some(2))
+            .unwrap();
+        g.apply(payment).unwrap();
+        assert_eq!((g.credits[1], g.points[1]), (1, 3));
+
+        let mut g = rd(&["melies_city_luxury_line"]);
+        choose(&mut g, 0);
+        assert_eq!((g.clicks[1], g.points[1]), (2, 3));
+        let g = rd(&["sds_drone_deployment"]);
+        assert_eq!(menu(&g)[0].access, Some("leave"));
+        let mut g = test_game(Side::Runner, &["cleaver"], 4, 5);
+        let play = menu(&g).into_iter().find(|a| a.kind == "play").unwrap();
+        g.apply(play).unwrap();
+        begin(&mut g, &["sds_drone_deployment"]);
+        choose(&mut g, 0);
+        assert_eq!((g.phase, g.points[1]), (Phase::AccessChoice, 0));
+        assert_eq!(menu(&g)[0].purpose, Some("trash"));
+        choose(&mut g, 0);
+        assert_eq!(g.discard[1], [id("cleaver").unwrap()]);
+        assert_eq!(g.points[1], 3);
+    }
+
+    #[test]
+    fn corp_sees_revealed_traps_but_not_a_private_rd_access() {
+        let mut g = rd(&["byte", "offworld_office"]);
+        assert_eq!((g.side, g.phase), (Side::Corp, Phase::AccessChoice));
+        assert_eq!(
+            g.run.as_ref().unwrap().visible_access(&g),
+            Some(id("byte").unwrap())
+        );
+        choose(&mut g, 0);
+        assert_eq!(
+            (g.side, g.phase, g.tags, g.deal.runner.hand.len()),
+            (Side::Runner, Phase::Access, 1, 1)
+        );
+        assert_eq!(g.credits[0], 1);
+        choose(&mut g, 0);
+        let r = g.run.as_ref().unwrap();
+        assert_eq!(r.visible_access(&g), Some(id("offworld_office").unwrap()));
+        g.side = Side::Corp;
+        assert_eq!(r.visible_access(&g), None);
+    }
+
+    #[test]
+    fn thule_may_interrupt_a_steal_but_never_a_winning_steal() {
+        let mut g = rd(&["ontological_dependence", "hedge_fund"]);
+        g.identities[0] = id("thule_subsea_safety_below").unwrap();
+        let mut winner = g.clone();
+        winner.points[1] = 5;
+        choose(&mut winner, 0);
+        assert_eq!(winner.winner, Some(Side::Runner));
+        assert_eq!(winner.core, 0);
+        choose(&mut g, 0);
+        assert_eq!((g.phase, g.points[1]), (Phase::AccessChoice, 2));
+        let mut pay = g.clone();
+        choose(&mut pay, 0);
+        assert_eq!((pay.core, pay.clicks[1], pay.credits[1]), (0, 2, 3));
+        choose(&mut g, 1);
+        assert_eq!(g.core, 1);
+        assert_eq!(
+            g.run.as_ref().unwrap().focused(&g),
+            Some(id("hedge_fund").unwrap())
+        );
+    }
+
+    #[test]
+    fn unsupported_delayed_points_do_not_become_an_immediate_win() {
+        let mut g = rd(&["project_vacheron"]);
+        g.points[1] = 6;
+        assert!(g.apply(menu(&g)[0]).is_err());
+        assert!(g.winner.is_none() && g.scored[1].is_empty());
+    }
+}
