@@ -99,6 +99,7 @@ pub(crate) fn suppressible(ice: CardId) -> bool {
                 | "saisentan"
                 | "konjin"
                 | "jaguarundi"
+                | "starlit_knight"
                 | "ablative_barrier"
                 | "bran_1_0"
                 | "ansel_1_0"

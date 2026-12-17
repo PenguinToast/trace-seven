@@ -460,7 +460,7 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
             });
         }
         crate::rig::paid_abilities(g, i, p).for_each(&mut emit);
-        if card(p.id).id == "arruaceiras_crew" {
+        if card(p.id).id == "arruaceiras_crew" && !crate::rig::muted(g, i) {
             if p.used != Some(g.serial) {
                 emit(Action {
                     ability_mode: Some("weaken"),

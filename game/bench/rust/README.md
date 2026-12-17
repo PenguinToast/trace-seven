@@ -429,3 +429,9 @@ On the 96-pair compact 3 `shadow-a` transcripts at 65,536 games with forced Cont
 | Imitation | 6 | 0.250 | 384 | 183,398 | 214,466 |
 
 A separate two-pass check interleaving Bun 1.4.4 with one and six Rust threads also matched. Single-process Bun took 25.08 and 26.02 seconds for Scratch and Imitation respectively (3.84 and 3.74 games/s, 1,112 and 1,783 decisions/s, 1,138 and 1,848 warm decisions/s). Six Rust threads took 0.274 and 0.279 seconds. These are replay speeds for the manual timing protocol. A full trainer also runs the policy, packs trajectories, verifies mixed games and learns.
+
+### Multi-card reactions and full manual timing
+
+Replays through `port-u` now match 2,876,421 transitions and neural inputs across 4,426 terminal games and four trace caps. All 613 printed designs appeared in registrations, and 559 appeared in 178,343 named selections. The 17 repaired games in the last rotation account for 12,892 decisions. Both prior policy suites and the independent compact 3 replays also passed.
+
+New coverage includes alternative Plutus costs, interrupted damage, program replacement, suppression and restoration of active ice, simultaneous rewards, run restrictions and the exact timing of terminal damage. The Corp chooses how to order Méliès U and Adrian Seis before resolving the secret campus choice. The menu is the same for each private selection. Tucana and the stolen agenda can now resolve in either order for The Basalt Spire and Send a Message. Reversed-order and search branches were checked with the TypeScript oracle. Complex nested effects still have explicit unsupported paths, including simultaneous Airblade and Prana prevention. Retain the mixed-game audit.

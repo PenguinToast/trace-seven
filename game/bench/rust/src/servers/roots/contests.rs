@@ -6,6 +6,7 @@ const NISEI: &str = "letheia_nisei";
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum State {
+    Order,
     Bid(Bid),
     Trash,
     Jack,
@@ -55,7 +56,15 @@ fn open(g: &mut Game, name: &str) -> Result<bool, &'static str> {
         site: Some(site),
         resume: Phase::ApproachServer,
         first: None,
-        step: Step::Contest(State::Bid(Bid::Corp)),
+        // The private campus selection is checked only after choosing the
+        // public order. The second reaction resumes through after_sacrifice.
+        step: Step::Contest(
+            if name == SEIS && crate::identity::campus_trigger(g, server) {
+                State::Order
+            } else {
+                State::Bid(Bid::Corp)
+            },
+        ),
     }
     .open(g);
     Ok(true)
@@ -70,11 +79,24 @@ impl State {
                 .get(p.site.unwrap())
                 .unwrap()
                 .projection(false, None),
-            Self::Jack => Value::Null,
+            Self::Jack | Self::Order => Value::Null,
         }
     }
 
-    pub(super) fn choices(self, g: &Game, out: &mut Vec<Action>) {
+    pub(super) fn choices(self, g: &Game, p: Prompt, out: &mut Vec<Action>) {
+        if let Self::Order = self {
+            for (id, site) in [(g.identities[0], None), (p.id, p.site)] {
+                out.push(Action {
+                    kind: "choice",
+                    id: Some(id),
+                    site,
+                    purpose: Some("order"),
+                    trigger: Some("success"),
+                    ..Default::default()
+                });
+            }
+            return;
+        }
         if let Self::Bid(bid) = self {
             return bid.options(g, out);
         }
@@ -89,6 +111,19 @@ impl State {
     pub(super) fn answer(self, g: &mut Game, mut p: Prompt, a: Action) -> Result<(), &'static str> {
         let site = p.site.unwrap();
         match self {
+            Self::Order => {
+                if a.site.is_some() {
+                    p.step = Step::Contest(Self::Bid(Bid::Corp));
+                    p.open(g);
+                } else {
+                    p.restore(g);
+                    g.side = Side::Runner;
+                    if !crate::identity::on_success(g) {
+                        return crate::run::after_sacrifice(g);
+                    }
+                }
+                return Ok(());
+            }
             Self::Bid(mut bid) => {
                 let Some(different) = bid.commit(g, a)? else {
                     p.step = Step::Contest(Self::Bid(bid));

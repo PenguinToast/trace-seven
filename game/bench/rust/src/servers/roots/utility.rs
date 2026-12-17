@@ -5,6 +5,8 @@ use super::{Action, Game, Phase, Prompt, Site, Step, active, card, sources};
 pub(super) enum Choice {
     Buy,
     Repair,
+    PlutusPayment,
+    PlutusForfeit,
     Plutus(Option<usize>),
     Install,
     Destination(usize),
@@ -126,13 +128,13 @@ pub(super) fn plutus(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if g.phase.window().is_none() {
         return Err("Unsupported additional Plutus cost during another effect");
     }
-    if crate::corp::can_forfeit(g) {
-        return Err("Unsupported Plutus forfeit choice");
-    }
-    if g.deal.corp.hand.len() < 3 {
-        return Err("Missing Plutus payment");
-    }
-    ask(g, site, Choice::Plutus(None), g.phase);
+    let payment = match (crate::corp::can_forfeit(g), g.deal.corp.hand.len() >= 3) {
+        (true, true) => Choice::PlutusPayment,
+        (true, false) => Choice::PlutusForfeit,
+        (false, true) => Choice::Plutus(None),
+        _ => return Err("Missing Plutus payment"),
+    };
+    ask(g, site, payment, g.phase);
     Ok(())
 }
 
@@ -218,6 +220,12 @@ pub(super) fn choices(g: &Game, p: Prompt, q: Choice, out: &mut Vec<Action>) {
             contribution: Some(n),
             ..option
         })),
+        Choice::PlutusPayment => out.extend([true, false].map(|answer| Action {
+            answer: Some(answer),
+            purpose: Some("forfeit"),
+            ..option
+        })),
+        Choice::PlutusForfeit => crate::corp::forfeit_choices(g, out),
         Choice::Plutus(second) => {
             for (i, &id) in g.deal.corp.hand.iter().enumerate() {
                 if Some(i) != p.first && Some(i) != second {
@@ -268,6 +276,18 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
                 .power
                 .checked_add(n as u8)
                 .ok_or("Too many Reduced Service counters")?;
+        }
+        Choice::PlutusPayment => {
+            let method = if a.answer == Some(true) {
+                Choice::PlutusForfeit
+            } else {
+                Choice::Plutus(None)
+            };
+            ask(g, site, method, p.resume);
+        }
+        Choice::PlutusForfeit => {
+            crate::corp::forfeit_for_rez(g, a.corp_score.ok_or("Missing Plutus agenda")?)?;
+            super::reveal(g, site, 0)?;
         }
         Choice::Plutus(second) => {
             let i = a.hand.unwrap();

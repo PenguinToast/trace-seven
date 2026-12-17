@@ -25,6 +25,14 @@ pub fn event(g: &mut Game, id: CardId) -> Result<(), &'static str> {
             crate::effects::finish(g);
             return Ok(());
         }
+        "bravado"
+            if !g
+                .servers
+                .iter()
+                .any(|s| !s.ice.is_empty() && crate::servers::roots::can_run(g, s.id)) =>
+        {
+            return Err("Unsupported Bravado without an allowed iced server");
+        }
         "carpe_diem" => {
             if g.identity.mark.is_none() {
                 if let Some(samples) = &mut g.samples {
@@ -93,7 +101,11 @@ pub(super) fn options(g: &Game, id: CardId, out: &mut Vec<Action>) {
         }
         "bravado" | "into_the_depths" | "pinhole_threading" => {
             for s in g.servers.iter() {
-                if card(id).id != "bravado" || !s.ice.is_empty() {
+                // A prohibition removes the destination. Tolls can still be
+                // declined after choosing a legal server.
+                if crate::servers::roots::can_run(g, s.id)
+                    && (card(id).id != "bravado" || !s.ice.is_empty())
+                {
                     out.push(Action {
                         kind: "choice",
                         purpose: Some("run"),
@@ -188,6 +200,38 @@ mod tests {
         g.actions(&mut rows);
         g.apply(rows.into_iter().find(|a| a.kind == kind).unwrap())
             .unwrap();
+    }
+
+    #[test]
+    fn front_company_blocks_event_remotes_and_can_flatline_before_approach() {
+        let mut g = crate::menu::test_game(Side::Corp, &["front_company"], 3, 12);
+        let mut rows = vec![];
+        g.actions(&mut rows);
+        let new = rows.iter().find(|a| a.server == Some("new")).unwrap();
+        g.apply(*new).unwrap();
+        play(&mut g, "rez");
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::Action;
+        g.clicks[RUNNER] = 4;
+        for event in ["pinhole_threading", "into_the_depths"] {
+            let mut branch = g.clone();
+            branch.deal.runner.hand = vec![id(event).unwrap()];
+            play(&mut branch, "play");
+            branch.actions(&mut rows);
+            let modes = rows.iter().map(|a| a.mode.unwrap()).collect::<Vec<_>>();
+            assert_eq!(modes, ["hq", "rd", "archives"]);
+            branch.servers.first_run = Some(branch.serial);
+            branch.actions(&mut rows);
+            assert!(rows.iter().any(|a| a.mode == Some("remote1")));
+        }
+        g.deal.runner.hand.clear();
+        g.actions(&mut rows);
+        let archives = rows.iter().find(|a| a.server == Some("archives")).unwrap();
+        g.apply(*archives).unwrap();
+        assert_eq!(g.winner, Some(Side::Corp));
+        let phase = crate::tensor::run_phase(&g, g.run.as_ref().unwrap());
+        assert_eq!(phase, "initiation");
     }
 
     #[test]

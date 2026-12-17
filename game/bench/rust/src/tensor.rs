@@ -110,6 +110,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         Phase::Damage => g.damage.as_ref().unwrap().run_phase(),
         Phase::Replace if crate::encounter::placing(g) => "encounter-ice",
         Phase::Replace | Phase::Program if g.servers.agenda_id().is_some() => "breach",
+        Phase::Finished if run.lost_at_initiation => "initiation",
         Phase::Finished if crate::encounter::resolving_pass(g) => "movement",
         Phase::Finished if run.encounter.is_some() => "encounter-ice",
         // Successful-run damage (e.g. Argus Crackdown) can flatline the

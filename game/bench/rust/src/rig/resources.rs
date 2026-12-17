@@ -32,10 +32,20 @@ pub(crate) fn during_encounter(g: &mut Game) -> Result<bool, &'static str> {
     if !matches!(g.phase, Phase::Response | Phase::EncounterChoice) {
         return Err("Unsupported simultaneous install during encounter");
     }
+    during_run(g, Phase::EncounterIce)
+}
+
+pub(crate) fn during_run(g: &mut Game, resume: Phase) -> Result<bool, &'static str> {
+    if !g.rig.shelter_pending {
+        return Ok(false);
+    }
     g.rig.shelter_pending = false;
     offer(g)?;
-    g.rig.shelter_encounter = g.phase == Phase::RigChoice;
-    Ok(g.rig.shelter_encounter)
+    if g.phase != Phase::RigChoice {
+        return Ok(false);
+    }
+    g.rig.shelter_run = Some(resume);
+    Ok(true)
 }
 
 /// The card moved out of Ob's search and is installed but not rezzed yet.
@@ -197,7 +207,7 @@ pub(super) fn resolve(g: &mut Game, slot: usize, a: Action) -> Result<(), &'stat
                 if crate::encounter::reactions::grip_trash(
                     g,
                     heap,
-                    crate::encounter::Resume::Shelter,
+                    crate::encounter::Resume::Shelter(g.rig.shelter_run.unwrap_or(Phase::Response)),
                 )? {
                     return Ok(());
                 }
@@ -240,8 +250,13 @@ pub(crate) fn after_mill(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(super) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
-    if std::mem::take(&mut g.rig.shelter_encounter) {
-        return crate::encounter::resume_install(g);
+    if let Some(phase) = g.rig.shelter_run.take() {
+        if phase == Phase::EncounterIce {
+            return crate::encounter::resume_install(g);
+        }
+        g.side = Side::Corp;
+        g.phase = phase;
+        return Ok(());
     }
     g.side = Side::Corp;
     g.phase = Phase::Response;

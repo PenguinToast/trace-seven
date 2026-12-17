@@ -15,6 +15,7 @@ pub(crate) enum Resume {
     PaidAccess,
     Event,
     Operation,
+    CompleteImage(CardId),
     Fired,
     StickAndPoke,
     ThenTag,
@@ -35,7 +36,7 @@ pub(crate) enum Resume {
     Hostile(CardId, bool),
     Upkeep,
     Audrey(Phase),
-    Shelter,
+    Shelter(Phase),
     Methuselah(usize),
     Carnivore(usize),
     Eye,
@@ -52,6 +53,11 @@ enum Prompt {
     },
     Aniccam(usize),
     Hiram(usize),
+    Prana {
+        site: Site,
+        n: usize,
+        source: Side,
+    },
     Prevent {
         slot: usize,
         n: usize,
@@ -108,7 +114,6 @@ impl Reaction {
     pub(crate) fn run_phase(&self) -> &'static str {
         match self.resume {
             Resume::Fired
-            | Resume::Shelter
             | Resume::StickAndPoke
             | Resume::ThenTag
             | Resume::Diviner(_)
@@ -128,7 +133,7 @@ impl Reaction {
             | Resume::PhatOffer(_)
             | Resume::Carnivore(_)
             | Resume::Eye => "breach",
-            Resume::Audrey(phase) => phase.name(),
+            Resume::Audrey(phase) | Resume::Shelter(phase) => phase.name(),
             Resume::InstallQueue(phase) => phase,
             _ => unreachable!(),
         }
@@ -136,7 +141,7 @@ impl Reaction {
 
     fn open(self, g: &mut Game) {
         g.phase = Phase::Damage;
-        g.side = if matches!(self.prompt, Prompt::Sabotage(_)) {
+        g.side = if matches!(self.prompt, Prompt::Sabotage(_) | Prompt::Prana { .. }) {
             Side::Corp
         } else {
             Side::Runner
@@ -175,6 +180,12 @@ impl Reaction {
                 return crate::effects::after_cost(g, name);
             }
             Resume::Operation => return crate::effects::after_operation_damage(g),
+            Resume::CompleteImage(_) => {
+                // A matching hit repeats the name choice with the operation
+                // still in play. Nonmatches were converted to Operation.
+                g.side = Side::Corp;
+                g.phase = Phase::Effect;
+            }
             Resume::StickAndPoke => {
                 g.phase = Phase::EncounterIce;
                 g.deal.draw(false, 1)?;
@@ -250,7 +261,7 @@ impl Reaction {
             }
             Resume::Upkeep => return crate::rig::companions::resume(g),
             Resume::Audrey(_) => return crate::rig::audrey_paid(g),
-            Resume::Shelter => return crate::rig::resources::after_mill(g),
+            Resume::Shelter(_) => return crate::rig::resources::after_mill(g),
             Resume::Methuselah(i) => return crate::rig::resources::store(g, i),
             Resume::Carnivore(slot) => return crate::run::finish_carnivore(g, slot),
             Resume::Eye => return crate::run::finish_eye(g),
@@ -357,14 +368,34 @@ pub(crate) fn take(
     if g.damage.is_some() {
         return Err("Unsupported nested damage");
     }
-    if !core && crate::servers::roots::active(g, None, "prana_condenser") {
-        return Err("Unsupported Prana Condenser prevention");
-    }
     let prevent = g
         .run
         .as_ref()
         .filter(|r| !core && !r.ended)
         .and_then(|_| entry::airblades(g).next());
+    let prana = (!core)
+        .then(|| {
+            crate::servers::roots::sources(g)
+                .find(|(_, p)| card(p.id).id == "prana_condenser")
+                .map(|(site, _)| site)
+        })
+        .flatten();
+    if let Some(site) = prana {
+        if prevent.is_some() || matches!(resume, Resume::Unsupported) {
+            return Err("Unsupported simultaneous or nested Prana Condenser prevention");
+        }
+        if let Resume::Stolen(id) = resume {
+            g.run.as_mut().unwrap().stolen_focus = Some(id);
+        }
+        Reaction {
+            resume,
+            waiting: Vec::new(),
+            prompt: Prompt::Prana { site, n, source },
+            delayed_clone: false,
+        }
+        .open(g);
+        return Ok(true);
+    }
     if let Some(slot) = prevent {
         if matches!(resume, Resume::Unsupported) {
             return Err("Unsupported Airblade damage continuation");
@@ -404,6 +435,20 @@ pub(crate) fn meat(g: &mut Game, n: usize, resume: Resume) -> Result<(), &'stati
     suffer(g, n, false, Side::Corp, resume).map(|_| ())
 }
 
+// Resolve conditions on the actual damage before an optional reaction
+// (e.g. Buffer Drive) can move the damaged copy elsewhere. No damage means
+// no match, even when the previous card on top of the heap would qualify.
+fn after_hit(g: &Game, resume: Resume, start: usize) -> Resume {
+    match resume {
+        Resume::Diviner(_) => Resume::Diviner(g.discard[1].len() > start && super::diviner_ends(g)),
+        Resume::Saisentan(_) => {
+            Resume::Saisentan(g.discard[1].len() > start && super::printed::hit(g))
+        }
+        Resume::CompleteImage(id) if g.discard[1].get(start) != Some(&id) => Resume::Operation,
+        other => other,
+    }
+}
+
 pub(super) fn suffer(
     g: &mut Game,
     n: usize,
@@ -438,15 +483,7 @@ pub(super) fn suffer(
     if source == Side::Corp {
         crate::servers::roots::damage_trash(g, start, !waiting.is_empty())?;
     }
-    // Capture the cost before any reaction can move the lost card. A fully
-    // prevented Diviner hit retains the initial false value.
-    let resume = if matches!(resume, Resume::Diviner(_)) {
-        Resume::Diviner(super::diviner_ends(g))
-    } else if matches!(resume, Resume::Saisentan(_)) {
-        Resume::Saisentan(super::printed::hit(g))
-    } else {
-        resume
-    };
+    let resume = after_hit(g, resume, start);
     if core && !g.delayed.esa && card(g.identities[1]).id == ESA {
         g.delayed.esa = true;
         waiting.push(Prompt::Offer(None));
@@ -485,6 +522,11 @@ fn source(g: &Game, heap: Option<usize>) -> CardId {
 
 pub(crate) fn focus(g: &Game) -> Value {
     match g.damage.as_ref().unwrap().prompt {
+        Prompt::Prana { site, .. } => g
+            .servers
+            .get(site)
+            .unwrap()
+            .projection(site.0.starts_with("remote"), Some(Side::Corp)),
         Prompt::FirstDraw { selection, .. } => {
             crate::rig::credits::installed_focus(g, selection.slot)
         }
@@ -512,7 +554,7 @@ pub(crate) fn options(g: &Game, out: &mut Vec<Action>) {
             }));
         }
         Prompt::Order => out.extend(state.waiting.iter().map(|p| p.order(g))),
-        Prompt::Offer(_) => out.extend([true, false].map(|answer| Action {
+        Prompt::Prana { .. } | Prompt::Offer(_) => out.extend([true, false].map(|answer| Action {
             kind: "choice",
             answer: Some(answer),
             ..Default::default()
@@ -558,12 +600,27 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
                 });
             }
         }
+        Prompt::Prana { site, n, source } => {
+            let prevent = action.answer == Some(true);
+            if prevent {
+                let p = g.servers.get_mut(*site).ok_or("Missing Prana Condenser")?;
+                p.power = p.power.checked_add(1).ok_or("Prana power overflow")?;
+                g.credits[0] += 3;
+            }
+            let start = g.discard[1].len();
+            if suffer(g, *n - usize::from(prevent), false, *source, state.resume)? {
+                return Ok(());
+            }
+            state.resume = after_hit(g, state.resume, start);
+        }
         Prompt::Prevent { slot, n, source } => {
             let count = action.contribution.unwrap() as u16;
             entry::spend_airblade(g, *slot, count)?;
+            let start = g.discard[1].len();
             if suffer(g, *n - usize::from(count), false, *source, state.resume)? {
                 return Ok(());
             }
+            state.resume = after_hit(g, state.resume, start);
         }
         Prompt::Order => {
             let i = menu.iter().position(|a| *a == action).unwrap();
