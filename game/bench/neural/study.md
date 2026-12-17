@@ -1076,3 +1076,29 @@ For `dispatch-a`, repeat the first block of Long-e from each 65,536-game checkpo
 Each row includes 4,096 completed games, process launch, updates and saves. No panel is included. Immediate dispatch reduced rollout time across both lanes from 226.7 to 140.4 s, improving end-to-end games/s by 32%. These are single measurements with other CPU work in flight. Prefix compression did not improve the combined measurement.
 
 Recorded dispatch files, both forward digests per lane, optimizer state and all learned tensors matched on replay. Live worker order still affects batch shapes, actions and game lengths. Use immediate dispatch and save its order for independent scaling. Retain fixed batches for matched forks, evaluation and controls.
+
+### Separating skipped prompts from missing information
+
+On the frozen 114,688-game policies, `profiles-e` compared the full encoder and compact 5 with identical manual priority. Run `profile_trial.py --captions` for the automatic Continue comparison. For the additional arm, use `profile_trial.transfer` and `evaluate_candidate` with `v5` on the identical source, parameters, deals and controls. Both extra 144-deal panels hit all 1,008 reference games and finished every new game.
+
+| Lane | Seat | Full / 432 | Compact 5 / 432 | Compact 5 with bypass / 432 | Hard wins out of 144 in the same order |
+| --- | --- | ---: | ---: | ---: | --- |
+| Scratch | Corp | 214 | 200 | 196 | 27, 26, 34 |
+| Scratch | Runner | 193 | 166 | 168 | 41, 36, 31 |
+| Imitation | Corp | 279 | 263 | 249 | 49, 35, 42 |
+| Imitation | Runner | 263 | 178 | 193 | 57, 35, 32 |
+
+The first three count wins against Medium, Guarded and Past. With all timing prompts, Imitation Runner lost 19.68 pp [−25.12, −14.23] on those opponents compared with full. Compared with bypass it lost 3.47 pp [−9.22, +2.28]. All eight intervals between the two compact variants on these endpoints include zero. Bypass reduced neural steps across both panels including Past from 1,143,307 to 675,204 (41%). Keep it for training and look at the input differences.
+
+### Replay sensitivity from compact 5
+
+Use `restore.py TRACE --checkpoint FULL --games 24 --captions` and repeat with `--forced-passes`. Start from the 98,304 policies and first 24 self-play games on the first 108-game registration shard (`shadow-full/0`). The old Scratch archive did not replay to completion, so regenerate the entire shard with the later audited binary. All 108 games then passed without replacement. Each row below uses an independent recurrent history for each variant, fixed played moves, and a full v2 reference that sees all passes. Only voluntary choices enter the agreement score.
+
+| Runner | Voluntary | Compact top move changed | Restore server fields | Restore all three | KL before → after all three |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scratch | 5,090 | 4.62% | 3.16% | 2.71% | .0434 → .0249 |
+| Scratch with bypass | 5,090 | 8.31% | 6.68% | 6.31% | .0957 → .0568 |
+| Imitation | 6,135 | 7.92% | 5.09% | 3.02% | .2482 → .0734 |
+| Imitation with bypass | 6,135 | 9.49% | 7.03% | 4.86% | .2887 → .1084 |
+
+`run_history` restores turn success, per-server history and root age together from the full encoder. Compact 6 implements a smaller set of Runner-only public observations, omitting stopped-run flags and using consecutive projected handles. Test that implementation separately in real games. The Corp signal is different. On 2,293 Scratch and 3,951 Imitation voluntary choices, restoring full text from compact 5 with bypass reduces disagreement from 12.43% to 9.73% and 7.11% to 5.52%. Agreement measures transfer sensitivity. Win rates determine which changes to retain.
