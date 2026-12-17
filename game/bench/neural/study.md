@@ -1487,3 +1487,20 @@ The two-round CPU smoke test started all three Scratch arms with the same 886 vo
 Six Native-c2 Scratch games regenerated on CPU supplied one verified rollout. Ordinary minibatch submission, preloaded IDs and deferred gradient-norm reads agreed on every batch metric, tensor, optimizer moment and FP32 probe in both passes. A separate test injected a nonfinite advantage into a copy and rejected it without changing the source model or optimizer.
 
 Compare 128 games per learner on CUDA using the [submission benchmark](README.md#queueing-ppo-work). Include setup and rotate trial order. Native-c2's 16 iterations spent 409.57 of 800.39 seconds in PPO epochs. The entire credit interval, including sequence conversion and digests, took 27.44 seconds. Resident staging used 21.40 seconds. Even halving both of those last two costs would improve overall throughput only about 3.1% on that workload.
+
+### Does an upgoing return reach the end of a run?
+
+```sh
+python -B bench/neural/upgoing.py .neural/native-c2/scratch .neural/native-c2/imitation --runtime BUN --games 48 --seed 17
+```
+
+The [AlphaStar methods, p. 15](https://storage.googleapis.com/deepmind-media/research/alphastar/AlphaStar_unformatted.pdf#page=15) describe an upgoing return. On each seat's own sequence of voluntary choices, continue through the next action when its one-step value estimate is at least the previous forecast for that action. Otherwise bootstrap immediately before it. Here the one-step estimate uses the following voluntary value or the terminal result. Use the seat's frozen CPU FP32 forecasts and actual TS-verified choices. This is an offline calculation without importance ratios or any policy update.
+
+On 48 training deals per lineage, look for a main action playing a program followed by a basic run on the same or next turn with an increased count of that design visible in the rig. Count distances in voluntary decisions. The second endpoint is the first later main choice outside that run or terminal. Several plays can precede one run. The diagnostic neither proves that the program was used nor includes runs from card abilities. For a distance d, the ordinary actor's return assigns .8^(d−1) weight to values at or beyond that distance. The upgoing target either reaches that endpoint or stops earlier.
+
+| Runner | Pairs | Median distance to run / later main | Ordinary mean weight to run / later main | Upgoing reach to run / later main |
+| --- | ---: | ---: | ---: | ---: |
+| Scratch | 64 | 9 / 22 | .356 / .113 | 12 / 0 |
+| Imitation | 78 | 5 / 17.5 | .388 / .150 | 11 / 1 |
+
+For Runner main choices at least five voluntary steps from the next main choice or terminal, upgoing reached it in 1/774 and 2/779 examples. Ordinary mean weights were .158 and .153. This variant is a poor candidate for extending credit across long runs. It might still improve short tactical decisions. No wins were measured and the ordinary training rule is unchanged.
