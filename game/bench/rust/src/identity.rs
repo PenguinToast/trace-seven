@@ -48,6 +48,7 @@ pub struct Abilities {
     pub(crate) power: u8,
     pub(crate) after_steal: bool,
     pub(crate) last_reveal: Option<(bool, crate::deal::CardId)>,
+    daily_quest: Option<crate::servers::Site>,
     pub(crate) mirror: mirror::Tracker,
     pub(crate) accessed: bool,
     pub(crate) access_reality: bool,
@@ -179,6 +180,9 @@ pub(crate) fn dewi_success(g: &mut Game) {
 }
 
 pub fn run_phase(g: &Game) -> &'static str {
+    if g.effect.success_tag.is_some() {
+        return "success";
+    }
     if g.identity.dewi_pending {
         return "success";
     }
@@ -294,6 +298,9 @@ pub(crate) fn ask_reality(g: &mut Game) {
 }
 
 pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
+    if let Some(tag) = g.effect.success_tag.take() {
+        return crate::effects::after_success_tag(g, tag);
+    }
     if let Some(resume) = g.servers.drago.take() {
         g.side = Side::Corp;
         g.phase = resume;
@@ -488,6 +495,15 @@ pub(crate) fn access_trash(g: &mut Game) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// All Corp reveals share Hyoubu's once-per-turn payout, including card
+/// effects that reveal multiple copies without spending the identity click.
+pub(crate) fn reveal(g: &mut Game) {
+    if corp(g) == HYOUBU && g.identity.corp_used != Some(g.serial) {
+        g.identity.corp_used = Some(g.serial);
+        g.credits[0] += 1;
+    }
+}
+
 pub fn abilities(g: &Game, out: &mut Vec<Action>) {
     let available = if g.side.is_corp() {
         match corp(g) {
@@ -557,9 +573,35 @@ pub(crate) fn first_mark_success(g: &mut Game, server: &str) -> bool {
     false
 }
 
+pub(crate) fn defer_quest(g: &mut Game, server: &str) -> bool {
+    if corp(g) == PRAVDIVOST && g.identity.corp_used != Some(g.serial) {
+        let site = crate::servers::roots::sources(g)
+            .find(|(s, p)| s.0 == server && card(p.id).id == "daily_quest")
+            .map(|(s, _)| s);
+        g.identity.daily_quest = site;
+        return g.identity.daily_quest.is_some();
+    }
+    false
+}
+
+pub(crate) fn ordering_quest(g: &Game) -> bool {
+    g.identity.daily_quest.is_some() && g.identity.corp_used != Some(g.serial)
+}
+
+fn pay_quest(g: &mut Game) {
+    if g.identity.daily_quest.take().is_some() {
+        g.credits[1] += 2;
+    }
+}
+
 pub(crate) fn on_success(g: &mut Game) -> bool {
     if corp(g) != PRAVDIVOST || g.identity.corp_used == Some(g.serial) {
         return false;
+    }
+    if ordering_quest(g) {
+        g.phase = Phase::Identity;
+        g.side = Side::Corp;
+        return true;
     }
     // First successful run consumes the opportunity even without targets.
     g.identity.corp_used = Some(g.serial);
@@ -576,6 +618,25 @@ pub(crate) fn on_success(g: &mut Game) -> bool {
 }
 
 pub fn choices(g: &Game, out: &mut Vec<Action>) {
+    if ordering_quest(g) {
+        let site = g.identity.daily_quest.unwrap();
+        let base = Action {
+            kind: "choice",
+            purpose: Some("order"),
+            trigger: Some("success"),
+            ..Default::default()
+        };
+        out.push(Action {
+            id: Some(g.identities[0]),
+            ..base
+        });
+        out.push(Action {
+            id: Some(g.servers.get(site).unwrap().id),
+            site: Some(site),
+            ..base
+        });
+        return;
+    }
     if ordering_trash(g) {
         out.extend(trash_choices(g));
         return;
@@ -747,10 +808,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             *g.deal.runner.deck.first().ok_or("Empty stack")?
         };
         g.identity.last_reveal = Some((grip, revealed));
-        if g.identity.corp_used != Some(g.serial) {
-            g.identity.corp_used = Some(g.serial);
-            g.credits[0] += 1;
-        }
+        reveal(g);
         g.phase = Phase::Response;
         return Ok(());
     }
@@ -758,6 +816,26 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return mirror::choose(g, a);
     }
     if g.side == Side::Corp && corp(g) == PRAVDIVOST {
+        if ordering_quest(g) {
+            if a.trigger != Some("success")
+                || (a.site.is_some() && a.site != g.identity.daily_quest)
+            {
+                return Err("Invalid Daily Quest order");
+            }
+            if a.site.is_some() {
+                pay_quest(g);
+            }
+            g.identity.corp_used = Some(g.serial);
+            if g.servers
+                .iter()
+                .any(|s| s.ice.iter().chain(&s.root).any(crate::servers::advanceable))
+            {
+                return Ok(());
+            }
+            pay_quest(g);
+            g.side = Side::Runner;
+            return crate::run::after_success(g);
+        }
         if let Some(site) = a.site {
             let p = g
                 .servers
@@ -774,6 +852,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         } else if a.mode != Some("decline") {
             return Err("Invalid free advancement choice");
         }
+        pay_quest(g);
         g.side = Side::Runner;
         return crate::run::after_success(g);
     }
@@ -811,25 +890,29 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         match a.mode {
             Some("gain") => g.credits[0] += 2,
             Some("draw") => {
-                if g.run.as_ref().is_some_and(|r| {
-                    ((r.stolen_focus.is_some() || g.identity.access_reality)
-                        && r.central > 0
-                        && matches!(r.access_server(), "hq" | "rd"))
-                        || (g.identity.access_reality && r.access_server() == "rd" && !r.root)
-                }) {
-                    return Err("Unsupported Reality Plus draw during central multiaccess");
-                }
+                let source = g.run.as_ref().and_then(|r| r.focused(g));
                 let hand = g.deal.corp.hand.len();
-                let exhausted = g.deal.draw(true, 2).is_err();
-                if let Some(r) = &mut g.run
-                    && (g.identity.access_reality || r.stolen_focus.is_some())
-                {
-                    r.add_hidden_hq(hand..g.deal.corp.hand.len());
-                }
-                if exhausted {
+                if g.deal.draw(true, 2).is_err() {
                     g.phase = Phase::Finished;
                     g.winner = Some(Side::Runner);
                     g.reason = Some("exhaustion");
+                    return Ok(());
+                }
+                if let Some(r) = &mut g.run
+                    && !g.effect.aside_access
+                    && (g.identity.access_reality || r.stolen_focus.is_some())
+                    && r.central_draw(hand..g.deal.corp.hand.len(), g.deal.corp.deck.len())
+                {
+                    // The trap still finishes, but it cannot be trashed from HQ.
+                    g.identity.access_reality = false;
+                    g.phase = Phase::Access;
+                    g.side = Side::Runner;
+                    if source.is_some_and(|id| card(id).id == "byte") {
+                        crate::encounter::damage(g, 3)?;
+                    }
+                    if g.winner.is_none() {
+                        crate::run::next(g)?;
+                    }
                     return Ok(());
                 }
             }

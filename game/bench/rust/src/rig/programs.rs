@@ -27,6 +27,14 @@ fn breaker_count(g: &Game) -> i16 {
 /// alternatives appear in the ordinary paid-ability section of encounters.
 pub(crate) fn interface(g: &Game, id: CardId) -> Option<Interface> {
     let (target, fee, batch, pump_cost, boost) = match card(id).id.as_str() {
+        "utae" | "matryoshka" => ("", 1, 1, 1, 1),
+        "lobisomem" => ("code gate", 1, 1, 1, 2),
+        "orca" => ("sentry", 2, 999, 2, 3),
+        "pressure_spike" => ("barrier", 1, 1, 2, 3),
+        "boi_tata" => {
+            let discount = i16::from(g.rig.trashed_own == Some(g.serial));
+            ("sentry", 2 - discount, 2, 3 - discount, 3)
+        }
         "mayfly" => ("all", 1, 1, 1, 1),
         "nanuq" => ("all", 2, 2, 1, 1),
         "cleaver" => ("barrier", 1, 2, 2, 1),
@@ -114,7 +122,14 @@ pub(crate) fn base_strength(g: &Game, p: &Installed) -> i16 {
     } else {
         0
     };
-    c.strength.unwrap_or(0) + bonus + 2 * turbines
+    c.strength.unwrap_or(0)
+        + bonus
+        + 2 * turbines
+        + if p.installed == g.serial {
+            p.install_strength
+        } else {
+            0
+        }
 }
 
 pub(crate) fn matches(ice: CardId, target: &str) -> bool {
@@ -160,6 +175,17 @@ pub(crate) fn alternative(g: &Game, p: &Installed, ice: CardId) -> Option<i16> {
     match card(p.id).id.as_str() {
         "euler" if p.installed == g.serial && ice_type(g, ice, "code gate") => Some(0),
         "penrose" if p.installed == g.serial && ice_type(g, ice, "barrier") => Some(1),
+        "utae"
+            if ice_type(g, ice, "code gate")
+                && g.rig
+                    .pieces
+                    .iter()
+                    .filter(|p| card(p.id).kind == Kind::Resource && subtype(p.id, "virtual"))
+                    .count()
+                    >= 3 =>
+        {
+            Some(1)
+        }
         "odore"
             if ice_type(g, ice, "sentry")
                 && g.rig

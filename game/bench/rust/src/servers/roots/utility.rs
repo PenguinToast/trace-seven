@@ -96,7 +96,7 @@ fn faction_trash(g: &mut Game, pending: bool) -> Result<(), &'static str> {
 pub(crate) fn corp_trash(g: &mut Game, i: usize) -> Result<(), &'static str> {
     let faction = &card(g.identities[1]).faction;
     let hit = !faction.starts_with("neutral") && &card(g.rig.pieces[i].id).faction == faction;
-    crate::rig::trash_source(g, i);
+    crate::rig::lose_to_corp(g, i);
     if hit {
         faction_trash(g, false)?;
     }
@@ -258,9 +258,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
         Choice::Plutus(second) => {
             let i = a.hand.unwrap();
             if let (Some(first), Some(second)) = (p.first, second) {
-                if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
-                    return Err("Unsupported Hyoubu Plutus reveal");
-                }
+                crate::identity::reveal(g);
                 let mut slots = [first, second, i];
                 for j in slots {
                     g.archive(g.deal.corp.hand[j], true);

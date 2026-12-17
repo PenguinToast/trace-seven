@@ -8,8 +8,9 @@ mod events;
 pub(crate) mod expend;
 mod operations;
 pub(crate) use events::{
-    after_cost, after_price, after_run_mode, after_scrounge, before_breach, finish_aside,
-    sabotage_options, sabotage_trash, success_prompt,
+    after_cost, after_price, after_rigging, after_run_mode, after_scrounge, after_setup,
+    after_success_tag, before_breach, begin_privileged, finish_aside, finish_privileged,
+    next_privileged, sabotage_options, sabotage_trash, success_prompt,
 };
 pub(crate) use operations::contest::{operation_options, play_operation};
 pub(crate) use operations::{after_corp_install, after_operation_damage, after_operation_tag};
@@ -31,6 +32,10 @@ pub(crate) struct Delayed {
 /// numbers only refer to a zone that cannot change before the next choice.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Pending {
+    pub(crate) psi: Option<crate::encounter::psi::Bid>,
+    pub(crate) sync: bool,
+    pub(crate) direct: bool,
+    pub(crate) dive: Option<(CardId, u8)>,
     // IP Enforcement stays in HQ until X has actually been paid.
     payment: Option<(usize, CardId)>,
     pub(crate) recovered: Option<CardId>,
@@ -38,6 +43,12 @@ pub(crate) struct Pending {
     pub(crate) aside: Vec<CardId>,
     pub(crate) aside_access: bool,
     pub(crate) eye: bool,
+    pub(crate) success_tag: Option<SuccessTag>,
+    pub(crate) again: bool,
+    pub(crate) pool_locked: bool,
+    pub(crate) connection_due: bool,
+    pub(crate) installed: Option<usize>,
+    pub(crate) revealed: Vec<CardId>,
     depth_modes: u8,
     expend: Option<CardId>,
     breach: breach::Queue,
@@ -45,6 +56,7 @@ pub(crate) struct Pending {
     archive: Option<usize>,
     server: Option<&'static str>,
     site: Option<crate::servers::Site>,
+    sites: Vec<crate::servers::Site>,
     mode: Option<&'static str>,
     first_mode: Option<&'static str>,
     selected: Vec<usize>,
@@ -52,6 +64,13 @@ pub(crate) struct Pending {
     pub(crate) credits: i16,
     pub(crate) power: u8,
     pub(crate) pending_fire: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum SuccessTag {
+    Transfer(i16),
+    Eye,
+    Privileged,
 }
 
 fn choice(mode: &'static str, purpose: Option<&'static str>) -> Action {
@@ -86,10 +105,18 @@ pub(crate) fn offer_retry(g: &mut Game) {
     g.phase = Phase::Effect;
 }
 
+pub(crate) fn offer_second(g: &mut Game) {
+    g.effect.mode = Some("remote-confirm");
+    g.phase = Phase::Effect;
+}
+
 pub(crate) fn run_phase(g: &Game) -> &'static str {
+    if g.effect.sync {
+        return "initiation";
+    }
     // Breach replacements resolve during success. Only an actual breach
     // enters the access queue (e.g. the Mercury/Cupellation choice).
-    if g.effect.mode == Some("offer-retry") {
+    if g.run.as_ref().is_some_and(|r| r.ended) || g.effect.mode == Some("offer-retry") {
         "run-end"
     } else if g.effect.breach.active() {
         "breach"
@@ -99,10 +126,19 @@ pub(crate) fn run_phase(g: &Game) -> &'static str {
 }
 
 pub(crate) fn focus(g: &Game) -> serde_json::Value {
+    if let Some(b) = g.effect.psi {
+        return b.focus(g);
+    }
+    if g.effect.sync {
+        return serde_json::json!({"id":"sync_rerouting"});
+    }
     if g.effect.payment.is_some() {
         return serde_json::Value::Null;
     }
     if g.rig.funding.is_some() {
+        if g.effect.breach.active() {
+            return crate::rig::credits::focus(g, || breach::focus(g));
+        }
         return crate::rig::credits::focus(
             g,
             || serde_json::json!({"id":card(g.resolving.unwrap()).id}),
@@ -126,7 +162,27 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
         return json!({"id":name});
     }
     match name {
-        "scapenet" | "hyoubu_precog_manifold" | "mitosis" | "khusyuk" | "focus_group" => {
+        "red_level_clearance" if g.effect.mode.is_some() => operations::install_focus(g),
+        "scapegoat" if g.effect.mode.is_some() => json!(null),
+        "unleash" if g.effect.site.is_some() => {
+            let id = g.servers.get(g.effect.site.unwrap()).unwrap().id;
+            json!({"id":card(id).id,"rezzed":true,"strength":card(id).strength,"subs":vec![[0,0];usize::from(card(id).printed.rows)]})
+        }
+        "secure_and_protect" => operations::install_focus(g),
+        "big_deal" if g.effect.site.is_none() => json!(null),
+        "extract"
+        | "game_over"
+        | "mutually_assured_destruction"
+        | "realloc"
+        | "touch_ups"
+        | "unleash" => json!(null),
+        "chain_reaction"
+        | "deep_dive"
+        | "scapenet"
+        | "hyoubu_precog_manifold"
+        | "mitosis"
+        | "khusyuk"
+        | "focus_group" => {
             json!(null)
         }
         "into_the_depths" if g.effect.mode == Some("install-a-program-from-the-stack") => {
@@ -149,7 +205,14 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
             .effect
             .hand
             .map_or(json!(null), |i| json!({"id":card(g.deal.corp.hand[i]).id})),
+        "spree" => json!({"id":name,"counters":{"power":g.effect.power}}),
+        "rejig" | "spark_of_inspiration" => json!(null),
+        "window_of_opportunity" if g.effect.mode.is_none() => json!(null),
+        "rigging_up" if g.effect.mode == Some("charge") => json!({"id":name}),
         "corporate_hospitality" | "rigging_up" | "scrounge" => json!(null),
+        "bahia_bands" if g.effect.mode.is_none() && g.effect.credits > 0 => {
+            json!({"id":name,"counters":{"credit":g.effect.credits}})
+        }
         "katorga_breakout" if g.run.is_some() => json!(null),
         "lie_low" if g.effect.mode.is_some() => json!(null),
         "bahia_bands" | "privileged_access" if g.effect.mode.is_some() => json!(null),
@@ -185,7 +248,9 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
             }
             None => json!(null),
         },
-        "concerto" => json!({"id":name, "counters":{"credit":g.effect.credits}}),
+        "concerto" | "aircheck" | "trick_shot" => {
+            json!({"id":name, "counters":{"credit":g.effect.credits}})
+        }
         _ => json!({"id":name}),
     }
 }
@@ -323,18 +388,29 @@ pub fn finish(g: &mut Game) {
     let terminal = g.resolving.is_some_and(|id| {
         matches!(
             card(id).id.as_str(),
-            "oppo_research" | "active_policing" | "bring_them_home"
+            "oppo_research" | "active_policing" | "bring_them_home" | "complete_image" | "big_deal"
         )
     });
     if let Some(id) = g.resolving.take() {
         if matches!(
             card(id).id.as_str(),
-            "argus_crackdown" | "napd_cordon" | "hyoubu_precog_manifold"
+            "argus_crackdown"
+                | "napd_cordon"
+                | "hyoubu_precog_manifold"
+                | "sync_rerouting"
+                | "next_activation_command"
         ) {
             g.delayed.lockdown = Some(id);
         } else if matches!(
             card(id).id.as_str(),
-            "harmony_ar_therapy" | "kakurenbo" | "hypoxia" | "ashen_epilogue" | "kompromat"
+            "harmony_ar_therapy"
+                | "kakurenbo"
+                | "hypoxia"
+                | "ashen_epilogue"
+                | "kompromat"
+                | "take_a_dive"
+                | "simulation_reset"
+                | "big_deal"
         ) {
             g.servers.removed.push(id);
         } else if card(id).side.is_corp() {
@@ -374,6 +450,20 @@ fn can_pay_run(g: &Game, server: &str) -> bool {
 }
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
+    if g.effect.dive.is_some() {
+        out.push(Action {
+            kind: "choice",
+            access: Some("leave"),
+            ..Default::default()
+        });
+        return;
+    }
+    if let Some(b) = g.effect.psi {
+        return b.options(g, out);
+    }
+    if g.effect.sync {
+        return optional(out);
+    }
     if g.effect.payment.is_some() {
         return operations::options(g, "ip_enforcement", out);
     }
@@ -549,7 +639,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 }
                 if match name {
                     "kompromat" => !server.ice.is_empty(),
-                    "jailbreak" => matches!(server.id, "hq" | "rd"),
+                    "jailbreak" | "aircheck" | "take_a_dive" => matches!(server.id, "hq" | "rd"),
                     "s_dobrado" => matches!(server.id, "hq" | "rd" | "archives"),
                     _ => true,
                 } {
@@ -583,10 +673,33 @@ fn draw_corp(g: &mut Game, count: usize) -> bool {
 }
 
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if let Some(mut b) = g.effect.psi.take() {
+        g.side = Side::Runner;
+        match b.commit(g, a)? {
+            None => g.effect.psi = Some(b),
+            Some(true) => crate::run::finish(g),
+            Some(false) => return crate::run::after_manifold(g),
+        }
+        return Ok(());
+    }
+    if std::mem::take(&mut g.effect.sync) {
+        g.phase = Phase::Initiation;
+        if a.answer.ok_or("Missing SYNC payment")? {
+            if !crate::rig::credits::pay_toll(g, 4, None)? {
+                return Err("Unsupported SYNC split funding");
+            }
+        } else if crate::identity::take_tag(g)? {
+            return Err("Unsupported SYNC tag interruption");
+        }
+        return Ok(());
+    }
     if g.effect.payment.is_some() {
         return operations::resolve(g, "ip_enforcement", a);
     }
     if g.rig.funding.is_some() {
+        if g.effect.breach.active() {
+            return breach::resolve(g, a);
+        }
         return pay_event(g, g.resolving.ok_or("Missing event")?, a.contribution);
     }
     if let Some(server) = g.effect.event_toll.take() {
@@ -1174,6 +1287,105 @@ mod tests {
             (g.side, g.phase, g.clicks[1]),
             (Side::Runner, Phase::Response, 4)
         );
+    }
+
+    #[test]
+    fn aircheck_freezes_pool_but_preserves_event_credits_and_restores_pool_at_run_end() {
+        use crate::rig::credits::{Purpose, corp_loss, money};
+        let mut g = test_game(Side::Runner, &["aircheck"], 3, 9);
+        play_first(&mut g);
+        let pool = g.credits[1];
+        pick(&mut g, |a| a.mode == Some("hq"));
+        assert_eq!(money(&g, Purpose::Other), 4);
+        corp_loss(&mut g, 5);
+        assert_eq!(g.credits[1], pool);
+        crate::run::finish(&mut g);
+        assert_eq!(money(&g, Purpose::Other), pool);
+        assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn reality_plus_resumes_a_success_event_once_without_losing_the_original_amount() {
+        let mut g = test_game(Side::Runner, &["transfer_of_wealth"], 3, 5);
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        g.credits[0] = 2;
+        play_first(&mut g);
+        to_breach(&mut g);
+        assert_eq!(
+            (g.phase, g.side, g.credits, g.tags),
+            (Phase::Identity, Side::Corp, [0, 5], 1)
+        );
+        pick(&mut g, |a| a.mode == Some("gain"));
+        assert_eq!(
+            (g.phase, g.side, g.credits, g.tags),
+            (Phase::Access, Side::Runner, [2, 9], 1)
+        );
+        pick(&mut g, |a| a.access == Some("leave"));
+        assert_eq!(g.credits, [2, 9]);
+    }
+
+    #[test]
+    fn privileged_install_precedes_the_corp_tag_reward() {
+        let mut g = test_game(Side::Runner, &["privileged_access"], 2, 6);
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        g.discard[1].push(id("daily_casts").unwrap());
+        play_first(&mut g);
+        to_breach(&mut g);
+        assert_eq!((g.phase, g.side, g.tags), (Phase::Effect, Side::Runner, 1));
+        pick(&mut g, |a| a.heap == Some(0));
+        assert_eq!(
+            (g.phase, g.side, g.rig.pieces.len()),
+            (Phase::Identity, Side::Corp, 1)
+        );
+        pick(&mut g, |a| a.mode == Some("gain"));
+        assert_eq!((g.phase, g.tags, g.credits[1]), (Phase::Response, 1, 5));
+        assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn manifold_seals_bids_then_ends_a_successful_run_before_hq_access() {
+        let mut g = test_game(Side::Runner, &[], 2, 5);
+        g.credits[0] = 5;
+        g.delayed.lockdown = id("hyoubu_precog_manifold").ok();
+        g.delayed.manifold = Some("hq");
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        to_breach(&mut g);
+        assert_eq!(g.side, Side::Corp);
+        pick(&mut g, |a| a.contribution == Some(2));
+        assert_eq!((g.side, g.credits), (Side::Runner, [5, 5]));
+        let mut tie = g.clone();
+        pick(&mut tie, |a| a.contribution == Some(2));
+        assert_eq!(tie.phase, Phase::Access);
+        pick(&mut g, |a| a.contribution == Some(1));
+        assert_eq!(
+            (g.phase, g.credits, g.success),
+            (Phase::Response, [3, 4], true)
+        );
+        assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn deep_dive_excludes_only_the_accessed_copy_and_bills_the_optional_click_once() {
+        let mut g = test_game(Side::Runner, &["deep_dive"], 2, 5);
+        g.identities[1] = id("zahya_sadeghi_versatile_smuggler").unwrap();
+        g.rig.successful_centrals = 7;
+        let ice = id("palisade").unwrap();
+        g.deal.corp.deck = vec![ice, ice];
+        play_first(&mut g);
+        pick(&mut g, |a| a.corp_other == Some(0));
+        assert!(g.run.is_none());
+        pick(&mut g, |a| a.access == Some("leave"));
+        assert_eq!(
+            menu(&g).iter().map(|a| a.corp_other).collect::<Vec<_>>(),
+            [Some(1), None]
+        );
+        assert_eq!(g.clicks[1], 1);
+        pick(&mut g, |a| a.corp_other == Some(1));
+        assert_eq!(g.clicks[1], 0);
+        pick(&mut g, |a| a.access == Some("leave"));
+        assert_eq!(g.deal.corp.deck, [ice, ice]);
+        assert!(g.run.is_none());
     }
 
     #[test]

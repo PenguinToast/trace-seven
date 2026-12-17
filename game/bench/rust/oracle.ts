@@ -21,7 +21,7 @@ import { matchups } from '../neural/decks.ts'
 import { COMPACT_PROFILE, compact, words } from './tensor.ts'
 
 type Pair = [Deck, Deck]
-type Mode = 'economy' | 'runs' | 'random'
+type Mode = 'economy' | 'runs' | 'random' | 'policy'
 type Options = { seed: string; index: number; mode: Mode; limit: number; tensors?: boolean }
 const id = (f: Face) => f.id ?? null
 
@@ -178,6 +178,7 @@ export function interventions(seed: string, entries: string[]) {
 
 export function* trace([corp, runner]: Pair, options: Options, policy?: (v: View) => number) {
   const { index, mode, limit } = options
+  if (mode === 'policy' && !policy) throw Error('Missing policy for replay')
   const seed = options.seed + '/' + index
   const chance: [number, number][] = []
   // Opening shuffles happen inside the base constructor, before subclass

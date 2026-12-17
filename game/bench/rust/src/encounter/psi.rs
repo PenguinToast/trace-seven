@@ -1,0 +1,67 @@
+//! A sealed Corp bid must not change either pool or the visible option set.
+//! Both bids are committed before either side begins paying.
+use super::*;
+use crate::rig::credits;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) enum Bid {
+    #[default]
+    Corp,
+    Runner(i16),
+    Funding(i16, i16),
+}
+
+impl Bid {
+    pub(crate) fn options(self, g: &Game, out: &mut Vec<Action>) {
+        let choice = Action {
+            kind: "choice",
+            ..Default::default()
+        };
+        if matches!(self, Self::Funding(..)) {
+            out.extend(credits::choices(g).map(|n| Action {
+                contribution: Some(n),
+                ..choice
+            }));
+        } else {
+            let available = if matches!(self, Self::Corp) {
+                g.credits[0]
+            } else {
+                credits::money(g, credits::Purpose::Other)
+            };
+            out.extend((0..=2.min(available)).map(|n| Action {
+                purpose: Some("psiBid"),
+                contribution: Some(n),
+                ..choice
+            }));
+        }
+    }
+
+    pub(crate) fn focus(self, g: &Game) -> Value {
+        if matches!(self, Self::Funding(..)) {
+            credits::focus(g, || Value::Null)
+        } else {
+            Value::Null
+        }
+    }
+
+    /// Returns Some(true) for a mismatch and None while waiting for a decision.
+    pub(crate) fn commit(&mut self, g: &mut Game, a: Action) -> Result<Option<bool>, &'static str> {
+        let n = a.contribution.ok_or("Missing psi amount")?;
+        let (corp, runner, payment) = match *self {
+            Self::Corp => {
+                *self = Self::Runner(n);
+                return Ok(None);
+            }
+            Self::Runner(corp) => {
+                g.credits[0] -= corp;
+                (corp, n, None)
+            }
+            Self::Funding(corp, runner) => (corp, runner, Some(n)),
+        };
+        if !credits::pay_toll(g, runner, payment)? {
+            *self = Self::Funding(corp, runner);
+            return Ok(None);
+        }
+        Ok(Some(corp != runner))
+    }
+}

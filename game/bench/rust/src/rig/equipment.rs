@@ -17,6 +17,8 @@ pub(super) fn memory(id: CardId) -> u8 {
         | "virtuoso"
         | "methuselah"
         | "bling"
+        | "borrowed_goods"
+        | "demolisher"
         | "marrow" => 1,
         "keiko" | "supercorridor" | "lilypad" | "endurance" => 2,
         _ => 0,
@@ -24,7 +26,6 @@ pub(super) fn memory(id: CardId) -> u8 {
 }
 
 pub(super) fn check_install(g: &Game, id: CardId) -> Result<(), &'static str> {
-    let c = card(id);
     let console = programs::matches(id, "console");
     for p in &g.rig.pieces {
         if console && programs::matches(p.id, "console") {
@@ -35,14 +36,6 @@ pub(super) fn check_install(g: &Game, id: CardId) -> Result<(), &'static str> {
                 return Err("Unsupported replacement of Madani with hosted programs");
             }
             continue;
-        }
-        match card(p.id).id.as_str() {
-            "avgustina_ivanovskaya" | "cookbook"
-                if c.kind == Kind::Program && programs::matches(id, "virus") =>
-            {
-                return Err("Unsupported virus installation trigger");
-            }
-            _ => {}
         }
     }
     Ok(())
@@ -67,6 +60,13 @@ pub(super) fn installed(
     {
         g.credits[RUNNER] += 1;
     }
+    let virus = card(id).kind == Kind::Program && programs::matches(id, "virus");
+    let first_virus = virus && g.rig.first_virus.replace(g.serial) != Some(g.serial);
+    let virus_trigger = virus
+        && g.rig.pieces.iter().enumerate().any(|(i, p)| {
+            (card(p.id).id == "cookbook" && !super::muted(g, i))
+                || (first_virus && card(p.id).id == "avgustina_ivanovskaya")
+        });
     let az = super::az_applies(g, id) && g.rig.az_discount != Some(g.serial);
     let environment = matches!(card(id).kind, Kind::Program | Kind::Hardware)
         && g.rig
@@ -84,7 +84,7 @@ pub(super) fn installed(
         && !g.deal.runner.deck.is_empty()
         && g.rig.pieces.iter().any(|p| card(p.id).id == "bling");
     let groove = g.delayed.groove.filter(|_| card(id).cost.unwrap_or(0) > 0);
-    if !environment && !az && !lily && !masterwork && !bling && groove.is_none() {
+    if !virus_trigger && !environment && !az && !lily && !masterwork && !bling && groove.is_none() {
         if card(id).id == "read_write_share" {
             super::nested::share(g, g.rig.pieces.len() - 1, false);
         } else if card(id).id == "boomerang" {
@@ -170,6 +170,8 @@ pub(super) fn installed(
             || lily && card(p.id).id == "lilypad"
             || masterwork && card(p.id).id == "masterwork_v37"
             || bling && card(p.id).id == "bling"
+            || virus && card(p.id).id == "cookbook" && !super::muted(g, n)
+            || first_virus && card(p.id).id == "avgustina_ivanovskaya"
         {
             g.rig.triggers.push(super::Trigger::Installed(n));
         }
@@ -183,7 +185,7 @@ pub(super) fn installed(
     }
     g.rig.install_triggers = Some(counters);
     super::advance_triggers(g)?;
-    if g.rig.triggers.is_empty() && g.phase != Phase::Effect {
+    if g.rig.triggers.is_empty() && g.phase != Phase::Effect && g.rig.challenge.is_none() {
         g.rig.install_triggers = None;
     }
     Ok(())
@@ -210,6 +212,10 @@ pub(super) fn resolve_install(
         } else {
             g.deal.draw(false, 1)?;
         }
+    } else if card(p.id).id == "avgustina_ivanovskaya" {
+        super::challenge::Sabotage::Avgustina.begin(g);
+    } else if card(p.id).id == "cookbook" {
+        super::challenge::cookbook(g, i);
     } else if card(p.id).id == "lilypad" {
         super::nested::lilypad(g, i);
     } else if card(p.id).id == "boomerang" {
@@ -222,7 +228,9 @@ pub(super) fn resolve_install(
             g.credits[RUNNER] += 9;
         }
     } else {
-        p.virus = counters.virus;
+        if let Some(n) = counters.virus {
+            *p.virus.get_or_insert(0) += n;
+        }
         p.power = counters.power;
         p.credit = counters.credit;
     }

@@ -6,13 +6,17 @@ use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 use serde_json::{Value, json};
 
+mod contests;
 pub(crate) mod humanoid;
 pub(crate) mod rewards;
 mod utility;
+pub(crate) use contests::{approach_psi, success_psi};
 pub(crate) use utility::{corp_trash, damage_trash, reduced_service, vovo_discount};
 
 #[derive(Clone, Copy, Debug)]
 enum Step {
+    Mahkota(Site, i16),
+    Contest(contests::State),
     Utility(utility::Choice),
     SwapIce,
     Humanoid(humanoid::Choice),
@@ -26,6 +30,8 @@ enum Step {
     Tranquility(AfterGrid),
     PhatOrder(usize),
     Tiered,
+    Tributary,
+    Sacrifice,
     PowerOrder(rewards::Agenda),
     Phat(usize),
     RezOrder(Site),
@@ -49,7 +55,14 @@ pub(crate) struct Prompt {
 }
 
 impl Prompt {
+    pub(crate) fn successful(self) -> bool {
+        matches!(self.step, Step::Sacrifice) || self.success_psi()
+    }
+
     pub fn focus(self, g: &Game) -> Value {
+        if let Step::Contest(state) = self.step {
+            return state.focus(g, self);
+        }
         if let Step::Utility(utility::Choice::Destination(hand)) = self.step {
             let id = g.deal.corp.hand[hand];
             let mut face = json!({"id":card(id).id});
@@ -144,6 +157,16 @@ pub(crate) fn active(g: &Game, server: Option<&str>, name: &str) -> bool {
     sources(g).any(|(site, p)| server.is_none_or(|s| s == site.0) && card(p.id).id == name)
 }
 
+// Snapshot before the target leaves play: Yákov can pay for his own trash.
+// Moves, cards replaced during install and retirements by game rules bypass this.
+pub(crate) fn yakov(g: &mut Game, server: &str) -> bool {
+    let pays = active(g, Some(server), "yakov_erikovich_avdakov");
+    if pays {
+        g.credits[0] += 2;
+    }
+    pays
+}
+
 pub(crate) fn magistrate(g: &Game) -> i16 {
     if active(g, None, "magistrate_revontulet") {
         3
@@ -233,12 +256,67 @@ pub(crate) fn rez(g: &mut Game, site: Site, fee: i16) -> Result<(), &'static str
     reveal(g, site, fee)
 }
 
-fn reveal(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static str> {
+fn reveal(g: &mut Game, site: Site, fee: i16) -> Result<(), &'static str> {
     let id = g.servers.get(site).unwrap().id;
     let c = card(id);
     if c.kind == Kind::Asset && fee > 0 && grid_funds(g, site.0) > 0 {
-        return Err("Unsupported Mahkota rez funding");
+        return mahkota(g, site, fee);
     }
+    reveal_paid(g, site, fee)
+}
+
+fn split(g: &Game, source: Site, fee: i16) -> std::ops::RangeInclusive<i16> {
+    let limit = i16::from(g.servers.get(source).unwrap().credit).min(fee);
+    (fee - g.credits[0]).max(0)..=limit
+}
+
+pub(crate) fn mahkota(g: &mut Game, target: Site, fee: i16) -> Result<(), &'static str> {
+    let mut grids = sources(g).filter(|(site, p)| {
+        site.0 == target.0 && card(p.id).id == "mahkota_langit_grid" && p.credit > 0
+    });
+    let (source, p) = grids.next().ok_or("Missing grid credits")?;
+    let id = p.id;
+    if grids.next().is_some() || g.phase.window().is_none() {
+        return Err("Unsupported simultaneous Mahkota funding");
+    }
+    drop(grids);
+    let range = split(g, source, fee);
+    if range.is_empty() {
+        return Err("Cannot afford Mahkota rez");
+    }
+    if range.start() == range.end() {
+        return pay_grid(g, source, target, fee, *range.start());
+    }
+    Prompt {
+        id,
+        site: Some(source),
+        first: None,
+        resume: g.phase,
+        step: Step::Mahkota(target, fee),
+    }
+    .open(g);
+    Ok(())
+}
+
+fn pay_grid(
+    g: &mut Game,
+    source: Site,
+    target: Site,
+    fee: i16,
+    n: i16,
+) -> Result<(), &'static str> {
+    g.servers.get_mut(source).unwrap().credit -= n as u8;
+    if target.1 {
+        g.credits[0] -= fee - n;
+        crate::approach::finish_rez(g, target, true)
+    } else {
+        reveal_paid(g, target, fee - n)
+    }
+}
+
+fn reveal_paid(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static str> {
+    let id = g.servers.get(site).unwrap().id;
+    let c = card(id);
     let previous = if c.unique {
         sources(g).find(|(_, p)| p.id == id).map(|(s, _)| s)
     } else {
@@ -288,6 +366,7 @@ fn reveal(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static str> {
         | "vaporframe_fabricator"
         | "vera_ivanovna_shuyskaya"
         | "vovo_ozetti"
+        | "yakov_erikovich_avdakov"
         | "ganked"
         | "flagship"
         | "front_company"
@@ -608,16 +687,14 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         if name == "humanoid_resources" {
             g.clicks[0] -= 3;
-            g.servers.remove_root(site, true);
-            g.archive(id, true);
+            trash_installed(g, site);
             if !crate::identity::ob::pause(g, id) {
                 humanoid::after_trash(g, id);
             }
             return Ok(());
         }
         if name == "bass_ch1r180g4" {
-            g.servers.remove_root(site, true);
-            g.archive(id, true);
+            trash_installed(g, site);
             g.clicks[0] -= 1;
             if !crate::identity::ob::pause(g, id) {
                 g.clicks[0] += 2;
@@ -719,6 +796,12 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         "charlotte_cacador" | "cybersand_harvester" => Step::Recycle,
         _ => return Err("Unsupported Corp paid ability"),
     };
+    if matches!(
+        name,
+        "cybersand_harvester" | "charlotte_cacador" | "mavirus"
+    ) {
+        yakov(g, site.0);
+    }
     g.servers.remove_root(site, true);
     g.passed = false;
     if name == "cybersand_harvester" {
@@ -945,6 +1028,24 @@ pub(crate) fn hand_penalty(g: &Game) -> usize {
 
 pub(crate) fn run_start(g: &mut Game) -> Result<(), &'static str> {
     let first = g.servers.first_run.replace(g.serial) != Some(g.serial);
+    let tributary = if first {
+        let mut ice = g
+            .servers
+            .iter()
+            .flat_map(|s| {
+                s.ice.iter().enumerate().filter_map(move |(i, p)| {
+                    (p.rezzed && card(p.id).id == "tributary").then_some((s.id, true, i))
+                })
+            })
+            .filter(|&site| !crate::rig::hosts::attached(g, site, "hush"));
+        let site = ice.next();
+        if site.is_some() && (ice.next().is_some() || active(g, None, "tiered_subscription")) {
+            return Err("Unsupported simultaneous Tributary run-start triggers");
+        }
+        site
+    } else {
+        None
+    };
     // Archives is tracked separately, even if the asset was unrezzed or
     // protected at the time of that turn's first Archives run.
     if g.run.as_ref().is_some_and(|r| r.server == "archives")
@@ -958,6 +1059,7 @@ pub(crate) fn run_start(g: &mut Game) -> Result<(), &'static str> {
             .count();
         if n > 0 {
             if n > 1
+                || tributary.is_some()
                 || (first && active(g, None, "tiered_subscription"))
                 || g.rig.pieces.iter().any(|p| {
                     matches!(
@@ -978,6 +1080,7 @@ pub(crate) fn run_start(g: &mut Game) -> Result<(), &'static str> {
         .filter(|(_, p)| card(p.id).id == "tiered_subscription")
         .map(|(site, _)| site)
         .collect();
+    g.servers.subscriptions.extend(tributary);
     Ok(())
 }
 
@@ -995,8 +1098,19 @@ pub(crate) fn subscription_order(g: &mut Game) -> Result<(), &'static str> {
             step: Step::Tiered,
         }
         .open(g);
-    } else if g.servers.subscriptions.pop().is_some() {
-        g.credits[0] += 1;
+    } else if let Some(site) = g.servers.subscriptions.pop() {
+        if site.1 {
+            Prompt {
+                id: g.servers.get(site).unwrap().id,
+                site: Some(site),
+                resume: Phase::Initiation,
+                first: None,
+                step: Step::Tributary,
+            }
+            .open(g);
+        } else {
+            g.credits[0] += 1;
+        }
     }
     Ok(())
 }
@@ -1030,10 +1144,53 @@ pub(crate) fn cayambe(g: &mut Game) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Sacrifice Zone Expansion is faceup without being rezzed. A decline does
+/// not consume its once-per-turn payment. Track each installed copy.
+pub(crate) fn sacrifice(g: &mut Game) -> Result<bool, &'static str> {
+    let server = g.run.as_ref().unwrap().server;
+    let mut candidate = None;
+    for s in g.servers.iter().filter(|s| s.id != server) {
+        for (i, p) in s.root.iter().enumerate() {
+            if p.advancement > 0
+                && p.extra.sacrifice != Some(g.serial)
+                && card(p.id).id == "sacrifice_zone_expansion"
+                && candidate.replace(((s.id, false, i), p.id)).is_some()
+            {
+                return Err("Unsupported simultaneous Sacrifice Zone Expansion triggers");
+            }
+        }
+    }
+    let Some((site, id)) = candidate else {
+        return Ok(false);
+    };
+    if active(g, Some(server), "adrian_seis")
+        || active(g, Some(server), "daily_quest")
+        || active(g, None, "reduced_service")
+        || (card(g.identities[0]).id == "pravdivost_consulting_political_solutions"
+            && g.identity.corp_used != Some(g.serial))
+        || g.delayed
+            .lockdown
+            .is_some_and(|id| card(id).id == "argus_crackdown")
+    {
+        return Err("Unsupported simultaneous Sacrifice Zone Expansion success triggers");
+    }
+    Prompt {
+        id,
+        site: Some(site),
+        first: None,
+        step: Step::Sacrifice,
+        resume: Phase::ApproachServer,
+    }
+    .open(g);
+    Ok(true)
+}
+
 pub(crate) fn success(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
     utility::central_success(g, server)?;
-    if active(g, Some(server), "adrian_seis") {
-        return Err("Unsupported Adrian Seis psi");
+    if active(g, Some(server), "adrian_seis")
+        && (active(g, Some(server), "daily_quest") || active(g, None, "reduced_service"))
+    {
+        return Err("Unsupported simultaneous Adrian Seis success triggers");
     }
     if active(g, Some(server), "daniela_jorge_inacio") {
         return Err("Unsupported Daniela access cost");
@@ -1042,7 +1199,9 @@ pub(crate) fn success(g: &mut Game, server: &'static str) -> Result<(), &'static
         if g.phase == Phase::Trigger {
             return Err("Unsupported Daily Quest success ordering");
         }
-        g.credits[1] += 2;
+        if !crate::identity::defer_quest(g, server) {
+            g.credits[1] += 2;
+        }
     }
     g.servers
         .last_success
@@ -1076,7 +1235,7 @@ pub(crate) fn anoetic(g: &mut Game, server: &str, tolls: usize) -> Result<bool, 
     Ok(true)
 }
 
-fn installed(g: &Game) -> impl Iterator<Item = (Site, CardId)> + '_ {
+pub(crate) fn installed(g: &Game) -> impl Iterator<Item = (Site, CardId)> + '_ {
     g.servers.iter().flat_map(|s| {
         [(true, &s.ice), (false, &s.root)]
             .into_iter()
@@ -1110,6 +1269,23 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
         ..Action::default()
     };
     match p.step {
+        Step::Contest(s) => return s.choices(g, out),
+        Step::Mahkota(_, fee) => {
+            out.extend(split(g, p.site.unwrap(), fee).rev().map(|n| Action {
+                kind: "choice",
+                contribution: Some(n),
+                ..Default::default()
+            }));
+            return;
+        }
+        Step::Tributary | Step::Sacrifice => {
+            out.extend([true, false].map(|b| Action {
+                kind: "choice",
+                answer: Some(b),
+                ..Default::default()
+            }));
+            return;
+        }
         Step::Utility(q) => return utility::choices(g, p, q, out),
         Step::SwapIce => {
             for s in g.servers.iter() {
@@ -1368,11 +1544,8 @@ fn recycle(g: &mut Game, p: Prompt) -> Result<(), &'static str> {
 // moves to the top of R&D before the shared Fisher-Yates shuffle.
 fn shuffle(g: &mut Game, p: Prompt, second: Option<usize>) -> Result<(), &'static str> {
     let moon = card(p.id).id == "moon_pool";
-    if moon
-        && (p.first.is_some() || second.is_some())
-        && card(g.identities[0]).id == "hyoubu_institute_absolute_clarity"
-    {
-        return Err("Unsupported identity reveal trigger");
+    if moon && (p.first.is_some() || second.is_some()) {
+        crate::identity::reveal(g);
     }
     let mut agendas = 0;
     for i in selected(p.first, second) {
@@ -1424,6 +1597,7 @@ pub(crate) fn uninstall(g: &mut Game, site: Site) -> Installed {
 }
 
 pub(crate) fn trash_installed(g: &mut Game, site: Site) -> Installed {
+    yakov(g, site.0);
     let old = uninstall(g, site);
     g.archive(old.id, old.rezzed || old.faceup());
     old
@@ -1452,6 +1626,36 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Err("Invalid root choice");
     }
     match p.step {
+        Step::Contest(s) => return s.answer(g, p, a),
+        Step::Mahkota(target, fee) => {
+            p.restore(g);
+            return pay_grid(g, p.site.unwrap(), target, fee, a.contribution.unwrap());
+        }
+        Step::Sacrifice => {
+            p.restore(g);
+            g.side = Side::Runner;
+            if a.answer == Some(true) {
+                let card = g
+                    .servers
+                    .get_mut(p.site.unwrap())
+                    .ok_or("Missing Sacrifice Zone Expansion")?;
+                card.extra.sacrifice = Some(g.serial);
+                card.advancement -= 1;
+                card.extra.spent_advancement = true;
+                crate::encounter::reactions::meat(g, 1, crate::encounter::Resume::Unsupported)?;
+            }
+            if g.winner.is_some() {
+                return Ok(());
+            }
+            return crate::run::after_sacrifice(g);
+        }
+        Step::Tributary => {
+            p.restore(g);
+            g.side = Side::Runner;
+            if a.answer == Some(true) {
+                crate::approach::outermost(g, p.site.unwrap())?;
+            }
+        }
         Step::Utility(q) => return utility::answer(g, p, q, a),
         Step::SwapIce => {
             g.clicks[0] -= 1;
@@ -1583,15 +1787,13 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             if card(g.rig.pieces[i].id).id == "madani" {
                 return Err("Unsupported Working Prototype hosted cards");
             }
-            crate::rig::trash_source(g, i);
+            crate::rig::lose_to_corp(g, i);
             let id = g.discard[1].pop().unwrap();
             g.deal.runner.deck.insert(0, id);
             p.restore(g);
         }
         Step::Recall => {
-            if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
-                return Err("Unsupported identity reveal trigger");
-            }
+            crate::identity::reveal(g);
             g.servers.get_mut(p.site.unwrap()).unwrap().power -= 1;
             g.run.as_mut().unwrap().protected.push(a.id.unwrap());
             p.restore(g);
@@ -1706,6 +1908,24 @@ mod tests {
             .find(|a| test(a))
             .unwrap_or_else(|| panic!("{menu:?}"));
         g.apply(*action).unwrap();
+    }
+
+    #[test]
+    fn yakov_pays_only_for_active_local_trash_including_himself() {
+        let mut g = remote(&["yakov_erikovich_avdakov"]);
+        let site = ("remote1", false, 0);
+        let before = g.credits[0];
+        assert!(!yakov(&mut g, "hq"));
+        let mut dormant = g.clone();
+        dormant.servers.get_mut(site).unwrap().rezzed = false;
+        trash_installed(&mut dormant, site);
+        assert_eq!(dormant.credits[0], before);
+        let mut moved = g.clone();
+        uninstall(&mut moved, site);
+        assert_eq!(moved.credits[0], before);
+        trash_installed(&mut g, site);
+        assert_eq!(g.credits[0], before + 2);
+        assert_eq!(g.discard[0].len(), 1);
     }
 
     #[test]

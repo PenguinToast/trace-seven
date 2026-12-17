@@ -4,6 +4,7 @@ use super::*;
 use crate::servers;
 pub(crate) mod contest;
 mod installs;
+mod selection;
 pub(super) use installs::{begin_recovery, install_focus};
 #[cfg(test)]
 mod tests;
@@ -26,6 +27,7 @@ pub(super) fn after_commandment(g: &mut Game, first: bool) {
 
 pub(super) fn supported(name: &str) -> bool {
     installs::supported(name)
+        || selection::supported(name)
         || matches!(
             name,
             "nonequivalent_exchange"
@@ -56,6 +58,8 @@ pub(super) fn supported(name: &str) -> bool {
                 | "digital_rights_management"
                 | "active_policing"
                 | "napd_cordon"
+                | "next_activation_command"
+                | "sync_rerouting"
                 | "bigger_picture"
                 | "scapenet"
                 | "sudden_commandment"
@@ -140,6 +144,9 @@ fn return_grip(g: &mut Game, count: usize) {
 }
 
 pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
+    if selection::supported(name) {
+        return selection::play(g, name);
+    }
     match name {
         "bring_them_home" => {
             return_grip(g, 2);
@@ -164,7 +171,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             }
             return Ok(());
         }
-        "argus_crackdown" | "napd_cordon" => {}
+        "argus_crackdown" | "napd_cordon" | "next_activation_command" | "sync_rerouting" => {}
         "armed_asset_protection" => {
             let mut types = 0u16;
             for (&id, &public) in g.discard[0].iter().zip(&g.archives_public) {
@@ -397,7 +404,8 @@ pub(crate) fn after_corp_install(g: &mut Game) -> Result<(), &'static str> {
     if g.phase == Phase::Replace || g.phase == Phase::Identity && g.identity.bangun.is_some() {
         return Ok(());
     }
-    let single = installs::supported(name) || name == "pivot";
+    let single = installs::supported(name)
+        || matches!(name, "pivot" | "red_level_clearance" | "secure_and_protect");
     if !single
         && !matches!(
             name,
@@ -418,6 +426,16 @@ pub(crate) fn after_corp_install(g: &mut Game) -> Result<(), &'static str> {
         return Ok(());
     }
     if single {
+        if name == "red_level_clearance" {
+            selection::clearance(g);
+            return Ok(());
+        }
+        if name == "secure_and_protect" {
+            let site = installs::latest(g)?;
+            g.servers.get_mut(site).unwrap().seen = true;
+            finish(g);
+            return Ok(());
+        }
         return installs::installed(g, name);
     }
     if name == "greasing_the_palm" && g.tags > 0 {
@@ -563,6 +581,9 @@ fn business(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
+    if selection::supported(name) {
+        return selection::options(g, name, out);
+    }
     let pick = Action {
         kind: "select",
         ..Default::default()
@@ -808,6 +829,9 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
 }
 
 pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'static str> {
+    if selection::supported(name) {
+        return selection::resolve(g, name, a);
+    }
     match name {
         _ if installs::supported(name) || name == "pivot" && g.effect.mode.is_some() => {
             return installs::resolve(g, name, a);

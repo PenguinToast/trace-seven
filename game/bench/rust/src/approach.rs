@@ -3,9 +3,40 @@ use crate::catalog::{Side, card};
 use crate::game::{Action, Game, Phase};
 use crate::servers::{Installed, Site};
 use serde_json::Value;
+pub(crate) mod barrier;
 pub(crate) mod harmonic;
 pub(crate) mod sacrifice;
 pub(crate) use sacrifice::AfterTrash;
+
+/// Moving an installed copy retains its identity, hosted cards and counters.
+pub(crate) fn outermost(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    let server = g.run.as_ref().ok_or("Missing run")?.server;
+    let origin = g
+        .servers
+        .sites
+        .iter_mut()
+        .find(|s| s.id == site.0)
+        .ok_or("Missing Tributary server")?;
+    let ice = origin.ice.remove(site.2);
+    let dest = g.servers.sites.iter_mut().find(|s| s.id == server).unwrap();
+    let target = (server, true, dest.ice.len());
+    dest.ice.push(ice);
+    g.run.as_mut().unwrap().position = dest.ice.len();
+    for p in &mut g.rig.pieces {
+        if p.host == Some(site) {
+            p.host = Some(target);
+        } else if let Some((id, _, k)) = &mut p.host
+            && *id == site.0
+            && *k > site.2
+        {
+            *k -= 1;
+        }
+    }
+    g.servers
+        .sites
+        .retain(|s| !s.id.starts_with("remote") || !s.root.is_empty() || !s.ice.is_empty());
+    Ok(())
+}
 
 /// Tao and ezaM exchange whole pieces with their hosted programs attached.
 pub(crate) fn swap_ice(g: &mut Game, first: Site, second: Site) {
@@ -24,6 +55,9 @@ pub(crate) fn swap_ice(g: &mut Game, first: Site, second: Site) {
 
 pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if crate::rig::hosts::attached(g, site, "hush") {
+        if card(g.servers.get(site).unwrap().id).id == "piranhas" {
+            return Err("Unsupported suppressed liability on Piranhas rez");
+        }
         if !crate::rig::hosts::suppressible(g.servers.get(site).ok_or("Missing rezzed ice")?.id) {
             return Err("Unsupported suppression on rez with Hush");
         }
@@ -38,6 +72,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     }
     match name {
         "envelopment" => p.power = 4,
+        "cloud_eater" => p.extra.cloud_eater_rez = Some(g.serial),
         "trebuchet" => {
             if crate::identity::editorial::available(g) {
                 return Err("Unsupported Trebuchet publicity prevention");
@@ -120,13 +155,25 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             }
         }
         "ablative_barrier"
-            if g.points.iter().any(|&x| x >= 3)
+            if g.run
+                .as_ref()
+                .is_some_and(|r| !r.ended && r.server == site.0)
+                && g.points.iter().any(|&x| x >= 3)
                 && g.deal.corp.hand.iter().chain(&g.discard[0]).any(|&id| {
                     card(id).kind != crate::catalog::Kind::Agenda
                         && crate::servers::can_install(g, id)
                 }) =>
         {
-            return Err("Unsupported Ablative Barrier install");
+            if !matches!(g.phase, Phase::ApproachIce | Phase::Agenda)
+                || crate::servers::roots::active(g, None, "cybersand_harvester")
+                || crate::servers::roots::active(g, None, "working_prototype")
+            {
+                return Err("Unsupported simultaneous Ablative Barrier rez");
+            }
+            g.servers.rez_offer = Some(site);
+            if g.phase != Phase::Agenda {
+                g.phase = Phase::IceRez;
+            }
         }
         "klevetnik" if g.rig.has_kind(crate::catalog::Kind::Resource) => {
             if g.phase != Phase::ApproachIce
@@ -159,6 +206,9 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
 }
 
 pub(crate) fn rez_focus(g: &Game) -> Value {
+    if let Some(source) = g.servers.barrier_source {
+        return barrier::focus(g, source);
+    }
     if let Some(slot) = g.run.as_ref().and_then(|r| r.pass_click) {
         return crate::rig::credits::installed_focus(g, slot);
     }
@@ -211,6 +261,9 @@ pub(crate) fn rez_options(g: &Game, out: &mut Vec<Action>) {
         return;
     }
     let site = g.servers.rez_offer.unwrap();
+    if card(g.servers.get(site).unwrap().id).id == "ablative_barrier" {
+        return barrier::options(g, site, out);
+    }
     if harmonic::options(g, &card(g.servers.get(site).unwrap().id).id, out) {
         return;
     }
@@ -329,6 +382,9 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Ok(());
     }
     let site = g.servers.rez_offer.unwrap();
+    if card(g.servers.get(site).unwrap().id).id == "ablative_barrier" {
+        return barrier::choose(g, site, a);
+    }
     if matches!(
         card(g.servers.get(site).unwrap().id).id.as_str(),
         "wave" | "bloop"
@@ -464,11 +520,6 @@ pub fn inward(g: &mut Game) -> Result<(), &'static str> {
     } else {
         Phase::Inward
     };
-    if g.phase == Phase::ApproachServer
-        && crate::servers::roots::active(g, Some(g.run.as_ref().unwrap().server), "letheia_nisei")
-    {
-        return Err("Unsupported Letheia Nisei psi");
-    }
     if g.phase == Phase::ApproachServer {
         return crate::servers::roots::cayambe(g);
     }
@@ -548,7 +599,7 @@ fn liability(g: &Game, site: Site) -> bool {
     )
 }
 
-fn finish_rez(g: &mut Game, site: Site, publicity: bool) -> Result<(), &'static str> {
+pub(crate) fn finish_rez(g: &mut Game, site: Site, publicity: bool) -> Result<(), &'static str> {
     if liability(g, site) {
         if publicity {
             if crate::identity::editorial::gain(
@@ -573,10 +624,13 @@ pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
             return Err("Invalid ice rez quote");
         }
         crate::servers::check_ice_rez(g, action.id.unwrap())?;
-        if action.credit_cost.unwrap() > 0 && crate::servers::roots::grid_funds(g, site.0) > 0 {
-            return Err("Unsupported Mahkota rez funding");
-        }
         g.passed = false;
+        if action.credit_cost.unwrap() > 0 && crate::servers::roots::grid_funds(g, site.0) > 0 {
+            if liability(g, site) && g.tags > 0 || card(action.id.unwrap()).id == "bloop" {
+                return Err("Unsupported additional cost during Mahkota rez");
+            }
+            return crate::servers::roots::mahkota(g, site, action.credit_cost.unwrap());
+        }
         if liability(g, site) && g.tags > 0 || card(action.id.unwrap()).id == "bloop" {
             g.phase = Phase::IceRez;
             g.servers.rez_offer = Some(site);
@@ -688,6 +742,118 @@ mod tests {
         pass(&mut g);
         pass(&mut g);
         g
+    }
+
+    #[test]
+    fn barry_installs_before_corp_rez_reactions_or_declines_without_spending_a_click() {
+        let mut g = approach(false);
+        let site = ("rd", true, 1);
+        *g.servers.get_mut(site).unwrap() = installed("envelopment");
+        g.identities[1] = crate::catalog::id("barry_baz_wong_tri_maf_veteran").unwrap();
+        let hardware = crate::catalog::id("hermes").unwrap();
+        g.deal.runner.hand = vec![crate::catalog::id("mayfly").unwrap(), hardware];
+        g.credits[0] = 20;
+        let before = (g.clicks[1], g.credits[1]);
+        pass(&mut g);
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.kind == "rez" && a.site == Some(site))
+            .unwrap();
+        g.apply(rez).unwrap();
+        assert_eq!(g.servers.get(site).unwrap().power, 0);
+        assert_eq!(g.side, Side::Runner);
+        let choices = menu(&g);
+        assert_eq!(choices.len(), 2);
+        assert_eq!(choices[0].hand, Some(1));
+        for a in choices {
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            assert_eq!(branch.side, Side::Corp);
+            assert_eq!(branch.phase, Phase::ApproachIce);
+            assert_eq!(branch.clicks[1], before.0);
+            assert_eq!(branch.credits[1], before.1 - a.credit_cost.unwrap_or(0));
+            assert_eq!(branch.servers.get(site).unwrap().power, 4);
+            assert_eq!(
+                branch.deal.runner.hand.contains(&hardware),
+                a.mode == Some("decline")
+            );
+        }
+    }
+
+    #[test]
+    fn mahkota_defers_rez_only_when_the_corp_can_choose_the_allocation() {
+        let mut g = approach(false);
+        let mut grid = installed("mahkota_langit_grid");
+        grid.rezzed = true;
+        grid.credit = 2;
+        g.servers.sites[1].root.push(grid);
+        let site = ("rd", true, 1);
+        *g.servers.get_mut(site).unwrap() = installed("ballista");
+        pass(&mut g);
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.kind == "rez" && a.site == Some(site))
+            .unwrap();
+        let mut tight = g.clone();
+        tight.credits[0] = 3;
+        tight.apply(rez).unwrap();
+        assert_eq!(tight.credits[0], 0);
+        assert_eq!(tight.servers.sites[1].root[0].credit, 0);
+        assert!(tight.servers.get(site).unwrap().rezzed);
+        g.apply(rez).unwrap();
+        assert!(!g.servers.get(site).unwrap().rezzed);
+        let choices = menu(&g);
+        assert_eq!(
+            choices
+                .iter()
+                .filter_map(|a| a.contribution)
+                .collect::<Vec<_>>(),
+            [2, 1, 0]
+        );
+        g.apply(choices[1]).unwrap();
+        assert_eq!(g.credits[0], 2);
+        assert_eq!(g.servers.sites[1].root[0].credit, 1);
+        assert!(g.servers.get(site).unwrap().rezzed);
+        assert_eq!((g.phase, g.side), (Phase::ApproachIce, Side::Corp));
+    }
+
+    #[test]
+    fn ablative_barrier_waives_the_click_but_quotes_other_servers_ice_costs() {
+        let mut g = approach(false);
+        g.points[1] = 3;
+        g.deal.corp.hand = vec![
+            crate::catalog::id("offworld_office").unwrap(),
+            crate::catalog::id("ping").unwrap(),
+        ];
+        let site = ("rd", true, 1);
+        *g.servers.get_mut(site).unwrap() = installed("ablative_barrier");
+        pass(&mut g);
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.kind == "rez" && a.site == Some(site))
+            .unwrap();
+        g.apply(rez).unwrap();
+        let before = g.credits[0];
+        assert_eq!(menu(&g).len(), 2);
+        assert_eq!(menu(&g)[0].hand, Some(1));
+        g.apply(menu(&g)[0]).unwrap();
+        assert!(!menu(&g).iter().any(|a| a.server == Some("rd")));
+        let choice = menu(&g)
+            .into_iter()
+            .find(|a| a.server == Some("archives"))
+            .unwrap();
+        assert_eq!(choice.credit_cost, Some(1));
+        g.apply(choice).unwrap();
+        assert_eq!(g.phase, Phase::Replace);
+        assert_eq!(g.credits[0], before);
+        let keep = menu(&g)
+            .into_iter()
+            .find(|a| a.mode == Some("decline"))
+            .unwrap();
+        g.apply(keep).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::ApproachIce, Side::Corp));
+        assert_eq!(g.credits[0], before - 1);
+        assert_eq!(g.servers.sites[2].ice.len(), 2);
     }
 
     #[test]

@@ -2,6 +2,45 @@
 //! from private, sorted search results and from the remaining R&D deck.
 use super::*;
 
+pub(super) fn second_options(g: &Game, out: &mut Vec<Action>) {
+    if g.effect.mode == Some("remote-confirm") {
+        out.extend([true, false].map(|answer| Action {
+            kind: "choice",
+            answer: Some(answer),
+            ..Default::default()
+        }));
+    } else {
+        for s in g.servers.iter() {
+            if s.id.starts_with("remote") && crate::servers::roots::can_run(g, s.id) {
+                out.push(choice(s.id, Some("run")));
+            }
+        }
+    }
+}
+pub(super) fn second(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let mut actions = vec![];
+    second_options(g, &mut actions);
+    if !actions.contains(&a) {
+        return Err("Invalid second run choice");
+    }
+    if let Some(yes) = a.answer {
+        if yes {
+            g.effect.mode = Some("remote-run");
+        } else {
+            g.effect.mode = None;
+            crate::run::finish(g);
+        }
+        Ok(())
+    } else {
+        let server = a.mode.ok_or("Missing remote server")?;
+        if crate::identity::run_cost(g, server) > 0 {
+            return Err("Unsupported remote event toll between runs");
+        }
+        g.effect.mode = None;
+        crate::run::second_run(g, server)
+    }
+}
+
 pub(super) fn costs(g: &Game, out: &mut Vec<Action>) {
     if !g.effect.aside.is_empty() {
         let offset = crate::run::other_cards(g, Side::Corp).count() - g.effect.aside.len();

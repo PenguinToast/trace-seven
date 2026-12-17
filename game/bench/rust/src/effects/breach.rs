@@ -42,6 +42,11 @@ pub(crate) fn begin(g: &mut Game) -> Result<(), &'static str> {
             // ordered independently, and each spends only its own power.
             let source = match (card(p.id).id.as_str(), server) {
                 ("manuel_lattes_de_moura", _) if g.tags > 0 => Source::Extra(slot),
+                ("beatriz_friere_gonzalez", "rd")
+                    if run.server == "hq" && g.rig.run_source == Some(slot) =>
+                {
+                    Source::Extra(slot)
+                }
                 ("eru_ayase_pessoa", "rd")
                     if run.server == "archives" && g.points.iter().any(|&n| n >= 3) =>
                 {
@@ -100,10 +105,7 @@ fn next(g: &mut Game, mut selected: Option<Source>) -> Result<(), &'static str> 
             if g.rig.pieces[i].cupellation.is_none() {
                 continue;
             }
-            if g.run.as_ref().unwrap().credits > 0 || extra > 0 {
-                return Err("Unsupported Cupellation breach run credit payment");
-            }
-            if g.credits[1] == 0 {
+            if g.credits[1] + g.run.as_ref().unwrap().credits + extra == 0 {
                 continue;
             }
         }
@@ -168,11 +170,29 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             let power = p.power.as_mut().ok_or("Missing breach power")?;
             *power = power.checked_sub(n).ok_or("Insufficient breach power")?;
             g.run.as_mut().unwrap().central += usize::from(n);
-        } else if a.answer.ok_or("Missing breach decision")? {
+        } else if g.rig.funding.is_some() || a.answer.ok_or("Missing breach decision")? {
             match s {
                 Source::Power { .. } | Source::Extra(_) => unreachable!(),
                 Source::Mercury => crate::identity::mercury_bonus(g)?,
                 Source::Cupellation(i) => {
+                    let n = g.rig.pieces.len();
+                    let paid = crate::rig::credits::pay(
+                        g,
+                        crate::rig::credits::Purpose::Ability,
+                        1,
+                        a.contribution,
+                    )?;
+                    if g.rig.shackleton.is_some()
+                        || !g.rig.spend_order.is_empty()
+                        || n != g.rig.pieces.len()
+                    {
+                        return Err("Unsupported nested or depleting Cupellation payment");
+                    }
+                    let q = &mut g.effect.breach;
+                    if !paid {
+                        q.asking = Some(s);
+                        return Ok(());
+                    }
                     for p in &mut q.pending {
                         match p {
                             Source::Extra(k)
@@ -185,7 +205,6 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                             _ => {}
                         }
                     }
-                    g.credits[1] -= 1;
                     crate::rig::trash_source(g, i);
                     g.run.as_mut().unwrap().central += 2;
                 }

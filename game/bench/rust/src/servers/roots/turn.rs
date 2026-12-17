@@ -141,6 +141,11 @@ pub(in crate::servers) fn forget(g: &mut Game, site: Site) {
 }
 
 pub(crate) fn start(g: &mut Game) -> Result<(), &'static str> {
+    for p in g.servers.sites.iter_mut().flat_map(|s| &mut s.root) {
+        if p.rezzed && card(p.id).id == "mahkota_langit_grid" {
+            p.credit = p.credit.max(2);
+        }
+    }
     collect(g, false)?;
     advance(g)
 }
@@ -486,15 +491,14 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
         "lycian_multi_munition" => derez_lycian(g, s),
         "descent" => ask(g, p, Question::Descent),
         "envelopment" => {
-            let c = &mut g.servers.get_mut(s).unwrap().power;
-            *c = c.saturating_sub(1);
+            let ice = g.servers.get_mut(s).unwrap();
+            ice.power = ice.power.saturating_sub(1);
+            ice.extra.spent_power = true;
         }
         "refuge_campaign" => g.credits[0] += 2,
         "public_health_portal" => {
-            if !g.deal.corp.deck.is_empty()
-                && card(g.identities[0]).id == "hyoubu_institute_absolute_clarity"
-            {
-                return Err("Unsupported identity reveal trigger");
+            if !g.deal.corp.deck.is_empty() {
+                crate::identity::reveal(g);
             }
             g.credits[0] += 2;
         }
@@ -905,9 +909,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
             }
         }
         Question::Reveal if yes => {
-            if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
-                return Err("Unsupported identity reveal trigger");
-            }
+            crate::identity::reveal(g);
             g.credits[0] += 2;
         }
         Question::CashOut if yes => {
@@ -964,9 +966,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
         }
         Question::Operation => {
             if let Some(i) = a.stack_slot {
-                if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
-                    return Err("Unsupported identity reveal trigger");
-                }
+                crate::identity::reveal(g);
                 g.deal.corp.hand.push(g.deal.corp.deck.remove(i));
             }
             shuffle_deck(g);

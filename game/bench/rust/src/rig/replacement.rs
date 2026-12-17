@@ -20,9 +20,12 @@ pub(crate) fn begin(g: &mut Game) -> Result<bool, &'static str> {
     let Some(i) = g.rig.run_source else {
         return Ok(false);
     };
+    if muted(g, i) {
+        return Ok(false);
+    }
     let r = g.run.as_mut().unwrap();
     match (card(g.rig.pieces[i].id).id.as_str(), r.server) {
-        ("eru_ayase_pessoa", "archives") => {
+        ("eru_ayase_pessoa", "archives") | ("beatriz_friere_gonzalez", "hq") => {
             r.breach_server = Some("rd");
             r.roots.clear();
             let rd = g.servers.iter().find(|s| s.id == "rd").unwrap();

@@ -96,11 +96,15 @@ fn phase(key: &str) -> i16 {
 /// the timing point where that choice interrupted it. Shared with the oracle
 /// verifier so the projected timing it checks is the one a policy observes.
 pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
-    if run.other_root.is_some() || g.effect.aside_access {
+    if run.other_root.is_some()
+        || g.effect.aside_access
+        || g.servers.prompt.is_some_and(|p| p.successful())
+    {
         return "success";
     }
     match g.phase {
         Phase::EncounterIce if run.encounter.is_none() => "movement",
+        Phase::EncounterChoice if crate::encounter::resolving_pass(g) => "movement",
         Phase::EncounterChoice | Phase::Break => "encounter-ice",
         Phase::Damage => g.damage.as_ref().unwrap().run_phase(),
         Phase::Replace if crate::encounter::placing(g) => "encounter-ice",
@@ -112,6 +116,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         Phase::ApproachIce if crate::approach::vacant(g) => "movement",
         _ if g.servers.rez_offer.is_some() && g.phase != Phase::Agenda => "approach-ice",
         Phase::BreakerFunding => match crate::breakers::funding_phase(g) {
+            Phase::EncounterIce if run.encounter.is_none() => "movement",
             Phase::ApproachIce if crate::approach::vacant(g) => "movement",
             phase => phase.name(),
         },
@@ -122,7 +127,12 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         Phase::Toll => "approach-server",
         Phase::Identity => crate::identity::run_phase(g),
         _ if g.identity.ob.is_some() => crate::identity::run_phase(g),
-        Phase::RigChoice | Phase::Program => crate::rig::choice_phase(g),
+        // Trashing the encountered ice changes the run immediately. The
+        // paid window and its nested prompts still resume at EncounterIce.
+        Phase::RigChoice | Phase::Program => match crate::rig::choice_phase(g) {
+            "encounter-ice" if run.encounter.is_none() => "movement",
+            phase => phase,
+        },
         Phase::Trigger => crate::rig::trigger_phase(g),
         Phase::Effect => crate::effects::run_phase(g),
         Phase::SelectAccess
@@ -305,14 +315,22 @@ impl Encoder {
             {
                 let mut row = face(Some(id), 11 + j);
                 if g.resolving == Some(id)
-                    && matches!(card(id).id.as_str(), "overclock" | "concerto")
+                    && matches!(
+                        card(id).id.as_str(),
+                        "overclock" | "concerto" | "aircheck" | "trick_shot"
+                    )
                 {
                     row[8] = g.run.as_ref().map_or(g.effect.credits, |r| {
                         r.expired_event_credits.unwrap_or_else(|| r.event_balance())
                     });
                 }
-                if g.resolving == Some(id) && card(id).id == "raindrops_cut_stone" {
+                if g.resolving == Some(id)
+                    && matches!(card(id).id.as_str(), "raindrops_cut_stone" | "spree")
+                {
                     row[9] = i16::from(g.effect.power);
+                }
+                if g.resolving == Some(id) && card(id).id == "bahia_bands" {
+                    row[8] = g.effect.credits;
                 }
                 board.push(row);
             }
@@ -350,6 +368,15 @@ impl Encoder {
                 }
                 board.push(row);
                 self.rig_rows[slot] = board.len() as i16;
+                for j in 0..piece.copies {
+                    let mut child = face(
+                        (j >= piece.flipped || !g.side.is_corp()).then_some(piece.id),
+                        17,
+                    );
+                    child[6] = i16::from(j < piece.flipped);
+                    child[20] = self.rig_rows[slot];
+                    board.push(child);
+                }
                 for &id in g.rig.faceup_hosted(piece) {
                     let mut child = face(Some(id), 17);
                     child[20] = self.rig_rows[slot];
@@ -476,11 +503,26 @@ impl Encoder {
         }
         state[23] = self.servers.len() as i16;
         let mut access = 0;
+        if let Some((id, index)) = g.effect.dive {
+            state[38] = i16::from(index);
+            let mut row = [0; 32];
+            row[0] = id as i16;
+            row[1] = 18;
+            row[4] = 1;
+            row[15] = 1;
+            board.push(row);
+            access = board.len() as i16;
+        }
         if let Some(r) = &g.run {
             state[24] = phase(run_phase(g, r));
             state[26] = r.position as i16;
             state[27] = r.credits;
-            let shown = if g.phase == Phase::Agenda && (r.access_server() != "rd" || r.root) {
+            let shown = if (g.phase == Phase::Agenda
+                || (g.phase == Phase::Replace
+                    && g.servers.barrier_source.is_some()
+                    && g.servers.agenda_id().is_some()))
+                && (r.access_server() != "rd" || r.root)
+            {
                 g.servers.agenda_id()
             } else if g.phase == Phase::AccessChoice
                 || (g.phase == Phase::Damage && run_phase(g, r) == "breach")

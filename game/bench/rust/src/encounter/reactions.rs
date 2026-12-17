@@ -14,6 +14,7 @@ pub(crate) enum Resume {
     ThenTag,
     Karuna,
     Diviner(bool),
+    Saisentan(bool),
     CorpTurn,
     Phat(Phase, usize),
     Ambush,
@@ -76,6 +77,7 @@ impl Reaction {
             Resume::Fired
             | Resume::ThenTag
             | Resume::Diviner(_)
+            | Resume::Saisentan(_)
             | Resume::Karuna
             | Resume::Abaasy => "encounter-ice",
             Resume::IceRez => "approach-ice",
@@ -131,6 +133,13 @@ impl Reaction {
                 return super::resolve(g);
             }
             Resume::Karuna => g.phase = Phase::EncounterChoice,
+            Resume::Saisentan(matched) => {
+                g.phase = Phase::EncounterIce;
+                if matched && take(g, 1, false, Side::Corp, Resume::Fired)? {
+                    return Ok(());
+                }
+                return super::resolve(g);
+            }
             Resume::Diviner(odd) => {
                 g.phase = Phase::EncounterIce;
                 if !odd {
@@ -308,6 +317,8 @@ fn suffer(
     // prevented Diviner hit retains the initial false value.
     let resume = if matches!(resume, Resume::Diviner(_)) {
         Resume::Diviner(super::diviner_ends(g))
+    } else if matches!(resume, Resume::Saisentan(_)) {
+        Resume::Saisentan(super::printed::hit(g))
     } else {
         resume
     };

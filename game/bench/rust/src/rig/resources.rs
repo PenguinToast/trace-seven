@@ -61,7 +61,8 @@ pub(crate) fn after_remove_tag(g: &mut Game) -> Result<(), &'static str> {
             || g.rig
                 .pieces
                 .iter()
-                .any(|p| card(p.id).id == "valentina_ferreira_carvalho")
+                .enumerate()
+                .any(|(i, p)| card(p.id).id == "valentina_ferreira_carvalho" && !super::muted(g, i))
         {
             return Err("Unsupported simultaneous remove-tag triggers");
         }

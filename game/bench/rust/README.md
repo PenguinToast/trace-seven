@@ -297,3 +297,28 @@ A Corp attempt to end a run can now pause for Shred or Lucky Charm. Preventing a
 | Event or operation | 101/128 | 27 | 4,455/4,788 |
 
 The same seven mixed groups improved to 1,087/1,344 completions. The new `port-l` group finished 75 Standard and 78 varied games with 39 explicit stops. Across all eight groups Rust completed 1,240/1,536 games, stopped on 292 unsupported interactions and reached four step limits. All 869,705 verified transitions and 869,997 input comparisons agreed. The registered decks included 532 designs. Named play, rez or activation choices covered 478 distinct designs. Rust matched 454 at least once and 55,041 of 61,908 occurrences. All 576 starter and Gateway games and 433 Corp setup checks passed. These seeded workloads are regression checks. They do not test the frequency of these interactions under a learned policy.
+
+### Complete games selected by frozen neural policies
+
+The blind spot in the random tests was the mix of decisions. `policy_probe.ts` schedules the same registered games for both lanes before running Rust. Use the TypeScript driver to sample every action including manual timing. Save one complete list of action indices per game. Regenerate the referee tape from those choices, rejecting incomplete or overlong lists. Check the tape against the native verifier. Keep the tapes private because they include both hidden states. The compact input changes the deployment of each frozen policy, so these games measure simulator coverage only.
+
+```powershell
+$env:OMP_NUM_THREADS = '2'
+& $env:BUN bench/rust/policy_probe.ts --per-pool 48 --seed policy-a | Set-Content -Encoding utf8 .neural/policy-a.json
+foreach ($lane in 'scratch','imitation') {
+  $dir = ".neural/policy-a-$lane"
+  python -B bench/neural/native.py .neural/policy-a.json $dir --runtime $env:BUN --device cpu --checkpoint ".neural/long-d/$lane-065536.pt" --transfer --reference --epochs 0
+  & $env:BUN bench/rust/policy_probe.ts --workload "$dir/0000.json" --choices "$dir/0000.choices.json" > "$dir/oracle.jsonl"
+  bench/rust/target/release/trace7-sim.exe verify "$dir/oracle.jsonl"
+}
+```
+
+Use PowerShell 7.4+ for byte-preserving redirection. A partial report exits nonzero. For each policy, 48 Standard and 48 varied pairings used seed 17 for sampling. The first comparison exposed a missing manual score-order prompt when Regenesis had no targets, and a payment during movement immediately after trashing the encountered ice. The latter had both the wrong run phase and a rejected grip payment. After corrections the verifier found zero state, choice, chance or input differences through each supported prefix.
+
+| Workload | Completed | Unsupported | Step limit | Transitions | Input comparisons |
+|---|---:|---:|---:|---:|---:|
+| Scratch 65,536 | 70 | 26 | 0 | 84,296 | 84,322 |
+| Imitation 65,536 | 73 | 23 | 0 | 62,413 | 62,436 |
+| Random port-e through port-l | 1,403 | 129 | 4 | 945,207 | 945,336 |
+
+Native rules now include more forced encounters, ice and runner equipment, paid or replacement breaches, agenda searches, event resolutions and ability ordering. The random traces registered 532 designs. Of the 478 with a named play, rez or activation, 464 were checked at least once and 59,288 of 61,908 action transitions matched. The 576 starter and Gateway games passed. Separate validated setup probes matched 433 Corp installations, 169 of 188 Runner installations, 188 of 188 rezzes and 128 of 128 plays of events and operations. The last two sets checked 4,745 and 4,788 inputs. Some nested actions, rare triggers and ordering combinations remain unsupported. Keep the full-pool gate closed.
