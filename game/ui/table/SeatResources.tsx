@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
-import type { Side } from '../../types.ts'
+import type { Face, Side } from '../../types.ts'
 import { ClickPips, Glyph, Icon } from '../icons.tsx'
 import { clickHelp } from './lessonTerms.ts'
 import { centrals, discardName, drawOrder, here } from './presentation.ts'
@@ -49,8 +49,12 @@ export function ExtraPiles({ side, controls }: { side: Side; controls: ResourceC
 
 // The counts can stay the same while the cards behind them change. Resolve
 // a pile against the latest seat view when opened, including on replay seeks.
-export function useSeatPiles({ v, editor, inspect, open }: ResourceControls) {
+export function useSeatPiles({ v, editor, inspect, open }: ResourceControls, scored: Record<Side, Face[]>) {
   return useTableEvents({
+    score(side: Side) {
+      if (editor) return editor.zone(side === 'corp' ? 'corpScored' : 'runnerScored')
+      inspect({ title: side === 'corp' ? 'Corp score area' : 'Runner score area', faces: scored[side] })
+    },
     hand(side: Side) {
       const runner = side === 'runner'
       if (editor) return editor.zone(runner ? 'grip' : 'hq')

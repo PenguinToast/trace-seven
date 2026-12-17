@@ -1,5 +1,5 @@
 import { useLanguage } from '../i18n/language.tsx'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useRef, useState } from 'react'
 import type { Side } from '../../types.ts'
 import { ScorePips } from '../icons.tsx'
 import { Readout } from './Readout.tsx'
@@ -39,9 +39,39 @@ export function useScoreSpace({ v, actions, chosen }: BoardControls) {
   return { rail, ready, ...scoreOrder(v, slots, ready, chosen) }
 }
 
-type Props = { side: Side; controls: BoardControls; scores: ReturnType<typeof useScoreSpace> }
+type ScoreButtonProps = {
+  side: Side
+  points: number
+  goal: number
+  more: number
+  hasPlay: boolean
+  open: (side: Side) => void
+}
 
-export function ScoreArea({ side, controls, scores }: Props) {
+const ScoreButton = memo(function ScoreButton({ side, points, goal, more, hasPlay, open }: ScoreButtonProps) {
+  const { t } = useLanguage()
+  const hint = t(side === 'corp' ? 'Open Corp score area' : 'Open Runner score area') +
+    (hasPlay ? ' ' + t('· Play available') : '')
+  return (
+    <Readout
+      icon="points"
+      className={'track bare' + (hasPlay ? ' scoreReady' : '')}
+      aria-label={t('{0} · {1} of {2} agenda points', { 0: hint, 1: points, 2: goal })}
+      localizedLabel label={t('{0} of {1} agenda points', { 0: points, 1: goal })}
+      help={<>{t('The {0} agendas. Reach {1} points to win. Open to read cards or use abilities.', {
+        0: t(side === 'corp' ? 'Corp scores' : 'Runner steals'), 1: goal,
+      })}</>}
+      open={() => open(side)}
+    >
+      <ScorePips points={points} goal={goal} />
+      {hasPlay ? <b>{t('Ready')}</b> : more > 0 ? <b>{more} {t('more')}</b> : null}
+    </Readout>
+  )
+})
+
+type Props = Pick<ScoreButtonProps, 'side' | 'open'> & { controls: BoardControls; scores: ReturnType<typeof useScoreSpace> }
+
+export function ScoreArea({ side, controls, scores, open }: Props) {
   const { t } = useLanguage()
   const p = controls.v[side]
   const pile = scores.piles[side]
@@ -49,23 +79,9 @@ export function ScoreArea({ side, controls, scores }: Props) {
   const more = pile.length - rows.length
   const hasPlay = pile.some((f) => !scores.visible.has(f) && scores.ready.has(f.uid))
   const label = side === 'corp' ? 'Corp score area' : 'Runner score area'
-  const hint = t(side === 'corp' ? 'Open Corp score area' : 'Open Runner score area') +
-    (hasPlay ? ' ' + t('· Play available') : '')
   return (
     <>
-      <Readout
-        icon="points"
-        className={'track bare' + (hasPlay ? ' scoreReady' : '')}
-        aria-label={t('{0} · {1} of {2} agenda points', { 0: hint, 1: p.points, 2: p.goal })}
-        localizedLabel label={t('{0} of {1} agenda points', { 0: p.points, 1: p.goal })}
-        help={<>{t('The {0} agendas. Reach {1} points to win. Open to read cards or use abilities.', {
-          0: t(side === 'corp' ? 'Corp scores' : 'Runner steals'), 1: p.goal,
-        })}</>}
-        open={() => controls.editor ? controls.editor.zone(side === 'corp' ? 'corpScored' : 'runnerScored') : controls.inspect({ title: label, faces: pile })}
-      >
-        <ScorePips points={p.points} goal={p.goal} />
-        {hasPlay ? <b>{t('Ready')}</b> : more > 0 && rows.length > 0 ? <b>{more} {t('more')}</b> : null}
-      </Readout>
+      <ScoreButton side={side} points={p.points} goal={p.goal} more={rows.length ? more : 0} hasPlay={hasPlay} open={open} />
       {!!rows.length && (
         <div className="scoreTray" role="group" aria-label={t(label)}>
           {rows.map((f) => (

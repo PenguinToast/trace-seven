@@ -102,7 +102,7 @@ export function Players({ controls, match, covered, hitRevision, hitType }: Prop
   const [expanded, expand] = useState(false)
   const toggle = useCallback(() => expand(show => !show), [])
   const resources = useShallowStable({ v, open, inspect: controls.inspect, editor: controls.editor, lockdown: controls.lockdown })
-  const piles = useSeatPiles(resources)
+  const piles = useSeatPiles(resources, scores.piles)
   const memory = useShallowStable({ open, armed: v.reviewPrograms, always: alwaysReviewPrograms(v) })
   const side = v.side
   const them = rival(side)
@@ -127,7 +127,7 @@ export function Players({ controls, match, covered, hitRevision, hitType }: Prop
           {showAbility && <IdentityAbility controls={controls} player={p} />}
           {passiveRow && <div className="identityAbilityStatus">{t(passiveRow)}</div>}
         </div>}
-        <ScoreArea controls={controls} side={s} scores={scores} />
+        <ScoreArea controls={controls} side={s} scores={scores} open={piles.score} />
         <Resources side={s} piles={piles} setup={controls.editor?.setup} available={controls.menu.piles[s].size}
           clicks={p.clicks} credits={p.credits} runCredits={runner ? v.run?.credits ?? 0 : 0}
           handCount={p.hand.length} handSize={p.handSize} deckCount={p.deck} discardCount={p.discard.length}
