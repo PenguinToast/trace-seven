@@ -13,6 +13,7 @@ import { centrals, drawOrder, here, priceLabel } from './presentation.ts'
 import { TurnRibbon } from './TurnRibbon.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
+import { useShallowStable } from './useTableEvents.ts'
 import { rigSections } from './rigOrder.ts'
 import { typeLabel } from '../cards/labels.ts'
 import type { Action } from '../../types.ts'
@@ -31,6 +32,18 @@ import { copyKey, copyGroups, remoteGroups } from './duplicateGroups.ts'
 import { rigCopies } from './choiceLabels.ts'
 import './duplicateStack.css'
 import './remoteStack.css'
+
+// A pending move changes card shortcuts, quick menus and drag hints.
+// If none of the server cards has its own offers, keep the whole row.
+// Destination presses still pass through the current command guard.
+function serverControls(controls: BoardControls): BoardControls {
+  const { disabled, repeatOffer, installed, menu, v } = controls
+  if (!disabled && !repeatOffer) return controls
+  for (const { uid } of installed) {
+    if (menu.plays.has(uid) || menu.warnedCards.has(uid) || v.unavailable?.[uid]?.length) return controls
+  }
+  return { ...controls, disabled: false, repeatOffer: undefined }
+}
 
 function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & { play?: Action }) {
   const language = useLanguage()
@@ -270,7 +283,8 @@ export function Arena({ controls: live, intro, covered, stage, opponentHand }: P
   const sections = useMemo(() => rigSections(v.rig, groupRig, rigOrder).map(([type, faces]) => ({
     type, stacks: copyGroups(faces, f => stackCopies && !payCards.has(f.uid) && !links.groups.has(f.uid) ? copyKey(f) : undefined),
   })), [v.rig, groupRig, rigOrder, stackCopies, payCards, links])
-  const corp = <Servers controls={controls} intro={intro} play={play} />
+  const servers = useShallowStable(serverControls(controls))
+  const corp = useMemo(() => <Servers controls={servers} intro={intro} play={play} />, [servers, intro, play])
   const { lockdown } = controls
   const warning = lockdown && <LockdownPlate key={lockdown.face.uid} lockdown={lockdown} warning />
   const rig = (!intro || v.rig.length > 0 || (side === 'runner' && drag)) && (

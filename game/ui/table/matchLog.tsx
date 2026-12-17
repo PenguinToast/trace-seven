@@ -503,7 +503,7 @@ export const RecentLog = memo(function RecentLog({ view, history, liveStep, heis
     return () => observer.disconnect()
   }, [more, rows])
   useLayoutEffect(() => {
-    preview(undefined)
+    if (hover) preview(undefined)
   }, [groups])
   return (
     <section hidden={hidden} className={hidden ? undefined : 'tape'}>

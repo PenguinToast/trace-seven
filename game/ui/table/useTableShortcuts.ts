@@ -123,8 +123,14 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
     cancel()
     setShow(!show)
   }
-  useLayoutEffect(cancel, [decisionId, chosen, board.reading, playing, controls.popup, enabled, board.planning])
-  useLayoutEffect(() => setPreparing(false), [decisionId, v.prepared, chosen, board.reading, live])
+  // Reset only on a change of context, and only if a sequence is active.
+  // Even setting the same state here can schedule another table render.
+  useLayoutEffect(() => {
+    if (prefix) cancel()
+  }, [decisionId, chosen, board.reading, playing, controls.popup, enabled, board.planning])
+  useLayoutEffect(() => {
+    if (preparing) setPreparing(false)
+  }, [decisionId, v.prepared, chosen, board.reading, live])
   const area = preparing && enabled && (keyboardMove.current || hints) ? 'prepare' : group
   useLayoutEffect(() => {
     if (area || hints) return showKeys(motion.table.current!, keys, area, playing)
