@@ -1,6 +1,13 @@
 //! Runner installs that suspend priority or the end of the discard phase.
 //! The origin survives a host choice and the entire program review.
 use super::{Action, CardId, Game, Kind, Phase, RUNNER, Side, card};
+use crate::servers::roots::agendas::LabPair;
+
+#[derive(Clone, Copy, Debug)]
+enum Barry {
+    Single(crate::servers::Site),
+    Laboratory(LabPair, bool),
+}
 
 #[derive(Clone, Copy, Debug)]
 enum Source {
@@ -15,7 +22,7 @@ enum Source {
     Pantograph,
     Jeitinho,
     Masterwork,
-    Barry(crate::servers::Site),
+    Barry(Barry),
     Artist,
 }
 
@@ -152,6 +159,25 @@ pub(super) fn masterwork(g: &mut Game, source: CardId) {
 
 pub(crate) const BARRY: &str = "barry_baz_wong_tri_maf_veteran";
 
+/// Each ice grants a separate optional install. Check the grip and funds
+/// again after the first install, including all of its own reactions.
+pub(crate) fn laboratory(g: &mut Game, pair: LabPair, first: bool) -> Result<(), &'static str> {
+    if g.rig.offer.is_some() || g.rig.pending.is_some() || g.rig.nested.active() {
+        return Err("Unsupported nested Barry installation during Laboratory");
+    }
+    Offer {
+        source: g.identities[RUNNER],
+        resume: Phase::Initiation,
+        zone: Source::Barry(Barry::Laboratory(pair, first)),
+    }
+    .begin(g);
+    if g.rig.offer.is_none() {
+        // With no legal target the identical second check also has none.
+        return pair.after_barry(g);
+    }
+    Ok(())
+}
+
 pub(crate) fn waiting_for_barry(g: &Game) -> bool {
     g.phase == Phase::RigChoice
         && g.rig
@@ -169,7 +195,7 @@ pub(crate) fn barry(g: &mut Game, site: crate::servers::Site) -> Result<bool, &'
     let offer = Offer {
         source,
         resume: g.phase,
-        zone: Source::Barry(site),
+        zone: Source::Barry(Barry::Single(site)),
     };
     let mut actions = Vec::new();
     offer.options(g, &mut actions);
@@ -472,7 +498,14 @@ impl Offer {
         }
         if g.winner.is_none() {
             g.phase = self.resume;
-            if let Source::Barry(site) = self.zone {
+            if let Source::Barry(Barry::Laboratory(pair, first)) = self.zone {
+                g.side = Side::Runner;
+                if first {
+                    return laboratory(g, pair, false);
+                }
+                return pair.after_barry(g);
+            }
+            if let Source::Barry(Barry::Single(site)) = self.zone {
                 g.side = Side::Corp;
                 if g.active == Side::Runner {
                     if self.resume == Phase::Agenda && g.servers.divest.is_none() {

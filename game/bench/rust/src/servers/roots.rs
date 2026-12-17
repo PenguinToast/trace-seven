@@ -1802,6 +1802,7 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
                     ..Default::default()
                 });
             }
+            out.extend(crate::identity::argus_order(g));
             return;
         }
         Step::SacrificeOrder => {
@@ -2330,6 +2331,9 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         Step::CentralOrder => {
             p.restore(g);
             g.side = Side::Runner;
+            if a.corp_other.is_some() {
+                return crate::run::after_manifold(g);
+            }
             utility::resolve_central(g, a.site)?;
             if next_central(g)? {
                 return Ok(());

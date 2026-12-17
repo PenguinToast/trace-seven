@@ -2105,10 +2105,10 @@ fn pay_crew(g: &mut Game, slot: usize, amount: Option<i16>) -> Result<(), &'stat
     if card(current(g).ice).id == "kessleroid" && !rig::hosts::attached(g, site, "hush") {
         return Ok(());
     }
-    trash_encountered(g)
+    trash_encountered(g, Resume::Unsupported)
 }
 
-fn trash_encountered(g: &mut Game) -> Result<(), &'static str> {
+fn trash_encountered(g: &mut Game, resume: Resume) -> Result<(), &'static str> {
     if current(g).outer.is_some() || g.run.as_ref().unwrap().ganked.is_some() {
         return Err("Unsupported host trash during a forced encounter");
     }
@@ -2120,7 +2120,16 @@ fn trash_encountered(g: &mut Game) -> Result<(), &'static str> {
     g.rig.trashed = true;
     crate::identity::runner_trash(g)?;
     if hostile {
-        reactions::meat(g, 2, Resume::Unsupported)?;
+        reactions::meat(g, 2, resume)?;
+    }
+    Ok(())
+}
+
+fn after_chisel(g: &mut Game) -> Result<(), &'static str> {
+    if g.winner.is_none() && !crate::run::finish_if_vanished(g) {
+        g.phase = Phase::Movement;
+        g.side = Side::Runner;
+        g.passed = false;
     }
     Ok(())
 }
@@ -3796,6 +3805,47 @@ mod tests {
         assert_eq!(g.run.as_ref().unwrap().credits, 1);
         assert_eq!(g.credits, [0, 0]);
         assert_eq!(g.side, Side::Corp);
+    }
+
+    #[test]
+    fn chisel_loses_the_other_copy_and_finishes_hostile_damage_before_movement() {
+        let mut g = before_run("whitespace", &["chisel", "chisel"]);
+        for _ in 0..2 {
+            select(&mut g, |a| a.kind == "play");
+            select(&mut g, |a| a.site == Some(("hq", true, 0)));
+            if g.phase == Phase::Program {
+                select(&mut g, |a| a.kind == "choice");
+            }
+            pass(&mut g);
+            pass(&mut g);
+        }
+        let mut asset = g.servers.sites[0].ice[0].clone();
+        asset.id = id("hostile_architecture").unwrap();
+        asset.instance = 2;
+        g.servers.sites[1].root.push(asset);
+        g.deal.runner.hand = vec![
+            id("steelskin_scarring").unwrap(),
+            id("sure_gamble").unwrap(),
+        ];
+        let g = begin(g);
+        let choices = menu(&g);
+        assert_eq!(choices.len(), 2);
+        for choice in choices {
+            assert_eq!(choice.trigger, Some("encounter"));
+            let mut branch = g.clone();
+            branch.apply(choice).unwrap();
+            assert!(branch.servers.sites[0].ice.is_empty());
+            assert!(branch.rig.pieces.is_empty());
+            assert_eq!(branch.discard[0], [id("whitespace").unwrap()]);
+            assert_eq!(branch.phase, Phase::Damage);
+            assert_eq!(branch.damage.as_ref().unwrap().run_phase(), "encounter-ice");
+            for answer in [true, false] {
+                let mut finish = branch.clone();
+                select(&mut finish, |a| a.answer == Some(answer));
+                assert_eq!(finish.deal.runner.hand.len(), if answer { 2 } else { 0 });
+                assert_eq!((finish.phase, finish.side), (Phase::Movement, Side::Runner));
+            }
+        }
     }
 
     #[test]

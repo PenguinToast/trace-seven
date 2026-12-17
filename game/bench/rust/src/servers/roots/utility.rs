@@ -75,9 +75,7 @@ pub(super) fn central_success(g: &mut Game, server: &str) -> Result<(), &'static
         || (crate::identity::corp(g) == "pravdivost_consulting_political_solutions"
             && g.identity.corp_used != Some(g.serial))
         || g.delayed.manifold == Some(server)
-        || g.delayed
-            .lockdown
-            .is_some_and(|id| card(id).id == "argus_crackdown")
+        || (crate::identity::argus(g).is_some() && pending != [None])
     {
         return Err("Unsupported simultaneous central success triggers");
     }
@@ -88,7 +86,7 @@ pub(super) fn central_success(g: &mut Game, server: &str) -> Result<(), &'static
     Ok(())
 }
 
-pub(super) fn resolve_central(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
+pub(crate) fn resolve_central(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
     let run = g.run.as_mut().unwrap();
     let index = run
         .central_order
@@ -114,7 +112,7 @@ pub(crate) fn next_central(g: &mut Game) -> Result<bool, &'static str> {
     let run = g.run.as_ref().unwrap();
     match run.central_order.as_slice() {
         [] => return Ok(false),
-        [target] => {
+        [target] if crate::identity::argus(g).is_none() => {
             resolve_central(g, *target)?;
             return Ok(false);
         }

@@ -56,11 +56,13 @@ pub(crate) fn tucana(g: &mut Game, id: CardId) -> Result<bool, &'static str> {
     };
     if matches.next().is_some()
         || !g.servers.power_triggers.is_empty()
+        // Trashing Tucana earlier in this breach can already have used
+        // Epiphany's first trash-or-steal trigger for the turn.
+        || (crate::identity::corp(g) == "epiphany_analytica_nations_undivided"
+            && g.identity.corp_used != Some(g.serial))
         || matches!(
             crate::identity::corp(g),
-            "epiphany_analytica_nations_undivided"
-                | "poetri_luxury_brands_all_the_rage"
-                | "thule_subsea_safety_below"
+            "poetri_luxury_brands_all_the_rage" | "thule_subsea_safety_below"
         )
         || matches!(
             card(id).id.as_str(),

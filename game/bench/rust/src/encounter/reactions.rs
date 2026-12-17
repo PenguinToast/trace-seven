@@ -37,6 +37,7 @@ pub(crate) enum Resume {
     Thule,
     Stolen(CardId),
     Hostile(CardId, bool),
+    Chisel,
     Upkeep,
     Audrey(Phase),
     Shelter(Phase),
@@ -121,6 +122,7 @@ impl Reaction {
             Resume::Fired
             | Resume::Seraph
             | Resume::StickAndPoke
+            | Resume::Chisel
             | Resume::ThenTag(_)
             | Resume::Diviner(_)
             | Resume::Saisentan(_)
@@ -300,12 +302,8 @@ impl Reaction {
             Resume::IceRez(_) => return crate::approach::finish_ice_prompt(g),
             Resume::Access => return crate::run::next(g),
             Resume::Thule => return crate::corp::agendas::after_thule(g),
-            Resume::Hostile(id, draw) => {
-                if draw {
-                    g.deal.draw(false, 1)?;
-                }
-                return crate::run::after_trash(g, id);
-            }
+            Resume::Hostile(id, draw) => return crate::run::finish_trash_effects(g, id, draw),
+            Resume::Chisel => return super::after_chisel(g),
             Resume::Upkeep => return crate::rig::companions::resume(g),
             Resume::Audrey(_) => return crate::rig::audrey_paid(g),
             Resume::Shelter(_) => return crate::rig::resources::after_mill(g),

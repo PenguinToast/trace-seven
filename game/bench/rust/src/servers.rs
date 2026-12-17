@@ -511,10 +511,19 @@ pub(crate) fn after_ice_rez(g: &mut Game, mut site: Site) -> Result<(), &'static
             })
         });
         if let Some(old) = previous {
-            if g.run
-                .as_ref()
-                .is_some_and(|r| r.encounter.is_some() || r.server == old.0 && r.server != site.0)
-            {
+            // During a breach every ice has been passed. A stolen Send a
+            // Message can retire a unique copy here by rezzing it elsewhere.
+            // Keep interruptions that would erase the attacked remote guarded.
+            let breach = matches!(g.servers.agenda, Some((agenda, Phase::Access))
+                if card(agenda).id == "send_a_message")
+                && g.servers.iter().any(|s| {
+                    s.id == old.0
+                        && (!s.id.starts_with("remote") || !s.root.is_empty() || s.ice.len() > 1)
+                });
+            if g.run.as_ref().is_some_and(|r| {
+                r.encounter.is_some()
+                    || r.server == old.0 && r.server != site.0 && !(breach && r.position == 0)
+            }) {
                 return Err("Unsupported nested removal of unique ice");
             }
             let retired = roots::uninstall(g, old);
