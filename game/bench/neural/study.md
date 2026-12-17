@@ -354,3 +354,33 @@ The first two forks used the 16-worker rollout setting, 144 new development deal
 | Imitation Runner | 244 | 239 | 239 | 0.0 [−4.5, +4.5] | 38 → 33 |
 
 The broader mix of frozen Corp styles gave Scratch no clear advantage. Doubling the imitation learning rate added six Corp wins against Medium, seven against Guarded and eight against the frozen pilot. Runner gained twelve against Medium but lost three against Guarded and nine against the frozen pilot. This is an exploratory signal for a longer test of the larger step size. A single training seed and many comparisons limit the evidence even for Corp. Hard results alone would have missed this direction.
+
+### Manual timing and the smaller observation
+
+`timing.py .neural/timing-a --scratch .neural/scale-b/scratch-032768.pt --imitation .neural/scale-b/imitation-032768.pt` keeps the referee in TS. With local Bun, temperature .6 and 32 Gateway development deals, each entry is wins out of 32 against Medium, Guarded and Hard in that order. Every row uses the same weights, lists, deals and player seeds. Changes accumulate down each lane's rows.
+
+| Lane and change | Corp | Runner | Total / 192 |
+|---|---|---|---:|
+| Scratch as trained | 0, 1, 0 | 3, 0, 1 | 5 |
+| Both players see all timing windows | 0, 3, 0 | 1, 2, 0 | 6 |
+| Use just the engine menu | 0, 3, 0 | 1, 1, 0 | 5 |
+| Compact inputs | 1, 4, 0 | 2, 0, 0 | 7 |
+| Skip network calls on sole Continue | 3, 4, 1 | 2, 0, 1 | 11 |
+| Imitation as trained | 16, 19, 8 | 9, 17, 7 | 76 |
+| Both players see all timing windows | 18, 21, 16 | 10, 12, 6 | 83 |
+| Use just the engine menu | 18, 21, 16 | 10, 11, 6 | 82 |
+| Compact inputs | 13, 20, 8 | 4, 6, 1 | 52 |
+| Skip network calls on sole Continue | 3, 21, 5 | 2, 6, 3 | 40 |
+
+For imitation the move to compact inputs cost 15.6 percentage points (paired approximate 95% interval −25.1 to −6.1, grouped by deal). Bypassing forced passes cost a further 6.25 points. It changes recurrent history and the player random stream. Scratch had very few wins. These are measurements of transfer to a new observation format on four matchups. Do not infer either a native rules problem or an advantage from hiding timing windows.
+
+Use `input_probe.py TRACE --checkpoint MODEL --games 12` on a directory written by `native.py`. It replays the same self-play trajectory through both seat encoders, including forced passes, and restores groups of features one at a time. It always uses the full policy's memory immediately before that decision. On the first 12 Gateway games from each transferred policy, mean KL divergence at .6 on voluntary moves was as follows.
+
+| Lane | Seat | Decisions | Compact | Restore board and pointers | Restore action label fields | Restore state |
+|---|---|---:|---:|---:|---:|---:|
+| Scratch | Corp | 710 | .138 | .071 | .084 | .119 |
+| Scratch | Runner | 1,354 | .132 | .076 | .098 | .126 |
+| Imitation | Corp | 823 | .481 | .281 | .384 | .459 |
+| Imitation | Runner | 2,683 | .239 | .139 | .161 | .165 |
+
+The compact projection changed the imitation pilot's top action on 20.8% of Corp and 10.5% of Runner opportunities. Restorations overlap. A smaller one-step discrepancy need not improve wins. Test a compact pilot with its own recurrent history and fresh play before adopting a faster representation. The main training series continues with the complete observation and a development panel at 4,096 and then every 16,384 games plus the final checkpoint.
