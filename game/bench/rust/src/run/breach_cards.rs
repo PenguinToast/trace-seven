@@ -974,6 +974,41 @@ mod tests {
     }
 
     #[test]
+    fn stolen_message_grants_thunderbolt_before_continuing_to_the_next_access() {
+        for name in ["tyr", "bumi_1_0"] {
+            let mut g = rd(&["send_a_message", "hedge_fund"]);
+            g.identities[0] = id("thunderbolt_armaments_peace_through_power").unwrap();
+            g.servers.sites[0].ice.push(unrezzed_ice(name));
+            choose(&mut g, 0);
+            choose(&mut g, 0);
+            let resumed = |b: &Game| {
+                assert_eq!((b.phase, b.side), (Phase::Access, Side::Runner));
+                assert!(b.servers.rez_offer.is_none());
+                let run = b.run.as_ref().unwrap();
+                assert!(run.thunder_order.is_none());
+                assert_eq!(run.boosted_ice, [4]);
+                assert_eq!(run.thunderbolt_rows(4), 1);
+                assert_eq!(run.visible_access(b), id("hedge_fund").ok());
+            };
+            if name == "tyr" {
+                resumed(&g);
+            } else {
+                assert_eq!((g.phase, g.side), (Phase::Agenda, Side::Corp));
+                assert_eq!(g.run.as_ref().unwrap().thunderbolt_rows(4), 0);
+                let order = menu(&g);
+                assert_eq!(order.len(), 2);
+                assert_eq!(order[0].site, Some(("hq", true, 0)));
+                assert_eq!(order[1].id, Some(g.identities[0]));
+                for a in order {
+                    let mut b = g.clone();
+                    b.apply(a).unwrap();
+                    resumed(&b);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn message_can_boost_ice_at_another_server_and_resume_the_breach() {
         for other in [false, true] {
             let mut g = rd(&["send_a_message", "hedge_fund"]);

@@ -177,6 +177,7 @@ impl Prompt {
                             // Boto only trashes from HQ. Its optional end-run
                             // rows never change the suspended ice's location.
                             | "boto"
+                            | "afshar"
                             | "palisade"
                             | "ping"
                             | "reverb"

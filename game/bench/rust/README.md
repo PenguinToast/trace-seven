@@ -635,3 +635,9 @@ E64 resolves Cookbook before returning to the remaining Gachapon cards or Illumi
 Four Cookbook and Lilypad prefixes matched 1,314 choices. Seven Muse branches matched 2,273 choices. Three complete Hybrid Release games matched 2,654 choices and an alternate acceptance matched its 492-choice prefix. Prefixes are tests only.
 
 The strict E64 replay again completed all 6,912 accepted native-b games. It also completed 3,450 Scratch and 3,443 Imitation native-c2 games. The combined 13,805 completed games and 19 explicit stops covered 11,561,574 matching steps with zero mismatches or regressions. The command still exits nonzero on the six Scratch and thirteen Imitation stops. Keep the independent referee and whole-game recovery enabled.
+
+### Rez interruptions and forced encounters
+
+E65 preserves run initiation when Lightning Laboratory rezzes Hákarl or Anemone. A suspended Corp choice can cause damage, cancel a remaining trigger or return to the pending queue before Runner priority. Ob can finish an ordered asset rez with Working Prototype. A stolen Send a Message leaves the breach open through Bumi and Thunderbolt ordering, including the choice to trash a trojan. A Konjin encounter with Afshar uses the HQ break limit even while running another server.
+
+The recorded Send a Message and Konjin games matched 3,852 steps, the opposite Bumi ordering another 1,522 and the alternate Afshar prefix 667. Four Ob and Laboratory games plus eleven related traces matched 9,161 steps. E65 passed 728 Rust tests and completed 13,813 of 13,824 archived native-b and native-c2 games. All 11,570,511 steps checked agreed. Three Scratch and eight Imitation games still stopped explicitly, so strict replay remains nonzero.

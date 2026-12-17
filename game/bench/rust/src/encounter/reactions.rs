@@ -32,7 +32,7 @@ pub(crate) enum Resume {
     PhatOffer(crate::servers::roots::Prompt),
     Ambush,
     Bangun,
-    IceRez,
+    IceRez(Phase),
     Access,
     Thule,
     Stolen(CardId),
@@ -126,7 +126,7 @@ impl Reaction {
             | Resume::Saisentan(_)
             | Resume::Karuna
             | Resume::Abaasy => "encounter-ice",
-            Resume::IceRez => "approach-ice",
+            Resume::IceRez(phase) => phase.name(),
             Resume::Methuselah(_) => "initiation",
             Resume::SacrificeZone | Resume::Argus | Resume::SuccessInstall => "success",
             Resume::Access
@@ -297,11 +297,7 @@ impl Reaction {
                     return crate::run::breach_cards::tags(g, 1);
                 }
             }
-            Resume::IceRez => {
-                g.servers.rez_offer = None;
-                g.phase = Phase::ApproachIce;
-                g.side = Side::Corp;
-            }
+            Resume::IceRez(_) => return crate::approach::finish_ice_prompt(g),
             Resume::Access => return crate::run::next(g),
             Resume::Thule => return crate::corp::agendas::after_thule(g),
             Resume::Hostile(id, draw) => {
