@@ -14,7 +14,7 @@ Our first comparison, below, showed a small delay in appearance on ordinary boar
 - Chrome displayed the first cards 2.6 ms sooner in the median pair. Four of six pairs improved. First-use delivery was similar (52.2 → 51.3 ms).
 - During warm card travel, every active frame interval on both clients met 16.7 ms (1,584 before, 1,661 after). Takeoff still missed the target. In the first 100 ms, late intervals went from 1/121 to 6/120. Chrome flagged fewer partial updates (11 → 8).
 
-All six gaps lasted about 25 ms and ended with the first view of the new board. In the matched turns before the fix, Chrome delivered an additional frame of the old board. After the fix, five of those turns displayed the new board sooner. The cards arrived in that same frame or 8.3 ms later.
+All six gaps lasted about 25 ms and ended with the first view of the new board. In the matched turns before the fix, Chrome delivered an additional partial frame of the old board. After the fix, five of those turns displayed the new board sooner. The cards arrived in that same frame or 8.3 ms later. Other animations already on screen could still stutter during the gap.
 
 ### Initial comparison
 
@@ -59,7 +59,9 @@ At 568×320 the old heading covered the Runner’s clicks and Heap count and the
 
 Across 3,740 matched hand states the before and after clients had identical board geometry. Covered Auto, Always and Off, HQ access and open hands. Onboarding tips interfered with six WebKit hit tests. With tips marked seen, all six matched too.
 
-**Smallest portrait case.** At 320×480, a Russian turn prompt plus a declined-rewind reminder left 146 px of mat. To keep both balances visible, the final refinement (`381c4e4d`) shows an 83 px wide card (99 px before). Its two-line name overlaps the rules text and leaves the whole illustration visible. Passed all 384 cases around the affected height boundaries in English and 12 translations. Also checked with the system condensed font when Arial Narrow is unavailable. At mat heights of 188 px and above, the layout is identical to `db6865f2`.
+**Smallest portrait case.** At 320×480, a Russian turn prompt plus a declined-rewind reminder left 146 px of mat. To keep both balances visible, the final refinement (`381c4e4d`) shows an 83 px wide card (99 px before). Its name fits on two lines in the Chromium recording. One WebKit configuration needed three. The longest labels can cover the lower 44% of the print, mostly rules text. The illustration is still recognizable.
+
+Passed all 384 cases around the affected height boundaries in English and 12 translations. Also checked with the condensed system font when Arial Narrow is unavailable. At mat heights of 188 px and above, the layout is identical to `db6865f2`.
 
 ## Related interaction checks
 
