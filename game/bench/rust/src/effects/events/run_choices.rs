@@ -137,9 +137,9 @@ pub(super) fn modes(g: &Game, out: &mut Vec<Action>) {
             }
         }
         out.sort_by_key(|a| a.id);
-        if !out.is_empty() {
-            out.push(choice("decline", Some("install")));
-        }
+        // A private search always offers "Shuffle only". Skipping this
+        // decision would reveal that the stack had no affordable program.
+        out.push(choice("decline", Some("install")));
     } else if g.effect.mode == Some(POWER) {
         for (i, p) in g.rig.pieces.iter().enumerate() {
             if p.power.unwrap_or(0) > 0 {
@@ -200,11 +200,34 @@ pub(super) fn depths(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 if !rows.is_empty() {
                     return Ok(());
                 }
-                if mode == SEARCH {
-                    shuffle_stack(g);
-                }
             }
         }
     }
     after_run_mode(g)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::id;
+
+    #[test]
+    fn depths_does_not_skip_a_private_search_with_no_eligible_program() {
+        let mut g = crate::menu::test_game(Side::Runner, &[], 2, 0);
+        g.deal.runner.deck = vec![id("gauss").unwrap(), id("joy_ride").unwrap()];
+        g.resolving = id("into_the_depths").ok();
+        g.phase = Phase::Effect;
+        g.modes_left = 2;
+        g.samples = Some(vec![]);
+        depths(&mut g, choice(SEARCH, Some("mode"))).unwrap();
+        let mut out = vec![];
+        modes(&g, &mut out);
+        assert_eq!(out, [choice("decline", Some("install"))]);
+        assert_eq!(g.modes_left, 2);
+        assert!(g.samples.as_ref().unwrap().is_empty());
+        depths(&mut g, out[0]).unwrap();
+        assert_eq!(g.samples.unwrap(), [2]);
+        assert_eq!(g.modes_left, 1);
+        assert_eq!(g.effect.mode, None);
+    }
 }

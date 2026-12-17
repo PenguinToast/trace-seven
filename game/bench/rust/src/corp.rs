@@ -18,6 +18,23 @@ pub fn hand_limit(g: &Game) -> usize {
             .count()
 }
 
+// Waiving the rez cost does not waive the card's timing restriction. An
+// agenda reaction can suspend either the start or the action phase.
+pub(crate) fn rez_timing(g: &Game, name: &str) -> bool {
+    match name {
+        "daily_quest" => {
+            let phase = if g.phase == Phase::Agenda {
+                g.servers.agenda.map_or(g.phase, |(_, resume)| resume)
+            } else {
+                g.phase
+            };
+            g.active == Side::Corp && matches!(phase, Phase::Response | Phase::Action)
+        }
+        "front_company" => g.active == Side::Corp,
+        _ => true,
+    }
+}
+
 pub(crate) fn option(g: &Game, site: Site, p: &Installed) -> Option<Action> {
     if p.extra.mitosis && p.serial == g.serial {
         return None;
@@ -73,8 +90,7 @@ pub(crate) fn option(g: &Game, site: Site, p: &Installed) -> Option<Action> {
     } else {
         let fee = match c.id.as_str() {
             _ if crate::rig::fire::blank(g, site.0) => c.cost.unwrap_or(0),
-            "daily_quest" if g.active != Side::Corp || g.phase != Phase::Response => return None,
-            "front_company" if g.active != Side::Corp => return None,
+            name if !rez_timing(g, name) => return None,
             "plutus" if g.deal.corp.hand.len() < 3 && !can_forfeit(g) => return None,
             "hype_machine" if g.servers.agenda_turn == Some(g.serial) => 0,
             _ => c.cost.unwrap_or(0),

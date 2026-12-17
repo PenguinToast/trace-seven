@@ -140,7 +140,8 @@ impl<'a> Session<'a> {
             + 4 * (u32::from(spec.live_ice)
                 + u32::from(spec.subroutines)
                 + u32::from(spec.captions)
-                + u32::from(spec.run_history))
+                + u32::from(spec.run_history)
+                + u32::from(spec.corp_text))
             + 2 * u32::from(self.provisional)
             + u32::from(spec.forced_passes);
         let terminal = if spec.forced_passes { 4 } else { 3 };
@@ -309,6 +310,9 @@ impl<'a> Session<'a> {
         }
         // History belongs to the deal, never the worker's shared encoder.
         // Slot::advance can skip passes without entering this path.
+        if self.spec.corp_text {
+            encoder.corp_text(g, &row.menu, &mut row.words)?;
+        }
         if let Some(history) = &mut row.history {
             history.observe(g, &mut row.words)?;
         }

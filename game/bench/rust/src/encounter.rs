@@ -5,6 +5,7 @@ use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 use crate::servers::{Installed, Site};
 use serde_json::{Value, json};
+pub(crate) mod bypass;
 mod entry;
 mod mycoweb;
 pub(crate) use mycoweb::offer_stavka;
@@ -67,7 +68,7 @@ enum Pending {
     Entry(Box<entry::Queue>),
     Weaken,
     Crew(usize),
-    Capybara(usize),
+    Bypass(Box<bypass::Queue>),
     Funding(i16),
     Trace(Site, trace::Bid),
     Trash(Site, Kind),
@@ -236,7 +237,7 @@ pub fn focus(g: &Game) -> Value {
         }
         Pending::Zato(p) => return p.focus(g),
         Pending::Entry(q) => return q.focus(g),
-        Pending::Capybara(i) => return crate::rig::credits::installed_focus(g, *i),
+        Pending::Bypass(q) => return q.focus(g),
         Pending::Trace(site, bid) => {
             if let Some(face) = bid.focus(g) {
                 return face;
@@ -573,13 +574,8 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             q.options(g, out);
             return;
         }
-        if matches!(current(g).pending, Pending::Capybara(_)) {
-            out.extend([true, false].map(|yes| Action {
-                kind: "choice",
-                answer: Some(yes),
-                ..Default::default()
-            }));
-            return;
+        if let Pending::Bypass(q) = &current(g).pending {
+            return q.options(g, out);
         }
         if let Pending::Trace(_, bid) = current(g).pending {
             return bid.options(g, out);
@@ -1798,31 +1794,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(crate) fn after_bypass(g: &mut Game) -> Result<(), &'static str> {
-    if card(current(g).ice).id == "lethe"
-        || (g.points.iter().any(|&n| n >= 3)
-            && g.clicks[1] > 0
-            && g.discard[1]
-                .iter()
-                .any(|&id| card(id).id == "jeitinho" && crate::rig::can_install(g, id)))
-    {
-        return Err("Unsupported reaction to ice bypass");
-    }
-    let mut copies = g
-        .rig
-        .pieces
-        .iter()
-        .enumerate()
-        .filter_map(|(i, p)| (card(p.id).id == "capybara").then_some(i));
-    if let Some(i) = copies.next() {
-        if copies.next().is_some() || current(g).outer.is_some() {
-            return Err("Unsupported simultaneous Capybara triggers");
-        }
-        current_mut(g).pending = Pending::Capybara(i);
-        g.phase = Phase::EncounterChoice;
-        g.side = Side::Runner;
-        return Ok(());
-    }
-    pass_effects(g)
+    bypass::begin(g)
 }
 
 pub(crate) fn encounter_end(g: &mut Game) {
@@ -2141,18 +2113,8 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
 }
 
 fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    if let Pending::Capybara(i) = current(g).pending {
-        if a.answer.ok_or("Missing Capybara decision")? {
-            let id = crate::rig::remove_source(g, i);
-            g.servers.removed.push(id);
-            let site = current(g).site;
-            let old = g.servers.get_mut(site).ok_or("Missing bypassed ice")?;
-            old.rezzed = false;
-            old.seen = true;
-            crate::rig::hosts::saci(g, site);
-        }
-        current_mut(g).pending = Pending::None;
-        return pass_effects(g);
+    if matches!(current(g).pending, Pending::Bypass(_)) {
+        return bypass::choose(g, a);
     }
     if let Pending::Printed(p) = current(g).pending {
         return p.choose(g, a);
@@ -2246,11 +2208,6 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     && g.rig.has_kind(Kind::Resource)
                 {
                     return ask(g, Pending::Colossus(a.rig));
-                }
-                if card(current(g).ice).id == "hagen"
-                    && a.id.is_some_and(|id| subtype(id, "icebreaker"))
-                {
-                    current_mut(g).bonus += 1;
                 }
                 let slot = a.rig.ok_or("Missing trash target")?;
                 let site = current(g).site;
@@ -2942,8 +2899,7 @@ mod tests {
         assert_eq!(g.servers.sites[0].ice[0].extra.virus, None);
     }
 
-    #[test]
-    fn physarum_funds_each_subroutine_before_bypass_and_resumes_if_declined() {
+    fn physarum_at_funhouse() -> Game {
         let mut g = before_run("funhouse", &["physarum_entangler"]);
         g.apply(menu(&g).into_iter().find(|a| a.kind == "play").unwrap())
             .unwrap();
@@ -2955,7 +2911,12 @@ mod tests {
         }
         pass(&mut g);
         pass(&mut g);
-        let mut g = begin(g);
+        begin(g)
+    }
+
+    #[test]
+    fn physarum_funds_each_subroutine_before_bypass_and_resumes_if_declined() {
+        let mut g = physarum_at_funhouse();
         let pool = g.credits[1];
         assert_eq!(g.phase, Phase::Break);
         let mut declined = g.clone();
@@ -2967,6 +2928,72 @@ mod tests {
         assert_eq!(g.credits[1], pool - i16::from(current(&g).count));
         assert_eq!(current(&g).fired, 0);
         assert_eq!(g.rig.pieces[0].used, None);
+    }
+
+    #[test]
+    fn physarum_orders_each_heap_copy_even_after_spending_the_last_credit() {
+        let mut g = physarum_at_funhouse();
+        let jeitinho = id("jeitinho").unwrap();
+        g.points[1] = 3;
+        g.discard[1] = vec![jeitinho, id("sure_gamble").unwrap(), jeitinho];
+        let fee = i16::from(current(&g).count);
+        for spare in [0, 1, 2] {
+            let mut branch = g.clone();
+            branch.credits[1] = fee + spare;
+            branch.apply(menu(&branch)[0]).unwrap();
+            assert_eq!(focus(&branch), Value::Null);
+            let order = menu(&branch);
+            assert_eq!(order.len(), 2);
+            assert!(order.iter().all(|a| a.trigger == Some("bypass")));
+            assert_eq!((order[0].heap, order[1].heap), (Some(0), Some(2)));
+            let clicks = branch.clicks[1];
+            branch.apply(order[0]).unwrap();
+            for _ in 0..spare {
+                assert_eq!(focus(&branch)["id"], "jeitinho");
+                select(&mut branch, |a| a.answer == Some(true));
+            }
+            assert_eq!(branch.phase, Phase::Movement);
+            assert_eq!(branch.credits[1], 0);
+            assert_eq!(branch.clicks[1], clicks - spare as u8);
+            assert_eq!(branch.discard[1].len(), if spare > 0 { 2 } else { 3 });
+            assert_eq!(branch.rig.pieces.len(), 1 + usize::from(spare > 0));
+            assert_eq!(current(&branch).fired, 0);
+        }
+    }
+
+    #[test]
+    fn capybara_survives_a_prior_unique_jeitinho_install_in_the_same_bypass() {
+        let mut g = equipped("palisade", &["jeitinho", "capybara"]);
+        let weapon = id("jeitinho").unwrap();
+        g.discard[1] = vec![weapon];
+        g.resolving = Some(id("s_dobrado").unwrap());
+        g.points[0] = 3;
+        crate::run::initiate(
+            &mut g,
+            Action {
+                server: Some("hq"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        for _ in 0..4 {
+            pass(&mut g);
+        }
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!((order[0].rig, order[1].heap), (Some(1), Some(0)));
+        for first in order {
+            let mut branch = g.clone();
+            branch.apply(first).unwrap();
+            select(&mut branch, |a| a.answer == Some(true));
+            select(&mut branch, |a| a.answer == Some(true));
+            assert_eq!(branch.phase, Phase::Movement);
+            assert!(!branch.servers.sites[0].ice[0].rezzed);
+            assert_eq!(branch.servers.removed, [id("capybara").unwrap()]);
+            assert_eq!(branch.rig.pieces.len(), 1);
+            assert_eq!(branch.rig.pieces[0].id, weapon);
+            assert_eq!(branch.discard[1], [weapon]);
+        }
     }
 
     #[test]

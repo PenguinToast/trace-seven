@@ -6,6 +6,7 @@ import type { View } from '../../types.ts'
 import { dimensions, encode } from '../neural/encode2.ts'
 import { enrich } from './live.ts'
 import { captions } from './captions.ts'
+import { corpText } from './corp_text.ts'
 
 const ids = new Map(Object.keys(cards).sort().map((id, i) => [id, i + 1]))
 export const COMPACT_PROFILE = 'manual-compact-2'
@@ -13,6 +14,7 @@ export const LIVE_PROFILE = 'manual-compact-3'
 export const SUB_PROFILE = 'manual-compact-4'
 export const TEXT_PROFILE = 'manual-compact-5'
 export const HISTORY_PROFILE = 'manual-compact-6'
+export const CORP_PROFILE = 'manual-compact-7'
 export const POLICY_MAGIC = 0x37545003
 // Long manual games can repeatedly access an entire Archives. Match the
 // transport and audit limits in src/policy.rs and neural/native_audit.py.
@@ -143,14 +145,17 @@ export class RunHistory {
   }
 }
 
-export function observation(v: View, opponent: Readonly<Record<string, number>>, previous?: readonly number[], liveIce = false, subroutines = false, useCaptions = false, history?: RunHistory) {
+export function observation(v: View, opponent: Readonly<Record<string, number>>, previous?: readonly number[],
+  liveIce = false, subroutines = false, useCaptions = false, history?: RunHistory, useCorpText = false) {
   const row = compact(v, opponent, previous)
   if (subroutines && !liveIce) throw Error('Subroutine observations require live ice')
   if (useCaptions && !subroutines) throw Error('Caption observations require subroutine rows')
   if (history && !useCaptions) throw Error('Run history requires captions')
+  if (useCorpText && !history) throw Error('Corp text requires run history')
   if (liveIce) enrich(v, row, subroutines)
   if (useCaptions) captions(v, row)
   history?.observe(v, row)
+  if (useCorpText) corpText(v, row)
   return row
 }
 

@@ -18,6 +18,7 @@ pub(crate) mod fire;
 pub(crate) mod heap;
 pub(crate) mod hosts;
 mod nested;
+pub(crate) use nested::after_install as resume_paid_install;
 pub(crate) mod offers;
 mod plan;
 pub(crate) mod replacement;
@@ -491,7 +492,7 @@ pub fn run_start(g: &mut Game) -> Result<(), &'static str> {
     let first = g.rig.first_run.replace(g.serial) != Some(g.serial);
     for (i, p) in g.rig.pieces.iter().enumerate() {
         match card(p.id).id.as_str() {
-            "side_hustle" => g.rig.triggers.push(Trigger::Installed(i)),
+            "side_hustle" if !muted(g, i) => g.rig.triggers.push(Trigger::Installed(i)),
             "masterwork_v37" if !g.deal.runner.hand.is_empty() => {
                 g.rig.triggers.push(Trigger::Installed(i));
             }
@@ -986,6 +987,23 @@ fn place(
     place_paid(g, id, credit, host, price(g, id))
 }
 
+// Installed effects change the current encounter's cached bonus as well as
+// the value computed from the board outside the encounter. Preserve other
+// adjustments such as temporary reductions or run-long strength bonuses.
+fn adjust_encounter(g: &mut Game, id: CardId, change: i16) {
+    let Some(e) = g.run.as_ref().and_then(|r| r.encounter.as_ref()) else {
+        return;
+    };
+    let c = card(id);
+    if c.id == "the_tungsten_tailor"
+        || (card(e.ice).id == "hagen"
+            && c.subtypes.iter().any(|s| s == "icebreaker")
+            && !hosts::attached(g, e.site, "hush"))
+    {
+        g.run.as_mut().unwrap().encounter.as_mut().unwrap().bonus -= change;
+    }
+}
+
 fn place_paid(
     g: &mut Game,
     id: CardId,
@@ -1014,11 +1032,7 @@ fn place_paid(
         // The game resolves uniqueness, so Boi-Tatá does not get a discount.
         forced_trash(g, i);
     }
-    if c.id == "the_tungsten_tailor"
-        && let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut())
-    {
-        e.bonus -= 1;
-    }
+    adjust_encounter(g, id, 1);
     g.rig.pieces.push(Installed {
         id,
         host,
@@ -1389,6 +1403,10 @@ pub(crate) fn mute(g: &mut Game, slot: usize) -> Result<(), &'static str> {
             | "arruaceiras_crew"
             | "smartware_distributor"
             | "daily_casts"
+            | "side_hustle"
+            | "penumbral_toolkit"
+            | "manuel_lattes_de_moura"
+            | "pretty_mary_da_silva"
             | "the_class_act"
             | "the_twinning"
             | "dreamnet"
@@ -2989,11 +3007,7 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
     {
         r.retained_boost = 0;
     }
-    if card(piece.id).id == "the_tungsten_tailor"
-        && let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut())
-    {
-        e.bonus += 1;
-    }
+    adjust_encounter(g, piece.id, -1);
     g.discard[RUNNER].extend(std::iter::repeat_n(piece.id, usize::from(piece.copies)));
     g.discard[RUNNER].extend(g.rig.nested.remove(i));
     for child in piece.extra_hosts {
@@ -3077,6 +3091,9 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
         if matches!(
             card(p.id).id.as_str(),
             "fermenter"
+                // Manual timing orders this trigger even with a full host
+                // or empty grip. Check the draw only when the ability fires.
+                | "read_write_share"
                 | "the_nihilist"
                 | "asmund_pudlat"
                 | "urban_art_vernissage"
@@ -3095,9 +3112,6 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
         ) || (card(p.id).id == resources::BANKHAR && !muted(g, i))
             || (companions::loads(p.id) && !muted(g, i))
             || (card(p.id).id == "amelia_earhart" && p.power.unwrap_or(0) >= 3)
-            || (card(p.id).id == "read_write_share"
-                && !g.deal.runner.hand.is_empty()
-                && g.rig.nested.held(i).len() < 4)
             || (card(p.id).id == "solidarity_badge" && p.power.unwrap_or(0) > 0)
             || (p.credit > 0
                 && !muted(g, i)
@@ -6402,7 +6416,7 @@ mod tests {
         g.apply(a).unwrap();
         assert_eq!(g.credits[1], old + 6 - a.credit_cost.unwrap());
         assert_eq!(g.tags, 1);
-        assert_eq!(tags::trash_cost(&g, g.rig.pieces[0].id), 1);
+        assert_eq!(tags::trash_cost(&g, 0), 1);
         g.phase = Phase::Action;
         g.run = None;
         g.side = Side::Corp;
@@ -7166,6 +7180,63 @@ mod tests {
         tags::removed(&mut g);
         assert_eq!(g.credits[RUNNER], before + 1);
         assert_eq!(basic_draw(&mut g), 2);
+    }
+
+    #[test]
+    fn klevetnik_preserves_counter_balances_and_suppresses_only_the_chosen_copy() {
+        let mut g = game(&["penumbral_toolkit", "side_hustle", "side_hustle"]);
+        for _ in 0..3 {
+            play(&mut g, "play");
+        }
+        mute(&mut g, 0).unwrap();
+        mute(&mut g, 1).unwrap();
+        let mut next = g.clone();
+        g.apply(action(&g, "run")).unwrap();
+        assert_eq!(g.phase, Phase::Initiation);
+        assert_eq!(g.rig.pieces[1].credit, 1);
+        assert_eq!(g.rig.pieces[2].credit, 2);
+        assert_eq!(g.rig.pieces[0].credit, 4);
+        assert_eq!(credits::installed(&g, credits::Purpose::StealthProgram), 0);
+        next.serial += 2;
+        next.apply(action(&next, "run")).unwrap();
+        assert_eq!(next.phase, Phase::Trigger);
+        assert_eq!(action(&next, "choice").trigger, Some("runStart"));
+        assert_eq!(
+            credits::installed(&next, credits::Purpose::StealthProgram),
+            4
+        );
+    }
+
+    #[test]
+    fn klevetnik_suppresses_tagged_breach_and_trash_modifiers_independently() {
+        let mut g = game(&["manuel_lattes_de_moura", "pretty_mary_da_silva"]);
+        play(&mut g, "play");
+        play(&mut g, "play");
+        g.tags = 1;
+        g.points[1] = 3;
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        let run = *menu
+            .iter()
+            .find(|a| a.kind == "run" && a.server == Some("rd"))
+            .unwrap();
+        for (target, accesses) in [(0, 1), (1, 2)] {
+            let mut branch = g.clone();
+            mute(&mut branch, target).unwrap();
+            assert_eq!(tags::trash_cost(&branch, 0), usize::from(target != 0));
+            branch.apply(run).unwrap();
+            to_access(&mut branch);
+            assert_eq!(branch.run.as_ref().unwrap().total, accesses);
+        }
+        mute(&mut g, 1).unwrap();
+        g.serial += 2;
+        g.apply(run).unwrap();
+        for _ in 0..7 {
+            g.apply(action(&g, "continue")).unwrap();
+        }
+        assert_eq!(g.phase, Phase::RigChoice);
+        g.apply(action(&g, "choice")).unwrap();
+        assert_eq!(g.run.as_ref().unwrap().total, 3);
     }
 
     #[test]

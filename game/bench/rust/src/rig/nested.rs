@@ -686,7 +686,7 @@ fn end_paid(g: &mut Game) {
     g.phase = state.resume.take().unwrap();
 }
 
-pub(super) fn after_install(g: &mut Game) -> Result<bool, &'static str> {
+pub(crate) fn after_install(g: &mut Game) -> Result<bool, &'static str> {
     let n = &g.rig.nested;
     if n.active() || g.rig.install_triggers.is_some() {
         return Ok(true);
@@ -1120,6 +1120,51 @@ mod tests {
     }
 
     #[test]
+    fn full_read_write_share_still_orders_with_daily_casts_but_cannot_draw() {
+        let mut g = test_game(
+            Side::Runner,
+            &["muse", "read_write_share", "daily_casts", "sure_gamble"],
+            4,
+            15,
+        );
+        install_first(&mut g);
+        pick(&mut g, |a| a.first_option.is_none());
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.hand == Some(1));
+        assert_eq!(hosts::path(&g, 1), "rig.0.hosted.0");
+        pass(&mut g);
+        pass(&mut g);
+        install_first(&mut g);
+        let before = g.credits[RUNNER];
+        for n in 1..=3 {
+            g.serial += 2;
+            runner_start(&mut g).unwrap();
+            pick(&mut g, |a| a.rig == Some(1));
+            pick(&mut g, |a| a.hand == Some(0));
+            assert_eq!(g.rig.nested.held(1).len(), n + 1);
+        }
+        assert_eq!(g.credits[RUNNER], before + 6);
+        let grip = g.deal.runner.hand.clone();
+        assert!(!grip.is_empty());
+        g.serial += 2;
+        runner_start(&mut g).unwrap();
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].id, id("read_write_share").ok());
+        assert_eq!(order[1].id, id("daily_casts").ok());
+        for first in order {
+            assert_eq!(first.trigger, Some("turnStart"));
+            let mut branch = g.clone();
+            branch.apply(first).unwrap();
+            assert_eq!(branch.phase, Phase::Response);
+            assert_eq!(branch.credits[RUNNER], before + 8);
+            assert_eq!(branch.discard[RUNNER], [id("daily_casts").unwrap()]);
+            assert_eq!(branch.deal.runner.hand, grip);
+            assert_eq!(branch.rig.nested.held(1).len(), 4);
+        }
+    }
+
+    #[test]
     fn simulchip_cost_removes_muse_and_hosted_program_before_the_selected_hardware() {
         let mut g = test_game(
             Side::Runner,
@@ -1216,6 +1261,34 @@ mod tests {
             crate::run::other_cards(&g, Side::Runner).collect::<Vec<_>>(),
             [earlier, event, cards[1], cards[3], cards[5]]
         );
+    }
+
+    #[test]
+    fn gachapon_resumes_shuffle_selection_after_declining_esa_core_damage_trigger() {
+        let mut g = test_game(Side::Runner, &["gachapon", "sure_gamble"], 4, 15);
+        g.identities[1] = id("esa_afontov_eco_insurrectionist").unwrap();
+        g.deal.runner.deck = [
+            "begemot",
+            "cleaver",
+            "sure_gamble",
+            "overclock",
+            "cupellation",
+            "propeller",
+        ]
+        .map(|name| id(name).unwrap())
+        .to_vec();
+        install_first(&mut g);
+        pick(&mut g, |a| a.kind == "ability");
+        pick(&mut g, |a| a.other == Some(0));
+        assert_eq!(g.phase, Phase::Damage);
+        pick(&mut g, |a| a.answer == Some(false));
+        assert_eq!(menu(&g).len(), 5);
+        for slot in [0, 1, 2] {
+            pick(&mut g, |a| a.other == Some(slot));
+        }
+        assert!(g.rig.nested.aside.is_empty());
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.deal.runner.deck.len(), 3);
     }
 
     #[test]

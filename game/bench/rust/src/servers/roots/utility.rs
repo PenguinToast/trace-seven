@@ -5,6 +5,9 @@ use super::{Action, Game, Phase, Prompt, Site, Step, active, card, sources};
 pub(super) enum Choice {
     Buy,
     Repair,
+    ObCost,
+    ObLiability,
+    ObBloop,
     PlutusPayment,
     PlutusForfeit,
     Plutus(Option<usize>),
@@ -54,20 +57,78 @@ pub(super) fn central_success(g: &mut Game, server: &str) -> Result<(), &'static
     if !matches!(server, "hq" | "rd" | "archives") {
         return Ok(());
     }
-    let mut changed = false;
-    for s in &mut g.servers.sites {
-        for p in &mut s.root {
-            if p.rezzed && p.power > 0 && card(p.id).id == "reduced_service" {
-                if changed || g.phase == Phase::Trigger {
-                    return Err("Unsupported simultaneous Reduced Service success");
-                }
-                p.power -= 1;
-                p.extra.spent_power = true;
-                changed = true;
-            }
+    // Manual timing asks even when both triggers are mandatory. Leave the
+    // original face and counters visible until the Runner has finished.
+    let mut pending = Vec::new();
+    if crate::identity::flips_on_success(g, server) {
+        pending.push(None);
+    }
+    pending.extend(sources(g).filter_map(|(site, p)| {
+        (p.power > 0 && card(p.id).id == "reduced_service").then_some(Some(site))
+    }));
+    if pending.is_empty() {
+        return Ok(());
+    }
+    if active(g, Some(server), "adrian_seis")
+        || active(g, Some(server), "daily_quest")
+        || crate::identity::campus_trigger(g, server)
+        || (crate::identity::corp(g) == "pravdivost_consulting_political_solutions"
+            && g.identity.corp_used != Some(g.serial))
+        || g.delayed.manifold == Some(server)
+        || g.delayed
+            .lockdown
+            .is_some_and(|id| card(id).id == "argus_crackdown")
+    {
+        return Err("Unsupported simultaneous central success triggers");
+    }
+    g.run
+        .as_mut()
+        .ok_or("Missing successful run")?
+        .central_order = pending;
+    Ok(())
+}
+
+pub(super) fn resolve_central(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
+    let run = g.run.as_mut().unwrap();
+    let index = run
+        .central_order
+        .iter()
+        .position(|&target| target == site)
+        .ok_or("Missing central success trigger")?;
+    run.central_order.remove(index);
+    let server = run.server;
+    if let Some(site) = site {
+        let p = g.servers.get_mut(site).ok_or("Missing Reduced Service")?;
+        if !p.rezzed || card(p.id).id != "reduced_service" || p.power == 0 {
+            return Err("Invalid Reduced Service trigger");
         }
+        p.power -= 1;
+        p.extra.spent_power = true;
+    } else {
+        crate::identity::success(g, server);
     }
     Ok(())
+}
+
+pub(crate) fn next_central(g: &mut Game) -> Result<bool, &'static str> {
+    let run = g.run.as_ref().unwrap();
+    match run.central_order.as_slice() {
+        [] => return Ok(false),
+        [target] => {
+            resolve_central(g, *target)?;
+            return Ok(false);
+        }
+        _ => {}
+    }
+    Prompt {
+        id: g.identities[0],
+        site: None,
+        first: None,
+        step: Step::CentralOrder,
+        resume: Phase::ApproachServer,
+    }
+    .open(g);
+    Ok(true)
 }
 
 // Corp-caused trash only, never a Runner cost or the game's cleanup of a
@@ -125,7 +186,7 @@ pub(crate) fn damage_trash(
 }
 
 pub(super) fn plutus(g: &mut Game, site: Site) -> Result<(), &'static str> {
-    if g.phase.window().is_none() {
+    if g.phase.window().is_none() && g.identity.ob_rez.is_none() {
         return Err("Unsupported additional Plutus cost during another effect");
     }
     let payment = match (crate::corp::can_forfeit(g), g.deal.corp.hand.len() >= 3) {
@@ -136,6 +197,66 @@ pub(super) fn plutus(g: &mut Game, site: Site) -> Result<(), &'static str> {
     };
     ask(g, site, payment, g.phase);
     Ok(())
+}
+
+// The installed replacement is the focus. It is no longer a held R&D card.
+pub(crate) fn ob_cost(
+    g: &mut Game,
+    site: Site,
+    offer: crate::identity::ob::Offer,
+) -> Result<(), &'static str> {
+    if g.identity.ob_rez.is_some() {
+        return Err("Unsupported nested Ob rez");
+    }
+    g.identity.ob_rez = Some(offer);
+    ask(g, site, Choice::ObCost, offer.resume);
+    Ok(())
+}
+
+fn after_payment(g: &mut Game) -> Result<(), &'static str> {
+    if let Some(offer) = g.identity.ob_rez.take() {
+        if g.winner.is_some() {
+            return Ok(());
+        }
+        if g.phase != offer.resume {
+            return Err("Unsupported suspended Ob payment reaction");
+        }
+        return crate::identity::ob::resume(g, offer);
+    }
+    Ok(())
+}
+
+fn pay_ob(g: &mut Game, site: Site, accept: bool) -> Result<(), &'static str> {
+    let id = g.servers.get(site).ok_or("Missing Ob replacement")?.id;
+    let name = card(id).id.as_str();
+    if accept {
+        match name {
+            "plutus" if crate::rig::fire::blank(g, site.0) => {
+                super::rez(g, site, 0)?;
+                return after_payment(g);
+            }
+            "plutus" if crate::corp::can_forfeit(g) || g.deal.corp.hand.len() >= 3 => {
+                return plutus(g, site);
+            }
+            "bloop" if super::super::ice_rez_condition(g, id) => {
+                ask(g, site, Choice::ObBloop, g.phase);
+                return Ok(());
+            }
+            "valentao" | "piranhas" => {
+                if g.tags > 0 {
+                    ask(g, site, Choice::ObLiability, g.phase);
+                    return Ok(());
+                }
+                crate::approach::finish_rez(g, site, true)?;
+                return after_payment(g);
+            }
+            "plutus" | "bloop" => {}
+            _ => return Err("Invalid Ob additional cost"),
+        }
+    }
+    // Declined or unaffordable replacements are revealed without rezzing.
+    g.servers.get_mut(site).unwrap().seen = true;
+    after_payment(g)
 }
 
 pub(super) fn installable(g: &Game) -> impl Iterator<Item = Action> + '_ {
@@ -212,7 +333,14 @@ pub(super) fn choices(g: &Game, p: Prompt, q: Choice, out: &mut Vec<Action>) {
         ..Default::default()
     };
     match q {
-        Choice::Repair => out.extend([true, false].map(|yes| Action {
+        Choice::ObBloop => {
+            crate::approach::harmonic::options(g, "bloop", out);
+        }
+        Choice::ObLiability => out.extend([true, false].map(|publicity| Action {
+            first_option: Some(publicity),
+            ..option
+        })),
+        Choice::ObCost | Choice::Repair => out.extend([true, false].map(|yes| Action {
             answer: Some(yes),
             ..option
         })),
@@ -262,6 +390,16 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
     let site = p.site.unwrap();
     p.restore(g);
     match q {
+        Choice::ObCost => return pay_ob(g, site, a.answer == Some(true)),
+        Choice::ObBloop => {
+            crate::approach::harmonic::pay_bloop(g, a.site.unwrap());
+            crate::approach::finish_rez(g, site, true)?;
+            return after_payment(g);
+        }
+        Choice::ObLiability => {
+            crate::approach::finish_rez(g, site, a.first_option.unwrap())?;
+            return after_payment(g);
+        }
         Choice::Repair => {
             if a.answer == Some(true) {
                 g.bad_pub -= 1;
@@ -288,6 +426,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
         Choice::PlutusForfeit => {
             crate::corp::forfeit_for_rez(g, a.corp_score.ok_or("Missing Plutus agenda")?)?;
             super::reveal(g, site, 0)?;
+            return after_payment(g);
         }
         Choice::Plutus(second) => {
             let i = a.hand.unwrap();
@@ -305,6 +444,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
                     g.servers.clone_power = g.servers.clone_power.saturating_add(1);
                 }
                 super::reveal(g, site, 0)?;
+                return after_payment(g);
             } else {
                 Prompt {
                     first: p.first.or(Some(i)),

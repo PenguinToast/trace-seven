@@ -227,6 +227,36 @@ mod tests {
     }
 
     #[test]
+    fn archives_replay_still_allows_a_hand_operation_as_mirrormorph_bonus() {
+        let mut g = test_game(Side::Corp, &["hedge_fund"], 3, 5);
+        g.identities[0] = id("mirrormorph_endless_iteration").unwrap();
+        g.archive(id("petty_cash").unwrap(), false);
+        let mut menu = Vec::new();
+        for kind in ["play", "credit", "draw"] {
+            g.actions(&mut menu);
+            let action = menu
+                .iter()
+                .find(|a| a.kind == kind && (kind != "play" || a.archives.is_some()))
+                .copied()
+                .unwrap();
+            g.apply(action).unwrap();
+            if kind != "draw" {
+                for _ in 0..2 {
+                    g.actions(&mut menu);
+                    g.apply(*menu.iter().find(|a| a.kind == "continue").unwrap())
+                        .unwrap();
+                }
+            }
+        }
+        g.actions(&mut menu);
+        g.apply(*menu.iter().find(|a| a.mode == Some("action")).unwrap())
+            .unwrap();
+        g.actions(&mut menu);
+        assert!(menu.iter().any(|a| a.hand == Some(0) && a.kind == "play"));
+        assert!(!menu.iter().any(|a| matches!(a.kind, "credit" | "draw")));
+    }
+
+    #[test]
     fn tags_unlock_operations_and_forbid_untagged_events() {
         let mut corp = test_game(
             Side::Corp,

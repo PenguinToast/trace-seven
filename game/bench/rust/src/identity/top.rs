@@ -13,20 +13,20 @@ pub(crate) enum Stage {
     Reveal(Site),
     Advance(Site),
     Order(CardId),
-    Plaza(CardId, bool),
+    Plaza(CardId, bool, bool),
 }
 
 pub(crate) fn power(g: &mut Game) -> bool {
     super::first_corp(g, ID)
 }
 
-pub(crate) fn order_plaza(g: &mut Game, id: CardId, give_tag: bool) -> bool {
+pub(crate) fn order_plaza(g: &mut Game, id: CardId, give_tag: bool, gourmand: bool) -> bool {
     // Reserve the first-trash trigger before the ordinary trash hooks.
     // The card is in Archives by the time the order menu is presented.
     if !power(g) {
         return false;
     }
-    g.identity.top = Some(Stage::Plaza(id, give_tag));
+    g.identity.top = Some(Stage::Plaza(id, give_tag, gourmand));
     // As with a stolen agenda, retain the accessed copy through the
     // reaction. The old slot may now point to an unrelated card.
     let run = g.run.as_mut().unwrap();
@@ -114,7 +114,7 @@ pub(super) fn choices(g: &Game, stage: Stage, out: &mut Vec<Action>) {
         ..choice
     };
     match stage {
-        Stage::Order(id) | Stage::Plaza(id, _) => {
+        Stage::Order(id) | Stage::Plaza(id, ..) => {
             let steal = matches!(stage, Stage::Order(_));
             let pick = Action {
                 purpose: Some("order"),
@@ -197,7 +197,7 @@ pub(super) fn choices(g: &Game, stage: Stage, out: &mut Vec<Action>) {
 pub(super) fn resolve(g: &mut Game, stage: Stage, a: Action) -> Result<(), &'static str> {
     g.identity.top = None;
     match stage {
-        Stage::Plaza(id, give_tag) => {
+        Stage::Plaza(id, give_tag, gourmand) => {
             // With no intervening tag reaction the two orders commute.
             if give_tag {
                 super::check_tag_install(g)?;
@@ -206,6 +206,9 @@ pub(super) fn resolve(g: &mut Game, stage: Stage, a: Action) -> Result<(), &'sta
             g.identity.power += 1;
             g.side = Side::Runner;
             g.phase = Phase::Access;
+            if gourmand {
+                g.deal.draw(false, 1)?;
+            }
             return crate::run::after_trash(g, id);
         }
         Stage::Order(id) => {

@@ -23,7 +23,7 @@ from arena import play
 from native_audit import POLICY_LIMIT, audit_games, replace_games
 from inference import RolloutGraphs
 from learning import Sequence, credit, epoch, pump_advantage
-from model import HISTORY_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, PROFILE, Policy, schema, save, load
+from model import CORP_PROFILE, HISTORY_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, PROFILE, Policy, schema, save, load
 
 
 SEATS = ('corp', 'runner')
@@ -41,12 +41,15 @@ def read(pipe, size):
 
 class Driver:
     def __init__(self, process, jobs, width, forced_passes=False, *, shadow=False, audit=False, live_ice=False, subroutines=False, captions=False,
-                 run_history=False, on_complete=None):
+                 run_history=False, corp_text=False, on_complete=None):
         self.on_complete = on_complete
         self.live_ice = live_ice
         self.subroutines = subroutines
         self.captions = captions
         self.run_history = run_history
+        self.corp_text = corp_text
+        if corp_text and not run_history:
+            raise ValueError('Corp text requires history')
         if run_history and not captions:
             raise ValueError('Run history requires captions')
         self.shadow = shadow
@@ -62,7 +65,7 @@ class Driver:
             raise RuntimeError('Out-of-order policy frame')
         source = self.process.stdout
         magic, size, n, done = HEADER.unpack(read(source, HEADER.size))
-        if (magic != POLICY_MAGIC + 4*(self.live_ice + self.subroutines + self.captions + self.run_history) + 2*self.shadow + self.forced_passes or size > 2**29 or done > len(self.active)
+        if (magic != POLICY_MAGIC + 4*(self.live_ice + self.subroutines + self.captions + self.run_history + self.corp_text) + 2*self.shadow + self.forced_passes or size > 2**29 or done > len(self.active)
                 or n != min(self.width, self.remaining[0] - done)):
             raise ValueError('Invalid manual policy header')
         buf = read(source, size)
@@ -138,7 +141,8 @@ class Manual:
         self.digests = None
         self.workload = workload
         self.spec = json.loads(workload.read_bytes())
-        if (any(type(self.spec.get(k, False)) is not bool for k in ('live_ice', 'subroutines', 'captions', 'run_history'))
+        if (any(type(self.spec.get(k, False)) is not bool for k in ('live_ice', 'subroutines', 'captions', 'run_history', 'corp_text'))
+                or self.spec.get('corp_text') and not self.spec.get('run_history')
                 or self.spec.get('run_history') and not self.spec.get('captions')
                 or self.spec.get('captions') and not self.spec.get('subroutines')
                 or self.spec.get('subroutines') and not self.spec.get('live_ice')):
@@ -164,7 +168,7 @@ class Manual:
             driver = Driver(proc, jobs, self.spec['parallel'], self.spec['forced_passes'],
                             shadow=self.shadow, audit=self.retry is not None, live_ice=self.spec.get('live_ice', False),
                             subroutines=self.spec.get('subroutines', False), captions=self.spec.get('captions', False),
-                            run_history=self.spec.get('run_history', False),
+                            run_history=self.spec.get('run_history', False), corp_text=self.spec.get('corp_text', False),
                             on_complete=self.audit.submit if self.audit else None)
             try:
                 yield driver
@@ -181,14 +185,16 @@ class Manual:
                     proc.kill()
 
 
-def manual_schema(runtime, forced_passes, live_ice=False, subroutines=False, captions=False, run_history=False):
+def manual_schema(runtime, forced_passes, live_ice=False, subroutines=False, captions=False, run_history=False, corp_text=False):
+    if corp_text and not run_history:
+        raise ValueError('Corp text requires history')
     if run_history and not captions:
         raise ValueError('Run history requires captions')
     if captions and not subroutines:
         raise ValueError('Caption observations require subroutine rows')
     if subroutines and not live_ice:
         raise ValueError('Subroutine observations require live ice')
-    profile = (HISTORY_PROFILE if run_history else TEXT_PROFILE if captions else SUB_PROFILE if subroutines
+    profile = (CORP_PROFILE if corp_text else HISTORY_PROFILE if run_history else TEXT_PROFILE if captions else SUB_PROFILE if subroutines
                else LIVE_PROFILE if live_ice else PROFILE)
     return dict(schema(2, runtime), profile=profile + ('-pass' if forced_passes else ''))
 
@@ -246,10 +252,12 @@ def run(args):
     if args.bf16 and device.type != 'cuda':
         raise ValueError('Use CUDA for bfloat16')
     rng = np.random.default_rng(args.seed)
-    captions = args.captions or args.run_history
+    corp_text = getattr(args, 'corp_text', False)
+    run_history = args.run_history or corp_text
+    captions = args.captions or run_history
     subroutines = args.subroutines or captions
     live_ice = args.live_ice or subroutines
-    spec = manual_schema(args.runtime, args.forced_passes, live_ice, subroutines, captions, args.run_history)
+    spec = manual_schema(args.runtime, args.forced_passes, live_ice, subroutines, captions, run_history, corp_text)
     model, teacher_free = initialize(args, spec, device)
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, fused=device.type == 'cuda')
     graphs = {'net': RolloutGraphs(model, args.bf16, compact=args.compact_graphs)} if args.cuda_graphs else None
@@ -263,7 +271,11 @@ def run(args):
     for i, source in enumerate(rounds):
         info = dict(source, forced_passes=args.forced_passes, live_ice=live_ice,
                     subroutines=subroutines, captions=captions)
-        if args.run_history:
+        if corp_text:
+            info['corp_text'] = True
+        elif info.get('corp_text'):
+            raise ValueError('Corp caption workload requires --corp-text')
+        if run_history:
             info['run_history'] = True
         elif info.get('run_history'):
             raise ValueError('History workload requires --run-history')
@@ -406,6 +418,7 @@ if __name__ == '__main__':
                    help='Use compact v3 with public deck positions, encounter and breaker features')
     p.add_argument('--subroutines', action='store_true',
                    help='Use compact v4 with all v3 features and visible subroutine rows')
+    p.add_argument('--corp-text', action='store_true', help='Use compact 7 with extra Corp captions')
     p.add_argument('--run-history', action='store_true',
                    help='Use compact v6 with observed Runner history, including the v5 features')
     p.add_argument('--captions', action='store_true',

@@ -31,10 +31,13 @@ OPPONENTS = ('medium', 'guarded', 'hard')
 SEATS = ('corp', 'runner')
 
 
-def timing_probe(compact, forced_passes, live_ice=False, subroutines=False, captions=False, run_history=False):
+def timing_probe(compact, forced_passes, live_ice=False, subroutines=False, captions=False, run_history=False, corp_text=False):
     """Only the two compact arms of the timing panel may use live ICE."""
     probe = dict(compact=compact, forcedPasses=forced_passes)
     if compact:
+        if corp_text:
+            probe['corpText'] = True
+            run_history = True
         if live_ice or subroutines or captions or run_history:
             probe['liveIce'] = True
         if subroutines or captions or run_history:
@@ -103,7 +106,8 @@ def main(args):
                               manual=manual, selective=selective, temperature=.6,
                               timingProbe=timing_probe(compact, skip, getattr(args, 'live_ice', False),
                                                        getattr(args, 'subroutines', False), getattr(args, 'captions', False),
-                                                       getattr(args, 'run_history', False)))
+                                                       getattr(args, 'run_history', False),
+                                                       getattr(args, 'corp_text', False)))
                 start = time.perf_counter()
                 results, _ = play(config, jobs, {'net': net}, sample=True, pool=pool)
                 elapsed = time.perf_counter()-start
@@ -123,6 +127,7 @@ if __name__ == '__main__':
     p.add_argument('--prefix', default='timing-a')
     p.add_argument('--runtime', default='node')
     p.add_argument('--workers', type=int, default=2)
+    p.add_argument('--corp-text', action='store_true', default=argparse.SUPPRESS, help='Use compact 7 with extra Corp captions')
     p.add_argument('--run-history', action='store_true', default=argparse.SUPPRESS,
                    help='Use compact v6 for compact arms')
     p.add_argument('--captions', action='store_true', default=argparse.SUPPRESS,

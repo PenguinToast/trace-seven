@@ -49,6 +49,14 @@ pub(super) struct Wall {
     used: u8,
 }
 
+/// Public step and selection limit of the current Wall to Wall menu.
+pub(crate) fn wall_choices(g: &Game) -> Option<(u32, u32)> {
+    let Step::Turn(Question::Wall(w)) = g.servers.prompt?.step else {
+        return None;
+    };
+    Some((w.used.count_ones() + 1, if w.single { 1 } else { 3 }))
+}
+
 impl Wall {
     const MODES: [&'static str; 4] = ["draw", "gain", "advance", "return"];
 
@@ -516,9 +524,24 @@ pub(crate) fn after_tag(g: &mut Game, site: Site) -> Result<(), &'static str> {
 
 pub(super) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &'static str> {
     forget(g, site);
-    let old = trash_installed(g, site);
-    if old.rezzed && crate::identity::ob::pause_turn(g, old.id, after) {
+    // Snapshot the active listener, then address it in the post-trash menu.
+    let yakov = sources(g)
+        .find(|(s, p)| s.0 == site.0 && card(p.id).id == YAKOV)
+        .map(|(mut s, p)| {
+            if s == site {
+                return (p.id, None);
+            }
+            if !site.1 && s.2 > site.2 {
+                s.2 -= 1;
+            }
+            (p.id, Some(s))
+        });
+    let old = archive_installed(g, site);
+    if old.rezzed && crate::identity::ob::pause_turn(g, old.id, after, yakov) {
         return Ok(());
+    }
+    if yakov.is_some() {
+        g.credits[0] += 2;
     }
     reward(g, old.id, after)
 }

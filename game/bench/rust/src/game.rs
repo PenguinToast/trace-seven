@@ -303,7 +303,7 @@ impl Game {
                         for (i, p) in self.rig.pieces.iter().enumerate() {
                             if card(p.id).kind == Kind::Resource
                                 && self.deal.corp.hand.len()
-                                    >= crate::rig::tags::trash_cost(self, p.id)
+                                    >= crate::rig::tags::trash_cost(self, i)
                             {
                                 out.push(Action {
                                     id: Some(p.id),
@@ -454,6 +454,28 @@ impl Game {
             Phase::End => crate::servers::roots::turn::end(self)?,
             _ => unreachable!(),
         }
+        Ok(())
+    }
+
+    fn finish_actions(&mut self) -> Result<(), &'static str> {
+        if !self.side.is_corp() {
+            if crate::rig::action_end(self)? {
+                return Ok(());
+            }
+        } else if crate::servers::roots::mercia(self)? {
+            return Ok(());
+        } else if self.servers.witch_turn == Some(self.serial) {
+            if self.tags > 0 {
+                crate::rig::tags::removed(self);
+            }
+            crate::identity::check_tag_install(self)?;
+            self.tags = 2;
+            if crate::identity::take_tag(self)? {
+                self.identity.witch_tags = true;
+                return Ok(());
+            }
+        }
+        self.after_action_end();
         Ok(())
     }
 
@@ -671,7 +693,18 @@ impl Game {
             self.phase = Phase::Start;
             crate::servers::roots::turn::resume(self)?;
         }
+        // A play reaction such as Nuvem can pause before the click loss.
+        // Complete the action itself before offering actionEnd triggers.
+        let terminal =
+            self.delayed.terminal && self.phase == Phase::Response && self.winner.is_none();
+        if terminal {
+            self.clicks[0] = 0;
+        }
         crate::identity::mirror::finish(self);
+        if terminal {
+            self.delayed.terminal = false;
+            self.finish_actions()?;
+        }
         Ok(())
     }
 
@@ -809,24 +842,7 @@ impl Game {
             }
             (Phase::Start | Phase::Response | Phase::End, "continue") => self.pass()?,
             (Phase::Action, "end-turn") if self.clicks[seat] == 0 => {
-                if !corp && crate::rig::action_end(self)? {
-                    return Ok(());
-                }
-                if corp && crate::servers::roots::mercia(self)? {
-                    return Ok(());
-                }
-                if corp && self.servers.witch_turn == Some(self.serial) {
-                    if self.tags > 0 {
-                        crate::rig::tags::removed(self);
-                    }
-                    crate::identity::check_tag_install(self)?;
-                    self.tags = 2;
-                    if crate::identity::take_tag(self)? {
-                        self.identity.witch_tags = true;
-                        return Ok(());
-                    }
-                }
-                self.after_action_end();
+                self.finish_actions()?;
             }
             (Phase::Action, kind) if self.clicks[seat] > 0 => {
                 self.delayed.first_action = !self.acted;

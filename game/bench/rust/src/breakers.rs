@@ -1419,6 +1419,46 @@ mod tests {
     }
 
     #[test]
+    fn hagen_tracks_mid_encounter_installs_and_removals_without_losing_other_modifiers() {
+        let mut g = encounter("hagen", &["self_modifying_code"]);
+        current_mut(&mut g).reduction = 2;
+        let initial = encounter::strength(current(&g));
+        let gauss = id("gauss").unwrap();
+        g.deal.runner.deck = vec![gauss];
+        take(&mut g, "ability");
+        let install = menu(&g).into_iter().find(|a| a.id == Some(gauss)).unwrap();
+        g.apply(install).unwrap();
+        assert_eq!(encounter::strength(current(&g)), initial - 1);
+        assert_eq!(crate::rig::remove_source(&mut g, 0), gauss);
+        assert_eq!(encounter::strength(current(&g)), initial);
+    }
+
+    #[test]
+    fn self_trash_after_both_pass_expires_boosts_when_ob_finishes() {
+        for name in ["envelopment", "vicsek"] {
+            let mut g = encounter(name, &["revolver"]);
+            g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+            let pump = menu(&g)
+                .into_iter()
+                .find(|a| a.dynamic == Some("pump"))
+                .unwrap();
+            g.apply(pump).unwrap();
+            take(&mut g, "continue");
+            take(&mut g, "continue");
+            assert!(g.identity.ob.is_some());
+            assert_eq!(strength(&g, 0), 4);
+            let decline = menu(&g)
+                .into_iter()
+                .find(|a| a.answer == Some(false))
+                .unwrap();
+            g.apply(decline).unwrap();
+            assert_eq!(g.phase, Phase::Movement);
+            assert_eq!(strength(&g, 0), 1);
+            assert_eq!(g.run.as_ref().unwrap().passed_ice, 0);
+        }
+    }
+
+    #[test]
     fn mic_click_preserves_prior_boosts_only_until_both_pass() {
         let mut g = encounter("m_i_c", &["marjanah"]);
         let pump = menu(&g)

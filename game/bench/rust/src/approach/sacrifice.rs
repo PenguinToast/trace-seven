@@ -52,6 +52,9 @@ impl AfterTrash {
                 }
             }
             Self::Fired => {
+                // During Ob's replacement the encounter bonuses were still
+                // visible. Movement begins once the fired effect has returned.
+                run.displaced_boosts.clear();
                 crate::encounter::complete_fire(g);
                 // A fired subroutine resolves after both players passed.
                 // Any Ob installation has also finished by this point.

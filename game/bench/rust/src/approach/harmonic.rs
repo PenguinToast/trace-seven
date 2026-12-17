@@ -109,7 +109,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<bool, &'static str> {
     Ok(true)
 }
 
-pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {
+pub(crate) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {
     let pick = Action {
         kind: "select",
         ..Default::default()
@@ -148,6 +148,13 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {
     true
 }
 
+pub(crate) fn pay_bloop(g: &mut Game, target: Site) {
+    let p = g.servers.get_mut(target).unwrap();
+    p.rezzed = false;
+    p.seen = true;
+    crate::rig::hosts::saci(g, target);
+}
+
 pub(super) fn resolve(g: &mut Game, site: Site, a: Action) -> Result<(), &'static str> {
     if card(g.servers.get(site).unwrap().id).id == "bloop" {
         let target = a.site.ok_or("Missing harmonic derez target")?;
@@ -157,10 +164,7 @@ pub(super) fn resolve(g: &mut Game, site: Site, a: Action) -> Result<(), &'stati
             .and_then(|a| a.credit_cost)
             .ok_or("Missing Bloop rez cost")?;
         g.credits[0] -= fee;
-        let p = g.servers.get_mut(target).unwrap();
-        p.rezzed = false;
-        p.seen = true;
-        crate::rig::hosts::saci(g, target);
+        pay_bloop(g, target);
         return finish_rez(g, site, true);
     }
     if a.answer == Some(true) {

@@ -68,7 +68,7 @@ pub(crate) fn offer(g: &mut Game, ice: Site) -> Result<bool, &'static str> {
     Ok(true)
 }
 
-pub(super) fn intrinsic(g: &Game, ice: Site) -> bool {
+pub(crate) fn intrinsic(g: &Game, ice: Site) -> bool {
     !crate::rig::hosts::attached(g, ice, "hush")
         && match card(g.servers.get(ice).unwrap().id).id.as_str() {
             "trebuchet"

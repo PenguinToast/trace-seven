@@ -9,12 +9,19 @@ use crate::servers::{self, Site};
 const ID: &str = "ob_superheavy_logistics_extract_export_excel";
 
 #[derive(Debug, Clone, Copy)]
+enum Yakov {
+    Order(CardId, Option<Site>),
+    AfterOb,
+}
+
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct Offer {
     pub(crate) resume: Phase,
     trigger: CardId,
     // An Excavator can trash any other card. Its benefit belongs to the
     // source of the trash, independently of the card Ob prices.
     turn: Option<AfterTrash>,
+    yakov: Option<Yakov>,
     ice: Option<crate::approach::AfterTrash>,
     letheia: Option<(Site, usize)>,
     hype: Option<u32>,
@@ -32,6 +39,7 @@ pub(crate) fn pause(g: &mut Game, trigger: CardId) -> bool {
         resume: g.phase,
         trigger,
         turn: None,
+        yakov: None,
         ice: None,
         letheia: None,
         hype: None,
@@ -45,12 +53,44 @@ pub(crate) fn pause(g: &mut Game, trigger: CardId) -> bool {
     true
 }
 
-pub(crate) fn pause_turn(g: &mut Game, trigger: CardId, after: AfterTrash) -> bool {
+pub(crate) fn pause_turn(
+    g: &mut Game,
+    trigger: CardId,
+    after: AfterTrash,
+    yakov: Option<(CardId, Option<Site>)>,
+) -> bool {
     if !pause(g, trigger) {
         return false;
     }
-    g.identity.ob.as_mut().unwrap().turn = Some(after);
+    let offer = g.identity.ob.as_mut().unwrap();
+    offer.turn = Some(after);
+    offer.yakov = yakov.map(|(id, site)| Yakov::Order(id, site));
     true
+}
+
+pub(crate) fn ordering(g: &Game) -> bool {
+    matches!(g.identity.ob.and_then(|o| o.yakov), Some(Yakov::Order(..)))
+}
+
+// A trashed Yákov is already in Archives when the Corp picks the order.
+fn order(g: &Game, offer: Offer) -> Option<[Action; 2]> {
+    let Yakov::Order(id, site) = offer.yakov? else {
+        return None;
+    };
+    let ob = Action {
+        kind: "choice",
+        purpose: Some("order"),
+        trigger: Some("trash"),
+        id: Some(g.identities[0]),
+        ..Action::default()
+    };
+    let yakov = Action {
+        id: Some(id),
+        site,
+        archives: site.is_none().then(|| g.discard[0].len() - 1),
+        ..ob
+    };
+    Some([ob, yakov])
 }
 
 pub(crate) fn pause_ice(g: &mut Game, trigger: CardId, after: crate::approach::AfterTrash) -> bool {
@@ -108,6 +148,10 @@ fn candidates(g: &Game, offer: Offer) -> impl Iterator<Item = (usize, CardId)> +
 }
 
 pub(super) fn menu(g: &Game, offer: Offer, out: &mut Vec<Action>) {
+    if let Some(choices) = order(g, offer) {
+        out.extend(choices);
+        return;
+    }
     let choice = Action {
         kind: "choice",
         ..Default::default()
@@ -164,6 +208,9 @@ pub(crate) fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
         return crate::corp::agendas::after_kimberlite(g, offer.trigger);
     }
     if let Some(after) = offer.turn {
+        if matches!(offer.yakov, Some(Yakov::AfterOb)) {
+            g.credits[0] += 2;
+        }
         return turn::after_ob(g, offer.trigger, after);
     }
     if let Some(after) = offer.ice {
@@ -206,6 +253,18 @@ fn shuffle(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
 }
 
 pub(super) fn apply(g: &mut Game, mut offer: Offer, a: Action) -> Result<(), &'static str> {
+    if let Some([ob, yakov]) = order(g, offer) {
+        if a == ob {
+            offer.yakov = Some(Yakov::AfterOb);
+        } else if a == yakov {
+            g.credits[0] += 2;
+            offer.yakov = None;
+        } else {
+            return Err("Invalid Ob trash order");
+        }
+        g.identity.ob = Some(offer);
+        return Ok(());
+    }
     if !offer.searching {
         if !a.answer.ok_or("Missing Ob response")? {
             return resume(g, offer);
@@ -272,6 +331,14 @@ pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static s
     }
     g.identity.ob = None;
     g.phase = offer.resume;
+    // Ob waives the printed credits, but the Corp must be offered the
+    // additional cost even if it cannot pay. The card is now on the board.
+    if matches!(
+        card(id).id.as_str(),
+        "bloop" | "piranhas" | "valentao" | "plutus"
+    ) {
+        return servers::roots::utility::ob_cost(g, site, offer);
+    }
     if ice {
         servers::check_ice_rez(g, id)?;
         g.servers.get_mut(site).unwrap().rezzed = true;
@@ -295,6 +362,9 @@ pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static s
             }
             *pending = None;
         }
+    } else if !crate::rig::fire::blank(g, site.0) && !crate::corp::rez_timing(g, &card(id).id) {
+        // Ob reveals the installed replacement when it cannot be rezzed.
+        g.servers.get_mut(site).unwrap().seen = true;
     } else {
         servers::roots::rez(g, site, 0)?;
     }
@@ -305,4 +375,124 @@ pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static s
         return Err("Unsupported suspended Ob rez effect");
     }
     resume(g, offer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::id;
+    use crate::menu::test_game;
+
+    fn choose(g: &mut Game, pick: impl Fn(&Action) -> bool) {
+        let mut menu = Vec::new();
+        g.actions(&mut menu);
+        let a = menu.into_iter().find(pick).unwrap();
+        g.apply(a).unwrap();
+    }
+
+    fn install(g: &mut Game, target: &str) {
+        let print = id(target).unwrap();
+        g.deal.corp.deck = vec![print, id("hedge_fund").unwrap()];
+        choose(g, |a| a.answer == Some(true));
+        choose(g, |a| a.id == Some(print));
+        let destination = if card(print).kind == Kind::Ice {
+            "hq"
+        } else {
+            "new"
+        };
+        choose(g, |a| a.server == Some(destination));
+    }
+
+    fn excavate(trigger: &str, target: &str) -> Game {
+        let mut g = test_game(Side::Corp, &[], 3, 5);
+        g.identities[0] = id(ID).unwrap();
+        g.phase = Phase::Start;
+        assert!(pause_turn(
+            &mut g,
+            id(trigger).unwrap(),
+            AfterTrash::Excavate,
+            None
+        ));
+        install(&mut g, target);
+        g
+    }
+
+    #[test]
+    fn ob_reveals_restricted_assets_but_respects_their_different_rez_windows() {
+        let mut g = excavate("mercia_b4ll4rd", "daily_quest");
+        let site = ("remote1", false, 0);
+        let quest = g.servers.get(site).unwrap();
+        assert!(quest.seen && !quest.rezzed);
+        assert_eq!((g.phase, g.credits[0]), (Phase::Response, 8));
+        choose(&mut g, |a| a.kind == "rez" && a.site == Some(site));
+        assert!(g.servers.get(site).unwrap().rezzed);
+        assert_eq!(g.credits[0], 7);
+
+        for active in [Side::Corp, Side::Runner] {
+            let mut g = test_game(Side::Corp, &[], 3, 5);
+            g.identities[0] = id(ID).unwrap();
+            g.active = active;
+            g.phase = Phase::End;
+            assert!(pause(&mut g, id("mavirus").unwrap()));
+            install(&mut g, "front_company");
+            let source = g.servers.get(site).unwrap();
+            assert_eq!(source.rezzed, active == Side::Corp);
+            assert!(source.rezzed || source.seen);
+            assert_eq!(g.credits[0], 5);
+        }
+    }
+
+    #[test]
+    fn ob_liability_is_optional_and_paid_once_before_excavator_income() {
+        let site = ("hq", true, 0);
+        for name in ["piranhas", "valentao"] {
+            let g = excavate("superdeep_borehole", name);
+            assert_eq!((g.phase, g.credits[0]), (Phase::RootChoice, 5));
+            assert!(!g.servers.get(site).unwrap().seen);
+            let mut decline = g.clone();
+            choose(&mut decline, |a| a.answer == Some(false));
+            let ice = decline.servers.get(site).unwrap();
+            assert!(!ice.rezzed && ice.seen);
+            assert_eq!((decline.bad_pub, decline.credits[0]), (0, 8));
+            for (tags, publicity) in [(0, true), (1, true), (1, false)] {
+                let mut branch = g.clone();
+                branch.tags = tags;
+                choose(&mut branch, |a| a.answer == Some(true));
+                if tags > 0 {
+                    assert!(!branch.servers.get(site).unwrap().rezzed);
+                    choose(&mut branch, |a| a.first_option == Some(publicity));
+                }
+                assert!(branch.servers.get(site).unwrap().rezzed);
+                assert_eq!(branch.bad_pub, u8::from(publicity));
+                assert_eq!(branch.tags, tags - u8::from(!publicity));
+                assert_eq!((branch.phase, branch.credits[0]), (Phase::Response, 8));
+            }
+        }
+    }
+
+    #[test]
+    fn ob_unaffordable_cost_reveals_and_plutus_waits_for_all_three_cards() {
+        for (trigger, target, site) in [
+            ("wall_to_wall", "plutus", ("remote1", false, 0)),
+            ("refuge_campaign", "bloop", ("hq", true, 0)),
+        ] {
+            let mut g = excavate(trigger, target);
+            choose(&mut g, |a| a.answer == Some(true));
+            let stuck = g.servers.get(site).unwrap();
+            assert!(!stuck.rezzed && stuck.seen);
+            assert_eq!((g.phase, g.credits[0]), (Phase::Response, 8));
+        }
+        let mut g = excavate("wall_to_wall", "plutus");
+        let site = ("remote1", false, 0);
+        g.deal.corp.hand = vec![id("tithe").unwrap(); 3];
+        choose(&mut g, |a| a.answer == Some(true));
+        for slot in [1, 2, 0] {
+            assert!(!g.servers.get(site).unwrap().rezzed);
+            assert_eq!(g.credits[0], 5);
+            choose(&mut g, |a| a.hand == Some(slot));
+        }
+        assert!(g.servers.get(site).unwrap().rezzed);
+        assert_eq!(g.discard[0].len(), 3);
+        assert_eq!((g.phase, g.credits[0]), (Phase::Response, 8));
+    }
 }
