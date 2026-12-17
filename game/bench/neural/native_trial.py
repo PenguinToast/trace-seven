@@ -55,29 +55,39 @@ def summary(folder, rounds, lane, elapsed, run_history=False, corp_text=False):
                 decisions_s=totals['decisions']/elapsed)
 
 
-def compare_rollouts(packed, control, rounds, *, overlap=False, readback=False, pipeline=False):
-    """Compare sampled transcriptions and all saved updates from the same starting policy."""
-    def log(folder):
-        return [json.loads(line) for line in folder.with_suffix('.log').read_bytes().splitlines()]
+def records(folder):
+    return [json.loads(line) for line in folder.with_suffix('.log').read_bytes().splitlines()]
 
-    def signature(rows):
-        return [(r['rollout_sha256'], r['behavior_sha256'], r['teacher_free'], r['decisions'])
-                for r in rows if 'iteration' in r]
 
-    a, b = log(packed), log(control)
-    if len(signature(b)) != rounds or signature(a)[:rounds] != signature(b):
+def signature(rows):
+    return [(r['rollout_sha256'], r['behavior_sha256'], r['teacher_free'], r['decisions'])
+            for r in rows if 'iteration' in r]
+
+
+def check_prefix(left, right, n, *, identical_updates):
+    """Learning forks share only round zero's data. Scheduling changes must also reproduce all updates."""
+    a, b = (signature(records(f))[:n] for f in (left, right))
+    if len(a) != n or a != b:
         raise ValueError('Rollout or PPO input mismatch')
-    for i in range(rounds):
-        file, other = (folder / f'{i:04d}.json' for folder in (packed, control))
+    for i in range(n):
+        file, other = (folder / f'{i:04d}.json' for folder in (left, right))
         for suffix in ('.json', '.choices.json', '.provisional.json', '.disputed.json'):
             x, y = file.with_suffix(suffix), other.with_suffix(suffix)
             if x.exists() != y.exists() or x.exists() and digest(x) != digest(y):
                 raise ValueError(f'Different schedules or decisions at {x.name}')
-        left, right = (json.loads(f.with_suffix('.audit.json').read_bytes()) for f in (file, other))
-        if any(left[k] != right[k] for k in ('checked', 'replayed', 'disputed')):
+        x, y = (json.loads(f.with_suffix('.audit.json').read_bytes()) for f in (file, other))
+        if any(x[k] != y[k] for k in ('checked', 'replayed', 'disputed')):
             raise ValueError(f'Different audit at {file.name}')
-        if digest(file.with_suffix('.pt')) != digest(other.with_suffix('.pt')):
+        if identical_updates and digest(file.with_suffix('.pt')) != digest(other.with_suffix('.pt')):
             raise ValueError(f'Different checkpoint or optimizer at {file.name}')
+
+
+def compare_rollouts(packed, control, rounds, *, overlap=False, readback=False, pipeline=False):
+    """Compare sampled transcriptions and all saved updates from the same starting policy."""
+    check_prefix(packed, control, rounds, identical_updates=True)
+    a, b = records(packed), records(control)
+    if len(signature(b)) != rounds:
+        raise ValueError('Expected just the matched prefix in the control')
 
     def rates(records):
         times = [r for r in records if 'total_s' in r][:rounds]
@@ -95,6 +105,52 @@ def compare_rollouts(packed, control, rounds, *, overlap=False, readback=False, 
     if overlap:
         return dict(exact_rounds=rounds, overlap=rates(a), packed=rates(b))
     return dict(exact_rounds=rounds, packed=rates(a), dense=rates(b))
+
+
+def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
+    """Vary a single objective or a single residual on the same transferred policy."""
+    root = args.directory
+    initial = root / (lane + '.pt')
+    anchor = digest(initial)
+    schedule = digest(root / 'workload.json')
+    arms = {'control': {}, 'no-mechanics': {'mechanics_weight': 0.},
+            'attention': {'action_attention_lr': 3e-4}}
+    panels, stats, changes = {}, {}, []
+    for name, treatment in arms.items():
+        folder = root / name
+        command = opts.copy()
+        command[command.index(root / lane)] = folder
+        for k, v in treatment.items():
+            command.extend(['--'+k.replace('_', '-'), v])
+        if digest(initial) != anchor:
+            raise ValueError('Study initialization changed')
+        stats[name] = launch(folder, command, rounds)
+        saved = json.loads((folder / 'args.json').read_bytes())
+        after = folder / f'{len(rounds)-1:04d}.pt'
+        model, state = load(after, dict(base, profile=ARMS[arm]), 'cpu')
+        meta = state['metadata']
+        if (digest(initial) != anchor or saved['checkpoint_sha256'] != anchor or saved['workload_sha256'] != schedule
+                or meta['teacher_free'] is not (lane == 'scratch') or meta['games'] != stats[name]['games']
+                or bool(model.config.get('action_attention')) != ('action_attention_lr' in treatment)
+                or not all(torch.isfinite(p).all() for p in model.parameters())
+                or any(meta.get(k) != treatment.get(k) for k in ('mechanics_weight', 'action_attention_lr'))):
+            raise ValueError('Changed policy inputs or missing treatment')
+        del model, state
+        settings = {k: v for k, v in saved.items() if k != 'output'}
+        if name == 'control':
+            reference = settings
+        else:
+            if settings != dict(reference, **treatment):
+                raise ValueError('Unrelated learning or sampling settings changed')
+            check_prefix(folder, root / 'control', 1, identical_updates=False)
+        panels[name] = evaluate_candidate(args, name + '-after', after, arm)
+        verify()
+        if name != 'control':
+            changes.append(dict(treatment=name, rows=list(contrast(panels['control'], panels[name]))))
+            print(json.dumps(changes[-1], allow_nan=False), flush=True)
+        print(json.dumps(dict(arm=name, **stats[name])), flush=True)
+    report = dict(lane=lane, initial=anchor, workload=schedule, treatments=arms, performance=stats, comparisons=changes)
+    (root / 'study.json').write_text(json.dumps(report, indent=2, allow_nan=False), encoding='utf8')
 
 
 def run(args):
@@ -124,14 +180,16 @@ def run(args):
                 or any(digest(getattr(args, k)) != v for k, v in frozen.items())):
             raise ValueError('A frozen input changed during the trial')
 
-    for lane in RATES:
+    lanes = [args.study] if args.study else list(RATES)
+    for lane in lanes:
         transfer(getattr(args, lane), root / (lane + '.pt'), base, ARMS[arm], lane == 'scratch')
     verify()
     if args.validate:
-        print('Validated both policies and', sum(r['games'] for r in rounds), 'registrations per lane')
+        print('Validated', ', '.join(lanes), 'and', sum(r['games'] for r in rounds), 'registrations per lane')
         return
     performance, candidates = {}, {}
-    for lane, rate in RATES.items():
+    for lane in lanes:
+        rate = RATES[lane]
         folder = root / lane
         opts = [sys.executable, '-B', '-u', Path(__file__).with_name('native.py'), schedule, folder,
                 '--checkpoint', root / (lane + '.pt'), '--runtime', args.runtime, '--exe', args.exe,
@@ -164,6 +222,9 @@ def run(args):
             elapsed = time.monotonic()-start
             verify()
             return summary(output, workload, lane, elapsed, history, args.corp_text)
+
+        if args.study:
+            return learning_forks(args, lane, opts, rounds, launch, verify, arm, base)
 
         # Both drivers read the same initial checkpoint. The control
         # has no effect on the subsequent optimizer state.
@@ -237,6 +298,8 @@ if __name__ == '__main__':
     p.add_argument('--split-cohorts', action='store_true', help='split one update across two Rust processes')
     p.add_argument('--pipeline', action='store_true', help='launch both cohorts before waiting on replies')
     comparison = p.add_mutually_exclusive_group()
+    comparison.add_argument('--study', choices=tuple(RATES),
+                            help='Compare ordinary PPO, zero mechanics loss and direct action attention on one lane')
     comparison.add_argument('--compare-alternating', type=positive, metavar='ROUNDS',
                             help='compare pipelined and blocking answers on identical split schedules')
     comparison.add_argument('--compare-blocking', type=positive, metavar='ROUNDS',

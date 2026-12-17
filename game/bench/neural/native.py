@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import play
 from native_audit import POLICY_LIMIT, audit_games, replace_games
 from inference import RolloutGraphs
-from learning import Sequence, credit, epoch, pump_advantage
+from learning import DEFAULT_MECHANICS_WEIGHT, Sequence, check_mechanics_weight, credit, epoch, pump_advantage
 from model import CORP_PROFILE, HISTORY_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, PROFILE, Policy, schema, save, load
 
 
@@ -297,6 +297,20 @@ def schedules(source, iterations, parallel=None):
     return rounds
 
 
+def native_optimizer(model, rate, attention_rate=None):
+    """A newly inserted residual can learn faster without raising the base policy rate."""
+    groups = model.parameters()
+    if attention_rate is not None:
+        if not math.isfinite(attention_rate) or attention_rate <= 0:
+            raise ValueError('Action attention requires a positive finite learning rate')
+        model.enable_action_attention()
+        extra = list(model.action_attention.parameters())
+        ids = {id(p) for p in extra}
+        groups = [dict(params=[p for p in model.parameters() if id(p) not in ids]),
+                  dict(params=extra, lr=attention_rate)]
+    return torch.optim.AdamW(groups, lr=rate, fused=model.device.type == 'cuda')
+
+
 def run(args):
     torch.set_num_threads(2)
     torch.manual_seed(args.seed)
@@ -328,7 +342,13 @@ def run(args):
     live_ice = args.live_ice or subroutines
     spec = manual_schema(args.runtime, args.forced_passes, live_ice, subroutines, captions, run_history, corp_text)
     model, teacher_free = initialize(args, spec, device)
-    opt = torch.optim.AdamW(model.parameters(), lr=args.lr, fused=device.type == 'cuda')
+    mechanics_weight = getattr(args, 'mechanics_weight', DEFAULT_MECHANICS_WEIGHT)
+    check_mechanics_weight(mechanics_weight, model)
+    treatment = {} if mechanics_weight == DEFAULT_MECHANICS_WEIGHT else dict(mechanics_weight=mechanics_weight)
+    attention_rate = getattr(args, 'action_attention_lr', None)
+    opt = native_optimizer(model, args.lr, attention_rate)
+    if attention_rate is not None:
+        treatment['action_attention_lr'] = attention_rate
     graphs = {'net': RolloutGraphs(model, args.bf16, compact=args.compact_graphs)} if args.cuda_graphs else None
     raw = args.workload.read_bytes()
     rounds = schedules(json.loads(raw), args.iterations, args.parallel)
@@ -336,6 +356,9 @@ def run(args):
     source_hash = hashlib.sha256(args.checkpoint.read_bytes()).hexdigest() if args.checkpoint else None
     record = dict(vars(args), checkpoint_sha256=source_hash, profile=spec['profile'],
                   workload_sha256=hashlib.sha256(raw).hexdigest())
+    for k in ('mechanics_weight', 'action_attention_lr'):
+        if k not in treatment:
+            record.pop(k, None)
     (args.output / 'args.json').write_text(json.dumps(record, default=str), encoding='utf8')
     for i, source in enumerate(rounds):
         info = dict(source, forced_passes=args.forced_passes, live_ice=live_ice,
@@ -493,7 +516,7 @@ def run(args):
         del resident
         if args.epochs:
             save(args.output / f'{i:04d}.pt', model, opt, (i+1)*args.epochs, teacher_free=teacher_free,
-                 games=(i+1)*len(results), profile=spec['profile'], source=str(args.checkpoint))
+                 games=(i+1)*len(results), profile=spec['profile'], source=str(args.checkpoint), **treatment)
         end = phase_end()
         total = end - start
         print(json.dumps(dict(total_s=total, decisions_s=decisions/total, games_s=len(results)/total,
@@ -555,19 +578,27 @@ if __name__ == '__main__':
     p.add_argument('--width', type=int, default=64)
     p.add_argument('--depth', type=int, default=2)
     p.add_argument('--lr', type=float, default=1e-4)
+    p.add_argument('--action-attention-lr', type=float,
+                   help='Enable direct action attention and use this learning rate on its parameters')
     p.add_argument('--resident', action='store_true', help='stage the frozen PPO rollout once per update')
     p.add_argument('--pack-readout', action='store_true',
                    help='run the final policy feed-forward layers on legal moves only (requires --resident)')
     p.add_argument('--entropy', type=float, default=.005)
     p.add_argument('--kl-penalty', type=float, default=0.)
+    p.add_argument('--mechanics-weight', type=float, default=DEFAULT_MECHANICS_WEIGHT,
+                   help='Weight for predicting next-observation changes during PPO (default 0.2, zero disables)')
     p.set_defaults(profile=True, bucket=True, belief_mode='none')
     opt = p.parse_args()
     if opt.pack_readout and not opt.resident:
         p.error('--pack-readout requires --resident')
     if not math.isfinite(opt.lr) or opt.lr <= 0:
         p.error('--lr must be finite and positive')
+    if opt.action_attention_lr is not None and (not math.isfinite(opt.action_attention_lr) or opt.action_attention_lr <= 0):
+        p.error('--action-attention-lr must be finite and positive')
     if not all(math.isfinite(x) and x >= 0 for x in (opt.entropy, opt.kl_penalty)):
         p.error('--entropy and --kl-penalty must be finite and nonnegative')
+    if not math.isfinite(opt.mechanics_weight) or opt.mechanics_weight < 0:
+        p.error('--mechanics-weight must be finite and nonnegative')
     if (min(opt.batch, opt.length, opt.iterations) < 1 or opt.audit_workers < 0 or opt.epochs < 0 or
             (opt.stream_audit and not opt.audit_workers) or (opt.repair_mismatches and not opt.stream_audit) or
             (opt.compact_graphs and not opt.cuda_graphs) or

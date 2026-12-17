@@ -401,3 +401,17 @@ Use even global totals for games, slots and Rust threads. Each process handles h
 `--compare-alternating` runs the identical split schedule with blocking collection of pinned results. At each update the trial requires matching choices, audit evidence, policy inputs, retained values, histories, likelihoods, credit and checkpoint bytes including the optimizer. The same independent TypeScript workers validate both arms. Any recovery replays the original deal with fresh states in a single TypeScript batch before updating weights. Both arms keep the same game budget, frequency and starting policy. Changing from one simulator to two changes batch membership, so comparisons to the old single simulator need their own measurement.
 
 For a CPU correctness check add `--smoke --device cpu --workers 2 --threads 2 --games 2 --parallel 2` and use a fresh directory. Two games per update are too few for a speed or strength conclusion.
+
+### Direct action attention and the mechanics loss
+
+```sh
+python -B bench/neural/native_trial.py .neural/heads-a --study scratch --scratch SCRATCH --imitation IMITATION --past PAST --exe EXE --runtime BUN --packed-rollout --run-history --defer-hashes --seed heads-a --deals heads-a-development --threads 6 --workers 12 --slots 384 --iterations 8
+```
+
+Select one parent with `--study scratch` or `--study imitation`. The driver hashes both parent paths but transfers and trains only the selected lineage. Run three independent PPO fits from the same transferred checkpoint and new AdamW state. Match training deals and openings throughout, including the initial rollout, its referee audit and training inputs. Subsequent decisions may differ. Each fit gets its own full panel of candidate games and shares the same fixed references. Compare paired results against the ordinary fit in `study.json`. Hard remains separate. Use fresh seeds for a second trial before scaling a favorable result.
+
+* The control predicts 14 changes between consecutive observations of one seat with weight 0.2.
+* `--mechanics-weight 0` leaves the predictions available for diagnostics but removes their gradient. This also excludes AdamW updates to that head. Earlier learning from this objective remains in the starting policy.
+* `--action-attention-lr 0.0003` keeps the control objective and adds two 32-wide attention heads. Each legal move can read registration rows through the first head and the seat-visible hand, identities and board through the second. Both use the same existing piece features, including their local messages. Compact 6 omits some card status flags, so a projected attachment does not imply its ability is usable. Neither head receives hidden labels. A zero output projection keeps the initial logits unchanged. Only this new module gets the higher rate. The same global gradient clipping still applies.
+
+Use `seat_grad.py` on a normal compact-5-pass or compact-6-pass native trial for CPU gradient diagnostics. The per-seat actor cosines against the other half's combined mechanics gradient exclude any game overlap. They describe local agreement before clipping and Adam. Only actual games measure transfer.

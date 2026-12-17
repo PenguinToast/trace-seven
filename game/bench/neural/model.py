@@ -116,6 +116,38 @@ class Block(nn.Module):
         return x + self.ff(x)
 
 
+class ActionAttention(nn.Module):
+    """Give each move a direct read of both registrations and the current board."""
+    def __init__(self, w):
+        super().__init__()
+        self.norm = nn.LayerNorm(w)
+        self.query = nn.Linear(w, 64, bias=False)
+        self.kv = nn.Linear(w, 128, bias=False)
+        self.out = nn.Linear(64, w, bias=False)
+        nn.init.zeros_(self.out.weight)
+
+    def forward(self, moves, pieces, board, side, legal):
+        zone = board[:, :, 1]
+        registrations = (zone == 1) | (zone == 2)
+        # Compact profiles omit held/suppressed status. Read the projected
+        # attachments there, without inferring which abilities can be used.
+        installed = (zone == 13) | (zone == 15) | (zone == 16) | ((zone == 17) & (board[:, :, 26] >= 0))
+        live = (zone == 3) | (zone == 4) | (zone == 5 + side) | (zone == 14)
+        live = live | (installed & ((board[:, :, 19] & 2) == 0))
+        # One mask per head, shared by this seat's moves. An empty head
+        # receives exactly one zero key/value, including on padded steps.
+        valid = torch.stack((registrations, live), 1)
+        valid = torch.cat((valid, ~valid.any(-1, keepdim=True)), -1)
+
+        def heads(t):
+            return t.unflatten(-1, (2, 32)).transpose(1, 2)
+        q = self.query(self.norm(moves))
+        k, v = F.pad(self.kv(pieces), (0, 0, 0, 1)).chunk(2, dim=-1)
+        result = F.scaled_dot_product_attention(heads(q), heads(k), heads(v), valid[:, :, None, :])
+        delta = self.out(result.transpose(1, 2).flatten(2))
+        return delta.masked_fill(~legal[:, :, None], 0)
+
+
 def _row_indices(local, offsets, width):
     # Reject bad pointers just as gather/scatter would. Adding the offset
     # alone could silently read or write the adjacent observation instead.
@@ -125,7 +157,7 @@ def _row_indices(local, offsets, width):
 
 class Policy(nn.Module):
     def __init__(self, spec, width=256, depth=4, mechanics=False, server_context=False, kind_balance=0.,
-                 route_features=False, route_scale=1.):
+                 route_features=False, route_scale=1., action_attention=False):
         super().__init__()
         if width % 8 or width < 8 or depth < 1:
             raise ValueError('Use a positive depth and width divisible by eight')
@@ -170,6 +202,19 @@ class Policy(nn.Module):
             self.enable_routes(route_scale)
         elif route_scale != 1.:
             raise ValueError('Route scale without a route head')
+        self.action_attention = None
+        if action_attention:
+            self.enable_action_attention()
+
+    def enable_action_attention(self):
+        """Append a neutral residual without shifting the existing optimizer or sampling stream."""
+        if not self.linked:
+            raise ValueError('Action attention requires version two observations')
+        if self.action_attention is None:
+            with torch.random.fork_rng(devices=[]):
+                head = ActionAttention(self.width)
+            self.action_attention = head.to(self.queries).train(self.training)
+            self.config['action_attention'] = True
 
     def enable_routes(self, scale=1.):
         """Register last so adding the head leaves every AdamW parameter index intact."""
@@ -312,7 +357,10 @@ class Policy(nn.Module):
         if not self.linked:
             moves = moves + self.source(source) + self.target(target)
         index = readout_layout[0] if readout_layout is not None else None
-        readout = self.readout(moves + context[:, None], z, readout_index=index)
+        moves = moves + context[:, None]
+        if self.action_attention is not None:
+            moves = moves + self.action_attention(moves, pieces, board, side, legal)
+        readout = self.readout(moves, z, readout_index=index)
         scores = self.policy(readout)
         if index is not None:
             # Restore only the two scores, not the wide move representations.
