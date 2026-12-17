@@ -203,7 +203,8 @@ pub(super) fn resolve(g: &mut Game, site: Site, a: Action) -> Result<(), &'stati
         }
     }
     if std::mem::take(&mut g.servers.wave_search) {
-        if g.phase == Phase::Agenda
+        let agenda = g.phase == Phase::Agenda || g.servers.rez_resume == Some(Phase::Agenda);
+        if agenda
             && g.run
                 .as_ref()
                 .is_some_and(|r| r.access_server() == "rd" && r.central > 0 && r.index > 1)
@@ -216,9 +217,7 @@ pub(super) fn resolve(g: &mut Game, site: Site, a: Action) -> Result<(), &'stati
             }
             let hq = g.deal.corp.hand.len();
             g.deal.corp.hand.push(g.deal.corp.deck.remove(index));
-            if g.phase == Phase::Agenda
-                && let Some(r) = &mut g.run
-            {
+            if agenda && let Some(r) = &mut g.run {
                 r.add_hidden_hq(hq..hq + 1);
                 if r.access_server() == "rd" {
                     let prior = r.central;
@@ -232,10 +231,11 @@ pub(super) fn resolve(g: &mut Game, site: Site, a: Action) -> Result<(), &'stati
         }
         g.deal.shuffle(true);
     }
-    g.servers.rez_offer = None;
-    // The agenda owns its continuation until the entire search resolves.
-    if g.phase != Phase::Agenda {
-        g.phase = Phase::ApproachIce;
+    // The old direct Send a Message choice is answered by the agenda.
+    // Queued choices return to their frame after the entire search.
+    if g.phase == Phase::Agenda {
+        g.servers.rez_offer = None;
+        return Ok(());
     }
-    Ok(())
+    finish_ice_prompt(g)
 }

@@ -13,7 +13,12 @@ fn ability(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let initiation = source.1 && g.phase == Phase::Initiation;
     let message = source.1 && g.phase == Phase::Agenda;
     resolve_rez(g, source)?;
-    if message && (g.phase != Phase::Agenda || g.servers.rez_offer.is_some()) {
+    if message
+        && !(g.phase == Phase::IceRez
+            && g.servers.rez_resume == Some(Phase::Agenda)
+            && g.servers.rez_offer == Some(source))
+        && (g.phase != Phase::Agenda || g.servers.rez_offer.is_some())
+    {
         return Err("Unsupported interactive agenda rez while ordering");
     }
     if initiation
@@ -71,16 +76,20 @@ pub(crate) fn mixed_echo(
     printed: Option<Site>,
     harmonic: bool,
 ) -> Result<(), &'static str> {
-    matched_rez(g, printed, true, Some(harmonic))
+    matched_rez(g, printed, true, Some(harmonic), AfterRez::Priority)
 }
 
-pub(super) fn queue_rez(
+pub(super) fn queue_ice(g: &mut Game, printed: Option<Site>) -> Result<(), &'static str> {
+    // Pure ice orders reach here only after any separate Echo order.
+    matched_rez(g, printed, true, None, AfterRez::Priority)
+}
+
+pub(super) fn root(
     g: &mut Game,
     printed: Option<Site>,
-    root: bool,
+    after: AfterRez,
 ) -> Result<(), &'static str> {
-    // Pure ice orders reach here only after any separate Echo order.
-    matched_rez(g, printed, !root, root.then_some(false))
+    matched_rez(g, printed, false, Some(false), after)
 }
 
 fn matched_rez(
@@ -88,8 +97,9 @@ fn matched_rez(
     printed: Option<Site>,
     ice: bool,
     echo: Option<bool>,
+    after: AfterRez,
 ) -> Result<(), &'static str> {
-    let mut window = AfterRez::Priority.window(g);
+    let mut window = after.window(g);
     for site in printed.into_iter().chain(listeners(g, ice, echo.is_some())) {
         listener(&mut window, g, site, None, echo == Some(true))?;
     }
@@ -102,6 +112,7 @@ fn matched_rez(
 pub(crate) enum AfterRez {
     Priority,
     Agenda,
+    Install,
 }
 
 impl AfterRez {
@@ -112,7 +123,7 @@ impl AfterRez {
             Phase::RootChoice,
             match self {
                 Self::Priority => finish,
-                Self::Agenda => crate::corp::finish_agenda,
+                Self::Agenda | Self::Install => crate::corp::finish_agenda,
             },
         )
     }
@@ -133,7 +144,8 @@ pub(super) fn replaces(g: &Game, site: Site, id: CardId) -> bool {
 pub(crate) fn single(g: &mut Game, site: Site, after: AfterRez) -> Result<bool, &'static str> {
     let id = g.servers.get(site).ok_or("Missing rezzed ice")?.id;
     if replaces(g, site, id)
-        || crate::identity::text(g, Side::Runner) == crate::rig::offers::BARRY
+        || (!matches!(after, AfterRez::Install)
+            && crate::identity::text(g, Side::Runner) == crate::rig::offers::BARRY)
         || crate::rig::hosts::attached(g, site, "saci")
         || g.run.as_ref().is_some_and(|r| {
             r.encounter.is_some()
@@ -163,6 +175,15 @@ fn ice(g: &mut Game, targets: &[Site], after: AfterRez) -> Result<(), &'static s
     g.rig.ice_rez = Some(g.serial);
     let mut window = after.window(g);
     for &target in targets {
+        if matches!(after, AfterRez::Install)
+            && crate::identity::text(g, Side::Runner) == crate::rig::offers::BARRY
+        {
+            window.push(
+                Source::identity(g, Side::Runner),
+                "rez",
+                crate::rig::offers::barry_reaction,
+            );
+        }
         if crate::approach::brasilia::intrinsic(g, target) {
             listener(&mut window, g, target, None, false)?;
         } else {

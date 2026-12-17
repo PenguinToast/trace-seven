@@ -14,6 +14,7 @@ pub(crate) mod psi;
 pub(crate) mod trace;
 pub(crate) use entry::priority;
 pub(crate) mod reactions;
+pub(crate) mod row;
 pub(crate) mod zato;
 pub(crate) use reactions::{Reaction, Resume, take};
 
@@ -24,7 +25,8 @@ const MAX_ROWS: u8 = (SubMask::BITS - 1) as u8;
 #[derive(Clone, Debug)]
 pub struct Encounter {
     pub site: Site,
-    instance: u32,
+    pub(crate) instance: u32,
+    instruction: Option<entry::Instruction>,
     pub ice: CardId,
     pub count: u8,
     // Non-native rows prepended by Stick and Poke use the same public
@@ -68,11 +70,11 @@ enum Pending {
     None,
     Printed(printed::Prompt),
     Zato(zato::Offer),
-    Entry(Box<entry::Queue>),
+    Entry(entry::Prompt),
     Weaken,
     BaklanDerez,
     Crew(usize),
-    Bypass(Box<bypass::Queue>),
+    Bypass(bypass::Prompt),
     Funding(i16),
     Trace(Site, trace::Bid),
     Trash(Site, Kind),
@@ -94,7 +96,9 @@ enum Pending {
         used: usize,
     },
     TrashSupport,
-    Draw,
+    Draw(Site, row::Draw),
+    Horizon(Site, u8),
+    JackOut(Site),
     InspectTop,
     ReturnToDeck,
     VicsekTrash,
@@ -244,9 +248,11 @@ pub(crate) fn standalone_focus(g: &Game, site: Site) -> Value {
 }
 
 pub fn focus(g: &Game) -> Value {
+    if crate::reactions::ordering(g) {
+        return Value::Null;
+    }
     let e = current(g);
     match &e.pending {
-        Pending::Boto if crate::reactions::ordering(g) => return Value::Null,
         Pending::Printed(printed::Prompt::Psi(bid @ psi::Bid::Funding(..))) => return bid.focus(g),
         Pending::Printed(printed::Prompt::Mycoweb(state)) => {
             if let Some(face) = state.focus(g) {
@@ -272,7 +278,10 @@ pub fn focus(g: &Game) -> Value {
             }
             return face;
         }
-        Pending::Recycle(site)
+        Pending::Draw(site, _)
+        | Pending::Horizon(site, _)
+        | Pending::JackOut(site)
+        | Pending::Recycle(site)
         | Pending::Trash(site, _)
         | Pending::Install(site)
         | Pending::Recover(site)
@@ -332,6 +341,17 @@ pub(crate) fn repeat(g: &mut Game, site: Site) -> Result<(), &'static str> {
     enter(g, site, Some(Outer::Movement(Box::new(outer), instance)))
 }
 
+fn base_rows(site: Site, p: &Installed, suppressed: bool) -> u8 {
+    let ice = card(p.id);
+    match ice.id.as_str() {
+        _ if suppressed => ice.printed.rows,
+        "winchester" if site.0 == "hq" => 3,
+        "envelopment" => p.power.saturating_add(1),
+        "echo" => p.power,
+        _ => ice.printed.rows,
+    }
+}
+
 fn installed_rows(
     g: &Game,
     site: Site,
@@ -340,13 +360,7 @@ fn installed_rows(
 ) -> Result<(u8, u8), &'static str> {
     let ice = p.id;
     let name = card(ice).id.as_str();
-    let count = match name {
-        _ if suppressed => card(ice).printed.rows,
-        "winchester" if site.0 == "hq" => 3,
-        "envelopment" => 1 + p.power,
-        "echo" => p.power,
-        _ => card(ice).printed.rows,
-    };
+    let count = base_rows(site, p, suppressed);
     let (extra, after) = if suppressed {
         (0, 0)
     } else {
@@ -445,6 +459,7 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
     g.run.as_mut().unwrap().encounter = Some(Encounter {
         site,
         instance: p.instance,
+        instruction: None,
         ice,
         count,
         before: 0,
@@ -483,7 +498,8 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
 }
 
 pub(crate) fn declined_bypass(g: &mut Game) -> Result<(), &'static str> {
-    entry::take_queue(g)?.advance(g)
+    entry::take_prompt(g)?;
+    priority(g)
 }
 
 fn toll(g: &Game) -> i16 {
@@ -549,7 +565,7 @@ fn choices(g: &Game) -> [Action; 2] {
         purpose: Some("mode"),
         ..Action::default()
     };
-    if card(e.ice).id == "karuna"
+    if matches!(e.pending, Pending::JackOut(_))
         || (card(e.ice).id == "lionsmane" && (e.fired >> e.before) & 4 != 0)
     {
         return [true, false].map(|b| Action {
@@ -628,9 +644,9 @@ fn subtype(id: CardId, name: &str) -> bool {
     card(id).subtypes.iter().any(|s| s == name)
 }
 
-fn program_target(g: &Game, id: CardId) -> bool {
+fn program_target(ice: CardId, id: CardId) -> bool {
     card(id).kind == Kind::Program
-        && (!matches!(card(current(g).ice).id.as_str(), "hagen" | "hammer")
+        && (!matches!(card(ice).id.as_str(), "hagen" | "hammer")
             || !["fracter", "killer", "decoder"]
                 .iter()
                 .any(|s| subtype(id, s)))
@@ -673,7 +689,8 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         }
         if matches!(
             current(g).pending,
-            Pending::Draw
+            Pending::Draw(..)
+                | Pending::Horizon(..)
                 | Pending::InspectTop
                 | Pending::ReturnToDeck
                 | Pending::Advance
@@ -696,9 +713,10 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 | Pending::Destination { .. }
         ) {
             printed_options(g, out);
-        } else if let Pending::Trash(_, kind) = current(g).pending {
+        } else if let Pending::Trash(site, kind) = current(g).pending {
+            let ice = g.servers.get(site).expect("missing trash source").id;
             for (i, p) in g.rig.pieces.iter().enumerate() {
-                if card(p.id).kind == kind && (kind != Kind::Program || program_target(g, p.id)) {
+                if card(p.id).kind == kind && (kind != Kind::Program || program_target(ice, p.id)) {
                     out.push(Action {
                         kind: "select",
                         id: Some(p.id),
@@ -957,19 +975,11 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
             }
             return;
         }
-        Pending::Draw if card(current(g).ice).id == "vampyronassa" => {
-            out.extend((0..=2).map(|n| Action {
-                kind: "choice",
-                contribution: Some(n),
-                purpose: Some("draw"),
-                ..Action::default()
-            }));
-            return;
-        }
-        Pending::Draw | Pending::InspectTop => {
+        Pending::Draw(_, draw) => return draw.options(out),
+        Pending::Horizon(..) => return row::horizon_options(out),
+        Pending::InspectTop => {
             out.extend([true, false].map(|answer| Action {
                 kind: "choice",
-                purpose: matches!(current(g).pending, Pending::Draw).then_some("draw"),
                 answer: Some(answer),
                 ..Action::default()
             }));
@@ -1182,14 +1192,17 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return Ok(());
             }
         }
-        Pending::Draw => {
-            let count = if card(current(g).ice).id == "unsmiling_tsarevna" {
-                2
-            } else {
-                1
-            };
-            let count = a.contribution.map_or(count, |n| n as usize);
-            if a.answer != Some(false) && !crate::effects::draw_corp(g, count) {
+        Pending::Horizon(site, i) => {
+            current_mut(g).pending = Pending::None;
+            if a.mode == Some("pay") {
+                return pay(g, row::HORIZON_COST, None);
+            }
+            if row::resolve_horizon(g, site, i)? {
+                return Ok(());
+            }
+        }
+        Pending::Draw(_, draw) => {
+            if !draw.resolve(g, a) {
                 return Ok(());
             }
             if card(current(g).ice).id == "tributary"
@@ -1421,7 +1434,9 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
         let i = i - before;
         let mut end = false;
         match (name, i) {
-            ("envelopment", _) if i + 1 < current(g).count - before => end = true,
+            ("envelopment", _) if i + 1 < current(g).count - before - current(g).after => {
+                end = true
+            }
             ("envelopment", _) => {
                 return crate::approach::sacrifice::trash(
                     g,
@@ -1440,16 +1455,14 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return Ok(());
                 }
             }
-            ("bathynomus", 0) => {
-                take(g, 3, false, Side::Corp, Resume::Fired)?;
-            }
-            ("capacitor", 0) => g.credits[0] += i16::from(g.tags),
             ("ezam", 0) => {
                 if !g.deal.corp.deck.is_empty() {
                     return ask(g, Pending::InspectTop);
                 }
             }
-            ("tributary", 0) => return ask(g, Pending::Draw),
+            ("tributary", 0) => {
+                return ask(g, Pending::Draw(current(g).site, row::Draw::Optional(1)));
+            }
             ("ezam" | "tributary", 1) => {
                 let n = if name == "ezam" { 1 } else { 2 };
                 g.run
@@ -1462,11 +1475,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                             .flat_map(|p| std::iter::repeat_n(p.instance, n))
                     }));
                 current_mut(g).bonus += n as i16;
-            }
-            ("hagen", 0) | ("stavka", _) | ("hammer", 2) => {
-                if g.rig.pieces.iter().any(|q| program_target(g, q.id)) {
-                    return ask_program(g);
-                }
             }
             ("empiricist", 0) => {
                 if g.deal.draw(true, 1).is_err() {
@@ -1484,22 +1492,10 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return Ok(());
                 }
             }
-            ("ablative_barrier" | "klevetnik", 0) => end = true,
-            ("logjam", _) => {
-                if i == 0 {
-                    g.credits[0] += 2;
-                }
-                end = true;
-            }
             ("trebuchet", 0) => {
                 if !g.rig.pieces.is_empty() {
                     return ask(g, Pending::TrashAny);
                 }
-            }
-            ("winchester" | "trebuchet", _) => return trace::start(g, current(g).site, i),
-            ("flywheel", _) => {
-                g.credits[0] += 1;
-                return ask(g, Pending::Draw);
             }
             ("jaguarundi", 1) => {
                 if g.tags > 0 {
@@ -1511,10 +1507,8 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::TrashSupport);
                 }
             }
-            ("valentao", 0) => g.credits[0] += 2,
             ("biawak", 0) => return ask(g, Pending::Biawak(Kind::Program)),
             ("biawak", 1) => return ask(g, Pending::Biawak(Kind::Resource)),
-            ("biawak", 2) => end = true,
             ("vicsek", 0) => {
                 let tags = g.tags;
                 if tags > 0 {
@@ -1539,27 +1533,14 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 }
                 return trash_vicsek(g);
             }
-            ("tyr", 0) => {
-                take(g, 2, true, Side::Corp, Resume::Fired)?;
-            }
             ("tyr", 1) => {
                 if !g.rig.pieces.is_empty() {
                     return ask(g, Pending::TrashAny);
                 }
                 g.credits[0] += 3;
             }
-            ("tyr", 2) => end = true,
             ("pulse", 0) => crate::rig::credits::corp_loss(g, crate::approach::harmonic::count(g)),
-            ("echo", _) => end = true,
             ("wave", 0) => g.credits[0] += crate::approach::harmonic::count(g),
-            ("bloop", 0) => {
-                take(g, 1, true, Side::Corp, Resume::Fired)?;
-            }
-            ("bloop", 1 | 2) => {
-                if g.rig.has_kind(Kind::Program) {
-                    return ask_program(g);
-                }
-            }
             ("pulse", 1) => {
                 if g.clicks[1] > 0 {
                     g.phase = Phase::EncounterChoice;
@@ -1578,22 +1559,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::Sorocaban(kind));
                 }
             }
-            ("vampyronassa", 0) => crate::rig::credits::corp_loss(g, 2),
-            ("seraph", 0) => crate::rig::credits::corp_loss(g, 3),
-            ("seraph", 1) => {
-                take(g, 2, false, Side::Corp, Resume::Fired)?;
-            }
-            ("seraph", 2) => {
-                if crate::identity::take_tag(g)? {
-                    return Ok(());
-                }
-            }
-            ("vampyronassa", 1) => g.credits[0] += 2,
-            ("vampyronassa", 2) => {
-                take(g, 2, false, Side::Corp, Resume::Fired)?;
-            }
-            ("vampyronassa", 3) => return ask(g, Pending::Draw),
-            ("vertigo", 0) => g.clicks[1] = g.clicks[1].saturating_sub(1),
             ("lycian_multi_munition", n) => {
                 let kind = ["code gate", "sentry", "barrier"][n as usize];
                 if crate::rig::programs::ice_type(g, current(g).ice, kind) {
@@ -1631,9 +1596,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     );
                 }
             }
-            ("knowledge_seeker", 2) => end = true,
-            ("valentao", 1) => crate::rig::credits::corp_loss(g, 2),
-            ("valentao", 2) => end = g.credits[0] > g.credits[1],
             ("lethe", 0) => {
                 if !g.discard[0].is_empty() {
                     return ask(g, Pending::Lethe);
@@ -1663,21 +1625,12 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::Colossus(None));
                 }
             }
-            ("unsmiling_tsarevna" | "jaguarundi" | "hammer" | "colossus", 0) => {
+            ("colossus", 0) => {
                 if crate::identity::take_tag(g)? {
                     return Ok(());
                 }
             }
-            ("unsmiling_tsarevna", 1) | ("boto" | "ivik", 0) | ("empiricist", 2) => {
-                take(g, 2, false, Side::Corp, Resume::Fired)?;
-            }
-            ("unsmiling_tsarevna", 2) => return ask(g, Pending::Draw),
-            ("n_pot", n) => end = g.points.iter().any(|&x| x >= i16::from(n) * 2),
-            ("tree_line", 0) => {
-                g.credits[0] += 1;
-                end = true;
-            }
-            ("boto", _) => {
+            ("boto", 1..) => {
                 if !g.deal.corp.hand.is_empty() {
                     return ask(g, Pending::Boto);
                 }
@@ -1693,13 +1646,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::RemoveHeap);
                 }
             }
-            ("ansel_2_0", 3) => end = true,
-            ("drafter", 0) => {
-                if !g.discard[0].is_empty() {
-                    return ask(g, Pending::Recover(current(g).site));
-                }
-            }
-            ("ansel_1_0" | "drafter", 1) | ("ansel_2_0", 2) => {
+            ("ansel_1_0", 1) | ("ansel_2_0", 2) => {
                 if g.deal
                     .corp
                     .hand
@@ -1710,42 +1657,17 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::Install(current(g).site));
                 }
             }
-            ("hakarl_1_0", 0) | ("bumi_1_0", 1) => {
-                take(g, 1, true, Side::Corp, Resume::Fired)?;
-            }
-            ("bumi_1_0", 0) => {
-                if g.rig.has_kind(Kind::Program) {
-                    return ask_program(g);
-                }
-            }
-            ("doomscroll" | "piranhas", 1)
-            | ("anemone" | "tithe", 0)
-            | ("syailendra", 2)
-            | ("phoneutria", _) => {
-                take(g, 1, false, Side::Corp, Resume::Fired)?;
-            }
             ("doomscroll", 2) => {
                 if g.tags >= 2 {
                     take(g, 2, false, Side::Corp, Resume::Fired)?;
                 }
-            }
-            ("piranhas", 2) => end = g.deal.corp.hand.len() > g.deal.runner.hand.len(),
-            ("sleipnir" | "piranhas", 0) => return ask(g, Pending::Draw),
-            ("sleipnir", 1) => {
-                if !(g.deal.corp.hand.is_empty() && g.discard[0].is_empty()) {
-                    return ask(g, Pending::Recycle(current(g).site));
-                }
-            }
-            ("m_i_c", 0 | 1) => g.clicks[1] = g.clicks[1].saturating_sub(1),
-            ("lionsmane", 0) => {
-                take(g, 2, false, Side::Corp, Resume::Fired)?;
             }
             ("lionsmane", 1)
                 if crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) < 3 =>
             {
                 take(g, 2, false, Side::Corp, Resume::Fired)?;
             }
-            ("lionsmane", _) => {
+            ("lionsmane", 1..) => {
                 g.phase = Phase::EncounterChoice;
                 return Ok(());
             }
@@ -1760,13 +1682,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::Install(current(g).site));
                 }
             }
-            ("lamplighter", 1) => end = g.tags > 0,
             ("loot_box", 1) => return printed::loot(g),
-            ("mycoweb", _) => {
-                if mycoweb::begin(g, current(g).site, i)? {
-                    return Ok(());
-                }
-            }
             ("engram_flush", _) => {
                 if printed::matching_grip(g).next().is_some() {
                     return ask(g, Pending::Printed(printed::Prompt::Reveal));
@@ -1785,19 +1701,8 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::TrashAny);
                 }
             }
-            ("cloud_eater", 1) => {
-                if crate::identity::take_tags(g, 2)? {
-                    return Ok(());
-                }
-            }
-            ("cloud_eater", 2) => {
-                take(g, 3, false, Side::Corp, Resume::Fired)?;
-            }
-            (
-                "event_horizon" | "grubber" | "loot_box" | "lamplighter" | "paywall" | "attini"
-                | "gold_farmer",
-                _,
-            ) => {
+            ("grubber" | "loot_box" | "paywall" | "attini" | "gold_farmer", _)
+            | ("lamplighter", 0) => {
                 // Hush suppresses Attini's threat restriction and leaves
                 // its three printed pay-or-suffer subroutines intact.
                 let locked = name == "attini"
@@ -1833,11 +1738,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::Bounce);
                 }
             }
-            ("pharos" | "doomscroll" | "vasilisa", 0) | ("starlit_knight", 0 | 1) | ("f2p", 1) => {
-                if crate::identity::take_tag(g)? {
-                    return Ok(());
-                }
-            }
             ("ballista", 0) => {
                 if g.rig.has_kind(Kind::Program) {
                     g.phase = Phase::EncounterChoice;
@@ -1865,20 +1765,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 }
                 end = diviner_ends(g);
             }
-            ("karuna", _) => {
-                let resume = if i == 0 {
-                    Resume::Karuna
-                } else {
-                    Resume::Fired
-                };
-                if take(g, 2, false, Side::Corp, resume)? {
-                    return Ok(());
-                }
-                if i == 0 && g.winner.is_none() {
-                    g.phase = Phase::EncounterChoice;
-                    return Ok(());
-                }
-            }
             ("funhouse", _) => {
                 if crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= 4 {
                     g.phase = Phase::EncounterChoice;
@@ -1889,9 +1775,10 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 }
             }
             _ => {
-                end = zato::Arrow::printed(name, i)
-                    .ok_or("Unsupported ice subroutine")?
-                    .fire(g)
+                let site = current(g).site;
+                if row::fire(g, site, i)? {
+                    return Ok(());
+                }
             }
         }
         if g.winner.is_some() || g.phase == Phase::Damage {
@@ -1906,6 +1793,8 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(crate) fn after_bypass(g: &mut Game) -> Result<(), &'static str> {
+    g.reactions.close_encounter(current(g).instance)?;
+    current_mut(g).pending = Pending::None;
     bypass::begin(g)
 }
 
@@ -2388,7 +2277,7 @@ fn trash_vicsek(g: &mut Game) -> Result<(), &'static str> {
 /// subroutine resumes the firing sequence without opening priority twice.
 pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
     g.side = Side::Runner;
-    if crate::breakers::waiting_for_tag(g) {
+    if crate::breakers::waiting_for_tag(g) || crate::reactions::current(g, "bypass") {
         return crate::reactions::resume(g);
     }
     if matches!(current(g).pending, Pending::BaklanDerez) {
@@ -2460,14 +2349,15 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return crate::approach::sacrifice::choose(g, current(g).site, a);
     }
     if matches!(current(g).pending, Pending::Entry(_)) {
-        return entry::take_queue(g)?.choose(g, a);
+        return entry::take_prompt(g)?.choose(g, a);
     }
     if let Pending::Trace(site, bid) = current(g).pending {
         return bid.choose(g, site, a);
     }
     if matches!(
         current(g).pending,
-        Pending::Draw
+        Pending::Draw(..)
+            | Pending::Horizon(..)
             | Pending::InspectTop
             | Pending::ReturnToDeck
             | Pending::Recycle(_)
@@ -2541,6 +2431,9 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if a.mode == Some("end") {
         return crate::rig::Stop::Fire.attempt(g);
+    }
+    if matches!(current(g).pending, Pending::JackOut(_)) {
+        current_mut(g).pending = Pending::None;
     }
     if a.answer == Some(true) {
         g.run.as_mut().unwrap().withdrawal = true;
@@ -5166,6 +5059,43 @@ mod tests {
     }
 
     #[test]
+    fn copied_rows_own_their_click_loss_and_run_stop_but_not_the_cursor() {
+        let mut g = before_run("mycoweb", &[]);
+        let mut mic = g.servers.sites[0].ice[0].clone();
+        mic.id = id("m_i_c").unwrap();
+        mic.instance = 2;
+        g.servers.sites[2].ice.push(mic);
+        let mut g = begin(g);
+        current_mut(&mut g).no_end = true;
+        fire(&mut g);
+        select(&mut g, |a| a.id == id("m_i_c").ok());
+        assert_eq!(focus(&g)["subs"], json!([[0, 0], [0, 0], [0, 0]]));
+        for i in 0..2 {
+            for clicks in [0_u8, 2] {
+                let mut branch = g.clone();
+                branch.clicks[1] = clicks;
+                select(&mut branch, |a| a.contribution == Some(i));
+                assert_eq!(branch.clicks[1], clicks.saturating_sub(1));
+                assert_eq!(branch.phase, Phase::Movement);
+                assert_eq!(current(&branch).fired, 0b1111);
+                assert_eq!(current(&branch).ice, id("mycoweb").unwrap());
+            }
+        }
+
+        // Suppressing the encountering ice's own stops does not suppress
+        // an end-run arrow supplied by another physical piece of ice.
+        select(&mut g, |a| a.contribution == Some(2));
+        assert!(g.run.is_none());
+        let mut own = encounter("m_i_c", &[]);
+        current_mut(&mut own).no_end = true;
+        let before = own.clicks[1];
+        fire(&mut own);
+        assert_eq!(own.phase, Phase::Movement);
+        assert_eq!(current(&own).fired, 0b111);
+        assert_eq!(own.clicks[1], before - 2);
+    }
+
+    #[test]
     fn zato_retains_the_destroyed_ice_for_its_draw_and_payment_choices() {
         let open = |name: &str, row| {
             let mut g = before_run(name, &[]);
@@ -5191,6 +5121,17 @@ mod tests {
         select(&mut g, |a| a.answer == Some(true));
         assert_eq!(g.deal.corp.hand.len(), before + 1);
         assert_eq!(g.phase, Phase::Movement);
+
+        let mut g = open("flywheel", 1);
+        let balance = g.credits[0];
+        let before = g.deal.corp.hand.len();
+        let mut decline = g.clone();
+        select(&mut decline, |a| a.answer == Some(false));
+        select(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.deal.corp.hand.len(), before + 1);
+        assert_eq!(decline.deal.corp.hand.len(), before);
+        assert_eq!((g.credits[0], decline.credits[0]), (balance, balance));
+        assert_eq!((g.phase, decline.phase), (Phase::Movement, Phase::Movement));
 
         let mut g = open("event_horizon", 1);
         let mut end = g.clone();

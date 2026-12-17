@@ -60,7 +60,6 @@ pub struct Run {
     // window, even if the run ends before reaching the server.
     pub(crate) no_success: bool,
     pub(crate) pass_click: Option<usize>,
-    pub(crate) pending_grid: Option<u32>,
     pub(crate) ended: bool,
     pub(crate) withdrawal: bool,
     pub(crate) shred_used: bool,

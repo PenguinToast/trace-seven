@@ -1,22 +1,15 @@
-//! Manual timing. The Runner resolves their matched encounter abilities
-//! before the ice's own instruction. A bypass closes both queues. Airblade
-//! interrupts just that instruction, before the paid window or subroutines.
+//! Match the encounter before either owner acts. Each printed or selected
+//! instruction opens its own prevention window.
 use super::*;
+use crate::reactions::{self as windows, Source, Window, triggers};
 use crate::rig::{self, credits};
 
 const AIRBLADE: &str = "airbladex_jsrf_ed";
 
 #[derive(Clone, Copy, Debug)]
-enum Source {
+pub(super) enum Prompt {
     Rig(usize),
     Event,
-}
-
-#[derive(Clone, Debug, Default)]
-pub(super) struct Queue {
-    waiting: Vec<Source>,
-    prompt: Option<Source>,
-    interrupt: bool,
 }
 
 fn threat(g: &Game) -> bool {
@@ -24,11 +17,9 @@ fn threat(g: &Game) -> bool {
 }
 
 pub(super) fn airblades(g: &Game) -> impl Iterator<Item = usize> + '_ {
-    g.rig
-        .pieces
-        .iter()
-        .enumerate()
-        .filter_map(|(i, p)| (card(p.id).id == AIRBLADE && p.power.unwrap_or(0) > 0).then_some(i))
+    g.rig.pieces.iter().enumerate().filter_map(|(i, p)| {
+        (triggers(p.id).on_before_encounter && p.power.unwrap_or(0) > 0).then_some(i)
+    })
 }
 
 pub(super) fn spend_airblade(g: &mut Game, i: usize, n: u16) -> Result<(), &'static str> {
@@ -44,29 +35,78 @@ pub(super) fn spend_airblade(g: &mut Game, i: usize, n: u16) -> Result<(), &'sta
     Ok(())
 }
 
-pub(super) fn begin(g: &mut Game) -> Result<(), &'static str> {
-    let e = current(g);
-    let mut q = Queue::default();
-    q.waiting
-        .extend(rig::encounter_start(g, e.ice).into_iter().map(Source::Rig));
-    let instance = g.servers.get(e.site).unwrap().instance;
-    g.rig.first_encounter = Some(g.serial);
-    let run = g.run.as_ref().unwrap();
-    let n = run.encounters;
-    if run.retry_ice == Some(instance)
-        || g.resolving.is_some_and(|id| card(id).id == "s_dobrado")
-            && (n == 1 || n == 2 && threat(g))
-    {
-        q.waiting.push(Source::Event);
-    }
-    q.advance(g)
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Instruction {
+    Printed,
+    Grid(zato::Offer),
 }
 
-pub(super) fn take_queue(g: &mut Game) -> Result<Queue, &'static str> {
-    let Pending::Entry(q) = std::mem::replace(&mut current_mut(g).pending, Pending::None) else {
-        return Err("Missing encounter reactions");
+pub(super) fn begin(g: &mut Game) -> Result<(), &'static str> {
+    let e = current(g);
+    let (site, id, instance) = (e.site, e.ice, e.instance);
+    // The parent regains priority only when this same encounter is live.
+    g.phase = Phase::EncounterIce;
+    let mut w = Window::interrupt(g, "encounter", Phase::EncounterChoice, priority);
+    if triggers(id).encounter
+        && !rig::hosts::attached(g, site, "hush")
+        && (!matches!(card(id).id.as_str(), "jaguarundi" | "starlit_knight") || threat(g))
+    {
+        w.push(Source::installed(g, site)?, "encounter", before_instruction);
+    }
+    for (grid, p) in crate::servers::roots::sources(g) {
+        if grid.0 == site.0 && triggers(p.id).on_encounter {
+            w.push(Source::installed(g, grid)?, "encounter", zato::begin);
+        }
+    }
+    for slot in rig::encounter_start(g, id) {
+        w.push(Source::rig(g, slot)?, "encounter", selected);
+    }
+    g.rig.first_encounter = Some(g.serial);
+    let run = g.run.as_ref().unwrap();
+    if run.retry_ice == Some(instance)
+        || g.resolving.is_some_and(|id| card(id).id == "s_dobrado")
+            && (run.encounters == 1 || run.encounters == 2 && threat(g))
+    {
+        w.push(Source::event(g)?, "encounter", selected);
+    }
+    w.start(g)
+}
+
+fn before_instruction(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    interrupt(g, Instruction::Printed)
+}
+
+/// An instruction can be prevented independently of the other matches
+/// on this ice. Preserve the chosen row until its own interrupt settles.
+pub(super) fn interrupt(g: &mut Game, instruction: Instruction) -> Result<(), &'static str> {
+    current_mut(g).instruction = Some(instruction);
+    let mut w = Window::new("beforeEncounter", Phase::EncounterChoice, |g| {
+        g.side = Side::Runner;
+        g.phase = Phase::EncounterIce;
+        match current_mut(g).instruction.take() {
+            Some(Instruction::Printed) => intrinsic(g),
+            Some(Instruction::Grid(offer)) => offer.confirm(g),
+            None => Ok(()),
+        }
+    });
+    for i in airblades(g) {
+        w.push(Source::rig(g, i)?, "beforeEncounter", selected);
+    }
+    w.start(g)
+}
+
+fn selected(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if windows::current(g, "beforeEncounter") && current(g).instruction.is_none() {
+        return windows::resume(g);
+    }
+    a.rig.map_or(Prompt::Event, Prompt::Rig).select(g)
+}
+
+pub(super) fn take_prompt(g: &mut Game) -> Result<Prompt, &'static str> {
+    let Pending::Entry(p) = std::mem::replace(&mut current_mut(g).pending, Pending::None) else {
+        return Err("Missing encounter prompt");
     };
-    Ok(*q)
+    Ok(p)
 }
 
 fn can_spend(g: &Game, i: usize) -> bool {
@@ -74,43 +114,21 @@ fn can_spend(g: &Game, i: usize) -> bool {
     p.used != Some(g.serial) && p.power.unwrap_or(0) > 0 && strength(current(g)) <= 3
 }
 
-impl Queue {
-    pub(super) fn focus(&self, g: &Game) -> Value {
-        match self.prompt {
-            Some(Source::Rig(i)) => credits::installed_focus(g, i),
-            Some(Source::Event) => json!({"id":card(g.resolving.unwrap()).id}),
-            None => Value::Null,
+impl Prompt {
+    pub(super) fn focus(self, g: &Game) -> Value {
+        match self {
+            Self::Rig(i) => credits::installed_focus(g, i),
+            Self::Event => json!({"id":card(g.resolving.unwrap()).id}),
         }
     }
 
-    pub(super) fn options(&self, g: &Game, out: &mut Vec<Action>) {
+    pub(super) fn options(self, g: &Game, out: &mut Vec<Action>) {
         let choice = Action {
             kind: "choice",
             ..Default::default()
         };
-        let Some(prompt) = self.prompt else {
-            for &s in &self.waiting {
-                let (id, rig, other) = match s {
-                    Source::Rig(i) => (g.rig.pieces[i].id, Some(i), None),
-                    Source::Event => (g.resolving.unwrap(), None, Some(crate::run::event_slot(g))),
-                };
-                out.push(Action {
-                    id: Some(id),
-                    rig,
-                    other,
-                    purpose: Some("order"),
-                    trigger: Some(if self.interrupt {
-                        "beforeEncounter"
-                    } else {
-                        "encounter"
-                    }),
-                    ..choice
-                });
-            }
-            return;
-        };
-        let purpose = match prompt {
-            Source::Rig(i) => match card(g.rig.pieces[i].id).id.as_str() {
+        let purpose = match self {
+            Self::Rig(i) => match card(g.rig.pieces[i].id).id.as_str() {
                 AIRBLADE | "devil_charm" => None,
                 "malandragem" => {
                     let mut offer = |mode| {
@@ -131,7 +149,7 @@ impl Queue {
                 }
                 _ => Some("optional"),
             },
-            Source::Event => Some("optional"),
+            Self::Event => Some("optional"),
         };
         out.extend([true, false].map(|answer| Action {
             answer: Some(answer),
@@ -141,62 +159,20 @@ impl Queue {
     }
 
     fn open(self, g: &mut Game, phase: Phase) {
-        current_mut(g).pending = Pending::Entry(Box::new(self));
+        current_mut(g).pending = Pending::Entry(self);
         g.phase = phase;
     }
 
-    pub(super) fn advance(mut self, g: &mut Game) -> Result<(), &'static str> {
-        self.prompt = None;
-        match self.waiting.len() {
-            0 if self.interrupt => intrinsic(g),
-            0 => {
-                let site = current(g).site;
-                let name = card(current(g).ice).id.as_str();
-                let ability = match name {
-                    "jaguarundi" | "starlit_knight" => threat(g),
-                    "anvil" | "funhouse" | "sandstone" | "mestnichestvo" | "syailendra"
-                    | "paywall" | "vasilisa" | "seraph" | "konjin" | "engram_flush"
-                    | "saisentan" => true,
-                    _ => false,
-                };
-                let ability = ability && !crate::rig::hosts::attached(g, site, "hush");
-                let grid = crate::servers::roots::sources(g)
-                    .find(|(target, p)| target.0 == site.0 && card(p.id).id == "zato_city_grid")
-                    .map(|(site, _)| site);
-                if let Some(grid) = grid {
-                    if current(g).before != 0 || current(g).after != 0 {
-                        return Err("Unsupported Zato with granted subroutines");
-                    }
-                    return zato::begin(g, grid, ability);
-                }
-                if ability {
-                    self.interrupt = true;
-                    self.waiting.extend(airblades(g).map(Source::Rig));
-                    self.advance(g)
-                } else {
-                    priority(g)
-                }
-            }
-            1 => self.select(g, 0),
-            _ => {
-                self.open(g, Phase::EncounterChoice);
-                Ok(())
-            }
-        }
-    }
-
-    fn select(mut self, g: &mut Game, index: usize) -> Result<(), &'static str> {
-        let src = self.waiting.remove(index);
-        self.prompt = Some(src);
-        match src {
-            Source::Event
+    fn select(self, g: &mut Game) -> Result<(), &'static str> {
+        match self {
+            Self::Event
                 if g.run.as_ref().unwrap().encounters == 1
                     || g.run.as_ref().unwrap().retry_ice.is_some() =>
             {
                 return after_bypass(g);
             }
-            Source::Event if g.clicks[1] == 0 => return self.advance(g),
-            Source::Rig(i) => {
+            Self::Event if g.clicks[1] == 0 => return priority(g),
+            Self::Rig(i) => {
                 let p = &g.rig.pieces[i];
                 match card(p.id).id.as_str() {
                     "stick_and_poke" => {
@@ -208,58 +184,46 @@ impl Queue {
                             e.count += 1;
                             e.before += 1;
                         }
-                        return self.advance(g);
+                        return priority(g);
                     }
                     "baklan_bochkin" => {
                         *g.rig.pieces[i].power.get_or_insert(0) += 1;
-                        return self.advance(g);
+                        return priority(g);
                     }
                     "chisel" => {
                         if strength(current(g)) > 0 {
                             *g.rig.pieces[i].virus.get_or_insert(0) += 1;
                             current_mut(g).bonus -= 1;
                         } else if !protected_ice(g) {
-                            // Later copies lose their shared host before they
-                            // can resolve. Other simultaneous effects still
-                            // require their own continuation.
-                            if self.waiting.iter().any(|source| {
-                                !matches!(*source, Source::Rig(j)
-                                    if g.rig.pieces[j].host == Some(current(g).site)
-                                        && card(g.rig.pieces[j].id).id == "chisel")
-                            }) || crate::servers::roots::active(
-                                g,
-                                Some(current(g).site.0),
-                                "zato_city_grid",
-                            ) {
-                                return Err("Unsupported simultaneous Chisel host trash reactions");
-                            }
+                            // The removed host closes this encounter's remaining matches.
+                            g.reactions.close_encounter(current(g).instance)?;
                             trash_encountered(g, Resume::Chisel)?;
                             if g.phase == Phase::Damage {
                                 return Ok(());
                             }
                             return after_chisel(g);
                         }
-                        return self.advance(g);
+                        return priority(g);
                     }
                     "afterimage" | "physarum_entangler" => {
                         let (purpose, cost) = if card(p.id).id == "afterimage" {
                             (credits::Purpose::StealthProgram, 2)
                         } else {
                             if rig::programs::ice_type(g, current(g).ice, "barrier") {
-                                return self.advance(g);
+                                return priority(g);
                             }
                             (credits::Purpose::Ability, i16::from(current(g).count))
                         };
                         if credits::money(g, purpose) < cost {
-                            return self.advance(g);
+                            return priority(g);
                         }
                         g.rig.pending_break = Some(crate::breakers::PendingBreak::Bypass(i));
                         self.open(g, Phase::Break);
                         return Ok(());
                     }
-                    "malandragem" if !can_spend(g, i) && !threat(g) => return self.advance(g),
-                    "alarm_clock" if g.clicks[1] < 2 => return self.advance(g),
-                    "curupira" if p.power.unwrap_or(0) < 3 => return self.advance(g),
+                    "malandragem" if !can_spend(g, i) && !threat(g) => return priority(g),
+                    "alarm_clock" if g.clicks[1] < 2 => return priority(g),
+                    "curupira" if p.power.unwrap_or(0) < 3 => return priority(g),
                     _ => {}
                 }
             }
@@ -269,40 +233,35 @@ impl Queue {
         Ok(())
     }
 
-    pub(super) fn choose(mut self, g: &mut Game, a: Action) -> Result<(), &'static str> {
+    pub(super) fn choose(self, g: &mut Game, a: Action) -> Result<(), &'static str> {
         let mut menu = Vec::new();
         self.options(g, &mut menu);
-        let k = menu
-            .iter()
-            .position(|x| x == &a)
-            .ok_or("Invalid encounter reaction")?;
-        let Some(prompt) = self.prompt else {
-            return self.select(g, k);
-        };
-        if a.answer == Some(false) || a.mode == Some("decline") {
-            return self.advance(g);
+        if !menu.contains(&a) {
+            return Err("Invalid encounter reaction");
         }
-        match prompt {
-            Source::Event => g.clicks[1] -= 1,
-            Source::Rig(i) => match card(g.rig.pieces[i].id).id.as_str() {
-                AIRBLADE => {
-                    spend_airblade(g, i, 1)?;
-                    return priority(g);
-                }
+        if windows::current(g, "beforeEncounter") {
+            let Self::Rig(slot) = self else {
+                return Err("Invalid encounter prevention");
+            };
+            if a.answer == Some(true) {
+                spend_airblade(g, slot, 1)?;
+                current_mut(g).instruction = None;
+            }
+            return windows::resume(g);
+        }
+        if a.answer == Some(false) || a.mode == Some("decline") {
+            return priority(g);
+        }
+        match self {
+            Self::Event => g.clicks[1] -= 1,
+            Self::Rig(i) => match card(g.rig.pieces[i].id).id.as_str() {
                 "devil_charm" => {
                     let instance = g.servers.get(current(g).site).unwrap().instance;
                     let id = rig::remove_source(g, i);
                     g.servers.removed.push(id);
                     g.run.as_mut().unwrap().weakened_ice.push(instance);
                     current_mut(g).bonus -= 6;
-                    for waiting in &mut self.waiting {
-                        if let Source::Rig(j) = waiting
-                            && *j > i
-                        {
-                            *j -= 1;
-                        }
-                    }
-                    return self.advance(g);
+                    return priority(g);
                 }
                 "backstitching" | "fransofia_ward" | "laser_pointer" => rig::trash_source(g, i),
                 "alarm_clock" => g.clicks[1] -= 2,
@@ -326,20 +285,12 @@ impl Queue {
 }
 
 pub(crate) fn priority(g: &mut Game) -> Result<(), &'static str> {
-    if let Some(grid) = g.run.as_mut().unwrap().pending_grid.take() {
-        let source = crate::servers::roots::sources(g)
-            .find(|(_, p)| p.instance == grid)
-            .map(|(site, _)| site);
-        if let Some(site) = source {
-            return zato::begin(g, site, false);
-        }
-    }
     g.phase = Phase::EncounterIce;
     g.side = Side::Runner;
     Ok(())
 }
 
-pub(super) fn intrinsic(g: &mut Game) -> Result<(), &'static str> {
+fn intrinsic(g: &mut Game) -> Result<(), &'static str> {
     let site = current(g).site;
     let p = g.servers.get_mut(site).unwrap();
     match card(p.id).id.as_str() {

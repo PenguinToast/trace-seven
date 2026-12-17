@@ -1,0 +1,302 @@
+//! Printed instructions that can fire without entering their source ice.
+//! The caller owns the row cursor and any firing reactions. Resolving one
+//! borrowed row never moves or marks the cursor on that second piece of ice.
+use super::*;
+use crate::rig::{Stop, credits};
+
+type Result<T = ()> = std::result::Result<T, &'static str>;
+
+/// Context-independent instructions can survive the loss of the source.
+/// Their only continuation is the caller's end-run interrupt, if requested.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Arrow {
+    End,
+    EndAtMost(i16),
+    Transfer(i16, i16),
+    LoseClick,
+    GainAndEnd(i16),
+    EndIfTagged,
+    EndIfAhead,
+    EndIfLargerHand,
+    GainPerTag,
+    Threat(u8),
+}
+
+impl Arrow {
+    pub(crate) fn printed(name: &str, row: u8) -> Option<Self> {
+        Some(match (name, row) {
+            (
+                "palisade" | "ping" | "reverb" | "kessleroid" | "flyswatter" | "tatu_bola"
+                | "hafrun" | "descent",
+                _,
+            )
+            | ("mestnichestvo" | "capacitor" | "hagen" | "ivik" | "akhet", 1)
+            | ("sandstone", 0)
+            | ("bran_1_0" | "pharos" | "tocsin", 1 | 2)
+            | ("maskirovka" | "afshar" | "hakarl_1_0" | "scatter_field", 1)
+            | ("sleipnir" | "m_i_c", 2)
+            | ("starlit_knight", 2..)
+            | ("ablative_barrier" | "klevetnik", 0)
+            | ("biawak" | "tyr", 2)
+            | ("ansel_2_0", 3)
+            | ("knowledge_seeker", 2)
+            | ("logjam", 1 | 2)
+            | ("echo", _) => Self::End,
+            ("vertigo", 0) | ("m_i_c", 0 | 1) => Self::LoseClick,
+            ("logjam", 0) => Self::GainAndEnd(2),
+            ("tree_line", 0) => Self::GainAndEnd(1),
+            ("lamplighter", 1) => Self::EndIfTagged,
+            ("valentao", 2) => Self::EndIfAhead,
+            ("piranhas", 2) => Self::EndIfLargerHand,
+            ("capacitor", 0) => Self::GainPerTag,
+            ("n_pot", n) => Self::Threat(n),
+            ("vampyronassa", 1) | ("valentao" | "maskirovka", 0) => Self::Transfer(2, 0),
+            ("vampyronassa" | "afshar" | "tocsin", 0) | ("valentao" | "syailendra", 1) => {
+                Self::Transfer(0, 2)
+            }
+            ("seraph" | "mestnichestvo" | "whitespace", 0) => Self::Transfer(0, 3),
+            ("anvil", 0) => Self::Transfer(1, 1),
+            ("rime" | "virtual_service_agent", 0) => Self::Transfer(0, 1),
+            ("whitespace", 1) => Self::EndAtMost(6),
+            ("tithe", 1) => Self::Transfer(1, 0),
+            _ => return None,
+        })
+    }
+
+    pub(crate) fn fire(self, g: &mut Game) -> bool {
+        if let Some(run) = &mut g.run {
+            run.fired_subroutine = true;
+        }
+        match self {
+            Self::End => true,
+            Self::EndAtMost(limit) => g.credits[1] <= limit,
+            Self::LoseClick => {
+                g.clicks[1] = g.clicks[1].saturating_sub(1);
+                false
+            }
+            Self::GainAndEnd(n) => {
+                g.credits[0] += n;
+                true
+            }
+            Self::EndIfTagged => g.tags > 0,
+            Self::EndIfAhead => g.credits[0] > g.credits[1],
+            Self::EndIfLargerHand => g.deal.corp.hand.len() > g.deal.runner.hand.len(),
+            Self::GainPerTag => {
+                g.credits[0] += i16::from(g.tags);
+                false
+            }
+            Self::Threat(n) => g.points.iter().any(|&x| x >= i16::from(n) * 2),
+            Self::Transfer(income, loss) => {
+                g.credits[0] += income;
+                if loss > 0 {
+                    crate::rig::credits::corp_loss(g, loss);
+                }
+                false
+            }
+        }
+    }
+}
+
+/// These prompts can use either an installed ice or a detached public face.
+/// Losing the physical card while paying Zato cannot erase the chosen row.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Prompt {
+    Draw(Draw),
+    Trace(u8),
+    Horizon(u8),
+}
+
+impl Prompt {
+    pub(crate) fn printed(name: &str, i: u8) -> Option<Self> {
+        Some(match (name, i) {
+            ("flywheel", 0 | 1) => Self::Draw(Draw::WithCredit),
+            ("sleipnir" | "piranhas", 0) => Self::Draw(Draw::Optional(1)),
+            ("unsmiling_tsarevna", 2) => Self::Draw(Draw::Optional(2)),
+            ("vampyronassa", 3) => Self::Draw(Draw::UpToTwo),
+            ("winchester", 0..=2) | ("trebuchet", 1) => Self::Trace(i),
+            ("event_horizon", 0 | 1) => Self::Horizon(i),
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Draw {
+    Optional(usize),
+    WithCredit,
+    UpToTwo,
+}
+
+impl Draw {
+    pub(crate) fn begin(self, g: &mut Game) {
+        if matches!(self, Self::WithCredit) {
+            g.credits[0] += 1;
+        }
+    }
+
+    pub(crate) fn options(self, out: &mut Vec<Action>) {
+        let choice = Action {
+            kind: "choice",
+            purpose: Some("draw"),
+            ..Default::default()
+        };
+        if matches!(self, Self::UpToTwo) {
+            out.extend((0..=2).map(|n| Action {
+                contribution: Some(n),
+                ..choice
+            }));
+        } else {
+            out.extend([true, false].map(|answer| Action {
+                answer: Some(answer),
+                ..choice
+            }));
+        }
+    }
+
+    pub(crate) fn resolve(self, g: &mut Game, a: Action) -> bool {
+        let count = match self {
+            Self::Optional(n) => n,
+            Self::WithCredit => 1,
+            Self::UpToTwo => a.contribution.unwrap() as usize,
+        };
+        a.answer == Some(false) || crate::effects::draw_corp(g, count)
+    }
+}
+
+pub(crate) const HORIZON_COST: i16 = 3;
+
+pub(crate) fn horizon_options(out: &mut Vec<Action>) {
+    out.extend(["pay", "resolve"].map(|mode| Action {
+        kind: "choice",
+        mode: Some(mode),
+        purpose: Some("mode"),
+        credit_cost: (mode == "pay").then_some(HORIZON_COST),
+        ..Default::default()
+    }));
+}
+
+/// An ice-specific prohibition only protects against that ice's own rows.
+/// A prevented standalone stop still returns to the interrupted encounter.
+pub(super) fn stop(g: &Game, site: Site) -> Stop {
+    if current(g).site == site {
+        Stop::Fire
+    } else {
+        Stop::Borrowed
+    }
+}
+
+pub(super) fn resolve_horizon(g: &mut Game, site: Site, index: u8) -> Result<bool> {
+    if index == 1 {
+        stop(g, site).attempt(g)?;
+    } else if g.rig.has_kind(Kind::Program) {
+        ask(g, Pending::Trash(site, Kind::Program))?;
+    } else {
+        return Ok(false);
+    }
+    Ok(true)
+}
+
+/// Fire one installed instruction. The source is used for targeting and
+/// projection, while the *current encounter* remains the continuation.
+/// True transfers control to a prompt, run stop, or another continuation.
+pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
+    let ice = g.servers.get(site).ok_or("Missing firing ice")?.id;
+    let name = card(ice).id.as_str();
+    if let Some(arrow) = Arrow::printed(name, index) {
+        if arrow.fire(g) {
+            stop(g, site).attempt(g)?;
+            return Ok(true);
+        }
+        return Ok(false);
+    }
+    if let Some(prompt) = Prompt::printed(name, index) {
+        match prompt {
+            Prompt::Draw(kind) => {
+                kind.begin(g);
+                ask(g, Pending::Draw(site, kind))?;
+            }
+            Prompt::Trace(i) => trace::start(g, site, i)?,
+            Prompt::Horizon(i) => {
+                if credits::money(g, credits::Purpose::Other) < HORIZON_COST {
+                    return resolve_horizon(g, site, i);
+                }
+                ask(g, Pending::Horizon(site, i))?;
+                g.side = Side::Runner;
+            }
+        }
+        return Ok(true);
+    }
+    let pending = match (name, index) {
+        ("mycoweb", _) => return mycoweb::begin(g, site, index),
+        ("hagen" | "bumi_1_0", 0) | ("stavka", 0 | 1) | ("hammer", 2) | ("bloop", 1 | 2) => {
+            if !g.rig.pieces.iter().any(|p| program_target(ice, p.id)) {
+                return Ok(false);
+            }
+            Pending::Trash(site, Kind::Program)
+        }
+        ("drafter", 0) => {
+            if g.discard[0].is_empty() {
+                return Ok(false);
+            }
+            Pending::Recover(site)
+        }
+        ("drafter", 1) => {
+            if !g
+                .deal
+                .corp
+                .hand
+                .iter()
+                .chain(&g.discard[0])
+                .any(|&id| crate::servers::can_install(g, id))
+            {
+                return Ok(false);
+            }
+            Pending::Install(site)
+        }
+        ("sleipnir", 1) => {
+            if g.deal.corp.hand.is_empty() && g.discard[0].is_empty() {
+                return Ok(false);
+            }
+            Pending::Recycle(site)
+        }
+        (
+            "unsmiling_tsarevna" | "jaguarundi" | "hammer" | "pharos" | "doomscroll" | "vasilisa",
+            0,
+        )
+        | ("starlit_knight", 0 | 1)
+        | ("f2p", 1)
+        | ("seraph", 2) => return crate::identity::take_tag(g),
+        ("cloud_eater", 1) => return crate::identity::take_tags(g, 2),
+        ("bathynomus", 0) | ("cloud_eater", 2) => {
+            return take(g, 3, false, Side::Corp, Resume::Fired);
+        }
+        ("doomscroll" | "piranhas", 1)
+        | ("anemone" | "tithe", 0)
+        | ("syailendra", 2)
+        | ("phoneutria", _) => return take(g, 1, false, Side::Corp, Resume::Fired),
+        ("unsmiling_tsarevna" | "seraph" | "karuna", 1)
+        | ("boto" | "ivik" | "lionsmane", 0)
+        | ("empiricist" | "vampyronassa", 2) => {
+            return take(g, 2, false, Side::Corp, Resume::Fired);
+        }
+        ("bloop" | "hakarl_1_0", 0) | ("bumi_1_0", 1) => {
+            return take(g, 1, true, Side::Corp, Resume::Fired);
+        }
+        ("tyr", 0) => return take(g, 2, true, Side::Corp, Resume::Fired),
+        ("karuna", 0) => {
+            // The same target owns the jack-out choice across damage
+            // prevention and all reactions to cards trashed from grip.
+            let suspended = take(g, 2, false, Side::Corp, Resume::Karuna)?;
+            if g.winner.is_none() {
+                current_mut(g).pending = Pending::JackOut(site);
+                if !suspended {
+                    g.phase = Phase::EncounterChoice;
+                }
+            }
+            return Ok(true);
+        }
+        _ => return Err("Unsupported ice subroutine"),
+    };
+    ask(g, pending)?;
+    Ok(true)
+}

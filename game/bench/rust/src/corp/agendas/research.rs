@@ -271,7 +271,10 @@ impl Search {
             }
             Step::Discount(id, dest) => {
                 let discount = a.contribution.unwrap();
-                if matches!(card(id).id.as_str(), "piranhas" | "biawak" | "hafrun") {
+                if matches!(
+                    card(id).id.as_str(),
+                    "piranhas" | "valentao" | "biawak" | "bloop"
+                ) {
                     return Err("Unsupported additional Tucana rez cost");
                 }
                 let depth = split_fee(g, dest);
@@ -298,7 +301,7 @@ impl Search {
                 let vovo = roots::vovo_discount(g, dest, true);
                 if let Some(fee) = servers::ice_fee(g, id, discount - 3 - vovo) {
                     g.credits[0] -= fee;
-                    rez(g, site, id)?;
+                    return rez(g, site, id);
                 } else if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
                     return Err("Unsupported Hyoubu reveal on Tucana");
                 }
@@ -311,23 +314,34 @@ impl Search {
 }
 
 fn rez(g: &mut Game, site: Site, id: CardId) -> Result<(), &'static str> {
+    // The copy, payment and destination are committed. Retire the search
+    // before a child can interrupt it, but keep the parent agenda (including
+    // its original access/score phase) until all rez reactions have finished.
+    g.identity
+        .agendas
+        .research
+        .take()
+        .ok_or("Missing install-and-rez search")?;
+    let after = roots::rez::AfterRez::Install;
     if site.1 {
         servers::check_ice_rez(g, id)?;
         g.servers.get_mut(site).unwrap().rezzed = true;
+        if roots::rez::single(g, site, after)? {
+            return Ok(());
+        }
+        // Legacy unique replacements and special run interruptions have
+        // their own continuations. Only accept synchronous completion.
         servers::after_ice_rez(g, site)?;
+        if g.phase != Phase::Agenda || g.servers.rez_offer.is_some() {
+            return Err("Unsupported special install-and-rez interrupt");
+        }
     } else if card(id).kind == Kind::Agenda {
         g.servers.get_mut(site).unwrap().seen = true;
         crate::identity::reveal(g);
     } else {
-        if card(id).id == "plutus" {
-            return Err("Unsupported Plutus free rez");
-        }
-        roots::rez(g, site, 0)?;
+        return roots::rez_with(g, site, 0, after);
     }
-    if g.phase != Phase::Agenda || g.servers.rez_offer.is_some() {
-        return Err("Unsupported nested install-and-rez ability");
-    }
-    Ok(())
+    crate::corp::finish_agenda(g)
 }
 
 pub(super) fn after_install(g: &mut Game) -> Result<(), &'static str> {
@@ -349,11 +363,164 @@ pub(super) fn after_install(g: &mut Game) -> Result<(), &'static str> {
     let (site, id) = roots::installed(g)
         .find(|(site, _)| g.servers.get(*site).unwrap().instance == g.servers.installed_count)
         .ok_or("Missing free install")?;
-    rez(g, site, id)?;
-    finish(g)
+    rez(g, site, id)
 }
 
 fn finish(g: &mut Game) -> Result<(), &'static str> {
     g.identity.agendas.research = None;
     crate::corp::finish_agenda(g)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::id;
+
+    fn choose(g: &mut Game, pick: impl Fn(&Action) -> bool) {
+        let mut menu = Vec::new();
+        g.actions(&mut menu);
+        let a = menu
+            .iter()
+            .find(|a| pick(a))
+            .unwrap_or_else(|| panic!("Missing expected {:?} choice in {menu:?}", g.phase));
+        g.apply(*a).unwrap();
+    }
+
+    fn board(names: &[&str], top: &str) -> Game {
+        let mut g = crate::menu::test_game(Side::Corp, names, 3, 9);
+        for _ in names {
+            choose(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+            g.phase = Phase::Action;
+            g.side = Side::Corp;
+        }
+        g.phase = Phase::Response;
+        g.identities[1] = id(crate::rig::offers::BARRY).unwrap();
+        g.deal.runner.hand = vec![id("the_twinning").unwrap()];
+        g.credits[1] = 5;
+        g.deal.corp.deck = vec![id(top).unwrap()];
+        g
+    }
+
+    fn tucana_search(g: &mut Game, dest: &str) -> CardId {
+        g.servers.sites[3].root[0].rezzed = true;
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::Access;
+        g.run.insert(Default::default()).server = "remote1";
+        let stolen = id("the_basalt_spire").unwrap();
+        g.scored[1].push(stolen);
+        g.archive(id("ping").unwrap(), false);
+        crate::run::breach_cards::steal_window(g, stolen).unwrap();
+        choose(g, |a| a.id == id("tucana").ok());
+        choose(g, |a| a.answer == Some(true));
+        choose(g, |a| a.stack_slot == Some(0));
+        choose(g, |a| a.server == Some(dest));
+        choose(g, |a| a.contribution == Some(0));
+        stolen
+    }
+
+    #[test]
+    fn wave_search_finishes_before_resuming_the_remaining_rez_and_steal() {
+        let mut g = board(&["tucana", "working_prototype"], "wave");
+        g.servers.sites[4].root[0].rezzed = true;
+        let target = id("palisade").unwrap();
+        g.deal.corp.deck.push(target);
+        tucana_search(&mut g, "remote1");
+        choose(&mut g, |a| a.hand == Some(0));
+        let prototype = ("remote2", false, 0);
+        for (first, power) in [("wave", 0), ("working_prototype", 1)] {
+            let mut b = g.clone();
+            choose(&mut b, |a| a.id == id(first).ok());
+            choose(&mut b, |a| a.answer == Some(true));
+            assert_eq!(b.servers.get(prototype).unwrap().power, power);
+            assert_eq!(b.phase, Phase::IceRez);
+            choose(&mut b, |a| a.id == Some(target));
+            assert_eq!(b.deal.corp.hand.last(), Some(&target));
+            assert_eq!(b.servers.get(prototype).unwrap().power, 1);
+            assert!(!b.servers.wave_search && b.servers.rez_resume.is_none());
+            assert_eq!(super::super::focus(&b)["id"], "the_basalt_spire");
+        }
+    }
+
+    #[test]
+    fn tucana_holds_the_paid_split_and_stolen_agenda_through_barry() {
+        let mut g = board(&["tucana"], "envelopment");
+        let stolen = tucana_search(&mut g, "hq");
+        let site = ("hq", true, 0);
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::RigChoice));
+        assert_eq!(g.run.as_ref().unwrap().stolen_focus, Some(stolen));
+        assert_eq!(g.servers.agenda_id(), Some(stolen));
+        assert!(g.identity.agendas.research.is_none());
+        assert!(g.effect.recovered.is_none());
+        assert_eq!(g.servers.get(site).unwrap().power, 0);
+        assert_eq!(g.credits[0], 7);
+
+        for install in [false, true] {
+            let mut b = g.clone();
+            choose(&mut b, |a| a.hand.is_some() == install);
+            assert_eq!(b.credits, [7, if install { 2 } else { 5 }]);
+            assert_eq!(b.rig.pieces.len(), usize::from(install));
+            assert_eq!(b.servers.get(site).unwrap().power, 4);
+            assert!(!crate::reactions::resolving(&b, "rez"));
+            assert_eq!((b.side, b.phase), (Side::Corp, Phase::Agenda));
+            assert_eq!(super::super::focus(&b)["id"], "the_basalt_spire");
+        }
+    }
+
+    #[test]
+    fn architect_resolves_corp_rez_first_then_barry_before_finishing_score() {
+        let mut g = board(&["architect_deployment_test"], "envelopment");
+        g.servers.sites[3].root[0].advancement = 4;
+        choose(&mut g, |a| a.kind == "score");
+        choose(&mut g, |a| a.stack_slot == Some(0));
+        choose(&mut g, |a| a.server == Some("hq"));
+        assert_eq!(g.servers.get(("hq", true, 0)).unwrap().power, 4);
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::RigChoice));
+        choose(&mut g, |a| a.mode == Some("decline"));
+        assert!(g.servers.agenda_id().is_none());
+        assert_eq!((g.side, g.phase), (Side::Corp, Phase::Response));
+        assert_eq!(g.credits[0], 9);
+    }
+
+    #[test]
+    fn interactive_rez_restores_the_score_after_both_players_choose() {
+        let mut g = board(&["architect_deployment_test"], "lycian_multi_munition");
+        g.servers.sites[3].root[0].advancement = 4;
+        choose(&mut g, |a| a.kind == "score");
+        choose(&mut g, |a| a.stack_slot == Some(0));
+        choose(&mut g, |a| a.server == Some("hq"));
+        assert_eq!((g.side, g.phase), (Side::Corp, Phase::IceRez));
+        choose(&mut g, |a| a.ice_type == Some(3));
+        assert_eq!(
+            g.servers.get(("hq", true, 0)).unwrap().extra.lycian_types,
+            3
+        );
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::RigChoice));
+        assert!(g.servers.rez_offer.is_none() && g.servers.rez_resume.is_none());
+        choose(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!((g.side, g.phase), (Side::Corp, Phase::Response));
+        assert!(g.servers.agenda_id().is_none());
+    }
+
+    #[test]
+    fn free_root_rez_waits_for_both_counter_purchase_and_prototype() {
+        let mut g = board(
+            &["architect_deployment_test", "working_prototype"],
+            "reduced_service",
+        );
+        g.servers.sites[3].root[0].advancement = 4;
+        g.servers.sites[4].root[0].rezzed = true;
+        choose(&mut g, |a| a.kind == "score");
+        choose(&mut g, |a| a.stack_slot == Some(0));
+        choose(&mut g, |a| a.server == Some("new"));
+        choose(&mut g, |a| a.id == id("reduced_service").ok());
+        let prototype = ("remote2", false, 0);
+        assert_eq!(g.servers.get(prototype).unwrap().power, 0);
+        assert!(g.servers.agenda_id().is_some());
+        choose(&mut g, |a| a.contribution == Some(2));
+        assert_eq!(g.servers.get(prototype).unwrap().power, 1);
+        assert_eq!(g.credits[0], 7);
+        assert_eq!(g.phase, Phase::Response);
+        assert!(g.servers.agenda_id().is_none());
+    }
 }

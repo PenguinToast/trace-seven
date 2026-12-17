@@ -12,6 +12,7 @@ use std::sync::LazyLock;
 struct Rules {
     count: usize,
     install: Vec<String>,
+    encounter: Vec<String>,
     steal: Vec<String>,
     score: Vec<String>,
     trash: Vec<String>,
@@ -23,6 +24,10 @@ struct Rules {
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Triggers {
     pub install: bool,
+    pub encounter: bool,
+    pub on_encounter: bool,
+    pub on_before_encounter: bool,
+    pub on_bypass: bool,
     pub on_install: bool,
     pub steal: bool,
     pub score: bool,
@@ -51,6 +56,12 @@ static INDEX: LazyLock<Vec<Triggers>> = LazyLock::new(|| {
         }
     };
     mark(&rules.install, |t| t.install = true);
+    mark(&rules.encounter, |t| t.encounter = true);
+    mark(&rules.on["encounter"], |t| t.on_encounter = true);
+    mark(&rules.on["beforeEncounter"], |t| {
+        t.on_before_encounter = true
+    });
+    mark(&rules.on["bypass"], |t| t.on_bypass = true);
     mark(&rules.on["install"], |t| t.on_install = true);
     mark(&rules.steal, |t| t.steal = true);
     mark(&rules.score, |t| t.score = true);

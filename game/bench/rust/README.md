@@ -2,6 +2,22 @@
 
 This is an offline workbench. Use the [TypeScript arena](../neural/README.md) for full-pool learning and for all strength measurements. Native policy, vector and benchmark commands require exact registered decklists, including quantities. They accept matching starter or boosted pairs and System Gateway Built or Mirror against Conduit or Docklands. The [audited mixed-deck experiment](#audited-mixed-deck-rollouts) and reference trace command also support arbitrary valid paired lists, including the varied research pool. The native catalog loads all printed designs from `data/cards.json` without consulting a ban list. A catalog entry or a legal play quote alone says nothing about whether its effect has been implemented.
 
+## How to add a reaction
+
+Use the [shared dispatcher](src/reactions.rs) for effects that can overlap, including effects that are usually singletons. The [matching and ordering rules](#e78--shared-manual-reaction-windows) follow the TypeScript referee in [engine/reactions.ts](../../engine/reactions.ts). Regenerate the [listener index](reactions_registry.ts) after a declaration changes. The index identifies potential matches. The event collector checks the zone, visibility, active text and conditions. Record both owners before calling `start`. Give the handler the original physical source and check its targets when it resolves.
+
+| How control returns | Example |
+| --- | --- |
+| A handler calls `resume` once, after its final prompt | Both players' [turn reactions](src/game.rs) |
+| A nested instruction restores its caller's phase and seat before the next instruction | [Purge](src/rig/hosts.rs), followed by damage or movement |
+| An interrupt waits for the same priority window to return | [Encounter](src/encounter/entry.rs), including a forced encounter inside another |
+| An entire run or operation must finish first | `after_effect` on the originating frame for Alarm Clock or Plutus |
+| A decision uses money, counters or a card that will move | Store the required snapshot in a typed continuation, as for scoring, stealing or [run end](src/rig/run_end.rs) |
+
+Only the top frame can resume. Use `current` to identify that frame. `resolving` also sees suspended parents. A stale order selection must leave the menu intact. Verify both orders where possible, including loss of a source, a changed target and interruption by the other seat. The menu and compact input for each seat must match TypeScript. Keep the full game verifier enabled even after an event family passes its targeted probes.
+
+Some paths still stop for TypeScript recovery, including combinations of damage prevention, hardware costs, nested installations and trash effects. In training the unit of acceptance is an independently verified **whole game**. Never silently skip a decision or drop an unsupported deal.
+
 ## Reproduce the checks
 
 Run in `game/` with Rust 2024, Python 3.10+ and Bun or Node with TypeScript stripping. Generated traces include privileged information. Keep them under the ignored `.neural` folder. The examples use PowerShell 7. On other platforms use the release binary without the `.exe` suffix.
@@ -715,7 +731,7 @@ All 791 Rust tests and Clippy passed. The six original differential suites match
 3. Resume the parent after the child completes. `Window::new` uses an explicit completion callback. `Window::trash` also carries the interrupted access and its draw flag. `Window::interrupt` remembers the priority phase and side for handlers that restore them after a child prompt. Control returns to the saved depth before the calling handler continues. End the match immediately on a win.
 4. Before presenting the remaining options, check whether their original physical sources are still valid. A new copy never gets a departed copy's pending ability. Repositioning an installed copy preserves its identity. A derez invalidates a match through a subsequent rez. The extra identifiers, derez counter and queue contents are referee data.
 
-The initial migrations cover access trash payouts, completed break activations, ordered rez effects including grouped targets, advancement and both seats at run start. Source matching and the effects of individual cards still live with those rules. Some event families, including turn boundaries and parts of agenda and install handling, have separate queues. Avoid adding a new two-card ordering state. Extend the shared mechanism and compare legal traces against TypeScript. Keep unsupported combinations explicit and keep end-to-end verification before training.
+The initial migrations cover access trash payouts, completed break activations, ordered rez effects including grouped targets, advancement and both seats at run start. Source matching and the effects of individual cards still live with those rules. At this stage turn boundaries and parts of agenda and install handling still had separate queues. The subsequent migrations below replace them. Avoid adding a new two-card ordering state. Extend the shared mechanism and compare legal traces against TypeScript. Keep unsupported combinations explicit and keep end-to-end verification before training.
 
 E78 passed 809 Rust tests, Clippy and 127 TypeScript tests. All six original replay suites matched. A further 166 targeted traces matched all 11,284 supplied steps. These include Hostile Architecture, simultaneous advancement, a run-start install with Padma and Masterwork, later breaker targets becoming available and each of the 57 resources while blanked. The E77 archive also matched all 20,736 games through the final result (17,639,435 steps, 9,261,748 policy inputs, 242 previously recovered games). These counts measure preservation and targeted coverage. Use new deals to estimate recovery frequency.
 
@@ -788,3 +804,13 @@ Purge now removes counters before collecting both owners. Scored Cyberdex copies
 Use `node --experimental-strip-types bench/rust/turn_probe.ts --verify <exe>`. E84 stopped on four Mercia and four Mavirus cases. E85b matched all 50 prefixes (2,782 decisions and policy inputs). The first build also exposed nine archive regressions. A faceup agenda installed by Bangun could match an end-of-turn ability without the necessary score counters. A new regression checks the distinction. E85b passed 843 Rust tests, Clippy, 165 TypeScript tests, the six original suites and all 22,464 archived games, including the nine regressions and all prior recoveries.
 
 **Fresh audit-g** used E82b frozen before the changes, the last native-c2 policy per lineage and rotations 34 and 37. Each 432-game rotation included all 613 prints across the paired lists. With CPU inference and no updates, Scratch completed 864/864 directly (777,587 steps). Imitation completed 862/864 directly. TypeScript recovered deals 133 and 188 in rotation 37, giving 684,394 steps for the full Imitation set. No completed trajectory disagreed. These are coverage measurements. The replays of these deals on later builds are regression tests.
+
+### E86 · Encounter, bypass and interrupted rez effects
+
+Each encounter matches both owners before they act. The shared dispatcher orders the ice, the grid and the Runner's sources, including run events. Each selected instruction gets its own prevention window. Bypass and host removal retire only the innermost encounter's remaining matches. The generated index now includes printed encounter instructions. Copied and ordinary subroutines share the same row handler for the supported effects. A search and rez from Research or Tucana can pause for payment, Barry's install and a Wave search, then return to the original instruction.
+
+Run `node --experimental-strip-types bench/rust/entry_probe.ts --verify <exe>` and repeat for `nested_probe.ts`. The earlier executable stopped on 14 of 20 entry cases and 13 of 17 nested cases. E86 matched all 1,105 and 924 steps respectively, including tensors. It also completed both audit-g recoveries, Tucana into Sleipnir and Barry with The Twinning, and Mycoweb copying M.I.C.'s second subroutine.
+
+All 849 Rust tests, Clippy, 177 TypeScript tests, 251 ordering scenarios and the six original suites passed. All 24,192 archived games matched, including 255 previous recoveries, 20,504,556 steps and 10,845,455 compact policy inputs. This is regression coverage on fixed choices. It cannot establish native support for every reachable combination.
+
+**Cost of the refactor.** Replay the first 864 native-b games per lineage at depth 864, 384 slots and four Rust threads through the simulator-only path of `native_queue.py`. Alternate E77 and E86 on identical choices, discard the first run per build and take the median of four warm runs per build. Dispatch, counts, bytes and expected trajectories agreed. Scratch took 4.999 vs 4.997 seconds, Imitation 4.988 vs 4.994. Both builds sustained approximately 173 games/s including driver, IPC and verification. Other local work was active, with individual runs spanning 4.61–7.52 seconds. The comparison suggests no large replay penalty. It excludes neural inference and learning.

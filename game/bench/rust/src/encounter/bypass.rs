@@ -1,157 +1,84 @@
-//! Bypassing interrupts the encounter queue. Active Runner cards precede
-//! heap copies in the new order menu, even when an optional cost cannot
-//! be paid. Test affordability again as each chosen ability resolves.
+//! Bypass closes the current encounter order. Active installations and
+//! eligible heap copies enter a new window before movement.
 use super::*;
+use crate::reactions::{self as windows, Source, Window, triggers};
 use crate::rig;
 
 #[derive(Clone, Copy, Debug)]
-enum Source {
+pub(super) enum Prompt {
     Capybara(usize),
     Jeitinho(usize),
 }
 
-#[derive(Clone, Debug, Default)]
-pub(super) struct Queue {
-    waiting: Vec<Source>,
-    prompt: Option<Source>,
-}
-
 pub(super) fn begin(g: &mut Game) -> Result<(), &'static str> {
-    if card(current(g).ice).id == "lethe" {
-        return Err("Unsupported Lethe reaction to ice bypass");
-    }
-    let mut q = Queue::default();
-    for (i, p) in g.rig.pieces.iter().enumerate() {
-        if card(p.id).id == "capybara" {
-            if !q.waiting.is_empty() || current(g).outer.is_some() {
-                return Err("Unsupported nested Capybara triggers");
+    let mut w = Window::new("bypass", Phase::EncounterChoice, |g| {
+        g.side = Side::Runner;
+        pass_effects(g)
+    });
+    let e = current(g);
+    if triggers(e.ice).on_bypass && !rig::hosts::attached(g, e.site, "hush") {
+        w.push(Source::installed(g, e.site)?, "bypass", |g, _| {
+            if !crate::identity::take_tag(g)? {
+                windows::resume(g)?;
             }
-            q.waiting.push(Source::Capybara(i));
+            Ok(())
+        });
+    }
+    for (i, p) in g.rig.active(g.serial) {
+        if triggers(p.id).on_bypass && card(p.id).id == "capybara" {
+            w.push(Source::rig(g, i)?, "bypass", offer);
         }
     }
     if g.points.iter().any(|&n| n >= 3) {
         for (i, &id) in g.discard[1].iter().enumerate() {
-            if card(id).id == "jeitinho" {
-                q.waiting.push(Source::Jeitinho(i));
+            if triggers(id).on_bypass && card(id).id == "jeitinho" {
+                w.push(Source::heap(g, i)?, "bypass", offer);
             }
         }
     }
-    q.advance(g)
+    w.start(g)
 }
 
-fn take(g: &mut Game) -> Result<Queue, &'static str> {
-    let Pending::Bypass(q) = std::mem::replace(&mut current_mut(g).pending, Pending::None) else {
-        return Err("Missing bypass queue");
+fn offer(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let prompt = match (a.rig, a.heap) {
+        (Some(i), _) if g.servers.get(current(g).site).is_some_and(|p| p.rezzed) => {
+            Prompt::Capybara(i)
+        }
+        (_, Some(i)) if g.clicks[1] > 0 && rig::can_install(g, g.discard[1][i]) => {
+            Prompt::Jeitinho(i)
+        }
+        _ => return windows::resume(g),
     };
-    Ok(*q)
+    current_mut(g).pending = Pending::Bypass(prompt);
+    Ok(())
 }
 
-pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
-    let mut q = take(g)?;
-    // Installing another Jeitinho may trash its old unique copy, shifting
-    // the installed Capybara. That new heap card did not see this bypass.
-    for src in &mut q.waiting {
-        if let Source::Capybara(i) = src {
-            *i = g
-                .rig
-                .pieces
-                .iter()
-                .position(|p| card(p.id).id == "capybara")
-                .ok_or("Missing Capybara after bypass install")?;
-        }
-    }
-    q.advance(g)
-}
-
-impl Source {
-    fn order(self, g: &Game) -> Action {
-        let mut a = Action {
-            kind: "choice",
-            trigger: Some("bypass"),
-            purpose: Some("order"),
-            ..Default::default()
-        };
+impl Prompt {
+    pub(super) fn focus(self, g: &Game) -> Value {
         match self {
-            Self::Capybara(i) => {
-                a.rig = Some(i);
-                a.id = Some(g.rig.pieces[i].id);
-            }
-            Self::Jeitinho(i) => {
-                a.heap = Some(i);
-                a.id = Some(g.discard[1][i]);
-            }
-        }
-        a
-    }
-}
-
-impl Queue {
-    pub(super) fn focus(&self, g: &Game) -> Value {
-        match self.prompt {
-            None => Value::Null,
-            Some(Source::Capybara(i)) => rig::credits::installed_focus(g, i),
-            Some(Source::Jeitinho(i)) => json!({"id":card(g.discard[1][i]).id}),
+            Self::Capybara(i) => rig::credits::installed_focus(g, i),
+            Self::Jeitinho(i) => json!({"id":card(g.discard[1][i]).id}),
         }
     }
 
-    pub(super) fn options(&self, g: &Game, out: &mut Vec<Action>) {
-        if self.prompt.is_some() {
-            out.extend([true, false].map(|yes| Action {
-                kind: "choice",
-                answer: Some(yes),
-                ..Default::default()
-            }));
-        } else {
-            out.extend(self.waiting.iter().map(|s| s.order(g)));
-        }
-    }
-
-    fn advance(mut self, g: &mut Game) -> Result<(), &'static str> {
-        if let [only] = self.waiting[..] {
-            self.waiting.clear();
-            return self.select(g, only);
-        }
-        if self.waiting.is_empty() {
-            return pass_effects(g);
-        }
-        self.open(g);
-        Ok(())
-    }
-
-    fn select(mut self, g: &mut Game, src: Source) -> Result<(), &'static str> {
-        let available = match src {
-            Source::Capybara(_) => g.servers.get(current(g).site).is_some_and(|p| p.rezzed),
-            Source::Jeitinho(i) => g.clicks[1] > 0 && rig::can_install(g, g.discard[1][i]),
-        };
-        if !available {
-            return self.advance(g);
-        }
-        self.prompt = Some(src);
-        self.open(g);
-        Ok(())
-    }
-
-    fn open(self, g: &mut Game) {
-        current_mut(g).pending = Pending::Bypass(Box::new(self));
-        g.phase = Phase::EncounterChoice;
-        g.side = Side::Runner;
+    pub(super) fn options(self, _g: &Game, out: &mut Vec<Action>) {
+        out.extend([true, false].map(|yes| Action {
+            kind: "choice",
+            answer: Some(yes),
+            ..Default::default()
+        }));
     }
 }
 
 pub(super) fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    let mut q = take(g)?;
-    let Some(src) = q.prompt.take() else {
-        let i = q
-            .waiting
-            .iter()
-            .position(|s| s.order(g) == a)
-            .ok_or("Invalid bypass order")?;
-        let src = q.waiting.remove(i);
-        return q.select(g, src);
+    let answer = a.answer.ok_or("Missing bypass decision")?;
+    let Pending::Bypass(prompt) = current(g).pending else {
+        return Err("Missing bypass prompt");
     };
-    if a.answer.ok_or("Missing bypass decision")? {
-        match src {
-            Source::Capybara(i) => {
+    current_mut(g).pending = Pending::None;
+    if answer {
+        match prompt {
+            Prompt::Capybara(i) => {
                 let id = rig::remove_source(g, i);
                 g.servers.removed.push(id);
                 let site = current(g).site;
@@ -160,18 +87,8 @@ pub(super) fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 old.seen = true;
                 rig::hosts::saci(g, site);
             }
-            Source::Jeitinho(i) => {
-                for source in &mut q.waiting {
-                    if let Source::Jeitinho(slot) = source
-                        && *slot > i
-                    {
-                        *slot -= 1;
-                    }
-                }
-                q.open(g);
-                return rig::offers::jeitinho(g, i);
-            }
+            Prompt::Jeitinho(i) => return rig::offers::jeitinho(g, i),
         }
     }
-    q.advance(g)
+    windows::resume(g)
 }

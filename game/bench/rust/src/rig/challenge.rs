@@ -25,6 +25,9 @@ pub(super) enum Choice {
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Stop {
     Fire,
+    // A different ice supplied the instruction. The current encounter
+    // owns the continuation but cannot suppress this stop with no_end.
+    Borrowed,
     Window(Phase, Side),
     Toll,
     Nested,
@@ -32,7 +35,7 @@ pub(crate) enum Stop {
 impl Stop {
     fn phase(self) -> &'static str {
         match self {
-            Self::Fire => "encounter-ice",
+            Self::Fire | Self::Borrowed => "encounter-ice",
             Self::Toll => "approach-server",
             Self::Window(p, _) => p.name(),
             Self::Nested => unreachable!(),
@@ -42,7 +45,7 @@ impl Stop {
     fn prevent(self, g: &mut Game) -> Result<(), &'static str> {
         g.side = Side::Runner;
         match self {
-            Self::Fire => crate::encounter::prevented(g),
+            Self::Fire | Self::Borrowed => crate::encounter::prevented(g),
             Self::Window(phase, side) => {
                 g.phase = phase;
                 g.side = side;

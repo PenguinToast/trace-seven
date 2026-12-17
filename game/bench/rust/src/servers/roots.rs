@@ -18,8 +18,8 @@ pub(crate) mod rewards;
 pub(crate) mod rez;
 pub(crate) mod utility;
 pub(crate) use contests::{after_letheia, approach_psi};
+use rez::AfterRez;
 pub(crate) use rez::mixed_echo;
-use rez::queue_rez;
 pub(crate) use utility::{corp_trash, damage_trash, reduced_service, vovo_discount};
 
 #[derive(Clone, Copy, Debug)]
@@ -259,19 +259,13 @@ pub(crate) fn echo_listeners(g: &Game) -> impl Iterator<Item = Site> + '_ {
 }
 
 pub(super) fn order_rez(g: &mut Game, site: Site) -> Result<bool, &'static str> {
-    if !active(g, None, "working_prototype")
-        && (if site.1 {
-            !active(g, None, "cybersand_harvester")
-        } else {
-            echo_listeners(g).next().is_none()
-        })
-    {
+    if !active(g, None, "working_prototype") && !active(g, None, "cybersand_harvester") {
         return Ok(false);
     }
-    if site.1 && (g.phase != Phase::ApproachIce || crate::rig::hosts::attached(g, site, "saci")) {
+    if g.phase != Phase::ApproachIce || crate::rig::hosts::attached(g, site, "saci") {
         return Err("Unsupported nested Working Prototype trigger");
     }
-    queue_rez(g, Some(site), !site.1)?;
+    rez::queue_ice(g, Some(site))?;
     Ok(true)
 }
 
@@ -285,7 +279,7 @@ fn load_nihilo(g: &mut Game, site: Site) -> Result<(), &'static str> {
 }
 
 pub(crate) fn note_rez(g: &mut Game) -> Result<(), &'static str> {
-    queue_rez(g, None, false)
+    rez::queue_ice(g, None)
 }
 
 fn campaign_credits(name: &str) -> u8 {
@@ -330,6 +324,7 @@ fn resolve_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
                 .ok_or("Too many Cybersand credits")?
         }
         "nihilo_agent" => load_nihilo(g, site)?,
+        "reduced_service" => utility::ask(g, site, utility::Choice::Buy, g.phase),
         "superdeep_borehole" => utility::borehole(g, site)?,
         "spin_doctor" => draw(g, 2),
         name if campaign_credits(name) > 0 => p.credit += campaign_credits(name),
@@ -352,6 +347,15 @@ fn draw(g: &mut Game, n: usize) {
 }
 
 pub(crate) fn rez(g: &mut Game, site: Site, fee: i16) -> Result<(), &'static str> {
+    rez_with(g, site, fee, AfterRez::Priority)
+}
+
+pub(crate) fn rez_with(
+    g: &mut Game,
+    site: Site,
+    fee: i16,
+    after: AfterRez,
+) -> Result<(), &'static str> {
     let id = g.servers.get(site).unwrap().id;
     let c = card(id);
     if crate::rig::fire::blank(g, site.0) {
@@ -360,7 +364,11 @@ pub(crate) fn rez(g: &mut Game, site: Site, fee: i16) -> Result<(), &'static str
         }
         g.credits[0] -= fee;
         g.servers.get_mut(site).unwrap().rezzed = true;
-        return queue_rez(g, None, true);
+        return rez::root(g, None, after);
+    }
+    if matches!(after, AfterRez::Install) {
+        // A free install-and-rez waives additional costs too.
+        return reveal_paid(g, site, 0, after);
     }
     if c.id == "plutus" {
         return utility::plutus(g, site);
@@ -374,7 +382,7 @@ fn reveal(g: &mut Game, site: Site, fee: i16) -> Result<(), &'static str> {
     if c.kind == Kind::Asset && fee > 0 && grid_funds(g, site.0) > 0 {
         return mahkota(g, site, fee);
     }
-    reveal_paid(g, site, fee)
+    reveal_paid(g, site, fee, AfterRez::Priority)
 }
 
 fn split(g: &Game, source: Site, fee: i16) -> std::ops::RangeInclusive<i16> {
@@ -422,11 +430,16 @@ fn pay_grid(
         g.credits[0] -= fee - n;
         crate::approach::finish_rez(g, target, true)
     } else {
-        reveal_paid(g, target, fee - n)
+        reveal_paid(g, target, fee - n, AfterRez::Priority)
     }
 }
 
-fn reveal_paid(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static str> {
+fn reveal_paid(
+    g: &mut Game,
+    mut site: Site,
+    fee: i16,
+    after: AfterRez,
+) -> Result<(), &'static str> {
     let id = g.servers.get(site).unwrap().id;
     let c = card(id);
     let previous = if c.unique {
@@ -576,48 +589,21 @@ fn reveal_paid(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static st
         g.servers.holo_used = None;
     }
     g.credits[0] -= fee;
-    if campaign_credits(&c.id) > 0 {
-        if order_rez(g, site)? {
-            return Ok(());
-        }
-        resolve_rez(g, site)?;
-    }
-    if c.id == "superdeep_borehole" {
-        if order_rez(g, site)? {
-            return Ok(());
-        }
-        utility::borehole(g, site)?;
-    }
-    if c.id == "reduced_service" {
-        if active(g, None, "working_prototype") || echo_listeners(g).next().is_some() {
-            return Err("Unsupported Reduced Service rez ordering");
-        }
-        utility::ask(g, site, utility::Choice::Buy, g.phase);
-    }
-    // The printed ability enters manual order even if Trieste's target
-    // list will be empty. Add counters only when that ability resolves.
-    if matches!(
-        c.id.as_str(),
-        "trieste_model_bioroids" | "perfect_recall" | "dr_vientiane_keeling"
-    ) {
-        return queue_rez(g, Some(site), true);
-    }
-    if c.id == "nihilo_agent" {
-        if order_rez(g, site)? {
-            return Ok(());
-        }
-        load_nihilo(g, site)?;
-    }
-    if c.id == "spin_doctor" {
-        if order_rez(g, site)? {
-            return Ok(());
-        }
-        draw(g, 2)
-    }
-    if g.winner.is_none() {
-        queue_rez(g, None, true)?;
-    }
-    Ok(())
+    // The printed ability participates even with no available target.
+    // Resolve it on the same frame as Prototype and Echo so that a child
+    // choice cannot complete the interrupted agenda before its siblings.
+    let printed = campaign_credits(&c.id) > 0
+        || matches!(
+            c.id.as_str(),
+            "superdeep_borehole"
+                | "reduced_service"
+                | "trieste_model_bioroids"
+                | "perfect_recall"
+                | "dr_vientiane_keeling"
+                | "nihilo_agent"
+                | "spin_doctor"
+        );
+    rez::root(g, printed.then_some(site), after)
 }
 
 pub(crate) fn click(g: &Game, site: Site, p: &Installed) -> bool {
