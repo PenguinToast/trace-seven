@@ -52,30 +52,17 @@ impl AfterTrash {
             Self::Zato(arrow) => {
                 g.side = Side::Runner;
                 if arrow.fire(g) {
-                    return crate::rig::Stop::Window(Phase::Movement, Side::Runner).attempt(g);
-                } else {
-                    g.phase = Phase::Movement;
+                    return crate::rig::Stop::Displaced.attempt(g);
                 }
+                return crate::encounter::after_removal(g);
             }
             Self::Fired => {
-                // During Ob's replacement the encounter bonuses were still
-                // visible. Movement begins once the fired effect has returned.
+                // Any Ob installation has returned and priority has already
+                // closed. Retire boosts before restoring the parent window.
+                run.fired_subroutine = true;
                 run.displaced_boosts.clear();
                 crate::encounter::complete_fire(g);
-                // A fired subroutine resolves after both players passed.
-                // Any Ob installation has also finished by this point.
-                if crate::run::finish_if_vanished(g) {
-                    return Ok(());
-                }
-                g.side = Side::Runner;
-                // Envelopment was encountered during an access. Its own
-                // trash ends that encounter without passing another ice.
-                if g.run.as_mut().unwrap().ganked.take().is_some() {
-                    g.phase = Phase::Access;
-                    g.passed = false;
-                    return crate::run::next(g);
-                }
-                g.phase = Phase::Movement;
+                return crate::encounter::after_removal(g);
             }
             Self::Mic(resume) if g.clicks[1] > 0 => {
                 g.servers.mic = Some(resume);
@@ -214,7 +201,7 @@ pub(crate) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &
     }
     let (old, yakov) = crate::servers::roots::trash_for_ob(g, site);
     if old.rezzed && crate::identity::ob::pause_ice(g, old.id, after, yakov)? {
-        if g.run.as_ref().is_some_and(|r| r.ganked.is_some()) {
+        if g.run.as_ref().is_some_and(|r| r.access_encounter.is_some()) {
             return Err("Unsupported Ob installation during Ganked ice trash");
         }
         return Ok(());

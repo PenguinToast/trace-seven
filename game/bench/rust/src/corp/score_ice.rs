@@ -11,7 +11,7 @@ pub(crate) fn available(g: &Game) -> bool {
     !run.standalone
         && !run.ended
         && !run.successful
-        && run.ganked.is_none()
+        && run.access_encounter.is_none()
         && matches!(
             g.phase,
             Phase::Initiation

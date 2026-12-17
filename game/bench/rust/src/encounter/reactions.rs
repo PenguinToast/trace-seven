@@ -1,6 +1,7 @@
 //! Damage suspends the caller until all resulting choices have resolved.
 //! The heap indices refer to cards actually trashed by this damage instance.
 use super::*;
+use crate::reactions::{Source, Window, resume};
 
 const ESA: &str = "esa_afontov_eco_insurrectionist";
 
@@ -57,68 +58,34 @@ enum Prompt {
         selection: crate::rig::draw::Selection,
         sabotage: bool,
     },
-    Aniccam(usize),
-    Hiram(usize),
-    Prana {
-        site: Site,
-        n: usize,
-        source: Side,
-    },
-    Prevent {
-        slot: usize,
-        n: usize,
-        source: Side,
-    },
+    Receipts,
+    Prevent(prevention::Prevention),
     Buffer {
         slot: usize,
         start: usize,
     },
-    Order,
-    CorpOrder(Site),
     Offer(Option<usize>),
     Sabotage(Vec<usize>),
-}
-
-impl Prompt {
-    fn order(&self, g: &Game, repeated: bool) -> Action {
-        let (id, rig, heap, trigger) = match *self {
-            Self::Buffer { slot, .. } => (g.rig.pieces[slot].id, Some(slot), None, "trash"),
-            Self::Aniccam(slot) => (g.rig.pieces[slot].id, Some(slot), None, "trash"),
-            Self::Hiram(_) => (g.identities[1], None, None, "trash"),
-            Self::Offer(Some(i)) => (g.discard[1][i], None, Some(i), "trash"),
-            Self::Offer(None) => (g.identities[1], None, None, "damage"),
-            _ => unreachable!("Only triggered abilities can be ordered"),
-        };
-        Action {
-            kind: "choice",
-            purpose: Some("order"),
-            trigger: Some(trigger),
-            id: Some(id),
-            rig,
-            heap,
-            // Only a repeated trigger names the public heap card. The
-            // reaction source stays the identity, never a hidden deck slot.
-            trigger_subject: match *self {
-                Self::Hiram(i) if repeated => Some(crate::game::TriggerSubject::Heap(i)),
-                _ => None,
-            },
-            ..Default::default()
-        }
-    }
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct Reaction {
     resume: Resume,
-    // Each occurrence is queued in its original order, including Buffer Drive
-    // immediately after the first trashed card's own ability, if any.
-    waiting: Vec<Prompt>,
     prompt: Prompt,
-    clone_power: bool,
-    storgotic: Option<Site>,
+    heap_start: usize,
+    suspended: bool,
 }
 
 impl Reaction {
+    fn new(resume: Resume, prompt: Prompt) -> Self {
+        Self {
+            resume,
+            prompt,
+            heap_start: 0,
+            suspended: false,
+        }
+    }
+
     pub(crate) fn run_phase(&self) -> &'static str {
         match self.resume {
             Resume::Fired
@@ -152,59 +119,21 @@ impl Reaction {
 
     fn open(self, g: &mut Game) {
         g.phase = Phase::Damage;
-        g.side = if matches!(
-            self.prompt,
-            Prompt::Sabotage(_) | Prompt::Prana { .. } | Prompt::CorpOrder(_)
-        ) {
-            Side::Corp
-        } else {
-            Side::Runner
+        g.side = match self.prompt {
+            Prompt::Sabotage(_) => Side::Corp,
+            Prompt::Prevent(window) => window.side(),
+            _ => Side::Runner,
         };
         g.damage = Some(self);
     }
 
-    fn clone_counter(&mut self, g: &mut Game) {
-        if std::mem::take(&mut self.clone_power) {
-            g.servers.clone_power = g.servers.clone_power.saturating_add(1);
-        }
+    fn next_receipt(mut self, g: &mut Game) -> Result<(), &'static str> {
+        self.prompt = Prompt::Receipts;
+        g.damage = Some(self);
+        resume(g)
     }
 
-    // The active player exhausts their queue before the other player's
-    // counters appear, even though both Corp effects are automatic alone.
-    fn pending(&mut self, g: &mut Game) -> Result<bool, &'static str> {
-        if g.active == Side::Corp && self.corp_order(g)? {
-            return Ok(true);
-        }
-        automatic_if_last(g, &mut self.waiting)?;
-        if !self.waiting.is_empty() {
-            self.prompt = if self.waiting.len() == 1 {
-                self.waiting.pop().unwrap()
-            } else {
-                Prompt::Order
-            };
-            return Ok(true);
-        }
-        self.corp_order(g)
-    }
-
-    fn corp_order(&mut self, g: &mut Game) -> Result<bool, &'static str> {
-        if let Some(site) = self.storgotic {
-            if self.clone_power {
-                self.prompt = Prompt::CorpOrder(site);
-                return Ok(true);
-            }
-            self.storgotic = None;
-            crate::servers::roots::utility::charge_storgotic(g, site)?;
-        }
-        self.clone_counter(g);
-        Ok(false)
-    }
-
-    fn advance(mut self, g: &mut Game) -> Result<(), &'static str> {
-        if self.pending(g)? {
-            self.open(g);
-            return Ok(());
-        }
+    fn advance(self, g: &mut Game) -> Result<(), &'static str> {
         g.side = Side::Runner;
         match self.resume {
             Resume::Unsupported => return Err("Unsupported suspended damage"),
@@ -232,15 +161,7 @@ impl Reaction {
                 g.side = Side::Corp;
                 g.phase = Phase::Effect;
             }
-            Resume::StickAndPoke { detached } => {
-                g.deal.draw(false, 1)?;
-                if detached {
-                    g.phase = Phase::Movement;
-                    return Ok(());
-                }
-                g.phase = Phase::EncounterIce;
-                return super::resolve(g);
-            }
+            Resume::StickAndPoke { detached } => return super::row::draw_after_damage(g, detached),
             Resume::Fired | Resume::ThenTag(_) => {
                 g.phase = Phase::EncounterIce;
                 if let Resume::ThenTag(n) = self.resume
@@ -307,8 +228,7 @@ impl Reaction {
             Resume::Carnivore(slot) => return crate::run::finish_carnivore(g, slot),
             Resume::Eye => return crate::run::finish_eye(g),
             Resume::Abaasy => {
-                g.deal.draw(false, 1)?;
-                return crate::reactions::resume(g);
+                return crate::rig::draw::then(g, 1, Phase::EncounterIce, crate::reactions::resume);
             }
             Resume::Moshing => return crate::rig::economy::after_moshing(g),
             Resume::Price => crate::effects::after_price(g),
@@ -317,78 +237,138 @@ impl Reaction {
     }
 }
 
-fn trash_triggers(g: &mut Game, start: usize, source: Side) -> Vec<Prompt> {
+// Every trash target has a receipt. Its own ability precedes identity and
+// installed listeners, then the single damage receipt follows the whole batch.
+// Match first-use flags before any player can recover a copy or draw a card.
+fn receipts(
+    g: &mut Game,
+    start: usize,
+    source: Side,
+    parent: Resume,
+    core: Option<bool>,
+) -> Result<bool, &'static str> {
+    let event = if core.is_some() { "damage" } else { "trash" };
+    let mut w = Window::nested(g, event, Phase::Damage, finish_receipts);
     let buffer = crate::rig::heap::first_trash(g);
     let hiram = source == Side::Runner
-        && card(g.identities[1]).id == "hiram_0mission_svensson_shadow_of_the_past";
-    let mut waiting = Vec::new();
+        && crate::identity::text(g, Side::Runner) == "hiram_0mission_svensson_shadow_of_the_past";
     for (i, &id) in g.discard[1].iter().enumerate().skip(start) {
-        if matches!(card(id).id.as_str(), "steelskin_scarring" | "strike_fund") {
-            waiting.push(Prompt::Offer(Some(i)));
+        if crate::reactions::triggers(id).trash {
+            w.push(Source::heap(g, i)?, "trash", offer);
         }
         if hiram && card(id).kind == Kind::Hardware {
-            waiting.push(Prompt::Hiram(i));
+            w.push_for(
+                Source::identity(g, Side::Runner),
+                "trash",
+                Some(crate::game::TriggerSubject::Heap(i)),
+                |g, _| {
+                    // The private look resolves without a decision or a change to R&D.
+                    resume(g)
+                },
+            );
         }
-        // Count the first event even if Aniccam enters play later in the
-        // turn. Event resolution tracks its trash in effects::finish.
-        // Discarding to hand size never emits a trash event.
-        if card(id).kind == Kind::Event
-            && g.rig.first_event_trash.replace(g.serial) != Some(g.serial)
-            && let Some(slot) = g.rig.pieces.iter().position(|p| card(p.id).id == "aniccam")
-        {
-            waiting.push(Prompt::Aniccam(slot));
-        }
-        if i == start
-            && let Some(slot) = buffer
-        {
-            waiting.push(Prompt::Buffer { slot, start });
+        let first_event = card(id).kind == Kind::Event
+            && g.rig.first_event_trash.replace(g.serial) != Some(g.serial);
+        if first_event || (i == start && buffer.is_some()) {
+            for (slot, piece) in g.rig.pieces.iter().enumerate() {
+                if !crate::reactions::triggers(piece.id).on_trash {
+                    continue;
+                }
+                if i == start && buffer == Some(slot) {
+                    w.push(Source::rig(g, slot)?, "trash", recover);
+                } else if first_event && card(piece.id).id == "aniccam" {
+                    w.push(Source::rig(g, slot)?, "trash", aniccam);
+                }
+            }
         }
     }
-    waiting
+    if source == Side::Corp
+        && let Some(site) = crate::servers::roots::utility::storgotic(g, start)
+    {
+        w.push(Source::installed(g, site)?, "trash", |g, a| {
+            crate::servers::roots::utility::charge_storgotic(g, a.site.unwrap())?;
+            resume(g)
+        });
+    }
+    if let Some(core) = core {
+        if core && !g.delayed.esa && card(g.identities[1]).id == ESA {
+            g.delayed.esa = true;
+            w.push(Source::identity(g, Side::Runner), "damage", offer);
+        }
+        if source == Side::Corp && crate::identity::corp(g) == "au_co_the_gold_standard_in_clones" {
+            w.push(Source::identity(g, Side::Corp), "damage", |g, _| {
+                g.servers.clone_power = g.servers.clone_power.saturating_add(1);
+                resume(g)
+            });
+        }
+    }
+    if w.is_empty() {
+        return Ok(false);
+    }
+    let mut state = Reaction::new(parent, Prompt::Receipts);
+    state.heap_start = start;
+    g.damage = Some(state);
+    w.start(g)?;
+    // A synchronous batch returns to the calling instruction. Only a prompt
+    // transfers responsibility for its continuation to the window.
+    let Some(state) = &mut g.damage else {
+        return Ok(false);
+    };
+    if matches!(parent, Resume::Unsupported) {
+        return Err("Unsupported damage reaction continuation");
+    }
+    if let Resume::Stolen(id) = parent {
+        g.run.as_mut().unwrap().stolen_focus = Some(id);
+    }
+    state.suspended = true;
+    Ok(true)
 }
 
-fn automatic_if_last(g: &mut Game, waiting: &mut Vec<Prompt>) -> Result<(), &'static str> {
-    if matches!(waiting.as_slice(), [Prompt::Hiram(_)]) {
-        // The private look resolves without a decision or a change to R&D.
-        waiting.clear();
-    } else if matches!(waiting.as_slice(), [Prompt::Aniccam(_)]) {
-        waiting.clear();
-        if let Some(selection) = crate::rig::draw::damage_draw(g, 1)? {
-            waiting.push(Prompt::FirstDraw {
-                selection,
-                sabotage: false,
-            });
-        } else {
-            g.deal.draw(false, 1)?;
-        }
+fn finish_receipts(g: &mut Game) -> Result<(), &'static str> {
+    let state = g.damage.take().ok_or("Missing damage receipts")?;
+    if state.suspended {
+        return state.advance(g);
     }
     Ok(())
 }
 
+fn offer(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    g.damage.as_mut().unwrap().prompt = Prompt::Offer(a.heap);
+    Ok(())
+}
+
+fn recover(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let state = g.damage.as_mut().unwrap();
+    state.prompt = Prompt::Buffer {
+        slot: a.rig.unwrap(),
+        start: state.heap_start,
+    };
+    Ok(())
+}
+
+fn aniccam(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    if let Some(selection) = crate::rig::draw::damage_draw(g, 1)? {
+        g.damage.as_mut().unwrap().prompt = Prompt::FirstDraw {
+            selection,
+            sabotage: false,
+        };
+        return Ok(());
+    }
+    g.deal.draw(false, 1)?;
+    resume(g)
+}
+
 /// The last batch of cards trashed from the grip or stack outside damage.
 pub(crate) fn grip_trash(g: &mut Game, heap: usize, resume: Resume) -> Result<bool, &'static str> {
+    if g.damage.is_some() {
+        return Err("Unsupported nested grip trash reaction");
+    }
     // Vera and the ice reveal are Corp effects, even on the Runner's turn.
     let source = match resume {
         Resume::Fired | Resume::Access | Resume::Score(_) | Resume::Stolen(_) => Side::Corp,
         _ => Side::Runner,
     };
-    let mut waiting = trash_triggers(g, heap, source);
-    automatic_if_last(g, &mut waiting)?;
-    if waiting.is_empty() {
-        return Ok(false);
-    }
-    if g.damage.is_some() {
-        return Err("Unsupported nested grip trash reaction");
-    }
-    Reaction {
-        resume,
-        waiting,
-        prompt: Prompt::Order,
-        clone_power: false,
-        storgotic: None,
-    }
-    .advance(g)?;
-    Ok(true)
+    receipts(g, heap, source, resume, None)
 }
 
 /// True when the caller must stop for a prompt or a flatline.
@@ -405,53 +385,14 @@ pub(crate) fn take(
     if g.damage.is_some() {
         return Err("Unsupported nested damage");
     }
-    let prevent = g
-        .run
-        .as_ref()
-        .filter(|r| !core && !r.ended)
-        .and_then(|_| entry::airblades(g).next());
-    let prana = (!core)
-        .then(|| {
-            crate::servers::roots::sources(g)
-                .find(|(_, p)| card(p.id).id == "prana_condenser")
-                .map(|(site, _)| site)
-        })
-        .flatten();
-    if let Some(site) = prana {
-        if prevent.is_some() || matches!(resume, Resume::Unsupported) {
-            return Err("Unsupported simultaneous or nested Prana Condenser prevention");
-        }
-        if let Resume::Stolen(id) = resume {
-            g.run.as_mut().unwrap().stolen_focus = Some(id);
-        }
-        Reaction {
-            resume,
-            waiting: Vec::new(),
-            prompt: Prompt::Prana { site, n, source },
-            clone_power: false,
-            storgotic: None,
-        }
-        .open(g);
-        return Ok(true);
-    }
-    if let Some(slot) = prevent {
+    if !core && let Some(window) = prevention::Prevention::begin(g, n, source)? {
         if matches!(resume, Resume::Unsupported) {
-            return Err("Unsupported Airblade damage continuation");
-        }
-        if entry::airblades(g).nth(1).is_some() {
-            return Err("Unsupported simultaneous Airblade damage prevention");
+            return Err("Unsupported damage prevention continuation");
         }
         if let Resume::Stolen(id) = resume {
             g.run.as_mut().unwrap().stolen_focus = Some(id);
         }
-        Reaction {
-            resume,
-            waiting: Vec::new(),
-            prompt: Prompt::Prevent { slot, n, source },
-            clone_power: false,
-            storgotic: None,
-        }
-        .open(g);
+        Reaction::new(resume, Prompt::Prevent(window)).open(g);
         return Ok(true);
     }
     suffer(g, n, core, source, resume)
@@ -523,35 +464,8 @@ pub(super) fn suffer(
         let id = g.deal.runner.hand.remove(i);
         g.discard[1].push(id);
     }
-    let mut waiting = trash_triggers(g, start, source);
     let resume = after_hit(g, resume, start);
-    if core && !g.delayed.esa && card(g.identities[1]).id == ESA {
-        g.delayed.esa = true;
-        waiting.push(Prompt::Offer(None));
-    }
-    let mut state = Reaction {
-        resume,
-        waiting,
-        prompt: Prompt::Order,
-        clone_power: source == Side::Corp
-            && crate::identity::corp(g) == "au_co_the_gold_standard_in_clones",
-        storgotic: if source == Side::Corp {
-            crate::servers::roots::utility::storgotic(g, start)
-        } else {
-            None
-        },
-    };
-    if !state.pending(g)? {
-        return Ok(false);
-    }
-    if matches!(resume, Resume::Unsupported) {
-        return Err("Unsupported damage reaction continuation");
-    }
-    if let Resume::Stolen(id) = resume {
-        g.run.as_mut().unwrap().stolen_focus = Some(id);
-    }
-    state.open(g);
-    Ok(true)
+    receipts(g, start, source, resume, Some(core))
 }
 
 fn source(g: &Game, heap: Option<usize>) -> CardId {
@@ -560,17 +474,11 @@ fn source(g: &Game, heap: Option<usize>) -> CardId {
 
 pub(crate) fn focus(g: &Game) -> Value {
     match g.damage.as_ref().unwrap().prompt {
-        Prompt::Prana { site, .. } => g
-            .servers
-            .get(site)
-            .unwrap()
-            .projection(site.0.starts_with("remote"), Some(Side::Corp)),
+        Prompt::Prevent(window) => window.focus(g),
         Prompt::FirstDraw { selection, .. } => {
             crate::rig::credits::installed_focus(g, selection.slot)
         }
-        Prompt::Buffer { slot, .. } | Prompt::Prevent { slot, .. } => {
-            crate::rig::credits::installed_focus(g, slot)
-        }
+        Prompt::Buffer { slot, .. } => crate::rig::credits::installed_focus(g, slot),
         Prompt::Offer(heap) => json!({"id":card(source(g, heap)).id}),
         _ => Value::Null,
     }
@@ -580,47 +488,10 @@ pub(crate) fn options(g: &Game, out: &mut Vec<Action>) {
     let state = g.damage.as_ref().unwrap();
     match &state.prompt {
         Prompt::FirstDraw { selection, .. } => selection.options(g, out),
-        Prompt::Aniccam(_) | Prompt::Hiram(_) => unreachable!("Automatic trash ability"),
+        Prompt::Receipts => unreachable!("Shared damage order"),
         Prompt::Buffer { start, .. } => crate::rig::heap::options(g, Some(*start), out),
-        Prompt::Prevent { slot, n, .. } => {
-            let limit = usize::from(g.rig.pieces[*slot].power.unwrap_or(0)).min(*n);
-            out.extend((0..=limit).map(|i| Action {
-                kind: "choice",
-                purpose: Some("preventDamage"),
-                contribution: Some(i as i16),
-                ..Default::default()
-            }));
-        }
-        Prompt::Order => {
-            let repeated = state
-                .waiting
-                .iter()
-                .filter(|p| matches!(p, Prompt::Hiram(_)))
-                .nth(1)
-                .is_some();
-            out.extend(state.waiting.iter().map(|p| p.order(g, repeated)));
-        }
-        Prompt::CorpOrder(site) => {
-            let order = Action {
-                kind: "choice",
-                purpose: Some("order"),
-                ..Default::default()
-            };
-            out.extend([
-                Action {
-                    id: Some(g.servers.get(*site).unwrap().id),
-                    site: Some(*site),
-                    trigger: Some("trash"),
-                    ..order
-                },
-                Action {
-                    id: Some(g.identities[0]),
-                    trigger: Some("damage"),
-                    ..order
-                },
-            ]);
-        }
-        Prompt::Prana { .. } | Prompt::Offer(_) => out.extend([true, false].map(|answer| Action {
+        Prompt::Prevent(window) => window.options(g, out),
+        Prompt::Offer(_) => out.extend([true, false].map(|answer| Action {
             kind: "choice",
             answer: Some(answer),
             ..Default::default()
@@ -653,69 +524,18 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
         }
         Prompt::Buffer { start, .. } => {
             crate::rig::heap::recover(g, Some(*start), action)?;
-            if let Some(i) = action.heap {
-                // Moving this copy cancels its unresolved trash ability only.
-                state.waiting.retain_mut(|p| {
-                    if let Prompt::Offer(Some(j)) = p {
-                        if *j == i {
-                            return false;
-                        }
-                        *j -= usize::from(*j > i);
-                    }
-                    true
-                });
-            }
         }
-        Prompt::Prana { site, n, source } => {
-            let prevent = action.answer == Some(true);
-            if prevent {
-                let p = g.servers.get_mut(*site).ok_or("Missing Prana Condenser")?;
-                p.power = p.power.checked_add(1).ok_or("Prana power overflow")?;
-                g.credits[0] += 3;
+        Prompt::Prevent(window) => {
+            if window.answer(g, action)? {
+                state.open(g);
+                return Ok(());
             }
             let start = g.discard[1].len();
-            if suffer(g, *n - usize::from(prevent), false, *source, state.resume)? {
+            if suffer(g, window.remaining, false, window.source, state.resume)? {
                 return Ok(());
             }
             state.resume = after_hit(g, state.resume, start);
-        }
-        Prompt::Prevent { slot, n, source } => {
-            let count = action.contribution.unwrap() as u16;
-            entry::spend_airblade(g, *slot, count)?;
-            let start = g.discard[1].len();
-            if suffer(g, *n - usize::from(count), false, *source, state.resume)? {
-                return Ok(());
-            }
-            state.resume = after_hit(g, state.resume, start);
-        }
-        Prompt::CorpOrder(_) => {
-            if let Some(site) = action.site {
-                crate::servers::roots::utility::charge_storgotic(g, site)?;
-                state.storgotic = None;
-            } else {
-                state.clone_counter(g);
-            }
-        }
-        Prompt::Order => {
-            let i = menu.iter().position(|a| *a == action).unwrap();
-            state.prompt = state.waiting.remove(i);
-            if matches!(state.prompt, Prompt::Hiram(_)) {
-                return state.advance(g);
-            }
-            if matches!(state.prompt, Prompt::Aniccam(_)) {
-                if let Some(selection) = crate::rig::draw::damage_draw(g, 1)? {
-                    state.prompt = Prompt::FirstDraw {
-                        selection,
-                        sabotage: false,
-                    };
-                    state.open(g);
-                    return Ok(());
-                }
-                g.deal.draw(false, 1)?;
-                return state.advance(g);
-            }
-            state.open(g);
-            return Ok(());
+            return state.advance(g);
         }
         Prompt::Offer(heap) if action.answer == Some(true) => {
             match card(source(g, *heap)).id.as_str() {
@@ -752,7 +572,7 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
             }
         }
         Prompt::Offer(_) => {}
-        Prompt::Aniccam(_) | Prompt::Hiram(_) => unreachable!("Automatic trash ability"),
+        Prompt::Receipts => unreachable!("Shared damage order"),
         Prompt::Sabotage(picked) => {
             if let Some(i) = action.hand {
                 picked.push(i);
@@ -765,7 +585,7 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
             return sabotage(g, picked, state);
         }
     }
-    state.advance(g)
+    state.next_receipt(g)
 }
 
 fn sabotage(g: &mut Game, picked: Vec<usize>, mut state: Reaction) -> Result<(), &'static str> {
@@ -797,8 +617,87 @@ fn sabotage(g: &mut Game, picked: Vec<usize>, mut state: Reaction) -> Result<(),
         g.damage
             .take()
             .ok_or("Missing Esa damage reaction")?
-            .advance(g)
+            .next_receipt(g)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::id;
+    use crate::game::TriggerSubject;
+
+    fn menu(g: &Game) -> Vec<Action> {
+        let mut rows = Vec::new();
+        g.actions(&mut rows);
+        rows
+    }
+
+    fn install(g: &mut Game) {
+        for kind in ["play", "continue", "continue"] {
+            let action = menu(g).into_iter().find(|a| a.kind == kind).unwrap();
+            g.apply(action).unwrap();
+        }
+    }
+
+    #[test]
+    fn first_trashed_event_matches_hardware_in_install_order_before_any_recovery() {
+        for hardware in [["buffer_drive", "aniccam"], ["aniccam", "buffer_drive"]] {
+            let mut g = crate::menu::test_game(
+                Side::Runner,
+                &[hardware[0], hardware[1], "strike_fund"],
+                4,
+                12,
+            );
+            install(&mut g);
+            install(&mut g);
+            let credits = g.credits[1];
+            let drawn = g.deal.runner.deck[0];
+            assert!(take(&mut g, 1, false, Side::Corp, Resume::Install).unwrap());
+            let order = menu(&g);
+            assert_eq!(order.len(), 3);
+            assert_eq!(order[0].heap, Some(0));
+            assert_eq!((order[1].rig, order[2].rig), (Some(0), Some(1)));
+            assert!(order.iter().all(|a| a.trigger == Some("trash")));
+            let buffer = order
+                .into_iter()
+                .find(|a| a.id == id("buffer_drive").ok())
+                .unwrap();
+            g.apply(buffer).unwrap();
+            assert!(g.deal.runner.hand.is_empty());
+            g.apply(menu(&g)[0]).unwrap();
+            assert_eq!(g.deal.runner.hand, [drawn]);
+            assert_eq!(g.deal.runner.deck.last(), Some(&id("strike_fund").unwrap()));
+            assert_eq!(g.credits[1], credits);
+            assert!(g.damage.is_none() && !crate::reactions::resolving(&g, "damage"));
+        }
+    }
+
+    #[test]
+    fn recovering_one_hardware_only_rebases_the_hiram_labels() {
+        let mut g = crate::menu::test_game(
+            Side::Runner,
+            &["buffer_drive", "simulchip", "madani"],
+            4,
+            12,
+        );
+        g.identities[1] = id("hiram_0mission_svensson_shadow_of_the_past").unwrap();
+        install(&mut g);
+        assert!(take(&mut g, 2, false, Side::Runner, Resume::Install).unwrap());
+        let order = menu(&g);
+        assert_eq!(order[0].trigger_subject, Some(TriggerSubject::Heap(0)));
+        assert_eq!(order[1].rig, Some(0));
+        assert_eq!(order[2].trigger_subject, Some(TriggerSubject::Heap(1)));
+        g.apply(order[1]).unwrap();
+        g.apply(menu(&g)[0]).unwrap();
+        let pending = menu(&g);
+        assert_eq!(pending.len(), 2);
+        assert_eq!(pending[0].trigger_subject, None);
+        assert_eq!(pending[1].trigger_subject, Some(TriggerSubject::Heap(0)));
+        g.apply(pending[1]).unwrap();
+        assert_eq!(g.phase, Phase::Response);
+        assert!(g.damage.is_none());
+    }
 }
 
 #[test]

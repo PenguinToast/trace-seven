@@ -126,9 +126,7 @@ impl Prompt {
                     let id = g.deal.runner.hand.remove(i);
                     let start = g.discard[1].len();
                     g.discard[1].push(id);
-                    let suspended = reactions::grip_trash(g, start, Resume::Fired)?;
-                    crate::servers::roots::damage_trash(g, start, suspended)?;
-                    if suspended {
+                    if reactions::grip_trash(g, start, Resume::Fired)? {
                         return Ok(());
                     }
                 }

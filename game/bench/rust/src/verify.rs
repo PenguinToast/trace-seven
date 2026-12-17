@@ -229,15 +229,23 @@ impl Checks<'_> {
                     let p = g.servers.get((r.access_server(), false, slot)).unwrap();
                     focus = p.projection(r.access_server().starts_with("remote"), None);
                 } else if r.access_server() == "archives"
-                    && r.slot
-                        .is_some_and(|i| g.archives_public.get(i) == Some(&false))
+                    && let Some(i) = r.slot
+                    && r.stolen_focus.is_none()
+                    && r.access_encounter.is_none()
+                    && !g.effect.aside_access
                 {
-                    focus["facedown"] = json!(true);
+                    if g.archives_public.get(i) == Some(&false) {
+                        focus["facedown"] = json!(true);
+                    }
+                    let n = g.reactions.archive_advancement(i);
+                    if n != 0 {
+                        focus["counters"] = json!({"advancement":n});
+                    }
                 }
                 if let Some(n) = crate::servers::requirement(g, id) {
                     focus["advancement"] = json!(n);
                 }
-                if r.ganked.is_some()
+                if r.access_encounter.is_some()
                     || crate::reactions::ordering(g)
                     || (r.stolen_focus.is_some()
                         && (r.include_root

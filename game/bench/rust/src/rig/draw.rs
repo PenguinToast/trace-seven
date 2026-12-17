@@ -2,17 +2,16 @@
 //! receives these choices. The remaining stack order stays in the deal.
 use super::{Action, Game, Phase, Side, card};
 
+type Finish = fn(&mut Game) -> Result<(), &'static str>;
+
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Resume {
     Window(Phase),
-    EndTurn,
-    Vic,
+    Then { phase: Phase, finish: Finish },
     Untag,
-    Shelter,
     Gourmand(crate::deal::CardId),
     Raindrops,
     Event,
-    Bahia,
     Jailbreak,
     Hoshiko,
     Success { credits: i16 },
@@ -60,9 +59,10 @@ impl Selection {
         g.deal.draw(false, self.count)?;
         match self.resume {
             Resume::Window(window) => g.phase = window,
-            Resume::EndTurn => return crate::reactions::resume(g),
-            Resume::Vic => return finish_vic(g),
-            Resume::Shelter => return super::resources::resume_install(g),
+            Resume::Then { phase, finish } => {
+                g.phase = phase;
+                return finish(g);
+            }
             Resume::Gourmand(id) => return crate::run::after_trash(g, id),
             Resume::Raindrops => {
                 g.credits[1] += 3;
@@ -77,7 +77,6 @@ impl Selection {
                     .after_draw(g);
             }
             Resume::Event => crate::effects::finish(g),
-            Resume::Bahia => return crate::effects::after_run_mode(g),
             Resume::Hoshiko => {
                 g.credits[1] = (g.credits[1] - 1).max(0);
                 return super::resume_triggers(g);
@@ -138,13 +137,34 @@ pub(super) fn interrupt(g: &mut Game, count: usize, resume: Resume) -> Result<bo
     Ok(false)
 }
 
+/// Resolve the same continuation on the immediate and interrupted paths.
+/// A selection owns the return until the Runner puts one card back.
+pub(crate) fn then(
+    g: &mut Game,
+    count: usize,
+    phase: Phase,
+    finish: Finish,
+) -> Result<(), &'static str> {
+    if interrupt(g, count, Resume::Then { phase, finish })? {
+        return Ok(());
+    }
+    g.deal.draw(false, count)?;
+    g.side = Side::Runner;
+    g.phase = phase;
+    finish(g)
+}
+
 pub(crate) fn gourmand(g: &mut Game, id: crate::deal::CardId) -> Result<bool, &'static str> {
     interrupt(g, 1, Resume::Gourmand(id))
 }
 
-pub(super) fn run_phase(selection: Selection) -> &'static str {
+pub(super) fn run_phase(g: &Game, selection: Selection) -> &'static str {
     match selection.resume {
-        Resume::Window(phase) => phase.name(),
+        Resume::Then {
+            phase: Phase::Effect,
+            ..
+        } => crate::effects::run_phase(g),
+        Resume::Window(phase) | Resume::Then { phase, .. } => phase.name(),
         Resume::Gourmand(_) => "breach",
         _ => "success",
     }
@@ -160,19 +180,11 @@ fn finish_vic(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(crate) fn vic(g: &mut Game) -> Result<(), &'static str> {
-    if !interrupt(g, 1, Resume::Vic)? {
-        g.deal.draw(false, 1)?;
-        return finish_vic(g);
-    }
-    Ok(())
+    then(g, 1, Phase::Response, finish_vic)
 }
 
 pub(crate) fn bahia_draw(g: &mut Game) -> Result<(), &'static str> {
-    if interrupt(g, 2, Resume::Bahia)? {
-        return Ok(());
-    }
-    g.deal.draw(false, 2)?;
-    crate::effects::after_run_mode(g)
+    then(g, 2, Phase::Effect, crate::effects::after_run_mode)
 }
 
 pub(super) fn success(g: &mut Game, count: usize, credits: i16) -> Result<(), &'static str> {
@@ -200,21 +212,10 @@ pub(crate) fn draw_success(g: &mut Game, count: usize) -> Result<(), &'static st
 }
 
 pub(crate) fn draw(g: &mut Game, count: usize, end: bool) -> Result<(), &'static str> {
-    let next = if end {
-        Resume::EndTurn
-    } else {
-        Resume::Window(Phase::Response)
-    };
-    if interrupt(g, count, next)? {
-        return Ok(());
-    }
-    g.deal.draw(false, count)?;
     if end {
-        return crate::reactions::resume(g);
-    } else {
-        g.phase = Phase::Response;
+        return then(g, count, Phase::Trigger, crate::reactions::resume);
     }
-    Ok(())
+    then(g, count, Phase::Response, |_| Ok(()))
 }
 
 /// Class Act also joins the opposing player's turn-end window if it was

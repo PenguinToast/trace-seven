@@ -29,12 +29,20 @@ pub(super) fn position(e: &Encounter, index: u8) -> Result<Position> {
 
 /// Damage may suspend this instruction. The draw belongs to the row,
 /// including if the Runner prevents all damage, but not after a flatline.
-pub(super) fn stick_and_poke(g: &mut Game, detached: bool) -> Result<bool> {
+pub(super) fn stick_and_poke(g: &mut Game, detached: bool) -> Result {
     if take(g, 1, false, Side::Corp, Resume::StickAndPoke { detached })? {
-        return Ok(true);
+        return Ok(());
     }
-    g.deal.draw(false, 1)?;
-    Ok(false)
+    draw_after_damage(g, detached)
+}
+
+pub(super) fn draw_after_damage(g: &mut Game, detached: bool) -> Result {
+    let finish = if detached {
+        super::after_removal
+    } else {
+        super::resolve
+    };
+    crate::rig::draw::then(g, 1, Phase::EncounterIce, finish)
 }
 
 pub(crate) fn zato_stick_and_poke(g: &mut Game) -> Result {
@@ -44,10 +52,7 @@ pub(crate) fn zato_stick_and_poke(g: &mut Game) -> Result {
     }
     run.fired_subroutine = true;
     g.side = Side::Runner;
-    if !stick_and_poke(g, true)? {
-        g.phase = Phase::Movement;
-    }
-    Ok(())
+    stick_and_poke(g, true)
 }
 
 /// Context-independent instructions can survive the loss of the source.
@@ -148,6 +153,7 @@ pub(crate) enum Prompt {
     Draw(Draw),
     Trace(u8),
     Horizon(u8),
+    Recycle,
 }
 
 impl Prompt {
@@ -155,6 +161,7 @@ impl Prompt {
         Some(match (name, i) {
             ("flywheel", 0 | 1) => Self::Draw(Draw::WithCredit),
             ("sleipnir" | "piranhas", 0) => Self::Draw(Draw::Optional(1)),
+            ("sleipnir", 1) => Self::Recycle,
             ("unsmiling_tsarevna", 2) => Self::Draw(Draw::Optional(2)),
             ("vampyronassa", 3) => Self::Draw(Draw::UpToTwo),
             ("winchester", 0..=2) | ("trebuchet", 1) => Self::Trace(i),
@@ -162,6 +169,60 @@ impl Prompt {
             _ => return None,
         })
     }
+}
+
+/// A row can fire on its own ice, be copied by a different ice, or
+/// survive the trash of its source. Resolve the selected physical card
+/// from the live piles in all three cases, including a newly trashed copy.
+pub(crate) fn can_recycle(g: &Game) -> bool {
+    !g.deal.corp.hand.is_empty() || !g.discard[0].is_empty()
+}
+
+pub(crate) fn recycle_options(g: &Game, out: &mut Vec<Action>) {
+    let pick = Action {
+        kind: "select",
+        purpose: Some("recycle"),
+        ..Action::default()
+    };
+    for (archives, pile) in [(false, &g.deal.corp.hand), (true, &g.discard[0])] {
+        for (i, &id) in pile.iter().enumerate() {
+            out.push(Action {
+                id: Some(id),
+                hand: (!archives).then_some(i),
+                archives: archives.then_some(i),
+                ..pick
+            });
+        }
+    }
+    out.push(Action {
+        kind: "choice",
+        mode: Some("decline"),
+        ..pick
+    });
+}
+
+pub(crate) fn recycle(g: &mut Game, a: Action) -> Result {
+    if a.mode == Some("decline") {
+        return Ok(());
+    }
+    let id = match (a.hand, a.archives) {
+        (Some(i), None) if g.deal.corp.hand.get(i).copied() == a.id && a.id.is_some() => {
+            g.deal.corp.hand.remove(i)
+        }
+        (None, Some(i)) if g.discard[0].get(i).copied() == a.id && a.id.is_some() => {
+            let id = g.discard[0].remove(i);
+            g.reactions
+                .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
+            id
+        }
+        _ => return Err("Invalid recycle target"),
+    };
+    g.deal.corp.deck.insert(0, id);
+    if let Some(samples) = &mut g.samples {
+        samples.extend((2..=g.deal.corp.deck.len()).rev());
+    }
+    g.deal.shuffle(true);
+    Ok(())
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -260,6 +321,8 @@ pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
                 ask(g, Pending::Draw(site, kind))?;
             }
             Prompt::Trace(i) => trace::start(g, site, i)?,
+            Prompt::Recycle if can_recycle(g) => ask(g, Pending::Recycle(site))?,
+            Prompt::Recycle => return Ok(false),
             Prompt::Horizon(i) => {
                 if credits::money(g, credits::Purpose::Other) < HORIZON_COST {
                     return resolve_horizon(g, site, i);
@@ -296,12 +359,6 @@ pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
                 return Ok(false);
             }
             Pending::Install(site)
-        }
-        ("sleipnir", 1) => {
-            if g.deal.corp.hand.is_empty() && g.discard[0].is_empty() {
-                return Ok(false);
-            }
-            Pending::Recycle(site)
         }
         (
             "unsmiling_tsarevna" | "jaguarundi" | "hammer" | "pharos" | "doomscroll" | "vasilisa",

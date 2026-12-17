@@ -26,7 +26,9 @@ enum Origin {
     Board {
         site: Site,
         instance: u32,
-        epoch: u32,
+        // Only an ability matched on an active card requires it to stay
+        // active. An intrinsic install can belong to a facedown agenda.
+        epoch: Option<u32>,
     },
     Archives(usize),
     Heap(usize),
@@ -88,13 +90,21 @@ impl Source {
     }
 
     pub(crate) fn installed(g: &Game, site: Site) -> Result<Self> {
+        Self::board(g, site, true)
+    }
+
+    pub(crate) fn entering(g: &Game, site: Site) -> Result<Self> {
+        Self::board(g, site, false)
+    }
+
+    fn board(g: &Game, site: Site, requires_active: bool) -> Result<Self> {
         let p = g.servers.get(site).ok_or("Missing installed source")?;
         Ok(Self {
             id: p.id,
             origin: Origin::Board {
                 site,
                 instance: p.instance,
-                epoch: p.derez_epoch(),
+                epoch: requires_active.then(|| p.derez_epoch()),
             },
         })
     }
@@ -188,10 +198,11 @@ impl Source {
                     })?
                 };
                 let p = g.servers.get(site)?;
-                if !(p.rezzed || p.faceup())
-                    || p.derez_epoch() != epoch
-                    || site.1 && crate::rig::hosts::attached(g, site, "hush")
-                    || !site.1 && crate::rig::fire::blank(g, site.0)
+                if let Some(epoch) = epoch
+                    && (!(p.rezzed || p.faceup())
+                        || p.derez_epoch() != epoch
+                        || site.1 && crate::rig::hosts::attached(g, site, "hush")
+                        || !site.1 && crate::rig::fire::blank(g, site.0))
                 {
                     return None;
                 }
@@ -555,10 +566,45 @@ struct Frame {
     ordering: bool,
 }
 
+/// The usual zone change clears every counter. A pending instruction can
+/// still place a new counter on its original physical target after the
+/// move, e.g. when Ob replaces the target while Hype Machine pays its cost.
+#[derive(Debug, Clone)]
+struct ArchivedTarget {
+    instance: u32,
+    slot: usize,
+    advancement: u8,
+}
+
 #[derive(Debug, Default, Clone)]
-pub(crate) struct Stack(Vec<Frame>);
+pub(crate) struct Stack(Vec<Frame>, Vec<ArchivedTarget>);
 
 impl Stack {
+    pub(crate) fn archive_target(&mut self, instance: u32, slot: usize) {
+        self.1.push(ArchivedTarget {
+            instance,
+            slot,
+            advancement: 0,
+        });
+    }
+
+    pub(crate) fn advance_archived(&mut self, instance: u32) -> Result {
+        let p = self
+            .1
+            .iter_mut()
+            .find(|p| p.instance == instance)
+            .ok_or("Unsupported movement of pending advancement target")?;
+        p.advancement = p.advancement.checked_add(1).ok_or("Too many counters")?;
+        Ok(())
+    }
+
+    pub(crate) fn archive_advancement(&self, slot: usize) -> u8 {
+        self.1
+            .iter()
+            .find(|p| p.slot == slot)
+            .map_or(0, |p| p.advancement)
+    }
+
     /// Bypass or removal retires the innermost encounter only. Leave the
     /// interrupted outer encounter and any unrelated windows intact.
     pub(crate) fn close_encounter(&mut self, instance: u32) -> Result {
@@ -608,6 +654,12 @@ impl Stack {
                 if let Origin::DelayedHeap(path) = &mut p.source.origin {
                     *path = path.and_then(|i| (i != slot).then(|| i - usize::from(i > slot)));
                 }
+                // A label such as Hiram's is not the listener. Losing the
+                // target hides its path without cancelling the identity.
+                if let Some(Subject::Label(TriggerSubject::Heap(i))) = p.subject {
+                    p.subject = (i != slot)
+                        .then(|| Subject::Label(TriggerSubject::Heap(i - usize::from(i > slot))));
+                }
             }
         }
         self.rebase(slot, |source| match source {
@@ -644,6 +696,13 @@ impl Stack {
         run: Option<&mut crate::run::Run>,
         slot: usize,
     ) -> bool {
+        self.1.retain_mut(|p| {
+            if p.slot == slot {
+                return false;
+            }
+            p.slot -= usize::from(p.slot > slot);
+            true
+        });
         if let Some(run) = run {
             for grid in &mut run.removed_tucana {
                 grid.archive = grid

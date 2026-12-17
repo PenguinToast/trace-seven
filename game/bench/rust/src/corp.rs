@@ -673,17 +673,19 @@ pub(crate) fn finish_agenda(g: &mut Game) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn withdraw(g: &mut Game, site: Site) -> bool {
+fn withdraw(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let p = g.servers.get_mut(site).unwrap();
     let amount = p.credit.min(3);
     g.credits[0] += i16::from(amount);
     p.credit -= amount;
     if p.credit > 0 {
-        return false;
+        return Ok(());
     }
-    let trashed = crate::servers::roots::trash_installed(g, site);
-    crate::identity::ob::pause(g, trashed.id);
-    true
+    let (trashed, yakov) = roots::trash_for_ob(g, site);
+    if !crate::identity::ob::pause_ability(g, trashed.id, yakov)? && yakov.is_some() {
+        g.credits[0] += 2;
+    }
+    Ok(())
 }
 
 // Synapse may still be resolving an installation after the Corp paid the tag.
@@ -748,7 +750,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
         "rez" => roots::rez(g, site, a.credit_cost.unwrap())?,
         "ability" if card(p.id).id == "regolith_mining_license" => {
             g.clicks[0] -= 1;
-            withdraw(g, site);
+            withdraw(g, site)?;
         }
         "ability" => roots::activate(g, a)?,
         _ => return Err("Invalid Corp action"),

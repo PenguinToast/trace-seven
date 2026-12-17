@@ -34,6 +34,10 @@ pub(crate) struct Offer {
 }
 
 impl Offer {
+    pub(crate) fn advances(self, instance: u32) -> bool {
+        matches!(self.after, After::Hype(target) if target == instance)
+    }
+
     pub(crate) fn run_phase(self) -> &'static str {
         match self.after {
             After::Lamplighter => "breach",
@@ -133,6 +137,14 @@ fn trash(
     }
     w.start(g)?;
     Ok(true)
+}
+
+pub(crate) fn pause_ability(
+    g: &mut Game,
+    trigger: CardId,
+    yakov: Option<YakovSource>,
+) -> Result<bool, &'static str> {
+    trash(g, trigger, After::Ability, yakov)
 }
 
 pub(crate) fn pause_turn(
@@ -437,6 +449,47 @@ mod tests {
         start_excavation(&mut g, trigger);
         install(&mut g, target);
         g
+    }
+
+    #[test]
+    fn emptying_regolith_orders_ob_with_the_shifted_yakov_before_response() {
+        let mine = "regolith_mining_license";
+        let yakov = "yakov_erikovich_avdakov";
+        let mut g = test_game(Side::Corp, &[mine, yakov], 3, 10);
+        g.identities[0] = id(ID).unwrap();
+        for server in ["new", "remote1"] {
+            choose(&mut g, |a| a.hand == Some(0) && a.server == Some(server));
+            if server == "remote1" {
+                // Keep Regolith when installing the upgrade in the same root.
+                choose(&mut g, |a| a.mode == Some("decline"));
+            }
+            choose(&mut g, |a| a.kind == "rez");
+            choose(&mut g, |a| a.kind == "continue");
+            choose(&mut g, |a| a.kind == "continue");
+        }
+        g.servers.sites[3].root[0].credit = 3;
+        let balance = g.credits[0];
+        choose(&mut g, |a| {
+            a.kind == "ability" && a.site == Some(("remote1", false, 0))
+        });
+        assert_eq!(g.discard[0], [id(mine).unwrap()]);
+        assert_eq!(g.credits[0], balance + 3);
+        let mut order = Vec::new();
+        g.actions(&mut order);
+        assert_eq!(order.len(), 2);
+        assert!(order.iter().all(|a| a.trigger == Some("trash")));
+        assert_eq!(order[0].id, id(ID).ok());
+        assert_eq!(order[1].id, id(yakov).ok());
+        assert_eq!(order[1].site, Some(("remote1", false, 0)));
+        for (i, action) in order.into_iter().enumerate() {
+            let mut branch = g.clone();
+            branch.apply(action).unwrap();
+            assert_eq!(branch.credits[0], balance + if i == 0 { 3 } else { 5 });
+            choose(&mut branch, |a| a.answer == Some(false));
+            assert_eq!(branch.credits[0], balance + 5);
+            assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Corp));
+            assert!(!crate::reactions::resolving(&branch, "trash"));
+        }
     }
 
     #[test]

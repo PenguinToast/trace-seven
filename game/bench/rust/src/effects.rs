@@ -156,6 +156,8 @@ pub(crate) fn run_phase(g: &Game) -> &'static str {
         "run-end"
     } else if crate::reactions::resolving(g, "breach") {
         "breach"
+    } else if crate::reactions::resolving(g, "beforeApproach") {
+        "approach-server"
     } else {
         "success"
     }

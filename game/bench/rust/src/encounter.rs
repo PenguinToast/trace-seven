@@ -10,6 +10,7 @@ mod entry;
 mod mycoweb;
 pub(crate) mod pass;
 pub(crate) use mycoweb::offer_stavka;
+mod prevention;
 mod printed;
 pub(crate) mod psi;
 pub(crate) mod trace;
@@ -329,6 +330,18 @@ pub fn focus(g: &Game) -> Value {
 
 pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
     enter(g, site, None)
+}
+
+/// A breach lends control to the ordinary encounter resolver. Installed
+/// ice has its full text even when a detached individual row would not
+/// be supported. Returning from the encounter never passes this ice.
+pub(crate) fn from_access(g: &mut Game, site: Site, id: CardId) -> Result<(), &'static str> {
+    let run = g.run.as_mut().ok_or("Missing interrupted access")?;
+    if run.access_encounter.is_some() || run.encounter.is_some() || run.access_server() != site.0 {
+        return Err("Invalid access encounter");
+    }
+    run.access_encounter = Some(id);
+    start(g, site)
 }
 
 pub(crate) fn repeat(g: &mut Game, site: Site) -> Result<(), &'static str> {
@@ -992,19 +1005,7 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
             }));
             return;
         }
-        Pending::Recycle(_) => {
-            pick.purpose = Some("recycle");
-            for (archives, row) in [(false, &g.deal.corp.hand), (true, &g.discard[0])] {
-                for (i, &id) in row.iter().enumerate() {
-                    out.push(Action {
-                        id: Some(id),
-                        hand: (!archives).then_some(i),
-                        archives: archives.then_some(i),
-                        ..pick
-                    });
-                }
-            }
-        }
+        Pending::Recycle(_) => return row::recycle_options(g, out),
         Pending::Advance => {
             pick.purpose = Some("advance");
             let akhet = card(current(g).ice).id == "akhet";
@@ -1222,22 +1223,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return ask(g, Pending::Install(current(g).site));
             }
         }
-        Pending::Recycle(_) => {
-            if let Some(id) = a.id {
-                if let Some(i) = a.hand {
-                    g.deal.corp.hand.remove(i);
-                } else if let Some(i) = a.archives {
-                    g.discard[0].remove(i);
-                    g.reactions
-                        .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
-                }
-                g.deal.corp.deck.insert(0, id);
-                if let Some(samples) = &mut g.samples {
-                    samples.extend((2..=g.deal.corp.deck.len()).rev());
-                }
-                g.deal.shuffle(true);
-            }
-        }
+        Pending::Recycle(_) => row::recycle(g, a)?,
         Pending::Advance => {
             if let Some(site) = a.site {
                 if card(current(g).ice).id == "vasilisa" {
@@ -1288,7 +1274,9 @@ pub(crate) fn outer_install(g: &mut Game, server: &str, trash: &[usize]) {
     }
     let slot = e.site.2;
     let inner = trash.iter().filter(|&&i| i < slot).count();
-    r.position -= inner;
+    if r.access_encounter.is_none() {
+        r.position -= inner;
+    }
     if trash.contains(&slot) {
         crate::breakers::clear_ice(g, g.phase == Phase::EncounterIce);
         g.run.as_mut().unwrap().encounter = None;
@@ -1430,13 +1418,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 g.side = Side::Runner;
                 return Ok(());
             }
-            row::Position::StickAndPoke => {
-                if row::stick_and_poke(g, false)? {
-                    return Ok(());
-                }
-                complete_fire(g);
-                continue;
-            }
+            row::Position::StickAndPoke => return row::stick_and_poke(g, false),
             row::Position::Base(index) => index,
         };
         let before = current(g).before;
@@ -1846,7 +1828,7 @@ pub(crate) fn baklan(g: &mut Game, slot: usize, spent: i16) -> Result<(), &'stat
     crate::rig::trash_source(g, slot);
     let derez = strength(current(g)) <= spent;
     if derez {
-        if nested(g) || g.run.as_ref().unwrap().ganked.is_some() {
+        if nested(g) || g.run.as_ref().unwrap().access_encounter.is_some() {
             return Err("Unsupported Baklan derez during a forced encounter");
         }
         let site = current(g).site;
@@ -1938,9 +1920,9 @@ fn after_encounter_end(g: &mut Game) -> Result<(), &'static str> {
         g.passed = false;
         return priority(g);
     }
-    if g.run.as_ref().unwrap().ganked.is_some() {
+    if g.run.as_ref().unwrap().access_encounter.is_some() {
         crate::breakers::pass_ice(g);
-        return resume_ganked(g);
+        return resume_access(g);
     }
     let site = current(g).site;
     current_mut(g).pending = Pending::None;
@@ -2027,7 +2009,7 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
     );
     let run = g.run.as_mut().unwrap();
     let mut layer = &mut run.encounter.as_mut().unwrap().outer;
-    if layer.is_some() {
+    if layer.is_some() || run.access_encounter.is_some() {
         // The run is still at the suspended ice, possibly on another
         // server. Only an insertion inward of that position extends it.
         if site.0 == run.server && position < run.position {
@@ -2048,8 +2030,7 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
         complete_fire(g);
         crate::breakers::pass_ice(g);
         g.run.as_mut().unwrap().encounter = None;
-        g.phase = Phase::Movement;
-        return Ok(());
+        return after_removal(g);
     }
     current_mut(g).site.2 = position + 1;
     resolve(g)
@@ -2112,10 +2093,14 @@ fn pay_crew(g: &mut Game, slot: usize, amount: Option<i16>) -> Result<(), &'stat
     trash_encountered(g, Resume::Unsupported)
 }
 
-fn resume_ganked(g: &mut Game) -> Result<(), &'static str> {
+fn resume_access(g: &mut Game) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
+    r.access_encounter
+        .take()
+        .ok_or("Missing suspended access")?;
     r.encounter = None;
-    r.ganked = None;
+    r.vacated = false;
+    r.displaced_boosts.clear();
     g.passed = false;
     g.side = Side::Runner;
     g.phase = Phase::Access;
@@ -2150,7 +2135,9 @@ fn trash_encountered(g: &mut Game, resume: Resume) -> Result<(), &'static str> {
         r.approached_ice = None;
         if outer.site.0 == site.0 && site.2 < outer.site.2 {
             outer.site.2 -= 1;
-            r.position = r.position.checked_sub(1).ok_or("Invalid Konjin position")?;
+            if r.access_encounter.is_none() {
+                r.position = r.position.checked_sub(1).ok_or("Invalid Konjin position")?;
+            }
         }
         r.suspended_konjin = Some((instance, outer));
     }
@@ -2172,9 +2159,10 @@ fn after_chisel(g: &mut Game) -> Result<(), &'static str> {
     after_removal(g)
 }
 
-// Chisel leaves before the encounter window opens. A paid trash reaches
-// this point only after both passes. Neither path passes the removed ice.
-fn after_removal(g: &mut Game) -> Result<(), &'static str> {
+// Chisel, self-trash, detached instructions and paid removal all return
+// to the enclosing window. A paid Runner trash arrives after both passes.
+// No path passes a removed piece or starts movement during an access.
+pub(crate) fn after_removal(g: &mut Game) -> Result<(), &'static str> {
     if crate::run::finish_if_vanished(g) {
         return Ok(());
     }
@@ -2195,8 +2183,8 @@ fn after_removal(g: &mut Game) -> Result<(), &'static str> {
         r.encounter = Some(*outer);
         return priority(g);
     }
-    if g.run.as_ref().unwrap().ganked.is_some() {
-        return resume_ganked(g);
+    if g.run.as_ref().unwrap().access_encounter.is_some() {
+        return resume_access(g);
     }
     g.phase = Phase::Movement;
     if let Some(replacement) = g.run.as_mut().unwrap().replacement_ice.take() {
@@ -2745,6 +2733,30 @@ mod tests {
     }
 
     #[test]
+    fn first_draw_interrupt_returns_to_the_next_ice_row_once() {
+        let mut g = equipped("palisade", &["stick_and_poke", "the_class_act"]);
+        g.deal.runner.hand = vec![id("sure_gamble").unwrap()];
+        let top = id("cleaver").unwrap();
+        let second = id("unity").unwrap();
+        g.deal.runner.deck = vec![top, second];
+        let mut g = begin(g);
+        fire(&mut g);
+        assert_eq!(g.phase, Phase::RigChoice);
+        assert_eq!(current(&g).fired, 1);
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "encounter-ice"
+        );
+        assert!(g.deal.runner.hand.is_empty());
+        assert_eq!(menu(&g).len(), 2);
+        select(&mut g, |a| a.deck_position == Some(1));
+        assert_eq!(g.deal.runner.hand, [second]);
+        assert_eq!(g.deal.runner.deck, [top]);
+        assert_eq!(g.discard[1], [id("sure_gamble").unwrap()]);
+        assert!(g.run.is_none());
+    }
+
+    #[test]
     fn sisyphus_resolves_fresh_rows_then_restores_the_first_pass_in_movement() {
         let mut g = equipped("anemone", &["carmen"]);
         g.scored[0].push(id("sisyphus_protocol").unwrap());
@@ -3228,13 +3240,26 @@ mod tests {
     #[test]
     fn engram_flush_resumes_after_a_grip_trash_trigger_and_recomputes_targets() {
         let mut g = encounter("engram_flush", &["strike_fund", "mayfly", "sure_gamble"]);
+        g.identities[1] = id("esa_afontov_eco_insurrectionist").unwrap();
+        let mut resonator = g.servers.sites[0].ice[0].clone();
+        resonator.id = id("storgotic_resonator").unwrap();
+        resonator.instance += 1;
+        g.servers.sites.push(crate::servers::Server {
+            id: "remote1",
+            ice: Vec::new(),
+            root: vec![resonator],
+        });
         let before = g.credits[1];
         select(&mut g, |a| a.runner_type == Some(0));
         fire(&mut g);
         assert_eq!(menu(&g).len(), 3);
         select(&mut g, |a| a.id == id("strike_fund").ok());
         assert_eq!((g.phase, g.side), (Phase::Damage, Side::Runner));
+        // Runner is active, so the Corp's Storgotic counter has to wait.
+        assert_eq!(g.servers.sites[3].root[0].power, 0);
         select(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.servers.sites[3].root[0].power, 1);
+        assert!(!crate::reactions::resolving(&g, "trash"));
         assert_eq!(g.credits[1], before + 2);
         assert_eq!(menu(&g).len(), 2);
         assert_eq!(menu(&g)[0].id, id("sure_gamble").ok());
@@ -5102,6 +5127,31 @@ mod tests {
     }
 
     #[test]
+    fn zato_uses_the_selected_live_row_even_after_envelopment_leaves_play() {
+        for (power, row, ends) in [(0, 0, false), (2, 0, true), (2, 2, false)] {
+            let mut g = before_run("envelopment", &[]);
+            let server = &mut g.servers.sites[0];
+            let mut grid = server.ice[0].clone();
+            grid.id = id("zato_city_grid").unwrap();
+            grid.instance = 2;
+            server.root.push(grid);
+            server.ice[0].power = power;
+            let mut g = begin(g);
+            select(&mut g, |a| a.contribution == Some(row));
+            select(&mut g, |a| a.answer == Some(true));
+            assert!(g.servers.sites[0].ice.is_empty());
+            assert_eq!(g.discard[0], [id("envelopment").unwrap()]);
+            assert_eq!(g.run.is_none(), ends);
+            if !ends {
+                let r = g.run.unwrap();
+                assert_eq!(g.phase, Phase::Movement);
+                assert!(r.fired_subroutine && r.encounter.is_none());
+                assert_eq!(r.passed_ice, 0);
+            }
+        }
+    }
+
+    #[test]
     fn zato_retains_the_destroyed_ice_for_its_draw_and_payment_choices() {
         let open = |name: &str, row| {
             let mut g = before_run(name, &[]);
@@ -5121,6 +5171,17 @@ mod tests {
             );
             g
         };
+        let mut paid = open("sleipnir", 1);
+        // The paid cost is already in Archives and is itself a legal target.
+        let mut decline = paid.clone();
+        select(&mut decline, |a| a.mode == Some("decline"));
+        assert_eq!(decline.phase, Phase::Movement);
+        assert_eq!(decline.discard[0], [id("sleipnir").unwrap()]);
+        select(&mut paid, |a| a.archives == Some(0));
+        assert_eq!(paid.phase, Phase::Movement);
+        assert!(paid.discard[0].is_empty() && paid.archives_public.is_empty());
+        assert!(paid.deal.corp.deck.contains(&id("sleipnir").unwrap()));
+
         let mut g = open("sleipnir", 0);
         g.deal.corp.deck = vec![id("palisade").unwrap()];
         let before = g.deal.corp.hand.len();

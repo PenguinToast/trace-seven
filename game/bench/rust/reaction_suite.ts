@@ -12,10 +12,14 @@ import { check as entry } from './entry_probe.ts'
 import { check as pass } from './pass_probe.ts'
 import { check as rez_window } from './rez_window_probe.ts'
 import { check as ob_window } from './ob_window_probe.ts'
+import { check as access_encounter } from './access_encounter_probe.ts'
+import { check as damage_window } from './damage_window_probe.ts'
+import { check as corp_install } from './corp_install_probe.ts'
+import { check as prevention } from './prevention_probe.ts'
 
 const suites = {
   run_end, turn, success, nested, breach, forced,
-  score_order, steal_order, entry, pass, rez_window, ob_window,
+  score_order, steal_order, entry, pass, rez_window, ob_window, access_encounter, damage_window, corp_install, prevention,
 }
 
 if (import.meta.main) {

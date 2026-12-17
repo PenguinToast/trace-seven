@@ -30,6 +30,8 @@ pub(crate) struct Triggers {
     pub on_rez: bool,
     pub on_encounter: bool,
     pub on_before_encounter: bool,
+    pub on_before_damage: bool,
+    pub on_before_approach: bool,
     pub on_bypass: bool,
     pub on_install: bool,
     pub steal: bool,
@@ -37,6 +39,7 @@ pub(crate) struct Triggers {
     pub on_score: bool,
     pub when_score: bool,
     pub trash: bool,
+    pub on_trash: bool,
     pub stolen_active: bool,
     pub on_steal: bool,
     pub on_turn_start: bool,
@@ -68,6 +71,8 @@ static INDEX: LazyLock<Vec<Triggers>> = LazyLock::new(|| {
     mark(&rules.on["beforeEncounter"], |t| {
         t.on_before_encounter = true
     });
+    mark(&rules.on["beforeApproach"], |t| t.on_before_approach = true);
+    mark(&rules.on["beforeDamage"], |t| t.on_before_damage = true);
     mark(&rules.on["bypass"], |t| t.on_bypass = true);
     mark(&rules.on["install"], |t| t.on_install = true);
     mark(&rules.steal, |t| t.steal = true);
@@ -75,6 +80,7 @@ static INDEX: LazyLock<Vec<Triggers>> = LazyLock::new(|| {
     mark(&rules.on["score"], |t| t.on_score = true);
     mark(&rules.when["score"], |t| t.when_score = true);
     mark(&rules.trash, |t| t.trash = true);
+    mark(&rules.on["trash"], |t| t.on_trash = true);
     mark(&rules.stolen_active, |t| t.stolen_active = true);
     mark(&rules.on["steal"], |t| t.on_steal = true);
     mark(&rules.on["turnStart"], |t| t.on_turn_start = true);

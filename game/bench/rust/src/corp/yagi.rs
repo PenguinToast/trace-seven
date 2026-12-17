@@ -150,7 +150,7 @@ fn swap(g: &mut Game, site: Site, hand: usize) -> Result<Option<Site>, &'static 
     let id = g.deal.corp.hand[hand];
     let r = g.run.as_ref().ok_or("Missing run for Yagi-Uda")?;
     let current = r.encounter.as_ref().is_some_and(|e| e.site == site);
-    if current && (r.ganked.is_some() || r.redirected || crate::encounter::nested(g)) {
+    if current && (r.access_encounter.is_some() || r.redirected || crate::encounter::nested(g)) {
         return Err("Unsupported Yagi-Uda in forced or redirected encounter");
     }
     if !current && r.encounter.is_some() {

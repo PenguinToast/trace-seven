@@ -6,6 +6,7 @@ use crate::reactions::{self, Source, Window};
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 
+mod installs;
 pub(crate) mod roots;
 
 pub type Site = (&'static str, bool, usize);
@@ -220,6 +221,8 @@ struct Pending {
     site: usize,
     ice: bool,
     teia: bool,
+    // Preserve the parent through voluntary replacement decisions.
+    basic: bool,
     // Original row indices. Mandatory replacements precede voluntary picks.
     trash: Vec<usize>,
 }
@@ -834,6 +837,8 @@ fn install_from_pile(
         });
     let use_click =
         !teia && !subroutine && !barrier && !matches!(g.phase, Phase::Effect | Phase::Identity);
+    let basic =
+        (use_click && g.phase == Phase::Action) || (teia && reactions::current(g, "install"));
     let held = g.identity.ob.and_then(|p| p.held);
     let (origin, source) = match (a.hand, a.stack_slot, a.archives) {
         (Some(i), None, None) => (Origin::Hq(i), g.deal.corp.hand.get(i).copied()),
@@ -869,6 +874,9 @@ fn install_from_pile(
         _ => return Err("Missing Corp installation source"),
     };
     let id = source.ok_or("Invalid Corp installation source")?;
+    if basic && !matches!(origin, Origin::Hq(_)) {
+        return Err("Expected basic Corp installation from HQ");
+    }
     let c = card(id);
     let dest =
         (if teia { a.fixed_server } else { a.server }).ok_or("Missing install destination")?;
@@ -961,7 +969,8 @@ fn install_from_pile(
     {
         return Err("Invalid install quote");
     }
-    if !ice
+    if !basic
+        && !ice
         && roots::active(g, Some(dest), "tranquility_home_grid")
         && !g.servers.root_installs.contains(&(dest, g.serial))
         && ((matches!(origin, Origin::Rd(_)) || g.servers.agenda_id().is_some())
@@ -969,8 +978,8 @@ fn install_from_pile(
             && !crate::corp::agendas::poetri_install(g)
             || (!use_click && !subroutine && g.phase != Phase::Effect && held.is_none())
             || card(g.identities[0]).id == "a_teia_ip_recovery"
-            || !use_click
-                && crate::identity::text(g, Side::Corp) == crate::identity::BANGUN
+            || c.id == "stoke_the_embers"
+            || crate::identity::text(g, Side::Corp) == crate::identity::BANGUN
                 && c.kind == Kind::Agenda)
     {
         return Err("Unsupported simultaneous Tranquility Home Grid installation");
@@ -1014,6 +1023,7 @@ fn install_from_pile(
         site,
         ice,
         teia,
+        basic,
         trash: Vec::new(),
     };
     if !ice {
@@ -1116,6 +1126,12 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
     // continues to address the copy shown to the player.
     for &i in &pending.trash {
         let old = &pending.row(&g.servers)[i];
+        if g.identity
+            .ob
+            .is_some_and(|offer| offer.advances(old.instance))
+        {
+            g.reactions.archive_target(old.instance, g.discard[0].len());
+        }
         g.bad_pub += old.extra.hosted_bad_pub;
         g.archive(old.id, old.rezzed || old.faceup());
     }
@@ -1204,6 +1220,7 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
         seen: faceup || seen_hq || g.identity.synapse.is_some(),
     });
     let server = s.id;
+    let placed = (server, pending.ice, row.len() - 1);
     if let Some(site) = pending.mercia {
         if server != site.0 {
             // Removing the last card in the original remote may shift the
@@ -1219,8 +1236,11 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
         }
         return crate::reactions::resume(g);
     }
+    if pending.basic {
+        return installs::placed(g, placed, pending.site, pending.id, pending.teia);
+    }
     if bangun && card(pending.id).kind == Kind::Agenda {
-        g.identity.bangun = Some((server, false, row.len() - 1));
+        g.identity.bangun = Some(placed);
         g.phase = Phase::Identity;
     }
     if !pending.ice
@@ -1258,26 +1278,30 @@ fn note_remote_install(g: &mut Game, server: &'static str, id: CardId, bonus: bo
             g.servers.teia = Some((g.serial, Teia::Spent));
         }
     } else {
-        let target = g
-            .servers
-            .iter()
-            .skip(3)
-            .find(|s| s.id != server)
-            .map_or("new", |s| s.id);
-        // The first remote install consumes the opportunity even with no
-        // eligible follow-up and even if the Corp declines.
-        let offer = g.deal.corp.hand.iter().any(|&id| teia_eligible(id, target));
-        g.servers.teia = Some((
-            g.serial,
-            if offer {
-                Teia::Offer(target)
-            } else {
-                Teia::Spent
-            },
-        ));
+        offer_teia(g, server);
+    }
+}
+
+fn offer_teia(g: &mut Game, server: &'static str) {
+    let target = g
+        .servers
+        .iter()
+        .skip(3)
+        .find(|s| s.id != server)
+        .map_or("new", |s| s.id);
+    // The first remote install consumes the opportunity even with no
+    // eligible follow-up and even if the Corp declines.
+    let offer = g.deal.corp.hand.iter().any(|&id| teia_eligible(id, target));
+    g.servers.teia = Some((
+        g.serial,
         if offer {
-            g.phase = Phase::Teia;
-        }
+            Teia::Offer(target)
+        } else {
+            Teia::Spent
+        },
+    ));
+    if offer {
+        g.phase = Phase::Teia;
     }
 }
 
@@ -1390,6 +1414,9 @@ pub(crate) fn after_swap(g: &mut Game, site: Site, next: AfterSwap) -> Result<()
 }
 
 fn resume_teia(g: &mut Game) -> Result<(), &'static str> {
+    if reactions::current(g, "install") {
+        return reactions::resume(g);
+    }
     if let Some(next) = g.servers.after_swap.take() {
         next.resume(g)?;
     } else {

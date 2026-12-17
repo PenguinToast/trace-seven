@@ -405,6 +405,9 @@ impl Encoder {
                 let mut row = face(id, 7 + j);
                 if s.is_corp() {
                     row[6] = (!g.archives_public[k]) as i16;
+                    // As on a facedown remote, counters are public but the
+                    // print still comes exclusively from visible_discard.
+                    row[7] = i16::from(g.reactions.archive_advancement(k));
                 }
                 board.push(row);
             }
@@ -640,7 +643,7 @@ impl Encoder {
                 || (g.phase == Phase::Damage
                     && (run_phase(g, r) == "breach" || r.other_root.is_some()))
                 || g.identity.access_reality
-                || r.ganked.is_some()
+                || r.access_encounter.is_some()
                 || r.stolen_focus.is_some()
                 || g.phase == Phase::Funding
                 || (g.side == Side::Runner && g.phase == Phase::Access)
@@ -968,6 +971,67 @@ mod tests {
         changed.phase = Phase::Action;
         assert_eq!(root(&changed, &mut memory)[17], 0);
         assert_eq!(root(&g, &mut memory)[17], 0);
+    }
+
+    #[test]
+    fn hype_advances_the_replaced_copy_in_archives_until_that_copy_moves() {
+        let mut g = test_game(Side::Corp, &["off_the_books", "hype_machine"], 4, 12);
+        let agenda = id("off_the_books").unwrap();
+        let hype = id("hype_machine").unwrap();
+        let asset = id("hostile_architecture").unwrap();
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        g.deal.corp.deck[0] = asset;
+        g.archive(agenda, false);
+        pick(&mut g, |a| a.id == Some(agenda) && a.server == Some("new"));
+        // Earlier advancement is cleared on trash. Only the new counter
+        // placed after the replacement resolves belongs in Archives.
+        g.servers.sites[3].root[0].advancement = 2;
+        g.phase = Phase::Action;
+        pick(&mut g, |a| {
+            a.id == Some(hype) && a.server == Some("remote1")
+        });
+        pick(&mut g, |a| a.mode == Some("decline"));
+        pick(&mut g, |a| a.kind == "rez");
+        pick(&mut g, |a| a.kind == "ability" && a.id == Some(hype));
+        pick(&mut g, |a| a.purpose == Some("advance"));
+        pick(&mut g, |a| a.answer == Some(true));
+        pick(&mut g, |a| a.id == Some(asset));
+        pick(&mut g, |a| a.server == Some("remote1"));
+        assert_eq!(g.servers.sites[3].root[0].advancement, 0);
+        assert_eq!(g.discard[0], [agenda, hype, agenda]);
+        let rows = |game: &Game| {
+            encode(game)
+                .0
+                .into_iter()
+                .filter(|f| f[1] == 7)
+                .map(|f| (f[0], f[7]))
+                .collect::<Vec<_>>()
+        };
+        let printed = agenda as i16;
+        assert_eq!(rows(&g), [(printed, 0), (hype as i16, 0), (printed, 1)]);
+        g.side = Side::Runner;
+        assert_eq!(rows(&g), [(0, 0), (hype as i16, 0), (0, 1)]);
+        g.archives_public.fill(true);
+        // Recover the identical neighbor first. The counter follows the
+        // other copy as it shifts, then expires when that copy also leaves.
+        g.side = Side::Corp;
+        g.phase = Phase::Action;
+        let hospitality = id("corporate_hospitality").unwrap();
+        g.deal.corp.hand.push(hospitality);
+        pick(&mut g, |a| a.id == Some(hospitality));
+        pick(&mut g, |a| a.archives == Some(0));
+        assert_eq!(
+            rows(&g),
+            [(hype as i16, 0), (printed, 1), (hospitality as i16, 0)]
+        );
+        g.discard[0].remove(1);
+        g.reactions
+            .remove_archive(&mut g.archives_public, g.run.as_mut(), 1);
+        g.archive(agenda, true);
+        assert_eq!(
+            rows(&g),
+            [(hype as i16, 0), (hospitality as i16, 0), (printed, 0)]
+        );
     }
 
     #[test]

@@ -135,7 +135,7 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
         let private_rd = g.side.is_corp() && r.access_server() == "rd" && !r.root;
         let shown = if g.phase == Phase::AccessChoice
             || (g.phase == Phase::Replace && r.vaporframe.is_some())
-            || r.ganked.is_some()
+            || r.access_encounter.is_some()
             || r.stolen_focus.is_some()
             || (!g.side.is_corp() && matches!(g.phase, Phase::Access | Phase::Funding))
         {

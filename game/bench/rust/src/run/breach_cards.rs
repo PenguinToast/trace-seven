@@ -229,25 +229,9 @@ fn ganked(g: &mut Game, a: Action) -> Result<(), &'static str> {
         || r.standalone
         || r.other_root.is_some()
         || g.effect.aside_access
-        || r.access_server() != r.server
         || r.encounter.is_some()
     {
-        return Err("Unsupported off-server Ganked encounter");
-    }
-    // Envelopment can trash itself after the power-counter stops. A
-    // separate Zato trash would need its own suspended-access return.
-    let ice = card(a.id.unwrap());
-    if ice.id == "envelopment" && crate::servers::roots::active(g, Some(site.0), "zato_city_grid") {
-        return Err("Unsupported Zato during Ganked Envelopment");
-    }
-    if !matches!(
-        ice.id.as_str(),
-        "event_horizon" | "ballista" | "pharos" | "tree_line" | "envelopment"
-    ) && (ice.printed.rows == 0
-        || (0..ice.printed.rows)
-            .any(|i| crate::encounter::zato::Arrow::printed(&ice.id, i).is_none()))
-    {
-        return Err("Unsupported Ganked ice effect");
+        return Err("Unsupported Ganked encounter outside an ordinary breach");
     }
     if r.root {
         if crate::identity::text(g, Side::Corp) == "ob_superheavy_logistics_extract_export_excel"
@@ -262,8 +246,7 @@ fn ganked(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     let id = super::remove_accessed(g, false)?;
     g.archive(id, true);
-    g.run.as_mut().unwrap().ganked = Some(id);
-    crate::encounter::start(g, site)
+    crate::encounter::from_access(g, site, id)
 }
 
 fn finish_reward(g: &mut Game) -> Result<(), &'static str> {
@@ -644,6 +627,39 @@ mod tests {
     }
 
     #[test]
+    fn replacement_breach_encounters_its_ice_without_moving_the_run() {
+        let mut g = test_game(Side::Runner, &[], 3, 5);
+        for k in [1, 2] {
+            let mut ice = unrezzed_ice(if k == 1 {
+                "virtual_service_agent"
+            } else {
+                "palisade"
+            });
+            ice.instance += k as u32;
+            ice.rezzed = true;
+            g.servers.sites[k].ice.push(ice);
+        }
+        begin(&mut g, &["ganked", "hedge_fund"]);
+        let run = g.run.as_mut().unwrap();
+        run.server = "archives";
+        run.breach_server = Some("rd");
+        assert_eq!(menu(&g)[0].site, Some(("rd", true, 0)));
+        choose(&mut g, 0);
+        assert_eq!(crate::tensor::current_ice(&g), Some(("rd", true, 0)));
+        for _ in 0..2 {
+            let pass = menu(&g).into_iter().find(|a| a.kind == "continue").unwrap();
+            g.apply(pass).unwrap();
+        }
+        let run = g.run.as_ref().unwrap();
+        assert_eq!(
+            (run.server, run.access_server(), run.position),
+            ("archives", "rd", 0)
+        );
+        assert_eq!((g.credits[1], run.passed_ice), (4, 0));
+        assert_eq!(run.focused(&g), id("hedge_fund").ok());
+    }
+
+    #[test]
     fn ganked_stopping_rows_fire_before_the_remaining_access_is_abandoned() {
         for (name, tags, income) in [("tree_line", 0, 1), ("pharos", 1, 0)] {
             let mut g = test_game(Side::Runner, &[], 3, 5);
@@ -695,7 +711,7 @@ mod tests {
                 assert_eq!((g.phase, g.side), (Phase::Access, Side::Runner));
                 let run = g.run.as_ref().unwrap();
                 assert_eq!((run.index, run.total, run.passed_ice), (2, 2, 0));
-                assert!(run.ganked.is_none() && run.encounter.is_none());
+                assert!(run.access_encounter.is_none() && run.encounter.is_none());
                 assert_eq!(run.focused(&g), id("hedge_fund").ok());
             } else {
                 assert!(g.run.is_none());
