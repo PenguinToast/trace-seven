@@ -19,8 +19,8 @@ from panel import digest
 from scorecard import FINAL, SIDES, TRANSFER, digest as is_digest, evaluate, load, paired, read_rows
 
 
-TREATMENTS = {'scratch': dict(scratch_style=0., scratch_hazard='none'),
-              'imitation': dict(imitation_lr_scale=1., imitation_hazard='none')}
+TREATMENTS = {'scratch': dict(scratch_style=0., scratch_hazard='none', scratch_gae=.8),
+              'imitation': dict(imitation_lr_scale=1., imitation_hazard='none', imitation_gae=.8)}
 
 
 def read(path):
@@ -101,14 +101,16 @@ def history(root, plan, lane):
         scale = fixed.get('imitation_lr_scale', 1.) if lane == 'imitation' else 1.
         style = fixed.get('scratch_style', 0.) if lane == 'scratch' else 0.
         hazard = fixed.get(lane + '_hazard', 'none')
+        gae = fixed.get(lane + '_gae', .8)
         rate = (.00012 if lane == 'scratch' else .000008 * scale) * (1 + start / 16384) ** -.5
         if (not math.isfinite(rate) or rate <= 0 or not math.isfinite(style) or style < 0
+                or not 0 <= gae <= 1 or step.get('gae', .8) != gae or record.get('gae', .8) != gae
                 or hazard not in ('none', 'detached', 'shared') or step.get('hazard', 'none') != hazard
                 or record.get('hazard', 'none') != hazard
                 or record.get('last', {}).get('hazard', {}).get('mode', 'none') != hazard
                 or step['lr'] != rate or step.get('past_style', 0.) != style):
             raise ValueError(f'Incorrect treatment in {file}')
-        protocol.append((dict(step, lr=0., past_style=0., hazard='none'), assignments))
+        protocol.append((dict(step, lr=0., past_style=0., hazard='none', gae=.8), assignments))
         if step['evaluate']:
             panels[end] = record['sha256']
         start = end
@@ -137,7 +139,7 @@ def rollouts(root, plan, learner):
         records = (json.loads(s) for s in lines if s.startswith('{'))
         batch = [row['rollout_sha256'] for row in records if 'rollout_sha256' in row]
         if len(batch) != len(record['assignments']) or not all(is_digest(v) for v in batch):
-            raise ValueError('Missing rollout hashes in detached control')
+            raise ValueError('Missing training rollout hashes')
         hashes.extend(batch)
     return hashes
 
@@ -174,6 +176,13 @@ def compare(base, fork, lane=None):
             if first_run != second_run:
                 raise ValueError('Rollouts changed in detached control')
             report['lanes'][learner]['identical_rollouts'] = len(first_run)
+        if key.endswith('_gae'):
+            # GAE is first applied after a complete rollout. Only later games
+            # may change when this is the sole training intervention.
+            initial_hashes = [rollouts(root, p, learner)[0] for root, p in zip(roots, plans)]
+            if initial_hashes[0] != initial_hashes[1]:
+                raise ValueError('Initial rollout changed before actor GAE was applied')
+            report['lanes'][learner]['initial_rollout'] = initial_hashes[0]
         for end in left[1]:
             _, old_rows, old_field, old = panel(base, a, learner, end, left[1][end])
             _, new_rows, new_field, new = panel(fork, b, learner, end, right[1][end])

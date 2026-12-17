@@ -39,6 +39,19 @@ def add_progress(seq, final, weight, decay=.9):
         later = margin
 
 
+def advantage_rms(sequences):
+    """Per-seat RMS over the choices used by the actor, before PPO reuses them."""
+    squares, counts = [0., 0.], [0, 0]
+    for seq in sequences:
+        side = int(seq.rows[0][4])
+        for row, advantage in zip(seq.rows, seq.advantages, strict=True):
+            if row[1] > 1:
+                squares[side] += float(advantage) ** 2
+                counts[side] += 1
+    return {name: round(math.sqrt(squares[i] / counts[i]), 6)
+            for i, name in enumerate(('corp', 'runner')) if counts[i]}
+
+
 def ordinary_stats(sequences, jobs, results):
     """One record per ordinary learner seat, excluding unfinished games.
 

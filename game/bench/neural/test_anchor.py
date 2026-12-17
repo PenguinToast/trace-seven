@@ -58,6 +58,15 @@ class AnchorTest(unittest.TestCase):
         self.assertEqual(result['models'], {lane: self.hashes[lane, AT] for lane in LANES})
         self.assertEqual(result['past'], {lane: self.hashes[lane, AT - BLOCK] for lane in LANES})
 
+    def test_new_evaluation_rival_preserves_parent_training_evidence(self):
+        new = dict(self.fixed, rival='d'*64)
+        result = anchor(self.parent, AT, BLOCK, new, self.spec, new_rival=True)
+        self.assertEqual(result.pop('parent_rival'), self.fixed['rival'])
+        self.assertEqual(result, anchor(self.parent, AT, BLOCK, self.fixed, self.spec))
+        for bad in [self.fixed, dict(new, imitation='e'*64), dict(new, rival=self.hashes['scratch', AT])]:
+            with self.assertRaises(ValueError):
+                anchor(self.parent, AT, BLOCK, bad, self.spec, new_rival=True)
+
     def test_requires_two_complete_blocks_and_matching_inputs(self):
         for at in (0, BLOCK, AT + 1):
             with self.subTest(at=at), self.assertRaises(ValueError):

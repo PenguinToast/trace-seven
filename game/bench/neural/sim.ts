@@ -193,6 +193,7 @@ function collect(config: Options) {
 type Pilot = Difficulty | 'net' | 'past' | 'guarded'
 type Job = { index: number; corp: Pilot; runner: Pilot; practice?: boolean }
 type End = { winner?: Side; reason?: string; steps: number; corp: string; runner: string; lists: string[]; points?: number[];
+  step_cap?: number; turns?: number
   timing?: { prompts: number; choices: number; passes: number }
   collection?: { observations: number; inconsistent: number; unavailable: number }
   refinement?: ReturnType<typeof refinementStats>
@@ -338,6 +339,7 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
   if (hiddenFolder && game.winner)
     writeFileSync(join(hiddenFolder, job.index + '.jsonl'), labels.join(''), { flag: 'wx' })
   return { winner: game.winner, reason: game.winCondition, steps, corp: corp.identity, runner: runner.identity, collection,
+    ...(!game.winner && steps === limit && !training ? { step_cap: limit, turns: game.turn } : {}),
     refinement: stats, timing,
     points: training && game.winner ? [game.corp.points, game.runner.points] : undefined,
     lists: hashes, schedule, planning, targets: supervise && game.winner ? {

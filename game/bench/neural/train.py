@@ -24,7 +24,7 @@ import hazard as flatline
 from inference import RolloutGraphs
 from learning import Sequence, credit, dataset, designs, epoch
 from model import Policy, checkpoint_version, load, save, schema
-from progress import add_progress, ordinary_stats, score_weight
+from progress import add_progress, advantage_rms, ordinary_stats, score_weight
 from opportunities import opportunity_stats
 from workers import WorkerPool
 
@@ -220,6 +220,7 @@ def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None):
                 report(past_style=args.past_style, remote_prevalence=prevalence(indexed, jobs, args.deals, model.spec))
         report(iteration=iteration + 1, completed=sum('winner' in g for g in results),
                practice_handicap=args.handicap,
+               actor_gae=args.gae, value_lambda=args.value_lambda, advantage_rms=advantage_rms(sequences),
                progress_weight=weight, ordinary_stats=ordinary_stats(indexed, jobs, results),
                schedule=hashlib.sha256(json.dumps(jobs, sort_keys=True).encode()).hexdigest(),
                learner={side: sum(len(s.rows) for s in sequences if s.rows[0][4] == i)
