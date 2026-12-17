@@ -1,12 +1,14 @@
+import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Server } from '../../types.ts'
 import { breakPool } from '../breakDiscounts.ts'
 import type { Context } from '../context.ts'
+import { gripChance } from '../opponent.ts'
 import { publicRunCredits } from '../runEconomy.ts'
 import { installedProgram, stealFee } from '../runner/targets.ts'
 import { counters, isAgenda, stealValue } from '../shared.ts'
 import { bakerRoute, extraCosts, hqSample, nextTurn } from './accessBudget.ts'
-import { agendaRisk } from './agendaRisk.ts'
+import { agendaRisk, divePrizes } from './agendaRisk.ts'
 import { serverDefense } from './defense.ts'
 
 const memo = new WeakMap<Context, number>()
@@ -67,6 +69,69 @@ function combined(a: number[], b: number[], need: number) {
   return win
 }
 
+type Dive = { chance: number; hit: number; win: number; split: number }
+const dives = new WeakMap<Context, Dive | undefined>()
+
+export function deepDive(x: Context) {
+  if (!x.opponent?.list?.deep_dive || x.v.active !== 'corp' || x.v.side !== 'corp') return
+  if (!dives.has(x)) dives.set(x, diveRoute(x))
+  return dives.get(x)
+}
+
+function diveRoute(x: Context): Dive | undefined {
+  const { v, opponent } = x, { runner, corp } = v
+  const held = opponent!.held ?? []
+  const chance = held.includes('deep_dive') ? 1 :
+    gripChance({ ...runner, hand: runner.hand.slice(held.length) }, opponent!.possible('deep_dive'))
+  if (!chance || !corp.deck) return
+  const { clicks: regular, bank, accessWidth, rig } = nextTurn(v)
+  // Trashing Hannah nets a click. Swift alone is insufficient:
+  // Deep Dive is not a run event.
+  const clicks = regular + Number(rig.some(f => f.id === 'hannah_wheels_pilintra'))
+  const sites = ['hq', 'rd', 'archives'].map(id => v.servers.find(s => s.id === id)!)
+  const [hq] = sites
+  const bad = corp.badPub ?? 0
+  const pool = breakPool(x)
+  let budget = corp.credits
+  let routes = [{ clicks: 0, credits: 0 }]
+  for (const site of sites) {
+    if (!site) return
+    // The Corp can decline an earlier rez to keep a hard stop funded.
+    if (budget < corp.credits && serverDefense(x, site, corp.credits).stop) return
+    const guard = serverDefense(x, site, budget, undefined, pool)
+    if (guard.stop) return
+    budget -= guard.paid
+    routes = cross(routes, guard, bad, clicks - 1)
+    if (!routes.length) return
+  }
+  const need = runner.goal - runner.points
+  const fee = stealFee(x)
+  const hand = fee ? [1] : prizes(x, hq)[0].tail(accessWidth(hq, 1, '', 0))
+  const archives = fee ? 0 : corp.discard.reduce((n, f) =>
+    n + (isAgenda(f) && !cardHints[f.id!]?.stealCost ? stealValue(f.id!, true) : 0), 0)
+  const funds = publicRunCredits(v, hq) - bad
+  const out = { chance, hit: 0, win: 0, split: 0 }
+  for (const route of routes) for (const picks of [1, 2]) {
+    // The event and second pick each need a click outside the runs.
+    // Hosted run credits can cover ice but cannot pay for Deep Dive.
+    const spare = clicks - route.clicks - picks
+    const cost = Math.max(0, route.credits - funds) + cards.deep_dive.cost! + picks * fee
+    if (spare < 0 || bank[spare] < cost) continue
+    const eligible = (id: string) => {
+      const rule = cardHints[id]?.stealCost
+      return !rule || (picks === 1 && (!rule.trashProgram || installedProgram(v)) &&
+        bank[spare - (rule.clicks ?? 0)] >= cost + (rule.credits ?? 0))
+    }
+    // The earlier R&D breach shares these cards. Count them only
+    // here, alongside free steals from HQ and Archives.
+    const rd = divePrizes(v, x.rd ?? [], picks, eligible)
+    out.hit = Math.max(out.hit, rd[1])
+    out.win = Math.max(out.win, rd[need])
+    out.split = Math.max(out.split, combined(hand, rd, Math.max(0, need - archives)))
+  }
+  return out.hit ? out : undefined
+}
+
 // Two different piles with the public rig. Allow the remaining clicks
 // to resample HQ or grow Conduit. Never add two whole-turn forecasts.
 export function splitDanger(x: Context): number {
@@ -76,7 +141,8 @@ export function splitDanger(x: Context): number {
   if (v.side !== 'corp' || v.active !== 'corp' || !x.opponent?.list) return 0
   const sites = v.servers.filter(s => s.id === 'rd' ? corp.deck && (v.decklist || x.rd?.length) :
     (s.id === 'hq' ? corp.hand : s.id === 'archives' ? corp.discard : s.root).some(isAgenda))
-  if (sites.length < 2) return 0
+  const dive = deepDive(x)
+  if (sites.length < 2) return dive ? dive.split * dive.chance : 0
   const { rig, clicks, bank, accessWidth } = nextTurn(v)
   const need = runner.goal - runner.points, bad = corp.badPub ?? 0
   const options = new Map(sites.map(s => [s, prizes(x, s)]))
@@ -173,6 +239,7 @@ export function splitDanger(x: Context): number {
     if (baker && central(first)) pair(first, last, first)
     if (baker && central(last)) pair(first, last, last)
   }
+  if (dive) best += dive.chance * Math.max(0, dive.split - best)
   memo.set(x, best)
   return best
 }

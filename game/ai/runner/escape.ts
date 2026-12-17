@@ -1,0 +1,113 @@
+import { cards } from '../../catalog.ts'
+import { cardHints } from '../../registry.ts'
+import type { Face, Server } from '../../types.ts'
+import type { Context } from '../context.ts'
+import { openIce, planBreak } from '../encounters.ts'
+import { afterRunIncome } from '../runEconomy.ts'
+import { counters, has, isAgenda, plan, type Plan, remote, stealValue, threat } from '../shared.ts'
+import { accessWidth } from './closing.ts'
+import { centralPrizes } from './prizes.ts'
+import { ambushBuffer, bypassCount, canRecover, centralRisk, encounterBudget, paySteal, possibleStealThreat,
+  runShield, stealFee, type StealBudget, successDraw, successHitRisk } from './targets.ts'
+
+// A redirect or a trashed program can invalidate the original route.
+// On a repeat encounter broken and fired subroutines refresh.
+function lethalEncounter(x: Context, s: Server, ice: Face, grip: number, cash: number) {
+  if (!ice.rezzed || !ice.id || ice.suppressed) return false
+  const fresh = { ...ice, subs: ice.subs?.map(sub => ({ ...sub, fired: false, broken: false })) }
+  const pass = openIce(x, fresh, s, x.v.runner.clicks, cash)
+  if (!pass || pass.damage - (pass.damageToll ?? 0) <= grip) return false
+  if (ice.id === 'attini' && threat(x.v) < 3 && grip + cash >= pass.damage) return false
+  return planBreak(x, fresh, s, x.m.runCard, undefined, { credits: cash }).cost > cash
+}
+
+// Before conceding a run to a possible *later* response, check its upside.
+// Bound the points from unknown slots by the list minus all located copies.
+// HQ can sample any held card. R&D must spend accesses on its known prefix.
+function possibleWin(x: Context, s: Server, via: string, budget: StealBudget) {
+  const { opponent, v: { corp, runner } } = x
+  const hint = cardHints[via]
+  if (hint?.skipsCentralAccess || via === 'maintenance_access') return false
+  const need = runner.goal - runner.points
+  if ((centralPrizes(x, s, via, budget)?.prize ?? 0) >= need) return true
+  const pile = hint?.alternateAccess?.breach ?? s.id, archives = pile === 'archives'
+  const held = opponent?.held ?? [], top = x.rd ?? []
+  const width = archives ? corp.discard.length : remote(s) ? 1 :
+    Math.min(accessWidth(x, s, via, budget), pile === 'hq' ? corp.hand.length : corp.deck)
+  const known = pile === 'hq' ? held : pile === 'rd' ? top.slice(0, width).filter(Boolean) :
+    (archives ? corp.discard : s.root.filter(isAgenda)).flatMap(f => f.id ? [f.id] : [])
+  const slots = Math.min(width, (pile === 'hq' ? corp.hand.length : width) - known.length)
+  if (pile !== 'hq' && !slots) return false
+  const fee = stealFee(x)
+  const value = (id: string) => cards[id].type === 'agenda' && paySteal(x, budget, id, fee)
+    ? stealValue(id, archives) : 0
+  const unseen: number[] = []
+  for (const id in opponent?.list) {
+    const points = value(id)
+    if (!points) continue
+    const copies = opponent.possible(id) - held.filter(t => t === id).length - top.filter(t => t === id).length
+    for (let i = 0; i < Math.min(copies, slots); i++) unseen.push(points)
+  }
+  const high = (a: number, b: number) => b - a
+  const count = fee ? Math.min(width, Math.floor((budget.credits + budget.runCredits) / fee)) : width
+  return known.map(value).concat(unseen.sort(high).slice(0, slots)).sort(high).slice(0, count)
+    .reduce((n, points) => n + points, 0) >= need
+}
+
+function reconsiderRun(x: Context, s: Server, hand: number, ahead: number): Plan | undefined {
+  const { v, m } = x, { runner: r, corp: c, run } = v
+  const via = v.runSource?.id ?? m.runCard ?? ''
+  const shield = v.rig.reduce((n, f) => n + (f.id === 'airbladex_jsrf_ed' ? counters(f, 'power') : 0), 0)
+  const cash = encounterBudget(v)
+  if (ahead) {
+    const ice = s.ice[ahead - 1]
+    if (ice && s.ice.length - ahead >= bypassCount(v, via) &&
+        lethalEncounter(x, s, ice, hand + shield, cash))
+      return plan(15, 'Jack out before the next ice deals more damage than you can survive.')
+    return
+  }
+  const bonus = via === 'bahia_bands' ? 2 : Number(via === 'jailbreak')
+  const drawn = Math.min(r.deck, bonus + successDraw(x))
+  const grip = hand + drawn
+  const income = via === 'red_team' ? 3 : cardHints[via]?.runIncome?.success ?? 0
+  const credits = r.credits + income + afterRunIncome(via, s)
+  const agenda = s.root.find(isAgenda)
+  if (agenda && r.points + stealValue(agenda.id!) >= r.goal) return
+  if (has(s.root, 'ganked') && s.ice.some(ice => lethalEncounter(x, s, ice, grip + shield, cash + income)))
+    return plan(15, 'Jack out before the upgrade forces another lethal encounter.')
+  // Abandoning a second run cannot undo an earlier success. A steal
+  // can still activate a response that was previously off.
+  const level = threat(v)
+  const remotePrize = remote(s) && (agenda || s.root.some(f => !f.id))
+  const next = agenda ? Math.max(level, r.points + stealValue(agenda.id!))
+    : remotePrize ? possibleStealThreat(x) : level
+  if ((m.success && next === level) || !successHitRisk(x, grip, credits, next) ||
+      canRecover(x, grip, credits, r.clicks, r.deck - drawn, next)) return
+  // Don't concede match point or pass up an immediate win.
+  if (remotePrize && c.points + 3 >= c.goal) return
+  if ((!remote(s) || remotePrize) && possibleWin(x, s, via, {
+    hand: grip, credits: r.credits + income, clicks: r.clicks,
+    runCredits: run!.credits ?? 0, afterRun: afterRunIncome(via, s),
+  })) return
+  return plan(15, 'Jack out and rebuild before a successful run enables lethal damage.')
+}
+
+// Project the same exit decision before paying an optional damage toll.
+export function escapeRun(x: Context, s: Server, hand: number, ahead: number) {
+  const { runner: r, run } = x.v
+  const escape = x.opponent?.list && reconsiderRun(x, s, hand, ahead)
+  if (escape) return escape
+  const buffer = hand + runShield(x) + successDraw(x)
+  const via = x.m.runCard ?? ''
+  const risk = centralRisk(x, s, hand, via)
+  if (buffer < ambushBuffer(x, s) || risk === 'steal' || (x.opponent?.list && risk === 'access')) {
+    const budget = { hand: buffer, credits: r.credits, clicks: r.clicks, runCredits: run?.credits ?? 0, afterRun: 0 }
+    // Past the last ice, a single unknown card could be the winning
+    // steal or a lethal ambush. A known miss doesn't justify the risk.
+    if (!ahead && risk === 'access' && x.opponent?.list && accessWidth(x, s, via, budget) === 1 &&
+        possibleWin(x, s, via, budget)) return
+    const line = centralPrizes(x, s, via, budget)
+    if (r.points + (line?.prize ?? 0) < r.goal)
+      return plan(15, 'After passing the ice, you have too few cards to survive a possible ambush or agenda.')
+  }
+}

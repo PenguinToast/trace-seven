@@ -3,8 +3,8 @@ import { breakPool } from '../breakDiscounts.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { arissanaCost, breakCost, breaksNeeded, classes, encounterInstallCost, hostedBreakerCost, livePotSubs, planBreak, price, remaining, simulchipCost, subDanger, supports } from '../encounters.ts'
-import { ambushBuffer, centralRisk, encounterBudget, facingBangun, runShield, successDraw } from './targets.ts'
-import { centralPrizes } from './prizes.ts'
+import { encounterBudget, facingBangun } from './targets.ts'
+import { escapeRun } from './escape.ts'
 import { has, isAgenda, plan, type Plan, remote, skip, spec, strength } from '../shared.ts'
 
 function partialBreak(a: Action, breaker: Face, ice: Face) {
@@ -35,14 +35,9 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
   if (!v.run) return skip
   if (a.kind === 'jack-out' && (hard || facingBangun(v))) {
     const s = x.server(v.run.server)
-    const buffer = hand + runShield(x) + successDraw(x)
-    if (s && (buffer < ambushBuffer(x, s) || centralRisk(x, s, hand, x.m.runCard ?? '') === 'steal')) {
-      const line = centralPrizes(x, s, x.m.runCard ?? '', {
-        hand: buffer, credits: r.credits, clicks: r.clicks, runCredits: v.run.credits ?? 0, afterRun: 0,
-      })
-      if (r.points + (line?.prize ?? 0) < r.goal)
-        return plan(15, 'After passing the ice, you have too few cards to survive a possible ambush or agenda.')
-    }
+    const ahead = v.run.traversal?.iceAhead ?? Math.max(0, v.run.position - 1)
+    const escape = s && escapeRun(x, s, hand, ahead)
+    if (escape) return escape
     if (hard && v.heist?.job === 'hq' && v.heist.systems?.probe?.live && s && !remote(s) &&
         !x.m.runCard && r.credits < 4 && r.clicks && r.points < 5)
       return plan(15, 'Jack out to collect Ghost Probe and fund a second attack.')

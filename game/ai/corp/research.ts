@@ -9,6 +9,7 @@ import { scoringDefense, serverDefense } from './defense.ts'
 import { contestBank } from '../runEconomy.ts'
 import { centralAccesses } from './agendaRisk.ts'
 import { centralDanger, centralExposure } from './centralAccess.ts'
+import { breaksFundedFinish } from './horizon.ts'
 import { drawCount } from './drawCount.ts'
 import { nextScore } from './recycling.ts'
 import { agendaRoom, defaultServer, findScoringLine, lethalScore, scoringPoints } from './scoring.ts'
@@ -257,6 +258,7 @@ function shuffleSurplus(x: Context, f: Face) {
     if (relief >= 0.15) return plan(36 + relief, 'Shuffle a winning steal out of HQ while R&D is safer.')
     if (relief <= -0.15) return skip
   }
+  if (!refill && surplus && breaksFundedFinish(x, hand, f)) return skip
   // Keep options for the remaining clicks. Only the end-turn hand is capped.
   if (!refill && !surplus && hand.length <= corp.handSize + corp.clicks) return skip
   const lost = finish(x, hand) - finish(x, rest)

@@ -135,6 +135,10 @@ export function observeCards(v: View, m: Memory) {
   }
   function event(e: BoardEvent) {
     observeHand(e)
+    // Keep the actual source even on a redirected run. Remote numbers
+    // are never reused, and the transcript may expire before the next score.
+    if (v.side === 'corp' && e.kind === 'steal' && e.from?.startsWith('remote') && !m.lostRooms?.includes(e.from))
+      (m.lostRooms ??= []).push(e.from)
     if (e.kind === 'reveal' && e.from === 'deck' && e.ids?.length &&
         cardHints[e.source ?? '']?.rdTop && cards[e.ids[0]]?.side === 'corp') {
       // Start triggers resolve in the Corp's chosen order. A private

@@ -106,6 +106,30 @@ When the Corp has Oppo Research and multiple copies of End of the Line in its li
 
 These are short forecasts using visible cards and registered lists. The pilots reconsider the plan at each actual decision. See the [consecutive scores study](bench/worlds2026/contests.md) for human examples, paired games and limits.
 
+### Preparing a scoring server over several turns
+
+After two Corp turns holding multiple agendas without gaining points, fixed Hard [compares preparing the remote, taking income and installing now](ai/corp/horizon.ts). The [schedule](ai/corp/scoreSchedule.ts) tries both orders of two ordinary agendas over the current turn and five more. It reserves the room’s rez cost once, budgets compulsory draws and uses the minimum counters needed before a three-click scoring turn. Offworld Office can fund the next install, Méliès can bring it forward and Midnight-3 can run the Corp out of draws. An optional HQ shuffle can keep the only funded winning pair when HQ is closed. With Flood the Market the Corp can also complete another protected remote while keeping a scoring room free.
+
+The schedule estimates when a score can happen. The decision weighs the points, a possible finish, attacks on the remaining HQ cards and R&D, and the risk on each install. It also checks the Runner’s reply after the first score. Each intervening setup turn can add two credits and up to two unknown cards to the Runner’s grip. The comparison considers up to eight legal starts, assumes the room survives and checks again at the next actual menu. It does not simulate every possible draw, installation or intervening attack. Immediate scoring and dedicated card combinations have separate searches.
+
+A public theft counts against using the same remote again if the current rig or a likely install still makes the steal nearly certain. An immediate score, a spent answer, a threatened HQ loss or a short R&D clock can change that decision. [Deep Dive](ai/corp/splitRuns.ts) adds another way to lose. Hard checks whether three central runs and one or two selections from eight cards fit a shared click and credit budget. Stopping Archives may be cheaper than adding more ice to R&D.
+
+The [Hard Runner](ai/remoteBelief.ts) checks for advanceable decoys and winning Flood scores from zero counters. It [reconsiders a run](ai/runner/escape.ts) after losing cards or credits, before paying a damage toll and before facing lethal ice again. A possible winning steal can justify risking a later response. Start-of-turn income, a transaction and a scored Basalt Spire can fund or recover additional copies of that response. After success, the Runner can draw, keep money or decline an optional install to survive.
+
+### Inspecting a decision
+
+Use [`reviewDecision`](ai.ts) with the deciding seat’s view, pre-decision memory, opposing list and the same private roll as `decide`. It copies memory, collects [estimates](ai/judgment.ts) and runs the same [selection rules](ai/policy.ts). The result keeps each menu grade and reason, the rules that changed the choice and the final pick. When the Corp compares schedules, the trace gives the best sequence for each evaluated start and room, with its score turns, bank, risk, reward and costs of losing or delaying. Turn zero means the current turn. Grades express preferences and are not calibrated win probabilities.
+
+To print the decisions for one public deal to standard error, run from `game/`.
+
+```sh
+WORLDS_2026=1 CORP=nrdb99046 RUNNER=nrdb98898 \
+  JUDGMENT=horizon-pair/nrdb99046/nrdb98898/0 \
+  ./with-bun bun league.ts evaluate horizon-pair 1 new,new
+```
+
+Only the selected deal and current Hard seats with a choice produce these records. Ordinary play keeps no trace. The estimates and menus can reveal the acting seat’s hand. Keep them out of public game logs and opponent views. See the [paired evaluation](bench/worlds2026/preparation.md) for outcomes and limitations.
+
 ### Revealed cards and planning the turn
 
 Each Hard Skirmish pilot [remembers](ai/revealed.ts) up to eight positions at the top of R&D and distinct cards seen in the opposing hand. It reads its own private looks, numbered access choices and public movements. A filtered look can leave gaps. Drawing a known top card moves that information to HQ. Shuffles, ambiguous movements and missing history invalidate the affected knowledge. A rewind restores the observation cursor and the cards together. An opponent’s starting list supplies possible cards and copy counts, never their locations.

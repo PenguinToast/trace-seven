@@ -1,6 +1,7 @@
 import { cards } from '../catalog.ts'
 import model from '../data/belief.json' with { type: 'json' }
 import openModel from '../data/openBelief.json' with { type: 'json' }
+import { advanceable } from '../registry.ts'
 import type { Server, View } from '../types.ts'
 import type { Opponent } from './opponent.ts'
 import { remote } from './shared.ts'
@@ -50,17 +51,22 @@ export function features(v: View, s: Server, seen: Observed = {}) {
 
 // A facedown root competes with the Corp's remaining assets and upgrades.
 // Only use the registered counts less cards accounted for by the Runner.
-function remainingRoots(opponent: Opponent) {
+function remainingRoots(opponent: Opponent, flood?: { advances: number; points: number }) {
   if (!opponent?.list) throw Error('Expected a registered opponent list')
-  let agendas = 0, assets = 0, upgrades = 0, traps = 0
+  let agendas = 0, assets = 0, upgrades = 0, traps = 0, advanceableAlternatives = 0, winningFlood = 0
   for (const id in opponent.list) {
     const card = cards[id], n = opponent.possible(id)
-    if (card.type === 'agenda') agendas += n
+    if (card.type === 'agenda') {
+      agendas += n
+      if (flood && (card.advancement ?? Infinity) <= flood.advances && (card.points ?? 0) >= flood.points)
+        winningFlood += n
+    }
     if (card.type === 'asset') assets += n
     if (card.type === 'upgrade') upgrades += n
+    if ((card.type === 'asset' || card.type === 'upgrade') && advanceable.has(id)) advanceableAlternatives += n
     if (card.subtypes.includes('ambush')) traps += n
   }
-  return { agendas, assets, upgrades, traps }
+  return { agendas, assets, upgrades, traps, advanceableAlternatives, winningFlood }
 }
 
 function listedFeatures(v: View, s: Server, seen: Observed | undefined, counts: ReturnType<typeof remainingRoots>) {
@@ -77,14 +83,39 @@ export function openFeatures(v: View, s: Server, seen: Observed | undefined, opp
   return listedFeatures(v, s, seen, remainingRoots(opponent))
 }
 
-export function openProbability(v: View, s: Server, seen: Observed | undefined, opponent: Opponent) {
-  const counts = remainingRoots(opponent)
+export function assessRemote(v: View, s: Server, seen: Observed | undefined, opponent: Opponent) {
+  const lone = remote(s) && s.root.length === 1 && !s.root[0].id
+  const advanced = lone && !!s.root[0].counters?.advancement
+  // Flood the Market is a double. Allow a second advancement only with
+  // a possible click discount, extra click or two-counter operation.
+  const defended = lone && !advanced && s.ice.length && opponent?.possible('flood_the_market')
+    ? v.servers.filter(t => remote(t) && t.ice.length && t.root.length).length : 0
+  const boost = defended >= 2 && (opponent?.possible('nanomanagement') || opponent?.possible('seamless_launch') ||
+    v.servers.some(t => t.id !== s.id && remote(t) && t.root.some(f =>
+      f.id ? f.id === 'synchrocyclotron' && !f.suppressed : opponent?.possible('synchrocyclotron'))))
+  const counts = remainingRoots(opponent, defended >= 2
+    ? { advances: defended + (boost ? 2 : 1), points: v.corp.goal - v.corp.points } : undefined)
+  const modeled = probability(listedFeatures(v, s, seen, counts))
+  const { agendas, assets, upgrades, advanceableAlternatives, winningFlood } = counts
+  let estimate = modeled
   // Only an agenda, asset or upgrade can occupy a remote root. Counters
   // alone prove nothing: Mitosis can place them even on an ordinary asset.
-  if (v.side === 'runner' && remote(s) && counts.agendas && !counts.assets && !counts.upgrades &&
+  if (remote(s) && agendas && !assets && !upgrades &&
       s.root.filter(f => !f.id).length === 1 && s.root.every(f => !f.id || cards[f.id].type === 'upgrade'))
-    return 1
-  return probability(listedFeatures(v, s, seen, counts))
+    estimate = 1
+  // Charlotte and other advanceable roots compete with agendas. Leave
+  // room to take a payable central steal before spending on this check.
+  else if (advanced && advanceableAlternatives)
+    estimate = Math.min(modeled, agendas / (agendas + advanceableAlternatives))
+  // Avoid chasing every asset in a wide board. Count only the agendas
+  // that could end the game from zero counters next turn.
+  else if (winningFlood)
+    estimate = Math.max(modeled, winningFlood / (agendas + assets + upgrades))
+  return { modeled, estimate, ...counts }
+}
+
+export function openProbability(v: View, s: Server, seen: Observed | undefined, opponent: Opponent) {
+  return assessRemote(v, s, seen, opponent).estimate
 }
 
 // Small MLP fit using supervised targets from local simulations. Training

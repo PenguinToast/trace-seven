@@ -1,6 +1,6 @@
 import { cards } from '../../catalog.ts'
 import { bakerRoute, extraCosts, hqSample, makeRoom, nextTurn } from './accessBudget.ts'
-import { splitDanger } from './splitRuns.ts'
+import { deepDive, splitDanger } from './splitRuns.ts'
 import { cardHints } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -95,6 +95,12 @@ function forecast(x: Context, pile: Pile, removed?: Face): Exposure {
 
   const best = empty()
   const possible = new Map<string, Exposure>()
+  const dive = pile === 'rd' && deepDive(x)
+  if (dive) {
+    const line = { distinct: Math.min(size, 8), hit: dive.hit, win: dive.win }
+    if (opp.held?.includes('deep_dive')) Object.assign(best, line)
+    else possible.set('deep_dive', line)
+  }
   const access = [...rig, runner.identity].filter(f => !f.suppressed && cardHints[f.id!]?.access)
   const paid = access.find(f => cardHints[f.id!]?.access?.server === pile && cardHints[f.id!]?.access?.cost && f.hosted?.length)
   const bonusCost = paid ? cardHints[paid.id!]?.access?.cost ?? 0 : 0

@@ -49,6 +49,8 @@ export interface Memory {
   marks?: Record<string, string>
   bankhar?: string
   installedHQ?: boolean
+  lostRooms?: string[]
+  hqFlood?: { turn: number; count: number; points: number }
   lastPurge?: number
   orderedDraw?: { source: string; cards: string[] }
   mirrorActions?: string[]
@@ -122,6 +124,17 @@ function observeRun(x: Context, m: Memory) {
   }
 }
 
+// Count distinct turns spent holding multiple agendas without scoring.
+// Drawing out of a thin hand later in the same turn still counts.
+function observeFlood(v: View, m: Memory) {
+  const { turn, corp } = v
+  const prior = m.hqFlood
+  if (prior && (prior.points !== corp.points || prior.turn < turn - 1)) delete m.hqFlood
+  if (v.active !== 'corp' || v.phase !== 'action' || m.hqFlood?.turn === turn) return
+  if (corp.hand.filter(isAgenda).length >= 2)
+    m.hqFlood = { turn, points: corp.points, count: (m.hqFlood?.count ?? 0) + 1 }
+}
+
 export function observeDecision(view: View, difficulty: Difficulty | number, m: Memory, opponentList?: OpponentList, skirmish = true): Context {
   if (view.side === 'runner' && view.phase === 'action') m.seen = observe(view, m.seen)
   if (skirmish && !view.heist && !view.mission && opponentList && (difficulty === 'hard' || difficulty === 2))
@@ -130,6 +143,7 @@ export function observeDecision(view: View, difficulty: Difficulty | number, m: 
   if (view.side === 'corp') m.corpStyle ??= corpStyle(view)
   const x = context(view, difficulty, m, opponentList, skirmish)
   if (x.opponent) m.shown = x.opponent.seen
+  if (x.opponent?.list && view.side === 'corp') observeFlood(x.v, m)
   if (view.side === 'runner') observeRun(x, m)
   return x
 }

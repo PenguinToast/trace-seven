@@ -15,7 +15,7 @@ import { virusLists } from './bench/virusLists.ts'
 import { worlds2026 } from './bench/worlds2026.ts'
 import { cards, validate, type Deck } from './catalog.ts'
 import { createHash } from 'node:crypto'
-import { choose, decide, type Memory } from './ai.ts'
+import { choose, decide, reviewDecision, type Memory } from './ai.ts'
 import { policyRoll } from './policyRoll.ts'
 import { choose as guarded } from './bench/guarded.ts'
 import { choose as old } from './bench/previous.ts'
@@ -226,13 +226,20 @@ for (const c of corp)
                 }
               }
             }
+            const pilot = v.side === 'corp' ? left : right
+            const opposing = v.side === 'corp' ? rightDeck : leftDeck
+            const roll = policyRoll(seed, v, aiSalt)
+            if (pilot === 'new' && process.env.JUDGMENT === seed && v.actions.length > 1) {
+              const evidence = reviewDecision(v, 'hard', mem[v.side], opposing.cards, true, roll)
+              console.error(JSON.stringify({ variant, step: steps, turn: v.turn, side: v.side, ...evidence }))
+            }
             const key = policy(
-              v.side === 'corp' ? left : right,
+              pilot,
               v.side === 'corp' ? i : Math.floor(i / 3),
               v,
               mem[v.side],
-              v.side === 'corp' ? rightDeck : leftDeck,
-              policyRoll(seed, v, aiSalt),
+              opposing,
+              roll,
               adaptive[v.side]?.tier,
               optional,
             )

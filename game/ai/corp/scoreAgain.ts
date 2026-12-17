@@ -8,6 +8,7 @@ import { centralExposure } from './centralAccess.ts'
 import { winningContest } from './contest.ts'
 import { revealRisk } from './revealRisk.ts'
 import { agendaRoom, findScoringLine, incomeOnAdvance, scoringPoints } from './scoring.ts'
+import { scoreIncome } from './scoreSchedule.ts'
 import { immediateIncome } from './turnAssets.ts'
 
 // Find the fewest advances now that let the Corp score, install again
@@ -29,7 +30,7 @@ export function nextScore(x: Context, s: Server, first: Face, install = false) {
   const roots = x.roots.filter(t => t !== first)
   const start = { ...x, v: { ...v, phase: 'start-window' as const } }
   const income = roots.reduce((n, t) => n + (t.rezzed && !t.suppressed ? immediateIncome(start, t) : 0), 0)
-  const payout = first.id === 'offworld_office' ? 7 : first.id === 'greenmail' ? 2 : 0
+  const payout = scoreIncome(first)
   const launches = c.hand.filter(t => t.id === 'seamless_launch')
   for (let now = 0; now <= c.clicks - Number(install) && now < left(first); now++) {
     const rest = left(first) - now

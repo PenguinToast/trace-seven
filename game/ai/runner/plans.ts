@@ -15,6 +15,26 @@ import { run } from './runs.ts'
 import { installedProgram, suitable } from './targets.ts'
 import { counters, has, isAgenda, plan, type Pick, remote, spec } from '../shared.ts'
 
+// On the last Corp click, compare damage prevention with funding the
+// next attack. Don't assume any particular card survives random damage.
+// Give the paying line three basic income clicks before ruling it out.
+export function saveForWinningRun(x: Context, damage: number, price: number) {
+  const { v } = x, r = v.runner, need = r.goal - r.points
+  if (!x.opponent?.list || v.active !== 'corp' || v.corp.clicks || r.hand.length < damage) return false
+  const sites = v.servers.filter(s => pointsInReach(x, s) >= need && s.ice.every(f => f.rezzed))
+  if (!sites.length) return false
+  const next = { ...x, m: { ...x.m, success: false, reached: {}, runs: {} } }
+  function wins(hand: Face[], credits: number, clicks: number) {
+    const state: Context = { ...next, v: { ...v, phase: 'action', active: 'runner',
+      successfulRun: undefined, runner: { ...r, hand, credits, clicks } } }
+    return sites.some(s => (run(state, s).prize ?? 0) >= need)
+  }
+  if (!wins([], r.credits, 4)) return false
+  for (let bank = 0; bank <= 3; bank++)
+    if (wins(r.hand, r.credits - price + bank, 4 - bank)) return false
+  return true
+}
+
 function swapPriority(x: Context, server: Server) {
   if (server.id === 'rd') return has(x.v.rig, 'conduit') ? 4 : 2
   if (server.id === 'hq') return hqDensity(x) >= 1 / 3 ? 5 : has(x.v.rig, 'docklands_pass') ? 3 : 1.8

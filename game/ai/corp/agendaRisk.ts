@@ -28,6 +28,33 @@ function remaining(v: View, affordable?: (id: string) => boolean, known?: readon
   return points
 }
 
+// Deep Dive reveals eight but offers only the best one or two steals.
+// Count samples by their highest-ranked unknown agendas. Once the second
+// is fixed, any lower-ranked cards can fill the rest of the sample.
+export function divePrizes(v: View, top: readonly string[], picks: number, eligible: (id: string) => boolean) {
+  const known = top.slice(0, 8).filter(Boolean)
+  const fixed = known.filter(id => cards[id].type === 'agenda' && eligible(id)).map(id => stealValue(id))
+  const size = v.corp.deck - top.filter(Boolean).length
+  const draws = Math.min(8, v.corp.deck) - known.length
+  const points = (remaining(v, eligible, top) ?? []).sort((a, b) => b - a)
+  const blanks = size - points.length
+  const total = combinations(size, draws)
+  const tail = Array<number>(v.runner.goal - v.runner.points + 1).fill(0)
+  function count(ways: number, first = 0, second = 0) {
+    if (!ways) return
+    const best = [...fixed, first, second].sort((a, b) => b - a)
+    const prize = best[0] + (picks === 2 ? best[1] : 0)
+    for (let k = 1; k < tail.length && k <= prize; k++) tail[k] += ways
+  }
+  count(combinations(blanks, draws))
+  for (let i = 0; i < points.length; i++) {
+    count(combinations(picks === 1 ? size - i - 1 : blanks, draws - 1), points[i])
+    if (picks === 2) for (let j = 0; j < i; j++)
+      count(combinations(size - i - 1, draws - 2), points[j], points[i])
+  }
+  return tail.map((ways, k) => k ? ways / total : 1)
+}
+
 // Conditional on a normal breach and the Runner taking every eligible agenda.
 // In a payment window an unaffordable card still occupies a draw.
 // Count unordered samples without replacement. Several smaller agendas

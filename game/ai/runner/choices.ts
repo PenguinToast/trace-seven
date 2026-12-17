@@ -7,15 +7,17 @@ import { backupDraw, dangerousAssets, systemReady, upgradeValue } from './system
 import { cashEvents } from '../traits.ts'
 import { classes, encounterInstallCost, planBreak, price, subDanger, supports } from '../encounters.ts'
 import { batchValue, discardInstallValue, setupReason, installValue } from './cards.ts'
-import { canRefreshIncome, programFits, spentIncome, worthProgramDiscount } from './programs.ts'
+import { canRefreshIncome, programFits, programPrice, spentIncome, worthProgramDiscount } from './programs.ts'
 import { prepChoice } from './heist.ts'
-import { canRecharge, lethalCore, padma } from './core.ts'
+import { canRecharge, coreCost, lethalCore, padma } from './core.ts'
 import { centralPrizes, opensWinningRun, remainingFee } from './prizes.ts'
 import { run } from './runs.ts'
+import { escapeRun } from './escape.ts'
+import { saveForWinningRun } from './plans.ts'
 import { decoderPassTag, fundedDecoder, saveBypass } from './ice.ts'
 import { pinholePick } from './pinhole.ts'
 import { remoteDenial } from './denial.ts'
-import { afterSteal, ambushBuffer, canPayDamageToll, centralRisk, encounterBudget, exposedAgenda, installedTrashDamage, lethalTagOperation, matchingDepth, payToll, possibleStealThreat, responseRisk, runShield, scoreDamage, scoreExposure, stealDamage, successHitRisk, tagDamage, valuable, winningArchives } from './targets.ts'
+import { afterSteal, ambushBuffer, canPayDamageToll, canRecover, centralRisk, encounterBudget, exposedAgenda, installedTrashDamage, lethalTagOperation, matchingDepth, payToll, possibleStealThreat, responseRisk, runShield, scoreDamage, scoreExposure, stealDamage, successHitRisk, tagDamage, upgradeDamage, valuable, winningArchives } from './targets.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, stealValue, strength, threat } from '../shared.ts'
 
 function remainingRisk(x: Context) {
@@ -62,6 +64,7 @@ function passSkunkworks(x: Context, a: Action) {
 
 function accessChoice(x: Context, a: Action, source: string) {
   const { v } = x, r = v.runner
+  const more = v.accessing && (v.accessing.total ?? 0) > v.accessing.index
   if (a.access === 'steal') {
     if (x.opponent?.list && r.points + stealValue(source, v.accessing?.from === 'archives') < r.goal &&
         v.actions.some(t => t.access === 'leave')) {
@@ -69,7 +72,8 @@ function accessChoice(x: Context, a: Action, source: string) {
       const after = afterSteal(x, r.clicks - (cardHints[source]?.stealCost?.clicks ?? 0), cash)
       const site = x.server(v.accessing?.from)
       const hand = r.hand.length - (site && has(site.root, 'daniela_jorge_inacio') ? 2 : 0)
-      if (hand < stealDamage(x, source) + scoreDamage(x) + after.damage)
+      const remaining = site && more ? upgradeDamage(x, site, after.clicks) : 0
+      if (hand < stealDamage(x, source) + scoreDamage(x) + after.damage + remaining)
         return plan(-50, 'Decline the extra cost when stealing would flatline you.')
     }
     return plan(25, source === 'offworld_office'
@@ -96,6 +100,12 @@ function accessChoice(x: Context, a: Action, source: string) {
         x.roots.some(f => f.uid === v.focus?.uid)) {
       const damage = x.opponent?.list ? installedTrashDamage(x)
         : x.roots.filter(f => f.id === 'hostile_architecture' && f.rezzed).length * 2
+      if (x.opponent?.list && source === 'daniela_jorge_inacio' && !a.accessSource) {
+        const site = x.server(v.accessing?.from)
+        const remaining = site && more ? upgradeDamage(x, site, r.clicks) : 0
+        if (r.hand.length - 2 < damage + remaining)
+          return plan(-50, 'Keep the two cards needed to survive the rest of the breach.')
+      }
       if (r.hand.length - gripCost + backupDraw(v) < damage)
         return plan(-50, 'Trashing an installed card could let Hostile Architecture flatline you.')
     }
@@ -462,6 +472,9 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   }
   const source = v.focus?.id ?? ''
   const id = f?.id ?? a.id ?? ''
+  const hit = cardHints[source]?.successDamage
+  if (hit && a.answer === false && saveForWinningRun(x, hit.damage, hit.preventCost))
+    return plan(15, 'Take survivable damage to keep the winning steal affordable next turn.')
   if (source === 'hermes' && f && x.opponent?.list) return returnToHQ(x, f)
   if (source === 'pinhole_threading' && a.pickPurpose === 'access' && f && x.opponent?.list)
     return pinholePick(x, f)
@@ -469,7 +482,7 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   if (x.opponent?.list && extraCost && v.run?.phase === 'breach' && a.answer !== undefined &&
       encounterBudget(v) - extraCost < remainingFee(x))
     return plan(a.answer ? -1 : 5, 'Save the credits needed to steal an agenda.')
-  if (x.opponent?.list && a.pickPurpose === 'access' && cardHints[id]?.optional?.kind === 'ambush' &&
+  if (x.opponent?.list && a.pickPurpose === 'access' && (id === 'ganked' || cardHints[id]?.optional?.kind === 'ambush') &&
       cards[id].type === 'upgrade') return plan(-1, 'Take the agenda before a damaging upgrade can consume your remaining clicks.')
   if (x.opponent?.list && a.pickPurpose === 'mode' && typeof a.mode === 'number' && !source) {
     const limit = cardHints[v.runSource?.id ?? '']?.matchCostLimit
@@ -498,8 +511,15 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
     return value ? plan(20 + value.score, 'Take an agenda you can steal from the set-aside cards.') : skip
   }
   // Mutual Favor sets the revealed breaker aside before offering the install.
-  if (cardHints[source]?.findBreaker && a.answer && lethalCore(r, r.other.at(-1)?.id ?? '', false))
-    return plan(-200, 'Take the breaker into your grip until you can survive its install effect.')
+  if (cardHints[source]?.findBreaker && a.answer) {
+    const id = r.other.at(-1)?.id
+    if (id && lethalCore(r, id, false))
+      return plan(-200, 'Take the breaker into your grip until you can survive its install effect.')
+    if (id && x.opponent?.list && (x.m.success || v.successfulRun) &&
+        !canRecover(x, r.hand.length - coreCost(id), r.credits - programPrice(v, id), r.clicks) &&
+        canRecover(x, r.hand.length + 1, r.credits, r.clicks))
+      return plan(-50, 'Keep the breaker in your grip and save the install cost to survive the Corp’s response.')
+  }
   if (cardHints[source]?.approachToll && a.pickPurpose === 'mode')
     return passSkunkworks(x, a)
   if (v.heist?.job === 'hq' && v.heist.systems && source === 'nightmare_archive' && a.pickPurpose === 'mode') {
@@ -511,10 +531,13 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   }
   const effect = a.subEffect
   const s = x.server(v.run?.server)
-  if (s && v.run && a.mode === 'damage' && effect?.damage && v.actions.some(t => t.subEffect?.end))
-    return canPayDamageToll(x, s, x.m.runCard ?? '', r.hand.length - effect.damage, runShield(x), v.run.position > 1)
+  if (s && v.run && a.mode === 'damage' && effect?.damage && v.actions.some(t => t.subEffect?.end)) {
+    const hand = r.hand.length - effect.damage
+    return canPayDamageToll(x, s, x.m.runCard ?? '', hand, runShield(x), v.run.position > 1) &&
+      !(x.opponent?.list && v.run.position === 1 && escapeRun(x, s, hand, 0))
       ? plan(1, 'Stay in the run.')
       : plan(-50, 'Avoid a damage toll that leaves too few cards for a safe breach.')
+  }
   if (x.hard && s) {
     if (effect?.damage && centralRisk(x, s, r.hand.length - effect.damage, x.m.runCard ?? '') === 'steal')
       return plan(-50, 'Avoid a damage toll that leaves too few cards for a safe breach.')
@@ -524,7 +547,8 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   }
   if (effect?.damage && r.hand.length + (v.run ? runShield(x) : 0) < effect.damage + (x.hard ? remainingRisk(x) : 0))
     return plan(-50, 'Avoid damage that could leave too few cards to survive this run.')
-  if (a.mode === 'end' || effect?.end) return plan(-2, 'Prefer to keep the run going.')
+  if (a.mode === 'end' || effect?.end)
+    return plan(-2, x.opponent?.list ? 'End the run if the cost of continuing is too high.' : 'Prefer to keep the run going.')
   if (effect?.tag || ((a.creditCost || a.clickCost) && v.actions.some(t => t.subEffect?.tag))) {
     if (v.active === 'corp' && !r.tags && cardHints[source]?.avoidSuccessTag && v.corp.clicks &&
         v.corp.hand.length && lethalTagOperation(x, r.hand.length, v.corp.credits + v.corp.clicks - 1))
