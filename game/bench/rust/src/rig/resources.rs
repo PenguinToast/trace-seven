@@ -59,42 +59,19 @@ pub(crate) fn during_encounter(g: &mut Game) -> Result<bool, &'static str> {
     if !matches!(g.phase, Phase::Response | Phase::EncounterChoice) {
         return Err("Unsupported simultaneous install during encounter");
     }
-    during_run(g, Phase::EncounterIce)
-}
-
-pub(crate) fn during_run(g: &mut Game, resume: Phase) -> Result<bool, &'static str> {
-    if !g.rig.shelter_pending {
-        return Ok(false);
-    }
-    g.rig.shelter_pending = false;
-    offer(g)?;
-    if g.phase != Phase::RigChoice {
-        return Ok(false);
-    }
-    g.rig.shelter_run = Some(resume);
+    crate::servers::AfterInstall::Encounter.begin(g)?;
     Ok(true)
 }
 
-/// The card moved out of Ob's search and is installed but not rezzed yet.
-/// Resolve the installation listeners before returning to the free rez.
-pub(crate) fn during_ob(
-    g: &mut Game,
-    ob: crate::identity::ob::Offer,
-) -> Result<bool, &'static str> {
-    if !g.rig.shelter_pending {
-        return Ok(false);
+pub(crate) fn during_approach(g: &mut Game) -> Result<(), &'static str> {
+    if g.rig.shelter_pending {
+        crate::servers::AfterInstall::Approach.begin(g)?;
     }
-    if g.run.is_some() || g.rig.shelter_ob.is_some() {
-        return Err("Unsupported Ob Shelter install during a run");
-    }
-    g.rig.shelter_pending = false;
-    offer(g)?;
-    if g.phase != Phase::RigChoice {
-        return Ok(false);
-    }
-    g.identity.ob = None;
-    g.rig.shelter_ob = Some(ob);
-    Ok(true)
+    Ok(())
+}
+
+fn install_phase(g: &Game) -> Phase {
+    crate::reactions::install_parent(g).map_or(Phase::Response, |p| p.phase())
 }
 
 /// The active Corp resolves its install reactions before the Runner.
@@ -244,7 +221,7 @@ pub(super) fn resolve(g: &mut Game, slot: usize, a: Action) -> Result<(), &'stat
                 if crate::encounter::reactions::grip_trash(
                     g,
                     heap,
-                    crate::encounter::Resume::Shelter(g.rig.shelter_run.unwrap_or(Phase::Response)),
+                    crate::encounter::Resume::Shelter(install_phase(g)),
                 )? {
                     return Ok(());
                 }
@@ -279,7 +256,7 @@ pub(crate) fn store(g: &mut Game, slot: usize) -> Result<(), &'static str> {
 }
 
 pub(crate) fn after_mill(g: &mut Game) -> Result<(), &'static str> {
-    let phase = g.rig.shelter_run.unwrap_or(Phase::Response);
+    let phase = install_phase(g);
     super::draw::then(g, 1, phase, resume_install)
 }
 
@@ -287,19 +264,8 @@ pub(super) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
     if crate::reactions::current(g, "install") {
         return crate::reactions::resume(g);
     }
-    if let Some(phase) = g.rig.shelter_run.take() {
-        if phase == Phase::EncounterIce {
-            return crate::encounter::resume_install(g);
-        }
-        g.side = Side::Corp;
-        g.phase = phase;
-        return Ok(());
-    }
     g.side = Side::Corp;
     g.phase = Phase::Response;
-    if let Some(ob) = g.rig.shelter_ob.take() {
-        return crate::identity::ob::after_install(g, ob);
-    }
     if crate::corp::agendas::powers(g) {
         return crate::corp::agendas::after_install(g);
     }

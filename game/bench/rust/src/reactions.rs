@@ -370,6 +370,7 @@ enum Continuation {
     },
     Return(Finish),
     EffectRez(crate::effects::rez::Pending),
+    Install(crate::servers::AfterInstall),
     Ob(crate::identity::ob::Offer),
     ObTrash(crate::identity::ob::Offer),
     Restore {
@@ -414,6 +415,16 @@ impl Window {
         Self {
             interrupted: Some((g.phase, g.side)),
             ..Self::new(event, phase, finish)
+        }
+    }
+
+    pub(crate) fn install(after: crate::servers::AfterInstall) -> Self {
+        Self {
+            event: "install",
+            phase: Phase::RootChoice,
+            after: Continuation::Install(after),
+            interrupted: None,
+            pending: Vec::new(),
         }
     }
 
@@ -786,6 +797,19 @@ pub(crate) fn suspended_access(g: &Game) -> bool {
     })
 }
 
+pub(crate) fn install_parent(g: &Game) -> Option<crate::servers::AfterInstall> {
+    let frame = g
+        .reactions
+        .0
+        .iter()
+        .rev()
+        .find(|f| f.window.event == "install")?;
+    match frame.window.after {
+        Continuation::Install(parent) => Some(parent),
+        _ => None,
+    }
+}
+
 pub(crate) fn ob_trash(g: &Game) -> Option<crate::identity::ob::Offer> {
     match g.reactions.0.last()?.window.after {
         Continuation::ObTrash(offer) => Some(offer),
@@ -1042,6 +1066,7 @@ fn dispatch(g: &mut Game, mut frame: Frame) -> Result {
         }
         Continuation::AccessTrash { id, draw, finish } => finish(g, id, draw),
         Continuation::EffectRez(effect) => effect.resume(g),
+        Continuation::Install(after) => after.resume(g),
         Continuation::Ob(offer) | Continuation::ObTrash(offer) => {
             crate::identity::ob::resume(g, offer)
         }

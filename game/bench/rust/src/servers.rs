@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use std::sync::LazyLock;
 
 mod installs;
+pub(crate) use installs::AfterInstall;
 pub(crate) mod roots;
 
 pub type Site = (&'static str, bool, usize);
