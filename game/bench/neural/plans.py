@@ -1,8 +1,10 @@
 """Measure one Runner plan per deal against the same frozen policies.
 
 Each triple plays out normally, attacks a protected advanced remote now, or
-installs a breaker and tries that remote on the next main action. The first
-eligible menu is selected before consulting the policy draw. No PPO data.
+installs a breaker and tries that remote on the next main action. With
+--install-only, the middle arm installs the same breaker and continues
+normally. The first eligible menu is selected before consulting the policy
+draw. No PPO data.
 """
 import argparse
 from collections import Counter
@@ -24,6 +26,7 @@ from wire import words
 from workers import WorkerPool, rollout
 
 ARMS = ('baseline', 'attack', 'install')
+INSTALL_ARMS = ('baseline', 'install_only', 'install')
 TYPES = ('fracter', 'decoder', 'killer')
 
 
@@ -140,8 +143,9 @@ def follow(event, row, sampled):
 
 class Triples(Twins):
     """Use the paired driver's wire routing. Job IDs are distinct even on a shared deal."""
-    def __init__(self, driver, jobs, seed, breakers):
+    def __init__(self, driver, jobs, seed, breakers, *, install_only=False):
         super().__init__(driver, jobs, seed, 'plans', breakers)
+        self.install_only = install_only
         if len(jobs) % 3 or any(jobs[i] != jobs[i-i%3] for i in range(len(jobs))):
             raise ValueError('Expected three identical jobs per deal')
 
@@ -154,6 +158,13 @@ class Triples(Twins):
             i = item['i']
             root = i - i % 3
             if root in self.events:
+                # Both installs must share every intervening choice, including
+                # Corp reactions, up to and including the second policy draw.
+                if self.install_only and i != root and self.events[root]['follow'] != 'forced-run':
+                    other = positions.get(root + (2 if i == root+1 else 1))
+                    if (other is None or batch[other]['side'] != item['side']
+                            or batch[other]['row'] != item['row'] or answers[other] != move):
+                        raise ValueError('Divergent installation histories before the run override')
                 continue
             if not all(k in positions for k in range(root, root+3)):
                 raise ValueError('Triple split before decision')
@@ -180,7 +191,7 @@ class Triples(Twins):
                 event.update(prefix=h.hexdigest(), sampled=int(move), kind=int(unpack(row)[2][move, 1]))
                 self.events[root] = event
                 started.add(root)
-                reply[positions[root+1]] = event['attack']
+                reply[positions[root+1]] = event['install' if self.install_only else 'attack']
                 reply[positions[root+2]] = event['install']
         # The ordering of requests is irrelevant. Never evaluate the second
         # instruction on the very row on which the plan was selected.
@@ -206,13 +217,18 @@ class Triples(Twins):
             if event and event['follow'] is None:
                 event['follow'] = 'game-ended' if triple[2].get('winner') else 'incomplete'
             outcomes = {}
-            for arm, game in zip(ARMS, triple, strict=True):
+            arms = INSTALL_ARMS if self.install_only else ARMS
+            for arm, game in zip(arms, triple, strict=True):
                 outcomes[arm] = {k: game.get(k) for k in ('winner', 'steps', 'reason')}
                 unchanged = (not event or (arm == 'attack' and event['sampled'] == event['attack'])
+                             or (arm == 'install_only' and event['sampled'] == event['install'])
                              or (arm == 'install' and event['sampled'] == event['install']
                                  and event['follow'] != 'forced-run'))
                 if unchanged and outcomes[arm] != outcomes['baseline']:
                     raise ValueError('Unchanged game diverged')
+            if (self.install_only and event and event['follow'] != 'forced-run'
+                    and outcomes['install_only'] != outcomes['install']):
+                raise ValueError('Identical installation continuations diverged')
             yield dict(index=self.jobs[i]['index'], lists=triple[0]['lists'], event=event, **outcomes)
 
 
@@ -235,8 +251,12 @@ def comparison(data, arm, reference):
 def report(data):
     if not data or len({r['index'] for r in data}) != len(data):
         raise ValueError('Missing or repeated deal')
+    arms = INSTALL_ARMS if 'install_only' in data[0] else ARMS
+    middle = arms[1]
+    if any(('install_only' in r) == ('attack' in r) or middle not in r for r in data):
+        raise ValueError('Mixed or missing comparison arms')
     eligible = [r for r in data if r['event']]
-    invalid = [r['index'] for r in data if any(r[a]['winner'] not in ('corp', 'runner') for a in ARMS)]
+    invalid = [r['index'] for r in data if any(r[a]['winner'] not in ('corp', 'runner') for a in arms)]
     out = dict(triples=len(data), eligible=len(eligible), ineligible=len(data)-len(eligible), invalid=invalid)
     for key, rows in [('all', data), ('eligible_only', eligible),
                       *((s, [r for r in eligible if r['event']['stratum'] == s])
@@ -248,8 +268,8 @@ def report(data):
         group = dict(deals=len(rows), baseline_moves=dict(counts), follow=dict(followed),
                      fallback=len(plans)-followed['forced-run']-followed['sampled-run'])
         if not invalid:
-            group['wins'] = {a: sum(r[a]['winner'] == 'runner' for r in rows) for a in ARMS}
-            for a, b in [('install', 'attack'), ('install', 'baseline'), ('attack', 'baseline')]:
+            group['wins'] = {a: sum(r[a]['winner'] == 'runner' for r in rows) for a in arms}
+            for a, b in [('install', middle), ('install', 'baseline'), (middle, 'baseline')]:
                 group[f'{a}_vs_{b}'] = comparison(rows, a, b)
         out[key] = group
     return out
@@ -270,6 +290,7 @@ def collect(args):
     torch.manual_seed(args.seed)
     spec = schema(2, args.runtime)
     nets, parents = {}, {}
+    install_only = getattr(args, 'install_only', False)
     for pilot, path in [('net', args.checkpoint), ('past', args.past)]:
         nets[pilot], checkpoint = load(path, spec, args.device)
         meta = checkpoint['metadata']
@@ -298,7 +319,7 @@ def collect(args):
             def simulator(*params):
                 nonlocal triples
                 with rollout(*params) as driver:
-                    triples = Triples(driver, jobs, args.deals, breakers)
+                    triples = Triples(driver, jobs, args.deals, breakers, install_only=install_only)
                     yield triples
 
             games, paths = play(config, jobs, nets, sample=True, record=False, pool=pool, simulator=simulator)
@@ -311,6 +332,8 @@ def collect(args):
     result = dict(config=config, parents=parents, seed=args.seed, seconds=perf_counter()-started,
                   script=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), encoder=spec['encoder'],
                   device=args.device, torch=str(torch.__version__), data=data, summary=summary)
+    if install_only:
+        result['install_only'] = True
     with args.out.open('x', encoding='utf8') as f:
         json.dump(result, f)
     return summary
@@ -328,6 +351,8 @@ if __name__ == '__main__':
     p.add_argument('--device', default='cpu', choices=('cpu', 'cuda'))
     p.add_argument('--deals', default='plans-a')
     p.add_argument('--seed', type=int, default=717)
+    p.add_argument('--install-only', action='store_true',
+                   help='Replace the immediate attack arm with the same installation followed by normal play')
     summary = collect(p.parse_args())
     print(json.dumps(summary))
     if summary['invalid']:

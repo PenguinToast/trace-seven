@@ -121,6 +121,53 @@ class DriverTests(unittest.TestCase):
         self.assertRaises(ValueError, self.triples.send, 0, [0]*2)
         self.assertFalse(self.sent)
 
+    def start_install_comparison(self, sampled=0):
+        self.triples = Triples(self.triples.driver, [dict(index=9)]*3, 'test', BREAKERS, install_only=True)
+        self.batch([2, 0, 1])
+        self.triples.send(0, [sampled]*3)
+        self.assertEqual(self.sent[-1], [2, sampled, 2])
+
+    def test_both_install_then_only_the_plan_changes_the_second_click(self):
+        self.start_install_comparison()
+        self.batch([2, 1], 'corp')
+        self.triples.send(0, [1, 1])
+        self.assertEqual(self.sent[-1], [1, 1])
+        self.batch([2, 1], installed=True)
+        self.triples.send(0, [1, 1])
+        self.assertEqual(self.sent[-1], [2, 1])
+        self.batch([2], installed=True)
+        self.triples.send(0, [0])
+        self.assertEqual(self.sent[-1], [0])
+        win = dict(lists=['a', 'b'], winner='runner', steps=120)
+        loss = dict(win, winner='corp')
+        row, = self.triples.results([loss, loss, win])
+        summary = report([row])['all']
+        self.assertEqual(summary['wins'], {'baseline': 0, 'install_only': 0, 'install': 1})
+        self.assertEqual(summary['install_vs_install_only']['gained'], 1)
+        self.assertEqual(summary['install_only_vs_baseline']['pp'], 0.)
+        self.assertNotIn('attack', row)
+        self.assertRaises(ValueError, report, [row, dict(row, index=10, attack=win)])
+
+    def test_install_history_matches_until_override_and_without_an_override(self):
+        self.start_install_comparison()
+        self.batch([2, 1], 'corp')
+        self.assertRaises(ValueError, self.triples.send, 0, [0, 1])
+        self.batch([1], installed=True)
+        self.assertRaises(ValueError, self.triples.send, 0, [0])
+        self.batch([1, 2], installed=True)
+        self.triples.send(0, [2, 2])
+        win = dict(lists=['a', 'b'], winner='runner', steps=120)
+        loss = dict(win, winner='corp')
+        self.assertRaises(ValueError, list, self.triples.results([loss, win, loss]))
+        row, = self.triples.results([loss, win, win])
+        self.assertEqual(row['event']['follow'], 'sampled-run')
+        self.start_install_comparison(sampled=2)
+        self.batch([1, 2], installed=True)
+        self.triples.send(0, [0, 0])
+        self.assertRaises(ValueError, list, self.triples.results([loss, win, win]))
+        row, = self.triples.results([loss, loss, win])
+        self.assertEqual(row['event']['follow'], 'forced-run')
+
     def test_unchanged_and_failed_second_clicks_stay_in_denominator(self):
         win = dict(lists=['a', 'b'], winner='runner', steps=120)
         loss = dict(win, winner='corp')
