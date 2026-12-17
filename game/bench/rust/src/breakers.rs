@@ -59,7 +59,7 @@ pub(crate) enum PendingBreak {
         rig: Option<usize>,
         trashed: Option<CardId>,
         remaining: u16,
-        optional: bool,
+        prior: SubMask,
     },
     Fund(Payment),
     Exchange(usize),
@@ -313,9 +313,8 @@ fn spend_counters(g: &mut Game, slot: usize, batch: u16, full: bool) -> Result<(
         _ => return Err("Invalid counter break"),
     }
     if full {
-        while live(current(g)) != 0 {
-            let sub = live(current(g)).trailing_zeros() as u8;
-            mark_break(g, Some(slot), sub);
+        for _ in 0..activations {
+            automatic_break(g, slot, batch);
         }
     } else {
         manual(g, Some(slot), batch);
@@ -406,7 +405,7 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
         Some(PendingBreak::Select {
             rig,
             trashed,
-            optional,
+            prior,
             ..
         }) => {
             let e = current(g);
@@ -422,7 +421,7 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
                     });
                 }
             }
-            if optional {
+            if e.broken != prior {
                 emit(Action {
                     mode: Some("done"),
                     ..choice
@@ -689,9 +688,6 @@ fn mark_break(g: &mut Game, slot: Option<usize>, i: u8) {
             slot.is_some_and(|i| programs::matches(g.rig.pieces[i].id, "decoder"));
     }
     let printed = i >= before && i < current(g).count - current(g).after;
-    if printed && card(current(g).ice).id == "gold_farmer" {
-        crate::rig::credits::corp_loss(g, 1);
-    }
     if printed
         && card(current(g).ice).id == "hammer"
         && !slot.is_some_and(|i| programs::matches(g.rig.pieces[i].id, "killer"))
@@ -699,10 +695,39 @@ fn mark_break(g: &mut Game, slot: Option<usize>, i: u8) {
         current_mut(g).non_killer = true;
     }
     g.run.as_mut().unwrap().broke = true;
+}
+
+// A manual target is visibly broken immediately. The break and full-break
+// reactions wait for the whole activation, including an optional Done.
+fn finish_break(g: &mut Game, slot: Option<usize>, prior: SubMask) {
+    let e = current(g);
+    let losses = if card(e.ice).id == "gold_farmer" {
+        (e.broken & !prior & !granted_mask(e)).count_ones()
+    } else {
+        0
+    };
+    // One demand per newly broken printed subroutine. During the Runner's
+    // turn their first weak-break or full-break reward is available to lose.
+    let farmer = |g: &mut Game| {
+        for _ in 0..losses {
+            crate::rig::credits::corp_loss(g, 1);
+        }
+    };
+    if g.active == Side::Corp {
+        farmer(g);
+    }
     if !slot.is_some_and(|s| card(g.rig.pieces[s].id).id == "umbrella") {
         weak_break(g);
     }
-    let Some(slot) = slot else { return };
+    if let Some(slot) = slot {
+        program_break(g, slot);
+    }
+    if g.active == Side::Runner {
+        farmer(g);
+    }
+}
+
+fn program_break(g: &mut Game, slot: usize) {
     let full = current(g).broken.count_ones() == u32::from(current(g).count)
         && g.rig.sole_breaker == Some(slot);
     let p = &mut g.rig.pieces[slot];
@@ -767,6 +792,7 @@ fn umbrella(g: &mut Game, slot: usize, next: Option<Payment>) -> Result<(), &'st
 }
 
 pub(crate) fn manual(g: &mut Game, rig: Option<usize>, batch: u16) {
+    let prior = current(g).broken;
     let source = rig.map_or(current(g).ice, |i| g.rig.pieces[i].id);
     let available = breakable(current(g), source);
     let batch = rig.map_or(batch, |slot| {
@@ -774,15 +800,28 @@ pub(crate) fn manual(g: &mut Game, rig: Option<usize>, batch: u16) {
     });
     if available.count_ones() == 1 {
         mark_break(g, rig, available.trailing_zeros() as u8);
+        finish_break(g, rig, prior);
     } else {
         g.rig.pending_break = Some(PendingBreak::Select {
             rig,
             trashed: None,
             remaining: batch,
-            optional: false,
+            prior,
         });
         g.phase = Phase::Break;
     }
+}
+
+fn automatic_break(g: &mut Game, slot: usize, batch: u16) {
+    let prior = current(g).broken;
+    for _ in 0..batch {
+        let i = live(current(g)).trailing_zeros() as u8;
+        mark_break(g, Some(slot), i);
+        if live(current(g)) == 0 {
+            break;
+        }
+    }
+    finish_break(g, Some(slot), prior);
 }
 
 pub(crate) fn boost(g: &mut Game, slot: usize, amount: i16) {
@@ -906,13 +945,7 @@ fn pay(
                 }
                 return Ok(());
             }
-            for _ in 0..p.batch {
-                let i = live(current(g)).trailing_zeros() as u8;
-                mark_break(g, Some(p.slot), i);
-                if live(current(g)) == 0 {
-                    break;
-                }
-            }
+            automatic_break(g, p.slot, p.batch);
             // Like plannedActivation, recheck affordability after each
             // activation. A Gold Farmer trigger can consume the credits
             // quoted for the next break. Already broken arrows stay broken.
@@ -1149,7 +1182,7 @@ fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 rig,
                 trashed,
                 remaining,
-                ..
+                prior,
             } => {
                 g.rig.pending_break = None;
                 g.phase = Phase::EncounterIce;
@@ -1163,11 +1196,13 @@ fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
                             rig,
                             trashed,
                             remaining: remaining - 1,
-                            optional: true,
+                            prior,
                         });
                         g.phase = Phase::Break;
+                        return Ok(());
                     }
                 }
+                finish_break(g, rig, prior);
                 if let Some(id) = trashed.or_else(|| rig.map(|slot| g.rig.pieces[slot].id)) {
                     if card(id).id == "umbrella" && g.rig.pending_break.is_none() {
                         return umbrella(g, rig.unwrap(), None);
@@ -2070,6 +2105,47 @@ mod tests {
         take(&mut g, "select");
         assert_eq!(g.phase, Phase::EncounterIce);
         assert_eq!(encounter::strength(current(&g)), prior - 2);
+    }
+
+    #[test]
+    fn gold_farmer_waits_for_done_and_charges_each_new_printed_arrow_after_the_runner() {
+        let mut g = encounter("gold_farmer", &["the_tungsten_tailor", "boomerang"]);
+        g.identities[0] = id("gamenet_where_dreams_are_real").unwrap();
+        assert_eq!(encounter::strength(current(&g)), 0);
+        let corp = g.credits[0];
+        for pool in [0, 1] {
+            let mut branch = g.clone();
+            branch.credits[1] = pool;
+            take(&mut branch, "ability");
+            take(&mut branch, "choice");
+            assert_eq!(branch.phase, Phase::Break);
+            assert_eq!(current(&branch).broken, 1);
+            assert_eq!(branch.credits, [corp, pool]);
+            assert_eq!(branch.rig.weak_broken, None);
+            for option in menu(&branch) {
+                let mut resolved = branch.clone();
+                resolved.apply(option).unwrap();
+                let paid = if option.sub_index.is_some() {
+                    1 + pool
+                } else {
+                    1
+                };
+                assert_eq!(resolved.credits, [corp + paid, 1 + pool - paid]);
+                assert_eq!(resolved.rig.weak_broken, Some(resolved.serial));
+                assert_eq!(resolved.phase, Phase::EncounterIce);
+            }
+        }
+    }
+
+    #[test]
+    fn makler_full_break_income_precedes_gold_farmer_and_only_positive_losses_pay_gamenet() {
+        let mut g = encounter("gold_farmer", &["makler"]);
+        g.identities[0] = id("gamenet_where_dreams_are_real").unwrap();
+        let corp = g.credits[0];
+        g.credits[1] = 2;
+        take(&mut g, "dynamic-ability");
+        assert_eq!(current(&g).broken, 3);
+        assert_eq!(g.credits, [corp + 1, 0]);
     }
 
     #[test]
