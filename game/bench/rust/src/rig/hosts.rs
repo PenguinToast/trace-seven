@@ -73,6 +73,7 @@ pub(crate) fn suppressible(ice: CardId) -> bool {
                 | "funhouse"
                 | "anemone"
                 | "reverb"
+                | "vertigo"
                 | "valentao"
                 | "logjam"
                 | "colossus"

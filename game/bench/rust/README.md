@@ -605,3 +605,9 @@ Across the E55 random tensor archives from `port-e` through `port-z`, 6,586 comp
 E56 shares the rez queue between ordinary reactions and simultaneous ice rezzes. Freeze each matching physical source and affected ice when collecting the triggers. Both selected ice are active for both events. Recompute the menu after each choice so that only repeated triggers from the same source need a disambiguating subject. A replacement card in the old slot cannot inherit an effect.
 
 Run `node --experimental-strip-types bench/rust/rez_order_probe.ts --case lab-mix --verify EXE`. The two target orders and 24 permutations per order matched all 48 TypeScript prefixes and 4,944 compact 7 decisions. With the default order and mixed approach suites, 86 prefixes and 6,708 decisions agreed. The E56 build also matched all 6,912 accepted native-b games. Continue to send unsupported mixtures of printed Laboratory reactions and other listeners to the referee.
+
+### Interrupted breaks and pass effects
+
+Two fresh native-c deals exposed gaps before the first Scratch update. E57 suppresses Vertigo's pass text with Hush attached and waits for Pichação's optional click before checking the Runner's remaining clicks. E58 checks the current ability budget before each additional break. Against Gold Farmer, paying first from the pool leaves the run credit for the second activation. Spending the run credit first can leave the ordinary credit exposed to a loss, ending the plan with a live subroutine.
+
+E58 agreed with the referee on all 853 recorded steps of deal 150 and 1,145 of deal 257. The latter also agreed through step 1,154 with default choices after the recorded prefix. Five additional pass cases agreed through 230 choices and the 6,912 accepted native-b transcripts matched through 5,865,808 steps. These are regression checks. The new pilot reuses the original registrations, seeds, weights and updates from the start with a separate output directory.

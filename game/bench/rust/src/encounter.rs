@@ -98,6 +98,7 @@ enum Pending {
     Advance,
     Protect,
     PassTag,
+    PassVertigo,
     Install(Site),
     Destination {
         id: CardId,
@@ -180,7 +181,7 @@ pub(crate) fn resolving_pass(g: &Game) -> bool {
         .is_some_and(|e| {
             matches!(
                 e.pending,
-                Pending::PassTag | Pending::Printed(printed::Prompt::Swap)
+                Pending::PassTag | Pending::PassVertigo | Pending::Printed(printed::Prompt::Swap)
             )
         })
 }
@@ -1876,35 +1877,42 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
         g.phase = Phase::Access;
         return crate::run::next(g);
     }
-    let name = if g.servers.get(current(g).site).is_some_and(|p| p.rezzed) {
+    // Hush preserves printed subroutines but suppresses the host's pass
+    // text. Other cards still see the pass, including hosted programs.
+    let site = current(g).site;
+    let name = if g.servers.get(site).is_some_and(|p| p.rezzed)
+        && !crate::rig::hosts::attached(g, site, "hush")
+    {
         card(current(g).ice).id.as_str()
     } else {
         ""
     };
     let swap = name == "tatu_bola"
-        && !crate::rig::hosts::attached(g, current(g).site, "hush")
         && g.deal
             .corp
             .hand
             .iter()
             .any(|&id| card(id).kind == Kind::Ice);
-    let pass_tag = name == "phoneutria" && g.deal.runner.hand.len() >= 4
+    let tag = name == "phoneutria" && g.deal.runner.hand.len() >= 4
         || name == "virtual_service_agent" && !current(g).first_by_decoder;
-    // A pass trigger resolves during movement, after encounter boosts expire.
-    if name == "vertigo" && g.clicks[1] == 0 {
-        g.run.as_mut().unwrap().access_lock = true;
-    }
-    let congratulations =
-        name == "congratulations" && !crate::rig::hosts::attached(g, current(g).site, "hush");
+    let vertigo = name == "vertigo";
+    let congratulations = name == "congratulations";
     if congratulations {
         g.credits[0] += 1;
     }
     passed(g);
-    let site = current(g).site;
-    let tag = pass_tag && !crate::rig::hosts::attached(g, site, "hush");
     crate::approach::pass_click(g, site, swap)?;
-    crate::rig::outer_pass(g, tag)?;
-    crate::servers::roots::agendas::pass(g, site, tag || swap || congratulations)?;
+    crate::rig::outer_pass(g, tag || vertigo)?;
+    crate::servers::roots::agendas::pass(g, site, tag || swap || congratulations || vertigo)?;
+    // Vertigo checks clicks as its trigger resolves. Pichação, controlled
+    // by the active Runner, can restore the click lost to the printed row.
+    if vertigo && g.clicks[1] == 0 {
+        if g.run.as_ref().unwrap().pass_click.is_some() {
+            current_mut(g).pending = Pending::PassVertigo;
+        } else {
+            g.run.as_mut().unwrap().access_lock = true;
+        }
+    }
     if tag && g.run.as_ref().unwrap().pass_click.is_some() {
         // The active Runner resolves Pichação before the Corp's tag.
         current_mut(g).pending = Pending::PassTag;
@@ -1920,12 +1928,15 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(crate) fn after_pass_click(g: &mut Game) -> Result<(), &'static str> {
-    if g.run
-        .as_ref()
-        .and_then(|r| r.encounter.as_ref())
-        .is_some_and(|e| matches!(e.pending, Pending::PassTag))
-        && !crate::identity::take_tag(g)?
-    {
+    let Some(e) = g.run.as_ref().and_then(|r| r.encounter.as_ref()) else {
+        return Ok(());
+    };
+    if matches!(e.pending, Pending::PassVertigo) {
+        current_mut(g).pending = Pending::None;
+        if g.clicks[1] == 0 {
+            g.run.as_mut().unwrap().access_lock = true;
+        }
+    } else if matches!(e.pending, Pending::PassTag) && !crate::identity::take_tag(g)? {
         current_mut(g).pending = Pending::None;
     }
     Ok(())
@@ -3201,6 +3212,55 @@ mod tests {
         fire(&mut g);
         assert_eq!(g.discard[1], [id("sure_gamble").unwrap(); 3]);
         assert_eq!(g.phase, Phase::Movement);
+    }
+
+    #[test]
+    fn hush_preserves_vertigos_click_loss_but_allows_the_steal() {
+        for hushed in [false, true] {
+            let mut g = before_run("vertigo", &["hush"]);
+            if hushed {
+                select(&mut g, |a| a.kind == "play");
+                select(&mut g, |a| a.site == Some(("hq", true, 0)));
+                pass(&mut g);
+                pass(&mut g);
+            }
+            g.deal.corp.hand = vec![id("offworld_office").unwrap()];
+            g.clicks[1] = 2;
+            let mut g = begin(g);
+            assert_eq!((current(&g).count, g.clicks[1]), (1, 1));
+            fire(&mut g);
+            assert_eq!((g.phase, g.clicks[1]), (Phase::Movement, 0));
+            assert_eq!(g.run.as_ref().unwrap().access_lock, !hushed);
+            for _ in 0..5 {
+                pass(&mut g);
+            }
+            assert_eq!(g.phase, Phase::Access);
+            assert_eq!(menu(&g).iter().any(|a| a.access == Some("steal")), hushed);
+        }
+    }
+
+    #[test]
+    fn pichacao_resolves_before_vertigo_checks_remaining_clicks() {
+        let mut g = before_run("vertigo", &["pichacao"]);
+        select(&mut g, |a| a.kind == "play");
+        select(&mut g, |a| a.site == Some(("hq", true, 0)));
+        pass(&mut g);
+        pass(&mut g);
+        g.clicks[1] = 2;
+        let mut g = begin(g);
+        fire(&mut g);
+        assert_eq!(
+            (g.side, g.phase, g.clicks[1]),
+            (Side::Runner, Phase::IceRez, 0)
+        );
+        assert!(!g.run.as_ref().unwrap().access_lock);
+        for accept in [false, true] {
+            let mut branch = g.clone();
+            select(&mut branch, |a| a.answer == Some(accept));
+            assert_eq!(branch.phase, Phase::Movement);
+            assert_eq!(branch.clicks[1], u8::from(accept));
+            assert_eq!(branch.run.as_ref().unwrap().access_lock, !accept);
+        }
     }
 
     #[test]
