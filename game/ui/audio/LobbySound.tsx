@@ -6,6 +6,6 @@ export function LobbySound() {
   const { t } = useLanguage()
   const unlock = useAlertUnlock()
   return unlock && <button type="button" className="bare mpSoundStart" onClick={unlock}>
-    <Icon name="sound" /> {t('Enable alerts')}
+    <Icon name="sound" /> {t('Enable sound')}
   </button>
 }

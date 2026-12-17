@@ -19,7 +19,7 @@ export function DirectoryClock({ online, children }: { online: boolean; children
   return <ActivityClock.Provider value={online ? { now, relative } : undefined}>{children}</ActivityClock.Provider>
 }
 
-export function TableActivity({ count, at }: { count?: number; at?: number }) {
+export function TableActivity({ count, at, mobile }: { count?: number; at?: number; mobile?: boolean }) {
   const { t } = useLanguage()
   const clock = useContext(ActivityClock)
   if (!clock) return null
@@ -30,8 +30,8 @@ export function TableActivity({ count, at }: { count?: number; at?: number }) {
     : minutes < 1440 ? relative.format(-Math.floor(minutes / 60), 'hour')
     : relative.format(-Math.floor(minutes / 1440), 'day')
   return <>
-    {count !== undefined && <span className="mpOnline" data-count={count}>
-      {count ? t('{count} online', { count }) : t('Offline')}
+    {count !== undefined && <span className="mpOnline" data-count={count} data-mobile={!count && mobile || undefined}>
+      {count ? t('{count} online', { count }) : t(mobile ? 'Mobile' : 'Offline')}
     </span>}
     {at !== undefined && <time dateTime={new Date(at).toISOString()} aria-label={t('Active {time}', { time })}>
       <Glyph name="clock" />{time}

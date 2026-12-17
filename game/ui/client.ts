@@ -293,6 +293,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
   }, [error])
   return {
     user,
+    accountId,
     admin,
     followAdmin: (match: string, receive: (board?: Snapshot) => void, fail: (error: Error) => void) => {
       const feed = { match, receive }

@@ -1187,5 +1187,13 @@
     "changes": [
       "After a player chooses which faceup cards to keep, the table shows both players which cards were removed from the game."
     ]
+  },
+  {
+    "id": "mobile-opponent-alerts",
+    "title": "Opponent alerts",
+    "changes": [
+      "On your phone, turn on Settings → Opponent alerts to get a notification when someone joins your multiplayer room. Tap it to return, even if Trace Seven is closed.",
+      "In the multiplayer lobby, Mobile marks an offline host with phone alerts on. Their open seat stays listed for up to 12 hours after their last activity."
+    ]
   }
 ]

@@ -90,6 +90,8 @@ export type ReplayLink = { key: string; perspective: Tape['perspective']; guests
 export const replaySignIn = 'Sign in to watch this replay.'
 export type SeatInfo = {
   name: string; account?: boolean; ready: boolean; online: boolean; cardBack?: CardBack
+  /** This disconnected waiting player opted in to alerts on a current session. */
+  mobile?: boolean
   /** Public profile links only. */
   profileKey?: string
   /** Shown inside a waiting room regardless of profile sharing. */
@@ -119,6 +121,8 @@ export type RoomDefaults = {
 export type RoomInfo = {
   /** A private directory entry has an opaque ID that cannot be used as an invitation. */
   id: string
+  /** Lets this seat match a join alert to its room. Grants no access. */
+  joinKey?: string
   title: string
   private: boolean
   status?: 'open' | 'preparing' | 'playing'

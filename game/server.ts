@@ -32,6 +32,9 @@ import { createTelemetry, type MeasuredCommand, type CommandOutcome } from './se
 import { limits } from './server/limits.ts'
 import { submitBugReport } from './server/bugReports.ts'
 import { startReportMail } from './server/bugReportMail.ts'
+import { deliveryWorker } from './server/deliveryWorker.ts'
+import { deliverJoinPush, mobileSeats } from './server/joinPush.ts'
+import { loadWebPush } from './server/webPush.ts'
 import { bugReportEmailEnabled, sendBugReport } from './server/accounts/email.ts'
 import { chatLines, postLobbyChat, readLobbyChat } from './server/chat.ts'
 import { matchStore } from './server/matchStore.ts'
@@ -46,7 +49,7 @@ import { clusterEvents, type Change, type GameUpdates } from './server/clusterEv
 import { commandPolicy, handleCommand, type PlayerConnection } from './server/commands.ts'
 import type { ChatEvent, SpectatorRoom } from './protocol.ts'
 import { opponentDelay } from './server/opponentDelay.ts'
-import { allowsRoomViewing, isSolo, isViewer, publicFullViewing, seat, seatOwners, roomInfo, roomViewing, type RoomProfile, type Match, type Head } from './server/model.ts'
+import { allowsRoomViewing, isSolo, isViewer, publicFullViewing, seat, seatOwners, roomInfo, roomViewing, type RoomPresence, type RoomProfile, type Match, type Head } from './server/model.ts'
 import { check, identifier, Invalid, isRecord, report, type Rejection } from './server/validation.ts'
 
 if (!process.versions.bun) throw Error('The game server requires Bun. Start it with ./play or npm start.')
@@ -71,6 +74,7 @@ function databaseLost(): never {
 const db = multiActive ? await openReplica() : await openStorage()
 db.on('error', databaseLost)
 const auth = await accounts(db, multiActive, databaseLost)
+const webPush = await loadWebPush(db)
 const reportMail = bugReportEmailEnabled ? startReportMail(sendBugReport) : undefined
 const telemetry = createTelemetry()
 const store = matchStore(db, telemetry.gameplay)
@@ -100,12 +104,17 @@ function online(owner: string) {
 // Match snapshots update the two players' game lists. Only a newly
 // connected client needs the recent and resumable games and progress.
 let trackedRoomOwners: string[] = []
-let trackedOnline = new Set<string>()
-function presenceChanged(current: Set<string>) {
-  return trackedRoomOwners.some(owner => current.has(owner) !== trackedOnline.has(owner))
+let tracked: RoomPresence = { online: new Set(), mobile: new Set() }
+async function roomPresence(owners: string[]) {
+  const [online, mobile] = await Promise.all([cluster.present(owners), mobileSeats(db, owners)])
+  return { online, mobile }
+}
+function presenceChanged(current: RoomPresence) {
+  return trackedRoomOwners.some(owner =>
+    current.online.has(owner) !== tracked.online.has(owner) || current.mobile.has(owner) !== tracked.mobile.has(owner))
 }
 async function refreshPresence() {
-  if (trackedRoomOwners.length && presenceChanged(await cluster.present(trackedRoomOwners))) await roomsChanged()
+  if (trackedRoomOwners.length && presenceChanged(await roomPresence(trackedRoomOwners))) await roomsChanged()
 }
 // A minute change only needs the latest directory. Let queued boards and
 // replies through first, and share one read across their activity notices.
@@ -131,17 +140,16 @@ async function roomsChanged(initial?: WebSocket, starting?: string, roomChat?: s
     const profiles = new Map<string, RoomProfile>()
     const all = await store.listRooms(starting, profiles)
     const owners = [...new Set(seatOwners(all))]
-    const current = await cluster.present(owners)
+    const present = await roomPresence(owners)
     // A new socket needs its own lobby. Existing players only need to
     // hear about a connection if a seat they can see changed presence.
-    const broadcast = !initial || presenceChanged(current)
+    const broadcast = !initial || presenceChanged(present)
     // A room chat delivery covers just the seats. Keep tracking
     // presence for every other room on this pod.
     if (!roomChat) {
       trackedRoomOwners = owners
-      trackedOnline = current
+      tracked = present
     }
-    const present = (owner: string) => current.has(owner)
     const viewers = all.map(r => cluster.audience.names(r.match ?? r.id))
     const directory = all.map((r, i) => roomInfo(r, present, undefined, viewers[i], profiles))
     const waiting = event?.room && all.find(r => r.id === event.room && !r.match && (event.side || isViewer(r, event.name)))
@@ -301,6 +309,8 @@ const commands = {
   db, store, quota, schedule, reportBug: (owner: string, fields: Record<string, unknown>) =>
     submitBugReport(db, owner, fields, bugReportEmailEnabled),
   postLobbyChat: postLobbyChat.bind(null, db),
+  pushPublicKey: webPush.publicKey,
+  roomPresence,
   present: (owners: string[]) => cluster.present(owners),
   spectatorNames: (id: string) => cluster.audience.names(id),
 }
@@ -413,7 +423,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
       const read = await store.read(async () => {
         if (!(await traceStep('ws.authorize', () => auth.authorizedSockets([ws], db))).has(ws)) return
         if (command.admin) check(await adminAccess(ws, connection), 'Admin access required.')
-        const result = await traceStep('ws.dispatch', () => handleCommand(commands, command.op, p, connection))
+        const result = await traceStep('ws.dispatch', () => handleCommand(commands, command.op, p, connection, auth.socket(ws)?.session))
         if (result.lobbyChat) await sendLobbyChat([ws])
         const seated = result.spectatorRoom === undefined ? undefined : await sendSpectatorRoom([ws], result.spectatorRoom)
         return { reply: result, seated }
@@ -443,6 +453,10 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
         const { guestMatch, ...response } = JSON.parse(previous.result)
         // Never replay a saved capability. Recheck ownership, expiration,
         // branch and revocation before confirming a retried link change.
+        if (command.op === 'setJoinPush') {
+          const { value } = await handleCommand(commands, 'joinPushStatus', p, connection, auth.socket(ws)?.session)
+          return { response: { id, value } }
+        }
         if (command.op === 'publishPuzzle' || command.op === 'savePuzzleDraft')
           return { response: { id, value: await confirmedDraft(db, o, response.value) } }
         if (command.op === 'setReplayLink') {
@@ -471,7 +485,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
       }
       check(socketActive(ws), 'Seat disconnected', 'session')
       check(!publicOrigin || !command.lobby || refreshes(o), 'Too many table changes. Please wait.', 'rate_limit')
-      const reply = await traceStep('ws.dispatch', () => handleCommand(commands, command.op, p, connection))
+      const reply = await traceStep('ws.dispatch', () => handleCommand(commands, command.op, p, connection, auth.socket(ws)?.session))
       // Some moves (e.g. off-turn toggles) leave the same revision eligible
       // for a second application. Roll those back before recording a receipt.
       // Abandonment between raids is guarded by a permanent flag instead.
@@ -503,6 +517,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
     })
     const { reply, response } = result
     if (reply && command.op === 'reportBug') reportMail?.wake()
+    if (reply?.pushQueued) pushDelivery.wake()
     annotateCommand({ write_result: reply ? 'committed' : 'replayed' })
     if (reply) await traceStep('ws.publish', () => publishCommitted(reply))
     traceSync('ws.reply', () => send(ws, response))
@@ -554,6 +569,7 @@ const cluster = await clusterEvents(db, change => {
     } else await publishCommitted(change)
   })
 }, process.env.DATABASE_URL, databaseLost)
+const pushDelivery = deliveryWorker(() => deliverJoinPush(cluster.background, webPush.send))
 const publish = boardPublisher({
   db, store, connections, audience: cluster.audience, checkSockets: auth.checkSockets,
   schedule, queueTotals, deliveryFailed, repair: run => { void enqueue('cluster', run) },
@@ -645,6 +661,7 @@ stopRuntime = async () => {
   clearInterval(transientCheck)
   await stopListening(drainQueues())
   const flush = telemetry.shutdown().catch(() => {})
+  await pushDelivery.close()
   await cluster.close()
   await auth.close()
   await archive.close()

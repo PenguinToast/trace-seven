@@ -253,7 +253,8 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
     </div>
   )
 }
-export function Settings({ audio, animation, guestBacks, profile, report }: {
+export function Settings({ audio, animation, guestBacks, profile, report, children }: {
+  children?: ReactNode
   report: ReactNode
   audio: ReturnType<typeof useAudioSettings>
   animation: ReturnType<typeof useAnimationSpeed>
@@ -303,6 +304,7 @@ export function Settings({ audio, animation, guestBacks, profile, report }: {
             'Turn off to save battery while keeping play animations.')} />
       </div>
       <AudioSettings audio={audio} />
+      {children}
       <p>
         {t('Trace Seven is an unofficial Netrunner game. Card design and illustrations belong to their respective creators. Rules and card data from Null Signal Games and NetrunnerDB.')}
       </p>
