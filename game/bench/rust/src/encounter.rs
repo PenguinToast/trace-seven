@@ -2741,6 +2741,39 @@ mod tests {
     }
 
     #[test]
+    fn konjin_into_afshar_uses_the_protected_server_for_its_break_limit() {
+        let mut g = equipped("afshar", &["unity"]);
+        let mut outer = g.servers.sites[0].ice[0].clone();
+        outer.id = id("konjin").unwrap();
+        outer.instance = 2;
+        g.servers.sites[1].ice.push(outer);
+        select(&mut g, |a| a.kind == "run" && a.server == Some("rd"));
+        for _ in 0..4 {
+            pass(&mut g);
+        }
+        select(&mut g, |a| a.contribution == Some(1));
+        select(&mut g, |a| a.contribution == Some(0));
+        select(&mut g, |a| a.site == Some(("hq", true, 0)));
+        assert_eq!(g.run.as_ref().unwrap().server, "rd");
+        select(&mut g, |a| a.break_count == Some(1));
+        for index in 0..2 {
+            let mut b = g.clone();
+            select(&mut b, |a| a.sub_index == Some(index));
+            assert!(menu(&b).iter().all(|a| a.break_count.is_none()));
+            let credits = b.credits[1];
+            fire(&mut b);
+            if index == 0 {
+                assert!(b.run.is_none());
+                assert_eq!(b.credits[1], credits);
+            } else {
+                assert_eq!(b.credits[1], credits - 2);
+                assert_eq!(current(&b).site, ("rd", true, 0));
+                assert_eq!(b.run.as_ref().unwrap().passed_ice, 0);
+            }
+        }
+    }
+
+    #[test]
     fn konjin_damage_returns_to_the_original_ice_unless_the_run_ended() {
         for (name, grip, damage) in [
             ("anemone", "sure_gamble", 1),

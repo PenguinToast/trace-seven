@@ -44,7 +44,9 @@ pub(crate) fn start(g: &mut Game) -> Result<(), &'static str> {
 
 fn laboratory_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     crate::servers::after_ice_rez(g, site)?;
-    if g.phase != Phase::Initiation || g.servers.rez_offer.is_some() {
+    if !crate::approach::lab_interrupted(g)
+        && (g.phase != Phase::Initiation || g.servers.rez_offer.is_some())
+    {
         return Err("Unsupported nested Laboratory rez interrupt");
     }
     Ok(())
@@ -382,6 +384,75 @@ mod tests {
         play(&mut g, |a| a.kind == "select");
         assert_eq!(g.run.as_ref().unwrap().extra_rows(1), 1);
         assert_eq!((g.side, g.phase), (Side::Runner, Phase::Initiation));
+    }
+
+    #[test]
+    fn laboratory_hakarl_can_cancel_the_other_rez_trigger_before_priority() {
+        let mut g = ready("lightning_laboratory", "hakarl_1_0", false);
+        let mut ice = g.servers.sites[0].ice[0].clone();
+        ice.instance = 2;
+        ice.id = id("anemone").unwrap();
+        g.servers.sites[0].ice.push(ice);
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        g.deal.runner.hand = vec![id("sure_gamble").unwrap(); 2];
+        g.identity.agendas.lab.push((0, None));
+        play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        play(&mut g, |a| a.answer == Some(true));
+        for i in 0..2 {
+            play(&mut g, |a| a.site == Some(("hq", true, i)));
+        }
+        play(&mut g, |a| {
+            a.trigger == Some("rez") && a.site == Some(("hq", true, 0))
+        });
+        assert_eq!((g.side, g.phase), (Side::Corp, Phase::IceRez));
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "initiation"
+        );
+        let mut cancel = g.clone();
+        play(&mut cancel, |a| a.site == Some(("hq", true, 1)));
+        assert!(!cancel.servers.sites[0].ice[1].rezzed);
+        assert_eq!(cancel.servers.bioroid_lock, Some(cancel.serial));
+        assert_eq!(
+            (cancel.side, cancel.phase),
+            (Side::Runner, Phase::Initiation)
+        );
+        assert_eq!(cancel.deal.corp.hand.len(), 1);
+        play(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!(g.servers.rez_offer, Some(("hq", true, 1)));
+        play(&mut g, |a| a.hand == Some(0));
+        assert!(g.deal.runner.hand.is_empty() && g.deal.corp.hand.is_empty());
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::Initiation));
+        assert!(g.servers.rez_order.is_empty() && g.servers.rez_resume.is_none());
+    }
+
+    #[test]
+    fn laboratory_anemone_keeps_initiation_through_damage_and_decline() {
+        let mut g = ready("lightning_laboratory", "anemone", false);
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        g.deal.runner.hand = vec![id("strike_fund").unwrap(), id("sure_gamble").unwrap()];
+        g.identity.agendas.lab.push((0, None));
+        play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        play(&mut g, |a| a.answer == Some(true));
+        play(&mut g, |a| a.kind == "select");
+        let mut decline = g.clone();
+        play(&mut decline, |a| a.mode == Some("decline"));
+        assert_eq!(
+            (decline.side, decline.phase),
+            (Side::Runner, Phase::Initiation)
+        );
+        assert_eq!(decline.deal.runner.hand.len(), 2);
+        let pool = g.credits[1];
+        play(&mut g, |a| a.hand == Some(0));
+        assert_eq!(g.phase, Phase::Damage);
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "initiation"
+        );
+        play(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.credits[1], pool + 2);
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::Initiation));
+        assert!(g.servers.rez_offer.is_none() && g.servers.rez_resume.is_none());
     }
 
     #[test]

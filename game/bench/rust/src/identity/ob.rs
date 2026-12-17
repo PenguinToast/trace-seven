@@ -394,6 +394,15 @@ pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static s
         g.servers.get_mut(site).unwrap().seen = true;
     } else {
         servers::roots::rez(g, site, 0)?;
+        // A root's own rez effect and the listeners matched by this rez
+        // resolve before the original trash instruction can continue.
+        if g.phase == Phase::RootChoice && !g.servers.rez_order.is_empty() {
+            if g.identity.ob_rez.is_some() {
+                return Err("Unsupported nested Ob rez order");
+            }
+            g.identity.ob_rez = Some(offer);
+            return Ok(());
+        }
     }
     if g.winner.is_some() {
         return Ok(());
@@ -476,6 +485,41 @@ mod tests {
                 assert_eq!(branch.deal.runner.hand.is_empty(), accept);
                 assert!(branch.identity.ob_rez.is_none());
             }
+        }
+    }
+
+    #[test]
+    fn ob_waits_for_both_rez_effects_before_paying_excavator() {
+        let mut g = test_game(Side::Corp, &["working_prototype"], 3, 10);
+        choose(&mut g, |a| a.server == Some("new"));
+        choose(&mut g, |a| a.kind == "rez");
+        g.identities[0] = id(ID).unwrap();
+        g.phase = Phase::Start;
+        let before = g.credits[0];
+        let first = ("remote1", false, 0);
+        let power = g.servers.get(first).unwrap().power;
+        assert!(pause_turn(
+            &mut g,
+            id("anthill_excavation_contract").unwrap(),
+            AfterTrash::Excavate,
+            None
+        ));
+        install(&mut g, "regolith_mining_license");
+        let second = ("remote2", false, 0);
+        assert_eq!(g.credits[0], before);
+        assert_eq!(g.servers.get(second).unwrap().credit, 0);
+        for site in [first, second] {
+            let mut branch = g.clone();
+            choose(&mut branch, |a| {
+                a.trigger == Some("rez") && a.site == Some(site)
+            });
+            assert_eq!(branch.servers.get(first).unwrap().power, power + 1);
+            assert_eq!(branch.servers.get(second).unwrap().credit, 15);
+            assert_eq!(
+                (branch.phase, branch.credits[0]),
+                (Phase::Response, before + 3)
+            );
+            assert!(branch.identity.ob_rez.is_none() && branch.servers.rez_order.is_empty());
         }
     }
 

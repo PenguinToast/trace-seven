@@ -79,7 +79,11 @@ pub(crate) fn thunderbolt(g: &mut Game, site: Site) -> Result<bool, &'static str
     // A single Lightning Laboratory rez can happen at initiation before
     // either player receives priority. Thunderbolt is then automatic.
     let automatic = g.phase == Phase::Initiation && !brasilia::intrinsic(g, site);
-    if (!automatic && g.phase != Phase::ApproachIce)
+    // A stolen Send a Message keeps the breach open for both rez effects,
+    // even when the selected ice protects a different server.
+    let message = g.phase == Phase::Agenda
+        && matches!(g.servers.agenda, Some((id, Phase::Access)) if card(id).id == "send_a_message");
+    if (!automatic && !message && g.phase != Phase::ApproachIce)
         || g.run.as_ref().unwrap().thunder_order.is_some()
         || active(g, Some(site.0), "brasilia_government_grid")
         || active(g, None, "working_prototype")
@@ -94,12 +98,17 @@ pub(crate) fn thunderbolt(g: &mut Game, site: Site) -> Result<bool, &'static str
         if !matches!(
             card(p.id).id.as_str(),
             "hakarl_1_0" | "anemone" | "hafrun" | "bumi_1_0"
-        ) || crate::rig::hosts::attached(g, site, "saci")
+        ) || (message && card(p.id).id != "bumi_1_0")
+            || crate::rig::hosts::attached(g, site, "saci")
         {
             return Err("Unsupported Thunderbolt order with this rez ability");
         }
         g.run.as_mut().unwrap().thunder_order = Some(ThunderOrder::Choose(site));
-        g.phase = Phase::IceRez;
+        if message {
+            g.servers.rez_offer = Some(site);
+        } else {
+            g.phase = Phase::IceRez;
+        }
         g.side = Side::Corp;
         return Ok(true);
     }
@@ -117,7 +126,7 @@ fn thunder_prompt(g: &Game) -> Option<Site> {
 // A printed on-rez ability can ask another question. Wait for that answer
 // before adding the granted row to the same physical copy.
 pub(crate) fn finish_thunderbolt(g: &mut Game) -> Result<(), &'static str> {
-    if g.phase == Phase::ApproachIce
+    if matches!(g.phase, Phase::ApproachIce | Phase::Agenda)
         && let Some(ThunderOrder::AfterIce(instance)) = g.run.as_ref().and_then(|r| r.thunder_order)
     {
         g.run.as_mut().unwrap().thunder_order = None;
@@ -133,6 +142,51 @@ fn grant(g: &mut Game, instance: u32) -> Result<(), &'static str> {
     }
     r.boosted_ice.push(instance);
     r.thunderbolt.push(instance);
+    Ok(())
+}
+
+// A Laboratory rez happens before the Runner receives initiation priority.
+// Its printed ability may suspend the remaining simultaneous rez listeners.
+fn interrupt_lab(g: &mut Game, site: Site) -> bool {
+    if g.phase != Phase::Initiation
+        || g.side != Side::Runner
+        || g.run.as_ref().is_none_or(|r| r.server != site.0)
+        || !g
+            .identity
+            .agendas
+            .lab
+            .iter()
+            .any(|(_, s)| *s == Some(site.0))
+        || g.servers.rez_offer.is_some()
+        || g.servers.rez_resume.is_some()
+    {
+        return false;
+    }
+    g.servers.rez_resume = Some(g.phase);
+    g.servers.rez_offer = Some(site);
+    g.phase = Phase::IceRez;
+    g.side = Side::Corp;
+    true
+}
+
+pub(crate) fn lab_interrupted(g: &Game) -> bool {
+    g.phase == Phase::IceRez
+        && g.servers.rez_resume == Some(Phase::Initiation)
+        && g.servers.rez_offer.is_some()
+}
+
+pub(crate) fn finish_ice_prompt(g: &mut Game) -> Result<(), &'static str> {
+    g.servers.rez_offer = None;
+    if let Some(phase) = g.servers.rez_resume.take() {
+        g.phase = phase;
+        g.side = Side::Runner;
+        if !g.servers.rez_order.is_empty() {
+            return crate::servers::roots::continue_rez(g);
+        }
+    } else {
+        g.phase = Phase::ApproachIce;
+        g.side = Side::Corp;
+    }
     Ok(())
 }
 
@@ -291,6 +345,9 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             }
         }
         "anemone" | "hafrun" if !g.deal.corp.hand.is_empty() => {
+            if interrupt_lab(g, site) {
+                return Ok(());
+            }
             if g.phase != Phase::ApproachIce {
                 return Err("Unsupported nested discard on rez");
             }
@@ -553,7 +610,13 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if let Some(site) = thunder_prompt(g) {
         let instance = g.servers.get(site).unwrap().instance;
-        g.phase = Phase::ApproachIce;
+        if g.phase == Phase::Agenda {
+            // Consume the ordering prompt. Bumi may install a new offer
+            // for its own trash choice before the agenda can complete.
+            g.servers.rez_offer = None;
+        } else {
+            g.phase = Phase::ApproachIce;
+        }
         if a.site.is_some() {
             g.run.as_mut().unwrap().thunder_order = Some(ThunderOrder::AfterIce(instance));
         } else {
@@ -629,6 +692,10 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         card(g.servers.get(site).unwrap().id).id.as_str(),
         "stavka" | "hakarl_1_0"
     ) {
+        if lab_interrupted(g) {
+            sacrifice::choose(g, site, a)?;
+            return finish_ice_prompt(g);
+        }
         g.servers.rez_offer = None;
         g.phase = Phase::ApproachIce;
         sacrifice::choose(g, site, a)?;
@@ -690,14 +757,20 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.servers.ice_trash = Some(IceTrash::Disable);
                 return Ok(());
             }
-        } else if crate::encounter::take(g, 2, false, Side::Corp, crate::encounter::Resume::IceRez)?
-        {
-            return Ok(());
+        } else {
+            let phase = g.servers.rez_resume.unwrap_or(Phase::ApproachIce);
+            if crate::encounter::take(
+                g,
+                2,
+                false,
+                Side::Corp,
+                crate::encounter::Resume::IceRez(phase),
+            )? {
+                return Ok(());
+            }
         }
     }
-    g.servers.rez_offer = None;
-    g.phase = Phase::ApproachIce;
-    Ok(())
+    finish_ice_prompt(g)
 }
 
 pub(crate) fn extra_abilities(g: &Game, s: &crate::servers::Server, out: &mut Vec<Action>) {
@@ -1774,6 +1847,24 @@ mod tests {
             pass(&mut g);
         }
         choose(&mut g, |a| a.access == Some("steal"));
+        let mut ordered = g.clone();
+        ordered.identities[0] = id("thunderbolt_armaments_peace_through_power").unwrap();
+        choose(&mut ordered, |a| a.site == Some(("archives", true, 0)));
+        let order = menu(&ordered);
+        assert_eq!(order.len(), 2);
+        for first in order {
+            let mut b = ordered.clone();
+            b.apply(first).unwrap();
+            assert_eq!(b.phase, Phase::Agenda);
+            let instance = b.servers.sites[2].ice[0].instance;
+            assert_eq!(
+                b.run.as_ref().unwrap().thunderbolt_rows(instance),
+                u8::from(first.site.is_none())
+            );
+            choose(&mut b, |a| a.purpose == Some("trash") && a.rig.is_some());
+            assert!(b.run.is_none() && b.rig.pieces.is_empty());
+            assert_eq!((b.phase, b.side), (Phase::Response, Side::Runner));
+        }
         choose(&mut g, |a| a.site == Some(("archives", true, 0)));
         assert_eq!((g.phase, g.side), (Phase::Agenda, Side::Corp));
         assert_eq!(g.servers.agenda_id(), Some(message));

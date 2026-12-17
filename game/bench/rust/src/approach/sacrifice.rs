@@ -112,6 +112,9 @@ pub(crate) fn available(g: &Game, site: Site) -> bool {
 
 pub(super) fn offer(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if available(g, site) {
+        if card(g.servers.get(site).unwrap().id).id == "hakarl_1_0" && interrupt_lab(g, site) {
+            return Ok(());
+        }
         if g.phase == Phase::EncounterIce
             && g.identity.ob.is_none()
             && g.run.as_ref().is_some_and(|r| r.ob_rez.is_none())

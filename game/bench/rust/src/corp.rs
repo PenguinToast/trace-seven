@@ -685,6 +685,7 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if g.servers.rez_offer.is_some() {
             return Ok(());
         }
+        crate::approach::finish_thunderbolt(g)?;
     } else if a != decline_rez() {
         let site = a.site.ok_or("No free rez target")?;
         let q = g.servers.get(site).ok_or("Unknown free rez target")?;

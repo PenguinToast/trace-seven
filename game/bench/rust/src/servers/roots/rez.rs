@@ -48,7 +48,10 @@ impl RezTrigger {
         } else {
             resolve_rez(g, source)?;
         }
-        if initiation && (g.phase != Phase::Initiation || g.servers.rez_offer.is_some()) {
+        if initiation
+            && !crate::approach::lab_interrupted(g)
+            && (g.phase != Phase::Initiation || g.servers.rez_offer.is_some())
+        {
             return Err("Unsupported nested Laboratory rez interrupt");
         }
         Ok(())
@@ -199,10 +202,19 @@ pub(super) fn select(g: &mut Game, p: Prompt, side: Side, a: Action) -> Result<(
     p.restore(g);
     g.side = side;
     pending.resolve(g, a.site.unwrap())?;
-    // A printed prompt suspends the queue. Game::apply resumes when the
-    // interrupted approach window returns. Never advance after a terminal.
+    // A printed prompt suspends the queue. Resume when the original
+    // approach or Laboratory window returns, never after a terminal.
     if g.phase == p.resume && g.winner.is_none() {
         continue_rez(g)?;
+    }
+    if g.phase == p.resume
+        && g.winner.is_none()
+        && g.servers.rez_order.is_empty()
+        && let Some(offer) = g.identity.ob_rez
+        && offer.held.is_some_and(|id| card(id).kind != Kind::Ice)
+    {
+        g.identity.ob_rez = None;
+        return crate::identity::ob::resume(g, offer);
     }
     Ok(())
 }
