@@ -107,6 +107,11 @@ def anchor(parent, at, block, fixed, spec, *, new_rival=False):
             file = parent / f'{lane}-{end:06d}.pt'
             record = json.loads(file.with_suffix('.json').read_text(encoding='utf8'))
             hashes[lane] = digest(file)
+            if origin.get('ready_ms') is not None:
+                dispatch = file.with_suffix('.dispatch.jsonl')
+                if not dispatch.is_file() or digest(dispatch) != record.get('dispatch_sha256'):
+                    raise ValueError(f'Invalid parent dispatch log for {file}')
+                result.setdefault('dispatch', {}).setdefault(kind, {})[lane] = record['dispatch_sha256']
             if (record['sha256'] != hashes[lane] or record['lane'] != lane or record['start'] != end - block
                     or record['end'] != end or record['scheduled'] != block
                     or not 0 <= record['incomplete'] <= .005 * block):
@@ -260,6 +265,9 @@ def run(args):
             kind = 'models' if end == args.at else 'past'
             if end not in (args.at, args.at - args.block) or digest(file) != fixed['anchor'][kind][lane]:
                 raise RuntimeError(f'Parent checkpoint changed: {file}')
+            if 'dispatch' in fixed['anchor']:
+                if digest(file.with_suffix('.dispatch.jsonl')) != fixed['anchor']['dispatch'][kind][lane]:
+                    raise RuntimeError(f'Parent dispatch log changed: {file}')
             return file
         file = checkpoint(lane, end)
         metrics = json.loads(file.with_suffix('.json').read_text(encoding='utf8'))

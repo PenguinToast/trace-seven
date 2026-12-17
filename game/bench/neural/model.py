@@ -276,7 +276,7 @@ class Policy(nn.Module):
         return (*output, chosen) if return_chosen else output
 
 
-def save(path, model, optimizer, step, *, hazard=None, milestones=None, **metadata):
+def save(path, model, optimizer, step, *, hazard=None, milestones=None, before_publish=None, **metadata):
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix('.partial')
     state = dict(schema=model.spec, catalog_hash=model.catalog_hash, config=model.config,
@@ -287,7 +287,14 @@ def save(path, model, optimizer, step, *, hazard=None, milestones=None, **metada
     if milestones is not None:
         metadata.update(milestones_mode=milestones.mode, used_milestones=True)
         state['milestones'] = milestones.snapshot()
-    torch.save(state, temp)
+    if before_publish is None:
+        torch.save(state, temp)
+    else:
+        # A file handle gives the internal archive a stable name across
+        # output paths. Validate it before replacing a previous update.
+        with temp.open('wb') as f:
+            torch.save(state, f)
+        before_publish(temp)
     temp.replace(path)
 
 

@@ -28,7 +28,7 @@ from model import Policy, checkpoint_version, load, save, schema
 from progress import add_progress, advantage_rms, ordinary_stats, score_weight
 from opportunities import opportunity_stats
 from workers import WorkerPool
-from ready import DispatchLog
+from ready import DispatchLog, training_identity
 
 
 def report(**values):
@@ -199,7 +199,7 @@ def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None, e
     dispatch = None
     if args.ready_ms is not None or args.replay_dispatch is not None:
         dispatch = DispatchLog(args.output.with_suffix('.dispatch.jsonl'), args.iterations,
-                               args.workers, args.ready_ms or 0., args.replay_dispatch)
+                               args.workers, args.ready_ms or 0., training_identity(args), args.replay_dispatch)
     # No scripted players in the league. Even on the imitation branch,
     # promote for transfer to unseen opponents and keep Hard out of PPO.
     for iteration in range(args.iterations):
@@ -280,7 +280,8 @@ def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None, e
             report(route_offsets=dict(zip(FEATURES, (32 * model.routes.weight.detach()).tanh().tolist())))
         metadata['games'] += len(jobs)
         saving = time.monotonic()
-        save(args.output, model, optimizer, step, hazard=hazard, milestones=events, **metadata)
+        save(args.output, model, optimizer, step, hazard=hazard, milestones=events,
+             before_publish=dispatch.before_publish if dispatch else None, **metadata)
         report(iteration_seconds=round(time.monotonic()-started, 2),
                ppo_seconds=round(saving-training, 3), save_seconds=round(time.monotonic()-saving, 3))
 

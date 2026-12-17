@@ -11,7 +11,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import play
 from model import schema
-from ready import DispatchLog, ReadySchedule, fingerprint
+from ready import DispatchLog, ReadySchedule, fingerprint, training_identity
 from test_arena import Counter
 from workers import WorkerPool, _Rollout
 
@@ -42,13 +42,24 @@ class DispatchTest(unittest.TestCase):
         trajectories = [[(bytes([0, 2]), -.4, .3, b'memory')]]
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'dispatch.jsonl'
-            log = DispatchLog(path, 1, 2, 0.)
+            fixture = path.with_suffix('.pt')
+            fixture.write_bytes(b'original')
+            args = SimpleNamespace(checkpoint=fixture, output=path, lr=.01)
+            training = training_identity(args)
+            log = DispatchLog(path, 1, 2, 0., training)
             plan = log.plan(0, config, jobs)
             plan.batches.append((1,))
             log.verify(0, plan, results, trajectories)
+            log.before_publish(fixture)
+            args.lr = 0.
+            with self.assertRaisesRegex(ValueError, 'PPO settings'):
+                DispatchLog(path.with_suffix('.changed'), 1, 2, 0., training_identity(args), path)
+            args.lr = .01
+            args.output = path.with_suffix('.repeat')
+            self.assertEqual(training_identity(args), training)
             with self.assertRaisesRegex(ValueError, 'updates'):
-                DispatchLog(path.with_suffix('.long'), 2, 2, 0., path)
-            replay = DispatchLog(path.with_suffix('.repeat'), 1, 2, 0., path)
+                DispatchLog(path.with_suffix('.long'), 2, 2, 0., training, path)
+            replay = DispatchLog(args.output, 1, 2, 0., training, path)
             with self.assertRaisesRegex(ValueError, 'jobs'):
                 replay.plan(0, config, jobs[::-1])
             plan = replay.plan(0, config, jobs)
@@ -58,6 +69,12 @@ class DispatchTest(unittest.TestCase):
                 replay.verify(0, plan, results, [[(bytes([0, 2]), -.4, .3, b'changed')]])
             self.assertEqual(replay.path.stat().st_size, 0)
             replay.verify(0, plan, results, trajectories)
+            fixture.write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'after PPO'):
+                replay.before_publish(fixture)
+            self.assertEqual(replay.path.stat().st_size, 0)
+            fixture.write_bytes(b'original')
+            replay.before_publish(fixture)
             self.assertEqual(path.read_bytes(), replay.path.read_bytes())
 
     def test_replay_private_state_and_sampled_choices(self):
