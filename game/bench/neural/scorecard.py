@@ -42,7 +42,8 @@ def load(rows, start, games, final):
     settings, deals, list_ids, labels = {}, {}, {}, {}
     opponents, past = set(), None
     for row in rows:
-        current = dict({key: row[key] for key in SETTINGS}, selective=row.get('selective', False))
+        current = dict({key: row[key] for key in SETTINGS}, selective=row.get('selective', False),
+                       routes=row.get('routes', False))
         if not settings:
             settings = current
             if not digest(current['checkpoint']) or not digest(current['reference']):
@@ -50,7 +51,7 @@ def load(rows, start, games, final):
             if (not isinstance(current['pool'], str) or not isinstance(current['deals'], str)
                     or type(current['seed']) is not int or type(current['version']) is not int
                     or type(current['sample']) is not bool or type(current['manual']) is not bool
-                    or type(current['selective']) is not bool):
+                    or type(current['selective']) is not bool or type(current['routes']) is not bool):
                 raise ValueError('Invalid evaluation settings')
             if type(current['search']) is not int or current['search'] < 0:
                 raise ValueError('Invalid search budget')

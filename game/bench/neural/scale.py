@@ -1,0 +1,217 @@
+"""Alternate equal self-play budgets. Retain a learning curve for each independent lane."""
+import argparse
+from collections import Counter
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from collect import positive
+from panel import digest
+from model import Policy, load, save, schema
+from train import reference_hash
+
+HERE = Path(__file__).resolve().parent
+LANES = ('scratch', 'imitation')
+
+
+def sources():
+    fingerprint = hashlib.sha256(reference_hash().encode())
+    for path in sorted(HERE.glob('*.py')):
+        if not path.name.startswith('test_') and path.name != 'curve.py':
+            fingerprint.update(path.read_bytes().replace(b'\r\n', b'\n'))
+    return fingerprint.hexdigest()
+
+
+def schedule(total, block):
+    """Freeze the curriculum and opponent before observing any game results."""
+    if total % block:
+        raise ValueError('Use complete training blocks')
+    for start in range(0, total, block):
+        end = start + block
+        for lane in LANES:
+            # A separate random start and the actual pretrained policy have
+            # different safe step sizes. Keep all environment draws matched.
+            rate = .00012 if lane == 'scratch' else .000008
+            yield dict(lane=lane, start=start, end=end,
+                       curriculum=.5 if start < 4096 else .2 if start < 16384 else .1,
+                       past=max(0, start - block), lr=rate * (1 + start / 16384) ** -.5,
+                       evaluate=end in (4096, 16384, 65536) or end == total)
+
+
+def stats(lines):
+    records = [json.loads(line) for line in lines if line.startswith('{')]
+    games = [row for row in records if 'ordinary_finishes' in row]
+    reports = [row['ppo'] for row in records if 'ppo' in row]
+    if not games or not reports or 'peak_MiB' not in records[-1]:
+        raise RuntimeError('Malformed training log')
+    scheduled = sum(g['scheduled'] for g in games)
+    ordinary = sum((Counter(g['ordinary_finishes']) for g in games), Counter())
+    by_pilot = sum((Counter(g['ordinary_by_pilot']) for g in games), Counter())
+    learner = sum((Counter(g['learner']) for g in games), Counter())
+    # One observation count per rollout, independent of the number of PPO epochs.
+    steps = sum(g['neural_steps'] for g in (r['arena'] for r in records if 'arena' in r))
+    return dict(scheduled=scheduled, assignments=[g['schedule'] for g in games],
+                incomplete=scheduled-sum(g['completed'] for g in games),
+                ordinary=dict(ordinary), exercises=sum(g['practice'] for g in games),
+                all_neural_steps=steps, learner_steps=dict(learner), ordinary_by_pilot=dict(by_pilot),
+                seconds=records[-1]['seconds'], peak_MiB=records[-1]['peak_MiB'],
+                max_kl=max(r['behavior_kl'] for r in reports), last=reports[-1])
+
+
+def run(args):
+    root = args.directory.resolve()
+    if args.block % args.games:
+        raise ValueError('The block size must be a multiple of games per update')
+    if args.until and (args.until > args.total or args.until % args.block):
+        raise ValueError('Stop only on a block boundary within the planned schedule')
+    steps = list(schedule(args.total, args.block))
+    seed = args.imitation.resolve()
+    rival = args.rival.resolve()
+    import torch
+    init = torch.load(seed, map_location='cpu', weights_only=True, mmap=True)
+    if (init['schema']['version'] != 2 or init['metadata'].get('teacher_free') is not False
+            or init['metadata'].get('games') or not init['config'].get('mechanics')):
+        raise ValueError('Start imitation from supervised v2 weights with the effect head')
+    cfg = init['config']
+    spec = schema(2)
+    load(seed, spec, 'cpu')
+    load(rival, spec, 'cpu')
+    fixed = dict(source=sources(), imitation=digest(seed), rival=digest(rival), config=cfg,
+                 training=args.deals, games=args.games, workers=args.workers, parallel=args.parallel,
+                 evaluation=args.eval_games)
+    if fixed['rival'] == fixed['imitation']:
+        raise ValueError('Reserve a separate evaluation opponent')
+    root.mkdir(parents=True, exist_ok=True)
+    path = root / 'experiment.json'
+    if path.exists():
+        old = json.loads(path.read_text(encoding='utf8'))
+        if old['fixed'] != fixed or old['steps'] != steps:
+            raise RuntimeError('Experiment configuration changed. Use a fresh directory.')
+    else:
+        with path.open('x', encoding='utf8') as f:
+            json.dump(dict(fixed=fixed, steps=steps), f, indent=2)
+
+    def checkpoint(lane, end):
+        return root / f'{lane}-{end:06d}.pt'
+
+    def verify_inputs():
+        if sources() != fixed['source'] or digest(seed) != fixed['imitation'] or digest(rival) != fixed['rival']:
+            raise RuntimeError('Inputs changed since launch')
+
+    def verified(lane, end):
+        file = checkpoint(lane, end)
+        metrics = json.loads(file.with_suffix('.json').read_text(encoding='utf8'))
+        if digest(file) != metrics['sha256']:
+            raise RuntimeError(f'Checkpoint changed: {file}')
+        return file
+
+    def invoke(script, options, log):
+        verify_inputs()
+        cmd = [sys.executable, '-B', '-u', str(HERE / script), *map(str, options)]
+        print(json.dumps(dict(time=time.time(), log=str(log), command=cmd)), flush=True)
+        with log.open('x', encoding='utf8') as out:
+            subprocess.run(cmd, stdout=out, stderr=subprocess.STDOUT, check=True)
+        verify_inputs()
+
+    def panel(lane, end, file):
+        summary = root / f'{lane}-{end:06d}-dev.json'
+        if summary.exists():
+            return
+        folder = root / f'{lane}-{end:06d}-panel-{time.time_ns()}'
+        invoke('panel.py', [folder, '--checkpoint', file, '--past', rival,
+                            '--games', args.eval_games, '--deals', args.deals + '-development',
+                            '--workers', args.workers, '--parallel', args.parallel,
+                            '--sample', '--selective'], folder.with_suffix('.log'))
+        report = json.loads((folder / 'report.json').read_text(encoding='utf8'))
+        overview = dict(lane=lane, end=end, report=folder.name, seats={
+            side: dict(hard=seat['by_opponent']['hard'], transfer=seat['transfer'])
+            for side, seat in report['seats'].items()})
+        with summary.open('x', encoding='utf8') as f:
+            json.dump(overview, f, indent=2, allow_nan=False)
+        print(json.dumps(overview), flush=True)
+
+    # Save the random starting weights used in the comparison. Both
+    # learners start their first PPO block with fresh optimizer state.
+    initial = checkpoint('scratch', 0)
+    if not initial.exists():
+        torch.manual_seed(17)
+        model = Policy(spec, **cfg)
+        save(initial, model, torch.optim.AdamW(model.parameters()), 0, teacher_free=True, games=0)
+    initial_state = torch.load(initial, map_location='cpu', weights_only=True)
+    if initial_state['step'] != 0 or not initial_state['metadata']['teacher_free']:
+        raise ValueError('Expected a random initial policy')
+    for lane in LANES:
+        panel(lane, 0, initial if lane == 'scratch' else seed)
+    for step in steps:
+        lane, start, end = step['lane'], step['start'], step['end']
+        if args.until and end > args.until:
+            break
+        output = checkpoint(lane, end)
+        metrics = output.with_suffix('.json')
+        if not metrics.exists():
+            # Leave interrupted runs intact. A retry replays a whole block from
+            # the last verified checkpoint, never from an uncertain partial one.
+            attempt = str(time.time_ns())
+            temp = output.with_suffix('.' + attempt + '.pt')
+            log = temp.with_suffix('.log')
+            train = ['ppo', '--output', temp, '--games', args.games, '--iterations', args.block // args.games,
+                     '--pool', 'varied', '--curriculum', step['curriculum'], '--deals', args.deals,
+                     '--start', start, '--seed', 17, '--matched', '--profile', '--beliefs', '--selective',
+                     '--width', cfg['width'], '--depth', cfg['depth'], '--workers', args.workers,
+                     '--parallel', args.parallel, '--batch', 1024, '--lr', step['lr'], '--entropy', .003,
+                     '--gae', .8, '--value-lambda', .95, '--kl-penalty', .2]
+            if lane == 'scratch':
+                train.append('--teacher-free')
+            if start:
+                train += ['--checkpoint', verified(lane, start)]
+            else:
+                train += ['--checkpoint', seed if lane == 'imitation' else initial, '--reset-optimizer']
+            if step['past']:
+                train += ['--opponent', 'league', '--past', verified(lane, step['past'])]
+            invoke('train.py', train, log)
+            result = stats(log.read_text(encoding='utf8').splitlines())
+            if result['scheduled'] != args.block or result['incomplete'] > .005 * args.block:
+                raise RuntimeError(f'Investigate incomplete training games in {log}')
+            state = torch.load(temp, map_location='cpu', weights_only=True)
+            if (state['metadata']['teacher_free'] != (lane == 'scratch') or
+                    state['metadata']['games'] != end or state['config'] != cfg):
+                raise RuntimeError('Unexpected learner ancestry or training budget')
+            del state
+            if output.exists():
+                raise FileExistsError(f'Unverified output already exists: {output}')
+            temp.rename(output)
+            result.update(sha256=digest(output), log=log.name, **step)
+            with metrics.open('x', encoding='utf8') as f:
+                json.dump(result, f, indent=2, allow_nan=False)
+            print(json.dumps(result), flush=True)
+        verified(lane, end)
+        if lane == LANES[-1]:
+            left, right = [json.loads(checkpoint(s, end).with_suffix('.json').read_text(encoding='utf8'))
+                           for s in LANES]
+            if left['assignments'] != right['assignments']:
+                raise RuntimeError('Training schedules differ between lanes')
+            if step['evaluate']:
+                # Evaluation never supplies gradients, opponent choices or
+                # checkpoint selection to the predeclared training schedule.
+                for s in LANES:
+                    panel(s, end, verified(s, end))
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('directory', type=Path)
+    parser.add_argument('--imitation', type=Path, required=True)
+    parser.add_argument('--rival', type=Path, required=True)
+    parser.add_argument('--deals', required=True)
+    parser.add_argument('--total', type=positive, default=65536, help='planned PPO games per lane')
+    parser.add_argument('--until', type=positive, help='stop after both learners reach this block boundary')
+    parser.add_argument('--block', type=positive, default=2048)
+    parser.add_argument('--games', type=positive, default=512, help='deals per frozen rollout')
+    parser.add_argument('--eval-games', type=positive, default=144)
+    parser.add_argument('--workers', type=positive, default=6)
+    parser.add_argument('--parallel', type=positive, default=192)
+    run(parser.parse_args())

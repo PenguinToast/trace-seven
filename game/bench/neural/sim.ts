@@ -13,9 +13,10 @@ import { choose as historical } from '../guarded.ts'
 import * as first from './encode.ts'
 import * as second from './encode2.ts'
 import { matchups, type Pool } from './decks.ts'
-import { counters, plan, type Search } from './planning.ts'
+import { attack, counters, plan, type Search } from './planning.ts'
 import { curriculum } from './curriculum.ts'
 import { options } from './options.ts'
+import { observeStack, type StackMemory } from './stackMemory.ts'
 
 const cardIds = Object.keys(cards).sort()
 function encoder(version = 1) {
@@ -30,7 +31,7 @@ function encoder(version = 1) {
 type Options = {
   pool: Pool; seed: string; games: number; shard: number; workers: number; maxSteps: number
   file?: string; parallel: number; manual?: boolean; decks?: [Deck, Deck]; version?: number; search?: number
-  selective?: boolean; supervise?: boolean
+  selective?: boolean; supervise?: boolean; routes?: boolean
 }
 type Observation = ReturnType<typeof first.encode>
 
@@ -96,7 +97,7 @@ function setup(config: Options) {
     const previous: Partial<Record<Side, number[]>> = {}
     const schedule = !decks && (pool === 'dev' || pool === 'confirm') ? [corp.name, runner.name] : undefined
     return { game, deal, lists: { corp: runner.cards, runner: corp.cards }, corp, runner,
-      previous, encode, schema, schedule, selective: config.selective }
+      previous, encode, schema, schedule, selective: config.selective, routes: !!config.routes }
   }
 }
 const memories = (): Record<Side, Memory> => ({ corp: {}, runner: {} })
@@ -164,10 +165,11 @@ type End = { winner?: Side; reason?: string; steps: number; corp: string; runner
 type Request = { side: Side; pilot: 'net' | 'past' } & ({ row: string } | { search: Search })
 
 function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count = 0, supervise = false): Generator<Request, End, number> {
-  const { game, deal, lists, corp, runner, previous, encode, schema, schedule, selective } = start(job.index, job.practice)
+  const { game, deal, lists, corp, runner, previous, encode, schema, schedule, selective, routes } = start(job.index, job.practice)
   const memory = memories()
   const archive = memories()
   const tried = { corp: new Set<number>(), runner: new Set<number>() }
+  const stacks: Partial<Record<Side, StackMemory>> = {}
   const planning = count && (job.corp === 'net' || job.runner === 'net') ? counters() : undefined
   const targets: Record<Side, Buffer[]> = { corp: [], runner: [] }
   let steps = 0
@@ -175,6 +177,7 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
     const side = game.actingSeat, pilot = job[side], v = game.project(side), list = lists[side]
     if (pilot === 'net' || pilot === 'past') {
       const x = observeDecision(v, 'hard', memory[side], list)
+      if (planning && pilot === 'net') stacks[side] = observeStack(v, stacks[side])
       const menu: ReturnType<typeof options> = selective ? options(v) : v
       const obs = encode(menu, list, memory[side], previous[side])
       const data = pack(schema.dimensions, obs, -1, supervise && pilot === 'net' ? game : undefined)
@@ -188,12 +191,15 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
       let index = yield { side, pilot, row }
       if (planning && pilot === 'net' && !menu.actions[index]?.plan) {
         const { preferred, search } = plan(x, memory[side], list, v.actions[index], policyRoll(deal, v),
-          count, tried[side], planning, (view, opponent, m, last) => {
+          count, routes, tried[side], planning, stacks[side]!, (view, opponent, m, last) => {
             const leaf = encode(view, opponent, m, last)
             return { actions: leaf.actions, pack: () => pack(schema.dimensions, leaf).toString('base64') }
           })
         index = search ? yield { side, pilot, search } : v.actions.findIndex(a => a.key === preferred.key)
-        if (v.actions[index]?.key !== preferred.key) planning.changed++
+        if (v.actions[index]?.key !== preferred.key) {
+          planning.changed++
+          if (attack(preferred) && attack(v.actions[index])) planning.switched++
+        }
       }
       const action = menu.actions[index]
       if (!action) throw Error('Illegal neural action at ' + deal)

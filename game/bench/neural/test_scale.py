@@ -1,0 +1,52 @@
+"""A matched schedule must be independent of earlier game lengths and gradient steps."""
+import random
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import unittest
+
+import torch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from diagnose import withhold
+from scale import schedule
+from train import rollout_jobs
+
+
+class ScaleTest(unittest.TestCase):
+    def test_lanes_and_resumed_runs_use_identical_deals_seats_and_exercises(self):
+        args = SimpleNamespace(seed=17, matched=True, games=96, opponent='league', start=0,
+                               curriculum=.5, deals='study')
+        a, b = random.Random(0), random.Random(1)
+        together = rollout_jobs(args, 1, a)
+        random.Random(7).shuffle(together)
+        args.start, args.games = 96, 48
+        after_resume = rollout_jobs(args, 0, b) + rollout_jobs(args, 1, b)
+        self.assertEqual(sorted(together, key=lambda j: j['index']), after_resume)
+        self.assertEqual({(j['corp'], j['runner']) for j in together},
+                         {('past', 'net'), ('net', 'past'), ('net', 'net')})
+        self.assertTrue(any('practice' in j for j in together))
+        self.assertTrue(any('practice' not in j for j in together))
+
+    def test_frozen_opponents_are_strictly_older_and_budget_is_balanced(self):
+        stages = list(schedule(16384, 2048))
+        for lane in ('scratch', 'imitation'):
+            steps = [s for s in stages if s['lane'] == lane]
+            self.assertEqual([s['start'] for s in steps], list(range(0, 16384, 2048)))
+            for s in steps:
+                self.assertTrue(not s['past'] or 0 < s['past'] < s['start'])
+            self.assertEqual([s['end'] for s in steps if s['evaluate']], [4096, 16384])
+
+    def test_ablation_only_masks_other_registration(self):
+        state = torch.tensor([[0], [1]])
+        board = torch.tensor([[[8, 1], [13, 2], [8, 5], [13, 7], [0, 0]]]*2)
+        masked = withhold(state, board)
+        self.assertEqual(masked[0, 1].tolist(), [0, 0])
+        self.assertEqual(masked[1, 0].tolist(), [0, 0])
+        torch.testing.assert_close(masked[0, 0], board[0, 0])
+        torch.testing.assert_close(masked[1, 1], board[1, 1])
+        torch.testing.assert_close(masked[:, 2:], board[:, 2:])
+
+
+if __name__ == '__main__':
+    unittest.main()

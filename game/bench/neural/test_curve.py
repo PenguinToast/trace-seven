@@ -1,0 +1,82 @@
+"""Paired learning curves use the same deals even while later panels are running."""
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from curve import curve
+from scorecard import FINAL
+from test_scorecard import fixtures
+
+
+class CurveTest(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        plan = dict(fixed=dict(evaluation=4, training='test', imitation='2'*64, rival='3'*64),
+                    steps=[dict(end=4096, evaluate=True), dict(end=16384, evaluate=True)])
+        (self.root / 'experiment.json').write_text(json.dumps(plan))
+
+    def panel(self, lane, end, wins, **override):
+        name = f'{lane}-{end:06d}'
+        folder = self.root / (name + '-panel')
+        folder.mkdir()
+        digest = str((1 if lane == 'scratch' else 2) + (3 if end else 0)) * 64
+        (folder / 'plan.json').write_text(json.dumps(dict(checkpoint=digest)))
+        (self.root / (name + '.json')).write_text(json.dumps(dict(sha256=digest)))
+        for opponent in FINAL:
+            with (folder / (opponent + '.jsonl')).open('w') as out:
+                for row in fixtures(4, (opponent,)):
+                    row.update(checkpoint=digest, deals='test-development', selective=True)
+                    row.update(override)
+                    if 'net' in (row['corp'], row['runner']):
+                        seat = 'corp' if row['corp'] == 'net' else 'runner'
+                        won = wins(row['index'], seat, opponent)
+                        row['outcome']['winner'] = 'corp' if won == (seat == 'corp') else 'runner'
+                    print(json.dumps(row), file=out)
+        summary = dict(lane=lane, end=end, report=folder.name)
+        (self.root / (name + '-dev.json')).write_text(json.dumps(summary))
+
+    def test_interrupted_run_and_clustered_changes(self):
+        self.assertEqual(curve(self.root)['rows'], [])
+        self.panel('scratch', 0, lambda i, s, o: False)
+        self.panel('imitation', 0, lambda i, s, o: i < 2)
+        self.panel('scratch', 4096, lambda i, s, o: s == 'runner' and o != 'hard' and i < 2)
+        partial = curve(self.root)
+        self.assertIn('imitation-004096', partial['pending'])
+        self.assertNotIn('imitation_minus_scratch', partial['rows'][-1])
+        self.panel('imitation', 4096, lambda i, s, o: True)
+        report = curve(self.root)
+        self.assertEqual(len(report['pending']), 2)
+        rows = {(r['seat'], r['group']): r for r in report['rows'] if r['games'] == 4096}
+        transfer = rows['runner', 'transfer']
+        self.assertEqual(transfer['scratch']['rate'], .5)
+        self.assertEqual(transfer['imitation']['since_zero']['delta'], .5)
+        self.assertEqual(transfer['imitation_minus_scratch']['delta'], .5)
+        # Two of four openings improved against all three transfer opponents.
+        # There are four independent deal clusters, not twelve observations.
+        lower, upper = transfer['scratch']['since_zero']['paired95']
+        self.assertAlmostEqual(lower, .5 - 1.959964 / 12**.5, places=6)
+        self.assertEqual(upper, 1)
+        self.assertEqual(rows['runner', 'hard']['imitation_minus_scratch']['delta'], 1)
+        self.assertIsNone(rows['runner', 'hard']['scratch']['since_zero']['paired95'])
+        self.assertEqual(rows['corp', 'transfer']['scratch']['rate'], 0)
+
+    def test_reject_mismatched_panels(self):
+        self.panel('scratch', 0, lambda *args: True)
+        self.panel('imitation', 0, lambda *args: False, seed=99)
+        with self.assertRaisesRegex(ValueError, 'Unmatched settings or deals'):
+            curve(self.root)
+
+    def test_reject_stale_stage(self):
+        self.panel('imitation', 4096, lambda *args: False)
+        (self.root / 'imitation-004096.json').write_text(json.dumps(dict(sha256='b'*64)))
+        with self.assertRaisesRegex(ValueError, 'Wrong checkpoint'):
+            curve(self.root)
+
+
+if __name__ == '__main__':
+    unittest.main()
