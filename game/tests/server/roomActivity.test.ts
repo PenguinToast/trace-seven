@@ -9,6 +9,27 @@ import { localServer, nextPush, session, testDB } from './testServer.ts'
 const day = 24 * 60 * 60_000
 const setup = { format: 'starter', side: 'corp', private: false }
 
+test('site activity only renews a public vacancy for its current seat holder', async t => {
+  const { peer, db } = await localServer(t)
+  const host = await peer('host'), other = await peer('other')
+  const store = matchStore(db)
+  const old = Date.now() - day / 2
+  async function renew(room: string, player = host) {
+    await store.saveRoom({ ...await store.get('rooms', room), lastActiveAt: old })
+    await player.send('roomActive', { room, openOnly: true })
+    return (await store.get('rooms', room)).lastActiveAt! > old
+  }
+  const room = await host.send('room', { ...setup, spectators: 'off' })
+  assert.ok(await renew(room))
+  await other.send('join', { room, side: 'runner' })
+  assert.ok(!await renew(room))
+  await host.send('leave', { room })
+  await assert.rejects(host.send('roomActive', { room, openOnly: true }))
+  assert.ok(await renew(room, other))
+  const reserved = await host.send('room', { ...setup, private: true, spectators: 'public' })
+  assert.ok(!await renew(reserved))
+})
+
 test('only seated visits and actions renew a waiting room, including after a legacy grace period begins', async t => {
   const { peer, db } = await localServer(t)
   const [host, viewer] = [await peer('host'), await peer('viewer')]

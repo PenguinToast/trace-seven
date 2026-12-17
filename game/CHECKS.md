@@ -53,6 +53,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Public open seats and host activity · December 17, 2026
+
+- Checked a second player's lobby on all 68 emulated layouts above. A connected host's vacancy was visible after 11 idle hours and hidden after 13. Using Home or Decks restored the listing. Joining while the host was typing preserved their search and focus. Checked **Return to room**, leaving a seat, disconnecting, reconnecting and rotation.
+- Checked that an untouched waiting-room tab, hidden or synthetic input, and spectator activity did not renew the open seat. Private rooms, full rooms and started games kept their own clocks. Checked restricted viewing and all 12 translations at 320×568 and 568×320 in Chromium and WebKit.
+- Used disposable accounts, aged timestamps and accelerated browser clocks. The [listing tests](tests/ui/lobbyActivity.test.ts) also check the exact 12-hour boundary. Physical devices, screen readers and a 12-hour browser session were not tested.
+
 ## End-of-turn discard spread · December 17, 2026
 
 See the [discard report](bench/discard-results.md) for both opponent views, the responsive matrix and measurements from background Chrome. When checking this interaction, watch the card through the midpoint of its flip and try starting the next turn while the cards are on screen. The Runner’s cards should show readable names. HQ discards must stay anonymous, including in announcements and replay.

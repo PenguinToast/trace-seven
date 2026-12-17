@@ -1173,5 +1173,12 @@
     "changes": [
       "When an effect sets cards aside faceup or trashes cards from the stack, both players now see those cards on the table, even the ones the Runner can’t install."
     ]
+  },
+  {
+    "id": "public-room-open-seat",
+    "title": "Browse while you wait",
+    "changes": [
+      "When you host a public multiplayer room, staying connected keeps your open seat visible in the lobby for 12 hours after your last activity anywhere in Trace Seven."
+    ]
   }
 ]
