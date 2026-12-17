@@ -1117,11 +1117,22 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
             if !transactions(g).any(|(slot, id)| slot == i && Some(id) == a.id) {
                 return Err("Invalid transaction");
             }
-            // Transfer directly from Archives into the normal operation path.
             // Defer the next start trigger and mandatory draw until resolution.
-            let id = g.discard[0].remove(i);
-            g.archives_public.remove(i);
+            let id = g.discard[0][i];
             g.servers.plutus = Some(id);
+            if card(id).id == "petty_cash" {
+                // Keep the Archives origin. Plutus waives the play click, but
+                // this transaction still grants a click after the income.
+                return crate::effects::play_operation(
+                    g,
+                    Action {
+                        dynamic: Some("discard-action"),
+                        ..a
+                    },
+                );
+            }
+            g.discard[0].remove(i);
+            g.archives_public.remove(i);
             let hand = Some(g.deal.corp.hand.len());
             g.deal.corp.hand.push(id);
             return crate::effects::play_operation(

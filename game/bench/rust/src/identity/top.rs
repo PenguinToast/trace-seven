@@ -241,11 +241,13 @@ pub(super) fn resolve(g: &mut Game, stage: Stage, a: Action) -> Result<(), &'sta
                 super::reveal(g);
                 g.identity.top = Some(Stage::Advance(site));
             } else {
-                g.phase = Phase::Response;
-                return crate::effects::after_corp_install(g);
+                return after_stoke(g);
             }
         }
         Stage::Advance(_) => {
+            if g.identity.agendas.stoke_install && crate::corp::zwicky(g) {
+                return Err("Unsupported Zwicky draw during Stoke installation");
+            }
             let amount = if let Some(slot) = a.rig {
                 &mut g.rig.pieces[slot].advancement
             } else {
@@ -257,9 +259,16 @@ pub(super) fn resolve(g: &mut Game, stage: Stage, a: Action) -> Result<(), &'sta
             };
             *amount = amount.checked_add(1).ok_or("Too many counters")?;
             g.credits[0] += 2;
-            g.phase = Phase::Response;
-            return crate::effects::after_corp_install(g);
+            return after_stoke(g);
         }
     }
     Ok(())
+}
+
+fn after_stoke(g: &mut Game) -> Result<(), &'static str> {
+    g.phase = Phase::Response;
+    if std::mem::take(&mut g.identity.agendas.stoke_install) {
+        return crate::corp::agendas::after_install(g);
+    }
+    crate::effects::after_corp_install(g)
 }

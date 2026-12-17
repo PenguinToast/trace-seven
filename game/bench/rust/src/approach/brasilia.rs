@@ -44,8 +44,17 @@ pub(crate) fn offer(g: &mut Game, ice: Site) -> Result<bool, &'static str> {
         let mut listeners = roots::echo_listeners(g);
         (listeners.next(), listeners.next().is_some())
     };
-    if g.phase != Phase::ApproachIce
-        || ice.0 != run.server
+    // The Grid watches the attacked server, not the location of the new
+    // ice. Send a Message may rez it anywhere during a breach. The agenda
+    // can own a single Grid prompt, but not a second trigger queue.
+    let message = g.phase == Phase::Agenda
+        && g.servers
+            .agenda_id()
+            .is_some_and(|id| card(id).id == "send_a_message")
+        && !printed
+        && echo.is_none()
+        && g.servers.rez_offer.is_none();
+    if !(message || (g.phase == Phase::ApproachIce && ice.0 == run.server))
         || run.brasilia.is_some()
         || roots::active(g, None, "working_prototype")
         || roots::active(g, None, "cybersand_harvester")
@@ -128,7 +137,11 @@ impl State {
 
     fn open(self, g: &mut Game) {
         g.run.as_mut().unwrap().brasilia = Some(self);
-        g.phase = Phase::IceRez;
+        if g.phase == Phase::Agenda {
+            g.servers.rez_offer = Some(self.ice);
+        } else {
+            g.phase = Phase::IceRez;
+        }
         g.side = Side::Corp;
     }
 
@@ -202,7 +215,11 @@ impl State {
     }
     pub(super) fn resolve(self, g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.run.as_mut().unwrap().brasilia = None;
-        g.phase = Phase::ApproachIce;
+        if g.phase == Phase::Agenda {
+            g.servers.rez_offer = None;
+        } else {
+            g.phase = Phase::ApproachIce;
+        }
         match self.step {
             Step::Order if a.site == Some(self.grid) => self.boost(g, true),
             Step::Order => {

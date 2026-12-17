@@ -588,3 +588,14 @@ From `game/`, run `node --experimental-strip-types bench/rust/rez_mix_probe.ts -
 * Echo can join that queue. Preserve the physical source and the original harmonic condition when an earlier reaction opens a prompt. A pending source that left play cannot donate its ability to a replacement.
 
 A new `port-z` run starting at indices 322 and 542 respectively matched 159 of 161 Standard games and 269 of 271 varied games on E54. One game stopped explicitly and three differed at a state or projection field. Passing the existing archive does not establish general parity.
+
+### Cross-server rez and access payment regression cases
+
+E55 matched all 161 Standard and 271 varied `port-z` games, including 290,462 tensor and menu comparisons. The same binary matched all 6,912 previously accepted native-b transcripts including 122 recoveries. Changes came from inspecting these failures, so this is regression evidence. The independent TypeScript referee remains enabled.
+
+* A Grid at the attacked server can boost ice rezzed elsewhere by Send a Message. Offer only other rezzed ice as the cost. Resume the original breach when the choice resolves or no target exists. Multiple simultaneous reactions during this agenda are still guarded.
+* Keep the accessed agenda in view during a split steal payment. A bad publicity credit prompt for that fee has no target, whereas a credit on a specific installed source still points to its source.
+* Installing a known card from Archives with The Powers That Be may open the reveal prompt before the agenda finishes. Preserve the original scoring continuation and the order of any income.
+* Plutus playing Petty Cash from Archives grants the bonus click after income, including after an optional Zwicky draw.
+
+Across the E55 random tensor archives from `port-e` through `port-z`, 6,586 complete games and four capped prefixes agreed for 4,292,580 decisions. The registered lists contained all 613 designs. Play, rez and ability events exercised 562 different designs in 266,145 matched actions. Registration does not establish that every triggered ability and ordering has been tested.
