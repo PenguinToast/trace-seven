@@ -161,9 +161,14 @@ pub(super) fn complete(g: &mut Game) -> Result<(), &'static str> {
 
 pub(super) fn after_valentina(g: &mut Game) -> Result<(), &'static str> {
     if let Some((offer, pending)) = g.rig.valentina_offer.take() {
-        g.rig.tag = Some(pending);
-        g.phase = Phase::RigChoice;
-        return offer.complete(g);
+        if let Some(tag) = pending {
+            g.rig.tag = Some(tag);
+            g.phase = Phase::RigChoice;
+            return offer.complete(g);
+        }
+        g.rig.offer = Some(offer);
+        g.phase = Phase::Trigger;
+        return super::resume_triggers(g);
     }
     if g.resolving
         .is_some_and(|id| card(id).id == "privileged_access")

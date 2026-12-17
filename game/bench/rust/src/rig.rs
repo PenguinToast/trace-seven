@@ -210,7 +210,7 @@ pub struct Rig {
     // Bankhar marks a public server on the current turn, never a hidden ice.
     pub(crate) bankhar: Option<(u32, &'static str)>,
     resource_choice: Option<usize>,
-    valentina_offer: Option<(offers::Offer, tags::Pending)>,
+    valentina_offer: Option<(offers::Offer, Option<tags::Pending>)>,
     pub(crate) borrowed_tag: bool,
     untag: Option<untag::Removal>,
     pub successful_centrals: u8,
@@ -816,9 +816,10 @@ fn begin_install(
     if c.id == "time_bomb" && (g.active != Side::Runner || g.rig.successful_centrals == 0) {
         return Err("Time Bomb requires a successful central run");
     }
-    let valentina = c.id == "valentina_ferreira_carvalho"
-        && g.active == Side::Runner
-        && g.points.iter().any(|&n| n >= 3);
+    // Topan orders its damage alongside the install trigger. Only
+    // ordinary installs open this choice directly after payment.
+    let valentina =
+        c.id == "valentina_ferreira_carvalho" && valentina_live(g) && !offers::via_topan(g);
     if valentina
         && (az_applies(g, id)
             || g.rig.nested.active()
@@ -876,6 +877,10 @@ fn begin_install(
     Ok(())
 }
 
+fn valentina_live(g: &Game) -> bool {
+    g.active == Side::Runner && g.points.iter().any(|&n| n >= 3)
+}
+
 fn event_install(g: &Game) -> bool {
     g.resolving.is_some_and(|id| {
         matches!(
@@ -926,8 +931,10 @@ fn finish_paid_install(g: &mut Game, pending: PendingProgram) -> Result<(), &'st
     }
     if pending.valentina {
         if let Some(offer) = g.rig.offer.take() {
-            g.rig.valentina_offer =
-                Some((offer, g.rig.tag.take().ok_or("Missing connection install")?));
+            g.rig.valentina_offer = Some((
+                offer,
+                Some(g.rig.tag.take().ok_or("Missing connection install")?),
+            ));
         }
         g.rig.tag = Some(tags::Pending::Valentina(g.rig.pieces.len() - 1));
         g.phase = Phase::RigChoice;
@@ -1261,37 +1268,38 @@ pub fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
 
     let mut pending = g.rig.pending.take().unwrap();
-    // Only explicitly selected programs count during the memory review.
-    // When that batch leaves play, its remaining hosted children follow.
-    for k in 0..pending.trash.len() {
-        if let Some(child) = g.rig.nested.child(pending.trash[k])
-            && !pending.trash.contains(&child)
-        {
-            pending.trash.push(child);
-        }
-    }
-    // Keep the selected heap order, removing only after the last decision.
-    for &i in &pending.trash {
-        // Archive hosted cards in the chosen trash order. The subsequent
-        // reverse-index removal must not archive the same card again.
-        if let Some(id) = g.rig.pieces[i].cupellation.take() {
-            g.archive(id, true);
-        }
-        trash_destination(g, i);
-    }
-    pending.trash.sort_unstable();
-    // A rehosted mod can predate its breaker. Do not recursively trash a
-    // lower-index child that has already joined the replacement batch.
-    g.rig.nested.unlink_batch(&pending.trash);
-    for &i in pending.trash.iter().rev() {
-        remove_source(g, i);
-    }
+    trash_programs(g, &mut pending.trash);
     if card(pending.id).id == "principia" {
         pending.cost = (price(g, pending.id) - pending.discount).max(0);
     }
     pending.trash.clear();
     pending.resume = Phase::Response;
     fund_install(g, pending, None)
+}
+
+// Only explicit targets count toward the memory requirement. Their
+// hosted descendants follow the chosen cards into the heap, once each.
+fn trash_programs(g: &mut Game, selected: &mut Vec<usize>) {
+    let mut k = 0;
+    while k < selected.len() {
+        for child in g.rig.nested.children(selected[k]) {
+            if !selected.contains(&child) {
+                selected.push(child);
+            }
+        }
+        k += 1;
+    }
+    for &i in selected.iter() {
+        if let Some(id) = g.rig.pieces[i].cupellation.take() {
+            g.archive(id, true);
+        }
+        trash_destination(g, i);
+    }
+    selected.sort_unstable();
+    g.rig.nested.unlink_batch(selected);
+    for &i in selected.iter().rev() {
+        remove_source(g, i);
+    }
 }
 
 /// Access abilities are offered in installation order, after paying the trash price.
@@ -4567,6 +4575,41 @@ mod tests {
         play(&mut g, "select");
         assert_eq!(g.deal.runner.hand, [class, unity]);
         assert_eq!(g.deal.runner.deck, [cezve]);
+    }
+
+    #[test]
+    fn topan_orders_valentina_even_below_threat_and_resumes_after_choice() {
+        let valentina = "valentina_ferreira_carvalho";
+        for first in [valentina, "topan_ormas_leader"] {
+            for points in [0, 3] {
+                let mut g = game(&[valentina, "sure_gamble", "sure_gamble"]);
+                g.identities[RUNNER] = id("topan_ormas_leader").unwrap();
+                g.points[0] = points;
+                g.apply(action(&g, "ability")).unwrap();
+                g.apply(action(&g, "select")).unwrap();
+                let mut options = Vec::new();
+                g.actions(&mut options);
+                assert_eq!(g.phase, Phase::Trigger);
+                assert_eq!(options.len(), 2);
+                let credits = g.credits[RUNNER];
+                g.apply(
+                    options
+                        .into_iter()
+                        .find(|a| a.id == id(first).ok())
+                        .unwrap(),
+                )
+                .unwrap();
+                if points == 3 {
+                    assert_eq!(g.phase, Phase::RigChoice);
+                    assert_eq!(g.discard[RUNNER].len(), usize::from(first != valentina));
+                    g.apply(action(&g, "choice")).unwrap();
+                }
+                assert_eq!(g.credits[RUNNER], credits + if points == 3 { 2 } else { 0 });
+                assert_eq!(g.phase, Phase::Response);
+                assert_eq!(g.discard[RUNNER].len(), 1);
+                assert!(g.rig.offer.is_none() && g.rig.install_triggers.is_none());
+            }
+        }
     }
 
     #[test]

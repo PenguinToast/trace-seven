@@ -258,12 +258,14 @@ pub(crate) fn repeat(g: &mut Game, site: Site) -> Result<(), &'static str> {
     enter(g, site, Some(Outer::Movement(Box::new(outer))))
 }
 
-fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static str> {
-    let ice = g.servers.get(site).ok_or("Missing encountered ice")?.id;
+fn installed_rows(
+    g: &Game,
+    site: Site,
+    p: &Installed,
+    suppressed: bool,
+) -> Result<(u8, u8), &'static str> {
+    let ice = p.id;
     let name = card(ice).id.as_str();
-    let p = g.servers.get(site).unwrap();
-    let server = g.servers.iter().find(|s| s.id == site.0).unwrap();
-    let suppressed = crate::rig::hosts::attached(g, site, "hush");
     let count = match name {
         _ if suppressed => card(ice).printed.rows,
         "winchester" if site.0 == "hq" => 3,
@@ -281,6 +283,16 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
     if (count == 0 && name != "konjin") || count > MAX_ROWS {
         return Err("Unsupported number of ice subroutines");
     }
+    Ok((count, after))
+}
+
+fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static str> {
+    let p = g.servers.get(site).ok_or("Missing encountered ice")?;
+    let ice = p.id;
+    let name = card(ice).id.as_str();
+    let server = g.servers.iter().find(|s| s.id == site.0).unwrap();
+    let suppressed = crate::rig::hosts::attached(g, site, "hush");
+    let (count, after) = installed_rows(g, site, p, suppressed)?;
     g.run.as_mut().unwrap().last_ice = Some(p.instance);
     g.run.as_mut().unwrap().encounters += 1;
     // Consumed on encounter, even if the Runner bypasses or breaks every row.
@@ -2213,7 +2225,23 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 {
                     current_mut(g).bonus += 1;
                 }
-                crate::servers::roots::corp_trash(g, a.rig.ok_or("Missing trash target")?)?;
+                let slot = a.rig.ok_or("Missing trash target")?;
+                let site = current(g).site;
+                let removed_hush = card(current(g).ice).id == "winchester"
+                    && g.rig.pieces[slot].host == Some(site)
+                    && card(g.rig.pieces[slot].id).id == "hush";
+                crate::servers::roots::corp_trash(g, slot)?;
+                if removed_hush && !crate::rig::hosts::attached(g, site, "hush") {
+                    // Winchester's HQ trace returns after its printed rows.
+                    // Keep their settled status and resume the same encounter.
+                    let p = g.servers.get(site).ok_or("Missing Winchester")?;
+                    let (count, after) = installed_rows(g, site, p, false)?;
+                    let limited = g.run.as_ref().unwrap().restricted_ice == Some(site);
+                    let e = current_mut(g);
+                    e.count = count;
+                    e.after = after;
+                    e.printed_limit = limited.then_some(1);
+                }
                 g.side = Side::Runner;
                 current_mut(g).pending = Pending::None;
                 return resolve(g);
@@ -3254,6 +3282,35 @@ mod tests {
         assert_eq!(g.run.as_ref().unwrap().credits, 1);
         assert_eq!(g.credits, [0, 0]);
         assert_eq!(g.side, Side::Corp);
+    }
+
+    #[test]
+    fn winchester_restores_its_hq_trace_only_after_the_last_hush_leaves() {
+        for copies in [1, 2] {
+            let mut g = before_run("winchester", &["hush", "hush"][..copies]);
+            for _ in 0..copies {
+                select(&mut g, |a| a.kind == "play");
+                select(&mut g, |a| a.site == Some(("hq", true, 0)));
+                if g.phase == Phase::Program {
+                    select(&mut g, |a| a.kind == "choice");
+                }
+                pass(&mut g);
+                pass(&mut g);
+            }
+            let mut g = begin(g);
+            assert_eq!(current(&g).count, 2);
+            fire(&mut g);
+            for _ in 0..2 {
+                select(&mut g, |a| a.contribution == Some(0));
+            }
+            select(&mut g, |a| a.purpose == Some("trash") && a.rig == Some(0));
+            let rows = if copies == 1 { 3 } else { 2 };
+            assert_eq!((current(&g).count, current(&g).fired), (rows, 0b11));
+            for _ in 0..2 * (rows - 1) {
+                select(&mut g, |a| a.contribution == Some(0));
+            }
+            assert_eq!(g.run.is_none(), copies == 1);
+        }
     }
 
     #[test]

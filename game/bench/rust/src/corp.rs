@@ -1361,6 +1361,61 @@ mod tests {
     }
 
     #[test]
+    fn architect_resolves_retained_tranquility_before_free_rez_or_reveal() {
+        let next = id("hedge_fund").unwrap();
+        for target in ["nico_campaign", "melies_city_luxury_line"] {
+            let mut g = roots(&["architect_deployment_test", "tranquility_home_grid"]);
+            g.servers.sites[3].root[0].advancement = 4;
+            g.servers.sites[4].root[0].rezzed = true;
+            g.serial += 2;
+            g.credits[0] = 0;
+            let selected = id(target).unwrap();
+            g.deal.corp.deck = vec![selected, next];
+            play(&mut g, "score");
+            play(&mut g, "select");
+            let place = menu(&g)
+                .into_iter()
+                .find(|a| a.server == Some("remote2"))
+                .unwrap();
+            g.apply(place).unwrap();
+            assert_eq!(g.phase, Phase::Replace);
+            let mut removed = g.clone();
+            play(&mut removed, "select");
+            assert_eq!(removed.phase, Phase::Response);
+            assert_eq!(removed.credits[0], 0);
+            assert_eq!(removed.deal.corp.deck, [next]);
+
+            let keep = menu(&g)
+                .into_iter()
+                .find(|a| a.mode == Some("decline"))
+                .unwrap();
+            g.apply(keep).unwrap();
+            assert_eq!(g.phase, Phase::RootChoice);
+            let site = ("remote2", false, 1);
+            let card = g.servers.get(site).unwrap();
+            assert_eq!(card.id, selected);
+            assert!(!card.rezzed && !card.seen);
+            assert_eq!(g.deal.corp.deck, [next]);
+            for a in menu(&g) {
+                let mut after = g.clone();
+                after.apply(a).unwrap();
+                let gain = a.first_option.unwrap();
+                assert_eq!(after.phase, Phase::Response);
+                assert_eq!(after.credits[0], if gain { 2 } else { 0 });
+                assert_eq!(after.deal.corp.hand.contains(&next), !gain);
+                let card = after.servers.get(site).unwrap();
+                if target == "nico_campaign" {
+                    assert!(card.rezzed);
+                    assert_eq!(card.credit, 9);
+                } else {
+                    assert!(card.seen && !card.rezzed);
+                }
+                assert!(after.servers.agenda_id().is_none());
+            }
+        }
+    }
+
+    #[test]
     fn precision_orders_recovery_with_the_printed_score_once() {
         for name in [
             "project_ingatan",
@@ -1685,6 +1740,59 @@ mod tests {
             assert!(g.run.is_none());
         }
         assert_eq!(g.servers.sites[3].root[0].advancement, 1);
+    }
+
+    #[test]
+    fn sacrifice_zone_orders_copies_and_resumes_after_a_damage_reaction() {
+        for first in [0, 1] {
+            let mut g = roots(&["sacrifice_zone_expansion"; 2]);
+            g.deal.corp.hand.push(id("ping").unwrap());
+            g.deal.runner.hand = vec![id("strike_fund").unwrap()];
+            let sites = [("remote1", false, 0), ("remote2", false, 0)];
+            for site in sites {
+                g.servers.get_mut(site).unwrap().advancement = 2;
+            }
+            g.active = Side::Runner;
+            g.side = Side::Runner;
+            let breach = |g: &mut Game| {
+                let mut run = crate::run::Run::default();
+                run.server = "hq";
+                g.run = Some(run);
+                crate::run::breach(g).unwrap();
+            };
+            let answer = |g: &mut Game, yes: bool| {
+                let a = menu(g).into_iter().find(|a| a.answer == Some(yes)).unwrap();
+                g.apply(a).unwrap();
+            };
+            breach(&mut g);
+            let order = menu(&g);
+            assert_eq!(order.len(), 2);
+            for (a, site) in order.iter().zip(sites) {
+                assert_eq!(a.site, Some(site));
+                assert_eq!(a.purpose, Some("order"));
+                assert_eq!(a.trigger, Some("success"));
+            }
+            g.apply(order[first]).unwrap();
+            answer(&mut g, true);
+            assert_eq!((g.phase, g.side), (Phase::Damage, Side::Runner));
+            assert_eq!(g.servers.get(sites[first]).unwrap().advancement, 1);
+            answer(&mut g, true);
+            assert_eq!((g.phase, g.side), (Phase::RootChoice, Side::Corp));
+            answer(&mut g, false);
+            assert_eq!(g.phase, Phase::Access);
+            let leave = menu(&g)
+                .into_iter()
+                .find(|a| a.access == Some("leave"))
+                .unwrap();
+            g.apply(leave).unwrap();
+
+            // Only the copy that declined can still fire on this turn.
+            breach(&mut g);
+            assert_eq!(g.phase, Phase::RootChoice);
+            answer(&mut g, true);
+            assert_eq!(g.servers.get(sites[1 - first]).unwrap().advancement, 1);
+            assert_eq!(g.reason, Some("flatline"));
+        }
     }
 
     #[test]

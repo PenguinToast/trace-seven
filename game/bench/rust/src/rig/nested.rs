@@ -8,6 +8,7 @@ enum Choice {
     Dragon(usize, bool),
     Bling(usize),
     Knickknack(usize),
+    FreeMemory(i16),
     ReturnCopy(CardId),
     Madani(usize),
     Cafe(usize),
@@ -401,6 +402,59 @@ fn install(g: &Game, id: CardId, discount: i16) -> Option<Action> {
     })
 }
 
+// CR 10.3.1e. Removing even the smallest program must make the final
+// selection insufficient. Each remaining program can be used only once.
+fn minimal_completion(
+    remaining: &[(usize, u8)],
+    slot: usize,
+    size: u8,
+    need: u8,
+    smallest: u8,
+) -> bool {
+    let ceiling = usize::from(need) + usize::from(smallest.min(size)) - 1;
+    if size >= need {
+        return usize::from(size) <= ceiling;
+    }
+    let mut possible = vec![false; ceiling + 1];
+    possible[usize::from(size)] = true;
+    for &(i, mu) in remaining {
+        if i != slot {
+            let mu = usize::from(mu);
+            for total in (mu..=ceiling).rev() {
+                possible[total] |= possible[total - mu];
+            }
+        }
+    }
+    possible[usize::from(need)..].iter().any(|&p| p)
+}
+
+fn memory_choices(g: &Game, out: &mut Vec<Action>) {
+    let selected = &g.rig.nested.selected;
+    let mut need = g.rig.memory() - g.rig.max_memory();
+    let mut smallest = u8::MAX;
+    let mut remaining = Vec::new();
+    for (i, p) in g.rig.pieces.iter().enumerate() {
+        let size = card(p.id).memory.unwrap_or(0);
+        if selected.contains(&i) {
+            need -= size;
+            smallest = smallest.min(size);
+        } else if size != 0 {
+            remaining.push((i, size));
+        }
+    }
+    for &(i, size) in &remaining {
+        if minimal_completion(&remaining, i, size, need, smallest) {
+            out.push(Action {
+                kind: "select",
+                purpose: Some("trash"),
+                id: Some(g.rig.pieces[i].id),
+                rig: Some(i),
+                ..Default::default()
+            });
+        }
+    }
+}
+
 pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
     let n = &g.rig.nested;
     match n.choice.unwrap() {
@@ -507,6 +561,7 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
                 ..Default::default()
             });
         }
+        Choice::FreeMemory(_) => memory_choices(g, out),
         Choice::Knickknack(source) => {
             for (i, p) in g.rig.pieces.iter().enumerate() {
                 if i != source {
@@ -672,12 +727,33 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     let choice = g.rig.nested.choice.take().unwrap();
     let (id, discount) = match choice {
+        Choice::FreeMemory(printed) => {
+            let mut selected = std::mem::take(&mut g.rig.nested.selected);
+            selected.push(a.rig.unwrap());
+            let freed: u8 = selected
+                .iter()
+                .filter_map(|&i| card(g.rig.pieces[i].id).memory)
+                .sum();
+            if freed < g.rig.memory() - g.rig.max_memory() {
+                g.rig.nested.selected = selected;
+                offer(g, choice);
+                return Ok(());
+            }
+            let own = g.rig.trashed_own;
+            trash_programs(g, &mut selected);
+            g.rig.trashed_own = own;
+            g.credits[RUNNER] += printed;
+            g.deal.draw(false, 1)?;
+            g.phase = Phase::Initiation;
+            return resume_triggers(g);
+        }
         Choice::Knickknack(_) => {
             if let Some(i) = a.rig {
                 let printed = card(g.rig.pieces[i].id).cost.unwrap_or(0);
                 trash_source(g, i);
                 if g.rig.memory() > g.rig.max_memory() {
-                    return Err("Unsupported memory overflow after Knickknack trash");
+                    offer(g, Choice::FreeMemory(printed));
+                    return Ok(());
                 }
                 g.credits[RUNNER] += printed;
                 g.deal.draw(false, 1)?;
@@ -926,6 +1002,18 @@ mod tests {
         let mut dst = vec![];
         Encoder::default().encode(g, &[], &menu(g), None, &mut dst);
         dst
+    }
+
+    #[test]
+    fn memory_selection_must_admit_a_minimal_completion() {
+        let cards = [(0, 1), (1, 2), (2, 3)];
+        // A single 1 MU program cannot be completed to exactly 2.
+        assert!(!minimal_completion(&cards, 0, 1, 2, u8::MAX));
+        assert!(minimal_completion(&cards, 1, 2, 2, u8::MAX));
+        assert!(minimal_completion(&cards, 2, 3, 2, u8::MAX));
+        // After selecting a 1, overshooting would make it redundant.
+        assert!(!minimal_completion(&cards, 2, 3, 2, 1));
+        assert!(minimal_completion(&cards, 0, 1, 3, u8::MAX));
     }
 
     #[test]

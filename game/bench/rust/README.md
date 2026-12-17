@@ -451,3 +451,22 @@ Use `--captions` for `manual-compact-5` in the oracle, native trainer and profil
 On the first 12 Standard and 12 varied traces of the W check, excluding sole Continue, 23,227/24,603 offered captions, 4,545/4,929 chosen captions and 4,546/4,929 prompts matched the full encoder's English hashes. No formerly distinct rows merged. That measures representation coverage. Compare win rates separately on identical deals.
 
 Through `port-w`, 5,290 terminal games and four capped prefixes matched all 3,438,987 transitions and policy inputs. Registrations included 613 designs and 561 appeared in 213,196 named selections. Regressions include Sisyphus re-encounters, boosts after ice leaves play, Slap Vandal payments, Azef and Ganked! timing and the extended Starlit Knight counter range. Both 65,536-game learners matched all 96 compact 4 audited games without recovery (28,104 Scratch and 40,296 Imitation voluntary decisions). Under compact 5 the same policies chose different lines. All 96 Scratch games passed natively and three Imitation games needed replay, so retain the independent oracle.
+
+### Mixed-list policy audit
+
+Through `port-x`, 5,722 terminal games and four prefixes match across 3,719,746 transitions and neural inputs. The six distinct failing lines from X and the compact 5 Imitation pilot now pass, including both Topan orders, regaining Winchester's final trace, competing Sacrifice Zone rewards, a memory limit reduction during a run, Tranquility before a free rez and a forced Event Horizon encounter. For loss of memory, keep offering programs that can still form a minimal set. Finish the batch including hosted children before Knickknack pays and draws.
+
+With `--captions --forced-passes --stream-audit --audit-workers 3`, the 65,536 policies now both finish all 96 `shadow-a` games without recovery. Rollout hashes stayed identical to the earlier independent audit. A separate eight-game Scratch PPO test matched 1,998 voluntary actions, the per-game evidence, all weights and optimizer state between end-of-update verification and streaming verification.
+
+Two interleaved replay repetitions of each lane used identical legal decisions, input hashes and results. Both training and the larger tests occupied this PC. Mean times and rates below are arithmetic means of the individual passes. The timing includes starting each simulator and exchanging the policy frames. Warm means the middle 80% of requests.
+
+| Policy | Engine | Mean seconds | Games/s | Choices/s | Warm choices/s |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Scratch | Bun | 41.48 | 2.33 | 629 | 659 |
+| Scratch | Rust 1 thread | 0.52 | 183 | 49,318 | 53,390 |
+| Scratch | Rust 6 threads | 0.30 | 316 | 85,232 | 103,843 |
+| Imitation | Bun | 29.80 | 3.34 | 1,479 | 1,598 |
+| Imitation | Rust 1 thread | 0.90 | 112 | 49,588 | 54,211 |
+| Imitation | Rust 6 threads | 0.58 | 185 | 82,102 | 97,881 |
+
+Run `policy_bench.py PATH/0000.json --exe EXE --threads 1 6 --repeat 2 --bun BUN` against each complete audit. These numbers exclude live inference, PPO and independent verification. The two Imitation six-thread passes alone ranged from 123 to 248 games/s. Continue to require the audit on wider registrations. In the first 108 of the 432 matchups at 98,304 the verifier detected a scoring difference in Scratch between two apparently legal games.

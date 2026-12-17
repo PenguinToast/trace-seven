@@ -22,6 +22,9 @@ pub struct Run {
     pub credits: i16,
     pub(crate) publicity: i16,
     pub(crate) successful: bool,
+    // Pending Sacrifice Zone copies for this success, including after
+    // interrupted damage. A decline only removes the copy from this run.
+    pub(crate) sacrifices: Vec<crate::servers::Site>,
     // Terminal effects leave the interrupted run window on the table.
     pub(crate) lost_in_window: Option<Phase>,
     pub(crate) fired_subroutine: bool,
@@ -778,14 +781,12 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(crate) fn after_success(g: &mut Game) -> Result<(), &'static str> {
-    if crate::servers::roots::sacrifice(g)? {
-        return Ok(());
-    }
+    crate::servers::roots::collect_sacrifices(g)?;
     after_sacrifice(g)
 }
 
 pub(crate) fn after_sacrifice(g: &mut Game) -> Result<(), &'static str> {
-    if crate::servers::roots::success_psi(g)? {
+    if crate::servers::roots::next_sacrifice(g)? || crate::servers::roots::success_psi(g)? {
         return Ok(());
     }
     if crate::identity::on_success(g) {
