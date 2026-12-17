@@ -158,6 +158,8 @@ def sweep(options):
                    '--checkpoint', str(options.checkpoint), '--past', str(options.past),
                    '--runtime', options.runtime, '--deals', options.deals, '--games', str(options.games),
                    '--workers', str(workers), '--parallel', str(parallel)]
+        if options.registration_prefix:
+            command.append('--registration-prefix')
         summary = None
         with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as child:
             for line in child.stdout:
@@ -188,7 +190,7 @@ def run(options):
                       '--pool', 'varied', '--profile', '--workers', str(options.workers),
                       '--parallel', str(options.parallel), '--headless', '--binary', '--opponent', 'league',
                       '--selective', '--bf16', '--deterministic', '--runtime', options.runtime,
-                      '--output', 'unused'])
+                      '--output', 'unused'] + (['--registration-prefix'] if options.registration_prefix else []))
     torch.manual_seed(args.seed)
     config = arena_config(args)
     spec = schema(2, args.runtime)
@@ -229,6 +231,7 @@ def parse_args(argv=None):
     p.add_argument('--past', required=True, type=Path)
     p.add_argument('--deals', default='graphs-a')
     p.add_argument('--runtime', default='bun')
+    p.add_argument('--registration-prefix', action='store_true', help='send each job’s registration once')
     p.add_argument('--games', type=positive, help='default 128, or 1024 for --sweep')
     p.add_argument('--parallel', type=positive)
     p.add_argument('--workers', type=positive)

@@ -4,10 +4,13 @@ Cold includes process startup, all games and shutdown. Warm counts work after
 the batch completing the burn-in, through the last reply. Parallel games can
 straddle that boundary. Use --parallel 1 for an exact split between games.
 Both timings include protocol traffic and Python's deterministic menu script.
+--compare-prefix alternates complete v2 frames and registration reuse in
+one persistent process per runtime. Compare the warm sections in this mode.
 """
 import argparse
 import base64
 from collections import Counter
+from contextlib import nullcontext
 import hashlib
 import json
 from pathlib import Path
@@ -27,7 +30,7 @@ SIDES = ('corp', 'runner')
 
 def protocol_digest():
     digest = hashlib.sha256()
-    for name in ('runtime_bench.py', 'sim.ts', 'wire.py', 'wire.ts'):
+    for name in ('runtime_bench.py', 'sim.ts', 'wire.py', 'wire.ts', 'encode.ts', 'encode2.ts'):
         digest.update(Path(__file__).with_name(name).read_bytes().replace(b'\r\n', b'\n'))
     return digest.hexdigest()
 
@@ -42,13 +45,30 @@ def rates(counts, seconds, client):
                    for key in ('games', 'steps', 'choices')})
 
 
-def run(command, args, dims):
+class Meter:
+    """Count the actual framed bytes, including result metadata and targets."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.size = 0
+
+    def read(self, n):
+        part = self.stream.read(n)
+        self.size += len(part)
+        return part
+
+
+def run(command, args, dims, proc=None, prefix=False):
     total = args.warmup + args.games
     config = dict(seed=args.seed, version=args.schema, pool=args.pool, parallel=args.parallel,
                   maxSteps=args.max_steps, manual=args.manual, selective=args.selective, binary=args.binary,
                   headless=args.headless,
                   supervise=args.supervise, jobs=[dict(index=args.start+i, corp='net', runner='net')
                                                  for i in range(total)])
+    persistent = proc is not None
+    if persistent:
+        config.update(persistent=True, registrationPrefix=prefix)
+    prefixes = {} if prefix else None
     hashes = {name: hashlib.sha256() for name in ('observations', 'menus', 'answers', 'outcomes')}
     # Simulate a reproducible policy whose only input is the ordered menu,
     # the seat and an independent counter on this deal.
@@ -59,15 +79,18 @@ def run(command, args, dims):
     client = 0.
     warm = first = None
     start = perf_counter()
-    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          bufsize=1 << 20) as proc:
+    with (nullcontext(proc) if persistent else
+          subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=1 << 20)) as proc:
+        stream = Meter(proc.stdout) if persistent else proc.stdout
         timer = threading.Timer(args.timeout, proc.kill)
         timer.start()
         try:
             proc.stdin.write(json.dumps(config).encode() + b'\n')
             proc.stdin.flush()
             while len(done) < total:
-                message = read_reply(proc.stdout, args.binary)
+                message = read_reply(stream, args.binary, prefixes)
+                if persistent:
+                    counts['reply_bytes'] = stream.size
                 received = perf_counter()
                 if first is None:
                     first = received
@@ -116,9 +139,12 @@ def run(command, args, dims):
                     proc.stdin.write(json.dumps(answers).encode() + b'\n')
                     proc.stdin.flush()
             finish = perf_counter()
-            proc.stdin.close()
-            if proc.wait():
-                raise subprocess.CalledProcessError(proc.returncode, command)
+            if prefixes:
+                raise ValueError('Registration cache outlived a game')
+            if not persistent:
+                proc.stdin.close()
+                if proc.wait():
+                    raise subprocess.CalledProcessError(proc.returncode, command)
             stop = perf_counter()
         except BaseException:
             proc.kill()
@@ -132,6 +158,35 @@ def run(command, args, dims):
     return dict(first_reply_seconds=round(first-start, 5), cold=rates(counts, stop-start, client),
                 warm=rates(counts-skipped, finish-boundary, client-overhead),
                 finishes=dict(finishes), sha256=signature)
+
+
+def compare_prefix(commands, args, dims, source):
+    baseline, summary = None, {}
+    for name, command in commands.items():
+        times = {False: [], True: []}
+        sizes = {}
+        with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=1 << 20) as proc:
+            for trial in range(args.repeat):
+                for prefix in ((True, False) if trial % 2 else (False, True)):
+                    result = run(command, args, dims, proc, prefix)
+                    sizes[prefix] = result['cold']['reply_bytes']
+                    times[prefix].append(result['warm']['seconds'])
+                    report(runtime=name, trial=trial+1, registration_prefix=prefix, **result)
+                    if source != protocol_digest():
+                        raise ValueError('Protocol changed during benchmark')
+                    if baseline is None:
+                        baseline = result['sha256']
+                    wrong = [k for k, value in baseline.items() if value != result['sha256'][k]]
+                    if wrong:
+                        raise ValueError(f"{name} trial {trial+1} differs in {', '.join(wrong)}")
+            proc.stdin.close()
+            if proc.wait(timeout=args.timeout):
+                raise subprocess.CalledProcessError(proc.returncode, command)
+        plain, cached = (statistics.median(times[v]) for v in (False, True))
+        summary[name] = dict(full_warm_seconds=plain, prefix_warm_seconds=cached,
+                             speedup=round(plain / cached, 4),
+                             full_bytes=sizes[False], prefix_bytes=sizes[True])
+    report(prefix_parity=True, cross_runtime_parity=True if not args.only else None, median=summary)
 
 
 def main(args):
@@ -151,6 +206,8 @@ def main(args):
         elif raw != schema:
             raise ValueError('Simulator schema bytes differ')
     dims = json.loads(schema)['dimensions']
+    if args.compare_prefix:
+        return compare_prefix(commands, args, dims, source)
     baseline = None
     times = {name: {'cold': [], 'warm': []} for name in commands}
     for trial in range(args.repeat):
@@ -192,9 +249,13 @@ if __name__ == '__main__':
     parser.add_argument('--manual', action='store_true')
     parser.add_argument('--headless', action='store_true', help='skip unavailable action explanations and stat deltas')
     parser.add_argument('--binary', action='store_true', help='use binary reply frames')
+    parser.add_argument('--compare-prefix', action='store_true',
+                        help='compare NRW1/NRW2 in persistent workers, reversing order each repetition')
     parser.add_argument('--selective', action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument('--supervise', action=argparse.BooleanOptionalAction, default=True)
     args = parser.parse_args()
+    if args.compare_prefix and (not args.binary or args.schema != 2):
+        parser.error('--compare-prefix requires --binary and --schema 2')
     if (args.start < 0 or min(args.games, args.warmup, args.parallel, args.repeat,
                               args.max_steps, args.timeout) < 1):
         parser.error('Use positive counts and a nonnegative start index')

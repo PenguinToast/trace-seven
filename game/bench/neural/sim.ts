@@ -48,17 +48,37 @@ type Options = {
   pool: Pool; seed: string; games: number; shard: number; workers: number; maxSteps: number
   file?: string; parallel: number; manual?: boolean; decks?: [Deck, Deck]; version?: number; search?: number
   selective?: boolean; supervise?: boolean; routes?: boolean; binary?: boolean; headless?: boolean
+  registrationPrefix?: boolean
 }
 type Observation = ReturnType<typeof first.encode>
 
+// The checked-in v2 encoder defines the checkpoint hash. Run it unchanged
+// on the first projection. Subsequent calls omit just the constant list rows,
+// so restore each non-null board pointer to its original one-based address.
+const emptyList = Object.freeze({})
+function suffix(menu: ReturnType<typeof options>, memory: Memory, previous: number[] | undefined, offset: number) {
+  if (!menu.decklist) throw Error('Missing acting seat registration')
+  const obs = second.encode({ ...menu, decklist: emptyList }, emptyList, memory, previous)
+  for (const row of obs.board) {
+    if (row[20]) row[20] += offset
+    if (row[21]) row[21] += offset
+  }
+  for (const row of obs.actions) {
+    if (row[2]) row[2] += offset
+    if (row[3]) row[3] += offset
+  }
+  return obs
+}
+
 // Fixed little-endian int16 columns and variable counts, with no global cap on
 // the number of cards or legal actions. Inference never receives hidden labels.
-function pack(dimensions: typeof first.dimensions, row: Observation, answer = -1, game?: Match) {
+function pack(dimensions: typeof first.dimensions, row: Observation, answer = -1, game?: Match,
+  prefix?: number[][]) {
   const { state, board, actions } = row
-  const b = board.length, a = actions.length
+  const b = board.length + (prefix?.length ?? 0), a = actions.length
   if (!a || a > 32767 || b > 32767 || state.length !== dimensions.state)
     throw Error('Invalid observation size')
-  const words = new Int16Array(4 + state.length + b * (dimensions.board + 1) + a * dimensions.actions)
+  const words = new Int16Array(4 + state.length + board.length * dimensions.board + b + a * dimensions.actions)
   words.set([b, a, answer, 0])
   words.set(state, 4)
   let at = 4 + state.length
@@ -79,6 +99,12 @@ function pack(dimensions: typeof first.dimensions, row: Observation, answer = -1
     // installed root or ice predict agenda or end-the-run ice respectively.
     const runner = state[0] === 1
     const hand = new Set((runner ? game.corp : game.runner).hand.map(p => p.id))
+    // Only the registrations are constant. Hand-presence targets are
+    // recomputed for each step, even when their input rows aren't sent.
+    if (prefix) for (const [id, zone] of prefix) {
+      if (zone === (runner ? 1 : 2)) words[at] = +hand.has(cardIds[id - 1])
+      at++
+    }
     for (const [id, zone, site, position] of board) {
       if (zone === (runner ? 1 : 2)) words[at] = +hand.has(cardIds[id - 1])
       if (runner && !id && (zone === 16 || zone === 15)) {
@@ -93,6 +119,9 @@ function pack(dimensions: typeof first.dimensions, row: Observation, answer = -1
 }
 
 function setup(config: Options) {
+  if (config.registrationPrefix && (config.version !== 2 || !config.binary || config.file ||
+      config.search || config.refinement || config.timingProbe))
+    throw Error('Registration prefix transport requires full v2 binary observations')
   if (config.milestones && (!config.training || config.version !== 2 || !config.selective || config.file ||
       config.search || config.hiddenFolder || config.refinement || config.timingProbe || config.runAudit ||
       ['dev', 'confirm', 'swiss'].includes(config.pool)))
@@ -141,7 +170,7 @@ function setup(config: Options) {
     return { game, deal, lists: { corp: runner.cards, runner: corp.cards }, corp, runner,
       previous, encode, schema, schedule, selective: config.selective, routes: !!config.routes,
       training: config.training, hiddenFolder: config.hiddenFolder, proposals: config.proposals ?? 8,
-      refinement, sampler, probe }
+      refinement, sampler, probe, registrationPrefix: config.registrationPrefix }
   }
 }
 const memories = (): Record<Side, Memory> => ({ corp: {}, runner: {} })
@@ -219,7 +248,7 @@ const refinementStats = () => ({ windows: 0, searched: 0, changed: 0, proposals:
 
 function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count = 0, supervise = false): Generator<Request, End, number | number[]> {
   const { game, deal, lists, corp, runner, previous, encode, schema, schedule, selective, routes, training,
-    hiddenFolder, proposals, refinement, sampler, probe } =
+    hiddenFolder, proposals, refinement, sampler, probe, registrationPrefix } =
     start(job.index, job.practice)
   if (hiddenFolder && (!training || job.corp !== 'net' || job.runner !== 'net' || count || schedule || job.practice ||
       schema.version !== 2 || !Number.isSafeInteger(job.index) || proposals < 2 || !Number.isSafeInteger(proposals)))
@@ -234,6 +263,7 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
   const planning = count && (job.corp === 'net' || job.runner === 'net') ? counters() : undefined
   const stats = refinement && (job.corp === 'net' || job.runner === 'net') ? refinementStats() : undefined
   const targets: Record<Side, Buffer[]> = { corp: [], runner: [] }
+  let prefix: number[][] | undefined
   const timing = probe && { prompts: 0, choices: 0, passes: 0 }
   const audit = game instanceof AuditedMatch ? game : undefined
   const events = game instanceof MilestoneMatch ? game : undefined
@@ -260,15 +290,22 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
         if (collection || stats) updateAges(x, ages[side])
       }
       const menu: ReturnType<typeof options> = selective ? options(v) : v
-      const obs = probe?.compact ? compact(menu, list, previous[side]) : encode(menu, list, memory[side], previous[side])
-      const data = pack(schema.dimensions, obs, -1, supervise && pilot === 'net' ? game : undefined)
+      const obs = prefix ? suffix(menu, memory[side], previous[side], prefix.length)
+        : probe?.compact ? compact(menu, list, previous[side]) : encode(menu, list, memory[side], previous[side])
+      const data = pack(schema.dimensions, obs, -1, supervise && pilot === 'net' ? game : undefined, prefix)
+      const end = data.length - 2 * (obs.board.length + (prefix?.length ?? 0))
       if (supervise && pilot === 'net') {
         // Return labels only with a completed game, after the final action.
-        const tail = data.subarray(data.length - 2 * obs.board.length)
+        const tail = data.subarray(end)
         targets[side].push(Buffer.from(tail))
         tail.fill(255)
       }
-      const answer = yield { side, pilot, row: data }
+      if (registrationPrefix && !prefix) {
+        const n = obs.board.findIndex(row => row[1] === 3)
+        if (n <= 0) throw Error('Missing registration prefix')
+        prefix = obs.board.slice(0, n)
+      }
+      const answer = yield { side, pilot, row: registrationPrefix ? data.subarray(0, end) : data }
       let index = Array.isArray(answer) ? answer[0] : answer
       // Freeze the acting player's view and the chosen action before any
       // offline labels are read. Keep each group local until game end.
@@ -386,7 +423,7 @@ async function serve(config: Options, jobs: Job[], lines: AsyncIterator<string>)
         running.delete(i)
       } else batch.push({ i, ...result.value })
     }
-    writeReply(!!config.binary, batch, results)
+    writeReply(!!config.binary, batch, results, config.registrationPrefix)
     if (batch.length) {
       const line = await lines.next()
       if (line.done) throw Error('Inference stopped')

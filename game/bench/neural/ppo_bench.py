@@ -78,7 +78,10 @@ def run(options):
     torch.set_float32_matmul_precision('high')
     device = torch.device(options.device)
     flags = ['--bf16'] if device.type == 'cuda' else []
+    if options.registration_prefix:
+        flags.append('--registration-prefix')
     args = arguments(['ppo', '--games', str(options.games), '--deals', options.deals, '--matched',
+                      '--device', options.device,
                       '--workers', str(options.workers), '--parallel', str(options.parallel),
                       '--pool', 'varied', '--headless', '--binary', '--opponent', 'league',
                       '--beliefs', '--ordinary-beliefs', '--curriculum', '.1', '--selective',
@@ -102,6 +105,7 @@ def run(options):
     for seq in sequences:
         credit(seq, .8, .95)
     print(json.dumps(dict(checkpoint=checkpoint_hash(options.checkpoint), past=checkpoint_hash(options.past),
+                          registration_prefix=options.registration_prefix,
                           rollout=fingerprint(results, seqs))), flush=True)
     summaries = []
     for size in options.batches:
@@ -131,6 +135,8 @@ if __name__ == '__main__':
     p.add_argument('--past', required=True, type=Path)
     p.add_argument('--device', choices=['cuda','cpu'], default='cuda')
     p.add_argument('--runtime', default='node')
+    p.add_argument('--registration-prefix', action='store_true',
+                   help='Send both open deck lists once per game in the full v2 binary rollout')
     p.add_argument('--deals', default='ppo-throughput-a')
     p.add_argument('--games', type=positive, default=256)
     p.add_argument('--parallel', type=positive, default=256)

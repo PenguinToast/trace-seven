@@ -3,6 +3,7 @@ import io
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import unittest
@@ -40,6 +41,86 @@ class Fragmented(io.BytesIO):
 
 
 class WireTest(unittest.TestCase):
+    def test_registration_frame_requires_the_correct_job_and_preserves_unknown_labels(self):
+        def piece(card, zone):
+            return struct.pack('<5h', card, zone, 0, 0, 2) + bytes(54)
+
+        def frame(job, body, seat=0):
+            header = struct.pack('<5h', 3, 1, -1, 0, seat) + bytes(94)
+            row = header + body + bytes(72)
+            data = struct.pack('<IIIIH', 1, 0, job, len(row), seat) + row
+            return Fragmented(struct.pack('<I4s', len(data), b'NRW2') + data)
+
+        prefix = piece(1, 1) + piece(7, 2)
+        identity = piece(3, 3)
+        cache = {}
+        first = read_reply(frame(0, prefix + identity), True, cache)['batch'][0]['row']
+        next_row = read_reply(frame(0, identity, 1), True, cache)['batch'][0]['row']
+        self.assertEqual(first[104:], next_row[104:])
+        self.assertEqual(next_row[104:232], prefix)
+        self.assertEqual(next_row[-6:], b'\xff' * 6)
+        self.assertEqual(words(next_row)[4], 1)
+        # Reject a raw stream switch, a missing or repeated prefix,
+        # an absent Runner list and a non-registration counter in a prefix.
+        invalid = [(frame(0, prefix + identity), None), (frame(1, identity), cache),
+                   (frame(0, prefix + identity), cache), (frame(2, piece(1, 1)*2 + identity), cache),
+                   (frame(3, prefix[:-1] + b'\x01' + identity), cache)]
+        for stream, registrations in invalid:
+            with self.assertRaises(ValueError):
+                read_reply(stream, True, registrations)
+        meta = b'[{"i":0}]'
+        read_reply(Fragmented(struct.pack('<I4sII', 8+len(meta), b'NRW2', 0, len(meta)) + meta), True, cache)
+        self.assertFalse(cache)
+        with self.assertRaises(ValueError):
+            read_reply(frame(0, identity), True, cache)
+
+    def test_prefix_rejects_a_compact_pilot_or_foreign_simulator_even_at_v2(self):
+        from arena import play
+        from test_arena import Counter
+        config = dict(pool='starter', seed='wire', binary=True, registrationPrefix=True,
+                      parallel=1, maxSteps=1200)
+        jobs = [dict(index=0, corp='net', runner='past')]
+        full = Counter(dict(version=2))
+        compact = Counter(dict(version=2, profile='manual-compact-2'))
+        with self.assertRaisesRegex(ValueError, 'full v2 simulator'):
+            play(config, jobs, dict(net=full, past=compact), sample=True)
+        with self.assertRaisesRegex(ValueError, 'full v2 simulator'):
+            play(config, jobs, dict(net=full, past=full), sample=True, simulator=object())
+
+    def test_prefix_preserves_ppo_rows_across_workers_and_consecutive_rollouts(self):
+        import torch
+        from arena import play
+        from model import schema
+        from test_arena import Counter
+        from workers import WorkerPool
+        torch.manual_seed(31)
+        torch.set_num_threads(1)
+        spec = schema(2)
+        pilots = dict(net=Counter(spec), past=Counter(spec))
+        config = dict(pool='varied', seed='prefix-ppo', binary=True, supervise=True,
+                      headless=True, selective=True, workers=2, parallel=3, maxSteps=3000)
+        for runtime in ['node'] + ([BUN] if BUN else []):
+            with self.subTest(runtime=runtime), WorkerPool() as pool:
+                # Each command and each process starts with local job zero.
+                # A practice deal can replace the normally scheduled decks.
+                for start in (7, 54):
+                    jobs = [dict(index=start, corp='net', runner='net'),
+                            dict(index=start+1, corp='past', runner='net', practice=True),
+                            dict(index=start+2, corp='net', runner='past')]
+                    def rollout(prefix):
+                        return play(dict(config, runtime=runtime, registrationPrefix=prefix), jobs, pilots,
+                                    sample=True, record=True, pool=pool)
+                    result, reference = rollout(False)
+                    actual, traces = rollout(True)
+                    self.assertEqual(result, actual)
+                    self.assertEqual(len(traces), 4)
+                    for left, right in zip(reference, traces, strict=True):
+                        for (a, *old), (b, *new) in zip(left, right, strict=True):
+                            self.assertEqual(a.tobytes(), b.tobytes())
+                            self.assertEqual(old[:2], new[:2])
+                            np.testing.assert_array_equal(old[2], new[2])
+                            self.assertTrue(np.any(b[-b[0]:] >= 0))
+
     def test_raw_frames_preserve_signed_words_and_result_boundaries(self):
         node = ['node', '--experimental-strip-types', '--input-type=module']
         commands = [node]
