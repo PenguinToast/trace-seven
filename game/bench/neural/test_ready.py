@@ -2,6 +2,7 @@
 from concurrent.futures import Future
 from pathlib import Path
 from types import SimpleNamespace
+from tempfile import TemporaryDirectory
 import sys
 import unittest
 
@@ -10,8 +11,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import play
 from model import schema
-from ready import ReadySchedule
-from rollout_bench import fingerprint
+from ready import DispatchLog, ReadySchedule, fingerprint
 from test_arena import Counter
 from workers import WorkerPool, _Rollout
 
@@ -34,6 +34,31 @@ class DispatchTest(unittest.TestCase):
             ReadySchedule(4, 0, []).next(fake)
         with self.assertRaises(ValueError):
             ReadySchedule(4, 0, [[1]]).finish()
+
+    def test_dispatch_log_validates_workload_and_recurrent_state_before_learning(self):
+        jobs = [dict(index=i, corp='net', runner='net') for i in range(2)]
+        results = [dict(winner='runner'), dict(winner='corp')]
+        config = dict(seed='dev', workers=2)
+        trajectories = [[(bytes([0, 2]), -.4, .3, b'memory')]]
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'dispatch.jsonl'
+            log = DispatchLog(path, 1, 2, 0.)
+            plan = log.plan(0, config, jobs)
+            plan.batches.append((1,))
+            log.verify(0, plan, results, trajectories)
+            with self.assertRaisesRegex(ValueError, 'updates'):
+                DispatchLog(path.with_suffix('.long'), 2, 2, 0., path)
+            replay = DispatchLog(path.with_suffix('.repeat'), 1, 2, 0., path)
+            with self.assertRaisesRegex(ValueError, 'jobs'):
+                replay.plan(0, config, jobs[::-1])
+            plan = replay.plan(0, config, jobs)
+            self.assertEqual(plan.next(SimpleNamespace(remaining=[1, 1])), (1,))
+            plan.finish()
+            with self.assertRaisesRegex(ValueError, 'before PPO'):
+                replay.verify(0, plan, results, [[(bytes([0, 2]), -.4, .3, b'changed')]])
+            self.assertEqual(replay.path.stat().st_size, 0)
+            replay.verify(0, plan, results, trajectories)
+            self.assertEqual(path.read_bytes(), replay.path.read_bytes())
 
     def test_replay_private_state_and_sampled_choices(self):
         torch.set_num_threads(1)

@@ -157,6 +157,9 @@ def run(args):
     root = args.directory.resolve()
     if bool(args.from_run) != bool(args.at) or (args.from_run and args.from_run.resolve() == root):
         raise ValueError('Branch with --from-run and --at into a separate directory')
+    if args.ready_ms is not None and (not math.isfinite(args.ready_ms) or args.ready_ms < 0
+                                      or min(args.workers, args.parallel, args.games) < 2 or args.groups != 1):
+        raise ValueError('Ready dispatch requires a nonnegative finite wait and multiple workers in one group')
     if args.registration_prefix and not args.binary:
         raise ValueError('--registration-prefix requires --binary')
     if args.new_rival and not args.from_run:
@@ -205,6 +208,8 @@ def run(args):
         fixed['resident'] = True
     if args.registration_prefix:
         fixed['registration_prefix'] = True
+    if args.ready_ms is not None:
+        fixed['ready_ms'] = args.ready_ms
     if args.imitation_lr_scale != 1.:
         fixed['imitation_lr_scale'] = args.imitation_lr_scale
     if args.scratch_style:
@@ -260,6 +265,8 @@ def run(args):
         metrics = json.loads(file.with_suffix('.json').read_text(encoding='utf8'))
         if digest(file) != metrics['sha256']:
             raise RuntimeError(f'Checkpoint changed: {file}')
+        if args.ready_ms is not None and digest(file.with_suffix('.dispatch.jsonl')) != metrics['dispatch_sha256']:
+            raise RuntimeError(f'Dispatch log changed: {file}')
         return file
 
     def invoke(script, options, log):
@@ -339,6 +346,8 @@ def run(args):
                 train.append('--resident')
             if args.registration_prefix:
                 train.append('--registration-prefix')
+            if args.ready_ms is not None:
+                train += ['--ready-ms', args.ready_ms]
             if args.bucket:
                 train.append('--bucket')
             if args.persistent:
@@ -383,6 +392,12 @@ def run(args):
             del state
             if output.exists():
                 raise FileExistsError(f'Unverified output already exists: {output}')
+            if args.ready_ms is not None:
+                dispatch = output.with_suffix('.dispatch.jsonl')
+                if dispatch.exists():
+                    raise FileExistsError(f'Unverified dispatch already exists: {dispatch}')
+                temp.with_suffix('.dispatch.jsonl').rename(dispatch)
+                result['dispatch_sha256'] = digest(dispatch)
             temp.rename(output)
             result.update(sha256=digest(output), log=log.name, **step)
             with metrics.open('x', encoding='utf8') as f:
@@ -443,6 +458,7 @@ def arguments(argv=None):
     parser.add_argument('--registration-prefix', action='store_true',
                         help='send each registered pair once during training only (requires --binary)')
     parser.add_argument('--groups', type=positive, default=1)
+    parser.add_argument('--ready-ms', type=float, help='log asynchronous PPO dispatches, keeping evaluation fixed')
     parser.add_argument('--bf16', action='store_true')
     parser.add_argument('--cuda-graphs', action='store_true')
     parser.add_argument('--resident', action='store_true')

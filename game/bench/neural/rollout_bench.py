@@ -20,7 +20,7 @@ from inference import RolloutGraphs, bucket, buffers, populate
 from model import load, schema
 from train import arguments, arena_config, rollout_jobs
 from workers import WorkerPool
-from ready import ReadySchedule
+from ready import ReadySchedule, fingerprint
 
 SETTINGS = ((6, 192), (8, 384), (10, 512), (12, 768), (16, 1024))
 
@@ -41,21 +41,6 @@ class Padded:
         populate(static, inputs)
         logits, values, _, memory = self.net(*static)
         return logits[:n, :m], values[:n], None, memory[:n]
-
-
-def fingerprint(results, seqs):
-    digest = hashlib.sha256(json.dumps(results, sort_keys=True).encode())
-    learner_steps = decisions = 0
-    for seq in seqs:
-        learner_steps += len(seq)
-        for row, logp, value, hidden in seq:
-            digest.update(row)
-            digest.update(np.asarray([logp, value]))
-            digest.update(hidden)
-            # Only the learner is recorded, and a forced prompt has no
-            # alternative for the policy to learn to prefer.
-            decisions += int(row[1] > 1)
-    return digest.hexdigest(), learner_steps, decisions
 
 
 def measure(config, jobs, nets, pool, graphs, schedule=None):
