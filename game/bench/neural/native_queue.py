@@ -18,7 +18,7 @@ the same sample, so neither rate establishes a precise GPU fraction.
 """
 import argparse
 from collections import Counter
-from contextlib import contextmanager, ExitStack
+from contextlib import contextmanager, ExitStack, nullcontext
 from dataclasses import dataclass
 import heapq
 import hashlib
@@ -41,6 +41,8 @@ from model import load, TEXT_PROFILE
 from native import Driver, POLICY_LIMIT, SEATS, manual_schema, schedules
 from native_audit import _verify
 from panel import digest
+
+_NO_TRACE = nullcontext()
 
 try:
     import psutil
@@ -270,7 +272,8 @@ class Pipeline:
     def submit(self, lane, batch):
         worker, copy = self.workers[lane], self.copies[lane]
         logits, value, _, ready = worker.step(batch, bf16=worker.graphs is not None)
-        host = copy.start(torch.cat((logits.float(), value[:, None]), dim=1))
+        with torch.profiler.record_function('queue.submit') if worker.profile else _NO_TRACE:
+            host = copy.start(torch.cat((logits.float(), value[:, None]), dim=1))
         self.submit_s += perf_counter() - ready
         return worker.shape, (copy, host)
 
@@ -304,19 +307,23 @@ def execute(queues, exe, threads, cohorts=1, forward=None, sample=None, timeline
         torch.cuda.synchronize()
         torch.cuda.reset_peak_memory_stats()
     pipe = Pipeline(forward, cohorts) if pipeline else None
+    quiet = _NO_TRACE
+    if forward is not None:
+        for worker in (pipe.workers if pipe else [forward]):
+            worker.profile = timeline is not None
 
     def answer(job, sim, receipt=None):
         nonlocal outgoing, send_s
         if receipt is not None:
             order, menus, output = receipt
-            scores = pipe.finish(output)
-            outgoing += scores.nbytes
-            frames.append((order, menus, scores))
-        if timeline is not None:
-            timeline.step()
+            with torch.profiler.record_function('queue.wait') if timeline is not None else quiet:
+                scores = pipe.finish(output)
+                outgoing += scores.nbytes
+                frames.append((order, menus, scores))
         before = perf_counter()
-        answers = [job.deals[j].choices[len(sim.trace[j])] for j, _ in sim.pending]
-        sim.send(0, answers)
+        with torch.profiler.record_function('queue.send') if timeline is not None else quiet:
+            answers = [job.deals[j].choices[len(sim.trace[j])] for j, _ in sim.pending]
+            sim.send(0, answers)
         send_s += perf_counter() - before
 
     host_start = process_time()
@@ -332,34 +339,36 @@ def execute(queues, exe, threads, cohorts=1, forward=None, sample=None, timeline
                         answer(*pending)
                         pending = None
                     before = perf_counter()
-                    reply = sim.receive(0)
-                    read_s += perf_counter() - before
-                    for r in reply['results']:
-                        j = r['i']
-                        deal = job.deals[j]
-                        if r['winner'] is None or sim.trace[j] != deal.choices:
-                            raise ValueError(f'Unfinished or changed game {deal.seed}')
-                        _verify(deal.expected['deal'], deal.expected, r, sim.hashes[j].hexdigest())
-                        if memory is not None:
-                            first = 2 * (job.begin + j)
-                            memory.pop(first, None)
-                            memory.pop(first + 1, None)
+                    with torch.profiler.record_function('queue.receive') if timeline is not None else quiet:
+                        reply = sim.receive(0)
+                        read_s += perf_counter() - before
+                        for r in reply['results']:
+                            j = r['i']
+                            deal = job.deals[j]
+                            if r['winner'] is None or sim.trace[j] != deal.choices:
+                                raise ValueError(f'Unfinished or changed game {deal.seed}')
+                            _verify(deal.expected['deal'], deal.expected, r, sim.hashes[j].hexdigest())
+                            if memory is not None:
+                                first = 2 * (job.begin + j)
+                                memory.pop(first, None)
+                                memory.pop(first + 1, None)
                     batch = reply['batch']
                     if not batch:
                         continue
                     n = len(batch)
                     # Driver validates metadata and digests with queue-local indices.
                     # The recurrent state table uses global indices across queues.
-                    for x in batch:
-                        x['i'] += job.begin
-                    sizes.append(n)
-                    incoming += sum(len(x['row']) for x in batch)
-                    menus = [m for _, m in sim.pending]
-                    choices += sum(k > 1 for k in menus)
-                    order = np.fromiter((int(starts[job.begin+j]) + len(sim.trace[j]) for j, _ in sim.pending),
-                                        count=n, dtype=np.int64)
-                    dispatch_hash.update(n.to_bytes(4, 'little'))
-                    dispatch_hash.update(order)
+                    with torch.profiler.record_function('queue.hash') if timeline is not None else quiet:
+                        for x in batch:
+                            x['i'] += job.begin
+                        sizes.append(n)
+                        incoming += sum(len(x['row']) for x in batch)
+                        menus = [m for _, m in sim.pending]
+                        choices += sum(k > 1 for k in menus)
+                        order = np.fromiter((int(starts[job.begin+j]) + len(sim.trace[j]) for j, _ in sim.pending),
+                                            count=n, dtype=np.int64)
+                        dispatch_hash.update(n.to_bytes(4, 'little'))
+                        dispatch_hash.update(order)
                     if sample is not None:
                         sample.observe(batch)
                     if pipe is not None:
@@ -382,6 +391,10 @@ def execute(queues, exe, threads, cohorts=1, forward=None, sample=None, timeline
                             sim.monitor = None
                     if pipe is None:
                         answer(job, sim)
+                    # Count submissions, including pipelines where a previous
+                    # readback can finish inside the current frame.
+                    if timeline is not None:
+                        timeline.step()
                 active = [(q, sim) for q, sim in active if sim.remaining[0]]
             if pending is not None:
                 raise RuntimeError('Unanswered cohort')
@@ -512,26 +525,109 @@ def run(args):
                     trace(args, queues, model, lean or graphs, len(deals), matched)
 
 
+def profile_windows(sizes, spread):
+    """Eight submissions per range, with two unmeasured warmup frames."""
+    start = 6
+    if len(sizes) < start+8:
+        raise ValueError('Too few frames for profile')
+    if not spread:
+        return (start,)
+    # Inspect the first wave as it drains. Tail is the last window that
+    # still contains a frame with >= 1/16th of peak occupancy, avoiding
+    # thousands of lone final steps in games with a long stall.
+    width = max(sizes)
+    peak = sizes.index(width)
+    end = next((i for i in range(peak, len(sizes)) if 16*sizes[i] < width), len(sizes))
+    tail = end-8
+    middle = (start + tail)//2
+    if min(middle-start, tail-middle) < 11:
+        raise ValueError('Too few distinct frames for three trace windows')
+    return start, middle, tail
+
+
+def cohort_sizes(queues, cohorts):
+    """Forecast frame order when shorter queues retire from round robin."""
+    from itertools import zip_longest
+    sizes = []
+    for i in range(0, len(queues), cohorts):
+        lanes = [dispatch([len(d.choices) for d in q.deals], q.width) for q in queues[i:i+cohorts]]
+        sizes.extend(n for step in zip_longest(*lanes) for n in step if n is not None)
+    return sizes
+
+
 def trace(args, queues, model, graphs, games, matched):
+    from ceiling import Frames
     from native_forward import Forward
     mode = next(m for m in ('pipeline', 'lean', 'packed', 'dense') if m in args.modes)
     if mode == 'lean':
         graphs.invalidate_catalog()
     forward = Forward(model, graphs, games, optimized=mode != 'dense')
+    cohorts = args.cohorts[0]
+    sizes = cohort_sizes(queues, cohorts)
+    starts = profile_windows(sizes, args.timeline_spread)
+    def path(i, stage=''):
+        suffix = (f'-{i}' if i else '') + stage
+        p = args.timeline
+        return p.with_name(p.stem + suffix + p.suffix)
+    if any(path(i, suffix).exists() for i in range(len(starts)) for suffix in ('', '-staged')):
+        raise FileExistsError('Trace output already exists')
+
+    # Capture the actual rows in a separate unprofiled fixed-action pass.
+    # A staged pass uses identical shapes and visible input, zero history.
+    captures = {i: Frames(model, graphs, count=8) for i in starts}
+    class Capture:
+        def __init__(self):
+            self.seen = 0
+
+        def observe(self, batch):
+            if len(batch) != sizes[self.seen]:
+                raise ValueError('Unexpected profiler dispatch')
+            for start, frames in captures.items():
+                if start <= self.seen < start+8:
+                    frames.observe(batch)
+            self.seen += 1
+
+    capture = Capture()
+    archived, _ = execute(queues, args.exe, args.threads, cohorts, sample=capture)
+    if capture.seen != len(sizes) or archived['dispatch'] != matched['order', cohorts]:
+        raise ValueError('Staged sample used different inputs')
+
+    def schedule(step):
+        action = torch.profiler.ProfilerAction
+        for start in starts:
+            if start-2 <= step < start:
+                return action.WARMUP
+            if start <= step < start+7:
+                return action.RECORD
+            if step == start+7:
+                return action.RECORD_AND_SAVE
+        return action.NONE
+
+    written = []
+    def save(profiler):
+        target = path(len(written))
+        profiler.export_chrome_trace(str(target))
+        written.append(target)
+
     activities = [torch.profiler.ProfilerActivity.CPU]
     if args.device == 'cuda':
         activities.append(torch.profiler.ProfilerActivity.CUDA)
-    with torch.profiler.profile(activities=activities, schedule=torch.profiler.schedule(
-            wait=4, warmup=2, active=8, repeat=1),
-            on_trace_ready=lambda p: p.export_chrome_trace(str(args.timeline))) as profiler:
-        row, _ = execute(queues, args.exe, args.threads, args.cohorts[0], forward, timeline=profiler,
+    with torch.profiler.profile(activities=activities, schedule=schedule, on_trace_ready=save) as profiler:
+        row, _ = execute(queues, args.exe, args.threads, cohorts, forward, timeline=profiler,
                          pipeline=mode == 'pipeline')
-    if row['scores'] != matched['hash'] or row['dispatch'] != matched['order', args.cohorts[0]]:
+    if row['scores'] != matched['hash'] or row['dispatch'] != matched['order', cohorts]:
         raise ValueError('Profiled scores or dispatch changed')
-    if not args.timeline.is_file():
-        # A short or partial trace cannot show all requested frames.
-        raise ValueError('Too few frames for profile')
-    emit(stage='profile', timeline=str(args.timeline), mode=mode, verified=row['verified'])
+    if len(written) != len(starts) or not all(p.is_file() for p in written):
+        raise ValueError('Incomplete integrated trace')
+    for i, (start, frames) in enumerate(captures.items()):
+        report = frames.measure(args.ceiling_repeat)
+        if report['frames'] != 8 or report['rows'] != sum(sizes[start:start+8]):
+            raise ValueError('Incomplete staged trace sample')
+        report['sampled_indices'] = list(range(start, start+8))
+        target = path(i, '-staged')
+        frames.timeline(target)
+        emit(stage='profile', timeline=str(written[i]), staged_timeline=str(target),
+             widths=sizes[start:start+8], mode=mode, verified=row['verified'], staged=report)
 
 
 if __name__ == '__main__':
@@ -550,7 +646,10 @@ if __name__ == '__main__':
     p.add_argument('--frames', type=positive, default=24)
     p.add_argument('--ceiling-repeat', type=positive, default=8)
     p.add_argument('--timeline', type=Path)
+    p.add_argument('--timeline-spread', action='store_true', help='Profile initial, middle and draining frames')
     opts = p.parse_args()
+    if opts.timeline_spread and not opts.timeline:
+        p.error('Provide --timeline with --timeline-spread')
     if (opts.repeat < 0 or len(set(opts.modes)) != len(opts.modes)
             or ('forecast' in opts.modes and len(opts.modes) > 1)
             or any(c > opts.threads or opts.threads % c for c in opts.cohorts)):

@@ -170,9 +170,11 @@ class Frames:
             if cuda:
                 torch.cuda.current_stream(self.model.device).synchronize()
             with torch.profiler.profile(activities=activities, record_shapes=True) as profiler:
-                for frame in frames:
-                    with torch.profiler.record_function('staged_inference'):
-                        self._forward(frame)
-                if cuda:
-                    torch.cuda.current_stream(self.model.device).synchronize()
+                with torch.profiler.record_function('ProfilerStep#0'):
+                    for frame in frames:
+                        with torch.profiler.record_function('queue.submit'):
+                            self._forward(frame)
+                    if cuda:
+                        with torch.profiler.record_function('queue.wait'):
+                            torch.cuda.current_stream(self.model.device).synchronize()
         profiler.export_chrome_trace(str(path))
