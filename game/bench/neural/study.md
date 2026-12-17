@@ -873,3 +873,50 @@ python -B bench/neural/native_bench.py .neural/check-scratch/0000.json --exe ben
 ```
 
 The clock includes simulation, observation hashing, batching, inference and copying scores back to the CPU. It excludes running the independent TS audit, optimization and sampling. Trial zero includes graph capture. Repeat with `--reverse` to check order effects. The CPU path exercises the same audited workload without graphs. Two passes on `stream-a` produced identical values and policy outputs on 1,887 voluntary choices. No GPU speed estimate follows from this check.
+
+### 98,304 games per lane
+
+The same 144 development deals from `long-e` give the following counts at 98,304. Each seat has 144 games against Hard and 432 against the three other opponents. All 1,008 isolated control outcomes were reused per panel. The changes and paired 95% intervals below compare to 65,536 games on these same openings, in percentage points.
+
+| Policy | Seat | Hard | Change | Other opponents | Change |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Scratch | Corp | 24 | +3.5 [−4.4, 11.3] | 185 | +12.3 [6.6, 18.0] |
+| Scratch | Runner | 24 | −4.9 [−12.7, 2.9] | 176 | +6.7 [1.2, 12.3] |
+| Imitation | Corp | 68 | +13.2 [2.9, 23.5] | 257 | −0.2 [−6.1, 5.6] |
+| Imitation | Runner | 43 | +2.8 [−6.7, 12.2] | 239 | −1.4 [−6.9, 4.1] |
+| Hard | Corp | 85 | fixed | 332 | fixed |
+| Hard | Runner | 59 | fixed | 289 | fixed |
+
+Scratch made progress on the three other opponents. Imitation Corp's gain against Hard coincided with losing the broader gain seen at 81,920. Continued training alone still leaves both Runners far behind the paired reference. These are repeated development looks.
+
+### Frozen policy transfer on manual timing
+
+`profile_trial.py` with the 65,536 challengers, the 49,152 Imitation past player, `--games 24 --deals profiles-a` and a 6,000-step cap completed 1,920 live games in `profiles-b`. Keep the opponents fixed, including the past player's full encoder. The table reports wins against the three other opponents out of 72, then against Hard out of 24. Timing is manual throughout. Only the challenger can bypass a sole Continue in the pass columns.
+
+| Challenger | Full | Compact 2 | Compact 3 | Compact 2 pass | Compact 3 pass |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scratch Corp | 25 / 3 | 19 / 4 | 24 / 1 | 23 / 0 | 22 / 0 |
+| Scratch Runner | 26 / 5 | 20 / 3 | 19 / 2 | 17 / 3 | 16 / 4 |
+| Imitation Corp | 43 / 8 | 25 / 3 | 26 / 4 | 33 / 3 | 25 / 5 |
+| Imitation Runner | 38 / 8 | 21 / 2 | 16 / 2 | 21 / 2 | 23 / 3 |
+
+The change from full to compact 3 with pass bypass on non-Hard games was −25.0 points [−37.0, −13.0] for Imitation Corp and −20.8 [−34.3, −7.3] for Imitation Runner. Bypassing passes alone had no clear effect within compact 3. This measures changing inputs under frozen weights. A policy trained with those inputs might respond differently.
+
+### Paired two-click plans
+
+`plans.py CHECKPOINT EARLIER_CORP OUTPUT --runtime bun --deals plans-a --triples 512` plays the first eligible situation three ways. Each experiment uses a Runner sampled at temperature 0.6 and a frozen Corp at 1 from the same lineage. Require two available clicks, an advanced protected remote and a legal icebreaker install. Prefer destinations with a visible matching ice subtype, otherwise choose among servers with entirely unrezzed ice. Draw the destination and breaker independently from the policy choice. Compare unmodified play, a run immediately and installation followed by a run on the next main click. The second action requires a confirmed active install and a still matching visible server. Visually indistinguishable replacements cannot be detected with these inputs. Keep all failed plans and ineligible deals in the overall denominator, and report eligible decisions separately. The driver checks pre-intervention bytes and sampled actions, rejects divergence on unchanged arms and withholds win comparisons on incomplete deals. These interventions never train either network.
+
+### Which acting-seat inputs changed the frozen policy?
+
+`restore.py TRACE --checkpoint POLICY --games 24 --runtime bun` replays a matched archive with its actual choices in the TypeScript referee. The 65,536 weights are frozen. Advance a separate recurrent history per seat and input treatment on every manual prompt. Score only menus with more than one legal choice. Use the same original actions throughout, even if the treatment would play differently. Each reference compared to itself gave exactly zero divergence. These are repeated observations within games.
+
+| Lane and seat | Decisions | Compact 3 | Restore visible rows | Restore text | Restore both | Both, structural rows only |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scratch Corp | 2,341 | 20.8% | 19.6% | 9.7% | 5.3% | 5.4% |
+| Scratch Runner | 3,899 | 28.9% | 25.5% | 12.6% | 4.6% | 4.9% |
+| Imitation Corp | 3,454 | 15.4% | 13.1% | 8.5% | 4.7% | 4.4% |
+| Imitation Runner | 7,878 | 10.6% | 9.9% | 5.9% | 3.6% | 3.7% |
+
+Each entry is the share of greedy actions differing from the original full policy. Visible rows are its zone 24 subroutines with validated ice and server links. Structural rows omit the effect fields. Text restores the actor's prompt, menu caption hashes and its previous chosen caption. With both groups restored the imitation value mean squared error relative to the reference fell from 0.100 to 0.0018 for Corp and 0.045 to 0.0027 for Runner. Restoring only the rows gave 0.013 for each seat. The large changes despite fixed weights make representation transfer a material concern.
+
+A second check using `input_probe.py --live-ice` fed the same full recurrent state to each comparison. Restoring just the current menu captions reduced disagreements from 19.6% to 12.9% and 27.0% to 16.9% for Scratch Corp and Runner, and from 14.7% to 10.8% and 10.7% to 9.0% for Imitation. This isolates an immediate sensitivity to the caption fields. Actual transfer requires playing through the changed decisions and recurrent states. No hidden label is used in either diagnostic.
