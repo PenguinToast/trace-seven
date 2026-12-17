@@ -923,8 +923,10 @@ Run `node --experimental-strip-types bench/rust/rez_order_probe.ts --case lab-ba
 for the twelve new cases, also included in `reaction_suite.ts`. Place the
 Ablative Barrier effect before, between or after two Working Prototype occurrences.
 Decline the install, replace the Grid, keep the Grid and gain credits, or keep it
-and draw. Each line checks the return to initiation. The previous build stopped
-at decision 207 on all twelve. E93a matched all 2,556 steps.
+and draw. Each line checks the return to initiation. E92a matched 207 steps
+in four cases and 208 in eight before stopping. E93a matched all 2,556 steps.
+It also matched all 4,944 steps in the 48 `lab-mix` permutations and all
+764 steps in the ten default cases.
 
 The release build (SHA-256 `722d7f7ee34b38b2436652b174005fe2c35858a34e61ecc8bd9c626e5d49ea18`)
 matched all 500 scenarios in 18 families across 39,469 steps. It reproduced
