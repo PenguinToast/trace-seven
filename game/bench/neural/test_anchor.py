@@ -67,6 +67,26 @@ class AnchorTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 anchor(self.parent, AT, BLOCK, bad, self.spec, new_rival=True)
 
+    def test_parent_ready_order_is_bound_to_both_learner_generations(self):
+        parent = dict(self.fixed, ready_ms=0.)
+        (self.parent / 'experiment.json').write_text(json.dumps(dict(fixed=parent)), encoding='utf8')
+        for lane, end in self.hashes:
+            path = self.parent / f'{lane}-{end:06d}.json'
+            record = json.loads(path.read_bytes())
+            payload = f'{lane}-{end}'.encode()
+            path.with_suffix('.dispatch.jsonl').write_bytes(payload)
+            record['dispatch_sha256'] = hashlib.sha256(payload).hexdigest()
+            path.write_text(json.dumps(record), encoding='utf8')
+        result = anchor(self.parent, AT, BLOCK, self.fixed, self.spec)
+        self.assertEqual(set(result['dispatch']), {'models', 'past'})
+        path = self.parent / f'scratch-{AT-BLOCK:06d}.dispatch.jsonl'
+        path.write_bytes(b'altered')
+        with self.assertRaisesRegex(ValueError, 'dispatch'):
+            anchor(self.parent, AT, BLOCK, self.fixed, self.spec)
+        path.unlink()
+        with self.assertRaisesRegex(ValueError, 'dispatch'):
+            anchor(self.parent, AT, BLOCK, self.fixed, self.spec)
+
     def test_requires_two_complete_blocks_and_matching_inputs(self):
         for at in (0, BLOCK, AT + 1):
             with self.subTest(at=at), self.assertRaises(ValueError):
