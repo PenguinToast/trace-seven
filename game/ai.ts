@@ -45,7 +45,7 @@ export function reviewDecision(...args: Parameters<typeof decide>) {
   const [view, difficulty, saved, opponentList, skirmish = true, roll] = args
   const memory = structuredClone(saved)
   const x = observeDecision(view, difficulty, memory, opponentList, skirmish)
-  const review: Judgment = { menu: [], scoring: [], decisions: [] }
+  const review: Judgment = { menu: [], scoring: [], nextScore: [], decisions: [] }
   const estimates = evidence(x)
   const selected = select(x, memory, roll, review)
   return { selected, ...review, ...estimates }

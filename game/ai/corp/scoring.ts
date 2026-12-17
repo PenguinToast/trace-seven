@@ -14,7 +14,7 @@ import { followUp } from './followUp.ts'
 import { buyClicks, extraAdvance } from './mirrormorph.ts'
 import { unsafeArcology } from './drawCount.ts'
 import { archivePrize } from './regenesis.ts'
-import { immediateIncome } from './turnAssets.ts'
+import { immediateIncome, startIncome } from './turnAssets.ts'
 
 export const defaultServer: Server = { id: 'new', label: 'New remote', root: [], ice: [] }
 
@@ -246,8 +246,7 @@ export function scoreReserve(x: Context, position: ScoringPosition) {
   const { v } = x, c = v.corp
   if (!x.opponent?.list || v.phase !== 'action' || v.active !== 'corp' || !c.clicks || !c.deck ||
       !installed || !location || line || scoreNow || left(installed) <= 0 || unsafeArcology(x, installed, 1)) return
-  const start = { ...x, v: { ...v, phase: 'start-window' as const } }
-  const income = x.roots.reduce((n, t) => n + (t.rezzed && !t.suppressed ? immediateIncome(start, t) : 0), 0)
+  const income = startIncome(x)
   const agenda = { ...installed, installedThisTurn: undefined }
   const bank = c.credits + c.clicks - fullBudget
   const need = left(agenda)
@@ -363,7 +362,7 @@ export function prioritizeScore(x: Context, position: ScoringPosition, a: Action
     } else if (x.v.active !== 'corp' || x.v.phase !== 'start-window') return
     // Compare both banks after pending income. Even an uniced agenda
     // has a budget when all three clicks are needed for advancement.
-    const cash = x.roots.reduce((n, t) => n + (t.rezzed && !t.suppressed ? immediateIncome(start, t) : 0), money)
+    const cash = money + startIncome(start)
     const scores = (credits: number) => canScoreByAdvancing({ ...start,
       v: { ...start.v, corp: { ...start.v.corp, credits } } }, installed)
     if (scores(cash) && !scores(cash - cost)) return skip

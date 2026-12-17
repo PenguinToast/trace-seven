@@ -92,3 +92,22 @@ We compared the revised Corp with `ef777e71`, holding the engine and Hard Runner
 | All 1,428 deals | 745 | 764 | 76 | 57 |
 
 Through turn three, scores rose from 511 to 526 and steals fell from 708 to 693. Nine games in each arm ended by exhausting R&D. We also tried drawing as the third distinct action when Mirrormorph could still give the Corp its planned credit. That variant won 335 of the 600 Arissana deals. Requiring a positive draw grade or a known safe card won 337. We kept the existing draw judgment, which won 344 with the other changes. These comparisons informed the choice of policy. They give no independent estimate of human win rates.
+
+## Can the Corp afford its next score?
+
+Of the 57 lost wins above, nine involved an earlier first score and 34 had identical decisions through that score. In the nine, the number of replies with no R&D ice or no affordable layer went from nine to 15 out of 27. Across all 55 reversals where the Corp scored, it stayed at 78 out of 165. R&D yielded the winning steal in 27 games, a median of 12 turns after the first score. Forcing a single affordable R&D defense during or shortly after the scoring turn gained 17 games and lost 26 across the full pool.
+
+We tested [a three-turn comparison](../../ai/corp/nextWindow.ts) for the next agenda. The initial version gained 13 wins and lost 24 on the original pool. It could charge twice for a remote rez, gave too little weight to losing the only agenda in HQ and assumed the Corp would leave a central undefended after scoring. The revised comparison preserves a paid defense, checks how soon the same ice can protect the central after scoring, and leaves special scoring effects and potential winning steals to the tactical policy.
+
+Use the protocol and index ranges above with `ead65636` as the earlier Corp and `ef777e71` as the fixed Runner. Change the seed prefix from `window-followup` to `window-counterplay` for fresh deals. Both arms use the same engine, decklists and roll function. We verified the earlier Corp on the reused deals against the previous outcomes, scores, steals and R&D access logs.
+
+| Deals | Different Corp decisions in at least one turn | Earlier Corp wins | Revised Corp wins | Gained | Lost | R&D exhausted |
+|---|---:|---:|---:|---:|---:|---:|
+| Original 1,428 | 41 | 764 | 768 | 4 | 0 | 9 → 9 |
+| Fresh 1,428 | 47 | 776 | 779 | 6 | 3 | 4 → 5 |
+
+Two of the four original gains recovered prior reversals (`worlds/11` and `worlds/152`). All 76 previous gains survived. In `worlds/152` the Corp banked its last click after scoring Méliès. Exposing Let Them Dream immediately could not bring the funded score forward. The revised Corp won 7–4. In `pair/446` it kept Afshar on the remote. Diverting it left a route through Hákarl and Manegarm with the current rig. The game still ended 6–7, despite a favorable alternative continuation in hindsight.
+
+Count from the first changed choice through the next two rounds, using actual agenda awards and distinct R&D card handles per game. Across the 41 changed original games, R&D steals fell from 10 to five and Corp scores fell from 33 to 28. Across the 47 changed fresh games, the Runner accessed 50 distinct R&D cards instead of 60 and stole five agendas there instead of 11. HQ steals rose from one to two, remote steals fell from 10 to nine and Corp scores fell from 43 to 39. By game end, those Corps had scored 103 agendas from the first change onward, up from 100.
+
+All three fresh losses began with taking a credit. On `pair/561` the earlier Corp needed to rez only Palisade and scored on turn 11. The revised Corp budgeted for the whole remote, delayed the install and lost the agenda. The extra exhaustion in `worlds/123` changed the ending of a game lost by both pilots. The fresh sample uses the same lists, with only nine winner changes. The short-term reduction in R&D steals is more consistent than the change in wins. Neither comparison establishes an improvement against humans.

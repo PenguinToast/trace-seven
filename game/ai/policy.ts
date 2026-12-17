@@ -4,6 +4,7 @@ import type { Context } from './context.ts'
 import { type Judgment, record } from './judgment.ts'
 import { planScores } from './corp/horizon.ts'
 import { bankScore, protectCentral } from './corp/tempo.ts'
+import { nextWindow } from './corp/nextWindow.ts'
 import { corpPolicy } from './corp/actions.ts'
 import { prepareAsset } from './corp/rezAssets.ts'
 import { prepareUpgrade } from './corp/rezUpgrades.ts'
@@ -147,6 +148,8 @@ function corpDecision(x: Context, best: Pick, options: Pick[] | undefined, evalu
     const cover = keepCover(x, best, options)
     pick = cover ? record(review, 'HQ cover', cover) : record(review, 'draw first', drawFirst(x, best, options))
   }
+  if (options && pick === best)
+    pick = record(review, 'next score', nextWindow(x, best, options, review?.nextScore))
   pick = record(review, 'asset timing', prepareAsset(x, pick))
   pick = record(review, 'upgrade timing', prepareUpgrade(x, pick))
   return record(review, 'purge timing', preparePurge(x, pick))

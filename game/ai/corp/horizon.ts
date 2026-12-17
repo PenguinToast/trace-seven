@@ -1,6 +1,8 @@
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { counters, isAgenda, type Pick, remote, spec } from '../shared.ts'
+import { isAgenda, type Pick, remote, spec } from '../shared.ts'
+import { bankAction } from './turnAssets.ts'
+import { preparedRunner } from './accessBudget.ts'
 import { centralDanger, centralExposure } from './centralAccess.ts'
 import { installDanger } from './contest.ts'
 import { scoringDefense, serverDefense } from './defense.ts'
@@ -25,7 +27,6 @@ export type ScoringForecast = ScoringLine & ReturnType<typeof scoreValue>
 // Work from legal, favorably evaluated actions. Keep tactical vetoes
 // (including a winning steal and a previously breached room) intact.
 function starts(x: Context, options: Pick[]): Start[] {
-  const c = x.v.corp
   const rooms = x.v.servers.filter(s => remote(s) && s.ice.length && s.root.every(f => spec(f).type === 'upgrade'))
   const result: Start[] = []
   const seen = new Set<string>()
@@ -42,28 +43,11 @@ function starts(x: Context, options: Pick[]): Start[] {
         result.push({ pick, room: covered, state: next })
       }
     }
-    const spend = a.kind === 'play' && f?.id === 'hedge_fund' ? f : undefined
-    const cash = spend ? 4 : a.kind === 'credit' ? 1 :
-      a.kind === 'ability' && f?.id === 'regolith_mining_license' ? Math.min(3, counters(f, 'credit')) : 0
-    if (!cash) continue
-    const corp = { ...c, credits: c.credits + cash, clicks: c.clicks - 1,
-      hand: spend ? c.hand.filter(t => t !== spend) : c.hand, discard: spend ? [...c.discard, spend] : c.discard }
-    const state = { ...x, v: { ...x.v, corp } }
+    const state = bankAction(x, a, f)
+    if (!state) continue
     for (const room of rooms) result.push({ pick, room, state })
   }
   return result
-}
-
-// Stress each later window with setup clicks before the attack turn.
-// Use unknown grip slots. A real install, successful run or spent tool
-// replaces this scenario on the next menu.
-function preparedRunner(x: Context, turns: number) {
-  if (!turns) return x
-  const r = x.v.runner
-  const draws = Math.min(2 * turns, r.deck, Math.max(0, r.handSize - r.hand.length))
-  const runner = { ...r, credits: r.credits + 2 * turns, deck: r.deck - draws,
-    hand: r.hand.concat(Array.from({ length: draws }, () => ({ uid: '' }))) }
-  return { ...x, v: { ...x.v, runner } }
 }
 
 // Keep the measurements separate from the preference. These are

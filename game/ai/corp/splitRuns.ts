@@ -6,7 +6,7 @@ import type { Context } from '../context.ts'
 import { gripChance } from '../opponent.ts'
 import { publicRunCredits } from '../runEconomy.ts'
 import { installedProgram, stealFee } from '../runner/targets.ts'
-import { counters, isAgenda, stealValue } from '../shared.ts'
+import { counters, isAgenda, stealValue, threat } from '../shared.ts'
 import { bakerRoute, extraCosts, hqSample, nextTurn } from './accessBudget.ts'
 import { agendaRisk, divePrizes } from './agendaRisk.ts'
 import { serverDefense } from './defense.ts'
@@ -137,15 +137,46 @@ function diveRoute(x: Context): Dive | undefined {
 export function splitDanger(x: Context): number {
   const known = memo.get(x)
   if (known !== undefined) return known
-  const { v } = x, { corp, runner } = v
+  const { v } = x, { corp } = v
   if (v.side !== 'corp' || v.active !== 'corp' || !x.opponent?.list) return 0
   const sites = v.servers.filter(s => s.id === 'rd' ? corp.deck && (v.decklist || x.rd?.length) :
     (s.id === 'hq' ? corp.hand : s.id === 'archives' ? corp.discard : s.root).some(isAgenda))
   const dive = deepDive(x)
   if (sites.length < 2) return dive ? dive.split * dive.chance : 0
+  let best = pairedRuns(x, sites)
+  if (dive) best += dive.chance * Math.max(0, dive.split - best)
+  memo.set(x, best)
+  return best
+}
+
+type Samples = { hq: number; rd: number }
+const widths = new WeakMap<Context, Samples[]>()
+// Inspecting a card spends no steal fee and awards no points.
+const inspect: ReturnType<typeof prizes> = [{ credits: 0, clicks: 0, trash: 0, tail: () => [1] }]
+
+// Joint public-rig access, independent of how many agendas are currently
+// in HQ. Keep the largest HQ sample for each useful R&D depth.
+export function splitAccess(x: Context): Samples[] {
+  const { v } = x
+  if (!x.opponent?.list || v.active !== 'corp' || v.side !== 'corp' || !v.corp.hand.length || !v.corp.deck) return []
+  const cached = widths.get(x)
+  if (cached) return cached
+  const seen: number[] = [], result: Samples[] = []
+  pairedRuns(x, v.servers.filter(s => s.id === 'hq' || s.id === 'rd'), seen)
+  let best = 0
+  for (let rd = seen.length - 1; rd > 0; rd--) if (seen[rd] > best) {
+    best = seen[rd]
+    result.push({ hq: best, rd })
+  }
+  widths.set(x, result)
+  return result
+}
+
+function pairedRuns(x: Context, sites: Server[], seen?: number[]) {
+  const { v } = x, { corp, runner } = v
   const { rig, clicks, bank, accessWidth } = nextTurn(v)
   const need = runner.goal - runner.points, bad = corp.badPub ?? 0
-  const options = new Map(sites.map(s => [s, prizes(x, s)]))
+  const options = new Map(sites.map(s => [s, seen ? inspect : prizes(x, s)]))
   const program = Number(installedProgram(v))
   const cup = rig.find(f => f.hosted?.length && cardHints[f.id!]?.access?.cost)
   const conduit = rig.some(f => f.id === 'conduit')
@@ -159,11 +190,12 @@ export function splitDanger(x: Context): number {
   const free = [{ clicks: 0, credits: 0 }]
   let best = 0
 
-  function pair(first: Server, last: Server, redirect?: Server) {
+  function pair(first: Server, last: Server, redirect?: Server, buildup = 1, via = '') {
     const baker = redirect && bakerRoute(x, redirect)
     if (redirect && !baker) return
     const attack = baker?.setup ?? x
-    const entry = baker && first === redirect ? baker.site : first
+    const alt = cardHints[via]?.alternateAccess
+    const entry = alt ? v.servers.find(s => s.id === alt.from)! : baker && first === redirect ? baker.site : first
     const finishAt = baker && last === redirect ? baker.site : last
     const pool = breakPool(attack)
     const guard = serverDefense(attack, entry, corp.credits, undefined, pool)
@@ -172,7 +204,12 @@ export function splitDanger(x: Context): number {
     const rezzed = entry.id === finishAt.id
       ? serverDefense(attack, { ...entry, root: [] }, corp.credits).paid : 0
     const left = corp.credits - guard.paid + Math.min(rezzed, guard.paid)
-    const start = cross(free, guard, bad, clicks - 1)
+    let start = cross(alt ? [{ clicks: alt.clicks - 1, credits: 0 }] : free, guard, bad, clicks - 1)
+    for (let run = 1; run < buildup && start.length; run++) {
+      const again = serverDefense(attack, entry, corp.credits, undefined, pool)
+      if (again.stop) return
+      start = cross(start, again, bad, clicks - 1)
+    }
     if (!start.length) return
     const fundsA = publicRunCredits(attack.v, first) - bad
     const fundsB = publicRunCredits(attack.v, last) - bad
@@ -183,8 +220,9 @@ export function splitDanger(x: Context): number {
 
     function width(site: Server, runs: number, pay: number, once: boolean, power: number) {
       if (!central(site)) return 1
-      const grow = site.id === 'rd' && conduit && site !== redirect
-      const bonus = Number(wake && site.id === 'rd' && first.id === 'hq')
+      const grow = site.id === 'rd' && conduit && site !== redirect && !alt
+      const bonus = site.id !== 'rd' ? 0 : alt && threat(v) >= (alt.threat ?? 0)
+        ? alt.bonus : Number(wake && first.id === 'hq')
       return accessWidth(site, 1 + bonus + (grow ? runs - 1 : 0), grow ? 'conduit' : '', pay, false, { once, power })
     }
     function evaluate(a: Price, b: Price, runs: number, pay: number) {
@@ -206,14 +244,21 @@ export function splitDanger(x: Context): number {
         if (Math.max(one - fundsA, two - fundsB, one + two - Math.max(fundsA, fundsB)) > bank[remaining]) continue
         for (const once of shared ? [first, last] : [undefined]) {
           for (let used = central(last) ? 0 : take; used <= take; used++) {
-            const odds = p.tail(width(first, 1, pay, once !== last, used))
+            const depth = width(first, buildup, pay, once !== last, used)
             const count = width(last, runs, pay, once !== first, Math.min(2, total - used))
+            const sample = last.id === 'hq' && runs > 1
+              ? hqSample(corp.hand.length, count, repeat, runs, Math.max(0, total - used - 2)) : undefined
+            if (seen) {
+              const rd = Math.min(corp.deck, first.id === 'rd' ? depth : count)
+              const hq = sample ? sample.reduce((sum, p, k) => sum + p * k, 0)
+                : Math.min(corp.hand.length, first.id === 'hq' ? depth : count)
+              seen[rd] = Math.max(seen[rd] ?? 0, hq)
+              continue
+            }
+            const odds = p.tail(depth)
             let win = 0
-            if (last.id === 'hq' && runs > 1) {
-              hqSample(corp.hand.length, count, repeat, runs, Math.max(0, total - used - 2)).forEach((chance, k) => {
-                win += chance * combined(odds, q.tail(k), need)
-              })
-            } else win = combined(odds, q.tail(count), need)
+            if (sample) sample.forEach((chance, k) => { win += chance * combined(odds, q.tail(k), need) })
+            else win = combined(odds, q.tail(count), need)
             best = Math.max(best, win)
           }
         }
@@ -238,8 +283,13 @@ export function splitDanger(x: Context): number {
     pair(first, last)
     if (baker && central(first)) pair(first, last, first)
     if (baker && central(last)) pair(first, last, last)
+    if (seen && first.id === 'rd') {
+      // The reverse order already covers one HQ run plus repeated
+      // Conduit. Allow growth followed by repeated HQ as well.
+      if (conduit) for (let n = 2; n <= clicks - 2; n++) pair(first, last, undefined, n)
+      for (const f of rig) if (cardHints[f.id!]?.alternateAccess?.breach === 'rd')
+        pair(first, last, undefined, 1, f.id)
+    }
   }
-  if (dive) best += dive.chance * Math.max(0, dive.split - best)
-  memo.set(x, best)
   return best
 }

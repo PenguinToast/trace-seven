@@ -1,11 +1,29 @@
 import { advanceable, assetTriggers, cardHints } from '../../registry.ts'
-import type { Face } from '../../types.ts'
+import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { counters, isAgenda, left, plan, type Plan, skip, spec, threat } from '../shared.ts'
 
 const starts = new Set(assetTriggers.turnStart)
 const ends = new Set(assetTriggers.turnEnd)
 const beforeTurn = ({ v }: Context) => v.active === 'corp' && v.phase === 'start-window'
+
+// Funding shared by the single-agenda and multi-agenda forecasts.
+// Count a transaction once and remove it from the hand being sampled.
+export function bankAction(x: Context, a: Action, f?: Face): Context | undefined {
+  const c = x.v.corp
+  const spend = a.kind === 'play' && f?.id === 'hedge_fund' ? f : undefined
+  const cash = spend ? 4 : a.kind === 'credit' ? 1 :
+    a.kind === 'ability' && f?.id === 'regolith_mining_license' ? Math.min(3, counters(f, 'credit')) : 0
+  if (!cash) return
+  const corp = { ...c, credits: c.credits + cash, clicks: c.clicks - 1,
+    hand: spend ? c.hand.filter(t => t !== spend) : c.hand, discard: spend ? [...c.discard, spend] : c.discard }
+  return { ...x, v: { ...x.v, corp } }
+}
+
+export function startIncome(x: Context, roots = x.roots) {
+  const start = { ...x, v: { ...x.v, phase: 'start-window' as const } }
+  return roots.reduce((n, t) => n + (t.rezzed && !t.suppressed ? immediateIncome(start, t) : 0), 0)
+}
 
 // Only an imminent payout to the pool offsets the scoring server's
 // defense budget. Credits loaded onto an asset aren't spendable yet.

@@ -5,6 +5,7 @@ import { deepDive } from './corp/splitRuns.ts'
 import { scoreReserve, scoringPosition } from './corp/scoring.ts'
 import { canRecover, possibleStealThreat, successHitRisk } from './runner/targets.ts'
 import type { ScoringForecast } from './corp/horizon.ts'
+import type { NextWindow } from './corp/nextWindow.ts'
 import type { Pick } from './shared.ts'
 
 // Offline inspection only. Keep the original menu grades and subsequent
@@ -13,6 +14,7 @@ import type { Pick } from './shared.ts'
 export type Judgment = {
   menu: Pick[]
   scoring: ScoringForecast[]
+  nextScore: NextWindow[]
   decisions: { rule: string; pick: Pick }[]
 }
 

@@ -1152,5 +1152,12 @@
     "changes": [
       "In Hard Skirmish, the Corp sets aside credits to score an agenda next turn even if your run forces it to rez ice."
     ]
+  },
+  {
+    "id": "hard-skirmish-central-defense-timing",
+    "title": "Defend first or score sooner?",
+    "changes": [
+      "In Hard Skirmish, the Corp looks several turns ahead to decide whether protecting HQ or R&D is worth delaying its next score."
+    ]
   }
 ]
