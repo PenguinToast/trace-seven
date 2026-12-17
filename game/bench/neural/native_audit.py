@@ -1,7 +1,10 @@
 """Accept compact trajectories only after a complete independent TS replay."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, suppress
+import errno
 import json
 from pathlib import Path
+from queue import Empty, SimpleQueue
 import subprocess
 
 from collect import sim_command
@@ -32,22 +35,43 @@ def replace_games(results, original, sim, recovered, fresh, retry):
     return merged
 
 
+def _schedule(file, runtime, workers):
+    raw = file.read_bytes()
+    n = json.loads(raw)['games']
+    if type(n) is not int or n < 1 or type(workers) is not int or workers < 1:
+        raise ValueError('Incomplete audit input')
+    width = min(n, workers)
+    if width > 64:
+        raise ValueError('Too many replay processes')
+    script = Path(__file__).resolve().parents[1] / 'rust' / 'audit.ts'
+    return raw, n, width, [*sim_command(runtime)[:-1], script, file]
+
+
+def _complete(n, results, choices, digests):
+    if (not n == len(results) == len(choices) == len(digests)
+            or any(r['i'] != i or r['winner'] not in ('corp', 'runner') or not choices[i]
+                   for i, r in enumerate(results))):
+        raise ValueError('Incomplete audit input')
+
+
+def _verify(i, row, result, digest):
+    expected = dict(deal=i, winner=result['winner'], steps=result['steps'],
+                    passes=result.get('forced_passes', 0), digest=digest)
+    if not isinstance(row, dict):
+        raise ValueError('Invalid replay evidence')
+    if row != expected:
+        fields = sorted(k for k in row.keys() | expected.keys() if row.get(k) != expected.get(k))
+        raise ValueError(f'TS disagreement on deal {i} in {fields}')
+
+
 def audit_games(file, runtime, workers, results, choices, digests):
     """Verify raw rows before labels, acting seats, chosen indices and outcomes.
 
     Workers receive the original registration pairs and global deal IDs, never
     the native winners or hashes. Any failure invalidates the entire update.
     """
-    n = json.loads(file.read_bytes())['games']
-    if (not 0 < n == len(results) == len(choices) == len(digests) or workers < 1
-            or any(r['i'] != i or r['winner'] not in ('corp', 'runner') or not choices[i]
-                   for i, r in enumerate(results))):
-        raise ValueError('Incomplete audit input')
-    width = min(n, workers)
-    if width > 64:
-        raise ValueError('Too many replay processes')
-    script = Path(__file__).resolve().parents[1] / 'rust' / 'audit.ts'
-    command = [*sim_command(runtime)[:-1], script, file]
+    _, n, width, command = _schedule(file, runtime, workers)
+    _complete(n, results, choices, digests)
 
     def check(start):
         deals = range(start, n, width)
@@ -57,13 +81,115 @@ def audit_games(file, runtime, workers, results, choices, digests):
         if len(rows) != len(deals):
             raise ValueError('Missing or extra replay evidence')
         for i, row in zip(deals, rows, strict=True):
-            r = results[i]
-            expected = dict(deal=i, winner=r['winner'], steps=r['steps'],
-                            passes=r.get('forced_passes', 0), digest=digests[i])
-            if row != expected:
-                fields = sorted(k for k in row.keys() | expected.keys() if row.get(k) != expected.get(k))
-                raise ValueError(f'TS disagreement on deal {i} in {fields}')
+            _verify(i, row, results[i], digests[i])
         return rows
 
     with ThreadPoolExecutor(max_workers=width) as pool:
         return sorted((r for chunk in pool.map(check, range(width)) for r in chunk), key=lambda r: r['deal'])
+
+
+class StreamAudit:
+    """Replay completed deals during rollout. Only finish() can accept the batch."""
+
+    def __init__(self, file, runtime, workers):
+        self.file = file
+        self.raw, self.n, self.width, self.command = _schedule(file, runtime, workers)
+        self._resources = ExitStack()
+        self._processes = []
+        self._available, self._done = SimpleQueue(), SimpleQueue()
+        self._sent = {}
+        self._pool = None
+        self._sealed = self._finished = False
+
+    def __enter__(self):
+        if self._pool is not None or self._sealed:
+            raise RuntimeError('Expected a fresh streaming audit')
+        try:
+            for _ in range(self.width):
+                proc = self._resources.enter_context(subprocess.Popen(
+                    self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE))
+                self._processes.append(proc)
+                self._available.put(proc)
+            self._pool = ThreadPoolExecutor(max_workers=self.width)
+            self._resources.callback(self._pool.shutdown, cancel_futures=True)
+            return self
+        except BaseException:
+            self._close()
+            raise
+
+    def _close(self):
+        self._sealed = True
+        # Kill before joining. A worker can be blocked on either pipe if a
+        # different replay fails, the driver aborts, or the input is incomplete.
+        for proc in self._processes:
+            if proc.poll() is None:
+                with suppress(ProcessLookupError):
+                    proc.kill()
+        try:
+            self._resources.close()
+        except OSError as error:
+            # A buffered write to an exited child can fail again on close
+            # (Windows also reports EINVAL). Preserve the original failure.
+            if self._finished or error.errno not in (errno.EPIPE, errno.EINVAL):
+                raise
+
+    def __exit__(self, exc_type, exc, tb):
+        self._close()
+        if exc_type is None and not self._finished:
+            raise RuntimeError('Streaming audit ended without verification')
+
+    def _replay(self, deal, choices):
+        # Each child has one outstanding request. The first idle child takes
+        # the next complete deal regardless of its original simulator slot.
+        proc = self._available.get_nowait()
+        try:
+            request = json.dumps(dict(deal=deal, choices=choices, complete=True))
+            proc.stdin.write(request.encode() + b'\n')
+            proc.stdin.flush()
+            line = proc.stdout.readline(4096)
+            if not line.endswith(b'\n'):
+                raise ValueError(f'Incomplete replay evidence for deal {deal}')
+            return deal, json.loads(line)
+        finally:
+            self._available.put(proc)
+
+    def submit(self, deal, choices):
+        if self._pool is None or self._sealed:
+            raise RuntimeError('Expected an active streaming audit')
+        if type(deal) is not int or not 0 <= deal < self.n or deal in self._sent:
+            raise ValueError('Duplicate or unknown replay deal')
+        frozen = tuple(choices)
+        if not frozen or any(type(i) is not int or i < 0 for i in frozen):
+            raise ValueError('Invalid replay choices')
+        self._sent[deal] = frozen
+        self._pool.submit(self._replay, deal, frozen).add_done_callback(self._done.put)
+
+    def finish(self, results, choices, digests):
+        if self._pool is None or self._sealed:
+            raise RuntimeError('Expected an active streaming audit')
+        self._sealed = True
+        _complete(self.n, results, choices, digests)
+        if len(self._sent) != self.n:
+            raise ValueError('Missing submitted replay')
+        rows = [None] * self.n
+        for _ in range(self.n):
+            try:
+                future = self._done.get(timeout=120)  # progress deadline, independent of batch size
+            except Empty as error:
+                raise TimeoutError('Stalled streaming replay') from error
+            deal, row = future.result()
+            _verify(deal, row, results[deal], digests[deal])
+            rows[deal] = row
+        for proc in self._processes:
+            proc.stdin.close()
+        for proc in self._processes:
+            if proc.wait(timeout=10):
+                raise subprocess.CalledProcessError(proc.returncode, proc.args)
+            if proc.stdout.read(1):
+                raise ValueError('Extra replay evidence')
+        if any(tuple(choices[i]) != self._sent[i] for i in range(self.n)):
+            raise ValueError('Replay choices changed after submission')
+        if self.file.read_bytes() != self.raw:
+            raise ValueError('Manual schedule changed during replay')
+        self._finished = True
+        return rows

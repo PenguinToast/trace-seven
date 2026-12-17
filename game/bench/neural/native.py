@@ -4,7 +4,7 @@ The subprocess sees the schedule. The player receives only its own tensors,
 and sampled indices only travel back after a complete batch has been evaluated.
 """
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import hashlib
 import json
 import os
@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import play
 from native_audit import audit_games, replace_games
 from inference import RolloutGraphs
-from learning import Sequence, credit, epoch
+from learning import Sequence, credit, epoch, pump_advantage
 from model import LIVE_PROFILE, PROFILE, Policy, schema, save, load
 
 
@@ -39,7 +39,9 @@ def read(pipe, size):
 
 
 class Driver:
-    def __init__(self, process, jobs, width, forced_passes=False, *, shadow=False, audit=False, live_ice=False):
+    def __init__(self, process, jobs, width, forced_passes=False, *, shadow=False, audit=False, live_ice=False,
+                 on_complete=None):
+        self.on_complete = on_complete
         self.live_ice = live_ice
         self.shadow = shadow
         self.hashes = [hashlib.sha256() for _ in jobs] if shadow or audit else None
@@ -69,6 +71,8 @@ class Driver:
             if (deal not in self.active or side > (2 if self.shadow else 1)
                     or len(self.trace[deal]) + passes != steps or not 0 < steps <= 6000):
                 raise ValueError('Invalid terminal or incomplete episode')
+            if side < 2 and self.on_complete is not None:
+                self.on_complete(self.jobs[deal]['index'], self.trace[deal])
             self.active.remove(deal)
             self.remaining[0] -= 1
             # None discards both provisional seats inside arena.play.
@@ -92,7 +96,7 @@ class Driver:
             row = np.frombuffer(data, dtype='<i2')
             if (len(row) != count or count < 52 or row[0] < 1 or row[1] < 1 or row[4] not in (0, 1)
                     or count != 52 + int(row[0])*33 + int(row[1])*36 or row[2] != -1 or row[3] != 0
-                    or not np.all(row[-int(row[0]):] == -1)):
+                    or not data.endswith(b'\xff\xff' * int(row[0]))):
                 raise ValueError('Invalid compact observation or privileged label')
             side = SEATS[row[4]]
             batch.append(dict(i=deal, side=side, pilot=self.jobs[deal][side], row=data))
@@ -120,7 +124,8 @@ class Driver:
 
 
 class Manual:
-    def __init__(self, workload, exe, reference=False, *, shadow=False, retry=None):
+    def __init__(self, workload, exe, reference=False, *, shadow=False, retry=None, audit=None):
+        self.audit = audit
         if (shadow and reference) or (retry is not None and not reference):
             raise ValueError('Only TypeScript can replay a retired deal')
         self.shadow, self.retry = shadow, retry
@@ -148,7 +153,8 @@ class Manual:
                [self.exe, 'shadow-policy' if self.shadow else 'policy', self.workload])
         with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
             driver = Driver(proc, jobs, self.spec['parallel'], self.spec['forced_passes'],
-                            shadow=self.shadow, audit=self.retry is not None, live_ice=self.spec.get('live_ice', False))
+                            shadow=self.shadow, audit=self.retry is not None, live_ice=self.spec.get('live_ice', False),
+                            on_complete=self.audit.submit if self.audit else None)
             try:
                 yield driver
                 if driver.remaining[0] or driver.pending:
@@ -213,43 +219,50 @@ def run(args):
             info.setdefault('warmup', 0)
         file = args.output / f'{i:04d}.json'
         file.write_text(json.dumps(info), encoding='utf8')
-        sim = Manual(file, args.exe, args.reference, shadow=bool(args.audit_workers))
-        settings = dict(runtime=args.runtime, parallel=info['parallel'], seed=info['seed'], maxSteps=6000,
-                        profile=True, bf16=args.bf16)
-        jobs = [dict(index=j, corp='net', runner='net') for j in range(info['games'])]
         start = perf_counter()
-        results, trajectories = play(settings, jobs, {'net': model}, sample=True, record=True,
-                                     simulator=sim, graphs=graphs)
-        choices = file.with_suffix('.choices.json')
-        choices.write_text(json.dumps(sim.trace), encoding='utf8')
-        if args.audit_workers:
-            native_seconds = perf_counter() - start
-            retired = [j for j, result in enumerate(results) if result['winner'] is None]
-            if retired:
-                # Re-run entire games with fresh recurrent states, the same weights,
-                # global deal IDs and seat RNG streams, before the first optimizer step.
-                choices.rename(file.with_suffix('.provisional.json'))
-                subset = file.with_suffix('.retry.json')
-                width = min(len(retired), info['parallel'])
-                retry_spec = dict(info, games=len(retired), parallel=width, ordinals=retired,
-                                  pairs=[info['pairs'][j % len(info['pairs'])] for j in retired])
-                subset.write_text(json.dumps(retry_spec), encoding='utf8')
-                retry = Manual(subset, args.exe, True, retry=retired)
-                recovered, fresh = play(dict(settings, parallel=width), [jobs[j] for j in retired],
-                                        {'net': model}, sample=True, record=True, simulator=retry, graphs=graphs)
-                trajectories = replace_games(results, trajectories, sim, recovered, fresh, retry)
-                choices.write_text(json.dumps(sim.trace), encoding='utf8')
-            before_check = perf_counter()
-            report = audit_games(file, args.runtime, args.audit_workers, results, sim.trace, sim.digests)
-            if json.loads(file.read_bytes()) != sim.spec:
-                raise ValueError('Manual schedule changed during replay')
-            checked = dict(native_s=native_seconds, replayed=retired, checked=report,
-                           recovery_s=before_check-start-native_seconds, audit_s=perf_counter()-before_check)
-            file.with_suffix('.audit.json').write_text(json.dumps(checked), encoding='utf8')
-            print(json.dumps(dict(native_s=native_seconds, replayed=retired, verified=len(report),
-                                  recovery_s=checked['recovery_s'], audit_s=checked['audit_s'])), flush=True)
+        if args.stream_audit:
+            from native_audit import StreamAudit
+            verifier = StreamAudit(file, args.runtime, args.audit_workers)
+        else:
+            verifier = nullcontext()
+        with verifier as audit:
+            sim = Manual(file, args.exe, args.reference, shadow=bool(args.audit_workers), audit=audit)
+            settings = dict(runtime=args.runtime, parallel=info['parallel'], seed=info['seed'], maxSteps=6000,
+                            profile=True, bf16=args.bf16)
+            jobs = [dict(index=j, corp='net', runner='net') for j in range(info['games'])]
+            results, trajectories = play(settings, jobs, {'net': model}, sample=True, record=True,
+                                         simulator=sim, graphs=graphs)
+            choices = file.with_suffix('.choices.json')
+            choices.write_text(json.dumps(sim.trace), encoding='utf8')
+            if args.audit_workers:
+                native_seconds = perf_counter() - start
+                retired = [j for j, result in enumerate(results) if result['winner'] is None]
+                if retired:
+                    # Re-run entire games with fresh recurrent states, the same weights,
+                    # global deal IDs and seat RNG streams, before the first optimizer step.
+                    choices.rename(file.with_suffix('.provisional.json'))
+                    subset = file.with_suffix('.retry.json')
+                    width = min(len(retired), info['parallel'])
+                    retry_spec = dict(info, games=len(retired), parallel=width, ordinals=retired,
+                                      pairs=[info['pairs'][j % len(info['pairs'])] for j in retired])
+                    subset.write_text(json.dumps(retry_spec), encoding='utf8')
+                    retry = Manual(subset, args.exe, True, retry=retired, audit=audit)
+                    recovered, fresh = play(dict(settings, parallel=width), [jobs[j] for j in retired],
+                                            {'net': model}, sample=True, record=True, simulator=retry, graphs=graphs)
+                    trajectories = replace_games(results, trajectories, sim, recovered, fresh, retry)
+                    choices.write_text(json.dumps(sim.trace), encoding='utf8')
+                before_check = perf_counter()
+                report = (audit.finish(results, sim.trace, sim.digests) if audit else
+                          audit_games(file, args.runtime, args.audit_workers, results, sim.trace, sim.digests))
+                if json.loads(file.read_bytes()) != sim.spec:
+                    raise ValueError('Manual schedule changed during replay')
+                checked = dict(native_s=native_seconds, replayed=retired, checked=report, streamed=bool(audit),
+                               recovery_s=before_check-start-native_seconds, audit_s=perf_counter()-before_check)
+                file.with_suffix('.audit.json').write_text(json.dumps(checked), encoding='utf8')
+                print(json.dumps(dict(native_s=native_seconds, replayed=retired, verified=len(report), streamed=bool(audit),
+                                      recovery_s=checked['recovery_s'], audit_s=checked['audit_s'])), flush=True)
         elapsed = perf_counter() - start
-        sequences = []
+        sequences, masks = [], []
         digest = hashlib.sha256(json.dumps(results, sort_keys=True).encode())
         decisions = 0
         for t in trajectories:
@@ -257,8 +270,12 @@ def run(args):
             for row in seq.rows:
                 digest.update(row)
                 decisions += int(row[1] > 1)
-            credit(seq, .8, .95)
+            windows = credit(seq, .8, .95, pump_spec=spec if args.pump_gae else None)
+            if windows is not None:
+                masks.append((seq, windows))
             sequences.append(seq)
+        if masks:
+            print(json.dumps(dict(pump_advantage=pump_advantage(masks))), flush=True)
         if len(sequences) != 2 * len(jobs):
             raise RuntimeError('Missing one or more seat trajectories')
         print(json.dumps(dict(iteration=i, teacher_free=teacher_free, rollout_sha256=digest.hexdigest(),
@@ -283,6 +300,10 @@ if __name__ == '__main__':
     mode.add_argument('--reference', action='store_true')
     mode.add_argument('--audit-workers', type=int, default=0,
                       help='Use the provisional mixed-deck simulator and require TS verification of every game')
+    p.add_argument('--stream-audit', action='store_true',
+                   help='Start verifying each complete deal during rollout. Requires --audit-workers')
+    p.add_argument('--pump-gae', action='store_true',
+                   help='Keep full actor credit across Runner pump-only menus outside encounters')
     p.add_argument('--live-ice', action='store_true',
                    help='Use compact v3 with public deck positions, encounter and breaker features')
     p.add_argument('--forced-passes', action='store_true',
@@ -303,6 +324,7 @@ if __name__ == '__main__':
     p.set_defaults(entropy=.005, kl_penalty=0., profile=True, bucket=True, belief_mode='none')
     opt = p.parse_args()
     if (min(opt.batch, opt.length, opt.iterations) < 1 or opt.audit_workers < 0 or opt.epochs < 0 or opt.lr <= 0 or
+            (opt.stream_audit and not opt.audit_workers) or
             (opt.cuda_graphs and opt.device != 'cuda') or (opt.transfer and not opt.checkpoint)):
         p.error('Check batch, sequence, optimizer, checkpoint and device settings')
     os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')

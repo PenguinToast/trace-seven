@@ -397,3 +397,9 @@ The twelve incomplete `port-t` games now match all 11,693 transitions through th
 The cumulative random suite through `port-t` matches 2,582,731 transitions and inputs in 3,994 terminal games and four capped traces. The 613 registered designs include 558 with named actions in 159,872 selections. Replaying both policy suites and the earlier 432 games with compact 3 still matches 621,656 steps.
 
 Fresh `port-u` with the same scheduling recipe and compact 3 produced 415 matched finishes, 13 unsupported stops and four rule differences. All 288,658 inputs checked through those stopping points matched. Combinations of effects, especially simultaneous and interrupted actions, still require verification. Keep the native workload gate and independent audit.
+
+### Verify completed games during rollout
+
+Add `--stream-audit` to `native.py --audit-workers N` to replay each complete game in the first available reference worker. A retired game only enters the audit after it plays through from the beginning in TypeScript. Its original deal ID and new choices replace the provisional ones. Require all worker exits, submitted choices, input schedule and ordered replay evidence to match before entering PPO. With streaming, `audit_s` measures the final wait. Much of the verification work takes place during `native_s`. Compare total time as well.
+
+The optional `--pump-gae` uses the same actor-credit experiment as the full learner. With eight deals from `policy_probe.ts --seed stream-a --per-pool 4`, compact 3, forced Continue bypass, that flag, two Bun workers and one CPU PPO epoch, streaming matched the sequential check on every choice, game digest, winner, policy parameter and optimizer tensor. Both counted 109 eligible windows among 1,178 voluntary Runner decisions.

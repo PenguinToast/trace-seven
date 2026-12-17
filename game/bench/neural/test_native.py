@@ -114,6 +114,27 @@ class ManualTests(unittest.TestCase):
             h = hashlib.sha256(len(data).to_bytes(4,'little') + data + (1).to_bytes(4,'little'))
             self.assertEqual(d.hashes[0].digest(), h.digest())
 
+    def test_stream_submits_only_completed_games_using_original_ordinals(self):
+        rows = frame([(0, observation(1)), (1, observation(0))])
+        last = frame([], [(0, 2, 1), (1, 1, 1)])
+        magic = (POLICY_MAGIC + 2).to_bytes(4, 'little')
+        proc = SimpleNamespace(stdout=BytesIO(magic + rows[4:] + magic + last[4:]), stdin=BytesIO())
+        submitted = {}
+        jobs = [dict(index=8, runner='net'), dict(index=41, corp='net')]
+        d = Driver(proc, jobs, 2, shadow=True, on_complete=submitted.__setitem__)
+        d.receive(0)
+        d.send(0, [0, 1])
+        self.assertFalse(submitted)
+        d.receive(0)
+        self.assertEqual(submitted, {41: [1]})
+        proc = SimpleNamespace(stdout=BytesIO(frame([(0, observation(1))]) + frame([], [(0, 0, 1)])),
+                               stdin=BytesIO())
+        retry = Driver(proc, jobs[:1], 1, audit=True, on_complete=submitted.__setitem__)
+        retry.receive(0)
+        retry.send(0, [1])
+        retry.receive(0)
+        self.assertEqual(submitted, {41: [1], 8: [1]})
+
     def test_whole_deal_recovery_in_global_seat_order(self):
         results = [dict(i=i, winner=('runner' if i == 1 else None)) for i in range(3)]
         sim = SimpleNamespace(trace=[[], [5], []], digests=['-', 'b', '-'])
