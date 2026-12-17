@@ -70,7 +70,11 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
       if (event.kind === 'play' || event.kind === 'purge') return { ...event, clickCost: undefined }
       if (event.kind === 'resolve') return { ...event, owner: undefined }
       if (event.kind === 'forfeit') return { ...event, points: undefined }
-      if (event.kind === 'transfer') return { ...event, revealAt: undefined }
+      if (event.kind === 'transfer') {
+        // Release 183 didn't name faceup Grip discards on the transfer.
+        const gripDiscard = event.side === 'runner' && event.from === 'hand' && event.destination === 'discard'
+        return { ...event, id: gripDiscard ? undefined : event.id, revealAt: undefined }
+      }
       if (event.kind === 'run' && event.boost) return { ...event, boost: { ...event.boost, paymentAt: undefined } }
       return event
     })
