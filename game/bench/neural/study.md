@@ -727,3 +727,24 @@ foreach ($lane in 'scratch','imitation') {
 | Imitation | 83 → 0 | 25 → 24 | 34 → 30 | 32 → 32 | −3.5 (−6.4, −0.6) | 16 → 18 | +4.2 (−1.5, +9.9) |
 
 Before adjustment, Scratch made these repeats in 66 of 192 games, accessed the top 257 times, saw the same print 254 times and stole once. Imitation repeated in 36 games, saw the same print on all 80 top accesses and never stole on those runs. Neither went deeper. All 384 paired Corp games were unchanged. Intervals use the standard error over deals after averaging opponents within deal and omit any correction for multiple experiments. Repeated access looks costly, but suppressing it can make the next action worse. Leave the intervention off. Track repeat frequency alongside the quality of alternative runs.
+
+### Delayed outcome prediction on both learners
+
+From the 32,768-game scale-b policies and their own lagged opponents, each fork played 4,096 games per lane on `milestone-a`. Use the 16-worker, 1,024-slot deterministic resident configuration from long-d, 144 fixed development deals per opponent and seat, `imit-ppo.pt` as the frozen rival, and a shared control cache. Compare `--scratch-milestones MODE --imitation-milestones MODE` for none, shared and detached, reusing the initial panels. No other loss or reward changes. Use `fork_curve.py .neural/milestone-a-none .neural/milestone-a-shared` and repeat with `.neural/milestone-a-detached`.
+
+| Learner | Transfer wins /432, none → shared | Paired pp (95%) | Hard wins /144 | Paired pp (95%) |
+|---|---:|---:|---:|---:|
+| Scratch Corp | 135 → 118 | −3.9 (−9.3, +1.4) | 12 → 8 | −2.8 (−7.9, +2.3) |
+| Scratch Runner | 142 → 126 | −3.7 (−8.3, +0.9) | 22 → 19 | −2.1 (−8.6, +4.5) |
+| Imitation Corp | 275 → 278 | +0.7 (−4.2, +5.6) | 50 → 50 | 0.0 (−8.0, +8.0) |
+| Imitation Runner | 226 → 229 | +0.7 (−4.6, +6.0) | 42 → 42 | 0.0 (−8.9, +8.9) |
+
+All eight detached training rollouts and all 2,304 live evaluation outcomes matched the baseline. Shared training matched both initial rollout hashes and changed later trajectories. In the final Scratch update, access and steal Brier scores were .0988 and .0537 shared, .1190 and .0580 detached. Those updates sample different policy trajectories, so they cannot establish a prediction improvement on common examples. Optimizing these predictions gave no reliable win-rate gain in this short study. Leave the extra head off for the scale continuation.
+
+### Next scale comparison
+
+`long-e` continues each long-d optimizer from 65,536 through 131,072, with the baseline objective, a fresh `scale-e` development suite and 49,152-game frozen imitation rival. Each lane still plays its own contemporary and lagged policies. Compare to the new 65,536-game evaluation on this same panel. Changing the rival makes comparisons to the old transfer totals misleading.
+
+```powershell
+python -B bench/neural/scale.py .neural/long-e --from-run .neural/long-d --at 65536 --total 131072 --imitation .neural/study/imit-v2.pt --imitation-lr-scale 2 --new-rival --rival .neural/long-d/imitation-049152.pt --eval-games 144 --games 1024 --workers 16 --parallel 1024 --runtime $env:BUN --binary --headless --persistent --bucket --bf16 --deterministic --cuda-graphs --ordinary-beliefs --temperature .6 --resident --deals scale-e --control-cache .neural/long-e-controls
+```
