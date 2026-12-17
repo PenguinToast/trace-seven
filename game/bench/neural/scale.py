@@ -84,14 +84,16 @@ def run(args):
     fixed = dict(source=sources(), imitation=digest(seed), rival=digest(rival), config=cfg,
                  training=args.deals, games=args.games, workers=args.workers, parallel=args.parallel,
                  evaluation=args.eval_games, runtime=runtime_identity(args.runtime), groups=args.groups, binary=args.binary,
-                 bf16=args.bf16, batch=args.batch, cache=args.cache, bucket=args.bucket,
+                 bf16=args.bf16, batch=args.batch, bucket=args.bucket,
                  headless=args.headless, persistent=args.persistent, progress=args.progress,
-                 fade=args.fade, ordinary_beliefs=args.ordinary_beliefs)
+                 fade=args.fade, ordinary_beliefs=args.ordinary_beliefs, deterministic=args.deterministic)
     engine = ['--runtime', args.runtime, '--groups', args.groups]
     if args.binary:
         engine.append('--binary')
     if args.headless:
         engine.append('--headless')
+    if args.deterministic:
+        engine.append('--deterministic')
     if fixed['rival'] == fixed['imitation']:
         raise ValueError('Reserve a separate evaluation opponent')
     root.mkdir(parents=True, exist_ok=True)
@@ -137,7 +139,7 @@ def run(args):
                             '--games', args.eval_games, '--deals', args.deals + '-development',
                             '--workers', args.workers, '--parallel', args.parallel,
                             '--sample', '--selective', '--profile', *engine,
-                            *(['--control-cache', root / 'controls'] if args.cache else [])], folder.with_suffix('.log'))
+                            '--control-cache', root / 'controls'], folder.with_suffix('.log'))
         report = json.loads((folder / 'report.json').read_text(encoding='utf8'))
         overview = dict(lane=lane, end=end, report=folder.name, seats={
             side: dict(hard=seat['by_opponent']['hard'], transfer=seat['transfer'])
@@ -243,8 +245,8 @@ if __name__ == '__main__':
     parser.add_argument('--bucket', action='store_true')
     parser.add_argument('--headless', action='store_true')
     parser.add_argument('--persistent', action='store_true')
+    parser.add_argument('--deterministic', action='store_true')
     parser.add_argument('--ordinary-beliefs', action='store_true')
     parser.add_argument('--progress', type=fraction, default=0.)
     parser.add_argument('--fade', type=positive, default=8192)
-    parser.add_argument('--cache', action='store_true', help='reuse scripted development controls')
     run(parser.parse_args())

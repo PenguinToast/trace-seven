@@ -56,7 +56,7 @@ def _search(batch, net, answers):
         answers[i] = _resolve(request, values)
 
 
-def _decide(batch, networks, memory, pending, generators, record, stats, bf16):
+def _decide(batch, networks, memory, pending, generators, record, stats, bf16, temperature):
     # The simulator interleaves opponents. Return answers in its original order.
     answers = [None] * len(batch)
     if any('search' in item for item in batch):
@@ -78,6 +78,8 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16):
             logits, values, _, next_hidden = net(*inputs, hidden=hidden)
         memory.update(zip(seats, next_hidden.unbind()))
         scores = logits.float()
+        if pilot == 'net' and temperature != 1.:
+            scores = scores / temperature
         if generators is not None or keep:
             scores = scores.log_softmax(dim=-1)
         # One synchronization per network, including the pre-action memory
@@ -135,6 +137,9 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
     start = perf_counter()
     if record and config.get('search'):
         raise ValueError('Hybrid evaluations are off-policy and cannot produce PPO trajectories')
+    temperature = config.get('temperature', 1.)
+    if temperature != 1. and (record or not sample or not np.isfinite(temperature) or temperature <= 0):
+        raise ValueError('Use a positive challenger temperature only in sampled evaluation')
     config = dict(config, training=record, supervise=record and config.get('supervise', False))
     command = sim_command(config.pop('runtime', 'node'))
     if config.get('search'):
@@ -200,7 +205,7 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
                         generators[seat] = random.Random(json.dumps(key))
             if batch:
                 answers = _decide(batch, networks, memory, pending, generators, record, stats,
-                                  config.get('bf16', False))
+                                  config.get('bf16', False), temperature)
                 for w, offset, size in routes:
                     sim.send(w, answers[offset:offset+size])
             turn = (turn + 1) % groups

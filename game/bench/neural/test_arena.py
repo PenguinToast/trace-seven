@@ -1,5 +1,6 @@
 """Exercise the headless arena against the actual simulator with a tiny CPU pilot."""
 import io
+from collections import Counter as Counts
 import json
 import sys
 import unittest
@@ -10,7 +11,8 @@ import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from arena import _resolve, play
+from arena import _decide, _resolve, play
+from test_learning import observation
 from model import schema
 from workers import WorkerPool
 
@@ -125,6 +127,27 @@ class ArenaTest(unittest.TestCase):
         self.assertEqual(_resolve(search, iter([-.8, .8, -.9, .9])), 4)
         with self.assertRaisesRegex(ValueError, 'off-policy'):
             play(dict(self.config, search=3), [], self.pilots, sample=True, record=True)
+
+    def test_cooler_challenger_does_not_change_the_frozen_opponent(self):
+        class Biased(Counter):
+            def forward(self, *args, **kwargs):
+                logits, *rest = super().forward(*args, **kwargs)
+                logits[:, 0] = 1.
+                return logits, *rest
+
+        class Fixed:
+            def getrandbits(self, bits):
+                return int(.8 * (1 << bits))
+
+        raw = observation(2).tobytes()
+        rng = {(i, 'corp'): Fixed() for i in range(2)}
+        requests = [dict(i=i, side='corp', pilot=p, row=raw) for i, p in enumerate(('net', 'past'))]
+        models = {p: Biased(net.spec) for p, net in self.pilots.items()}
+        # The same quantile falls below sigmoid(2) and above sigmoid(1).
+        self.assertEqual(_decide(requests, models, {}, {}, rng, False, Counts(), False, .5), [0, 1])
+        for record, sample in [(True, True), (False, False)]:
+            with self.assertRaisesRegex(ValueError, 'temperature'):
+                play(dict(self.config, temperature=.5), [], models, sample, record=record)
 
 
 if __name__ == '__main__':

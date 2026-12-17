@@ -1,6 +1,7 @@
-"""Reuse complete scripted control groups on the fixed development field."""
+"""Freeze all non-challenger games for one matched evaluation suite."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -33,15 +34,15 @@ def runtime_identity(command):
     return dict(executable=str(path), version=version, sha256=digest.hexdigest())
 
 
-def _lineup(row):
+def _lineup(row, pool):
     hashes, names = row.get('lists'), row.get('schedule')
     if (not all(isinstance(row.get(s), str) and row[s] for s in SIDES)
             or not isinstance(hashes, list) or len(hashes) != 2
             or not all(isinstance(h, str) and re.fullmatch('[0-9a-f]{16}', h) for h in hashes)
             or not isinstance(names, list) or len(names) != 2
-            or not all(isinstance(n, str) and re.fullmatch(f'dev-{s}-([1-9]|1[0-2])-[ab]', n)
+            or not all(isinstance(n, str) and re.fullmatch(f'{pool}-{s}-([1-9]|1[0-2])-[ab]', n)
                        for s, n in zip(SIDES, names))):
-        raise ValueError('Invalid development lineup')
+        raise ValueError('Invalid evaluation lineup')
     return row['corp'], row['runner'], hashes, names
 
 
@@ -49,39 +50,68 @@ class ControlCache:
     """Split controls even on misses so hits never change a neural batch shape.
 
     The caller verifies the original reference and checkpoint fingerprints
-    after run() and only then calls commit(). No model gets cached, including
-    past-vs-scripted controls. The checkpoint can therefore vary between runs.
+    after run() and only then calls commit(). The frozen opponent is part of
+    the key. The candidate never contributes a stored game or a cache key.
     """
-    def __init__(self, directory, config, jobs, reference, seed, sample):
+    def __init__(self, directory, config, jobs, reference, seed, sample, past=None, inference=None):
         self.jobs = jobs
+        self.checksum = None
         self.hits = 0
         self.path = self.pending = None
         if directory is None:
             return
-        if config.get('pool') != 'dev' or 'decks' in config or config.get('supervise'):
-            raise ValueError('Control caching requires the built-in development field')
-        self.scripted, self.live = [], []
+        self.pool = config.get('pool')
+        if self.pool not in ('dev', 'confirm') or 'decks' in config or config.get('supervise'):
+            raise ValueError('Control caching requires a built-in development or confirmation field')
+        self.controls, self.live = [], []
         seen = set()
+        baselines, opponents = set(), set()
         for i, job in enumerate(jobs):
             if (set(job) != {'index', *SIDES} or type(job['index']) is not int or job['index'] < 0
                     or not {job[s] for s in SIDES} <= SCRIPTED | {'net', 'past'}):
-                raise ValueError('Invalid development job')
+                raise ValueError('Invalid evaluation job')
             key = job['index'], job['corp'], job['runner']
             if key in seen:
-                raise ValueError('Duplicate development job')
+                raise ValueError('Duplicate evaluation job')
             seen.add(key)
-            group = self.scripted if all(job[s] in SCRIPTED for s in SIDES) else self.live
-            group.append(i)
-        if not self.scripted:
-            return
+            if 'net' in key[1:]:
+                self.live.append(i)
+                opponents.add(job['runner'] if job['corp'] == 'net' else job['corp'])
+            else:
+                self.controls.append(i)
+        if len(opponents) != 1 or 'net' in opponents:
+            raise ValueError('Expected one opponent for both challenger seats')
+        opponent = opponents.pop()
+        for i in self.controls:
+            pair = self.jobs[i]
+            if opponent not in (pair['corp'], pair['runner']):
+                raise ValueError('Wrong control opponent')
+            baselines.add(pair['runner'] if pair['corp'] == opponent else pair['corp'])
+        if len(baselines) != 1 or not baselines <= SCRIPTED:
+            raise ValueError('Expected one scripted baseline')
+        baseline = baselines.pop()
+        expected = {(i, c, r) for i in {j['index'] for j in jobs} for pilot in ('net', baseline)
+                    for c, r in ((pilot, opponent), (opponent, pilot))}
+        if seen != expected:
+            raise ValueError('Incomplete evaluation schedule')
+        if opponent == 'past':
+            if (not isinstance(past, str) or not re.fullmatch('[a-f0-9]{64}', past)
+                    or not isinstance(inference, dict) or not inference):
+                raise ValueError('Require frozen checkpoint and inference fingerprints')
+        elif past is not None:
+            raise ValueError('Unexpected frozen opponent')
         self.limit = config['maxSteps']
         self.command = config.get('runtime', 'node')
         self.runtime = runtime_identity(self.command)
         # Bind the complete ordered deal and pilot schedule, including offsets.
         # The reference covers the rules, deck generator, pilots and card data.
-        self.key = _digest(dict(format=1, reference=reference, runtime=self.runtime,
-                                config=config, jobs=jobs, seed=seed, sample=sample))
-        self.path = Path(directory) / (self.key + '.json')
+        # Temperature here belongs only to the challenger. Past's sampling
+        # temperature and numeric settings are in its inference fingerprint.
+        settings = {k: v for k, v in config.items() if k not in ('temperature', 'profile')}
+        self.key = _digest(dict(format=2, reference=reference, runtime=self.runtime,
+                                config=settings, jobs=jobs, seed=seed, sample=sample,
+                                past=past, inference=inference if past else None))
+        self.path = Path(directory) / self.pool / (self.key + '.json')
 
     def run(self, play):
         if not self.path:
@@ -89,7 +119,7 @@ class ControlCache:
                 # A different challenger's game lengths change the padded
                 # shape of the next batch. Floating-point noise can then
                 # change a sampled Past control even on identical draws.
-                # Run it independently every time, including confirmation.
+                # Even an uncached run must keep those batches independent.
                 results = [None] * len(self.jobs)
                 for challenger in (False, True):
                     indices = [i for i, j in enumerate(self.jobs) if ('net' in j.values()) == challenger]
@@ -111,38 +141,38 @@ class ControlCache:
                 raise ValueError('Control cache is corrupt or belongs to another schedule')
             controls = entry['controls']
         else:
-            controls = play([self.jobs[i] for i in self.scripted])
+            controls = play([self.jobs[i] for i in self.controls])
 
         # play() numbers jobs within each group. Reassemble the exact order
         # expected by compare(), including the single shared Hard-vs-Hard row.
         results = [None] * len(self.jobs)
         lineups = {}
 
-        def merge(indices, rows, scripted):
+        def merge(indices, rows, control):
             if len(rows) != len(indices):
                 raise ValueError('Incomplete evaluation group')
             for local, (i, row) in enumerate(zip(indices, rows)):
                 if (not isinstance(row, dict) or type(row.get('i')) is not int or row['i'] != local
                         or type(row.get('steps')) is not int or not 0 < row['steps'] <= self.limit):
                     raise ValueError('Invalid or out-of-order evaluation result')
-                if scripted and (
+                if control and (
                         row.get('winner') not in SIDES or not isinstance(row.get('reason'), str)
                         or not row['reason'] or 'planning' in row or 'targets' in row):
-                    raise ValueError('Expected completed scripted controls')
+                    raise ValueError('Expected completed controls')
                 deal = self.jobs[i]['index']
-                lineup = _lineup(row)
+                lineup = _lineup(row, self.pool)
                 if lineups.setdefault(deal, lineup) != lineup:
                     raise ValueError(f'Unmatched control and challenger decks at deal {deal}')
                 results[i] = dict(row, i=i)
 
-        merge(self.scripted, controls, scripted=True)
-        if self.live:
-            merge(self.live, play([self.jobs[i] for i in self.live]), scripted=False)
+        merge(self.controls, controls, control=True)
+        merge(self.live, play([self.jobs[i] for i in self.live]), control=False)
+        self.checksum = _digest([self.key, controls])
         if warm:
             self.hits = len(controls)
         elif all(row.get('winner') in SIDES for row in results):
             # Retain the simulator's output order for byte-identical JSONL.
-            entry = dict(controls=controls, checksum=_digest([self.key, controls]))
+            entry = dict(controls=controls, checksum=self.checksum)
             self.pending = json.dumps(entry, separators=(',', ':'), allow_nan=False).encode()
         return results
 
@@ -155,5 +185,15 @@ class ControlCache:
         with tempfile.TemporaryDirectory(dir=self.path.parent) as folder:
             temp = Path(folder) / 'controls.json'
             temp.write_bytes(self.pending)
-            temp.replace(self.path)
+            # Publish only a complete file. Concurrent suites must never
+            # replace the first reference with a different GPU realization.
+            try:
+                if os.name == 'nt':
+                    # Windows rename has no-replace semantics.
+                    os.rename(temp, self.path)
+                else:
+                    os.link(temp, self.path)
+            except FileExistsError:
+                if self.path.read_bytes() != self.pending:
+                    raise RuntimeError('A different reference won publication. Retry with the fixed controls.')
         self.pending = None
