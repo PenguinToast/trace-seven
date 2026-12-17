@@ -1243,3 +1243,13 @@ Shapes-a used the same 96 archived manual games within each branch, an E30 relea
 ### Overlapping observation hashing with the GPU
 
 For packed training, `--defer-hashes --compare-packed 2` adds a separate measurement of moving SHA256 and PPO row copies into the interval between launching a forward pass and reading back its results. Keep a single immutable packet pending and finalize every observation before hashing its decision. This is opt-in. The initial CPU smoke used two updates of two games per branch with compact 6. Both arms matched on accepted observations, action sequences, outcomes, behavior, credit and saved optimizer state. A CPU smoke cannot measure CUDA overlap.
+
+### Paired action ranking
+
+Twin-a asks whether the existing network can tell **when** an action helps. Earlier fixed interventions changed winners in both directions. The wider idea of [using rollouts to learn action preferences](https://link.springer.com/article/10.1007/s10994-008-5069-3) motivates this study. Each trial here samples a single pair of legal actions. A noisy outcome difference is a regression target. It cannot establish that either action is optimal in that position.
+
+For each 131,072-game lineage, schedule 1,024 fresh training deals. Vary one move per pair on a prespecified turn from 2 through 6. Balance each consecutive block of four across both seats and the same lineage's 129,024 and 114,688 checkpoints. Shuffle those assignments within each block. Use the same schedule across lineages. The [collection commands](README.md#can-one-move-change-the-result) save the two terminal results plus legal features from before the intervention. There are no scripted opponents.
+
+On each seat separately, split identity pairs by stable hash into four groups and cross them with opponent snapshot. Predict each example using the other snapshot and the other groups only. Fit a nonnegative multiplier for the original logit gap on the training split, then fit the residual from the difference between the hidden vectors going into the last policy layer. Use no intercept and apply a ridge penalty of eight times the mean squared norm of those feature differences over distinct draws. The sign reverses when the two actions exchange places. Count a changed winner as +1 or −1 from the candidate's perspective and all other pairs as zero.
+
+Screen for lower squared error than the calibrated policy, more correct rankings of winner-changing moves overall and no net losses in either opponent split. Report each seat independently. Cross-fitting reuses training examples between folds. Reserve any strength claim for separate whole-game comparisons with unfamiliar opponents and decks.
