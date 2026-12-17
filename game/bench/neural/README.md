@@ -1,0 +1,83 @@
+# Training and evaluating a neural pilot
+
+Run these commands from `game/`. This is an offline experiment. It uses the real Match engine and both registered decklists. It needs no database, saves, server, network service or recordings of people. The browser and production bots do not load PyTorch or these weights.
+
+## First run
+
+Use the game's Node dependencies and a Python environment with NumPy and PyTorch. The initial run used Node 26.2, NumPy 2.3.5 and PyTorch 2.9.1 with CUDA 13.0. Check the selected interpreter before a long run. The trainer selects CUDA if available. Pass `--device cpu` for small tests.
+
+```sh
+python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+python -B bench/neural/test_learning.py
+node --experimental-strip-types --test --import ./tests/auditGameplay.ts tests/ai/neuralDecks.test.ts tests/ai/neuralView.test.ts
+python -B bench/neural/collect.py .neural/pilot --games 179
+python -B bench/neural/train.py fit .neural/pilot --output .neural/pilot.pt
+python -B bench/neural/train.py eval --checkpoint .neural/pilot.pt --games 8 --sample
+```
+
+Each collection and checkpoint requires a new output path. Keep these large local artifacts under the ignored `.neural/` directory. Each completed epoch or PPO iteration atomically replaces its own output checkpoint. Supply an earlier `--checkpoint` and a fresh `--output` to continue with its weights and optimizer state. Changing `--lr` sets the new learning rate. Use new deal prefixes or `--start` offsets when continuing self-play. Resuming starts a new sequence of batches.
+
+## Deck coverage
+
+- `--pool all` is the training default. It rotates Open NSG matchups plus the exact starter and boosted pairs. The current 179-game rotation covers all 613 printed designs, including all 50 identities. It includes banned designs. The 56 extra Heist scenario pieces in the rules registry are outside the deckbuilding pool.
+- `--pool open` covers the 611 constructed designs. `--pool standard` uses the active Standard legality index. `--pool starter` uses only the fixed pairs. The deck generator replaces a playset or identity in a validated preset when a design is missing. It builds legal singletons separately. These are practice decks with no claim of competitive strength. A missing legal substitution fails loudly.
+- `--pool swiss` is reserved for evaluation. It keeps 111 Worlds registrations out of generated training decks by comparing normalized identities and quantities. The field runs as Standard while legal, falling back to Open as a whole after a ban. There are 58 matchups per round and 3,074 across the full rotation. Architect has seen previous experiments on this field. Related deck families can occur in training.
+- Supply `--decks path.json` to any command that simulates games for a specific matchup. The file is a two-element array in Corp, Runner order. Each item is a [game deck](../../catalog.ts) with `name`, `side`, `identity`, `format` and a `cards` object mapping design IDs to quantities, as in [the library](../../data/decks.json). The engine validates both lists and checks fixed-list pairing. Keep custom evaluation decks out of custom training runs.
+- The collector records the union of listed designs, offered play/install actions and chosen play/install actions in `collection.json`. Many abilities and alternative routes into play never use that action kind. Presence alone establishes neither effect coverage nor skill.
+- `--manual` stops at all timing windows. The default follows Smart timing. A decision is one of the legal actions in the acting seat's menu. The pilot uses the standard key-only resolution path, including follow-up prompts. It does not construct separate bundled move plans, such as arbitrary subsets of subroutines.
+
+## Learning
+
+The TypeScript simulator writes compact little-endian shards. Each match has two contiguous trajectories with seat-relative outcomes. For the validation split, every twentieth deal stays together, with whole deals kept in training if needed for card coverage. Tiny datasets can have no validation games. Test on unfamiliar lists separately.
+
+The encoder reads the player's projection, the other list's starting counts, and that player's memory before selecting an action. It uses instance handles to link cards to actions and to remember earlier observations. Keys, raw handles, private engine state, seeds and list names stay out of the model. A separate collector labels opposing hand presence, facedown agendas and ice with printed end-the-run text after extracting observations. The inference process never receives this private information.
+
+The network learns a shared card embedding from design IDs, printed stats and a bag of rules tokens. Attention reads unordered lists, the board, the current action menu, costs, ordered ice and other public relations. A GRU maintains separate history for each seat. The policy scores every legal option and masks only batch padding. No fixed menu limit excludes long name-a-card choices. Rare answers also use compact caption hashes, which can collide. The critic estimates win minus loss. A separate prediction head learns the collector's hidden labels. A vocabulary, observation schema or printed feature mismatch rejects the checkpoint. Ban list membership is excluded from the model.
+
+During imitation, the GRU starts fresh for each shuffled block of 16 consecutive seat observations by default. During play it persists for the whole game. PPO starts each block from the recorded pre-action memory. Forced choices update memory and train the critic but have no policy loss. Imitation accuracy credits ties for the highest score. It is a teacher agreement measure. Game results are the strength test.
+
+## Self-play and comparison
+
+```sh
+python -B bench/neural/train.py ppo --checkpoint .neural/pilot.pt --output .neural/next.pt --games 179 --iterations 1 --deals first
+python -B bench/neural/train.py ppo --checkpoint .neural/next.pt --past .neural/pilot.pt --opponent league --output .neural/league.pt --games 64 --iterations 5 --deals league
+python -B bench/neural/train.py eval --checkpoint .neural/next.pt --sample --opponent medium --baseline medium --deals compare --results .neural/next.jsonl
+```
+
+Omit the PPO checkpoint for random initialization. Use `--opponent self` for teacher-free self-play. With a past checkpoint, the league chooses self, past and Hard with probabilities 50%, 25% and 25%. Without one, self replaces past. Fixed opponents can also be Easy, Medium or Hard. Only completed trajectories from the current network contribute to PPO. Each action's target uses the final result for its own seat, with no discount from intermediate prompts. There is no reward for stalling or for using specific cards. The simulator stops at `--max-steps` and reports incomplete evaluations separately. Investigate stalls before promoting a checkpoint.
+
+Evaluation replaces one baseline pilot at a time on the same deals against the same opponent. By default both are Hard. Use `--sample` for stochastic play or omit it to examine greedy behavior. Use the same pool, parallelism, seed, deal prefix and start offset to repeat a comparison. The paired intervals use the sample deviation of per-deal win differences and are approximate. Small samples and related lists limit their interpretation.
+
+## First experiment on an RTX 4090
+
+These commands reproduce the two branches of the experiment with the engine at `8f060aa7`. The teacher-free branch starts without a checkpoint. Both branches see the same list rotation and opening shuffles during the first PPO iteration. The observation adapter shares Architect's seat-visible card tracking. It never asks Architect to select, grade or reward a move in pure self-play.
+
+```sh
+python -B bench/neural/collect.py .neural/teacher --games 9308 --workers 8 --seed foundation-1
+python -B bench/neural/train.py fit .neural/teacher --batch 1024 --output .neural/foundation.pt
+python -B bench/neural/train.py ppo --checkpoint .neural/foundation.pt --games 179 --deals improve-1 --parallel 96 --output .neural/selfplay.pt
+python -B bench/neural/train.py ppo --opponent self --games 179 --deals improve-1 --parallel 96 --output .neural/scratch.pt
+python -B bench/neural/train.py ppo --checkpoint .neural/scratch.pt --opponent self --games 64 --iterations 10 --lr 0.0001 --start 179 --deals improve-1 --output .neural/scratch-819.pt
+python -B bench/neural/train.py eval --checkpoint .neural/selfplay.pt --games 58 --sample --opponent medium --baseline medium --deals swiss-probe
+```
+
+Evaluate the other checkpoints by replacing the checkpoint path in the last command. With `--baseline hard`, the same comparison also runs Hard against Medium on each opening.
+
+Eight workers collected 2,424,644 prompts in 372 seconds, using about 10.6 GB on disk. Hard selected 535 of 563 non-identity cards through ordinary play or install actions. The training split contained all 613 designs and 2,072,848 decisions with multiple options. The validation split contained 465 complete deals. After one epoch the 5,152,773-parameter model gave the teacher's choice a highest score on 79.8% of 109,620 validation decisions with multiple options. Fitting took 216 seconds, peaking at 3,408 MiB allocated by PyTorch.
+
+The first round of self-play generated 46,368 decisions with multiple options for the imitation branch and 25,025 for the random branch. Both finished all 179 deals. This matches the number of PPO games. The imitation branch had additional supervised experience and inherited optimizer state. Neither the number of choices nor total compute is matched.
+
+Each pilot below played the same 58 Swiss openings against Medium in each seat with the prefix `swiss-probe`. The neural pilots sampled moves. Every game finished within the decision cap.
+
+| Pilot | Corp wins | Runner wins |
+| --- | ---: | ---: |
+| Medium | 40 | 18 |
+| Hard with both lists | 44 | 44 |
+| Hard imitation only | 26 | 11 |
+| Hard imitation then 179 self-play games | 13 | 11 |
+| Random initialization then 179 self-play games | 4 | 2 |
+| Random initialization then 819 self-play games | 5 | 2 |
+
+The strongest neural result here came from imitation alone. Its Corp won 19 games by flatline and seven by points. The first PPO update lost ground on this sample, particularly on flatlines. The separate 819-game run used 121,086 decisions with multiple options and no teacher. One seed and this short training budget give little evidence about eventual strength. Keep the branches separate and use fresh deals for confirmation.
+
+For a control, 580 Swiss deals with the same prefix gave Medium 344 Corp wins and 236 Runner wins against itself. Replacing one seat with Hard gave 415 Corp wins and 385 Runner wins against Medium. Withholding just the opponent list from Hard by passing `undefined` to `choose` reduced that to 393 and 312 wins. These are comparisons against a particular simulator opponent, with no human rating implied.
