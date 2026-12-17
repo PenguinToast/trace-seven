@@ -457,6 +457,14 @@ impl Servers {
                             }
                             if c.kind == Kind::Ice {
                                 face["strength"] = json!(s.ice_strength(g, k, rime));
+                                if let Some(run) = &g.run
+                                    && !run.thunderbolt.is_empty()
+                                    && !crate::rig::hosts::attached(g, (s.id, true, k), "hush")
+                                {
+                                    for _ in 0..run.extra_rows(p.instance) {
+                                        face["subs"].as_array_mut().unwrap().push(json!([0, 0]));
+                                    }
+                                }
                             }
                             face
                         })
@@ -520,6 +528,7 @@ pub(crate) fn after_ice_rez(g: &mut Game, mut site: Site) -> Result<(), &'static
 }
 
 pub(crate) fn after_barry(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    crate::approach::thunderbolt(g, site)?;
     if crate::approach::brasilia::offer(g, site)? {
         return Ok(());
     }
@@ -687,12 +696,6 @@ pub(crate) fn check_ice_rez(g: &Game, id: CardId) -> Result<(), &'static str> {
         && !matches!(g.phase, Phase::ApproachIce | Phase::Agenda)
     {
         return Err("Unsupported nested liability rez cost");
-    }
-    if g.run.is_some()
-        && card(g.identities[0]).id == "thunderbolt_armaments_peace_through_power"
-        && (has_subtype(c, "ap") || has_subtype(c, "destroyer"))
-    {
-        return Err("Unsupported ice rez identity trigger");
     }
     Ok(())
 }
@@ -879,6 +882,10 @@ fn install_from_pile(
         && c.kind == Kind::Agenda
         && (g.resolving.is_some() || subroutine)
         && !archives_operation
+        && !(g.phase == Phase::Effect
+            && matches!(origin, Origin::SetAside)
+            && g.resolving
+                .is_some_and(|id| card(id).id == "ip_enforcement"))
     {
         return Err("Unsupported Bangun install during another effect");
     }

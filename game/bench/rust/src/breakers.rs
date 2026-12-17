@@ -120,7 +120,14 @@ pub fn pass_ice(g: &mut Game) {
     }
     g.rig.pending_break = None;
     g.rig.sole_breaker = None;
+    // The encounter overlay survives through movement, but Pelangi's
+    // temporary subtypes expire with encounter boosts. Lycian lasts the turn.
+    let types = g
+        .servers
+        .get(current(g).site)
+        .map_or(0, |p| p.extra.lycian_types);
     let e = current_mut(g);
+    e.gained_types = u16::from(types);
     e.boosts.clear();
     e.reduction = 0;
 }
@@ -216,8 +223,12 @@ pub(crate) fn may_break(g: &Game, slot: usize) -> bool {
     })
 }
 
+fn granted_mask(e: &Encounter) -> u32 {
+    ((1 << e.before) - 1) | (((1 << e.after) - 1) << (e.count - e.after))
+}
+
 fn printed_left(e: &Encounter, id: CardId) -> u8 {
-    let broken = e.broken >> e.before;
+    let broken = e.broken & !granted_mask(e);
     if let Some(limit) = e.printed_limit {
         return limit.saturating_sub(broken.count_ones() as u8);
     }
@@ -230,13 +241,13 @@ fn printed_left(e: &Encounter, id: CardId) -> u8 {
 }
 
 fn break_limit(e: &Encounter, id: CardId) -> u8 {
-    let granted = live(e) & ((1 << e.before) - 1);
+    let granted = live(e) & granted_mask(e);
     printed_left(e, id) + granted.count_ones() as u8
 }
 
 fn breakable(e: &Encounter, id: CardId) -> u32 {
     if printed_left(e, id) == 0 {
-        live(e) & ((1 << e.before) - 1)
+        live(e) & granted_mask(e)
     } else {
         live(e)
     }
@@ -643,10 +654,11 @@ fn mark_break(g: &mut Game, slot: Option<usize>, i: u8) {
         current_mut(g).first_by_decoder =
             slot.is_some_and(|i| programs::matches(g.rig.pieces[i].id, "decoder"));
     }
-    if i >= before && card(current(g).ice).id == "gold_farmer" {
+    let printed = i >= before && i < current(g).count - current(g).after;
+    if printed && card(current(g).ice).id == "gold_farmer" {
         crate::rig::credits::corp_loss(g, 1);
     }
-    if i >= before
+    if printed
         && card(current(g).ice).id == "hammer"
         && !slot.is_some_and(|i| programs::matches(g.rig.pieces[i].id, "killer"))
     {
@@ -1327,6 +1339,8 @@ mod tests {
         let id = current(&g).ice;
         let site = current(&g).site;
         assert!(programs::ice_type(&g, id, "barrier"));
+        pass_ice(&mut g);
+        assert!(!programs::ice_type(&g, id, "barrier"));
         crate::encounter::start(&mut g, site).unwrap();
         assert!(!programs::ice_type(&g, id, "barrier"));
         assert!(!menu(&g).contains(&pay));

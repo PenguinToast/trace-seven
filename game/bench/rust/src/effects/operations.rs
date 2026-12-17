@@ -156,21 +156,13 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             }
         }
         "greasing_the_palm" => {
-            if card(g.identities[0]).id == "the_zwicky_group_invisible_hands" {
-                return Err("Unsupported Zwicky operation credit reaction");
-            }
-            g.credits[0] += 5;
+            crate::corp::income(g, 5);
             g.modes_left = 1;
-            if can_install(g) {
+            if g.phase == Phase::Agenda || can_install(g) {
                 return Ok(());
             }
         }
-        "caveat_emptor" => {
-            if card(g.identities[0]).id == "the_zwicky_group_invisible_hands" {
-                return Err("Unsupported Zwicky operation credit reaction");
-            }
-            return Ok(());
-        }
+        "caveat_emptor" => return Ok(()),
         "argus_crackdown" | "napd_cordon" | "next_activation_command" | "sync_rerouting" => {}
         "armed_asset_protection" => {
             let mut types = 0u16;
@@ -179,9 +171,14 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
                     types |= 1 << (card(id).kind as u8);
                 }
             }
-            g.credits[0] += 3 + types.count_ones() as i16;
-            if types & (1 << (Kind::Agenda as u8)) != 0 {
-                g.credits[0] += 2;
+            let bonus = if types & (1 << (Kind::Agenda as u8)) != 0 {
+                2
+            } else {
+                0
+            };
+            crate::corp::income(g, 3 + types.count_ones() as i16 + bonus);
+            if g.phase == Phase::Agenda {
+                return Ok(());
             }
         }
         "backroom_machinations" | "myoshu" => {
@@ -276,7 +273,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             return Ok(());
         }
         "nonequivalent_exchange" => {
-            g.credits[0] += 5;
+            crate::corp::income(g, 5);
             return Ok(());
         }
         "mindscaping" | "business_as_usual" => return Ok(()),
@@ -393,6 +390,28 @@ fn after_search(g: &mut Game) -> Result<(), &'static str> {
         g.modes_left = 1;
     } else {
         finish(g);
+    }
+    Ok(())
+}
+
+pub(super) fn after_income(g: &mut Game, name: &str) -> Result<(), &'static str> {
+    match name {
+        "greasing_the_palm" => {
+            if !can_install(g) {
+                finish(g);
+            }
+        }
+        "key_performance_indicators" => kpi_next(g),
+        "peer_review" => return installs::offer(g, name),
+        "caveat_emptor" => {
+            g.delayed.next_clicks += if g.effect.mode == Some("fewer") {
+                -1
+            } else {
+                1
+            };
+            finish(g);
+        }
+        _ => return Err("Unsupported operation continuation after Zwicky draw"),
     }
     Ok(())
 }
@@ -857,7 +876,11 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         }
         "caveat_emptor" => {
             let fewer = a.first_option.ok_or("Missing Caveat Emptor reward")?;
-            g.credits[0] += if fewer { 6 } else { 10 };
+            crate::corp::income(g, if fewer { 6 } else { 10 });
+            if g.phase == Phase::Agenda {
+                g.effect.mode = fewer.then_some("fewer");
+                return Ok(());
+            }
             g.delayed.next_clicks += if fewer { -1 } else { 1 };
         }
         "scapenet" => return contest::resolve(g, a),
@@ -894,7 +917,10 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 remove_tags(g, u8::try_from(n).map_err(|_| "Invalid tag count")?)?;
                 let transfer = g.credits[1].min(5 * n);
                 g.credits[1] -= transfer;
-                g.credits[0] += transfer;
+                crate::corp::income(g, transfer);
+                if g.phase == Phase::Agenda {
+                    return Ok(());
+                }
             }
         },
         "shipment_from_vladisibirsk" | "flood_the_market" => {
@@ -1086,7 +1112,10 @@ fn kpi(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.effect.first_mode = Some(mode);
             g.effect.mode = Some(mode);
             if mode == GAIN {
-                g.credits[0] += 2;
+                crate::corp::income(g, 2);
+                if g.phase == Phase::Agenda {
+                    return Ok(());
+                }
             } else {
                 if mode == DRAW && !draw_corp(g, 1) {
                     return Ok(());

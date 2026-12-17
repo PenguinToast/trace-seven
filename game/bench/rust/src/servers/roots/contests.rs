@@ -129,6 +129,11 @@ impl State {
                     g.run.as_mut().unwrap().withdrawal = true;
                     crate::run::finish(g);
                 } else if !crate::run::finish_if_vanished(g) {
+                    // With no ice left this is still the same approach-server
+                    // window. Do not insert a movement window or fire it twice.
+                    if g.run.as_ref().unwrap().position == 0 {
+                        return crate::run::breach(g);
+                    }
                     crate::approach::start(g);
                 }
                 return Ok(());

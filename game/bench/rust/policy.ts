@@ -13,7 +13,7 @@ interface Slot {
   game: Match
   previous: Partial<Record<Side, number[]>>
 }
-const spec: { seed: string; games: number; parallel: number; pairs: [Deck, Deck][]; forced_passes?: boolean } =
+const spec: { seed: string; games: number; parallel: number; pairs: [Deck, Deck][]; forced_passes?: boolean; ordinals?: number[] } =
   JSON.parse(readFileSync(process.argv[2], 'utf8'))
 const lanes = Array<Slot | undefined>(Math.min(spec.games, spec.parallel)).fill(undefined)
 const timing = { corp: { manualWindows: true }, runner: { manualWindows: true } }
@@ -26,7 +26,11 @@ while (true) {
     if (!lanes[i] && next < spec.games) {
       const id = next++
       const [c, r] = spec.pairs[id % spec.pairs.length]
-      const game = new Match(spec.seed + '/' + id, c, r, undefined, undefined, false,
+      // A recovery batch retains the original global chance stream while
+      // routing rows locally. A retired trajectory never resumes in this driver.
+      const ordinal = spec.ordinals ? spec.ordinals[id] : id
+      if (!Number.isSafeInteger(ordinal) || ordinal < 0) throw Error('Invalid deal ordinal')
+      const game = new Match(spec.seed + '/' + ordinal, c, r, undefined, undefined, false,
         c.format === r.format ? c.format : undefined, timing, 'headless')
       lanes[i] = { id, game, step: 0, passes: 0, previous: {} }
     }

@@ -102,7 +102,7 @@ fn execute(n: usize, spec: &Workload, pairs: &[[Deck; 2]]) -> Result<Value, Stri
 }
 
 impl Workload {
-    fn pairs(&self) -> Result<Vec<[Deck; 2]>, String> {
+    fn validate_size(&self) -> Result<(), String> {
         if self.games == 0
             || self.games > u32::MAX as usize
             || self.parallel == 0
@@ -111,6 +111,20 @@ impl Workload {
         {
             return Err("Invalid workload size".into());
         }
+        Ok(())
+    }
+
+    // Speculative games must be replayed by the TS referee before learning.
+    fn provisional_pairs(&self) -> Result<Vec<[Deck; 2]>, String> {
+        self.validate_size()?;
+        self.pairs
+            .iter()
+            .map(|[corp, runner]| Ok([corp.expand(Side::Corp)?, runner.expand(Side::Runner)?]))
+            .collect()
+    }
+
+    fn pairs(&self) -> Result<Vec<[Deck; 2]>, String> {
+        self.validate_size()?;
         // Allow only the registered list pairs tested in full, including
         // the two teaching formats. Arbitrary lists go through the oracle.
         let source: std::collections::BTreeMap<String, Registration> =
@@ -181,11 +195,18 @@ fn main() -> Result<std::process::ExitCode, String> {
     let report = match args[0].as_str() {
         "verify" => verify(input)?,
         "bench" => bench(serde_json::from_reader(input).map_err(|e| e.to_string())?)?,
-        "policy" if args[1] != "-" => {
+        "policy" | "shadow-policy" if args[1] != "-" => {
             let spec: Workload = serde_json::from_reader(input).map_err(|e| e.to_string())?;
+            let provisional = args[0] == "shadow-policy";
+            let pairs = if provisional {
+                spec.provisional_pairs()?
+            } else {
+                spec.pairs()?
+            };
             policy::stream(
                 &spec,
-                &spec.pairs()?,
+                &pairs,
+                provisional,
                 std::io::stdin().lock(),
                 std::io::stdout().lock(),
             )?;
@@ -236,6 +257,28 @@ mod tests {
                 assert!(spec.pairs().is_err());
             }
         }
+    }
+
+    #[test]
+    fn provisional_batch_cannot_be_read_as_a_validated_training_frame() {
+        use std::io::Cursor;
+        let mut spec = teaching("starter");
+        spec.pairs[0][0].format = "open".into();
+        spec.pairs[0][1].format = "open".into();
+        assert!(spec.pairs().is_err());
+        let pairs = spec.provisional_pairs().unwrap();
+        for bypass in [false, true] {
+            spec.forced_passes = bypass;
+            let mut output = vec![];
+            let result = policy::stream(&spec, &pairs, true, Cursor::new([]), &mut output);
+            assert!(result.is_err()); // no menu answer provided
+            assert_eq!(
+                u32::from_le_bytes(output[..4].try_into().unwrap()),
+                0x37545005 + u32::from(bypass)
+            );
+        }
+        spec.games = 0;
+        assert!(spec.provisional_pairs().is_err());
     }
 
     #[test]

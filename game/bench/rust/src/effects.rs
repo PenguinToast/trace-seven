@@ -133,6 +133,9 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
         return b.focus(g);
     }
     if g.effect.sync {
+        if g.rig.funding.is_some() {
+            return crate::rig::credits::focus(g, || serde_json::Value::Null);
+        }
         return serde_json::json!({"id":"sync_rerouting"});
     }
     if g.effect.payment.is_some() {
@@ -343,8 +346,8 @@ fn start_effect(g: &mut Game, name: &'static str) -> Result<(), &'static str> {
         _ if events::supported(name) => return events::play(g, name),
         "neurospike" => return operations::damage(g, usize::from(g.scored_this_turn), false),
         "hansei_review" => {
-            g.credits[0] += 10;
-            if g.deal.corp.hand.is_empty() {
+            crate::corp::income(g, 10);
+            if g.phase != Phase::Agenda && g.deal.corp.hand.is_empty() {
                 finish(g)
             }
         }
@@ -390,6 +393,49 @@ fn start_effect(g: &mut Game, name: &'static str) -> Result<(), &'static str> {
         "predictive_planogram" | "overclock" | "clean_getaway" | "tread_lightly" | "jailbreak" => {}
         _ => return Err("Unsupported card effect"),
     }
+    Ok(())
+}
+
+pub(crate) fn begin_income(g: &mut Game, id: CardId, cost: i16, gain: i16, replay: bool) {
+    g.clicks[0] -= 1;
+    g.credits[0] -= cost;
+    g.phase = Phase::Effect;
+    g.resolving = Some(id);
+    if replay {
+        g.effect.mode = Some("replay");
+    }
+    crate::corp::income(g, gain);
+}
+
+// The first agenda or operation payout can suspend the operation itself.
+// Keep the source visible in play until the optional draw resolves.
+pub(crate) fn after_income(g: &mut Game) -> Result<(), &'static str> {
+    let id = g.resolving.ok_or("Missing operation after Zwicky draw")?;
+    match card(id).id.as_str() {
+        "petty_cash" if g.effect.mode == Some("replay") => {
+            g.clicks[0] += 1;
+            g.servers.removed.push(id);
+            g.resolving = None;
+        }
+        "hansei_review" if !g.deal.corp.hand.is_empty() => return Ok(()),
+        "predictive_planogram" => {
+            if g.effect.mode == Some("draw") && !draw_corp(g, 3) {
+                return Ok(());
+            }
+        }
+        "fully_operational" if g.modes_left > 0 => return Ok(()),
+        "hedge_fund"
+        | "government_subsidy"
+        | "petty_cash"
+        | "your_digital_life"
+        | "hansei_review"
+        | "armed_asset_protection"
+        | "bigger_picture"
+        | "fully_operational" => {}
+        "nonequivalent_exchange" => return Ok(()),
+        name => return operations::after_income(g, name),
+    }
+    finish(g);
     Ok(())
 }
 
@@ -482,7 +528,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
     if let Some(b) = g.effect.psi {
         return b.options(g, out);
     }
-    if g.effect.sync {
+    if g.effect.sync && g.rig.funding.is_none() {
         return optional(out);
     }
     if g.effect.payment.is_some() {
@@ -693,23 +739,55 @@ fn draw_corp(g: &mut Game, count: usize) -> bool {
     false
 }
 
+// Only operation psi games automatically commit zero for a player who
+// cannot pay. A sealed first bid must not debit either player's credits.
+pub(crate) fn manifold(
+    g: &mut Game,
+    mut bid: crate::encounter::psi::Bid,
+) -> Result<(), &'static str> {
+    use crate::encounter::psi::Bid;
+    use crate::rig::credits::{Purpose, money};
+    g.phase = Phase::Effect;
+    if matches!(bid, Bid::Corp) && g.credits[0] == 0 {
+        bid = Bid::Runner(0);
+    }
+    g.side = if matches!(bid, Bid::Corp) {
+        Side::Corp
+    } else {
+        Side::Runner
+    };
+    if matches!(bid, Bid::Runner(_)) && money(g, Purpose::Other) == 0 {
+        match bid.commit_amount(g, 0)? {
+            Some(true) => crate::run::finish(g),
+            Some(false) => return crate::run::after_manifold(g),
+            None => return Err("Unexpected funding for zero psi bid"),
+        }
+    } else {
+        g.effect.psi = Some(bid);
+    }
+    Ok(())
+}
+
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if let Some(mut b) = g.effect.psi.take() {
         g.side = Side::Runner;
         match b.commit(g, a)? {
-            None => g.effect.psi = Some(b),
+            None => return manifold(g, b),
             Some(true) => crate::run::finish(g),
             Some(false) => return crate::run::after_manifold(g),
         }
         return Ok(());
     }
-    if std::mem::take(&mut g.effect.sync) {
+    if g.effect.sync {
+        let paying = g.rig.funding.is_some() || a.answer.ok_or("Missing SYNC payment")?;
+        if paying && !crate::rig::credits::pay_toll(g, 4, a.contribution)? {
+            // Keep the same window until every source has been allocated.
+            // Debit and GameNET's reward happen exactly once, on completion.
+            return Ok(());
+        }
+        g.effect.sync = false;
         g.phase = Phase::Initiation;
-        if a.answer.ok_or("Missing SYNC payment")? {
-            if !crate::rig::credits::pay_toll(g, 4, None)? {
-                return Err("Unsupported SYNC split funding");
-            }
-        } else {
+        if !paying {
             g.effect.sync_tag = crate::identity::take_tag(g)?;
         }
         return Ok(());
@@ -777,7 +855,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         "fully_operational" => {
             match a.mode {
-                Some("gain-2-credits") => g.credits[0] += 2,
+                Some("gain-2-credits") => crate::corp::income(g, 2),
                 Some("draw-2-cards") => {
                     if !draw_corp(g, 2) {
                         return Ok(());
@@ -786,41 +864,23 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 _ => return Err("Unsupported Fully Operational choice"),
             }
             g.modes_left -= 1;
-            if g.modes_left > 0 {
+            if g.phase == Phase::Agenda || g.modes_left > 0 {
                 return Ok(());
             }
         }
         "mutual_favor" => {
             if let Some(id) = g.revealed.take() {
-                let hand = g.deal.runner.hand.len();
-                g.deal.runner.hand.push(id);
                 if a.answer == Some(true) {
-                    // The event already spent the click. Installation can
-                    // itself pause for a program replacement prompt.
-                    g.clicks[1] += 1;
-                    let price = crate::rig::price(g, id);
-                    crate::rig::install(
-                        g,
-                        Action {
-                            kind: "play",
-                            hand: Some(hand),
-                            credit_cost: Some(price),
-                            id: Some(id),
-                            ..Action::default()
-                        },
-                    )?;
-                    if g.phase == Phase::Program {
-                        return Ok(());
-                    }
+                    // The revealed breaker installs directly from the event.
+                    // Keep it resolving through MU, funding and damage choices.
+                    return crate::rig::install_from_effect(g, id, 0);
                 }
+                g.deal.runner.hand.push(id);
             } else {
                 let selected = a.stack_slot.map(|i| g.deal.runner.deck.remove(i));
                 shuffle_stack(g);
                 if let Some(id) = selected {
-                    if g.success
-                        && crate::rig::can_install(g, id)
-                        && g.credits[1] >= crate::rig::price(g, id)
-                    {
+                    if g.success && crate::rig::can_install(g, id) {
                         g.revealed = Some(id);
                         return Ok(());
                     }
@@ -911,7 +971,15 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                             return Ok(());
                         }
                     }
-                    "gain" if corp => g.credits[0] += 3,
+                    "gain" if corp => {
+                        crate::corp::income(g, 3);
+                        if g.phase == Phase::Agenda {
+                            if a.mode == Some("gain-draw") {
+                                g.effect.mode = Some("draw");
+                            }
+                            return Ok(());
+                        }
+                    }
                     "gain" => g.credits[1] += 6,
                     _ => return Err("Invalid reward"),
                 }
@@ -1250,6 +1318,159 @@ mod tests {
     }
 
     #[test]
+    fn illumination_waits_for_bling_after_a_free_install_then_breaches_once() {
+        let mut g = test_game(
+            Side::Runner,
+            &["illumination", "bling", "paladin_poemu"],
+            4,
+            10,
+        );
+        let top = id("sure_gamble").unwrap();
+        g.deal.runner.deck = vec![top];
+        g.deal.corp.deck = vec![id("hedge_fund").unwrap()];
+        play_first(&mut g);
+        for _ in 0..12 {
+            if g.phase == Phase::Effect {
+                break;
+            }
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        pick(&mut g, |a| a.id == id("bling").ok());
+        assert_eq!(g.modes_left, 2);
+        // A second install with an intrinsic trigger must also stay at
+        // success until both the counter and Bling have resolved.
+        let mut virus = g.clone();
+        virus.deal.runner.hand[0] = id("fermenter").unwrap();
+        pick(&mut virus, |a| a.id == id("fermenter").ok());
+        assert_eq!(virus.phase, Phase::Trigger);
+        assert_eq!(crate::rig::trigger_phase(&virus), "success");
+        for order in menu(&virus) {
+            let mut branch = virus.clone();
+            branch.apply(order).unwrap();
+            pick(&mut branch, |a| a.answer == Some(true));
+            assert_eq!(branch.phase, Phase::Access);
+            assert_eq!(branch.rig.pieces[1].virus, Some(1));
+            assert_eq!(branch.rig.bling, [top]);
+        }
+        pick(&mut g, |a| a.id == id("paladin_poemu").ok());
+        assert_eq!(g.phase, Phase::RigChoice);
+        assert_eq!(crate::rig::choice_phase(&g), "success");
+        for yes in [true, false] {
+            let mut branch = g.clone();
+            pick(&mut branch, |a| a.answer == Some(yes));
+            assert_eq!(branch.phase, Phase::Access);
+            assert_eq!(branch.rig.bling.contains(&top), yes);
+            assert_eq!(branch.deal.runner.deck.is_empty(), yes);
+            assert_eq!(branch.rig.pieces.len(), 2);
+            pick(&mut branch, |a| a.access == Some("leave"));
+            assert!(branch.run.is_none());
+            assert_eq!(branch.discard[1], [id("illumination").unwrap()]);
+        }
+    }
+
+    #[test]
+    fn sync_choices_spend_run_credits_only_after_the_runner_confirms_a_split() {
+        for contribution in [0, 1] {
+            let mut g = test_game(Side::Runner, &[], 4, 5);
+            g.bad_pub = 1;
+            g.delayed.lockdown = id("sync_rerouting").ok();
+            pick(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+            pick(&mut g, |a| a.answer == Some(true));
+            assert_eq!(g.phase, Phase::Effect);
+            assert_eq!(run_phase(&g), "initiation");
+            assert!(focus(&g).is_null());
+            assert_eq!(g.credits[1], 5);
+            assert_eq!(g.run.as_ref().unwrap().credits, 1);
+            assert_eq!(menu(&g).len(), 2);
+            pick(&mut g, |a| a.contribution == Some(contribution));
+            assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
+            assert_eq!(g.credits[1], 1 + contribution);
+            assert_eq!(g.run.as_ref().unwrap().credits, 1 - contribution);
+            assert_eq!(g.tags, 0);
+            assert!(g.rig.funding.is_none());
+        }
+    }
+
+    #[test]
+    fn price_preserves_central_success_restrictions_on_discounted_installs() {
+        let shelter = id("lago_paranoa_shelter").unwrap();
+        let bomb = id("time_bomb").unwrap();
+        for success in [false, true] {
+            let mut g = test_game(Side::Runner, &["the_price"], 1, 1);
+            g.rig.successful_centrals = u8::from(success);
+            g.deal.runner.deck = vec![bomb, shelter];
+            play_first(&mut g);
+            let options = menu(&g);
+            assert_eq!(options.iter().any(|a| a.id == Some(bomb)), success);
+            assert!(options.iter().any(|a| a.id == Some(shelter)));
+            let target = if success { bomb } else { shelter };
+            pick(&mut g, |a| a.id == Some(target));
+            assert_eq!(g.rig.pieces[0].id, target);
+            assert_eq!((g.phase, g.credits[1]), (Phase::Response, 0));
+        }
+    }
+
+    #[test]
+    fn mutual_favor_settles_the_install_once_after_program_review() {
+        let mut g = test_game(Side::Runner, &["leech", "mutual_favor"], 2, 12);
+        play_first(&mut g);
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        g.success = true;
+        let breaker = id("cleaver").unwrap();
+        g.deal.runner.deck = vec![breaker];
+        play_first(&mut g);
+        pick(&mut g, |a| a.id == Some(breaker));
+        let credits = g.credits[1];
+        pick(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.phase, Phase::Program);
+        assert_eq!(g.resolving, id("mutual_favor").ok());
+        assert!(g.deal.runner.hand.is_empty());
+        assert_eq!(g.credits[1], credits);
+        for replace in [true, false] {
+            let mut branch = g.clone();
+            pick(&mut branch, |a| a.rig.is_some() == replace);
+            assert_eq!(branch.phase, Phase::Response);
+            assert!(branch.resolving.is_none());
+            assert_eq!(branch.clicks[1], 0);
+            assert_eq!(branch.credits[1], credits - crate::rig::price(&g, breaker));
+            assert_eq!(branch.discard[1].len(), 1 + usize::from(replace));
+            assert_eq!(branch.discard[1].last().copied(), id("mutual_favor").ok());
+            assert_eq!(branch.rig.pieces.last().unwrap().id, breaker);
+        }
+    }
+
+    #[test]
+    fn mutual_favor_completes_after_begemot_damage_with_no_click_refund() {
+        let mut g = test_game(Side::Runner, &["mutual_favor", "sure_gamble"], 1, 5);
+        g.identities[1] = id("esa_afontov_eco_insurrectionist").unwrap();
+        g.success = true;
+        let breaker = id("begemot").unwrap();
+        let event = id("mutual_favor").unwrap();
+        let gamble = id("sure_gamble").unwrap();
+        g.deal.runner.deck = vec![breaker, gamble, gamble];
+        play_first(&mut g);
+        pick(&mut g, |a| a.id == Some(breaker));
+        let mut grip = g.clone();
+        pick(&mut grip, |a| a.answer == Some(false));
+        assert_eq!(grip.deal.runner.hand, [gamble, breaker]);
+        assert_eq!(grip.discard[1], [event]);
+        pick(&mut g, |a| a.answer == Some(true));
+        assert_eq!((g.phase, g.core, g.clicks[1]), (Phase::Damage, 1, 0));
+        assert_eq!(g.resolving, Some(event));
+        assert_eq!(g.discard[1], [gamble]);
+        assert_eq!(g.rig.pieces[0].id, breaker);
+        pick(&mut g, |a| a.answer == Some(false));
+        assert_eq!(
+            (g.phase, g.credits[1], g.clicks[1]),
+            (Phase::Response, 0, 0)
+        );
+        assert!(g.resolving.is_none());
+        assert_eq!(g.discard[1], [gamble, event]);
+    }
+
+    #[test]
     fn price_orders_trash_reactions_then_discounts_only_these_four_cards() {
         let mut g = test_game(Side::Runner, &["the_price"], 1, 2);
         let old = id("gourmand").unwrap();
@@ -1361,6 +1582,37 @@ mod tests {
         pick(&mut g, |a| a.mode == Some("gain"));
         assert_eq!((g.phase, g.tags, g.credits[1]), (Phase::Response, 1, 5));
         assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn manifold_auto_commits_zero_only_for_bidders_with_no_money() {
+        for credits in [[0, 0], [0, 1], [1, 0]] {
+            let mut g = test_game(Side::Runner, &[], 2, credits[1]);
+            g.credits[0] = credits[0];
+            g.delayed.lockdown = id("hyoubu_precog_manifold").ok();
+            g.delayed.manifold = Some("hq");
+            pick(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+            to_breach(&mut g);
+            if credits == [0, 0] {
+                assert_eq!(g.phase, Phase::Access);
+                continue;
+            }
+            assert_eq!(
+                g.side,
+                if credits[0] == 0 {
+                    Side::Runner
+                } else {
+                    Side::Corp
+                }
+            );
+            assert_eq!(g.credits, credits);
+            let mut tie = g.clone();
+            pick(&mut tie, |a| a.contribution == Some(0));
+            assert_eq!(tie.phase, Phase::Access);
+            pick(&mut g, |a| a.contribution == Some(1));
+            assert_eq!(g.credits, [0, 0]);
+            assert!(g.run.is_none());
+        }
     }
 
     #[test]

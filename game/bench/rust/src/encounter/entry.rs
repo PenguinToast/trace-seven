@@ -177,7 +177,7 @@ impl Queue {
                     .find(|(target, p)| target.0 == site.0 && card(p.id).id == "zato_city_grid")
                     .map(|(site, _)| site);
                 if let Some(grid) = grid {
-                    if current(g).before != 0 {
+                    if current(g).before != 0 || current(g).after != 0 {
                         return Err("Unsupported Zato with granted subroutines");
                     }
                     return zato::begin(g, grid, ability);

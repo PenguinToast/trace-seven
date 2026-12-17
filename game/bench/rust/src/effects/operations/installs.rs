@@ -86,13 +86,13 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
 }
 
 fn review(g: &mut Game) -> Result<(), &'static str> {
-    if matches!(
-        card(g.identities[0]).id.as_str(),
-        "hyoubu_institute_absolute_clarity" | "the_zwicky_group_invisible_hands"
-    ) {
-        return Err("Unsupported Peer Review reveal or credit reaction");
+    if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
+        return Err("Unsupported Peer Review reveal reaction");
     }
-    g.credits[0] += 7;
+    crate::corp::income(g, 7);
+    if g.phase == Phase::Agenda {
+        return Ok(());
+    }
     offer(g, "peer_review")
 }
 

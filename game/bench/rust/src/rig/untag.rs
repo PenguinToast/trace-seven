@@ -8,7 +8,7 @@ pub(crate) enum Resume {
     Trigger,
     Event,
     Bahia,
-    Valentina,
+    Valentina(&'static str),
 }
 
 impl Resume {
@@ -25,7 +25,7 @@ impl Resume {
             }
             Self::Event => crate::effects::finish(g),
             Self::Bahia => return crate::effects::after_run_mode(g),
-            Self::Valentina => return tags::after_valentina(g),
+            Self::Valentina(_) => return tags::after_valentina(g),
         }
         Ok(())
     }
@@ -74,6 +74,7 @@ impl Removal {
     pub(super) fn phase(&self) -> &'static str {
         match self.resume {
             Resume::Window(window) => window.name(),
+            Resume::Valentina(phase) => phase,
             Resume::Bahia => "success",
             _ => "response",
         }

@@ -373,7 +373,10 @@ impl Pending {
                     Some(true) => g.credits[1] += 2,
                     Some(false) => {
                         g.tags -= 1;
-                        return super::untag::resolve(g, super::untag::Resume::Valentina);
+                        return super::untag::resolve(
+                            g,
+                            super::untag::Resume::Valentina(self.phase(g)),
+                        );
                     }
                     None => {}
                 }

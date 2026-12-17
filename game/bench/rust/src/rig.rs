@@ -131,6 +131,7 @@ pub struct Rig {
     stargate: Option<usize>,
     tool: Option<breach_tools::Prompt>,
     pub(crate) unsupported_purge: bool,
+    purging: bool,
     tree_install: bool,
     pub(crate) run_click: Option<u32>,
     conduit_at_end: Option<usize>,
@@ -595,6 +596,9 @@ fn hackerspace(g: &Game, id: CardId) -> impl Iterator<Item = usize> + '_ {
 }
 
 fn can_pay_install(g: &Game, id: CardId, available: i16) -> bool {
+    if card(id).id == "time_bomb" && (g.active != Side::Runner || g.rig.successful_centrals == 0) {
+        return false;
+    }
     plan::affordable(
         g,
         id,
@@ -1081,6 +1085,21 @@ fn place_paid(
         "basilar_synthgland_2kvj" => (2, true),
         _ => return Ok(()),
     };
+    if g.resolving.is_some_and(|id| card(id).id == "mutual_favor")
+        && g.run.is_none()
+        && g.rig.offer.is_none()
+        && !g.rig.nested.active()
+        && g.rig.install_triggers.is_none()
+    {
+        crate::encounter::take(
+            g,
+            amount,
+            core,
+            Side::Runner,
+            crate::encounter::Resume::MutualFavor,
+        )?;
+        return Ok(());
+    }
     if event_install(g)
         && g.run.is_some()
         && g.rig.offer.is_none()
@@ -3099,6 +3118,8 @@ impl Trigger {
             purpose: Some("order"),
             trigger: Some(if g.rig.install_triggers.is_some() {
                 "install"
+            } else if g.rig.purging {
+                "purge"
             } else if g.rig.ending_action {
                 "actionEnd"
             } else if g.rig.ending_turn {
@@ -3241,6 +3262,10 @@ impl Trigger {
         };
         if let Some(counters) = g.rig.install_triggers {
             return equipment::resolve_install(g, i, counters);
+        }
+        if g.rig.purging {
+            hosts::purge_listener(g, i);
+            return Ok(());
         }
         if g.rig.score_window.is_some() {
             return companions::score_trigger(g, i);
@@ -3450,8 +3475,9 @@ pub fn choice_phase(g: &Game) -> &'static str {
     if g.rig.safecracker.is_some() {
         return "success";
     }
-    if (g.phase == Phase::Program || g.rig.nested.active())
+    if (g.phase == Phase::Program || g.rig.nested.active() || g.rig.install_triggers.is_some())
         && g.rig.offer.is_none()
+        && g.rig.nested.resume().is_none()
         && (event_install(g)
             || g.resolving
                 .is_some_and(|id| card(id).id == "privileged_access"))
@@ -3553,6 +3579,11 @@ pub(crate) fn resume_triggers(g: &mut Game) -> Result<(), &'static str> {
     }
     if g.rig.install_triggers.take().is_some() {
         return nested::resume(g, false);
+    }
+    if std::mem::take(&mut g.rig.purging) {
+        g.phase = Phase::Response;
+        g.side = Side::Corp;
+        return Ok(());
     }
     if std::mem::take(&mut g.rig.ending_action) {
         g.side = Side::Runner;
@@ -3746,6 +3777,56 @@ mod tests {
         }
         assert_eq!(g.deal.runner.hand.len(), 2);
         assert!(few.deal.runner.hand.is_empty());
+    }
+
+    #[test]
+    fn purge_clears_counters_then_orders_hosted_copies_and_heliamphora() {
+        let mut g = crate::menu::test_game(Side::Corp, &["palisade", "palisade"], 5, 10);
+        for server in ["hq", "rd"] {
+            let mut moves = vec![];
+            g.actions(&mut moves);
+            let ice = moves
+                .into_iter()
+                .find(|a| a.server == Some(server))
+                .unwrap();
+            g.apply(ice).unwrap();
+            for _ in 0..2 {
+                g.apply(action(&g, "continue")).unwrap();
+            }
+        }
+        let bypass = id("physarum_entangler").unwrap();
+        let host = id("heliamphora").unwrap();
+        place(&mut g, bypass, 0, Some(("rd", true, 0))).unwrap();
+        place(&mut g, host, 0, None).unwrap();
+        place(&mut g, bypass, 0, Some(("hq", true, 0))).unwrap();
+        place(&mut g, id("leech").unwrap(), 0, None).unwrap();
+        g.rig.pieces[3].virus = Some(2);
+        let hedge = id("hedge_fund").unwrap();
+        g.deal.corp.hand = vec![hedge; 2];
+        g.apply(action(&g, "purge")).unwrap();
+        assert_eq!(
+            (g.side, g.phase, g.clicks[0]),
+            (Side::Runner, Phase::Trigger, 0)
+        );
+        assert_eq!(g.rig.pieces[3].virus, Some(0));
+        assert_eq!(g.deal.corp.hand, [hedge, hedge]);
+        let mut moves = vec![];
+        g.actions(&mut moves);
+        assert_eq!(moves.len(), 3);
+        for a in moves {
+            assert_eq!(a.trigger, Some("purge"));
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            assert_eq!(branch.deal.corp.hand.is_empty(), a.id == Some(host));
+            assert_eq!(branch.discard[1], [a.id.unwrap()]);
+            branch.apply(action(&branch, "choice")).unwrap();
+            assert_eq!((branch.side, branch.phase), (Side::Corp, Phase::Response));
+            assert_eq!(branch.discard[0], [hedge; 2]);
+            assert_eq!(branch.archives_public, [false; 2]);
+            assert_eq!(branch.discard[1].len(), 3);
+            assert_eq!(branch.rig.pieces.len(), 1);
+            assert_eq!(branch.rig.pieces[0].virus, Some(0));
+        }
     }
 
     #[test]
@@ -4473,6 +4554,40 @@ mod tests {
             assert_eq!(branch.clicks[1], start.0[1] + 1);
             assert_eq!((branch.credits, branch.tags), ([5, start.1[1] + 6], 1));
             assert!(!crate::identity::first_mark_success(&mut branch, "hq"));
+        }
+    }
+
+    #[test]
+    fn madani_installs_fermenter_and_resumes_run_after_both_environment_orders() {
+        let mut g = game(&[]);
+        let program = id("fermenter").unwrap();
+        let environment = id("environmental_testing").unwrap();
+        place(&mut g, id("madani").unwrap(), 0, None).unwrap();
+        g.rig.madani.push(program);
+        place(&mut g, environment, 0, None).unwrap();
+        g.rig.pieces[1].power = Some(3);
+        g.apply(action(&g, "run")).unwrap();
+        let before = g.credits[1];
+        g.apply(action(&g, "ability")).unwrap();
+        g.apply(action(&g, "select")).unwrap();
+        assert_eq!(g.phase, Phase::Trigger);
+        assert_eq!(trigger_phase(&g), "initiation");
+        let mut orders = vec![];
+        g.actions(&mut orders);
+        assert_eq!(orders.len(), 2);
+        for a in orders {
+            assert_eq!(a.trigger, Some("install"));
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            assert_eq!(
+                (branch.phase, branch.side),
+                (Phase::Initiation, Side::Runner)
+            );
+            assert_eq!(branch.credits[1], before - 1 + 9);
+            assert_eq!(branch.discard[1], [environment]);
+            assert_eq!(branch.rig.pieces[1].id, program);
+            assert_eq!(branch.rig.pieces[1].virus, Some(1));
+            assert!(branch.rig.madani.is_empty());
         }
     }
 
@@ -5331,6 +5446,45 @@ mod tests {
         assert_eq!(programs::interface(&g, breaker).unwrap().pump_cost, 3);
         trash_source(&mut g, 1);
         assert_eq!(programs::interface(&g, breaker).unwrap().pump_cost, 2);
+    }
+
+    #[test]
+    fn sync_keeps_initiation_through_connection_install_and_tag_removal_ordering() {
+        let mut g = game(&["amanuensis", "valentina_ferreira_carvalho"]);
+        g.identities[1] = id("sebastiao_souza_pessoa_activist_organizer").unwrap();
+        play(&mut g, "play");
+        g.rig.pieces[0].power = Some(1);
+        g.credits[1] = 3;
+        g.points[0] = 3;
+        g.delayed.lockdown = id("sync_rerouting").ok();
+        g.apply(action(&g, "run")).unwrap();
+        assert_eq!(choice_phase(&g), "initiation");
+        g.apply(action(&g, "select")).unwrap();
+        let mut options = vec![];
+        g.actions(&mut options);
+        let remove = options
+            .into_iter()
+            .find(|a| a.first_option == Some(false))
+            .unwrap();
+        g.apply(remove).unwrap();
+        assert_eq!(g.tags, 0);
+        assert_eq!(choice_phase(&g), "initiation");
+        let mut orders = vec![];
+        g.actions(&mut orders);
+        assert_eq!(orders.len(), 2);
+        for a in orders {
+            let mut branch = g.clone();
+            assert_eq!(a.trigger, Some("removeTag"));
+            branch.apply(a).unwrap();
+            assert_eq!(choice_phase(&branch), "initiation");
+            branch.apply(action(&branch, "choice")).unwrap();
+            assert_eq!(
+                (branch.phase, branch.side),
+                (Phase::Initiation, Side::Runner)
+            );
+            assert!(!branch.effect.sync_tag);
+            assert_eq!(branch.tags, 0);
+        }
     }
 
     #[test]

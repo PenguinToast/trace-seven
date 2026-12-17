@@ -9,6 +9,7 @@ pub(crate) enum Resume {
     LightTheFire,
     Unsupported,
     Install,
+    MutualFavor,
     InstallQueue(&'static str),
     SuccessInstall,
     PaidAccess,
@@ -153,6 +154,7 @@ impl Reaction {
         match self.resume {
             Resume::Unsupported => return Err("Unsupported suspended damage"),
             Resume::Install => g.phase = Phase::Response,
+            Resume::MutualFavor => crate::effects::finish(g),
             Resume::InstallQueue(_) => {
                 g.phase = Phase::Trigger;
                 return crate::rig::resume_triggers(g);

@@ -13,20 +13,6 @@ python -B bench/neural/collect.py .neural/study/manual-v2 --games 813 --pool var
 python -B bench/neural/train.py fit .neural/study/varied-v2 --include .neural/study/standard-v2 --include .neural/study/manual-v2 --batch 1024 --width 192 --depth 3 --output .neural/study/imit-v2.pt
 ```
 
-### Changing one Runner decision
-
-`deviation.py` duplicates each varied training deal, with the same frozen Runner and an earlier Corp from that lane. The pair members share a worker, a batch, the deal seed, registered lists and two independent per-seat sampling streams keyed by the original deal index. The driver checks the two sequences of raw observations and sampled moves byte for byte via a rolling hash up to the first intervention. It changes the second game's choice once, using a separate random draw, and plays out both games. No positions or labels enter PPO. This measures one change under the frozen continuation policies. It does not tell us what would happen if the player switched repeatedly.
-
-Use `--scopes install break commit`. **Install** swaps a legal play of a printed icebreaker from grip with a basic run on a protected advanced remote, or vice versa. **Break** swaps Continue during an encounter with a legal break covering a visible end-the-run effect or all live subroutines on that ice. **Commit** replaces another move with a run on such a remote, or replaces an already selected run with a basic economy move. Declining an immediate break can still lead to another opportunity. None of the interventions uses the future result to select a decision.
-
-Fit a fixed-penalty linear model to signed win differences on the first half of the deals, including ties. Evaluate switching only on a positive predicted gain in the second half. The denominator includes unchanged games. Report the switch count, paired wins and losses and percentage-point difference. Below 32 training interventions or 32 test deals only counts are shown. With fewer than 12 discordant test results the implementation omits the bootstrap interval. Split by index before interpretation. Deck families may repeat across halves. All three comparisons are exploratory.
-
-```powershell
-foreach ($lane in 'scratch','imitation') {
-    python -B bench/neural/deviation.py ".neural/long-d/$lane-065536.pt" ".neural/long-d/$lane-063488.pt" ".neural/paired-$lane-b.json" --runtime $env:BUN --pairs 512 --parallel 128 --workers 4 --deals probe-b
-}
-```
-
 These batches contributed 753,267, 1,151,512 and 410,130 choices respectively. The training split covered all 613 designs and withheld 440 full matches for validation. The varied batch offered all 563 non-identity cards for play or installation and selected 528. This does not measure every passive effect or demonstrate mastery. The 192-wide model has 2,610,307 parameters.
 
 Train independently from random weights on both seats. The first run supplies a frozen self-play opponent. The second also starts from random weights. It mixes ordinary full matches with late-game positions from the same deck generator. The third continues that second training run with a mix of self-play and the first frozen opponent.
@@ -797,4 +783,18 @@ Each of the eight recorded orders replayed exactly, including all learner rows, 
 
 ```powershell
 python -B bench/neural/scale.py .neural/long-e --from-run .neural/long-d --at 65536 --total 131072 --imitation .neural/study/imit-v2.pt --imitation-lr-scale 2 --new-rival --rival .neural/long-d/imitation-049152.pt --eval-games 144 --games 1024 --workers 16 --parallel 1024 --runtime $env:BUN --binary --headless --persistent --bucket --bf16 --deterministic --cuda-graphs --ordinary-beliefs --temperature .6 --resident --deals scale-e --control-cache .neural/long-e-controls
+```
+
+### Changing one Runner decision
+
+`deviation.py` duplicates each varied training deal, with the same frozen Runner and an earlier Corp from that lane. The pair members share a worker, a batch, the deal seed, registered lists and two independent per-seat sampling streams keyed by the original deal index. The driver checks the two sequences of raw observations and sampled moves byte for byte via a rolling hash up to the first intervention. It changes the second game's choice once, using a separate random draw, and plays out both games. No positions or labels enter PPO. This measures one change under the frozen continuation policies. It does not tell us what would happen if the player switched repeatedly.
+
+Use `--scopes install break commit`. **Install** swaps a legal play of a printed icebreaker from grip with a basic run on a protected advanced remote, or vice versa. **Break** swaps Continue during an encounter with a legal break covering a visible end-the-run effect or all live subroutines on that ice. **Commit** replaces another move with a run on such a remote, or replaces an already selected run with a basic economy move. Declining an immediate break can still lead to another opportunity. None of the interventions uses the future result to select a decision.
+
+Fit a fixed-penalty linear model to signed win differences on the first half of the deals, including ties. Evaluate switching only on a positive predicted gain in the second half. The denominator includes unchanged games. Report the switch count, paired wins and losses and percentage-point difference. Below 32 training interventions or 32 test deals only counts are shown. With fewer than 12 discordant test results the implementation omits the bootstrap interval. Split by index before interpretation. Deck families may repeat across halves. All three comparisons are exploratory.
+
+```powershell
+foreach ($lane in 'scratch','imitation') {
+    python -B bench/neural/deviation.py ".neural/long-d/$lane-065536.pt" ".neural/long-d/$lane-063488.pt" ".neural/paired-$lane-b.json" --runtime $env:BUN --pairs 512 --parallel 128 --workers 4 --deals probe-b
+}
 ```

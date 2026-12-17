@@ -259,11 +259,14 @@ fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
     resolve_scored(g, id, effect)
 }
 
-fn income(g: &mut Game, n: i16) {
-    g.credits[0] += n;
-    if card(g.identities[0]).id == "the_zwicky_group_invisible_hands"
+pub(crate) fn zwicky(g: &Game) -> bool {
+    card(g.identities[0]).id == "the_zwicky_group_invisible_hands"
         && g.identity.corp_used != Some(g.serial)
-    {
+}
+
+pub(crate) fn income(g: &mut Game, n: i16) {
+    g.credits[0] += n;
+    if n > 0 && zwicky(g) {
         g.identity.corp_used = Some(g.serial);
         offer_agenda(g, g.identities[0]);
     }
@@ -603,6 +606,8 @@ pub(crate) fn finish_agenda(g: &mut Game) -> Result<(), &'static str> {
     if resume == Phase::Access {
         g.side = Side::Runner;
         agendas::after_message(g, id)?;
+    } else if resume == Phase::Effect && card(id).id == "the_zwicky_group_invisible_hands" {
+        return crate::effects::after_income(g);
     } else {
         crate::identity::after_score(g)?;
     }
@@ -1504,6 +1509,89 @@ mod tests {
             assert!(g.run.is_none());
         }
         assert_eq!(g.servers.sites[3].root[0].advancement, 1);
+    }
+
+    #[test]
+    fn argus_orders_with_daily_quest_and_only_pays_before_lethal_damage_if_chosen_first() {
+        for ice in [false, true] {
+            let mut g = roots(&["daily_quest"]);
+            if ice {
+                g.deal.corp.hand.push(id("ping").unwrap());
+                g.phase = Phase::Action;
+                let install = menu(&g)
+                    .into_iter()
+                    .find(|a| a.server == Some("remote1"))
+                    .unwrap();
+                g.apply(install).unwrap();
+            }
+            g.servers.sites[3].root[0].rezzed = true;
+            g.active = Side::Runner;
+            g.side = Side::Runner;
+            g.deal.runner.hand.clear();
+            g.servers.removed.push(id("spin_doctor").unwrap());
+            g.delayed.lockdown = Some(id("argus_crackdown").unwrap());
+            let mut run = crate::run::Run::default();
+            run.server = "remote1";
+            g.run = Some(run);
+            let before = g.credits[1];
+            crate::run::breach(&mut g).unwrap();
+            assert_eq!(g.credits[1], before);
+            let actions = menu(&g);
+            assert_eq!(actions.len(), 2);
+            assert_eq!(actions[0].site, Some(("remote1", false, 0)));
+            assert_eq!(actions[1].corp_other, Some(1));
+            for a in actions {
+                let mut b = g.clone();
+                b.apply(a).unwrap();
+                assert_eq!(b.winner, ice.then_some(Side::Corp));
+                assert_eq!(
+                    b.credits[1],
+                    before + if !ice || a.site.is_some() { 2 } else { 0 }
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn letheia_without_ice_resumes_success_or_allows_jacking_out() {
+        let mut g = roots(&["letheia_nisei"]);
+        let mut upgrade = g.servers.sites[3].root.pop().unwrap();
+        upgrade.rezzed = true;
+        g.servers.sites[0].root.push(upgrade);
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.deal.corp.hand.push(id("ping").unwrap());
+        let mut run = crate::run::Run::default();
+        run.server = "hq";
+        g.run = Some(run);
+        crate::run::breach(&mut g).unwrap();
+        for n in [0, 1] {
+            let bid = menu(&g)
+                .into_iter()
+                .find(|a| a.contribution == Some(n))
+                .unwrap();
+            g.apply(bid).unwrap();
+        }
+        let trash = menu(&g)
+            .into_iter()
+            .find(|a| a.answer == Some(true))
+            .unwrap();
+        g.apply(trash).unwrap();
+        assert_eq!(g.discard[0], [id("letheia_nisei").unwrap()]);
+        for decision in menu(&g) {
+            assert_eq!(decision.purpose, Some("jackOut"));
+            let mut b = g.clone();
+            b.apply(decision).unwrap();
+            assert_eq!(b.success, decision.answer == Some(false));
+            assert_eq!(
+                b.phase,
+                if b.success {
+                    Phase::Access
+                } else {
+                    Phase::Response
+                }
+            );
+        }
     }
 
     #[test]

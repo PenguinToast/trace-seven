@@ -380,26 +380,10 @@ pub(super) fn standalone(g: &mut Game, slot: usize) -> Result<(), &'static str> 
 
 /// Purging removes two distinct cards from HQ, in sample order, before
 /// uninstalling the program and returning its faceup hosts to Archives.
-pub(super) fn purge(g: &mut Game) {
-    let mut copies = g
-        .rig
-        .pieces
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| card(p.id).id == "heliamphora");
-    let Some((i, _)) = copies.next() else {
-        return;
-    };
-    // An encounter-end purge has no prompt continuation. Surface these
-    // unresolved interactions to Game::apply before its next observation.
-    if copies.next().is_some()
-        || g.rig
-            .pieces
-            .iter()
-            .any(|p| card(p.id).id == "physarum_entangler")
-        || g.run
-            .as_ref()
-            .is_some_and(|r| r.slot.is_some() && matches!(r.access_server(), "hq" | "archives"))
+pub(super) fn purge_heliamphora(g: &mut Game, i: usize) {
+    if g.run
+        .as_ref()
+        .is_some_and(|r| r.slot.is_some() && matches!(r.access_server(), "hq" | "archives"))
         || card(g.identities[0]).id == "au_co_the_gold_standard_in_clones"
     {
         g.rig.unsupported_purge = true;

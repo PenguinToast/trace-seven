@@ -51,9 +51,26 @@ pub(crate) fn offer(g: &mut Game, ice: Site) -> Result<bool, &'static str> {
     {
         return Err("Unsupported simultaneous Brasilia rez effects");
     }
-    let name = card(id).id.as_str();
-    let intrinsic = !crate::rig::hosts::attached(g, ice, "hush")
-        && match name {
+    let state = State {
+        grid,
+        ice,
+        step: Step::Order,
+    };
+    if intrinsic(g, ice) {
+        if matches!(card(id).id.as_str(), "stavka" | "ablative_barrier") {
+            return Err("Unsupported installation change during Brasilia ordering");
+        }
+        state.open(g);
+    } else {
+        super::on_rez(g, ice)?;
+        state.boost(g, false)?;
+    }
+    Ok(true)
+}
+
+pub(super) fn intrinsic(g: &Game, ice: Site) -> bool {
+    !crate::rig::hosts::attached(g, ice, "hush")
+        && match card(g.servers.get(ice).unwrap().id).id.as_str() {
             "trebuchet"
             | "hakarl_1_0"
             | "wave"
@@ -73,22 +90,7 @@ pub(crate) fn offer(g: &mut Game, ice: Site) -> Result<bool, &'static str> {
             | "logjam" => true,
             "ablative_barrier" => g.points.iter().any(|&n| n >= 3),
             _ => false,
-        };
-    let state = State {
-        grid,
-        ice,
-        step: Step::Order,
-    };
-    if intrinsic {
-        if matches!(name, "stavka" | "ablative_barrier") {
-            return Err("Unsupported installation change during Brasilia ordering");
         }
-        state.open(g);
-    } else {
-        super::on_rez(g, ice)?;
-        state.boost(g, false)?;
-    }
-    Ok(true)
 }
 
 pub(crate) fn resume(g: &mut Game) -> Result<(), &'static str> {
