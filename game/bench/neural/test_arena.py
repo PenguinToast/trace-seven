@@ -163,6 +163,30 @@ class ArenaTest(unittest.TestCase):
         self.assertEqual(answers, [8, 5])
         torch.testing.assert_close(memory, before)
 
+    def test_refine_replays_only_the_hypothetical_seats_forced_inputs(self):
+        class History(Counter):
+            def forward(self, state, board, actions, hidden):
+                self.seen.append(hidden[:, 0].tolist())
+                return super().forward(state, board, actions, hidden)
+
+        pilot = History(self.pilots['net'].spec)
+        pilot.seen = []
+        memory = {(1, 'corp'): torch.tensor([.5]), (1, 'runner'): torch.tensor([.9])}
+        leaf = dict(row=observation(2), same=True)
+        forced = observation(1)
+        # Same root and two worlds. Different paths have zero, one or two
+        # forced prompts. The simulated Runner must start with fresh memory.
+        request = dict(moves=[2, 7], pairs=[
+            [leaf, dict(leaf, forced=[forced, forced])],
+            [dict(leaf, same=False, forced=[forced]), dict(leaf, same=False)],
+        ])
+        answers = [None]
+        _refine([dict(i=1, side='corp')], [(0, request)], pilot, answers, memory)
+        self.assertEqual(pilot.seen, [[.5, 0.], [1.5], [.5, 2.5, 1., 0.]])
+        self.assertEqual(answers, [7])
+        self.assertEqual(memory[1, 'corp'].item(), .5)
+        self.assertAlmostEqual(memory[1, 'runner'].item(), .9)
+
     def test_search_averages_paired_worlds_before_selecting_one_move(self):
         search = dict(moves=[9, 4], outcomes=[[1, -1], ['a', 'b'], ['c', 'd']])
         self.assertEqual(_resolve(search, iter([0., .7, 0., .9])), 9)

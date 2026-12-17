@@ -108,6 +108,39 @@ foreach ($lane in 'scratch','imitation') {
 python -B bench/neural/search_curve.py $s
 ```
 
+Each cell reports wins with **no search / equal sampling / learned sampling**
+out of 24. Each panel replayed all 192 challenger games. All 168 control keys
+and recorded outcomes agreed across all six panels, including frozen Past.
+
+| Policy and seat | Medium | Guarded | Past | Hard |
+|---|---|---|---|---|
+| Scratch Corp | 3 / 3 / 3 | 2 / 2 / 2 | 4 / 5 / 5 | 1 / 0 / 0 |
+| Scratch Runner | 5 / 5 / 5 | 6 / 6 / 6 | 4 / 4 / 4 | 2 / 3 / 3 |
+| Imitation Corp | 13 / 15 / 15 | 14 / 12 / 11 | 18 / 17 / 17 | 9 / 9 / 9 |
+| Imitation Runner | 12 / 13 / 13 | 16 / 12 / 12 | 12 / 13 / 14 | 10 / 10 / 10 |
+
+Learned vs equal sampling flipped **0/192** Scratch winners and **2/192**
+Imitation winners. It lost one Corp game against Guarded and gained a Runner
+game against Past. Relative to no search, the learned method changed 5 and
+25 winners respectively. Transfer wins across both seats were 24 / 25 / 25
+for Scratch and 85 / 82 / 82 for Imitation out of 144. The sample is small
+and clustered by deal. The Imitation learned-minus-equal paired intervals on
+transfer were −1.4 [−4.1, +1.3] percentage points as Corp and +1.4 [−1.3,
++4.1] as Runner. This is an exploratory diagnostic on early checkpoints.
+
+Challenger arena times in the same order were 36.0 / 51.4 / 48.3 seconds
+for Scratch and 40.1 / 46.3 / 47.9 for Imitation, excluding controls and
+startup. These are single CPU measurements during other local work.
+Both methods searched 998 Scratch decisions and 1,044 Imitation decisions.
+They changed the actor's selected move on 70 / 70 and 144 / 143 decisions
+respectively. Equal and learned searches can visit different positions.
+
+Keep the frozen actor as the reference. The improvement in marginal agenda
+prediction bought no net wins here. Before scaling search, test whether the
+decision actually depends on the hidden world. Reserve search for costly
+run commitments and measure how often both alternatives reach a comparable
+decision after the relevant hidden card can affect play.
+
 ## Calibrating the eight proposals
 
 Run `python -B bench/neural/calibrate_search.py --json` on the saved
@@ -191,3 +224,52 @@ search, repeat on corrected proposals and measure paired wins and cost with
 identical frozen actors. The new model is restricted to two draws. Exported
 Python and TypeScript scores on the first 96 validation positions per lane
 agreed to within 5e−7 across 1,536 scores.
+
+## Search state after the first study
+
+The [open-list sampler](../../ai/simulation/position.ts) now keeps ordinary
+assets possible when the Runner sees advancement counters. Mitosis can place
+those counters without a basic advance. This is conservative when earlier
+evidence of a basic advance is no longer available. Keep the existing remote
+prior. In reconstructed games restore the score and rez locks from Mitosis,
+the static effect of Hush and Klevetnik's public suppression and expiration.
+Use the visible source and installation, reject unresolved restrictions, and
+never repeat the original payments. This applies only to offline registered
+lists. The normal game bots keep their existing sampler.
+
+The [branch worker](refine.ts) records each seat's forced observations after
+the root. When a voluntary choice is reached it sends only that seat's path.
+The [arena](arena.py) advances a private recurrent state through that path in
+order, starting with the live post-root state for the same seat, or zeros for
+the simulated opponent. A simulated Corp may observe its own sampled HQ during
+a start window before drawing. The Runner never receives that input. Terminal
+results need no network call. No path changes live memory or advances a live
+random stream. This still stops at the next voluntary choice, which can come
+before a run has reached the ice.
+
+### Rechecking play on corrected branches
+
+`search-pair-a` is a small CPU screen with 24 fresh development deals and
+four opponents in both seats. It uses the same original 16,384-game
+actors, frozen Past and 6 × 2 search budget as `search-a`. Use the new
+two-draw models trained on the archived proposals above. This tests transfer
+to the corrected search conditions. It does not compare the two training
+losses head-to-head. No deal from independent strength confirmation is used.
+To reproduce, set `$bun` as above and use a new directory.
+
+```powershell
+$env:CUDA_VISIBLE_DEVICES = '-1'
+$env:OMP_NUM_THREADS = $env:MKL_NUM_THREADS = $env:OPENBLAS_NUM_THREADS = '1'
+$s = '.neural/search-pair-replay'
+foreach ($lane in 'scratch','imitation') {
+  $common = @('--checkpoint', ".neural/scale-a/${lane}-016384.pt", '--past', '.neural/study/imit-ppo.pt',
+    '--runtime', $bun, '--control-cache', "$s/controls", '--deals', 'refinement-pair-a',
+    '--games', '24', '--parallel', '48', '--workers', '2', '--temperature', '.6',
+    '--deterministic', '--sample', '--profile', '--selective', '--headless')
+  $search = @('--proposals', '8', '--refine-limit', '6', '--refine-worlds', '2')
+  python -B bench/neural/panel.py "$s/$lane/base" @common
+  python -B bench/neural/panel.py "$s/$lane/legal" @common @search
+  python -B bench/neural/panel.py "$s/$lane/learned" @common @search --generator ".neural/pair-belief-a/$lane.json"
+}
+python -B bench/neural/search_curve.py $s
+```

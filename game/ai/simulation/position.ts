@@ -4,6 +4,8 @@ import { remote } from '../shared.ts'
 import { cards, deckCopies, decks, type Deck } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import type { Piece } from '../../engine/api.ts'
+import { attachInstalled } from '../../engine/pieces.ts'
+import { turnChoice } from '../../engine/persistentChoices.ts'
 import { openingSerial, removedCopy, type Puzzle, type Slot } from '../../puzzles/types.ts'
 import type { Action, Face, View } from '../../types.ts'
 import { corpDeal } from '../../heist/corp.ts'
@@ -198,7 +200,9 @@ export function sample(x: Context, info: Information, index: number) {
         const t = cards[id].type
         if (registry[id]?.faceup) return false
         if (region && cards[id].subtypes.includes('region')) return false
-        if (info.evidence.remote && f.counters?.advancement && t !== 'agenda' && !registry[id]?.advanceable) return false
+        // Mitosis can place counters on ordinary assets. In open-list search
+        // counters affect the prior above but cannot exclude these designs.
+        if (!open && info.evidence.remote && f.counters?.advancement && t !== 'agenda' && !registry[id]?.advanceable) return false
         return t === 'upgrade' || (remote(s) && !occupied && (t === 'asset' || t === 'agenda'))
       }
       const id = take(id => allowed(id) && (cards[id].type === 'agenda') === !!agenda) ?? take(allowed)
@@ -304,6 +308,33 @@ export function sample(x: Context, info: Information, index: number) {
 }
 
 type World = NonNullable<ReturnType<typeof sample>>
+
+// Rebuild declarations without replaying their effects (payments, installs,
+// counters). Reject a missing source or an ambiguous installation instead
+// of binding to another copy of the same design.
+function restoreRestrictions(g: Match, v: View, ref: Map<string, Piece>, rig: Face[]) {
+  const muted = new Set(rig.filter(f => f.suppressed))
+  for (const choice of v.choices ?? []) {
+    if (choice.id !== 'mitosis' && choice.id !== 'klevetnik') continue
+    const source = ref.get(choice.source), target = choice.card && ref.get(choice.card)
+    if (source?.id !== choice.id || !target || target.zone !== 'installed') return false
+    if (choice.id === 'mitosis') {
+      if (g.active !== 'corp' || target.owner !== 'corp') return false
+      target.marks.noScoreRez = g.serial
+      turnChoice(g, source, { card: target, rule: 'scoreRezLock' })
+    } else {
+      const f = rig.find(p => p.uid === choice.card)
+      if (!f || !muted.delete(f) || f.suppressed?.source !== choice.id || target.card.type !== 'resource') return false
+      const next = f.suppressed.until === 'nextCorpTurn'
+      if (!next && (f.suppressed.until !== 'corpTurn' || g.active !== 'corp')) return false
+      const nextCorp = g.serial + (g.active === 'runner' ? 1 : 2)
+      target.marks.muted = next ? nextCorp : g.serial
+      turnChoice(g, source, { card: target, rule: 'mute', turn: g.turn + Number(next) }, target.marks.muted)
+    }
+  }
+  return !muted.size
+}
+
 export function branch(x: Context, w: World) {
   const v = x.v
   const open = !!w.info.evidence.registered
@@ -317,6 +348,7 @@ export function branch(x: Context, w: World) {
     checked: [], agendas: [], marks: {}, knownRoots: {}, seen: {}, bankhar: x.m.bankhar,
   }
   const systems = new Map<string, Piece>()
+  let restored = true
   function pair(f: Face, p: Piece) {
     ref.set(f.uid, p)
     if (f.face) p.marks.face = f.face
@@ -363,7 +395,12 @@ export function branch(x: Context, w: World) {
       link(server.ice, s.ice)
       link(server.root, s.root)
     }
-    for (const { f, host } of w.info.attached) ref.get(f.uid)!.host = ref.get(host.uid)!
+    for (const { f, host } of w.info.attached) {
+      const child = ref.get(f.uid)!, parent = ref.get(host.uid)!
+      if (open) attachInstalled(child, parent)
+      else child.host = parent
+    }
+    if (open) restored = restoreRestrictions(g, v, ref, w.info.rig)
     g.heistEffects?.bind(systems, g)
     // Only infer previously incurred core damage from the visible hand limit.
     g.runner.core = Math.max(0, g.handSize('runner') - v.runner.handSize)
@@ -383,6 +420,7 @@ export function branch(x: Context, w: World) {
   const timing = open ? { [v.side]: { manualWindows: v.manualWindows, stops: v.stops } } : undefined
   const g = new Match(w.seed, w.corp, w.runner, w.scene ? { heist: w.scene, setup: {} } : undefined,
     { position: w.puzzle, restore }, false, undefined, timing)
+  if (!restored) return
   for (const id of x.m.checked ?? []) if (address(id)) mem.checked!.push(address(id)!)
   for (const id of x.m.agendas ?? []) if (address(id)) mem.agendas!.push(address(id)!)
   for (const [k, t] of Object.entries(x.m.seen ?? {})) if (address(k)) mem.seen![address(k)!] = t
@@ -420,7 +458,9 @@ export function branch(x: Context, w: World) {
     if (matches.has(undefined) || matches.size !== v.actions.length) return
     for (const choice of v.choices ?? []) {
       if (!synthetic.choices?.some(t => t.id === choice.id && t.server === choice.server &&
-          t.value === choice.value && t.card === (choice.card ? address(choice.card) : undefined))) return
+          t.value === choice.value && t.card === (choice.card ? address(choice.card) : undefined) &&
+          (choice.id !== 'mitosis' && choice.id !== 'klevetnik' ||
+            t.source === address(choice.source) && t.effect === choice.effect))) return
     }
   }
   return { g, mem, resolve, synthetic }

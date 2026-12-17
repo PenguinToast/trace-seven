@@ -46,7 +46,7 @@ const probe: Parameters<typeof leaves>[3] = (view, list, memory, previous) => {
   return {
     actions: view.actions.map((_, index) => [index]),
     pack() {
-      assert.ok(view.actions.length > 1)
+      assert.ok(view.actions.length >= 1)
       return JSON.stringify([view.phase, previous, memory.beliefWeight, memory.runs?.remote1])
     },
   }
@@ -89,7 +89,8 @@ test('A run keeps the Runner’s history private and a forced Corp prompt update
   const result = leaves(x, samples, [run, credit], probe)
   assert.deepEqual(result, { rejected: 0, pairs: samples.map(() => [
     { same: true, row: JSON.stringify(['movement', [actions.indexOf(run)], 0.31, 1]) },
-    { same: false, row: JSON.stringify(['action', [0], null, null]) },
+    { same: false, forced: [JSON.stringify(['start-window', null, null, null])],
+      row: JSON.stringify(['action', [0], null, null]) },
   ]) })
   assert.equal(x.m.runs?.remote1, undefined)
   g.corp.hand.reverse()
@@ -145,7 +146,8 @@ test('Both moves see the same sampled HQ and mandatory draw under either selecti
     assert.equal(new Set(chosen.map(w => w.seed)).size, 4)
     const expected = chosen.map(({ puzzle }) => {
       const row = JSON.stringify([...puzzle.corp.hand!, puzzle.corp.deck![0]])
-      return [{ same: false, row }, { same: false, row }]
+      const forced = [JSON.stringify(puzzle.corp.hand!)]
+      return [{ same: false, forced, row }, { same: false, forced, row }]
     })
     assert.deepEqual(leaves(x, chosen, [draw, credit], hand), { pairs: expected, rejected: 0 })
     assert.deepEqual(leaves(x, chosen, [credit, draw], hand), { pairs: expected, rejected: 0 })

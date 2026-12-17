@@ -7,11 +7,105 @@ import { worlds } from '../../bench/neural/worlds.ts'
 import { waitForRun } from '../../bench/neural/planning.ts'
 import { decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
-import { idOf } from '../../puzzles/types.ts'
-import type { Side } from '../../types.ts'
+import { puzzleDecks } from '../../puzzles/setup.ts'
+import { idOf, type Puzzle } from '../../puzzles/types.ts'
+import type { Action, Side } from '../../types.ts'
 import { exercise, pass } from '../rulings/corpRulingsHelpers.ts'
 
 const corp = decks['starter-corp'], runner = decks['starter-runner']
+
+function position(side: Side, setup: Pick<Puzzle, 'servers' | 'rig'> & { hand?: string[] }) {
+  const puzzle: Puzzle = {
+    id: 'world', title: 'World', side, clicks: 3, difficulty: 1, art: '', insight: '', hints: ['', ''],
+    target: { kind: 'points' }, servers: setup.servers, rig: setup.rig,
+    corp: { identity: corp.identity, credits: 9, deck: ['hedge_fund', 'hedge_fund'], hand: setup.hand },
+    runner: { identity: runner.identity, credits: 6, hand: ['sure_gamble'], deck: ['overclock'] },
+  }
+  const pair = puzzleDecks(puzzle)
+  const g = new Match('world-fixture', { ...pair.corp, format: 'open' }, { ...pair.runner, format: 'open' },
+    undefined, { position: puzzle, restore() {} })
+  function sample() {
+    const view = g.project(g.actingSeat)
+    const list = (view.side === 'corp' ? pair.runner : pair.corp).cards
+    const x = observeDecision(view, 2, {}, list)
+    const draws = worlds(x, list, 4)
+    assert.equal(draws.length, 4)
+    const copy = branch(x, draws[0])
+    assert.ok(copy)
+    return { view, x, draws, copy }
+  }
+  return { g, sample }
+}
+
+function play(g: Match, kind: Action['kind'], id?: string, server?: string) {
+  const v = g.project(g.actingSeat)
+  const a = v.actions.find(a => a.kind === kind && (!id || a.id === id) && (!server || a.server === server))
+  assert.ok(a, JSON.stringify(v.actions))
+  g.apply(v.side, a.key)
+}
+
+test('Mitosis locks both installs this turn and leaves legal hidden assets behind next turn', () => {
+  const { g, sample } = position('corp', { hand: ['mitosis', 'nico_campaign', 'spin_doctor'] })
+  play(g, 'play', 'mitosis')
+  play(g, 'select', 'nico_campaign')
+  play(g, 'select', 'spin_doctor')
+  const { synthetic } = sample().copy
+  const roots = synthetic.servers.flatMap(s => s.root)
+  assert.equal(roots.length, 2)
+  assert.deepEqual(synthetic.choices?.map(t => t.card), roots.map(f => f.uid))
+  assert.ok(!synthetic.actions.some(a => a.kind === 'rez'))
+  play(g, 'credit')
+  play(g, 'end-turn')
+  const { view, draws } = sample()
+  assert.equal(view.side, 'runner')
+  assert.ok(view.servers.flatMap(s => s.root).every(f => !f.id && f.counters?.advancement === 2))
+  for (const w of draws) {
+    const names = w.puzzle.servers!.flatMap(s => s.root ?? []).map(idOf)
+    assert.deepEqual(names.sort(), ['nico_campaign', 'spin_doctor'])
+  }
+})
+
+test('Hush suppresses remote Palisade strength but preserves its printed subroutine in either seat’s search', () => {
+  for (const side of ['corp', 'runner'] as const) {
+    const { sample } = position(side, {
+      servers: [{ id: 'remote1', ice: [{ id: 'palisade', hosted: ['hush'] }], root: ['offworld_office'] }],
+    })
+    const { view, copy } = sample()
+    const ice = view.servers.at(-1)!.ice[0], simulated = copy.synthetic.servers.at(-1)!.ice[0]
+    assert.equal(ice.strength, 2)
+    assert.equal(simulated.strength, ice.strength)
+    assert.equal(simulated.hosted?.[0].suppressesHost, true)
+    assert.equal(ice.subs?.length, 1)
+    assert.deepEqual(simulated.subs, ice.subs)
+  }
+})
+
+test('Klevetnik persists through Corp turn without a second payout and expires before Daily Casts pays', () => {
+  const { g, sample } = position('runner', {
+    rig: [{ id: 'daily_casts', counters: { credit: 8 } }],
+    servers: [{ id: 'hq', ice: [{ id: 'klevetnik', rezzed: false }] }],
+  })
+  play(g, 'run', undefined, 'hq')
+  play(g, 'rez', 'klevetnik')
+  play(g, 'select', 'daily_casts')
+  play(g, 'continue')
+  const { x, draws, copy } = sample()
+  assert.equal(copy.synthetic.runner.credits, 8)
+  assert.deepEqual(copy.synthetic.rig[0].suppressed, { source: 'klevetnik', until: 'nextCorpTurn' })
+  assert.equal(copy.synthetic.choices?.[0].card, copy.synthetic.rig[0].uid)
+  assert.equal(branch({ ...x, v: { ...x.v, choices: undefined } }, draws[0]), undefined)
+  play(g, 'credit')
+  play(g, 'credit')
+  play(g, 'end-turn')
+  const next = sample().copy
+  assert.deepEqual(next.synthetic.rig[0].suppressed, { source: 'klevetnik', until: 'corpTurn' })
+  for (let i = 0; i < 3; i++) play(next.g, 'credit')
+  play(next.g, 'end-turn')
+  const v = next.g.project('runner')
+  assert.ok(!v.rig[0].suppressed)
+  assert.equal(v.runner.credits, next.synthetic.runner.credits + 2)
+  assert.equal(v.rig[0].counters?.credit, 6)
+})
 
 function opening(side: Side) {
   const g = new Match('open-list-search', corp, runner)
