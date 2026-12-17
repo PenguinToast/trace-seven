@@ -31,6 +31,7 @@ class Deal:
     lists: tuple
     labels: tuple
     winners: dict = field(default_factory=dict)
+    capped: dict = field(default_factory=dict)
 
     @property
     def families(self):
@@ -106,7 +107,15 @@ def load(rows, start, games, final):
         if 'net' in pilots:
             opponents.add(pilots[1 - pilots.index('net')])
         result = row['outcome']
-        if result.get('winner') not in SIDES:
+        # Retain every deal. A live development challenger can exhaust its
+        # budget without winning. Never infer a result from a missing winner
+        # alone or extend this allowance to controls or confirmation.
+        cap = result.get('step_cap')
+        capped = (not final and current['pool'] == 'dev' and 'net' in pilots
+                  and 'winner' not in result and 'reason' not in result
+                  and type(cap) is int and cap == 3000 and result.get('steps') == cap
+                  and type(result.get('turns')) is int and result['turns'] > 0)
+        if not capped and (result.get('winner') not in SIDES or 'step_cap' in result):
             raise ValueError(f'Stalled or incomplete game at deal {i} {pilots}')
         # Search is a challenger setting even on control rows in the same
         # file. Only games with the challenger may report planning activity.
@@ -141,7 +150,9 @@ def load(rows, start, games, final):
             raise ValueError(f'Unmatched decks at deal {i}')
         if pilots in deal.winners:
             raise ValueError(f'Duplicate game at deal {i} {pilots}')
-        deal.winners[pilots] = result['winner']
+        deal.winners[pilots] = result.get('winner')
+        if capped:
+            deal.capped[pilots] = result['turns']
 
     if not deals or not opponents or not opponents <= set(FINAL + ('easy',)):
         raise ValueError('Expected neural evaluations against supported opponents')
@@ -158,6 +169,8 @@ def load(rows, start, games, final):
         if set(deal.winners) != required:
             raise ValueError(f'Unmatched comparisons at deal {i}. Use --baseline hard for every opponent')
     ordered = [deals[i] for i in sorted(deals)]
+    if sum(len(d.capped) for d in ordered) > .005 * 2 * len(opponents) * len(ordered):
+        raise ValueError('More than 0.5% of live development games reached the step cap')
     if final:
         if settings['pool'] != 'confirm' or opponents != set(FINAL):
             raise ValueError('Final confirmation requires confirm vs hard, medium, guarded and past')
@@ -229,6 +242,10 @@ def evaluate(rows, start=0, games=None, final=False, details=False):
     settings, deals, opponents = load(rows, start, games, final)
     report = dict(settings=settings, opponents=opponents,
                   families='schedule' if deals[0].labels else 'identity', seats={})
+    capped = [dict(index=i, corp=c, runner=r, turns=n) for i, d in enumerate(deals, start)
+              for (c, r), n in d.capped.items()]
+    if capped:
+        report['capped_nonwins'] = capped
     for j, side in enumerate(SIDES):
         def summarize(group):
             return {opp: paired(group, side, [opp]) for opp in opponents}

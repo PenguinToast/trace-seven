@@ -406,3 +406,52 @@ python -B bench/neural/distill.py .neural/compact-trace .neural/compact-fit --ch
 | Imitation Runner | 10.0% → 4.4% | .250 → .041 | 4, 6, 1 → 3, 12, 5 |
 
 The transferred baseline reproduced all 384 recorded game results from the original compact timing diagnostic, including prompt counts. Scratch stayed at 7/192. Imitation improved from 52 to 69 of 192, or +8.9 points (paired approximate 95% interval +0.6 to +17.2, clustered by deal). The full observation won 82. Imitation gained 9/64 against Hard and 8/128 against the other two opponents (+6.25 points, −4.5 to +17.0). A limited recovery on four Gateway pairs warrants testing the cheaper pass profile. It does not justify moving the main training series to the smaller inputs.
+
+### Distillation with forced passes bypassed
+
+Adding `--forced-passes` during fitting and evaluation reproduced every prior baseline result on the 384 games, including prompt counts. As above, the reference observes every window, and each lane starts from its own weights.
+
+| Student | Top choice disagreement, before → after | KL at .6, before → after | Wins vs Medium, Guarded, Hard before → after |
+|---|---|---|---|
+| Scratch Corp | 20.1% → 6.2% | .255 → .048 | 3, 4, 1 → 0, 0, 0 |
+| Scratch Runner | 28.1% → 12.7% | .190 → .045 | 2, 0, 1 → 2, 0, 0 |
+| Imitation Corp | 28.9% → 9.3% | 1.216 → .095 | 3, 21, 5 → 15, 21, 9 |
+| Imitation Runner | 10.0% → 5.7% | .272 → .083 | 2, 6, 3 → 9, 9, 7 |
+
+Imitation gained 30 wins (40 → 70 of 192, +15.6 points, paired approximate 95% interval +7.5 to +23.8). Of these, 22 came against Medium and Guarded (+17.2 points) and eight against Hard (+12.5). The full-input reference won 82 games. Scratch dropped from 11 to two (−4.7 points, −8.4 to −1.0) despite improved imitation metrics. Compact self-distillation is worth revisiting with stronger policies and broader registrations. Neither lane has established sufficient playing strength on this profile for a switch.
+
+### Does flatline prediction help the player?
+
+The detached predictor matched every baseline training trajectory across eight rollouts, plus all 2,304 live candidate outcomes in the two endpoint panels. The table compares the same predictor with gradients enabled into the shared model. Each lane played another 4,096 games from the same 32,768-game start. Differences use the same paired development deals as the other forks.
+
+| Seat | Transfer wins out of 432, detached → shared | Change in points [95%] | Hard wins out of 144, detached → shared |
+|---|---:|---:|---:|
+| Scratch Corp | 128 → 139 | +2.5 [−2.5, +7.6] | 9 → 6 |
+| Scratch Runner | 128 → 129 | +0.2 [−4.5, +5.0] | 22 → 19 |
+| Imitation Corp | 281 → 291 | +2.3 [−2.3, +6.9] | 58 → 48 |
+| Imitation Runner | 239 → 249 | +2.3 [−1.9, +6.5] | 38 → 35 |
+
+Against the transfer opponents, Scratch Runner flatlines rose from 23 to 26. Imitation Runner flatlines fell from 24 to 19. Neither interval excluded zero. Imitation Runner lost 22 games to flatline against Hard in each arm. The inconsistent effects give little support for this auxiliary signal. Most Runner losses are to points, which motivates credit assignment earlier in the game.
+
+### Staging the PPO rollout on the 4090
+
+Use `ppo_bench.py --checkpoint .neural/scale-b/scratch-032768.pt --past .neural/scale-b/scratch-030720.pt --runtime bun --games 256 --workers 8 --parallel 256 --batches 1024 2048`. Repeat for imitation. Each lane generated one rollout and replayed identical examples from the same optimizer state. At each batch size the model, optimizer and metrics matched exactly between the host and device paths. Times include staging and both PPO epochs, using the median of two warm runs per method. Each method also had a cold run.
+
+| Lane | Batch | Host seconds | Resident seconds | Peak allocated MiB, host → resident |
+|---|---:|---:|---:|---:|
+| Scratch | 1,024 | 7.424 | 6.955 | 2,856 → 3,153 |
+| Scratch | 2,048 | 7.273 | 6.647 | 5,276 → 5,575 |
+| Imitation | 1,024 | 7.024 | 6.518 | 2,972 → 3,267 |
+| Imitation | 2,048 | 7.285 | 6.498 | 5,512 → 5,810 |
+
+Adopt `--resident` at 1,024 for both lanes. This saved 6.3% and 7.2% of PPO time respectively. Changing the minibatch size would also change the number of updates. These memory figures cover the 256-game pilot only.
+
+### Longer continuation and actor credit assignment
+
+Use the 32,768 continuation settings with `--total 65536 --deals scale-d --eval-games 144 --workers 16 --parallel 1024 --batch 1024 --imitation-lr-scale 2 --resident` and a dedicated controls directory. Keep the original opponent, per-lane optimizer and lagged snapshots. The independent, frozen manual timing pilot is documented in [the native workbench](../rust/README.md).
+
+The original evaluation stopped on Scratch Corp vs Guarded Runner at deal 24. The game was still progressing at turn 163 after 3,000 decisions and turn 323 after 6,000. A diagnostic run through 6,200 steps reproduced the other 575 Guarded outcomes and still had no winner in this game. To avoid selecting another seed, the revised development procedure counts an explicitly capped challenger as a non-win, preserves the raw outcome without a winner, and records the deal and turn in `capped_nonwins`. All 2,159 completed outcomes and the one capped deal reproduced on a fresh run, including all 1,008 controls. This is a retrospective change to the development procedure, only for the standard 3,000-step budget. More than 0.5% capped challenger games stops the panel. Unexplained incomplete games, incomplete controls and any incomplete confirmation game still invalidate evaluation.
+
+For the separate credit assignment test, start two fresh 4,096-game forks per lane with the same source and seed `gae-32k-a`. Set `--total 36864 --new-rival --rival .neural/belief-a/scratch/none/1024.pt` and restore the original imitation rate. Use one shared controls directory for this new field. Reuse the baseline's starting panel with `--initial-panels` and change only `--scratch-gae .95 --imitation-gae .95` on the treatment. Compare with `fork_curve.py BASE LONG`. It verifies that the first rollout precedes any difference between arms. The frozen Scratch opponent provides a teacher-free comparison. Guarded remains related to Hard.
+
+The critic trace parameter stays at .95. With roughly 100 voluntary decisions per learner game, the actor's direct weight on a terminal signal 20 decisions later rises from .8²⁰ ≈ .012 to .95²⁰ ≈ .358. The critic supplies the remaining bootstrap estimates. Monitor advantage RMS, clipping and policy divergence alongside paired wins. Larger trace parameters can increase variance.

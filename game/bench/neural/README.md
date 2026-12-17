@@ -140,3 +140,9 @@ python -B bench/neural/ppo_bench.py --checkpoint .neural/scale-b/scratch-032768.
 ## Timing diagnostic
 
 `timing.py` compares fixed policies on the four System Gateway pairings through the TS referee alone. It measures the impact of moving a policy trained with the standard timing settings to the manual simulator. Run it in a fresh directory with `--scratch` and `--imitation` pointing to full v2 checkpoints. `--deals 32` gives eight repetitions of each registration pair per opponent per seat. Each stage replays all candidate games against Medium, Guarded and Hard. The counts under `changes` give paired gains then losses against the preceding stage. The five stages are ordinary timing with expanded breaker plans, manual timing with those plans, manual timing with the engine menu, reduced player tensors and then locally resolved forced Continue prompts. The extra timing windows affect both players. This diagnostic uses a narrow deck pool and cannot establish general strength.
+
+## Continuation comparisons
+
+Use `scale.py --scratch-gae VALUE --imitation-gae VALUE` for a matched actor trace experiment. Both default to .8. The critic stays at .95. `--new-rival` permits a new evaluation opponent at a continuation boundary and binds both the parent and replacement identities. Keep that rival, all source, controls and training settings other than the selected treatment fixed across both arms. See [the study](study.md) for commands and measured results.
+
+For development panels a challenger that explicitly exhausts 3,000 simulation steps receives no win. The denominator includes that game. Inspect `capped_nonwins` in the report for the affected indices and seats. The panel stops above 0.5% capped challenger games. Any missing winner without a recorded cap, any incomplete control or any unfinished confirmation game invalidates the panel.

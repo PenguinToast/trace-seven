@@ -24,6 +24,7 @@ class ScheduleTest(unittest.TestCase):
         args = arguments(['out', '--imitation', 'seed', '--rival', 'frozen', '--deals', 'branch'])
         self.assertEqual((args.lane, args.imitation_lr_scale, args.scratch_style), (None, 1., 0.))
         self.assertEqual((args.scratch_hazard, args.imitation_hazard), ('none', 'none'))
+        self.assertEqual((args.scratch_gae, args.imitation_gae, args.new_rival), (.8, .8, False))
         self.assertIsNone(args.initial_panels)
         self.assertIsNone(args.control_cache)
         baseline = list(schedule(36864, 2048))
@@ -41,10 +42,13 @@ class ScheduleTest(unittest.TestCase):
             self.assertEqual(single, [s for s in baseline if s['lane'] == lane])
             treatment = list(schedule(36864, 2048, **{lane + '_hazard': 'shared'}))
             self.assertEqual(treatment, [dict(s, hazard='shared') if s['lane'] == lane else s for s in baseline])
+            longer = list(schedule(36864, 2048, **{lane + '_gae': .95}))
+            self.assertEqual(longer, [dict(s, gae=.95) if s['lane'] == lane else s for s in baseline])
         for kwargs in [dict(imitation_lr_scale=x) for x in (0, -1, float('inf'), float('nan'))] + [
                 dict(scratch_style=-1), dict(scratch_style=float('nan')), dict(lane='unknown'),
                 dict(lane='imitation', scratch_style=1.), dict(lane='scratch', imitation_lr_scale=2.),
-                dict(lane='imitation', scratch_hazard='detached'), dict(imitation_hazard='invalid')]:
+                dict(lane='imitation', scratch_hazard='detached'), dict(imitation_hazard='invalid'),
+                dict(scratch_gae=float('nan')), dict(imitation_gae=1.1), dict(lane='scratch', imitation_gae=0.)]:
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 list(schedule(36864, 2048, **kwargs))
 
@@ -134,9 +138,41 @@ class ForkTest(unittest.TestCase):
         write(file, plan)
         self.assertEqual(list(compare(self.base, self.fork)['lanes']), ['imitation'])
 
+    def test_gae_change_requires_matching_first_rollout_and_verified_credit_settings(self):
+        other = self.base.parent / 'gae'
+        self.study(other, False)
+        plan = read(other / 'experiment.json')
+        plan['fixed'].update(scratch_gae=.95, imitation_gae=.95)
+        for step in plan['steps']:
+            step['gae'] = .95
+            for directory in (self.base, other):
+                path = directory / f"{step['lane']}-{step['end']:06d}.json"
+                block = read(path)
+                if directory == other:
+                    block['gae'] = .95
+                block['log'] = path.stem + '.log'
+                write(path, block)
+                hashes = [block['assignments'][0], '1'*64 if directory == other else '2'*64]
+                (directory / block['log']).write_text(''.join(json.dumps(dict(rollout_sha256=h)) + '\n'
+                                                              for h in hashes))
+        write(other / 'experiment.json', plan)
+        report = compare(self.base, other)
+        for lane in LANES:
+            trial = report['lanes'][lane]
+            self.assertEqual((trial['treatment'], trial['before'], trial['after']), (lane + '_gae', .8, .95))
+        path = self.base / 'scratch-000024.json'
+        block = read(path)
+        write(path, dict(block, gae=.95))
+        with self.assertRaisesRegex(ValueError, 'Incorrect treatment'):
+            compare(self.base, other)
+        write(path, block)
+        (other / block['log']).write_text((json.dumps(dict(rollout_sha256='1'*64)) + '\n') * 2)
+        with self.assertRaisesRegex(ValueError, 'Initial rollout'):
+            compare(self.base, other)
+
     def test_disallow_unmatched_anchors_wrong_settings_and_edited_initial_results(self):
         fixed = read(self.fork / 'experiment.json')['fixed']
-        for change in [dict(source='9'*64), dict(workers=3), dict(temperature=.4),
+        for change in [dict(source='9'*64), dict(workers=3), dict(temperature=.4), dict(rival='8'*64),
                        dict(anchor={**self.anchor, 'parent': '0'*64})]:
             with self.assertRaisesRegex(ValueError, 'same anchor'):
                 initial_panel(self.base, self.fork / 'bad', dict(fixed, **change), 'scratch', 'a'*64)

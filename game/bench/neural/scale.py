@@ -30,7 +30,7 @@ def sources():
 
 
 def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
-             scratch_hazard='none', imitation_hazard='none'):
+             scratch_hazard='none', imitation_hazard='none', scratch_gae=.8, imitation_gae=.8):
     """Freeze the curriculum and opponent before observing any game results."""
     if total % block:
         raise ValueError('Use complete training blocks')
@@ -45,6 +45,9 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
     hazards = dict(scratch=scratch_hazard, imitation=imitation_hazard)
     if any(mode not in MODES or (key not in lanes and mode != 'none') for key, mode in hazards.items()):
         raise ValueError('Invalid hazard mode or learner')
+    gae = dict(scratch=scratch_gae, imitation=imitation_gae)
+    if any(not 0 <= value <= 1 or (key not in lanes and value != .8) for key, value in gae.items()):
+        raise ValueError('Invalid actor GAE or learner')
     for start in range(0, total, block):
         end = start + block
         for lane in lanes:
@@ -59,21 +62,27 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
                 step['past_style'] = scratch_style
             if hazards[lane] != 'none':
                 step['hazard'] = hazards[lane]
+            if gae[lane] != .8:
+                step['gae'] = gae[lane]
             yield step
 
 
-def anchor(parent, at, block, fixed, spec):
+def anchor(parent, at, block, fixed, spec, *, new_rival=False):
     """Pin the actual starting and lagged policies for a new paired experiment."""
     if at < 2 * block or at % block:
         raise ValueError('Branch at a complete league boundary with a prior snapshot')
     manifest = parent / 'experiment.json'
     origin = json.loads(manifest.read_text(encoding='utf8'))['fixed']
-    if any(origin[k] != fixed[k] for k in ('imitation', 'rival', 'config')):
-        raise ValueError('Mismatched starting weights, rival or architecture')
+    if any(origin[k] != fixed[k] for k in ('imitation', 'config')):
+        raise ValueError('Mismatched starting weights or architecture')
+    if new_rival != (origin['rival'] != fixed['rival']):
+        raise ValueError('Use --new-rival exactly when changing the parent evaluation rival')
     if origin.get('lane') and origin['lane'] != fixed.get('lane'):
         raise ValueError('Single-lane parent cannot supply the requested lanes')
     lanes = (origin['lane'],) if origin.get('lane') else LANES
     result = dict(games=at, parent=digest(manifest), source=origin['source'])
+    if new_rival:
+        result['parent_rival'] = origin['rival']
     for kind, end in [('models', at), ('past', at - block)]:
         hashes, assignments = {}, None
         for lane in lanes:
@@ -94,15 +103,23 @@ def anchor(parent, at, block, fixed, spec):
                     or state['config'] != fixed['config'] or not state.get('optimizer')):
                 raise ValueError(f'Invalid optimizer or learner ancestry for {file}')
         result[kind] = hashes
+        if new_rival and fixed['rival'] in hashes.values():
+            raise ValueError('Reserve a new evaluation rival distinct from the starting and lagged learners')
     return result
 
 
-def stats(lines):
+def stats(lines, gae=None):
     records = [json.loads(line) for line in lines if line.startswith('{')]
     games = [row for row in records if 'ordinary_finishes' in row]
     reports = [row['ppo'] for row in records if 'ppo' in row]
     if not games or not reports or 'peak_MiB' not in records[-1]:
         raise RuntimeError('Malformed training log')
+    # Old logs predate these diagnostics. New invocations always pass gae.
+    if gae is not None and any(g.get('actor_gae') != gae or g.get('value_lambda') != .95 for g in games):
+        raise RuntimeError('Unexpected actor or critic credit horizon')
+    rms = [g['advantage_rms'] for g in games if 'advantage_rms' in g]
+    if (gae is not None or rms) and len(rms) != len(games):
+        raise RuntimeError('Missing advantage summary')
     scheduled = sum(g['scheduled'] for g in games)
     ordinary = sum((Counter(g['ordinary_finishes']) for g in games), Counter())
     by_pilot = sum((Counter(g['ordinary_by_pilot']) for g in games), Counter())
@@ -114,13 +131,16 @@ def stats(lines):
                 ordinary=dict(ordinary), exercises=sum(g['practice'] for g in games),
                 all_neural_steps=steps, learner_steps=dict(learner), ordinary_by_pilot=dict(by_pilot),
                 seconds=records[-1]['seconds'], peak_MiB=records[-1]['peak_MiB'],
-                max_kl=max(r['behavior_kl'] for r in reports), last=reports[-1])
+                max_kl=max(r['behavior_kl'] for r in reports), last=reports[-1],
+                **(dict(advantage_rms=rms) if rms else {}))
 
 
 def run(args):
     root = args.directory.resolve()
     if bool(args.from_run) != bool(args.at) or (args.from_run and args.from_run.resolve() == root):
         raise ValueError('Branch with --from-run and --at into a separate directory')
+    if args.new_rival and not args.from_run:
+        raise ValueError('Use --new-rival only when branching from a parent study')
     if args.initial_panels and (not args.at or args.initial_panels.resolve() == root):
         raise ValueError('Reuse initial panels only from a separate study at the same anchor')
     if args.at >= (args.until or args.total):
@@ -133,7 +153,7 @@ def run(args):
         raise ValueError('Stop only on a block boundary within the planned schedule')
     lanes = (args.lane,) if args.lane else LANES
     plan = schedule(args.total, args.block, args.imitation_lr_scale, args.scratch_style, args.lane,
-                    args.scratch_hazard, args.imitation_hazard)
+                    args.scratch_hazard, args.imitation_hazard, args.scratch_gae, args.imitation_gae)
     steps = [s for s in plan if s['start'] >= args.at]
     if args.scratch_style and not any('past_style' in step for step in steps):
         raise ValueError('Schedule at least one block against a frozen Scratch opponent')
@@ -167,8 +187,11 @@ def run(args):
         key = lane + '_hazard'
         if getattr(args, key) != 'none':
             fixed[key] = getattr(args, key)
+        key = lane + '_gae'
+        if getattr(args, key) != .8:
+            fixed[key] = getattr(args, key)
     if args.from_run:
-        fixed['anchor'] = anchor(args.from_run, args.at, args.block, fixed, spec)
+        fixed['anchor'] = anchor(args.from_run, args.at, args.block, fixed, spec, new_rival=args.new_rival)
     engine = ['--runtime', args.runtime, '--groups', args.groups]
     if args.binary:
         engine.append('--binary')
@@ -239,6 +262,8 @@ def run(args):
         overview = dict(lane=lane, end=end, report=folder.name, seats={
             side: dict(hard=seat['by_opponent']['hard'], transfer=seat['transfer'])
             for side, seat in report['seats'].items()})
+        if report.get('capped_nonwins'):
+            overview['capped_nonwins'] = report['capped_nonwins']
         if reuse:
             overview['initial_from'] = str(args.initial_panels.resolve())
         with summary.open('x', encoding='utf8') as f:
@@ -276,7 +301,7 @@ def run(args):
                      '--start', start, '--seed', 17, '--matched', '--profile', '--beliefs', '--selective',
                      '--width', cfg['width'], '--depth', cfg['depth'], '--workers', args.workers,
                      '--parallel', args.parallel, '--batch', args.batch, '--lr', step['lr'], '--entropy', .003,
-                     '--gae', .8, '--value-lambda', .95, '--kl-penalty', .2, *engine]
+                     '--gae', step.get('gae', .8), '--value-lambda', .95, '--kl-penalty', .2, *engine]
             if args.bf16:
                 train.append('--bf16')
             if args.cuda_graphs:
@@ -304,7 +329,7 @@ def run(args):
                 if 'past_style' in step:
                     train += ['--past-style', step['past_style']]
             invoke('train.py', train, log)
-            result = stats(log.read_text(encoding='utf8').splitlines())
+            result = stats(log.read_text(encoding='utf8').splitlines(), step.get('gae', .8))
             if result['scheduled'] != args.block or result['incomplete'] > .005 * args.block:
                 raise RuntimeError(f'Investigate incomplete training games in {log}')
             state = torch.load(temp, map_location='cpu', weights_only=True)
@@ -343,6 +368,8 @@ def arguments(argv=None):
     parser.add_argument('directory', type=Path)
     parser.add_argument('--imitation', type=Path, required=True)
     parser.add_argument('--rival', type=Path, required=True)
+    parser.add_argument('--new-rival', action='store_true',
+                        help='use a different evaluation-only rival from the parent study')
     parser.add_argument('--deals', required=True)
     parser.add_argument('--lane', choices=LANES, help='run one learner only (default both)')
     parser.add_argument('--imitation-lr-scale', type=float, default=1.,
@@ -352,6 +379,8 @@ def arguments(argv=None):
     for lane in LANES:
         parser.add_argument(f'--{lane}-hazard', choices=MODES, default='none',
                             help=f'auxiliary flatline supervision for {lane} only')
+        parser.add_argument(f'--{lane}-gae', type=fraction, default=.8,
+                            help=f'actor GAE lambda for {lane} (default .8, critic stays .95)')
     parser.add_argument('--control-cache', type=Path, help='share non-challenger controls between forks')
     parser.add_argument('--initial-panels', type=Path, help='reuse only identical starting panels from another fork')
     parser.add_argument('--total', type=positive, default=65536, help='planned PPO games per lane')

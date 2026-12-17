@@ -72,6 +72,8 @@ def run(args):
     if report['settings']['checkpoint'] != checkpoint or report['settings']['past'] != frozen:
         raise ValueError('A pilot changed relative to the original plan')
     (folder / 'report.json').write_text(json.dumps(report, indent=2, allow_nan=False), encoding='utf8')
+    if 'capped_nonwins' in report:
+        print('Development challenger reached the step cap', json.dumps(report['capped_nonwins']))
     for side, seat in report['seats'].items():
         for opponent, pair in {**seat['by_opponent'], 'transfer': seat['transfer']}.items():
             print(side, opponent, json.dumps(pair, allow_nan=False))

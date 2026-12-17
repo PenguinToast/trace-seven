@@ -76,6 +76,26 @@ def _fixtures(n, opponents, pool, transfer_loss, start):
 
 
 class ScoreTest(unittest.TestCase):
+    def test_capped_challenger_stays_in_development_denominator_only(self):
+        rows = list(fixtures(144))
+        def cap(row):
+            del row['outcome']['winner']
+            row['outcome'].update(steps=3000, step_cap=3000, turns=163)
+        cap(rows[4])
+        report = evaluate(rows, games=144)
+        hard = report['seats']['corp']['by_opponent']['hard']
+        self.assertEqual((hard['wins'], hard['games']), (95, 144))
+        self.assertEqual(report['capped_nonwins'], [dict(index=1, corp='net', runner='hard', turns=163)])
+        for final, target in [(True, 4), (False, 0)]:
+            bad = list(fixtures(144, pool='confirm' if final else 'dev'))
+            bad[target]['outcome'].pop('reason', None)
+            cap(bad[target])
+            with self.assertRaisesRegex(ValueError, 'Stalled'):
+                evaluate(bad, games=144, final=final)
+        cap(rows[7])
+        with self.assertRaisesRegex(ValueError, '0.5%'):
+            evaluate(rows, games=144)
+
     def test_pairing_panels_requires_matching_controls_and_one_treatment(self):
         with tempfile.TemporaryDirectory() as folder:
             def write(name, temperature, checkpoint='2'*64, flip=False, change_ref=False):

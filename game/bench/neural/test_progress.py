@@ -6,7 +6,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from learning import Sequence, credit
-from progress import add_progress, ordinary_stats, score_weight
+from progress import add_progress, advantage_rms, ordinary_stats, score_weight
 
 
 def seat(side):
@@ -21,6 +21,13 @@ def seat(side):
 
 
 class ProgressTest(unittest.TestCase):
+    def test_advantage_rms_uses_each_voluntary_decision_once_per_seat(self):
+        corp, runner = seat(0), seat(1)
+        corp.advantages[:] = [-1, 20, 0, 30]
+        runner.advantages[:] = [.5, 12, -.5, 16]
+        self.assertEqual(advantage_rms([corp, runner]), {'corp': .707107, 'runner': .5})
+        self.assertEqual(advantage_rms([runner]), {'runner': .5})
+
     def test_forced_points_and_terminal_points_reach_only_the_correct_decisions(self):
         for side, sign in enumerate((1, -1)):
             seq = seat(side)
