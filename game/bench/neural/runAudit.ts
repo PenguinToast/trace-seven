@@ -3,7 +3,7 @@ import { cards } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import type { Memory } from '../../ai.ts'
 import { observeCards, rememberCards } from '../../ai/revealed.ts'
-import type { Action, CardAccess, Face, RunStart, View } from '../../types.ts'
+import type { Action, BoardEvent, CardAccess, Face, RunStart, View } from '../../types.ts'
 
 function rig(pieces: Face[]): Face[] {
   return pieces.flatMap(p => [p, ...rig(p.hosted ?? [])])
@@ -29,6 +29,53 @@ function snapshot(v: View, move: Action, step: number, action: number, rdKnownTo
 
 type Snapshot = ReturnType<typeof snapshot>
 type Read = { access: CardAccess; root?: boolean }
+
+// Keep turns with no qualifying server too. A menu is the denominator even
+// when the chosen action costs no clicks or the Runner never makes a run.
+type FollowingTurn = { scores: number; points: number; servers: (string | null)[]; complete: boolean }
+function opportunity(v: View, move: Action, before: Snapshot) {
+  const legal = new Set(v.actions.filter(a => a.kind === 'run').map(a => a.server))
+  const sites = before.servers.filter(s => s.server.startsWith('remote') && s.ice && s.advancement &&
+    legal.has(s.server)).map(s => ({
+    server: s.server, ice: s.ice, rezzed: s.rezzed.length, advancement: s.advancement,
+    attempts: 0, accesses: 0, steals: 0, stolenPoints: 0,
+  }))
+  return {
+    turn: v.turn, step: before.step, clicks: before.clicks, credits: before.credits,
+    first: { kind: move.kind, id: move.id, server: move.server }, sites,
+    nextCorp: null as FollowingTurn | null,
+  }
+}
+
+type Opportunity = ReturnType<typeof opportunity>
+
+function recordEvent(row: Opportunity, event: BoardEvent) {
+  if (row.nextCorp) {
+    // Count scoring events, not net changes in points. A later score at
+    // the same address need not be the original advanced card.
+    if (!row.nextCorp.complete && event.kind === 'score' && event.side === 'corp') {
+      row.nextCorp.scores++
+      row.nextCorp.points += event.points ?? 0
+      row.nextCorp.servers.push(event.from ?? null)
+    }
+    return
+  }
+  // Redirects and replacement breaches can split the declared destination
+  // from the actual site of an access or steal.
+  if (event.kind === 'run' && event.start) {
+    const site = row.sites.find(s => s.server === event.start?.server)
+    if (site) site.attempts++
+  } else if (event.kind === 'run' && event.access) {
+    const site = row.sites.find(s => s.server === event.access?.from)
+    if (site) site.accesses++
+  } else if (event.kind === 'steal' && event.side === 'runner') {
+    const site = row.sites.find(s => s.server === event.from)
+    if (site) {
+      site.steals++
+      site.stolenPoints += event.points ?? 0
+    }
+  }
+}
 
 function begin(start: RunStart, step: number, turn: number, observed?: Snapshot) {
   const source = start.sourceId
@@ -88,6 +135,7 @@ export class AuditedMatch extends Match {
   private auditAccesses = 0
   private auditActions = 0
   private auditTurns = new Set<number>()
+  private auditOpportunities: Opportunity[] = []
 
   observeRunner(v: View) {
     if (v.side !== 'runner' || v.decision !== 'runner') throw Error('Runner projection required')
@@ -132,6 +180,8 @@ export class AuditedMatch extends Match {
         if (v.runner.clicks > 0) this.auditActions++
         this.auditCommit = snapshot(v, a, step, this.auditActions,
           this.auditKnowledge.revealed?.top[0] || undefined, !!this.auditRetained)
+        if (v.active === 'runner' && v.runner.clicks > 0 && this.auditOpportunities.at(-1)?.turn !== v.turn)
+          this.auditOpportunities.push(opportunity(v, a, this.auditCommit))
       }
       const seen = this.auditKnowledge.revealed
       // Positive evidence only. A reveal need not be an access and an
@@ -146,11 +196,27 @@ export class AuditedMatch extends Match {
     const result = super.apply(...args)
     // Read only completed, Runner-visible events. No extra Match.project
     // calls, policy evaluations, random draws or entries in either memory.
-    const { events, logCount } = this.transcript.project('runner')
+    const { events, logCount, logMessages } = this.transcript.project('runner')
+    // A single decision can move through a turn boundary. Merge the visible
+    // turn headers with their event receipts by seat-local log ordinal.
+    const row = this.auditOpportunities.at(-1)
+    const base = logCount - logMessages.length
+    let at = Math.max(base, this.auditLog)
+    const through = (end: number) => {
+      if (!row || row.nextCorp?.complete) return
+      while (at < end) {
+        const line = logMessages[at++ - base]
+        if (line.turn !== row.turn + 1) continue
+        if (line.side === 'corp') row.nextCorp = { scores: 0, points: 0, servers: [], complete: false }
+        if (line.side === 'runner' && row.nextCorp) row.nextCorp.complete = true
+      }
+    }
     for (const event of events ?? []) {
       // Some changes, including a shuffle without a caption, have only a
       // seat-local offset at the previous log ordinal.
       if (event.at < this.auditLog || (event.at === this.auditLog && (event.offset ?? 0) <= this.auditOffset)) continue
+      through(event.at)
+      if (row) recordEvent(row, event)
       if ((event.kind === 'shuffle' || event.kind === 'draw' || event.kind === 'mulligan') && event.side === 'corp')
         this.auditRetained = undefined
       if (event.kind === 'run' && event.start) {
@@ -180,6 +246,8 @@ export class AuditedMatch extends Match {
         run.stolenPoints += event.points ?? 0
       }
     }
+    through(logCount)
+    if (row?.nextCorp && this.winner) row.nextCorp.complete = true
     this.auditLog = logCount
     const last = events?.at(-1)
     this.auditOffset = last?.at === logCount ? last.offset ?? 0 : 0
@@ -202,6 +270,6 @@ export class AuditedMatch extends Match {
       return { ...run, outcome: row === this.auditCurrent ? 'capped' : run.outcome,
         rd: summarizeRD(reads, run.before?.rdKnownTop, run.before?.rdRetained) }
     })
-    return { runnerTurns: this.auditTurns.size, actions: this.auditActions, runs }
+    return { runnerTurns: this.auditTurns.size, actions: this.auditActions, runs, opportunities: this.auditOpportunities }
   }
 }

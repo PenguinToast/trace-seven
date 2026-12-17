@@ -431,3 +431,19 @@ Compare total times including index setup. Rotate the order of the three modes a
 Add `--joint-recovery` to `native.py` with `--audit-workers N --stream-audit --repair-mismatches`. The default immediately replaces explicit stops and later replaces any completed games that failed independent verification. The experimental mode waits for every submitted replay to finish, joins both groups in global deal order and plays both seats again from the beginning with the same frozen model. Accepted games keep their original seat trajectories. A fresh strict TypeScript replay must verify every replacement before any credit or optimizer step. A missing submission, a changed schedule, a second disagreement or any change to an unrelated game aborts the batch.
 
 In a mixed failure, `.combined.json` records the actual recovery workload. The `.retry.json` and `.referee.json` manifests identify the two subsets for the replay tools. Both evidence snapshots retain the original partial traces of retired deals. Use `.choices.json` and `.audit.json` together for the accepted data. Changing batch shape can change sampled actions or floating-point outputs. Keep the recovery mode fixed across an experiment.
+
+### Observing advanced remotes
+
+Use `--run-audit` on `panel.py` or `ensemble_trial.py` for an ordinary development comparison without search. It records Runner-visible receipts for the controls as well as the challengers. Audited and ordinary controls have distinct cache keys. Only the postgame results contain the ledger. Run `python -B bench/neural/remote_pressure.py PANEL` for each panel, including each individual policy folder within an ensemble trial.
+
+At the first Runner main menu with clicks left each turn, record every legal basic run on a remote with ice and advancement on a root card. Keep skipped opportunities and turns with no eligible targets. Count a turn once if any such site was targeted, accessed or stolen from. `declared_and_accessed` needs a declaration and an access at the same site. They may have happened on separate runs. An event or redirect can give an access without a declaration. Count following Corp scores only on observed, completed turns. A score at the same site need not involve the same card. Advancement alone never identifies an agenda.
+
+The report pairs each challenger Runner with the Hard Runner against the same Corp, including Hard separately. For every scheduled game count stolen points and turns with each event, including zeros. Average opponents within each deal before estimating uncertainty. These unweighted estimates describe the scheduled deals. Inspect caps, opportunity counts and changing game lengths. Policies determine which situations arise. These comparisons cannot establish the effect of a particular run.
+
+### Scoring pressure from a frozen Runner
+
+```sh
+python -B bench/neural/score_pace.py .neural/runner-pressure-a.json --lane scratch --source .neural/long-f --at 245760 --frozen runner --deals runner-pressure-a --pairs 432 --temperature .6 --workers 2 --parallel 64 --runtime BUN
+```
+
+Keep Corp at its training temperature of 1. Compare a Runner from the preceding 2,048-game block at 1 and .6. This reverses the original frozen Corp diagnostic. Inspect Runner points through turn eight over all pairs, then points wins, early wins and flatlines. Check each transcript hash, first frozen observation and shared prefix at the first difference. Test `--temperature 1` on a short run with its own output before interpreting effects. Neither evaluation opponents nor their results enter this comparison.

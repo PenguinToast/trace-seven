@@ -63,6 +63,8 @@ def run(args):
     common = ['--past', str(args.past), '--runtime', str(args.runtime), '--deals', args.deals,
               '--games', str(args.games), '--parallel', str(args.parallel), '--workers', str(args.workers),
               '--sample', '--temperature', '.6', '--deterministic', '--binary', '--headless', '--profile']
+    if getattr(args, 'run_audit', False):
+        common.append('--run-audit')
     plan = dict(pins=pins, expected=expected, common=common, primary='logits', opponents=FINAL)
     output.mkdir(parents=True, exist_ok=False)
     (output / 'trial.json').write_text(json.dumps(plan, indent=2), encoding='utf8')
@@ -100,6 +102,7 @@ if __name__ == '__main__':
         parser.add_argument('--' + label, type=Path, required=True)
     parser.add_argument('--deals', required=True)
     parser.add_argument('--games', type=positive, default=144)
+    parser.add_argument('--run-audit', action='store_true', help='retain Runner diagnostics for all four arms')
     parser.add_argument('--parallel', type=positive, default=144)
     parser.add_argument('--workers', type=positive, default=2)
     run(parser.parse_args())

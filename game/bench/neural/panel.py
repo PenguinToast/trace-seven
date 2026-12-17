@@ -40,6 +40,9 @@ def run(args):
     from workers import WorkerPool
     confirm = args.confirm
     games = args.games or (ROTATION if confirm else 144)
+    audit = getattr(args, 'run_audit', False)
+    if audit and (confirm or args.search or args.refine_worlds):
+        raise ValueError('Run audits require a development panel without planning')
     if confirm and (games % ROTATION or args.deals):
         raise ValueError('Confirmation needs complete rotations and generates a fresh prefix')
     if args.routes and not args.search:
@@ -69,6 +72,8 @@ def run(args):
               '--runtime', args.runtime, '--groups', str(args.groups)]
     common += ['--control-cache', str(args.control_cache or folder.parent / 'controls')]
     common += ['--temperature', str(args.temperature)]
+    if audit:
+        common.append('--run-audit')
     # Manual windows can multiply the number of legal decisions per turn.
     # Match the native policy horizon across the whole development panel.
     if args.manual and not confirm:
@@ -106,7 +111,7 @@ def run(args):
             print(f'Finished {opponent}', flush=True)
     report = evaluate(read_rows(files), games=games, final=confirm, details=True)
     if (report['settings']['checkpoint'] != identity['checkpoint'] or report['settings']['past'] != frozen
-            or report['settings'].get('profiles') != profiles):
+            or report['settings'].get('profiles') != profiles or report['settings'].get('run_audit', False) != audit):
         raise ValueError('A pilot changed relative to the original plan')
     (folder / 'report.json').write_text(json.dumps(report, indent=2, allow_nan=False), encoding='utf8')
     if 'capped_nonwins' in report:
@@ -139,6 +144,7 @@ def arguments(argv=None):
     parser.add_argument('--generator', type=Path)
     parser.add_argument('--deals', help='repeat a prefix on the development field')
     parser.add_argument('--confirm', action='store_true', help='consume the independent confirmation field')
+    parser.add_argument('--run-audit', action='store_true', help='retain Runner opportunities in dev game results')
     parser.add_argument('--compact', action='store_true',
                         help='evaluate a compact challenger on manual development deals against full-v2 Past')
     for name in ('routes', 'sample', 'manual', 'selective', 'binary', 'profile', 'headless', 'deterministic'):
