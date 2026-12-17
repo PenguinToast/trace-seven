@@ -99,6 +99,15 @@ def _refine(batch, requests, net, answers, memory):
         chunk = leaves[start:start + 256]
         hidden = torch.stack([memory[batch[i]['i'], batch[i]['side']] if leaf['same'] else zero
                               for i, leaf in chunk])
+        # For each hypothetical choice, advance only the leaf seat's GRU
+        # through its forced inputs. Stack allocated a private copy per leaf.
+        paths = [leaf.get('forced', ()) for _, leaf in chunk]
+        for depth in range(max(map(len, paths))):
+            active = [j for j, path in enumerate(paths) if depth < len(path)]
+            inputs = batch_rows([words(paths[j][depth]) for j in active], net.device, net.spec)
+            indices = torch.tensor(active, device=net.device)
+            _, _, _, updated = net(*inputs, hidden=hidden.index_select(0, indices))
+            hidden.index_copy_(0, indices, updated.to(hidden.dtype))
         rows = [words(leaf['row']) for _, leaf in chunk]
         _, value, _, _ = net(*batch_rows(rows, net.device, net.spec), hidden=hidden)
         estimates.extend(v if leaf['same'] else -v for (_, leaf), v in zip(chunk, value.tolist(), strict=True))
