@@ -99,7 +99,8 @@ class CeilingTest(unittest.TestCase):
             path = Path(tmp) / 'timeline.json'
             sampler.timeline(path)
             self.assertEqual(profile.call_args.kwargs['activities'], [torch.profiler.ProfilerActivity.CPU])
-            self.assertEqual(mark.call_count, 2)
+            self.assertEqual([call.args[0] for call in mark.call_args_list],
+                             ['ProfilerStep#0', 'queue.submit', 'queue.submit'])
             profile.return_value.__enter__.return_value.export_chrome_trace.assert_called_once_with(str(path))
             path.write_bytes(b'original')
             with self.assertRaises(FileExistsError):

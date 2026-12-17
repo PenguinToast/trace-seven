@@ -1,4 +1,5 @@
 """Single-policy inference for validated native driver frames."""
+from contextlib import nullcontext
 from struct import Struct
 from time import perf_counter
 
@@ -8,6 +9,7 @@ import torch
 from model import STATE, batch_rows
 
 
+_NO_TRACE = nullcontext()
 _COUNTS = Struct('<hh')
 _SEAT = {'corp': 0, 'runner': 1}
 
@@ -25,6 +27,7 @@ class Forward:
             raise ValueError('Expected a positive game count')
         self.model, self.graphs = model, graphs
         self.games, self.optimized = games, optimized
+        self.profile = False
         self.shape = (0, 0, 0)
         self.pack_s = self.forward_s = 0.
         self.upload_bytes = 0
@@ -86,32 +89,35 @@ class Forward:
         start = perf_counter()
         if not batch:
             raise ValueError('Expected a nonempty native batch')
-        slots = [2 * x['i'] + _SEAT[x['side']] for x in batch]
-        if min(slots) < 0 or max(slots) >= 2 * self.games or len(set(slots)) != len(slots):
-            raise ValueError('Invalid or duplicate game seat')
-        if self.optimized:
-            inputs, index = self._pack(batch, slots)
-            hidden = self._history.index_select(0, index)
-        else:
-            rows = [np.frombuffer(x['row'], dtype='<i2') for x in batch]
-            inputs = batch_rows(rows, self.model.device, self.model.spec)
-            self.upload_bytes += sum(x.numel() * x.element_size() for x in inputs)
-            hidden = torch.stack([self._memory.get(s, self._zero) for s in slots])
-        self.shape = len(batch), inputs[1].size(1), inputs[2].size(1)
+        with torch.profiler.record_function('queue.pack') if self.profile else _NO_TRACE:
+            slots = [2 * x['i'] + _SEAT[x['side']] for x in batch]
+            if min(slots) < 0 or max(slots) >= 2 * self.games or len(set(slots)) != len(slots):
+                raise ValueError('Invalid or duplicate game seat')
+            if self.optimized:
+                inputs, index = self._pack(batch, slots)
+                hidden = self._history.index_select(0, index)
+            else:
+                rows = [np.frombuffer(x['row'], dtype='<i2') for x in batch]
+                inputs = batch_rows(rows, self.model.device, self.model.spec)
+                self.upload_bytes += sum(x.numel() * x.element_size() for x in inputs)
+                hidden = torch.stack([self._memory.get(s, self._zero) for s in slots])
+            self.shape = len(batch), inputs[1].size(1), inputs[2].size(1)
         ready = perf_counter()
         self.pack_s += ready - start
-        with torch.autocast(self.model.device.type, dtype=torch.bfloat16, enabled=bf16):
-            logits, value, _, after = (self.graphs or self.model)(*inputs, hidden=hidden)
-        if self.optimized:
-            self._history.index_copy_(0, index, after)
-        else:
-            self._memory.update(zip(slots, after.unbind(), strict=True))
+        with torch.profiler.record_function('queue.submit') if self.profile else _NO_TRACE:
+            with torch.autocast(self.model.device.type, dtype=torch.bfloat16, enabled=bf16):
+                logits, value, _, after = (self.graphs or self.model)(*inputs, hidden=hidden)
+            if self.optimized:
+                self._history.index_copy_(0, index, after)
+            else:
+                self._memory.update(zip(slots, after.unbind(), strict=True))
         return logits, value, hidden, ready
 
     @torch.inference_mode()
     def run(self, batch):
         logits, value, _, ready = self.step(batch, bf16=self.graphs is not None)
         # The blocking copy also makes the host staging area safe to reuse.
-        scores = torch.cat((logits.float(), value[:, None]), dim=1).cpu().numpy()
+        with torch.profiler.record_function('queue.wait') if self.profile else _NO_TRACE:
+            scores = torch.cat((logits.float(), value[:, None]), dim=1).cpu().numpy()
         self.forward_s += perf_counter() - ready
         return scores

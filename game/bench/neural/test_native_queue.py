@@ -105,6 +105,18 @@ class NativeQueueTests(unittest.TestCase):
         self.assertFalse(dense._memory)
         self.assertEqual(a['scores'], b['scores'])
 
+    def test_profile_frames_follow_cohort_retirement_and_sample_the_first_drain(self):
+        from native_queue import profile_windows, cohort_sizes
+        def wave(*lengths):
+            return SimpleNamespace(width=2, deals=[SimpleNamespace(choices=[0]*n) for n in lengths])
+        queues = [wave(4, 1), wave(2, 2), wave(1, 2)]
+        self.assertEqual(cohort_sizes(queues, 2), [2, 2, 1, 2, 1, 1, 2, 1])
+        sizes = [384]*15 + [140]*25 + [32]*8 + [5]*70 + [384]*22
+        self.assertEqual(profile_windows(sizes, True), (6, 23, 40))
+        self.assertEqual(profile_windows(sizes, False), (6,))
+        self.assertRaises(ValueError, profile_windows, [16]*26, True)
+        self.assertRaises(ValueError, profile_windows, [16]*13, False)
+
     def test_simultaneous_refills_and_final_long_game(self):
         self.assertEqual(dispatch([2, 2, 1, 5, 1], 2), [2, 2, 2, 2, 1, 1, 1])
         self.assertEqual(dispatch([3, 1, 4], 8), [3, 2, 2, 1])
