@@ -1,0 +1,417 @@
+"""Fixed-action native scaling study. No new training data or checkpoint updates.
+
+All modes visit the same ordered set of archived games. Each queue is
+independent. A second cohort overlaps the simulator with the other cohort's
+forward pass, in a deterministic round robin. The policy never sees a future
+action. Only the driver holds the scripted responses.
+"""
+import argparse
+from collections import Counter
+from contextlib import contextmanager, ExitStack
+from dataclasses import dataclass
+import heapq
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from time import perf_counter, process_time
+
+import numpy as np
+import torch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from collect import positive
+from inference import RolloutGraphs, estimate_shapes
+from model import load, TEXT_PROFILE
+from native import Driver, POLICY_LIMIT, SEATS, manual_schema, schedules
+from native_audit import _verify
+from panel import digest
+
+try:
+    import psutil
+except ImportError:
+    psutil = None
+
+
+@dataclass(frozen=True)
+class Deal:
+    seed: str
+    pair: list
+    choices: list
+    expected: dict
+
+
+PROFILE = dict(forced_passes=True, live_ice=True, subroutines=True, captions=True, mode='policy', warmup=0)
+
+
+def archive(folder):
+    args = json.loads((folder / 'args.json').read_bytes())
+    path = folder.parent / 'workload.json'
+    ck = folder.with_suffix('.pt')
+    if (args['profile'] != TEXT_PROFILE + '-pass' or not args['stream_audit'] or args['transfer']
+            or args['checkpoint_sha256'] != digest(ck) or args['workload_sha256'] != digest(path)
+            or args['iterations'] <= 0 or folder.name not in ('scratch', 'imitation')):
+        raise ValueError('Expected original audited compact 5 self-play')
+    rounds = schedules(json.loads(path.read_bytes()), args['iterations'], args['parallel'])
+    deals = []
+    for index, plan in enumerate(rounds):
+        file = folder / f'{index:04d}.json'
+        if json.loads(file.read_bytes()) != dict(plan, **PROFILE):
+            raise ValueError('Original registrations changed')
+        audit = json.loads(file.with_suffix('.audit.json').read_bytes())
+        choices = json.loads(file.with_suffix('.choices.json').read_bytes())
+        if (not audit['streamed'] or not set(audit['disputed']) <= set(audit['replayed'])
+                or len(choices) != plan['games']):
+            raise ValueError('Missing audit')
+        for i, (pair, seq, row) in enumerate(zip(plan['pairs'], choices, audit['checked'], strict=True)):
+            if (row['deal'] != i or row['winner'] not in SEATS or not seq
+                    or len(seq) + row['passes'] != row['steps'] or not 0 <= row['passes'] < row['steps'] <= POLICY_LIMIT
+                    or len(bytes.fromhex(row['digest'])) != 32):
+                raise ValueError('Bad terminal or incomplete trace')
+            deals.append(Deal(f"{plan['seed']}/{i}", pair, seq, row))
+    return deals, ck
+
+
+@dataclass
+class Queue:
+    begin: int
+    deals: list
+    width: int
+    workload: Path
+    seeds: Path
+
+
+def plan_queues(parent, deals, depth, slots):
+    """Never mix, repeat or omit a deal when changing queue depth."""
+    if not deals or min(slots, depth) <= 0 or len(deals) % depth:
+        raise ValueError('Use a whole number of equal queues')
+    width = min(depth, slots)
+    queues = []
+    for i in range(0, len(deals), depth):
+        items = deals[i:i+depth]
+        job = Queue(i, items, width, parent/f'{i}.json', parent/f'{i}.seeds.json')
+        spec = dict(seed='frozen-replay', games=depth, parallel=width, pairs=[d.pair for d in items], **PROFILE)
+        job.workload.write_text(json.dumps(spec), encoding='utf8')
+        job.seeds.write_text(json.dumps([d.seed for d in items]), encoding='utf8')
+        queues.append(job)
+    return queues
+
+
+@contextmanager
+def actor(exe, job, threads):
+    lineups = [dict(index=i, corp='net', runner='net') for i in range(len(job.deals))]
+    env = dict(os.environ, TRACE7_POLICY_THREADS=str(threads))
+    with subprocess.Popen([exe, 'replay-policy', job.workload, job.seeds], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, env=env) as proc:
+        sim = Driver(proc, lineups, job.width, True, shadow=True, live_ice=True, subroutines=True, captions=True)
+        try:
+            sim.monitor = psutil.Process(proc.pid) if psutil else None
+            sim.cpu = None
+            yield sim
+            if sim.remaining[0] or sim.pending:
+                raise RuntimeError('Incomplete queue')
+            proc.stdin.close()
+            if proc.stdout.read(1) or proc.wait() != 0:
+                raise RuntimeError('Simulator did not close cleanly')
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+
+
+def statistics(sizes):
+    hist = Counter(sizes)
+    return dict(calls=len(sizes), rows=sum(sizes), mean=float(np.mean(sizes)), median=float(np.median(sizes)),
+                below_64=sum(n for k, n in hist.items() if k < 64), histogram=dict(sorted(hist.items())))
+
+
+def dispatch(lengths, slots):
+    """Lengths must be available offline. Never reorder jobs by duration."""
+    left = list(lengths)
+    if not left or min(left) < 1 or slots < 1:
+        raise ValueError('Need positive lengths and slots')
+    ends = left[:slots]
+    heapq.heapify(ends)
+    for n in left[slots:]:
+        heapq.heapreplace(ends, ends[0] + n)
+    events = Counter(ends)
+    sizes, current, live = [], 0, len(ends)
+    for tick in sorted(events):
+        sizes.extend([live] * (tick - current))
+        live -= events[tick]
+        current = tick
+    return sizes
+
+
+def canonical(frames, total):
+    """Compare model predictions at the same (game, decision) after timing."""
+    # Store one flat vector per menu, indexed in game-major order. Group
+    # exact-width rows for vectorized comparison independent of padding.
+    values = np.empty(total, dtype=np.float32)
+    counts = np.zeros(total, dtype=np.int32)
+    for indices, sizes, scores in frames:
+        if (scores.ndim != 2 or len(scores) != len(indices) or scores.shape[1] != max(sizes) + 1
+                or not np.isfinite(scores[:, -1]).all()):
+            raise ValueError('Invalid values or output size')
+        counts[indices] = sizes
+        values[indices] = scores[:, -1]
+    if (counts < 1).any() or sum(len(f[0]) for f in frames) != total:
+        raise ValueError('Incomplete prediction coverage')
+    offsets = np.cumsum(counts, dtype=np.int64) - counts
+    logits = np.empty(int(counts.sum()), dtype=np.float32)
+    for indices, sizes, scores in frames:
+        cols = np.arange(scores.shape[1] - 1)
+        mask = cols < np.asarray(sizes)[:, None]
+        data = scores[:, :-1]
+        if not np.isfinite(data[mask]).all() or not np.isneginf(data[~mask]).all():
+            raise ValueError('A menu changed')
+        logits[(offsets[indices, None] + cols)[mask]] = data[mask]
+    sha = hashlib.sha256(counts.tobytes())
+    sha.update(values.tobytes())
+    sha.update(logits.tobytes())
+    return sha.hexdigest(), counts, values, logits
+
+
+def differences(old, new):
+    digest0, counts, v, logits = old
+    digest1, other, w, after = new
+    if not np.array_equal(counts, other):
+        raise ValueError('Changed legal actions')
+    offsets = counts.cumsum() - counts
+    changed, tv = 0, 0.
+    for n in np.unique(counts[counts > 1]):
+        ix = offsets[counts == n, None] + np.arange(n)
+        def probs(data):
+            rows = data[ix].astype(np.float64)
+            p = np.exp(rows - rows.max(1, keepdims=True))
+            return p / p.sum(1, keepdims=True)
+        a, b = probs(logits), probs(after)
+        changed += int((a.argmax(1) != b.argmax(1)).sum())
+        tv += float(np.abs(a-b).sum()) / 2
+    return dict(exact=digest0 == digest1, changed=changed, mean_tv=tv/max(1, int((counts > 1).sum())),
+                max_value_difference=float(np.abs(v-w).max()))
+
+@torch.inference_mode()
+def execute(queues, exe, threads, cohorts=1, forward=None, sample=None, timeline=None):
+    if not 1 <= cohorts <= len(queues) or threads < cohorts or threads % cohorts:
+        raise ValueError('Need a positive and equal number of threads per cohort')
+    lengths = [len(d.choices) for q in queues for d in q.deals]
+    starts = np.cumsum(lengths) - lengths
+    frames, sizes, shapes = [], [], []
+    read_s = send_s = 0.
+    choices = incoming = outgoing = 0
+    dispatch_hash = hashlib.sha256()
+    begins, cpu = [], []
+    peak = 0
+    gpu = forward is not None and forward.model.device.type == 'cuda'
+    if gpu:
+        torch.cuda.synchronize()
+        torch.cuda.reset_peak_memory_stats()
+    host_start = process_time()
+    start = perf_counter()
+    for i in range(0, len(queues), cohorts):
+        with ExitStack() as stack:
+            jobs = [(q, stack.enter_context(actor(exe, q, threads//cohorts))) for q in queues[i:i+cohorts]]
+            active = list(jobs)
+            while active:
+                for job, sim in active:
+                    before = perf_counter()
+                    reply = sim.receive(0)
+                    read_s += perf_counter() - before
+                    for r in reply['results']:
+                        j = r['i']
+                        deal = job.deals[j]
+                        if r['winner'] is None or sim.trace[j] != deal.choices:
+                            raise ValueError(f'Unfinished or changed game {deal.seed}')
+                        _verify(deal.expected['deal'], deal.expected, r, sim.hashes[j].hexdigest())
+                    batch = reply['batch']
+                    if not batch:
+                        continue
+                    n = len(batch)
+                    # Driver validates metadata and digests with queue-local indices.
+                    # The recurrent state table uses global indices across queues.
+                    for x in batch:
+                        x['i'] += job.begin
+                    sizes.append(n)
+                    incoming += sum(len(x['row']) for x in batch)
+                    menus = [m for _, m in sim.pending]
+                    choices += sum(k > 1 for k in menus)
+                    order = np.fromiter((int(starts[job.begin+j]) + len(sim.trace[j]) for j, _ in sim.pending),
+                                        count=n, dtype=np.int64)
+                    dispatch_hash.update(n.to_bytes(4, 'little'))
+                    dispatch_hash.update(order)
+                    if sample is not None:
+                        sample.observe(batch)
+                    if forward is not None:
+                        scores = forward.run(batch)
+                        shapes.append(forward.shape)
+                        outgoing += scores.nbytes
+                        frames.append((order, menus, scores))
+                    # Last successful sample before the process closes.
+                    if sim.monitor and (len(sizes) % 128 < cohorts or sim.remaining[0] == 1):
+                        try:
+                            t = sim.monitor.cpu_times()
+                            sim.cpu = t.user + t.system
+                        except psutil.Error:
+                            sim.monitor = None
+                    if timeline is not None:
+                        timeline.step()
+                    before = perf_counter()
+                    answers = [job.deals[j].choices[len(sim.trace[j])] for j, _ in sim.pending]
+                    sim.send(0, answers)
+                    send_s += perf_counter() - before
+                active = [(q, sim) for q, sim in active if sim.remaining[0]]
+            for job, sim in jobs:
+                begins.append(job.begin)
+                cpu.append(sim.cpu)
+                if sim.trace != [d.choices for d in job.deals]:
+                    raise ValueError('Queue transcript changed')
+    if gpu:
+        torch.cuda.synchronize()
+        peak = torch.cuda.max_memory_allocated() // 2**20
+    wall = perf_counter() - start
+    driver_cpu = process_time() - host_start
+    if begins != [q.begin for q in queues] or sum(sizes) != sum(lengths):
+        raise ValueError('Incomplete queue schedule')
+    stats = statistics(sizes)
+    expected = statistics([n for q in queues for n in dispatch([len(d.choices) for d in q.deals], q.width)])
+    if stats != expected:
+        raise ValueError('Refill pattern did not match archived lengths')
+    report = dict(verified=len(lengths), wall_s=wall, driver_cpu_s=driver_cpu, read_s=read_s, send_s=send_s, payload_bytes=incoming,
+                  scores_bytes=outgoing, decisions=choices, decisions_s=choices/wall, games_s=len(lengths)/wall,
+                  rows_s=sum(sizes)/wall, dispatch=dispatch_hash.hexdigest(), peak_MiB=peak, **stats)
+    if None not in cpu:
+        report.update(sim_cpu_lower_s=sum(cpu), host_cores_lower=(sum(cpu)+driver_cpu)/wall)
+    if forward is None:
+        return report, None
+    tensors = canonical(frames, sum(sizes))
+    report.update(scores=tensors[0], upload_bytes=forward.upload_bytes, pack_s=forward.pack_s,
+                  forward_s=forward.forward_s, shapes=estimate_shapes(shapes, compact=True))
+    if timeline is not None:
+        report['profiled'] = True
+    return report, tensors
+
+
+def emit(**row):
+    print(json.dumps(row, allow_nan=False), flush=True)
+
+
+def run(args):
+    deals, ck = archive(args.lane)
+    if args.games:
+        if args.games > len(deals):
+            raise ValueError('Too few games')
+        deals = deals[:args.games]
+    if any(len(deals) % depth for depth in args.depths):
+        raise ValueError('Choose depths dividing the number of games')
+    emit(stage='source', profile=TEXT_PROFILE+'-pass', lane=args.lane.name, games=len(deals),
+         source=digest(ck), binary=digest(args.exe), threads=args.threads, torch=str(torch.__version__),
+         hardware=torch.cuda.get_device_name() if args.device == 'cuda' and 'forecast' not in args.modes else 'cpu',
+         evidence=hashlib.sha256(json.dumps([[d.seed, d.expected] for d in deals], sort_keys=True).encode()).hexdigest())
+    torch.set_num_threads(2)
+    torch.use_deterministic_algorithms(True)
+    torch.set_float32_matmul_precision('high')
+    model = graphs = None
+    if set(args.modes) - {'sim', 'forecast'}:
+        from native_forward import Forward
+        from ceiling import Frames
+        spec = manual_schema(args.runtime, True, True, True, True)
+        model, record = load(ck, spec, args.device)
+        if record['metadata'].get('teacher_free') is not (args.lane.name == 'scratch'):
+            raise ValueError('Wrong lineage')
+        del record
+        model.eval()
+        if args.device == 'cuda':
+            graphs = RolloutGraphs(model, True, compact=True)
+    reference = None
+    seen = set()
+    for depth in args.depths:
+        for slots in args.slots:
+            width = min(depth, slots)
+            if (depth, width) in seen:
+                continue
+            seen.add((depth, width))
+            key = dict(depth=depth, slots=width, queues=len(deals)//depth)
+            if 'forecast' in args.modes:
+                lengths = [len(d.choices) for d in deals]
+                sizes = [n for j in range(0, len(deals), depth) for n in dispatch(lengths[j:j+depth], width)]
+                emit(stage='forecast', **key, **statistics(sizes))
+                continue
+            with TemporaryDirectory() as tmp:
+                queues = plan_queues(Path(tmp), deals, depth, width)
+                if 'ceiling' in args.modes:
+                    sample = Frames(model, graphs, count=args.frames, seed=17)
+                    execute(queues, args.exe, args.threads, sample=sample)
+                    emit(stage='ceiling', **key, **sample.measure(repeat=args.ceiling_repeat))
+                matched = {}
+                for cohort in args.cohorts:
+                    if cohort > len(queues):
+                        continue
+                    modes = [m for m in args.modes if m != 'ceiling']
+                    for step in range(args.repeat+1):
+                        for mode in (reversed(modes) if step % 2 else modes):
+                            forward = (None if mode == 'sim' else
+                                       Forward(model, graphs, len(deals), optimized=mode == 'packed'))
+                            row, scores = execute(queues, args.exe, args.threads, cohort, forward)
+                            if scores is not None:
+                                if reference is None:
+                                    reference = scores
+                                row.update(differences(reference, scores))
+                                if graphs:
+                                    row.update(captured=len(graphs.entries), oom=sorted(graphs.oom))
+                            dispatch_key = row['dispatch']
+                            if matched.setdefault(('order', cohort), dispatch_key) != dispatch_key:
+                                raise ValueError('Dispatch changed between repeats or packing modes')
+                            if scores is not None and matched.setdefault('hash', scores[0]) != scores[0]:
+                                raise ValueError('A repeat, alternate packing or cohort changed the same batch outputs')
+                            emit(stage=mode, **key, cohorts=cohort, trial=step, cold=not step, **row)
+                            del scores, forward
+                if args.timeline is not None:
+                    trace(args, queues, model, graphs, len(deals))
+
+
+def trace(args, queues, model, graphs, games):
+    from native_forward import Forward
+    mode = 'packed' if 'packed' in args.modes else 'dense'
+    forward = Forward(model, graphs, games, optimized=mode == 'packed')
+    activities = [torch.profiler.ProfilerActivity.CPU]
+    if args.device == 'cuda':
+        activities.append(torch.profiler.ProfilerActivity.CUDA)
+    with torch.profiler.profile(activities=activities, schedule=torch.profiler.schedule(
+            wait=4, warmup=2, active=8, repeat=1),
+            on_trace_ready=lambda p: p.export_chrome_trace(str(args.timeline))) as profiler:
+        row, _ = execute(queues, args.exe, args.threads, args.cohorts[0], forward, timeline=profiler)
+    if not args.timeline.is_file():
+        # A short or partial trace cannot show all requested frames.
+        raise ValueError('Too few frames for profile')
+    emit(stage='profile', timeline=str(args.timeline), mode=mode, verified=row['verified'])
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('lane', type=Path)
+    p.add_argument('--exe', type=Path, required=True)
+    p.add_argument('--runtime', default='node')
+    p.add_argument('--device', choices=['cpu', 'cuda'], default='cuda')
+    p.add_argument('--games', type=positive)
+    p.add_argument('--depths', type=positive, nargs='+', default=[432,864,1728,3456])
+    p.add_argument('--slots', type=positive, nargs='+', default=[384,512,1024])
+    p.add_argument('--threads', type=positive, default=6)
+    p.add_argument('--cohorts', type=positive, nargs='+', default=[1])
+    p.add_argument('--modes', nargs='+', choices=['forecast','sim','ceiling','dense','packed'], default=['forecast'])
+    p.add_argument('--repeat', type=int, default=1, help='Warm passes after the first')
+    p.add_argument('--frames', type=positive, default=24)
+    p.add_argument('--ceiling-repeat', type=positive, default=8)
+    p.add_argument('--timeline', type=Path)
+    opts = p.parse_args()
+    if (opts.repeat < 0 or len(set(opts.modes)) != len(opts.modes)
+            or ('forecast' in opts.modes and len(opts.modes) > 1)
+            or any(c > opts.threads or opts.threads % c for c in opts.cohorts)):
+        p.error('Use forecast alone, positive thread shares and nonnegative repeat count')
+    if opts.timeline and (opts.timeline.exists() or not set(opts.modes) & {'dense','packed'}
+                          or len(opts.depths)*len(opts.slots)*len(opts.cohorts) != 1):
+        p.error('Use a new trace path with a single integrated configuration')
+    os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
+    run(opts)
