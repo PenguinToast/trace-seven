@@ -1536,3 +1536,16 @@ The first 16,384 additional Scratch games all finished, including 2,937,615 lear
 | Runner | 58 → 55 | 61 → 72 | 83 → 81 | 202 → 208 | +1.4 [−4.5, +7.3] | 30 → 33 | +2.1 [−6.0, +10.2] |
 
 Hard's matched control won 339 and 284 transfer games, and 88 and 56 games against itself. The gain against Guarded was 11 wins in each seat. Little changed against Medium or Hard. Keep the current allocation and the Imitation rate trials. This interval is too uncertain to show broad improvement.
+
+### Imitation learning rate, first repeat
+
+Three independent 4,096-game continuations from the same Imitation 131,072 model and optimizer. The check in `lr_study.repeat` confirmed identical first-rollout hashes (`849d7507…`), parent, controls and deck assignments. The values below label the current rate 1×, corresponding to the trainer's Imitation scale 2. The two higher rates use scales 6 and 12. All 144 development deals per rival use both seats. Transfer combines Medium, Guarded and the reserved frozen network. Report Hard separately.
+
+| Rate | Training seconds | Final KL in each 2,048-game block | Transfer Corp /432 | Runner /432 | Hard Corp /144 | Runner /144 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Parent | — | — | 263 | 271 | 65 | 38 |
+| 1× | 308.09 | .00068, .00066 | 276 | 255 | 57 | 52 |
+| 3× | 320.70 | .00203, .00198 | 271 | 265 | 58 | 53 |
+| 6× | 360.06 | .00487, .00385 | 278 | 253 | 48 | 52 |
+
+The optimizer moved the policy more at higher rates. Transfer gains against 1× at 3× were −1.2 points for Corp (paired 95% interval −6.4 to +4.1) and +2.3 for Runner (−2.6 to +7.2). At 6× the changes were +0.5 and −0.5 points respectively. All four Hard intervals against 1× also include zero. The time differences include competing CPU work. Keep the second training repeat and the Scratch allocation unchanged. No confirmation decisions used.
