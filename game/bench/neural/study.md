@@ -835,3 +835,24 @@ This measures how the existing weights tolerate a changed representation. Newly 
 Manual development panels now use the same 6,000-step budget as native play for both seats, opponents and controls. The log records that budget. Keep the earlier 3,000-step limit on ordinary panels. Scorecards reject a capped result whose recorded budget differs from the panel or a cap on any control or confirmation game. The existing 0.5% ceiling on capped development games still applies.
 
 The first 24-deal comparison stopped at the compact 2 Scratch panel. One of 192 live games hit 3,000 steps. A single-worker diagnostic replay on deal 7 with Medium as Corp reached deck exhaustion on turn 29 after 3,601 steps. The Runner used 31 of 32 clicks on turns 21 through 28 to run Archives. Access and ordering prompts consumed 1,503 of the first 3,000 steps. The diagnostic result is separate from the comparison. Rerun the **whole** experiment in a fresh folder with the same `--deals profiles-a` and new shared controls.
+
+### Single Runner switch results
+
+For each of the 65,536 policies, each scope used 512 pairs of varied self-play games. The last 256 pairs were reserved for evaluating whether to switch once. Unchanged games count toward the denominator.
+
+| Lane | Switch type | Test switches | Wins gained | Wins lost | Change in points |
+|---|---|---:|---:|---:|---:|
+| Scratch | Install | 36 | 4 | 3 | +0.39 |
+| Scratch | Break | 33 | 1 | 3 | −0.78 |
+| Scratch | Commit | 127 | 2 | 7 | −1.95 |
+| Imitation | Install | 40 | 9 | 3 | +2.34 |
+| Imitation | Break | 51 | 7 | 10 | −1.17 |
+| Imitation | Commit | 117 | 17 | 17 | 0.00 |
+
+The imitation install result is worth revisiting with a longer plan and more deals. Its paired bootstrap interval is [0.00, +5.08] percentage points. Intervals for break and commit were [−4.30, +1.95] and [−4.30, +4.69]. Scratch had too few discordant test pairs for intervals. No rule is being added to the policy.
+
+### Runner action frequency in manual self-play
+
+On the 96 audited `shadow-a` deals per frozen learner at 65,536, the compact 3 policy skipping sole Continue spent 9,706 of 25,880 Scratch Runner inferences on access or ordering during Archives runs (37.5%). Imitation used 1,230 of 33,652 (3.7%). Of 3,632 Scratch basic runs, 1,012 went to Archives. Imitation made 29 of 1,536 there. Scratch immediately repeated that run in the same turn 188 times, Imitation zero. In 108 Scratch repeats the preceding breach had already seen the same face-up Archives, the Runner left every card and the tracked public board, hand, credits, points and tags were unchanged after spending a click. Other effects and private information can still matter. With the same deals on compact 2 the two access fractions were 31.6% and 3.7%. Both sides of each match shared a checkpoint, so these are within-lane behaviors.
+
+The other extreme is frequent decisions outside encounters to pass or pump a breaker. In compact 3 the Imitation Runner had 16,918 of these in 30,743 decisions with alternatives, and chose to pump 54 times. Scratch had 1,792 in 17,836. Preserve all such legal windows. Compare actor credit assignment and the amount of history represented per training sequence.

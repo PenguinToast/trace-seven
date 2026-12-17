@@ -1,0 +1,108 @@
+"""Check protocol, attribution and shutdown with real one-line pipe workers."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from native_audit import StreamAudit, audit_games
+
+
+# The subprocess knows only the order of the buttons it was told to press.
+# Use the same command substitution for both reference and streaming drivers.
+WORKER = """
+import json, sys
+for line in sys.stdin:
+    item = json.loads(line)
+    assert set(item) == {"deal", "choices", "complete"} and item["complete"] is True
+    deal, choices = item["deal"], item["choices"]
+    if MODE == "missing":
+        sys.exit(0)
+    if MODE == "blocked" and deal == 0:
+        sys.stdin.read()
+        sys.exit(0)
+    reply = dict(deal=deal, steps=len(choices)+1, passes=1, winner="corp",
+                 digest=",".join(map(str, choices)))
+    if MODE == "blocked":
+        reply["deal"] = 0
+    print(json.dumps(reply), flush=True)
+if MODE == "extra":
+    print("{}")
+if MODE == "failed":
+    sys.exit(3)
+"""
+
+
+class StreamingTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / 'workload.json'
+        self.path.write_text('{"games":3}', encoding='utf8')
+        self.results = [dict(i=i, winner='corp', steps=3, forced_passes=1) for i in range(3)]
+        self.choices = [[2, i] for i in range(3)]
+        self.digests = ['2,0', '2,1', '2,2']
+        self.inputs = self.results, self.choices, self.digests
+
+    def worker(self, mode='ok'):
+        script = f'MODE = {mode!r}\n' + WORKER
+        return patch('native_audit.sim_command', return_value=[sys.executable, '-u', '-c', script, 'sim.ts'])
+
+    def submit(self, audit):
+        # A lagging original ID arrives last after a whole-game retry.
+        for i in (2, 0, 1):
+            audit.submit(i, self.choices[i])
+
+    def test_out_of_order_complete_games_match_reference_in_deal_order(self):
+        with self.worker():
+            expected = audit_games(self.path, 'node', 2, *self.inputs)
+            with StreamAudit(self.path, 'node', 2) as audit:
+                self.submit(audit)
+                self.assertEqual(audit.finish(*self.inputs), expected)
+                self.assertRaises(RuntimeError, audit.submit, 0, [1])
+
+    def test_missing_unknown_and_duplicate_deals_cannot_fill_slots(self):
+        with self.worker(), self.assertRaisesRegex(ValueError, 'Missing submitted'):
+            with StreamAudit(self.path, 'node', 1) as audit:
+                audit.submit(0, self.choices[0])
+                for deal in (0, -1, 3):
+                    self.assertRaises(ValueError, audit.submit, deal, [1])
+                audit.finish(*self.inputs)
+
+    def test_never_accept_changes_to_sent_choices_workload_or_hash(self):
+        for field in ('choices', 'schedule', 'digest'):
+            with self.subTest(field=field), self.worker(), self.assertRaisesRegex(ValueError, field):
+                with StreamAudit(self.path, 'node', 1) as audit:
+                    self.submit(audit)
+                    if field == 'choices':
+                        self.choices[1][0] = 3
+                    elif field == 'schedule':
+                        self.path.write_text(json.dumps(dict(games=3, seed='other')), encoding='utf8')
+                    else:
+                        self.digests[0] = 'wrong'
+                    audit.finish(*self.inputs)
+            self.choices[1][0] = 2
+
+    def test_incomplete_response_extra_output_and_failure_after_last_reply(self):
+        for mode, failure in [('missing', ValueError), ('extra', ValueError), ('failed', subprocess.CalledProcessError)]:
+            with self.subTest(mode=mode), self.worker(mode), self.assertRaises(failure):
+                with StreamAudit(self.path, 'node', 1) as audit:
+                    self.submit(audit)
+                    audit.finish(*self.inputs)
+
+    def test_disagreement_stops_another_worker_waiting_on_its_pipe(self):
+        with self.worker('blocked'), self.assertRaisesRegex(ValueError, 'TS disagreement'):
+            with StreamAudit(self.path, 'node', 2) as audit:
+                for i in range(3):
+                    audit.submit(i, self.choices[i])
+                audit.finish(*self.inputs)
+        self.assertTrue(all(proc.poll() is not None for proc in audit._processes))
+
+    def test_no_silent_exit_or_unbounded_process_count(self):
+        with self.worker(), self.assertRaisesRegex(RuntimeError, 'without verification'):
+            with StreamAudit(self.path, 'node', 1):
+                pass
+        self.path.write_text('{"games":65}', encoding='utf8')
+        self.assertRaises(ValueError, StreamAudit, self.path, 'node', 65)
