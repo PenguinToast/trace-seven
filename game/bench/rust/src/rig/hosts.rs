@@ -40,96 +40,19 @@ pub(super) fn options(g: &Game, previous: Option<Site>, out: &mut Vec<Action>) {
     }
 }
 
-pub(super) fn target(
-    g: &Game,
-    id: CardId,
-    previous: Option<Site>,
-    a: Action,
-) -> Result<Site, &'static str> {
+pub(super) fn target(g: &Game, previous: Option<Site>, a: Action) -> Result<Site, &'static str> {
     let mut menu = Vec::new();
     options(g, previous, &mut menu);
     if g.side != Side::Runner || !menu.contains(&a) {
         return Err("Invalid ice host");
     }
-    let site = a.site.unwrap();
-    let ice = g.servers.get(site).unwrap();
-    if card(id).id == "hush" && ice.rezzed && !suppressible(ice.id) {
-        return Err("Unsupported suppression of active ice");
-    }
-    Ok(site)
+    Ok(a.site.unwrap())
 }
 
-// Only suppress hosts whose non-printed effects honor the attachment.
-// This includes the rez/pass listeners, dynamic strength and gained rows.
-pub(crate) fn suppressible(ice: CardId) -> bool {
-    card(ice).printed.subroutines_only
-        || matches!(
-            card(ice).id.as_str(),
-            "virtual_service_agent"
-                | "klevetnik"
-                | "akhet"
-                | "echo"
-                | "ezam"
-                | "wave"
-                | "boto"
-                | "biawak"
-                | "grubber"
-                | "paywall"
-                | "seraph"
-                | "funhouse"
-                | "anemone"
-                | "attini"
-                | "reverb"
-                | "vertigo"
-                | "valentao"
-                | "logjam"
-                | "colossus"
-                | "phoneutria"
-                | "ping"
-                | "hafrun"
-                | "flyswatter"
-                | "syailendra"
-                | "mestnichestvo"
-                | "congratulations"
-                | "m_i_c"
-                | "event_horizon"
-                | "stavka"
-                | "unsmiling_tsarevna"
-                | "palisade"
-                | "bathynomus"
-                | "tocsin"
-                | "capacitor"
-                | "scatter_field"
-                | "pharos"
-                | "afshar"
-                | "semak_samun"
-                | "envelopment"
-                | "winchester"
-                | "tree_line"
-                | "lamplighter"
-                | "lycian_multi_munition"
-                | "sandstone"
-                | "kessleroid"
-                | "hagen"
-                | "piranhas"
-                | "tatu_bola"
-                | "cloud_eater"
-                | "tributary"
-                | "engram_flush"
-                | "saisentan"
-                | "konjin"
-                | "jaguarundi"
-                | "starlit_knight"
-                | "ablative_barrier"
-                | "bran_1_0"
-                | "ansel_1_0"
-                | "ansel_2_0"
-                | "bumi_1_0"
-                | "hakarl_1_0"
-                | "tyr"
-                | "n_pot"
-                | "f2p"
-        )
+// Hush removes text on the host. It cannot suppress another card's
+// listener on this target or the host's own printed subroutines.
+pub(crate) fn suppressed(g: &Game, site: Site) -> bool {
+    attached(g, site, "hush")
 }
 
 pub(crate) fn attached(g: &Game, site: Site, name: &str) -> bool {
@@ -162,6 +85,34 @@ fn sole_hush(g: &Game, slot: usize) -> Option<Site> {
 pub(super) fn hush(g: &mut Game, slot: usize) -> Result<(), &'static str> {
     if let Some(site) = sole_hush(g, slot) {
         crate::encounter::suppression_changed(g, site, true)?;
+    }
+    Ok(())
+}
+
+/// Moving a program must update the old host and the new one. Either
+/// host can affect the current ice even during a different encounter.
+pub(super) fn rehost(g: &mut Game, i: usize, site: Site) -> Result<(), &'static str> {
+    if g.rig.pieces[i].host == Some(site) {
+        return Ok(());
+    }
+    let name = card(g.rig.pieces[i].id).id.as_str();
+    if matches!(name, "monkeywrench" | "chisel" | "hush") && crate::encounter::nested(g) {
+        return Err("Unsupported movement of hosted modifier in a nested encounter");
+    }
+    if name == "hush" {
+        if let Some(old) = sole_hush(g, i) {
+            crate::encounter::suppression_changed(g, old, false)?;
+        }
+        g.rig.pieces[i].host = Some(site);
+        return hush(g, i);
+    }
+    let p = &mut g.rig.pieces[i];
+    if let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut()) {
+        e.bonus -= contribution(p, e.site);
+        p.host = Some(site);
+        e.bonus += contribution(p, e.site);
+    } else {
+        p.host = Some(site);
     }
     Ok(())
 }
@@ -471,6 +422,37 @@ mod tests {
         assert_eq!(state(&g), (3, 2));
         crate::rig::remove_source(&mut g, 0);
         assert_eq!(state(&g), (5, 2));
+    }
+
+    #[test]
+    fn rime_modifies_other_ice_only_while_its_text_is_active() {
+        let mut g = crate::menu::test_game(Side::Runner, &[], 4, 10);
+        let server = &mut g.servers.sites[0];
+        server.ice.push(ice("rime", 1));
+        server.ice.push(ice("palisade", 2));
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        pass(&mut g, 4);
+        let strength = |g: &Game| {
+            let e = g.run.as_ref().unwrap().encounter.as_ref().unwrap();
+            let server = &g.servers.sites[0];
+            let current = crate::encounter::strength(e);
+            assert_eq!(e.site, ("hq", true, 1));
+            assert_eq!(current, server.ice_strength(g, 1, server.rime_bonus(g)));
+            current
+        };
+        let before = strength(&g);
+        for _ in 0..2 {
+            crate::rig::place(&mut g, id("hush").unwrap(), 0, Some(("hq", true, 0))).unwrap();
+            assert_eq!(strength(&g), before - 1);
+        }
+        crate::rig::remove_source(&mut g, 0);
+        assert_eq!(strength(&g), before - 1);
+        rehost(&mut g, 0, ("hq", true, 1)).unwrap();
+        assert_eq!(strength(&g), before);
+        rehost(&mut g, 0, ("hq", true, 0)).unwrap();
+        assert_eq!(strength(&g), before - 1);
+        crate::rig::remove_source(&mut g, 0);
+        assert_eq!(strength(&g), before);
     }
 
     #[test]

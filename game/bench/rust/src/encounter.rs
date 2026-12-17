@@ -50,6 +50,7 @@ pub struct Encounter {
     pub boosts: Vec<i16>,
     pub(crate) gained_types: u16,
     pub(crate) non_killer: bool,
+    pub(crate) gold_counted: u8,
     sorocaban_spent: bool,
     chosen: Option<Kind>,
     cloud_offered: bool,
@@ -406,6 +407,16 @@ pub(crate) fn suppression_changed(
     site: Site,
     suppressed: bool,
 ) -> Result<(), &'static str> {
+    // Rime modifies every ice on its server. This can change the strength
+    // of an encounter with a different host, without affecting its rows.
+    if g.servers
+        .get(site)
+        .is_some_and(|p| p.rezzed && card(p.id).id == "rime")
+        && let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut())
+        && e.site.0 == site.0
+    {
+        e.bonus += if suppressed { -1 } else { 1 };
+    }
     let Some(run) = g.run.as_ref() else {
         return Ok(());
     };
@@ -495,6 +506,7 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
         boosts: Vec::new(),
         gained_types: u16::from(p.extra.lycian_types),
         non_killer: false,
+        gold_counted: 0,
         sorocaban_spent: false,
         chosen: None,
         cloud_offered: false,
@@ -502,7 +514,7 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
         outer,
         reduction: 0,
         bonus: g.run.as_ref().unwrap().strength_bonus(p.instance)
-            + server.rime_bonus()
+            + server.rime_bonus(g)
             + server.ice_bonus(g, site.2),
         pending: Pending::None,
     });

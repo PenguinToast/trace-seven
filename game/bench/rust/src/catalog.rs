@@ -68,7 +68,6 @@ pub struct Card {
 #[derive(Debug)]
 pub struct Printed {
     pub rows: u8,
-    pub subroutines_only: bool,
     pub trash_cost: bool,
 }
 
@@ -92,7 +91,6 @@ fn printed_rules<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Printed, D::E
     Ok(Printed {
         rows: u8::try_from(rows).map_err(serde::de::Error::custom)?,
         trash_cost: trash_cost(&text),
-        subroutines_only: rows > 0 && text.lines().filter(|s| !s.is_empty()).count() == rows,
     })
 }
 

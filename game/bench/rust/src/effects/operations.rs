@@ -1138,10 +1138,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 });
                 return Ok(());
             }
-            reanimate(g, a.contribution.ok_or("Missing install discount")?)?;
-            if g.phase == Phase::Identity {
-                return Ok(());
-            }
+            return reanimate(g, a.contribution.ok_or("Missing install discount")?);
         }
         "pivot" => {
             if let Some(i) = a.stack_slot {
@@ -1242,10 +1239,9 @@ fn reanimate(g: &mut Game, discount: i16) -> Result<(), &'static str> {
     if !(0..=10).contains(&discount) || install > g.credits[0] {
         return Err("Invalid reanimation discount");
     }
-    if card(id).id == "piranhas" {
-        return Err("Unsupported additional Piranhas reanimation cost");
+    if matches!(card(id).id.as_str(), "piranhas" | "valentao" | "bloop") {
+        return Err("Unsupported additional reanimation cost");
     }
-    servers::check_ice_rez(g, id)?;
     g.credits[0] -= install;
     g.discard[0].remove(i);
     g.reactions
@@ -1266,21 +1262,10 @@ fn reanimate(g: &mut Game, discount: i16) -> Result<(), &'static str> {
     // The install always stands. If the remaining discount cannot cover
     // the rez, the printed ability reveals only the new copy instead.
     let vovo = servers::roots::vovo_discount(g, g.servers.sites[s].id, true);
+    let site = (server, true, depth);
     let Some(cost) = servers::ice_fee(g, id, discount - 10 - vovo) else {
-        if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
-            return Err("Unsupported Hyoubu reveal on reanimation");
-        }
+        rez::reveal(g, site);
         return Ok(());
     };
-    g.credits[0] -= cost;
-    g.servers.sites[s].ice[depth].rezzed = true;
-    servers::after_ice_rez(g, (server, true, depth))?;
-    if g.phase != Phase::Effect {
-        return Err("Unsupported reanimation rez continuation");
-    }
-    if !card(id).subtypes.iter().any(|s| s == "liability") {
-        use crate::identity::editorial::{Resume, gain};
-        gain(g, Resume::Reanimation);
-    }
-    Ok(())
+    rez::start(g, site, cost, rez::Then::Publicity)
 }

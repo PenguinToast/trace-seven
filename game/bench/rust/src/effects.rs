@@ -7,6 +7,7 @@ pub(crate) mod breach;
 mod events;
 pub(crate) mod expend;
 pub(crate) mod operations;
+pub(crate) mod rez;
 pub(crate) use events::{
     after_cost, after_price, after_rigging, after_run_mode, after_scrounge, after_setup,
     after_success_tag, before_breach, begin_privileged, finish_aside, finish_dive,

@@ -354,6 +354,12 @@ pub(crate) fn rez_with(
         // A free install-and-rez waives additional costs too.
         return reveal_paid(g, site, 0, after);
     }
+    if matches!(after, AfterRez::Effect(_)) {
+        if c.kind == Kind::Asset && fee > 0 && grid_funds(g, site.0) > 0 {
+            return Err("Unsupported effect rez with grid funding");
+        }
+        return reveal_paid(g, site, fee, after);
+    }
     if c.id == "plutus" {
         return utility::plutus(g, site);
     }

@@ -144,10 +144,15 @@ impl Server {
         card(p.id).strength.unwrap_or(0) + self.ice_bonus(g, k) + rime + run
     }
 
-    pub(crate) fn rime_bonus(&self) -> i16 {
+    pub(crate) fn rime_bonus(&self, g: &Game) -> i16 {
         self.ice
             .iter()
-            .filter(|p| p.rezzed && card(p.id).id == "rime")
+            .enumerate()
+            .filter(|(i, p)| {
+                p.rezzed
+                    && card(p.id).id == "rime"
+                    && !crate::rig::hosts::suppressed(g, (self.id, true, *i))
+            })
             .count() as i16
     }
 
@@ -444,7 +449,7 @@ impl Servers {
             .iter()
             .enumerate()
             .map(|(i, s)| {
-                let rime = s.rime_bonus();
+                let rime = s.rime_bonus(g);
                 let row = |cards: &[Installed]| -> Value {
                     cards
                         .iter()
@@ -708,12 +713,11 @@ fn ice_price(
     extra: i16,
     installed: Option<(Site, &Installed)>,
 ) -> Option<i16> {
-    if !ice_rez_condition(g, id) {
+    let suppressed = installed.is_some_and(|(site, _)| crate::rig::hosts::suppressed(g, site));
+    if !suppressed && !ice_rez_condition(g, id) {
         return None;
     }
     let c = card(id);
-    let suppressed =
-        installed.is_some_and(|(site, _)| crate::rig::hosts::attached(g, site, "hush"));
     let code_gate =
         |site, p: &Installed| crate::rig::programs::installed_type(g, site, p, "code gate");
     let defenses = || g.servers.iter().flat_map(|s| s.ice.iter());

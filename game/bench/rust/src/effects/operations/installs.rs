@@ -407,7 +407,7 @@ pub(super) fn installed(g: &mut Game, name: &str) -> Result<(), &'static str> {
         }
         "kakurenbo" => g.servers.get_mut(site).unwrap().advancement += 2,
         "ip_enforcement" if g.tags > 0 => g.servers.get_mut(site).unwrap().advancement += 1,
-        "trust_operation" => free_rez(g, site)?,
+        "trust_operation" => return free_rez(g, site),
         _ => {}
     }
     if g.winner.is_none() {
@@ -418,25 +418,9 @@ pub(super) fn installed(g: &mut Game, name: &str) -> Result<(), &'static str> {
 
 fn free_rez(g: &mut Game, site: servers::Site) -> Result<(), &'static str> {
     let id = g.servers.get(site).unwrap().id;
-    let printed = card(id);
-    if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
-        return Err("Unsupported reveal reaction during Trust Operation");
+    if card(id).kind == Kind::Agenda {
+        rez::reveal(g, site);
+        return Ok(());
     }
-    g.servers.get_mut(site).unwrap().seen = true;
-    g.phase = Phase::Effect;
-    match printed.kind {
-        // An installed agenda cannot be rezzed and is revealed instead.
-        Kind::Agenda => {}
-        Kind::Ice => {
-            servers::check_ice_rez(g, id)?;
-            // The ordinary Bloop rez restriction explicitly exempts a free rez.
-            g.servers.get_mut(site).unwrap().rezzed = true;
-            servers::after_ice_rez(g, site)?;
-        }
-        _ => servers::roots::rez(g, site, 0)?,
-    }
-    if !matches!(g.phase, Phase::Effect | Phase::Finished) {
-        return Err("Unsupported simultaneous Trust Operation rez ability");
-    }
-    Ok(())
+    rez::start(g, site, 0, rez::Then::Installed)
 }

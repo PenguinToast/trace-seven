@@ -75,9 +75,8 @@ impl Pending {
             return Ok(());
         };
         let p = &g.rig.pieces[i];
-        let id = p.id;
         let previous = p.host;
-        let site = hosts::target(g, id, None, a)?;
+        let site = hosts::target(g, None, a)?;
         if site.0 != g.run.as_ref().unwrap().server {
             return Err("Spree can only move to ice on the attacked server");
         }
@@ -85,22 +84,7 @@ impl Pending {
             if g.rig.nested.parent(i).is_some() {
                 return Err("Unsupported Spree move from a Runner host");
             }
-            let name = card(id).id.as_str();
-            if matches!(name, "monkeywrench" | "chisel" | "hush") && crate::encounter::nested(g) {
-                return Err("Unsupported Spree modifier in a nested encounter");
-            }
-            let p = &mut g.rig.pieces[i];
-            if let Some(e) = g.run.as_mut().unwrap().encounter.as_mut() {
-                if name == "hush" && (previous == Some(e.site) || site == e.site) {
-                    return Err("Unsupported Spree change to encountered ice text");
-                }
-                // The live encounter caches the strength bonus on entry.
-                e.bonus -= hosts::contribution(p, e.site);
-                p.host = Some(site);
-                e.bonus += hosts::contribution(p, e.site);
-            } else {
-                p.host = Some(site);
-            }
+            hosts::rehost(g, i, site)?;
         }
         g.rig.spree = None;
         g.phase = self.resume;
