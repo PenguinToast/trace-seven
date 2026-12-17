@@ -974,7 +974,7 @@ fn finish_event(g: &mut Game) {
 }
 
 #[cfg(test)]
-fn place(
+pub(crate) fn place(
     g: &mut Game,
     id: CardId,
     credit: i16,
@@ -1181,7 +1181,7 @@ pub fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return fund_install(g, pending, None);
     }
     if pending.host.is_none() && hosts::required(pending.id) {
-        let host = hosts::target(g, pending.id, None, a)?;
+        let host = hosts::target(g, None, a)?;
         g.rig.pending.as_mut().unwrap().host = Some(host);
         if g.rig.pending.as_ref().unwrap().has_target(g) {
             return Ok(());
@@ -2534,8 +2534,8 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if let Some(i) = g.rig.rehost {
         let p = &g.rig.pieces[i];
-        let site = hosts::target(g, p.id, p.host, a)?;
-        g.rig.pieces[i].host = Some(site);
+        let site = hosts::target(g, p.host, a)?;
+        hosts::rehost(g, i, site)?;
         g.rig.rehost = None;
         g.phase = Phase::Response;
         return Ok(());

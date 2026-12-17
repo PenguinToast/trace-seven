@@ -15,7 +15,6 @@ enum Next {
 #[derive(Default, Clone, Debug)]
 pub(crate) struct BreakWindow {
     next: Option<Next>,
-    printed: u32,
     tag: bool,
 }
 
@@ -97,8 +96,7 @@ pub(super) fn emit(g: &mut Game, slot: Option<usize>, prior: SubMask) -> Result<
             Ok(())
         };
     }
-    let printed = (e.broken & !prior & !granted_mask(e)).count_ones();
-    g.rig.break_window.get_or_insert_default().printed = printed;
+    g.rig.break_window.get_or_insert_default();
     w.start(g)
 }
 
@@ -118,13 +116,12 @@ fn tailor(g: &mut Game, _: Action) -> Result<(), &'static str> {
 }
 
 fn farmer(g: &mut Game, _: Action) -> Result<(), &'static str> {
-    let printed = g
-        .rig
-        .break_window
-        .as_ref()
-        .ok_or("Missing Gold Farmer activation")?
-        .printed;
-    for _ in 0..printed {
+    // The count advances only when this listener resolves. A printed
+    // arrow broken under Hush still counts if the ability returns.
+    let e = current_mut(g);
+    let printed = (e.broken & !granted_mask(e)).count_ones() as u8;
+    let counted = std::mem::replace(&mut e.gold_counted, printed);
+    for _ in counted..printed {
         credits::corp_loss(g, 1);
     }
     reactions::resume(g)

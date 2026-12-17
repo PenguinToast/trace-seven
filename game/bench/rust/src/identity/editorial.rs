@@ -12,7 +12,7 @@ pub(crate) enum Resume {
     Score(Phase),
     Steal(CardId),
     Liability(Site),
-    Grubber,
+    Rez,
     Reanimation,
     Kompromat,
 }
@@ -150,10 +150,7 @@ impl Pending {
                 g.servers.get_mut(site).unwrap().rezzed = true;
                 servers::after_ice_rez(g, site)
             }
-            Resume::Grubber => {
-                g.phase = Phase::ApproachIce;
-                Ok(())
-            }
+            Resume::Rez => crate::reactions::restore_interrupt(g, "rez"),
             Resume::Reanimation => {
                 crate::effects::finish(g);
                 Ok(())

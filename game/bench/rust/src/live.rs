@@ -105,7 +105,7 @@ fn ice(
             active && encounter::bankhar(g),
         )
     } else {
-        row[12] = server.ice_strength(g, k, server.rime_bonus()) + hosts::modifier(g, site);
+        row[12] = server.ice_strength(g, k, server.rime_bonus(g)) + hosts::modifier(g, site);
         let hush = hosts::attached(g, site, "hush");
         let count = match name {
             "echo" if p.rezzed && !hush => p.power,

@@ -201,7 +201,7 @@ impl Source {
                 if let Some(epoch) = epoch
                     && (!(p.rezzed || p.faceup())
                         || p.derez_epoch() != epoch
-                        || site.1 && crate::rig::hosts::attached(g, site, "hush")
+                        || site.1 && crate::rig::hosts::suppressed(g, site)
                         || !site.1 && crate::rig::fire::blank(g, site.0))
                 {
                     return None;
@@ -275,7 +275,7 @@ impl Source {
 
 /// Unlike a listener, an occurrence target need not stay active. Track
 /// the installation across movement and derez, but never a replacement.
-fn installed_site(g: &Game, instance: NonZeroU32) -> Option<Site> {
+pub(crate) fn installed_site(g: &Game, instance: NonZeroU32) -> Option<Site> {
     g.servers.iter().find_map(|s| {
         [(true, &s.ice), (false, &s.root)]
             .into_iter()
@@ -369,6 +369,7 @@ enum Continuation {
         finish: Finish,
     },
     Return(Finish),
+    EffectRez(crate::effects::rez::Pending),
     Ob(crate::identity::ob::Offer),
     ObTrash(crate::identity::ob::Offer),
     Restore {
@@ -422,6 +423,16 @@ impl Window {
             phase: Phase::Identity,
             after: Continuation::ObTrash(offer),
             interrupted: None,
+            pending: Vec::new(),
+        }
+    }
+
+    pub(crate) fn effect_rez(g: &Game, effect: crate::effects::rez::Pending) -> Self {
+        Self {
+            event: "rez",
+            phase: Phase::RootChoice,
+            after: Continuation::EffectRez(effect),
+            interrupted: Some((g.phase, g.side)),
             pending: Vec::new(),
         }
     }
@@ -1030,6 +1041,7 @@ fn dispatch(g: &mut Game, mut frame: Frame) -> Result {
             finish(g)
         }
         Continuation::AccessTrash { id, draw, finish } => finish(g, id, draw),
+        Continuation::EffectRez(effect) => effect.resume(g),
         Continuation::Ob(offer) | Continuation::ObTrash(offer) => {
             crate::identity::ob::resume(g, offer)
         }

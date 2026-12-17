@@ -8,6 +8,7 @@ type Result<T = ()> = std::result::Result<T, &'static str>;
 #[derive(Clone, Copy)]
 pub(crate) enum AfterRez {
     Priority,
+    Effect(crate::effects::rez::Pending),
     Ob(crate::identity::ob::Offer),
     Agenda,
     Install,
@@ -21,6 +22,7 @@ impl AfterRez {
             Phase::RootChoice,
             match self {
                 Self::Priority => |_| Ok(()),
+                Self::Effect(effect) => return Window::effect_rez(g, effect),
                 Self::Ob(offer) => return Window::ob_rez(g, offer),
                 Self::Agenda | Self::Install => crate::corp::finish_agenda,
             },
@@ -62,7 +64,7 @@ fn listeners(g: &Game, ice: bool) -> Vec<Site> {
     for s in g.servers.iter() {
         for (i, p) in s.ice.iter().enumerate() {
             let site = (s.id, true, i);
-            if p.rezzed && triggers(p.id).on_rez && !crate::rig::hosts::attached(g, site, "hush") {
+            if p.rezzed && triggers(p.id).on_rez && !crate::rig::hosts::suppressed(g, site) {
                 sites.push(site);
             }
         }
@@ -120,12 +122,12 @@ fn ice(g: &mut Game, targets: &[Site], after: AfterRez) -> Result {
             .get(target)
             .ok_or("Missing ice at publication")?
             .id;
-        let suppressed = crate::rig::hosts::attached(g, target, "hush");
+        let suppressed = crate::rig::hosts::suppressed(g, target);
         // A priority payment outside approach can still owe liability.
         // Ob explicitly paid it before publication. Grouped free rezzes
         // and install-and-rez agendas waive these additional costs.
         if !suppressed
-            && matches!(after, AfterRez::Priority)
+            && matches!(after, AfterRez::Priority | AfterRez::Effect(_))
             && !matches!(
                 g.phase,
                 Phase::ApproachIce | Phase::Agenda | Phase::Initiation
@@ -139,7 +141,6 @@ fn ice(g: &mut Game, targets: &[Site], after: AfterRez) -> Result {
         if triggers(id).rez && !suppressed {
             w.push(Source::installed(g, target)?, "rez", ability);
         } else {
-            // Validate suppression even on cards without a rez ability.
             crate::approach::on_rez(g, target)?;
         }
         if crate::identity::text(g, Side::Runner) == crate::rig::offers::BARRY {

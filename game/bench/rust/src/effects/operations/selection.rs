@@ -615,16 +615,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 {
                     return Err("Unsupported Unleash rez or subroutine");
                 }
-                servers::check_ice_rez(g, id)?;
-                let p = g.servers.get_mut(site).unwrap();
-                p.rezzed = true;
-                p.seen = true;
-                servers::after_ice_rez(g, site)?;
-                if g.phase != Phase::Effect || g.servers.rez_offer.is_some() {
-                    return Err("Unsupported nested Unleash rez choice");
-                }
-                g.effect.site = Some(site);
-                return Ok(());
+                return rez::start(g, site, 0, rez::Then::Subroutine);
             }
             if let Some(row) = a.contribution {
                 let site = g.effect.site.ok_or("Missing Unleash target")?;

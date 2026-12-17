@@ -2152,6 +2152,30 @@ mod tests {
     }
 
     #[test]
+    fn gold_farmer_counts_unpaid_printed_breaks_when_hush_leaves_mid_encounter() {
+        let start = encounter("gold_farmer", &["hush"]);
+        for suppressed_first in [true, false] {
+            let mut g = start.clone();
+            if !suppressed_first {
+                crate::rig::runner_trash(&mut g, 0);
+            }
+            let before = g.credits[1];
+            mark_break(&mut g, None, 0);
+            finish_break(&mut g, None, 0).unwrap();
+            assert_eq!(g.credits[1], before - i16::from(!suppressed_first));
+            if suppressed_first {
+                crate::rig::runner_trash(&mut g, 0);
+            }
+            let prior = current(&g).broken;
+            assert_eq!(prior, 1);
+            mark_break(&mut g, None, 1);
+            finish_break(&mut g, None, prior).unwrap();
+            assert_eq!(g.credits[1], before - 2);
+            assert_eq!(current(&g).gold_counted, 2);
+        }
+    }
+
+    #[test]
     fn gold_farmer_waits_for_done_and_charges_each_new_printed_arrow_after_the_runner() {
         let mut g = encounter("gold_farmer", &["the_tungsten_tailor", "boomerang"]);
         g.identities[0] = id("gamenet_where_dreams_are_real").unwrap();

@@ -82,10 +82,12 @@ fn interrupt_lab(g: &mut Game, site: Site) -> bool {
     laboratory_rez(g, site) && interrupt_prompt(g, site)
 }
 
-// Only the rez frame can finish the parent agenda. Legacy single prompts
-// without a frame still use their own agenda action handler.
-fn interrupt_agenda(g: &mut Game, site: Site) -> bool {
-    g.phase == Phase::Agenda && crate::reactions::current(g, "rez") && interrupt_prompt(g, site)
+// Only the rez frame can finish the parent instruction. Legacy single
+// prompts without a frame still use their own agenda action handler.
+fn interrupt_instruction(g: &mut Game, site: Site) -> bool {
+    matches!(g.phase, Phase::Agenda | Phase::Effect)
+        && crate::reactions::interrupt_parent(g, "rez") == Some(g.phase)
+        && interrupt_prompt(g, site)
 }
 
 fn interrupt_prompt(g: &mut Game, site: Site) -> bool {
@@ -102,12 +104,10 @@ fn interrupt_prompt(g: &mut Game, site: Site) -> bool {
 pub(crate) fn finish_ice_prompt(g: &mut Game) -> Result<(), &'static str> {
     g.servers.rez_offer = None;
     if let Some(phase) = g.servers.rez_resume.take() {
-        g.phase = phase;
-        g.side = match phase {
-            Phase::Initiation => Side::Runner,
-            Phase::Agenda => Side::Corp,
-            _ => return Err("Unknown interrupted rez parent"),
-        };
+        if crate::reactions::interrupt_parent(g, "rez") != Some(phase) {
+            return Err("Unknown interrupted rez parent");
+        }
+        crate::reactions::restore_interrupt(g, "rez")?;
         return crate::reactions::returned(g);
     } else {
         g.phase = Phase::ApproachIce;
@@ -117,10 +117,7 @@ pub(crate) fn finish_ice_prompt(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
-    if crate::rig::hosts::attached(g, site, "hush") {
-        if !crate::rig::hosts::suppressible(g.servers.get(site).ok_or("Missing rezzed ice")?.id) {
-            return Err("Unsupported suppression on rez with Hush");
-        }
+    if crate::rig::hosts::suppressed(g, site) {
         return Ok(());
     }
     let p = g.servers.get_mut(site).ok_or("Missing rezzed ice")?;
@@ -139,14 +136,8 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             }
         }
         "grubber" if !site.0.starts_with("remote") => {
-            use crate::identity::editorial::{Resume, available, gain};
-            if available(g)
-                && (g.phase != Phase::ApproachIce
-                    || crate::servers::roots::active(g, None, "working_prototype"))
-            {
-                return Err("Unsupported Editorial Division nested Grubber rez");
-            }
-            if gain(g, Resume::Grubber) {
+            use crate::identity::editorial::{Resume, gain};
+            if gain(g, Resume::Rez) {
                 return Ok(());
             }
         }
@@ -163,12 +154,12 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
         _ => {}
     }
     if name == "lycian_multi_munition" {
+        g.servers.get_mut(site).unwrap().extra.lycian_types = 0;
+        if interrupt_instruction(g, site) {
+            return Ok(());
+        }
         if !matches!(g.phase, Phase::ApproachIce | Phase::Agenda) {
             return Err("Unsupported nested Lycian subtype prompt");
-        }
-        g.servers.get_mut(site).unwrap().extra.lycian_types = 0;
-        if interrupt_agenda(g, site) {
-            return Ok(());
         }
         g.servers.rez_offer = Some(site);
         if g.phase == Phase::ApproachIce {
@@ -188,7 +179,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     match name {
         "flyswatter" => crate::rig::purge(g)?,
         "wave" => {
-            if interrupt_lab(g, site) || interrupt_agenda(g, site) {
+            if interrupt_lab(g, site) || interrupt_instruction(g, site) {
                 return Ok(());
             }
             if !message && g.phase != Phase::ApproachIce {
@@ -201,7 +192,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
         }
         "pulse" => g.clicks[1] = g.clicks[1].saturating_sub(1),
         "bumi_1_0" if !trojans(g).is_empty() => {
-            if interrupt_lab(g, site) || interrupt_agenda(g, site) {
+            if interrupt_lab(g, site) || interrupt_instruction(g, site) {
                 return Ok(());
             }
             if !message && g.phase != Phase::ApproachIce {
@@ -242,7 +233,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             if !matches!(g.phase, Phase::ApproachIce | Phase::Agenda) {
                 return Err("Unsupported nested Ablative Barrier rez");
             }
-            if interrupt_agenda(g, site) {
+            if interrupt_instruction(g, site) {
                 return Ok(());
             }
             g.servers.rez_offer = Some(site);
@@ -251,7 +242,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             }
         }
         "klevetnik" if g.rig.has_kind(crate::catalog::Kind::Resource) => {
-            if interrupt_agenda(g, site) {
+            if interrupt_instruction(g, site) {
                 return Ok(());
             }
             if g.phase != Phase::ApproachIce {
@@ -261,7 +252,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             g.phase = Phase::IceRez;
         }
         "unsmiling_tsarevna" => {
-            if interrupt_agenda(g, site) {
+            if interrupt_instruction(g, site) {
                 return Ok(());
             }
             if !message && g.phase != Phase::ApproachIce {
@@ -273,7 +264,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             }
         }
         "anemone" | "hafrun" if !g.deal.corp.hand.is_empty() => {
-            if interrupt_lab(g, site) || interrupt_agenda(g, site) {
+            if interrupt_lab(g, site) || interrupt_instruction(g, site) {
                 return Ok(());
             }
             if g.phase != Phase::ApproachIce {
@@ -316,7 +307,7 @@ pub(crate) fn rez_focus(g: &Game) -> Value {
         .unwrap()
         .projection(site.0.starts_with("remote"), Some(Side::Corp));
     let server = g.servers.iter().find(|s| s.id == site.0).unwrap();
-    face["strength"] = serde_json::json!(server.ice_strength(g, site.2, server.rime_bonus()));
+    face["strength"] = serde_json::json!(server.ice_strength(g, site.2, server.rime_bonus(g)));
     if let Some(run) = &g.run
         && !crate::rig::hosts::attached(g, site, "hush")
     {
@@ -720,6 +711,7 @@ pub(crate) fn quote(g: &Game, site: Site, p: &Installed) -> Option<Action> {
         && !vacant(g)
         && location(g) == Some(site);
     let special = card(p.id).id == "rime"
+        && !crate::rig::hosts::suppressed(g, site)
         && matches!(
             g.phase,
             Phase::Initiation | Phase::ApproachIce | Phase::Inward | Phase::ApproachServer
@@ -812,13 +804,15 @@ pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
             g.servers.rez_offer = Some(site);
             return Ok(());
         }
+        let extra = liability(g, site) && g.tags > 0
+            || card(action.id.unwrap()).id == "bloop" && !crate::rig::hosts::suppressed(g, site);
         if action.credit_cost.unwrap() > 0 && crate::servers::roots::grid_funds(g, site.0) > 0 {
-            if liability(g, site) && g.tags > 0 || card(action.id.unwrap()).id == "bloop" {
+            if extra {
                 return Err("Unsupported additional cost during Mahkota rez");
             }
             return crate::servers::roots::mahkota(g, site, action.credit_cost.unwrap());
         }
-        if liability(g, site) && g.tags > 0 || card(action.id.unwrap()).id == "bloop" {
+        if extra {
             g.phase = Phase::IceRez;
             g.servers.rez_offer = Some(site);
             return Ok(());
@@ -1306,6 +1300,29 @@ mod tests {
                 [1, 2]
             );
         }
+    }
+
+    #[test]
+    fn suppressed_bloop_needs_no_harmonic_or_extra_payment() {
+        let mut g = approach(false);
+        let site = ("rd", true, 1);
+        *g.servers.get_mut(site).unwrap() = installed("bloop");
+        pass(&mut g);
+        assert!(
+            !menu(&g)
+                .iter()
+                .any(|a| a.site == Some(site) && a.kind == "rez")
+        );
+        crate::rig::place(&mut g, id("hush").unwrap(), 0, Some(site)).unwrap();
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.site == Some(site) && a.kind == "rez")
+            .unwrap();
+        g.apply(rez).unwrap();
+        assert!(g.servers.get(site).unwrap().rezzed);
+        assert_eq!(g.credits[0], 6 - rez.credit_cost.unwrap());
+        assert_eq!(g.phase, Phase::ApproachIce);
+        assert!(g.servers.rez_offer.is_none());
     }
 
     #[test]
@@ -2332,6 +2349,9 @@ mod tests {
         assert_eq!(offers.len(), 1);
         assert_eq!(offers[0].site, Some(("rd", true, 0)));
         assert_eq!(offers[0].credit_cost, Some(3));
+        let mut suppressed = g.clone();
+        crate::rig::place(&mut suppressed, id("hush").unwrap(), 0, offers[0].site).unwrap();
+        assert!(!menu(&suppressed).contains(&offers[0]));
         g.apply(offers[0]).unwrap();
         assert_eq!(g.credits[0], 3);
         assert!(g.servers.sites[1].ice[0].rezzed);

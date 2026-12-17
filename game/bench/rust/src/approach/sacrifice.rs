@@ -108,8 +108,9 @@ pub(crate) fn available(g: &Game, site: Site) -> bool {
 
 pub(super) fn offer(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if available(g, site) {
-        if card(g.servers.get(site).unwrap().id).id == "hakarl_1_0"
-            && (interrupt_lab(g, site) || interrupt_agenda(g, site))
+        if (card(g.servers.get(site).unwrap().id).id == "hakarl_1_0"
+            && (interrupt_lab(g, site) || interrupt_instruction(g, site)))
+            || (g.run.is_none() && g.phase == Phase::Effect && interrupt_instruction(g, site))
         {
             return Ok(());
         }
@@ -153,10 +154,9 @@ pub(crate) fn choose(g: &mut Game, source: Site, a: Action) -> Result<(), &'stat
         return Ok(());
     };
     let p = g.servers.get(source).ok_or("Missing ice source")?;
-    // Stavka still offers to trash outside a run. The resulting strength
-    // bonus is run-scoped and Ob has already consumed its once-per-turn use.
-    if g.run.is_none() && crate::reactions::ob_rez(g).is_some() && card(p.id).id == "stavka" {
-        if g.identity.corp_used != Some(g.serial) {
+    // The trash still happens off-run, but the strength bonus is run-scoped.
+    if g.run.is_none() && card(p.id).id == "stavka" {
+        if crate::identity::ob::available(g) && g.servers.get(site).is_some_and(|p| p.rezzed) {
             return Err("Unsupported unspent Ob during Stavka rez");
         }
         crate::servers::roots::trash_installed(g, site);

@@ -148,7 +148,7 @@ pub(crate) fn after_eminent(g: &mut Game) -> Result<(), &'static str> {
     let c = card(id);
     let discount = g.effect.credits + servers::roots::vovo_discount(g, site.0, site.1);
     let fee = if site.1 {
-        if matches!(c.id.as_str(), "piranhas" | "valentao" | "biawak") {
+        if matches!(c.id.as_str(), "piranhas" | "valentao" | "biawak" | "bloop") {
             return Err("Unsupported additional Eminent Domain rez cost");
         }
         servers::ice_fee(g, id, -discount)
@@ -161,22 +161,9 @@ pub(crate) fn after_eminent(g: &mut Game) -> Result<(), &'static str> {
         Some((c.cost.unwrap_or_default() - discount).max(0))
     };
     if let Some(cost) = fee.filter(|&n| n <= g.credits[0]) {
-        if site.1 {
-            servers::check_ice_rez(g, id)?;
-            g.credits[0] -= cost;
-            g.servers.get_mut(site).unwrap().rezzed = true;
-            servers::after_ice_rez(g, site)?;
-        } else {
-            servers::roots::rez(g, site, cost)?;
-        }
-        if g.servers.rez_offer.is_some() || !matches!(g.phase, Phase::Response | Phase::Effect) {
-            return Err("Unsupported nested Eminent Domain rez");
-        }
-    } else {
-        g.servers.get_mut(site).unwrap().seen = true;
-        crate::identity::reveal(g);
+        return rez::start(g, site, cost, rez::Then::Installed);
     }
-    finish(g);
+    rez::reveal(g, site);
     Ok(())
 }
 
