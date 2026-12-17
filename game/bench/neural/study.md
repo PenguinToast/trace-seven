@@ -1525,3 +1525,14 @@ In 14 of 16 Native-b iterations both explicit stops and complete disagreements r
 In a CPU FP32 smoke test, take the first eight Scratch deals of Audit-e round zero with the same frozen policy and seed. After the primary rollout, withhold deals 0 and 2 from the verifier and discard both seat histories for each. Simulate digest disagreements for deals 3 and 7. Verify all reconstructed games independently. Compare separate pairs of two against a single batch of four, then repeat in reverse order. This deliberately high failure rate exercises the code. No weights were updated.
 
 Both modes matched the eight verified transcripts and all 2,926 voluntary actions on both repetitions. Each mode reproduced its own behavior hash. Between modes the largest absolute differences were 1.91e−6 for log probability, 2.98e−7 for value, 1.01e−6 for recurrent history, 1.19e−7 for returns and 2.98e−7 for advantage. All five differences were zero on retained games. Recovery alone took 8.33 → 5.40 seconds and 7.83 → 5.50 seconds. The remaining audit cost 1.42–1.69 seconds. Unrelated CPU activity varied considerably. Keep this optional pending live, matched throughput tests. Whole-game replays with a different batch shape can lead to different training trajectories.
+
+### Long-f first allocation interval
+
+The first 16,384 additional Scratch games all finished, including 2,937,615 learner steps in 1,165.64 logged training seconds (14.06 games/s and 2,520 learner steps/s). The replayed 131,072 parent and its 147,456 successor share the same 144 development openings per seat and opponent in `scale-f`. Transfer pools the first three opponents. Changes in percentage points include paired 95% intervals by opening.
+
+| Seat | Medium | Guarded | Past | Transfer /432 | Change | Hard /144 | Hard change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | 87 → 88 | 85 → 96 | 73 → 84 | 245 → 268 | +5.3 [−0.3, +10.9] | 49 → 50 | +0.7 [−9.1, +10.4] |
+| Runner | 58 → 55 | 61 → 72 | 83 → 81 | 202 → 208 | +1.4 [−4.5, +7.3] | 30 → 33 | +2.1 [−6.0, +10.2] |
+
+Hard's matched control won 339 and 284 transfer games, and 88 and 56 games against itself. The gain against Guarded was 11 wins in each seat. Little changed against Medium or Hard. Keep the current allocation and the Imitation rate trials. This interval is too uncertain to show broad improvement.
