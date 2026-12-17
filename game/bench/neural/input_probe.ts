@@ -10,7 +10,8 @@ import { observeDecision, rememberAction } from '../../ai/memory.ts'
 import { compact, words } from '../rust/tensor.ts'
 import { encode } from './encode2.ts'
 
-const [workload, choices, amount] = process.argv.slice(2)
+const [workload, choices, amount, mode] = process.argv.slice(2)
+if (mode && mode !== '--forced-passes') throw Error('Invalid replay profile')
 const spec: { seed: string; games: number; pairs: [Deck, Deck][]; forced_passes: boolean } =
   JSON.parse(readFileSync(workload, 'utf8'))
 const trace: number[][] = JSON.parse(readFileSync(choices, 'utf8'))
@@ -32,17 +33,18 @@ for (let i = 0; i < n; i++) {
     const x = observeDecision(v, 'hard', memory[side], list)
     const full = encode(v, list, memory[side], rich[side])
     const reduced = compact(v, list, small[side])
-    const skip = spec.forced_passes && v.actions.length === 1 && v.actions[0].kind === 'continue'
+    const solePass = v.actions.length === 1 && v.actions[0].kind === 'continue'
+    const skip = spec.forced_passes && solePass
     const j = skip ? 0 : trace[i][picked++]
     if (!Number.isInteger(j) || !v.actions[j]) throw Error('Invalid replay index')
     const a = words(full), b = words(reduced)
     const frame = Buffer.concat([Buffer.from(Uint32Array.of(i, a.length, b.length).buffer),
       Buffer.from(a.buffer), Buffer.from(b.buffer)])
     if (!process.stdout.write(frame)) await once(process.stdout, 'drain')
-    // Both encoders see the same history, including forced responses. Bypass
-    // only reconstructs the archived indices. Never skip policy memory here.
+    // The archive and student have independent bypass settings. The full
+    // policy always sees every step, even if the student skips a pass.
     rich[side] = full.actions[j]
-    small[side] = reduced.actions[j]
+    if (!(mode && solePass)) small[side] = reduced.actions[j]
     rememberAction(x, v.actions[j], memory[side])
     game.apply(side, v.actions[j].key)
   }

@@ -384,3 +384,25 @@ Use `input_probe.py TRACE --checkpoint MODEL --games 12` on a directory written 
 | Imitation | Runner | 2,683 | .239 | .139 | .161 | .165 |
 
 The compact projection changed the imitation pilot's top action on 20.8% of Corp and 10.5% of Runner opportunities. Restorations overlap. A smaller one-step discrepancy need not improve wins. Test a compact pilot with its own recurrent history and fresh play before adopting a faster representation. The main training series continues with the complete observation and a development panel at 4,096 and then every 16,384 games plus the final checkpoint.
+
+### Self-distillation for the native simulator
+
+[Policy distillation](https://arxiv.org/abs/1511.06295) suggests fitting a new policy to the distribution of an existing one. Here the two networks have identical architecture but different observations. Each frozen full-input policy labels only its own compact self-play. No other pilot supplies a move or target. The proposed student starts as a copy of that policy. It minimizes forward KL at temperature 1, plus .5 times value mean square error, in separate seat histories with gradients truncated every 96 full prompts. Two passes use AdamW at .00003. Keep the ordinary and pass-bypass schemas separate.
+
+Use the Gateway workload with 64 games, 32 slots and seed `parity-n1` described in [the native workbench](../rust/README.md). Repeat with each full-input lane checkpoint at 32,768 games. The trace records a content hash of the source model. The first experiment used archived paths before this hash was added. Rerunning both traces with hashed source checkpoints produced byte-identical choices and workload files.
+
+```powershell
+python -B bench/neural/native.py .neural/parity-n1.json .neural/compact-trace --checkpoint .neural/scale-b/imitation-032768.pt --transfer --forced-passes --runtime bun
+python -B bench/neural/distill.py .neural/compact-trace .neural/compact-fit --checkpoint .neural/scale-b/imitation-032768.pt --games 64 --validation 16 --epochs 2 --runtime bun
+```
+
+`--forced-passes` on the rollout determines which actions are stored. The replay reconstructs all of them. Passing the flag on **distill.py** also bypasses a sole Continue in the student's history during fitting and evaluation. The reference always receives every window and retains its own memory. The two networks see matching legal menus, the acting player's projection and both registered lists. The final 16 complete games per lane measure prediction differences. The separate timing-a deals measure actual play, with the TS referee and regular manual menu. These are development results.
+
+| Student, all prompts | Held-out top choice disagreement, before → after | KL at .6, before → after | Wins vs Medium, Guarded, Hard before → after |
+|---|---|---|---|
+| Scratch Corp | 14.1% → 8.8% | .132 → .057 | 1, 4, 0 → 0, 2, 0 |
+| Scratch Runner | 28.2% → 13.2% | .159 → .043 | 2, 0, 0 → 3, 1, 1 |
+| Imitation Corp | 22.6% → 6.9% | .543 → .061 | 13, 20, 8 → 14, 22, 13 |
+| Imitation Runner | 10.0% → 4.4% | .250 → .041 | 4, 6, 1 → 3, 12, 5 |
+
+The transferred baseline reproduced all 384 recorded game results from the original compact timing diagnostic, including prompt counts. Scratch stayed at 7/192. Imitation improved from 52 to 69 of 192, or +8.9 points (paired approximate 95% interval +0.6 to +17.2, clustered by deal). The full observation won 82. Imitation gained 9/64 against Hard and 8/128 against the other two opponents (+6.25 points, −4.5 to +17.0). A limited recovery on four Gateway pairs warrants testing the cheaper pass profile. It does not justify moving the main training series to the smaller inputs.

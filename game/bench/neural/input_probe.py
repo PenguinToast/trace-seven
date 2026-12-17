@@ -65,6 +65,8 @@ def restore(full, reduced, group):
 def replay(args):
     command = [*sim_command(args.runtime)[:-1], Path(__file__).with_suffix('.ts'),
                args.trace / '0000.json', args.trace / '0000.choices.json', str(args.games)]
+    if getattr(args, 'forced_passes', False):
+        command.append('--forced-passes')
     seats = defaultdict(list)
     with subprocess.Popen(command, stdout=subprocess.PIPE) as child:
         try:
