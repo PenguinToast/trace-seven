@@ -101,6 +101,8 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         Phase::EncounterChoice | Phase::Break => "encounter-ice",
         Phase::Damage => g.damage.as_ref().unwrap().run_phase(),
         Phase::Replace if crate::encounter::placing(g) => "encounter-ice",
+        Phase::Replace | Phase::Program if g.servers.agenda_id().is_some() => "breach",
+        Phase::Finished if crate::encounter::resolving_pass(g) => "movement",
         Phase::Finished if run.encounter.is_some() => "encounter-ice",
         Phase::IceRez => "approach-ice",
         _ if g.servers.rez_offer.is_some() => "approach-ice",
@@ -287,6 +289,7 @@ impl Encoder {
                 )
                 .filter(|&id| card(id).side == s)
                 .chain(g.revealed.filter(|_| i == 1))
+                .chain(g.rig.nested.aside.iter().copied().filter(|_| i == 1))
                 .chain(g.rig.other_program().filter(|_| i == 1))
             {
                 let mut row = face(Some(id), 11 + j);
@@ -294,7 +297,7 @@ impl Encoder {
                     && matches!(card(id).id.as_str(), "overclock" | "concerto")
                 {
                     row[8] = g.run.as_ref().map_or(g.effect.credits, |r| {
-                        r.expired_event_credits.unwrap_or(r.credits)
+                        r.expired_event_credits.unwrap_or_else(|| r.event_balance())
                     });
                 }
                 if g.resolving == Some(id) && card(id).id == "raindrops_cut_stone" {
@@ -323,10 +326,33 @@ impl Encoder {
                 hosted = true;
                 continue;
             }
-            board.push(runner_face(p, 13));
-            self.rig_rows[i] = board.len() as i16;
-            for &id in g.rig.faceup_hosted(p) {
-                let mut child = face(Some(id), 17);
+            if g.rig.nested.parent(i).is_some() {
+                continue;
+            }
+            // Muse can host one installed non-daemon program. That program
+            // can have uninstalled cards of its own, including facedown ones.
+            for slot in std::iter::once(i).chain(g.rig.nested.child(i)) {
+                let piece = &g.rig.pieces[slot];
+                let mut row = runner_face(piece, if i == slot { 13 } else { 17 });
+                if i != slot {
+                    row[20] = self.rig_rows[i];
+                }
+                board.push(row);
+                self.rig_rows[slot] = board.len() as i16;
+                for &id in g.rig.faceup_hosted(piece) {
+                    let mut child = face(Some(id), 17);
+                    child[20] = self.rig_rows[slot];
+                    board.push(child);
+                }
+                for &id in g.rig.nested.held(slot) {
+                    let mut child = face((!g.side.is_corp()).then_some(id), 17);
+                    child[6] = 1;
+                    child[20] = self.rig_rows[slot];
+                    board.push(child);
+                }
+            }
+            if g.rig.nested.attaching == Some(i) {
+                let mut child = face(g.rig.program_id(), 17);
                 child[20] = self.rig_rows[i];
                 board.push(child);
             }
@@ -429,6 +455,7 @@ impl Encoder {
             let shown = if g.phase == Phase::Agenda && (r.server != "rd" || r.root) {
                 g.servers.agenda_id()
             } else if g.phase == Phase::AccessChoice
+                || g.identity.access_reality
                 || r.stolen_focus.is_some()
                 || (g.side == Side::Runner && matches!(g.phase, Phase::Access | Phase::Funding))
             {
@@ -482,7 +509,7 @@ impl Encoder {
             } else if let Some(i) = a.hand {
                 hand + i as i16
             } else if let Some(i) = a.rig {
-                self.rig_rows[i]
+                self.rig_rows[i] + a.rig_hosted.map_or(0, |j| 1 + j as i16)
             } else if let Some(i) = a.other {
                 other + i as i16
             } else if let Some(i) = a.archives {

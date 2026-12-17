@@ -8,7 +8,7 @@ mod events;
 pub(crate) mod expend;
 mod operations;
 pub(crate) use events::{
-    after_cost, before_breach, sabotage_options, sabotage_trash, success_prompt,
+    after_cost, after_run_install, before_breach, sabotage_options, sabotage_trash, success_prompt,
 };
 pub(crate) use operations::after_corp_install;
 pub(crate) use operations::contest::{operation_options, play_operation};
@@ -44,6 +44,7 @@ pub(crate) struct Pending {
     trash_choice: Option<usize>,
     pub(crate) credits: i16,
     pub(crate) power: u8,
+    pub(crate) pending_fire: bool,
 }
 
 fn choice(mode: &'static str, purpose: Option<&'static str>) -> Action {
@@ -75,6 +76,12 @@ pub(crate) fn run_phase(g: &Game) -> &'static str {
 }
 
 pub(crate) fn focus(g: &Game) -> serde_json::Value {
+    if g.rig.funding.is_some() {
+        return crate::rig::credits::focus(
+            g,
+            || serde_json::json!({"id":card(g.resolving.unwrap()).id}),
+        );
+    }
     if let Some(id) = g.effect.expend {
         let mut face = serde_json::json!({"id":card(id).id});
         if let Some(n) = crate::servers::requirement(g, id) {
@@ -144,52 +151,71 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
 pub fn play(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
     let c = card(id);
     let name = c.id.as_str();
-    match name {
-        "seamless_launch"
-        | "predictive_planogram"
-        | "wildcat_strike"
-        | "overclock"
-        | "clean_getaway"
-        | "transfer_of_wealth"
-        | "tread_lightly"
-        | "jailbreak" => {}
-        "public_trail" | "retribution" | "mutual_favor" => {}
-        "sprint" | "hansei_review" | "fully_operational" | "neurospike" => {}
-        _ if operations::supported(name) || events::supported(name) => {}
-        _ if g.side == Side::Runner => return crate::rig::event(g, slot, id),
-        _ => return Err("Unsupported card effect"),
+    let clicks = crate::menu::play_clicks(g, c);
+    let i = g.side as usize;
+    g.clicks[i] = g.clicks[i]
+        .checked_sub(clicks)
+        .ok_or("Missing play clicks")?;
+    g.resolving = Some(id);
+    g.phase = Phase::Effect;
+    if g.side == Side::Runner {
+        g.deal.runner.hand.remove(slot);
+        return pay_event(g, id, None);
     }
     let cost = if name == "ip_enforcement" {
         0
     } else {
         c.cost.ok_or("Unknown cost")?
     };
-    let clicks = crate::menu::play_clicks(g, c);
-    let i = g.side as usize;
-    if g.credits[i] < cost {
-        return Err("Cannot pay event cost");
+    if g.credits[0] < cost {
+        return Err("Cannot pay operation cost");
     }
-    if name == "transfer_of_wealth" && g.credits[i] - cost < crate::identity::run_cost(g, "hq") {
-        return Err("Unsupported unaffordable HQ run from Transfer of Wealth");
+    g.credits[0] -= cost;
+    if c.subtypes.iter().any(|s| s == "double") {
+        g.servers.double_turn = Some(g.serial);
     }
-    g.clicks[i] = g.clicks[i]
-        .checked_sub(clicks)
-        .ok_or("Missing play clicks")?;
-    g.credits[i] -= cost;
-    if g.side.is_corp() {
-        if c.subtypes.iter().any(|s| s == "double") {
-            g.servers.double_turn = Some(g.serial);
-        }
-        g.deal.corp.hand.remove(slot);
-    } else {
-        g.deal.runner.hand.remove(slot);
-    }
-    g.resolving = Some(id);
-    g.phase = Phase::Effect;
+    g.deal.corp.hand.remove(slot);
     if c.side.is_corp() && card(g.identities[0]).id == "nebula_talent_management_making_stars" {
         // The first operation refunds its click at play, before any prompt.
         crate::identity::operation(g);
     }
+    start_effect(g, name)
+}
+
+fn pay_event(g: &mut Game, id: CardId, contribution: Option<i16>) -> Result<(), &'static str> {
+    use crate::rig::credits::{self, Purpose};
+    let c = card(id);
+    let mut cost = c.cost.ok_or("Unknown event price")?;
+    if c.id == "tailgate" {
+        cost = (cost - g.servers.iter().next().unwrap().ice.len() as i16).max(0);
+    }
+    if !credits::pay(g, Purpose::Play, cost, contribution)? {
+        return Ok(());
+    }
+    if matches!(c.id.as_str(), "transfer_of_wealth" | "tailgate")
+        && g.credits[1] < crate::identity::run_cost(g, "hq")
+    {
+        return Err("Unsupported unaffordable HQ run from event");
+    }
+    crate::rig::played(g, id)?;
+    if events::supported(&c.id)
+        || matches!(
+            c.id.as_str(),
+            "wildcat_strike"
+                | "overclock"
+                | "clean_getaway"
+                | "transfer_of_wealth"
+                | "tread_lightly"
+                | "jailbreak"
+                | "mutual_favor"
+        )
+    {
+        return start_effect(g, &c.id);
+    }
+    crate::rig::event(g, id)
+}
+
+fn start_effect(g: &mut Game, name: &'static str) -> Result<(), &'static str> {
     match name {
         _ if operations::supported(name) => return operations::play(g, name),
         _ if events::supported(name) => return events::play(g, name),
@@ -243,7 +269,8 @@ pub fn play(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
             finish(g)
         }
         "public_trail" => g.side = Side::Runner,
-        _ => {}
+        "predictive_planogram" | "overclock" | "clean_getaway" | "tread_lightly" | "jailbreak" => {}
+        _ => return Err("Unsupported card effect"),
     }
     Ok(())
 }
@@ -290,6 +317,14 @@ pub fn finish(g: &mut Game) {
 }
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
+    if g.rig.funding.is_some() {
+        out.extend(crate::rig::credits::choices(g).map(|n| Action {
+            kind: "choice",
+            contribution: Some(n),
+            ..Default::default()
+        }));
+        return;
+    }
     if g.effect.event_toll.is_some() {
         out.extend([true, false].map(|answer| Action {
             kind: "choice",
@@ -463,6 +498,9 @@ fn draw_corp(g: &mut Game, count: usize) -> bool {
 }
 
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if g.rig.funding.is_some() {
+        return pay_event(g, g.resolving.ok_or("Missing event")?, a.contribution);
+    }
     if let Some(server) = g.effect.event_toll.take() {
         if a.answer.ok_or("Missing run toll decision")? {
             return crate::run::accepted_toll(g, server);

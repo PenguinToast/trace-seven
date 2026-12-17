@@ -431,7 +431,9 @@ fn business(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
         }
         "remove-virus" => {
-            g.rig.pieces[a.rig.ok_or("Missing virus target")?].virus = Some(0);
+            // Business as Usual clears the marker entirely, unlike paying
+            // the last counter from a card that retains a zero balance.
+            g.rig.pieces[a.rig.ok_or("Missing virus target")?].virus = None;
         }
         _ => return Err("Invalid Business as Usual choice"),
     }
@@ -851,6 +853,9 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 return Ok(());
             }
             reanimate(g, a.contribution.ok_or("Missing install discount")?)?;
+            if g.phase == Phase::Identity {
+                return Ok(());
+            }
         }
         "pivot" => {
             if let Some(i) = a.stack_slot {
@@ -980,7 +985,8 @@ fn reanimate(g: &mut Game, discount: i16) -> Result<(), &'static str> {
         return Err("Unsupported reanimation rez continuation");
     }
     if !card(id).subtypes.iter().any(|s| s == "liability") {
-        g.bad_pub += 1;
+        use crate::identity::editorial::{Resume, gain};
+        gain(g, Resume::Reanimation);
     }
     Ok(())
 }

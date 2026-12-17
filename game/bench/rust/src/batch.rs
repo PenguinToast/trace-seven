@@ -210,21 +210,38 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
             obs.extend([-1, server(Some(name)), k as i32]);
         }
     }
-    // Cupellation hosts public, uninstalled Corp cards. This optional
-    // block leaves the regular rig and installed-program offsets unchanged.
+    // Uninstalled cards on Cupellation, Madani and Read-Write Share.
+    // A facedown slot contributes its existence but no print to the Corp.
     let held = g
         .rig
         .pieces
         .iter()
-        .filter(|p| p.cupellation.is_some())
-        .count();
+        .enumerate()
+        .map(|(i, p)| g.rig.faceup_hosted(p).len() + g.rig.nested.held(i).len())
+        .sum::<usize>();
     if held > 0 {
         obs.extend([-2, held as i32]);
         for (i, p) in g.rig.pieces.iter().enumerate() {
-            if let Some(id) = p.cupellation {
+            for &id in g.rig.faceup_hosted(p) {
                 obs.extend([i as i32, i32::from(id)]);
             }
+            for &id in g.rig.nested.held(i) {
+                obs.extend([i as i32, if g.side.is_corp() { 0 } else { i32::from(id) }]);
+            }
         }
+    }
+    // Installed children keep their regular rig offsets. A pending child
+    // points to the pending program above, before its install completes.
+    for i in 0..g.rig.pieces.len() {
+        if let Some(child) = g.rig.nested.child(i) {
+            obs.extend([-3, i as i32, child as i32]);
+        } else if g.rig.nested.attaching == Some(i) {
+            obs.extend([-3, i as i32, -1]);
+        }
+    }
+    if !g.rig.nested.aside.is_empty() {
+        obs.extend([-4, g.rig.nested.aside.len() as i32]);
+        obs.extend(g.rig.nested.aside.iter().copied().map(i32::from));
     }
     // The suffix can be read without traversing the variable-length zones.
     // These counters affect legal costs, scoring damage, and optional triggers.
@@ -356,7 +373,7 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
             a.break_count.map_or(-1, i32::from),
             a.sub_index.map_or(-1, i32::from),
             a.boost_credits.map_or(-1, i32::from),
-            location(a.other),
+            location(a.rig_hosted.or(a.other)),
             match a.trigger {
                 None => 0,
                 Some("success") => 1,
@@ -576,6 +593,38 @@ mod tests {
         assert_eq!(actions[STRIDE + 10], -3);
         assert_eq!(actions[21], 6);
         assert_eq!(actions[STRIDE + 21], 6);
+    }
+
+    #[test]
+    fn facedown_held_card_slot_is_public_but_identity_is_runner_only() {
+        let deal = |name| {
+            let mut g = crate::menu::test_game(Side::Runner, &["read_write_share", name], 4, 8);
+            let mut menu = vec![];
+            for kind in ["play", "select"] {
+                g.actions(&mut menu);
+                g.apply(
+                    *menu
+                        .iter()
+                        .find(|a| a.kind == kind && a.hand == Some(0))
+                        .unwrap(),
+                )
+                .unwrap();
+            }
+            let mut private = vec![];
+            pack(&g, &mut private, &[], &mut vec![]);
+            g.actions(&mut menu);
+            g.apply(*menu.iter().find(|a| a.kind == "continue").unwrap())
+                .unwrap();
+            assert_eq!(g.side, Side::Corp);
+            let mut public = vec![];
+            pack(&g, &mut public, &[], &mut vec![]);
+            (private, public)
+        };
+        let (first, visible) = deal("sure_gamble");
+        let (second, other) = deal("cleaver");
+        assert_ne!(first, second);
+        assert_eq!(visible, other);
+        assert!(visible.windows(4).any(|block| block == [-2, 1, 0, 0]));
     }
 
     #[test]

@@ -10,6 +10,7 @@ enum Source {
     Heap,
     Stack,
     Connection,
+    Pantograph,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -56,6 +57,22 @@ pub(super) fn connection(g: &mut Game) {
         resume: Phase::Response,
         zone: Source::Connection,
     });
+}
+
+pub(crate) fn pantograph(g: &mut Game, source: CardId) -> bool {
+    g.credits[RUNNER] += 1;
+    let offer = Offer {
+        source,
+        resume: Phase::Access,
+        zone: Source::Pantograph,
+    };
+    let mut menu = Vec::new();
+    offer.options(g, &mut menu);
+    if menu.iter().any(|a| a.kind == "select") {
+        g.rig.offer = Some(offer);
+        return true;
+    }
+    false
 }
 
 pub(super) fn simulchip(g: &mut Game, slot: usize) {
@@ -128,7 +145,11 @@ impl Offer {
             return;
         }
         let connection = matches!(self.zone, Source::Connection);
-        let grip = matches!(self.zone, Source::Grip | Source::Connection);
+        let pantograph = matches!(self.zone, Source::Pantograph);
+        let grip = matches!(
+            self.zone,
+            Source::Grip | Source::Connection | Source::Pantograph
+        );
         let stack = matches!(self.zone, Source::Stack);
         let (start, discount) = match self.zone {
             Source::Discarded(i) => (i, 0),
@@ -136,7 +157,6 @@ impl Offer {
             Source::Connection => (0, 2),
             _ => (0, 0),
         };
-        let pool = g.credits[RUNNER] + g.run.as_ref().map_or(0, |r| r.credits);
         let cards = if grip {
             g.hand(Side::Runner)
         } else if stack {
@@ -145,13 +165,20 @@ impl Offer {
             &g.discard[RUNNER]
         };
         for (i, &id) in cards.iter().enumerate().skip(start) {
-            let eligible = if connection {
+            let eligible = if pantograph {
+                matches!(
+                    card(id).kind,
+                    Kind::Program | Kind::Hardware | Kind::Resource
+                ) && (card(id).id != "time_bomb"
+                    || (g.active == Side::Runner && g.rig.successful_centrals != 0))
+            } else if connection {
                 super::programs::matches(id, "connection")
             } else {
                 card(id).kind == Kind::Program
                     || (matches!(self.zone, Source::Discarded(_))
                         && card(id).kind == Kind::Hardware)
             };
+            let pool = super::credits::money(g, super::credits::Purpose::Install(id));
             if eligible && super::can_pay_install(g, id, pool + discount) {
                 let fee = (super::price(g, id) - discount).max(0);
                 let review = card(id).id == "principia"
@@ -172,7 +199,7 @@ impl Offer {
             // Only the private permutation reference retains the stack slot.
             out.sort_by_key(|a| a.id);
         }
-        if stack || connection || matches!(self.zone, Source::Discarded(_)) {
+        if stack || connection || pantograph || matches!(self.zone, Source::Discarded(_)) {
             out.push(Action {
                 kind: "choice",
                 mode: Some("decline"),
@@ -190,12 +217,20 @@ impl Offer {
         }
         if let Source::TrashProgram(slot) = self.zone {
             let i = a.rig.unwrap();
+            // Trashing Muse also removes its hosted program. Track the
+            // chosen hardware across both removals, even with duplicates.
+            let child = g.rig.nested.child(i);
+            let removed = usize::from(i < slot) + usize::from(child.is_some_and(|j| j < slot));
             super::trash_source(g, i);
-            self.pay_hardware(g, slot - usize::from(i < slot));
+            let hardware = slot.checked_sub(removed).ok_or("Missing Simulchip")?;
+            if g.rig.pieces.get(hardware).map(|p| p.id) != Some(self.source) {
+                return Err("Missing Simulchip after program trash");
+            }
+            self.pay_hardware(g, hardware);
             return Ok(());
         }
         if a.mode == Some("decline") {
-            if matches!(self.zone, Source::Connection) {
+            if matches!(self.zone, Source::Connection | Source::Pantograph) {
                 return self.complete(g);
             }
             if matches!(self.zone, Source::Stack) {
@@ -204,9 +239,6 @@ impl Offer {
             g.phase = self.resume;
             g.rig.offer = None;
             return Ok(());
-        }
-        if g.run.as_ref().is_some_and(|r| r.credits > 0) && a.credit_cost != Some(0) {
-            return Err("Unsupported mid-run install credit allocation");
         }
         let id = if let Some(i) = a.hand {
             g.deal.runner.hand.remove(i)
@@ -238,6 +270,9 @@ impl Offer {
         g.rig.offer = None;
         if matches!(self.zone, Source::Connection) && g.winner.is_none() {
             return super::tags::complete(g);
+        }
+        if matches!(self.zone, Source::Pantograph) && g.winner.is_none() {
+            return crate::corp::agendas::resume_steal(g);
         }
         if g.winner.is_none() {
             g.phase = self.resume;

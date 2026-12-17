@@ -105,6 +105,8 @@ pub struct Action {
     pub hand: Option<usize>,
     pub fixed_server: Option<&'static str>,
     pub rig: Option<usize>,
+    /// Public position under the rig host, for uninstalled cards on Madani.
+    pub(crate) rig_hosted: Option<usize>,
     pub site: Option<(&'static str, bool, usize)>,
     pub ability_index: Option<u8>,
     pub ability_mode: Option<&'static str>,
@@ -540,13 +542,11 @@ impl Game {
             _ => {}
         }
         let (gain, draw, lose) = match card(id).id.as_str() {
-            "hedge_fund" | "sure_gamble" => (9, 0, 0),
+            "hedge_fund" => (9, 0, 0),
             "government_subsidy" => (15, 0, 0),
             "petty_cash" => (5, 0, 0),
             "your_digital_life" => ((self.deal.corp.hand.len() - 1) as i16, 0, 0),
             "nanomanagement" => (0, 0, 0),
-            "creative_commission" => (5, 0, 1),
-            "vrcation" => (0, 4, 1),
             _ => return crate::effects::play(self, slot, id),
         };
         let cost = card(id).cost.ok_or("Missing printed price")?;
@@ -634,16 +634,6 @@ impl Game {
             }
             return crate::servers::roots::activate(self, a);
         }
-        if !corp
-            && a.rig.is_some()
-            && a.credit_cost.unwrap_or(0) > 0
-            && self.run.as_ref().is_some_and(|r| r.credits > 0)
-            && !self
-                .resolving
-                .is_some_and(|id| matches!(card(id).id.as_str(), "overclock" | "concerto"))
-        {
-            return Err("Unsupported bad publicity breaker funding");
-        }
         if self.phase == Phase::Teia {
             return crate::servers::teia_resolve(self, a);
         }
@@ -681,6 +671,10 @@ impl Game {
         }
         if self.phase == Phase::Agenda {
             return crate::corp::resolve_agenda(self, a);
+        }
+        if self.phase == Phase::Replace && self.servers.agenda_id().is_some() {
+            crate::servers::replace(self, a)?;
+            return crate::corp::agendas::after_install(self);
         }
         if matches!(a.kind, "rez" | "score") && corp && !a.site.is_some_and(|s| s.1) {
             crate::corp::apply(self, a)?;

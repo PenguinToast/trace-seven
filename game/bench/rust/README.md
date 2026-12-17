@@ -182,3 +182,29 @@ The first 192 mixed port-e games with tensor validation found 3,425 differences 
 The next rules pass added trigger continuations through damage and sabotage, agenda recovery, optional power spending during breaches, Corp trash abilities and installs, ice encounters and operation choices. The revised port-e replay matched 67,905 tensors, 67,792 transitions and 78 complete games. It stopped at 113 unsupported actions and one step limit. On **fresh** port-f games the first build finished 49, explicitly stopped at 134 and diverged in nine. The first disagreements covered Corp income during a deck trash, a run fee offer, simultaneous success triggers, run-end tags, moving a hosted card, game-ending damage and a card leaving Archives during access. Once inspected, these deals are regression probes.
 
 After the fixes the port-f replay matched 55,390 tensors and 55,252 transitions. It finished 20 of 96 Standard games and 34 of 96 varied games, with 138 explicit stops and zero disagreements. One later branch of a previously diverging game needed the opportunity to replace ice before choosing how to pay for its installation. Both port-e pools kept their previous coverage with zero disagreements. Port-a and port-d reached 14,060 and 40,814 actions respectively. The 576 gated games, 433 Corp installation prefixes and 131 of 188 Runner installation prefixes matched again. The other 57 Runner installs were explicit unsupported stops. Keep training gated until the combinations work throughout a game.
+
+### Credits on installed cards and interrupted actions
+
+For payment cases, generate each suite with the TypeScript engine and check the native report. Both use legal openings with valid registrations. The probes end at the decision following the target sequence. Expect exit code 1 and `truncated == games`, with `steps == prefixSteps == checkedTensors`, zero unsupported actions and zero differences.
+
+```powershell
+node --experimental-strip-types --test bench/rust/payment_probe.test.ts bench/rust/hosted_credit_probe.test.ts
+bun bench/rust/payment_probe.ts --tensors | Out-File -Encoding utf8 .neural/payment.jsonl
+& $sim verify .neural/payment.jsonl
+bun bench/rust/hosted_credit_probe.ts --tensors | Out-File -Encoding utf8 .neural/hosted.jsonl
+& $sim verify .neural/hosted.jsonl
+```
+
+Select an individual `--case` with `--split min|mix|max` for payments or `--branch use|pass` for hosted credits. All 33 payment and 36 hosted prefixes matched, including 5,042 policy inputs. They cover sources with different restrictions, repeated debits, optional and compulsory effects, and ordering two triggers from one payment. The Runner can choose the order before a depleted card leaves play. Additional checks exercise nested installs, replacement costs, current ice counters and the timing of scoring during other effects. All 433 Corp and 138 of 188 Runner installation prefixes matched. The other 50 Runner installs stopped explicitly (4,774/4,975 total Runner transitions matched).
+
+The first pass through fresh port-g deals found five issues. These involved Editorial Division gaining bad publicity, removing virus counters, a turn-start refill, a crash when trashing a host during a program install, and the timing of an encounter counter in the policy input. One sequence now stops on a nested install and another on an unimplemented effect after the original problem. After the fixes these six suites are regression tests.
+
+| Suite, 96 Standard + 96 varied | Completed by pool | Cutoff | Unsupported | Matched transitions | Matched tensors |
+|---|---:|---:|---:|---:|---:|
+| port-e | 50 + 53 | 1 | 88 | 81,290 | 81,378 |
+| port-f | 33 + 45 | 0 | 114 | 71,116 | 71,230 |
+| port-g | 36 + 30 | 0 | 126 | 64,776 | 64,902 |
+
+No rules or tensor mismatches remained through those stops. Only 247/576 games finished. In particular, several encounter prevention, turn-start and rez choices are still unsupported. Keep arbitrary decks on the full referee. The separate 576 complete starter and Gateway regressions matched again.
+
+On the Gateway benchmark above with seed `rust-e12`, the reference and both native revisions matched all counts, digest 1259351100 and 110 Corp wins in 256 games. The previous build, then this build twice, then the previous build took 145, 153, 157 and 141 ms. The added checks have a measurable cost in this small sample. This build ran at 1,632–1,670 games/s (220–225k voluntary choices/s). Bun took 23.03 s (11.1 games/s and 1,500 choices/s). These were warmed in-process random games during ongoing training, without model inference.

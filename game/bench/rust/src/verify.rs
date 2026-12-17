@@ -103,12 +103,6 @@ impl Checks<'_> {
             self.compare("view.side", &oracle["side"], json!(g.side.name()));
             let mut focus = Value::Null;
             let mut accessing = Value::Null;
-            if g.phase == Phase::Replace {
-                focus = g.servers.replacement_focus(g);
-            }
-            if g.phase == Phase::Program {
-                focus = g.rig.program_focus();
-            }
             if g.phase == Phase::Effect {
                 focus = crate::effects::focus(g);
             }
@@ -129,9 +123,21 @@ impl Checks<'_> {
                 if let Some(n) = crate::servers::requirement(g, id) {
                     focus["advancement"] = json!(n);
                 }
-                if r.stolen_focus.is_some() {
+                if r.stolen_focus.is_some() && g.phase == Phase::Trigger {
+                    focus = Value::Null;
+                } else if r.stolen_focus.is_some() {
                     focus = json!({"id":print(g.identities[0])});
                 }
+            }
+            if g.phase == Phase::Replace {
+                focus = g.servers.replacement_focus(g);
+            }
+            if g.phase == Phase::Program {
+                focus = if g.rig.funding.is_some() {
+                    crate::rig::credits::focus(g, || g.rig.program_focus())
+                } else {
+                    g.rig.program_focus()
+                };
             }
             if g.phase == Phase::Identity && !crate::identity::ordering_score(g) {
                 let id = crate::identity::focus(g);
@@ -185,19 +191,17 @@ impl Checks<'_> {
                 focus = crate::breakers::focus(g);
             }
             if g.phase == Phase::Funding {
-                if g.run
-                    .as_ref()
-                    .and_then(|r| r.focused(g))
-                    .is_some_and(|id| card(id).kind != crate::catalog::Kind::Agenda)
-                    && let Some(i) = crate::rig::credits::slot(g, "azimat")
-                {
-                    focus = g.rig.projection()[i].take();
+                focus = if g.rig.spend_order.is_empty() {
+                    crate::rig::credits::focus(g, || focus)
                 } else {
-                    focus = json!({"id":print(g.resolving.unwrap()),"counters":{"credit":g.run.as_ref().unwrap().credits}});
-                }
+                    Value::Null
+                };
+            }
+            if g.phase == Phase::Toll && g.rig.funding.is_some() {
+                focus = crate::rig::credits::focus(g, || Value::Null);
             }
             if g.phase == Phase::Agenda {
-                focus = g.servers.agenda_focus();
+                focus = crate::corp::agendas::focus(g);
                 if let Some(r) = &g.run
                     && (r.server != "rd" || r.root)
                 {
@@ -212,6 +216,9 @@ impl Checks<'_> {
         }
         let mut servers = g.servers.projection(g, view.then_some(g.side));
         let mut rig = g.rig.projection();
+        g.rig
+            .nested
+            .project_held(&mut rig, view && g.side.is_corp());
         crate::breakers::projection(g, &mut rig);
         crate::rig::hosts::projection(g, &mut servers, &mut rig);
         crate::encounter::projection(g, &mut servers);
@@ -249,6 +256,14 @@ impl Checks<'_> {
                 .chain(g.identity.ob.and_then(|o| o.held))
                 .filter(|&id| card(id).side == side)
                 .chain(g.revealed.filter(|_| !side.is_corp()))
+                .chain(
+                    g.rig
+                        .nested
+                        .aside
+                        .iter()
+                        .copied()
+                        .filter(|_| !side.is_corp()),
+                )
                 .chain(g.rig.other_program().filter(|_| !side.is_corp()))
                 .map(|id| json!(print(id)))
                 .collect();
@@ -307,7 +322,15 @@ impl Checks<'_> {
             let path = action
                 .hand
                 .map(|h| format!("{}.hand.{h}", game.side.name()))
-                .or_else(|| action.rig.map(|i| crate::rig::hosts::path(game, i)))
+                .or_else(|| {
+                    action.rig.map(|i| {
+                        let mut base = crate::rig::hosts::path(game, i);
+                        if let Some(j) = action.rig_hosted {
+                            base.push_str(&format!(".hosted.{j}"));
+                        }
+                        base
+                    })
+                })
                 .or_else(|| action.other.map(|i| format!("runner.other.{i}")))
                 .or_else(|| action.archives.map(|i| format!("corp.discard.{i}")))
                 .or_else(|| action.heap.map(|i| format!("runner.discard.{i}")))
@@ -333,7 +356,7 @@ impl Checks<'_> {
             let install = action.purpose == Some("install");
             let install_cost = if install
                 && action.kind == "select"
-                && !matches!(game.phase, Phase::Effect | Phase::RigChoice)
+                && !matches!(game.phase, Phase::Effect | Phase::RigChoice | Phase::Agenda)
             {
                 (action.credit_cost == Some(0)
                     || action.fixed_server.is_some()

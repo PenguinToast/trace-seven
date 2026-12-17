@@ -120,7 +120,18 @@ pub fn hand_options(g: &Game, out: &mut Vec<Action>) {
             }
             play.credit_cost = Some(crate::rig::price(g, id));
         }
-        if play.credit_cost.unwrap_or(0) <= credits {
+        // Program installation already considered MU, discounts and the
+        // credits available for this exact target.
+        if !g.side.is_corp() && p.kind != Kind::Event {
+            out.push(play);
+            continue;
+        }
+        let spendable = if g.side.is_corp() {
+            credits
+        } else {
+            crate::rig::credits::money(g, crate::rig::credits::Purpose::Play)
+        };
+        if play.credit_cost.unwrap_or(0) <= spendable {
             out.push(play);
         }
     }

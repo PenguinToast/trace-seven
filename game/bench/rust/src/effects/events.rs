@@ -206,9 +206,6 @@ pub(crate) fn success_prompt(g: &mut Game) -> Result<(), &'static str> {
         return Ok(());
     }
     if name == "illumination" {
-        if g.run.as_ref().unwrap().credits > 0 {
-            return Err("Unsupported Illumination run credit install");
-        }
         let mut targets = vec![];
         installs(g, name, &mut targets);
         if targets.is_empty() {
@@ -331,14 +328,33 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
     }
 }
 
+/// Replacement and funding prompts can interrupt a success event. Consume
+/// this mode only once the selected card is actually in play.
+pub(crate) fn after_run_install(g: &mut Game) -> Result<(), &'static str> {
+    if g.winner.is_some() {
+        return Ok(());
+    }
+    g.phase = Phase::Effect;
+    g.effect.mode = None;
+    g.modes_left -= 1;
+    if g.modes_left == 0 {
+        return resume(g);
+    }
+    if card(g.resolving.unwrap()).id == "illumination" {
+        let mut targets = vec![];
+        installs(g, "illumination", &mut targets);
+        if targets.is_empty() {
+            return resume(g);
+        }
+    }
+    Ok(())
+}
+
 fn bahia(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if g.effect.mode == Some(INSTALL) {
-        install(g, "bahia_bands", a)?;
-        if g.winner.is_some() {
-            return Ok(());
-        }
-        g.effect.mode = None;
-    } else {
+        return install(g, "bahia_bands", a);
+    }
+    {
         let mode = a.mode.ok_or("Missing Bahia Bands mode")?;
         g.effect.first_mode = Some(mode);
         match mode {
@@ -346,9 +362,6 @@ fn bahia(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.deal.draw(false, 2)?;
             }
             INSTALL => {
-                if g.run.as_ref().unwrap().credits > 0 {
-                    return Err("Unsupported Bahia Bands install using run credits");
-                }
                 let mut targets = vec![];
                 installs(g, "bahia_bands", &mut targets);
                 if !targets.is_empty() {
@@ -501,20 +514,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             if a.mode == Some("decline") {
                 return resume(g);
             }
-            install(g, name, a)?;
-            if g.winner.is_some() {
-                return Ok(());
-            }
-            g.modes_left -= 1;
-            if g.modes_left == 0 {
-                return resume(g);
-            }
-            let mut targets = vec![];
-            installs(g, name, &mut targets);
-            if targets.is_empty() {
-                return resume(g);
-            }
-            return Ok(());
+            return install(g, name, a);
         }
         "privileged_access" if a.mode == Some("decline") => {
             crate::run::finish(g);

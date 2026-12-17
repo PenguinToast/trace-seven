@@ -125,17 +125,7 @@ pub fn focus(g: &Game) -> Value {
             }
             return face;
         }
-        Pending::Funding => {
-            return match g
-                .resolving
-                .filter(|&id| matches!(card(id).id.as_str(), "overclock" | "concerto"))
-            {
-                Some(id) => {
-                    json!({"id":card(id).id,"counters":{"credit":g.run.as_ref().unwrap().credits}})
-                }
-                None => Value::Null,
-            };
-        }
+        Pending::Funding => return crate::rig::credits::focus(g, || Value::Null),
         Pending::Replace(p) => {
             let mut face = json!({"id":card(p.source.id.unwrap()).id});
             if p.source.archives.is_some_and(|i| !g.archives_public[i]) {
@@ -191,7 +181,7 @@ pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
         }
         "envelopment" => 1 + p.power,
         "starlit_knight" if g.points.iter().any(|&n| n >= 4) => 2u8.saturating_add(g.tags),
-        _ => card(ice).printed_rows,
+        _ => card(ice).printed.rows,
     };
     if count == 0 || count > 7 {
         return Err("Unsupported number of ice subroutines");
@@ -249,12 +239,36 @@ pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
     } else {
         Phase::EncounterIce
     };
+    offer_afterimage(g)?;
     Ok(())
 }
 
-fn funding(g: &Game) -> std::ops::RangeInclusive<i16> {
-    let cost = toll(g);
-    (cost - g.credits[1]).max(0)..=g.run.as_ref().unwrap().credits.min(cost)
+fn offer_afterimage(g: &mut Game) -> Result<(), &'static str> {
+    use crate::rig::{credits, programs};
+    let Some(i) = g
+        .rig
+        .pieces
+        .iter()
+        .position(|p| card(p.id).id == "afterimage" && p.used != Some(g.serial))
+    else {
+        return Ok(());
+    };
+    if !programs::ice_type(g, current(g).ice, "sentry")
+        || credits::money(g, credits::Purpose::StealthProgram) < 2
+    {
+        return Ok(());
+    }
+    if g.phase != Phase::EncounterIce
+        || g.rig.pieces.iter().enumerate().any(|(j, p)| {
+            (j != i && p.id == g.rig.pieces[i].id && p.used != Some(g.serial))
+                || (p.host == Some(current(g).site) && card(p.id).id == "chisel")
+        })
+    {
+        return Err("Unsupported simultaneous Afterimage encounter triggers");
+    }
+    g.rig.pending_break = Some(crate::breakers::PendingBreak::Bypass(i));
+    g.phase = Phase::Break;
+    Ok(())
 }
 
 fn toll(g: &Game) -> i16 {
@@ -266,19 +280,7 @@ fn toll(g: &Game) -> i16 {
 }
 
 pub(crate) fn native_payment(g: &mut Game) -> Result<(), &'static str> {
-    let range = funding(g);
-    if range.start() == range.end() {
-        return pay(g, *range.start());
-    }
-    if g.bad_pub > 0
-        && g.resolving
-            .is_some_and(|id| matches!(card(id).id.as_str(), "overclock" | "concerto"))
-    {
-        return Err("Unsupported simultaneous bad publicity and event funding");
-    }
-    current_mut(g).pending = Pending::Funding;
-    g.phase = Phase::EncounterChoice;
-    Ok(())
+    pay(g, None)
 }
 
 fn bran_options(g: &Game, out: &mut Vec<Action>) {
@@ -459,7 +461,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         } else if g.side == Side::Corp {
             bran_options(g, out);
         } else if matches!(current(g).pending, Pending::Funding) {
-            out.extend(funding(g).rev().map(|n| Action {
+            out.extend(crate::rig::credits::choices(g).map(|n| Action {
                 kind: "choice",
                 contribution: Some(n),
                 ..Action::default()
@@ -822,6 +824,7 @@ pub(crate) fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     g.side = Side::Runner;
     if g.run.as_ref().unwrap().encounter.is_none() {
+        complete_fire(g);
         // This copy left play, so none of its remaining subroutines fire
         // and it does not count as a passed piece of ice.
         g.phase = Phase::Movement;
@@ -832,7 +835,16 @@ pub(crate) fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
     resolve(g)
 }
 
+// A fired subroutine may still be waiting for a trace, install or other
+// choice. The fire event grants its counter only once the effect returns.
+pub(crate) fn complete_fire(g: &mut Game) {
+    if std::mem::take(&mut g.effect.pending_fire) {
+        g.effect.power += 1;
+    }
+}
+
 fn resolve(g: &mut Game) -> Result<(), &'static str> {
+    complete_fire(g);
     let name = card(current(g).ice).id.as_str();
     for i in 0..current(g).count {
         let e = current(g);
@@ -846,11 +858,10 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             if g.deal.class_act && !g.deal.runner_drawn {
                 return Err("Unsupported Class Act at Raindrops run end");
             }
-            g.effect.power = g
-                .effect
-                .power
-                .checked_add(1)
-                .ok_or("Raindrops counter overflow")?;
+            if g.effect.power == u8::MAX {
+                return Err("Raindrops counter overflow");
+            }
+            g.effect.pending_fire = true;
         }
         let mut end = false;
         match (name, i) {
@@ -1014,7 +1025,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             ("lamplighter", 1) => end = g.tags > 0,
             ("loot_box", 1) => return Err("Unsupported Loot Box reveal and self-trash"),
             ("event_horizon" | "grubber" | "loot_box" | "lamplighter", _) => {
-                if g.credits[1] + g.run.as_ref().unwrap().credits >= toll(g) {
+                if crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= toll(g) {
                     g.phase = Phase::EncounterChoice;
                     return Ok(());
                 }
@@ -1080,7 +1091,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 }
             }
             ("funhouse", _) => {
-                if g.credits[1] + g.run.as_ref().unwrap().credits >= 4 {
+                if crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= 4 {
                     g.phase = Phase::EncounterChoice;
                     return Ok(());
                 }
@@ -1093,11 +1104,31 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
         if g.winner.is_some() || g.phase == Phase::Damage {
             return Ok(());
         }
+        complete_fire(g);
         if end {
             crate::run::finish(g);
             return Ok(());
         }
     }
+    pass_effects(g)
+}
+
+pub(crate) fn after_bypass(g: &mut Game) -> Result<(), &'static str> {
+    if card(current(g).ice).id == "lethe"
+        || g.rig.pieces.iter().any(|p| card(p.id).id == "capybara")
+        || (g.points.iter().any(|&n| n >= 3)
+            && g.clicks[1] > 0
+            && g.discard[1]
+                .iter()
+                .any(|&id| card(id).id == "jeitinho" && crate::rig::can_install(g, id)))
+    {
+        return Err("Unsupported reaction to Afterimage bypass");
+    }
+    pass_effects(g)
+}
+
+fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
+    let name = card(current(g).ice).id.as_str();
     if name == "tatu_bola"
         && g.deal
             .corp
@@ -1204,6 +1235,7 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
     g.run.as_mut().unwrap().position = position + 2;
     g.side = Side::Runner;
     if removed {
+        complete_fire(g);
         crate::breakers::pass_ice(g);
         g.run.as_mut().unwrap().encounter = None;
         g.phase = Phase::Movement;
@@ -1213,13 +1245,13 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
     resolve(g)
 }
 
-fn pay(g: &mut Game, n: i16) -> Result<(), &'static str> {
-    if !funding(g).contains(&n) {
-        return Err("Invalid ice toll payment");
+fn pay(g: &mut Game, n: Option<i16>) -> Result<(), &'static str> {
+    if !crate::rig::credits::pay(g, crate::rig::credits::Purpose::Other, toll(g), n)? {
+        current_mut(g).pending = Pending::Funding;
+        g.phase = Phase::EncounterChoice;
+        return Ok(());
     }
     current_mut(g).pending = Pending::None;
-    g.run.as_mut().unwrap().credits -= n;
-    g.credits[1] -= toll(g) - n;
     if card(g.identities[0]).id == "gamenet_where_dreams_are_real" {
         g.credits[0] += 1;
     }
@@ -1338,7 +1370,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return bran(g, a);
     }
     if matches!(current(g).pending, Pending::Funding) {
-        return pay(g, a.contribution.ok_or("Missing ice toll payment")?);
+        return pay(g, a.contribution);
     }
     if !choices(g).contains(&a) {
         return Err("Invalid ice choice");

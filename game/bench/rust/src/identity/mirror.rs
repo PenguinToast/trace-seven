@@ -8,7 +8,12 @@ pub(super) const ID: &str = "mirrormorph_endless_iteration";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Class {
     Basic(&'static str),
-    Printed(Option<u32>, Option<usize>, Option<&'static str>, Option<u8>),
+    Printed(
+        Option<u32>,
+        Option<(Side, usize)>,
+        Option<&'static str>,
+        Option<u8>,
+    ),
 }
 
 fn class(g: &Game, a: Action) -> Class {
@@ -21,7 +26,9 @@ fn class(g: &Game, a: Action) -> Class {
             a.site
                 .and_then(|site| g.servers.get(site))
                 .map(|p| p.instance),
-            a.runner_score,
+            a.runner_score
+                .map(|i| (Side::Runner, i))
+                .or_else(|| a.corp_score.map(|i| (Side::Corp, i))),
             a.ability_mode,
             a.ability_index,
         ),

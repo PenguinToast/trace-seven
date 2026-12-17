@@ -28,8 +28,24 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let name = card(p.id).id.as_str();
     match name {
         "envelopment" => p.power = 4,
-        "piranhas" => g.bad_pub += 1,
-        "grubber" if !site.0.starts_with("remote") => g.bad_pub += 1,
+        "piranhas" if g.phase != Phase::ApproachIce => {
+            if crate::identity::editorial::available(g) {
+                return Err("Unsupported Editorial Division nested Piranhas rez");
+            }
+            g.bad_pub += 1;
+        }
+        "grubber" if !site.0.starts_with("remote") => {
+            use crate::identity::editorial::{Resume, available, gain};
+            if available(g)
+                && (g.phase != Phase::ApproachIce
+                    || crate::servers::roots::active(g, None, "working_prototype"))
+            {
+                return Err("Unsupported Editorial Division nested Grubber rez");
+            }
+            if gain(g, Resume::Grubber) {
+                return Ok(());
+            }
+        }
         "logjam" => {
             let mut kinds = Vec::new();
             for (&id, &public) in g.discard[0].iter().zip(&g.archives_public) {
@@ -343,6 +359,15 @@ pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
             return Err("Unsupported Mahkota rez funding");
         }
         g.credits[0] -= action.credit_cost.unwrap();
+        if card(action.id.unwrap()).id == "piranhas"
+            && crate::identity::editorial::gain(
+                g,
+                crate::identity::editorial::Resume::Liability(site),
+            )
+        {
+            g.passed = false;
+            return Ok(());
+        }
         g.servers.get_mut(site).unwrap().rezzed = true;
         crate::servers::after_ice_rez(g, site)?;
         g.passed = false;

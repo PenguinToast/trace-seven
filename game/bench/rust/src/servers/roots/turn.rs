@@ -276,7 +276,20 @@ pub(super) fn resume(g: &mut Game) -> Result<(), &'static str> {
 }
 
 fn nihilo(g: &mut Game, site: Site) -> Result<(), &'static str> {
-    g.bad_pub += 1;
+    use crate::identity::editorial::{Resume, gain};
+    if gain(g, Resume::Nihilo(site)) {
+        return Ok(());
+    }
+    spend_nihilo(g, site)
+}
+
+pub(crate) fn after_publicity(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    g.phase = Phase::End;
+    spend_nihilo(g, site)?;
+    resume(g)
+}
+
+fn spend_nihilo(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let power = &mut g.servers.get_mut(site).unwrap().power;
     *power -= 1;
     if *power == 0 {

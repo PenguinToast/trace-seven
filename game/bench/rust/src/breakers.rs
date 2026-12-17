@@ -38,6 +38,7 @@ fn strength(g: &Game, i: usize) -> i16 {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum PendingBreak {
+    Bypass(usize),
     Select {
         rig: Option<usize>,
         remaining: u16,
@@ -55,6 +56,7 @@ pub(crate) struct Payment {
     slot: usize,
     pumps: i16,
     full: bool,
+    bypass: bool,
     // Preserve the selected interface through the last funding prompt.
     fee: i16,
     batch: u16,
@@ -67,13 +69,6 @@ impl Payment {
         } else {
             self.fee
         }
-    }
-
-    fn range(self, g: &Game) -> std::ops::RangeInclusive<i16> {
-        let cost = self.price(g);
-        let run =
-            g.run.as_ref().map_or(0, |r| r.credits) + crate::rig::credits::available(g, "mantle");
-        (cost - g.credits[1]).max(0)..=cost.min(run)
     }
 }
 
@@ -108,32 +103,46 @@ pub fn finish(g: &mut Game) {
 }
 
 pub fn focus_id(g: &Game) -> Option<CardId> {
+    if let Some(site) = g.rig.shackleton {
+        return g.servers.get(site).map(|p| p.id);
+    }
+    if !g.rig.spend_order.is_empty() {
+        return None;
+    }
     match g.rig.pending_break? {
-        PendingBreak::Select { rig: Some(i), .. } | PendingBreak::Exchange(i) => {
-            Some(g.rig.pieces[i].id)
-        }
+        PendingBreak::Select { rig: Some(i), .. }
+        | PendingBreak::Exchange(i)
+        | PendingBreak::Bypass(i) => Some(g.rig.pieces[i].id),
         PendingBreak::Select { rig: None, .. } => Some(current(g).ice),
-        PendingBreak::Fund(_) => crate::rig::credits::slot(g, "mantle")
-            .map(|i| g.rig.pieces[i].id)
-            .or(g.resolving),
+        PendingBreak::Fund(p) => crate::rig::credits::focus_id(g, g.rig.pieces[p.slot].id),
     }
 }
 
 pub fn focus(g: &Game) -> Value {
+    if let Some(site) = g.rig.shackleton {
+        return g
+            .servers
+            .get(site)
+            .unwrap()
+            .projection(site.0.starts_with("remote"), None);
+    }
+    if !g.rig.spend_order.is_empty() {
+        return Value::Null;
+    }
     match g.rig.pending_break {
-        Some(PendingBreak::Select { rig: Some(i), .. } | PendingBreak::Exchange(i)) => {
+        Some(
+            PendingBreak::Select { rig: Some(i), .. }
+            | PendingBreak::Exchange(i)
+            | PendingBreak::Bypass(i),
+        ) => {
             let mut rig = g.rig.projection();
             projection(g, &mut rig);
             rig[i].take()
         }
         Some(PendingBreak::Select { rig: None, .. }) => encounter::focus(g),
-        Some(PendingBreak::Fund(_)) if crate::rig::credits::slot(g, "mantle").is_some() => {
-            g.rig.projection()[crate::rig::credits::slot(g, "mantle").unwrap()].take()
+        Some(PendingBreak::Fund(p)) => {
+            crate::rig::credits::focus(g, || crate::rig::credits::installed_focus(g, p.slot))
         }
-        Some(PendingBreak::Fund(_)) => json!({
-            "id":card(g.resolving.unwrap()).id,
-            "counters":{"credit":g.run.as_ref().unwrap().credits}
-        }),
         None => Value::Null,
     }
 }
@@ -213,6 +222,16 @@ fn spend_counters(g: &mut Game, slot: usize, batch: u16, full: bool) -> Result<(
 }
 
 fn choices(g: &Game, mut emit: impl FnMut(Action)) {
+    if g.rig.shackleton.is_some() {
+        for answer in [true, false] {
+            emit(Action {
+                kind: "choice",
+                answer: Some(answer),
+                ..Default::default()
+            });
+        }
+        return;
+    }
     if g.side != Side::Runner {
         return;
     }
@@ -221,8 +240,22 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
         ..Action::default()
     };
     match g.rig.pending_break {
-        Some(PendingBreak::Fund(p)) => {
-            for n in p.range(g).rev() {
+        Some(PendingBreak::Bypass(_)) => {
+            for answer in [true, false] {
+                emit(Action {
+                    answer: Some(answer),
+                    purpose: Some("optional"),
+                    ..choice
+                });
+            }
+            return;
+        }
+        Some(PendingBreak::Fund(_)) => {
+            if !g.rig.spend_order.is_empty() {
+                crate::rig::credits::triggers(g).for_each(emit);
+                return;
+            }
+            for n in crate::rig::credits::choices(g) {
                 emit(Action {
                     contribution: Some(n),
                     ..choice
@@ -272,8 +305,8 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
     }
     let e = current(g);
     let left = live(e).count_ones() as i16;
-    let pool = g.credits[1] + g.run.as_ref().unwrap().credits;
-    let money = pool + crate::rig::credits::available(g, "mantle");
+    let pool = crate::rig::credits::money(g, crate::rig::credits::Purpose::Other);
+    let money = crate::rig::credits::money(g, crate::rig::credits::Purpose::Ability);
     let ability = Action {
         kind: "ability",
         ..Action::default()
@@ -296,11 +329,10 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
         if p.virus.unwrap_or(0) > 0 && card(p.id).id == "leech" {
             emit(base);
         }
-        if programs::pump_counters(p).is_some_and(|n| n > 0) {
-            emit(Action {
-                dynamic: Some("pump"),
-                ..base
-            });
+        if (programs::pump_counters(p).is_some() || programs::stealth_change(p.id).is_some())
+            && let Some(action) = crate::rig::pump(g, i, p)
+        {
+            emit(action);
         }
         if left == 0
             || !may_break(g, i)
@@ -510,33 +542,72 @@ fn boost(g: &mut Game, slot: usize, amount: i16) {
 }
 
 /// One forced payment or the next observable funding decision at a time.
-fn pay(g: &mut Game, mut p: Payment, mut contribution: Option<i16>) {
-    let b = interface(g, g.rig.pieces[p.slot].id).unwrap();
+fn pay(
+    g: &mut Game,
+    mut p: Payment,
+    mut contribution: Option<i16>,
+    mut paid: bool,
+) -> Result<(), &'static str> {
+    use crate::rig::credits;
+    let id = g.rig.pieces[p.slot].id;
+    let b = interface(g, id).unwrap();
+    let stealth = programs::stealth_change(id);
     loop {
-        let range = p.range(g);
-        if contribution.is_none() && range.start() != range.end() {
-            g.rig.pending_break = Some(PendingBreak::Fund(p));
-            g.phase = Phase::BreakerFunding;
-            return;
-        }
-        let n = contribution.take().unwrap_or(*range.start());
-        g.credits[1] -= p.price(g) - n;
-        if n > 0 {
-            if let Some(i) = crate::rig::credits::slot(g, "mantle") {
-                crate::rig::credits::spend(g, i, n);
+        if !paid {
+            // An empty Penumbral Toolkit leaves play before the next
+            // activation. Follow the same physical breaker through removal.
+            let before = g.rig.pieces.len();
+            let ordinal = g.rig.pieces[..p.slot]
+                .iter()
+                .filter(|piece| piece.id == id)
+                .count();
+            let (purpose, price) = if p.bypass {
+                (credits::Purpose::StealthProgram, 2)
+            } else if stealth.is_some() && p.pumps > 0 {
+                (credits::Purpose::StealthProgram, 1)
             } else {
-                g.run.as_mut().unwrap().credits -= n;
+                (credits::Purpose::Ability, p.price(g))
+            };
+            let done = credits::pay(g, purpose, price, contribution.take())?;
+            if g.rig.pieces.len() != before {
+                p.slot = g
+                    .rig
+                    .pieces
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, piece)| piece.id == id)
+                    .nth(ordinal)
+                    .ok_or("Lost paid breaker")?
+                    .0;
+            }
+            if g.rig.shackleton.is_some() {
+                g.side = Side::Corp;
+            }
+            if !done || g.rig.shackleton.is_some() || !g.rig.spend_order.is_empty() {
+                g.rig.pending_break = Some(PendingBreak::Fund(p));
+                g.phase = Phase::BreakerFunding;
+                return Ok(());
             }
         }
+        paid = false;
         g.phase = p.phase;
         if p.phase != Phase::EncounterIce {
-            return; // Outside an encounter the boost expires immediately.
+            return Ok(()); // Outside an encounter the boost expires immediately.
+        }
+        if p.bypass {
+            g.rig.pieces[p.slot].used = Some(g.serial);
+            return encounter::after_bypass(g);
         }
         if p.pumps > 0 {
-            boost(g, p.slot, b.boost);
+            let amount = stealth.unwrap_or(b.boost);
+            if amount < 0 {
+                current_mut(g).reduction -= amount;
+            } else {
+                boost(g, p.slot, amount);
+            }
             p.pumps -= 1;
             if !p.full {
-                return;
+                return Ok(());
             }
         } else {
             let piece = &mut g.rig.pieces[p.slot];
@@ -544,20 +615,21 @@ fn pay(g: &mut Game, mut p: Payment, mut contribution: Option<i16>) {
                 *piece.power.as_mut().unwrap() -= 1;
             }
             if !p.full {
-                return manual(g, Some(p.slot), p.batch);
+                manual(g, Some(p.slot), p.batch);
+                return Ok(());
             }
             for _ in 0..p.batch {
                 let i = live(current(g)).trailing_zeros() as u8;
                 mark_break(g, Some(p.slot), i);
                 if live(current(g)) == 0 {
-                    return;
+                    return Ok(());
                 }
             }
         }
     }
 }
 
-pub(crate) fn outside_pump(g: &mut Game, slot: usize) {
+pub(crate) fn outside_pump(g: &mut Game, slot: usize) -> Result<(), &'static str> {
     pay(
         g,
         Payment {
@@ -565,11 +637,13 @@ pub(crate) fn outside_pump(g: &mut Game, slot: usize) {
             slot,
             pumps: 1,
             full: false,
+            bypass: false,
             fee: 0,
             batch: 0,
         },
         None,
-    );
+        false,
+    )
 }
 
 pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
@@ -580,6 +654,26 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if let Some(pending) = g.rig.pending_break {
         match pending {
+            PendingBreak::Bypass(slot) => {
+                g.rig.pending_break = None;
+                g.phase = Phase::EncounterIce;
+                if a.answer == Some(true) {
+                    pay(
+                        g,
+                        Payment {
+                            phase: Phase::EncounterIce,
+                            slot,
+                            pumps: 0,
+                            full: false,
+                            bypass: true,
+                            fee: 0,
+                            batch: 0,
+                        },
+                        None,
+                        false,
+                    )?;
+                }
+            }
             PendingBreak::Exchange(_) => {
                 if let Some(i) = a.hand {
                     if matches!(
@@ -594,9 +688,39 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.rig.pending_break = None;
                 g.phase = Phase::EncounterIce;
             }
-            PendingBreak::Fund(p) => {
+            PendingBreak::Fund(mut p) => {
+                let mut paid = !g.rig.spend_order.is_empty();
+                if let Some(site) = g.rig.shackleton.take() {
+                    paid = true;
+                    g.side = Side::Runner;
+                    if a.answer == Some(true) {
+                        g.servers.get_mut(site).unwrap().extra.shackleton = Some(g.serial);
+                        encounter::damage(g, 4)?;
+                        if g.winner.is_some() {
+                            return Ok(());
+                        }
+                    }
+                } else if paid {
+                    let id = g.rig.pieces[p.slot].id;
+                    let ordinal = g.rig.pieces[..p.slot].iter().filter(|q| q.id == id).count();
+                    let done =
+                        crate::rig::credits::ordered(g, a.rig.ok_or("Missing spend trigger")?)?;
+                    p.slot = g
+                        .rig
+                        .pieces
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, q)| q.id == id)
+                        .nth(ordinal)
+                        .ok_or("Missing paid breaker")?
+                        .0;
+                    if !done {
+                        g.rig.pending_break = Some(PendingBreak::Fund(p));
+                        return Ok(());
+                    }
+                }
                 g.rig.pending_break = None;
-                pay(g, p, a.contribution)
+                pay(g, p, a.contribution, paid)?
             }
             PendingBreak::Select { rig, remaining, .. } => {
                 g.rig.pending_break = None;
@@ -618,16 +742,13 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if let Some(slot) = a.rig {
         let id = g.rig.pieces[slot].id;
-        if a.credit_cost.unwrap_or(0) > 0 {
-            crate::rig::credits::single(g, "mantle")?;
-        }
         if crate::rig::paid_abilities(g, slot, &g.rig.pieces[slot]).any(|x| x == a) {
             crate::rig::pay(g, a)?;
         } else if let Some((batch, _)) = counter_break(g, slot) {
             spend_counters(g, slot, batch, a.kind == "dynamic-ability")?;
         } else if card(id).id == "slap_vandal" {
             if g.run.as_ref().unwrap().credits > 0
-                || crate::rig::credits::available(g, "mantle") > 0
+                || crate::rig::credits::installed(g, crate::rig::credits::Purpose::Ability) > 0
             {
                 return Err("Unsupported Slap Vandal run-credit payment");
             }
@@ -681,11 +802,13 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     slot,
                     pumps,
                     full,
+                    bypass: false,
                     fee,
                     batch,
                 },
                 None,
-            );
+                false,
+            )?;
         }
     } else if matches!(card(current(g).ice).id.as_str(), "n_pot" | "f2p") {
         encounter::native_payment(g)?;
@@ -744,6 +867,111 @@ mod tests {
         }
         assert_eq!(g.phase, Phase::EncounterIce);
         g
+    }
+
+    #[test]
+    fn stealth_boosts_cannot_be_bundled_into_an_auto_break_or_paid_from_cash() {
+        for (ice, breaker, increase) in [("karuna", "afterimage", 2), ("diviner", "penrose", 3)] {
+            let mut g = encounter(ice, &[breaker, "mantle"]);
+            g.run.as_mut().unwrap().credits = 5;
+            let cash = g.credits[1];
+            let before = strength(&g, 0);
+            let options = menu(&g);
+            assert_eq!(options[0].dynamic, Some("pump"));
+            assert_eq!(options[0].credit_cost, Some(1));
+            assert!(
+                options
+                    .iter()
+                    .all(|a| a.dynamic != Some("auto-pump-and-break"))
+            );
+            g.apply(options[0]).unwrap();
+            assert_eq!(strength(&g, 0), before + increase);
+            assert_eq!(g.rig.pieces[1].credit, 0);
+            assert_eq!(g.credits[1], cash);
+            assert_eq!(g.run.as_ref().unwrap().credits, 5);
+            let after = menu(&g);
+            assert!(after.iter().all(|a| a.dynamic != Some("pump")));
+            assert!(
+                after
+                    .iter()
+                    .any(|a| a.dynamic == Some("auto-pump-and-break"))
+            );
+            assert!(g.apply(options[0]).is_err());
+        }
+    }
+
+    #[test]
+    fn corsair_weakens_only_barriers_and_restores_strength_at_pass() {
+        let mut g = encounter("palisade", &["corsair", "mantle"]);
+        let pump = menu(&g)[0];
+        assert_eq!(pump.dynamic, Some("pump"));
+        let starting = encounter::strength(current(&g));
+        g.apply(pump).unwrap();
+        assert_eq!(encounter::strength(current(&g)), starting - 3);
+        assert_eq!(strength(&g, 0), 0);
+        take(&mut g, "dynamic-ability");
+        take(&mut g, "continue");
+        take(&mut g, "continue");
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(encounter::strength(current(&g)), starting);
+        g.rig.pieces[1].credit = 1;
+        assert!(menu(&g).iter().all(|a| a.dynamic != Some("pump")));
+        let gate = encounter("diviner", &["corsair", "mantle"]);
+        assert!(menu(&gate).iter().all(|a| a.dynamic != Some("pump")));
+    }
+
+    #[test]
+    fn afterimage_bypass_and_manual_funding_share_only_stealth_credits() {
+        let mut g = encounter("karuna", &["afterimage", "mantle", "trickster_taka"]);
+        g.rig.pieces[2].credit = 1;
+        let site = current(&g).site;
+        let cash = g.credits[1];
+        encounter::start(&mut g, site).unwrap();
+        assert_eq!(g.phase, Phase::Break);
+        let choices = menu(&g);
+        assert_eq!(choices.len(), 2);
+        assert_eq!(choices[0].purpose, Some("optional"));
+        assert_eq!(choices[0].answer, Some(true));
+        let mut declined = g.clone();
+        declined.apply(choices[1]).unwrap();
+        assert_eq!(declined.phase, Phase::EncounterIce);
+        assert_eq!(declined.rig.pieces[0].used, None);
+        let pump = menu(&declined)[0];
+        declined.apply(pump).unwrap();
+        assert_eq!(declined.phase, Phase::BreakerFunding);
+        assert_eq!(strength(&declined, 0), 2);
+        let split = menu(&declined);
+        assert_eq!(split[1].contribution, Some(0));
+        declined.apply(split[1]).unwrap();
+        assert_eq!(declined.rig.pieces[1].credit, 1);
+        assert_eq!(declined.rig.pieces[2].credit, 0);
+        assert_eq!(strength(&declined, 0), 4);
+        g.apply(choices[0]).unwrap();
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.credits[1], cash);
+        assert_eq!(g.rig.pieces[1].credit + g.rig.pieces[2].credit, 0);
+        assert_eq!(g.rig.pieces[0].used, Some(g.serial));
+        assert_eq!((current(&g).broken, current(&g).fired), (0, 0));
+        g.rig.pieces[2].credit = 2;
+        encounter::start(&mut g, site).unwrap();
+        assert_eq!(g.phase, Phase::EncounterIce);
+    }
+
+    #[test]
+    fn afterimage_spends_taka_during_initiation_and_expires_immediately() {
+        let mut g = encounter("karuna", &["afterimage", "trickster_taka"]);
+        g.run.as_mut().unwrap().encounter = None;
+        g.phase = Phase::Initiation;
+        g.rig.pieces[1].credit = 1;
+        let cash = g.credits[1];
+        let pump = menu(&g)[0];
+        assert_eq!(pump.dynamic, Some("pump"));
+        g.apply(pump).unwrap();
+        assert_eq!(g.phase, Phase::Initiation);
+        assert_eq!(g.rig.pieces[1].credit, 0);
+        assert_eq!(g.credits[1], cash);
+        assert_eq!(strength(&g, 0), 2);
+        assert!(menu(&g).iter().all(|a| a.dynamic != Some("pump")));
     }
 
     #[test]

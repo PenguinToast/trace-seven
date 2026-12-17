@@ -29,6 +29,7 @@ pub(crate) fn on_steal(g: &mut Game, id: CardId) -> bool {
     }
     let trigger = match card(id).id.as_str() {
         "tomorrows_headline"
+        | "next_big_thing"
         | "oracle_thinktank"
         | "sting"
         | "fujii_asset_retrieval"

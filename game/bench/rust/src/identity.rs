@@ -2,6 +2,7 @@
 //! A declined optional ability does not consume its once-per-turn limit.
 use crate::catalog::{Side, card};
 use crate::game::{Action, Game, Phase};
+pub(crate) mod editorial;
 pub(crate) mod mirror;
 pub(crate) mod ob;
 pub(crate) mod tao;
@@ -34,6 +35,8 @@ enum ScoreOrder {
 
 #[derive(Debug, Clone, Default)]
 pub struct Abilities {
+    editorial: Option<editorial::Pending>,
+    pub(crate) agendas: crate::corp::agendas::State,
     score_order: Option<ScoreOrder>,
     pub(crate) ob: Option<ob::Offer>,
     swap: Option<tao::Swap>,
@@ -44,6 +47,7 @@ pub struct Abilities {
     pub(crate) last_reveal: Option<(bool, crate::deal::CardId)>,
     pub(crate) mirror: mirror::Tracker,
     pub(crate) accessed: bool,
+    pub(crate) access_reality: bool,
     pub(crate) digital: bool,
     runner_used: Option<u32>,
     pub(crate) corp_used: Option<u32>,
@@ -156,6 +160,9 @@ pub fn before_breach(g: &mut Game) -> bool {
 }
 
 pub fn run_phase(g: &Game) -> &'static str {
+    if let Some(pending) = g.identity.editorial {
+        return pending.run_phase();
+    }
     if g.run.as_ref().is_some_and(|r| r.ending_tags) {
         return "run-end";
     }
@@ -168,7 +175,7 @@ pub fn run_phase(g: &Game) -> &'static str {
     if crate::encounter::resolving_pass(g) {
         return "movement";
     }
-    if g.run.as_ref().is_some_and(|r| r.stolen_focus.is_some()) {
+    if g.identity.access_reality || g.run.as_ref().is_some_and(|r| r.stolen_focus.is_some()) {
         return "breach";
     }
     if g.side == Side::Corp
@@ -260,6 +267,22 @@ pub(crate) fn ask_reality(g: &mut Game) {
 }
 
 pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
+    if crate::rig::companions::ending_turn(g) {
+        return crate::rig::companions::resume(g);
+    }
+    if std::mem::take(&mut g.identity.access_reality) {
+        let source = g
+            .run
+            .as_ref()
+            .and_then(|r| r.focused(g))
+            .ok_or("Missing tag source")?;
+        g.phase = Phase::Access;
+        g.side = Side::Runner;
+        if card(source).id == "byte" {
+            crate::encounter::damage(g, 3)?;
+        }
+        return Ok(());
+    }
     if g.run.as_ref().is_some_and(|r| r.ending_tags) {
         crate::run::complete_end(g);
         return Ok(());
@@ -339,6 +362,9 @@ fn after_recovery(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub fn after_score(g: &mut Game) -> Result<(), &'static str> {
+    if let Some(result) = crate::corp::agendas::next_score_trigger(g) {
+        return result;
+    }
     if matches!(g.identity.score_order, Some(ScoreOrder::Recovered)) {
         g.identity.score_order = None;
         return after_recovery(g);
@@ -473,6 +499,9 @@ pub(crate) fn on_success(g: &mut Game) -> bool {
 }
 
 pub fn choices(g: &Game, out: &mut Vec<Action>) {
+    if let Some(pending) = g.identity.editorial {
+        return pending.options(g, out);
+    }
     if ordering_score(g) {
         out.extend(score_triggers(g));
         return;
@@ -561,6 +590,9 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if let Some(pending) = g.identity.editorial {
+        return pending.resolve(g, a);
+    }
     if let Some(ScoreOrder::Choose { resume, effect }) = g.identity.score_order {
         let [agenda, identity] = score_triggers(g);
         if a != agenda && a != identity {
@@ -672,11 +704,21 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             Some("gain") => g.credits[0] += 2,
             Some("draw") => {
                 if g.run.as_ref().is_some_and(|r| {
-                    r.stolen_focus.is_some() && r.central > 0 && matches!(r.server, "hq" | "rd")
+                    ((r.stolen_focus.is_some() || g.identity.access_reality)
+                        && r.central > 0
+                        && matches!(r.server, "hq" | "rd"))
+                        || (g.identity.access_reality && r.server == "rd" && !r.root)
                 }) {
                     return Err("Unsupported Reality Plus draw during central multiaccess");
                 }
-                if g.deal.draw(true, 2).is_err() {
+                let hand = g.deal.corp.hand.len();
+                let exhausted = g.deal.draw(true, 2).is_err();
+                if let Some(r) = &mut g.run
+                    && (g.identity.access_reality || r.stolen_focus.is_some())
+                {
+                    r.add_hidden_hq(hand..g.deal.corp.hand.len());
+                }
+                if exhausted {
                     g.phase = Phase::Finished;
                     g.winner = Some(Side::Runner);
                     g.reason = Some("exhaustion");
