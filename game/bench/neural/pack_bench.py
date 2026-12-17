@@ -1,4 +1,4 @@
-"""Compare three Resident PPO paths on one newly audited compact-5-pass rollout.
+"""Compare three Resident PPO paths on one newly audited compact 5–7 pass rollout.
 
 Run from game/ with a native output folder containing args.json and 0000.json.
 No optimizer update escapes a trial and no model is written. For later rounds
@@ -34,33 +34,50 @@ def emit(**record):
     print(json.dumps(record, allow_nan=False), flush=True)
 
 
+def archived_round(run, iteration, games=None):
+    """Match the original CLI's implied flags to the expanded worker schedule."""
+    args = SimpleNamespace(**json.loads((run / 'args.json').read_bytes()))
+    path = run / f'{iteration:04d}.json'
+    schedule = json.loads(path.read_bytes())
+    # Version 5 predates both switches. Version 7 can be requested with
+    # --corp-text alone, which implies history even when the CLI flag is off.
+    flags = ('corp_text', 'run_history', 'captions', 'subroutines', 'live_ice', 'forced_passes')
+    if any(type(getattr(args, k, False)) is not bool for k in flags):
+        raise ValueError('Invalid compact profile flags')
+    args.corp_text = getattr(args, 'corp_text', False)
+    args.run_history = getattr(args, 'run_history', False) or args.corp_text
+    expected = (native.CORP_PROFILE if args.corp_text else native.HISTORY_PROFILE
+                if args.run_history else native.TEXT_PROFILE) + '-pass'
+    worker = dict(corp_text=args.corp_text, run_history=args.run_history, captions=True,
+                  subroutines=True, live_ice=True, forced_passes=True)
+    if (args.profile != expected or not (args.captions or args.run_history) or not args.forced_passes
+            or any(schedule.get(k, False) is not v for k, v in worker.items())
+            or args.belief_mode != 'none' or args.transfer or args.reference or not args.audit_workers
+            or not args.stream_audit or not args.repair_mismatches):
+        raise ValueError('Use an audited compact 5–7 pass native run with matching checkpoint and schedule')
+    if games is not None:
+        if not 0 < games <= schedule['games']:
+            raise ValueError('Invalid game count for this workload')
+        schedule['games'] = games
+        schedule['pairs'] = schedule['pairs'][:games]
+    args.parallel = schedule['parallel'] = min(schedule['parallel'], schedule['games'])
+    return args, schedule
+
+
 def capture(opts):
     """Intercept the first update *after* native's vanilla audit and repair."""
-    args = SimpleNamespace(**json.loads((opts.run / 'args.json').read_bytes()))
-    path = opts.run / f'{opts.iteration:04d}.json'
-    schedule = json.loads(path.read_bytes())
-    if (args.profile != 'manual-compact-5-pass' or args.belief_mode != 'none' or args.transfer
-            or any(schedule.get(k) is not True for k in ('captions', 'forced_passes', 'subroutines', 'live_ice'))
-            or schedule.get('run_history') or args.reference or not args.audit_workers
-            or not args.stream_audit or not args.repair_mismatches):
-        raise ValueError('Use an audited compact-5-pass native run with a compact input checkpoint')
+    args, schedule = archived_round(opts.run, opts.iteration, opts.games)
     args.checkpoint = (opts.run / f'{opts.iteration - 1:04d}.pt' if opts.iteration else Path(args.checkpoint))
     sha = hashlib.sha256(args.checkpoint.read_bytes()).hexdigest()
     if not opts.iteration and sha != args.checkpoint_sha256:
         raise ValueError('Source checkpoint changed')
-    if opts.games:
-        if opts.games > schedule['games']:
-            raise ValueError('Too many games for this workload')
-        schedule['games'] = opts.games
-        schedule['pairs'] = schedule['pairs'][:opts.games]
-    args.parallel = min(schedule['parallel'], schedule['games'])
     args.audit_workers = opts.audit_workers or min(args.audit_workers, schedule['games'])
     args.exe = opts.exe or Path(args.exe)
     args.runtime = opts.runtime or args.runtime
     args.device = opts.device
-    args.run_history = False
     if args.device == 'cpu':
         args.bf16 = args.cuda_graphs = args.compact_graphs = False
+        args.pinned_readback = False
     args.iterations = 1
     epochs = opts.epochs or args.epochs
     if epochs < 1:
@@ -99,7 +116,7 @@ def capture(opts):
         opt.load_state_dict(saved['optimizer'])
         for group in opt.param_groups:
             group['lr'] = args.lr
-    emit(checkpoint=sha, iteration=opts.iteration, games=schedule['games'], batch=args.batch,
+    emit(checkpoint=sha, profile=args.profile, iteration=opts.iteration, games=schedule['games'], batch=args.batch,
          epochs=epochs, device=args.device, bf16=args.bf16, seed=args.seed, length=args.length,
          lr=args.lr, initial_state=state_digest(net, opt))
     return net, opt, sequences, args

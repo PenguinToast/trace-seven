@@ -87,8 +87,8 @@ class ManualTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root, patch('native.subprocess.Popen') as popen:
             path = Path(root)/'0001.json'
             path.write_text(json.dumps(dict(seed='failure', parallel=1, games=1, forced_passes=False)))
-            for action in (1, 0):
-                sim = Manual(path, 'unused', shadow=True)
+            for save, action in ((False, 0), (True, 1), (True, 0)):
+                sim = Manual(path, 'unused', shadow=True, save_failure=save)
                 proc = popen.return_value.__enter__.return_value
                 proc.stdout, proc.stdin = BytesIO(wire), BytesIO()
                 with self.assertRaises(EOFError):
@@ -98,7 +98,10 @@ class ManualTests(unittest.TestCase):
                         d.receive(0)
                 self.assertIsNone(sim.trace)
                 self.assertIsNone(sim.digests)
-                self.assertEqual(json.loads(path.with_suffix('.failed.json').read_bytes()), [[1]])
+                if save:
+                    self.assertEqual(json.loads(path.with_suffix('.failed.json').read_bytes()), [[1]])
+                else:
+                    self.assertFalse(path.with_suffix('.failed.json').exists())
                 self.assertFalse(path.with_suffix('.choices.json').exists())
 
     def test_manual_retry_requires_answers_even_if_hashes_drained(self):
