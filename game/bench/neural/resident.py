@@ -102,6 +102,10 @@ class Resident:
         ids = [self.index[id(s), start] for s, start in blocks]
         b, a, labeled, _ = map(max, zip(*(self.shapes[i] for i in ids)))
         ix = torch.as_tensor(ids, device=self.device)
+        return self._gather(ix, b, a, beliefs and labeled)
+
+    def _gather(self, ix, b, a, include_labels):
+        """Read a device block index, with output widths computed from the same host IDs."""
         rows = self.rows.index_select(0, ix).flatten()
         valid = self.valid.index_select(0, ix).flatten()
         hidden = self.hidden.index_select(0, ix)
@@ -111,7 +115,7 @@ class Resident:
             return ((begin[:, None] + cols) * (cols < counts[:, None])).flatten()
         bi = addresses(first, nb, self.bpos[:b])
         ai = addresses(offset, na, self.apos[:a])
-        n = len(blocks)*length
+        n = ix.numel()*self.length
         # Use the same strides as batch_rows, including padding at the end
         # of the last partial block, to preserve kernel choice and numerics.
         state = self.states.index_select(0, rows)
@@ -124,5 +128,5 @@ class Resident:
         following = self.states.index_select(0, after)
         valid_effects = valid & (after < self.states.size(0)-1)
         labels = (self.labels.index_select(0, bi).view(n, b).float().masked_fill(~valid[:, None], -1)
-                  if beliefs and labeled else None)
+                  if include_labels else None)
         return inputs, hidden, targets, answer.contiguous(), following, valid_effects, labels

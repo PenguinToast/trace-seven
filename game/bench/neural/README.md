@@ -415,3 +415,13 @@ Select one parent with `--study scratch` or `--study imitation`. The driver hash
 * `--action-attention-lr 0.0003` keeps the control objective and adds two 32-wide attention heads. Each legal move can read registration rows through the first head and the seat-visible hand, identities and board through the second. Both use the same existing piece features, including their local messages. Compact 6 omits some card status flags, so a projected attachment does not imply its ability is usable. Neither head receives hidden labels. A zero output projection keeps the initial logits unchanged. Only this new module gets the higher rate. The same global gradient clipping still applies.
 
 Use `seat_grad.py` on a normal compact-5-pass or compact-6-pass native trial for CPU gradient diagnostics. The per-seat actor cosines against the other half's combined mechanics gradient exclude any game overlap. They describe local agreement before clipping and Adam. Only actual games measure transfer.
+
+### Queueing PPO work
+
+```sh
+python -B bench/neural/ppo_graph.py .neural/native-c2/scratch --submission --device cuda --runtime BUN --exe EXE --games 128 --audit-workers 8 --epochs 2 --repeat 3
+```
+
+This benchmark reconstructs a single independently audited rollout, stages it once, then makes disposable model and optimizer copies. `original` transfers block IDs each minibatch. `preloaded` transfers their ordered sequence and the 14 change indices at setup. `queued` also delays reading the clipping norms until the end. Every step still clips at one and steps AdamW in the original order. The benchmark rejects any nonfinite norm and never saves the copies. Training retains its per-step check.
+
+Compare total times including index setup. Rotate the order of the three modes across the warm repeats. Real recurrent lengths, partial tails, board and menu widths all remain fixed. Reject changes to any per-batch metric, parameter, optimizer state or the FP32 output probe. The timing excludes the shared rollout and trajectory staging. This measurement alone cannot establish an end-to-end training speedup.
