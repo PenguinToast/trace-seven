@@ -1259,3 +1259,43 @@ Screen for lower squared error than the calibrated policy, more correct rankings
 Between 65,536 and 131,072 games, Scratch gained 111 wins over 576 games against Medium and Guarded across both seats. Imitation gained six and still led by 44 wins at the endpoint. Its training took 5,511.6 of the 11,541.2 logged seconds. Against Hard, the combined changes were +21 and +10 of 288. The reserved Past opponent accounted for 22 of Imitation's 28 additional transfer wins. That pattern motivates [allocating about four fifths of new training time to Scratch](README.md#allocation-by-training-time) while testing whether small updates limit Imitation.
 
 Use 144 fresh development openings per repeat for the rate comparison. At game 131,072 the three starting rates are 5.33e−6, 1.60e−5 and 3.20e−5. All are below Scratch's 4.00e−5. Require the same initial rollout before the treatment and exact agreement on the evaluation field. A promising rate must gain on the control and on the initial checkpoint across both seats and both deal streams, pooling the three opponents other than Hard. Check the individual opponents for concentrated gains, and inspect stability and per-hour changes. If neither higher rate has reproducible gains, keep routine Imitation scaling paused. This screen neither selects on Hard nor consumes confirmation deals.
+
+### Paired action results at 131,072
+
+Twin-a completed 1,024 scheduled pairs per branch, 512 in each seat. All 4,096 games finished. “Flips” counts all pairs where trying a different move changed the eventual winner. The gains and losses compare the fitted ranking with choosing the higher logit of the two legal moves. The final column compares the same fitted choice with leaving the first move as sampled. All rates include missed turns and duplicates.
+
+| Model and seat | Reached | Different moves | Flips | Squared error, calibrated → fit | Fit gains / losses | Fit vs higher logit | Fit vs sampled |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scratch Corp | 491 | 354 | 133 | .26843 → .27224 | 17 / 27 | −1.95 pp | −1.56 pp |
+| Scratch Runner | 506 | 364 | 105 | .20409 → .20599 | 11 / 13 | −0.39 pp | −0.78 pp |
+| Imitation Corp | 497 | 305 | 90 | .17584 → .17691 | 31 / 24 | +1.37 pp | +1.17 pp |
+| Imitation Runner | 501 | 307 | 89 | .17386 → .17742 | 28 / 27 | +0.20 pp | −0.59 pp |
+
+No seat passed the screen. The closest was Imitation Corp, up three and four net wins in the two opponent splits but with higher prediction error. Keep the existing policy. These data are compatible with meaningful effects of individual decisions. They give little reason to scale this particular linear correction using one pair of terminal samples per position.
+
+### Longer credit and weight averaging
+
+Main-a changed just the target for main decisions. It blended in .2 of the longer trace from one main action to the next main decision or terminal. Each arm used 4,096 games from the 65,536 anchor in each lineage. Matched evaluations at 69,632 used the same 144 openings against four opponents. Avg-a compared the ordinary 98,304 checkpoint with the mean of eight checkpoints ending there, on the original Long-e development deals. Each row compares the same openings and opponents within that study. The intervals in the transfer column are paired 95% intervals in percentage points.
+
+| Study | Lineage and seat | Transfer wins /432 | Change [95%] | Hard wins /144 |
+| --- | --- | ---: | ---: | ---: |
+| Main-a | Scratch Corp | 143 → 150 | +1.6 [−3.7, +6.9] | 19 → 17 |
+| Main-a | Scratch Runner | 143 → 147 | +0.9 [−3.9, +5.7] | 22 → 32 |
+| Main-a | Imitation Corp | 271 → 265 | −1.4 [−6.5, +3.7] | 54 → 53 |
+| Main-a | Imitation Runner | 242 → 239 | −0.7 [−5.3, +3.9] | 42 → 53 |
+| Avg-a | Scratch Corp | 185 → 171 | −3.2 [−8.2, +1.7] | 24 → 27 |
+| Avg-a | Scratch Runner | 176 → 155 | −4.9 [−9.9, +0.2] | 24 → 26 |
+| Avg-a | Imitation Corp | 257 → 257 | 0.0 [−5.0, +5.0] | 68 → 54 |
+| Avg-a | Imitation Runner | 239 → 241 | +0.5 [−4.6, +5.5] | 43 → 50 |
+
+In Main-a the Runner improved specifically against Hard, with intervals of −0.4 to +14.3 pp and −0.3 to +15.6 pp respectively. Against the other three opponents together the Runner gained four games in Scratch and lost three in Imitation. Keep the baseline credit assignment and individual checkpoints. The available comparisons do not support choosing either change for wider transfer.
+
+### Attacking a protected server
+
+Field-a compares the 98,304 Runner with a forced attack and with installing before attacking when possible. All 3,456 candidate games finished on the same 144 deals against four opponents. On Medium, Guarded and Past, Scratch won 176, 177 and 180 of 432, respectively. Imitation won 240, 246 and 250. Relative to the baseline, installation plus attack moved the transfer rate by +0.93 pp [−1.16, +3.01] for Scratch and +2.31 pp [−1.16, +5.79] for Imitation. Against Hard the corresponding triples were 24, 26 and 25 for Scratch and 44, 44 and 45 for Imitation, each out of 144. There is too little evidence to put this controller into the player.
+
+### Registration diversity before play
+
+Across six varied passes, 738 of 745 distinct constructed Corp decks and 577 of 580 Runner decks were at most three copies away from a preset. The last three passes added opponents but no distinct lists. Of 312 Corp and 251 Runner non-identity designs, 129 and 104 respectively occurred in three or fewer different lists. No two of those rare cards appeared together on the same side.
+
+The exchange-a generator keeps total copies of each design per seat and round. In six passes it produced 1,579 distinct Corp and 1,562 Runner lists. Every previously rare design gained at least one rare partner. The number of distinct co-listed rare pairs rose from zero to 357 and 331. These are properties of registrations alone. A changed list may draw or use the same cards in play. The strength test compares Scratch on the original schedule and exchanged schedule after the same eight updates. Hard stays separate from the primary transfer measurement.

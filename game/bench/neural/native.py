@@ -204,6 +204,19 @@ class Manual:
                 self.trace = driver.trace
                 if driver.hashes is not None:
                     self.digests = [h.hexdigest() for h in driver.hashes]
+            except Exception as error:
+                # A failed shadow is never an accepted rollout. Save only
+                # the sampled menu indices so the TS oracle can isolate a
+                # bad transition without rerunning the entire CUDA batch.
+                if self.shadow:
+                    path = self.workload.with_suffix('.failed.json')
+                    try:
+                        with path.open('x', encoding='utf8') as f:
+                            json.dump(driver.trace, f)
+                        error.add_note(f'Unverified choice prefixes saved in {path}')
+                    except OSError as secondary:
+                        error.add_note(f'Could not save choice prefixes in {path}: {secondary}')
+                raise
             finally:
                 if proc.poll() is None:
                     proc.kill()

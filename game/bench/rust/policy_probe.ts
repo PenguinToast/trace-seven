@@ -50,7 +50,10 @@ export function fullSchedule(seed: string, shards: number, shard: number, round?
   return { seed: seed + '/' + shard, games: pairs.length, parallel: Math.min(128, pairs.length), pairs }
 }
 
-export function* replay(work: Schedule, choices: number[][], deal?: number) {
+export function* replay(work: Schedule, choices: number[][], deal?: number, prefixSteps?: number) {
+  if (prefixSteps !== undefined &&
+      (deal === undefined || !Number.isSafeInteger(prefixSteps) || prefixSteps < 1 || prefixSteps > POLICY_LIMIT))
+    throw Error('A diagnostic prefix requires a single deal and a valid rule step count')
   const { seed, games, pairs } = work
   if ((work.corp_text !== undefined && typeof work.corp_text !== 'boolean') || (work.corp_text && !work.run_history))
     throw Error('Corp text requires run history')
@@ -67,7 +70,7 @@ export function* replay(work: Schedule, choices: number[][], deal?: number) {
     const actions = choices[index]
     if (!Array.isArray(actions) || !actions.length || actions.length > POLICY_LIMIT) throw Error('Invalid length for game ' + index)
     let i = 0, step = 0
-    const options = { seed, index, mode: 'policy' as const, limit: POLICY_LIMIT, tensors: true,
+    const options = { seed, index, mode: 'policy' as const, limit: prefixSteps ?? POLICY_LIMIT, tensors: true,
       liveIce: work.live_ice, subroutines: work.subroutines, captions: work.captions,
       runHistory: work.run_history, corpText: work.corp_text }
     for (const row of trace(pairs[index], options, view => {
@@ -77,7 +80,11 @@ export function* replay(work: Schedule, choices: number[][], deal?: number) {
       if (!Number.isSafeInteger(a) || !view.actions[a]) throw Error('Missing or invalid action in game ' + index + ' at step ' + current)
       return a
     })) {
-      if (row.type === 'end' && (row.truncated || i !== actions.length)) throw Error('Incomplete or extra choices for game ' + index)
+      if (row.type === 'end') {
+        if (prefixSteps === undefined) {
+          if (row.truncated || i !== actions.length) throw Error('Incomplete or extra choices for game ' + index)
+        } else if (row.step !== prefixSteps) throw Error('The game ended before the requested diagnostic prefix')
+      }
       yield row
     }
   }
@@ -89,7 +96,9 @@ if (import.meta.main) {
     shards: { type: 'string' }, shard: { type: 'string' },
     round: { type: 'string' }, rounds: { type: 'string' },
     workload: { type: 'string' }, choices: { type: 'string' }, deal: { type: 'string' },
+    'prefix-steps': { type: 'string' },
   } })
+  if (values['prefix-steps'] !== undefined && values.deal === undefined) throw Error('Use --prefix-steps only with --deal')
   if (values.deal !== undefined && (!values.workload || !values.choices || !/^\d+$/.test(values.deal)))
     throw Error('Use --deal INDEX with --workload and --choices')
   if (values.shards !== undefined || values.shard !== undefined || values.round !== undefined || values.rounds !== undefined) {
@@ -115,7 +124,8 @@ if (import.meta.main) {
   } else if (values.workload && values.choices) {
     const work = JSON.parse(readFileSync(values.workload, 'utf8'))
     const choices = JSON.parse(readFileSync(values.choices, 'utf8'))
-    for (const row of replay(work, choices, values.deal === undefined ? undefined : Number(values.deal))) {
+    for (const row of replay(work, choices, values.deal === undefined ? undefined : Number(values.deal),
+      values['prefix-steps'] === undefined ? undefined : Number(values['prefix-steps']))) {
       if (!process.stdout.write(JSON.stringify(row) + '\n')) await once(process.stdout, 'drain')
     }
   } else if (values.workload || values.choices) {
