@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from controls import control_checksum
 from fork_curve import compare, initial_panel, read
 from panel import digest
-from scale import arguments, LANES, schedule
+from scale import arguments, LANES, schedule, stats
 from scorecard import evaluate, FINAL
 from test_scorecard import fixtures
 
@@ -20,6 +20,21 @@ def write(path, value):
 
 
 class ScheduleTest(unittest.TestCase):
+    def test_runner_barrier_is_shared_and_zero_preserves_existing_plans(self):
+        cli = ['out', '--imitation', 'seed', '--rival', 'frozen', '--deals', 'branch']
+        self.assertEqual(arguments(cli).runner_barrier, 0.)
+        amount = arguments(cli + ['--runner-barrier', '0.012']).runner_barrier
+        self.assertEqual(amount, .012)
+        for lane in (None, *LANES):
+            original = list(schedule(8192, 2048, lane=lane))
+            self.assertTrue(all('runner_barrier' not in step for step in original))
+            self.assertEqual(original, list(schedule(8192, 2048, lane=lane, runner_barrier=0.)))
+            self.assertEqual(list(schedule(8192, 2048, lane=lane, runner_barrier=amount)),
+                             [dict(s, runner_barrier=amount) for s in original])
+        for bad in (-.01, float('inf'), float('nan'), True):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'barrier'):
+                list(schedule(8192, 2048, runner_barrier=bad))
+
     def test_default_flags_and_per_lane_treatments(self):
         args = arguments(['out', '--imitation', 'seed', '--rival', 'frozen', '--deals', 'branch'])
         self.assertEqual((args.lane, args.imitation_lr_scale, args.scratch_style), (None, 1., 0.))
@@ -183,6 +198,62 @@ class ForkTest(unittest.TestCase):
 
     def test_main_credit_change_requires_matching_first_rollout_and_verified_settings(self):
         self.check_credit('main_credit', None, .2)
+
+    def test_runner_barrier_matches_first_rollouts_and_checks_both_lanes_and_every_epoch(self):
+        other = self.base.parent / 'barrier'
+        self.study(other, False)
+        plan = read(other / 'experiment.json')
+        setting = dict(runner_barrier=.02)
+        plan['fixed'].update(setting)
+        empty = dict(menus=0, ability_menus=0, ability_mass=0., play_mass=0., cross_entropy=0.)
+        active = dict(menus=3, ability_menus=2, ability_mass=.25, play_mass=.4, cross_entropy=1.2)
+        for step in plan['steps']:
+            step.update(setting)
+            for directory in (self.base, other):
+                path = directory / f"{step['lane']}-{step['end']:06d}.json"
+                block = read(path)
+                block['log'] = path.stem + '.log'
+                enabled = directory == other
+                coefficient = setting if enabled else {}
+                block.update(coefficient)
+                log = [dict(teacher_free=step['lane'] == 'scratch', used_runner_barrier=enabled, **coefficient)]
+                for i, summary in enumerate((empty, active)):
+                    g = dict(scheduled=4, completed=4, practice=0, learner={}, ordinary_finishes={},
+                             ordinary_by_pilot={}, schedule=block['assignments'][i],
+                             rollout_sha256='a'*64 if i == 0 else ('b' if enabled else 'c')*64, **coefficient)
+                    ppo = dict(behavior_kl=.01)
+                    if enabled:
+                        ppo['runner_exploration'] = summary
+                    log.extend([g, dict(ppo=ppo)])
+                log.append(dict(seconds=1., peak_MiB=0))
+                lines = list(map(json.dumps, log))
+                block.update(stats(lines, **coefficient))
+                write(path, block)
+                (directory / block['log']).write_text('\n'.join(lines))
+        write(other / 'experiment.json', plan)
+        report = compare(self.base, other)
+        for lane in LANES:
+            trial = report['lanes'][lane]
+            self.assertEqual((trial['treatment'], trial['before'], trial['after'], trial['initial_rollout']),
+                             ('runner_barrier', 0., .02, 'a'*64))
+        plan['fixed']['scratch_gae'] = .9
+        write(other / 'experiment.json', plan)
+        with self.assertRaisesRegex(ValueError, 'only the Runner barrier'):
+            compare(self.base, other, 'imitation')
+        del plan['fixed']['scratch_gae']
+        write(other / 'experiment.json', plan)
+        path = other / 'scratch-000024.log'
+        records = list(map(json.loads, path.read_text().splitlines()))
+        for index, change, error in [(0, {'used_runner_barrier': False}, 'setting'),
+                                     (3, {'runner_barrier': 0.}, 'setting'),
+                                     (3, {'schedule': 'a'*64}, 'assignments'),
+                                     (2, {'ppo': dict(behavior_kl=.01)}, 'diagnostics'),
+                                     (1, {'rollout_sha256': 'e'*64}, 'Initial rollout')]:
+            changed = records.copy()
+            changed[index] = dict(records[index], **change)
+            path.write_text('\n'.join(map(json.dumps, changed)))
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, error):
+                compare(self.base, other)
 
     def check_credit(self, key, before, after):
         other = self.base.parent / key

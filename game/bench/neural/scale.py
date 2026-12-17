@@ -14,6 +14,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from collect import positive
 from controls import runtime_identity
+from fork_curve import barrier_log, barrier_setting, initial_panel
 from hazard import MODES
 from panel import digest
 from model import Policy, load, save, schema
@@ -46,7 +47,7 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
              scratch_hazard='none', imitation_hazard='none', scratch_gae=.8, imitation_gae=.8,
              scratch_milestones='none', imitation_milestones='none', scratch_routes=False, imitation_routes=False,
              scratch_ice=0., imitation_ice=0., scratch_pump_gae=False, imitation_pump_gae=False,
-             scratch_main_credit=None, imitation_main_credit=None, *, at=0, archive_lag=0):
+             scratch_main_credit=None, imitation_main_credit=None, *, at=0, archive_lag=0, runner_barrier=0.):
     """Freeze the curriculum and opponent before observing any game results."""
     if total % block:
         raise ValueError('Use complete training blocks')
@@ -56,6 +57,7 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
         raise ValueError('Use a finite positive imitation learning rate scale')
     if not math.isfinite(scratch_style) or scratch_style < 0:
         raise ValueError('Use a finite nonnegative scratch style')
+    barrier_setting(dict(runner_barrier=runner_barrier))
     if lane is not None and (lane not in LANES or (lane == 'scratch' and imitation_lr_scale != 1.)
                              or (lane == 'imitation' and scratch_style)):
         raise ValueError('Requested treatment does not apply to the selected lane')
@@ -110,6 +112,8 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
                 step['pump_gae'] = True
             if blends[lane] is not None:
                 step['main_credit'] = blends[lane]
+            if runner_barrier:
+                step['runner_barrier'] = runner_barrier
             yield step
 
 
@@ -159,12 +163,16 @@ def anchor(parent, at, block, fixed, spec, *, new_rival=False):
     return result
 
 
-def stats(lines, gae=None, pump_gae=False, main_credit=None):
+def stats(lines, gae=None, pump_gae=False, main_credit=None, runner_barrier=0.):
     records = [json.loads(line) for line in lines if line.startswith('{')]
     games = [row for row in records if 'ordinary_finishes' in row]
     reports = [row['ppo'] for row in records if 'ppo' in row]
     if not games or not reports or 'peak_MiB' not in records[-1]:
         raise RuntimeError('Malformed training log')
+    try:
+        exploration = barrier_log(records, runner_barrier)
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
     # Old logs predate these diagnostics. New invocations always pass gae.
     if gae is not None and any(g.get('actor_gae') != gae or g.get('value_lambda') != .95 for g in games):
         raise RuntimeError('Unexpected actor or critic credit horizon')
@@ -195,6 +203,7 @@ def stats(lines, gae=None, pump_gae=False, main_credit=None):
                 seconds=records[-1]['seconds'], peak_MiB=records[-1]['peak_MiB'],
                 max_kl=max(r['behavior_kl'] for r in reports), last=reports[-1],
                 **(dict(advantage_rms=rms) if rms else {}),
+                **(dict(runner_exploration=exploration) if exploration else {}),
                 **(dict(main_advantage=summaries) if summaries else {}),
                 **(dict(pump_advantage=pumps) if pumps else {}))
 
@@ -250,7 +259,10 @@ def verified_block(path, fixed, step, previous):
         raise ValueError(f'Unexpected log name for {path}')
     log = path.with_name(name).read_bytes()
     lines = log.decode().splitlines()
-    summary = stats(lines, step.get('gae', .8), step.get('pump_gae', False), step.get('main_credit'))
+    barrier = barrier_setting(fixed)
+    if any(barrier_setting(r) != barrier for r in (step, metrics)):
+        raise ValueError(f'Unexpected Runner barrier for {path}')
+    summary = stats(lines, step.get('gae', .8), step.get('pump_gae', False), step.get('main_credit'), barrier)
     block = step['end'] - step['start']
     if (any(metrics.get(k) != v for k, v in {**step, **summary}.items())
             or summary['scheduled'] != block or not 0 <= summary['incomplete'] <= .005 * block
@@ -281,6 +293,7 @@ def verified_block(path, fixed, step, previous):
             or (step.get('past_style') and not metadata.get('used_past_style'))
             or (step.get('past_ice_style') and not metadata.get('used_past_ice_style'))
             or metadata.get('pump_gae', False) is not step.get('pump_gae', False)
+            or barrier_setting(metadata) != barrier or (barrier and metadata.get('used_runner_barrier') is not True)
             or metadata.get('main_credit') != step.get('main_credit')):
         raise ValueError(f'Unexpected learner ancestry for {path}')
     records = [json.loads(line) for line in lines if line.startswith('{')]
@@ -423,7 +436,7 @@ def run(args):
                     args.scratch_milestones, args.imitation_milestones, args.scratch_routes, args.imitation_routes,
                     args.scratch_ice, args.imitation_ice, args.scratch_pump_gae, args.imitation_pump_gae,
                     args.scratch_main_credit, args.imitation_main_credit,
-                    at=args.at, archive_lag=args.archive_lag)
+                    at=args.at, archive_lag=args.archive_lag, runner_barrier=args.runner_barrier)
     steps = [s for s in plan if s['start'] >= args.at]
     if args.scratch_style and not any('past_style' in step for step in steps):
         raise ValueError('Schedule at least one block against a frozen Scratch opponent')
@@ -459,6 +472,8 @@ def run(args):
         fixed['imitation_lr_scale'] = args.imitation_lr_scale
     if args.scratch_style:
         fixed['scratch_style'] = args.scratch_style
+    if args.runner_barrier:
+        fixed['runner_barrier'] = args.runner_barrier
     for lane in lanes:
         for key in (lane + '_hazard', lane + '_milestones'):
             if getattr(args, key) != 'none':
@@ -540,7 +555,6 @@ def run(args):
         folder = root / f'{lane}-{end:06d}-panel-{time.time_ns()}'
         reuse = args.initial_panels and end == args.at
         if reuse:
-            from fork_curve import initial_panel
             verify_inputs()
             report = initial_panel(args.initial_panels, folder, fixed, lane, digest(file))
         else:
@@ -623,6 +637,8 @@ def run(args):
                 train += ['--main-credit', step['main_credit']]
             if step.get('pump_gae'):
                 train.append('--pump-gae')
+            if 'runner_barrier' in step:
+                train += ['--runner-barrier', step['runner_barrier']]
             # The fade is relative to this experiment's starting weights.
             train += ['--progress', args.progress, '--progress-start', args.at, '--fade', args.at + args.fade]
             if lane == 'scratch':
@@ -645,7 +661,7 @@ def run(args):
                     train += ['--past-ice-style', step['past_ice_style']]
             invoke('train.py', train, log)
             result = stats(log.read_text(encoding='utf8').splitlines(), step.get('gae', .8),
-                           step.get('pump_gae', False), step.get('main_credit'))
+                           step.get('pump_gae', False), step.get('main_credit'), args.runner_barrier)
             if args.from_run:
                 if digest(past_file) != past_hash:
                     raise RuntimeError(f'Frozen opponent changed during training: {past_file}')
@@ -664,6 +680,8 @@ def run(args):
                     state['metadata']['games'] != end or state['config'] != expected or
                     state['metadata'].get('main_credit') != step.get('main_credit') or
                     state['metadata'].get('pump_gae', False) is not step.get('pump_gae', False) or
+                    barrier_setting(state['metadata']) != args.runner_barrier or
+                    (args.runner_barrier and state['metadata'].get('used_runner_barrier') is not True) or
                     (step.get('past_ice_style') and not state['metadata'].get('used_past_ice_style'))):
                 raise RuntimeError('Unexpected learner ancestry or training budget')
             del state
@@ -714,6 +732,8 @@ def arguments(argv=None):
                         help='multiply only the imitation PPO learning rate')
     parser.add_argument('--scratch-style', type=float, default=0.,
                         help='vary the frozen Scratch Corp opponent during league training only')
+    parser.add_argument('--runner-barrier', type=float, default=0.,
+                        help='legal-move log-barrier loss on Runner main actions in each trained lane')
     for lane in LANES:
         parser.add_argument(f'--{lane}-routes', action='store_true',
                             help=f'learn visible ICE and breaker logit adjustments in {lane}')
@@ -759,7 +779,10 @@ def arguments(argv=None):
     parser.add_argument('--ordinary-beliefs', action='store_true')
     parser.add_argument('--progress', type=fraction, default=0.)
     parser.add_argument('--fade', type=positive, default=8192, help='games to fade progress after the starting checkpoint')
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if not math.isfinite(args.runner_barrier) or args.runner_barrier < 0:
+        parser.error('--runner-barrier must be finite and nonnegative')
+    return args
 
 
 if __name__ == '__main__':

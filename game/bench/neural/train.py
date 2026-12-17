@@ -273,6 +273,7 @@ def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None, e
                 report(past_ice_style=args.past_ice_style, ice_prevalence=ice_prevalence(indexed, jobs, args.deals, model.spec))
         report(iteration=iteration + 1, completed=sum('winner' in g for g in results),
                practice_handicap=args.handicap,
+               **(dict(runner_barrier=args.runner_barrier) if getattr(args, 'runner_barrier', 0.) else {}),
                actor_gae=args.gae, value_lambda=args.value_lambda, advantage_rms=advantage_rms(sequences),
                **(dict(pump_gae=True, pump_advantage=pump_advantage(pump_masks)) if pump_spec is not None else {}),
                **(dict(main_credit=blend, main_advantage=main_advantage(main_masks)) if blend is not None else {}),
@@ -422,6 +423,8 @@ def main(args, eval_pool=None):
                 raise ValueError('Use main-action credit separately from pump credit and shaping')
             if blend is not None or history.get('used_main_credit'):
                 metadata.update(main_credit=blend, used_main_credit=bool(blend or history.get('used_main_credit')))
+            if getattr(args, 'runner_barrier', 0.) or history.get('used_runner_barrier'):
+                metadata.update(runner_barrier=getattr(args, 'runner_barrier', 0.), used_runner_barrier=True)
             if getattr(args, 'pump_gae', False) or history.get('used_pump_gae'):
                 metadata.update(pump_gae=getattr(args, 'pump_gae', False), used_pump_gae=True)
             report(**metadata)
@@ -546,6 +549,8 @@ def arguments(argv=None):
                 # Omit a disabled flag from vars(args) to preserve legacy dispatch hashes.
                 p.add_argument('--main-credit', type=fraction, default=argparse.SUPPRESS,
                                help='blend next main-action value into voluntary main advantages (zero logs control)')
+                p.add_argument('--runner-barrier', type=float, default=argparse.SUPPRESS,
+                               help='regularize Runner main actions toward equal mass per legal kind')
                 p.add_argument('--pump-gae', action='store_true', default=argparse.SUPPRESS,
                                help='carry full actor credit across Runner pump/Continue menus outside encounters')
                 p.add_argument('--value-lambda', type=fraction, default=1.)
@@ -568,6 +573,9 @@ def arguments(argv=None):
                 p.add_argument('--results', type=Path, help='new file for per-deal results')
                 p.add_argument('--control-cache', type=Path, help='fixed reference store for dev or confirm')
     args = parser.parse_args(argv)
+    if args.mode == 'ppo' and hasattr(args, 'runner_barrier'):
+        if not math.isfinite(args.runner_barrier) or args.runner_barrier < 0:
+            parser.error('--runner-barrier must be finite and nonnegative')
     if args.mode == 'ppo' and (args.ready_ms is not None or args.replay_dispatch):
         if min(args.workers, args.parallel, args.games) < 2 or args.groups != 1:
             parser.error('Ready dispatch requires multiple workers, games and slots in a single group')
