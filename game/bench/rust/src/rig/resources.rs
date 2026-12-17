@@ -2,6 +2,7 @@
 use super::{Action, Game, Phase, RUNNER, Rig, Side, card};
 
 const SHELTER: &str = "lago_paranoa_shelter";
+pub(crate) const BANKHAR: &str = "tsakhia_bankhar_gantulga";
 
 /// Count the first root placement even without an active copy. Called only
 /// after all replacement choices have resolved, before any Corp listeners.
@@ -35,6 +36,28 @@ pub(crate) fn during_encounter(g: &mut Game) -> Result<bool, &'static str> {
     offer(g)?;
     g.rig.shelter_encounter = g.phase == Phase::RigChoice;
     Ok(g.rig.shelter_encounter)
+}
+
+/// The card moved out of Ob's search and is installed but not rezzed yet.
+/// Resolve the installation listeners before returning to the free rez.
+pub(crate) fn during_ob(
+    g: &mut Game,
+    ob: crate::identity::ob::Offer,
+) -> Result<bool, &'static str> {
+    if !g.rig.shelter_pending {
+        return Ok(false);
+    }
+    if g.run.is_some() || g.rig.shelter_ob.is_some() {
+        return Err("Unsupported Ob Shelter install during a run");
+    }
+    g.rig.shelter_pending = false;
+    offer(g)?;
+    if g.phase != Phase::RigChoice {
+        return Ok(false);
+    }
+    g.identity.ob = None;
+    g.rig.shelter_ob = Some(ob);
+    Ok(true)
 }
 
 /// The active Corp resolves its install reactions before the Runner.
@@ -87,6 +110,17 @@ fn offer(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(super) fn choices(g: &Game, slot: usize, out: &mut Vec<Action>) {
+    if card(g.rig.pieces[slot].id).id == BANKHAR {
+        for mode in g.servers.iter().map(|s| s.id).chain(["decline"]) {
+            out.push(Action {
+                kind: "choice",
+                mode: Some(mode),
+                purpose: Some("targetServer"),
+                ..Default::default()
+            });
+        }
+        return;
+    }
     if card(g.rig.pieces[slot].id).id == "methuselah" {
         for (i, &id) in g.deal.runner.hand.iter().enumerate() {
             if card(id).kind == super::Kind::Hardware {
@@ -127,6 +161,11 @@ pub(super) fn resolve(g: &mut Game, slot: usize, a: Action) -> Result<(), &'stat
     g.rig.resource_choice = None;
     let accepted = a.answer == Some(true);
     match card(g.rig.pieces[slot].id).id.as_str() {
+        BANKHAR => {
+            g.rig.bankhar = a.mode.filter(|&s| s != "decline").map(|s| (g.serial, s));
+            g.phase = Phase::Trigger;
+            super::resume_triggers(g)
+        }
         "supercorridor" => {
             if accepted {
                 g.credits[RUNNER] += 2;
@@ -206,6 +245,9 @@ pub(super) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
     }
     g.side = Side::Corp;
     g.phase = Phase::Response;
+    if let Some(ob) = g.rig.shelter_ob.take() {
+        return crate::identity::ob::after_install(g, ob);
+    }
     if crate::servers::roots::humanoid::between_installs(g) {
         g.phase = Phase::RootChoice;
         return Ok(());

@@ -97,6 +97,7 @@ pub(super) fn extra_cost(g: &Game, p: &Card) -> bool {
         return false;
     }
     steal_fee(g, p) > 0
+        || g.run.as_ref().unwrap().steal_grip(g) != 0
         || matches!(
             p.id.as_str(),
             "melies_city_luxury_line" | "sds_drone_deployment"
@@ -120,7 +121,8 @@ pub(super) fn agenda_options(g: &Game, p: &Card, out: &mut Vec<Action>) {
         return;
     }
     let fee = steal_fee(g, p);
-    let allowed = crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= fee
+    let allowed = g.deal.runner.hand.len() >= g.run.as_ref().unwrap().steal_grip(g)
+        && crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= fee
         && match p.id.as_str() {
             "melies_city_luxury_line" => g.clicks[1] > 0,
             "sds_drone_deployment" => g.rig.has_kind(Kind::Program),
@@ -232,11 +234,14 @@ fn steal_damage(g: &Game, id: CardId) -> usize {
 pub(crate) fn after_steal(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     let c = card(id);
     let thule = match card(g.identities[0]).id.as_str() {
+        "poetri_luxury_brands_all_the_rage" if c.id == "send_a_message" => {
+            crate::corp::agendas::order_message(g, id);
+            return Ok(());
+        }
         "poetri_luxury_brands_all_the_rage" if !g.deal.corp.hand.is_empty() => {
             if matches!(
                 c.id.as_str(),
-                "send_a_message"
-                    | "fujii_asset_retrieval"
+                "fujii_asset_retrieval"
                     | "sting"
                     | "tomorrows_headline"
                     | "oracle_thinktank"
@@ -333,6 +338,24 @@ pub(super) fn pay_thule(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let r = g.run.as_ref().unwrap();
+    if let Some((_, draw)) = r.trend {
+        if g.side != Side::Runner || a.kind != "choice" {
+            return Err("Invalid Aggressive Trendsetting choice");
+        }
+        if a.answer.ok_or("Missing Aggressive Trendsetting answer")? {
+            g.clicks[1] = g.clicks[1].checked_sub(1).ok_or("Missing Runner click")?;
+        } else {
+            g.delayed.next_clicks += 1;
+        }
+        let r = g.run.as_mut().unwrap();
+        r.trend = None;
+        let id = r.stolen_focus.take().ok_or("Missing trashed access")?;
+        g.phase = Phase::Access;
+        if draw {
+            g.deal.draw(false, 1)?;
+        }
+        return super::after_trash(g, id);
+    }
     if r.include_root {
         if a.answer.ok_or("Missing breach inclusion decision")? {
             let server = r.access_server();
@@ -486,7 +509,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
     let r = g.run.as_ref().unwrap();
-    if r.include_root {
+    if r.include_root || r.trend.is_some() {
         out.extend([true, false].map(|answer| Action {
             kind: "choice",
             answer: Some(answer),
@@ -573,6 +596,97 @@ mod tests {
     }
 
     #[test]
+    fn poetri_install_during_hq_access_tracks_copies_through_both_departures() {
+        let upgrade = id("manegarm_skunkworks").unwrap();
+        let operation = id("hedge_fund").unwrap();
+        let agenda = id("ontological_dependence").unwrap();
+        for known in [operation, upgrade] {
+            // The random targets are the second and fourth cards. After
+            // scoring the fourth card, install either copy of the upgrade.
+            let mut g = test_game(Side::Runner, &[], 3, 5);
+            g.identities[0] = id("poetri_luxury_brands_all_the_rage").unwrap();
+            g.deal.corp.hand = vec![upgrade, known, operation, agenda];
+            g.deal.corp.deck[0] = id("ping").unwrap();
+            g.deal.chance = crate::deal::Chance::new("hq7");
+            g.run = Some(Run {
+                server: "hq",
+                central: 2,
+                ..Run::default()
+            });
+            begin_access(&mut g).unwrap();
+            for action in ["leave", "steal"] {
+                let a = menu(&g)
+                    .into_iter()
+                    .find(|a| a.access == Some(action))
+                    .unwrap();
+                g.apply(a).unwrap();
+            }
+            for slot in 0..=usize::from(known == upgrade) {
+                let mut state = g.clone();
+                let target = menu(&state)
+                    .into_iter()
+                    .find(|a| a.hand == Some(slot))
+                    .unwrap();
+                state.apply(target).unwrap();
+                let site = menu(&state)
+                    .into_iter()
+                    .find(|a| a.server == Some("hq"))
+                    .unwrap();
+                state.apply(site).unwrap();
+                assert_eq!(
+                    (state.side, state.phase),
+                    (Side::Runner, Phase::AccessChoice)
+                );
+                assert_eq!(state.servers.get(("hq", false, 0)).unwrap().seen, slot == 1);
+                assert_eq!(
+                    state.visible_hand(Side::Corp).collect::<Vec<_>>(),
+                    [(slot == 0).then_some(known), None]
+                );
+                let observation = |game: &Game| {
+                    let mut rows = vec![];
+                    crate::tensor::Encoder::default().encode(
+                        game,
+                        &[],
+                        &menu(game),
+                        None,
+                        &mut rows,
+                    );
+                    rows
+                };
+                let before = observation(&state);
+                std::mem::swap(&mut state.deal.corp.hand[1], &mut state.deal.corp.deck[0]);
+                assert_eq!(before, observation(&state));
+            }
+        }
+    }
+
+    #[test]
+    fn poetri_install_can_supply_the_only_target_for_send_a_message() {
+        let mut g = rd(&["send_a_message"]);
+        g.identities[0] = id("poetri_luxury_brands_all_the_rage").unwrap();
+        g.deal.corp.hand = vec![id("maskirovka").unwrap()];
+        choose(&mut g, 0);
+        assert_eq!(menu(&g)[0].runner_score, Some(0));
+        assert_eq!(menu(&g)[1].id, Some(g.identities[0]));
+        for first in [0, 1] {
+            let mut b = g.clone();
+            choose(&mut b, first);
+            choose(&mut b, 0);
+            let site = menu(&b)
+                .into_iter()
+                .find(|a| a.server == Some("hq"))
+                .unwrap();
+            b.apply(site).unwrap();
+            if first == 1 {
+                assert_eq!(menu(&b)[0].site, Some(("hq", true, 0)));
+                choose(&mut b, 0);
+            }
+            assert_eq!(b.servers.sites[0].ice[0].rezzed, first == 1);
+            assert_eq!(b.phase, Phase::Response);
+        }
+    }
+
+    #[test]
     fn poetri_can_offer_a_new_root_without_disclosing_it_before_inclusion() {
         let mut g = rd(&["ontological_dependence"]);
         g.identities[0] = id("poetri_luxury_brands_all_the_rage").unwrap();
@@ -606,6 +720,48 @@ mod tests {
                 assert!(branch.run.is_none());
                 assert!(!branch.servers.get(("rd", false, 0)).unwrap().seen);
             }
+        }
+    }
+
+    #[test]
+    fn trendsetting_grants_one_future_click_unless_the_runner_can_and_does_deny_it() {
+        for deny in [None, Some(true), Some(false)] {
+            let mut g = test_game(Side::Corp, &["nico_campaign"], 3, 10);
+            let play = menu(&g)
+                .into_iter()
+                .find(|a| a.kind == "play" && a.server == Some("new"))
+                .unwrap();
+            g.apply(play).unwrap();
+            g.active = Side::Runner;
+            g.side = Side::Runner;
+            g.credits[1] = 10;
+            g.clicks[1] = u8::from(deny.is_some());
+            g.scored[0].push(id("aggressive_trendsetting").unwrap());
+            g.run = Some(Run {
+                server: "remote1",
+                roots: vec![0],
+                ..Run::default()
+            });
+            begin_access(&mut g).unwrap();
+            let trash = menu(&g)
+                .into_iter()
+                .find(|a| a.access == Some("trash"))
+                .unwrap();
+            g.apply(trash).unwrap();
+            if deny.is_some() {
+                assert_eq!((g.phase, g.side), (Phase::AccessChoice, Side::Runner));
+                assert_eq!(
+                    g.run.as_ref().unwrap().visible_access(&g),
+                    id("nico_campaign").ok()
+                );
+                let a = menu(&g).into_iter().find(|a| a.answer == deny).unwrap();
+                g.apply(a).unwrap();
+            }
+            assert!(g.run.is_none());
+            assert_eq!(g.clicks[1], u8::from(deny == Some(false)));
+            assert_eq!(g.delayed.next_clicks, i8::from(deny != Some(true)));
+            assert!(!crate::run::installed_trash(&mut g).unwrap());
+            assert_eq!(g.delayed.next_clicks, i8::from(deny != Some(true)));
         }
     }
 

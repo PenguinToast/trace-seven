@@ -336,7 +336,7 @@ pub(crate) fn focus_id(g: &Game, target: super::CardId) -> Option<super::CardId>
 }
 
 pub(crate) fn installed_focus(g: &Game, i: usize) -> serde_json::Value {
-    let mut rig = g.rig.projection();
+    let mut rig = g.rig.visible_rig(g);
     crate::breakers::projection(g, &mut rig);
     rig[i].take()
 }

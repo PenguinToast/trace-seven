@@ -277,6 +277,7 @@ pub struct Servers {
     pub(crate) agenda: Option<(CardId, Phase)>,
     // Use stable server names because a final payout can remove a remote.
     turn_queue: Vec<Option<Site>>,
+    pub(crate) plutus: Option<CardId>,
     turn_end: bool,
     pub(crate) agenda_turn: Option<u32>,
     // Stable instances, because scoring or an intervening install can shift a root.
@@ -331,6 +332,7 @@ impl Default for Servers {
             calvin_used: Vec::new(),
             agenda: None,
             turn_queue: Vec::new(),
+            plutus: None,
             turn_end: false,
             agenda_turn: None,
             power_triggers: Vec::new(),
@@ -811,6 +813,7 @@ fn install_from_pile(
     let reanimation = g.phase == Phase::Effect
         && g.resolving
             .is_some_and(|id| card(id).id == "reanimation_protocol");
+    let eminent = crate::effects::expend::eminent(g);
     let archives_operation = g.phase == Phase::Effect
         && g.resolving.is_some_and(|id| {
             matches!(
@@ -937,6 +940,7 @@ fn install_from_pile(
     }
     if !teia
         && !reanimation
+        && !eminent
         && !crate::corp::agendas::research::ice_discount(g)
         && a.credit_cost != Some(if free { 0 } else { quote })
     {
@@ -954,7 +958,7 @@ fn install_from_pile(
     {
         return Err("Unsupported simultaneous Tranquility Home Grid installation");
     }
-    if (subroutine || barrier || reanimation || archives_operation)
+    if (subroutine || barrier || reanimation || archives_operation || eminent)
         && card(g.identities[0]).id == "a_teia_ip_recovery"
         && site >= 3
     {
@@ -979,6 +983,8 @@ fn install_from_pile(
         free,
         split_discount: if reanimation {
             10
+        } else if eminent {
+            5
         } else if crate::corp::agendas::research::ice_discount(g) {
             3
         } else {
@@ -1105,12 +1111,19 @@ fn finish(g: &mut Game, mut pending: Pending) {
     // Reanimation divides the discount only after replacements are trashed.
     // Keep the incoming ice in Archives until the split has been chosen.
     if pending.split_discount > 0 {
+        if pending.split_discount == 5 {
+            // Keep the source in HQ until payment. Only the placement part
+            // remains, so do not trash or rebase these same copies twice.
+            pending.trash.clear();
+            g.servers.pending = Some(pending);
+        }
         g.phase = Phase::Effect;
         return;
     }
     if pending.ice && !pending.free {
         g.credits[0] -= (row.len() as i16 - discount).max(0);
     }
+    let mut seen_hq = false;
     match pending.origin {
         Origin::Rd(slot) => {
             g.deal.corp.deck.remove(slot);
@@ -1125,6 +1138,10 @@ fn finish(g: &mut Game, mut pending: Pending) {
             }
         }
         Origin::Hq(slot) => {
+            if let Some(r) = &mut g.run {
+                seen_hq = r.seen_hq(slot, pending.id);
+                r.leave_hq(&[slot]);
+            }
             g.deal.corp.hand.remove(slot);
             g.servers.hq_install_turn = Some(g.serial);
         }
@@ -1157,7 +1174,7 @@ fn finish(g: &mut Game, mut pending: Pending) {
         power: 0,
         extra: Default::default(),
         serial: g.serial,
-        seen: faceup || g.identity.synapse.is_some(),
+        seen: faceup || seen_hq || g.identity.synapse.is_some(),
     });
     let server = s.id;
     if let Some(site) = pending.mercia {
@@ -1241,6 +1258,31 @@ fn finish(g: &mut Game, mut pending: Pending) {
             g.phase = Phase::Teia;
         }
     }
+}
+
+pub(crate) fn eminent_fee(g: &Game) -> Option<i16> {
+    let p = g.servers.pending.as_ref()?;
+    (p.split_discount == 5).then(|| {
+        if p.ice {
+            p.row(&g.servers).len() as i16
+        } else {
+            0
+        }
+    })
+}
+
+pub(crate) fn eminent_install(g: &mut Game, discount: i16) -> Result<Site, &'static str> {
+    let fee = (eminent_fee(g).ok_or("Missing Eminent Domain install")? - discount).max(0);
+    if fee > g.credits[0] || !(0..=5).contains(&discount) {
+        return Err("Invalid Eminent Domain funding");
+    }
+    let mut p = g.servers.pending.take().unwrap();
+    let site = (g.servers.sites[p.site].id, p.ice, p.row(&g.servers).len());
+    p.split_discount = 0;
+    p.free = true;
+    g.credits[0] -= fee;
+    finish(g, p);
+    Ok(site)
 }
 
 fn teia_eligible(id: CardId, server: &str) -> bool {

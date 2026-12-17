@@ -201,7 +201,11 @@ impl Checks<'_> {
             {
                 focus = json!({"id":print(id)});
                 accessing = json!({"id":print(id),"from":r.access_server(),"index":r.index});
-                if r.other_root.is_none() && r.flagship.is_none() && !g.effect.aside_access {
+                if !r.direct_hq
+                    && r.other_root.is_none()
+                    && r.flagship.is_none()
+                    && !g.effect.aside_access
+                {
                     accessing["total"] = json!(r.total);
                 }
                 if r.root
@@ -224,6 +228,11 @@ impl Checks<'_> {
                         || crate::identity::ordering_trash(g))
                 {
                     focus = Value::Null;
+                } else if let Some((agenda, _)) = r.trend {
+                    focus = json!({"id":print(agenda)});
+                    if let Some(n) = crate::servers::requirement(g, agenda) {
+                        focus["advancement"] = json!(n);
+                    }
                 } else if r.stolen_focus.is_some() {
                     focus = json!({"id":print(g.identities[0])});
                 }
@@ -350,7 +359,7 @@ impl Checks<'_> {
             self.compare("state.goal", &oracle["goal"], json!(g.base_goal));
         }
         let mut servers = g.servers.projection(g, view.then_some(g.side));
-        let mut rig = g.rig.projection();
+        let mut rig = g.rig.visible_rig(g);
         g.rig
             .nested
             .project_held(&mut rig, view && g.side.is_corp());
@@ -366,7 +375,7 @@ impl Checks<'_> {
         crate::encounter::projection(g, &mut servers);
         self.compare(&format!("{field}.servers"), &oracle["servers"], servers);
         self.compare(&format!("{field}.rig"), &oracle["rig"], rig);
-        let run = g.run.as_ref().map(|r| {
+        let run = g.run.as_ref().filter(|r| !r.direct_hq).map(|r| {
             let phase = crate::tensor::run_phase(g, r);
             json!({"server":r.server,"phase":phase,"position":r.position,"credits":r.credits})
         });

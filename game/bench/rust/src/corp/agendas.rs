@@ -35,6 +35,14 @@ pub(crate) struct State {
     search: Option<search::Step>,
     azef: Option<Site>,
     kimberlite: Option<i16>,
+    message: Option<Message>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Message {
+    Order,
+    Install,
+    Rez,
 }
 
 pub(super) fn azef(g: &mut Game, site: Site) -> Result<(), &'static str> {
@@ -76,6 +84,38 @@ pub(crate) fn next_score_trigger(g: &mut Game) -> Option<Result<(), &'static str
     advance_order(g)
 }
 
+fn poetri_prompt(g: &mut Game, id: CardId) {
+    g.servers.agenda_turn = Some(g.serial);
+    g.run.as_mut().unwrap().stolen_focus = Some(id);
+    g.servers.agenda = Some((id, Phase::Access));
+    g.phase = Phase::Agenda;
+    g.side = Side::Corp;
+}
+
+pub(crate) fn order_message(g: &mut Game, id: CardId) {
+    // Targets are checked when the ability resolves. In particular, Poétri
+    // can supply the first unrezzed ice for Send a Message.
+    g.identity.agendas.message = Some(Message::Order);
+    poetri_prompt(g, id);
+}
+
+pub(super) fn after_message(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    let pending = match g.identity.agendas.message.take() {
+        Some(Message::Order) => return Err("Unresolved Poetri trigger order"),
+        Some(Message::Install) => poetri(g, id),
+        Some(Message::Rez) => super::on_steal(g, id),
+        None => false,
+    };
+    if !pending {
+        if g.run.as_ref().is_some_and(|r| r.include_root) {
+            g.phase = Phase::AccessChoice;
+        } else {
+            crate::run::next(g)?;
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn poetri(g: &mut Game, id: CardId) -> bool {
     if !g
         .deal
@@ -86,11 +126,9 @@ pub(crate) fn poetri(g: &mut Game, id: CardId) -> bool {
     {
         return false;
     }
-    g.servers.agenda_turn = Some(g.serial);
-    g.run.as_mut().unwrap().stolen_focus = Some(id);
     g.identity.agendas.install = Some(Pick::Poetri(None));
-    g.phase = Phase::Access;
-    offer_agenda(g, id)
+    poetri_prompt(g, id);
+    true
 }
 
 pub(crate) fn powers(g: &Game) -> bool {
@@ -283,7 +321,7 @@ pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
     if !matches!(g.phase, Phase::Effect | Phase::Agenda | Phase::Response) {
         return Err("Unsupported nested agenda install trigger");
     }
-    let (_, resume) = g
+    let (id, resume) = g
         .servers
         .agenda
         .take()
@@ -299,11 +337,7 @@ pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
         Pick::Hybrid(_) | Pick::Top(_) | Pick::Powers(..) => crate::identity::after_score(g),
         Pick::Poetri(_) => {
             g.side = Side::Runner;
-            if g.run.as_ref().unwrap().include_root {
-                g.phase = Phase::AccessChoice;
-                return Ok(());
-            }
-            crate::run::next(g)
+            after_message(g, id)
         }
     }
 }
@@ -409,6 +443,9 @@ pub(super) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 pub(crate) fn focus(g: &Game) -> Value {
+    if g.identity.agendas.message == Some(Message::Order) {
+        return Value::Null;
+    }
     if let Some(s) = g.identity.agendas.dividend {
         return s.focus(g);
     }
@@ -616,6 +653,7 @@ fn hermes(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 pub(super) fn handles(g: &Game, name: &str) -> bool {
     g.identity.agendas.install.is_some()
+        || g.identity.agendas.message == Some(Message::Order)
         || g.identity.agendas.psi.is_some()
         || g.identity.agendas.research.is_some()
         || g.identity.agendas.dividend.is_some()
@@ -634,6 +672,24 @@ pub(super) fn handles(g: &Game, name: &str) -> bool {
 }
 
 pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {
+    if g.identity.agendas.message == Some(Message::Order) {
+        let order = Action {
+            kind: "choice",
+            purpose: Some("order"),
+            trigger: Some("steal"),
+            ..Default::default()
+        };
+        out.push(Action {
+            id: g.servers.agenda_id(),
+            runner_score: Some(g.scored[1].len() - 1),
+            ..order
+        });
+        out.push(Action {
+            id: Some(g.identities[0]),
+            ..order
+        });
+        return true;
+    }
     if let Some(s) = g.identity.agendas.dividend {
         s.options(g, out);
         return true;
@@ -769,6 +825,21 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {
     true
 }
 
+// Trash reactions (including Ob's optional replacement search) complete
+// before choosing a Runner card. Price the original copy, not its successor.
+pub(crate) fn after_kimberlite(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    let max = card(id).cost.unwrap_or_default();
+    if g.rig
+        .pieces
+        .iter()
+        .any(|p| card(p.id).cost.is_some_and(|n| n <= max))
+    {
+        g.identity.agendas.kimberlite = Some(max);
+        return Ok(());
+    }
+    super::finish_agenda(g)
+}
+
 pub(super) fn resolve(
     g: &mut Game,
     a: Action,
@@ -776,6 +847,23 @@ pub(super) fn resolve(
     resume: Phase,
 ) -> Result<(), &'static str> {
     let name = card(id).id.as_str();
+    if g.identity.agendas.message == Some(Message::Order) {
+        g.servers.agenda = None;
+        g.side = Side::Runner;
+        g.phase = resume;
+        let pending = if a.runner_score.is_some() {
+            g.identity.agendas.message = Some(Message::Install);
+            super::on_steal(g, id)
+        } else {
+            g.identity.agendas.message = Some(Message::Rez);
+            poetri(g, id)
+        };
+        return if pending {
+            Ok(())
+        } else {
+            after_message(g, id)
+        };
+    }
     if let Some(i) = g.identity.agendas.runner {
         return if card(g.rig.pieces[i].id).id == "pantograph" {
             crate::rig::resolve(g, a)
@@ -856,19 +944,11 @@ pub(super) fn resolve(
     }
     if name == "kimberlite_field" {
         if let Some(site) = a.site {
-            if card(g.identities[0]).id == "ob_superheavy_logistics" {
-                return Err("Unsupported Ob during Kimberlite Field");
-            }
             let old = roots::trash_installed(g, site);
-            let max = card(old.id).cost.unwrap_or_default();
-            if g.rig
-                .pieces
-                .iter()
-                .any(|p| card(p.id).cost.is_some_and(|n| n <= max))
-            {
-                g.identity.agendas.kimberlite = Some(max);
+            if crate::identity::ob::pause_kimberlite(g, old.id) {
                 return Ok(());
             }
+            return after_kimberlite(g, old.id);
         } else if let Some(i) = a.rig {
             g.identity.agendas.kimberlite = None;
             crate::rig::lose_to_corp(g, i);

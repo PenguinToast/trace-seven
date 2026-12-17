@@ -255,24 +255,9 @@ impl Game {
     }
 
     pub fn visible_hand(&self, owner: Side) -> impl Iterator<Item = Option<CardId>> + '_ {
-        let breach = self.run.as_ref().filter(|r| {
-            // The attacked server can differ from the breached one.
-            // R&D indices must never reveal cards in HQ.
-            r.access_server() == "hq"
-                && owner.is_corp()
-                && (r.total > 0 || (r.flagship.is_some() && r.index > 0))
-                && (r.stolen_focus.is_some()
-                    || matches!(
-                        self.phase,
-                        Phase::Access
-                            | Phase::AccessChoice
-                            | Phase::SelectAccess
-                            | Phase::Agenda
-                            | Phase::Funding
-                    ))
-        });
+        let breach = self.run.as_ref().filter(|_| owner.is_corp());
         self.hand(owner).iter().enumerate().map(move |(i, &id)| {
-            (self.side == owner || breach.is_some_and(|r| r.seen_hq(i))).then_some(id)
+            (self.side == owner || breach.is_some_and(|r| r.seen_hq(i, id))).then_some(id)
         })
     }
     pub fn visible_discard(&self, owner: Side) -> impl Iterator<Item = Option<CardId>> + '_ {
@@ -337,7 +322,7 @@ impl Game {
                     }
                     crate::identity::abilities(self, out);
                     crate::corp::options(self, out);
-                    crate::rig::rotary_options(self, out);
+                    crate::rig::corp_abilities(self, out);
                     crate::identity::mirror::restrict(self, out);
                 } else {
                     for server in self.servers.iter() {
@@ -613,11 +598,16 @@ impl Game {
         }
         if self.side.is_corp() {
             self.deal.corp.hand.remove(slot);
-            self.archives_public.push(true);
+            if self.servers.plutus == Some(id) {
+                self.servers.removed.push(id);
+            } else {
+                self.archives_public.push(true);
+                self.discard[player].push(id);
+            }
         } else {
             self.deal.runner.hand.remove(slot);
+            self.discard[player].push(id);
         }
-        self.discard[player].push(id);
         self.credits[player] += gain - cost;
         self.clicks[player] = self.clicks[player].saturating_sub(1 + lose);
         if card(id).id == "nanomanagement" {
@@ -665,6 +655,15 @@ impl Game {
         crate::rig::resources::after_install(self)?;
         crate::rig::after_resource_action(self);
         crate::rig::resume_alarm(self)?;
+        if self.servers.plutus.is_some()
+            && self.phase == Phase::Response
+            && self.resolving.is_none()
+            && self.winner.is_none()
+        {
+            self.servers.plutus = None;
+            self.phase = Phase::Start;
+            crate::servers::roots::turn::resume(self)?;
+        }
         crate::identity::mirror::finish(self);
         Ok(())
     }
@@ -850,6 +849,11 @@ impl Game {
                     "advance" if corp => crate::servers::advance(self, a)?,
                     "ability" if a.id == Some(self.identities[seat]) => {
                         crate::identity::activate(self)?
+                    }
+                    "ability"
+                        if a.rig.is_some() && a.id.is_some_and(|id| card(id).id == "detente") =>
+                    {
+                        crate::rig::use_detente(self, a)?
                     }
                     "ability" if !corp => crate::rig::activate(self, a)?,
                     "ability"

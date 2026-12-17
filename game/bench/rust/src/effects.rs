@@ -35,6 +35,7 @@ pub(crate) struct Pending {
     pub(crate) rotary: bool,
     pub(crate) psi: Option<crate::encounter::psi::Bid>,
     pub(crate) sync: bool,
+    pub(crate) sync_tag: bool,
     pub(crate) direct: bool,
     pub(crate) dive: Option<(CardId, u8)>,
     // IP Enforcement stays in HQ until X has actually been paid.
@@ -147,6 +148,7 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
         );
     }
     if let Some(id) = g.effect.expend {
+        let id = g.effect.hand.map_or(id, |slot| g.deal.corp.hand[slot]);
         let mut face = serde_json::json!({"id":card(id).id});
         if let Some(n) = crate::servers::requirement(g, id) {
             face["advancement"] = serde_json::json!(n);
@@ -411,17 +413,19 @@ pub fn finish(g: &mut Game) {
                 | "next_activation_command"
         ) {
             g.delayed.lockdown = Some(id);
-        } else if matches!(
-            card(id).id.as_str(),
-            "harmony_ar_therapy"
-                | "kakurenbo"
-                | "hypoxia"
-                | "ashen_epilogue"
-                | "kompromat"
-                | "take_a_dive"
-                | "simulation_reset"
-                | "big_deal"
-        ) {
+        } else if g.servers.plutus == Some(id)
+            || matches!(
+                card(id).id.as_str(),
+                "harmony_ar_therapy"
+                    | "kakurenbo"
+                    | "hypoxia"
+                    | "ashen_epilogue"
+                    | "kompromat"
+                    | "take_a_dive"
+                    | "simulation_reset"
+                    | "big_deal"
+            )
+        {
             g.servers.removed.push(id);
         } else if card(id).side.is_corp() {
             g.archive(id, true)
@@ -705,8 +709,8 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             if !crate::rig::credits::pay_toll(g, 4, None)? {
                 return Err("Unsupported SYNC split funding");
             }
-        } else if crate::identity::take_tag(g)? {
-            return Err("Unsupported SYNC tag interruption");
+        } else {
+            g.effect.sync_tag = crate::identity::take_tag(g)?;
         }
         return Ok(());
     }

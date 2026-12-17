@@ -28,6 +28,9 @@ pub struct Run {
     pub(crate) helia_used: bool,
     pub(crate) fire: Option<(CardId, usize)>,
     standalone: bool,
+    // A single Détente access has neither a run nor a breach. Use the
+    // access queue for payment and reactions only.
+    pub(crate) direct_hq: bool,
     // The active Flagship still limits the breach after the Runner trashes
     // it. Its own physical copy is exempt from the one-other-card limit.
     pub(crate) flagship: Option<u32>,
@@ -69,12 +72,18 @@ pub struct Run {
     pub(crate) breach_server: Option<&'static str>,
     // A trashed Mahkota keeps modifying trash costs at its server during this run.
     removed_grid: Option<&'static str>,
+    removed_daniela: Option<&'static str>,
     pub(crate) roots: Vec<usize>,
     pub(crate) central: usize,
     pub(crate) broke: bool,
     hidden: Vec<usize>,
+    // Visibility follows physical copies independently of the remaining
+    // random targets. Only a completed selection grants knowledge.
+    pub(crate) accessed_hq: Vec<(usize, CardId)>,
     stolen: bool,
     pub(crate) stolen_focus: Option<CardId>,
+    /// Scored agenda and deferred Gourmand draw during an access trash.
+    pub(crate) trend: Option<(CardId, bool)>,
     // CR 7.4.6a. The Runner chooses without seeing the new root card.
     pub(crate) include_root: bool,
     // Rezzed asset in Archives, still being accessed while its Corp
@@ -110,11 +119,65 @@ impl Run {
             .unwrap_or(self.server)
     }
 
+    fn steal_grip(&self, g: &Game) -> usize {
+        let server = if g.effect.aside_access {
+            "rd"
+        } else {
+            self.access_server()
+        };
+        2 * (usize::from(self.removed_daniela == Some(server))
+            + usize::from(crate::servers::roots::active(
+                g,
+                Some(server),
+                "daniela_jorge_inacio",
+            )))
+    }
+
+    pub(crate) fn trash_grip(&self, g: &Game) -> usize {
+        if self.root
+            && self.slot.is_some_and(|i| {
+                let site = (self.access_server(), false, i);
+                g.servers.get(site).is_some_and(|p| {
+                    p.rezzed
+                        && card(p.id).id == "daniela_jorge_inacio"
+                        && !crate::rig::fire::blank(g, site.0)
+                })
+            })
+        {
+            2
+        } else {
+            0
+        }
+    }
+
     fn cannot_steal_or_trash(&self, id: CardId) -> bool {
         self.access_lock || self.protected.contains(&id)
     }
-    pub fn seen_hq(&self, i: usize) -> bool {
-        !self.hidden.contains(&i)
+    pub fn seen_hq(&self, i: usize, id: CardId) -> bool {
+        !self.ended && self.access_server() == "hq" && self.accessed_hq.contains(&(i, id))
+    }
+
+    pub(crate) fn leave_hq(&mut self, hand: &[usize]) {
+        if self.access_server() != "hq" || hand.is_empty() {
+            return;
+        }
+        // Rebase once for a simultaneous move. Printed IDs can repeat.
+        let rebase = |i: &mut usize| {
+            if hand.contains(i) {
+                return false;
+            }
+            *i -= hand.iter().filter(|&&slot| slot < *i).count();
+            true
+        };
+        self.accessed_hq.retain_mut(|(i, _)| rebase(i));
+        self.hidden.retain_mut(rebase);
+        self.central = self.central.min(self.hidden.len());
+        if !self.root
+            && let Some(i) = &mut self.slot
+            && !rebase(i)
+        {
+            self.slot = None;
+        }
     }
     pub(crate) fn add_hidden_hq(&mut self, added: std::ops::Range<usize>) {
         if self.access_server() == "hq" {
@@ -136,16 +199,7 @@ impl Run {
                 self.total += archives.len();
                 self.remaining.extend(archives);
             }
-            "hq" => {
-                self.hidden.retain_mut(|i| {
-                    if hand.contains(i) {
-                        return false;
-                    }
-                    *i -= hand.iter().filter(|&&slot| slot < *i).count();
-                    true
-                });
-                self.central = self.central.min(self.hidden.len());
-            }
+            "hq" => self.leave_hq(hand),
             "rd" => {
                 self.central_draw(0..deck, left);
             }
@@ -201,7 +255,16 @@ impl Run {
             && self.access_server() == "rd"
             && !g.effect.aside_access
             && !self.root
-            && !matches!(card(id).id.as_str(), "behold" | "byte" | "mavirus")
+            && !matches!(
+                card(id).id.as_str(),
+                "behold"
+                    | "byte"
+                    | "mavirus"
+                    | "increased_drop_rates"
+                    | "ganked"
+                    | "nightmare_archive"
+                    | "esca"
+            )
         {
             return None;
         }
@@ -351,8 +414,8 @@ fn begin(g: &mut Game, server: &'static str, free: bool) -> Result<(), &'static 
         if crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= 4 {
             g.effect.sync = true;
             g.phase = Phase::Effect;
-        } else if crate::identity::take_tag(g)? {
-            return Err("Unsupported SYNC tag interruption");
+        } else {
+            g.effect.sync_tag = crate::identity::take_tag(g)?;
         }
     }
     g.identity.agendas.repeat = None;
@@ -502,6 +565,9 @@ pub(crate) fn choose_without_host(g: &mut Game, index: usize) -> Result<(), &'st
         .focused(g)
         .ok_or("Invalid access target")?;
     let r = g.run.as_mut().unwrap();
+    if !r.root && r.access_server() == "hq" && !g.effect.aside_access {
+        r.accessed_hq.push((r.slot.unwrap(), id));
+    }
     if let Some(instance) = r.flagship {
         let root = &g.servers.iter().find(|s| s.id == r.server).unwrap().root;
         if !r.root || root[r.slot.unwrap()].instance != instance {
@@ -560,6 +626,7 @@ fn approach_effect(g: &mut Game, index: usize) -> Result<bool, &'static str> {
         .as_str()
     {
         "anoetic_void" => crate::servers::roots::anoetic(g, site),
+        "nanisivik_grid" => crate::servers::roots::nanisivik::offer(g, site),
         "cayambe_grid" => {
             crate::servers::roots::cayambe(g)?;
             Ok(true)
@@ -586,11 +653,6 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
         && g.phase != Phase::Toll
         && g.phase != Phase::RootChoice
     {
-        if crate::servers::roots::active(g, Some(server), "nanisivik_grid")
-            && g.archives_public.contains(&false)
-        {
-            return Err("Unsupported Nanisivik Grid reveal");
-        }
         if crate::servers::roots::approach_psi(g)? {
             return Ok(());
         }
@@ -599,7 +661,7 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
             if p.rezzed
                 && matches!(
                     card(p.id).id.as_str(),
-                    "anoetic_void" | "manegarm_skunkworks" | "cayambe_grid"
+                    "anoetic_void" | "manegarm_skunkworks" | "cayambe_grid" | "nanisivik_grid"
                 )
             {
                 g.run
@@ -725,10 +787,14 @@ pub(crate) fn after_cataloguer(g: &mut Game) -> Result<(), &'static str> {
     if g.resolving
         .is_some_and(|id| card(id).id == "pinhole_threading")
     {
-        let server = g.run.as_ref().unwrap().server;
-        if g.servers
-            .iter()
-            .any(|s| s.id != server && !s.root.is_empty())
+        // The replacement still consumes the breach when Adrian Seis
+        // restricts access to itself. No card in another root is eligible.
+        let run = g.run.as_ref().unwrap();
+        let server = run.server;
+        if run.adrian != Some(true)
+            && g.servers
+                .iter()
+                .any(|s| s.id != server && !s.root.is_empty())
         {
             g.phase = Phase::Effect;
             return Ok(());
@@ -770,6 +836,29 @@ pub(crate) fn pinhole_select(g: &mut Game, a: Action) -> Result<(), &'static str
     choose(g, 0)
 }
 
+pub(crate) fn direct_hq(g: &mut Game) -> Result<(), &'static str> {
+    let n = g.deal.corp.hand.len();
+    if n == 0 || g.run.is_some() {
+        return Err("Invalid direct access from HQ");
+    }
+    if let Some(trace) = &mut g.samples {
+        trace.push(n);
+    }
+    let slot = g.deal.chance.random(n);
+    let id = g.deal.corp.hand[slot];
+    g.run = Some(Run {
+        server: "hq",
+        standalone: true,
+        direct_hq: true,
+        slot: Some(slot),
+        index: 1,
+        ..Default::default()
+    });
+    g.identity.accessed = true;
+    g.phase = Phase::Access;
+    breach_cards::on_access(g, id)
+}
+
 pub(crate) fn standalone_rd(g: &mut Game) -> Result<(), &'static str> {
     let rd = g.servers.iter().find(|s| s.id == "rd").unwrap();
     if rd
@@ -804,6 +893,8 @@ pub(crate) fn access_counted(g: &mut Game) -> Result<(), &'static str> {
         r.central += std::mem::take(&mut g.rig.next_main);
     }
     let n = r.central;
+    r.hidden.clear();
+    r.accessed_hq.clear();
     match r.access_server() {
         "hq" => r.hidden.extend(0..g.deal.corp.hand.len()),
         "rd" => r.hidden.extend(0..g.deal.corp.deck.len().min(n)),
@@ -981,6 +1072,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 });
                 if !locked
                     && (r.root || r.access_server() != "archives")
+                    && g.deal.runner.hand.len() >= r.trash_grip(g)
                     && let Some(price) = trash_cost(g, r, p)
                     && crate::rig::credits::money(g, crate::rig::credits::Purpose::Trash) >= price
                 {
@@ -1037,7 +1129,10 @@ fn remove_accessed(g: &mut Game, terminal: bool) -> Result<CardId, &'static str>
         (old.id, &mut r.roots)
     } else {
         match r.access_server() {
-            "hq" => (g.deal.corp.hand.remove(i), &mut r.hidden),
+            "hq" => {
+                r.leave_hq(&[i]);
+                return Ok(g.deal.corp.hand.remove(i));
+            }
             "rd" => (g.deal.corp.deck.remove(i), &mut r.hidden),
             _ => {
                 g.archives_public.remove(i);
@@ -1185,6 +1280,26 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
         if action.access != Some("trash") || !menu.contains(&action) {
             return Err("Invalid access trash ability");
         }
+    }
+    // Pay before the ability, credit sources or their interrupts. A Funding
+    // continuation and the second half of a tool payment must never pay twice.
+    if !carnivore && g.phase == Phase::Access {
+        let count = match action.access {
+            Some("trash") => r.trash_grip(g),
+            Some("steal") if !r.free_agendas.contains(&id) => r.steal_grip(g),
+            _ => 0,
+        };
+        if count > g.deal.runner.hand.len() {
+            return Err("Cannot afford access grip cost");
+        }
+        for _ in 0..count {
+            let n = g.deal.runner.hand.len();
+            if let Some(trace) = &mut g.samples {
+                trace.push(n);
+            }
+            let i = g.deal.chance.random(n);
+            g.deal.runner.deck.push(g.deal.runner.hand.remove(i));
+        }
         if action.access_event {
             g.effect.eye = true;
             g.phase = Phase::AccessChoice;
@@ -1245,6 +1360,7 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                     .get((r.access_server(), false, r.slot.unwrap()))
                     .unwrap()
                     .rezzed;
+            let daniela = !r.standalone && r.trash_grip(g) != 0;
             let grid = r.root
                 && p.id == "mahkota_langit_grid"
                 && g.servers
@@ -1279,19 +1395,31 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             } else if !action.access_event && !payment(g, trash_cost(g, r, p).unwrap(), action)? {
                 return Ok(());
             }
-            let hostile = g.run.as_ref().unwrap().root && installed_trash(g)?;
+            let (hostile, trend) = if g.run.as_ref().unwrap().root {
+                first_installed_trash(g)?
+            } else {
+                (false, None)
+            };
             let r = g.run.as_ref().unwrap();
+            if trend.is_some()
+                && (payout || p.id == "public_access_plaza" || !g.servers.power_triggers.is_empty())
+            {
+                return Err("Unsupported simultaneous Aggressive Trendsetting triggers");
+            }
             if payout && (hostile || !g.servers.power_triggers.is_empty()) {
                 return Err("Unsupported simultaneous trash payout triggers");
             }
             if r.root
                 && crate::servers::roots::yakov(g, r.access_server())
-                && (hostile || payout || p.id == "public_access_plaza")
+                && (hostile || payout || trend.is_some() || p.id == "public_access_plaza")
             {
                 return Err("Unsupported simultaneous Yakov trash triggers");
             }
             remove_accessed(g, false)?;
             let r = g.run.as_mut().unwrap();
+            if daniela {
+                r.removed_daniela = Some(r.access_server());
+            }
             if grid {
                 r.removed_grid = Some(r.access_server());
             }
@@ -1307,6 +1435,14 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 p.id == "public_access_plaza" && crate::identity::top::order_plaza(g, id, plaza);
             crate::identity::runner_trash(g)?;
             g.archive(id, true);
+            if let Some(agenda) = trend {
+                let r = g.run.as_mut().unwrap();
+                r.stolen_focus = Some(id);
+                r.trend = Some((agenda, tool.is_some() && !lampades && !carnivore));
+                g.phase = Phase::AccessChoice;
+                g.side = Side::Runner;
+                return Ok(());
+            }
             if payout {
                 g.run.as_mut().unwrap().trash_reward =
                     Some((id, tool.is_some() && !lampades && !carnivore));
@@ -1349,21 +1485,34 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
 /// Snapshot the active copies before moving the target. Hostile Architecture
 /// can trigger on itself, and a prior installed trash counts even if all
 /// copies were inactive at the time.
-pub(crate) fn installed_trash(g: &mut Game) -> Result<bool, &'static str> {
+fn first_installed_trash(g: &mut Game) -> Result<(bool, Option<CardId>), &'static str> {
     if g.servers.installed_trash.replace(g.serial) == Some(g.serial) {
-        return Ok(false);
+        return Ok((false, None));
     }
     let sources = crate::servers::roots::sources(g)
         .filter(|(_, p)| card(p.id).id == "hostile_architecture")
         .count();
-    if sources > 1
-        || g.scored[0]
-            .iter()
-            .any(|&id| card(id).id == "aggressive_trendsetting")
-    {
+    let mut agendas = g.scored[0]
+        .iter()
+        .copied()
+        .filter(|&id| g.active == Side::Runner && card(id).id == "aggressive_trendsetting");
+    let trend = agendas.next();
+    if sources > 1 || agendas.next().is_some() || (sources > 0 && trend.is_some()) {
         return Err("Unsupported simultaneous installed trash triggers");
     }
-    Ok(sources == 1)
+    if trend.is_some() && g.clicks[1] == 0 {
+        g.delayed.next_clicks += 1;
+        return Ok((false, None));
+    }
+    Ok((sources == 1, trend))
+}
+
+pub(crate) fn installed_trash(g: &mut Game) -> Result<bool, &'static str> {
+    let (hostile, trend) = first_installed_trash(g)?;
+    if trend.is_some() {
+        return Err("Unsupported Aggressive Trendsetting prompt during encounter");
+    }
+    Ok(hostile)
 }
 
 pub(crate) fn after_trash(g: &mut Game, id: CardId) -> Result<(), &'static str> {
@@ -1541,6 +1690,74 @@ mod tests {
     }
 
     #[test]
+    fn nanisivik_turns_up_only_the_selected_ice_and_fires_a_single_row() {
+        let mut g = test_game(Side::Corp, &["nanisivik_grid", "hedge_fund"], 3, 12);
+        pick(&mut g, |a| a.kind == "play" && a.server == Some("hq"));
+        g.servers.sites[0].root[0].rezzed = true;
+        g.side = Side::Runner;
+        g.active = Side::Runner;
+        g.credits[1] = 5;
+        g.phase = Phase::ApproachServer;
+        g.run = Some(Run {
+            server: "hq",
+            ..Default::default()
+        });
+        g.archive(id("palisade").unwrap(), true);
+        g.archive(id("hedge_fund").unwrap(), false);
+        let mut empty = g.clone();
+        breach(&mut empty).unwrap();
+        assert!(empty.run.as_ref().unwrap().successful);
+        g.archive(id("whitespace").unwrap(), false);
+        breach(&mut g).unwrap();
+        let mut rows = vec![];
+        g.actions(&mut rows);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].archives, Some(2));
+        let mut decline = g.clone();
+        pick(&mut decline, |a| a.mode == Some("decline"));
+        assert_eq!(decline.archives_public, [true, false, false]);
+        assert!(decline.run.as_ref().unwrap().successful);
+        pick(&mut g, |a| a.archives == Some(2));
+        assert_eq!(g.archives_public, [true, false, true]);
+        let mut end = g.clone();
+        pick(&mut end, |a| {
+            a.purpose == Some("fireSub") && a.contribution == Some(1)
+        });
+        assert!(end.run.is_none());
+        assert_eq!(end.credits[1], 5);
+        pick(&mut g, |a| a.contribution == Some(0));
+        assert_eq!(g.credits[1], 2);
+        assert!(g.run.as_ref().unwrap().successful);
+        assert_eq!(g.discard[0].len(), 3);
+    }
+
+    #[test]
+    fn pinhole_replaces_breach_even_when_adrian_excludes_all_other_roots() {
+        let mut g = test_game(Side::Corp, &["manegarm_skunkworks"], 3, 12);
+        pick(&mut g, |a| a.kind == "play" && a.server == Some("hq"));
+        g.side = Side::Runner;
+        g.active = Side::Runner;
+        g.phase = Phase::ApproachServer;
+        g.resolving = Some(id("pinhole_threading").unwrap());
+        g.run = Some(Run {
+            server: "rd",
+            successful: true,
+            adrian: Some(true),
+            ..Default::default()
+        });
+        let mut tied = g.clone();
+        tied.run.as_mut().unwrap().adrian = Some(false);
+        after_cataloguer(&mut tied).unwrap();
+        assert_eq!(tied.phase, Phase::Effect);
+        let mut rows = vec![];
+        tied.actions(&mut rows);
+        assert_eq!(rows[0].site, Some(("hq", false, 0)));
+        after_cataloguer(&mut g).unwrap();
+        assert!(g.run.is_none());
+        assert!(!g.servers.sites[0].root[0].seen);
+    }
+
+    #[test]
     fn ryo_pays_on_the_first_success_with_a_fired_subroutine_only() {
         let mut g = test_game(Side::Runner, &[], 4, 10);
         g.identities[1] = id("ryo_phoenix_ono_out_of_the_ashes").unwrap();
@@ -1617,6 +1834,65 @@ mod tests {
         assert_eq!(g.servers.prompt.unwrap().resume, Phase::ApproachServer);
         pick(&mut g, |a| a.answer == Some(false));
         assert!(g.run.as_ref().unwrap().successful);
+    }
+
+    #[test]
+    fn daniela_moves_grip_in_sample_order_and_persists_only_after_a_paid_trash() {
+        let mut g = test_game(Side::Corp, &["daniela_jorge_inacio"], 3, 12);
+        pick(&mut g, |a| a.kind == "play" && a.server == Some("hq"));
+        g.servers.sites[0].root[0].rezzed = true;
+        g.credits[1] = 5;
+        g.side = Side::Runner;
+        g.active = Side::Runner;
+        g.deal.corp.hand = vec![id("offworld_office").unwrap()];
+        g.deal.runner.hand = ["sure_gamble", "cleaver", "carmen", "unity"]
+            .map(|s| id(s).unwrap())
+            .to_vec();
+        let mut chance = g.deal.chance.clone();
+        let mut grip = g.deal.runner.hand.clone();
+        let bottom: Vec<_> = (1..=4)
+            .rev()
+            .map(|n| {
+                if n == 2 {
+                    chance.random(1); // The single remaining HQ target is sampled too.
+                }
+                grip.remove(chance.random(n))
+            })
+            .collect();
+        g.run = Some(Run {
+            server: "hq",
+            central: 1,
+            roots: vec![0],
+            ..Default::default()
+        });
+        begin_access(&mut g).unwrap();
+        pick(&mut g, |a| a.site.is_some());
+        let mut short = g.clone();
+        short.deal.runner.hand.truncate(1);
+        let mut options = vec![];
+        short.actions(&mut options);
+        assert_eq!(options.len(), 1);
+        assert_eq!(options[0].access, Some("leave"));
+        pick(&mut short, |a| a.access == Some("leave"));
+        options.clear();
+        short.actions(&mut options);
+        assert_eq!(options.len(), 1);
+        assert_eq!(options[0].access, Some("leave"));
+        let mut unrezzed = g.clone();
+        unrezzed.servers.sites[0].root[0].rezzed = false;
+        pick(&mut unrezzed, |a| a.access == Some("trash"));
+        pick(&mut unrezzed, |a| a.access == Some("steal"));
+        assert_eq!(unrezzed.deal.runner.hand.len(), 4);
+        pick(&mut g, |a| a.access == Some("trash"));
+        assert_eq!(g.deal.runner.hand.len(), 2);
+        assert!(g.deal.runner.deck.ends_with(&bottom[..2]));
+        assert_eq!(g.credits[1], 3);
+        let mut declined = g.clone();
+        pick(&mut declined, |a| a.access == Some("leave"));
+        assert_eq!(declined.deal.runner.hand.len(), 2);
+        pick(&mut g, |a| a.access == Some("steal"));
+        assert!(g.deal.runner.hand.is_empty());
+        assert!(g.deal.runner.deck.ends_with(&bottom));
     }
 
     #[test]

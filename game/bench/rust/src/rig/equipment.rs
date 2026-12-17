@@ -184,7 +184,9 @@ pub(super) fn installed(
             .filter(|p| card(p.id).id == "environmental_testing")
             .count()
             == 1;
-    if (g.resolving.is_some_and(|id| card(id).id != "the_price")
+    if (g
+        .resolving
+        .is_some_and(|id| !matches!(card(id).id.as_str(), "the_price" | "rigging_up"))
         && !run_hardware
         && !paid_bling
         && !in_muse
@@ -228,7 +230,7 @@ pub(super) fn installed(
         || counters.power.is_some()
         || counters.credit > 0
         // These install triggers enter the queue even without a live target.
-        || matches!(card(id).id.as_str(),"muse"|"wake_implant_v2a_jrj"|"asmund_pudlat"|"boomerang"|"hush"|"debbie_downtown_moreira"|"valentina_ferreira_carvalho")
+        || matches!(card(id).id.as_str(),"muse"|"wake_implant_v2a_jrj"|"asmund_pudlat"|"boomerang"|"hush"|"debbie_downtown_moreira"|"valentina_ferreira_carvalho"|"borrowed_goods")
     {
         g.rig.triggers.push(super::Trigger::Installed(i));
     }
@@ -284,6 +286,13 @@ pub(super) fn resolve_install(
         }
     } else if card(p.id).id == "muse" {
         super::nested::muse(g, i);
+    } else if card(p.id).id == "borrowed_goods" {
+        if g.tags == 0 {
+            crate::identity::check_tag_install(g)?;
+            if crate::identity::take_tag(g)? {
+                g.rig.borrowed_tag = true;
+            }
+        }
     } else if card(p.id).id == "read_write_share" {
         super::nested::share(g, i, false);
     } else if card(p.id).id == "wake_implant_v2a_jrj" {

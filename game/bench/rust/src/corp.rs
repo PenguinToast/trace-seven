@@ -594,7 +594,7 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 pub(crate) fn finish_agenda(g: &mut Game) -> Result<(), &'static str> {
-    let (_, resume) = g
+    let (id, resume) = g
         .servers
         .agenda
         .take()
@@ -602,7 +602,7 @@ pub(crate) fn finish_agenda(g: &mut Game) -> Result<(), &'static str> {
     g.phase = resume;
     if resume == Phase::Access {
         g.side = Side::Runner;
-        crate::run::next(g)?;
+        agendas::after_message(g, id)?;
     } else {
         crate::identity::after_score(g)?;
     }
@@ -1056,6 +1056,109 @@ mod tests {
             assert_eq!(g.clicks[0], clicks);
             assert_eq!(g.phase, Phase::Response);
             assert_eq!(g.deal.runner.hand.len(), grip - 1);
+        }
+    }
+
+    #[test]
+    fn kimberlite_waits_for_ob_only_when_its_reaction_is_available() {
+        for used in [false, true] {
+            let mut g = roots(&["kimberlite_field", "regolith_mining_license"]);
+            g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+            g.identity.corp_used = used.then_some(g.serial);
+            g.servers.sites[3].root[0].advancement = 5;
+            g.servers.sites[4].root[0].rezzed = true;
+            play(&mut g, "score");
+            let pay = menu(&g).into_iter().find(|a| a.site.is_some()).unwrap();
+            g.apply(pay).unwrap();
+            if !used {
+                assert_eq!(g.phase, Phase::Identity);
+                let decline = menu(&g)
+                    .into_iter()
+                    .find(|a| a.answer == Some(false))
+                    .unwrap();
+                g.apply(decline).unwrap();
+            }
+            assert_eq!(g.phase, Phase::Response);
+            assert_eq!(g.discard[0], [id("regolith_mining_license").unwrap()]);
+        }
+    }
+
+    #[test]
+    fn plutus_resumes_start_after_the_transaction_and_removes_it_from_play() {
+        for name in ["hedge_fund", "hansei_review"] {
+            let mut g = roots(&["plutus", "refuge_campaign"]);
+            g.servers.sites[3].root[0].rezzed = true;
+            g.servers.sites[4].root[0].rezzed = true;
+            let transaction = id(name).unwrap();
+            let other = id("ping").unwrap();
+            g.archive(other, false);
+            g.archive(transaction, false);
+            g.credits[0] = 5;
+            g.clicks[0] = 3;
+            g.deal.corp.hand.push(other);
+            let draw = g.deal.corp.deck[0];
+            g.phase = Phase::Start;
+            servers::roots::turn::start(&mut g).unwrap();
+            let first = menu(&g)
+                .into_iter()
+                .find(|a| a.id == id("plutus").ok())
+                .unwrap();
+            g.apply(first).unwrap();
+            assert_eq!(menu(&g).len(), 2);
+            assert_eq!(menu(&g)[0].archives, Some(1));
+            play(&mut g, "select");
+            if name == "hansei_review" {
+                assert_eq!(g.deal.corp.hand, [other]);
+                assert_eq!(g.credits[0], 10);
+                play(&mut g, "select");
+                assert_eq!(g.discard[0], [other, other]);
+                assert_eq!(g.credits[0], 12);
+            } else {
+                assert_eq!(g.discard[0], [other]);
+                assert_eq!(g.credits[0], 11);
+            }
+            assert_eq!(g.servers.removed, [transaction]);
+            assert_eq!(g.deal.corp.hand.last(), Some(&draw));
+            assert_eq!(g.clicks[0], 3);
+            assert_eq!(g.phase, Phase::Response);
+        }
+    }
+
+    #[test]
+    fn simultaneous_campus_gate_is_independent_of_private_central_choice() {
+        let mut g = roots(&["adrian_seis"]);
+        g.identities[0] = id(crate::identity::MELIES).unwrap();
+        let mut piece = g.servers.sites[3].root.pop().unwrap();
+        piece.rezzed = true;
+        g.servers.sites[0].root.push(piece);
+        for campus in ["hq", "rd", "archives"] {
+            g.identity.campus = Some(campus);
+            assert_eq!(
+                servers::roots::success(&mut g, "hq"),
+                Err("Unsupported simultaneous campus success triggers")
+            );
+            assert!(!crate::identity::campus_trigger(&g, "remote1"));
+        }
+    }
+
+    #[test]
+    fn eminent_domain_splits_discount_between_install_and_rez_once() {
+        let mut g = crate::menu::test_game(Side::Corp, &["eminent_domain", "maskirovka"], 2, 4);
+        play(&mut g, "expend");
+        play(&mut g, "select");
+        let hq = menu(&g)
+            .into_iter()
+            .find(|a| a.server == Some("hq"))
+            .unwrap();
+        g.apply(hq).unwrap();
+        assert_eq!(menu(&g).len(), 6);
+        assert_eq!(g.deal.corp.hand, [id("maskirovka").unwrap()]);
+        for payment in menu(&g) {
+            let mut b = g.clone();
+            b.apply(payment).unwrap();
+            assert!(b.servers.sites[0].ice[0].rezzed);
+            assert_eq!(b.credits[0], 3 - (payment.contribution.unwrap() - 2).max(0));
+            assert!(b.deal.corp.hand.is_empty());
         }
     }
 
