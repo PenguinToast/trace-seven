@@ -4,8 +4,27 @@ import { decks, validate } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { matchups } from '../neural/decks.ts'
 import { gatewayPair, interventions, trace } from './oracle.ts'
+import { COMPACT_PROFILE, compact } from './tensor.ts'
 
 const starter = matchups('starter')[0]
+
+test('Compact choices distinguish public alternatives without observing captions or keys', () => {
+  const game = new Match('public-choice', ...starter, undefined, undefined, false, starter[0].format)
+  const view = game.project(game.actingSeat)
+  const list = starter[1].cards
+  const actions = ['Stack', 'Heap', 'Grip'].map((label, i) => ({ kind: 'choice', label, key: String(i) }))
+  const menu = { ...view, actions }
+  const original = compact(menu, list)
+  assert.deepEqual(original.actions.map(a => a[21]), [1, 2, 3])
+  const renamed = actions.map((a, i) => ({ ...a, label: 'other ' + i, key: String(9 - i) }))
+  assert.deepEqual(compact({ ...menu, actions: renamed }, list), original)
+  const prior = compact(view, list, original.actions[1]).board.find(r => r[1] === 22)
+  assert.equal(prior?.[17], 2)
+  const semantic = actions.map((a, i) => ({ ...a, mode: ['draw', 'gain', 'decline'][i] }))
+  const distinct = compact({ ...view, actions: semantic }, list).actions
+  assert.deepEqual(distinct.map(a => a[21]), [0, 0, 0])
+  assert.deepEqual(compact({ ...view, actions: semantic.reverse() }, list).actions, distinct.reverse())
+})
 
 test('Optional tensors keep the actual previous selection for each seat through forced passes', () => {
   const options = { seed: 'tensors', index: 1, mode: 'economy' as const, limit: 42 }
@@ -15,6 +34,7 @@ test('Optional tensors keep the actual previous selection for each seat through 
   for (const e of trace(starter, { ...options, tensors: true })) {
     if (e.type === 'game') {
       assert.equal(e.tensors, true)
+      assert.equal(e.tensorProfile, COMPACT_PROFILE)
       assert.ok(!('tensors' in legacy[0]))
       continue
     }
@@ -33,6 +53,7 @@ test('Optional tensors keep the actual previous selection for each seat through 
     if (prior) {
       assert.deepEqual(t.slice(boardEnd - 32, boardEnd - 15), [prior[0], 22, 0,
         ...[1, 24, 25, 4, 5, 6, 11, 12, 13, 14, 15, 16, 22, 23].map(j => prior[j])])
+      assert.equal(t[boardEnd - 15], prior[21])
     } else {
       for (let i = 53; i < boardEnd; i += 32) assert.notEqual(t[i], 22)
     }

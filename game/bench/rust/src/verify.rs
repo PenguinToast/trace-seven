@@ -4,7 +4,7 @@
 use crate::catalog::{Registration, Side, card};
 use crate::deal::{CardId, Chance};
 use crate::game::{Action, Game, Phase};
-use crate::tensor::{ACTION, Encoder, registrations};
+use crate::tensor::{ACTION, Encoder, LEGACY_PROFILE, PROFILE, registrations};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -24,6 +24,7 @@ struct Report {
     checked_menus: usize,
     checked_samples: usize,
     checked_tensors: usize,
+    tensor_profiles: BTreeMap<&'static str, usize>,
     different_tensors: usize,
     tensor_differences: BTreeMap<String, usize>,
     first_tensor: BTreeMap<String, Value>,
@@ -409,6 +410,21 @@ fn names(ids: &[CardId]) -> Value {
 const BOARD_START: usize = 4 + 48;
 const FACE: usize = 32;
 
+// Historical oracle files declared tensors without a profile. This is a
+// replay-only compatibility path. Live players always use the current wire.
+fn tensor_profile(header: &Value) -> Result<Option<&'static str>, &'static str> {
+    match (header.get("tensors"), header.get("tensorProfile")) {
+        (None | Some(Value::Bool(false)), None) => Ok(None),
+        (Some(Value::Bool(true)), None) => Ok(Some(LEGACY_PROFILE)),
+        (Some(Value::Bool(true)), Some(profile)) if profile == PROFILE => Ok(Some(PROFILE)),
+        (Some(Value::Bool(true)), Some(profile)) if profile == LEGACY_PROFILE => {
+            Ok(Some(LEGACY_PROFILE))
+        }
+        (Some(Value::Bool(true)), _) => Err("unknown tensor profile"),
+        _ => Err("invalid tensors declaration"),
+    }
+}
+
 // Validate every declared row, even after a rules stop. A trace that loses
 // its suffix must not masquerade as a successful policy comparison.
 fn tensor_words(
@@ -585,7 +601,7 @@ struct Replay {
 }
 
 impl Replay {
-    fn new(seed: &str, header: &Value, tensors: bool) -> Result<Self, String> {
+    fn new(seed: &str, header: &Value, profile: Option<&str>) -> Result<Self, String> {
         let deck = |side: Side| {
             let list =
                 Registration::deserialize(&header[side.name()]).map_err(|e| e.to_string())?;
@@ -603,7 +619,8 @@ impl Replay {
                 .rev()
                 .chain((2..=runner.copies.len()).rev())
                 .collect(),
-            tensors: tensors.then(|| TensorReplay {
+            tensors: profile.map(|profile| TensorReplay {
+                encoder: Encoder::for_replay(profile),
                 lists: registrations(&[corp, runner]),
                 ..TensorReplay::default()
             }),
@@ -694,13 +711,13 @@ pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
                 return Err(error("missing end or unsupported header version"));
             }
             let seed = row["seed"].as_str().ok_or_else(|| error("missing seed"))?;
-            tensors = match row.get("tensors") {
-                None => false,
-                Some(Value::Bool(declared)) => *declared,
-                _ => return Err(error("invalid tensors declaration")),
-            };
+            let profile = tensor_profile(&row).map_err(error)?;
+            tensors = profile.is_some();
+            if let Some(name) = profile {
+                *report.tensor_profiles.entry(name).or_default() += 1;
+            }
             report.games += 1;
-            let replay = match Replay::new(seed, &row, tensors) {
+            let replay = match Replay::new(seed, &row, profile) {
                 Ok(replay) => Some(replay),
                 Err(reason) => {
                     report.unsupported(seed, 0, &reason, &Value::Null);
@@ -784,6 +801,23 @@ pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_known_or_historical_tensor_headers_can_start_a_replay() {
+        assert_eq!(tensor_profile(&json!({})), Ok(None));
+        assert_eq!(
+            tensor_profile(&json!({"tensors":true})),
+            Ok(Some(LEGACY_PROFILE))
+        );
+        assert_eq!(
+            tensor_profile(&json!({"tensors":true,"tensorProfile":PROFILE})),
+            Ok(Some(PROFILE))
+        );
+        assert!(
+            tensor_profile(&json!({"tensors":true,"tensorProfile":"manual-compact-9"})).is_err()
+        );
+        assert!(tensor_profile(&json!({"tensorProfile":PROFILE})).is_err());
+    }
 
     fn compact(board: i16) -> Vec<i16> {
         let mut t = vec![0; BOARD_START + board as usize * FACE + ACTION];

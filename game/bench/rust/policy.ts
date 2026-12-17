@@ -3,7 +3,7 @@ import { readFileSync, readSync, writeSync } from 'node:fs'
 import type { Deck } from '../../catalog.ts'
 import type { Side, View } from '../../types.ts'
 import { Match } from '../../engine.ts'
-import { compact, forcedPasses, words } from './tensor.ts'
+import { POLICY_MAGIC, compact, forcedPasses, words } from './tensor.ts'
 
 interface Slot {
   id: number
@@ -58,7 +58,7 @@ while (true) {
     })
   }
   const n = dispatch.length
-  const magic = spec.forced_passes ? 0x37545002 : 0x37545001
+  const magic = POLICY_MAGIC + Number(!!spec.forced_passes)
   const terminal = spec.forced_passes ? 4 : 3
   const packet = Buffer.concat([Buffer.from(Uint32Array.of(magic, 0, n, done.length / terminal, ...done).buffer), ...rows])
   packet.writeUInt32LE(packet.length - 16, 4)

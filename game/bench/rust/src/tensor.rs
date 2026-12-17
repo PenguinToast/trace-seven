@@ -5,6 +5,8 @@ use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 
 pub const ACTION: usize = 36;
+pub(crate) const PROFILE: &str = "manual-compact-2";
+pub(crate) const LEGACY_PROFILE: &str = "manual-compact-1";
 const PHASES: &[&str] = &[
     "mulligan",
     "action",
@@ -184,12 +186,19 @@ pub fn registrations(lists: &[Deck; 2]) -> Vec<[i16; 32]> {
 
 #[derive(Default)]
 pub struct Encoder {
+    legacy_replay: bool,
     board: Vec<Face>,
     rig_rows: Vec<i16>,
     servers: Vec<(&'static str, i16)>,
     pub choices: Vec<Choice>,
 }
 impl Encoder {
+    pub(crate) fn for_replay(profile: &str) -> Self {
+        Self {
+            legacy_replay: profile == LEGACY_PROFILE,
+            ..Self::default()
+        }
+    }
     fn site(&self, key: &str) -> (i16, i16) {
         if key == "new" {
             return (-1, 0);
@@ -485,6 +494,9 @@ impl Encoder {
             {
                 row[3 + i] = a[j];
             }
+            if !self.legacy_replay {
+                row[17] = a[21];
+            }
             board.push(row);
         }
         for a in menu {
@@ -592,6 +604,21 @@ impl Encoder {
             if target > 0 {
                 row[24..26].copy_from_slice(&self.board[target as usize - 1][2..4])
             }
+            // Keep public modes and yes/no answers. Distinguish otherwise
+            // identical choice rows by their order in that group. No private
+            // handle, internal choice value or stack position enters the row.
+            if !self.legacy_replay && a.kind == "choice" {
+                for (i, prior) in self.choices.iter_mut().enumerate().rev() {
+                    if menu[i].kind == "choice"
+                        && prior[..21] == row[..21]
+                        && prior[22..] == row[22..]
+                    {
+                        prior[21] = prior[21].max(1);
+                        row[21] = prior[21] + 1;
+                        break;
+                    }
+                }
+            }
             self.choices.push(row);
         }
         let n = self.board.len();
@@ -622,6 +649,34 @@ mod tests {
         for _ in 0..n {
             pick(g, |a| a.kind == "continue");
         }
+    }
+
+    #[test]
+    fn muse_alternatives_are_distinct_and_remembered_only_in_current_profile() {
+        let mut g = test_game(Side::Runner, &["muse", "propeller"], 4, 15);
+        pick(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        assert_eq!(menu.len(), 3);
+        let mut old = Encoder::for_replay(LEGACY_PROFILE);
+        old.encode(&g, &[], &menu, None, &mut vec![]);
+        assert!(old.choices.iter().all(|a| *a == old.choices[0]));
+        let mut now = Encoder::default();
+        now.encode(&g, &[], &menu, None, &mut vec![]);
+        assert_eq!(
+            now.choices.iter().map(|a| a[21]).collect::<Vec<_>>(),
+            [1, 2, 3]
+        );
+        let selected = now.choices[2];
+        let wire = now.choices.clone();
+        g.deal.runner.deck.reverse();
+        now.encode(&g, &[], &menu, None, &mut vec![]);
+        assert_eq!(now.choices, wire);
+        g.apply(menu[2]).unwrap();
+        g.actions(&mut menu);
+        now.encode(&g, &[], &menu, Some(selected), &mut vec![]);
+        let prior = now.board.iter().find(|p| p[1] == 22).unwrap();
+        assert_eq!(prior[17], 3);
     }
 
     // These rule fixtures exercise printed cards outside the training gate.

@@ -8,7 +8,7 @@ import type { Deck } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import type { Side, View } from '../../types.ts'
 import { randomChoice } from './oracle.ts'
-import { compact, forcedPasses, words } from './tensor.ts'
+import { POLICY_MAGIC, compact, forcedPasses, words } from './tensor.ts'
 
 const { values: { exe, workload, choices } } = parseArgs({ options: {
   exe: { type: 'string', default: 'bench/rust/target/release/trace7-sim.exe' },
@@ -28,7 +28,7 @@ const done = new Promise(resolve => worker.on('exit', resolve))
 let pending = Buffer.alloc(0)
 let final = false
 function frame(bytes: Buffer) {
-  if (final || bytes.readUInt32LE(0) !== (spec.forced_passes ? 0x37545002 : 0x37545001)) throw Error('Bad frame header')
+  if (final || bytes.readUInt32LE(0) !== POLICY_MAGIC + Number(!!spec.forced_passes)) throw Error('Bad frame header')
   const n = bytes.readUInt32LE(8), count = bytes.readUInt32LE(12)
   let pos = 16
   for (let i = 0; i < count; i++, pos += spec.forced_passes ? 16 : 12) {

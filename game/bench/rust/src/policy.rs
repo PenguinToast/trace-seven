@@ -17,7 +17,7 @@ struct Slot {
     menu: Vec<Action>,
     actions: Vec<[i16; ACTION]>,
 }
-const MAGIC: u32 = 0x37545001;
+const MAGIC: u32 = 0x37545003;
 fn push(out: &mut Vec<u8>, words: &[u32]) {
     for w in words {
         out.extend(w.to_le_bytes())

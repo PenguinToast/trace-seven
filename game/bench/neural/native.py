@@ -26,7 +26,8 @@ from model import Policy, schema, save, load
 
 SEATS = ('corp', 'runner')
 HEADER, END, ROW = Struct('<4I'), Struct('<3I'), Struct('<2I')
-PROFILE = 'manual-compact-1'
+PROFILE = 'manual-compact-2'
+POLICY_MAGIC = 0x37545003
 SCRIPT = Path(__file__).resolve().parents[1] / 'rust' / 'policy.ts'
 
 
@@ -50,7 +51,7 @@ class Driver:
             raise RuntimeError('Out-of-order policy frame')
         source = self.process.stdout
         magic, size, n, done = HEADER.unpack(read(source, HEADER.size))
-        if (magic != 0x37545001 + self.forced_passes or size > 2**29 or done > len(self.active)
+        if (magic != POLICY_MAGIC + self.forced_passes or size > 2**29 or done > len(self.active)
                 or n != min(self.width, self.remaining[0] - done)):
             raise ValueError('Invalid manual policy header')
         buf = read(source, size)
@@ -156,6 +157,8 @@ def initialize(args, spec, device):
     ancestry = state['metadata'].get('teacher_free')
     if type(ancestry) is not bool:
         raise ValueError('Unknown policy ancestry')
+    if state['config'].get('route_features'):
+        raise ValueError('Visible ICE features currently require the full observation profile')
     model.spec = spec
     return model, ancestry
 
@@ -176,7 +179,7 @@ def run(args):
     source = json.loads(args.workload.read_bytes())
     args.output.mkdir(parents=True, exist_ok=False)
     source_hash = hashlib.sha256(args.checkpoint.read_bytes()).hexdigest() if args.checkpoint else None
-    record = dict(vars(args), checkpoint_sha256=source_hash)
+    record = dict(vars(args), checkpoint_sha256=source_hash, profile=spec['profile'])
     (args.output / 'args.json').write_text(json.dumps(record, default=str), encoding='utf8')
     for i in range(args.iterations):
         info = dict(source, forced_passes=args.forced_passes,

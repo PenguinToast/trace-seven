@@ -18,7 +18,7 @@ import { Match } from '../../engine.ts'
 import { canPair } from '../../lists.ts'
 import type { Action, Face, Player, Side, View } from '../../types.ts'
 import { matchups } from '../neural/decks.ts'
-import { compact, words } from './tensor.ts'
+import { COMPACT_PROFILE, compact, words } from './tensor.ts'
 
 type Pair = [Deck, Deck]
 type Mode = 'economy' | 'runs' | 'random'
@@ -194,7 +194,7 @@ export function* trace([corp, runner]: Pair, options: Options, policy?: (v: View
     corp.format === runner.format ? corp.format : undefined, timing, 'headless')
   const previous: Partial<Record<Side, number[]>> = {}
   yield { type: 'game' as const, version: 1, index, seed, mode, corp, runner, catalog: catalog(corp, runner),
-    ...(options.tensors && { tensors: true }) }
+    ...(options.tensors && { tensors: true, tensorProfile: COMPACT_PROFILE }) }
   let step = 0, lastRunnerAction = -1
   while (!game.winner && step < limit) {
     const side = game.actingSeat, v = game.project(side)

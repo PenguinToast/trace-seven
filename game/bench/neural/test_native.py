@@ -4,14 +4,14 @@ import unittest
 
 import numpy as np
 
-from native import Driver, HEADER, END, ROW
+from native import Driver, HEADER, END, ROW, POLICY_MAGIC, PROFILE, initialize
 
 
 def frame(rows, terminals=()):
     body = b''.join(END.pack(*result) for result in terminals)
     for i, obs in rows:
         body += ROW.pack(i, len(obs)) + obs.tobytes()
-    return HEADER.pack(0x37545001, len(body), len(rows), len(terminals)) + body
+    return HEADER.pack(POLICY_MAGIC, len(body), len(rows), len(terminals)) + body
 
 
 def observation(side):
@@ -27,12 +27,28 @@ def driver(data):
 
 
 class ManualTests(unittest.TestCase):
+    def test_old_live_frames_and_compact_transfer_are_rejected(self):
+        from unittest.mock import patch
+
+        rows = frame([(0, observation(0)), (1, observation(1))])
+        for forced in (False, True):
+            legacy = HEADER.pack(0x37545001 + forced, len(rows)-16, 2, 0) + rows[16:]
+            d = driver(legacy)
+            d.forced_passes = forced
+            self.assertRaises(ValueError, d.receive, 0)
+            suffix = '-pass' if forced else ''
+            old = dict(profile='manual-compact-1' + suffix)
+            current = dict(profile=PROFILE + suffix)
+            with patch('native.torch.load', return_value=dict(schema=old)):
+                args = SimpleNamespace(checkpoint='old.pt', transfer=True)
+                self.assertRaises(ValueError, initialize, args, current, 'cpu')
+
     def test_count_only_non_bypassed_steps_in_trace(self):
         first = frame([(0, observation(0)), (1, observation(1))])
-        first = HEADER.pack(0x37545002, len(first)-16, 2, 0) + first[16:]
+        first = HEADER.pack(POLICY_MAGIC + 1, len(first)-16, 2, 0) + first[16:]
         rows = frame([(2, observation(1)), (1, observation(0))])[16:]
         terminal = END.pack(0, 1, 7) + (6).to_bytes(4, 'little')
-        second = HEADER.pack(0x37545002, len(terminal)+len(rows), 2, 1) + terminal + rows
+        second = HEADER.pack(POLICY_MAGIC + 1, len(terminal)+len(rows), 2, 1) + terminal + rows
         self.assertRaises(ValueError, driver(first).receive, 0)
         d = driver(first + second)
         d.forced_passes = True
