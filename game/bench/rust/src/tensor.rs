@@ -4,11 +4,15 @@ use crate::catalog::{Deck, Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 
+mod history;
+pub use history::RunHistory;
+
 pub const ACTION: usize = 36;
 pub(crate) const PROFILE: &str = "manual-compact-2";
 pub(crate) const LIVE_PROFILE: &str = "manual-compact-3";
 pub(crate) const SUB_PROFILE: &str = "manual-compact-4";
 pub(crate) const TEXT_PROFILE: &str = "manual-compact-5";
+pub(crate) const HISTORY_PROFILE: &str = "manual-compact-6";
 pub(crate) const LEGACY_PROFILE: &str = "manual-compact-1";
 const PHASES: &[&str] = &[
     "mulligan",
@@ -824,6 +828,106 @@ mod tests {
         let mut packed = vec![];
         encoder.encode(g, &[], &menu, None, &mut packed);
         (encoder.board, packed)
+    }
+
+    // Apply history to the actual v5 packed row and check that only the
+    // specified Runner features differ. No new rows or shifted pointers.
+    fn history(g: &Game, memory: &mut RunHistory) -> ([i16; 4], Vec<Face>) {
+        let mut menu = Vec::new();
+        g.actions(&mut menu);
+        let mut encoder = Encoder::default();
+        let mut words = Vec::new();
+        encoder.encode(g, &[], &menu, None, &mut words);
+        encoder
+            .with_subroutines(g, &menu, &mut words, true)
+            .unwrap();
+        let before = words.clone();
+        memory.observe(g, &mut words).unwrap();
+        let flags = words[32..36].try_into().unwrap();
+        let end = 52 + words[0] as usize * 32;
+        let rows = words[52..end].as_chunks::<32>().0.to_vec();
+        if g.side == Side::Runner {
+            words[32..36].fill(0);
+            for row in words[52..end].chunks_exact_mut(32) {
+                match row[1] {
+                    14 => row[16..18].fill(0),
+                    16 => row[17] = 0,
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!(before, words);
+        (flags, rows)
+    }
+
+    #[test]
+    fn history_counts_observed_changes_not_passes_or_unseen_success() {
+        let mut g = test_game(Side::Runner, &[], 4, 8);
+        g.deal.corp.deck[0] = id("hedge_fund").unwrap();
+        let mut memory = RunHistory::default();
+        let rd = |g: &Game, memory: &mut RunHistory| {
+            let (flags, rows) = history(g, memory);
+            let server = rows.iter().find(|r| r[1] == 14 && r[11] == 1).unwrap();
+            (flags, [server[16], server[17]])
+        };
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("rd"));
+        assert_eq!(rd(&g, &mut memory), ([0; 4], [1, 0]));
+        // A redirect visible only on a Corp prompt cannot affect the Runner.
+        let mut redirected = g.clone();
+        redirected.run.as_mut().unwrap().server = "hq";
+        redirected.side = Side::Corp;
+        history(&redirected, &mut memory);
+        assert_eq!(rd(&g, &mut memory), ([0; 4], [1, 0]));
+        redirected.side = Side::Runner;
+        history(&redirected, &mut memory);
+        assert_eq!(rd(&g, &mut memory), ([0; 4], [2, 0]));
+        pass(&mut g, 7);
+        assert_eq!(rd(&g, &mut memory), ([1, 0, 1, 0], [2, 1]));
+        pick(&mut g, |a| a.access == Some("leave"));
+        pass(&mut g, 2);
+        // A public success flag alone cannot supply a skipped observation.
+        assert_eq!(rd(&g, &mut RunHistory::default()), ([1, 0, 1, 0], [0, 0]));
+        assert_eq!(rd(&g, &mut memory), ([1, 0, 1, 0], [2, 1]));
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("rd"));
+        assert_eq!(rd(&g, &mut memory), ([1, 0, 1, 0], [3, 1]));
+        g.turn += 1;
+        g.success = false; // The previous central mask may still be set.
+        assert_eq!(rd(&g, &mut memory), ([0; 4], [1, 0]));
+    }
+
+    #[test]
+    fn history_dates_roots_by_observation_not_private_serial_or_hidden_print() {
+        let mut g = test_game(Side::Corp, &["regolith_mining_license"], 1, 8);
+        pick(&mut g, |a| a.kind == "play" && a.server == Some("new"));
+        pass(&mut g, 2);
+        pick(&mut g, |a| a.kind == "end-turn");
+        pass(&mut g, 6);
+        assert_eq!((g.phase, g.side), (Phase::Action, Side::Runner));
+        let mut memory = RunHistory::default();
+        let root = |g: &Game, history_state: &mut RunHistory| {
+            history(g, history_state)
+                .1
+                .into_iter()
+                .find(|r| r[1] == 16)
+                .unwrap()
+        };
+        let first = root(&g, &mut memory);
+        assert_eq!((first[0], first[17]), (0, 0));
+        g.turn += 2;
+        let mut changed = g.clone();
+        let slot = &mut changed.servers.sites[3].root[0];
+        slot.id = id("urtica_cipher").unwrap();
+        slot.serial += 8;
+        assert_eq!(root(&g, &mut memory)[17], 2);
+        assert_eq!(history(&g, &mut memory), history(&changed, &mut memory));
+        // A replacement at this address is new, even with the same print.
+        changed.servers.sites[3].root[0].instance += 1;
+        changed.phase = Phase::Response;
+        assert_eq!(root(&changed, &mut memory)[17], 0);
+        assert_eq!(root(&g, &mut memory)[17], 2);
+        changed.phase = Phase::Action;
+        assert_eq!(root(&changed, &mut memory)[17], 0);
+        assert_eq!(root(&g, &mut memory)[17], 0);
     }
 
     #[test]

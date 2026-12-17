@@ -11,7 +11,7 @@ import { matchups } from '../neural/decks.ts'
 import { trace } from './oracle.ts'
 import { POLICY_LIMIT } from './tensor.ts'
 
-type Schedule = { seed: string; games: number; parallel: number; pairs: [Deck, Deck][]; forced_passes?: boolean; live_ice?: boolean; subroutines?: boolean; captions?: boolean }
+type Schedule = { seed: string; games: number; parallel: number; pairs: [Deck, Deck][]; forced_passes?: boolean; live_ice?: boolean; subroutines?: boolean; captions?: boolean; run_history?: boolean }
 
 export function schedule(seed: string, perPool: number): Schedule {
   if (!seed || !Number.isSafeInteger(perPool) || perPool < 1) throw Error('Invalid policy schedule')
@@ -51,6 +51,9 @@ export function fullSchedule(seed: string, shards: number, shard: number, round?
 
 export function* replay(work: Schedule, choices: number[][], deal?: number) {
   const { seed, games, pairs } = work
+  if ((work.run_history !== undefined && typeof work.run_history !== 'boolean') ||
+      (work.run_history && (work.captions !== true || work.subroutines !== true || work.live_ice !== true)))
+    throw Error('Run history requires the full caption profile')
   if ((work.forced_passes !== undefined && typeof work.forced_passes !== 'boolean') ||
       !seed || !Number.isSafeInteger(games) || games <= 0 || pairs.length !== games ||
       !Array.isArray(choices) || choices.length !== games) throw Error('Expected one complete manual trace per registration pair')
@@ -61,7 +64,8 @@ export function* replay(work: Schedule, choices: number[][], deal?: number) {
     const actions = choices[index]
     if (!Array.isArray(actions) || !actions.length || actions.length > POLICY_LIMIT) throw Error('Invalid length for game ' + index)
     let i = 0, step = 0
-    const options = { seed, index, mode: 'policy' as const, limit: POLICY_LIMIT, tensors: true, liveIce: work.live_ice, subroutines: work.subroutines, captions: work.captions }
+    const options = { seed, index, mode: 'policy' as const, limit: POLICY_LIMIT, tensors: true,
+      liveIce: work.live_ice, subroutines: work.subroutines, captions: work.captions, runHistory: work.run_history }
     for (const row of trace(pairs[index], options, view => {
       const current = step++
       if (work.forced_passes && current > 0 && view.actions.length === 1 && view.actions[0].kind === 'continue') return 0

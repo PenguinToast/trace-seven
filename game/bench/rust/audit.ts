@@ -9,7 +9,7 @@ import { type Deck, validate } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { canPair } from '../../lists.ts'
 import type { Side, View } from '../../types.ts'
-import { observation, forcedPasses, words, POLICY_LIMIT } from './tensor.ts'
+import { RunHistory, observation, forcedPasses, words, POLICY_LIMIT } from './tensor.ts'
 
 export type Workload = {
   seed: string
@@ -19,6 +19,7 @@ export type Workload = {
   live_ice?: boolean
   subroutines?: boolean
   captions?: boolean
+  run_history?: boolean
 }
 
 export type Request = { deal: number; choices: number[]; complete: boolean }
@@ -44,6 +45,7 @@ export function auditor(spec: Workload) {
       !Number.isSafeInteger(spec.games) || spec.games < 1 || spec.games > 0xffffffff ||
       !Array.isArray(spec.pairs) || !spec.pairs.length ||
       (spec.live_ice !== undefined && typeof spec.live_ice !== 'boolean') ||
+      (spec.run_history !== undefined && typeof spec.run_history !== 'boolean') || (spec.run_history && !spec.captions) ||
       (spec.captions !== undefined && typeof spec.captions !== 'boolean') || (spec.captions && !spec.subroutines) ||
       (spec.subroutines !== undefined && typeof spec.subroutines !== 'boolean') || (spec.subroutines && !spec.live_ice) ||
       (spec.forced_passes !== undefined && typeof spec.forced_passes !== 'boolean'))
@@ -63,6 +65,7 @@ export function auditor(spec: Workload) {
     const game = new Match(spec.seed + '/' + deal, corp, runner, undefined, undefined, false,
       corp.format === runner.format ? corp.format : undefined, timing, 'headless')
     const previous: Partial<Record<Side, number[]>> = {}
+    const history = spec.run_history ? new RunHistory() : undefined
     const hash = createHash('sha256')
     const word = Buffer.allocUnsafe(4)
     let steps = 0, passes = 0, view: View | undefined
@@ -73,7 +76,7 @@ export function auditor(spec: Workload) {
       if (!Number.isSafeInteger(choice) || choice < 0) throw Error('Invalid audit choice for deal ' + deal)
       if (choice >= v.actions.length)
         throw new TranscriptMismatch('Invalid audit choice for deal ' + deal + ' at step ' + steps, steps)
-      const row = observation(v, side === 'corp' ? runner.cards : corp.cards, previous[side], spec.live_ice, spec.subroutines, spec.captions)
+      const row = observation(v, side === 'corp' ? runner.cards : corp.cards, previous[side], spec.live_ice, spec.subroutines, spec.captions, history)
       const packed = words(row)
       const bytes = Buffer.from(packed.buffer, packed.byteOffset, packed.byteLength)
       word.writeUInt32LE(bytes.length)

@@ -16,11 +16,10 @@ from native import SCRIPT, schedules
 from panel import digest
 from profile_trial import ARMS, contrast, evaluate_candidate, transfer
 
-ARM = 'v5-pass'
 RATES = {'scratch': 3e-6, 'imitation': 6e-6}
 
 
-def summary(folder, rounds, lane, elapsed):
+def summary(folder, rounds, lane, elapsed, run_history=False):
     """Count each accepted game once. Include every retry and audit in elapsed time."""
     records = [json.loads(line) for line in folder.with_suffix('.log').read_bytes().splitlines()]
     updates = [r for r in records if 'iteration' in r]
@@ -36,6 +35,7 @@ def summary(folder, rounds, lane, elapsed):
         evidence = audit['checked']
         n = spec['games']
         if (not audit['streamed'] or not snapshot['forced_passes'] or not snapshot['captions']
+                or snapshot.get('run_history', False) is not run_history
                 or any(snapshot[k] != v for k, v in spec.items())
                 or record['iteration'] != i or record['games'] != n
                 or record['teacher_free'] is not (lane == 'scratch')
@@ -57,6 +57,7 @@ def summary(folder, rounds, lane, elapsed):
 def run(args):
     torch.set_num_threads(2)
     root = args.directory
+    arm = 'v6-pass' if args.run_history else 'v5-pass'
     base = schema(2, args.runtime)
     command = [*sim_command(args.runtime)[:-1], SCRIPT.with_name('policy_probe.ts'), '--seed', args.seed,
                '--rounds', str(args.iterations), '--shards', '1', '--shard', '0']
@@ -71,7 +72,7 @@ def run(args):
     root.mkdir(parents=True, exist_ok=False)
     schedule = root / 'workload.json'
     schedule.write_bytes(raw)
-    plan = dict(arguments=vars(args), rates=RATES, frozen=frozen, workload=digest(schedule), arm=ARM)
+    plan = dict(arguments=vars(args), rates=RATES, frozen=frozen, workload=digest(schedule), arm=arm)
     (root / 'experiment.json').write_text(json.dumps(plan, default=str, indent=2), encoding='utf8')
 
     def verify():
@@ -80,7 +81,7 @@ def run(args):
             raise ValueError('A frozen input changed during the trial')
 
     for lane in RATES:
-        transfer(getattr(args, lane), root / (lane + '.pt'), base, ARMS[ARM], lane == 'scratch')
+        transfer(getattr(args, lane), root / (lane + '.pt'), base, ARMS[arm], lane == 'scratch')
     verify()
     if args.validate:
         print('Validated both policies and', sum(r['games'] for r in rounds), 'registrations per lane')
@@ -94,6 +95,8 @@ def run(args):
                 '--audit-workers', args.workers, '--parallel', args.slots, '--iterations', args.iterations,
                 '--lr', rate, '--kl-penalty', .2, '--entropy', .003, '--length', 16, '--batch', 1024,
                 '--seed', 17, '--epochs', 2, '--resident', '--device', args.device]
+        if args.run_history:
+            opts.append('--run-history')
         if args.device == 'cuda':
             opts.extend(['--bf16', '--cuda-graphs', '--compact-graphs'])
         env = dict(os.environ, TRACE7_POLICY_THREADS=str(args.threads))
@@ -101,12 +104,12 @@ def run(args):
         with folder.with_suffix('.log').open('xb') as f:
             subprocess.run(list(map(str, opts)), stdout=f, check=True, env=env)
         verify()
-        performance[lane] = summary(folder, rounds, lane, time.monotonic()-start)
+        performance[lane] = summary(folder, rounds, lane, time.monotonic()-start, args.run_history)
         print(json.dumps(dict(lane=lane, **performance[lane])), flush=True)
         before = root / (lane + '.pt')
         after = folder / f'{len(rounds)-1:04d}.pt'
         saved = json.loads((folder / 'args.json').read_bytes())
-        model, state = load(after, dict(base, profile=ARMS[ARM]), 'cpu')
+        model, state = load(after, dict(base, profile=ARMS[arm]), 'cpu')
         if (saved['checkpoint_sha256'] != digest(before) or saved['workload_sha256'] != plan['workload']
                 or state['metadata']['teacher_free'] is not (lane == 'scratch')
                 or state['metadata']['games'] != performance[lane]['games']
@@ -118,8 +121,8 @@ def run(args):
     baseline, comparisons = None, []
     for lane, (before, after) in candidates.items():
         verify()
-        old = evaluate_candidate(args, lane + '-before', before, ARM)
-        new = evaluate_candidate(args, lane + '-after', after, ARM)
+        old = evaluate_candidate(args, lane + '-before', before, arm)
+        new = evaluate_candidate(args, lane + '-after', after, arm)
         verify()
         if baseline is not None:
             list(contrast(baseline, old))
@@ -136,6 +139,8 @@ if __name__ == '__main__':
     for key in (*RATES, 'past', 'exe'):
         p.add_argument('--' + key, type=Path, required=True)
     p.add_argument('--runtime', default='node')
+    p.add_argument('--run-history', action='store_true',
+                   help='Use compact 6 for training and both matched evaluation checkpoints')
     p.add_argument('--seed', required=True, help='Training deal prefix')
     p.add_argument('--deals', required=True, help='Separate development deal prefix')
     p.add_argument('--workers', type=positive, default=12)

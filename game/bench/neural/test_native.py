@@ -85,6 +85,20 @@ class ManualTests(unittest.TestCase):
                 d.receive(0)
                 d.send(0, [0, 0])
 
+    def test_history_and_caption_only_frames_cannot_be_interchanged(self):
+        packet = frame([(0, observation(0)), (1, observation(1))])
+        for expected in (False, True):
+            for sent in (False, True):
+                magic = POLICY_MAGIC + (16 if sent else 12)
+                d = driver(HEADER.pack(magic, len(packet)-16, 2, 0) + packet[16:])
+                d.live_ice = d.subroutines = d.captions = True
+                d.run_history = expected
+                if expected == sent:
+                    self.assertEqual(len(d.receive(0)['batch']), 2)
+                else:
+                    self.assertRaises(ValueError, d.receive, 0)
+        self.assertRaises(ValueError, Driver, None, [], 1, run_history=True)
+
     def test_count_only_non_bypassed_steps_in_trace(self):
         first = frame([(0, observation(0)), (1, observation(1))])
         first = HEADER.pack(POLICY_MAGIC + 1, len(first)-16, 2, 0) + first[16:]

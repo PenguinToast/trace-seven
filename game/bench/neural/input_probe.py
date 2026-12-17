@@ -73,6 +73,8 @@ def paired_rows(args):
         command.append('--subroutines')
     if getattr(args, 'captions', False):
         command.append('--captions')
+    if getattr(args, 'run_history', False):
+        command.append('--run-history')
     seats = set()
     with subprocess.Popen(command, stdout=subprocess.PIPE) as child:
         try:
@@ -220,6 +222,7 @@ if __name__ == '__main__':
     p.add_argument('--games', type=int, default=12)
     p.add_argument('--runtime', default='node')
     p.add_argument('--live-ice', action='store_true', help='Compare full inputs against compact v3')
+    p.add_argument('--run-history', action='store_true', help='Compare full inputs against compact v6')
     p.add_argument('--captions', action='store_true', help='Compare full inputs against compact v5')
     p.add_argument('--subroutines', action='store_true',
                    help='Use compact v4 including live ice. Omit --checkpoint to audit zone 24 only.')
