@@ -213,10 +213,13 @@ def _audited_initial(args, trace, parent, lane, source, inputs):
     # introduce another pilot, a resumed policy, or nonstandard sampling.
     allowed = set('''workload output exe runtime reference audit_workers stream_audit repair_mismatches
         pump_gae live_ice subroutines captions run_history corp_text forced_passes checkpoint transfer
-        seed iterations parallel epochs device cuda_graphs compact_graphs packed_rollout bf16 batch length width depth
+        seed iterations parallel epochs device cuda_graphs compact_graphs packed_rollout defer_hashes bf16 batch length width depth
         lr resident pack_readout entropy kl_penalty profile bucket belief_mode checkpoint_sha256 workload_sha256'''.split())
     history, corp_text = profile != TEXT_PROFILE, profile == CORP_PROFILE
     if (set(trace) - allowed or trace['transfer'] is not False or trace['reference'] is not False
+            or type(trial.get('defer_hashes', False)) is not bool
+            or trace.get('defer_hashes', False) is not trial.get('defer_hashes', False)
+            or trial.get('defer_hashes') and not trial.get('packed_rollout')
             or type(trial.get('packed_rollout', False)) is not bool
             or trace.get('packed_rollout', False) is not trial.get('packed_rollout', False)
             or trial.get('validate', False) is not False or trial.get('corp_text', False) is not corp_text

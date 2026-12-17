@@ -41,7 +41,7 @@ def read(pipe, size):
 
 class Driver:
     def __init__(self, process, jobs, width, forced_passes=False, *, shadow=False, audit=False, live_ice=False, subroutines=False, captions=False,
-                 run_history=False, corp_text=False, on_complete=None):
+                 run_history=False, corp_text=False, on_complete=None, defer_hashes=False):
         self.on_complete = on_complete
         self.live_ice = live_ice
         self.subroutines = subroutines
@@ -54,6 +54,10 @@ class Driver:
             raise ValueError('Run history requires captions')
         self.shadow = shadow
         self.hashes = [hashlib.sha256() for _ in jobs] if shadow or audit else None
+        if defer_hashes and self.hashes is None:
+            raise ValueError('Deferred hashing requires a shadow or audit stream')
+        self.defer_hashes = defer_hashes
+        self._unhashed = []
         self.process, self.jobs, self.width = process, jobs, width
         self.forced_passes = forced_passes
         self.started, self.remaining = 0, [len(jobs)]
@@ -68,7 +72,7 @@ class Driver:
         if (magic != POLICY_MAGIC + 4*(self.live_ice + self.subroutines + self.captions + self.run_history + self.corp_text) + 2*self.shadow + self.forced_passes or size > 2**29 or done > len(self.active)
                 or n != min(self.width, self.remaining[0] - done)):
             raise ValueError('Invalid manual policy header')
-        buf = read(source, size)
+        buf = bytes(read(source, size))
         offset, batch, results = 0, [], []
         for _ in range(done):
             deal, side, steps = END.unpack_from(buf, offset)
@@ -88,7 +92,7 @@ class Driver:
             results.append(dict(i=deal, winner=SEATS[side] if side < 2 else None, steps=steps))
             if self.forced_passes:
                 results[-1]['forced_passes'] = passes
-        seen = set()
+        seen, pending, deferred = set(), [], []
         for _ in range(n):
             deal, count = ROW.unpack_from(buf, offset)
             offset += ROW.size
@@ -109,13 +113,26 @@ class Driver:
                 raise ValueError('Invalid compact observation or privileged label')
             side = SEATS[row[4]]
             batch.append(dict(i=deal, side=side, pilot=self.jobs[deal][side], row=data))
-            if self.hashes is not None:
+            if self.defer_hashes:
+                # The public batch may be reindexed or labelled by a caller.
+                # Keep only the original deal and its immutable wire bytes.
+                deferred.append((deal, data))
+            elif self.hashes is not None:
                 self.hashes[deal].update(len(data).to_bytes(4, 'little'))
                 self.hashes[deal].update(data)
-            self.pending.append((deal, int(row[1])))
+            pending.append((deal, int(row[1])))
         if seen != self.active or offset != len(buf):
             raise ValueError('Incomplete manual frame')
+        self.pending, self._unhashed = pending, deferred
         return dict(batch=batch, results=results)
+
+    def drain_hashes(self):
+        """Hash at most one validated frame, optionally while inference runs."""
+        for deal, data in self._unhashed:
+            digest = self.hashes[deal]
+            digest.update(len(data).to_bytes(4, 'little'))
+            digest.update(data)
+        self._unhashed.clear()
 
     def send(self, w, answers):
         if w or not answers or len(answers) != len(self.pending):
@@ -123,6 +140,10 @@ class Driver:
         for (_, n), answer in zip(self.pending, answers, strict=True):
             if not isinstance(answer, (int, np.integer)) or not 0 <= answer < n:
                 raise ValueError('Illegal menu index')
+        # A caller may skip the early drain. Every digest must still contain
+        # the complete observation immediately before its corresponding move.
+        if self._unhashed:
+            self.drain_hashes()
         for (deal, _), answer in zip(self.pending, answers, strict=True):
             self.trace[deal].append(int(answer))
             if self.hashes is not None:
@@ -133,8 +154,11 @@ class Driver:
 
 
 class Manual:
-    def __init__(self, workload, exe, reference=False, *, shadow=False, retry=None, audit=None):
+    def __init__(self, workload, exe, reference=False, *, shadow=False, retry=None, audit=None, defer_hashes=False):
         self.audit = audit
+        if defer_hashes and not (shadow or retry is not None):
+            raise ValueError('Deferred hashing requires a shadow or retry stream')
+        self.defer_hashes = defer_hashes
         if (shadow and reference) or (retry is not None and not reference):
             raise ValueError('Only TypeScript can replay a retired deal')
         self.shadow, self.retry = shadow, retry
@@ -169,7 +193,7 @@ class Manual:
                             shadow=self.shadow, audit=self.retry is not None, live_ice=self.spec.get('live_ice', False),
                             subroutines=self.spec.get('subroutines', False), captions=self.spec.get('captions', False),
                             run_history=self.spec.get('run_history', False), corp_text=self.spec.get('corp_text', False),
-                            on_complete=self.audit.submit if self.audit else None)
+                            on_complete=self.audit.submit if self.audit else None, defer_hashes=self.defer_hashes)
             try:
                 yield driver
                 if driver.remaining[0] or driver.pending:
@@ -256,6 +280,9 @@ def run(args):
     run_history = args.run_history or corp_text
     captions = args.captions or run_history
     packed_rollout = getattr(args, 'packed_rollout', False)
+    defer_hashes = getattr(args, 'defer_hashes', False)
+    if defer_hashes and not (packed_rollout and args.audit_workers and not args.reference):
+        raise ValueError('Deferred hashing requires packed and audited native self-play')
     if packed_rollout and not captions:
         raise ValueError('Packed rollouts require compact v5 or later')
     subroutines = args.subroutines or captions
@@ -298,7 +325,8 @@ def run(args):
         else:
             verifier = nullcontext()
         with verifier as audit:
-            sim = Manual(file, args.exe, args.reference, shadow=bool(args.audit_workers), audit=audit)
+            sim = Manual(file, args.exe, args.reference, shadow=bool(args.audit_workers),
+                         audit=audit, defer_hashes=defer_hashes)
             settings = dict(runtime=args.runtime, parallel=info['parallel'], seed=info['seed'], maxSteps=POLICY_LIMIT,
                             profile=True, bf16=args.bf16)
             jobs = [dict(index=j, corp='net', runner='net') for j in range(info['games'])]
@@ -317,7 +345,7 @@ def run(args):
                     retry_spec = dict(info, games=len(ids), parallel=width, ordinals=ids,
                                       pairs=[info['pairs'][j % len(info['pairs'])] for j in ids])
                     subset.write_text(json.dumps(retry_spec), encoding='utf8')
-                    retry = Manual(subset, args.exe, True, retry=ids, audit=stream)
+                    retry = Manual(subset, args.exe, True, retry=ids, audit=stream, defer_hashes=defer_hashes)
                     recovered, fresh = play(dict(settings, parallel=width), [jobs[j] for j in ids],
                                             {'net': model}, sample=True, record=True, simulator=retry, graphs=graphs,
                                             packed_rollout=packed_rollout)
@@ -464,6 +492,8 @@ if __name__ == '__main__':
     p.add_argument('--epochs', type=int, default=0)
     p.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     p.add_argument('--cuda-graphs', action='store_true')
+    p.add_argument('--defer-hashes', action='store_true',
+                   help='Overlap digest and trajectory copies with packed inference before reading scores')
     p.add_argument('--packed-rollout', action='store_true',
                    help='Stage one int16 frame and keep both seat histories on device (compact v5+)')
     p.add_argument('--compact-graphs', action='store_true',

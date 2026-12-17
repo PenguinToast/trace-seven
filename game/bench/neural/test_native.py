@@ -9,7 +9,7 @@ import unittest
 
 import numpy as np
 
-from native import schedules, Driver, HEADER, END, ROW, POLICY_MAGIC, PROFILE, LIVE_PROFILE, initialize
+from native import schedules, Driver, Manual, HEADER, END, ROW, POLICY_MAGIC, PROFILE, LIVE_PROFILE, initialize
 from native_audit import POLICY_LIMIT, audit_games, replace_games
 
 
@@ -33,6 +33,71 @@ def driver(data):
 
 
 class ManualTests(unittest.TestCase):
+    def test_deferred_hashes_match_eager_for_reused_slots_with_or_without_early_drain(self):
+        corp, runner = observation(0), observation(1)
+        wire = b''.join((POLICY_MAGIC + 2).to_bytes(4, 'little') + p[4:] for p in (
+            frame([(0, corp), (1, runner)]),
+            frame([(2, runner), (1, corp)], [(0, 2, 1)]),
+            frame([], [(2, 1, 1), (1, 0, 2)])))
+        jobs = [dict(index=i, corp='net', runner='net') for i in (9, 10, 11)]
+
+        def replay(defer, early):
+            submitted = {}
+            proc = SimpleNamespace(stdout=BytesIO(wire), stdin=BytesIO())
+            d = Driver(proc, jobs, 2, shadow=True, defer_hashes=defer, on_complete=submitted.__setitem__)
+            for answers in ([0, 1], [1, 0]):
+                before = [h.digest() for h in d.hashes]
+                batch = d.receive(0)['batch']
+                self.assertEqual([h.digest() for h in d.hashes] == before, defer)
+                self.assertIsInstance(batch[0]['row'], bytes)
+                # Replay may reindex the public batch. Evidence must remain
+                # the original deal and unlabelled, pre-action observation.
+                batch[0].update(i=99, row=b'changed')
+                self.assertRaises(ValueError, d.send, 0, [0, 2])
+                self.assertRaises(RuntimeError, d.receive, 0)
+                if early:
+                    d.drain_hashes()
+                    self.assertNotEqual([h.digest() for h in d.hashes], before)
+                    d.drain_hashes()
+                d.send(0, answers)
+            self.assertFalse(d.receive(0)['batch'])
+            self.assertEqual(submitted, {10: [1, 0], 11: [1]})
+            return [h.digest() for h in d.hashes], d.trace, proc.stdin.getvalue()
+
+        eager = replay(False, False)
+        for early in (True, False):
+            self.assertEqual(replay(True, early), eager)
+
+    def test_bad_frame_cannot_publish_a_partial_deferred_submission(self):
+        self.assertRaises(ValueError, Driver, None, [], 1, defer_hashes=True)
+        bad = observation(1)
+        bad[-1] = 42
+        proc = SimpleNamespace(stdout=BytesIO(frame([(0, observation(0)), (1, bad)])), stdin=BytesIO())
+        d = Driver(proc, [dict(corp='net', runner='net')] * 2, 2, audit=True, defer_hashes=True)
+        self.assertRaises(ValueError, d.receive, 0)
+        d.drain_hashes()
+        self.assertRaises(ValueError, d.send, 0, [0])
+        self.assertEqual([h.digest() for h in d.hashes], [hashlib.sha256().digest()] * 2)
+        self.assertFalse(proc.stdin.getvalue())
+
+    def test_manual_retry_requires_answers_even_if_hashes_drained(self):
+        row = observation(1)
+        config = dict(version=2, seed='retry', parallel=1, maxSteps=POLICY_LIMIT)
+        jobs = [dict(index=8, corp='net', runner='net')]
+        with tempfile.TemporaryDirectory() as root, patch('native.subprocess.Popen') as popen:
+            path = Path(root)/'retry.json'
+            path.write_text(json.dumps(dict(seed='retry', parallel=1, games=1, forced_passes=False, ordinals=[8])))
+            sim = Manual(path, 'unused', reference=True, retry=[8], defer_hashes=True)
+            proc = popen.return_value.__enter__.return_value
+            proc.stdout, proc.stdin = BytesIO(frame([(0, row)])), BytesIO()
+            with self.assertRaisesRegex(RuntimeError, 'not fully drained'):
+                with sim(['bun', 'unused'], config, jobs, None) as d:
+                    d.receive(0)
+                    self.assertEqual(d.hashes[0].digest(), hashlib.sha256().digest())
+                    d.drain_hashes()
+            self.assertIsNone(sim.trace)
+            self.assertIsNone(sim.digests)
+
     def test_saved_replay_separates_retired_from_changed_evidence_and_old_recoveries(self):
         from native_replay import replay
         # Accept one recovered deal, reject one same-winner hash change

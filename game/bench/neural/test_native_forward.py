@@ -37,7 +37,7 @@ def request(i, side, b, a):
     return dict(i=i, side=side, row=row.tobytes())
 
 
-def manual(net, packed, frames, *, retry=False, record_menu=False):
+def manual(net, packed, frames, *, retry=False, record_menu=False, defer_hashes=False):
     """Drive the real binary reader with scripted native and TS responses."""
     profile = net.spec['profile']
     version = int(profile.split('-')[2])
@@ -51,7 +51,7 @@ def manual(net, packed, frames, *, retry=False, record_menu=False):
         spec['ordinals'] = ids
     file = Mock()
     file.read_bytes.return_value = json.dumps(spec).encode()
-    sim = Manual(file, 'unused', reference=retry, shadow=not retry, retry=ids if retry else None)
+    sim = Manual(file, 'unused', reference=retry, shadow=not retry, retry=ids if retry else None, defer_hashes=defer_hashes)
     magic = POLICY_MAGIC + 4 * (version - 2) + 2 * (not retry) + forced
     stream = bytearray()
     for rows, terminals in frames:
@@ -176,11 +176,11 @@ class NativeForwardTest(unittest.TestCase):
         for profile in ('manual-compact-5-pass', 'manual-compact-6', 'manual-compact-7'):
             net = Policy(dict(SPEC, profile=profile), width=16, depth=1)
             keep_menu = profile.endswith('7')
-            for packed in (False, True):
-                results, kept, sim = manual(net, packed, primary, record_menu=keep_menu)
+            for packed, defer in ((False, False), (True, False), (True, True)):
+                results, kept, sim = manual(net, packed, primary, record_menu=keep_menu, defer_hashes=defer)
                 self.assertTrue(net.training)
                 self.assertEqual([t.job for t in kept], [0, 0, 2, 2])
-                replay = manual(net, packed, recovery, retry=True, record_menu=keep_menu)
+                replay = manual(net, packed, recovery, retry=True, record_menu=keep_menu, defer_hashes=defer)
                 self.assertEqual(sim.trace[1], replay[2].trace[0][:3])
                 merged = replace_games(results, kept, sim, *replay)
                 observed = []
