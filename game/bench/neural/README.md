@@ -447,3 +447,13 @@ python -B bench/neural/score_pace.py .neural/runner-pressure-a.json --lane scrat
 ```
 
 Keep Corp at its training temperature of 1. Compare a Runner from the preceding 2,048-game block at 1 and .6. This reverses the original frozen Corp diagnostic. Inspect Runner points through turn eight over all pairs, then points wins, early wins and flatlines. Check each transcript hash, first frozen observation and shared prefix at the first difference. Test `--temperature 1` on a short run with its own output before interpreting effects. Neither evaluation opponents nor their results enter this comparison.
+
+### Does the adapted compact policy retain full strength?
+
+```sh
+python -B bench/neural/native_trial.py .neural/adapt-a --scratch .neural/long-f/scratch-245760.pt --adapt scratch --past .neural/long-d/imitation-049152.pt --runtime BUN --exe .neural/progress-e92a.exe --run-history --packed-rollout --defer-hashes --seed adapt-a --deals adapt-a-dev --threads 6 --workers 12 --iterations 8 --games 144 --parallel 144 --slots 384 --device cuda
+```
+
+Use `--adapt imitation --imitation FULL` to run the other lineage separately. Supply only the parent for the chosen lane. The frozen evaluation rival stays outside training. Each scheduled round must cover all 613 printed designs. The direct copy gets exactly the parent's weights and a new optimizer. Train both seats against themselves and require the TypeScript audit before each update. Use `--validate` and a fresh directory for a preflight, or add `--smoke --device cpu --iterations 2 --games 2 --parallel 2 --workers 2 --threads 2` to the base options for a small integration check.
+
+The full v2 parent, direct compact copy and adapted compact checkpoint each play the same manual development panel. Compact policies omit automatic sole Continue from memory. No policy uses selective break plans in this comparison. The three paired effects in `adaptation.json` separate conversion, learning and overall change. For the last effect, check whether the lower 95% bound on transfer exceeds −5 percentage points independently in both seats. The screen is exploratory. A missing or degenerate interval is inconclusive. A pass only merits more study, and Hard results remain separate. The original `comparisons.json` still measures direct to adapted only.

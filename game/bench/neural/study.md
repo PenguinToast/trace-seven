@@ -1694,3 +1694,18 @@ In Runner-pressure-a, test the frozen Runner on 432 matched varied training deal
 Opportunities-a uses the [ensemble command](#frozen-policy-pairs) with Scratch 245,760, unchanged Imitation and Past, fresh `opportunities-a-dev` deals, `--run-audit` and a new output. Measure wins first, then advanced remote points stolen per game for each Runner against its Hard control, pooling Medium, Guarded and Past and reporting Hard separately. Use the first eligible menu per turn to distinguish skips, failure to reach the server and access without a steal. Check the following Corp's scoring at the same sites. Preserve the full 144-deal denominator. This experiment differs from the frozen replication in its Scratch parent.
 
 The three-opening CPU smoke test exercised all four arms. Each played 24 live games. The last three reused all 21 audited controls each, including the frozen opponent. A separate unaudited Scratch panel on those openings used different cache keys and reproduced all 45 results including decision counts. These tests establish execution on the sample only.
+
+### Run history and compact transfer at 131,072
+
+The [matched self-distillation study](#does-the-extra-runner-history-survive-self-distillation) finished all ten manual panels on `distill-history-development`. The table gives wins on 432 transfer games and 144 Hard games, in that order. Each student learned from its own lineage only.
+
+| Model and seat | Full | Direct 5 | Direct 6 | Student 5 | Student 6 |
+|---|---:|---:|---:|---:|---:|
+| Scratch Corp | 235 / 40 | 221 / 31 | 221 / 31 | 213 / 39 | 222 / 36 |
+| Scratch Runner | 186 / 39 | 154 / 24 | 170 / 24 | 170 / 31 | 169 / 32 |
+| Imitation Corp | 302 / 49 | 268 / 45 | 268 / 45 | 280 / 49 | 287 / 49 |
+| Imitation Runner | 221 / 39 | 162 / 29 | 193 / 39 | 174 / 28 | 195 / 36 |
+
+Adding public history to the student changed Runner transfer by −0.2 pp (paired 95% interval −5.6 to +5.2) for Scratch and +4.9 (−0.4 to +10.1) for Imitation. The corresponding direct-copy changes were +3.7 (−1.0 to +8.4) and +7.2 (+1.1 to +13.2). The Imitation student with history still trailed its full parent by 6.0 pp as Runner (−11.8 to −0.3). The Scratch compact 6 student gained one Corp win and lost one Runner win compared with its direct copy. This gives little support for more of the same distillation on Scratch.
+
+Adapt-a tests [eight audited updates](README.md#does-the-adapted-compact-policy-retain-full-strength) starting from the 245,760-game Scratch model. Evaluate all three policies with the same manual settings. Do not compare their raw rates with Long-f's smart timing and selective additional choices. The CPU integration test used four training games, 2,251 referee steps, 1,061 voluntary decisions, two updates and two openings per opponent in three panels. There were no training disputes or replays. The complete preflight verified 3,456 training registrations across eight rounds. Neither check estimates strength.
