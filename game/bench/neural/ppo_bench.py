@@ -74,6 +74,7 @@ def profile_steps(optimizer, device, count):
 
 def trial(net, checkpoint, sequences, args, staged, device, profile=0):
     model = deepcopy(net)
+    model.history.flatten_parameters()
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, fused=device.type == 'cuda')
     opt.load_state_dict(deepcopy(checkpoint['optimizer']))
     for group in opt.param_groups:

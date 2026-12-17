@@ -1128,3 +1128,33 @@ Imitation Runner gained 13 against Guarded, 11 against Past and none against Med
 The frozen E40 binary took 166.1 and 169.7 seconds respectively in provisional rollout with overlapping audit. Reruns added 76.9 and 93.3 seconds. Remaining referee wait was 11.6 and 11.8 seconds. Every replacement started from the original deal with clean memory and passed a fresh full audit before training. Other local CPU work overlapped. Timing includes saving and excludes evaluation.
 
 Replaying the final accepted choices on E45 matched all 37 disputed games (40,671 steps) and 37 of 85 explicitly unsupported games (36,389 steps). The remaining 48 stopped explicitly, including nested installs and forced encounters. These are regression cases selected for earlier failures. The only valid estimate of the new fallback rate requires a fresh run.
+
+### Corp prompt transfer
+
+In 24 archived games per lane, the four prompt families reduced disagreements with full v2 on 2,293 Scratch voluntary Corp choices from 285 to 255. For Imitation they reduced disagreements on 3,951 choices from 281 to 246. Two games accounted for much of the latter change. In profiles-g, a separate 48-deal comparison at 131,072 with `--corp-text`, all 384 corresponding Runner outcomes including step counts stayed identical.
+
+| Corp | Medium, Guarded and Past /144 | Change in pp [95%] | Hard /48 | Change in pp [95%] |
+| --- | ---: | ---: | ---: | ---: |
+| Scratch | 76 → 71 | −3.5 [−8.7, +1.8] | 11 → 13 | +4.2 [−5.9, +14.2] |
+| Imitation | 99 → 95 | −2.8 [−5.4, −0.1] | 12 → 15 | +6.3 [−2.8, +15.3] |
+
+Both lineages gained a few games against Hard while losing more against the broader development field. Leave compact 7 experimental. A higher match rate on a few frozen trajectories is a weak selection criterion.
+
+### Packing the final policy layers
+
+Pack-a repeated the third 432-game batch from native-b with fixed registration, archived starting weights and optimizer. Each comparison includes staging and two PPO epochs. After a cold pass, run the three paths in reverse then forward order and take the median. Wall times exclude rollout, audit and the fixed evaluation probe. Local CPU work overlapped. The copied GRU issued a cuDNN weight layout warning in this run. The timing harness now flattens the copied GRU buffers once before the clock starts.
+
+| Learner | Voluntary choices | Full s | Skip unused beliefs s | Pack legal moves s | Peak MiB in the same order |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scratch | 160,562 | 28.11 | 28.59 | 29.42 | 6,995 / 6,804 / 5,670 |
+| Imitation | 173,685 | 25.24 | 24.90 | 25.55 | 4,339 / 4,085 / 3,822 |
+
+Skipping unused belief computations kept all recorded metrics, weights and optimizer hashes identical. Keep that simplification for native PPO without belief targets. Packing reduced peak allocations but changed the final parameter tensors by up to .000240 and .000483 respectively. The largest absolute probability or value changes on the FP32 probe were .00415 and .00907. Two repeats give little precision on small timing differences. Leave packing opt-in.
+
+### Replay coverage and the next comparisons
+
+E48 recovered all accepted native-b trajectories on replay, including the original reruns. See the [expanded coverage and limitations](../rust/README.md#replaying-every-accepted-game). One CPU replay took 67.30 s including transferring and hashing all compact policy rows while other experiments were running. There is no model inference, learning or concurrent TypeScript referee in that measurement. Use the native-b timings above for the actual training cost.
+
+Distill-b starts at the same 131,072 checkpoints and reserves a random game from each consecutive block of six in round zero of native-b. This keeps both Standard and varied lists in both partitions. Fit 360 games per branch for two epochs at 0.00003 and score teacher agreement on 72. Then compare direct transfer, self-distillation and full play on 144 openings with prefix `distill-b-development`. No attempt to optimize the model on this development panel is part of fitting.
+
+For the longer continuation, long-f starts at 131,072 games and plans another 65,536 per lineage. Use the long-e mixture and the same 49,152 frozen evaluation policy, with 16 workers, 1,024 slots, resident PPO and `--ready-ms 0`. Use `--deals scale-f` for a new development panel and replay the initial checkpoints on it. Worker order can change training numerics. Measure growth relative to the replayed starting weights. Keep confirmation openings separate.

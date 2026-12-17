@@ -183,3 +183,40 @@ Use `python -B bench/neural/pack_bench.py .neural/native-b/scratch --iteration 2
 Use `profile_trial.py --corp-text` to compare compact 6 and 7 on fixed deals. Both omit automatic Continue from memory. Compact 7 includes the Runner history fields and adds four families of Corp prompts and action descriptions. The compact encoder derives these from information visible to the Corp. Check the unchanged Runner against identical opponents before retraining. The same flag selects the new profile in `native_trial.py`, `native.py`, `timing.py`, `distill.py` and `input_probe.py`. The model still takes both registered decks. A complete two-round CPU smoke run can use the native trial command above with `--corp-text --smoke --device cpu --iterations 2 --workers 2 --games 2 --parallel 2`.
 
 After a rule correction, check accepted replacement games with [recoveries.ts](../rust/README.md#replaying-recovered-games). Always keep the original training record and its binary. A later match on the corrected engine does not retroactively change the measured training rate or how often the original run needed a retry.
+
+### Replay all accepted manual games
+
+Use `python -B bench/neural/native_replay.py --exe EXE .neural/native-b/scratch .neural/native-b/imitation` with the research Python. This uses the compact training protocol and saved final move indices without a GPU. For every game compare the digest of projected rows and actions, winner, step count and skipped passes against the original TypeScript audit. The report distinguishes an explicit native refusal, changed evidence and a regression outside the original replacement set. The process fails on missing evidence or any game that cannot be reproduced exactly. It does not change the training run. Rerun the expanded check with `recoveries.ts` for independent rule and menu validation.
+
+### Separating Runner history features
+
+Run `python -B bench/neural/history_split.py run .neural/history-split-a --scratch SCRATCH --imitation IMITATION --past PAST --runtime BUN --device cpu --workers 3 --parallel 72` from `game/` on a stable source tree. Use `history_split.py summary .neural/history-split-a` with optional `--json` after all nine panels have finished. Each uses the same 144 fresh development openings against Medium, Guarded, Past and Hard. The separate Hard Runner reference is played once and reused across all eight candidate panels. All four arms use frozen weights, manual timing and automatic sole Continue.
+
+* Compact 5 omits both added features. Compact 6 retains both.
+* One intermediate arm retains only observed installation age. The other retains only per-turn and per-server run history. Both remove fields before inference. No rule, menu, deal or action label changes.
+* Inspect gains across the first three opponents, then Hard separately. Summaries include wins, points losses, flatlines and caps, plus public run diagnostics. The unit for paired intervals is an opening, with opponents grouped. Treat caps as nonwins and resolve any caps before drawing conclusions. The exploratory split by two damage threats in the registered Corp deck never conditions a move.
+
+### Distilling a later checkpoint
+
+To adapt to manual timing and the compact inputs, start from a full v2 checkpoint in each lineage and use only its own initial compact self-play. For the first mixed round of native-b, run the first command per lane. Set LANE to `scratch` and `imitation` in turn. Use a stable copy of the source code. Select CPU for the evaluation by setting `CUDA_VISIBLE_DEVICES=-1` before starting Python.
+
+```sh
+python -B bench/neural/distill.py .neural/native-b/LANE .neural/distill-b/LANE --checkpoint .neural/long-e/LANE-131072.pt --audited-initial --forced-passes --captions --games 432 --validation 72 --spread-validation --epochs 2 --deals 0 --runtime bun
+python -B bench/neural/distill_trial.py .neural/distill-b .neural/distill-eval --scratch .neural/long-e/scratch-131072.pt --imitation .neural/long-e/imitation-131072.pt --past .neural/long-d/imitation-049152.pt --deals distill-b-development --games 144 --workers 3 --parallel 72 --runtime bun
+```
+
+The optional admission check binds the native trial manifest, logged first round, workload, source checkpoint, exact compact parameters and all accepted choices. It independently replays the whole round in TypeScript before loading paired observations, even for a shorter fit. The original trial records are trusted. Replacing the entire archive including those records is outside the check. Later rounds already reflect another update and cannot enter. Fit each branch separately with its own frozen policy. The full policy sees automatic passes, the compact student skips only a sole Continue. One deal in each block of six is reserved for validation with both seats kept together. No teacher from the other branch or results against external opponents enter training.
+
+In the evaluation, each lane plays full, compact with unmodified parameters and compact after fitting. All three face the same four policies, with both seats and all matched controls. Compare student to direct transfer for the effect of fitting. Compare student to full for the cost of adopting the compact representation and skipping sole passes. Both differences include changes to recurrent state during play.
+
+### Measuring competition between seats
+
+```sh
+python -B bench/neural/seat_grad.py .neural/native-b/scratch .neural/native-b/imitation --games 96 --split-seed 17 --runtime bun
+```
+
+This reconstructs behavior probabilities, values and memory in CPU FP32 at the frozen initial parameters on accepted actions. The original rollout used BF16 and did not save those activations. The measured gradients are for the shared layers before clipping or optimizer updates. Each of two disjoint halves contains whole games. Compare cross-seat cosines between halves with the two within-seat cosines. Gradients from opposite seats on the same game share an outcome with opposite sign. A negative cosine on that pairing alone is weak evidence for training separate players. The loss and denominator conventions follow compact PPO without belief targets.
+
+### Testing row indexing in PPO
+
+Run `python -B bench/neural/index_bench.py .neural/native-b/scratch --iteration 2 --device cuda --repeat 2` and repeat on Imitation. Optionally add `--profile-batches 8` to profile separate replays. The benchmark compares row indexing on host and server links, action pointers, or both with the existing expanded indices. All arms disable unused beliefs and keep a dense action readout. Check training metrics, parameter and optimizer hashes and FP32 probe differences alongside warm wall times. Use `--require-exact` for strict equality after running all arms. Normal training and inference retain their existing implementation.

@@ -116,6 +116,9 @@ def probe(net, cache, sequences):
 
 def trial(net, initial_opt, sequences, args, arm):
     model, opt = deepcopy((net, initial_opt))
+    # deepcopy separates cuDNN's recurrent parameter buffers. Rebuild the
+    # normal training layout before the clock starts for every arm.
+    model.history.flatten_parameters()
     rng = np.random.default_rng(args.seed)
     cuda = args.device == 'cuda'
     if arm == 'baseline':
