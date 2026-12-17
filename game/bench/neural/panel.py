@@ -53,6 +53,13 @@ def run(args):
     frozen = digest(args.past)
     if checkpoint == frozen:
         raise ValueError('Pick a separate frozen neural opponent')
+    identity = dict(checkpoint=checkpoint)
+    if getattr(args, 'ensemble', None):
+        from controls import ensemble_identity
+        if confirm or args.compact or args.search or args.refine_worlds or not args.sample:
+            raise ValueError('Ensembles require sampled full development panels without planning')
+        method, partner = args.ensemble
+        identity = ensemble_identity(method, checkpoint, digest(Path(partner)), frozen)
     folder = args.directory
     folder.mkdir(parents=True, exist_ok=False)
     pool = 'confirm' if confirm else 'dev'
@@ -76,7 +83,9 @@ def run(args):
     for flag in ('routes', 'sample', 'manual', 'selective', 'binary', 'profile', 'headless', 'deterministic'):
         if getattr(args, flag):
             common.append('--' + flag)
-    plan = dict(opponents=FINAL, common=common, checkpoint=checkpoint, past=frozen)
+    if getattr(args, 'ensemble', None):
+        common += ['--ensemble', *args.ensemble]
+    plan = dict(opponents=FINAL, common=common, past=frozen, **identity)
     if profiles:
         common.append('--compact')
         plan['profiles'] = profiles
@@ -96,7 +105,7 @@ def run(args):
             files.append(path)
             print(f'Finished {opponent}', flush=True)
     report = evaluate(read_rows(files), games=games, final=confirm, details=True)
-    if (report['settings']['checkpoint'] != checkpoint or report['settings']['past'] != frozen
+    if (report['settings']['checkpoint'] != identity['checkpoint'] or report['settings']['past'] != frozen
             or report['settings'].get('profiles') != profiles):
         raise ValueError('A pilot changed relative to the original plan')
     (folder / 'report.json').write_text(json.dumps(report, indent=2, allow_nan=False), encoding='utf8')
@@ -113,6 +122,8 @@ def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
     parser.add_argument('--checkpoint', type=Path, required=True)
+    parser.add_argument('--ensemble', nargs=2, metavar=('METHOD', 'CHECKPOINT'),
+                        help='Combine the candidate with a second frozen policy by logits or probabilities')
     parser.add_argument('--past', type=Path, required=True)
     parser.add_argument('--games', type=positive)
     parser.add_argument('--parallel', type=positive, default=192)
