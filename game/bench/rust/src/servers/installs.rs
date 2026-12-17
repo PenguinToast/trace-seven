@@ -12,6 +12,7 @@ type Result = std::result::Result<(), &'static str>;
 pub(crate) enum AfterInstall {
     Approach,
     Encounter,
+    Rez(Phase),
     Ob(crate::identity::ob::Offer, std::num::NonZeroU32),
 }
 
@@ -26,6 +27,7 @@ impl AfterInstall {
         match self {
             Self::Approach => Phase::ApproachIce,
             Self::Encounter => Phase::EncounterIce,
+            Self::Rez(parent) => parent,
             Self::Ob(offer, _) => offer.resume,
         }
     }
@@ -43,6 +45,7 @@ impl AfterInstall {
         match self {
             Self::Approach => Ok(()),
             Self::Encounter => crate::encounter::resume_install(g),
+            Self::Rez(_) => crate::approach::finish_ice_prompt(g),
             Self::Ob(offer, target) => {
                 let Some(site) = reactions::installed_site(g, target) else {
                     return crate::identity::ob::resume(g, offer);
@@ -53,12 +56,22 @@ impl AfterInstall {
     }
 }
 
-pub(super) fn placed(g: &mut Game, site: Site, server: usize, id: CardId, bonus: bool) -> Result {
-    let mut window = Window::new(
-        "install",
-        Phase::RootChoice,
-        if bonus { reactions::resume } else { complete },
-    );
+pub(super) fn placed(
+    g: &mut Game,
+    site: Site,
+    server: usize,
+    id: CardId,
+    bonus: bool,
+    rez: Option<Phase>,
+) -> Result {
+    let mut window = match rez {
+        Some(parent) => Window::install(AfterInstall::Rez(parent)),
+        None => Window::new(
+            "install",
+            Phase::RootChoice,
+            if bonus { reactions::resume } else { complete },
+        ),
+    };
     // engine/install.ts matches printed text even on a facedown card. In
     // manual timing an inert ability still appears beside other matches.
     if triggers(id).install {
@@ -89,7 +102,7 @@ pub(super) fn placed(g: &mut Game, site: Site, server: usize, id: CardId, bonus:
         }
         crate::rig::resources::match_shelter(g, &mut window)?;
     }
-    if !bonus && window.is_empty() {
+    if !bonus && rez.is_none() && window.is_empty() {
         return Ok(());
     }
     window.start(g)

@@ -733,6 +733,9 @@ impl Game {
             return crate::encounter::replace(self, a);
         }
         if self.phase == Phase::Replace && self.servers.barrier_source.is_some() {
+            if crate::approach::barrier::install_parent(self).is_some() {
+                return crate::servers::replace(self, a);
+            }
             crate::servers::replace(self, a)?;
             crate::approach::barrier::resume(self)?;
             if self.phase == Phase::Agenda {

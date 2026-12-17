@@ -108,9 +108,10 @@ pub(crate) fn available(g: &Game, site: Site) -> bool {
 
 pub(super) fn offer(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if available(g, site) {
-        if (card(g.servers.get(site).unwrap().id).id == "hakarl_1_0"
-            && (interrupt_lab(g, site) || interrupt_instruction(g, site)))
-            || (g.run.is_none() && g.phase == Phase::Effect && interrupt_instruction(g, site))
+        if ((card(g.servers.get(site).unwrap().id).id == "hakarl_1_0"
+            && crate::reactions::ob_rez(g).is_none())
+            || (g.run.is_none() && g.phase == Phase::Effect))
+            && interrupt_instruction(g, site)?
         {
             return Ok(());
         }

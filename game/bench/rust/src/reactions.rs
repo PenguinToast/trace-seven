@@ -564,10 +564,7 @@ impl Window {
             },
             window: self,
             first: g.active,
-            running_rig: None,
-            target: None,
-            after_effect: None,
-            ordering: false,
+            state: FrameState::Selecting,
         };
         let depth = g.reactions.0.len();
         dispatch(g, frame)?;
@@ -582,10 +579,36 @@ struct Frame {
     // A forced encounter can reach the same phase as its interrupted
     // parent while a different physical installation holds priority.
     encounter: Option<u32>,
-    running_rig: Option<u32>,
+    state: FrameState,
+}
+
+/// A frame has one owner at a time. Only a resolving handler may return
+/// to its window. Matching the old phase while a child effect is active
+/// cannot consume its callback or resume the next listener.
+#[derive(Debug, Clone, Copy)]
+enum FrameState {
+    Selecting,
+    Resolving(Selection),
+    WaitingForEffect(Selection, Finish),
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Selection {
+    rig: Option<u32>,
     target: Option<NonZeroU32>,
-    after_effect: Option<Finish>,
-    ordering: bool,
+}
+
+impl FrameState {
+    fn selection(self) -> Option<Selection> {
+        match self {
+            Self::Selecting => None,
+            Self::Resolving(s) | Self::WaitingForEffect(s, _) => Some(s),
+        }
+    }
+
+    fn can_resume(self) -> bool {
+        matches!(self, Self::Resolving(_))
+    }
 }
 
 /// The usual zone change clears every counter. A pending instruction can
@@ -631,7 +654,7 @@ impl Stack {
     /// interrupted outer encounter and any unrelated windows intact.
     pub(crate) fn close_encounter(&mut self, instance: u32) -> Result {
         let frame = self.0.last().ok_or("No encounter to close")?;
-        if frame.encounter != Some(instance) || frame.ordering {
+        if frame.encounter != Some(instance) || !frame.state.can_resume() {
             return Err("Wrong encounter continuation");
         }
         self.0.pop();
@@ -834,7 +857,7 @@ pub(crate) fn interrupt_parent(g: &Game, event: &str) -> Option<Phase> {
 
 pub(crate) fn interrupted_phase(g: &Game) -> Option<Phase> {
     let f = g.reactions.0.last()?;
-    if !f.ordering {
+    if !matches!(f.state, FrameState::Selecting) {
         return None;
     }
     match f.window.after {
@@ -848,10 +871,10 @@ pub(crate) fn interrupted_phase(g: &Game) -> Option<Phase> {
 /// take the continuation, once ordinary action priority would return.
 pub(crate) fn after_effect(g: &mut Game, then: Finish) -> Result {
     let frame = g.reactions.0.last_mut().ok_or("Missing reaction parent")?;
-    if frame.ordering || frame.after_effect.is_some() {
+    let FrameState::Resolving(selection) = frame.state else {
         return Err("Reaction already suspended");
-    }
-    frame.after_effect = Some(then);
+    };
+    frame.state = FrameState::WaitingForEffect(selection, then);
     Ok(())
 }
 
@@ -861,8 +884,9 @@ pub(crate) fn effect_returned(g: &mut Game) -> Result {
         && g.resolving.is_none()
         && g.winner.is_none()
         && let Some(frame) = g.reactions.0.last_mut()
-        && let Some(then) = frame.after_effect.take()
+        && let FrameState::WaitingForEffect(selection, then) = frame.state
     {
+        frame.state = FrameState::Resolving(selection);
         then(g)?;
     }
     Ok(())
@@ -881,7 +905,7 @@ pub(crate) fn restore_interrupt(g: &mut Game, event: &str) -> Result {
         .reactions
         .0
         .last()
-        .filter(|f| f.window.event == event && !f.ordering && f.after_effect.is_none())
+        .filter(|f| f.window.event == event && f.state.can_resume())
         .and_then(|f| f.window.interrupted)
         .ok_or("Missing interrupted reaction")?;
     g.side = side;
@@ -896,7 +920,7 @@ fn unwind(g: &mut Game, depth: usize) -> Result {
     }
     while g.reactions.0.len() > depth
         && g.reactions.0.last().is_some_and(|f| {
-            !f.ordering
+            f.state.can_resume()
                 && f.encounter.is_none_or(|id| {
                     g.run
                         .as_ref()
@@ -914,7 +938,10 @@ fn unwind(g: &mut Game, depth: usize) -> Result {
 }
 
 pub(crate) fn ordering(g: &Game) -> bool {
-    g.reactions.0.last().is_some_and(|f| f.ordering)
+    g.reactions
+        .0
+        .last()
+        .is_some_and(|f| matches!(f.state, FrameState::Selecting))
 }
 
 pub(crate) fn options(g: &Game, out: &mut Vec<Action>) {
@@ -949,17 +976,15 @@ pub(crate) fn choose(g: &mut Game, action: Action) -> Result {
 }
 
 pub(crate) fn resume(g: &mut Game) -> Result {
-    if ordering(g) {
-        return Err("Missing reaction order decision");
+    match g.reactions.0.last().map(|f| f.state) {
+        Some(FrameState::Selecting) => return Err("Missing reaction order decision"),
+        Some(FrameState::WaitingForEffect(..)) => {
+            return Err("Reaction still waiting for an effect");
+        }
+        Some(FrameState::Resolving(_)) => {}
+        None => return Err("Missing reaction continuation"),
     }
-    if g.reactions
-        .0
-        .last()
-        .is_some_and(|f| f.after_effect.is_some())
-    {
-        return Err("Reaction still waiting for an effect");
-    }
-    let frame = g.reactions.0.pop().ok_or("Missing reaction continuation")?;
+    let frame = g.reactions.0.pop().unwrap();
     dispatch(g, frame)
 }
 
@@ -971,16 +996,16 @@ fn fire(g: &mut Game, mut frame: Frame, selected: usize, mut a: Action) -> Resul
         g.phase = phase;
         g.side = side;
     }
-    frame.running_rig = match p.source.origin {
+    let rig = match p.source.origin {
         Origin::Rig(instance) => Some(instance),
         _ => None,
     };
-    frame.target = match p.subject {
+    let target = match p.subject {
         Some(Subject::Installed(instance)) => Some(instance),
         _ => None,
     };
     a.stack_slot = None;
-    frame.ordering = false;
+    frame.state = FrameState::Resolving(Selection { rig, target });
     g.reactions.0.push(frame);
     (p.run)(g, a)
 }
@@ -989,7 +1014,7 @@ fn fire(g: &mut Game, mut frame: Frame, selected: usize, mut a: Action) -> Resul
 /// when a neighbor moved or multiple copies of this print are installed.
 pub(crate) fn running_rig(g: &Game) -> Option<usize> {
     let frame = g.reactions.0.last()?;
-    let instance = frame.running_rig.filter(|_| !frame.ordering)?;
+    let instance = frame.state.selection()?.rig?;
     g.rig.pieces.iter().position(|p| p.instance == instance)
 }
 
@@ -997,7 +1022,7 @@ pub(crate) fn running_rig(g: &Game) -> Option<usize> {
 /// instruction has moved or derezzed the installation.
 pub(crate) fn target_site(g: &Game) -> Option<Site> {
     let frame = g.reactions.0.last()?;
-    installed_site(g, frame.target.filter(|_| !frame.ordering)?)
+    installed_site(g, frame.state.selection()?.target?)
 }
 
 // Match engine/reactions.ts windowClosed. An end request suppresses
@@ -1039,7 +1064,7 @@ fn dispatch(g: &mut Game, mut frame: Frame) -> Result {
         };
         g.side = owner;
         if ready.next().is_some() {
-            frame.ordering = true;
+            frame.state = FrameState::Selecting;
             g.reactions.0.push(frame);
             return Ok(());
         }

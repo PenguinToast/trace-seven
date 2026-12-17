@@ -68,6 +68,16 @@ pub(super) fn options(g: &Game, site: Site, out: &mut Vec<Action>) {
     });
 }
 
+// Keep the rez suspended until the entire install (including replacements,
+// Grid and Shelter) finishes. Breach installs retain their access-specific
+// continuation and restrictions.
+pub(crate) fn install_parent(g: &Game) -> Option<Phase> {
+    g.servers.rez_resume.filter(|phase| {
+        g.servers.barrier_source.is_some()
+            && matches!(phase, Phase::Initiation | Phase::ApproachIce)
+    })
+}
+
 pub(super) fn choose(g: &mut Game, site: Site, a: Action) -> Result<(), &'static str> {
     if let Some(slot) = g.servers.barrier_source {
         let pick = source(g, slot);
@@ -90,6 +100,7 @@ pub(super) fn choose(g: &mut Game, site: Site, a: Action) -> Result<(), &'static
                 }
             }
         }
+        let framed = install_parent(g).is_some();
         servers::install(
             g,
             Action {
@@ -98,6 +109,9 @@ pub(super) fn choose(g: &mut Game, site: Site, a: Action) -> Result<(), &'static
                 ..pick
             },
         )?;
+        if framed {
+            return Ok(());
+        }
     } else if let Some(i) = a.archives.or(a.hand) {
         let mut targets = Vec::new();
         destinations(g, site, a, &mut targets);

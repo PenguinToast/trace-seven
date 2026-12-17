@@ -975,6 +975,7 @@ fn install_from_pile(
         return Err("Invalid install quote");
     }
     if !basic
+        && crate::approach::barrier::install_parent(g).is_none()
         && !ice
         && roots::active(g, Some(dest), "tranquility_home_grid")
         && !g.servers.root_installs.contains(&(dest, g.serial))
@@ -1241,8 +1242,14 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
         }
         return crate::reactions::resume(g);
     }
-    if pending.basic {
-        return installs::placed(g, placed, pending.site, pending.id, pending.teia);
+    let rez = crate::approach::barrier::install_parent(g);
+    if pending.basic || rez.is_some() {
+        if rez.is_some() {
+            // The physical card has left its original slot. A child prompt
+            // must never project the card now occupying that slot.
+            g.servers.barrier_source = None;
+        }
+        return installs::placed(g, placed, pending.site, pending.id, pending.teia, rez);
     }
     if bangun && card(pending.id).kind == Kind::Agenda {
         g.identity.bangun = Some(placed);

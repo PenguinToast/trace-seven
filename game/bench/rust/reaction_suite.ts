@@ -17,11 +17,14 @@ import { check as damage_window } from './damage_window_probe.ts'
 import { check as corp_install } from './corp_install_probe.ts'
 import { check as prevention } from './prevention_probe.ts'
 import { check as operation_rez } from './operation_rez_probe.ts'
+import { reactionCases } from './reaction_check.ts'
+import { barrierPlans, labBarrier } from './rez_order_probe.ts'
 
 const suites = {
   run_end, turn, success, nested, breach, forced,
   score_order, steal_order, entry, pass, rez_window, ob_window, access_encounter, damage_window, corp_install, prevention,
   operation_rez,
+  lab_barrier: reactionCases(barrierPlans, ({ before, branch }) => labBarrier(before, branch, true).rows),
 }
 
 if (import.meta.main) {
