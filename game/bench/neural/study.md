@@ -1642,3 +1642,28 @@ python -B bench/neural/native_coverage.py .neural/repeat-j --runtime $bun --exe 
 Add `--validate` to check the checkpoints and full-pool schedule without starting any games. The TypeScript deck generator validates both registrations. The driver compares their union against the printed catalog on each rotation, pins executable, code, weights and schedule, and runs both seats on CPU with zero optimizer epochs. It uses the independent streaming referee for all games, including all replacements. Keep the first transcripts and both recovery manifests. In `coverage.json`, direct games, unsupported stops and disputes about a completed game are disjoint. Only the latter two contribute to the total replay count. The driver also checks original actions for all directly accepted games when another game in the batch is replaced.
 
 Rechecking the two earlier audits reproduced the 3 recoveries in H and 7 in I across 3,456 games, including four disputes. Those files can subsequently test future engine revisions on the accepted choices with [native_replay.py](native_replay.py). Fresh sampling remains necessary to measure coverage under a changing policy.
+
+### Ensemble A primary comparison
+
+The first three arms of the frozen policy study completed their 144 openings against each opponent. Each arm played 1,152 new games. The equal logit pool used the same registrations and deals as each individual parent.
+
+| Seat | Policy | Medium | Guarded | Past | Transfer / 432 | Hard / 144 |
+|---|---|---:|---:|---:|---:|---:|
+| Corp | Scratch | 100 | 97 | 94 | 291 | 51 |
+| Corp | Imitation | 94 | 98 | 85 | 277 | 47 |
+| Corp | Equal logits | 93 | 108 | 101 | 302 | 62 |
+| Runner | Scratch | 69 | 79 | 98 | 246 | 48 |
+| Runner | Imitation | 69 | 90 | 85 | 244 | 31 |
+| Runner | Equal logits | 84 | 89 | 101 | 274 | 60 |
+
+Runner transfer gained 6.5 percentage points over Scratch (paired 95% interval +1.1 to +11.8) and 6.9 over Imitation (+0.9 to +13.0). Corp gained 2.5 points over Scratch (−2.6 to +7.7) and 5.8 over Imitation (+0.5 to +11.1), with fewer wins than either parent against Medium. Against Hard, both seats beat Imitation’s win count but neither gain over Scratch was conclusive. The models share part of their training environment. Treat this as an exploratory result with more inference work per action.
+
+Ensemble B repeats all four arms with exactly the same code, checkpoints, 144 openings per opponent and temperature. Use `ensemble-b-dev` for a new deal stream, and a separate output and control directory. Preserve the primary comparison against both parents. Fresh deals can test the result with these frozen policies. Testing independently trained replicas would answer a different question. Neither combination enters the teacher-free training lineage.
+
+### Long-f allocation endpoint at 245,760
+
+On the 144 reused development openings, Scratch Corp won 93 against Medium, 106 against Guarded, 93 against Past and 72 against Hard. Runner won 78, 81, 92 and 50. The non-Hard totals were 292 and 251 out of 432 versus 339 and 284 for the matched Hard control. Hard against itself won 88 and 56 of 144.
+
+Compared with 131,072 games, transfer gained 10.9 percentage points for Corp (paired 95% interval +5.2 to +16.6) and 11.3 for Runner (+4.8 to +17.9). Against Hard the changes were +16.0 (+5.1 to +26.8) and +13.9 (+4.9 to +22.9). The most recent interval alone changed transfer by +1.6 and −2.1 points and wins against Hard by +2.8 and −0.7 points. All four latest-interval estimates include zero. Keep the benchmark pinned and the confirmation deals unused. The 50.0% and 34.7% development rates against Hard remain short of the target.
+
+All 114,688 scheduled Scratch games since the fork finished, contributing 19,256,113 learner steps over 8,827.63 logged seconds. The 24,576 scheduled Imitation fork games used 1,991.32 seconds. The time allocation stopped at 81.59% Scratch. The last 16,384 Scratch games alone took 1,700.37 seconds, with 2,672,994 learner steps. Timing varied considerably. Packing, inference and PPO accounted for 26.6, 29.4 and 68.0 seconds in the block ending at 231,424, then 156.3, 87.9 and 80.9 at 237,568, despite similar model-call counts. The block ending at 245,760 was back to 142.26 seconds total. These timings include shared-machine effects. Measure future throughput candidates in controlled windows.
