@@ -71,13 +71,14 @@ pub(crate) fn restart(g: &mut Game) -> bool {
 pub(crate) enum Source {
     Installed(Site),
     Stegodon(usize),
+    Laboratory(usize),
 }
 
 impl Source {
     pub(crate) fn order(self, g: &Game) -> Action {
         let (id, site, corp_score) = match self {
             Self::Installed(site) => (g.servers.get(site).unwrap().id, Some(site), None),
-            Self::Stegodon(slot) => (g.scored[0][slot], None, Some(slot)),
+            Self::Stegodon(slot) | Self::Laboratory(slot) => (g.scored[0][slot], None, Some(slot)),
         };
         Action {
             kind: "choice",
@@ -95,13 +96,26 @@ fn stegodon(id: CardId) -> bool {
     card(id).id == "stegodon_mk_iv"
 }
 
-pub(crate) fn collect(g: &mut Game) {
+pub(crate) fn collect(g: &mut Game) -> Result<(), &'static str> {
     let spent = &g.identity.agendas.stegodon;
+    let mut labs = g
+        .identity
+        .agendas
+        .lab
+        .iter()
+        .filter(|(_, server)| server.is_none());
+    let laboratory = labs.next().map(|&(slot, _)| slot);
+    if labs.next().is_some() {
+        return Err("Unsupported multiple Lightning Laboratory run-start offers");
+    }
     for (slot, &id) in g.scored[0].iter().enumerate() {
         if stegodon(id) && !spent.contains(&(slot, g.serial)) {
             g.servers.subscriptions.push(Source::Stegodon(slot));
+        } else if laboratory == Some(slot) {
+            g.servers.subscriptions.push(Source::Laboratory(slot));
         }
     }
+    Ok(())
 }
 
 pub(crate) fn targets(g: &Game) -> impl Iterator<Item = Action> + '_ {

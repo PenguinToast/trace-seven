@@ -44,7 +44,8 @@ pub struct Run {
     pub(crate) fired_subroutine: bool,
     pub(crate) ryo_trash: bool,
     pub(crate) breached_target: bool,
-    pub(crate) helia_used: bool,
+    // One hosting replacement per physical Heliamphora in this breach.
+    pub(crate) helia_used: Vec<usize>,
     pub(crate) fire: Option<(CardId, usize)>,
     pub(crate) standalone: bool,
     // An off-run breach can suspend the original run's final consequences.
@@ -79,6 +80,9 @@ pub struct Run {
     pub total: usize,
     pub index: usize,
     pub encounter: Option<crate::encounter::Encounter>,
+    // After a Baklan derez, the closed encounter still supplies settled
+    // rows during movement. Never offer breaker actions from this snapshot.
+    pub(crate) baklan_rows: Option<Box<(u32, crate::encounter::Encounter)>>,
     // A self-trash removes the ICE immediately, but boosts on the rig
     // survive its nested choices and the rest of the priority window.
     pub(crate) displaced_boosts: Vec<i16>,
@@ -483,7 +487,9 @@ fn begin(g: &mut Game, server: &'static str, free: bool) -> Result<(), &'static 
     if g.rig.charge != Some((g.identities[1], Phase::Initiation, true)) {
         sync_start(g)?;
     }
-    crate::servers::roots::agendas::start(g)
+    // Scored agenda listeners share the Corp queue. Game::apply drains it
+    // when the last Runner run-start reaction gives back initiation.
+    Ok(())
 }
 
 pub(crate) fn sync_start(g: &mut Game) -> Result<(), &'static str> {
@@ -554,6 +560,11 @@ pub(crate) fn finish(g: &mut Game) {
     }
     crate::encounter::complete_fire(g);
     crate::encounter::encounter_end(g);
+    // An end-the-run effect skips movement. Encounter boosts still expire
+    // before any run-end choice, except those GameDragon retains for the run.
+    if g.run.as_ref().is_some_and(|r| r.encounter.is_some()) {
+        crate::breakers::pass_ice(g);
+    }
     if let Some(r) = &mut g.run {
         r.displaced_boosts.clear();
         if r.ganked.take().is_some() {

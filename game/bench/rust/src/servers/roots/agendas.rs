@@ -53,21 +53,14 @@ fn ask(g: &mut Game, id: CardId, resume: Phase, q: Choice) {
     .open(g)
 }
 
-pub(crate) fn start(g: &mut Game) -> Result<(), &'static str> {
-    let mut available = g
-        .identity
-        .agendas
-        .lab
-        .iter()
-        .filter(|(_, target)| target.is_none());
-    let Some(&(i, _)) = available.next() else {
-        return Ok(());
-    };
-    if available.next().is_some()
-        || g.phase != Phase::Initiation
-        || !g.servers.subscriptions.is_empty()
+pub(super) fn start(g: &mut Game, i: usize) -> Result<(), &'static str> {
+    if g.phase != Phase::Initiation
+        || !g.identity.agendas.lab.contains(&(i, None))
+        || g.scored[0]
+            .get(i)
+            .is_none_or(|&id| card(id).id != "lightning_laboratory")
     {
-        return Err("Unsupported simultaneous Lightning Laboratory run-start order");
+        return Err("Missing Lightning Laboratory run-start source");
     }
     let server = g.run.as_ref().ok_or("No Laboratory run")?.server;
     ask(g, g.scored[0][i], Phase::Initiation, Choice::Spend(server));
@@ -436,6 +429,48 @@ mod tests {
         g.actions(&mut menu);
         let pick = menu.iter().find(|a| matches(a)).unwrap();
         g.apply(*pick).unwrap();
+    }
+
+    #[test]
+    fn laboratory_waits_for_knickknack_and_orders_with_subscription_before_priority() {
+        let mut g = ready("lightning_laboratory", "palisade", false);
+        g.identity.agendas.lab.push((0, None));
+        g.deal.runner.hand = vec![id("knickknack_obrian").unwrap(), id("daily_casts").unwrap()];
+        for _ in 0..2 {
+            play(&mut g, |a| a.kind == "play");
+            play(&mut g, |a| a.kind == "continue");
+            play(&mut g, |a| a.kind == "continue");
+        }
+        let mut asset = g.servers.sites[0].ice[0].clone();
+        asset.id = id("tiered_subscription").unwrap();
+        asset.instance = 2;
+        asset.rezzed = true;
+        g.servers.sites[1].root.push(asset);
+        let credits = g.credits[0];
+        play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Runner));
+        play(&mut g, |a| a.rig == Some(1));
+        assert_eq!(g.deal.runner.hand.len(), 1);
+        let mut options = Vec::new();
+        g.actions(&mut options);
+        assert_eq!(options.len(), 2);
+        assert_eq!(options[0].site, Some(("rd", false, 0)));
+        assert_eq!(options[1].corp_score, Some(0));
+        for first in options {
+            assert_eq!(first.trigger, Some("runStart"));
+            let mut branch = g.clone();
+            branch.apply(first).unwrap();
+            assert_eq!(branch.credits[0], credits + i16::from(first.site.is_some()));
+            play(&mut branch, |a| a.answer == Some(true));
+            play(&mut branch, |a| a.kind == "select");
+            assert!(branch.servers.sites[0].ice[0].rezzed);
+            assert_eq!(branch.credits[0], credits + 1);
+            assert_eq!(
+                (branch.side, branch.phase),
+                (Side::Runner, Phase::Initiation)
+            );
+            assert!(branch.servers.subscriptions.is_empty());
+        }
     }
 
     #[test]

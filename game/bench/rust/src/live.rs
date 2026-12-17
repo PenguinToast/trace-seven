@@ -92,9 +92,7 @@ fn ice(
     let c = card(p.id);
     let name = c.id.as_str();
     let run = g.run.as_ref();
-    let encounter = run
-        .and_then(|r| r.encounter.as_ref())
-        .filter(|e| p.rezzed && e.site == site);
+    let encounter = encounter::displayed(g).filter(|e| e.site == site);
     let (count, before, after, spent, no_end, replacement) = if let Some(e) = encounter {
         row[12] = encounter::strength(e);
         let active = tensor::run_phase(g, run.unwrap()) == "encounter-ice";

@@ -67,6 +67,7 @@ enum Pending {
     Zato(zato::Offer),
     Entry(Box<entry::Queue>),
     Weaken,
+    BaklanDerez,
     Crew(usize),
     Bypass(Box<bypass::Queue>),
     Funding(i16),
@@ -193,17 +194,28 @@ pub(crate) fn nested(g: &Game) -> bool {
         .is_some_and(|e| e.outer.is_some())
 }
 
+/// Visible faces retain settled rows through Baklan's tag interrupt and
+/// movement. Never transfer them to a replacement at the same position.
+pub(crate) fn displayed(g: &Game) -> Option<&Encounter> {
+    let run = g.run.as_ref()?;
+    if let Some(e) = &run.encounter {
+        let p = g.servers.get(e.site)?;
+        return (p.rezzed || matches!(e.pending, Pending::BaklanDerez)).then_some(e);
+    }
+    let (instance, e) = run.baklan_rows.as_deref()?;
+    (g.servers.get(e.site)?.instance == *instance).then_some(e)
+}
+
 /// Overlay the encounter-specific part of an already projected server list.
 pub fn projection(g: &Game, servers: &mut Value) {
-    let Some(e) = g.run.as_ref().and_then(|r| r.encounter.as_ref()) else {
+    let Some(e) = displayed(g) else {
         return;
     };
-    // Capybara can derez the ice before the movement window closes.
-    if !g.servers.get(e.site).is_some_and(|p| p.rezzed) {
-        return;
-    }
     let i = g.servers.iter().position(|s| s.id == e.site.0).unwrap();
-    overlay(e, &mut servers[i]["ice"][e.site.2]);
+    let face = &mut servers[i]["ice"][e.site.2];
+    if !face["id"].is_null() {
+        overlay(e, face);
+    }
 }
 
 fn overlay(e: &Encounter, face: &mut Value) {
@@ -1149,15 +1161,15 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         _ => unreachable!(),
     }
-    // Losing a memory provider interrupts the current subroutine before
-    // another arrow fires or the encounter's strength changes expire.
-    if g.rig.memory() > g.rig.max_memory() {
-        return crate::rig::encounter_memory(g);
-    }
     finish_printed(g)
 }
 
 pub(crate) fn finish_printed(g: &mut Game) -> Result<(), &'static str> {
+    // A successful trace can remove a memory provider just like a direct
+    // printed instruction. Resolve memory before the next arrow fires.
+    if g.rig.memory() > g.rig.max_memory() {
+        return crate::rig::encounter_memory(g);
+    }
     current_mut(g).pending = Pending::None;
     g.side = Side::Runner;
     g.phase = Phase::EncounterIce;
@@ -1716,7 +1728,13 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 | "gold_farmer",
                 _,
             ) => {
-                if !(name == "attini" && g.points.iter().any(|&n| n >= 3))
+                // Hush suppresses Attini's threat restriction and leaves
+                // its three printed pay-or-suffer subroutines intact.
+                let locked = name == "attini"
+                    && g.points.iter().any(|&n| n >= 3)
+                    && g.servers.get(current(g).site).is_some_and(|p| p.rezzed)
+                    && !crate::rig::hosts::attached(g, current(g).site, "hush");
+                if !locked
                     && crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= toll(g)
                 {
                     g.phase = Phase::EncounterChoice;
@@ -1840,11 +1858,41 @@ pub(crate) fn encounter_end(g: &mut Game) {
     }
 }
 
-pub(crate) fn after_derez(g: &mut Game) -> Result<(), &'static str> {
-    let site = current(g).site;
-    g.servers.get_mut(site).unwrap().seen = true;
+pub(crate) fn baklan(g: &mut Game, slot: usize, spent: i16) -> Result<(), &'static str> {
+    crate::rig::trash_source(g, slot);
+    let derez = strength(current(g)) <= spent;
+    if derez {
+        if nested(g) || g.run.as_ref().unwrap().ganked.is_some() {
+            return Err("Unsupported Baklan derez during a forced encounter");
+        }
+        let site = current(g).site;
+        let ice = g.servers.get_mut(site).ok_or("Missing Baklan target")?;
+        ice.rezzed = false;
+        ice.seen = true;
+        crate::rig::hosts::saci(g, site);
+        // Tag reactions still see the encounter window, with the ice
+        // already facedown. Close the encounter only when they finish.
+        current_mut(g).pending = Pending::BaklanDerez;
+    }
+    g.phase = Phase::EncounterIce;
+    if crate::identity::take_tag(g)? || !derez {
+        return Ok(());
+    }
+    finish_baklan(g)
+}
+
+fn finish_baklan(g: &mut Game) -> Result<(), &'static str> {
     crate::breakers::pass_ice(g);
-    g.run.as_mut().unwrap().encounter = None;
+    let instance = g
+        .servers
+        .get(current(g).site)
+        .ok_or("Missing Baklan target")?
+        .instance;
+    let run = g.run.as_mut().unwrap();
+    run.baklan_rows = run.encounter.take().map(|e| Box::new((instance, e)));
+    g.phase = Phase::EncounterIce;
+    g.side = Side::Runner;
+    g.passed = false;
     Ok(())
 }
 
@@ -1937,6 +1985,20 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
         current_mut(g).pending = Pending::PassTag;
     }
     if swap {
+        if g.phase == Phase::RigChoice {
+            // The Runner resolves Sipa before the Corp chooses. Keep
+            // the matched reaction on the ice even if it changes server.
+            current_mut(g).pending = Pending::Printed(printed::Prompt::Swap);
+            return Ok(());
+        }
+        return ask(g, Pending::Printed(printed::Prompt::Swap));
+    }
+    Ok(())
+}
+
+pub(crate) fn after_sipa(g: &mut Game) -> Result<(), &'static str> {
+    g.phase = Phase::Movement;
+    if matches!(current(g).pending, Pending::Printed(printed::Prompt::Swap)) {
         return ask(g, Pending::Printed(printed::Prompt::Swap));
     }
     Ok(())
@@ -2144,6 +2206,9 @@ fn trash_vicsek(g: &mut Game) -> Result<(), &'static str> {
 /// subroutine resumes the firing sequence without opening priority twice.
 pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
     g.side = Side::Runner;
+    if matches!(current(g).pending, Pending::BaklanDerez) {
+        return finish_baklan(g);
+    }
     if matches!(current(g).pending, Pending::VicsekTrash) {
         return trash_vicsek(g);
     }
@@ -2279,9 +2344,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     e.after = after;
                     e.printed_limit = limited.then_some(1);
                 }
-                g.side = Side::Runner;
-                current_mut(g).pending = Pending::None;
-                return resolve(g);
+                return finish_printed(g);
             }
         }
         return Ok(());
@@ -2480,6 +2543,60 @@ mod tests {
             pass(&mut g);
         }
         g
+    }
+
+    #[test]
+    fn sipa_moves_tatu_before_the_corp_can_swap_it_from_hq() {
+        let mut g = equipped("tatu_bola", &["sipa"]);
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        let mut target = g.servers.sites[0].ice[0].clone();
+        target.id = id("palisade").unwrap();
+        target.instance += 1;
+        g.servers.sites[1].ice.push(target);
+        let mut g = begin(g);
+        current_mut(&mut g).broken = 1;
+        let mut simultaneous = g.clone();
+        simultaneous.deal.corp.hand.push(id("whitespace").unwrap());
+        pass_effects(&mut simultaneous).unwrap();
+        for decline in [false, true] {
+            let mut b = simultaneous.clone();
+            let destination = ("rd", true, 0);
+            let sipa = menu(&b)
+                .into_iter()
+                .find(|a| {
+                    if decline {
+                        a.mode == Some("decline")
+                    } else {
+                        a.site == Some(destination)
+                    }
+                })
+                .unwrap();
+            b.apply(sipa).unwrap();
+            assert_eq!((b.phase, b.side), (Phase::EncounterChoice, Side::Corp));
+            b.apply(menu(&b).into_iter().find(|a| a.hand == Some(1)).unwrap())
+                .unwrap();
+            let actual = if decline {
+                ("hq", true, 0)
+            } else {
+                destination
+            };
+            let installed = b.servers.get(actual).unwrap();
+            assert!(!installed.rezzed);
+            assert_eq!(installed.id, id("whitespace").unwrap());
+            assert_eq!(b.deal.corp.hand[1], id("tatu_bola").unwrap());
+            assert_eq!(b.phase, Phase::Movement);
+        }
+        pass_effects(&mut g).unwrap();
+        let target = ("rd", true, 0);
+        g.apply(
+            menu(&g)
+                .into_iter()
+                .find(|a| a.site == Some(target))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(g.servers.get(target).unwrap().id, id("tatu_bola").unwrap());
+        assert_eq!(g.phase, Phase::Movement);
     }
 
     fn fire(g: &mut Game) {
@@ -2747,6 +2864,75 @@ mod tests {
         fire(&mut g);
         assert_eq!(g.phase, Phase::Movement);
         assert_eq!(g.run.as_ref().unwrap().passed_ice, 1);
+    }
+
+    #[test]
+    fn konjin_allows_crew_to_weaken_inner_ice_but_guards_its_removal() {
+        for name in ["flyswatter", "hafrun", "descent"] {
+            let mut g = equipped("konjin", &["arruaceiras_crew"]);
+            let mut inner = g.servers.sites[0].ice[0].clone();
+            inner.id = id(name).unwrap();
+            inner.instance = 2;
+            g.servers.sites[1].ice.push(inner);
+            let mut g = begin(g);
+            select(&mut g, |a| a.contribution == Some(1));
+            select(&mut g, |a| a.contribution == Some(0));
+            select(&mut g, |a| a.site == Some(("rd", true, 0)));
+            let before = strength(current(&g));
+            select(&mut g, |a| a.ability_mode == Some("weaken"));
+            assert_eq!(strength(current(&g)), before - 2);
+            assert_eq!(g.tags, 1);
+            assert_eq!(g.rig.pieces[0].used, Some(g.serial));
+            assert_eq!(g.run.as_ref().unwrap().server, "hq");
+            if name == "flyswatter" {
+                let trash = menu(&g)
+                    .into_iter()
+                    .find(|a| a.ability_mode == Some("trash"))
+                    .unwrap();
+                assert_eq!(
+                    g.clone().apply(trash),
+                    Err("Unsupported host trash during a forced encounter")
+                );
+            }
+            fire(&mut g);
+            assert!(g.run.is_none());
+            assert_eq!((g.side, g.phase), (Side::Runner, Phase::Response));
+        }
+    }
+
+    #[test]
+    fn konjin_chisel_can_add_a_counter_but_cannot_remove_the_inner_host() {
+        for name in ["hafrun", "flyswatter"] {
+            let mut g = before_run("konjin", &["chisel"]);
+            let mut inner = g.servers.sites[0].ice[0].clone();
+            inner.id = id(name).unwrap();
+            inner.instance = 2;
+            g.servers.sites[1].ice.push(inner);
+            let site = ("rd", true, 0);
+            select(&mut g, |a| a.kind == "play");
+            select(&mut g, |a| a.site == Some(site));
+            if g.phase == Phase::Program {
+                select(&mut g, |a| a.kind == "choice");
+            }
+            pass(&mut g);
+            pass(&mut g);
+            let mut g = begin(g);
+            select(&mut g, |a| a.contribution == Some(1));
+            select(&mut g, |a| a.contribution == Some(0));
+            let target = menu(&g).into_iter().find(|a| a.site == Some(site)).unwrap();
+            if name == "flyswatter" {
+                assert_eq!(
+                    g.apply(target),
+                    Err("Unsupported host trash during a forced encounter")
+                );
+            } else {
+                g.apply(target).unwrap();
+                assert_eq!(g.rig.pieces[0].virus, Some(1));
+                assert_eq!(current(&g).site, site);
+                fire(&mut g);
+                assert!(g.run.is_none());
+            }
+        }
     }
 
     #[test]
@@ -3318,6 +3504,38 @@ mod tests {
     }
 
     #[test]
+    fn hush_on_attini_restores_payment_at_threat_without_removing_damage() {
+        for (hushed, threat) in [(false, 2), (false, 3), (true, 3)] {
+            let mut g = before_run("attini", &["hush"]);
+            if hushed {
+                select(&mut g, |a| a.kind == "play");
+                select(&mut g, |a| a.site == Some(("hq", true, 0)));
+                pass(&mut g);
+                pass(&mut g);
+            }
+            g.points[0] = threat;
+            g.credits[1] = 6;
+            g.deal.runner.hand = vec![id("sure_gamble").unwrap(); 2];
+            let mut g = begin(g);
+            assert_eq!(current(&g).count, 3);
+            fire(&mut g);
+            if hushed || threat < 3 {
+                let mut paid = g.clone();
+                for _ in 0..3 {
+                    select(&mut paid, |a| {
+                        a.mode == Some("pay") && a.credit_cost == Some(2)
+                    });
+                    select(&mut g, |a| a.mode == Some("resolve"));
+                }
+                assert_eq!((paid.phase, paid.credits[1]), (Phase::Movement, 0));
+                assert_eq!(paid.deal.runner.hand.len(), 2);
+            }
+            assert_eq!((g.winner, g.reason), (Some(Side::Corp), Some("flatline")));
+            assert_eq!(g.credits[1], 6);
+        }
+    }
+
+    #[test]
     fn hush_suppresses_bathynomus_archives_strength_on_rez_but_preserves_damage() {
         let mut g = before_run("bathynomus", &["hush"]);
         let mut ice = g.servers.sites[0].ice.pop().unwrap();
@@ -3645,7 +3863,7 @@ mod tests {
 
     #[test]
     fn losing_a_console_holds_subroutines_until_the_runner_frees_memory() {
-        for name in ["anvil", "f2p"] {
+        for name in ["anvil", "f2p", "winchester"] {
             let mut g = equipped(name, &["hermes", "cleaver"]);
             for program in ["cleaver", "cleaver", "buzzsaw", "buzzsaw"] {
                 let mut piece = g.rig.pieces[1].clone();
@@ -3655,7 +3873,16 @@ mod tests {
             assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 5));
             let mut g = begin(g);
             crate::breakers::boost(&mut g, 1, 2);
+            if name == "winchester" {
+                g.credits = [0, 10];
+            }
             fire(&mut g);
+            if name == "winchester" {
+                // Evade the program trace, then lose the hardware trace.
+                for bid in [0, 4, 0, 0] {
+                    select(&mut g, |a| a.contribution == Some(bid));
+                }
+            }
             select(&mut g, |a| a.rig == Some(0));
             assert_eq!(
                 (g.phase, g.side, g.tags),
@@ -3671,6 +3898,11 @@ mod tests {
             }));
             g.apply(options[4]).unwrap();
             assert_eq!((g.rig.memory(), g.rig.max_memory()), (4, 4));
+            if name == "winchester" {
+                assert_eq!((g.side, g.phase), (Side::Corp, Phase::EncounterChoice));
+                select(&mut g, |a| a.contribution == Some(0));
+                select(&mut g, |a| a.contribution == Some(3));
+            }
             assert_eq!(
                 (g.phase, g.tags),
                 (Phase::Movement, u8::from(name == "f2p"))
@@ -4412,6 +4644,57 @@ mod tests {
         assert_eq!(menu(&g)[1].answer, Some(false));
         g.apply(menu(&g)[1]).unwrap();
         assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn baklan_waits_for_reality_plus_before_closing_only_a_derezzed_encounter() {
+        let mut g = equipped("virtual_service_agent", &["baklan_bochkin"]);
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        g.rig.pieces[0].power = Some(1);
+        let mut g = begin(g);
+        current_mut(&mut g).broken = 1;
+        select(&mut g, |a| a.id == id("baklan_bochkin").ok());
+        for spent in [0, 2] {
+            let mut choice = g.clone();
+            select(&mut choice, |a| a.contribution == Some(spent));
+            assert_eq!((choice.side, choice.phase), (Side::Corp, Phase::Identity));
+            assert_eq!(crate::identity::run_phase(&choice), "encounter-ice");
+            assert_eq!(choice.servers.sites[0].ice[0].rezzed, spent == 0);
+            assert!(choice.rig.pieces.is_empty());
+            let mut board = choice.servers.projection(&choice, Some(Side::Corp));
+            projection(&choice, &mut board);
+            assert_eq!(board[0]["ice"][0]["subs"][0][0], 1);
+            for mode in ["gain", "draw"] {
+                let mut b = choice.clone();
+                select(&mut b, |a| a.mode == Some(mode));
+                assert_eq!((b.side, b.phase), (Side::Runner, Phase::EncounterIce));
+                assert_eq!(b.tags, 1);
+                assert_eq!(b.run.as_ref().unwrap().encounter.is_none(), spent == 2);
+                assert!(!b.passed);
+                if spent == 2 {
+                    fire(&mut b);
+                    assert_eq!(b.phase, Phase::Movement);
+                    assert_eq!(b.tags, 1);
+                    let mut hidden = b.servers.projection(&b, Some(Side::Runner));
+                    projection(&b, &mut hidden);
+                    assert_eq!(
+                        hidden[0]["ice"][0],
+                        json!({"id":null,"seenId":"virtual_service_agent"})
+                    );
+                    let rows = |g: &Game| {
+                        let mut board = g.servers.projection(g, None);
+                        projection(g, &mut board);
+                        board[0]["ice"][0]["subs"][0][0].as_u64().unwrap()
+                    };
+                    assert_eq!(rows(&b), 1);
+                    let mut replaced = b.clone();
+                    replaced.servers.sites[0].ice[0].instance += 1;
+                    assert_eq!(rows(&replaced), 0);
+                    crate::approach::inward(&mut b).unwrap();
+                    assert_eq!(rows(&b), 0);
+                }
+            }
+        }
     }
 
     #[test]

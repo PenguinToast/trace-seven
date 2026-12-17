@@ -822,6 +822,7 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
 pub fn start(g: &mut Game) {
     g.side = Side::Runner;
     g.passed = false;
+    g.run.as_mut().unwrap().baklan_rows = None;
     // Initiation keeps the original position through both players' windows.
     // If a sacrifice removed that position, movement starts inside the ice.
     let approached = location(g)
@@ -840,6 +841,7 @@ pub fn start(g: &mut Game) {
 pub fn inward(g: &mut Game) -> Result<(), &'static str> {
     let run = g.run.as_mut().unwrap();
     run.encounter = None;
+    run.baklan_rows = None;
     run.approached_ice = None;
     run.vacated = false;
     run.position = run.position.saturating_sub(1);

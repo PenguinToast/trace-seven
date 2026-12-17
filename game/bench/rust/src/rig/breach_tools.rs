@@ -11,6 +11,11 @@ pub(super) enum Prompt {
     Archives {
         host: usize,
         index: usize,
+        remaining: Vec<usize>,
+    },
+    ArchivesOrder {
+        index: Option<usize>,
+        slots: Vec<usize>,
     },
     Order(Vec<usize>),
     Reorder {
@@ -37,7 +42,7 @@ impl Prompt {
     }
 
     pub(super) fn phase(&self) -> &'static str {
-        if matches!(self, Self::Archives { .. }) {
+        if matches!(self, Self::Archives { .. } | Self::ArchivesOrder { .. }) {
             "breach"
         } else {
             "success"
@@ -47,7 +52,7 @@ impl Prompt {
     fn slot(&self) -> Option<usize> {
         match self {
             Self::Archives { host, .. } => Some(*host),
-            Self::Order(_) => None,
+            Self::Order(_) | Self::ArchivesOrder { .. } => None,
             Self::Reorder { slot, .. }
             | Self::Trade(slot)
             | Self::Search { slot, .. }
@@ -95,12 +100,17 @@ impl Prompt {
                     ..choice
                 });
             }
-            Self::Order(slots) => {
+            Self::Order(slots) | Self::ArchivesOrder { slots, .. } => {
+                let trigger = if matches!(self, Self::Order(_)) {
+                    "replaceBreach"
+                } else {
+                    "beforeArchivesAccess"
+                };
                 out.extend(slots.iter().map(|&i| Action {
                     id: Some(g.rig.pieces[i].id),
                     rig: Some(i),
                     purpose: Some("order"),
-                    trigger: Some("replaceBreach"),
+                    trigger: Some(trigger),
                     ..choice
                 }));
             }
@@ -198,9 +208,27 @@ impl Prompt {
                 crate::approach::swap_ice(g, first, site);
                 resume(g)
             }
-            Self::Archives { host, index } => {
+            Self::ArchivesOrder { index, mut slots } => {
+                let host = a.rig.unwrap();
+                slots.retain(|&i| i != host);
+                if let Some(index) = index {
+                    Self::Archives {
+                        host,
+                        index,
+                        remaining: slots,
+                    }
+                    .open(g);
+                    return Ok(());
+                }
+                offer_archives(g, None, slots)
+            }
+            Self::Archives {
+                host,
+                index,
+                remaining,
+            } => {
                 if a.answer != Some(true) {
-                    return crate::run::choose_without_host(g, index);
+                    return offer_archives(g, Some(index), remaining);
                 }
                 let r = g.run.as_mut().unwrap();
                 let i = r.remaining.remove(index - r.roots.len());
@@ -211,11 +239,11 @@ impl Prompt {
                 for k in &mut r.remaining {
                     *k -= usize::from(*k > i);
                 }
-                r.helia_used = true;
+                r.helia_used.push(host);
                 // A replaced card never became an access. Neither the index
                 // nor first-access effects advance when this happens.
                 r.total = r.total.saturating_sub(1);
-                crate::run::next(g)
+                offer_archives(g, None, remaining)
             }
             Self::Order(mut remaining) => {
                 let slot = a.rig.unwrap();
@@ -329,23 +357,47 @@ pub(super) fn cordyceps(g: &mut Game, slot: usize) {
 
 pub(crate) fn host(g: &mut Game, index: usize) -> Result<bool, &'static str> {
     let r = g.run.as_ref().unwrap();
-    if r.access_server() != "archives" || r.helia_used || index < r.roots.len() {
+    if r.access_server() != "archives" || index < r.roots.len() {
         return Ok(false);
     }
-    let mut tools = g
+    let slots: Vec<_> = g
         .rig
         .pieces
         .iter()
         .enumerate()
-        .filter(|(_, p)| card(p.id).id == "heliamphora");
-    let Some((host, _)) = tools.next() else {
+        .filter_map(|(i, p)| {
+            (card(p.id).id == "heliamphora" && !r.helia_used.contains(&i)).then_some(i)
+        })
+        .collect();
+    if slots.is_empty() {
         return Ok(false);
-    };
-    if tools.next().is_some() || r.flagship.is_some() {
-        return Err("Unsupported simultaneous Heliamphora triggers");
     }
-    Prompt::Archives { host, index }.open(g);
+    if r.flagship.is_some() {
+        return Err("Unsupported Heliamphora with Flagship");
+    }
+    offer_archives(g, Some(index), slots)?;
     Ok(true)
+}
+
+// Manual timing still orders the remaining matched copies after one hosts
+// the target. Their instructions no longer apply once it leaves Archives.
+fn offer_archives(
+    g: &mut Game,
+    index: Option<usize>,
+    slots: Vec<usize>,
+) -> Result<(), &'static str> {
+    match (index, slots.as_slice()) {
+        (Some(index), []) => return crate::run::choose_without_host(g, index),
+        (Some(index), &[host]) => Prompt::Archives {
+            host,
+            index,
+            remaining: Vec::new(),
+        },
+        (None, [] | [_]) => return crate::run::next(g),
+        _ => Prompt::ArchivesOrder { index, slots },
+    }
+    .open(g);
+    Ok(())
 }
 
 pub(crate) fn replace(g: &mut Game) -> Result<bool, &'static str> {
@@ -547,6 +599,54 @@ mod tests {
         assert_eq!(g.archives_public, vec![true, false, false, true]);
         assert_eq!(g.discard[0].last(), Some(&hedge));
         assert!(g.rig.pieces.is_empty());
+    }
+
+    #[test]
+    fn heliamphoras_offer_each_copy_once_per_card_and_host_once_per_breach() {
+        let mut g = test_game(Side::Runner, &["heliamphora"; 3], 4, 10);
+        let [hedge, ping, spin] = ["hedge_fund", "ping", "spin_doctor"].map(|s| id(s).unwrap());
+        for card in [hedge, ping, spin] {
+            play(&mut g);
+            g.archive(card, false);
+        }
+        run(&mut g, "archives");
+        let order = |g: &Game| {
+            let mut rows = Vec::new();
+            g.actions(&mut rows);
+            rows.iter()
+                .filter(|a| a.trigger == Some("beforeArchivesAccess"))
+                .filter_map(|a| a.rig)
+                .collect::<Vec<_>>()
+        };
+        pick(&mut g, |a| a.archives == Some(0));
+        assert_eq!(order(&g), [0, 1, 2]);
+        pick(&mut g, |a| a.rig == Some(1));
+        let mut decline = g.clone();
+        pick(&mut decline, |a| a.answer == Some(false));
+        assert_eq!(order(&decline), [0, 2]);
+        pick(&mut decline, |a| a.rig == Some(2));
+        for _ in 0..2 {
+            pick(&mut decline, |a| a.answer == Some(false));
+        }
+        assert_eq!(decline.run.as_ref().unwrap().focused(&decline), Some(hedge));
+        pick(&mut decline, |a| a.access == Some("leave"));
+        pick(&mut decline, |a| a.archives == Some(1));
+        assert_eq!(order(&decline), [0, 1, 2]);
+
+        pick(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.rig.pieces[1].extra_hosts, [hedge]);
+        assert_eq!(order(&g), [0, 2]);
+        // The two remaining triggers cannot take a card that already left
+        // Archives. Both copies are still offered on the next card.
+        pick(&mut g, |a| a.rig == Some(0));
+        pick(&mut g, |a| a.archives == Some(0));
+        assert_eq!(order(&g), [0, 2]);
+        pick(&mut g, |a| a.rig == Some(2));
+        pick(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.rig.pieces[2].extra_hosts, [ping]);
+        pick(&mut g, |a| a.answer == Some(false));
+        let run = g.run.as_ref().unwrap();
+        assert_eq!((run.index, run.total, run.focused(&g)), (1, 1, Some(spin)));
     }
 
     #[test]

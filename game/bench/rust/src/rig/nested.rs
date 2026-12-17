@@ -5,6 +5,7 @@ use super::*;
 #[derive(Clone, Copy, Debug)]
 enum AfterMemory {
     Knickknack(i16),
+    CorpAction,
     Operation,
     Encounter,
     Upkeep,
@@ -441,6 +442,10 @@ pub(crate) fn operation_memory(g: &mut Game) -> Result<(), &'static str> {
     free_memory(g, AfterMemory::Operation)
 }
 
+pub(super) fn corp_memory(g: &mut Game) -> Result<(), &'static str> {
+    free_memory(g, AfterMemory::CorpAction)
+}
+
 pub(super) fn upkeep_memory(g: &mut Game) -> Result<(), &'static str> {
     if g.rig.nested.resume.is_some() || !g.rig.ending_turn {
         return Err("Unsupported nested upkeep memory selection");
@@ -812,6 +817,13 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             if matches!(after, AfterMemory::Upkeep) {
                 return super::companions::resume(g);
             }
+            if matches!(after, AfterMemory::CorpAction) {
+                // Rotary is a Corp action on an installed Runner card. No
+                // operation needs to leave play after the Runner makes room.
+                g.side = Side::Corp;
+                g.phase = Phase::Response;
+                return Ok(());
+            }
             let AfterMemory::Knickknack(printed) = after else {
                 crate::effects::finish(g);
                 return Ok(());
@@ -1076,6 +1088,41 @@ mod tests {
         let mut dst = vec![];
         Encoder::default().encode(g, &[], &menu(g), None, &mut dst);
         dst
+    }
+
+    #[test]
+    fn rotary_loss_at_capacity_requires_a_runner_trash_before_corp_priority() {
+        let mut runner = test_game(
+            Side::Runner,
+            &["rotary", "stargate", "leech", "stargate"],
+            5,
+            50,
+        );
+        for _ in 0..4 {
+            install_first(&mut runner);
+            if runner.phase == Phase::Program {
+                pick(&mut runner, |a| a.mode == Some("decline"));
+            }
+            pass(&mut runner);
+            pass(&mut runner);
+        }
+        let mut g = test_game(Side::Corp, &[], 3, 2);
+        g.rig = runner.rig;
+        g.tags = 1;
+        assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 5));
+        pick(&mut g, |a| a.kind == "ability" && a.rig == Some(0));
+        assert_eq!((g.clicks[0], g.credits[0]), (2, 0));
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::RigChoice));
+        assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 4));
+        assert_eq!(g.discard[1], [id("rotary").unwrap()]);
+        assert_eq!(focus(&g), Value::Null);
+        assert_eq!(menu(&g).len(), 3);
+        // Choosing the second Stargate is legal even though one MU would suffice.
+        pick(&mut g, |a| a.rig == Some(2) && a.purpose == Some("trash"));
+        assert_eq!(g.rig.pieces[1].id, id("leech").unwrap());
+        assert_eq!(g.rig.memory(), 3);
+        assert_eq!(g.rig.trashed_own, None);
+        assert_eq!((g.side, g.phase), (Side::Corp, Phase::Response));
     }
 
     #[test]

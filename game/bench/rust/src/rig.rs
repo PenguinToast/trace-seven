@@ -1484,12 +1484,13 @@ pub(crate) fn trash_rotary(g: &mut Game, a: Action) -> Result<(), &'static str> 
     {
         return Err("Invalid Rotary ability");
     }
-    if g.rig.memory() >= g.rig.max_memory() {
-        return Err("Unsupported memory review after Rotary");
-    }
     g.credits[0] -= 2;
     g.clicks[0] -= 1;
-    crate::servers::roots::corp_trash(g, slot)
+    crate::servers::roots::corp_trash(g, slot)?;
+    if g.rig.memory() > g.rig.max_memory() {
+        nested::corp_memory(g)?;
+    }
+    Ok(())
 }
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
@@ -3004,7 +3005,7 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
         if i < r.displaced_boosts.len() {
             r.displaced_boosts.remove(i);
         }
-        r.no_break.retain_mut(|slot| {
+        let rebase = |slot: &mut usize| {
             if *slot == i {
                 return false;
             }
@@ -3012,7 +3013,9 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
                 *slot -= 1;
             }
             true
-        });
+        };
+        r.no_break.retain_mut(rebase);
+        r.helia_used.retain_mut(rebase);
     }
     let piece = g.rig.pieces.remove(i);
     if let Some(n) = &mut g.rig.score_eligible
