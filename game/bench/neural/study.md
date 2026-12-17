@@ -831,3 +831,7 @@ python -B bench/neural/profile_trial.py .neural/profiles-a --runtime $env:BUN --
 ```
 
 This measures how the existing weights tolerate a changed representation. Newly trained players may rank differently. To study adaptation, `distill.py`, `timing.py` and `input_probe.py` accept `--live-ice`. With `--forced-passes` on input replay or distillation, keep the teacher on its original decision clock. Never feed a hidden target into either policy. The teacher-free lineage may use only its own earlier policy for self-distillation.
+
+Manual development panels now use the same 6,000-step budget as native play for both seats, opponents and controls. The log records that budget. Keep the earlier 3,000-step limit on ordinary panels. Scorecards reject a capped result whose recorded budget differs from the panel or a cap on any control or confirmation game. The existing 0.5% ceiling on capped development games still applies.
+
+The first 24-deal comparison stopped at the compact 2 Scratch panel. One of 192 live games hit 3,000 steps. A single-worker diagnostic replay on deal 7 with Medium as Corp reached deck exhaustion on turn 29 after 3,601 steps. The Runner used 31 of 32 clicks on turns 21 through 28 to run Archives. Access and ordering prompts consumed 1,503 of the first 3,000 steps. The diagnostic result is separate from the comparison. Rerun the **whole** experiment in a fresh folder with the same `--deals profiles-a` and new shared controls.

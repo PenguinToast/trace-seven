@@ -62,6 +62,10 @@ def run(args):
               '--runtime', args.runtime, '--groups', str(args.groups)]
     common += ['--control-cache', str(args.control_cache or folder.parent / 'controls')]
     common += ['--temperature', str(args.temperature)]
+    # Manual windows can multiply the number of legal decisions per turn.
+    # Match the native policy horizon across the whole development panel.
+    if args.manual and not confirm:
+        common += ['--max-steps', '6000']
     if args.search:
         common += ['--search', str(args.search)]
     if args.refine_worlds:
