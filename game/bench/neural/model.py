@@ -99,7 +99,7 @@ class Block(nn.Module):
         self.norm = nn.LayerNorm(w)
         self.ff = nn.Sequential(nn.LayerNorm(w), nn.Linear(w, 4 * w), nn.GELU(), nn.Linear(4 * w, w))
 
-    def forward(self, x, source=None, valid=None):
+    def forward(self, x, source=None, valid=None, readout_index=None):
         def heads(t):
             return t.unflatten(-1, (8, -1)).transpose(1, 2)
         q = self.norm(x)
@@ -107,6 +107,10 @@ class Block(nn.Module):
         mask = None if valid is None else valid[:, None, None, :]
         result = F.scaled_dot_product_attention(heads(self.query(q)), heads(k), heads(v), mask)
         x = x + self.out(result.transpose(1, 2).flatten(2))
+        # Only the final readout has independent move queries. Preserve the
+        # full attention shapes and omit padding from its pointwise layers.
+        if readout_index is not None:
+            x = x.flatten(0, 1).index_select(0, readout_index)
         return x + self.ff(x)
 
 
@@ -218,7 +222,8 @@ class Policy(nn.Module):
                                messages * (destination > 0).unsqueeze(-1))
         return self.local_norm(pieces + self.receive(inbox))
 
-    def forward(self, state, board, actions, hidden, selected=None, detach_belief=False, return_chosen=False):
+    def forward(self, state, board, actions, hidden, selected=None, detach_belief=False, return_chosen=False,
+                *, compute_belief=True, readout_layout=None):
         # No positional embeddings on sets. Preserve actual ice and deck
         # positions explicitly. A zero pointer is a missing source or target.
         side = state[:, :1].long()
@@ -264,8 +269,13 @@ class Policy(nn.Module):
         context = self.context(torch.cat([current, past.reshape(n, self.width)], 1))
         if not self.linked:
             moves = moves + self.source(source) + self.target(target)
-        readout = self.readout(moves + context[:, None], z)
+        index = readout_layout[0] if readout_layout is not None else None
+        readout = self.readout(moves + context[:, None], z, readout_index=index)
         scores = self.policy(readout)
+        if index is not None:
+            # Restore only the two scores, not the wide move representations.
+            dense = scores.new_zeros((n * actions.size(1), 2))
+            scores = dense.index_copy_(0, index, scores).view(n, -1, 2)
         logits = scores.gather(2, side[:, None].expand(-1, scores.size(1), -1)).squeeze(2).float()
         if self.routes is not None:
             logits = logits + self.routes(state, board, actions)
@@ -278,14 +288,17 @@ class Policy(nn.Module):
             counts.scatter_add_(1, kinds, torch.ones_like(kinds))
             logits = logits - balance * counts.gather(1, kinds).float().log()
         value = self.value(context).gather(1, side).squeeze(1).float()
-        features = pieces + context[:, None]
-        belief = self.belief(features.detach() if detach_belief else features).squeeze(2).float()
+        belief = None
+        if compute_belief:
+            features = pieces + context[:, None]
+            belief = self.belief(features.detach() if detach_belief else features).squeeze(2).float()
         prediction = logits.masked_fill(~legal, -torch.inf), value, belief, final[0].float()
         if selected is None:
             return prediction
         # Training only. The recorded action indexes a finished representation.
         # It can never alter the policy, value, beliefs or recurrent state.
-        chosen = readout[torch.arange(n, device=state.device), selected]
+        chosen = (readout[torch.arange(n, device=state.device), selected] if readout_layout is None else
+                  readout.index_select(0, readout_layout[1] + selected))
         output = (*prediction, self.effects(chosen).float())
         return (*output, chosen) if return_chosen else output
 

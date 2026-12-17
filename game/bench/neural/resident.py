@@ -10,7 +10,7 @@ from model import STATE
 
 
 class Resident:
-    def __init__(self, sequences, spec, length, device):
+    def __init__(self, sequences, spec, length, device, *, beliefs=True, pack_readout=False):
         if not sequences or length < 1 or len({id(s) for s in sequences}) != len(sequences):
             raise ValueError('Expected distinct seat trajectories and a positive block length')
         self.device, self.length = torch.device(device), length
@@ -50,14 +50,15 @@ class Resident:
                     states[pos+j] = row[4:4+STATE]
                     boards.append(row[4+STATE:m])
                     actions.append(row[m:m+a*width_a])
-                    labels.append(row[-b:])
+                    if beliefs:
+                        labels.append(row[-b:])
+                        labeled = labeled or row[-b:].max() >= 0
                     # Following state crosses a block boundary but never a seat.
                     after = pos+j+1 if j+1 < n else size
                     info[pos+j] = (b_offset, b, a_offset, a, answer, after)
                     b_offset += b
                     a_offset += a
                     max_b, max_a = max(max_b, b), max(max_a, a)
-                    labeled = labeled or row[-b:].max() >= 0
                 self.shapes.append((max_b, max_a, labeled, stop-start))
             dst = targets[pos:pos+n]
             dst[:, 0], dst[:, 1] = seq.returns, 1.
@@ -70,7 +71,10 @@ class Resident:
             return transfer(data.reshape(-1, width))
         self.board = table(boards, width_b)
         self.actions = table(actions, width_a)
-        self.labels = table(labels, 1, -1).flatten()
+        self.labels = table(labels, 1, -1).flatten() if beliefs else None
+        # Keep counts on the host so the gather never synchronizes CUDA to
+        # discover a ragged output size. Include repeated short-tail rows.
+        self._counts = info[indices, 3] if pack_readout else None
         self.info, self.targets, self.states = map(transfer, (info, targets, states))
         self.rows = transfer(indices)
         self.hidden = transfer(np.stack(hidden))
@@ -78,9 +82,23 @@ class Resident:
         self.apos = torch.arange(max(s[1] for s in self.shapes), device=self.device)
         self.valid = transfer((np.arange(length) < np.array([s[3] for s in self.shapes])[:, None]))
 
+    def readout_layout(self, blocks, width):
+        if self._counts is None:
+            return None
+        ids = [self.index[id(s), start] for s, start in blocks]
+        counts = self._counts[ids].ravel()
+        index = np.flatnonzero(np.arange(width) < counts[:, None])
+        # The recorded choice is local to each real menu. Prefix offsets
+        # keep even singletons available for the next-state prediction.
+        starts = np.cumsum(counts) - counts
+        data = torch.from_numpy(np.concatenate((index, starts))).to(self.device, non_blocking=True)
+        return data[:len(index)], data[len(index):]
+
     def gather(self, blocks, length, beliefs):
         if length != self.length:
             raise ValueError('Changed PPO block length')
+        if beliefs and self.labels is None:
+            raise ValueError('Belief labels were not staged')
         ids = [self.index[id(s), start] for s, start in blocks]
         b, a, labeled, _ = map(max, zip(*(self.shapes[i] for i in ids)))
         ix = torch.as_tensor(ids, device=self.device)
