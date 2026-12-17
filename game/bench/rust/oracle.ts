@@ -1,0 +1,208 @@
+/**
+ * Offline differential traces. The seed, chance tape and referee state are
+ * privileged test data. Only view and actions describe the acting seat.
+ *
+ * node --experimental-strip-types bench/rust/oracle.ts --mode economy --pool starter --games 4
+ * node --experimental-strip-types bench/rust/oracle.ts --mode runs --pool starter --games 2
+ * node --experimental-strip-types bench/rust/oracle.ts --mode random --pool varied --seed audit --limit 6000
+ * --decks PATH (or - for stdin) accepts [corp,runner] or {corp,runner} registered deck objects.
+ */
+import { createHmac } from 'node:crypto'
+import { once } from 'node:events'
+import { readFileSync } from 'node:fs'
+import { parseArgs } from 'node:util'
+import { cards, validate, type Deck } from '../../catalog.ts'
+import { Match } from '../../engine.ts'
+import { canPair } from '../../lists.ts'
+import type { Action, Face, Player, View } from '../../types.ts'
+import { matchups } from '../neural/decks.ts'
+
+type Pair = [Deck, Deck]
+type Mode = 'economy' | 'runs' | 'random'
+type Options = { seed: string; index: number; mode: Mode; limit: number }
+const id = (f: Face) => f.id ?? null
+
+function catalog(corp: Deck, runner: Deck) {
+  const ids = new Set([corp.identity, runner.identity, ...Object.keys(corp.cards), ...Object.keys(runner.cards)])
+  return Object.fromEntries([...ids].sort().map(key => {
+    const { side, type, subtypes, faction, cost, strength, advancement, points, memory, trash, link, unique } = cards[key]
+    return [key, { side, type, subtypes, faction, cost, strength, advancement, points, memory, trash, link, unique }]
+  }))
+}
+
+function player(p: Player) {
+  return {
+    identity: id(p.identity), credits: p.credits, clicks: p.clicks, points: p.points, goal: p.goal,
+    handSize: p.handSize, tags: p.tags ?? 0, badPub: p.badPub ?? 0, memory: p.memory, maxMemory: p.maxMemory,
+    hand: p.hand.map(id), deck: p.deckOrder ?? p.deck, discard: p.discard.map(id),
+    scored: p.scored.map(id), other: p.other.map(id),
+  }
+}
+
+function piece(f: Face): object {
+  return {
+    id: id(f), seenId: f.seenId, rezzed: f.rezzed, facedown: f.facedown, counters: f.counters,
+    strength: f.strength, advancement: f.advancement, face: f.face, hosted: f.hosted?.map(piece),
+    subs: f.subs?.map(s => [Number(s.broken), Number(s.fired)]),
+  }
+}
+
+function board(v: View) {
+  return {
+    turn: v.turn, active: v.active, corp: player(v.corp), runner: player(v.runner),
+    servers: v.servers.map(s => ({ id: s.id, ice: s.ice.map(piece), root: s.root.map(piece) })),
+    rig: v.rig.map(piece),
+    run: v.run && { server: v.run.server, phase: v.run.phase, position: v.run.position, credits: v.run.credits },
+  }
+}
+
+function referee(g: Match) {
+  const state = board(g.project('omni', false, false))
+  return { ...state, corp: { ...state.corp, core: g.corp.core }, runner: { ...state.runner, core: g.runner.core },
+    serial: g.serial, goal: g.goal, randomIndex: g['randomIndex'] }
+}
+
+// Resolve references only inside the projection. Pile and board indices
+// are zero-based. An unseen copy has no address outside its current menu.
+function legal(v: View) {
+  const paths = new Map<string, string>()
+  function visit(list: Face[], path: string) {
+    list.forEach((f, i) => {
+      const address = path + '.' + i
+      paths.set(f.uid, address)
+      if (f.hosted) visit(f.hosted, address + '.hosted')
+    })
+  }
+  for (const side of ['corp', 'runner'] as const) {
+    paths.set(v[side].identity.uid, side + '.identity')
+    for (const zone of ['hand', 'discard', 'other', 'scored'] as const)
+      visit(v[side][zone], side + '.' + zone)
+  }
+  for (const s of v.servers) {
+    visit(s.ice, s.id + '.ice')
+    visit(s.root, s.id + '.root')
+  }
+  visit(v.rig, 'rig')
+  const ref = (uid?: string) => uid ? paths.get(uid) : undefined
+  return v.actions.map(a => {
+    const hand = a.card ? v[v.side].hand.findIndex(f => f.uid === a.card) : -1
+    return {
+      kind: a.kind, id: a.id, hand: hand < 0 ? undefined : hand, card: ref(a.card), target: ref(a.target),
+      server: a.server, fixedServer: a.fixedServer, abilityIndex: a.abilityIndex, abilityMode: a.abilityMode,
+      mode: a.mode, answer: a.answer, access: a.access, accessSource: a.accessSource, accessCard: ref(a.accessUid),
+      pickPurpose: a.pickPurpose, deckPosition: a.deckPosition, subIndex: a.subIndex, dynamic: a.dynamic,
+      creditCost: a.creditCost, clickCost: a.clickCost, installCost: a.installCost, discardCount: a.discardCount,
+      breakCount: a.breakCount, boostCredits: a.boostCredits, trigger: a.trigger, triggerSubject: ref(a.triggerSubject),
+      label: a.label,
+    }
+  })
+}
+
+export function economy(v: View, index: number) {
+  const find = (kind: string) => v.actions.findIndex(a => a.kind === kind)
+  if (v.phase === 'mulligan') {
+    // Repeat all four combinations across consecutive deals.
+    const redraw = index % 4 === 1 || index % 4 === (v.side === 'corp' ? 2 : 3)
+    return find(redraw ? 'mulligan' : 'keep')
+  }
+  if (v.phase === 'action') {
+    const basic = find(v[v.side].clicks % 2 === 0 ? 'draw' : 'credit')
+    if (basic >= 0) return basic
+  }
+  // Play through ordinary response, discard and end-of-turn prompts.
+  for (const kind of ['continue', 'pass', 'end-turn', 'credit', 'draw']) {
+    const i = find(kind)
+    if (i >= 0) return i
+  }
+  const decline = v.actions.findIndex(a => a.answer === false || a.mode === 'decline')
+  return decline < 0 ? 0 : decline
+}
+
+const centrals = ['hq', 'rd', 'archives']
+export function runs(v: View, index: number, lastRunnerAction: number) {
+  if (v.side === 'runner' && v.phase === 'action' && v.turn !== lastRunnerAction) {
+    const server = centrals[(v.turn - 1) % centrals.length]
+    const run = v.actions.findIndex(a => a.kind === 'run' && a.server === server)
+    if (run >= 0) return run
+  }
+  // Breach Archives in offered order. Keep the rest of the board empty.
+  for (const access of ['steal', 'leave']) {
+    const pick = v.actions.findIndex(a => a.access === access)
+    if (pick >= 0) return pick
+  }
+  const first = v.actions.findIndex(a => a.pickPurpose === 'access')
+  return first >= 0 ? first : economy(v, index)
+}
+
+export function randomChoice(seed: string, step: number, actions: Action[]) {
+  // Independent of the game random stream, including at forced prompts.
+  const word = createHmac('sha256', seed).update('oracle-choice/' + step).digest().readUInt32LE(0)
+  return Math.floor(word / 2 ** 32 * actions.length)
+}
+
+export function* trace([corp, runner]: Pair, options: Options) {
+  const { index, mode, limit } = options
+  const seed = options.seed + '/' + index
+  const chance: [number, number][] = []
+  // Opening shuffles happen inside the base constructor, before subclass
+  // fields could initialize. Capture real engine draws in a per-game closure.
+  class RecordedMatch extends Match {
+    override random(n: number, visible = true) {
+      const value = super.random(n, visible)
+      chance.push([n, value])
+      return value
+    }
+  }
+  const timing = { corp: { manualWindows: true }, runner: { manualWindows: true } }
+  const game = new RecordedMatch(seed, corp, runner, undefined, undefined, false,
+    corp.format === runner.format ? corp.format : undefined, timing, 'headless')
+  yield { type: 'game' as const, version: 1, index, seed, mode, corp, runner, catalog: catalog(corp, runner) }
+  let step = 0, lastRunnerAction = -1
+  while (!game.winner && step < limit) {
+    const side = game.actingSeat, v = game.project(side)
+    const choice = mode === 'random' ? randomChoice(seed, step, v.actions) :
+      mode === 'runs' ? runs(v, index, lastRunnerAction) : economy(v, index)
+    if (side === 'runner' && v.phase === 'action') lastRunnerAction = v.turn
+    const action = v.actions[choice]
+    if (!action) throw Error('No legal selection for ' + seed + ' at step ' + step)
+    const view = { ...board(v), side, focus: v.focus && piece(v.focus), accessing: v.accessing, prompt: v.prompt }
+    yield { type: 'step' as const, step, side, phase: v.phase, window: v.window ?? null,
+      state: referee(game), view, actions: legal(v), choice, chance: chance.splice(0) }
+    game.apply(side, action.key)
+    step++
+  }
+  yield { type: 'end' as const, step, winner: game.winner ?? null, reason: game.reason ?? null,
+    winCondition: game.winCondition ?? null, truncated: !game.winner, state: referee(game), chance: chance.splice(0) }
+}
+
+function custom(path: string): Pair {
+  const data = JSON.parse(readFileSync(path === '-' ? 0 : path, 'utf8'))
+  const [corp, runner] = Array.isArray(data) ? data : [data.corp, data.runner]
+  if (corp?.side !== 'corp' || runner?.side !== 'runner' || !canPair(corp, runner) ||
+      validate(corp).length || validate(runner).length) throw Error('Expected two compatible registered decklists')
+  return [corp, runner]
+}
+
+async function main() {
+  const { values } = parseArgs({ options: {
+    games: { type: 'string', default: '1' }, seed: { type: 'string', default: 'oracle' },
+    pool: { type: 'string', default: 'starter' }, mode: { type: 'string', default: 'economy' },
+    limit: { type: 'string', default: '6000' }, start: { type: 'string', default: '0' },
+    decks: { type: 'string' },
+  } })
+  const { pool, mode, seed } = values
+  const start = Number(values.start), games = Number(values.games), limit = Number(values.limit)
+  if (![start, games, limit, start + games].every(Number.isSafeInteger) || start < 0 || games < 1 || limit < 1)
+    throw Error('Expected nonnegative --start and positive --games and --limit')
+  if (mode !== 'economy' && mode !== 'runs' && mode !== 'random') throw Error('Expected --mode economy, runs or random')
+  if (pool !== 'starter' && pool !== 'varied' && pool !== 'standard') throw Error('Unknown pool')
+  const fixed = values.decks ? custom(values.decks) : undefined
+  const width = fixed ? 1 : matchups(pool).length
+  for (let index = start; index < start + games; index++) {
+    const pair = fixed ?? matchups(pool, Math.floor(index / width))[index % width]
+    for (const event of trace(pair, { seed, index, mode, limit }))
+      if (!process.stdout.write(JSON.stringify(event) + '\n')) await once(process.stdout, 'drain')
+  }
+}
+
+if (import.meta.main) await main()

@@ -1,0 +1,466 @@
+//! Manual-priority movement and ordinary central-server breaches.
+use crate::catalog::{Kind, Side, card};
+use crate::deal::CardId;
+use crate::game::{Action, Game, Phase};
+
+#[derive(Clone, Debug, Default)]
+pub struct Run {
+    pub server: &'static str,
+    pub position: usize,
+    pub credits: i16,
+    pub slot: Option<usize>,
+    pub remaining: Vec<usize>,
+    pub total: usize,
+    pub index: usize,
+    pub encounter: Option<crate::encounter::Encounter>,
+    pub root: bool,
+    roots: Vec<usize>,
+    central: usize,
+    hidden: Vec<usize>,
+    stolen: bool,
+    amaze: bool,
+}
+
+impl Run {
+    pub fn seen_hq(&self, i: usize) -> bool {
+        !self.hidden.contains(&i)
+    }
+    pub fn focused(&self, g: &Game) -> Option<CardId> {
+        let i = self.slot?;
+        if self.root {
+            return g.servers.get((self.server, false, i)).map(|p| p.id);
+        }
+        match self.server {
+            "hq" => g.deal.corp.hand.get(i).copied(),
+            "rd" => g.deal.corp.deck.get(i).copied(),
+            _ => g.discard[0].get(i).copied(),
+        }
+    }
+}
+
+pub fn initiate(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let server = a.server.ok_or("Missing run target")?;
+    let s = g
+        .servers
+        .iter()
+        .find(|s| s.id == server)
+        .ok_or("Unknown server")?;
+    let position = s.ice.len();
+    let credits = if g.resolving.is_some_and(|id| card(id).id == "overclock") {
+        5
+    } else {
+        0
+    };
+    if g.resolving.is_none() {
+        g.clicks[1] -= 1;
+    }
+    g.rig.note_run(server);
+    g.run = Some(Run {
+        server,
+        position,
+        credits,
+        ..Run::default()
+    });
+    g.phase = Phase::Initiation;
+    Ok(())
+}
+
+pub(crate) fn finish(g: &mut Game) {
+    if let Some(r) = &mut g.run {
+        r.credits = 0;
+    }
+    if crate::rig::run_end(g) {
+        return;
+    }
+    if g.run.as_ref().is_some_and(|r| r.amaze && r.stolen) {
+        g.tags += 2;
+    }
+    crate::breakers::finish(g);
+    g.run = None;
+    crate::effects::finish(g);
+}
+
+fn choose(g: &mut Game, index: usize) {
+    let r = g.run.as_mut().unwrap();
+    let mut damage = 0;
+    r.root = index < r.roots.len();
+    r.slot = Some(if r.root {
+        let i = r.roots.remove(index);
+        let p = g.servers.get_mut((r.server, false, i)).unwrap();
+        p.seen = true;
+        if card(p.id).id == "urtica_cipher" {
+            damage = 2 + usize::from(p.advancement);
+        }
+        i
+    } else if r.server == "archives" {
+        r.remaining.remove(index - r.roots.len())
+    } else {
+        r.central -= 1;
+        let i = if r.server == "hq" {
+            if let Some(trace) = &mut g.samples {
+                trace.push(r.hidden.len())
+            }
+            g.deal.chance.random(r.hidden.len())
+        } else {
+            0
+        };
+        r.hidden.remove(i)
+    });
+    r.index += 1;
+    g.phase = Phase::Access;
+    if damage != 0 {
+        crate::encounter::damage(g, damage);
+    }
+}
+
+pub(crate) fn next(g: &mut Game) {
+    let r = g.run.as_mut().unwrap();
+    r.slot = None;
+    match r.remaining.len() + r.roots.len() + usize::from(r.central > 0) {
+        0 => finish(g),
+        1 => choose(g, 0),
+        _ => g.phase = Phase::SelectAccess,
+    }
+}
+
+fn breach(g: &mut Game) -> Result<(), &'static str> {
+    let server = g.run.as_ref().unwrap().server;
+    let s = g.servers.iter().find(|s| s.id == server).unwrap();
+    if g.phase != Phase::Toll {
+        let tolls = s
+            .root
+            .iter()
+            .filter(|p| p.rezzed && card(p.id).id == "manegarm_skunkworks")
+            .count();
+        if tolls > 1 {
+            return Err("Unsupported multiple tolls");
+        }
+        if tolls == 1 {
+            g.phase = Phase::Toll;
+            return Ok(());
+        }
+    }
+    let r = g.run.as_mut().unwrap();
+    r.roots.extend(0..s.root.len());
+    r.amaze = s
+        .root
+        .iter()
+        .any(|p| p.rezzed && card(p.id).id == "amaze_amusements");
+    let mut n = 1 + g.rig.bonus_access();
+    if g.resolving.is_some_and(|id| card(id).id == "jailbreak") {
+        n += 1;
+    }
+    if server == "hq"
+        && !g.rig.hq_success()
+        && g.rig
+            .pieces
+            .iter()
+            .any(|p| card(p.id).id == "docklands_pass")
+    {
+        n += 1
+    }
+    g.run.as_mut().unwrap().central = n;
+    g.success = true;
+    crate::rig::success(g, server)?;
+    if g.phase == Phase::Trigger {
+        return Ok(());
+    }
+    after_success(g)
+}
+
+pub(crate) fn after_success(g: &mut Game) -> Result<(), &'static str> {
+    let r = g.run.as_mut().unwrap();
+    let n = r.central;
+    match r.server {
+        "hq" => r.hidden.extend(0..g.deal.corp.hand.len()),
+        "rd" => r.hidden.extend(0..g.deal.corp.deck.len().min(n)),
+        "archives" => {
+            g.archives_public.fill(true);
+            r.remaining.extend(0..g.discard[0].len());
+        }
+        _ => {}
+    }
+    r.central = r.hidden.len().min(n);
+    r.total = r.remaining.len() + r.roots.len() + r.central;
+    next(g);
+    Ok(())
+}
+
+pub fn options(g: &Game, out: &mut Vec<Action>) {
+    let r = g.run.as_ref().unwrap();
+    let choice = Action {
+        kind: "choice",
+        ..Action::default()
+    };
+    match g.phase {
+        Phase::Toll => {
+            let choice = Action {
+                purpose: Some("mode"),
+                ..choice
+            };
+            out.push(Action {
+                mode: Some("end"),
+                ..choice
+            });
+            if g.clicks[1] >= 2 {
+                out.push(Action {
+                    mode: Some("click"),
+                    click_cost: Some(2),
+                    ..choice
+                });
+            }
+            if g.credits[1] + r.credits >= 5 {
+                out.push(Action {
+                    mode: Some("pay"),
+                    credit_cost: Some(5),
+                    ..choice
+                });
+            }
+        }
+        Phase::ApproachIce | Phase::Inward => crate::approach::options(g, out),
+        Phase::Funding => {
+            let cost = i16::from(card(r.focused(g).unwrap()).trash.unwrap());
+            for n in ((cost - g.credits[1]).max(0)..=cost.min(r.credits)).rev() {
+                out.push(Action {
+                    contribution: Some(n),
+                    ..choice
+                });
+            }
+        }
+        Phase::SelectAccess => {
+            let choice = Action {
+                purpose: Some("access"),
+                ..choice
+            };
+            for &i in &r.roots {
+                let site = (r.server, false, i);
+                let p = g.servers.get(site).unwrap();
+                out.push(Action {
+                    id: p.rezzed.then_some(p.id),
+                    site: Some(site),
+                    ..choice
+                });
+            }
+            for &i in &r.remaining {
+                out.push(Action {
+                    id: Some(g.discard[0][i]),
+                    archives: Some(i),
+                    ..choice
+                });
+            }
+            if r.central > 0 {
+                out.push(choice)
+            }
+        }
+        Phase::Access => {
+            let p = card(r.focused(g).unwrap());
+            if p.kind == Kind::Agenda {
+                out.push(Action {
+                    access: Some("steal"),
+                    credit_cost: Some(0),
+                    ..choice
+                });
+            } else {
+                out.push(Action {
+                    access: Some("leave"),
+                    ..choice
+                });
+                if (r.root || r.server != "archives")
+                    && let Some(price) = p.trash
+                    && g.credits[1] + r.credits >= price as i16
+                {
+                    out.push(Action {
+                        access: Some("trash"),
+                        credit_cost: Some(price as i16),
+                        ..choice
+                    });
+                }
+            }
+        }
+        _ => {
+            if matches!(g.phase, Phase::Initiation | Phase::ApproachServer) {
+                crate::corp::options(g, out);
+            }
+            if g.phase != Phase::Jack {
+                crate::rig::priority(g, out);
+            }
+            out.push(Action {
+                kind: "continue",
+                ..Action::default()
+            });
+            if g.phase == Phase::Jack {
+                out.push(Action {
+                    kind: "jack-out",
+                    ..Action::default()
+                });
+            }
+        }
+    }
+}
+
+fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
+    let r = g.run.as_ref().unwrap();
+    let i = r.slot.ok_or("Missing access")?;
+    let id = r.focused(g).ok_or("Invalid access")?;
+    let p = card(id);
+    let steal = match action.access {
+        Some("leave") if p.kind != Kind::Agenda => {
+            next(g);
+            return Ok(());
+        }
+        Some("steal") if p.kind == Kind::Agenda => {
+            if !matches!(
+                p.id.as_str(),
+                "superconducting_hub"
+                    | "offworld_office"
+                    | "orbital_superiority"
+                    | "send_a_message"
+            ) {
+                return Err("Unsupported agenda on access");
+            }
+            true
+        }
+        Some("trash") if p.trash.is_some() && (r.root || r.server != "archives") => {
+            let cost = i16::from(p.trash.unwrap());
+            if cost > g.credits[1] + r.credits {
+                return Err("Cannot afford trash");
+            }
+            if r.credits > 0 && g.credits[1] > 0 && action.contribution.is_none() {
+                g.phase = Phase::Funding;
+                return Ok(());
+            }
+            let n = action.contribution.unwrap_or(cost.min(r.credits));
+            g.credits[1] -= cost - n;
+            false
+        }
+        _ => return Err("Invalid access action"),
+    };
+    let r = g.run.as_mut().unwrap();
+    if let Some(n) = action.contribution {
+        r.credits -= n
+    } else if !steal {
+        r.credits = (r.credits - i16::from(p.trash.unwrap())).max(0)
+    }
+    let shifted = if r.root {
+        let terminal = steal && g.points[1] + p.points.unwrap() as u8 >= g.goals[1];
+        g.servers.remove_root((r.server, false, i), !terminal);
+        &mut r.roots
+    } else {
+        match r.server {
+            "hq" => {
+                g.deal.corp.hand.remove(i);
+                &mut r.hidden
+            }
+            "rd" => {
+                g.deal.corp.deck.remove(i);
+                &mut r.hidden
+            }
+            _ => {
+                g.discard[0].remove(i);
+                g.archives_public.remove(i);
+                &mut r.remaining
+            }
+        }
+    };
+    for j in shifted {
+        if *j > i {
+            *j -= 1;
+        }
+    }
+    if steal {
+        r.stolen = true;
+        g.rig.stole = true;
+        g.scored[1].push(id);
+        g.points[1] += p.points.unwrap() as u8;
+        if g.points[1] >= g.goals[1] {
+            g.phase = Phase::Finished;
+            g.winner = Some(Side::Runner);
+            g.reason = Some("points");
+            return Ok(());
+        }
+        if crate::corp::on_steal(g, id) {
+            return Ok(());
+        }
+    } else {
+        if r.server == "archives" && r.root {
+            // A trashed upgrade enters Archives during this very breach.
+            // Its new zone makes it an additional access.
+            r.remaining.push(g.discard[0].len());
+            r.total += 1;
+        }
+        g.rig.trashed = true;
+        g.archive(id, true)
+    }
+    next(g);
+    Ok(())
+}
+
+pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    match (g.phase, a.kind) {
+        (Phase::Toll, "choice") => {
+            match a.mode {
+                Some("end") => {
+                    finish(g);
+                    return Ok(());
+                }
+                Some("click") => g.clicks[1] -= 2,
+                Some("pay") => {
+                    let run = g.run.as_mut().unwrap();
+                    if run.credits > 0 && g.credits[1] > 0 {
+                        return Err("Unsupported split toll payment");
+                    }
+                    let from_run = run.credits.min(5);
+                    run.credits -= from_run;
+                    g.credits[1] -= 5 - from_run;
+                }
+                _ => return Err("Invalid toll choice"),
+            }
+            return breach(g);
+        }
+        (Phase::ApproachIce | Phase::Inward, _) => return crate::approach::apply(g, a),
+        (Phase::Funding, "choice") => {
+            return access(
+                g,
+                Action {
+                    access: Some("trash"),
+                    ..a
+                },
+            );
+        }
+        (Phase::SelectAccess, "choice") => {
+            let r = g.run.as_ref().unwrap();
+            let index = if let Some((_, _, slot)) = a.site {
+                r.roots
+                    .iter()
+                    .position(|&i| i == slot)
+                    .ok_or("Invalid root selection")?
+            } else if let Some(slot) = a.archives {
+                r.roots.len()
+                    + r.remaining
+                        .iter()
+                        .position(|&i| i == slot)
+                        .ok_or("Invalid Archives selection")?
+            } else {
+                r.roots.len() + r.remaining.len()
+            };
+            choose(g, index);
+        }
+        (Phase::Access, "choice") => return access(g, a),
+        (Phase::Jack, "jack-out") => finish(g),
+        (Phase::Jack, "continue") => crate::approach::inward(g),
+        (Phase::Initiation | Phase::Movement | Phase::ApproachServer, "continue") => {
+            g.side = g.side.other();
+            g.passed = !g.passed;
+            if !g.passed {
+                g.side = Side::Runner;
+                match g.phase {
+                    Phase::Initiation => crate::approach::start(g),
+                    Phase::Movement => g.phase = Phase::Jack,
+                    _ => breach(g)?,
+                }
+            }
+        }
+        _ => return Err("Illegal run action"),
+    }
+    Ok(())
+}

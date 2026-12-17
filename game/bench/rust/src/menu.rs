@@ -1,0 +1,245 @@
+//! Hand actions for the native manual simulator.
+//! Quotes never imply that resolution is supported.
+use crate::catalog::{Kind, Side, card};
+use crate::game::{Action, Game};
+
+fn available(g: &Game, name: &str, clicks: u8) -> bool {
+    match name {
+        // Only ordinary, hostable ice is supported by the native install path.
+        "chisel" | "botulus" | "tranquilizer" | "hush" | "flux_capacitor" | "monkeywrench"
+        | "saci" | "living_mural" | "pichacao" | "slap_vandal" | "physarum_entangler"
+        | "chromatophores" | "stowaway" => g.servers.ice_count() > 0,
+        // Additional costs require an installed card.
+        "isolation" | "sell_out" => g.rig.has_kind(Kind::Resource),
+        "spec_work" => g.rig.has_kind(Kind::Program),
+        "rejig" => g.rig.has_kind(Kind::Program) || g.rig.has_kind(Kind::Hardware),
+        "eye_for_an_eye" | "privileged_access" => g.tags == 0,
+        "shipment_from_vladisibirsk" => g.tags >= 2,
+        "retribution"
+        | "backroom_machinations"
+        | "trust_operation"
+        | "hypoxia"
+        | "end_of_the_line"
+        | "bigger_picture"
+        | "unleash" => g.tags > 0,
+        // Runner success remains relevant throughout the following Corp turn.
+        "public_trail" | "focus_group" | "scapenet" => g.success,
+        "complete_image" => g.success && g.points[1] >= 3,
+        "measured_response" => g.success && g.points[0].max(g.points[1]) >= 4,
+        "game_over" | "distributed_tracing" | "reprise" => g.rig.stole,
+        "oppo_research" | "active_policing" | "bring_them_home" => g.rig.stole || g.rig.trashed,
+        "time_bomb" => g.rig.successful_centrals != 0,
+        "deep_dive" | "chain_reaction" => g.rig.all_centrals(),
+        "digital_rights_management" => g.serial > 1 && !g.rig.hq_success(),
+        "myoshu" => false,
+        "moshing" => g.hand(Side::Runner).len() >= 4,
+        // No extra clicks or click-free actions in this subset.
+        "in_the_groove" => clicks == 4,
+        "petty_cash" => clicks == 3,
+        _ => true,
+    }
+}
+
+/// Append the hand portion of engine/actions.ts basics in physical copy order.
+/// A warning (e.g. Seamless Launch without targets) does not remove an option.
+pub fn hand_options(g: &Game, out: &mut Vec<Action>) {
+    let seat = g.side as usize;
+    let clicks = g.clicks[seat];
+    if clicks == 0 {
+        return;
+    }
+    let credits = g.credits[seat];
+    for (index, &id) in g.hand(g.side).iter().enumerate() {
+        let p = card(id);
+        let name = p.id.as_str();
+        let hand = Some(index);
+        // A printed hand ability precedes the install for the same copy.
+        // Expend quotes its price in the label and hides agenda titles.
+        if credits >= 1
+            && match name {
+                "slash_and_burn_agriculture"
+                | "eminent_domain"
+                | "tree_line"
+                | "descent"
+                | "tocsin" => true,
+                "angelique_garza_correa" => g.points[0].max(g.points[1]) >= 3,
+                _ => false,
+            }
+        {
+            out.push(Action {
+                kind: "expend",
+                id: (p.kind != Kind::Agenda).then_some(id),
+                hand,
+                ..Action::default()
+            });
+        }
+        if p.kind == Kind::Identity
+            || p.memory.is_some_and(|mu| mu > g.rig.max_memory())
+            || !available(g, name, clicks)
+        {
+            continue;
+        }
+        let mut play = Action {
+            kind: "play",
+            hand,
+            id: Some(id),
+            ..Action::default()
+        };
+        if g.side.is_corp() && p.kind != Kind::Operation {
+            crate::servers::quotes(g, play, out);
+            continue;
+        }
+        let subtype = |key: &str| p.subtypes.iter().any(|s| s == key);
+        if matches!(p.kind, Kind::Operation | Kind::Event) {
+            let cost = if subtype("double") {
+                2
+            } else if subtype("triple") {
+                3
+            } else {
+                1
+            };
+            if cost > clicks {
+                continue;
+            }
+            play.click_cost = (cost > 1).then_some(cost);
+            // IP Enforcement has a variable (null) quote and no minimum.
+            play.credit_cost = p.cost;
+            if name == "tailgate" {
+                let ice = g.servers.iter().next().unwrap().ice.len() as i16;
+                play.credit_cost = Some((p.cost.unwrap_or(0) - ice).max(0));
+            }
+        } else {
+            play.credit_cost = Some(crate::rig::price(g, id));
+        }
+        if play.credit_cost.unwrap_or(0) <= credits {
+            out.push(play);
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn test_game(side: Side, names: &[&str], clicks: u8, credits: i16) -> Game {
+    use crate::catalog::{Registration, id};
+    use std::collections::BTreeMap;
+    let lists: BTreeMap<String, Registration> =
+        serde_json::from_str(include_str!("../../../data/decks.json")).unwrap();
+    let corp = lists["boosted-corp"].expand(Side::Corp).unwrap();
+    let runner = lists["boosted-runner"].expand(Side::Runner).unwrap();
+    let mut g = Game::new("menu", &corp, &runner).unwrap();
+    g.active = side;
+    g.side = side;
+    g.phase = crate::game::Phase::Action;
+    g.serial = if side.is_corp() { 1 } else { 2 };
+    g.clicks[side as usize] = clicks;
+    g.credits[side as usize] = credits;
+    let cards = names.iter().map(|n| id(n).unwrap()).collect();
+    if side.is_corp() {
+        g.deal.corp.hand = cards;
+    } else {
+        g.deal.runner.hand = cards;
+    }
+    g
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::id;
+
+    fn menu(side: Side, names: &[&str], clicks: u8, credits: i16) -> Vec<Action> {
+        let g = test_game(side, names, clicks, credits);
+        let mut actions = Vec::new();
+        hand_options(&g, &mut actions);
+        actions
+    }
+
+    #[test]
+    fn tags_unlock_operations_and_forbid_untagged_events() {
+        let mut corp = test_game(
+            Side::Corp,
+            &["retribution", "shipment_from_vladisibirsk"],
+            3,
+            20,
+        );
+        let mut runner = test_game(
+            Side::Runner,
+            &["eye_for_an_eye", "privileged_access"],
+            4,
+            20,
+        );
+        for tags in 0..=2 {
+            corp.tags = tags;
+            runner.tags = tags;
+            let mut rows = Vec::new();
+            hand_options(&corp, &mut rows);
+            assert_eq!(rows.len(), tags as usize);
+            rows.clear();
+            hand_options(&runner, &mut rows);
+            assert_eq!(rows.len(), if tags == 0 { 2 } else { 0 });
+        }
+    }
+
+    #[test]
+    fn empty_servers_are_free_and_warnings_are_not_restrictions() {
+        let hq = [
+            "public_trail",
+            "offworld_office",
+            "retribution",
+            "seamless_launch",
+            "manegarm_skunkworks",
+            "government_subsidy",
+            "palisade",
+        ];
+        let rows = menu(Side::Corp, &hq, 1, 1);
+        assert_eq!(rows.len(), 10);
+        assert_eq!((rows[0].hand, rows[0].server), (Some(1), Some("new")));
+        assert_eq!((rows[1].hand, rows[1].credit_cost), (Some(3), Some(1)));
+        for (group, slot) in rows[2..].chunks(4).zip([4, 6]) {
+            for (row, server) in group.iter().zip(["hq", "rd", "archives", "new"]) {
+                assert_eq!(row.server, Some(server));
+                assert_eq!(row.hand, Some(slot));
+                assert_eq!(row.credit_cost, Some(0));
+            }
+        }
+    }
+
+    #[test]
+    fn expend_precedes_install_and_omits_agenda_titles() {
+        let hq = ["eminent_domain", "tocsin", "angelique_garza_correa"];
+        let rows = menu(Side::Corp, &hq, 1, 1);
+        assert_eq!(rows.len(), 11);
+        assert_eq!(
+            (rows[0].kind, rows[0].hand, rows[0].id),
+            ("expend", Some(0), None)
+        );
+        assert_eq!((rows[1].kind, rows[1].hand), ("play", Some(0)));
+        assert_eq!(
+            (rows[2].kind, rows[2].id),
+            ("expend", Some(id("tocsin").unwrap()))
+        );
+        assert_eq!(rows[2].credit_cost, None);
+        assert!(rows[3..].iter().all(|a| a.kind == "play"));
+        assert!(menu(Side::Corp, &hq, 1, 0).iter().all(|a| a.kind == "play"));
+    }
+
+    #[test]
+    fn preserve_copy_slots_and_last_click_options() {
+        let grip = [
+            "vrcation",
+            "jailbreak",
+            "vrcation",
+            "creative_commission",
+            "botulus",
+            "lie_low",
+        ];
+        let rows = menu(Side::Runner, &grip, 1, 1);
+        assert_eq!(rows.len(), 4);
+        for (i, row) in rows.iter().enumerate() {
+            assert_eq!(row.hand, Some(i));
+            assert_eq!(row.id, Some(id(grip[i]).unwrap()));
+            assert_eq!(row.click_cost, None);
+        }
+        assert_eq!(rows[1].credit_cost, Some(0));
+        assert_eq!(menu(Side::Runner, &grip, 2, 1)[4].click_cost, Some(2));
+    }
+}
