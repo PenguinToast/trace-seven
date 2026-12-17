@@ -42,7 +42,6 @@ enum ScoreOrder {
 
 #[derive(Debug, Clone)]
 pub(crate) enum BreachTag {
-    Vera(Box<crate::servers::roots::Prompt>),
     Plaza {
         card: CardId,
         draw: bool,
@@ -71,7 +70,6 @@ pub struct Abilities {
     pub(crate) after_bangun: Option<crate::servers::Site>,
     pub(crate) top: Option<top::Stage>,
     pub(crate) power: u8,
-    pub(crate) after_steal: bool,
     pub(crate) last_reveal: Option<(bool, crate::deal::CardId)>,
     daily_quest: Option<crate::servers::Site>,
     pub(crate) score_tag: Option<(Phase, Option<crate::deal::CardId>)>,
@@ -459,12 +457,14 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
         g.side = Side::Runner;
         g.phase = Phase::Access;
         return match pending {
-            BreachTag::Vera(prompt) => prompt.after_vera_tag(g),
             BreachTag::Plaza { card, draw, power } => {
                 g.identity.power += u8::from(power);
                 crate::run::finish_trash_effects(g, card, draw)
             }
         };
+    }
+    if crate::reactions::resolving(g, "steal") {
+        return crate::reactions::resume(g);
     }
     if g.run.as_ref().is_some_and(|r| r.stolen_focus.is_some()) {
         g.side = Side::Runner;
@@ -1132,7 +1132,8 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if g.identity.campus_recover {
             let i = a.archives.ok_or("Missing campus recovery target")?;
             g.deal.corp.hand.push(g.discard[0].remove(i));
-            g.reactions.remove_archive(&mut g.archives_public, i);
+            g.reactions
+                .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
             g.identity.campus_recover = false;
         } else if a.answer.ok_or("Missing campus trash choice")? {
             corp_trash_rd(g, 0);
@@ -1194,7 +1195,8 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     } else {
         if let Some(i) = a.archives {
             g.deal.corp.hand.push(g.discard[0].remove(i));
-            g.reactions.remove_archive(&mut g.archives_public, i);
+            g.reactions
+                .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
         }
         g.phase = g
             .identity
@@ -1329,7 +1331,7 @@ mod tests {
         .map(|k| id(k).unwrap())
         .to_vec();
         runner_trash(&mut g).unwrap();
-        assert!(!top::on_steal(&mut g, id("offworld_office").unwrap()));
+        assert!(!top::power(&mut g));
         assert_eq!(g.identity.power, 1);
         g.apply(
             actions(&g)

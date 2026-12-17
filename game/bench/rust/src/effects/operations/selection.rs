@@ -330,7 +330,8 @@ fn reset(g: &mut Game, a: Action) -> Result<bool, &'static str> {
     slots.sort_unstable();
     for i in slots.into_iter().rev() {
         g.discard[0].remove(i);
-        g.reactions.remove_archive(&mut g.archives_public, i);
+        g.reactions
+            .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
     }
     shuffle(g);
     Ok(!draw_corp(g, g.modes_left))

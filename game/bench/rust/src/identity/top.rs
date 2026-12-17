@@ -12,7 +12,6 @@ pub(crate) enum Stage {
     Destination(usize),
     Reveal(Site),
     Advance(Site),
-    Order(CardId),
     Plaza(CardId, bool, bool),
 }
 
@@ -37,33 +36,6 @@ pub(crate) fn order_plaza(g: &mut Game, id: CardId, give_tag: bool, gourmand: bo
     true
 }
 
-pub(crate) fn on_steal(g: &mut Game, id: CardId) -> bool {
-    if !power(g) {
-        return false;
-    }
-    let trigger = match card(id).id.as_str() {
-        "tomorrows_headline"
-        | "next_big_thing"
-        | "oracle_thinktank"
-        | "sting"
-        | "fujii_asset_retrieval"
-        | "witch_hunt" => true,
-        "send_a_message" => g.servers.iter().any(|s| s.ice.iter().any(|p| !p.rezzed)),
-        "the_basalt_spire" => !g.discard[0].is_empty(),
-        _ => false,
-    };
-    if trigger {
-        g.identity.top = Some(Stage::Order(id));
-        g.run.as_mut().unwrap().stolen_focus = Some(id);
-        g.side = Side::Corp;
-        g.phase = Phase::Identity;
-        true
-    } else {
-        g.identity.power += 1;
-        false
-    }
-}
-
 pub(super) fn open(g: &mut Game) -> Result<(), &'static str> {
     g.identity.power = g
         .identity
@@ -86,7 +58,7 @@ pub(super) fn open(g: &mut Game) -> Result<(), &'static str> {
 pub(crate) fn focus(g: &Game) -> serde_json::Value {
     use serde_json::json;
     match g.identity.top.unwrap() {
-        Stage::Order(_) | Stage::Plaza(..) => serde_json::Value::Null,
+        Stage::Plaza(..) => serde_json::Value::Null,
         Stage::Look => json!({"id":ID,"counters":{"power":g.identity.power}}),
         Stage::Reveal(site) | Stage::Advance(site) => g
             .servers
@@ -114,17 +86,15 @@ pub(super) fn choices(g: &Game, stage: Stage, out: &mut Vec<Action>) {
         ..choice
     };
     match stage {
-        Stage::Order(id) | Stage::Plaza(id, ..) => {
-            let steal = matches!(stage, Stage::Order(_));
+        Stage::Plaza(id, ..) => {
             let pick = Action {
                 purpose: Some("order"),
-                trigger: Some(if steal { "steal" } else { "trash" }),
+                trigger: Some("trash"),
                 ..choice
             };
             out.push(Action {
                 id: Some(id),
-                runner_score: steal.then(|| g.scored[1].len() - 1),
-                archives: (!steal).then(|| g.discard[0].len() - 1),
+                archives: Some(g.discard[0].len() - 1),
                 ..pick
             });
             out.push(Action {
@@ -208,17 +178,6 @@ pub(super) fn resolve(g: &mut Game, stage: Stage, a: Action) -> Result<(), &'sta
                 return crate::run::plaza_tag(g, id, gourmand, pending_power);
             }
             return crate::run::finish_trash_effects(g, id, gourmand);
-        }
-        Stage::Order(id) => {
-            g.side = Side::Runner;
-            g.phase = Phase::Access;
-            g.run.as_mut().unwrap().stolen_focus = None;
-            if a.runner_score.is_some() {
-                g.identity.after_steal = true;
-            } else {
-                g.identity.power += 1;
-            }
-            return crate::run::after_steal(g, id);
         }
         Stage::Look => {
             if let Some(pos) = a.deck_position {

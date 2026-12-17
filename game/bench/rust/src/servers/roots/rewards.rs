@@ -1,16 +1,6 @@
-//! Manual ordering for each copy that gains power from a score or steal.
-//! Match before moving the scored card. Resolve against the remaining live
-//! instances so neither changes of slot nor new installs add extra triggers.
+//! Corp score ordering for power counters. A steal uses the same physical
+//! listeners and charge effects in the joint steal window instead.
 use super::*;
-
-// In manual timing even an ability that currently has no targets can be
-// ordered. Preserve the original score effect eligibility across that menu.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Agenda {
-    None,
-    Score(bool),
-    Steal,
-}
 
 /// Use the engine's installed order (ice then root on each server).
 /// Blanking the root does not blank the protecting ice.
@@ -43,12 +33,7 @@ pub(crate) fn lamplighter(g: &mut Game, site: Site) -> Result<(), &'static str> 
     Ok(())
 }
 
-pub(super) fn collect(
-    g: &mut Game,
-    server: &str,
-    score: bool,
-    phat: bool,
-) -> Result<(), &'static str> {
+pub(super) fn collect(g: &mut Game, server: &str) -> Result<(), &'static str> {
     if !g.servers.power_triggers.is_empty() {
         return Err("Unsupported nested agenda power triggers");
     }
@@ -61,34 +46,10 @@ pub(super) fn collect(
         })
         .map(|(_, p)| p.instance)
         .collect();
-    if score || g.servers.power_triggers.is_empty() {
-        return Ok(());
-    }
-    let identity = crate::identity::corp(g);
-    if identity == "thule_subsea_safety_below"
-        || identity == "poetri_luxury_brands_all_the_rage" && !g.deal.corp.hand.is_empty()
-        || identity == "epiphany_analytica_nations_undivided"
-            && g.identity.corp_used != Some(g.serial)
-    {
-        return Err("Unsupported agenda power ordering with an additional trigger");
-    }
-    // Keep the active source identities, then derive menu order from live
-    // server order. The final power spend may itself suspend for damage.
-    if phat {
-        let instance = {
-            let mut copies = sources(g).filter(|(_, p)| card(p.id).id == "phat_gioan_baotixita");
-            let (_, p) = copies.next().ok_or("Missing Phat")?;
-            if copies.next().is_some() {
-                return Err("Unsupported simultaneous Phat triggers");
-            }
-            p.instance
-        };
-        g.servers.power_triggers.push(instance);
-    }
     Ok(())
 }
 
-fn charge(g: &mut Game, site: Site) -> Result<(), &'static str> {
+pub(super) fn charge(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let p = g.servers.get_mut(site).ok_or("Missing power source")?;
     let instance = p.instance;
     if !site.1 {
@@ -105,20 +66,9 @@ fn pending(g: &Game) -> impl Iterator<Item = (Site, &Installed)> {
     listeners(g).filter(|(_, p)| g.servers.power_triggers.contains(&p.instance))
 }
 
-fn spend(g: &mut Game, site: Site, id: CardId) -> Result<bool, &'static str> {
-    let p = g.servers.get(site).ok_or("Missing agenda trigger")?;
-    if card(p.id).id != "phat_gioan_baotixita" {
-        return Ok(false);
-    }
-    let instance = p.instance;
-    g.servers.power_triggers.retain(|&n| n != instance);
-    super::phat(g, Some(id), 0)?;
-    Ok(true)
-}
-
 // Always ask about separate copies in manual timing, even when the UI could
 // present them as interchangeable. The last remaining trigger is automatic.
-fn offer(g: &mut Game, id: CardId, agenda: Agenda) -> Result<bool, &'static str> {
+fn offer(g: &mut Game, id: CardId, agenda: Option<bool>) -> Result<bool, &'static str> {
     let (first, more) = {
         let mut live = pending(g);
         (live.next().map(|(site, _)| site), live.next().is_some())
@@ -127,21 +77,10 @@ fn offer(g: &mut Game, id: CardId, agenda: Agenda) -> Result<bool, &'static str>
         g.servers.power_triggers.clear();
         return Ok(false);
     };
-    if agenda == Agenda::None && !more {
-        if spend(g, site, id)? {
-            return Ok(true);
-        }
+    if agenda.is_none() && !more {
         charge(g, site)?;
         g.servers.power_triggers.clear();
         return Ok(false);
-    }
-    if g.phase == Phase::Access {
-        // The accessed copy has left the server and is now in the Runner's
-        // score area. Never reuse its old slot for the next hidden card.
-        g.run
-            .as_mut()
-            .ok_or("Missing stolen agenda breach")?
-            .stolen_focus = Some(id);
     }
     Prompt {
         id,
@@ -162,44 +101,20 @@ pub(crate) fn order(
     if g.servers.power_triggers.is_empty() {
         return Ok(false);
     }
-    let steal = g.phase == Phase::Access;
-    let name = card(id).id.as_str();
-    let agenda = if steal {
-        g.servers.agenda_turn = Some(g.serial);
-        if matches!(
-            name,
-            "send_a_message"
-                | "the_basalt_spire"
-                | "tomorrows_headline"
-                | "oracle_thinktank"
-                | "sting"
-                | "fujii_asset_retrieval"
-                | "witch_hunt"
-                | "next_big_thing"
-        ) {
-            Agenda::Steal
-        } else {
-            Agenda::None
-        }
-    } else {
-        score_effect.map_or(Agenda::None, Agenda::Score)
-    };
-    offer(g, id, agenda)
+    offer(g, id, score_effect)
 }
 
-pub(super) fn choices(g: &Game, p: Prompt, agenda: Agenda, out: &mut Vec<Action>) {
-    let steal = p.resume == Phase::Access;
+pub(super) fn choices(g: &Game, p: Prompt, agenda: Option<bool>, out: &mut Vec<Action>) {
     let option = Action {
         kind: "choice",
         purpose: Some("order"),
-        trigger: Some(if steal { "steal" } else { "score" }),
+        trigger: Some("score"),
         ..Default::default()
     };
-    if agenda != Agenda::None {
+    if agenda.is_some() {
         out.push(Action {
             id: Some(p.id),
-            corp_score: (!steal).then(|| g.scored[0].len() - 1),
-            runner_score: steal.then(|| g.scored[1].len() - 1),
+            corp_score: Some(g.scored[0].len() - 1),
             ..option
         });
     }
@@ -210,56 +125,34 @@ pub(super) fn choices(g: &Game, p: Prompt, agenda: Agenda, out: &mut Vec<Action>
     }));
 }
 
-fn done(g: &mut Game, steal: bool) -> Result<(), &'static str> {
-    if steal {
-        g.phase = Phase::Access;
-        g.side = Side::Runner;
-        crate::run::next(g)
-    } else {
-        crate::identity::after_score(g)
-    }
-}
-
-// An intrinsic ability may itself pause for a menu. The existing score and
-// access continuations revisit the remaining roots only after it finishes.
-pub(crate) fn resume(g: &mut Game, side: Side) -> Result<(), &'static str> {
-    let id = *g.scored[side as usize]
+// An intrinsic score ability may itself pause for a menu. Revisit the
+// remaining roots only after it finishes.
+pub(crate) fn resume(g: &mut Game) -> Result<(), &'static str> {
+    let id = *g.scored[0]
         .last()
         .ok_or("Missing agenda after power trigger")?;
-    if side == Side::Runner {
-        g.phase = Phase::Access;
-        g.side = Side::Runner;
-    }
-    if offer(g, id, Agenda::None)? {
+    if offer(g, id, None)? {
         return Ok(());
     }
-    done(g, side == Side::Runner)
+    crate::identity::after_score(g)
 }
 
 pub(super) fn resolve(
     g: &mut Game,
     p: Prompt,
-    agenda: Agenda,
+    agenda: Option<bool>,
     a: Action,
 ) -> Result<(), &'static str> {
-    let steal = p.resume == Phase::Access;
     p.restore(g);
-    if steal {
-        g.side = Side::Runner;
-    }
     if let Some(site) = a.site {
-        if spend(g, site, p.id)? {
-            return Ok(());
-        }
         charge(g, site)?;
         if offer(g, p.id, agenda)? {
             return Ok(());
         }
     }
     match agenda {
-        Agenda::None => done(g, steal),
-        Agenda::Steal => crate::run::after_steal(g, p.id),
-        Agenda::Score(effect) => crate::corp::resolve_scored(g, p.id, effect),
+        None => crate::identity::after_score(g),
+        Some(effect) => crate::corp::resolve_scored(g, p.id, effect),
     }
 }
 
@@ -329,6 +222,91 @@ mod tests {
     }
 
     #[test]
+    fn vera_waits_for_grip_reactions_before_resuming_the_other_steal_listeners() {
+        let mut g = test_game(Side::Runner, &["sure_gamble"; 5], 4, 9);
+        g.deal.runner.hand[1] = id("strike_fund").unwrap();
+        g.servers.sites[1].root.push(root(1, "the_red_room", true));
+        let mut phat = root(2, "phat_gioan_baotixita", true);
+        phat.power = 1;
+        g.servers.sites.push(Server {
+            id: "remote1",
+            root: vec![phat],
+            ice: vec![],
+        });
+        g.servers.sites.push(Server {
+            id: "remote2",
+            root: vec![root(3, "vera_ivanovna_shuyskaya", true)],
+            ice: vec![],
+        });
+        let agenda = id("fujii_asset_retrieval").unwrap();
+        g.archive(agenda, true);
+        let mut run = Run::default();
+        run.server = "archives";
+        g.run = Some(run);
+        crate::run::begin_access(&mut g).unwrap();
+        choose(&mut g, |a| a.access == Some("steal"));
+        let order = menu(&g);
+        assert_eq!(order.len(), 4);
+        assert_eq!(order[0].runner_score, Some(0));
+        assert_eq!(order[1].site, Some(("rd", false, 0)));
+        assert_eq!(order[2].site, Some(("remote1", false, 0)));
+        assert_eq!(order[3].site, Some(("remote2", false, 0)));
+        g.apply(order[3]).unwrap();
+        assert!(
+            menu(&g)
+                .iter()
+                .all(|a| a.id.is_none() && a.answer.is_some())
+        );
+        choose(&mut g, |a| a.answer == Some(true));
+        choose(&mut g, |a| a.stack_slot == Some(1));
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::Damage));
+        assert_eq!(g.run.as_ref().unwrap().stolen_focus, Some(agenda));
+        choose(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.credits[1], 11);
+        assert_eq!(menu(&g), order[..3]);
+        g.apply(order[1]).unwrap();
+        g.apply(order[0]).unwrap();
+        assert_eq!(g.deal.runner.hand.len(), 2);
+        choose(&mut g, |a| a.contribution == Some(1));
+        assert!(g.run.is_none() && g.winner.is_none());
+        assert_eq!(g.discard[1].len(), 5);
+        assert_eq!(g.servers.sites[1].root[0].power, 1);
+        assert_eq!(g.servers.sites[3].root[0].power, 0);
+    }
+
+    #[test]
+    fn tao_swap_moves_the_matched_lamplighter_without_matching_its_replacement() {
+        let mut g = test_game(Side::Runner, &[], 4, 9);
+        g.identities[1] = id("tao_salonga_telepresence_magician").unwrap();
+        g.servers.sites[0].ice.push(root(1, "lamplighter", true));
+        g.servers.sites[2].ice.push(root(2, "lamplighter", true));
+        g.servers.sites[2]
+            .root
+            .push(root(3, "perfect_recall", true));
+        g.archive(id("offworld_office").unwrap(), true);
+        let mut run = Run::default();
+        run.server = "archives";
+        g.run = Some(run);
+        crate::run::begin_access(&mut g).unwrap();
+        choose(&mut g, |a| a.access == Some("steal"));
+        choose(&mut g, |a| a.site == Some(("archives", true, 0)));
+        choose(&mut g, |a| a.site == Some(("hq", true, 0)));
+        let order = menu(&g);
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].site, Some(("hq", true, 0)));
+        assert_eq!(order[1].site, Some(("archives", false, 0)));
+        for a in order {
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            assert!(branch.run.is_none());
+            assert!(branch.servers.sites[0].ice.is_empty());
+            assert_eq!(branch.servers.sites[2].ice[0].instance, 1);
+            assert_eq!(branch.servers.sites[2].root[0].power, 1);
+        }
+    }
+
+    #[test]
     fn both_live_copies_order_on_steal_then_resume_the_same_archives_breach() {
         let mut g = test_game(Side::Runner, &[], 4, 9);
         g.servers.sites[2].root = vec![
@@ -349,8 +327,8 @@ mod tests {
         crate::run::begin_access(&mut g).unwrap();
         choose(&mut g, |a| a.archives == Some(1));
         choose(&mut g, |a| a.access == Some("steal"));
-        assert_eq!((g.side, g.phase), (Side::Corp, Phase::RootChoice));
-        assert_eq!(g.servers.prompt.unwrap().focus(&g), Value::Null);
+        assert_eq!((g.side, g.phase), (Side::Corp, Phase::Trigger));
+        assert!(crate::reactions::ordering(&g) && g.servers.prompt.is_none());
         assert_eq!(g.run.as_ref().unwrap().visible_access(&g), Some(agenda));
         let order = menu(&g);
         assert_eq!(order.len(), 2);

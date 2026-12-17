@@ -508,7 +508,9 @@ impl Offer {
             if let Source::Barry(Barry::Single(site)) = self.zone {
                 g.side = Side::Corp;
                 if g.active == Side::Runner {
-                    if self.resume == Phase::Agenda && g.servers.divest.is_none() {
+                    // A stolen agenda stays visible while the remaining steal
+                    // listeners and any child rez reactions are still pending.
+                    if self.resume == Phase::Agenda && !crate::reactions::resolving(g, "steal") {
                         g.run.as_mut().ok_or("Missing Barry breach")?.stolen_focus = None;
                     }
                     crate::servers::after_barry(g, site)?;

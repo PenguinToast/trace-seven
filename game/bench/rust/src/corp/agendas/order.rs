@@ -57,7 +57,7 @@ pub(in crate::corp) fn collect(
         }
     }
     // Ordinary single-source scores already have a direct resolution; retain
-    // the shared steal/score handling for power-counter-only trigger queues.
+    // the power-counter-only queue for simple scores.
     if pending.is_empty()
         && identity != "poetri_luxury_brands_all_the_rage"
         && !issuaq
@@ -158,7 +158,7 @@ fn fire(g: &mut Game, index: usize) -> Result<(), &'static str> {
             let site = live(g, n).ok_or("Missing live score trigger")?;
             match card(g.servers.get(site).unwrap().id).id.as_str() {
                 "lamplighter" => roots::rewards::lamplighter(g, site)?,
-                "phat_gioan_baotixita" => return roots::phat(g, None, 0),
+                "phat_gioan_baotixita" => return roots::phat(g, site, g.phase),
                 "perfect_recall" | "the_red_room" => {
                     let p = g.servers.get_mut(site).unwrap();
                     p.power = p

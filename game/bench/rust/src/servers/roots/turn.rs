@@ -1128,7 +1128,8 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
                 );
             }
             g.discard[0].remove(i);
-            g.reactions.remove_archive(&mut g.archives_public, i);
+            g.reactions
+                .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
             let hand = Some(g.deal.corp.hand.len());
             g.deal.corp.hand.push(id);
             return crate::effects::play_operation(

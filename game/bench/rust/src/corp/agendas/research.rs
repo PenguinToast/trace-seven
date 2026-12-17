@@ -24,13 +24,6 @@ pub(in crate::corp) enum Tucana {
 }
 
 impl Tucana {
-    pub(super) fn site(self) -> Option<Site> {
-        match self {
-            Self::Root(site) => Some(site),
-            Self::Trashed(_) => None,
-        }
-    }
-
     pub(super) fn piece(self, g: &Game) -> &crate::servers::Installed {
         match self {
             Self::Root(site) => g.servers.get(site).unwrap(),
@@ -39,58 +32,26 @@ impl Tucana {
     }
 }
 
-pub(crate) fn tucana(g: &mut Game, id: CardId) -> Result<bool, &'static str> {
-    let r = g.run.as_ref().unwrap();
-    let server = r.access_server();
-    let mut matches = roots::sources(g)
-        .filter(|(s, p)| s.0 == server && card(p.id).id == "tucana")
-        .map(|(site, _)| Tucana::Root(site))
-        .chain(
-            r.removed_tucana
-                .iter()
-                .enumerate()
-                .filter_map(|(i, grid)| (grid.server == server).then_some(Tucana::Trashed(i))),
-        );
-    let Some(site) = matches.next() else {
-        return Ok(false);
+pub(crate) fn tucana(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let r = g.run.as_ref().ok_or("Missing Tucana breach")?;
+    let id = r.stolen_focus.ok_or("Missing Tucana steal")?;
+    let source = if let Some(site) = a.site {
+        Tucana::Root(site)
+    } else {
+        let i = r
+            .removed_tucana
+            .iter()
+            .position(|grid| {
+                grid.archive == a.archives
+                    && grid.server == r.access_server()
+                    && Some(grid.copy.id) == a.id
+            })
+            .ok_or("Missing retained Tucana")?;
+        Tucana::Trashed(i)
     };
-    if matches.next().is_some()
-        || !g.servers.power_triggers.is_empty()
-        // Trashing Tucana earlier in this breach can already have used
-        // Epiphany's first trash-or-steal trigger for the turn.
-        || (crate::identity::corp(g) == "epiphany_analytica_nations_undivided"
-            && g.identity.corp_used != Some(g.serial))
-        || matches!(
-            crate::identity::corp(g),
-            "poetri_luxury_brands_all_the_rage" | "thule_subsea_safety_below"
-        )
-        || matches!(
-            card(id).id.as_str(),
-            "fujii_asset_retrieval"
-                | "sting"
-                | "tomorrows_headline"
-                | "oracle_thinktank"
-                | "witch_hunt"
-                | "next_big_thing"
-        )
-    {
-        return Err("Unsupported simultaneous Tucana steal triggers");
-    }
-    drop(matches);
-    if matches!(card(id).id.as_str(), "send_a_message" | "the_basalt_spire") {
-        if let Tucana::Trashed(i) = site {
-            let grid = &r.removed_tucana[i];
-            if g.discard[0].get(grid.archive) != Some(&grid.copy.id) {
-                return Err("Unsupported Archives reorder before Tucana trigger");
-            }
-        }
-        g.identity.agendas.steal = Some(Steal::Order(Some(site)));
-        steal_prompt(g, id);
-        return Ok(true);
-    }
-    g.servers.agenda_turn = Some(g.serial);
-    offer(g, id, Some(site));
-    Ok(true)
+    g.phase = Phase::Access;
+    offer(g, id, Some(source));
+    Ok(())
 }
 
 pub(in crate::corp) fn offer(g: &mut Game, id: CardId, site: Option<Tucana>) {

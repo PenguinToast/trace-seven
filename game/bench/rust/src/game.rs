@@ -593,7 +593,7 @@ impl Game {
             // The Archives ability spends a click. The replay refunds it.
             self.discard[0].remove(slot);
             self.reactions
-                .remove_archive(&mut self.archives_public, slot);
+                .remove_archive(&mut self.archives_public, self.run.as_mut(), slot);
             if crate::corp::zwicky(self) {
                 crate::effects::begin_income(self, id, cost, 5, true);
                 return Ok(());

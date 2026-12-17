@@ -291,7 +291,6 @@ pub struct Servers {
     pub(crate) agenda_turn: Option<u32>,
     // Stable instances, because scoring or an intervening install can shift a root.
     pub(crate) power_triggers: Vec<u32>,
-    pub(crate) divest: Option<roots::Divest>,
     pub(crate) skip_discard_turn: Option<u32>,
     pub(crate) score_lock_turn: Option<u32>,
     pub(crate) added_archives: Option<u32>,
@@ -345,7 +344,6 @@ impl Default for Servers {
             turn_end: false,
             agenda_turn: None,
             power_triggers: Vec::new(),
-            divest: None,
             skip_discard_turn: None,
             score_lock_turn: None,
             added_archives: None,
@@ -1188,12 +1186,14 @@ fn finish(g: &mut Game, mut pending: Pending) {
                 seen_hq = r.seen_hq(slot, pending.id);
                 r.leave_hq(&[slot]);
             }
+            g.reactions.hq_removed(slot);
             g.deal.corp.hand.remove(slot);
             g.servers.hq_install_turn = Some(g.serial);
         }
         Origin::Archives(slot) => {
             g.discard[0].remove(slot);
-            g.reactions.remove_archive(&mut g.archives_public, slot);
+            g.reactions
+                .remove_archive(&mut g.archives_public, g.run.as_mut(), slot);
         }
         Origin::SetAside => g.effect.recovered = None,
     }

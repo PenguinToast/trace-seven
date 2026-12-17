@@ -307,7 +307,7 @@ fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         _ => return Err("Unsupported agenda on score"),
     };
     // A winning score interrupts reactions and even empty remote cleanup.
-    let phat = !win && roots::on_agenda(g, site.0, true)?;
+    let phat = !win && roots::on_score(g, site.0)?;
     let agenda = g.servers.remove_root(site, !win);
     g.scored_older |= agenda.serial < g.serial;
     g.scored[0].push(id);
@@ -494,18 +494,6 @@ fn offer_agenda(g: &mut Game, id: CardId) -> bool {
     true
 }
 
-/// Called only after the agenda was transferred and the win checked. The old
-/// slot is no longer a valid reference into the accessed pile. Preserve the
-/// remaining breach and its ordinal, then resume it after the Corp answers.
-pub fn on_steal(g: &mut Game, id: CardId) -> bool {
-    g.servers.agenda_turn = Some(g.serial);
-    match card(id).id.as_str() {
-        "send_a_message" => offer_agenda(g, id),
-        "the_basalt_spire" if !g.discard[0].is_empty() => offer_agenda(g, id),
-        _ => false,
-    }
-}
-
 fn draw_choice(answer: bool) -> Action {
     Action {
         kind: "choice",
@@ -649,7 +637,8 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     *j -= 1;
                 }
             }
-            g.reactions.remove_archive(&mut g.archives_public, i);
+            g.reactions
+                .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
             g.deal.corp.hand.push(g.discard[0].remove(i));
         } else if a.answer.ok_or("Missing recovery decision")? {
             run.recovering = true;
@@ -717,7 +706,7 @@ pub(crate) fn finish_agenda(g: &mut Game) -> Result<(), &'static str> {
     g.phase = resume;
     if resume == Phase::Access {
         g.side = Side::Runner;
-        agendas::after_reaction(g, id)?;
+        crate::reactions::resume(g)?;
     } else if resume == Phase::Effect && card(id).id == "the_zwicky_group_invisible_hands" {
         return crate::effects::after_income(g);
     } else {
@@ -1483,7 +1472,7 @@ mod tests {
         let mut run = crate::run::Run::default();
         run.server = "remote1";
         g.run = Some(run);
-        assert!(agendas::research::tucana(&mut g, spire).unwrap());
+        crate::run::breach_cards::steal_window(&mut g, spire).unwrap();
         let order = menu(&g);
         assert_eq!(
             order.iter().map(|a| a.id).collect::<Vec<_>>(),
