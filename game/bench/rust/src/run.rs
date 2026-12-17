@@ -33,13 +33,10 @@ pub struct Run {
     pub credits: i16,
     pub(crate) publicity: i16,
     pub(crate) successful: bool,
-    pub(crate) quest_payout: bool,
-    // None identifies the Corp identity. Each Reduced Service has its own
-    // board address and can trigger only once for this successful run.
-    pub(crate) central_order: Vec<Option<crate::servers::Site>>,
-    // Pending Sacrifice Zone copies for this success, including after
-    // interrupted damage. A decline only removes the copy from this run.
-    pub(crate) sacrifices: Vec<crate::servers::Site>,
+    pub(crate) virtuoso: Option<u32>,
+    // A successful run can end before breach. All its matched success
+    // reactions still resolve before the run-end window opens.
+    pub(crate) stop_before_breach: bool,
     // Terminal effects leave the interrupted run window on the table.
     pub(crate) lost_in_window: Option<Phase>,
     pub(crate) fired_subroutine: bool,
@@ -47,7 +44,7 @@ pub struct Run {
     pub(crate) breached_target: bool,
     // One hosting replacement per physical Heliamphora in this breach.
     pub(crate) helia_used: Vec<usize>,
-    pub(crate) fire: Option<(CardId, usize)>,
+    pub(crate) fire: Option<(CardId, Option<usize>)>,
     pub(crate) standalone: bool,
     // Off-run breaches and nested runs park the previous run here.
     // Its pending matches stay on the shared reaction stack.
@@ -853,81 +850,41 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
         // window and the effects conditional on success are skipped.
         return crate::effects::breach::begin(g);
     }
-    let mut n = 1 + g.rig.bonus_access();
-    if matches!(server, "hq" | "rd") && g.resolving.is_some_and(|id| card(id).id == "jailbreak") {
-        n += 1;
-    }
+    let n = 1 + g.rig.bonus_access();
     g.run.as_mut().unwrap().central = n;
     g.run.as_mut().unwrap().successful = true;
+    let mut window = crate::reactions::Window::new("success", Phase::Trigger, after_success);
+    crate::rig::success(g, server, &mut window)?;
+    crate::servers::roots::success(g, server, &mut window)?;
     g.success = true;
-    crate::rig::success(g, server)?;
-    crate::servers::roots::success(g, server)?;
-    if matches!(
-        g.phase,
-        Phase::Trigger | Phase::Effect | Phase::RigChoice | Phase::Identity
-    ) {
-        return Ok(());
-    }
-    after_success(g)
+    window.start(g)
 }
 
-pub(crate) fn after_success(g: &mut Game) -> Result<(), &'static str> {
-    // The active Runner resolves their entire queue before Corp triggers.
-    // This continuation can be entered again after an interrupted choice.
-    if std::mem::take(&mut g.run.as_mut().unwrap().quest_payout) {
-        g.credits[1] += 2;
-    }
-    crate::servers::roots::collect_sacrifices(g)?;
-    if crate::servers::roots::next_central(g)? {
-        return Ok(());
-    }
-    after_sacrifice(g)
-}
-
-pub(crate) fn after_sacrifice(g: &mut Game) -> Result<(), &'static str> {
-    if crate::servers::roots::next_sacrifice(g)? || crate::servers::roots::success_psi(g)? {
-        return Ok(());
-    }
-    if crate::identity::on_success(g) {
-        return Ok(());
-    }
-    if g.delayed.manifold == Some(g.run.as_ref().unwrap().server)
-        && g.delayed
-            .lockdown
-            .is_some_and(|id| card(id).id == "hyoubu_precog_manifold")
+pub(crate) fn argus(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    let server = g.run.as_ref().ok_or("Missing Argus run")?.server;
+    if g.servers
+        .iter()
+        .any(|s| s.id == server && !s.ice.is_empty())
     {
-        return crate::effects::manifold(g, crate::encounter::psi::Bid::Corp);
-    }
-    after_manifold(g)
-}
-
-pub(crate) fn after_manifold(g: &mut Game) -> Result<(), &'static str> {
-    if crate::identity::argus(g).is_some() {
-        let server = g.run.as_ref().unwrap().server;
-        if g.servers
-            .iter()
-            .any(|s| s.id == server && !s.ice.is_empty())
-        {
-            crate::encounter::reactions::meat(g, 2, crate::encounter::Resume::Argus)?;
-            if g.winner.is_some() || g.phase == Phase::Damage {
-                return Ok(());
-            }
+        crate::encounter::reactions::meat(g, 2, crate::encounter::Resume::Argus)?;
+        if g.winner.is_some() || g.phase == Phase::Damage {
+            return Ok(());
         }
     }
-    after_argus(g)
+    crate::reactions::resume(g)
 }
 
-pub(crate) fn after_argus(g: &mut Game) -> Result<(), &'static str> {
-    // When Argus was selected before the identity, keep its original face
-    // through every damage reaction. A flatline never reaches this point.
-    if !g.run.as_ref().unwrap().central_order.is_empty() {
-        if crate::identity::argus(g).is_none() || g.run.as_ref().unwrap().central_order != [None] {
-            return Err("Unsupported remaining central reactions after Argus");
-        }
-        crate::servers::roots::utility::resolve_central(g, None)?;
+fn after_success(g: &mut Game) -> Result<(), &'static str> {
+    g.side = Side::Runner;
+    g.phase = Phase::ApproachServer;
+    if g.run
+        .as_ref()
+        .ok_or("Missing successful run")?
+        .stop_before_breach
+    {
+        finish(g);
+        return Ok(());
     }
-    // With Argus chosen first, damage can flatline the Runner before this payout.
-    crate::identity::pay_quest(g);
     if crate::rig::breach_tools::replace(g)? {
         return Ok(());
     }
@@ -1983,7 +1940,7 @@ mod tests {
             pick(&mut branch, |a| a.answer == Some(true));
             assert_eq!(branch.discard[1].len(), 2);
             assert!(!branch.identity.flipped);
-            assert!(branch.run.as_ref().unwrap().central_order.is_empty());
+            assert!(!crate::reactions::resolving(&branch, "success"));
             assert_eq!(branch.phase, Phase::Access);
         }
     }

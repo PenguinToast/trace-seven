@@ -24,7 +24,7 @@ pub(super) fn activate(g: &mut Game, slot: usize) -> Result<(), &'static str> {
         return Err("Missing remote for Light the Fire");
     }
     g.clicks[RUNNER] -= 1;
-    g.rig.fire_start = Some((g.rig.pieces[slot].id, g.discard[RUNNER].len()));
+    g.rig.fire_start = Some((g.rig.pieces[slot].id, Some(g.discard[RUNNER].len())));
     trash_source(g, slot);
     if !crate::encounter::take(
         g,

@@ -31,7 +31,7 @@ pub(crate) fn begin(g: &mut Game) -> Result {
         let matches = match card(p.id).id.as_str() {
             "mayfly" => p.trash_at_run_end,
             "info_bounty" => first_mark,
-            "virtuoso" => p.used == Some(g.serial),
+            "virtuoso" => run.virtuoso == Some(p.instance),
             "amelia_earhart" => matches!(run.server, "hq" | "rd") && run.index >= 3,
             "conduit" => run.successful && run.server == "rd",
             "hannah_wheels_pilintra" => source == Some(slot),
@@ -110,7 +110,7 @@ fn installed(g: &mut Game, a: Action) -> Result {
     let run = g.run.as_ref().ok_or("Missing parent run")?;
     match card(g.rig.pieces[i].id).id.as_str() {
         "virtuoso" => {
-            g.rig.pieces[i].used = None;
+            g.run.as_mut().unwrap().virtuoso = None;
             return crate::run::follow_up_hq(g);
         }
         "info_bounty" => {

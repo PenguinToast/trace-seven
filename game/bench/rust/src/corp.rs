@@ -1454,11 +1454,14 @@ mod tests {
         for campus in ["hq", "rd", "archives"] {
             let mut g = g.clone();
             g.identity.campus = Some(campus);
-            servers::roots::success(&mut g, "hq").unwrap();
             let mut run = crate::run::Run::default();
             run.server = "hq";
+            run.successful = true;
             g.run = Some(run);
-            assert!(servers::roots::success_psi(&mut g).unwrap());
+            g.active = Side::Runner;
+            let mut w = crate::reactions::Window::new("success", Phase::Trigger, |_| Ok(()));
+            servers::roots::success(&mut g, "hq", &mut w).unwrap();
+            w.start(&mut g).unwrap();
             let mut menu = Vec::new();
             g.actions(&mut menu);
             assert_eq!(menu.len(), 2);

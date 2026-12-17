@@ -13,6 +13,7 @@ pub(super) enum Resume {
     Raindrops,
     Event,
     Bahia,
+    Jailbreak,
     Success { credits: i16 },
 }
 
@@ -76,6 +77,10 @@ impl Selection {
             }
             Resume::Event => crate::effects::finish(g),
             Resume::Bahia => return crate::effects::after_run_mode(g),
+            Resume::Jailbreak => {
+                g.run.as_mut().ok_or("Missing Jailbreak run")?.central += 1;
+                return super::resume_triggers(g);
+            }
             Resume::Success { credits } => {
                 g.credits[1] += credits;
                 g.phase = Phase::Trigger;
