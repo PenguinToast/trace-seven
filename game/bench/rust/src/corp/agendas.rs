@@ -1050,7 +1050,7 @@ pub(super) fn resolve(
         let picks = std::mem::take(&mut g.identity.agendas.selected);
         if trash
             && !picks.is_empty()
-            && card(g.identities[0]).id == "au_co_the_gold_standard_in_clones"
+            && crate::identity::corp(g) == "au_co_the_gold_standard_in_clones"
         {
             g.servers.clone_power = g.servers.clone_power.saturating_add(1);
         }

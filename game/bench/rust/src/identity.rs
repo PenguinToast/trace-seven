@@ -92,7 +92,21 @@ pub(crate) fn text(g: &Game, side: Side) -> &str {
         &card(g.identities[side as usize]).id
     }
 }
-fn corp(g: &Game) -> &str {
+// A first occurrence can pass while an identity is blank (CR 9.6.5b).
+// An optional, once-per-turn use such as Ob stays available instead.
+pub(crate) fn first_corp(g: &mut Game, printed: &str) -> bool {
+    if card(g.identities[0]).id != printed || g.identity.corp_used == Some(g.serial) {
+        return false;
+    }
+    g.identity.corp_used = Some(g.serial);
+    corp(g) == printed
+}
+
+pub(crate) fn first_tag(g: &mut Game) -> bool {
+    first_corp(g, REALITY)
+}
+
+pub(crate) fn corp(g: &Game) -> &str {
     text(g, Side::Corp)
 }
 fn runner(g: &Game) -> &str {
@@ -313,7 +327,7 @@ pub fn take_tag(g: &mut Game) -> Result<bool, &'static str> {
 /// every tag from the packet, and fires at most once for that packet.
 pub(crate) fn take_tags(g: &mut Game, count: u8) -> Result<bool, &'static str> {
     let install = crate::rig::tags::eligible(g);
-    let reality = corp(g) == REALITY && g.identity.corp_used != Some(g.serial);
+    let reality = first_tag(g);
     g.tags = g.tags.checked_add(count).ok_or("Too many tags")?;
     if install && crate::rig::tags::interrupt(g, reality)? {
         return Ok(true);
@@ -331,7 +345,7 @@ pub(crate) fn amaze_tags(g: &mut Game) -> bool {
 }
 
 pub(crate) fn end_tags(g: &mut Game, count: u8) -> bool {
-    let reality = corp(g) == REALITY && g.identity.corp_used != Some(g.serial);
+    let reality = first_tag(g);
     let install = crate::rig::tags::eligible(g);
     g.run.as_mut().unwrap().ending_tags = true;
     g.tags += count;
@@ -1230,6 +1244,31 @@ mod tests {
         let mut out = Vec::new();
         g.actions(&mut out);
         out
+    }
+
+    #[test]
+    fn first_occurrences_pass_while_blanked_but_optional_ob_survives() {
+        for print in [top::ID, REALITY, "editorial_division_ad_nihilum"] {
+            let mut g = test_game(Side::Runner, &[], 0, 1);
+            g.identities[0] = id(print).unwrap();
+            g.resolving = Some(id("direct_access").unwrap());
+            let occurred = |g: &mut Game| match print {
+                REALITY => take_tag(g).unwrap(),
+                top::ID => top::power(g),
+                _ => editorial::bad_pub(g),
+            };
+            assert!(!occurred(&mut g));
+            g.resolving = None;
+            assert!(!occurred(&mut g));
+            g.serial += 1;
+            assert!(occurred(&mut g));
+        }
+        let mut g = test_game(Side::Runner, &[], 0, 1);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        g.resolving = Some(id("direct_access").unwrap());
+        assert!(!ob::pause(&mut g, id("tithe").unwrap()));
+        g.resolving = None;
+        assert!(ob::pause(&mut g, id("tithe").unwrap()));
     }
 
     #[test]

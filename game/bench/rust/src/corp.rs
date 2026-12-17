@@ -11,7 +11,7 @@ pub(crate) mod score_ice;
 pub(crate) mod yagi;
 
 pub fn hand_limit(g: &Game) -> usize {
-    5 + usize::from(card(g.identities[0]).id == "haas_bioroid_precision_design")
+    5 + usize::from(crate::identity::corp(g) == "haas_bioroid_precision_design")
         + 2 * g.scored[0]
             .iter()
             .filter(|&&id| card(id).id == "superconducting_hub")

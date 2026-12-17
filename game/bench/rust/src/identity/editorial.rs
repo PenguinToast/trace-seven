@@ -27,12 +27,15 @@ pub(crate) fn available(g: &Game) -> bool {
     corp(g) == "editorial_division_ad_nihilum" && g.identity.corp_used != Some(g.serial)
 }
 
-pub(crate) fn gain(g: &mut Game, resume: Resume) -> bool {
+pub(crate) fn bad_pub(g: &mut Game) -> bool {
     g.bad_pub += 1;
-    if !available(g) {
+    super::first_corp(g, "editorial_division_ad_nihilum")
+}
+
+pub(crate) fn gain(g: &mut Game, resume: Resume) -> bool {
+    if !bad_pub(g) {
         return false;
     }
-    g.identity.corp_used = Some(g.serial);
     g.identity.editorial = Some(Pending {
         resume,
         selecting: false,

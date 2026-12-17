@@ -17,11 +17,7 @@ pub(crate) enum Stage {
 }
 
 pub(crate) fn power(g: &mut Game) -> bool {
-    if super::corp(g) != ID || g.identity.corp_used == Some(g.serial) {
-        return false;
-    }
-    g.identity.corp_used = Some(g.serial);
-    true
+    super::first_corp(g, ID)
 }
 
 pub(crate) fn order_plaza(g: &mut Game, id: CardId, give_tag: bool) -> bool {

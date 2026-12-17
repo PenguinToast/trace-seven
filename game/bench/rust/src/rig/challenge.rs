@@ -448,7 +448,7 @@ impl Choice {
                 if a.answer == Some(false) {
                     return stop.prevent(g);
                 }
-                if count > 0 && card(g.identities[0]).id == "au_co_the_gold_standard_in_clones" {
+                if count > 0 && crate::identity::corp(g) == "au_co_the_gold_standard_in_clones" {
                     return Err("Unsupported Au Co during Shred payment");
                 }
                 for _ in 0..count {

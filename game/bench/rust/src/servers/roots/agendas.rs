@@ -223,7 +223,7 @@ impl Choice {
                     let i = a.hand.ok_or("Missing Sisyphus trash")?;
                     let id = g.deal.corp.hand.remove(i);
                     g.archive(id, false);
-                    if card(g.identities[0]).id == "au_co_the_gold_standard_in_clones" {
+                    if crate::identity::corp(g) == "au_co_the_gold_standard_in_clones" {
                         g.servers.clone_power += 1;
                     }
                 } else {
