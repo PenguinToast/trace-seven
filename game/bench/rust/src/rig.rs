@@ -558,13 +558,14 @@ pub(crate) fn event_price(g: &Game, id: CardId) -> Option<i16> {
 fn install_price(g: &Game, id: CardId, count_breakers: bool) -> i16 {
     let c = card(id);
     let mut cost = c.cost.unwrap_or(0);
-    if c.id == "penumbral_toolkit" && g.rig.hq_success() {
+    // Success flags also serve Public Trail and Digital Rights Management
+    // next turn. Neither install discount lasts that long.
+    let success_this_turn = g.active == Side::Runner && g.success;
+    if c.id == "penumbral_toolkit" && success_this_turn && g.rig.hq_success() {
         cost -= 2;
     }
     if c.kind == Kind::Program {
-        // The Corp may still play Public Trail on the following turn.
-        // Carmen's discount, however, expires at the end of the Runner turn.
-        if c.id == "carmen" && g.success && g.active == Side::Runner {
+        if c.id == "carmen" && success_this_turn {
             cost -= 2;
         }
         for p in &g.rig.pieces {
@@ -7309,6 +7310,37 @@ mod tests {
         assert_eq!(g.run.as_ref().unwrap().credits, 0);
         assert_eq!(g.credits[RUNNER], 0);
         assert!(g.apply(a).is_err());
+    }
+
+    #[test]
+    fn pantograph_only_discounts_toolkit_for_an_hq_success_this_turn() {
+        let source = id("pantograph").unwrap();
+        let toolkit = id("penumbral_toolkit").unwrap();
+        for (server, same_turn, credits, expected) in [
+            ("hq", true, 0, Some(0)),
+            ("archives", true, 1, Some(2)),
+            ("hq", false, 1, Some(2)),
+            ("hq", false, 0, None),
+        ] {
+            let mut g = game(&["pantograph", "penumbral_toolkit"]);
+            play(&mut g, "play");
+            success(&mut g, server).unwrap();
+            g.success = true;
+            if !same_turn {
+                g.serial += 1;
+                g.active = Side::Corp;
+            }
+            g.credits[RUNNER] = credits;
+            // Pantograph grants one credit before checking affordability.
+            assert_eq!(offers::pantograph(&mut g, source), expected.is_some());
+            if let Some(cost) = expected {
+                let mut menu = vec![];
+                g.rig.offer.unwrap().options(&g, &mut menu);
+                let pick = menu.iter().find(|a| a.id == Some(toolkit)).unwrap();
+                assert_eq!(pick.credit_cost, Some(cost));
+            }
+            assert_eq!(g.rig.hq_success(), server == "hq");
+        }
     }
 
     #[test]
