@@ -12,6 +12,7 @@ Use the [shared dispatcher](src/reactions.rs) for effects that can overlap, incl
 | A nested instruction restores its caller's phase and seat before the next instruction | [Purge](src/rig/hosts.rs), followed by damage or movement |
 | An interrupt waits for the same priority window to return | [Encounter](src/encounter/entry.rs), including a forced encounter inside another |
 | An entire run or operation must finish first | `after_effect` on the originating frame for Alarm Clock or Plutus |
+| Rezzing ice opens a decision | Use [open_ice_prompt](src/approach.rs) and return through the active rez frame. If the decision installs a card, give the [install window](src/servers/installs.rs) the return to rez. |
 | A decision uses money, counters or a card that will move | Store the required snapshot in a typed continuation, as for scoring, stealing or [run end](src/rig/run_end.rs) |
 | A listener matches several subjects at once | Call `push_installed` for each occurrence. Resolve the original subject with `target_site` in the [rez handler](src/servers/roots/rez.rs). |
 | A run stops inside an effect that still owes reactions | Keep `stop_requested` through the interrupted [pass](src/encounter/pass.rs) or success window. Enter run end once it drains. |
@@ -901,3 +902,53 @@ The install window now owns the continuation when a placement interrupts approac
 In the second half of Audit J, E90d directly matched 431 of 432 Imitation games. It stopped at decision 401 on deal 174 when an Event Horizon trash led to an Ob install with Lago Paranoá Shelter active. The referee recovered the game. The combined original first pass for J was 861/864 with no completed-game disputes. A separately sampled TypeScript reference for deal 174 reproduced the exact prefix and repaired actions. E92a verified all 624 decisions and policy inputs, including turn progression after the run. The updated engine also passed all 876 Rust tests, Clippy, the six original suites and the 488 reaction scenarios.
 
 The final E92a release (SHA-256 `d568e081ca75e270723c7810c8185e7150643e1a864f85f190cb799276acfb82`) replayed 28,512/28,512 accepted games including all 268 previous recoveries. There were zero unsupported stops and zero mismatches across 24,108,340 steps and 12,840,530 policy inputs. The replay set consists of both lanes of audits J through D, both lanes of native-c2 and native-b, and the Scratch exchange-a run. Only the original fresh samples quantify first-pass coverage. Keep the independent referee enabled for all new learning runs.
+
+### E93 · Ownership of a suspended reaction
+
+The dispatcher represents selecting an occurrence, resolving it and waiting for
+a complete effect as mutually exclusive states. A selection carries the physical
+source and target across intervening prompts. Only a resolving frame can resume.
+A matching phase can recur inside an operation or run. It cannot consume a pending
+effect callback. Returning to ordinary action priority takes that callback once,
+then the handler may finish its reaction.
+
+Ice with a rez prompt now uses the interrupted phase and side of the active rez
+window. The same handler works for single and simultaneous rezzes. In particular,
+an install from a rez can lead to a replacement, a Grid payout or a Runner
+reaction before the next rez listener runs. The install window returns control to
+the original rez. The outer run-start window then hands priority back to the Runner.
+Unknown parents and overlapping prompts still stop explicitly.
+
+Run `node --experimental-strip-types bench/rust/rez_order_probe.ts --case lab-barrier --verify EXE`
+for the twelve new cases, also included in `reaction_suite.ts`. Place the
+Ablative Barrier effect before, between or after two Working Prototype occurrences.
+Decline the install, replace the Grid, keep the Grid and gain credits, or keep it
+and draw. Each line checks the return to initiation. The previous build stopped
+at decision 207 on all twelve. E93a matched all 2,556 steps.
+
+The release build (SHA-256 `722d7f7ee34b38b2436652b174005fe2c35858a34e61ecc8bd9c626e5d49ea18`)
+matched all 500 scenarios in 18 families across 39,469 steps. It reproduced
+the six original suites with the same complete games and deliberate prefixes.
+All 879 Rust tests, formatting, Clippy with warnings denied and strict TypeScript
+checking of the reaction suite passed. The same E92a replay set matched
+28,512/28,512 games including all 268 previous recoveries. There were no
+unsupported stops or disagreements in 24,108,340 steps and 12,840,530 policy
+inputs. The replays use historical player choices and independent referee
+results. Keep auditing whole games before accepting new training data.
+
+**Fresh randomized games.** Run the following from `game/` with `$sim` set
+to the release executable. Keep the seed separate for each pool. The traces
+contain both players' private data and are streamed directly to the verifier.
+
+```sh
+for pool in standard varied; do
+  node --experimental-strip-types bench/rust/oracle.ts --mode random --pool "$pool" \
+    --seed "e93-fresh-$pool" --games 96 --corp-text | "$sim" verify -
+done
+```
+
+Using the local Bun runtime for the same TypeScript oracle, Standard matched
+96/96 across 59,460 decisions and varied matched 96/96 across 56,310. Every
+ordered menu and compact input matched, with no stops, truncations or disputes.
+These are random choices. The workload cannot measure the rate of rare
+interactions under a trained policy or prove coverage of every combination.

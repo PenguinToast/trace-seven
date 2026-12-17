@@ -65,40 +65,51 @@ pub(crate) fn grant(g: &mut Game, instance: u32) -> Result<(), &'static str> {
     Ok(())
 }
 
-// A Laboratory rez happens before the Runner receives initiation priority.
-// Its printed ability may suspend the remaining simultaneous rez listeners.
-fn laboratory_rez(g: &Game, site: Site) -> bool {
-    g.phase == Phase::Initiation
-        && g.side == Side::Runner
-        && g.run.as_ref().is_some_and(|r| r.server == site.0)
-        && g.identity
-            .agendas
-            .lab
-            .iter()
-            .any(|(_, s)| *s == Some(site.0))
-}
-
-fn interrupt_lab(g: &mut Game, site: Site) -> bool {
-    laboratory_rez(g, site) && interrupt_prompt(g, site)
-}
-
-// Only the rez frame can finish the parent instruction. Legacy single
-// prompts without a frame still use their own agenda action handler.
-fn interrupt_instruction(g: &mut Game, site: Site) -> bool {
-    matches!(g.phase, Phase::Agenda | Phase::Effect)
-        && crate::reactions::interrupt_parent(g, "rez") == Some(g.phase)
-        && interrupt_prompt(g, site)
-}
-
-fn interrupt_prompt(g: &mut Game, site: Site) -> bool {
-    if g.servers.rez_offer.is_some() || g.servers.rez_resume.is_some() {
-        return false;
+// The active rez occurrence owns the return, including the side to which
+// priority belongs. A child may interrupt a single rez or a whole group.
+fn interrupt_instruction(g: &mut Game, site: Site) -> Result<bool, &'static str> {
+    let Some(parent) = crate::reactions::interrupt_parent(g, "rez") else {
+        return Ok(false);
+    };
+    let supported = match parent {
+        Phase::Initiation => {
+            g.side == Side::Runner
+                && g.run.as_ref().is_some_and(|r| r.server == site.0)
+                && crate::reactions::resolving(g, "runStart")
+        }
+        // Corp operations carry their own rez instruction and no run.
+        Phase::Effect => g.run.is_none(),
+        Phase::ApproachIce | Phase::Agenda => true,
+        _ => false,
+    };
+    if parent != g.phase || !supported {
+        return Err("Unsupported interrupted ice rez");
     }
-    g.servers.rez_resume = Some(g.phase);
+    if g.servers.rez_offer.is_some() || g.servers.rez_resume.is_some() {
+        return Err("Overlapping ice rez prompts");
+    }
+    g.servers.rez_resume = Some(parent);
     g.servers.rez_offer = Some(site);
     g.phase = Phase::IceRez;
     g.side = Side::Corp;
-    true
+    Ok(true)
+}
+
+fn open_ice_prompt(g: &mut Game, site: Site, direct_agenda: bool) -> Result<(), &'static str> {
+    if interrupt_instruction(g, site)? {
+        return Ok(());
+    }
+    // Only direct agenda and ordinary approach calls own an unframed answer.
+    if g.servers.rez_offer.is_some() || g.servers.rez_resume.is_some() {
+        return Err("Overlapping ice rez prompts");
+    }
+    match g.phase {
+        Phase::ApproachIce => g.phase = Phase::IceRez,
+        Phase::Agenda if direct_agenda => {}
+        _ => return Err("Unsupported unframed ice rez"),
+    }
+    g.servers.rez_offer = Some(site);
+    Ok(())
 }
 
 pub(crate) fn finish_ice_prompt(g: &mut Game) -> Result<(), &'static str> {
@@ -155,17 +166,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     }
     if name == "lycian_multi_munition" {
         g.servers.get_mut(site).unwrap().extra.lycian_types = 0;
-        if interrupt_instruction(g, site) {
-            return Ok(());
-        }
-        if !matches!(g.phase, Phase::ApproachIce | Phase::Agenda) {
-            return Err("Unsupported nested Lycian subtype prompt");
-        }
-        g.servers.rez_offer = Some(site);
-        if g.phase == Phase::ApproachIce {
-            g.phase = Phase::IceRez;
-        }
-        return Ok(());
+        return open_ice_prompt(g, site, true);
     }
     if !g.run.as_ref().is_some_and(|r| r.server == site.0) {
         return Ok(());
@@ -178,30 +179,10 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             .is_some_and(|id| card(id).id == "send_a_message");
     match name {
         "flyswatter" => crate::rig::purge(g)?,
-        "wave" => {
-            if interrupt_lab(g, site) || interrupt_instruction(g, site) {
-                return Ok(());
-            }
-            if !message && g.phase != Phase::ApproachIce {
-                return Err("Unsupported nested Wave rez");
-            }
-            g.servers.rez_offer = Some(site);
-            if !message {
-                g.phase = Phase::IceRez;
-            }
-        }
+        "wave" | "unsmiling_tsarevna" => return open_ice_prompt(g, site, message),
         "pulse" => g.clicks[1] = g.clicks[1].saturating_sub(1),
         "bumi_1_0" if !trojans(g).is_empty() => {
-            if interrupt_lab(g, site) || interrupt_instruction(g, site) {
-                return Ok(());
-            }
-            if !message && g.phase != Phase::ApproachIce {
-                return Err("Unsupported nested Bumi rez");
-            }
-            g.servers.rez_offer = Some(site);
-            if !message {
-                g.phase = Phase::IceRez;
-            }
+            return open_ice_prompt(g, site, message);
         }
         "ping" => {
             let nested = g.phase != Phase::ApproachIce;
@@ -230,48 +211,13 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
                         && crate::servers::can_install(g, id)
                 }) =>
         {
-            if !matches!(g.phase, Phase::ApproachIce | Phase::Agenda) {
-                return Err("Unsupported nested Ablative Barrier rez");
-            }
-            if interrupt_instruction(g, site) {
-                return Ok(());
-            }
-            g.servers.rez_offer = Some(site);
-            if g.phase != Phase::Agenda {
-                g.phase = Phase::IceRez;
-            }
+            return open_ice_prompt(g, site, true);
         }
         "klevetnik" if g.rig.has_kind(crate::catalog::Kind::Resource) => {
-            if interrupt_instruction(g, site) {
-                return Ok(());
-            }
-            if g.phase != Phase::ApproachIce {
-                return Err("Unsupported nested Klevetnik rez");
-            }
-            g.servers.rez_offer = Some(site);
-            g.phase = Phase::IceRez;
-        }
-        "unsmiling_tsarevna" => {
-            if interrupt_instruction(g, site) {
-                return Ok(());
-            }
-            if !message && g.phase != Phase::ApproachIce {
-                return Err("Unsupported nested Tsarevna rez");
-            }
-            g.servers.rez_offer = Some(site);
-            if !message {
-                g.phase = Phase::IceRez;
-            }
+            return open_ice_prompt(g, site, false);
         }
         "anemone" | "hafrun" if !g.deal.corp.hand.is_empty() => {
-            if interrupt_lab(g, site) || interrupt_instruction(g, site) {
-                return Ok(());
-            }
-            if g.phase != Phase::ApproachIce {
-                return Err("Unsupported nested discard on rez");
-            }
-            g.servers.rez_offer = Some(site);
-            g.phase = Phase::IceRez;
+            return open_ice_prompt(g, site, false);
         }
         "hakarl_1_0" => sacrifice::offer(g, site)?,
         _ => {}

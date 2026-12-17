@@ -5,6 +5,7 @@
  *
  * node --experimental-strip-types bench/rust/rez_order_probe.ts --case lab
  * node --experimental-strip-types bench/rust/rez_order_probe.ts --case lab-mix --verify .neural/trace7-sim.exe
+ * node --experimental-strip-types bench/rust/rez_order_probe.ts --case lab-barrier --verify .neural/trace7-sim.exe
  * node --experimental-strip-types bench/rust/rez_order_probe.ts --verify .neural/trace7-sim.exe
  */
 import assert from 'node:assert/strict'
@@ -134,7 +135,87 @@ export function probe(name: Deal, first: number, alternate: boolean, tensors = f
   return { name, first, alternate, order, ...(name === 'lab-mix' ? { picks } : {}), steps: limit, rows }
 }
 
-function verify(file: string, { rows, ...plan }: ReturnType<typeof probe>) {
+const tranquility = 'tranquility_home_grid', hub = 'superconducting_hub', asset = 'regolith_mining_license'
+const barrierPair: [Deck, Deck] = [
+  { ...pair[0], cards: Object.fromEntries(Object.entries(pair[0].cards)
+    .map(([key, count]) => [key === grid ? tranquility : key, count])) },
+  pair[1],
+]
+
+// The Laboratory and Hub supply threat 3. The Laboratory rezzes two ice,
+// each with its own Prototype trigger. Interrupt before, between or after
+// those triggers and keep the destination Grid only on the payout branches.
+export const barrierPlans = [0, 1, 2].flatMap(before =>
+  (['decline', 'replace', 'gain', 'draw'] as const).map(branch => ({ before, branch })))
+
+export function labBarrier(before: number, branch: typeof barrierPlans[number]['branch'], tensors = false) {
+  const order = 207, limit = order + 4 + (branch === 'decline' ? 0 : branch === 'replace' ? 2 : 3)
+  const installs = [hub, tranquility, proto, barrier, 'whitespace', lab]
+  let next = 0, ordered = 0, step = -1
+  function choose(v: View) {
+    step++
+    const { actions, side, phase } = v
+    const find = (kind: string, id?: string, server?: string) =>
+      actions.findIndex(a => a.kind === kind && (!id || a.id === id) && (!server || a.server === server))
+    if (step >= order) {
+      assert.equal(v.run?.phase, 'initiation')
+      const support = v.servers.flatMap(s => s.root).find(p => p.id === proto)
+      if (step === limit - 1) {
+        assert.equal(side, 'runner')
+        assert.equal(v.window, 'initiation')
+        assert.equal(support?.counters?.power, 3)
+        assert.equal(v.corp.credits, branch === 'gain' ? 2 : 0)
+        return find('continue')
+      }
+      assert.equal(side, 'corp')
+      assert.equal(phase, 'choice')
+      if (actions[0].trigger === 'rez') {
+        if (!ordered) {
+          const ice = v.servers.find(s => s.id === 'hq')!.ice
+          assert.deepEqual(actions.map(a => a.id), [barrier, proto, proto])
+          assert.deepEqual(actions.map(a => a.triggerSubject), [undefined, ...ice.map(p => p.uid)])
+        }
+        ordered++
+        const wantsBarrier = support?.counters?.power === before + 1 && actions.some(a => a.id === barrier)
+        return actions.findIndex(a => a.id === (wantsBarrier ? barrier : proto))
+      }
+      assert.equal(support?.counters?.power, before + 1)
+      assert.deepEqual(v.reaction?.pending ?? [], Array(2 - before).fill(proto))
+      if (v.focus?.id === barrier)
+        return actions.findIndex(a => branch === 'decline' ? a.mode === 'decline' : a.id === asset)
+      if (v.focus?.id === tranquility) return Number(branch === 'draw')
+      assert.equal(v.focus?.id, asset)
+      if (actions[0].pickPurpose === 'replace')
+        return actions.findIndex(a => branch === 'replace' ? a.id === tranquility : a.mode === 'decline')
+      return find('choice', undefined, 'remote2')
+    }
+    if (phase === 'choice' && v.focus?.id === hub) return actions.findIndex(a => a.answer === false)
+    if (phase === 'choice' && v.focus?.id === lab) return 0
+    if (actions[0].pickPurpose === 'replace') return actions.findIndex(a => a.mode === 'decline')
+    if (side === 'corp') {
+      for (const id of [tranquility, proto]) if (find('rez', id) >= 0) return find('rez', id)
+      for (const id of [hub, lab]) if (find('score', id) >= 0) return find('score', id)
+      if (phase === 'action') {
+        const id = installs[next]
+        if (id) {
+          const play = find('play', id, id === barrier || id === 'whitespace' ? 'hq' : 'new')
+          if (play >= 0) { next++; return play }
+        }
+        for (const id of [hub, lab]) if (find('advance', id) >= 0) return find('advance', id)
+      }
+    } else if (phase === 'action' && v.corp.scored.some(f => f.id === lab)) return find('run', undefined, 'hq')
+    for (const kind of ['keep', 'credit', 'continue', 'pass', 'end-turn']) if (find(kind) >= 0) return find(kind)
+    throw Error('Unexpected Laboratory decision at step ' + step)
+  }
+  assert.ok(canPair(...barrierPair) && !barrierPair.some(d => validate(d).length))
+  const rows = Array.from(trace(barrierPair, { seed: 'lab-barrier', index: 123, limit, mode: 'policy', tensors,
+    liveIce: tensors, subroutines: tensors, captions: tensors, runHistory: tensors, corpText: tensors }, choose))
+  const end = rows.at(-1)!
+  assert.ok(end.type === 'end' && end.truncated && end.step === limit && ordered === 2)
+  return { name: 'lab-barrier', before, branch, order, steps: limit, rows }
+}
+
+function verify(file: string, { rows, ...plan }: ReturnType<typeof probe | typeof labBarrier>) {
   const input = rows.map(row => JSON.stringify(row) + '\n').join('')
   const proc = spawnSync(file, ['verify', '-'], { input, encoding: 'utf8', windowsHide: true })
   if (proc.error) throw proc.error
@@ -157,14 +238,18 @@ if (import.meta.main) {
   if (values.verify && values['rules-only']) throw Error('Verification requires tensors')
   if (!canPair(...pair) || pair.some(d => validate(d).length)) throw Error('Invalid rez order registration')
   const names = (Object.keys(deals) as Deal[]).filter(name => values.case === undefined ? name !== 'lab-mix' : values.case === name)
-  if (!names.length) throw Error('Expected --case lab, lab-mix, ablative or grid')
-  const reports = []
+  if (!names.length && values.case !== 'lab-barrier') throw Error('Expected --case lab, lab-mix, lab-barrier, ablative or grid')
+  const reports: ReturnType<typeof verify>[] = []
+  async function emit(p: ReturnType<typeof probe | typeof labBarrier>) {
+    if (values.verify) reports.push(verify(values.verify, p))
+    else for (const row of p.rows)
+      if (!process.stdout.write(JSON.stringify(row) + '\n')) await once(process.stdout, 'drain')
+  }
+  if (values.case === 'lab-barrier') for (const { before, branch } of barrierPlans)
+    await emit(labBarrier(before, branch, !values['rules-only']))
   for (const name of names) for (const first of deals[name].sources.keys()) {
     for (const alternate of name === 'ablative' ? [false] : [false, true]) for (let tail = 0; tail < (name === 'lab-mix' ? 6 : 1); tail++) {
-      const p = probe(name, first, alternate, !values['rules-only'], tail)
-      if (values.verify) reports.push(verify(values.verify, p))
-      else for (const row of p.rows)
-        if (!process.stdout.write(JSON.stringify(row) + '\n')) await once(process.stdout, 'drain')
+      await emit(probe(name, first, alternate, !values['rules-only'], tail))
     }
   }
   if (values.verify) {

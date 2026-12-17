@@ -157,6 +157,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
             .or(g.servers.mic)
             .map_or("approach-ice", |p| p.name()),
         Phase::ApproachIce if crate::approach::vacant(g) => "movement",
+        _ if g.servers.rez_resume == Some(Phase::Initiation) => "initiation",
         _ if g.servers.rez_offer.is_some() && g.phase != Phase::Agenda => "approach-ice",
         Phase::BreakerFunding => match crate::breakers::funding_phase(g) {
             Phase::EncounterIce if run.encounter.is_none() => "movement",

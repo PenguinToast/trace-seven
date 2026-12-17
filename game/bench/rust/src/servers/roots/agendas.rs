@@ -355,6 +355,86 @@ mod tests {
     }
 
     #[test]
+    fn initiation_alone_cannot_open_an_ice_prompt_without_a_rez_frame() {
+        let mut g = ready("lightning_laboratory", "ablative_barrier", true);
+        g.points[0] = 3;
+        g.deal.corp.hand = vec![id("regolith_mining_license").unwrap()];
+        play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
+        assert_eq!(
+            crate::approach::on_rez(&mut g, ("hq", true, 0)),
+            Err("Unsupported unframed ice rez")
+        );
+        assert!(g.servers.rez_offer.is_none() && g.servers.rez_resume.is_none());
+    }
+
+    #[test]
+    fn laboratory_barrier_install_waits_for_grid_then_returns_to_pending_rez_occurrences() {
+        let mut g = ready("lightning_laboratory", "ablative_barrier", false);
+        g.points[0] = 3;
+        g.deal.corp.hand = vec![id("regolith_mining_license").unwrap()];
+        let mut p = g.servers.sites[0].ice[0].clone();
+        p.id = id("whitespace").unwrap();
+        p.instance = 2;
+        g.servers.sites[0].ice.push(p.clone());
+        p.id = id("working_prototype").unwrap();
+        p.rezzed = true;
+        p.instance = 3;
+        g.servers.sites[1].root.push(p.clone());
+        p.id = id("tranquility_home_grid").unwrap();
+        p.instance = 4;
+        g.servers.sites.push(crate::servers::Server {
+            id: "remote1",
+            root: vec![p],
+            ice: vec![],
+        });
+        g.servers.last_remote = 1;
+        g.servers.installed_count = 4;
+        g.identity.agendas.lab.push((0, None));
+        play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        play(&mut g, |a| a.answer == Some(true));
+        for i in 0..2 {
+            play(&mut g, |a| a.site == Some(("hq", true, i)));
+        }
+        for before in 0..=2 {
+            let mut branch = g.clone();
+            for _ in 0..before {
+                play(&mut branch, |a| a.id == id("working_prototype").ok());
+            }
+            if before < 2 {
+                play(&mut branch, |a| a.id == id("ablative_barrier").ok());
+            }
+            play(&mut branch, |a| a.hand == Some(0));
+            play(&mut branch, |a| a.server == Some("remote1"));
+            assert_eq!(branch.phase, Phase::Replace);
+            play(&mut branch, |a| a.mode == Some("decline"));
+            assert_eq!(branch.phase, Phase::RootChoice);
+            assert_eq!(branch.servers.sites[1].root[0].power, before);
+            assert_eq!(
+                crate::tensor::run_phase(&branch, branch.run.as_ref().unwrap()),
+                "initiation"
+            );
+            assert!(branch.servers.barrier_source.is_none());
+            assert!(branch.deal.corp.hand.is_empty());
+            let credits = branch.credits[0];
+            play(&mut branch, |a| a.first_option == Some(true));
+            assert_eq!(branch.credits[0], credits + 2);
+            if before == 0 {
+                play(&mut branch, |a| a.id == id("working_prototype").ok());
+            }
+            assert_eq!(branch.servers.sites[1].root[0].power, 2);
+            assert_eq!(
+                (branch.phase, branch.side),
+                (Phase::Initiation, Side::Runner)
+            );
+            assert!(branch.servers.rez_offer.is_none() && branch.servers.rez_resume.is_none());
+            for event in ["install", "rez", "runStart"] {
+                assert!(!crate::reactions::resolving(&branch, event));
+            }
+        }
+    }
+
+    #[test]
     fn scored_message_orders_each_distinct_prototype_before_finishing_agenda() {
         let mut g = crate::menu::test_game(Side::Corp, &["send_a_message"], 3, 10);
         play(&mut g, |a| a.server == Some("new"));

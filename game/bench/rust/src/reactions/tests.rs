@@ -21,6 +21,40 @@ fn menu(g: &Game) -> Vec<Action> {
 }
 
 #[test]
+fn matching_priority_cannot_skip_a_registered_effect_return() {
+    fn suspend(g: &mut Game, _: Action) -> Result {
+        after_effect(g, |g| {
+            g.credits[1] += 1;
+            resume(g)
+        })
+    }
+
+    let mut g = test_game(Side::Runner, &[], 4, 5);
+    g.phase = Phase::Response;
+    let before = g.credits;
+    let mut parent = Window::interrupt(&g, "rez", Phase::RootChoice, finish);
+    parent.push(Source::identity(&g, Side::Runner), "rez", suspend);
+    parent.start(&mut g).unwrap();
+    assert!(current(&g, "rez"));
+    assert!(!ordering(&g));
+    assert!(after_effect(&mut g, finish).is_err());
+    assert!(resume(&mut g).is_err());
+    assert!(restore_interrupt(&mut g, "rez").is_err());
+    returned(&mut g).unwrap();
+    assert_eq!(g.credits, before);
+    assert!(current(&g, "rez"));
+
+    g.phase = Phase::RootChoice;
+    effect_returned(&mut g).unwrap();
+    assert_eq!(g.credits, before);
+    g.phase = Phase::Response;
+    effect_returned(&mut g).unwrap();
+    effect_returned(&mut g).unwrap();
+    assert_eq!(g.credits, [before[0] + 1, before[1] + 1]);
+    assert!(g.reactions.0.is_empty());
+}
+
+#[test]
 fn child_order_suspends_both_seats_without_replaying_the_selected_parent() {
     fn interrupt(g: &mut Game, _: Action) -> Result {
         let mut nested = Window::new("install", Phase::Trigger, resume);
