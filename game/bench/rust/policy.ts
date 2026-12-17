@@ -1,17 +1,19 @@
 /** A single-process TS reference for the manual policy transport. */
 import { readFileSync, readSync, writeSync } from 'node:fs'
 import type { Deck } from '../../catalog.ts'
-import type { Side } from '../../types.ts'
+import type { Side, View } from '../../types.ts'
 import { Match } from '../../engine.ts'
-import { compact, words } from './tensor.ts'
+import { compact, forcedPasses, words } from './tensor.ts'
 
 interface Slot {
   id: number
   step: number
+  passes: number
+  view?: View
   game: Match
   previous: Partial<Record<Side, number[]>>
 }
-const spec: { seed: string; games: number; parallel: number; pairs: [Deck, Deck][] } =
+const spec: { seed: string; games: number; parallel: number; pairs: [Deck, Deck][]; forced_passes?: boolean } =
   JSON.parse(readFileSync(process.argv[2], 'utf8'))
 const lanes = Array<Slot | undefined>(Math.min(spec.games, spec.parallel)).fill(undefined)
 const timing = { corp: { manualWindows: true }, runner: { manualWindows: true } }
@@ -26,14 +28,14 @@ while (true) {
       const [c, r] = spec.pairs[id % spec.pairs.length]
       const game = new Match(spec.seed + '/' + id, c, r, undefined, undefined, false,
         c.format === r.format ? c.format : undefined, timing, 'headless')
-      lanes[i] = { id, game, step: 0, previous: {} }
+      lanes[i] = { id, game, step: 0, passes: 0, previous: {} }
     }
     const slot = lanes[i]
     if (!slot) continue
     if (slot.step >= 6000) throw Error('Incomplete manual game')
     const { game, previous, id } = slot
     const [corp, runner] = spec.pairs[id % spec.pairs.length]
-    const side = game.actingSeat, v = game.project(side)
+    const side = game.actingSeat, v = slot.view ?? game.project(side)
     const row = compact(v, side === 'corp' ? runner.cards : corp.cards, previous[side])
     const packed = words(row)
     rows.push(Buffer.from(Uint32Array.of(id, packed.length).buffer), Buffer.from(packed.buffer))
@@ -42,14 +44,23 @@ while (true) {
       previous[side] = row.actions[choice]
       game.apply(side, v.actions[choice].key)
       slot.step++
+      if (spec.forced_passes) {
+        const { passes, view } = forcedPasses(game, slot.step)
+        slot.passes += passes
+        slot.step += passes
+        slot.view = view
+      }
       if (game.winner) {
         done.push(id, Number(game.winner === 'runner'), slot.step)
+        if (spec.forced_passes) done.push(slot.passes)
         lanes[i] = undefined
       }
     })
   }
   const n = dispatch.length
-  const packet = Buffer.concat([Buffer.from(Uint32Array.of(0x37545001, 0, n, done.length / 3, ...done).buffer), ...rows])
+  const magic = spec.forced_passes ? 0x37545002 : 0x37545001
+  const terminal = spec.forced_passes ? 4 : 3
+  const packet = Buffer.concat([Buffer.from(Uint32Array.of(magic, 0, n, done.length / terminal, ...done).buffer), ...rows])
   packet.writeUInt32LE(packet.length - 16, 4)
   done.length = 0
   let offset = 0

@@ -27,6 +27,20 @@ def driver(data):
 
 
 class ManualTests(unittest.TestCase):
+    def test_count_only_non_bypassed_steps_in_trace(self):
+        first = frame([(0, observation(0)), (1, observation(1))])
+        first = HEADER.pack(0x37545002, len(first)-16, 2, 0) + first[16:]
+        rows = frame([(2, observation(1)), (1, observation(0))])[16:]
+        terminal = END.pack(0, 1, 7) + (6).to_bytes(4, 'little')
+        second = HEADER.pack(0x37545002, len(terminal)+len(rows), 2, 1) + terminal + rows
+        self.assertRaises(ValueError, driver(first).receive, 0)
+        d = driver(first + second)
+        d.forced_passes = True
+        d.receive(0)
+        d.send(0, [0, 0])
+        self.assertEqual(d.receive(0)['results'], [dict(i=0, winner='runner', steps=7, forced_passes=6)])
+        self.assertEqual(d.trace[0], [0])
+
     def test_route_mixed_seats_and_reused_lane_through_complete_episodes(self):
         corp, runner = observation(0), observation(1)
         d = driver(frame([(0, corp), (1, runner)]) + frame([(2, corp), (1, corp)], [(0, 1, 1)])

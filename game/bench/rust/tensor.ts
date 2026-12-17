@@ -1,10 +1,23 @@
 /** The reference for the reduced, manual-timing policy input in src/tensor.rs.
  * Start from the live acting projection. Privileged oracle data is never used. */
 import { cards } from '../../catalog.ts'
+import type { Match } from '../../engine.ts'
 import type { View } from '../../types.ts'
 import { encode } from '../neural/encode2.ts'
 
 const ids = new Map(Object.keys(cards).sort().map((id, i) => [id, i + 1]))
+
+export function forcedPasses(game: Match, steps: number) {
+  let passes = 0
+  while (!game.winner) {
+    if (steps + passes >= 6000) throw Error('Incomplete manual game')
+    const side = game.actingSeat, view = game.project(side)
+    if (view.actions.length !== 1 || view.actions[0].kind !== 'continue') return { passes, view }
+    game.apply(side, view.actions[0].key)
+    passes++
+  }
+  return { passes, view: undefined }
+}
 
 export function compact(v: View, opponent: Readonly<Record<string, number>>, previous?: readonly number[]) {
   const { state, board, actions } = encode({ ...v, focus: undefined }, opponent, {}, previous)
