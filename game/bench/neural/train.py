@@ -21,6 +21,7 @@ from arena import play
 from collect import positive
 from controls import ControlCache
 import hazard as flatline
+import milestones
 from inference import RolloutGraphs
 from learning import Sequence, credit, dataset, designs, epoch
 from model import Policy, checkpoint_version, load, save, schema
@@ -80,6 +81,7 @@ def arena_config(args):
                   temperature=getattr(args, 'temperature', 1.),
                   deterministic=args.deterministic,
                   ordinaryBeliefs=getattr(args, 'ordinary_beliefs', False),
+                  milestones=getattr(args, 'milestones', 'none') != 'none',
                   handicap=getattr(args, 'handicap', 0),
                   search=getattr(args, 'search', 0), selective=args.selective,
                   # Matched ablations collect the same labels in all arms.
@@ -184,7 +186,7 @@ def rollout_jobs(args, iteration, rng):
     return jobs
 
 
-def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None):
+def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None, events=None):
     model = networks['net']
     graphs = {k: RolloutGraphs(net, args.bf16) for k, net in networks.items()} if args.cuda_graphs else None
     # No scripted players in the league. Even on the imitation branch,
@@ -203,6 +205,10 @@ def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None):
         indexed = [(t.job, seq) for t, seq in zip(trajectories, sequences, strict=True)]
         if hazard is not None:
             flatline.label(indexed, jobs, results)
+        if events is not None:
+            milestones.attach(indexed, jobs, results)
+            for game in results:
+                game.pop('milestones', None)  # hash gameplay identically across treatments
         for i, seq in indexed:
             credit(seq, args.gae, args.value_lambda)
             if weight and not jobs[i].get('practice'):
@@ -243,7 +249,7 @@ def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None):
             from resident import Resident
             resident = Resident(sequences, model.spec, args.length, model.device)
         for _ in range(args.epochs):
-            metrics = epoch(model, optimizer, sequences, args, rng, rl=True, hazard=hazard, resident=resident)
+            metrics = epoch(model, optimizer, sequences, args, rng, rl=True, hazard=hazard or events, resident=resident)
             report(ppo=metrics)
             step += metrics['choices']
             if metrics['behavior_kl'] > args.target_kl:
@@ -252,7 +258,7 @@ def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None):
         del resident
         metadata['games'] += len(jobs)
         saving = time.monotonic()
-        save(args.output, model, optimizer, step, hazard=hazard, **metadata)
+        save(args.output, model, optimizer, step, hazard=hazard, milestones=events, **metadata)
         report(iteration_seconds=round(time.monotonic()-started, 2),
                ppo_seconds=round(saving-training, 3), save_seconds=round(time.monotonic()-saving, 3))
 
@@ -326,7 +332,10 @@ def main(args, eval_pool=None):
                 c is None or c.get('metadata', {}).get('teacher_free') is True for c in [checkpoint, past])
             if args.teacher_free and not pure:
                 raise ValueError('Teacher-free training requires self-play and verified teacher-free checkpoints')
+            if args.milestones != 'none' and (args.hazard != 'none' or not args.selective):
+                raise ValueError('Milestones require --selective and cannot be combined with --hazard')
             hazard = flatline.configure(net, args.hazard, args.opponent, checkpoint, args.reset_optimizer, past)
+            events = milestones.configure(net, args.milestones, args.opponent, checkpoint, args.reset_optimizer, past)
             history = checkpoint.get('metadata', {}) if checkpoint else {}
             if args.ordinary_beliefs and not (args.beliefs or args.belief_mode):
                 raise ValueError('--ordinary-beliefs requires --beliefs or --belief-mode')
@@ -338,9 +347,11 @@ def main(args, eval_pool=None):
                             used_handicap=bool(history.get('used_handicap') or args.handicap))
             if hazard is not None or history.get('used_hazard'):
                 metadata.update(hazard_mode=args.hazard, used_hazard=True)
+            if events is not None or history.get('used_milestones'):
+                metadata.update(milestones_mode=args.milestones, used_milestones=True)
             report(**metadata)
             with (WorkerPool() if args.persistent else nullcontext()) as pool:
-                improve(networks, optimizer, step, args, rng, metadata, pool, hazard)
+                improve(networks, optimizer, step, args, rng, metadata, pool, hazard, events)
         else:
             train, valid = dataset(args.data, spec)
             for extra in args.include:
@@ -434,6 +445,8 @@ def arguments(argv=None):
                 p.add_argument('--ordinary-beliefs', action='store_true', help='exclude exercises from belief training')
                 p.add_argument('--hazard', choices=flatline.MODES, default='none',
                                help='learn an auxiliary flatline forecast on ordinary Runner choices')
+                p.add_argument('--milestones', choices=milestones.MODES, default='none',
+                               help='predict agenda outcomes and basic run accesses and steals in self-play')
                 p.add_argument('--progress', type=fraction, default=0., help='initial ordinary-game point incentive')
                 p.add_argument('--fade', type=positive, default=8192, help='learner game count at zero incentive')
                 p.add_argument('--progress-start', type=int, default=0, help='first learner game with incentive')

@@ -9,11 +9,32 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from diagnose import withhold
-from scale import schedule
+from scale import arguments, schedule
 from train import rollout_jobs
 
 
 class ScaleTest(unittest.TestCase):
+    def test_milestones_are_opt_in_and_exclude_flatline_supervision_only_on_the_same_lane(self):
+        cli = ['out', '--imitation', 'seed', '--rival', 'frozen', '--deals', 'branch']
+        default = arguments(cli)
+        self.assertEqual((default.scratch_milestones, default.imitation_milestones), ('none', 'none'))
+        args = arguments(cli + ['--scratch-milestones', 'detached', '--imitation-milestones', 'shared'])
+        self.assertEqual((args.scratch_milestones, args.imitation_milestones), ('detached', 'shared'))
+        baseline = list(schedule(16384, 2048))
+        self.assertTrue(all('milestones' not in step for step in baseline))
+        both = list(schedule(16384, 2048, scratch_milestones=args.scratch_milestones,
+                             imitation_milestones=args.imitation_milestones))
+        self.assertEqual(both, [dict(s, milestones='detached' if s['lane'] == 'scratch' else 'shared')
+                                for s in baseline])
+        mixed = list(schedule(16384, 2048, scratch_milestones='shared', imitation_hazard='detached'))
+        self.assertEqual(mixed, [dict(s, milestones='shared') if s['lane'] == 'scratch'
+                                 else dict(s, hazard='detached') for s in baseline])
+        for kwargs in [dict(scratch_milestones='unknown'), dict(lane='scratch', imitation_milestones='shared'),
+                       dict(scratch_hazard='detached', scratch_milestones='shared'),
+                       dict(imitation_hazard='shared', imitation_milestones='detached')]:
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                list(schedule(16384, 2048, **kwargs))
+
     def test_lanes_and_resumed_runs_use_identical_deals_seats_and_exercises(self):
         args = SimpleNamespace(seed=17, matched=True, games=96, opponent='league', start=0,
                                curriculum=.5, deals='study')

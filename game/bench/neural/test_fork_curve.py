@@ -241,15 +241,21 @@ class ForkTest(unittest.TestCase):
                 self.assertAlmostEqual(losses['paired95'][1], -.5 + 1.959964 / 12**.5, places=6)
 
     def test_detached_head_requires_identical_rollouts_and_candidate_results(self):
+        self.check_detached_head('hazard')
+
+    def test_detached_milestones_require_identical_rollouts_and_candidate_results(self):
+        self.check_detached_head('milestones')
+
+    def check_detached_head(self, head):
         # Repeat the baseline with a different file hash but unchanged results.
         other = self.base.parent / 'detached'
         self.study(other, False)
         plan = read(other / 'experiment.json')
-        plan['fixed']['scratch_hazard'] = 'detached'
+        plan['fixed']['scratch_' + head] = 'detached'
         for step in plan['steps']:
             if step['lane'] != 'scratch':
                 continue
-            step['hazard'] = 'detached'
+            step[head] = 'detached'
             name = f"scratch-{step['end']:06d}"
             for directory in (self.base, other):
                 path = directory / (name + '.json')
@@ -257,7 +263,7 @@ class ForkTest(unittest.TestCase):
                 block['log'] = name + '.log'
                 if directory == other:
                     path.with_suffix('.pt').write_bytes((name + '/probe').encode())
-                    block.update(hazard='detached', last=dict(hazard=dict(mode='detached')),
+                    block.update({head: 'detached'}, last={head: dict(mode='detached')},
                                  sha256=digest(path.with_suffix('.pt')))
                     if step['evaluate']:
                         for p in (directory / (name + '-panel-fake')).glob('*.jsonl'):
@@ -278,6 +284,38 @@ class ForkTest(unittest.TestCase):
             compare(self.base, other)
         log.write_text(''.join(json.dumps(dict(rollout_sha256='0'*64)) + '\n' for _ in range(2)))
         with self.assertRaisesRegex(ValueError, 'Rollouts changed'):
+            compare(self.base, other)
+
+    def test_shared_milestones_change_only_after_the_same_initial_rollout(self):
+        other = self.base.parent / 'shared'
+        self.study(other, False)
+        for root, mode in [(self.base, 'detached'), (other, 'shared')]:
+            plan = read(root / 'experiment.json')
+            plan['fixed']['imitation_milestones'] = mode
+            for step in plan['steps']:
+                if step['lane'] != 'imitation':
+                    continue
+                step['milestones'] = mode
+                path = root / f"imitation-{step['end']:06d}.json"
+                block = dict(read(path), milestones=mode, last=dict(milestones=dict(mode=mode)),
+                             log=path.stem + '.log')
+                write(path, block)
+                hashes = [block['assignments'][0], '1'*64 if mode == 'shared' else '2'*64]
+                (root / block['log']).write_text(''.join(json.dumps(dict(rollout_sha256=h)) + '\n'
+                                                         for h in hashes))
+            write(root / 'experiment.json', plan)
+        trial = compare(self.base, other)['lanes']['imitation']
+        self.assertEqual((trial['treatment'], trial['before'], trial['after']),
+                         ('imitation_milestones', 'detached', 'shared'))
+        path = other / 'imitation-000024.json'
+        block = read(path)
+        self.assertEqual(trial['initial_rollout'], block['assignments'][0])
+        write(path, dict(block, last=dict(milestones=dict(mode='detached'))))
+        with self.assertRaisesRegex(ValueError, 'Incorrect treatment'):
+            compare(self.base, other)
+        write(path, block)
+        (other / block['log']).write_text((json.dumps(dict(rollout_sha256='0'*64)) + '\n') * 2)
+        with self.assertRaisesRegex(ValueError, 'Initial rollout'):
             compare(self.base, other)
 
 

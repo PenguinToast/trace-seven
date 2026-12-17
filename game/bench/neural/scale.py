@@ -30,7 +30,8 @@ def sources():
 
 
 def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
-             scratch_hazard='none', imitation_hazard='none', scratch_gae=.8, imitation_gae=.8):
+             scratch_hazard='none', imitation_hazard='none', scratch_gae=.8, imitation_gae=.8,
+             scratch_milestones='none', imitation_milestones='none'):
     """Freeze the curriculum and opponent before observing any game results."""
     if total % block:
         raise ValueError('Use complete training blocks')
@@ -45,6 +46,10 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
     hazards = dict(scratch=scratch_hazard, imitation=imitation_hazard)
     if any(mode not in MODES or (key not in lanes and mode != 'none') for key, mode in hazards.items()):
         raise ValueError('Invalid hazard mode or learner')
+    milestones = dict(scratch=scratch_milestones, imitation=imitation_milestones)
+    if any(mode not in MODES or (mode != 'none' and (key not in lanes or hazards[key] != 'none'))
+           for key, mode in milestones.items()):
+        raise ValueError('Invalid milestone mode or learner, or incompatible hazard treatment')
     gae = dict(scratch=scratch_gae, imitation=imitation_gae)
     if any(not 0 <= value <= 1 or (key not in lanes and value != .8) for key, value in gae.items()):
         raise ValueError('Invalid actor GAE or learner')
@@ -62,6 +67,8 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
                 step['past_style'] = scratch_style
             if hazards[lane] != 'none':
                 step['hazard'] = hazards[lane]
+            if milestones[lane] != 'none':
+                step['milestones'] = milestones[lane]
             if gae[lane] != .8:
                 step['gae'] = gae[lane]
             yield step
@@ -153,7 +160,8 @@ def run(args):
         raise ValueError('Stop only on a block boundary within the planned schedule')
     lanes = (args.lane,) if args.lane else LANES
     plan = schedule(args.total, args.block, args.imitation_lr_scale, args.scratch_style, args.lane,
-                    args.scratch_hazard, args.imitation_hazard, args.scratch_gae, args.imitation_gae)
+                    args.scratch_hazard, args.imitation_hazard, args.scratch_gae, args.imitation_gae,
+                    args.scratch_milestones, args.imitation_milestones)
     steps = [s for s in plan if s['start'] >= args.at]
     if args.scratch_style and not any('past_style' in step for step in steps):
         raise ValueError('Schedule at least one block against a frozen Scratch opponent')
@@ -184,9 +192,9 @@ def run(args):
     if args.scratch_style:
         fixed['scratch_style'] = args.scratch_style
     for lane in lanes:
-        key = lane + '_hazard'
-        if getattr(args, key) != 'none':
-            fixed[key] = getattr(args, key)
+        for key in (lane + '_hazard', lane + '_milestones'):
+            if getattr(args, key) != 'none':
+                fixed[key] = getattr(args, key)
         key = lane + '_gae'
         if getattr(args, key) != .8:
             fixed[key] = getattr(args, key)
@@ -314,8 +322,9 @@ def run(args):
                 train.append('--persistent')
             if args.ordinary_beliefs:
                 train.append('--ordinary-beliefs')
-            if 'hazard' in step:
-                train += ['--hazard', step['hazard']]
+            for treatment in ('hazard', 'milestones'):
+                if treatment in step:
+                    train += ['--' + treatment, step[treatment]]
             # The fade is relative to this experiment's starting weights.
             train += ['--progress', args.progress, '--progress-start', args.at, '--fade', args.at + args.fade]
             if lane == 'scratch':
@@ -333,11 +342,12 @@ def run(args):
             if result['scheduled'] != args.block or result['incomplete'] > .005 * args.block:
                 raise RuntimeError(f'Investigate incomplete training games in {log}')
             state = torch.load(temp, map_location='cpu', weights_only=True)
-            mode = step.get('hazard', 'none')
-            if (state.get('hazard', {}).get('mode', 'none') != mode
-                    or state['metadata'].get('hazard_mode', 'none') != mode
-                    or result['last'].get('hazard', {}).get('mode', 'none') != mode):
-                raise RuntimeError('Unexpected flatline supervision mode')
+            for treatment in ('hazard', 'milestones'):
+                mode = step.get(treatment, 'none')
+                if (state.get(treatment, {}).get('mode', 'none') != mode
+                        or state['metadata'].get(treatment + '_mode', 'none') != mode
+                        or result['last'].get(treatment, {}).get('mode', 'none') != mode):
+                    raise RuntimeError(f'Unexpected {treatment} supervision mode')
             if (state['metadata']['teacher_free'] != (lane == 'scratch') or
                     state['metadata']['games'] != end or state['config'] != cfg):
                 raise RuntimeError('Unexpected learner ancestry or training budget')
@@ -379,6 +389,8 @@ def arguments(argv=None):
     for lane in LANES:
         parser.add_argument(f'--{lane}-hazard', choices=MODES, default='none',
                             help=f'auxiliary flatline supervision for {lane} only')
+        parser.add_argument(f'--{lane}-milestones', choices=MODES, default='none',
+                            help=f'auxiliary agenda and run supervision for {lane} only')
         parser.add_argument(f'--{lane}-gae', type=fraction, default=.8,
                             help=f'actor GAE lambda for {lane} (default .8, critic stays .95)')
     parser.add_argument('--control-cache', type=Path, help='share non-challenger controls between forks')
