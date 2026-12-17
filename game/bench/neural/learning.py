@@ -7,6 +7,7 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
+from hazard import batch_labels
 from model import BOARD, CHANGES, STATE, batch_rows
 
 
@@ -19,6 +20,7 @@ class Sequence:
     behavior: list | None = None
     returns: np.ndarray | None = None
     advantages: np.ndarray | None = None
+    hazard: np.ndarray | None = None
 
 
 def designs(sequence, spec=None):
@@ -147,7 +149,7 @@ def batches(sequences, length, batch_size, rng, bucket=False):
 
 
 def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., beliefs=None,
-           slots=None, detached=False):
+           slots=None, detached=False, hazard=None):
     if beliefs is None:
         beliefs = not rl
     device = net.device
@@ -183,10 +185,11 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
     active = valid * (actions[:, :, 1].count_nonzero(dim=1) > 1)
     choices = active.sum().clamp_min(1)
     effect_loss = torch.zeros((), device=device)
+    risk = batch_labels(blocks, length) if hazard is not None else None
     with torch.set_grad_enabled(optimizer is not None):
         with torch.autocast(device.type, dtype=torch.bfloat16, enabled=amp):
             output = net(state, board, actions, hidden=hidden, selected=answer if following else None,
-                         detach_belief=detached)
+                         detach_belief=detached, return_chosen=risk is not None)
             logits, value, belief, _ = output[:4]
         if following:
             valid_effects = torch.as_tensor([x is not None for x in following], device=device)
@@ -235,8 +238,14 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
                     roots = mask & (board[:, :, 1] == 16)
                     accuracy = torch.stack([(err * mask).sum(), mask.sum(), (err * roots).sum(), roots.sum()])
         loss = loss + .2 * effect_loss
+        if risk is not None:
+            hazard_loss = hazard.loss(output[5], risk)
+            if hazard.mode == 'shared':
+                loss = loss + hazard_loss
         if optimizer is not None:
             optimizer.zero_grad(set_to_none=True)
+            if risk is not None:
+                hazard.optimizer.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(net.parameters(), 1., error_if_nonfinite=True)
             if probe_loss is not None:
@@ -244,6 +253,12 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
                 # and separate clip cannot rescale the policy's AdamW update.
                 probe_loss.backward()
                 torch.nn.utils.clip_grad_norm_(net.belief.parameters(), 1., error_if_nonfinite=True)
+            if risk is not None:
+                if hazard.mode == 'detached':
+                    hazard_loss.backward()
+                # Keep the separate head out of the policy gradient norm.
+                torch.nn.utils.clip_grad_norm_(hazard.head.parameters(), 1., error_if_nonfinite=True)
+                hazard.optimizer.step()
             optimizer.step()
         hits = (selected >= logp.amax(1) - 1e-6).float() * active
         totals = torch.stack([active.sum(), hits.sum(), policy * active.sum(), valid.sum(),
@@ -251,12 +266,16 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
         return torch.cat([totals.detach(), accuracy])
 
 
-def epoch(net, optimizer, sequences, args, rng, rl=False):
+def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None):
     mode = getattr(args, 'belief_mode', None)
     if mode is None:
         mode = 'shared' if not rl or getattr(args, 'beliefs', False) else 'none'
     if mode not in ('none', 'shared', 'detached'):
         raise ValueError('Expected belief mode none, shared or detached')
+    if hazard is not None:
+        if not rl:
+            raise ValueError('Use flatline supervision only in neural self-play')
+        hazard.totals.zero_()
     net.train(optimizer is not None)
     amp = net.device.type == 'cuda' and torch.cuda.is_bf16_supported() and (not rl or args.bf16)
     metrics = torch.zeros(13, device=net.device, dtype=torch.float64)
@@ -265,7 +284,7 @@ def epoch(net, optimizer, sequences, args, rng, rl=False):
     for i, chunk in enumerate(chunks, 1):
         metrics += update(net, optimizer, chunk, args.length, rl, amp,
                           args.entropy if rl else 0., args.kl_penalty if rl else 0., beliefs=mode != 'none',
-                          slots=allocation, detached=mode == 'detached')
+                          slots=allocation, detached=mode == 'detached', hazard=hazard)
         if i % 250 == 0:
             print(f'  batch {i}, choices {int(metrics[0]):,}, loss {float(metrics[2]/metrics[0]):.4f}', flush=True)
     count, correct, policy, steps, critic, entropy, drift, clipped, effect_loss, brier, labels, roots, slots = metrics.tolist()
@@ -285,6 +304,8 @@ def epoch(net, optimizer, sequences, args, rng, rl=False):
         result['belief_brier'] = round(brier/labels, 5)
     if slots:
         result['root_brier'] = round(roots/slots, 5)
+    if hazard is not None:
+        result['hazard'] = hazard.report()
     if rl:
         result.update(behavior_kl=round(drift/count, 6), clip_fraction=round(clipped/count, 5))
     else:

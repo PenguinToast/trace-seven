@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import play
 from collect import positive
 from controls import ControlCache
+import hazard as flatline
 from inference import RolloutGraphs
 from learning import Sequence, credit, dataset, designs, epoch
 from model import Policy, checkpoint_version, load, save, schema
@@ -183,7 +184,7 @@ def rollout_jobs(args, iteration, rng):
     return jobs
 
 
-def improve(networks, optimizer, step, args, rng, metadata, pool):
+def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None):
     model = networks['net']
     graphs = {k: RolloutGraphs(net, args.bf16) for k, net in networks.items()} if args.cuda_graphs else None
     # No scripted players in the league. Even on the imitation branch,
@@ -200,6 +201,8 @@ def improve(networks, optimizer, step, args, rng, metadata, pool):
         offset = metadata['games']
         weight = score_weight(args.progress, args.fade, offset, args.progress_start)
         indexed = [(t.job, seq) for t, seq in zip(trajectories, sequences, strict=True)]
+        if hazard is not None:
+            flatline.label(indexed, jobs, results)
         for i, seq in indexed:
             credit(seq, args.gae, args.value_lambda)
             if weight and not jobs[i].get('practice'):
@@ -235,7 +238,7 @@ def improve(networks, optimizer, step, args, rng, metadata, pool):
         # played by a frozen earlier version of this network.
         training = time.monotonic()
         for _ in range(args.epochs):
-            metrics = epoch(model, optimizer, sequences, args, rng, rl=True)
+            metrics = epoch(model, optimizer, sequences, args, rng, rl=True, hazard=hazard)
             report(ppo=metrics)
             step += metrics['choices']
             if metrics['behavior_kl'] > args.target_kl:
@@ -243,7 +246,7 @@ def improve(networks, optimizer, step, args, rng, metadata, pool):
                 break
         metadata['games'] += len(jobs)
         saving = time.monotonic()
-        save(args.output, model, optimizer, step, **metadata)
+        save(args.output, model, optimizer, step, hazard=hazard, **metadata)
         report(iteration_seconds=round(time.monotonic()-started, 2),
                ppo_seconds=round(saving-training, 3), save_seconds=round(time.monotonic()-saving, 3))
 
@@ -317,6 +320,7 @@ def main(args, eval_pool=None):
                 c is None or c.get('metadata', {}).get('teacher_free') is True for c in [checkpoint, past])
             if args.teacher_free and not pure:
                 raise ValueError('Teacher-free training requires self-play and verified teacher-free checkpoints')
+            hazard = flatline.configure(net, args.hazard, args.opponent, checkpoint, args.reset_optimizer, past)
             history = checkpoint.get('metadata', {}) if checkpoint else {}
             if args.ordinary_beliefs and not (args.beliefs or args.belief_mode):
                 raise ValueError('--ordinary-beliefs requires --beliefs or --belief-mode')
@@ -326,9 +330,11 @@ def main(args, eval_pool=None):
                             progress_schedule=dict(initial=args.progress, fade=args.fade, start=args.progress_start),
                             used_progress=bool(history.get('used_progress') or args.progress),
                             used_handicap=bool(history.get('used_handicap') or args.handicap))
+            if hazard is not None or history.get('used_hazard'):
+                metadata.update(hazard_mode=args.hazard, used_hazard=True)
             report(**metadata)
             with (WorkerPool() if args.persistent else nullcontext()) as pool:
-                improve(networks, optimizer, step, args, rng, metadata, pool)
+                improve(networks, optimizer, step, args, rng, metadata, pool, hazard)
         else:
             train, valid = dataset(args.data, spec)
             for extra in args.include:
@@ -419,6 +425,8 @@ def arguments(argv=None):
                                help='replace exercises with openings giving the Corp public starting points')
                 p.add_argument('--beliefs', action='store_true', help='train on hidden labels released after each game')
                 p.add_argument('--ordinary-beliefs', action='store_true', help='exclude exercises from belief training')
+                p.add_argument('--hazard', choices=flatline.MODES, default='none',
+                               help='learn an auxiliary flatline forecast on ordinary Runner choices')
                 p.add_argument('--progress', type=fraction, default=0., help='initial ordinary-game point incentive')
                 p.add_argument('--fade', type=positive, default=8192, help='learner game count at zero incentive')
                 p.add_argument('--progress-start', type=int, default=0, help='first learner game with incentive')
