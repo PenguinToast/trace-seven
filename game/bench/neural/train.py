@@ -47,8 +47,26 @@ def reference_hash():
 
 
 def fingerprints(args):
-    return dict(reference=reference_hash(),
-                checkpoint=hashlib.sha256(args.checkpoint.read_bytes()).hexdigest(),
+    checkpoint = hashlib.sha256(args.checkpoint.read_bytes()).hexdigest()
+    refinement = None
+    if args.generator and not args.refine_worlds:
+        raise ValueError('A separate generator needs --refine-worlds')
+    if args.refine_worlds:
+        if (args.binary or args.search or args.pool != 'dev' or args.decks or
+                args.refine_worlds > args.proposals or not args.control_cache):
+            raise ValueError('Use development panels, JSON, isolated controls and sufficient proposals')
+        generator = None
+        if args.generator:
+            raw = args.generator.read_bytes()
+            generator = hashlib.sha256(raw).hexdigest()
+            ancestry = json.loads(raw)['training']
+            metadata = torch.load(args.checkpoint, weights_only=True, map_location='cpu', mmap=True)['metadata']
+            if (ancestry['checkpoint'] != checkpoint or ancestry['teacher_free'] is not metadata['teacher_free']
+                    or ancestry['proposals'] != args.proposals):
+                raise ValueError('Generator ancestry or sampler does not match the frozen policy')
+        refinement = dict(count=args.refine_worlds, proposals=args.proposals, limit=args.refine_limit,
+                          generator=generator)
+    return dict(reference=reference_hash(), refinement=refinement, checkpoint=checkpoint,
                 past=hashlib.sha256(args.past.read_bytes()).hexdigest() if args.past else None)
 
 
@@ -105,7 +123,16 @@ def compare(networks, args, frozen, pool=None):
                              workspace=os.environ.get('CUBLAS_WORKSPACE_CONFIG'))
     cache = ControlCache(args.control_cache, config, jobs, frozen['reference'], args.seed, args.sample,
                          frozen['past'], inference)
-    results = cache.run(lambda group: play(config, group, networks, args.sample, pool=pool)[0])
+    def evaluate(group):
+        # Apply search only to isolated challenger batches. The generator
+        # cannot influence the control sampler, transport or reference key.
+        settings = config
+        if frozen['refinement'] and any('net' in (j['corp'], j['runner']) for j in group):
+            ref = dict(frozen['refinement'], model=str(args.generator.resolve()) if args.generator else None)
+            settings = dict(config, refinement=ref)
+        return play(settings, group, networks, args.sample, pool=pool)[0]
+
+    results = cache.run(evaluate)
     if frozen != fingerprints(args):
         raise RuntimeError('Code or a checkpoint changed during evaluation. Discard this run.')
     cache.commit()
@@ -402,6 +429,10 @@ def arguments(argv=None):
                 p.add_argument('--opponent', choices=levels + ['past'], default='hard')
                 p.add_argument('--baseline', choices=levels, default='hard')
                 p.add_argument('--search', type=positive, default=0, help='hybrid pilot with N sampled worlds')
+                p.add_argument('--refine-worlds', type=positive, help='frozen-policy search on paired worlds')
+                p.add_argument('--refine-limit', type=positive, default=6, help='per-game decision budget')
+                p.add_argument('--proposals', type=positive, default=8)
+                p.add_argument('--generator', type=Path, help='joint proposal scorer for --refine-worlds')
                 p.add_argument('--routes', action='store_true', help='reserve Runner search for a run or last click')
                 p.add_argument('--sample', action='store_true', help='sample moves instead of greedy play')
                 p.add_argument('--temperature', type=float, default=1., help='challenger only, with --sample')

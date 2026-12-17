@@ -48,6 +48,7 @@ def load(rows, start, games, final):
     opponents, past = set(), None
     for row in rows:
         current = dict({key: row[key] for key in SETTINGS}, selective=row.get('selective', False),
+                       refinement=row.get('refinement'),
                        routes=row.get('routes', False), runtime=row.get('runtime', 'node'),
                        groups=row.get('groups', 1), binary=row.get('binary', False),
                        temperature=row.get('temperature', 1.),
@@ -65,6 +66,13 @@ def load(rows, start, games, final):
                 raise ValueError('Invalid evaluation settings')
             if type(current['search']) is not int or current['search'] < 0:
                 raise ValueError('Invalid search budget')
+            ref = current['refinement']
+            if ref is not None and (final or current['pool'] != 'dev' or current['search'] or current['binary']
+                    or not current['split_controls'] or not isinstance(ref, dict)
+                    or set(ref) != {'count', 'limit', 'proposals', 'generator'}
+                    or any(type(ref[k]) is not int or ref[k] <= 0 for k in ('count', 'limit', 'proposals'))
+                    or ref['count'] > ref['proposals'] or (ref['generator'] is not None and not digest(ref['generator']))):
+                raise ValueError('Invalid frozen-policy refinement')
             t = current['temperature']
             if type(t) not in (float, int) or not math.isfinite(t) or t <= 0 or (t != 1. and not current['sample']):
                 raise ValueError('Invalid challenger temperature')
@@ -104,6 +112,8 @@ def load(rows, start, games, final):
         # file. Only games with the challenger may report planning activity.
         if final and ('planning' in result) != (current['search'] > 0 and 'net' in pilots):
             raise ValueError(f'Inconsistent challenger search at deal {i} {pilots}')
+        if ('refinement' in result) != (current['refinement'] is not None and 'net' in pilots):
+            raise ValueError(f'Inconsistent refinement at deal {i} {pilots}')
         ids = result['corp'], result['runner']
         if not all(isinstance(card, str) and card for card in ids):
             raise ValueError(f'Missing identity at deal {i}')

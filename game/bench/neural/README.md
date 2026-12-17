@@ -2,6 +2,8 @@
 
 Run these commands from `game/`. This is an offline experiment. It uses the real Match engine and both registered decklists. It needs no database, saves, server, network service or recordings of people. The browser and production bots do not load PyTorch or these weights.
 
+See the [paired training experiments](study.md), [independent belief model and search comparison](search.md), and [native simulator work](../rust/README.md). All reported training and evaluation uses the TypeScript referee.
+
 ## First run
 
 Use the game's Node dependencies and a Python environment with NumPy and PyTorch. The initial run used Node 26.2, NumPy 2.3.5 and PyTorch 2.9.1 with CUDA 13.0. Check the selected interpreter before a long run. The trainer selects CUDA if available. Pass `--device cpu` for small tests.

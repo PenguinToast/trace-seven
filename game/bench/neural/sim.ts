@@ -1,5 +1,6 @@
 /** Headless training only. No saves, user accounts, network or game server. */
 import { createHash } from 'node:crypto'
+import { join } from 'node:path'
 import { closeSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { cards, validate, type Deck } from '../../catalog.ts'
@@ -18,6 +19,11 @@ import { curriculum, openingHandicap } from './curriculum.ts'
 import { options } from './options.ts'
 import { observeStack, type StackMemory } from './stackMemory.ts'
 import { writeReply } from './wire.ts'
+import { describe, hypothesis, truth, updateAges } from './hypotheses.ts'
+import { worlds } from './worlds.ts'
+import { drawWorlds } from './resample.ts'
+import { leaves, type Leaf } from './refine.ts'
+import { loadModel, score } from './generative.ts'
 
 const cardIds = Object.keys(cards).sort()
 function encoder(version = 1) {
@@ -30,6 +36,8 @@ function encoder(version = 1) {
 }
 
 type Options = {
+  refinement?: { count: number; proposals: number; limit: number; model?: string }
+  hiddenFolder?: string; proposals?: number
   training?: boolean; persistent?: boolean; handicap?: number
   pool: Pool; seed: string; games: number; shard: number; workers: number; maxSteps: number
   file?: string; parallel: number; manual?: boolean; decks?: [Deck, Deck]; version?: number; search?: number
@@ -79,6 +87,12 @@ function pack(dimensions: typeof first.dimensions, row: Observation, answer = -1
 }
 
 function setup(config: Options) {
+  const refinement = config.refinement
+  if (refinement && (config.training || config.hiddenFolder || config.search || config.binary ||
+      config.pool !== 'dev' || config.version !== 2 || refinement.proposals < refinement.count ||
+      ![refinement.count, refinement.proposals, refinement.limit].every(i => Number.isSafeInteger(i) && i > 0)))
+    throw Error('Expected isolated development search')
+  const sampler = refinement?.model ? loadModel(refinement.model) : undefined
   const { decks, pool, seed, manual, headless } = config
   const { encode, schema } = encoder(config.version)
   if (decks) {
@@ -105,7 +119,8 @@ function setup(config: Options) {
     const schedule = !decks && (pool === 'dev' || pool === 'confirm') ? [corp.name, runner.name] : undefined
     return { game, deal, lists: { corp: runner.cards, runner: corp.cards }, corp, runner,
       previous, encode, schema, schedule, selective: config.selective, routes: !!config.routes,
-      training: config.training }
+      training: config.training, hiddenFolder: config.hiddenFolder, proposals: config.proposals ?? 8,
+      refinement, sampler }
   }
 }
 const memories = (): Record<Side, Memory> => ({ corp: {}, runner: {} })
@@ -169,24 +184,40 @@ function collect(config: Options) {
 type Pilot = Difficulty | 'net' | 'past' | 'guarded'
 type Job = { index: number; corp: Pilot; runner: Pilot; practice?: boolean }
 type End = { winner?: Side; reason?: string; steps: number; corp: string; runner: string; lists: string[]; points?: number[];
+  collection?: { observations: number; inconsistent: number; unavailable: number }
+  refinement?: ReturnType<typeof refinementStats>
   schedule?: string[]; planning?: ReturnType<typeof counters>; targets?: Record<Side, Buffer> }
-type Request = { side: Side; pilot: 'net' | 'past' } & ({ row: Buffer } | { search: Search })
+type Comparison = { moves: number[]; pairs: [Leaf, Leaf][] }
+type Request = { side: Side; pilot: 'net' | 'past' } & ({ row: Buffer } | { search: Search | Comparison })
+const refinementStats = () => ({ windows: 0, searched: 0, changed: 0, proposals: 0, pairs: 0, rejected: 0,
+  kinds: {} as Record<string, number[]>, zones: {} as Record<string, number[]> })
 
-function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count = 0, supervise = false): Generator<Request, End, number> {
-  const { game, deal, lists, corp, runner, previous, encode, schema, schedule, selective, routes, training } =
+function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count = 0, supervise = false): Generator<Request, End, number | number[]> {
+  const { game, deal, lists, corp, runner, previous, encode, schema, schedule, selective, routes, training,
+    hiddenFolder, proposals, refinement, sampler } =
     start(job.index, job.practice)
+  if (hiddenFolder && (!training || job.corp !== 'net' || job.runner !== 'net' || count || schedule || job.practice ||
+      schema.version !== 2 || !Number.isSafeInteger(job.index) || proposals < 2 || !Number.isSafeInteger(proposals)))
+    throw Error('Expected frozen self-play on ordinary training deals')
+  const ages = { corp: new Map<string, number>(), runner: new Map<string, number>() }
+  const labels: string[] = []
+  const collection = hiddenFolder ? { observations: 0, inconsistent: 0, unavailable: 0 } : undefined
   const memory = memories()
   const archive = memories()
   const tried = { corp: new Set<number>(), runner: new Set<number>() }
   const stacks: Partial<Record<Side, StackMemory>> = {}
   const planning = count && (job.corp === 'net' || job.runner === 'net') ? counters() : undefined
+  const stats = refinement && (job.corp === 'net' || job.runner === 'net') ? refinementStats() : undefined
   const targets: Record<Side, Buffer[]> = { corp: [], runner: [] }
   let steps = 0
   while (!game.winner && steps < limit) {
     const side = game.actingSeat, pilot = job[side], v = game.project(side), list = lists[side]
     if (pilot === 'net' || pilot === 'past') {
       const x = observeDecision(v, 'hard', memory[side], list)
-      if (planning && pilot === 'net') stacks[side] = observeStack(v, stacks[side])
+      if ((planning || collection || stats) && pilot === 'net') {
+        stacks[side] = observeStack(v, stacks[side])
+        if (collection || stats) updateAges(x, ages[side])
+      }
       const menu: ReturnType<typeof options> = selective ? options(v) : v
       const obs = encode(menu, list, memory[side], previous[side])
       const data = pack(schema.dimensions, obs, -1, supervise && pilot === 'net' ? game : undefined)
@@ -196,17 +227,77 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
         targets[side].push(Buffer.from(tail))
         tail.fill(255)
       }
-      let index = yield { side, pilot, row: data }
+      const answer = yield { side, pilot, row: data }
+      let index = Array.isArray(answer) ? answer[0] : answer
+      // Freeze the acting player's view and the chosen action before any
+      // offline labels are read. Keep each group local until game end.
+      if (collection && v.phase === 'action' && v.active === side && !v.run && v.actions.length > 1 &&
+          !tried[side].has(v.turn)) {
+        tried[side].add(v.turn)
+        const d = describe(x, list, ages[side], stacks[side])
+        const samples = worlds(x, list, proposals, proposals * job.index, stacks[side])
+        if (d.slots.length && samples.length === proposals) {
+          const alternatives = samples.map(w => hypothesis(x, w, d))
+          const actual = truth(x, game, d)
+          if (actual) {
+            const action = v.actions[index]
+            const decision = attack(action) ? 'run' : action.kind
+            labels.push(JSON.stringify({ game: deal, decision, ...d, truth: actual, alternatives }) + '\n')
+            collection.observations++
+          } else collection.inconsistent++
+        } else collection.unavailable++
+      }
       if (planning && pilot === 'net' && !menu.actions[index]?.plan) {
         const { preferred, search } = plan(x, memory[side], list, v.actions[index], policyRoll(deal, v),
           count, routes, tried[side], planning, stacks[side]!, (view, opponent, m, last) => {
             const leaf = encode(view, opponent, m, last)
             return { actions: leaf.actions, pack: () => pack(schema.dimensions, leaf).toString('base64') }
           })
-        index = search ? yield { side, pilot, search } : v.actions.findIndex(a => a.key === preferred.key)
+        const reply = search ? yield { side, pilot, search } : v.actions.findIndex(a => a.key === preferred.key)
+        if (typeof reply !== 'number') throw Error('Invalid tactical reply')
+        index = reply
         if (v.actions[index]?.key !== preferred.key) {
           planning.changed++
           if (attack(preferred) && attack(v.actions[index])) planning.switched++
+        }
+      }
+      if (refinement && stats && pilot === 'net' && Array.isArray(answer) && stats.windows < refinement.limit &&
+          v.phase === 'action' && v.active === side && !v.run && !tried[side].has(v.turn)) {
+        const other = answer[1]
+        if (other === index || !v.actions[index] || !v.actions[other]) throw Error('Invalid root candidates')
+        tried[side].add(v.turn)
+        stats.windows++
+        const d = describe(x, list, ages[side], stacks[side])
+        const pool = worlds(x, list, refinement.proposals, refinement.proposals * job.index, stacks[side])
+        stats.proposals += pool.length
+        if (pool.length >= refinement.count && d.slots.length) {
+          const weights = sampler ? score(sampler, d, pool.map(w => hypothesis(x, w, d))) : pool.map(() => 0)
+          const samples = drawWorlds(weights, refinement.count, job.index + '/' + side + '/' + v.turn).map(i => pool[i])
+          const { pairs, rejected } = leaves(x, samples, [v.actions[index], v.actions[other]], (view, opp, m, last) => {
+            const leaf = encode(selective ? options(view) : view, opp, m, last)
+            return { actions: leaf.actions, pack: () => pack(schema.dimensions, leaf).toString('base64') }
+          })
+          stats.rejected += rejected
+          stats.pairs += pairs.length
+          if (pairs.length === refinement.count) {
+            const chosen = yield { side, pilot, search: { moves: [index, other], pairs } }
+            if (chosen !== index && chosen !== other) throw Error('Unexpected search reply')
+            stats.searched++
+            stats.changed += +(chosen !== index)
+            const a = v.actions[index]
+            const n = stats.kinds[attack(a) ? 'run' : a.kind] ??= [0, 0]
+            n[0]++
+            n[1] += +(chosen !== index)
+            // Non-exclusive evidence at decision time. Never use future reveal times.
+            for (const zone of new Set(d.slots.map(s => s[0] <= 2
+              ? (s[0] === 1 ? 'ice' : s[8] ? 'remote' : 'central') + (s[5] ? '-older' : '-new')
+              : s[0] === 3 ? (side === 'corp' ? 'grip' : 'hq') : s[0] === 4 ? 'rd' : 'stack'))) {
+              const z = stats.zones[zone] ??= [0, 0]
+              z[0]++
+              z[1] += +(chosen !== index)
+            }
+            index = chosen
+          }
         }
       }
       const action = menu.actions[index]
@@ -223,7 +314,10 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
   }
   const hashes = [corp, runner].map(d => createHash('sha256')
     .update(JSON.stringify([d.identity, Object.entries(d.cards).sort()])).digest('hex').slice(0, 16))
-  return { winner: game.winner, reason: game.winCondition, steps, corp: corp.identity, runner: runner.identity,
+  if (hiddenFolder && game.winner)
+    writeFileSync(join(hiddenFolder, job.index + '.jsonl'), labels.join(''), { flag: 'wx' })
+  return { winner: game.winner, reason: game.winCondition, steps, corp: corp.identity, runner: runner.identity, collection,
+    refinement: stats,
     points: training && game.winner ? [game.corp.points, game.runner.points] : undefined,
     lists: hashes, schedule, planning, targets: supervise && game.winner ? {
       corp: Buffer.concat(targets.corp), runner: Buffer.concat(targets.runner),

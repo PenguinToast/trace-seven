@@ -49,7 +49,7 @@ def _panel(folder):
     expected = json.loads(report.read_text(encoding='utf8'))['settings'] if report.exists() else {}
     rows = list(read_rows(files))
     settings, deals, opponents = load(rows, 0, expected.get('games'), False)
-    if settings['pool'] != 'dev' or settings['search'] or set(opponents) != set(FINAL):
+    if settings['pool'] != 'dev' or settings['search'] or settings.get('refinement') or set(opponents) != set(FINAL):
         raise ValueError(f'Expected a complete unassisted development panel in {folder}')
     if expected and any(expected[k] != settings[k] for k in ('checkpoint', 'past', 'deals', 'reference')):
         raise ValueError(f'Stale panel report in {folder}')

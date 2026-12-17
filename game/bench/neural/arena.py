@@ -39,8 +39,11 @@ def _resolve(search, values):
     return search['moves'][int(change)]
 
 
-def _search(batch, net, answers):
+def _search(batch, net, answers, memory):
     requests = [(i, item['search']) for i, item in enumerate(batch) if 'search' in item]
+    if 'pairs' in requests[0][1]:
+        _refine(batch, requests, net, answers, memory)
+        return
     rows = [words(leaf)
             for _, req in requests for pair in req['outcomes'] for leaf in pair if isinstance(leaf, str)]
     # Start a fresh value block at the synthetic next turn. Branches never
@@ -56,11 +59,31 @@ def _search(batch, net, answers):
         answers[i] = _resolve(request, values)
 
 
-def _decide(batch, networks, memory, pending, generators, record, stats, bf16, temperature, graphs=None):
+def _refine(batch, requests, net, answers, memory):
+    """Back up the frozen value at each next choice, keeping live memory intact."""
+    leaves = [(i, leaf) for i, request in requests for pair in request['pairs']
+              for leaf in pair if isinstance(leaf, dict)]
+    estimates = []
+    zero = torch.zeros(net.width, device=net.device)
+    for start in range(0, len(leaves), 256):
+        chunk = leaves[start:start + 256]
+        hidden = torch.stack([memory[batch[i]['i'], batch[i]['side']] if leaf['same'] else zero
+                              for i, leaf in chunk])
+        rows = [words(leaf['row']) for _, leaf in chunk]
+        _, value, _, _ = net(*batch_rows(rows, net.device, net.spec), hidden=hidden)
+        estimates.extend(v if leaf['same'] else -v for (_, leaf), v in zip(chunk, value.tolist(), strict=True))
+    values = iter(estimates)
+    for i, request in requests:
+        pairs = [[next(values) if isinstance(v, dict) else v for v in pair] for pair in request['pairs']]
+        answers[i] = _resolve(dict(outcomes=pairs, moves=request['moves']), iter(()))
+
+
+def _decide(batch, networks, memory, pending, generators, record, stats, bf16, temperature, graphs=None,
+            refinement=False):
     # The simulator interleaves opponents. Return answers in its original order.
     answers = [None] * len(batch)
     if any('search' in item for item in batch):
-        _search(batch, networks['net'], answers)
+        _search(batch, networks['net'], answers, memory)
     for pilot in ('net', 'past'):
         indices = [i for i, request in enumerate(batch) if request['pilot'] == pilot and 'row' in request]
         if not indices:
@@ -95,6 +118,13 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
                  else menu.argmax(axis=1).tolist())
         for i, move in zip(indices, moves):
             answers[i] = move
+        if refinement and pilot == 'net':
+            # The usual policy draw and its best distinct alternative. The
+            # extra choice consumes no randomness or policy memory.
+            for i, j in enumerate(indices):
+                if rows[i][1] > 1:
+                    menu[i, moves[i]] = -np.inf
+                    answers[j] = [moves[i], int(menu[i].argmax())]
         if keep:
             for seat, row, move, step in zip(seats, rows, moves, output):
                 row = row.copy()
@@ -136,7 +166,7 @@ def _label(trajectory, targets):
 def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bool,
          record: bool = False, pool: WorkerPool | None = None, graphs=None) -> tuple[list[dict], list[Trajectory]]:
     start = perf_counter()
-    if record and config.get('search'):
+    if record and (config.get('search') or config.get('refinement')):
         raise ValueError('Hybrid evaluations are off-policy and cannot produce PPO trajectories')
     if graphs and (not record or set(graphs) != set(networks) or any(
             graphs[k].net is not net or graphs[k].bf16 != config.get('bf16', False)
@@ -147,7 +177,7 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
         raise ValueError('Use a positive challenger temperature only in sampled evaluation')
     config = dict(config, training=record, supervise=record and config.get('supervise', False))
     command = sim_command(config.pop('runtime', 'node'))
-    if config.get('search'):
+    if config.get('search') or config.get('refinement'):
         config['binary'] = False
     if (config.get('file') or config.get('parallel', 0) < 1 or config.get('maxSteps', 0) < 1
             or config.get('workers', 1) < 1):
@@ -210,7 +240,7 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
                         generators[seat] = random.Random(json.dumps(key))
             if batch:
                 answers = _decide(batch, networks, memory, pending, generators, record, stats,
-                                  config.get('bf16', False), temperature, graphs)
+                                  config.get('bf16', False), temperature, graphs, bool(config.get('refinement')))
                 for w, offset, size in routes:
                     sim.send(w, answers[offset:offset+size])
             turn = (turn + 1) % groups
