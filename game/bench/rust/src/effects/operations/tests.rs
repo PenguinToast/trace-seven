@@ -373,6 +373,30 @@ fn big_deal_completes_after_the_optional_send_a_message_rez() {
 }
 
 #[test]
+fn trust_operation_installs_ice_without_paying_any_additional_cost() {
+    for name in ["piranhas", "valentao", "bloop", "biawak"] {
+        for tags in [1, 2] {
+            let mut g = test_game(Side::Corp, &["trust_operation"], 3, 0);
+            g.tags = tags;
+            let score = id("offworld_office").unwrap();
+            g.scored[0].push(score);
+            g.archive(id(name).unwrap(), false);
+            first(&mut g);
+            choose(&mut g, |a| a.archives == Some(0));
+            choose(&mut g, |a| a.server == Some("new"));
+            let p = g.servers.get(("remote1", true, 0)).unwrap();
+            assert_eq!(p.id, id(name).unwrap());
+            assert!(p.rezzed);
+            assert_eq!(
+                (g.phase, g.tags, g.bad_pub, g.credits[0]),
+                (Phase::Response, tags, 0, 0)
+            );
+            assert_eq!(g.scored[0], [score]);
+        }
+    }
+}
+
+#[test]
 fn trust_operation_waives_the_rez_cost_and_reveals_an_agenda_instead() {
     for name in ["regolith_mining_license", "offworld_office"] {
         let mut g = test_game(Side::Corp, &["trust_operation"], 3, 0);

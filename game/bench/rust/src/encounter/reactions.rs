@@ -302,7 +302,9 @@ impl Reaction {
             Resume::IceRez(_) => return crate::approach::finish_ice_prompt(g),
             Resume::Access => return crate::run::next(g),
             Resume::Thule => return crate::corp::agendas::after_thule(g),
-            Resume::Hostile(id, draw) => return crate::run::finish_trash_effects(g, id, draw),
+            Resume::Hostile(id, draw) => {
+                return crate::run::breach_cards::after_hostile(g, id, draw);
+            }
             Resume::Chisel => return super::after_chisel(g),
             Resume::Upkeep => return crate::rig::companions::resume(g),
             Resume::Audrey(_) => return crate::rig::audrey_paid(g),

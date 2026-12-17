@@ -76,6 +76,12 @@ pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
         return Ok(());
     }
     if g.active != Side::Corp || g.run.is_some() {
+        // Runner priority comes first here. With no card to mill, the
+        // install still counts, but never interrupts a pending Corp choice.
+        if g.deal.runner.deck.is_empty() {
+            g.rig.shelter_pending = false;
+            return Ok(());
+        }
         return Err("Unsupported Shelter install during a run or Runner action");
     }
     if crate::servers::roots::humanoid::between_installs(g) {

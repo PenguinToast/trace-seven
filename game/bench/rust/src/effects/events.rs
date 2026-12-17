@@ -177,6 +177,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
                     | "ob_superheavy_logistics_extract_export_excel"
                     | "jinteki_restoring_humanity"
                     | "epiphany_analytica_nations_undivided"
+                    | "nuvem_sa_law_of_the_land"
                     | "nebula_talent_management_making_stars"
                     | "haas_bioroid_precision_design"
                     | "au_co_the_gold_standard_in_clones"
@@ -914,4 +915,52 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
     }
     finish(g);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::id;
+    use crate::menu::test_game;
+
+    fn pick(g: &mut Game, legal: impl Fn(&Action) -> bool) {
+        let mut actions = vec![];
+        g.actions(&mut actions);
+        let action = actions
+            .iter()
+            .find(|a| legal(a))
+            .unwrap_or_else(|| panic!("No matching {:?} action among {actions:?}", g.phase));
+        g.apply(*action).unwrap();
+    }
+
+    #[test]
+    fn direct_access_blanks_nuvem_and_zahya_through_the_shuffle_choice() {
+        let corp = "nuvem_sa_law_of_the_land";
+        let runner = "zahya_sadeghi_versatile_smuggler";
+        let event = id("direct_access").unwrap();
+        let mut g = test_game(Side::Runner, &["direct_access"], 4, 5);
+        g.identities = [id(corp).unwrap(), id(runner).unwrap()];
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        pick(&mut g, |a| a.kind == "play");
+        assert_eq!(crate::identity::corp(&g), "");
+        pick(&mut g, |a| a.mode == Some("hq"));
+        for _ in 0..12 {
+            if g.phase == Phase::Access {
+                break;
+            }
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        pick(&mut g, |a| a.access == Some("leave"));
+        // A central access normally offers Zahya's payout at run end.
+        assert!(g.run.is_none() && g.effect.direct);
+        assert_eq!(crate::identity::text(&g, Side::Runner), "");
+        for shuffle in [false, true] {
+            let mut branch = g.clone();
+            pick(&mut branch, |a| a.answer == Some(shuffle));
+            assert_eq!(branch.deal.runner.deck.contains(&event), shuffle);
+            assert_eq!(branch.discard[1].contains(&event), !shuffle);
+            assert_eq!(crate::identity::corp(&branch), corp);
+            assert_eq!(crate::identity::text(&branch, Side::Runner), runner);
+        }
+    }
 }

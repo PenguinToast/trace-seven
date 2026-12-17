@@ -199,6 +199,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
         return Ok(());
     }
     crate::rig::hosts::saci(g, site);
+    let trust = crate::servers::trust_rez(g);
     let p = g.servers.get_mut(site).ok_or("Missing rezzed ice")?;
     let name = card(p.id).id.as_str();
     // Stavka's trash is optional even when rezzed away from the attacked
@@ -219,9 +220,10 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
                 return Err("Unsupported Trebuchet publicity prevention");
             }
         }
-        // Send a Message explicitly waives all costs, including liability.
+        // Send a Message and Trust Operation waive liability costs.
         "piranhas" | "valentao"
             if !matches!(g.phase, Phase::ApproachIce | Phase::Agenda)
+                && !trust
                 && g.identity.ob_rez.is_none() =>
         {
             if crate::identity::editorial::bad_pub(g) {

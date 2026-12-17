@@ -409,7 +409,7 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
             + server.ice_bonus(g, site.2),
         pending: Pending::None,
     });
-    crate::rig::hosts::encounter(g, site)?;
+    crate::rig::hosts::encounter(g, site);
     g.side = Side::Runner;
     g.passed = false;
     entry::begin(g)
@@ -2147,8 +2147,7 @@ fn pay(g: &mut Game, cost: i16, n: Option<i16>) -> Result<(), &'static str> {
     current_mut(g).pending = Pending::None;
     if matches!(card(current(g).ice).id.as_str(), "n_pot" | "f2p") {
         g.phase = Phase::EncounterIce;
-        crate::breakers::manual(g, None, 1);
-        return Ok(());
+        return crate::breakers::manual(g, None, 1);
     }
     resolve(g)
 }

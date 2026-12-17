@@ -1,4 +1,5 @@
 //! Card-specific access costs and interrupts.
+use super::{TrashReward, TrashStage};
 use crate::catalog::{Card, Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
@@ -396,10 +397,42 @@ fn ganked(g: &mut Game, a: Action) -> Result<(), &'static str> {
     crate::encounter::start(g, site)
 }
 
+/// Keep the accessed card visible while its damage resolves. When damage
+/// goes first the outstanding payout retains that card through nested draws.
+pub(super) fn hostile(g: &mut Game, id: CardId, draw: bool) -> Result<(), &'static str> {
+    let r = g.run.as_mut().unwrap();
+    if r.trash_reward.is_none() {
+        r.stolen_focus = Some(id);
+    }
+    g.side = Side::Runner;
+    g.phase = Phase::Access;
+    crate::encounter::reactions::meat(g, 2, crate::encounter::Resume::Hostile(id, draw))?;
+    if g.winner.is_some() || g.phase == Phase::Damage {
+        return Ok(());
+    }
+    after_hostile(g, id, draw)
+}
+
+pub(crate) fn after_hostile(g: &mut Game, id: CardId, draw: bool) -> Result<(), &'static str> {
+    if g.run.as_ref().unwrap().trash_reward.is_some() {
+        g.side = Side::Corp;
+        g.phase = Phase::AccessChoice;
+        return Ok(());
+    }
+    g.phase = Phase::Access;
+    super::finish_trash_effects(g, id, draw)
+}
+
 fn finish_reward(g: &mut Game) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
-    let (id, draw) = r.trash_reward.take().ok_or("Missing access trash reward")?;
+    let TrashReward { id, draw, stage } =
+        r.trash_reward.take().ok_or("Missing access trash reward")?;
     r.vaporframe = None;
+    match stage {
+        TrashStage::PayoutThenDamage => return hostile(g, id, draw),
+        TrashStage::PayoutThenPower => g.identity.power += 1,
+        _ => {}
+    }
     g.side = Side::Runner;
     g.phase = Phase::Access;
     super::finish_trash_effects(g, id, draw)
@@ -435,27 +468,51 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return super::after_trash(g, id);
     }
     if r.include_root {
+        let server = r.access_server();
         if a.answer.ok_or("Missing breach inclusion decision")? {
-            let server = r.access_server();
             let root = g
                 .servers
                 .iter()
                 .find(|s| s.id == server)
                 .and_then(|s| s.root.len().checked_sub(1))
                 .ok_or("Missing newly installed root")?;
-            let r = g.run.as_mut().unwrap();
-            r.roots.push(root);
-            r.total += 1;
+            // The total on the current access stays fixed until next().
+            g.run.as_mut().unwrap().roots.push(root);
         }
-        g.run.as_mut().unwrap().include_root = false;
-        g.phase = Phase::Access;
-        return super::next(g);
+        let r = g.run.as_mut().unwrap();
+        r.include_root = false;
+        g.phase = Phase::Agenda;
+        g.side = Side::Corp;
+        if let Some(slot) = r.include_grid.take() {
+            crate::servers::roots::tranquility(g, (server, false, slot));
+            return Ok(());
+        }
+        return crate::corp::agendas::after_install(g);
     }
-    if let Some((id, _)) = r.trash_reward {
+    if let Some(TrashReward { id, draw, stage }) = r.trash_reward {
         let mut menu = vec![];
         options(g, &mut menu);
         if g.side != Side::Corp || !menu.contains(&a) {
             return Err("Invalid Corp trash payout");
+        }
+        if let TrashStage::Order(site) = stage {
+            let reward = g.run.as_mut().unwrap().trash_reward.as_mut().unwrap();
+            if a.site == Some(site) {
+                reward.stage = TrashStage::Payout;
+                return hostile(g, id, draw);
+            }
+            reward.stage = TrashStage::PayoutThenDamage;
+            return Ok(());
+        }
+        if let TrashStage::OrderPower { offer } = stage {
+            let reward = g.run.as_mut().unwrap().trash_reward.as_mut().unwrap();
+            reward.stage = if a.archives.is_some() {
+                TrashStage::PayoutThenPower
+            } else {
+                g.identity.power += 1;
+                TrashStage::Payout
+            };
+            return if offer { Ok(()) } else { finish_reward(g) };
         }
         if let Some(hand) = r.vaporframe {
             utility::free_install(g, hand, a)?;
@@ -605,6 +662,36 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
     let r = g.run.as_ref().unwrap();
+    if let Some(TrashReward { id, stage, .. }) = r.trash_reward
+        && r.ordering_reward()
+    {
+        // The card's own trash ability comes before the listener in the menu.
+        // The accessed copy has already moved from the server to Archives.
+        let pick = Action {
+            kind: "choice",
+            purpose: Some("order"),
+            trigger: Some("trash"),
+            ..Action::default()
+        };
+        out.push(Action {
+            id: Some(id),
+            archives: Some(g.discard[0].len() - 1),
+            ..pick
+        });
+        if let TrashStage::Order(site) = stage {
+            out.push(Action {
+                id: Some(g.servers.get(site).unwrap().id),
+                site: Some(site),
+                ..pick
+            });
+        } else {
+            out.push(Action {
+                id: Some(g.identities[0]),
+                ..pick
+            });
+        }
+        return;
+    }
     if r.include_root || r.trend.is_some() {
         out.extend([true, false].map(|answer| Action {
             kind: "choice",
@@ -1624,6 +1711,74 @@ mod tests {
     }
 
     #[test]
+    fn poetri_inclusion_precedes_tranquility_and_preserves_the_current_total() {
+        fn pick(g: &mut Game, test: impl Fn(&Action) -> bool) {
+            let a = menu(g).into_iter().find(test).unwrap();
+            g.apply(a).unwrap();
+        }
+        let mut g = test_game(
+            Side::Corp,
+            &[
+                "tranquility_home_grid",
+                "melies_city_luxury_line",
+                "spin_doctor",
+            ],
+            3,
+            10,
+        );
+        g.identities[0] = id("poetri_luxury_brands_all_the_rage").unwrap();
+        pick(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        pick(&mut g, |a| a.kind == "rez");
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        pick(&mut g, |a| a.hand == Some(0) && a.server == Some("remote1"));
+        pick(&mut g, |a| a.mode == Some("decline"));
+        g.serial += 1;
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.clicks[1] = 3;
+        g.run = Some(Run {
+            server: "remote1",
+            roots: vec![0, 1],
+            ..Run::default()
+        });
+        begin_access(&mut g).unwrap();
+        pick(&mut g, |a| a.site == Some(("remote1", false, 0)));
+        pick(&mut g, |a| a.access == Some("leave"));
+        pick(&mut g, |a| a.access == Some("steal"));
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.server == Some("remote1"));
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!((g.phase, g.side), (Phase::AccessChoice, Side::Runner));
+        assert!(g.servers.prompt.is_none());
+        assert!(
+            menu(&g)
+                .iter()
+                .all(|a| a.id.is_none() && a.answer.is_some())
+        );
+        for include in [false, true] {
+            let mut b = g.clone();
+            pick(&mut b, |a| a.answer == Some(include));
+            assert_eq!((b.phase, b.side), (Phase::RootChoice, Side::Corp));
+            let r = b.run.as_ref().unwrap();
+            assert_eq!((r.index, r.total), (2, 2));
+            assert_eq!(r.visible_access(&b), id("melies_city_luxury_line").ok());
+            assert!(!b.servers.sites[3].root[1].seen);
+            pick(&mut b, |a| a.first_option == Some(true));
+            assert_eq!(b.credits[0], g.credits[0] + 2);
+            if include {
+                let r = b.run.as_ref().unwrap();
+                assert_eq!((r.index, r.total), (3, 3));
+                assert_eq!(r.visible_access(&b), id("spin_doctor").ok());
+            } else {
+                assert!(b.run.is_none());
+                assert!(!b.servers.sites[3].root[1].seen);
+            }
+        }
+    }
+
+    #[test]
     fn poetri_can_offer_a_new_root_without_disclosing_it_before_inclusion() {
         let mut g = rd(&["ontological_dependence"]);
         g.identities[0] = id("poetri_luxury_brands_all_the_rage").unwrap();
@@ -1791,6 +1946,139 @@ mod tests {
         assert_eq!((g.credits[0], g.clicks[0]), (0, 0));
         assert!(g.run.is_none());
         assert_eq!((g.phase, g.side), (Phase::Response, Side::Runner));
+    }
+
+    #[test]
+    fn epiphany_power_waits_for_vaporframe_when_the_trashed_card_goes_first() {
+        let mut g = test_game(Side::Corp, &["vaporframe_fabricator"], 3, 0);
+        g.identities[0] = id("epiphany_analytica_nations_undivided").unwrap();
+        let play = menu(&g)
+            .into_iter()
+            .find(|a| a.kind == "play" && a.server == Some("new"))
+            .unwrap();
+        g.apply(play).unwrap();
+        g.servers.sites.last_mut().unwrap().root[0].rezzed = true;
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.clicks[0] = 0;
+        g.credits[1] = 10;
+        g.run = Some(Run {
+            server: "remote1",
+            roots: vec![0],
+            ..Run::default()
+        });
+        begin_access(&mut g).unwrap();
+        let trash = menu(&g)
+            .into_iter()
+            .find(|a| a.access == Some("trash"))
+            .unwrap();
+        for offer in [false, true] {
+            let mut game = g.clone();
+            game.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+            let agenda = id("tomorrows_headline").unwrap();
+            if offer {
+                game.deal.corp.hand.push(agenda);
+            }
+            game.apply(trash).unwrap();
+            assert_eq!(game.identity.power, 0);
+            let order = menu(&game);
+            assert_eq!(order.len(), 2);
+            assert_eq!(order[0].archives, Some(0));
+            assert_eq!(order[1].id, Some(game.identities[0]));
+            assert!(order.iter().all(|a| a.trigger == Some("trash")));
+            for action in order {
+                let mut branch = game.clone();
+                branch.apply(action).unwrap();
+                if offer {
+                    let power = u8::from(action.archives.is_none());
+                    assert_eq!(branch.identity.power, power);
+                    assert_eq!(menu(&branch)[0].hand, Some(1));
+                    choose(&mut branch, 0);
+                    assert_eq!(branch.identity.power, power);
+                    choose(&mut branch, 0);
+                    assert_eq!(branch.servers.sites.last().unwrap().root[0].id, agenda);
+                }
+                assert_eq!(branch.identity.power, 1);
+                assert!(branch.run.is_none());
+                assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Runner));
+            }
+        }
+    }
+
+    #[test]
+    fn hostile_and_nanoetching_finish_the_selected_trigger_before_the_other() {
+        let mut g = test_game(
+            Side::Corp,
+            &["hostile_architecture", "nanoetching_matrix"],
+            3,
+            12,
+        );
+        for _ in 0..2 {
+            for kind in ["play", "rez", "continue", "continue"] {
+                let a = menu(&g)
+                    .into_iter()
+                    .find(|a| a.kind == kind && (kind != "play" || a.server == Some("new")))
+                    .unwrap();
+                g.apply(a).unwrap();
+            }
+        }
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.credits[1] = 10;
+        g.deal.runner.hand = vec![id("steelskin_scarring").unwrap(), id("cleaver").unwrap()];
+        g.run = Some(Run {
+            server: "remote2",
+            roots: vec![0],
+            ..Run::default()
+        });
+        begin_access(&mut g).unwrap();
+        let trash = menu(&g)
+            .into_iter()
+            .find(|a| a.access == Some("trash"))
+            .unwrap();
+        g.apply(trash).unwrap();
+        let balance = g.credits[0];
+        let matrix = id("nanoetching_matrix").unwrap();
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!((order[0].id, order[0].archives), (Some(matrix), Some(0)));
+        assert_eq!(order[1].site, Some(("remote1", false, 0)));
+        assert!(order.iter().all(|a| a.trigger == Some("trash")));
+        assert_eq!(g.discard[0], [matrix]);
+        for damage_first in [false, true] {
+            for take in [false, true] {
+                let mut b = g.clone();
+                choose(&mut b, usize::from(damage_first));
+                if !damage_first {
+                    assert_eq!(b.deal.runner.hand.len(), 2);
+                    choose(&mut b, usize::from(!take));
+                }
+                assert_eq!((b.phase, b.side), (Phase::Damage, Side::Runner));
+                assert_eq!(b.run.as_ref().unwrap().visible_access(&b), Some(matrix));
+                assert_eq!(b.credits[0], balance + 2 * i16::from(take && !damage_first));
+                assert!(b.deal.runner.hand.is_empty());
+                choose(&mut b, 0); // Steelskin Scarring interrupts the Corp's queue.
+                if damage_first {
+                    assert_eq!((b.phase, b.side), (Phase::AccessChoice, Side::Corp));
+                    assert_eq!(b.run.as_ref().unwrap().visible_access(&b), Some(matrix));
+                    choose(&mut b, usize::from(!take));
+                }
+                assert_eq!(b.credits[0], balance + 2 * i16::from(take));
+                assert_eq!(b.deal.runner.hand.len(), 2);
+                assert_eq!(b.discard[1].len(), 2);
+                assert!(b.run.is_none());
+                assert_eq!((b.phase, b.side), (Phase::Response, Side::Runner));
+            }
+            // A lethal first trigger ends the game before the payout offer.
+            let mut b = g.clone();
+            b.deal.runner.hand.truncate(1);
+            choose(&mut b, usize::from(damage_first));
+            if !damage_first {
+                choose(&mut b, 0);
+            }
+            assert_eq!(b.reason, Some("flatline"));
+            assert_eq!(b.credits[0], balance + 2 * i16::from(!damage_first));
+        }
     }
 
     #[test]

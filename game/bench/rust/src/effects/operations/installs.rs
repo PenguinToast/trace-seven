@@ -428,14 +428,10 @@ fn free_rez(g: &mut Game, site: servers::Site) -> Result<(), &'static str> {
         // An installed agenda cannot be rezzed and is revealed instead.
         Kind::Agenda => {}
         Kind::Ice => {
-            if matches!(printed.id.as_str(), "piranhas" | "biawak") {
-                return Err("Unsupported additional Trust Operation rez cost");
-            }
             servers::check_ice_rez(g, id)?;
-            if servers::ice_rez_condition(g, id) {
-                g.servers.get_mut(site).unwrap().rezzed = true;
-                servers::after_ice_rez(g, site)?;
-            }
+            // The ordinary Bloop rez restriction explicitly exempts a free rez.
+            g.servers.get_mut(site).unwrap().rezzed = true;
+            servers::after_ice_rez(g, site)?;
         }
         _ => servers::roots::rez(g, site, 0)?,
     }

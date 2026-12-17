@@ -473,17 +473,27 @@ impl Game {
         } else if crate::servers::roots::mercia(self)? {
             return Ok(());
         } else if self.servers.witch_turn == Some(self.serial) {
+            // Witch Hunt removes tags as the Corp. Finish removal reactions
+            // before checking who reacts to becoming tagged again.
             if self.tags > 0 {
-                crate::rig::tags::removed(self);
+                use crate::identity::synapse;
+                self.tags = 0;
+                if synapse::removed(self, synapse::Resume::WitchHunt)? {
+                    return Ok(());
+                }
             }
-            crate::identity::check_tag_install(self)?;
-            self.tags = 2;
-            if crate::identity::take_tag(self)? {
-                self.identity.witch_tags = true;
-                return Ok(());
-            }
+            return self.after_witch_removal();
         }
         self.after_action_end();
+        Ok(())
+    }
+
+    pub(crate) fn after_witch_removal(&mut self) -> Result<(), &'static str> {
+        if crate::identity::take_tags(self, 3)? {
+            self.identity.witch_tags = true;
+        } else {
+            self.after_action_end();
+        }
         Ok(())
     }
 

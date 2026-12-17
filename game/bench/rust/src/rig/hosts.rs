@@ -69,6 +69,7 @@ pub(crate) fn suppressible(ice: CardId) -> bool {
                 | "klevetnik"
                 | "akhet"
                 | "echo"
+                | "wave"
                 | "boto"
                 | "biawak"
                 | "grubber"
@@ -407,21 +408,30 @@ pub(crate) fn attach(g: &Game, site: Site, face: &mut Value, rig: &mut Value) {
     }
 }
 
-pub(crate) fn encounter(g: &mut Game, site: Site) -> Result<(), &'static str> {
+pub(crate) fn encounter(g: &mut Game, site: Site) {
     let offset = modifier(g, site);
     let e = g.run.as_mut().unwrap().encounter.as_mut().unwrap();
     e.bonus += offset;
-    let can_charge = g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0);
-    for p in &g.rig.pieces {
-        if p.host != Some(site) {
-            continue;
-        }
-        match card(p.id).id.as_str() {
-            "flux_capacitor" if can_charge => return Err("Unsupported Flux Capacitor charge"),
-            _ => {}
-        }
+}
+
+// Check the actual host and legal targets after the break activation has
+// been paid. A target can spend its last power counter during the break.
+pub(crate) fn flux(g: &Game, site: Site) -> Result<Option<CardId>, &'static str> {
+    let mut listeners = g
+        .rig
+        .pieces
+        .iter()
+        .filter(|p| p.host == Some(site) && card(p.id).id == "flux_capacitor");
+    let Some(first) = listeners.next() else {
+        return Ok(None);
+    };
+    if !g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0) {
+        return Ok(None);
     }
-    Ok(())
+    if listeners.next().is_some() {
+        return Err("Unsupported simultaneous Flux Capacitor charges");
+    }
+    Ok(Some(first.id))
 }
 
 #[cfg(test)]
@@ -524,6 +534,44 @@ mod tests {
         pick(&mut g, |a| a.site == Some(("rd", true, 0)));
         assert_eq!(g.servers.sites[1].ice[0].advancement, 4);
         assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn hush_skips_waves_search_but_keeps_its_printed_harmonic_income() {
+        for active in [false, true] {
+            let mut g = crate::menu::test_game(Side::Runner, &["hush"], 4, 10);
+            let site = ("hq", true, 0);
+            let mut wave = ice("wave", 1);
+            wave.rezzed = active;
+            g.servers.sites[0].ice.push(wave);
+            g.servers.sites[1].ice.push(ice("wave", 2));
+            let mut hidden = ice("wave", 3);
+            hidden.rezzed = false;
+            g.servers.sites[2].ice.push(hidden);
+            let approach = |g: &mut Game| {
+                pick(g, |a| a.kind == "run" && a.server == Some("hq"));
+                pass(g, 3);
+                if !active {
+                    pick(g, |a| a.kind == "rez" && a.site == Some(site));
+                }
+            };
+            if !active {
+                let mut plain = g.clone();
+                approach(&mut plain);
+                assert_eq!(plain.phase, Phase::IceRez);
+            }
+            pick(&mut g, |a| a.kind == "play");
+            pick(&mut g, |a| a.site == Some(site));
+            pass(&mut g, 2);
+            approach(&mut g);
+            assert_eq!(g.phase, Phase::ApproachIce);
+            let balance = g.credits[0];
+            pass(&mut g, if active { 1 } else { 2 });
+            assert_eq!(g.phase, Phase::EncounterIce);
+            pass(&mut g, 2);
+            assert_eq!(g.phase, Phase::Movement);
+            assert_eq!(g.credits[0], balance + 2);
+        }
     }
 
     #[test]

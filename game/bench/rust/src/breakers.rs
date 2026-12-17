@@ -81,6 +81,32 @@ pub(crate) struct Payment {
     batch: u16,
 }
 
+/// A planned break pauses between paid activations, never between the
+/// subroutines selected by a single activation.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum AfterFlux {
+    Paid(Payment),
+    Counters(u16),
+}
+
+impl AfterFlux {
+    pub(crate) fn resume(self, g: &mut Game) -> Result<(), &'static str> {
+        // Charging Environmental Testing can remove an earlier rig slot.
+        // sole_breaker follows the first activation's physical source.
+        let slot = g
+            .rig
+            .sole_breaker
+            .ok_or("Missing breaker after Flux charge")?;
+        match self {
+            Self::Paid(mut p) => {
+                p.slot = slot;
+                pay(g, p, None, false)
+            }
+            Self::Counters(batch) => spend_counters(g, slot, batch, true),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Extra {
     None,
@@ -305,19 +331,23 @@ fn counter_break(g: &Game, i: usize) -> Option<(u16, u16)> {
 fn spend_counters(g: &mut Game, slot: usize, batch: u16, full: bool) -> Result<(), &'static str> {
     let left = live(current(g)).count_ones() as u16;
     let activations = if full { left.div_ceil(batch) } else { 1 };
-    let p = &mut g.rig.pieces[slot];
-    let id = p.id;
-    match card(id).id.as_str() {
-        "botulus" | "audrey_v2" => *p.virus.as_mut().unwrap() -= activations,
-        "endurance" => *p.power.as_mut().unwrap() -= 2 * activations,
-        _ => return Err("Invalid counter break"),
-    }
-    if full {
-        for _ in 0..activations {
-            automatic_break(g, slot, batch);
+    let id = g.rig.pieces[slot].id;
+    for n in 0..activations {
+        let p = &mut g.rig.pieces[slot];
+        match card(id).id.as_str() {
+            "botulus" | "audrey_v2" => *p.virus.as_mut().unwrap() -= 1,
+            "endurance" => *p.power.as_mut().unwrap() -= 2,
+            _ => return Err("Invalid counter break"),
         }
-    } else {
-        manual(g, Some(slot), batch);
+        if full {
+            automatic_break(g, slot, batch)?;
+            if g.rig.charge.is_some() && n + 1 < activations {
+                g.rig.after_flux = Some(AfterFlux::Counters(batch));
+                return Ok(());
+            }
+        } else {
+            manual(g, Some(slot), batch)?;
+        }
     }
     after_break(g, id)
 }
@@ -699,8 +729,33 @@ fn mark_break(g: &mut Game, slot: Option<usize>, i: u8) {
 
 // A manual target is visibly broken immediately. The break and full-break
 // reactions wait for the whole activation, including an optional Done.
-fn finish_break(g: &mut Game, slot: Option<usize>, prior: SubMask) {
+fn finish_break(g: &mut Game, slot: Option<usize>, prior: SubMask) -> Result<(), &'static str> {
     let e = current(g);
+    let flux = if prior == 0 {
+        crate::rig::hosts::flux(g, e.site)?
+    } else {
+        None
+    };
+    if flux.is_some() {
+        let full = e.broken.count_ones() == u32::from(e.count);
+        let source = slot.map(|i| card(g.rig.pieces[i].id).id.as_str());
+        if matches!(card(e.ice).id.as_str(), "gold_farmer" | "lethe")
+            || source == Some("umbrella")
+            || full
+                && matches!(
+                    source,
+                    Some("orca" | "curupira" | "lobisomem" | "abaasy" | "bukhgalter" | "makler")
+                )
+            || (encounter::strength(e) <= 0
+                && g.rig.weak_broken != Some(g.serial)
+                && g.rig
+                    .pieces
+                    .iter()
+                    .any(|p| card(p.id).id == "the_tungsten_tailor"))
+        {
+            return Err("Unsupported simultaneous Flux Capacitor break effects");
+        }
+    }
     let losses = if card(e.ice).id == "gold_farmer" {
         (e.broken & !prior & !granted_mask(e)).count_ones()
     } else {
@@ -725,6 +780,11 @@ fn finish_break(g: &mut Game, slot: Option<usize>, prior: SubMask) {
     if g.active == Side::Runner {
         farmer(g);
     }
+    if let Some(id) = flux {
+        g.rig.charge = Some((id, Phase::EncounterIce, true));
+        g.phase = Phase::RigChoice;
+    }
+    Ok(())
 }
 
 fn program_break(g: &mut Game, slot: usize) {
@@ -791,7 +851,7 @@ fn umbrella(g: &mut Game, slot: usize, next: Option<Payment>) -> Result<(), &'st
     Ok(())
 }
 
-pub(crate) fn manual(g: &mut Game, rig: Option<usize>, batch: u16) {
+pub(crate) fn manual(g: &mut Game, rig: Option<usize>, batch: u16) -> Result<(), &'static str> {
     let prior = current(g).broken;
     let source = rig.map_or(current(g).ice, |i| g.rig.pieces[i].id);
     let available = breakable(current(g), source);
@@ -800,7 +860,7 @@ pub(crate) fn manual(g: &mut Game, rig: Option<usize>, batch: u16) {
     });
     if available.count_ones() == 1 {
         mark_break(g, rig, available.trailing_zeros() as u8);
-        finish_break(g, rig, prior);
+        finish_break(g, rig, prior)?;
     } else {
         g.rig.pending_break = Some(PendingBreak::Select {
             rig,
@@ -810,9 +870,10 @@ pub(crate) fn manual(g: &mut Game, rig: Option<usize>, batch: u16) {
         });
         g.phase = Phase::Break;
     }
+    Ok(())
 }
 
-fn automatic_break(g: &mut Game, slot: usize, batch: u16) {
+fn automatic_break(g: &mut Game, slot: usize, batch: u16) -> Result<(), &'static str> {
     let prior = current(g).broken;
     for _ in 0..batch {
         let i = live(current(g)).trailing_zeros() as u8;
@@ -821,7 +882,7 @@ fn automatic_break(g: &mut Game, slot: usize, batch: u16) {
             break;
         }
     }
-    finish_break(g, Some(slot), prior);
+    finish_break(g, Some(slot), prior)
 }
 
 pub(crate) fn boost(g: &mut Game, slot: usize, amount: i16) {
@@ -939,13 +1000,13 @@ fn pay(
                 *piece.power.as_mut().unwrap() -= 1;
             }
             if !p.full {
-                manual(g, Some(p.slot), p.batch);
+                manual(g, Some(p.slot), p.batch)?;
                 if card(id).id == "umbrella" && g.rig.pending_break.is_none() {
                     return umbrella(g, p.slot, None);
                 }
                 return Ok(());
             }
-            automatic_break(g, p.slot, p.batch);
+            automatic_break(g, p.slot, p.batch)?;
             // Like plannedActivation, recheck affordability after each
             // activation. A Gold Farmer trigger can consume the credits
             // quoted for the next break. Already broken arrows stay broken.
@@ -955,6 +1016,10 @@ fn pay(
                 return umbrella(g, p.slot, more.then_some(p));
             }
             if !more {
+                return Ok(());
+            }
+            if g.rig.charge.is_some() {
+                g.rig.after_flux = Some(AfterFlux::Paid(p));
                 return Ok(());
             }
         }
@@ -1012,6 +1077,9 @@ fn after_break(g: &mut Game, id: CardId) -> Result<(), &'static str> {
             .iter_mut()
             .filter(|p| card(p.id).id == "the_back");
         if let Some(p) = listeners.next() {
+            if g.rig.charge.is_some() {
+                return Err("Unsupported hardware use during Flux charge");
+            }
             if listeners.next().is_some() {
                 return Err("Unsupported simultaneous hardware break triggers");
             }
@@ -1038,7 +1106,7 @@ fn tool_break(g: &mut Game, slot: usize, id: CardId, batch: u16) -> Result<(), &
         "revolver" => crate::rig::trash_source(g, slot),
         _ => return Err("Invalid manual break tool"),
     }
-    manual(g, (!trash).then_some(slot), batch);
+    manual(g, (!trash).then_some(slot), batch)?;
     if trash && let Some(PendingBreak::Select { trashed, .. }) = &mut g.rig.pending_break {
         *trashed = Some(id);
     }
@@ -1202,7 +1270,7 @@ fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
                         return Ok(());
                     }
                 }
-                finish_break(g, rig, prior);
+                finish_break(g, rig, prior)?;
                 if let Some(id) = trashed.or_else(|| rig.map(|slot| g.rig.pieces[slot].id)) {
                     if card(id).id == "umbrella" && g.rig.pending_break.is_none() {
                         return umbrella(g, rig.unwrap(), None);
@@ -1316,7 +1384,7 @@ fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if card(current(g).ice).id == "tyr" {
             g.delayed.next_clicks += 1;
         }
-        manual(g, None, clicks);
+        manual(g, None, clicks)?;
     }
     g.passed = false;
     Ok(())
@@ -1372,6 +1440,51 @@ mod tests {
         }
         assert_eq!(g.phase, Phase::EncounterIce);
         g
+    }
+
+    #[test]
+    fn flux_is_optional_once_after_the_first_break_activation() {
+        let mut g = encounter("bran_1_0", &["flux_capacitor", "dr_nuka_vrolyck"]);
+        g.clicks[1] = 2;
+        take(&mut g, "runner-ability");
+        assert_eq!(g.phase, Phase::Break);
+        take(&mut g, "choice");
+        assert_eq!(crate::rig::focus_id(&g), id("flux_capacitor").ok());
+        for (kind, power) in [("choice", 2), ("select", 3)] {
+            let mut branch = g.clone();
+            take(&mut branch, kind);
+            assert_eq!(branch.phase, Phase::EncounterIce);
+            take(&mut branch, "runner-ability");
+            take(&mut branch, "choice");
+            assert_eq!(branch.phase, Phase::EncounterIce);
+            assert_eq!(current(&branch).broken, 3);
+            assert_eq!(branch.rig.pieces[1].power, Some(power));
+        }
+    }
+
+    #[test]
+    fn flux_pauses_auto_breaks_before_the_second_payment() {
+        let mut g = encounter("pharos", &["flux_capacitor", "dr_nuka_vrolyck", "cleaver"]);
+        let before = g.credits[1];
+        let auto = menu(&g)
+            .into_iter()
+            .find(|a| a.dynamic == Some("auto-pump-and-break"))
+            .unwrap();
+        g.apply(auto).unwrap();
+        assert_eq!((g.phase, current(&g).broken), (Phase::RigChoice, 3));
+        assert!(g.credits[1] > before - auto.credit_cost.unwrap());
+        take(&mut g, "choice");
+        assert_eq!(g.credits[1], before - auto.credit_cost.unwrap());
+        assert_eq!((g.phase, current(&g).broken), (Phase::EncounterIce, 7));
+
+        let mut h = encounter("bran_1_0", &["flux_capacitor", "endurance"]);
+        h.rig.pieces[1].power = Some(4);
+        take(&mut h, "dynamic-ability");
+        assert_eq!(h.rig.pieces[1].power, Some(2));
+        assert_eq!(current(&h).broken, 3);
+        take(&mut h, "select");
+        assert_eq!(h.rig.pieces[1].power, Some(1));
+        assert_eq!((h.phase, current(&h).broken), (Phase::EncounterIce, 7));
     }
 
     #[test]
