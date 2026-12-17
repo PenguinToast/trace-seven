@@ -8,6 +8,7 @@ import { recyclingPlan } from './recyclePlan.ts'
 import { agendaRisk, alternateAccesses, centralAccesses } from './agendaRisk.ts'
 import { winningContest } from './contest.ts'
 import { scoringDefense } from './defense.ts'
+import { withIce } from './hqCover.ts'
 import { bonusAdvance, defaultServer, findScoringLine, incomeOnAdvance, lethalScore, scoringPoints } from './scoring.ts'
 
 // One occupied, iced remote can turn an exposed five-advance install
@@ -71,8 +72,21 @@ export function bankScore(x: Context, best: Pick, options: Pick[]): Pick {
     const cost = line.cost + Math.max(0, left(card) - line.amount)
     if (cost > money || (!expose && cost <= c.credits)) continue
     const hq = x.server('hq')!
+    // A score from HQ needs no scoring server overnight. If the
+    // Runner can answer the proposed remote, put the spare layer
+    // where the agenda will actually wait. A forced rez can delay
+    // the score, so reassess the line after the Runner's turn.
+    const newIce = best.action.server === 'new' && target && spec(target).type === 'ice'
+    if (newIce && !hq.ice.length && money > cost) {
+      const cover = options.find(p => p.action.card === target.uid && p.action.server === 'hq')
+      const site = { ...defaultServer, ice: [target] }
+      if (cover && winningContest(x, site, card, scoringDefense(x, site, c.credits), c.credits) &&
+          centralExposure(withIce(x, hq, target).next, 'hq').hit < centralExposure(x, 'hq').hit)
+        return { ...cover, score: best.score, reason: 'Protect the agenda in HQ while saving for a score from hand.' }
+    }
     const entry = scoringDefense(x, hq, money - cost)
-    if (!entry.stop && entry.toll <= v.runner.credits + 3) {
+    const canDefend = newIce && money === cost && scoringDefense(x, hq, money).stop
+    if (!canDefend && !entry.stop && entry.toll <= v.runner.credits + 3) {
       if (!expose || c.hand.length < 3 || x.strategy.multiHQ) continue
       const site = x.server(best.action.server) ?? defaultServer
       if (!winningContest(x, site, target, scoringDefense(x, site, c.credits), c.credits)) continue

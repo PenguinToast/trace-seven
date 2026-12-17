@@ -56,6 +56,24 @@ function board() {
   return { g, view }
 }
 
+test('Arissana keeps a fetched Gauss for repeat HQ runs and pays for the tutor only once', () => {
+  const { g, view } = board()
+  rez(g, 'palisade', 'hq')
+  g.runner.identity.id = 'arissana_rocha_nahu_street_artist'
+  g.runner.credits = 8 // Two to search, two to install, one per encounter.
+  add(g, 'self_modifying_code')
+  function risk(id: string) {
+    const x = view({ self_modifying_code: 1, gauss: 1 })
+    x.opponent!.held = [id]
+    return centralExposure(x, 'hq').win
+  }
+  // The direct install can also stay in play by using a basic click.
+  assert.equal(risk('gauss'), 1 - (3 / 4) ** 3)
+  assert.equal(risk('self_modifying_code'), 1 - (3 / 4) ** 4)
+  add(g, 'gauss', 'discard').faceup = true
+  assert.equal(risk('self_modifying_code'), 0)
+})
+
 test('Four open HQ breaches resample four cards and only the first uses Docklands Pass', () => {
   const { g, view } = board()
   put(g, 'docklands_pass')

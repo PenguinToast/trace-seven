@@ -72,3 +72,23 @@ done
 ```
 
 Pair by seed and count winner changes in each seat separately. Include the ending condition to distinguish an attack gaining points from one that just waits out R&D. The samples reuse lists and contain many unchanged games. Small net differences are uncertain.
+
+## Follow-up on a single agenda and a forced rez
+
+The earlier Hard Corp reproduced all 57 decisions in a local Mirrormorph loss to Arissana. The two-agenda schedule never became eligible. On the first turn the Corp installed Palisade, Project Ingatan and Manegarm Skunkworks with five credits. The first run forced a three-credit rez. Two advances the next turn revealed the agenda without scoring it. The Runner fetched Gauss through Self-modifying Code and stole it. On turns four and five the Corp derezzed Palisade and spent its last three credits rezzing it again for a lone upgrade. Conduit on R&D accounted for the other five points.
+
+From the last click before the first run, banking one credit let the Corp score with three advances on turn two against the same eight Runner decisions. From the opening menu, the revised Corp protects HQ and saves for Nanomanagement. Four basic HQ runs from the initial grip now delay the score without a steal. Protecting a vacant remote instead let the third HQ run take the agenda. A different Runner continuation can still win. Switching pilots only after the turn-eight score, Bass and Mirrormorph bought a purge and two more turns, ending in the same 2–7 loss.
+
+The opening forecast puts the chance of hitting the agenda on a turn spent attacking HQ at 61% with Palisade on the empty remote and 18% with it on HQ. After the score on turn eight, adding Bumi still leaves the Runner able to see nine R&D cards. Purging reduces that ceiling to four even after rebuilding Conduit. The estimated chance of finding enough points there falls from 63% to 26%. These are conditional estimates based on the lists and available resources. They do not predict which server the human will choose.
+
+We compared the revised Corp with `ef777e71`, holding the engine and Hard Runner fixed. Each pilot used only its own projected view, observations, the two lists and the same `policyRoll` function. Use `window-followup/{series}/{j}` as the Match seed. For `pair` use `adv-hb` and `adv-shaper`. For `others` keep `adv-hb` and cycle the Worlds Runner lists. For `worlds` cycle both sides. Index each side by `j` modulo its list count in the order returned by `Object.values(worlds2026().decks)` filtered by side. There are 67 Corp and 73 Runner lists.
+
+| Series and indices | Earlier Corp wins | Revised Corp wins | Gained | Lost |
+|---|---:|---:|---:|---:|
+| pair 0–299 | 179 | 182 | 21 | 18 |
+| pair 300–599 | 156 | 162 | 23 | 17 |
+| others 0–291 | 115 | 123 | 21 | 13 |
+| worlds 0–535 | 295 | 297 | 11 | 9 |
+| All 1,428 deals | 745 | 764 | 76 | 57 |
+
+Through turn three, scores rose from 511 to 526 and steals fell from 708 to 693. Nine games in each arm ended by exhausting R&D. We also tried drawing as the third distinct action when Mirrormorph could still give the Corp its planned credit. That variant won 335 of the 600 Arissana deals. Requiring a positive draw grade or a known safe card won 337. We kept the existing draw judgment, which won 344 with the other changes. These comparisons informed the choice of policy. They give no independent estimate of human win rates.

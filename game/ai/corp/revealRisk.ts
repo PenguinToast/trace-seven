@@ -6,6 +6,7 @@ import type { Context } from '../context.ts'
 import { contestBank, extraRunnerClicks, publicRunCredits } from '../runEconomy.ts'
 import { installedProgram, stealFee } from '../runner/targets.ts'
 import { counters } from '../shared.ts'
+import { installClicks } from './accessBudget.ts'
 import { stealBuffer, tryContestInstall } from './contest.ts'
 import { blocksByClicks, scoringDefense, serverDefense } from './defense.ts'
 
@@ -55,7 +56,7 @@ export function revealRisk(x: Context, s: Server, agenda: Face, guard: Defense, 
   function test(alt: Context, target: Server, id = '', price = 0) {
     if (cost?.trashProgram && !installedProgram(alt.v)) return false
     const refill = cardHints[id]?.refill
-    const setup = id ? 1 + Number(!!refill?.loseClick) : 0
+    const setup = id ? installClicks(x, id) + Number(!!refill?.loseClick) : 0
     const gripPump = alt.breakers.some(t => cardHints[t.id!]?.discount?.gripPump && counters(t, 'virus'))
     let ordinary: Defense | undefined = alt === x ? publicGuard : undefined
     let blocked: boolean | undefined
@@ -66,6 +67,7 @@ export function revealRisk(x: Context, s: Server, agenda: Face, guard: Defense, 
       let wall = via && alt.breakers.some(t => t.id === 'sang_kancil') ? undefined : ordinary
       const need = [id, via].filter(t => t && !held.includes(t))
       for (const sample of samples) {
+        if (cardHints[id]?.stackSearchCost !== undefined && sample.drawn >= runner.deck) continue
         const spare = clicks - setup - sample.clicks
         if (spare < 0 || bank[spare] < upfront || unknown + sample.drawn < need.length) continue
         const grip = runner.hand.length + sample.drawn - Number(!!id) - Number(!!via)
@@ -108,7 +110,8 @@ export function revealRisk(x: Context, s: Server, agenda: Face, guard: Defense, 
     if (!possible(id) || (cards[id].unique && rig.some(t => t.id === id))) continue
     if (cardHints[id]?.refill?.credits) {
       if (test(x, s, id, cards[id].cost ?? 0)) return 1
-    } else if (tryContestInstall(x, s, id, (alt, site, price) => test(alt, site, id, price), bank[clicks - 1]))
+    } else if (tryContestInstall(x, s, id, (alt, site, price) => test(alt, site, id, price),
+      bank[clicks - installClicks(x, id)]))
       return 1
   }
 

@@ -2,6 +2,7 @@ import type { Context } from './context.ts'
 import { assessRemote } from './remoteBelief.ts'
 import { centralExposure, splitDanger } from './corp/centralAccess.ts'
 import { deepDive } from './corp/splitRuns.ts'
+import { scoreReserve, scoringPosition } from './corp/scoring.ts'
 import { canRecover, possibleStealThreat, successHitRisk } from './runner/targets.ts'
 import type { ScoringForecast } from './corp/horizon.ts'
 import type { Pick } from './shared.ts'
@@ -40,5 +41,6 @@ export function evidence(x: Context) {
   const history = o?.list && view.side === 'corp' ? {
     stalledTurns: x.m.hqFlood?.count ?? 0, lostRooms: x.m.lostRooms ?? [],
   } : undefined
-  return { remotes, centrals, responses, history }
+  const reserve = centrals && view.phase === 'action' ? scoreReserve(x, scoringPosition(x)) : undefined
+  return { remotes, centrals, responses, history, reserve }
 }

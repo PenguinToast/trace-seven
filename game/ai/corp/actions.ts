@@ -18,6 +18,7 @@ import { afterArchives } from './contest.ts'
 import { remainingDeck } from '../remaining.ts'
 import { corpTraits } from '../traits.ts'
 import { assetAbility, rezAsset } from './rezAssets.ts'
+import { holdWall } from './rezIce.ts'
 import { upgradeAbility, rezUpgrade, stoppedByUpgrade } from './rezUpgrades.ts'
 import { rezTurnAsset, turnAssetAbility } from './turnAssets.ts'
 import {
@@ -29,6 +30,7 @@ import {
   incomeOnAdvance,
   prioritizeScore,
   protectedRemotes,
+  scoreReserve,
   scoringPosition,
   type ScoringPosition,
 } from './scoring.ts'
@@ -97,6 +99,9 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
            (money === 9 && has(v.corp.hand, 'government_subsidy'))))
         return plan(8.2, 'Take one credit to play the income operation before the turn ends.')
       if (fundTags(x)) return plan(8.1, 'Fund the extra tags before the last click.')
+      const reserve = scoreReserve(x, position)
+      if (reserve?.funded && !reserve.spareClick)
+        return plan(8.1, 'Save enough to rez the defense and score next turn without a second run window.')
       let score = 0.8
       if (money < fullBudget) score = 7.2
       else if (money < 3) score = 6.8
@@ -283,7 +288,11 @@ function advance(x: Context, f: Face): Plan {
     // has enough clicks to score, including a possible Seamless Launch.
     const nextTurn = 3 + (easy ? 0 : bonusAdvance(x))
     if (left(f) <= 0) return skip
-    if (f.installedThisTurn && left(f) <= nextTurn && !scoreNow) {
+    // Missing the original window doesn't make a first counter free.
+    // Keep an older agenda hidden too if the turn cannot finish it.
+    const hidden = x.opponent?.list && v.corp.deck && f.facedown && !counters(f) && left(f) <= 3 &&
+      !incomeOnAdvance(x)
+    if ((f.installedThisTurn || hidden) && left(f) <= nextTurn && !scoreNow) {
       const next = location && nextScore(x, location, f)
       // A spare click next turn should not displace urgent income or
       // a defense we need this turn, even on the last click.
@@ -329,6 +338,8 @@ function rez(x: Context, position: ScoringPosition, a: Action, f: Face): Plan {
     return skip
   const site = x.server(v.run.server)
   const fee = rezPrice(a, f)
+  if (x.opponent?.list && site && holdWall(x, site, f, fee))
+    return plan(-5, 'Save the ice and its rez cost until the remote holds something to defend.')
   // Don't pay to lose the last layer before its first subroutine.
   // A rez trigger or consuming a tool ahead of another layer can matter.
   if (x.opponent?.list && site && fee > 0 && !icePreview[f.id!]?.onRez &&

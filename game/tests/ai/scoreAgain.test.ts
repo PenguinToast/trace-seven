@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { Match } from '../../engine.ts'
 import { cardAbilities } from '../../engine/actions.ts'
+import { library } from '../../lists.ts'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
 import { hardPilot } from './pilot.ts'
 
@@ -202,4 +204,61 @@ test('Hold a winning three-advance agenda in guarded HQ and expend Slash and Bur
   assert.equal(target.counters.advancement, 2)
   assert.equal(act().kind, 'advance')
   assert.throws(act, () => g.winner === 'corp')
+})
+
+test('Keep the promised credit for a three-click score after the Runner forces the rez', () => {
+  for (const extra of ['none', 'hedge_fund', 'seamless_launch']) {
+    const { g, act, nextTurn } = table()
+    const wall = put(g, 'palisade', 'new')
+    put(g, 'project_ingatan', wall.server)
+    add(g, 'manegarm_skunkworks')
+    if (extra !== 'none') add(g, extra)
+    g.corp.credits = 5
+    g.corp.clicks = 1
+    const a = act()
+    if (extra === 'none') assert.equal(a.kind, 'credit')
+    if (extra === 'hedge_fund') assert.equal(a.id, extra)
+    if (extra === 'seamless_launch') assert.equal(a.id, 'manegarm_skunkworks')
+    play(g.rez(wall))
+    nextTurn()
+    for (let i = 0; i < 5 && !g.corp.points; i++) act()
+    assert.equal(g.corp.points, 2)
+  }
+})
+
+test('When an older agenda cannot score, restore the bank without revealing the first counter', () => {
+  const { g, act, nextTurn } = table()
+  const wall = rez(g, 'palisade', 'new')
+  const agenda = put(g, 'project_ingatan', wall.server)
+  put(g, 'manegarm_skunkworks', wall.server)
+  nextTurn()
+  g.corp.credits = 2
+  for (let i = 0; i < 3; i++) assert.equal(act().kind, 'credit')
+  assert.equal(agenda.counters.advancement ?? 0, 0)
+  nextTurn()
+  for (let i = 0; i < 4; i++) act()
+  assert.equal(g.corp.points, 2)
+})
+
+test('Against Arissana, keep Ingatan in HQ and budget for Nanomanagement on turn two', () => {
+  const c = library['adv-hb'], r = library['adv-shaper']
+  const g = new Match('protected or accelerated', c, r)
+  for (const f of [...g.corp.hand]) g.move(f, 'deck')
+  for (const id of ['spin_doctor', 'palisade', 'bran_1_0', 'manegarm_skunkworks', 'project_ingatan', 'nanomanagement'])
+    g.move(g.corp.deck.find(f => f.id === id)!, 'hand')
+  g.active = 'corp'
+  g.turn = 1
+  g.serial = 1
+  g.corp.clicks = 3
+  const pilot = hardPilot(g, 'corp', r.cards)
+  play(g['actionPhase']('corp', g.corp), pilot)
+  assert.equal(g.project('corp').servers.find(s => s.id === 'hq')!.ice[0]?.id, 'palisade')
+  assert.equal(g.corp.credits, 7)
+  assert.ok(g.corp.hand.some(f => f.id === 'project_ingatan'))
+  g.turn++
+  g.serial += 2
+  g.corp.clicks = 3
+  play(g['actionPhase']('corp', g.corp), pilot)
+  assert.equal(g.corp.points, 2)
+  assert.ok(g.corp.discard.some(f => f.id === 'nanomanagement'))
 })

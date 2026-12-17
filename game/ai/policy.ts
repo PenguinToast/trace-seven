@@ -17,6 +17,7 @@ import { varyPlay } from './variation.ts'
 import { drawFirst } from './sequencing.ts'
 import { keepCover } from './corp/hqCover.ts'
 import { coverInsteadOfPurge } from './corp/purge.ts'
+import { preparePurge } from './corp/preparePurge.ts'
 
 type ScorePlay = (a: Action, f?: Face) => Plan
 
@@ -147,7 +148,8 @@ function corpDecision(x: Context, best: Pick, options: Pick[] | undefined, evalu
     pick = cover ? record(review, 'HQ cover', cover) : record(review, 'draw first', drawFirst(x, best, options))
   }
   pick = record(review, 'asset timing', prepareAsset(x, pick))
-  return record(review, 'upgrade timing', prepareUpgrade(x, pick))
+  pick = record(review, 'upgrade timing', prepareUpgrade(x, pick))
+  return record(review, 'purge timing', preparePurge(x, pick))
 }
 
 function runnerDecision(x: Context, best: Pick, options: Pick[] | undefined, review?: Judgment) {
