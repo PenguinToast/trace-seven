@@ -1852,14 +1852,20 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
     g.rig.trashed = false;
     for (i, p) in g.rig.pieces.iter().enumerate() {
         match card(p.id).id.as_str() {
-            "backstitching" | "virtuoso" | "alarm_clock" | "tsakhia_bankhar_gantulga" => {
+            "virtuoso" | "alarm_clock" | "tsakhia_bankhar_gantulga" => {
                 return Err("Unsupported start-of-turn Runner choice");
             }
             _ => {}
         }
         if matches!(
             card(p.id).id.as_str(),
-            "fermenter" | "rezeki" | "botulus" | "tranquilizer" | "time_bomb" | "tunnel_vision"
+            "fermenter"
+                | "rezeki"
+                | "botulus"
+                | "tranquilizer"
+                | "time_bomb"
+                | "tunnel_vision"
+                | "backstitching"
         ) || companions::loads(p.id)
             || (card(p.id).id == "read_write_share"
                 && !g.deal.runner.hand.is_empty()
@@ -1874,16 +1880,8 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
             g.rig.triggers.push(Trigger::Installed(i));
         }
     }
-    if g.identity.digital && !g.rig.triggers.is_empty() {
+    if crate::identity::has_turn_start(g) {
         g.rig.triggers.insert(0, Trigger::Identity);
-    }
-    if !g.rig.triggers.is_empty()
-        && matches!(
-            card(g.identities[1]).id.as_str(),
-            "muslihat_multifarious_marketeer" | "nyusha_sable_sintashta_symphonic_prodigy"
-        )
-    {
-        return Err("Unsupported simultaneous mark and turn-start triggers");
     }
     advance_triggers(g)
 }
@@ -2077,14 +2075,7 @@ impl Trigger {
                 }
                 *n += 1;
             }
-            "tunnel_vision" if g.identity.mark.is_none() => {
-                if let Some(samples) = &mut g.samples {
-                    samples.push(3);
-                }
-                let k = g.deal.chance.random(3);
-                g.identity.mark = Some(g.servers.iter().nth(k).unwrap().id);
-            }
-            "tunnel_vision" => {}
+            "tunnel_vision" | "backstitching" => crate::identity::identify_mark(g),
             "leech" | "fermenter" | "botulus" => *p.virus.get_or_insert(0) += 1,
             "tranquilizer" => {
                 let n = p.virus.get_or_insert(0);
@@ -2224,7 +2215,7 @@ pub fn apply_trigger(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Ok(());
     }
     trigger.resolve(g)?;
-    if matches!(g.phase, Phase::Effect | Phase::RigChoice) {
+    if matches!(g.phase, Phase::Effect | Phase::RigChoice | Phase::Identity) {
         return Ok(());
     }
     resume_triggers(g)
@@ -2232,7 +2223,9 @@ pub fn apply_trigger(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 pub(crate) fn resume_triggers(g: &mut Game) -> Result<(), &'static str> {
     advance_triggers(g)?;
-    if !g.rig.triggers.is_empty() || matches!(g.phase, Phase::Effect | Phase::RigChoice) {
+    if !g.rig.triggers.is_empty()
+        || matches!(g.phase, Phase::Effect | Phase::RigChoice | Phase::Identity)
+    {
         return Ok(());
     }
     if g.rig.install_triggers.take().is_some() {
@@ -2696,6 +2689,63 @@ mod tests {
             (22, 3, Some(0))
         );
         assert!(g.apply(paid).is_err());
+    }
+
+    #[test]
+    fn sable_and_backstitching_share_one_mark_in_both_orders() {
+        let mut start = game(&["backstitching"]);
+        play(&mut start, "play");
+        start.identities[1] = id("nyusha_sable_sintashta_symphonic_prodigy").unwrap();
+        start.phase = Phase::Start;
+        start.samples = Some(vec![]);
+        runner_start(&mut start).unwrap();
+        let mut rows = vec![];
+        start.actions(&mut rows);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].id, Some(start.identities[1]));
+        let mut marks = vec![];
+        for row in rows {
+            let mut g = start.clone();
+            g.apply(row).unwrap();
+            assert_eq!(g.phase, Phase::Response);
+            assert_eq!(g.samples.as_deref(), Some([3].as_slice()));
+            marks.push(g.identity.mark.unwrap());
+        }
+        assert_eq!(marks[0], marks[1]);
+    }
+
+    #[test]
+    fn muslihat_question_suspends_and_resumes_other_income_exactly_once() {
+        let mut start = game(&["daily_casts"]);
+        play(&mut start, "play");
+        start.identities[1] = id("muslihat_multifarious_marketeer").unwrap();
+        start.deal.runner.deck = vec![id("cleaver").unwrap()];
+        start.phase = Phase::Start;
+        runner_start(&mut start).unwrap();
+        let mut rows = vec![];
+        start.actions(&mut rows);
+        assert_eq!(rows.len(), 2);
+        for (i, row) in rows.into_iter().enumerate() {
+            for take in [true, false] {
+                let mut g = start.clone();
+                g.apply(row).unwrap();
+                assert_eq!(g.phase, Phase::Identity);
+                assert_eq!(g.credits[1], start.credits[1] + 2 * i as i16);
+                let mut answers = vec![];
+                g.actions(&mut answers);
+                g.apply(
+                    answers
+                        .into_iter()
+                        .find(|a| a.answer == Some(take))
+                        .unwrap(),
+                )
+                .unwrap();
+                assert_eq!(g.phase, Phase::Response);
+                assert_eq!(g.credits[1], start.credits[1] + 2);
+                assert_eq!(g.deal.runner.hand.len(), usize::from(take));
+                assert!(g.rig.triggers.is_empty());
+            }
+        }
     }
 
     #[test]
