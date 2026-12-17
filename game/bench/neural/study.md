@@ -1365,3 +1365,14 @@ The Imitation Runner gained 23, 25 and 11 games against Medium, Guarded and Past
 On native-c2 after training, Scratch Runner lost 224 games on points and 19 to damage in 432 games against Medium, Guarded and Past. Imitation Runner lost 185 on points and 29 to damage. Hard Runner lost 140 and 11 on those same openings. Excess losses on points account for 84 of the 92 missing Scratch wins and 45 of the 63 missing Imitation wins. This identifies how the games ended. Many different decisions could have caused those losses.
 
 Score-pace-a tests one possible training intervention. Pair the same 131,072 Runner with the same-lineage 129,024 Corp at temperatures 1 and 0.6. Use 432 varied training openings per lineage. The primary diagnostic is the paired difference in Corp points through turn 8. Check the first positive score through turn 8, points wins and flatlines separately. A stronger points threat would justify testing that opponent mix in training. Keep the Runner at temperature 1 and all evaluation opponents out of this diagnostic.
+
+### Compact frame staging on CPU
+
+Using E68, each first native-c2 workload replayed all 432 accepted games. The two sets of 48 sampled frames matched the existing Python packer byte for byte, including padding and history addresses. The table gives median milliseconds per 48 frames over 21 alternating repetitions. The second timing includes widening on the CPU.
+
+| Workload | Sampled rows | Padded MB (of total) | Assembly Python → Rust | With tensor conversion Python → Rust |
+| --- | ---: | ---: | ---: | ---: |
+| Scratch | 5,099 | 23.73 (59.33) | 10.48 → 7.42 | 22.65 → 19.25 |
+| Imitation | 5,045 | 20.36 (54.06) | 14.48 → 10.45 | 29.93 → 29.01 |
+
+Host assembly improved 1.41× and 1.39×. The GPU path already widens on device. Timings exclude Python frame parsing, constructing the baseline seat list, allocation growth, hashing, recording, transfers and inference. Other local work was active. This isolated test weights the sizes by the sampled frames and cannot establish a gain in games per second. Keep the new library out of training pending an integrated comparison.
