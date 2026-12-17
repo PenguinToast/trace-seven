@@ -8,6 +8,7 @@ pub const ACTION: usize = 36;
 pub(crate) const PROFILE: &str = "manual-compact-2";
 pub(crate) const LIVE_PROFILE: &str = "manual-compact-3";
 pub(crate) const SUB_PROFILE: &str = "manual-compact-4";
+pub(crate) const TEXT_PROFILE: &str = "manual-compact-5";
 pub(crate) const LEGACY_PROFILE: &str = "manual-compact-1";
 const PHASES: &[&str] = &[
     "mulligan",
@@ -269,11 +270,15 @@ impl Encoder {
         game: &Game,
         menu: &[Action],
         words: &mut Vec<i16>,
+        captions: bool,
     ) -> Result<(), &'static str> {
         if self.legacy_replay || self.choices.len() != menu.len() {
             return Err("Incompatible live action rows");
         }
         crate::live::with_subroutines(game, menu, words)?;
+        if captions {
+            crate::captions::captions(game, menu, words)?;
+        }
         self.remember(menu, words)
     }
 
@@ -594,6 +599,7 @@ impl Encoder {
                 || (g.phase == Phase::Damage
                     && (run_phase(g, r) == "breach" || r.other_root.is_some()))
                 || g.identity.access_reality
+                || r.ganked.is_some()
                 || r.stolen_focus.is_some()
                 || g.phase == Phase::Funding
                 || (g.side == Side::Runner && g.phase == Phase::Access)

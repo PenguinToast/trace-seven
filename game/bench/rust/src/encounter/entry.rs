@@ -215,7 +215,7 @@ impl Queue {
                     "stick_and_poke" => {
                         if !rig::hosts::attached(g, current(g).site, "hush") {
                             let e = current_mut(g);
-                            if e.count >= 31 {
+                            if e.count >= MAX_ROWS {
                                 return Err("Unsupported number of ice subroutines");
                             }
                             e.count += 1;
@@ -376,11 +376,16 @@ pub(super) fn intrinsic(g: &mut Game) -> Result<(), &'static str> {
             *n = n.checked_add(1).ok_or("Too many virus counters")?;
             current_mut(g).bonus -= 1;
         }
-        "starlit_knight" => {
+        "starlit_knight" if g.tags > 0 => {
+            let instance = p.instance;
+            if current(g).after != 0 {
+                return Err("Unsupported Starlit Knight grants after Thunderbolt");
+            }
             let n = current(g).count.saturating_add(g.tags);
-            if n > 31 {
+            if n > MAX_ROWS {
                 return Err("Unsupported number of ice subroutines");
             }
+            g.run.as_mut().unwrap().starlit.push((instance, g.tags));
             current_mut(g).count = n;
         }
         "jaguarundi" => {

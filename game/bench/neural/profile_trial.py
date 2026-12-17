@@ -11,17 +11,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import panel
 from collect import positive
 from curve import difference
-from model import PROFILE, LIVE_PROFILE, SUB_PROFILE, load, schema
+from model import PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, load, schema
 from scorecard import FINAL, SIDES, TRANSFER, paired, read_rows, load as read_panel
 
 
 ARMS = {'full': None, 'v2': PROFILE, 'v3': LIVE_PROFILE,
         'v2-pass': PROFILE + '-pass', 'v3-pass': LIVE_PROFILE + '-pass',
-        'v4': SUB_PROFILE, 'v4-pass': SUB_PROFILE + '-pass'}
+        'v4': SUB_PROFILE, 'v4-pass': SUB_PROFILE + '-pass',
+        'v5': TEXT_PROFILE, 'v5-pass': TEXT_PROFILE + '-pass'}
 PAIRS = (('v2', 'full'), ('v3', 'v2'), ('v3-pass', 'v2-pass'), ('v3-pass', 'v3'), ('v3-pass', 'full'))
 
 
 SUB_PAIRS = (('v4', 'full'), ('v4', 'v3'), ('v4-pass', 'v3-pass'), ('v4-pass', 'v4'), ('v4-pass', 'full'))
+
+
+TEXT_PAIRS = (('v5', 'full'), ('v5', 'v4'), ('v5-pass', 'v4-pass'), ('v5-pass', 'v5'), ('v5-pass', 'full'))
 
 
 def transfer(source, path, base, profile, teacher_free):
@@ -79,7 +83,7 @@ def run(args):
     root.mkdir(parents=True, exist_ok=False)
     lanes = ('scratch', 'imitation')
     frozen = {key: panel.digest(getattr(args, key)) for key in (*lanes, 'past')}
-    pairs = SUB_PAIRS if args.subroutines else PAIRS
+    pairs = TEXT_PAIRS if args.captions else SUB_PAIRS if args.subroutines else PAIRS
     arms = {k: p for k, p in ARMS.items() if any(k in pair for pair in pairs)}
     plan = dict(arguments=vars(args), frozen=frozen, arms=arms, pairs=pairs)
     (root / 'experiment.json').write_text(json.dumps(plan, default=str, indent=2), encoding='utf8')
@@ -130,6 +134,7 @@ if __name__ == '__main__':
     p.add_argument('--runtime', default='node')
     p.add_argument('--deals', required=True)
     p.add_argument('--subroutines', action='store_true', help='Compare v4 against v3 and full')
+    p.add_argument('--captions', action='store_true', help='Compare v5 against v4 and full')
     p.add_argument('--games', type=positive, default=24)
     p.add_argument('--workers', type=positive, default=3)
     p.add_argument('--parallel', type=positive, default=96)

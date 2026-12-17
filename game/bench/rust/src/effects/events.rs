@@ -90,6 +90,7 @@ pub(super) fn choice_event(g: &Game, name: &str) -> bool {
             && matches!(
                 name,
                 "bahia_bands"
+                    | "kompromat"
                     | "katorga_breakout"
                     | "illumination"
                     | "pinhole_threading"
@@ -473,6 +474,34 @@ pub(crate) fn after_scrounge(g: &mut Game) {
     }
 }
 
+fn kompromat_ice(g: &Game) -> impl Iterator<Item = Action> + '_ {
+    let server = g.run.as_ref().unwrap().server;
+    g.servers
+        .iter()
+        .filter(move |s| s.id == server)
+        .flat_map(move |s| {
+            s.ice
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| p.rezzed)
+                .map(move |(i, p)| Action {
+                    kind: "select",
+                    id: Some(p.id),
+                    site: Some((server, true, i)),
+                    ..Default::default()
+                })
+        })
+}
+
+pub(crate) fn kompromat(g: &mut Game) -> bool {
+    if kompromat_ice(g).next().is_none() {
+        return crate::identity::editorial::gain(g, crate::identity::editorial::Resume::Kompromat);
+    }
+    g.side = Side::Corp;
+    g.phase = Phase::Effect;
+    true
+}
+
 pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
     match name {
         "privileged_access" if g.effect.mode.is_none() => {
@@ -491,6 +520,10 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
             }))
         }
         "aircheck" | "trick_shot" => run_choices::second_options(g, out),
+        "kompromat" => {
+            out.extend(kompromat_ice(g));
+            out.push(choice("decline", None));
+        }
         "beta_build" | "window_of_opportunity" | "rejig" | "spark_of_inspiration" => {
             setup::options(g, name, out)
         }
@@ -733,6 +766,29 @@ pub(crate) fn sabotage_trash(g: &mut Game, mut picked: Vec<usize>, amount: usize
 pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'static str> {
     match name {
         "aircheck" | "trick_shot" => return run_choices::second(g, a),
+        "kompromat" => {
+            if let Some(site) = a.site {
+                if !kompromat_ice(g).any(|q| q == a) {
+                    return Err("Invalid Kompromat target");
+                }
+                let ice = g.servers.get_mut(site).unwrap();
+                ice.rezzed = false;
+                ice.seen = true;
+                rig::hosts::saci(g, site);
+            } else if a == choice("decline", None) {
+                if crate::identity::editorial::gain(
+                    g,
+                    crate::identity::editorial::Resume::Kompromat,
+                ) {
+                    return Ok(());
+                }
+            } else {
+                return Err("Missing Kompromat selection");
+            }
+            g.side = Side::Runner;
+            crate::run::finish(g);
+            return Ok(());
+        }
         "beta_build" | "window_of_opportunity" | "rejig" | "spark_of_inspiration" => {
             return setup::resolve(g, name, a);
         }

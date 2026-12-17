@@ -2,6 +2,7 @@
 pub mod approach;
 pub mod batch;
 pub mod breakers;
+pub mod captions;
 pub mod catalog;
 pub mod corp;
 pub mod deal;

@@ -18,6 +18,7 @@ export type Workload = {
   forced_passes?: boolean
   live_ice?: boolean
   subroutines?: boolean
+  captions?: boolean
 }
 
 export type Request = { deal: number; choices: number[]; complete: boolean }
@@ -33,6 +34,7 @@ export function auditor(spec: Workload) {
       !Number.isSafeInteger(spec.games) || spec.games < 1 || spec.games > 0xffffffff ||
       !Array.isArray(spec.pairs) || !spec.pairs.length ||
       (spec.live_ice !== undefined && typeof spec.live_ice !== 'boolean') ||
+      (spec.captions !== undefined && typeof spec.captions !== 'boolean') || (spec.captions && !spec.subroutines) ||
       (spec.subroutines !== undefined && typeof spec.subroutines !== 'boolean') || (spec.subroutines && !spec.live_ice) ||
       (spec.forced_passes !== undefined && typeof spec.forced_passes !== 'boolean'))
     throw Error('Invalid audit workload')
@@ -60,7 +62,7 @@ export function auditor(spec: Workload) {
       const side = game.actingSeat, v = view ?? game.project(side)
       if (!Number.isSafeInteger(choice) || choice < 0 || choice >= v.actions.length)
         throw Error('Invalid audit choice for deal ' + deal + ' at step ' + steps)
-      const row = observation(v, side === 'corp' ? runner.cards : corp.cards, previous[side], spec.live_ice, spec.subroutines)
+      const row = observation(v, side === 'corp' ? runner.cards : corp.cards, previous[side], spec.live_ice, spec.subroutines, spec.captions)
       const packed = words(row)
       const bytes = Buffer.from(packed.buffer, packed.byteOffset, packed.byteLength)
       word.writeUInt32LE(bytes.length)

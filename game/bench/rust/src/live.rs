@@ -115,13 +115,17 @@ fn ice(
             "winchester" if p.rezzed && !hush && server.id == "hq" => 3,
             _ => c.printed.rows,
         };
-        let after = run
-            .filter(|_| !hush)
-            .map_or(0, |r| r.extra_rows(p.instance));
-        (count + after, 0, after, 0, false, false)
+        let (extra, after) = run.filter(|_| !hush).map_or((0, 0), |r| {
+            (r.extra_rows(p.instance), r.thunderbolt_rows(p.instance))
+        });
+        (count + extra, 0, after, 0, false, false)
     };
     let base = PREVIEW.ice.get(name).ok_or("Missing public ice preview")?;
-    let mask = |i: u8| 1u32.checked_shl(u32::from(i)).unwrap_or(0);
+    let mask = |i: u8| {
+        encounter::SubMask::from(1u8)
+            .checked_shl(u32::from(i))
+            .unwrap_or(0)
+    };
     let settled = |i: u8| spent & mask(i) != 0;
     let effect = |i: u8| -> Result<(Effect, &str, usize), &'static str> {
         let (no_end, replacement) = if let Some(e) = encounter.filter(|_| settled(i)) {
@@ -607,6 +611,40 @@ mod tests {
             play(&mut g, "continue");
         }
         assert_eq!(&ice(&frame(&g, None).0)[13..15], &[5, 3]);
+    }
+
+    #[test]
+    fn starlit_knight_tracks_settled_rows_across_the_word_boundary() {
+        let mut g = game("starlit_knight", &[]);
+        g.points[0] = 4;
+        g.tags = 61;
+        play(&mut g, "run");
+        for _ in 0..4 {
+            play(&mut g, "continue");
+        }
+        assert_eq!(&ice(&frame(&g, None).0)[13..15], &[63, 61]);
+        let e = g.run.as_mut().unwrap().encounter.as_mut().unwrap();
+        // All but the last granted row are broken. Prevent its end so we
+        // can still inspect the settled effects during movement.
+        e.broken = (1 << 62) - 1;
+        e.no_end = true;
+        assert_eq!(&ice(&frame(&g, None).0)[13..15], &[1, 0]);
+        play(&mut g, "continue");
+        play(&mut g, "continue");
+        assert_eq!(g.phase, crate::game::Phase::Movement);
+        let rows = subroutines(&g, None);
+        assert_eq!(rows.len(), 63);
+        assert_eq!(&rows[32][3..8], &[33, 1, 0, 1, 1]);
+        assert_eq!(&rows[62][3..8], &[63, 0, 1, 1, 0]);
+        assert_eq!(&ice(&frame(&g, None).0)[13..15], &[0, 0]);
+        for _ in 0..3 {
+            play(&mut g, "continue");
+        }
+        assert!(g.run.as_ref().unwrap().encounter.is_none());
+        assert_eq!(&ice(&frame(&g, None).0)[13..15], &[63, 61]);
+        assert_eq!(&subroutines(&g, None)[62][3..8], &[63, 0, 0, 1, 1]);
+        g.servers.sites[0].ice[0].instance += 1;
+        assert_eq!(subroutines(&g, None).len(), 2);
     }
 
     #[test]

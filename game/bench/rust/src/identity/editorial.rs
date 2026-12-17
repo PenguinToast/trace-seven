@@ -14,6 +14,7 @@ pub(crate) enum Resume {
     Liability(Site),
     Grubber,
     Reanimation,
+    Kompromat,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -57,6 +58,8 @@ impl Pending {
     pub(super) fn run_phase(self) -> &'static str {
         if matches!(self.resume, Resume::Steal(_)) {
             "breach"
+        } else if matches!(self.resume, Resume::Kompromat) {
+            "run-end"
         } else {
             "approach-ice"
         }
@@ -153,6 +156,11 @@ impl Pending {
             }
             Resume::Reanimation => {
                 crate::effects::finish(g);
+                Ok(())
+            }
+            Resume::Kompromat => {
+                g.side = Side::Runner;
+                crate::run::finish(g);
                 Ok(())
             }
         }

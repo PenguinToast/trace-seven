@@ -1,7 +1,7 @@
 //! Native breaker interfaces during manual-priority encounters.
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
-use crate::encounter::{self, Encounter};
+use crate::encounter::{self, Encounter, SubMask};
 use crate::game::{Action, Game, Phase};
 use serde_json::{Value, json};
 
@@ -21,7 +21,7 @@ fn current_mut(g: &mut Game) -> &mut Encounter {
     g.run.as_mut().unwrap().encounter.as_mut().unwrap()
 }
 
-fn live(e: &Encounter) -> u32 {
+fn live(e: &Encounter) -> SubMask {
     ((1 << e.count) - 1) & !(e.broken | e.fired)
 }
 
@@ -237,7 +237,7 @@ pub(crate) fn may_break(g: &Game, slot: usize) -> bool {
     })
 }
 
-fn granted_mask(e: &Encounter) -> u32 {
+fn granted_mask(e: &Encounter) -> SubMask {
     ((1 << e.before) - 1) | (((1 << e.after) - 1) << (e.count - e.after))
 }
 
@@ -259,7 +259,7 @@ fn break_limit(e: &Encounter, id: CardId) -> u8 {
     printed_left(e, id) + granted.count_ones() as u8
 }
 
-fn breakable(e: &Encounter, id: CardId) -> u32 {
+fn breakable(e: &Encounter, id: CardId) -> SubMask {
     if printed_left(e, id) == 0 {
         live(e) & granted_mask(e)
     } else {
@@ -830,14 +830,19 @@ fn pay(
             current_mut(g).no_end = true;
             return Ok(());
         }
+        // Trashing encountered ice leaves its priority window open until
+        // both players pass. A paid pump still costs credits, but there is
+        // no encounter to retain its strength bonus.
+        let active =
+            p.phase == Phase::EncounterIce && g.run.as_ref().is_some_and(|r| r.encounter.is_some());
         if p.cost == Extra::Printed && card(id).id == "pressure_spike" {
             g.rig.pieces[p.slot].used = Some(g.serial);
-            if p.phase == Phase::EncounterIce {
+            if active {
                 boost(g, p.slot, 9);
             }
             return Ok(());
         }
-        if p.phase != Phase::EncounterIce {
+        if !active {
             if p.pumps > 0 && dragon(g, p.slot) {
                 let amount = interface(g, id).ok_or("Missing retained boost")?.boost;
                 if let Some(r) = &mut g.run {
@@ -1155,14 +1160,23 @@ fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         } else if let Some((batch, _)) = counter_break(g, slot) {
             spend_counters(g, slot, batch, a.kind == "dynamic-ability")?;
         } else if card(id).id == "slap_vandal" {
-            if g.run.as_ref().unwrap().credits > 0
-                || crate::rig::credits::installed(g, crate::rig::credits::Purpose::Ability) > 0
-            {
-                return Err("Unsupported Slap Vandal run-credit payment");
-            }
-            g.credits[1] -= 1;
-            g.rig.pieces[slot].used = Some(g.serial);
-            manual(g, Some(slot), 1);
+            // Its limit is spent when the payment completes, even when a
+            // run-credit contribution or a spend trigger intervenes.
+            pay(
+                g,
+                Payment {
+                    phase: g.phase,
+                    slot,
+                    pumps: 0,
+                    full: false,
+                    bypass: false,
+                    cost: Extra::Once,
+                    fee: 1,
+                    batch: 1,
+                },
+                None,
+                false,
+            )?;
         } else if card(id).id == "arruaceiras_crew" {
             return encounter::crew(g, slot, a.ability_mode == Some("weaken"));
         } else if card(id).id == "leech" {
@@ -1602,6 +1616,48 @@ mod tests {
         g.rig.pieces[2].credit = 2;
         encounter::start(&mut g, site).unwrap();
         assert_eq!(g.phase, Phase::EncounterIce);
+    }
+
+    #[test]
+    fn paid_pump_after_ice_trash_expires_in_the_open_priority_window() {
+        let mut g = encounter("karuna", &["rising_tide"]);
+        let site = current(&g).site;
+        crate::encounter::outer_install(&mut g, site.0, &[site.2]);
+        g.run.as_mut().unwrap().vacated = true;
+        crate::servers::roots::trash_installed(&mut g, site);
+        let cash = g.credits[1];
+        let pump = menu(&g)
+            .into_iter()
+            .find(|a| a.dynamic == Some("pump"))
+            .unwrap();
+        g.apply(pump).unwrap();
+        assert_eq!(g.phase, Phase::EncounterIce);
+        assert_eq!(g.credits[1], cash - 1);
+        assert!(g.run.as_ref().unwrap().encounter.is_none());
+        assert!(menu(&g).iter().any(|a| a.dynamic == Some("pump")));
+    }
+
+    #[test]
+    fn slap_vandal_spends_its_limit_after_paying_with_run_credits() {
+        let mut g = encounter("winchester", &["slap_vandal"]);
+        g.run.as_mut().unwrap().credits = 1;
+        let cash = g.credits[1];
+        let action = menu(&g)
+            .into_iter()
+            .find(|a| a.break_count == Some(1))
+            .unwrap();
+        g.apply(action).unwrap();
+        assert_eq!(g.phase, Phase::BreakerFunding);
+        assert_eq!(g.rig.pieces[0].used, None);
+        let spend = menu(&g)
+            .into_iter()
+            .find(|a| a.contribution == Some(1))
+            .unwrap();
+        g.apply(spend).unwrap();
+        assert_eq!(g.phase, Phase::Break);
+        assert_eq!(g.rig.pieces[0].used, Some(g.serial));
+        assert_eq!(g.credits[1], cash);
+        assert_eq!(g.run.as_ref().unwrap().credits, 0);
     }
 
     #[test]

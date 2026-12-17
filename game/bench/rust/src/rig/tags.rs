@@ -325,7 +325,12 @@ impl Pending {
                 if a.mode != Some("decline") {
                     *g.rig.pieces[i].power.as_mut().unwrap() -= 1;
                     if a.mode == Some("draw") {
-                        g.deal.draw(false, 1)?;
+                        // The spent counter stays spent while The Class Act
+                        // pauses the turn-start queue for its private choice.
+                        super::draw::success(g, 1, 0)?;
+                        if g.rig.drawing.is_some() {
+                            return Ok(());
+                        }
                     } else {
                         g.tags -= 1;
                         return super::untag::resolve(g, super::untag::Resume::Trigger);

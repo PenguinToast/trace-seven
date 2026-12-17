@@ -5,7 +5,8 @@ use crate::catalog::{Registration, Side, card};
 use crate::deal::{CardId, Chance};
 use crate::game::{Action, Game, Phase};
 use crate::tensor::{
-    ACTION, Encoder, LEGACY_PROFILE, LIVE_PROFILE, PROFILE, SUB_PROFILE, registrations,
+    ACTION, Encoder, LEGACY_PROFILE, LIVE_PROFILE, PROFILE, SUB_PROFILE, TEXT_PROFILE,
+    registrations,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -224,10 +225,11 @@ impl Checks<'_> {
                 if let Some(n) = crate::servers::requirement(g, id) {
                     focus["advancement"] = json!(n);
                 }
-                if r.stolen_focus.is_some()
-                    && (r.include_root
-                        || g.phase == Phase::Trigger
-                        || crate::identity::ordering_trash(g))
+                if r.ganked.is_some()
+                    || (r.stolen_focus.is_some()
+                        && (r.include_root
+                            || g.phase == Phase::Trigger
+                            || crate::identity::ordering_trash(g)))
                 {
                     focus = Value::Null;
                 } else if let Some((agenda, _)) = r.trend {
@@ -572,6 +574,9 @@ fn tensor_profile(header: &Value) -> Result<Option<&'static str>, &'static str> 
             Ok(Some(LIVE_PROFILE))
         }
         (Some(Value::Bool(true)), Some(profile)) if profile == SUB_PROFILE => Ok(Some(SUB_PROFILE)),
+        (Some(Value::Bool(true)), Some(profile)) if profile == TEXT_PROFILE => {
+            Ok(Some(TEXT_PROFILE))
+        }
         (Some(Value::Bool(true)), Some(profile)) if profile == LEGACY_PROFILE => {
             Ok(Some(LEGACY_PROFILE))
         }
@@ -618,6 +623,7 @@ fn tensor_words(
 struct TensorReplay {
     live_ice: bool,
     subroutines: bool,
+    captions: bool,
     encoder: Encoder,
     lists: Vec<[i16; FACE]>,
     previous: [Option<[i16; ACTION]>; 2],
@@ -644,7 +650,7 @@ impl TensorReplay {
         );
         if self.subroutines {
             self.encoder
-                .with_subroutines(g, actions, &mut self.native)?;
+                .with_subroutines(g, actions, &mut self.native, self.captions)?;
         } else if self.live_ice {
             self.encoder.enrich(g, actions, &mut self.native)?;
         }
@@ -799,8 +805,9 @@ impl Replay {
                 .chain((2..=runner.copies.len()).rev())
                 .collect(),
             tensors: profile.map(|profile| TensorReplay {
-                live_ice: matches!(profile, LIVE_PROFILE | SUB_PROFILE),
-                subroutines: profile == SUB_PROFILE,
+                live_ice: matches!(profile, LIVE_PROFILE | SUB_PROFILE | TEXT_PROFILE),
+                subroutines: matches!(profile, SUB_PROFILE | TEXT_PROFILE),
+                captions: profile == TEXT_PROFILE,
                 encoder: Encoder::for_replay(profile),
                 lists: registrations(&[corp, runner]),
                 ..TensorReplay::default()

@@ -12,7 +12,6 @@ pub(super) mod search;
 pub(crate) struct State {
     pub(crate) lab: Vec<(usize, Option<&'static str>)>,
     pub(crate) sisyphus: Option<u32>,
-    pub(crate) repeat: Option<u32>,
     // One counter per scored or stolen Next Big Thing. A spent copy stays
     // in the score area but cannot pay for the ability again.
     charged: Vec<(Side, usize)>,
@@ -931,11 +930,7 @@ pub(super) fn resolve(
         g.servers.agenda = None;
         g.phase = resume;
         let instance = g.servers.get(site).unwrap().instance;
-        let target = a.site.unwrap();
-        if target.1 && g.rig.pieces.iter().any(|p| p.host == Some(target)) {
-            return Err("Unsupported Azef hosted ice trash");
-        }
-        let old = roots::trash_installed(g, target);
+        let old = roots::trash_installed(g, a.site.unwrap());
         if old.rezzed && crate::identity::ob::pause_azef(g, old.id, instance) {
             return Ok(());
         }

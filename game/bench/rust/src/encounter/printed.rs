@@ -192,7 +192,7 @@ impl Prompt {
                         return Err("Unsupported forced encounter interaction");
                     }
                     let outer = g.run.as_mut().unwrap().encounter.take().unwrap();
-                    return enter(g, site, Some(Box::new(outer)));
+                    return enter(g, site, Some(Outer::Priority(Box::new(outer))));
                 }
                 return priority(g);
             }

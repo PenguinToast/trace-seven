@@ -185,9 +185,11 @@ pub(super) fn resolve(g: &mut Game, slot: usize, a: Action) -> Result<(), &'stat
         "paladin_poemu" => {
             let target = a.rig.unwrap();
             let p = &g.rig.pieces[target];
+            // remove_source archives Cupellation's borrowed Corp card
+            // faceup. It is neither a separate install nor a Runner trash.
             if g.rig.memory() + super::equipment::memory(p.id) > g.rig.max_memory()
                 || !g.rig.nested.held(target).is_empty()
-                || !g.rig.faceup_hosted(p).is_empty()
+                || g.rig.faceup_hosted(p) != p.cupellation.as_slice()
             {
                 return Err("Unsupported Companion trash with memory or hosted cards");
             }
@@ -323,6 +325,21 @@ mod tests {
             [1, 0, 1]
         );
         assert!(!g.rig.limit_used(&g.rig.pieces[1], g.serial));
+    }
+
+    #[test]
+    fn poemu_trashing_cupellation_archives_the_hosted_corp_card_once() {
+        let mut g = installed(&["paladin_poemu", "cupellation"]);
+        let hosted = id("cohort_guidance_program").unwrap();
+        g.rig.pieces[0].credit = 3;
+        g.rig.pieces[1].cupellation = Some(hosted);
+        crate::rig::turn_end(&mut g).unwrap();
+        pick(&mut g, |a| a.purpose == Some("trash") && a.rig == Some(1));
+        assert_eq!(g.discard[0], [hosted]);
+        assert_eq!(g.archives_public, [true]);
+        assert_eq!(g.discard[RUNNER], [id("cupellation").unwrap()]);
+        assert_eq!(g.rig.pieces.len(), 1);
+        assert_eq!((g.active, g.phase), (Side::Corp, Phase::Start));
     }
 
     #[test]

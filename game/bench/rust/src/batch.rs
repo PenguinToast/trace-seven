@@ -134,6 +134,7 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
     if let Some(r) = &g.run {
         let private_rd = g.side.is_corp() && r.access_server() == "rd" && !r.root;
         let shown = if g.phase == Phase::AccessChoice
+            || r.ganked.is_some()
             || r.stolen_focus.is_some()
             || (!g.side.is_corp() && matches!(g.phase, Phase::Access | Phase::Funding))
         {
@@ -458,6 +459,17 @@ impl<'a> Batch<'a> {
         f.options.clear();
         for (lane, slot) in self.slots.iter_mut().enumerate() {
             let Some(row) = slot else { continue };
+            // The legacy vector frame reserves one signed i32 per mask.
+            // The policy tensor path stores per-subroutine rows instead.
+            if row
+                .state
+                .run
+                .as_ref()
+                .and_then(|r| r.encounter.as_ref())
+                .is_some_and(|e| u32::from(e.count) >= i32::BITS)
+            {
+                return Err("Encounter exceeds legacy batch mask");
+            }
             let offset = f.observations.len();
             let first = f.options.len();
             row.state.actions(&mut row.menu);
@@ -671,6 +683,36 @@ mod tests {
         assert_eq!(choices, [(19, 0), (19, 1), (19, 2)]);
         g.apply(menu[2]).unwrap();
         assert_eq!((g.tags, g.credits), (0, [7, 0]));
+    }
+
+    #[test]
+    fn legacy_batch_rejects_encounters_larger_than_its_signed_masks() {
+        let pairs = lists();
+        let mut batch = Batch::new(&pairs, 1);
+        batch.start(0, 0, "long", 0).unwrap();
+        let g = &mut batch.slots[0].as_mut().unwrap().state;
+        *g = crate::menu::test_game(Side::Corp, &["starlit_knight"], 3, 5);
+        let mut actions = vec![];
+        g.actions(&mut actions);
+        let play = actions
+            .into_iter()
+            .find(|a| a.kind == "play" && a.server == Some("hq"))
+            .unwrap();
+        g.apply(play).unwrap();
+        let site = ("hq", true, 0);
+        g.servers.get_mut(site).unwrap().rezzed = true;
+        g.active = Side::Runner;
+        g.points[0] = 4;
+        g.tags = 31;
+        let r = g.run.get_or_insert_default();
+        r.server = "hq";
+        r.position = 1;
+        crate::encounter::start(g, site).unwrap();
+        assert_eq!(
+            batch.observe().err(),
+            Some("Encounter exceeds legacy batch mask")
+        );
+        assert!(!batch.prepared);
     }
 
     #[test]

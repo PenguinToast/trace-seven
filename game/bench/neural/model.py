@@ -16,7 +16,8 @@ STATE, BOARD, ACTION = 48, 20, 24
 PROFILE = 'manual-compact-2'
 LIVE_PROFILE = 'manual-compact-3'
 SUB_PROFILE = 'manual-compact-4'
-COMPACT_PROFILES = frozenset(p + suffix for p in (PROFILE, LIVE_PROFILE, SUB_PROFILE) for suffix in ('', '-pass'))
+TEXT_PROFILE = 'manual-compact-5'
+COMPACT_PROFILES = frozenset(p + suffix for p in (PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE) for suffix in ('', '-pass'))
 # Credits, clicks, points, cards remaining, hand size, bad publicity,
 # tags, unused memory and server count on the next observation of this seat.
 CHANGES = (5, 6, 7, 9, 10, 12, 13, 14, 15, 17, 18, 20, 21, 23)

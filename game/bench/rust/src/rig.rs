@@ -2826,8 +2826,9 @@ fn run_end_effect(g: &mut Game, source: Trigger) -> bool {
                 return true;
             }
             if g.resolving.is_some_and(|id| card(id).id == "kompromat") {
-                g.bad_pub += 1;
-                return false;
+                // Re-evaluate the attacked server only when the Runner
+                // resolves this trigger, after the breach and any trash.
+                return crate::effects::kompromat(g);
             }
             if g.resolving
                 .is_some_and(|id| card(id).id == "always_have_a_backup_plan")
@@ -3088,16 +3089,6 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
 const RYO: &str = "ryo_phoenix_ono_out_of_the_ashes";
 
 pub fn success(g: &mut Game, server: &str) -> Result<(), &'static str> {
-    if g.resolving.is_some_and(|id| card(id).id == "kompromat")
-        && (g
-            .servers
-            .iter()
-            .any(|s| s.id == server && s.ice.iter().any(|p| p.rezzed))
-            || crate::identity::editorial::available(g)
-            || card(g.identities[0]).id == "the_zwicky_group_invisible_hands")
-    {
-        return Err("Unsupported Kompromat derez or bad publicity response");
-    }
     if card(g.identities[1]).id == crate::identity::DEWI
         || crate::identity::first_mark_success(g, server)
         || (card(g.identities[1]).id == RYO
@@ -4369,6 +4360,46 @@ mod tests {
         let mut other = corp.clone();
         other.deal.runner.hand[0] = id("madani").unwrap();
         assert_eq!(features(&corp), features(&other));
+    }
+
+    #[test]
+    fn azef_trashes_the_hosted_program_before_damage_without_a_runner_self_trash() {
+        let mut g = crate::menu::test_game(Side::Corp, &["azef_protocol", "stavka"], 3, 20);
+        play(&mut g, "play");
+        let mut menu = Vec::new();
+        g.actions(&mut menu);
+        let ice = menu.iter().find(|a| a.server == Some("rd")).unwrap();
+        g.apply(*ice).unwrap();
+        g.servers.sites[3].root[0].advancement = 3;
+
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.serial += 1;
+        g.phase = Phase::Action;
+        g.clicks[1] = 4;
+        let hush = id("hush").unwrap();
+        let gamble = id("sure_gamble").unwrap();
+        g.deal.runner.hand = vec![hush, gamble, gamble];
+        g.apply(action(&g, "play")).unwrap();
+        g.apply(action(&g, "select")).unwrap();
+        assert_eq!(g.rig.pieces[0].host, Some(("rd", true, 0)));
+
+        g.active = Side::Corp;
+        g.side = Side::Corp;
+        g.serial += 1;
+        g.phase = Phase::Response;
+        g.apply(action(&g, "score")).unwrap();
+        g.apply(action(&g, "select")).unwrap();
+        assert!(g.servers.sites[1].ice.is_empty());
+        assert_eq!(g.discard[0], [id("stavka").unwrap()]);
+        g.side = Side::Runner;
+        assert_eq!(g.visible_discard(Side::Corp).next(), Some(None));
+        assert_eq!(g.rig.memory(), 0);
+        assert_eq!(g.rig.trashed_program, Some(g.serial));
+        assert_eq!(g.rig.trashed_own, None);
+        assert_eq!(g.discard[1], [hush, gamble, gamble]);
+        assert_eq!(g.points[0], 2);
+        assert_eq!(g.winner, None);
     }
 
     #[test]
@@ -6390,6 +6421,35 @@ mod tests {
             assert_eq!(alt.active, Side::Corp);
             assert_eq!(alt.serial, g.serial + 1);
         }
+    }
+
+    #[test]
+    fn solidarity_spends_before_class_act_then_resumes_the_start_queue() {
+        let mut g = game(&["solidarity_badge", "the_class_act"]);
+        play(&mut g, "play");
+        play(&mut g, "play");
+        crate::identity::runner_trash(&mut g).unwrap();
+        let [first, second, third] =
+            ["pennyshaver", "revolver", "sure_gamble"].map(|name| id(name).unwrap());
+        g.deal.runner.deck = vec![first, second, third];
+        g.serial += 2;
+        g.phase = Phase::Start;
+        runner_start(&mut g).unwrap();
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        let draw = menu.iter().find(|a| a.mode == Some("draw")).unwrap();
+        g.apply(*draw).unwrap();
+        assert_eq!(g.rig.pieces[0].power, Some(0));
+        assert!(g.deal.runner.hand.is_empty());
+        assert_eq!(g.deal.runner.deck, [first, second, third]);
+        g.actions(&mut menu);
+        assert_eq!(menu.len(), 2);
+        let bottom = menu.iter().find(|a| a.deck_position == Some(1)).unwrap();
+        g.apply(*bottom).unwrap();
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::Response));
+        assert_eq!(g.deal.runner.hand, [second]);
+        assert_eq!(g.deal.runner.deck, [third, first]);
+        assert_eq!(g.rig.pieces[0].power, Some(0));
     }
 
     #[test]

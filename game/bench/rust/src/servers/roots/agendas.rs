@@ -238,10 +238,7 @@ impl Choice {
                     }
                 }
                 if g.servers.get(site).is_some_and(|p| p.rezzed) {
-                    let run = g.run.as_mut().ok_or("Missing repeat encounter")?;
-                    run.encounter = None;
-                    g.identity.agendas.repeat = Some(g.serial);
-                    return crate::encounter::start(g, site);
+                    return crate::encounter::repeat(g, site);
                 }
             }
         }

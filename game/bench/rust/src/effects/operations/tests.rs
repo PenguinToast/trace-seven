@@ -272,6 +272,43 @@ fn mitosis_defers_both_advances_and_locks_rez_and_score_for_only_this_turn() {
 }
 
 #[test]
+fn nested_commandments_keep_both_parents_visible_but_only_first_can_gain_a_click() {
+    let mut g = test_game(
+        Side::Corp,
+        &[
+            "sudden_commandment",
+            "sudden_commandment",
+            "predictive_planogram",
+        ],
+        3,
+        6,
+    );
+    g.points[0] = 3;
+    let mandate = id("sudden_commandment").unwrap();
+    let plan = id("predictive_planogram").unwrap();
+    g.deal.corp.deck = vec![id("ping").unwrap(); 4];
+    first(&mut g);
+    choose(&mut g, |a| a.id == Some(mandate));
+    assert_eq!(g.clicks[0], 2);
+    assert!(g.deal.corp.deck.is_empty());
+    choose(&mut g, |a| a.id == Some(plan));
+    let other = |g: &Game| crate::run::other_cards(g, Side::Corp).collect::<Vec<_>>();
+    assert_eq!(other(&g), [mandate, mandate, plan]);
+    assert!(g.discard[0].is_empty());
+    choose(&mut g, |a| a.mode == Some("gain"));
+    assert_eq!(g.discard[0], [plan, mandate]);
+    assert_eq!(other(&g), [mandate]);
+    assert_eq!(g.credits[0], 7);
+    choose(&mut g, |a| a.answer == Some(true));
+    assert_eq!(g.discard[0], [plan, mandate, mandate]);
+    assert!(other(&g).is_empty());
+    assert_eq!(
+        (g.phase, g.clicks[0], g.credits[0]),
+        (Phase::Response, 3, 4)
+    );
+}
+
+#[test]
 fn pivot_plays_a_fetched_operation_with_no_extra_base_click() {
     let mut g = test_game(Side::Corp, &["pivot"], 3, 6);
     g.points[1] = 3;
@@ -282,7 +319,7 @@ fn pivot_plays_a_fetched_operation_with_no_extra_base_click() {
     choose(&mut g, |a| a.hand == Some(0));
     assert_eq!((g.credits[0], g.clicks[0]), (9, 1));
     assert_eq!(g.discard[0], [hedge, id("pivot").unwrap()]);
-    assert!(g.delayed.commandment.is_none());
+    assert!(g.delayed.operation_parents.is_empty());
 }
 
 #[test]
@@ -597,13 +634,13 @@ fn mandate_nested_play_keeps_click_and_offers_threat_bonus_after_income() {
     assert_eq!(menu(&g).len(), 2);
     choose(&mut g, |a| a.hand == Some(0));
     assert_eq!(
-        g.delayed.commandment.unwrap().0,
+        g.delayed.operation_parents.last().unwrap().0,
         id("sudden_commandment").unwrap()
     );
     choose(&mut g, |a| a.answer == Some(true));
     assert_eq!(g.credits[0], 7);
     assert_eq!(g.resolving, Some(id("sudden_commandment").unwrap()));
-    assert!(g.delayed.commandment.is_none());
+    assert!(g.delayed.operation_parents.is_empty());
     choose(&mut g, |a| a.answer == Some(true));
     assert_eq!(
         (g.phase, g.credits[0], g.clicks[0]),

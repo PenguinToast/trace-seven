@@ -24,7 +24,7 @@ class ProbeTests(unittest.TestCase):
             parts(compact)[1][0, 12] = 3
             frames.extend(struct.pack('<3I', 0, len(row), len(compact)) + row.tobytes() + compact.tobytes())
         for flags in ([], ['--forced-passes'], ['--live-ice'], ['--forced-passes', '--live-ice'],
-                      ['--subroutines'], ['--forced-passes', '--live-ice', '--subroutines']):
+                      ['--subroutines'], ['--captions'], ['--forced-passes', '--live-ice', '--subroutines', '--captions']):
             args = SimpleNamespace(runtime='node', trace=Path('archive'), games=1,
                                    **{flag[2:].replace('-', '_'): True for flag in flags})
             with patch('input_probe.subprocess.Popen') as launch:

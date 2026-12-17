@@ -52,6 +52,9 @@ pub struct Run {
     // counter stays visible after the credits cease to be spendable.
     pub(crate) expired_event_credits: Option<i16>,
     pub slot: Option<usize>,
+    // The upgrade is already in Archives, but the public access remains
+    // suspended until its forced encounter returns to the breach.
+    pub(crate) ganked: Option<CardId>,
     pub remaining: Vec<usize>,
     pub total: usize,
     pub index: usize,
@@ -107,6 +110,9 @@ pub struct Run {
     // Thunderbolt grants one additional row per rez to that physical
     // installation until this run ends, including repeat encounters.
     pub(crate) thunderbolt: Vec<u32>,
+    // Starlit Knight snapshots the tag count on each encounter. Keep its
+    // grants for this physical installation, even after moving inward.
+    pub(crate) starlit: Vec<(u32, u8)>,
     pub(crate) thunder_order: Option<crate::approach::ThunderOrder>,
     pub(crate) weakened_ice: Vec<u32>,
     pub(crate) access_lock: bool,
@@ -120,8 +126,16 @@ impl Run {
     pub(crate) fn event_balance(&self) -> i16 {
         self.credits - self.publicity
     }
-    pub(crate) fn extra_rows(&self, instance: u32) -> u8 {
+    pub(crate) fn thunderbolt_rows(&self, instance: u32) -> u8 {
         self.thunderbolt.iter().filter(|&&x| x == instance).count() as u8
+    }
+    pub(crate) fn extra_rows(&self, instance: u32) -> u8 {
+        self.thunderbolt_rows(instance)
+            + self
+                .starlit
+                .iter()
+                .filter_map(|&(host, n)| (host == instance).then_some(n))
+                .sum::<u8>()
     }
     pub(crate) fn strength_bonus(&self, instance: u32) -> i16 {
         self.boosted_ice.iter().filter(|&&x| x == instance).count() as i16
@@ -264,7 +278,10 @@ impl Run {
     }
 
     pub(crate) fn visible_access(&self, g: &Game) -> Option<CardId> {
-        let id = self.stolen_focus.or_else(|| self.focused(g))?;
+        let id = self
+            .ganked
+            .or(self.stolen_focus)
+            .or_else(|| self.focused(g))?;
         // Only reveal an R&D access to the Corp at an explicit reveal prompt.
         if g.side == Side::Corp
             && self.access_server() == "rd"
@@ -319,9 +336,9 @@ pub(crate) fn other_cards(g: &Game, side: Side) -> impl Iterator<Item = CardId> 
         .take(slot)
         .chain(
             g.delayed
-                .commandment
-                .map(|(id, _)| id)
-                .into_iter()
+                .operation_parents
+                .iter()
+                .map(|&(id, _)| id)
                 .chain(g.resolving)
                 .chain(g.effect.recovered)
                 .filter(move |&id| card(id).side == side),
@@ -435,7 +452,6 @@ fn begin(g: &mut Game, server: &'static str, free: bool) -> Result<(), &'static 
             g.effect.sync_tag = crate::identity::take_tag(g)?;
         }
     }
-    g.identity.agendas.repeat = None;
     crate::servers::roots::agendas::start(g)
 }
 
@@ -481,6 +497,9 @@ pub(crate) fn finish(g: &mut Game) {
     crate::encounter::complete_fire(g);
     crate::encounter::encounter_end(g);
     if let Some(r) = &mut g.run {
+        if r.ganked.take().is_some() {
+            r.encounter = None;
+        }
         if g.resolving.is_some_and(|id| {
             matches!(
                 card(id).id.as_str(),

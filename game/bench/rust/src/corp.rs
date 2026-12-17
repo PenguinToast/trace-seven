@@ -153,7 +153,7 @@ pub(crate) fn forfeit_for_rez(g: &mut Game, slot: usize) -> Result<(), &'static 
         return Err("Card cannot be forfeited");
     }
     if name == "megaprix_qualifier"
-        || g.delayed.commandment.is_some()
+        || !g.delayed.operation_parents.is_empty()
         || g.delayed.lockdown.is_some()
     {
         return Err("Unsupported forfeiture with variable points or lingering operation");

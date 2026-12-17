@@ -31,13 +31,15 @@ OPPONENTS = ('medium', 'guarded', 'hard')
 SEATS = ('corp', 'runner')
 
 
-def timing_probe(compact, forced_passes, live_ice=False, subroutines=False):
+def timing_probe(compact, forced_passes, live_ice=False, subroutines=False, captions=False):
     """Only the two compact arms of the timing panel may use live ICE."""
     probe = dict(compact=compact, forcedPasses=forced_passes)
-    if compact and (live_ice or subroutines):
+    if compact and (live_ice or subroutines or captions):
         probe['liveIce'] = True
-        if subroutines:
+        if subroutines or captions:
             probe['subroutines'] = True
+        if captions:
+            probe['captions'] = True
     return probe
 
 
@@ -97,7 +99,7 @@ def main(args):
                               runtime=args.runtime, workers=args.workers, binary=True, headless=True,
                               manual=manual, selective=selective, temperature=.6,
                               timingProbe=timing_probe(compact, skip, getattr(args, 'live_ice', False),
-                                                       getattr(args, 'subroutines', False)))
+                                                       getattr(args, 'subroutines', False), getattr(args, 'captions', False)))
                 start = time.perf_counter()
                 results, _ = play(config, jobs, {'net': net}, sample=True, pool=pool)
                 elapsed = time.perf_counter()-start
@@ -117,6 +119,8 @@ if __name__ == '__main__':
     p.add_argument('--prefix', default='timing-a')
     p.add_argument('--runtime', default='node')
     p.add_argument('--workers', type=int, default=2)
+    p.add_argument('--captions', action='store_true', default=argparse.SUPPRESS,
+                   help='Use compact v5 for both compact and passes, retaining the full controls')
     p.add_argument('--subroutines', action='store_true', default=argparse.SUPPRESS,
                    help='Use compact v4 for both compact and passes, retaining the full controls')
     p.add_argument('--live-ice', action='store_true', default=argparse.SUPPRESS,
