@@ -30,6 +30,18 @@ export function* stackBreakers(x: Context, id: string) {
   }
 }
 
+// Stress each later window with setup clicks before the attack turn.
+// Use unknown grip slots. A real install, successful run or spent tool
+// replaces this scenario on the next menu.
+export function preparedRunner(x: Context, turns: number) {
+  if (!turns) return x
+  const r = x.v.runner
+  const draws = Math.min(2 * turns, r.deck, Math.max(0, r.handSize - r.hand.length))
+  const runner = { ...r, credits: r.credits + 2 * turns, deck: r.deck - draws,
+    hand: r.hand.concat(Array.from({ length: draws }, () => ({ uid: '' }))) }
+  return { ...x, v: { ...x.v, runner } }
+}
+
 export function nextTurn(v: View) {
   const { runner } = v
   const rig = v.rig.filter(f => !f.suppressed && !f.facedown)

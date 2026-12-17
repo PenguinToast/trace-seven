@@ -9,7 +9,7 @@ import { winningContest } from './contest.ts'
 import { revealRisk } from './revealRisk.ts'
 import { agendaRoom, findScoringLine, incomeOnAdvance, scoringPoints } from './scoring.ts'
 import { scoreIncome } from './scoreSchedule.ts'
-import { immediateIncome } from './turnAssets.ts'
+import { startIncome } from './turnAssets.ts'
 
 // Find the fewest advances now that let the Corp score, install again
 // next turn, and score the second agenda the turn after that. No
@@ -28,8 +28,7 @@ export function nextScore(x: Context, s: Server, first: Face, install = false) {
   const room = { ...s, root: s.root.filter(t => t !== first) }
   const servers = v.servers.map(t => t === s ? room : t)
   const roots = x.roots.filter(t => t !== first)
-  const start = { ...x, v: { ...v, phase: 'start-window' as const } }
-  const income = roots.reduce((n, t) => n + (t.rezzed && !t.suppressed ? immediateIncome(start, t) : 0), 0)
+  const income = startIncome(x, roots)
   const payout = scoreIncome(first)
   const launches = c.hand.filter(t => t.id === 'seamless_launch')
   for (let now = 0; now <= c.clicks - Number(install) && now < left(first); now++) {

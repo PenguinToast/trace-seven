@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { context } from '../../ai/context.ts'
 import { centralDanger, centralExposure, splitDanger } from '../../ai/corp/centralAccess.ts'
+import { splitAccess } from '../../ai/corp/splitRuns.ts'
 import { installIce } from '../../ai/corp/icePlacement.ts'
 import { add, fixture, put, rez } from '../rulings/rigCases.ts'
 
@@ -118,4 +119,40 @@ test('A redirect can pair with ordinary runs but cannot borrow Conduit or repeat
     const ordinary = guarded === 'rd' ? 1 - 0.75 ** 3 : 0.25
     assert.equal(splitDanger(view()), 0.5 * ordinary)
   }
+})
+
+test('Even agenda-free HQ competes with Conduit for clicks. Only the deepest R&D run adds new positions', () => {
+  const { g, view } = board()
+  g.move(g.corp.hand.find(f => f.id === 'offworld_office')!, 'discard')
+  g.move(g.corp.deck.find(f => f.id === 'hedge_fund')!, 'hand')
+  put(g, 'conduit')
+  assert.deepEqual(splitAccess(view()), [
+    { rd: 3, hq: 1 },
+    { rd: 2, hq: 4 * (1 - 0.75 ** 2) },
+    { rd: 1, hq: 4 * (1 - 0.75 ** 3) },
+  ])
+})
+
+test('The Twinning can split its counters without counting them again on repeat HQ breaches', () => {
+  const { g, view } = board()
+  put(g, 'the_twinning').counters.power = 2
+  assert.deepEqual(splitAccess(view()), [
+    { rd: 3, hq: 4 - 3 * 0.75 ** 2 },
+    { rd: 2, hq: 4 - 2 * 0.75 ** 2 },
+    { rd: 1, hq: 4 - 0.75 ** 2 },
+  ])
+})
+
+test('A joint sample must fund both runs and respects a cheaper Archives route', () => {
+  const { g, view } = board(2)
+  put(g, 'maskirovka', 'hq')
+  put(g, 'maskirovka', 'rd')
+  put(g, 'curupira')
+  g.runner.credits = 2
+  g.corp.credits = 4
+  assert.deepEqual(splitAccess(view()), [{ hq: 1, rd: 1 }])
+  g.corp.credits = 8
+  assert.deepEqual(splitAccess(view()), [])
+  put(g, 'eru_ayase_pessoa')
+  assert.deepEqual(splitAccess(view()), [{ hq: 1, rd: 2 }])
 })
