@@ -1,4 +1,4 @@
-"""Paired, audited manual-window PPO pilot on two independent policy lineages."""
+"""Paired, audited manual-window PPO pilots on independent policy lineages."""
 import argparse
 import json
 import os
@@ -15,8 +15,65 @@ from model import load, schema
 from native import SCRIPT, schedules
 from panel import digest
 from profile_trial import ARMS, contrast, evaluate_candidate, transfer
+from scorecard import SIDES
 
 RATES = {'scratch': 3e-6, 'imitation': 6e-6}
+MARGIN = .05
+
+
+def trial_lanes(args):
+    lane = args.study or args.adapt
+    return (lane,) if lane else tuple(RATES)
+
+
+def registration_rounds(raw, args, cards):
+    """Check the complete TS schedule before selecting a two-deal smoke prefix."""
+    manifest = json.loads(raw)
+    rounds = schedules(manifest, args.iterations)
+    for i, spec in enumerate(rounds):
+        seen = {k for pair in spec['pairs'] for deck in pair for k in (deck['identity'], *deck['cards'])}
+        if spec['seed'] != f'{args.seed}/{i}/0' or seen != set(cards):
+            raise ValueError('Expected full-pool registration rounds')
+        if spec['seed'] == args.deals:
+            raise ValueError('Development and training chance streams overlap')
+        if args.smoke:
+            spec.update(games=2, parallel=2, pairs=[spec['pairs'][0], spec['pairs'][-1]])
+    if args.smoke:
+        raw = json.dumps(manifest).encode()
+    return raw, schedules(manifest, args.iterations, args.slots)
+
+
+def noninferiority(rows):
+    """Only paired transfer intervals count. A degenerate estimate is inconclusive."""
+    bounds = {}
+    for seat in SIDES:
+        selected = [r for r in rows if r['seat'] == seat and r['opponent'] == 'transfer']
+        if len(selected) != 1:
+            raise ValueError('Expected one primary transfer comparison per seat')
+        ci = selected[0].get('paired95')
+        if ci and (len(ci) != 2 or not -1 <= ci[0] <= ci[1] <= 1):
+            raise ValueError('Invalid paired interval')
+        bounds[seat] = ci[0] if ci and ci[0] < ci[1] else None
+    status = 'inconclusive' if None in bounds.values() else (
+        'pass' if all(b > -MARGIN for b in bounds.values()) else 'not_met')
+    return dict(exploratory=True, comparison='adapted_vs_full', opponent='transfer',
+                margin=MARGIN, lower95=bounds, status=status)
+
+
+def adaptation(lane, arm, panels, hashes, deals, past):
+    """Estimate conversion, subsequent learning and the net change on the same openings."""
+    for settings, _ in panels.values():
+        if (settings['pool'] != 'dev' or settings['deals'] != deals or settings['past'] != past
+                or not settings['manual'] or settings['selective'] or not settings['sample']
+                or settings['temperature'] != .6 or settings['search'] or settings['refinement']
+                or settings['routes'] or not settings['deterministic']):
+            raise ValueError('Unexpected manual development protocol')
+    comparisons = []
+    for before, after in (('full', 'direct'), ('direct', 'adapted'), ('full', 'adapted')):
+        rows = list(contrast(panels[before], panels[after]))
+        comparisons.append(dict(before=before, after=after, rows=rows))
+    return dict(lane=lane, arm=arm, checkpoints=hashes, past=past, deals=deals,
+                comparisons=comparisons, screen=noninferiority(comparisons[-1]['rows']))
 
 
 def summary(folder, rounds, lane, elapsed, run_history=False, corp_text=False):
@@ -156,34 +213,40 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
 def run(args):
     torch.set_num_threads(2)
     root = args.directory
+    lanes = trial_lanes(args)
+    frozen = {k: digest(getattr(args, k)) for k in (*lanes, 'past', 'exe')}
+    if any(frozen[lane] == frozen['past'] for lane in lanes):
+        raise ValueError('Reserve a distinct frozen Past opponent, separate from the full parent')
     history = args.run_history or args.corp_text
     arm = 'v7-pass' if args.corp_text else 'v6-pass' if history else 'v5-pass'
     base = schema(2, args.runtime)
+    if args.adapt:
+        load(args.past, base, 'cpu')  # Reject compact or incompatible controls before training.
     command = [*sim_command(args.runtime)[:-1], SCRIPT.with_name('policy_probe.ts'), '--seed', args.seed,
                '--rounds', str(args.iterations), '--shards', '1', '--shard', '0']
-    raw = subprocess.check_output(command)
-    if args.smoke:
-        manifest = json.loads(raw)
-        for item in manifest['rounds']:
-            item.update(games=2, parallel=2, pairs=[item['pairs'][0], item['pairs'][-1]])
-        raw = json.dumps(manifest).encode()
-    rounds = schedules(json.loads(raw), args.iterations, args.slots)
-    frozen = {k: digest(getattr(args, k)) for k in (*RATES, 'past', 'exe')}
+    raw, rounds = registration_rounds(subprocess.check_output(command), args, base['cardIds'])
     root.mkdir(parents=True, exist_ok=False)
     schedule = root / 'workload.json'
     schedule.write_bytes(raw)
-    plan = dict(arguments=vars(args), rates=RATES, frozen=frozen, workload=digest(schedule), arm=arm)
-    (root / 'experiment.json').write_text(json.dumps(plan, default=str, indent=2), encoding='utf8')
+    pinned = {}
+    plan = dict(arguments={k: v for k, v in vars(args).items() if k not in RATES or k in lanes},
+                rates={k: RATES[k] for k in lanes}, frozen=frozen, workload=digest(schedule), arm=arm)
 
     def verify():
         if (digest(schedule) != plan['workload']
-                or any(digest(getattr(args, k)) != v for k, v in frozen.items())):
+                or any(digest(getattr(args, k)) != v for k, v in frozen.items())
+                or any(digest(path) != sha for path, sha in pinned.items())):
             raise ValueError('A frozen input changed during the trial')
 
-    lanes = [args.study] if args.study else list(RATES)
     for lane in lanes:
-        transfer(getattr(args, lane), root / (lane + '.pt'), base, ARMS[arm], lane == 'scratch')
+        initial = root / (lane + '.pt')
+        transfer(getattr(args, lane), initial, base, ARMS[arm], lane == 'scratch')
+        pinned[initial] = digest(initial)
+        if pinned[initial] == frozen['past']:
+            raise ValueError('The transferred policy cannot serve as Past')
     verify()
+    plan['transferred'] = {lane: pinned[root / (lane + '.pt')] for lane in lanes}
+    (root / 'experiment.json').write_text(json.dumps(plan, default=str, indent=2), encoding='utf8')
     if args.validate:
         print('Validated', ', '.join(lanes), 'and', sum(r['games'] for r in rounds), 'registrations per lane')
         return
@@ -259,12 +322,14 @@ def run(args):
         print(json.dumps(dict(lane=lane, **performance[lane])), flush=True)
         before = root / (lane + '.pt')
         after = folder / f'{len(rounds)-1:04d}.pt'
+        pinned[after] = digest(after)
         saved = json.loads((folder / 'args.json').read_bytes())
         model, state = load(after, dict(base, profile=ARMS[arm]), 'cpu')
         if (saved['packed_rollout'] is not args.packed_rollout or saved['defer_hashes'] is not args.defer_hashes
                 or saved['pinned_readback'] is not args.pinned_readback
                 or saved['split_cohorts'] is not args.split_cohorts or saved['pipeline'] is not args.pipeline
-                or saved['checkpoint_sha256'] != digest(before) or saved['workload_sha256'] != plan['workload']
+                or saved['checkpoint_sha256'] != pinned[before] or saved['workload_sha256'] != plan['workload']
+                or pinned[after] == frozen['past']
                 or state['metadata']['teacher_free'] is not (lane == 'scratch')
                 or state['metadata']['games'] != performance[lane]['games']
                 or not all(torch.isfinite(p).all() for p in model.parameters())):
@@ -275,23 +340,36 @@ def run(args):
     baseline, comparisons = None, []
     for lane, (before, after) in candidates.items():
         verify()
+        if args.adapt:
+            full = evaluate_candidate(args, lane + '-full', getattr(args, lane), 'full')
+            verify()
         old = evaluate_candidate(args, lane + '-before', before, arm)
+        verify()
         new = evaluate_candidate(args, lane + '-after', after, arm)
         verify()
         if baseline is not None:
             list(contrast(baseline, old))
         baseline = old
-        result = dict(lane=lane, rows=list(contrast(old, new)))
+        if args.adapt:
+            report = adaptation(lane, arm, dict(full=full, direct=old, adapted=new),
+                                dict(full=frozen[lane], direct=pinned[before], adapted=pinned[after]),
+                                args.deals, frozen['past'])
+            (root / 'adaptation.json').write_text(json.dumps(report, indent=2, allow_nan=False), encoding='utf8')
+            print(json.dumps(report, allow_nan=False), flush=True)
+            # Keep the ordinary before/after result readable by existing tools.
+            result = dict(lane=lane, rows=report['comparisons'][1]['rows'])
+        else:
+            result = dict(lane=lane, rows=list(contrast(old, new)))
         comparisons.append(result)
         print(json.dumps(result, allow_nan=False), flush=True)
     (root / 'comparisons.json').write_text(json.dumps(comparisons, indent=2, allow_nan=False), encoding='utf8')
 
 
-if __name__ == '__main__':
+def arguments(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('directory', type=Path)
     for key in (*RATES, 'past', 'exe'):
-        p.add_argument('--' + key, type=Path, required=True)
+        p.add_argument('--' + key, type=Path, required=key not in RATES)
     p.add_argument('--runtime', default='node')
     p.add_argument('--defer-hashes', action='store_true', help='Overlap hash and row copies with packed inference')
     p.add_argument('--pinned-readback', action='store_true', help='Test packed pinned readback on all rollouts')
@@ -300,6 +378,8 @@ if __name__ == '__main__':
     comparison = p.add_mutually_exclusive_group()
     comparison.add_argument('--study', choices=tuple(RATES),
                             help='Compare ordinary PPO, zero mechanics loss and direct action attention on one lane')
+    comparison.add_argument('--adapt', choices=tuple(RATES),
+                            help='Compare full, transferred and adapted policies on one lane in manual development games')
     comparison.add_argument('--compare-alternating', type=positive, metavar='ROUNDS',
                             help='compare pipelined and blocking answers on identical split schedules')
     comparison.add_argument('--compare-blocking', type=positive, metavar='ROUNDS',
@@ -322,8 +402,11 @@ if __name__ == '__main__':
     p.add_argument('--games', type=positive, default=144)
     p.add_argument('--parallel', type=positive, default=144)
     p.add_argument('--device', choices=('cuda', 'cpu'), default='cuda')
-    p.add_argument('--validate', action='store_true', help='Only prepare and verify the two initial policies')
-    args = p.parse_args()
+    p.add_argument('--validate', action='store_true', help='Only prepare and verify the initial policies')
+    args = p.parse_args(argv)
+    for lane in trial_lanes(args):
+        if getattr(args, lane) is None:
+            p.error('Missing --' + lane + ' full parent checkpoint')
     if args.compare_packed and not args.defer_hashes or args.compare_dense and args.defer_hashes:
         p.error('Use --compare-packed only with --defer-hashes and --compare-dense only without it')
     if args.compare_blocking and not args.pinned_readback or args.compare_dense and args.pinned_readback:
@@ -343,4 +426,8 @@ if __name__ == '__main__':
         p.error('Choose different training and development deal prefixes')
     if args.smoke:
         args.slots = 2
-    run(args)
+    return args
+
+
+if __name__ == '__main__':
+    run(arguments())
