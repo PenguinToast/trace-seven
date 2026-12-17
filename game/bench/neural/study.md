@@ -1061,3 +1061,18 @@ The 32 blocks per lineage logged 6,029.6 s for Scratch and 5,511.6 s for Imitati
 Run `investment.py RUN PAST OUT --games 48 --workers 3 --deals investment-a-development` with the frozen 114,688 checkpoints. At the first eligible Runner main menu, randomly select a design and then one physical hand copy among legal installs of previously absent designs with a printed click cost on an ability. This rule selected from 25 designs, before looking at the sampled move. Play both twins to completion with the same random streams. Change only that install decision and never force an activation. Verify identical inputs and draws up to the intervention and full equality when nothing changed. Count downstream appearances by design, so replacement copies count.
 
 All 768 games finished. Against Medium, Guarded and Past, Scratch used the selected design in 17 games normally and 80 with the intervention. Imitation went from 91 to 107. Yet Scratch wins went from 73 to 69 of 144 (13 gained, 17 lost, paired 95% interval −9.7 to +4.2 pp) and Imitation from 78 to 79 (13 gained, 12 lost, −6.9 to +8.3 pp). Against Hard the counts were 12 → 11 and 18 → 20 of 48. Retain the diagnosis that Scratch can activate many tools once installed. The evidence does not support a blanket reward for installation.
+
+### End-to-end dispatch on the RTX 4090
+
+For `dispatch-a`, repeat the first block of Long-e from each 65,536-game checkpoint with `--deals dispatch-a`, 16 workers, 1,024 parallel games and two updates. The first arm uses fixed barriers. Use `--ready-ms 0` for immediate dispatch, repeat with `--registration-prefix`, and replay the immediate order using `--replay-dispatch` with its JSONL file. The second lineage ran the fixed arm last. The deal and opponent schedules match throughout.
+
+| Dispatch | Scratch seconds | Imitation seconds | Combined games/s | Learner steps/s | All neural steps/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fixed | 181.57 | 178.33 | 11.38 | 2,122 | 2,829 |
+| Immediate | 134.66 | 137.55 | 15.05 | 2,779 | 3,713 |
+| Immediate with prefix | 147.57 | 142.49 | 14.12 | 2,614 | 3,496 |
+| Replay immediate | 144.30 | 141.46 | 14.33 | 2,647 | 3,537 |
+
+Each row includes 4,096 completed games, process launch, updates and saves. No panel is included. Immediate dispatch reduced rollout time across both lanes from 226.7 to 140.4 s, improving end-to-end games/s by 32%. These are single measurements with other CPU work in flight. Prefix compression did not improve the combined measurement.
+
+Recorded dispatch files, both forward digests per lane, optimizer state and all learned tensors matched on replay. Live worker order still affects batch shapes, actions and game lengths. Use immediate dispatch and save its order for independent scaling. Retain fixed batches for matched forks, evaluation and controls.
