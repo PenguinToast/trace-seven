@@ -19,17 +19,21 @@ from scorecard import FINAL, SIDES, TRANSFER, paired
 
 
 PATHS = ('corp/points', 'corp/flatline', 'runner/points', 'runner/exhaustion',
-         'corp/superdeep_borehole', 'runner/jeitinho')
+         'corp/superdeep_borehole', 'runner/jeitinho', 'step_cap')
 
 
 def breakdown(rows, deals):
     paths = [{} for _ in deals]
     for row in rows:
         outcome = row['outcome']
-        path = f"{outcome['winner']}/{outcome['reason']}"
+        pilots = row['corp'], row['runner']
+        if pilots in deals[row['index']].capped:
+            path = 'step_cap'
+        else:
+            path = f"{outcome['winner']}/{outcome['reason']}"
         if path not in PATHS:
             raise ValueError(f'Unexpected game ending {path}')
-        paths[row['index']][row['corp'], row['runner']] = path
+        paths[row['index']][pilots] = path
     result = {}
     for side in SIDES:
         other = 'runner' if side == 'corp' else 'corp'
@@ -46,7 +50,7 @@ def breakdown(rows, deals):
                 for rival in rivals:
                     net, control = [(pilot, rival) if side == 'corp' else (rival, pilot)
                                     for pilot in ('net', 'hard')]
-                    if deal.winners[net] != deal.winners[control]:
+                    if (deal.winners[net] == side) != (deal.winners[control] == side):
                         (gained if deal.winners[net] == side else lost)[p[net]] += 1
             by_path = {}
             for path, indicator in events.items():
@@ -113,7 +117,7 @@ def study(root, at, lane=None, worlds=None):
 
 def display(report):
     print(f"{report['games']:,} training games. Each pair shows candidate/Hard in the same seat.")
-    print('Swings count candidate losses when Hard won, then candidate wins when Hard lost.')
+    print('Swings count candidate non-wins when Hard won, then candidate wins when Hard lost.')
     for lane, item in report['lanes'].items():
         print(lane)
         print('Seat    Opponent     N      Wins  Corp pts  Flatline Runner pts  R&D empty   Swings')

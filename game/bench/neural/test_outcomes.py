@@ -13,6 +13,21 @@ from test_scorecard import fixtures
 
 
 class OutcomesTest(unittest.TestCase):
+    def test_capped_game_is_neither_a_real_loss_nor_an_extra_swing(self):
+        rows = list(fixtures(144, FINAL))
+        for row in rows:
+            row['outcome']['reason'] = 'points'
+        # Hard Corp also lost on deal 0, so this is not a swing.
+        result = rows[1]['outcome']
+        result.pop('winner')
+        result.pop('reason')
+        result.update(step_cap=3000, steps=3000, turns=163)
+        _, deals, _ = load(rows, 0, 144, False)
+        corp = breakdown(rows, deals)['corp']['hard']
+        self.assertEqual(corp['paths']['step_cap']['candidate'], 1)
+        self.assertEqual(corp['paths']['runner/points']['candidate'], 47)
+        self.assertNotIn('step_cap', corp['lost_while_hard_won'])
+
     def test_same_seat_paths_and_discordant_deals(self):
         rows = list(fixtures(4, FINAL))
         for row in rows:
