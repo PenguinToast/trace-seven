@@ -4,10 +4,12 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from scorecard import evaluate, FINAL, ROTATION, TRANSFER
+from curve import compare_panels
 
 
 @cache
@@ -54,6 +56,32 @@ def fixtures(n, opponents=('hard',), pool='dev', transfer_loss=False, start=0):
 
 
 class ScoreTest(unittest.TestCase):
+    def test_pairing_panels_requires_matching_controls_and_one_treatment(self):
+        with tempfile.TemporaryDirectory() as folder:
+            def write(name, temperature, checkpoint='2'*64, flip=False, change_ref=False):
+                path = Path(folder, name)
+                path.mkdir()
+                for i, rival in enumerate(FINAL):
+                    with (path / (rival + '.jsonl')).open('w') as f:
+                        for row in fixtures(3, (rival,)):
+                            row.update(temperature=temperature, checkpoint=checkpoint,
+                                       control_reference=str(i + 1 + change_ref)*64)
+                            if flip and row['corp'] == 'past' and row['runner'] == 'hard':
+                                winner = row['outcome']['winner']
+                                row['outcome']['winner'] = 'corp' if winner == 'runner' else 'runner'
+                            print(json.dumps(row), file=f)
+                return path
+
+            original = write('base', 1.)
+            cooled = write('cooled', .6)
+            comparison = compare_panels(cooled, original)
+            self.assertEqual(comparison['treatment'], 'temperature')
+            self.assertTrue(all(row['delta'] == 0. for row in comparison['rows']))
+            for bad in [write('drift', .6, flip=True), write('cache', .6, change_ref=True),
+                        write('both', .6, checkpoint='5'*64)]:
+                with self.assertRaises(ValueError):
+                    compare_panels(bad, original)
+
     def test_controls_and_uncertainty_share_one_deal(self):
         # Four identical opponent effects must not divide the standard
         # error by two just because an opening was repeated four times.
@@ -85,7 +113,9 @@ class ScoreTest(unittest.TestCase):
         rows = list(fixtures(3, ('hard', 'past')))
         for field, replacement in [('seed', 42), ('deals', 'other'), ('version', 1), ('search', 3),
                                    ('reference', '4'*64), ('checkpoint', '4'*64), ('past', '4'*64),
-                                   ('selective', True), ('routes', True)]:
+                                   ('selective', True), ('routes', True), ('temperature', .6),
+                                   ('headless', True), ('binary', True), ('groups', 2), ('runtime', 'bun'),
+                                   ('control_reference', 'a'*64), ('deterministic', True)]:
             with self.subTest(field=field), self.assertRaises(ValueError):
                 evaluate(rows[:-1] + [dict(rows[-1], **{field: replacement})])
         with self.assertRaisesRegex(ValueError, 'Stalled'):

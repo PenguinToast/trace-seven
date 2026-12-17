@@ -40,11 +40,14 @@ def digest(value, size=64):
 def load(rows, start, games, final):
     """One seed prefix and index define a cluster shared by every player and seat."""
     settings, deals, list_ids, labels = {}, {}, {}, {}
+    controls = {}
     opponents, past = set(), None
     for row in rows:
         current = dict({key: row[key] for key in SETTINGS}, selective=row.get('selective', False),
                        routes=row.get('routes', False), runtime=row.get('runtime', 'node'),
                        groups=row.get('groups', 1), binary=row.get('binary', False),
+                       temperature=row.get('temperature', 1.),
+                       deterministic=row.get('deterministic', False),
                        workers=row.get('workers'), parallel=row.get('parallel'),
                        split_controls=row.get('split_controls', False), headless=row.get('headless', False))
         if not settings:
@@ -58,14 +61,21 @@ def load(rows, start, games, final):
                 raise ValueError('Invalid evaluation settings')
             if type(current['search']) is not int or current['search'] < 0:
                 raise ValueError('Invalid search budget')
-            if final and current['split_controls']:
-                raise ValueError('Confirmation requires fresh controls')
+            t = current['temperature']
+            if type(t) not in (float, int) or not math.isfinite(t) or t <= 0 or (t != 1. and not current['sample']):
+                raise ValueError('Invalid challenger temperature')
         elif current != settings:
             raise ValueError('Mixed settings: ' + ', '.join(k for k in current if settings[k] != current[k]))
         i = row['index']
         if type(i) is not int or i < 0:
             raise ValueError('Expected a nonnegative deal index')
         pilots = row['corp'], row['runner']
+        rival = next((p for p in pilots if p not in ('hard', 'net')), 'hard')
+        reference = row.get('control_reference')
+        if (reference is not None and not digest(reference)) or (final and current['split_controls'] and not reference):
+            raise ValueError('Invalid control reference')
+        if controls.setdefault(rival, reference) != reference:
+            raise ValueError('Mixed control references')
         if row.get('past') is not None or 'past' in pilots:
             if not digest(row.get('past')) or row['past'] == current['checkpoint']:
                 raise ValueError('Expected a distinct frozen past checkpoint')
@@ -142,7 +152,9 @@ def load(rows, start, games, final):
             encoded = json.dumps(schedule, separators=(',', ':')).encode()
             if hashlib.sha256(encoded).hexdigest() != CONFIRM_SHA256:
                 raise ValueError('Unexpected confirmation lineup or deal order')
-    return dict(settings, past=past, start=start, games=len(deals)), ordered, sorted(opponents)
+    if any(controls.values()) and not all(controls.values()):
+        raise ValueError('Missing control references')
+    return dict(settings, past=past, start=start, games=len(deals), controls=controls), ordered, sorted(opponents)
 
 
 def wilson(wins, n):

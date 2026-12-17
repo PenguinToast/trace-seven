@@ -5,6 +5,7 @@ from contextlib import nullcontext
 import hashlib
 import json
 import math
+import os
 import random
 import statistics
 import sys
@@ -12,6 +13,7 @@ import time
 from pathlib import Path
 
 import torch
+import numpy as np
 
 # Embedded Python distributions can disable the default script directory.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -53,6 +55,8 @@ def arena_config(args):
                   manual=args.manual, version=args.version, workers=args.workers, profile=args.profile,
                   runtime=args.runtime, binary=args.binary, groups=args.groups, headless=args.headless,
                   bf16=getattr(args, 'bf16', False),
+                  temperature=getattr(args, 'temperature', 1.),
+                  deterministic=args.deterministic,
                   ordinaryBeliefs=getattr(args, 'ordinary_beliefs', False),
                   search=getattr(args, 'search', 0), selective=args.selective,
                   supervise=getattr(args, 'beliefs', False), routes=getattr(args, 'routes', False))
@@ -61,7 +65,7 @@ def arena_config(args):
     return config
 
 
-def compare(networks, args, frozen):
+def compare(networks, args, frozen, pool=None):
     """Repeat the same opening, replacing just one baseline seat each time."""
     if args.routes and not args.search:
         raise ValueError('Route planning requires a search budget')
@@ -80,13 +84,28 @@ def compare(networks, args, frozen):
             positions[j].append((control, len(jobs)))
             jobs.append({'index': i, side: 'net', other: args.opponent})
     config = arena_config(args)
-    cache = ControlCache(args.control_cache, config, jobs, frozen['reference'], args.seed, args.sample)
-    results = cache.run(lambda group: play(config, group, networks, args.sample)[0])
+    inference = None
+    if args.past:
+        device = networks['past'].device
+        inference = dict(temperature=1., precision=torch.get_float32_matmul_precision(),
+                         deterministic=torch.are_deterministic_algorithms_enabled(),
+                         dtype=str(next(networks['past'].parameters()).dtype),
+                         python=sys.version, torch=str(torch.__version__), numpy=np.__version__,
+                         device=str(device), threads=torch.get_num_threads())
+        if device.type == 'cuda':
+            inference.update(gpu=torch.cuda.get_device_name(device), cuda=torch.version.cuda,
+                             capability=torch.cuda.get_device_capability(device),
+                             cudnn=torch.backends.cudnn.version(),
+                             workspace=os.environ.get('CUBLAS_WORKSPACE_CONFIG'))
+    cache = ControlCache(args.control_cache, config, jobs, frozen['reference'], args.seed, args.sample,
+                         frozen['past'], inference)
+    results = cache.run(lambda group: play(config, group, networks, args.sample, pool=pool)[0])
     if frozen != fingerprints(args):
         raise RuntimeError('Code or a checkpoint changed during evaluation. Discard this run.')
     cache.commit()
     if args.control_cache:
-        report(scripted_cache_hits=cache.hits)
+        report(control_cache_hits=cache.hits, control_games=len(cache.controls),
+               challenger_games=len(cache.live), control_reference=cache.checksum)
     for j, side in enumerate(('corp', 'runner')):
         baseline = [results[a] for a, b in positions[j]]
         neural = [results[b] for a, b in positions[j]]
@@ -105,7 +124,9 @@ def compare(networks, args, frozen):
                     manual=args.manual, version=args.version, search=args.search, routes=args.routes,
                     selective=args.selective, runtime=args.runtime, groups=args.groups,
                     binary=args.binary and not args.search, workers=args.workers, parallel=args.parallel,
-                    split_controls=bool(args.control_cache), headless=args.headless, **frozen)
+                    split_controls=bool(args.control_cache), headless=args.headless,
+                    temperature=args.temperature, deterministic=args.deterministic,
+                    control_reference=cache.checksum, **frozen)
         with args.results.open('x', encoding='utf8') as f:
             for job, result in zip(jobs, results):
                 print(json.dumps(dict(job, **meta, outcome=result)), file=f)
@@ -185,8 +206,12 @@ def improve(networks, optimizer, step, args, rng, metadata, pool):
                ppo_seconds=round(saving-training, 3), save_seconds=round(time.monotonic()-saving, 3))
 
 
-def main(args):
+def main(args, eval_pool=None):
     start = time.monotonic()
+    if args.deterministic:
+        # cuBLAS reads this at handle creation, before the first CUDA tensor.
+        os.environ['CUBLAS_WORKSPACE_CONFIG'] = ':4096:8'
+    torch.use_deterministic_algorithms(args.deterministic)
     torch.set_num_threads(2)
     torch.manual_seed(args.seed)
     torch.set_float32_matmul_precision('high')
@@ -218,7 +243,7 @@ def main(args):
         elif args.past:
             raise ValueError('Specify --opponent league or past to use --past')
     if args.mode == 'eval':
-        compare(networks, args, frozen)
+        compare(networks, args, frozen, eval_pool)
     else:
         if args.output.exists():
             raise FileExistsError('Choose a new checkpoint output path')
@@ -275,6 +300,7 @@ def arguments(argv=None):
         p.add_argument('--device', choices=['cuda', 'cpu'], default='cuda' if torch.cuda.is_available() else 'cpu')
         p.add_argument('--seed', type=int, default=17)
         p.add_argument('--runtime', default='node', help='node or bun executable')
+        p.add_argument('--deterministic', action='store_true', help='require deterministic PyTorch kernels')
         p.add_argument('--checkpoint', type=Path, required=mode == 'eval')
         if mode != 'eval':
             p.add_argument('--output', type=Path, required=True)
@@ -333,8 +359,9 @@ def arguments(argv=None):
                 p.add_argument('--search', type=positive, default=0, help='hybrid pilot with N sampled worlds')
                 p.add_argument('--routes', action='store_true', help='reserve Runner search for a run or last click')
                 p.add_argument('--sample', action='store_true', help='sample moves instead of greedy play')
+                p.add_argument('--temperature', type=float, default=1., help='challenger only, with --sample')
                 p.add_argument('--results', type=Path, help='new file for per-deal results')
-                p.add_argument('--control-cache', type=Path, help='reuse scripted controls on dev only')
+                p.add_argument('--control-cache', type=Path, help='fixed reference store for dev or confirm')
     return parser.parse_args(argv)
 
 

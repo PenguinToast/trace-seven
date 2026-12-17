@@ -112,9 +112,11 @@ The last row compares the same two imitation checkpoints using `panel.py --games
 
 The scratch Corp won 209 of the 416 exercises on points in games 6,145 through 8,192, but only four of 1,632 ordinary starts in the same block. These counts include the older league opponent. In the 440-game validation probe at 4,096, the network assigned mean probability .75 to an unknown root being an agenda, compared with an observed frequency of .222. The late-game exercises often place an immediately valuable agenda in a remote. Track this distribution shift alongside ordinary progress and final outcomes.
 
-### Why each neural control gets a separate run
+### Why the frozen controls need their own batches
 
-In the original 48-deal panels, all 240 scripted control results repeated exactly. The frozen Runner playing Hard Corp changed its game length on deals 8 and 45 without changing the winner. Replaying with the two original batch compositions matched 384/384 recorded games. At the first divergence the observation history, model and random draw agreed. On deal 8 the cumulative probability at the same choice boundary was .46159336 in one padded batch and .46167580 in another, straddling .46166331. Higher precision removed both sampled differences, but finite precision still requires care. Current panels run these controls independently so the challenger's game length cannot change the control's padded shapes. They always play fresh games.
+In the original 48-deal panels, all 240 scripted control results repeated exactly. The frozen Runner playing Hard Corp changed its game length on deals 8 and 45 without changing the winner. Replaying with the two original batch compositions matched 384/384 recorded games. At the first divergence the observation history, model and random draw agreed. On deal 8 the cumulative probability at the same choice boundary was .46159336 in one padded batch and .46167580 in another, straddling .46166331. Higher precision removed both sampled differences, but finite precision still requires care.
+
+In the 144-deal replication one frozen-control winner changed. This affects comparisons to the scripted baseline. The before and after table above compares challenger results directly. Current panels run each reference independently of challenger batches and reuse its exact games for every matching candidate. The scorecard records one reference digest per opponent. Comparing two panels with `--against` rejects mixed references and changed control winners.
 
 ### Throughput on the Windows desktop
 
@@ -155,3 +157,13 @@ python -B bench/neural/train.py ppo --checkpoint .neural/scale-a/scratch-008192.
 ```
 
 Accumulate changes in own minus rival points, divided by three and decayed by .9 per voluntary choice. Include the final move and count forced prompts as zero elapsed choices. Apply the extra advantage only on ordinary starts. The last two rollouts are win-only. Check the fraction of ordinary learner seats ending with points, four or more points, win rate and terminal Brier score. The latter compares each pre-action forecast with the final win indicator and averages within seats before averaging across games. Neither branch can use future point totals or hidden labels as a policy input. Confirm any promising difference against independent opponents because self-play also changes the competition.
+
+Both trials completed 2,048 games, with the same 1,632 ordinary starts. Over the last two rollouts 64 of 288 ordinary learner Corps in the win-only trial finished with positive points, 17 had at least four, and five won by scoring. With the early incentive those counts were 39, six and three. Total Corp wins were 39 vs 44, including 33 vs 41 flatlines. Runner wins were 265 vs 264 out of 294. These are games within each training league. The first rollout already differed slightly before either update, despite matching assignments. There is little evidence to scale this incentive.
+
+For exact same-machine comparisons, add `--deterministic` on both runs. In two fresh processes with two rounds of 32 games, two workers, 32 slots, batch size 512 and the win-only settings above, both rollout digests and all 104 model tensors were bit-identical. Different batch shapes, hardware and library versions can still produce differences.
+
+### Challenger sampling and fixed references
+
+For the 8,192-game imitation checkpoint, run the same panel at temperature 1 and .6, keeping the frozen opponent at 1. Use `--deals choice-concentration-b --games 48 --workers 5 --parallel 160 --profile --sample --selective --runtime bun --binary --headless` with the same parent directory. The first run played 720 games. The second reused all 336 control games with identical results and played 384 challenger games. Summed evaluation time dropped from 59.4 to 43.8 seconds, including both the cache benefit and the change in candidate behavior. A separate deterministic four-deal panel produced byte-identical JSONL across cold and warm runs with the same candidate.
+
+Transfer rose from 73 to 82 of 144 games as Corp and 50 to 64 as Runner. Against Hard the corresponding changes were 17 to 18 and 10 to six of 48. The clustered 95% intervals on transfer changes include zero in both seats. Replicate on the full family matrix with 144 deals and the fresh prefix `choice-concentration-replication` before interpreting the direction.

@@ -29,6 +29,38 @@ def difference(current, earlier, seat, opponents):
     return dict(delta=result['delta'], paired95=interval)
 
 
+def compare_panels(current, earlier):
+    """Permit one treatment difference between otherwise matched development runs."""
+    def extract(folder):
+        settings, deals, opponents = load(
+            read_rows([folder / (o + '.jsonl') for o in FINAL]), 0, None, False)
+        if settings['pool'] != 'dev' or set(opponents) != set(FINAL):
+            raise ValueError('Expected complete development panels')
+        return settings, deals
+
+    settings, new = extract(current)
+    baseline, old = extract(earlier)
+    changed = [k for k in settings if settings[k] != baseline[k]]
+    if len(changed) != 1 or changed[0] not in ('checkpoint', 'temperature'):
+        raise ValueError('Vary just the checkpoint or the challenger temperature')
+    if len(new) != len(old):
+        raise ValueError('Different deal counts')
+    for a, b in zip(new, old):
+        if (a.lists, a.identities, a.labels) != (b.lists, b.identities, b.labels):
+            raise ValueError('Different deck assignments')
+        if any(a.winners[key] != b.winners[key] for key in a.winners if 'net' not in key):
+            raise ValueError('A control winner changed between panels')
+    rows = []
+    for side in SIDES:
+        for group in (*TRANSFER, 'transfer', 'hard'):
+            rivals = TRANSFER if group == 'transfer' else (group,)
+            before, after = (paired(deals, side, rivals) for deals in (old, new))
+            rows.append(dict(seat=side, group=group, games=after['games'], before=before['wins'],
+                             after=after['wins'], **difference(new, old, side, rivals)))
+    key = changed[0]
+    return dict(deals=len(new), treatment=key, before=baseline[key], after=settings[key], rows=rows)
+
+
 def curve(root):
     def read(file):
         return json.loads(file.read_text(encoding='utf8'))
@@ -118,10 +150,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
     parser.add_argument('--json', action='store_true')
+    parser.add_argument('--against', type=Path, help='compare this development panel with an earlier panel')
     args = parser.parse_args()
     try:
-        output = curve(args.directory)
-        if args.json:
+        output = compare_panels(args.directory, args.against) if args.against else curve(args.directory)
+        if args.json or args.against:
             print(json.dumps(output, allow_nan=False))
         else:
             display(output)

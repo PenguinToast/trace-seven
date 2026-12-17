@@ -1,4 +1,4 @@
-"""Check development control reuse without a simulator or a GPU."""
+"""Check scripted and frozen control reuse without a simulator or a GPU."""
 import json
 from pathlib import Path
 import sys
@@ -8,6 +8,10 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from controls import ControlCache
+
+
+PAST = 'c' * 64
+INFERENCE = dict(precision='high', device='cpu', temperature=1.)
 
 
 def schedule(opponent='guarded', start=2):
@@ -21,10 +25,10 @@ def schedule(opponent='guarded', start=2):
     return jobs
 
 
-def play(jobs):
+def play(jobs, pool='dev'):
     return [dict(i=i, winner='runner', reason='points', steps=79,
                  corp='corp_id', runner='runner_id', lists=[f'{j["index"]:016x}', 'a'*16],
-                 schedule=[f'dev-corp-{j["index"]}-a', 'dev-runner-1-b'])
+                 schedule=[f'{pool}-corp-{j["index"]}-a', f'{pool}-runner-1-b'])
             for i, j in enumerate(jobs)]
 
 
@@ -33,52 +37,120 @@ class ControlTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.folder = Path(tmp.name) / 'cache'
-        self.config = dict(pool='dev', maxSteps=300, manual=False, seed='fixed', runtime=sys.executable)
+        self.config = dict(pool='dev', maxSteps=300, manual=False, workers=2, parallel=4, runtime=sys.executable)
 
-    def cache(self, jobs=None, reference='a'*64, seed=17, sample=True, deals='fixed', **changes):
+    def cache(self, jobs=None, reference='a'*64, seed=17, sample=True, deals='fixed',
+              past=None, inference=None, **changes):
         config = dict(self.config, seed=deals, **changes)
-        return ControlCache(self.folder, config, jobs or schedule(), reference, seed, sample)
+        return ControlCache(self.folder, config, jobs if jobs is not None else schedule(),
+                            reference, seed, sample, past=past, inference=inference)
 
     def test_both_seats_reassembled_with_identical_live_batch_on_hits(self):
-        for opponent in ('guarded', 'hard'):
+        for pool in ('dev', 'confirm'):
+            for opponent in ('guarded', 'medium', 'hard', 'past'):
+                with self.subTest(pool=pool, opponent=opponent):
+                    self.check_reuse(pool, opponent)
+
+    def check_reuse(self, pool, opponent):
+        jobs = schedule(opponent)
+        controls = [j for j in jobs if 'net' not in j.values()]
+        live = [j for j in jobs if 'net' in j.values()]
+        settings = dict(pool=pool, deals=pool + '-' + '1'*32)
+        if opponent == 'past':
+            settings.update(past=PAST, inference=INFERENCE)
+        calls = []
+
+        def run(group):
+            calls.append(group)
+            return play(group, pool)
+
+        cold = self.cache(jobs, **settings)
+        initial = cold.run(run)
+        self.assertEqual(initial, play(jobs, pool))
+        self.assertEqual(cold.path.parent, self.folder / pool)
+        self.assertFalse(cold.path.exists())
+        cold.commit()
+        self.assertEqual(cold.hits, 0)
+        self.assertEqual(calls, [controls, live])
+
+        def changed_challenger(group):
+            # Never replay a frozen control in a different inference batch.
+            self.assertEqual(group, live)
+            return [dict(row, winner='corp', steps=115) for row in run(group)]
+
+        warm = self.cache(jobs, temperature=.6, **settings)
+        self.assertEqual(cold.path, warm.path)
+        result = warm.run(changed_challenger)
+        warm.commit()
+        self.assertEqual(calls, [controls, live, live])
+        self.assertEqual(warm.hits, 2 if opponent == 'hard' else 4)
+        for job, row, before in zip(jobs, result, initial, strict=True):
+            self.assertEqual(row, dict(before, winner='corp', steps=115) if job in live else before)
+        self.assertEqual(json.dumps(self.cache(jobs, **settings).run(run)), json.dumps(initial))
+
+    def test_disabled_cache_still_isolates_past_from_challengers(self):
+        for opponent in ('past', 'guarded'):
             jobs = schedule(opponent)
-            calls = []
-
-            def run(group):
-                calls.append(group)
-                return play(group)
-
-            cold = self.cache(jobs)
-            initial = cold.run(run)
-            self.assertEqual(initial, play(jobs))
-            self.assertFalse(cold.path.exists())
-            cold.commit()
-            self.assertEqual(cold.hits, 0)
-            warm = self.cache(jobs)
-            result = warm.run(lambda group: [dict(row, winner='corp') for row in run(group)])
-            self.assertEqual(len(calls), 3)
-            self.assertEqual(calls[1], calls[2])
-            self.assertEqual(warm.hits, 2 if opponent == 'hard' else 4)
-            self.assertEqual([r['i'] for r in result], list(range(len(jobs))))
-            for job, row in zip(jobs, result):
-                self.assertEqual(row['winner'], 'corp' if 'net' in job.values() else 'runner')
-            self.assertEqual(json.dumps(self.cache(jobs).run(play)), json.dumps(initial))
-
-    def test_past_and_disabled_runs_are_always_live(self):
-        for cache in (self.cache(schedule('past')), ControlCache(None, {}, schedule('past'), '', 17, True),
-                      ControlCache(None, {}, schedule(), '', 17, True)):
+            cache = ControlCache(None, {}, jobs, '', 17, True)
             for _ in range(2):
                 calls = []
                 result = cache.run(lambda group: calls.append(group) or play(group))
                 cache.commit()
-                self.assertEqual(result, play(cache.jobs))
-                past = cache.jobs == schedule('past')
-                self.assertEqual(calls, [cache.jobs[::2], cache.jobs[1::2]] if past else [cache.jobs])
+                self.assertEqual(result, play(jobs))
+                self.assertEqual(calls, [jobs[::2], jobs[1::2]] if opponent == 'past' else [jobs])
                 self.assertEqual(cache.hits, 0)
         self.assertFalse(self.folder.exists())
-        for settings in (dict(pool='confirm'), dict(pool='swiss'), dict(decks=[])):
-            with self.assertRaisesRegex(ValueError, 'development field'):
+
+    def test_rejects_custom_decks_incomplete_matches_and_mixed_opponents(self):
+        for settings in (dict(pool='swiss'), dict(decks=[]), dict(pool='confirm', decks=[])):
+            with self.assertRaises(ValueError):
                 self.cache(**settings)
+        jobs = schedule()
+        for bad in (jobs[1:], jobs[:-1], jobs + jobs[:1], jobs[:4] + schedule('medium')[4:],
+                    [*jobs[:1], dict(jobs[1], runner='medium'), *jobs[2:]]):
+            with self.subTest(jobs=bad), self.assertRaises(ValueError):
+                self.cache(bad).run(play)
+        with self.assertRaises(ValueError):
+            self.cache(pool='confirm').run(play)
+
+    def test_past_requires_frozen_checkpoint_and_inference_identity(self):
+        for past, inference in ((None, INFERENCE), ('bad', INFERENCE), (PAST, None), (PAST, {})):
+            with self.assertRaises(ValueError):
+                self.cache(schedule('past'), past=past, inference=inference)
+        with self.assertRaises(ValueError):
+            self.cache(schedule('hard'), past=PAST)
+
+    def test_frozen_drift_and_fresh_confirmation_deals_require_new_controls(self):
+        def frozen(past=PAST, inference=INFERENCE, deals='confirm-' + '1'*32, **changes):
+            return self.cache(schedule('past'), past=past, inference=inference, pool='confirm',
+                              deals=deals, **changes)
+
+        original = frozen()
+        original.run(lambda group: play(group, 'confirm'))
+        original.commit()
+        for other in (frozen(past='d'*64), frozen(inference=dict(INFERENCE, precision='highest')),
+                      frozen(inference=dict(INFERENCE, device='cuda:0')),
+                      frozen(inference=dict(INFERENCE, temperature=.6)), frozen(workers=1),
+                      frozen(parallel=2), frozen(deals='confirm-' + '2'*32)):
+            self.assertNotEqual(original.path, other.path)
+            calls = []
+            other.run(lambda group: calls.append(group) or play(group, 'confirm'))
+            self.assertEqual(calls, [schedule('past')[::2], schedule('past')[1::2]])
+            self.assertEqual(other.hits, 0)
+
+    def test_concurrent_publish_never_replaces_the_first_frozen_reference(self):
+        jobs = schedule('past')
+        first, same, different = [self.cache(jobs, past=PAST, inference=INFERENCE) for _ in range(3)]
+        first.run(play)
+        same.run(play)
+        different.run(lambda group: [dict(row, steps=80) for row in play(group)])
+        first.commit()
+        same.commit()
+        with self.assertRaises(RuntimeError):
+            different.commit()
+        warm = self.cache(jobs, past=PAST, inference=INFERENCE)
+        self.assertEqual(warm.run(play), play(jobs))
+        self.assertEqual(warm.hits, 4)
 
     def test_copied_or_corrupted_entries_rejected(self):
         original = self.cache()
@@ -87,8 +159,10 @@ class ControlTest(unittest.TestCase):
         data = original.path.read_bytes()
         for other in (self.cache(seed=18), self.cache(sample=False), self.cache(reference='b'*64),
                       self.cache(deals='fresh'), self.cache(manual=True), self.cache(maxSteps=350),
+                      self.cache(pool='confirm'), self.cache(workers=1),
                       self.cache(schedule('medium')), self.cache(schedule(start=3))):
             self.assertNotEqual(original.path, other.path)
+            other.path.parent.mkdir(parents=True, exist_ok=True)
             other.path.write_bytes(data)
             with self.assertRaisesRegex(ValueError, 'corrupt'):
                 other.run(play)
