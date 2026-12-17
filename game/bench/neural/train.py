@@ -66,7 +66,10 @@ def fingerprints(args):
         if args.generator:
             raw = args.generator.read_bytes()
             generator = hashlib.sha256(raw).hexdigest()
-            ancestry = json.loads(raw)['training']
+            model = json.loads(raw)
+            ancestry = model['training']
+            if 'draws' in model and model['draws'] != args.refine_worlds:
+                raise ValueError('Generator was fitted for a different number of search draws')
             metadata = torch.load(args.checkpoint, weights_only=True, map_location='cpu', mmap=True)['metadata']
             if (ancestry['checkpoint'] != checkpoint or ancestry['teacher_free'] is not metadata['teacher_free']
                     or ancestry['proposals'] != args.proposals):

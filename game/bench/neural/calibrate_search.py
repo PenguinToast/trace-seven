@@ -105,15 +105,16 @@ def fit(net, rows):
                 card_brier=float(losses[index]))
 
 
-def paired(metric):
+def paired(metric, third='calibrated'):
     """Approximate paired 95% intervals across independent game means."""
     games = metric.games()
     n = len(games)
-    uniform, raw, calibrated = games.T
+    uniform, raw, fitted = games.T
     result = dict(games=n, observations=sum(metric.count.values()), uniform=uniform.mean(),
-                  raw=raw.mean(), calibrated=calibrated.mean())
-    for key, delta in [('raw_uniform', raw - uniform), ('calibrated_uniform', calibrated - uniform),
-                       ('calibrated_raw', calibrated - raw)]:
+                  raw=raw.mean())
+    result[third] = fitted.mean()
+    for key, delta in [('raw_uniform', raw - uniform), (third + '_uniform', fitted - uniform),
+                       (third + '_raw', fitted - raw)]:
         mean = delta.mean()
         ci = None
         if n > 1:

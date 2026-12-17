@@ -129,3 +129,65 @@ observed cards and .0258 [.0159, .0356] on older ones. HQ agenda Brier
 improved by .0051 [.0030, .0071], with no clear R&D change. Intervals are
 paired normal 95% estimates across games. This measures assignment quality
 before drawing worlds. It establishes no win gain for calibrated search.
+
+## Fitting the distribution that two-world search samples
+
+Run from `game/` with the same PyTorch interpreter as above. The command uses one CPU
+thread and a fresh output directory. No new games, policy updates or confirmation
+deals are involved.
+
+```powershell
+python -B bench/neural/pair_belief.py --models .neural/search-a --worlds .neural/worlds-a --output .neural/pair-belief-a
+```
+
+Keep the original six epochs, width 32, seed 17, AdamW learning rate .003,
+batch size 256, both lists, checkpoint and self-play files for each ancestry.
+The new loss is the sum of card and agenda Brier scores, each averaged over
+eligible locations within games, then over eligible games. The scorer sees
+only the eight independently proposed assignments. The true assignment goes
+into the loss and offline scores. Repeated proposals retain their own mass.
+One hand counts as one multiset. Its card target is a uniformly chosen copy.
+The agenda target asks whether at least one unknown copy is an agenda in HQ,
+on top of R&D or at one remote root position.
+
+Search takes two indices without replacement. For first draw i and second
+draw j, multiply the softmax probability of i by the probability of j after
+masking i. Train on the predicted distribution of a random member of this pair.
+Also compute the expected Brier score of the empirical 50:50 estimate across
+all 56 ordered pairs. That second measure includes sampling variance. It can
+favor concentrating the weights even when doing so worsens calibration.
+
+**Exploratory validation.** 813 training deals and 271 validation deals per
+ancestry at 16,384 games. Scratch supplied 20,429 training and 7,405 validation
+observations. Imitation supplied 21,590 and 7,080. All methods see the same
+proposals. The table gives Brier scores, lower is better. The interval uses
+paired game differences for the new objective against uniform selection.
+
+| Lane | Estimate | Uniform | Original contrastive | New objective | Difference [95%] |
+|---|---|---:|---:|---:|---|
+| Scratch | Agenda probability | .22852 | .23836 | .21852 | −.01000 [−.01182, −.00817] |
+| Imitation | Agenda probability | .19861 | .20978 | .19465 | −.00396 [−.00519, −.00274] |
+| Scratch | Card distribution | .99138 | 1.06851 | .99761 | +.00623 [+.00525, +.00721] |
+| Imitation | Card distribution | .98141 | 1.05984 | .98377 | +.00236 [+.00136, +.00336] |
+| Scratch | Two-sample agenda estimate | .29350 | .28135 | .27760 | −.01590 [−.01776, −.01404] |
+| Imitation | Two-sample agenda estimate | .26166 | .24873 | .25456 | −.00710 [−.00834, −.00587] |
+| Scratch | Two-sample card estimate | 1.26802 | 1.26200 | 1.26612 | −.00190 [−.00292, −.00087] |
+| Imitation | Two-sample card estimate | 1.25391 | 1.23521 | 1.24880 | −.00512 [−.00614, −.00409] |
+
+The new agenda forecasts improve most for newly observed Scratch remotes
+(−.02329 vs −.00891 for older ones). Imitation improves similarly on both
+(−.00494 and −.00478). On decisions labeled run, agenda Brier falls by
+.01534 and .00591 respectively. The reports include more breakdowns by zone,
+observed age, decision and recent visible events. These subsets overlap.
+Both fitted models still lose to uniform on overall marginal card identity.
+Scratch ice is a particular weakness (+.00926). No sampler wins all metrics.
+
+Only archived positions with all eight proposals are represented. The
+earlier sampler can miss some legal assignments, including ordinary assets
+with counters. The original validation set has been examined before.
+Search can have fewer surviving worlds and skip failed branches. These
+numbers cannot establish a playing-strength gain. Before spending more on
+search, repeat on corrected proposals and measure paired wins and cost with
+identical frozen actors. The new model is restricted to two draws. Exported
+Python and TypeScript scores on the first 96 validation positions per lane
+agreed to within 5e−7 across 1,536 scores.
