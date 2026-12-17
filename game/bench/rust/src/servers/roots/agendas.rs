@@ -175,7 +175,7 @@ pub(crate) fn pass(g: &mut Game, site: Site, other: bool) -> Result<(), &'static
     if !p.rezzed
         || !["code gate", "sentry"]
             .iter()
-            .any(|kind| crate::rig::programs::ice_type(g, p.id, kind))
+            .any(|kind| crate::rig::programs::installed_type(g, site, p, kind))
     {
         return Ok(());
     }

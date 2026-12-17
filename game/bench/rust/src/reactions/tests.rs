@@ -42,10 +42,14 @@ fn child_order_suspends_both_seats_without_replaying_the_selected_parent() {
     assert_eq!(g.side, Side::Runner);
     let options = menu(&g);
     assert_eq!(options.len(), 2);
+    assert!(current(&g, "break"));
     assert_eq!(options[0].trigger, Some("break"));
     assert_eq!(options[1].trigger, Some("fullBreak"));
     choose(&mut g, options[0]).unwrap();
     assert_eq!(g.side, Side::Corp);
+    assert!(current(&g, "install"));
+    assert!(resolving(&g, "break"));
+    assert!(!current(&g, "break"));
     assert_eq!(g.credits, before);
     let options = menu(&g);
     assert_eq!(options.len(), 2);
@@ -54,6 +58,7 @@ fn child_order_suspends_both_seats_without_replaying_the_selected_parent() {
     choose(&mut g, options[1]).unwrap();
     assert_eq!(g.credits, [before[0] + 4, before[1] + 1]);
     assert!(g.reactions.0.is_empty());
+    assert!(!current(&g, "install") && !current(&g, "break"));
     assert!(resume(&mut g).is_err());
 }
 

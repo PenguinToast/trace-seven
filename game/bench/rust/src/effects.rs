@@ -35,6 +35,20 @@ pub(crate) struct Delayed {
     pub(crate) esa: bool,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum EventToll {
+    Initial(&'static str),
+    Second(&'static str),
+}
+
+impl EventToll {
+    fn server(self) -> &'static str {
+        match self {
+            Self::Initial(s) | Self::Second(s) => s,
+        }
+    }
+}
+
 /// Private continuation state for the single public resolving card. Slot
 /// numbers only refer to a zone that cannot change before the next choice.
 #[derive(Clone, Debug, Default)]
@@ -49,7 +63,7 @@ pub(crate) struct Pending {
     payment: Option<(usize, CardId)>,
     pub(crate) recovered: Option<CardId>,
     stoke: bool,
-    pub(crate) event_toll: Option<&'static str>,
+    pub(crate) event_toll: Option<EventToll>,
     pub(crate) aside: Vec<CardId>,
     pub(crate) aside_access: bool,
     pub(crate) eye: bool,
@@ -115,9 +129,23 @@ pub(crate) fn offer_retry(g: &mut Game) {
     g.phase = Phase::Effect;
 }
 
-pub(crate) fn offer_second(g: &mut Game) {
+// An earlier run-end reaction (e.g. Zahya) can make a remote affordable.
+// Match the trigger first and quote the destinations only on resolution.
+fn second_targets(g: &Game) -> impl Iterator<Item = &'static str> + '_ {
+    g.servers.iter().map(|s| s.id).filter(|&server| {
+        server.starts_with("remote")
+            && crate::servers::roots::can_run(g, server)
+            && can_pay_run(g, server)
+    })
+}
+
+pub(crate) fn offer_second(g: &mut Game) -> bool {
+    if second_targets(g).next().is_none() {
+        return false;
+    }
     g.effect.mode = Some("remote-confirm");
     g.phase = Phase::Effect;
+    true
 }
 
 pub(crate) fn run_phase(g: &Game) -> &'static str {
@@ -326,7 +354,7 @@ fn pay_event(g: &mut Game, id: CardId, contribution: Option<i16>) -> Result<(), 
     ) && !can_pay_run(g, "hq")
     {
         // The event was paid and played, even when the run itself is denied.
-        g.effect.event_toll = Some("hq");
+        g.effect.event_toll = Some(EventToll::Initial("hq"));
         return Ok(());
     }
     if events::supported(&c.id)
@@ -513,7 +541,14 @@ pub fn finish(g: &mut Game) {
 }
 
 fn can_pay_run(g: &Game, server: &str) -> bool {
-    g.credits[1] >= crate::identity::run_cost(g, server)
+    // Aircheck locks the pool but funds the toll itself. Trick Shot and
+    // publicity credits are only spendable during an active run.
+    let funds = if g.effect.pool_locked {
+        g.effect.credits
+    } else {
+        g.credits[1]
+    };
+    funds >= crate::identity::run_cost(g, server)
         && g.clicks[1] >= crate::servers::roots::run_clicks(g, server)
 }
 
@@ -535,8 +570,8 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         }));
         return;
     }
-    if let Some(server) = g.effect.event_toll {
-        if !can_pay_run(g, server) {
+    if let Some(toll) = g.effect.event_toll {
+        if !can_pay_run(g, toll.server()) {
             out.push(Action {
                 kind: "choice",
                 ..Default::default()
@@ -794,13 +829,20 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         return pay_event(g, g.resolving.ok_or("Missing event")?, a.contribution);
     }
-    if let Some(server) = g.effect.event_toll.take() {
-        if !can_pay_run(g, server) {
+    if let Some(toll) = g.effect.event_toll.take() {
+        if !can_pay_run(g, toll.server()) {
             if a.answer.is_some() {
                 return Err("Unaffordable run must be skipped");
             }
         } else if a.answer.ok_or("Missing run toll decision")? {
-            return crate::run::accepted_toll(g, server);
+            return match toll {
+                EventToll::Initial(server) => crate::run::accepted_toll(g, server),
+                EventToll::Second(server) => crate::run::second_run(g, server),
+            };
+        }
+        if matches!(toll, EventToll::Second(_)) {
+            crate::run::finish(g);
+            return Ok(());
         }
         g.rig.fire_start = None;
         finish(g);
@@ -1713,6 +1755,81 @@ mod tests {
         crate::run::finish(&mut g);
         assert_eq!(money(&g, Purpose::Other), pool);
         assert!(g.run.is_none());
+    }
+
+    fn two_run_event(name: &str) -> Game {
+        let mut g = test_game(Side::Corp, &["cold_site_server"], 3, 5);
+        pick(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::Action;
+        g.serial += 1;
+        g.clicks[1] = 4;
+        g.credits[1] = 10;
+        g.deal.runner.hand = vec![id(name).unwrap()];
+        g.identities[0] = id("earth_station_sea_headquarters").unwrap();
+        g.bad_pub = 1;
+        play_first(&mut g);
+        g
+    }
+
+    #[test]
+    fn trick_shot_keeps_the_ended_run_until_the_remote_toll_is_accepted() {
+        let mut g = two_run_event("trick_shot");
+        g.identity.flipped = true;
+        g.credits[1] = 5;
+        let mut short = g.clone();
+        // Neither event credits nor bad publicity can pay this initiation cost.
+        crate::run::finish(&mut short);
+        assert!(short.run.is_none() && short.resolving.is_none());
+        g.credits[1] = 6;
+        crate::run::finish(&mut g);
+        pick(&mut g, |a| a.answer == Some(true));
+        pick(&mut g, |a| a.mode == Some("remote1"));
+        assert_eq!(
+            (run_phase(&g), g.run.as_ref().unwrap().server),
+            ("run-end", "rd")
+        );
+        assert_eq!(focus(&g)["counters"]["credit"], 4);
+        assert_eq!(menu(&g).len(), 2);
+        let mut decline = g.clone();
+        pick(&mut decline, |a| a.answer == Some(false));
+        assert!(decline.run.is_none() && decline.resolving.is_none());
+        assert_eq!((decline.credits[1], decline.clicks[1]), (6, 3));
+        assert_eq!(decline.discard[1], [id("trick_shot").unwrap()]);
+        pick(&mut g, |a| a.answer == Some(true));
+        assert_eq!(
+            (g.phase, g.credits[1], g.clicks[1]),
+            (Phase::Initiation, 0, 3)
+        );
+        let r = g.run.as_ref().unwrap();
+        assert_eq!((r.server, r.credits, r.publicity), ("remote1", 5, 1));
+        crate::run::finish(&mut g);
+        assert!(g.run.is_none() && g.resolving.is_none());
+    }
+
+    #[test]
+    fn aircheck_pays_both_tolls_from_the_card_and_charges_extra_clicks_once() {
+        let mut g = two_run_event("aircheck");
+        let pool = g.credits[1];
+        pick(&mut g, |a| a.mode == Some("hq"));
+        pick(&mut g, |a| a.answer == Some(true));
+        let first = g.run.as_mut().unwrap();
+        assert_eq!(first.event_balance(), 3);
+        first.successful = true;
+        let site = g.servers.get_mut(("remote1", false, 0)).unwrap();
+        site.rezzed = true;
+        site.power = 1;
+        let mut short = g.clone();
+        short.clicks[1] = 0;
+        crate::run::finish(&mut short);
+        assert!(short.run.is_none());
+        crate::run::finish(&mut g);
+        pick(&mut g, |a| a.answer == Some(true));
+        pick(&mut g, |a| a.mode == Some("remote1"));
+        pick(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.run.as_ref().unwrap().event_balance(), 2);
+        assert_eq!((g.credits[1], g.clicks[1]), (pool, 2));
     }
 
     #[test]

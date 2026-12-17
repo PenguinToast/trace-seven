@@ -17,8 +17,11 @@ mod equipment;
 pub(crate) mod fire;
 pub(crate) mod heap;
 pub(crate) mod hosts;
+mod install;
 mod nested;
-pub(crate) use nested::{after_install as resume_paid_install, encounter_memory, operation_memory};
+#[cfg(test)]
+pub(crate) use nested::after_install as resume_paid_install;
+pub(crate) use nested::{encounter_memory, operation_memory};
 pub(crate) mod offers;
 mod plan;
 pub(crate) mod replacement;
@@ -65,7 +68,6 @@ pub struct Installed {
 struct PendingProgram {
     id: CardId,
     credit: i16,
-    valentina: bool,
     resume: Phase,
     cost: i16,
     discount: i16,
@@ -149,7 +151,7 @@ pub struct Rig {
     pub(crate) lampades: Option<usize>,
     pub(crate) hosting_access: Option<usize>,
     triggers: Vec<Trigger>,
-    install_triggers: Option<equipment::InstallCounters>,
+    installs: Vec<install::Frame>,
     pub(crate) ending_run: bool,
     // The first central's accesses still determine Zahya's reward once a
     // nested second run returns to the original run-end window.
@@ -160,8 +162,6 @@ pub struct Rig {
     // Runner-private event, valid until the next choice. The compact
     // pilot has no log channel and never sees these deck positions.
     pub(crate) inspected: [Option<CardId>; 2],
-    // A program installed by Muse resolves its own install window first.
-    muse_pending: Option<(equipment::InstallCounters, Vec<Trigger>)>,
     successful_rd: bool,
     pending: Option<PendingProgram>,
     grip_trash: Vec<usize>,
@@ -215,7 +215,6 @@ pub struct Rig {
     // Bankhar marks a public server on the current turn, never a hidden ice.
     pub(crate) bankhar: Option<(u32, &'static str)>,
     resource_choice: Option<usize>,
-    valentina_offer: Option<(offers::Offer, Option<tags::Pending>)>,
     pub(crate) borrowed_tag: bool,
     untag: Option<untag::Removal>,
     pub successful_centrals: u8,
@@ -229,7 +228,6 @@ enum Trigger {
     Fire(CardId, usize),
     Installed(usize),
     Boomerang(CardId, Option<usize>),
-    Groove(CardId, usize),
     Event,
     Zahya,
     Identity,
@@ -631,7 +629,10 @@ fn install_price(g: &Game, id: CardId, count_breakers: bool) -> i16 {
                 cost -= 1;
             }
         }
-    } else if g.rig.az_discount != Some(g.serial) && az_applies(g, id) {
+    } else if g.rig.az_discount != Some(g.serial)
+        && az_applies(g, id)
+        && !crate::identity::text(g, Side::Runner).is_empty()
+    {
         cost -= 1;
     }
     cost.max(0)
@@ -875,23 +876,6 @@ fn begin_install(
     if c.id == "time_bomb" && (g.active != Side::Runner || g.rig.successful_centrals == 0) {
         return Err("Time Bomb requires a successful central run");
     }
-    // Topan orders its damage alongside the install trigger. Only
-    // ordinary installs open this choice directly after payment.
-    let valentina =
-        c.id == "valentina_ferreira_carvalho" && valentina_live(g) && !offers::via_topan(g);
-    if valentina
-        && (az_applies(g, id)
-            || g.rig.nested.active()
-            || g.rig.valentina_offer.is_some()
-            || (g.rig.offer.is_some()
-                || g.resolving.is_some_and(|id| {
-                    !matches!(card(id).id.as_str(), "privileged_access" | "the_price")
-                })
-                || g.rig.tree_install)
-                && !(g.rig.offer.is_some_and(offers::Offer::connection) && g.rig.tag.is_some()))
-    {
-        return Err("Unsupported nested Valentina install");
-    }
     equipment::check_install(g, id)?;
     if let Some(i) = slot {
         g.deal.runner.hand.remove(i);
@@ -902,7 +886,6 @@ fn begin_install(
     let pending = PendingProgram {
         id,
         credit,
-        valentina,
         resume: g.phase,
         cost,
         discount,
@@ -920,6 +903,7 @@ fn begin_install(
     } else if c.kind == Kind::Program && (hosts::required(id) || pending.has_target(g)) {
         if g.run.is_some()
             && g.rig.offer.is_none()
+            && g.rig.installs.is_empty()
             && g.rig.nested.resume().is_none()
             && !event_install(g)
             && !g.rig.tree_install
@@ -969,38 +953,8 @@ fn fund_install(g: &mut Game, pending: PendingProgram, n: Option<i16>) -> Result
 
 fn finish_paid_install(g: &mut Game, pending: PendingProgram) -> Result<(), &'static str> {
     g.phase = pending.resume;
-    place_paid(g, pending.id, pending.credit, pending.host, pending.cost)?;
-    if g.rig.borrowed_tag && card(pending.id).id == "borrowed_goods" {
-        return Ok(());
-    }
-    if g.phase == Phase::Damage {
-        // The suspended damage reaction owns the install continuation.
-        return Ok(());
-    }
-    if nested::after_install(g)? {
-        return Ok(());
-    }
-    if pending.valentina {
-        if let Some(offer) = g.rig.offer.take() {
-            g.rig.valentina_offer = Some((
-                offer,
-                Some(g.rig.tag.take().ok_or("Missing connection install")?),
-            ));
-        }
-        g.rig.tag = Some(tags::Pending::Valentina(g.rig.pieces.len() - 1));
-        g.phase = Phase::RigChoice;
-        return Ok(());
-    }
-    if let Some(offer) = g.rig.offer {
-        return offer.complete(g);
-    }
-    if pending.from_effect {
-        if event_install(g) {
-            return crate::effects::after_run_mode(g);
-        }
-        finish_event(g);
-    }
-    Ok(())
+    place_paid(g, pending.id, pending.credit, pending.host)?;
+    install::paid(g, pending.id, pending.cost, pending.from_effect)
 }
 
 fn finish_event(g: &mut Game) {
@@ -1039,7 +993,9 @@ fn place(
     credit: i16,
     host: Option<crate::servers::Site>,
 ) -> Result<(), &'static str> {
-    place_paid(g, id, credit, host, price(g, id))
+    let paid = price(g, id);
+    place_paid(g, id, credit, host)?;
+    install::fixture(g, id, paid)
 }
 
 // Installed effects change the current encounter's cached bonus as well as
@@ -1064,7 +1020,6 @@ fn place_paid(
     id: CardId,
     credit: i16,
     host: Option<crate::servers::Site>,
-    paid: i16,
 ) -> Result<(), &'static str> {
     let c = card(id);
     if g.delayed.groove.is_some()
@@ -1075,8 +1030,6 @@ fn place_paid(
     {
         return Err("Unsupported nested In the Groove install");
     }
-    let first_program =
-        c.kind == Kind::Program && g.rig.first_program.replace(g.serial) != Some(g.serial);
     let console = |id| card(id).subtypes.iter().any(|s| s == "console");
     if let Some(i) = g
         .rig
@@ -1115,7 +1068,7 @@ fn place_paid(
             "revolver" => Some(6),
             _ => None,
         },
-        used: (c.id == "living_mural" && g.points.iter().any(|&n| n >= 4)).then_some(g.serial),
+        used: None,
         trash_at_run_end: false,
         cupellation: None,
         boomerang: None,
@@ -1126,90 +1079,19 @@ fn place_paid(
         e.bonus += hosts::contribution(g.rig.pieces.last().unwrap(), e.site);
     }
     g.rig.nested.installed(g.rig.pieces.len() - 1);
+    // Only publish a placement to its direct owner. An install inside
+    // an already matched reaction (e.g. Muse) belongs to that ability.
     if g.resolving
         .is_some_and(|id| matches!(card(id).id.as_str(), "rigging_up" | "beta_build"))
         && g.run.is_none()
+        && g.rig.installs.is_empty()
     {
         g.effect.installed = Some(g.rig.pieces.len() - 1);
-    }
-    equipment::installed(g, id, first_program, paid)?;
-    let damage = equipment::install_damage(id);
-    if offers::via_topan(g) || (damage.is_some() && g.rig.install_triggers.is_some()) {
-        return Ok(());
-    }
-    if c.id == "borrowed_goods" && g.tags == 0 && g.rig.install_triggers.is_none() {
-        if !g.rig.triggers.is_empty() || g.phase == Phase::RigChoice {
-            return Err("Unsupported ordered install trigger with Borrowed Goods");
-        }
-        if crate::identity::take_tag(g)? {
-            if g.run.is_some()
-                || g.resolving.is_some()
-                || g.active != Side::Runner
-                || g.rig.nested.active()
-                || g.rig.install_triggers.is_some()
-            {
-                return Err("Unsupported nested Borrowed Goods tag");
-            }
-            // A Connection can itself suspend for its install ability.
-            // Clear this only after both sides' tag reactions have finished.
-            g.rig.borrowed_tag = true;
-        }
     }
     if c.id == "the_class_act" {
         g.deal.class_act = true;
     }
-    let Some((amount, core)) = damage else {
-        return Ok(());
-    };
-    if g.resolving.is_some_and(|id| card(id).id == "mutual_favor")
-        && g.run.is_none()
-        && g.rig.offer.is_none()
-        && !g.rig.nested.active()
-        && g.rig.install_triggers.is_none()
-    {
-        crate::encounter::take(
-            g,
-            amount,
-            core,
-            Side::Runner,
-            crate::encounter::Resume::MutualFavor,
-        )?;
-        return Ok(());
-    }
-    if event_install(g)
-        && g.run.is_some()
-        && g.rig.offer.is_none()
-        && !g.rig.tree_install
-        && g.rig.nested.resume().is_none()
-    {
-        crate::encounter::take(
-            g,
-            amount,
-            core,
-            Side::Runner,
-            crate::encounter::Resume::SuccessInstall,
-        )?;
-        return Ok(());
-    }
-    if g.rig.offer.is_some()
-        || g.resolving.is_some()
-        || g.run.is_some()
-        || !matches!(g.phase, Phase::Action | Phase::Response)
-    {
-        // A nested installation has a different continuation.
-        return if core {
-            crate::encounter::runner_core_damage(g, amount)
-        } else {
-            crate::encounter::runner_damage(g, amount)
-        };
-    }
-    crate::encounter::take(
-        g,
-        amount,
-        core,
-        Side::Runner,
-        crate::encounter::Resume::Install,
-    )?;
+    offers::placed(g, id);
     Ok(())
 }
 
@@ -2815,9 +2697,7 @@ pub fn run_end(g: &mut Game) -> bool {
             ) || (matches!(card(id).id.as_str(), "aircheck" | "trick_shot")
                 && !g.effect.again
                 && (card(id).id == "trick_shot" || g.run.as_ref().unwrap().successful)
-                && g.servers
-                    .iter()
-                    .any(|s| s.id.starts_with("remote") && crate::servers::roots::can_run(g, s.id)))
+                && g.servers.iter().any(|s| s.id.starts_with("remote")))
                 || (card(id).id == "kompromat" && g.run.as_ref().unwrap().successful)
                 || (card(id).id == "charm_offensive"
                     && g.servers.iter().any(|s| {
@@ -2861,7 +2741,7 @@ pub fn run_end(g: &mut Game) -> bool {
 fn run_end_effect(g: &mut Game, source: Trigger) -> bool {
     let i = match source {
         Trigger::Boomerang(id, _) => return nested::return_copy(g, id),
-        Trigger::Identity | Trigger::Groove(..) | Trigger::Fire(..) => {
+        Trigger::Identity | Trigger::Fire(..) => {
             unreachable!("turn or install trigger during run end")
         }
         Trigger::Arissana => {
@@ -2897,8 +2777,7 @@ fn run_end_effect(g: &mut Game, source: Trigger) -> bool {
             if g.resolving
                 .is_some_and(|id| matches!(card(id).id.as_str(), "aircheck" | "trick_shot"))
             {
-                crate::effects::offer_second(g);
-                return true;
+                return crate::effects::offer_second(g);
             }
             if g.resolving.is_some_and(|id| card(id).id == "kompromat") {
                 // Re-evaluate the attacked server only when the Runner
@@ -2975,6 +2854,7 @@ pub(crate) fn trash_boomerang(g: &mut Game, i: usize) {
 }
 
 pub(crate) fn remove_heap(g: &mut Game, i: usize) -> CardId {
+    g.reactions.heap_removed(i);
     for trigger in g.rig.boomerangs.iter_mut().chain(&mut g.rig.triggers) {
         if let Trigger::Boomerang(_, slot) = trigger {
             *slot = slot.and_then(|n| (n != i).then(|| n - usize::from(n > i)));
@@ -3049,6 +2929,7 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
         r.no_break.retain_mut(rebase);
         r.helia_used.retain_mut(rebase);
     }
+    hosts::leaving(g, i);
     let piece = g.rig.pieces.remove(i);
     if card(piece.id).id == "gamedragon_pro"
         && let Some(r) = &mut g.run
@@ -3100,10 +2981,7 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
     {
         e.boosts.remove(i);
     }
-    for triggers in std::iter::once(&mut g.rig.triggers)
-        .chain(g.rig.alarm_pending.iter_mut())
-        .chain(g.rig.muse_pending.as_mut().map(|p| &mut p.1))
-    {
+    for triggers in std::iter::once(&mut g.rig.triggers).chain(g.rig.alarm_pending.iter_mut()) {
         triggers.retain(|t| !matches!(t,Trigger::Installed(j) if *j==i));
         for t in triggers {
             if let Trigger::Installed(slot) = t
@@ -3283,9 +3161,7 @@ impl Trigger {
         let choice = Action {
             kind: "choice",
             purpose: Some("order"),
-            trigger: Some(if g.rig.install_triggers.is_some() {
-                "install"
-            } else if g.rig.purging.is_some() {
+            trigger: Some(if g.rig.purging.is_some() {
                 "purge"
             } else if g.rig.ending_action {
                 "actionEnd"
@@ -3299,7 +3175,7 @@ impl Trigger {
             ..Action::default()
         };
         match self {
-            Self::Groove(id, heap) | Self::Fire(id, heap) => Action {
+            Self::Fire(id, heap) => Action {
                 id: Some(id),
                 heap: Some(heap),
                 ..choice
@@ -3329,22 +3205,6 @@ impl Trigger {
     fn resolve(self, g: &mut Game) -> Result<(), &'static str> {
         let i = match self {
             Self::Installed(i) => i,
-            Self::Groove(..) => {
-                g.phase = Phase::Effect;
-                return Ok(());
-            }
-            Self::Identity if g.rig.install_triggers.is_some() => {
-                if offers::via_topan(g) {
-                    return crate::encounter::reactions::topan(g);
-                }
-                // Hiram's private look has no state effect. Keep the listener
-                // in the order menu without projecting R&D into either seat.
-                if card(g.identities[RUNNER]).id == "hiram_0mission_svensson_shadow_of_the_past" {
-                    return Ok(());
-                }
-                g.rig.az_discount = Some(g.serial);
-                return Ok(());
-            }
             Self::Identity if g.run.is_some() => {
                 if card(g.identities[1]).id == RYO {
                     g.credits[RUNNER] += 1;
@@ -3402,9 +3262,6 @@ impl Trigger {
                 return Ok(());
             }
         };
-        if let Some(counters) = g.rig.install_triggers {
-            return equipment::resolve_install(g, i, counters);
-        }
         if g.rig.purging.is_some() {
             hosts::purge_listener(g, i);
             return Ok(());
@@ -3525,6 +3382,9 @@ pub fn triggers(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub fn choice_phase(g: &Game) -> &'static str {
+    if let Some(frame) = g.rig.installs.last() {
+        return frame.phase;
+    }
     if let Some(pending) = g.rig.spree {
         return pending.resume.name();
     }
@@ -3546,9 +3406,7 @@ pub fn choice_phase(g: &Game) -> &'static str {
     if let Some(q) = g.rig.upkeep_choice {
         return q.phase();
     }
-    if let Some(choice) = g.rig.challenge
-        && g.rig.install_triggers.is_none()
-    {
+    if let Some(choice) = g.rig.challenge {
         return choice.phase();
     }
     if crate::reactions::resolving(g, "runStart") {
@@ -3560,9 +3418,7 @@ pub fn choice_phase(g: &Game) -> &'static str {
     if let Some((_, resume)) = g.rig.buffer {
         return resume.name();
     }
-    if let Some(selection) = g.rig.drawing
-        && g.rig.install_triggers.is_none()
-    {
+    if let Some(selection) = g.rig.drawing {
         if g.rig.ending_run {
             return "run-end";
         }
@@ -3583,7 +3439,7 @@ pub fn choice_phase(g: &Game) -> &'static str {
     if g.rig.safecracker.is_some() {
         return "success";
     }
-    if (g.phase == Phase::Program || g.rig.nested.active() || g.rig.install_triggers.is_some())
+    if (g.phase == Phase::Program || g.rig.nested.active())
         && g.rig.offer.is_none()
         && g.rig.nested.resume().is_none()
         && (event_install(g)
@@ -3612,7 +3468,7 @@ pub fn choice_phase(g: &Game) -> &'static str {
 pub fn trigger_phase(g: &Game) -> &'static str {
     if let Some(window) = g.rig.purging {
         window.name()
-    } else if g.rig.install_triggers.is_some() {
+    } else if !g.rig.installs.is_empty() {
         choice_phase(g)
     } else if g.rig.ending_run {
         "run-end"
@@ -3664,7 +3520,7 @@ pub fn apply_trigger(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 pub(crate) fn after_borrowed(g: &mut Game) -> Result<(), &'static str> {
-    if g.rig.install_triggers.is_some() {
+    if !g.rig.installs.is_empty() {
         g.phase = Phase::Trigger;
         return resume_triggers(g);
     }
@@ -3673,6 +3529,9 @@ pub(crate) fn after_borrowed(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(crate) fn resume_triggers(g: &mut Game) -> Result<(), &'static str> {
+    if !g.rig.installs.is_empty() {
+        return install::resume(g);
+    }
     advance_triggers(g)?;
     if !g.rig.triggers.is_empty()
         || matches!(
@@ -3686,9 +3545,6 @@ pub(crate) fn resume_triggers(g: &mut Game) -> Result<(), &'static str> {
         )
     {
         return Ok(());
-    }
-    if g.rig.install_triggers.take().is_some() {
-        return nested::resume(g, false);
     }
     if let Some(window) = g.rig.purging.take() {
         g.phase = window;
@@ -4859,7 +4715,7 @@ mod tests {
                 assert_eq!(g.credits[RUNNER], credits + if points == 3 { 2 } else { 0 });
                 assert_eq!(g.phase, Phase::Response);
                 assert_eq!(g.discard[RUNNER].len(), 1);
-                assert!(g.rig.offer.is_none() && g.rig.install_triggers.is_none());
+                assert!(g.rig.offer.is_none() && g.rig.installs.is_empty());
             }
         }
     }
@@ -6594,7 +6450,7 @@ mod tests {
             assert_eq!(branch.tags, 1);
             assert_eq!(branch.rig.bling, [gamble]);
             assert!(!branch.rig.borrowed_tag);
-            assert!(branch.rig.install_triggers.is_none());
+            assert!(branch.rig.installs.is_empty());
         }
     }
 
@@ -7158,7 +7014,7 @@ mod tests {
             assert_eq!(branch.resolving, None);
             assert_eq!(branch.credits[1], g.credits[1] + 2);
             assert_eq!(branch.rig.bling, [event]);
-            assert!(branch.rig.install_triggers.is_none());
+            assert!(branch.rig.installs.is_empty());
         }
     }
 

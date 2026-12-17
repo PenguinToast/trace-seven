@@ -178,21 +178,27 @@ impl Server {
         if crate::rig::hosts::attached(g, (self.id, true, k), "hush") {
             return boosted;
         }
-        boosted
-            + match card(p.id).id.as_str() {
-                "bathynomus" if self.id == "archives" => 3,
-                "boto" if g.points[0].max(g.points[1]) >= 4 => 2,
-                "capacitor" if g.tags > 0 => 2,
-                "hagen" => {
-                    -(g.rig
-                        .pieces
-                        .iter()
-                        .filter(|q| has_subtype(card(q.id), "icebreaker"))
-                        .count() as i16)
-                }
-                "scatter_field" if self.ice.len() == 1 => 4,
-                _ => p.printed_bonus(self.id.starts_with("remote")),
+        boosted + self.host_bonus(g, k)
+    }
+
+    /// Strength from the ice's own active text. Encounter effects and
+    /// other sources survive a change of suppression on this host.
+    pub(crate) fn host_bonus(&self, g: &Game, k: usize) -> i16 {
+        let p = &self.ice[k];
+        match card(p.id).id.as_str() {
+            "bathynomus" if self.id == "archives" => 3,
+            "boto" if g.points[0].max(g.points[1]) >= 4 => 2,
+            "capacitor" if g.tags > 0 => 2,
+            "hagen" => {
+                -(g.rig
+                    .pieces
+                    .iter()
+                    .filter(|q| has_subtype(card(q.id), "icebreaker"))
+                    .count() as i16)
             }
+            "scatter_field" if self.ice.len() == 1 => 4,
+            _ => p.printed_bonus(self.id.starts_with("remote")),
+        }
     }
 }
 
@@ -727,29 +733,44 @@ pub(crate) fn ice_rez_condition(g: &Game, id: CardId) -> bool {
 }
 
 pub(crate) fn ice_fee(g: &Game, id: CardId, extra: i16) -> Option<i16> {
-    ice_price(g, id, extra, false)
+    ice_price(g, id, extra, None)
 }
 
 // Already-installed copies may have a host effect before their first rez.
 // A newly installed copy from HQ, Archives or R&D has no hosted programs.
 pub(crate) fn installed_ice_fee(g: &Game, site: Site, extra: i16) -> Option<i16> {
-    let id = g.servers.get(site)?.id;
-    ice_price(g, id, extra, crate::rig::hosts::attached(g, site, "hush"))
+    let p = g.servers.get(site)?;
+    ice_price(g, p.id, extra, Some((site, p)))
 }
 
-fn ice_price(g: &Game, id: CardId, extra: i16, suppressed: bool) -> Option<i16> {
+fn ice_price(
+    g: &Game,
+    id: CardId,
+    extra: i16,
+    installed: Option<(Site, &Installed)>,
+) -> Option<i16> {
     if !ice_rez_condition(g, id) {
         return None;
     }
     let c = card(id);
+    let suppressed =
+        installed.is_some_and(|(site, _)| crate::rig::hosts::attached(g, site, "hush"));
+    let code_gate =
+        |site, p: &Installed| crate::rig::programs::installed_type(g, site, p, "code gate");
     let defenses = || g.servers.iter().flat_map(|s| s.ice.iter());
     let reduction = match c.id.as_str() {
         _ if suppressed => 0,
-        "ivik" => defenses()
-            .filter(|p| {
-                p.rezzed && (p.extra.lycian_types & 2 != 0 || has_subtype(card(p.id), "code gate"))
+        "ivik" => g
+            .servers
+            .iter()
+            .map(|s| {
+                s.ice
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, p)| p.rezzed && code_gate((s.id, true, *i), p))
+                    .count()
             })
-            .count() as i16,
+            .sum::<usize>() as i16,
         "reverb" => defenses().filter(|p| !p.rezzed).count() as i16 - 1,
         _ => 0,
     };
@@ -758,7 +779,10 @@ fn ice_price(g: &Game, id: CardId, extra: i16, suppressed: bool) -> Option<i16> 
         .active(g.serial)
         .filter(|(_, p)| match card(p.id).id.as_str() {
             "fransofia_ward" => true,
-            "cats_cradle" => has_subtype(c, "code gate"),
+            "cats_cradle" => installed.map_or_else(
+                || has_subtype(c, "code gate"),
+                |(site, p)| code_gate(site, p),
+            ),
             _ => false,
         })
         .count() as i16;
@@ -1624,6 +1648,63 @@ mod tests {
         menu.into_iter()
             .filter(|a| a.kind == "play" && a.hand == Some(hand))
             .collect()
+    }
+
+    fn chromatophores_board() -> Game {
+        // Two identical ice installations. Only the one protecting HQ is hosted.
+        let mut corp = position(&["bran_1_0", "bran_1_0", "whitespace"]);
+        for server in ["hq", "rd", "archives"] {
+            let play = installs(&corp, 0)
+                .into_iter()
+                .find(|a| a.server == Some(server))
+                .unwrap();
+            install(&mut corp, play).unwrap();
+        }
+        let mut g = crate::menu::test_game(Side::Runner, &["chromatophores", "cats_cradle"], 4, 12);
+        g.servers = corp.servers;
+        let mut menu = Vec::new();
+        for kind in ["play", "select", "continue", "continue"] {
+            g.actions(&mut menu);
+            let a = menu
+                .iter()
+                .find(|a| a.kind == kind && (kind != "select" || a.site == Some(("hq", true, 0))))
+                .unwrap();
+            g.apply(*a).unwrap();
+        }
+        g
+    }
+
+    #[test]
+    fn ivik_counts_rezzed_code_gates_by_installation_once() {
+        let mut g = chromatophores_board();
+        let ivik = id("ivik").unwrap();
+        let host = ("hq", true, 0);
+        g.servers.get_mut(("rd", true, 0)).unwrap().rezzed = true;
+        g.servers.get_mut(("archives", true, 0)).unwrap().rezzed = true;
+        g.credits[0] = 5;
+        assert_eq!(ice_fee(&g, ivik, 0), None);
+        g.servers.get_mut(host).unwrap().rezzed = true;
+        assert_eq!(ice_fee(&g, ivik, 0), Some(5));
+        // A printed code gate with the same hosted modifier still counts just once.
+        g.servers.get_mut(host).unwrap().id = id("whitespace").unwrap();
+        assert_eq!(ice_fee(&g, ivik, 0), Some(5));
+    }
+
+    #[test]
+    fn cats_cradle_taxes_only_the_copy_hosting_chromatophores() {
+        let mut g = chromatophores_board();
+        let mut menu = Vec::new();
+        g.actions(&mut menu);
+        g.apply(*menu.iter().find(|a| a.kind == "play").unwrap())
+            .unwrap();
+        // Decline the optional trash to finish installing the breaker.
+        g.actions(&mut menu);
+        let keep = menu.iter().find(|a| a.mode == Some("decline")).unwrap();
+        g.apply(*keep).unwrap();
+        g.credits[0] = 7;
+        assert_eq!(installed_ice_fee(&g, ("hq", true, 0), 0), Some(7));
+        assert_eq!(installed_ice_fee(&g, ("rd", true, 0), 0), Some(6));
+        assert_eq!(ice_fee(&g, id("bran_1_0").unwrap(), 0), Some(6));
     }
 
     #[test]

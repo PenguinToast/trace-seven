@@ -1,0 +1,517 @@
+//! Runner installs share one matched reaction window, regardless of the
+//! card or action paying for the install. Replacement and payment precede
+//! placement. Each entering copy owns its counters and exact continuation.
+use super::*;
+use crate::reactions::{self, Source, Window, triggers};
+
+type Result<T = ()> = std::result::Result<T, &'static str>;
+
+#[derive(Clone, Copy, Debug)]
+enum Parent {
+    Action,
+    Event(CardId),
+    Offer(offers::Offer, Option<tags::Pending>),
+    Paid(Phase),
+    Tree,
+    Muse(Source),
+    #[cfg(test)]
+    Fixture(Phase, Side),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Frame {
+    target: Source,
+    muse: bool,
+    intrinsic: bool,
+    virus: Option<u16>,
+    power: Option<u16>,
+    credit: i16,
+    parent: Parent,
+    pub(super) phase: &'static str,
+}
+
+// A hosted Hush is visible before it starts suppressing its host.
+pub(super) fn pending(g: &Game, slot: usize) -> bool {
+    g.rig
+        .installs
+        .iter()
+        .any(|frame| frame.intrinsic && Some(frame.target) == Source::rig(g, slot).ok())
+}
+
+fn frame(g: &Game) -> Result<Frame> {
+    g.rig
+        .installs
+        .last()
+        .copied()
+        .ok_or("Missing Runner install continuation")
+}
+
+pub(super) fn target(g: &Game) -> Result<Option<usize>> {
+    Ok(frame(g)?.target.resolve(g).and_then(|a| a.rig))
+}
+
+fn parent(g: &mut Game, from_effect: bool) -> Result<Parent> {
+    if let Some(offer) = g.rig.offer.take() {
+        let tag = if offer.connection() {
+            Some(g.rig.tag.take().ok_or("Missing connection install")?)
+        } else {
+            None
+        };
+        return Ok(Parent::Offer(offer, tag));
+    }
+    if let Some(outer) = g.rig.installs.last() {
+        // A Trojan found by Muse may trash Muse for memory. The selected
+        // ability still completes even when its original copy has left play.
+        if !outer.muse {
+            return Err("Unsupported nested install source");
+        }
+        return Ok(Parent::Muse(outer.target));
+    }
+    if g.rig.tree_install {
+        return Ok(Parent::Tree);
+    }
+    if let Some(phase) = g.rig.nested.resume() {
+        return Ok(Parent::Paid(phase));
+    }
+    if from_effect {
+        return Ok(Parent::Event(g.resolving.ok_or("Missing install event")?));
+    }
+    Ok(Parent::Action)
+}
+
+pub(super) fn paid(g: &mut Game, id: CardId, paid: i16, from_effect: bool) -> Result {
+    let topan = offers::via_topan(g);
+    let mut phase = choice_phase(g);
+    let parent = parent(g, from_effect)?;
+    if matches!(parent, Parent::Event(_) | Parent::Tree) && g.run.is_some() {
+        phase = "success";
+    }
+    collect(g, id, paid, topan, phase, parent)
+}
+
+#[cfg(test)]
+pub(super) fn fixture(g: &mut Game, id: CardId, paid: i16) -> Result {
+    collect(
+        g,
+        id,
+        paid,
+        false,
+        choice_phase(g),
+        Parent::Fixture(g.phase, g.side),
+    )
+}
+
+fn collect(
+    g: &mut Game,
+    id: CardId,
+    paid: i16,
+    topan: bool,
+    phase: &'static str,
+    parent: Parent,
+) -> Result {
+    // Record the occurrence even if the listener isn't in play yet.
+    let c = card(id);
+    let program = c.kind == Kind::Program;
+    let hardware = c.kind == Kind::Hardware;
+    let virus = program && programs::matches(id, "virus");
+    let first_program = program && g.rig.first_program.replace(g.serial) != Some(g.serial);
+    let first_hardware = hardware && g.rig.first_hardware.replace(g.serial) != Some(g.serial);
+    let first_virus = virus && g.rig.first_virus.replace(g.serial) != Some(g.serial);
+    let first_companion =
+        programs::matches(id, "companion") && g.rig.companion.replace(g.serial) != Some(g.serial);
+
+    let slot = g.rig.pieces.len() - 1;
+    let target = Source::rig(g, slot)?;
+    let intrinsic = triggers(id).install;
+    let entering = &mut g.rig.pieces[slot];
+    // Recurring credits are already on the card at placement. Other
+    // counters only arrive when this specific printed ability resolves.
+    let frame = Frame {
+        target,
+        muse: c.id == "muse",
+        intrinsic,
+        virus: entering.virus.take(),
+        power: entering.power.take(),
+        credit: if !intrinsic || credits::recurring(&c.id).is_some() {
+            0
+        } else {
+            std::mem::take(&mut entering.credit)
+        },
+        parent,
+        phase,
+    };
+    if !intrinsic && (frame.power.is_some() || frame.virus.is_some() || frame.credit != 0) {
+        return Err("Missing printed counter trigger");
+    }
+    let mut w = Window::new("install", Phase::Trigger, finish);
+    if intrinsic {
+        w.push(target, "install", printed);
+    }
+    let az = az_applies(g, id);
+    let identity_name = crate::identity::text(g, Side::Runner);
+    if identity_name.is_empty() && az {
+        // First opportunity passes while blank, even though the discount did not apply.
+        g.rig.az_discount = Some(g.serial);
+    } else if triggers(g.identities[RUNNER]).on_install && !identity_name.is_empty() {
+        let matches = match identity_name {
+            "az_mccaffrey_mechanical_prodigy" => az,
+            "hiram_0mission_svensson_shadow_of_the_past" => hardware,
+            "topan_ormas_leader" => topan,
+            _ => return Err("Unsupported Runner install identity"),
+        };
+        if matches {
+            w.push(Source::identity(g, Side::Runner), "install", identity);
+        }
+    }
+    for (i, source) in g.rig.active(g.serial) {
+        if !triggers(source.id).on_install {
+            continue;
+        }
+        let matches = match card(source.id).id.as_str() {
+            "keiko" => first_companion,
+            "cybertrooper_talut" => {
+                programs::matches(id, "icebreaker") && !programs::matches(id, "ai")
+            }
+            "lilypad" => first_program,
+            "masterwork_v37" => first_hardware,
+            "bling" => paid == 0 && !g.deal.runner.deck.is_empty(),
+            "environmental_testing" => program || hardware,
+            "cookbook" => virus,
+            "avgustina_ivanovskaya" | "the_nihilist" => first_virus,
+            "lago_paranoa_shelter" => false, // Corp install only
+            _ => return Err("Unsupported Runner install listener"),
+        };
+        if matches {
+            w.push(Source::rig(g, i)?, "install", listener);
+        }
+    }
+    if let Some(event) = g.delayed.groove.filter(|_| c.cost.unwrap_or(0) > 0) {
+        let slot = g.discard[RUNNER]
+            .iter()
+            .rposition(|&id| id == event)
+            .ok_or("Unsupported In the Groove after heap removal")?;
+        w.push(Source::heap(g, slot)?, "install", groove);
+    }
+    g.rig.installs.push(frame);
+    w.start(g)
+}
+
+fn groove(g: &mut Game, _: Action) -> Result {
+    g.phase = Phase::Effect;
+    Ok(())
+}
+
+fn identity(g: &mut Game, a: Action) -> Result {
+    match card(a.id.ok_or("Missing installing identity")?).id.as_str() {
+        "az_mccaffrey_mechanical_prodigy" => g.rig.az_discount = Some(g.serial),
+        "topan_ormas_leader" => crate::encounter::reactions::topan(g)?,
+        // A private look adds no public observation.
+        "hiram_0mission_svensson_shadow_of_the_past" => {}
+        _ => return Err("Unknown installing identity"),
+    }
+    if g.phase == Phase::Trigger {
+        resume(g)
+    } else {
+        Ok(())
+    }
+}
+
+fn printed(g: &mut Game, a: Action) -> Result {
+    let i = a.rig.ok_or("Missing entering card")?;
+    let saved = frame(g)?;
+    if !saved.intrinsic || saved.target != Source::rig(g, i)? {
+        return Err("Stale Runner install trigger");
+    }
+    g.rig.installs.last_mut().unwrap().intrinsic = false;
+    let p = &mut g.rig.pieces[i];
+    let id = p.id;
+    // A listener may already have added counters to this card, e.g. Cookbook.
+    if let Some(n) = saved.virus {
+        *p.virus.get_or_insert(0) += n;
+    }
+    if let Some(n) = saved.power {
+        *p.power.get_or_insert(0) += n;
+    }
+    p.credit += saved.credit;
+    if let Some((amount, core)) = equipment::install_damage(id) {
+        crate::encounter::take(
+            g,
+            amount,
+            core,
+            Side::Runner,
+            crate::encounter::Resume::InstallQueue(saved.phase),
+        )?;
+    } else {
+        match card(id).id.as_str() {
+            "hush" => hosts::hush(g, i)?,
+            "living_mural" => {
+                if g.points.iter().any(|&n| n >= 4) {
+                    p.used = Some(g.serial);
+                }
+            }
+            "muse" => nested::muse(g, i),
+            "read_write_share" => nested::share(g, i, false),
+            "asmund_pudlat" => upkeep::search(g, i, None),
+            "boomerang" => nested::mark_ice(g, i),
+            "gamedragon_pro" => nested::dragon(g, i, false),
+            "borrowed_goods" => {
+                if g.tags == 0 && crate::identity::take_tag(g)? {
+                    g.rig.borrowed_tag = true;
+                }
+            }
+            "valentina_ferreira_carvalho" => {
+                if valentina_live(g) {
+                    g.rig.tag = Some(tags::Pending::Valentina(i));
+                    g.phase = Phase::RigChoice;
+                }
+            }
+            "debbie_downtown_moreira" => {}
+            _ if saved.virus.is_some() || saved.power.is_some() || saved.credit != 0 => {}
+            _ => return Err("Unsupported printed Runner install trigger"),
+        }
+    }
+    if g.phase == Phase::Trigger {
+        resume(g)
+    } else {
+        Ok(())
+    }
+}
+
+/// A Class Act choice interrupts this install, before any pending outer trigger.
+pub(super) fn draw(g: &mut Game) -> Result<bool> {
+    if draw::interrupt(g, 1, draw::Resume::Success { credits: 0 })? {
+        return Ok(true);
+    }
+    g.deal.draw(false, 1)?;
+    Ok(false)
+}
+
+fn listener(g: &mut Game, a: Action) -> Result {
+    let i = a.rig.ok_or("Missing install listener")?;
+    let p = &mut g.rig.pieces[i];
+    match card(p.id).id.as_str() {
+        "keiko" => g.credits[RUNNER] += 1,
+        "cybertrooper_talut" => {
+            if let Some(slot) = target(g)? {
+                g.rig.pieces[slot].install_strength += 2;
+            }
+        }
+        "lilypad" => nested::lilypad(g, i),
+        "masterwork_v37" => {
+            draw(g)?;
+        }
+        "bling" => {
+            if !g.deal.runner.deck.is_empty() {
+                nested::bling(g, i);
+            }
+        }
+        "environmental_testing" => {
+            let counter = p.power.get_or_insert(0);
+            *counter += 1;
+            if *counter >= 4 {
+                trash_source(g, i);
+                g.credits[RUNNER] += 9;
+            }
+        }
+        "cookbook" => {
+            if target(g)?.is_some() {
+                challenge::cookbook(g, i);
+            }
+        }
+        "avgustina_ivanovskaya" => challenge::Sabotage::Avgustina.begin(g),
+        "the_nihilist" => *p.virus.get_or_insert(0) += 2,
+        _ => return Err("Unknown install listener"),
+    }
+    if g.phase == Phase::Trigger {
+        resume(g)
+    } else {
+        Ok(())
+    }
+}
+
+pub(super) fn resume(g: &mut Game) -> Result {
+    if !reactions::current(g, "install") || g.rig.installs.is_empty() {
+        return Err("Missing Runner install window");
+    }
+    g.phase = Phase::Trigger;
+    g.side = Side::Runner;
+    reactions::resume(g)
+}
+
+fn finish(g: &mut Game) -> Result {
+    let finished = g.rig.installs.pop().ok_or("Missing Runner install frame")?;
+    g.phase = Phase::Response;
+    g.side = Side::Runner;
+    match finished.parent {
+        Parent::Action => {}
+        #[cfg(test)]
+        Parent::Fixture(phase, side) => {
+            g.phase = phase;
+            g.side = side;
+        }
+        Parent::Event(id) => {
+            if g.resolving != Some(id) {
+                return Err("Stale event after Runner install");
+            }
+            if event_install(g) {
+                return crate::effects::after_run_mode(g);
+            }
+            finish_event(g);
+        }
+        Parent::Offer(offer, tag) => {
+            if g.rig.offer.is_some() || g.rig.tag.is_some() {
+                return Err("Unresolved install child");
+            }
+            g.rig.tag = tag;
+            return offer.complete(g);
+        }
+        Parent::Paid(phase) => {
+            if g.rig.nested.resume() != Some(phase) || !nested::after_install(g)? {
+                return Err("Missing paid install continuation");
+            }
+        }
+        Parent::Tree => return breach_tools::resume(g),
+        Parent::Muse(source) => {
+            if frame(g)?.target != source {
+                return Err("Stale Muse install");
+            }
+            return resume(g);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{catalog::id, menu::test_game};
+
+    fn menu(g: &Game) -> Vec<Action> {
+        let mut out = vec![];
+        g.actions(&mut out);
+        out
+    }
+    fn pick(g: &mut Game, f: impl Fn(&Action) -> bool) {
+        let actions = menu(g);
+        let a = actions
+            .iter()
+            .find(|a| f(a))
+            .unwrap_or_else(|| panic!("{:?} {actions:?}", g.phase));
+        g.apply(*a).unwrap();
+    }
+    fn play(g: &mut Game) {
+        pick(g, |a| a.kind == "play" && a.hand == Some(0));
+    }
+
+    #[test]
+    fn rigging_up_does_not_charge_the_program_installed_by_muse() {
+        let mut g = test_game(Side::Runner, &["rigging_up", "muse", "propeller"], 4, 15);
+        play(&mut g);
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.first_option.is_none());
+        pick(&mut g, |a| a.hand == Some(0));
+        assert_eq!(g.rig.pieces[0].id, id("muse").unwrap());
+        assert_eq!(g.rig.pieces[1].power, Some(4));
+        assert_eq!(g.phase, Phase::Response);
+        assert!(g.resolving.is_none() && g.rig.installs.is_empty());
+        assert_eq!(g.discard[RUNNER], [id("rigging_up").unwrap()]);
+    }
+
+    #[test]
+    fn illumination_uses_the_lilypad_draw_in_the_remaining_install_and_finishes_success_once() {
+        let mut g = test_game(
+            Side::Runner,
+            &["illumination", "lilypad", "azimat", "self_modifying_code"],
+            4,
+            18,
+        );
+        place(&mut g, id("dreamnet").unwrap(), 0, None).unwrap();
+        let next = id("coalescence").unwrap();
+        let bonus = id("sure_gamble").unwrap();
+        g.deal.runner.deck = vec![next, bonus];
+        g.deal.corp.deck = vec![id("hedge_fund").unwrap()];
+        play(&mut g);
+        for _ in 0..12 {
+            if g.phase == Phase::Trigger {
+                break;
+            }
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        pick(&mut g, |a| a.id == id("illumination").ok());
+        pick(&mut g, |a| a.id == id("lilypad").ok());
+        pick(&mut g, |a| a.id == id("azimat").ok());
+        assert_eq!(g.phase, Phase::RigChoice);
+        assert_eq!(focus_id(&g), id("lilypad").ok());
+        assert_eq!(choice_phase(&g), "success");
+        assert_eq!(g.rig.pieces[2].credit, 2);
+        assert_eq!(g.deal.runner.deck, [next, bonus]);
+        for yes in [true, false] {
+            let mut branch = g.clone();
+            pick(&mut branch, |a| a.answer == Some(yes));
+            assert_eq!((branch.phase, branch.modes_left), (Phase::Effect, 1));
+            let third = if yes {
+                next
+            } else {
+                id("self_modifying_code").unwrap()
+            };
+            pick(&mut branch, |a| a.id == Some(third));
+            pick(&mut branch, |a| a.mode == Some("decline"));
+            assert_eq!(branch.phase, Phase::Access);
+            assert_eq!(branch.rig.pieces[3].id, third);
+            // DreamNet was pending before the entire Illumination sequence.
+            assert_eq!(branch.deal.runner.deck.len(), usize::from(!yes));
+            assert!(
+                branch
+                    .deal
+                    .runner
+                    .hand
+                    .contains(&if yes { bonus } else { next })
+            );
+            assert!(branch.rig.installs.is_empty());
+            assert!(!reactions::resolving(&branch, "install"));
+        }
+    }
+
+    #[test]
+    fn hippocampic_places_counters_only_when_its_damage_ability_is_chosen() {
+        let mut g = test_game(
+            Side::Runner,
+            &["hippocampic_mechanocytes", "sure_gamble"],
+            4,
+            12,
+        );
+        g.identities[1] = id("hiram_0mission_svensson_shadow_of_the_past").unwrap();
+        place(&mut g, id("environmental_testing").unwrap(), 0, None).unwrap();
+        play(&mut g);
+        assert_eq!(menu(&g).len(), 3);
+        assert_eq!(g.rig.pieces[1].power, None);
+        for printed_first in [true, false] {
+            let mut b = g.clone();
+            pick(&mut b, |a| {
+                a.rig == if printed_first { Some(1) } else { None }
+            });
+            assert_eq!(b.rig.pieces[1].power, printed_first.then_some(2));
+            assert_eq!(b.deal.runner.hand.is_empty(), printed_first);
+            pick(&mut b, |a| a.rig == Some(0));
+            assert_eq!(b.phase, Phase::Response);
+            assert_eq!(b.rig.pieces[1].power, Some(2));
+            assert_eq!(b.rig.pieces[0].power, Some(1));
+            assert_eq!(b.discard[RUNNER], [id("sure_gamble").unwrap()]);
+        }
+    }
+
+    #[test]
+    fn late_hardware_does_not_retroactively_match_the_turns_first_program() {
+        let mut g = test_game(Side::Runner, &["azimat", "lilypad", "cezve"], 4, 12);
+        for _ in 0..2 {
+            play(&mut g);
+            for _ in 0..2 {
+                pick(&mut g, |a| a.kind == "continue");
+            }
+        }
+        play(&mut g);
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.rig.pieces[2].credit, 2);
+    }
+}

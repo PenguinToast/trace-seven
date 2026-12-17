@@ -431,7 +431,7 @@ pub fn initiate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if g.resolving.is_some_and(|id| card(id).id == "overclock") {
             g.effect.credits = 5;
         }
-        g.effect.event_toll = Some(server);
+        g.effect.event_toll = Some(crate::effects::EventToll::Initial(server));
         g.phase = Phase::Effect;
         return Ok(());
     }
@@ -449,11 +449,6 @@ fn begin(g: &mut Game, server: &'static str, free: bool) -> Result<(), &'static 
         .find(|s| s.id == server)
         .ok_or("Unknown server")?;
     let position = s.ice.len();
-    let credits = match g.resolving.map(|id| card(id).id.as_str()) {
-        Some("overclock") => 5,
-        Some("concerto" | "aircheck" | "trick_shot") => g.effect.credits,
-        _ => 0,
-    };
     let alarm = g
         .rig
         .run_source
@@ -470,15 +465,21 @@ fn begin(g: &mut Game, server: &'static str, free: bool) -> Result<(), &'static 
             .checked_sub(crate::servers::roots::run_clicks(g, server))
             .ok_or("Cannot pay Cold Site Server clicks")?;
         let fee = crate::identity::run_cost(g, server);
-        // Concerto, Trick Shot and Overclock fund the run only after
-        // initiation. Aircheck freezes the pool and needs its own payment.
-        if fee > 0
-            && (g.credits[1] < fee || g.resolving.is_some_and(|id| card(id).id == "aircheck"))
-        {
-            return Err("Unsupported identity run fee payment");
+        let funds = if g.effect.pool_locked {
+            &mut g.effect.credits
+        } else {
+            &mut g.credits[1]
+        };
+        if *funds < fee {
+            return Err("Cannot pay run fee");
         }
-        g.credits[1] -= fee;
+        *funds -= fee;
     }
+    let credits = match g.resolving.map(|id| card(id).id.as_str()) {
+        Some("overclock") => 5,
+        Some("concerto" | "aircheck" | "trick_shot") => g.effect.credits,
+        _ => 0,
+    };
     g.rig.note_run(server);
     g.run = Some(Run {
         server,
@@ -641,14 +642,8 @@ pub(crate) fn second_run(g: &mut Game, server: &'static str) -> Result<(), &'sta
         }
         return Ok(());
     }
-    initiate(
-        g,
-        Action {
-            kind: "run",
-            server: Some(server),
-            ..Default::default()
-        },
-    )
+    // The second target and any toll were accepted during the prior run.
+    accepted_toll(g, server)
 }
 
 fn choose(g: &mut Game, index: usize) -> Result<(), &'static str> {

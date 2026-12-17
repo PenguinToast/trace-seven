@@ -402,9 +402,10 @@ impl Choice {
                 return crate::encounter::after_sipa(g);
             }
             Self::Cookbook(_) => {
-                if a.answer == Some(true) {
-                    let target = g.rig.pieces.last_mut().ok_or("Missing Cookbook target")?;
-                    *target.virus.get_or_insert(0) += 1;
+                if a.answer == Some(true)
+                    && let Some(i) = super::install::target(g)?
+                {
+                    *g.rig.pieces[i].virus.get_or_insert(0) += 1;
                 }
             }
             Self::Nga(i) => {

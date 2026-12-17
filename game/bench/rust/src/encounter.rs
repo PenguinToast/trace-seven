@@ -24,11 +24,14 @@ const MAX_ROWS: u8 = (SubMask::BITS - 1) as u8;
 #[derive(Clone, Debug)]
 pub struct Encounter {
     pub site: Site,
+    instance: u32,
     pub ice: CardId,
     pub count: u8,
     // Non-native rows prepended by Stick and Poke use the same public
     // indices for breaking and firing, but never consume printed limits.
     pub(crate) before: u8,
+    // Before-rows still belong to this encounter when temporarily hidden.
+    hidden_before: u8,
     pub(crate) after: u8,
     pub(crate) first_by_decoder: bool,
     bankhar: bool,
@@ -359,10 +362,76 @@ fn installed_rows(
     Ok((count, after))
 }
 
+fn printed_limit(p: &Installed, suppressed: bool, restricted: bool, count: u8) -> Option<u8> {
+    if restricted || !suppressed && card(p.id).id == "akhet" && p.advancement >= 3 {
+        Some(1)
+    } else {
+        suppressed.then_some(count)
+    }
+}
+
+/// Mirror refreshSubs for the first or last resolved suppression on a host.
+/// The surviving printed rows keep their status, even if their public index
+/// changes. Restored variable rows are new instructions.
+pub(crate) fn suppression_changed(
+    g: &mut Game,
+    site: Site,
+    suppressed: bool,
+) -> Result<(), &'static str> {
+    let Some(run) = g.run.as_ref() else {
+        return Ok(());
+    };
+    let Some(e) = run.encounter.as_ref().filter(|e| e.site == site) else {
+        return Ok(());
+    };
+    let Some(p) = g
+        .servers
+        .get(site)
+        .filter(|p| p.rezzed && p.instance == e.instance)
+    else {
+        return Ok(());
+    };
+    let server = g
+        .servers
+        .iter()
+        .find(|s| s.id == site.0)
+        .ok_or("Missing host server")?;
+    let bonus = server.host_bonus(g, site.2);
+    let (rows, after) = installed_rows(g, site, p, suppressed)?;
+    let limit = printed_limit(
+        p,
+        suppressed,
+        run.restricted_ice.contains(&p.instance),
+        rows,
+    );
+    let before = if suppressed { 0 } else { e.hidden_before };
+    let count = rows
+        .checked_add(before)
+        .filter(|&n| n <= MAX_ROWS)
+        .ok_or("Too many restored subroutines")?;
+    let printed = card(p.id).printed.rows.min(rows).min(e.count - e.before);
+    let keep = (1u64 << printed) - 1;
+    let e = current_mut(g);
+    e.bonus += if suppressed { -bonus } else { bonus };
+    for mask in [
+        &mut e.broken,
+        &mut e.fired,
+        &mut e.settled_no_end,
+        &mut e.settled_bankhar,
+    ] {
+        *mask = ((*mask >> e.before) & keep) << before;
+    }
+    e.hidden_before = e.before;
+    e.before = before;
+    e.count = count;
+    e.after = after;
+    e.printed_limit = limit;
+    Ok(())
+}
+
 fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static str> {
     let p = g.servers.get(site).ok_or("Missing encountered ice")?;
     let ice = p.id;
-    let name = card(ice).id.as_str();
     let server = g.servers.iter().find(|s| s.id == site.0).unwrap();
     let suppressed = crate::rig::hosts::attached(g, site, "hush");
     let (count, after) = installed_rows(g, site, p, suppressed)?;
@@ -375,9 +444,11 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
     }
     g.run.as_mut().unwrap().encounter = Some(Encounter {
         site,
+        instance: p.instance,
         ice,
         count,
         before: 0,
+        hidden_before: 0,
         after,
         first_by_decoder: false,
         bankhar,
@@ -386,15 +457,12 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
         settled_no_end: 0,
         settled_bankhar: 0,
         no_end: false,
-        printed_limit: if g.run.as_ref().unwrap().restricted_ice.contains(&p.instance)
-            || !suppressed && name == "akhet" && p.advancement >= 3
-        {
-            Some(1)
-        } else if suppressed {
-            Some(count)
-        } else {
-            None
-        },
+        printed_limit: printed_limit(
+            p,
+            suppressed,
+            g.run.as_ref().unwrap().restricted_ice.contains(&p.instance),
+            count,
+        ),
         boosts: Vec::new(),
         gained_types: u16::from(p.extra.lycian_types),
         non_killer: false,
@@ -684,10 +752,12 @@ pub(crate) fn damage(g: &mut Game, n: usize) -> Result<(), &'static str> {
     take(g, n, false, Side::Corp, Resume::Unsupported).map(|_| ())
 }
 
+#[cfg(test)]
 pub(crate) fn runner_damage(g: &mut Game, n: usize) -> Result<(), &'static str> {
     take(g, n, false, Side::Runner, Resume::Unsupported).map(|_| ())
 }
 
+#[cfg(test)]
 pub(crate) fn runner_core_damage(g: &mut Game, n: usize) -> Result<(), &'static str> {
     take(g, n, true, Side::Runner, Resume::Unsupported).map(|_| ())
 }
@@ -1922,7 +1992,7 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
         if !g
             .servers
             .get(outer.site)
-            .is_some_and(|p| p.id == outer.ice && p.rezzed)
+            .is_some_and(|p| p.instance == outer.instance && p.rezzed)
         {
             return Err("Unsupported movement of Konjin during forced encounter");
         }
@@ -2207,7 +2277,13 @@ fn trash_encountered(g: &mut Game, resume: Resume) -> Result<(), &'static str> {
         Some(Outer::Priority(mut outer)) => {
             // The run's position belongs to Konjin, not to the ice it
             // selected. Only an inner removal on the same route shortens it.
-            let instance = g.servers.get(outer.site).ok_or("Missing Konjin")?.instance;
+            let instance = outer.instance;
+            if g.servers
+                .get(outer.site)
+                .is_none_or(|p| p.instance != instance)
+            {
+                return Err("Missing interrupted installation");
+            }
             outer.bonus -= crate::rig::hosts::modifier(g, outer.site);
             let r = g.run.as_mut().unwrap();
             // Live inputs fall back to the approached instance when the
@@ -2418,22 +2494,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     return ask(g, Pending::Colossus(a.rig));
                 }
                 let slot = a.rig.ok_or("Missing trash target")?;
-                let site = current(g).site;
-                let removed_hush = card(current(g).ice).id == "winchester"
-                    && g.rig.pieces[slot].host == Some(site)
-                    && card(g.rig.pieces[slot].id).id == "hush";
                 crate::servers::roots::corp_trash(g, slot)?;
-                if removed_hush && !crate::rig::hosts::attached(g, site, "hush") {
-                    // Winchester's HQ trace returns after its printed rows.
-                    // Keep their settled status and resume the same encounter.
-                    let p = g.servers.get(site).ok_or("Missing Winchester")?;
-                    let (count, after) = installed_rows(g, site, p, false)?;
-                    let limited = g.run.as_ref().unwrap().restricted_ice.contains(&p.instance);
-                    let e = current_mut(g);
-                    e.count = count;
-                    e.after = after;
-                    e.printed_limit = limited.then_some(1);
-                }
                 return finish_printed(g);
             }
         }
@@ -3108,6 +3169,34 @@ mod tests {
                 assert_eq!(b.run.as_ref().unwrap().passed_ice, 0);
             }
         }
+    }
+
+    #[test]
+    fn forced_encounter_rejects_a_reinstalled_copy_and_resumes_after_damage_costs() {
+        let mut g = before_run("konjin", &["sure_gamble"; 4]);
+        let mut inner = g.servers.sites[0].ice[0].clone();
+        inner.id = id("semak_samun").unwrap();
+        inner.instance = 2;
+        g.servers.sites[1].ice.push(inner);
+        let mut g = begin(g);
+        select(&mut g, |a| a.contribution == Some(1));
+        select(&mut g, |a| a.contribution == Some(0));
+        select(&mut g, |a| a.site == Some(("rd", true, 0)));
+        fire(&mut g);
+        let mut ended = g.clone();
+        select(&mut ended, |a| a.mode == Some("end"));
+        assert!(ended.run.is_none());
+        let mut changed = g.clone();
+        changed.servers.sites[0].ice[0].instance = 3;
+        let pay = menu(&changed)
+            .into_iter()
+            .find(|a| a.mode == Some("damage"))
+            .unwrap();
+        assert!(changed.apply(pay).is_err());
+        g.apply(pay).unwrap();
+        assert_eq!(g.deal.runner.hand.len(), 1);
+        assert_eq!(current(&g).site, ("hq", true, 0));
+        assert_eq!(g.run.as_ref().unwrap().passed_ice, 0);
     }
 
     #[test]

@@ -106,6 +106,7 @@ pub(crate) fn suppressible(ice: CardId) -> bool {
                 | "winchester"
                 | "tree_line"
                 | "lamplighter"
+                | "lycian_multi_munition"
                 | "sandstone"
                 | "kessleroid"
                 | "hagen"
@@ -136,13 +137,42 @@ pub(crate) fn attached(g: &Game, site: Site, name: &str) -> bool {
         // Other install triggers can still be selected ahead of suppression.
         p.host == Some(site)
             && card(p.id).id == name
-            && !(name == "hush"
-                && g.rig.install_triggers.is_some()
-                && g.rig
-                    .triggers
-                    .iter()
-                    .any(|t| matches!(t, super::Trigger::Installed(j) if *j == i)))
+            && !(name == "hush" && super::install::pending(g, i))
     })
+}
+
+/// A Hush changes text only when its own installation resolves. Other
+/// copies on this exact ice may already be suppressing it.
+fn sole_hush(g: &Game, slot: usize) -> Option<Site> {
+    let host = g.rig.pieces[slot].host?;
+    if super::install::pending(g, slot)
+        || g.rig.pieces.iter().enumerate().any(|(i, p)| {
+            i != slot
+                && p.host == Some(host)
+                && card(p.id).id == "hush"
+                && !super::install::pending(g, i)
+        })
+    {
+        return None;
+    }
+    Some(host)
+}
+
+pub(super) fn hush(g: &mut Game, slot: usize) -> Result<(), &'static str> {
+    if let Some(site) = sole_hush(g, slot) {
+        crate::encounter::suppression_changed(g, site, true)?;
+    }
+    Ok(())
+}
+
+pub(super) fn leaving(g: &mut Game, slot: usize) {
+    if g.run.as_ref().is_some_and(|r| r.encounter.is_some())
+        && card(g.rig.pieces[slot].id).id == "hush"
+        && let Some(site) = sole_hush(g, slot)
+        && let Err(reason) = crate::encounter::suppression_changed(g, site, false)
+    {
+        g.run.as_mut().unwrap().interrupt = Some(reason);
+    }
 }
 
 pub(crate) fn saci(g: &mut Game, site: Site) {
@@ -446,6 +476,32 @@ mod tests {
         for _ in 0..n {
             pick(g, |a| a.kind == "continue");
         }
+    }
+
+    #[test]
+    fn suppression_changes_only_on_the_first_and_last_active_copy_during_an_encounter() {
+        let site = ("hq", true, 0);
+        let mut g = crate::menu::test_game(Side::Runner, &[], 4, 10);
+        g.points[0] = 4;
+        g.servers.sites[0].ice.push(ice("boto", 1));
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        pass(&mut g, 4);
+        let e = g.run.as_mut().unwrap().encounter.as_mut().unwrap();
+        e.reduction = 1;
+        e.broken = 2;
+        let state = |g: &Game| {
+            let e = g.run.as_ref().unwrap().encounter.as_ref().unwrap();
+            (crate::encounter::strength(e), e.broken)
+        };
+        assert_eq!(state(&g), (5, 2));
+        for _ in 0..2 {
+            crate::rig::place(&mut g, id("hush").unwrap(), 0, Some(site)).unwrap();
+            assert_eq!(state(&g), (3, 2));
+        }
+        crate::rig::remove_source(&mut g, 0);
+        assert_eq!(state(&g), (3, 2));
+        crate::rig::remove_source(&mut g, 0);
+        assert_eq!(state(&g), (5, 2));
     }
 
     #[test]

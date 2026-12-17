@@ -12,7 +12,7 @@ test('native reaction metadata matches the generated snapshot and every printed 
   // The native catalog loads cards.json directly and never filters by legality.
   const ids = printed.map(p => p.id).sort()
   assert.equal(data.count, ids.length)
-  for (const key of ['score', 'steal', 'trash', 'stolenActive'] as const)
+  for (const key of ['install', 'score', 'steal', 'trash', 'stolenActive'] as const)
     assert.deepEqual(data[key], ids.filter(id => !!registry[id][key]))
   for (const key of ['on', 'when'] as const) {
     const events = new Set(ids.flatMap(id => Object.keys(registry[id][key] ?? {})))
@@ -23,7 +23,10 @@ test('native reaction metadata matches the generated snapshot and every printed 
 })
 
 test('intrinsic effects, stolen text, listeners and conditions stay independent', () => {
-  const { score, steal, trash, stolenActive, on, when } = reactionRegistry()
+  const { install, score, steal, trash, stolenActive, on, when } = reactionRegistry()
+  assert.ok(install.includes('living_mural') && !on.install.includes('living_mural'))
+  assert.ok(on.install.includes('lilypad') && !install.includes('lilypad'))
+  assert.ok(!install.includes('azimat'))
   assert.ok(score.includes('send_a_message') && steal.includes('send_a_message'))
   assert.ok(!on.steal.includes('send_a_message') && !stolenActive.includes('send_a_message'))
   assert.ok(stolenActive.includes('project_vacheron') && !steal.includes('project_vacheron'))

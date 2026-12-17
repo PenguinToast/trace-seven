@@ -163,37 +163,18 @@ impl Prompt {
             }
             Self::OtherIce => {
                 if let Some(site) = a.site {
-                    // Board-changing rows must also rebase the suspended
-                    // encounter or stop before mutating the ice layout.
-                    let name = card(a.id.unwrap()).id.as_str();
-                    if !matches!(
-                        name,
-                        "whitespace"
-                            // Damage, conditional stops and the choice to
-                            // jack out resolve in the inner encounter.
-                            | "anemone"
-                            | "karuna"
-                            | "diviner"
-                            // Boto only trashes from HQ. Its optional end-run
-                            // rows never change the suspended ice's location.
-                            | "boto"
-                            | "bran_1_0"
-                            | "afshar"
-                            | "palisade"
-                            | "ping"
-                            | "reverb"
-                            | "kessleroid"
-                            | "flyswatter"
-                            | "hafrun"
-                            | "descent"
-                            | "tatu_bola"
-                            | "sleipnir"
-                            | "maskirovka"
-                            | "tithe"
-                            | "tocsin"
-                    ) || crate::servers::roots::active(g, Some(site.0), "zato_city_grid")
-                    {
-                        return Err("Unsupported forced encounter interaction");
+                    // Use the regular encounter implementation for any chosen
+                    // ice. Validate the actual installation at both edges of
+                    // the interruption instead of guessing by printed title.
+                    let target = g
+                        .servers
+                        .get(site)
+                        .ok_or("Missing forced encounter target")?;
+                    if !target.rezzed || a.id != Some(target.id) || site == current(g).site {
+                        return Err("Stale forced encounter target");
+                    }
+                    if crate::servers::roots::active(g, Some(site.0), "zato_city_grid") {
+                        return Err("Unsupported forced encounter with Zato City Grid");
                     }
                     // A Runner effect can trash this target. Save the
                     // outer encounter independently of the inner window.

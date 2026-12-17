@@ -732,16 +732,7 @@ fn end_paid(g: &mut Game) {
 
 pub(crate) fn after_install(g: &mut Game) -> Result<bool, &'static str> {
     let n = &g.rig.nested;
-    if n.active() || g.rig.install_triggers.is_some() {
-        return Ok(true);
-    }
-    if g.winner.is_none()
-        && let Some((counters, pending)) = g.rig.muse_pending.take()
-    {
-        g.rig.install_triggers = Some(counters);
-        g.rig.triggers = pending;
-        g.phase = Phase::Trigger;
-        resume_triggers(g)?;
+    if n.active() || !g.rig.installs.is_empty() {
         return Ok(true);
     }
     // World Tree suspends the successful run through Muse's search and any
@@ -925,12 +916,6 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 Zone::Heap => remove_heap(g, a.heap.unwrap()),
                 Zone::Grip => g.deal.runner.hand.remove(a.hand.unwrap()),
             };
-            if let Some(counters) = g.rig.install_triggers.take() {
-                if g.rig.muse_pending.is_some() {
-                    return Err("Unsupported recursive Muse installs");
-                }
-                g.rig.muse_pending = Some((counters, std::mem::take(&mut g.rig.triggers)));
-            }
             if !programs::matches(id, "trojan") {
                 g.rig.nested.attaching = Some(host);
             }
@@ -945,13 +930,18 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 } else {
                     held.push((i, vec![id]));
                 }
-                g.deal.draw(false, 1)?;
+                if !start && super::install::draw(g)? {
+                    return Ok(());
+                }
+                if start {
+                    g.deal.draw(false, 1)?;
+                }
             }
             return resume(g, start);
         }
         Choice::Lilypad(_) => {
-            if a.answer == Some(true) {
-                g.deal.draw(false, 1)?;
+            if a.answer == Some(true) && super::install::draw(g)? {
+                return Ok(());
             }
             return resume(g, false);
         }
@@ -1040,7 +1030,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 pub(super) fn resume(g: &mut Game, start: bool) -> Result<(), &'static str> {
-    if start || g.rig.install_triggers.is_some() {
+    if start || !g.rig.installs.is_empty() {
         g.phase = Phase::Trigger;
         return resume_triggers(g);
     }

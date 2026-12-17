@@ -158,21 +158,47 @@ pub(crate) const ICE_TYPES: [&str; 11] = [
     "tracer",
 ];
 
+// Pelangi and Lycian use the same subtype mask. A host modifier belongs to
+// this installation, even before the host ice is rezzed.
+fn gained_type(g: &Game, site: crate::servers::Site, types: u16, target: &str) -> bool {
+    (types != 0
+        && ICE_TYPES
+            .iter()
+            .position(|&name| name == target)
+            .is_some_and(|i| types & (1 << i) != 0))
+        || (matches!(target, "sentry" | "barrier" | "code gate")
+            && super::hosts::attached(g, site, "chromatophores"))
+}
+
+// Use the site for queries across the board. A second copy of the ice
+// being encountered must not inherit its temporary subtypes.
+pub(crate) fn installed_type(
+    g: &Game,
+    site: crate::servers::Site,
+    ice: &crate::servers::Installed,
+    target: &str,
+) -> bool {
+    if matches(ice.id, target) {
+        return true;
+    }
+    let types = if ice.rezzed {
+        g.run
+            .as_ref()
+            .and_then(|r| r.encounter.as_ref())
+            .filter(|e| e.site == site && e.ice == ice.id)
+            .map_or(u16::from(ice.extra.lycian_types), |e| e.gained_types)
+    } else {
+        0
+    };
+    gained_type(g, site, types, target)
+}
+
 pub(crate) fn ice_type(g: &Game, ice: CardId, target: &str) -> bool {
     matches(ice, target)
         || g.run
             .as_ref()
             .and_then(|r| r.encounter.as_ref())
-            .is_some_and(|e| {
-                e.ice == ice
-                    && ((matches!(target, "sentry" | "barrier" | "code gate")
-                        && super::hosts::attached(g, e.site, "chromatophores"))
-                        || (e.gained_types != 0
-                            && ICE_TYPES
-                                .iter()
-                                .position(|&name| name == target)
-                                .is_some_and(|i| e.gained_types & (1 << i) != 0)))
-            })
+            .is_some_and(|e| e.ice == ice && gained_type(g, e.site, e.gained_types, target))
 }
 
 /// A free alternative doesn't replace the paid manual batch. Penrose can
