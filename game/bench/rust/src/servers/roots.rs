@@ -2224,14 +2224,14 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             p.restore(g);
             match choice.resolve(g, a)? {
                 yagi::Next::Choose(next) => {
-                    Prompt {
+                    let prompt = Prompt {
                         step: Step::Yagi(left, next),
                         ..p
+                    };
+                    if let yagi::Choice::Replace(site) = choice {
+                        return super::after_swap(g, site, super::AfterSwap::Yagi(prompt));
                     }
-                    .open(g);
-                    if matches!(next, yagi::Choice::Jack) {
-                        g.side = Side::Runner;
-                    }
+                    prompt.open(g);
                 }
                 yagi::Next::Grid(site) => Prompt {
                     id: g.servers.get(site).unwrap().id,

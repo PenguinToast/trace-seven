@@ -103,9 +103,6 @@ impl Prompt {
 
 fn swap(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let site = location(g).ok_or("Missing approached ice")?;
-    if site.0.starts_with("remote") && card(g.identities[0]).id == "a_teia_ip_recovery" {
-        return Err("Unsupported A Teia trigger during Mitra swap");
-    }
     let old = g.servers.get(site).ok_or("Missing Mitra ice")?;
     let prior = old.id;
     let public = old.rezzed;
@@ -137,5 +134,5 @@ fn swap(g: &mut Game, a: Action) -> Result<(), &'static str> {
         serial: g.serial,
         seen: false,
     };
-    Ok(())
+    crate::servers::after_swap(g, site, crate::servers::AfterSwap::Mitra)
 }

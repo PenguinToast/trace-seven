@@ -99,6 +99,9 @@ fn phase(key: &str) -> i16 {
 /// the timing point where that choice interrupted it. Shared with the oracle
 /// verifier so the projected timing it checks is the one a policy observes.
 pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
+    if let Some(next) = g.servers.after_swap {
+        return next.run_phase();
+    }
     if run.redirected {
         return "movement";
     }

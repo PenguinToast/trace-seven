@@ -166,9 +166,6 @@ fn swap(g: &mut Game, site: Site, hand: usize) -> Result<Option<Site>, &'static 
     {
         return Err("Unsupported Yagi-Uda Bangun trigger");
     }
-    if site.0.starts_with("remote") && card(g.identities[0]).id == "a_teia_ip_recovery" {
-        return Err("Unsupported Yagi-Uda A Teia trigger");
-    }
     let seen = r.seen_hq(hand, id);
     if current {
         // The approach pointer remains attached to the old copy until the
@@ -222,6 +219,9 @@ fn swap(g: &mut Game, site: Site, hand: usize) -> Result<Option<Site>, &'static 
     }
     let i = g.servers.iter().position(|s| s.id == site.0).unwrap();
     let grid = servers::note_root(g, i, id);
+    if grid.is_some() && crate::identity::corp(g) == "a_teia_ip_recovery" {
+        return Err("Unsupported simultaneous Yagi-Uda triggers");
+    }
     if crate::rig::resources::waits(g) {
         return Err("Unsupported Shelter before Yagi-Uda jack out");
     }

@@ -200,11 +200,6 @@ impl Prompt {
                 g.phase = Phase::Movement;
                 if let Some(i) = a.hand {
                     let site = current(g).site;
-                    if card(g.identities[0]).id == "a_teia_ip_recovery"
-                        && site.0.starts_with("remote")
-                    {
-                        return Err("Unsupported A Teia install during Tatu-Bola swap");
-                    }
                     crate::rig::hosts::edit_ice(g, site.0, &[site.2], Some(site.2));
                     let placed = g.deal.corp.hand.remove(i);
                     g.servers.installed_count += 1;
@@ -225,7 +220,7 @@ impl Prompt {
                         seen: false,
                     };
                     g.run.as_mut().unwrap().encounter = None;
-                    g.credits[0] += 4;
+                    return crate::servers::after_swap(g, site, crate::servers::AfterSwap::Tatu);
                 }
                 return Ok(());
             }

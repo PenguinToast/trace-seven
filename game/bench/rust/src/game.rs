@@ -683,6 +683,9 @@ impl Game {
         if self.phase == Phase::Identity {
             return crate::identity::resolve(self, a);
         }
+        if self.phase == Phase::Replace && self.servers.after_swap.is_some() {
+            return crate::servers::teia_replace(self, a);
+        }
         if self.phase == Phase::Replace
             && let Some(off) = self.identity.synapse
         {
