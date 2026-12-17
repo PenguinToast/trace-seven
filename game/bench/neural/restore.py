@@ -29,7 +29,8 @@ ZONES = {18: 'focus', 19: 'known_top', 20: 'known_hand', 21: 'pick_order',
 OTHER = (19, 20, 21, 23, 25, 26, 27)
 GROUPS = ('full', 'compact', 'subroutines', 'text', 'text_subroutines', 'text_substructure',
           'caption', 'previous_caption', 'prompt', 'state', 'preview', 'faces',
-          'substructure', 'other_facts', 'board_links', 'state_subroutines')
+          'substructure', 'other_facts', 'board_links', 'state_subroutines',
+          'successful_runs', 'server_history', 'root_age', 'run_history', 'funding_state')
 
 
 @dataclass(frozen=True)
@@ -104,6 +105,20 @@ def variant(frame, group):
     dest = small.copy()
     f, b, a = parts(full)
     s, board, actions = parts(dest)
+    if group in ('successful_runs', 'run_history'):
+        # Include the old model's remembered success bit as well as the
+        # current central flags. This is an input sensitivity measurement.
+        s[28:32] = f[28:32]
+    if group in ('server_history', 'run_history'):
+        servers = np.flatnonzero(board[:frame.prefix, 1] == 14)
+        board[servers, 16:19] = b[servers, 16:19]
+    if group in ('root_age', 'run_history'):
+        roots = np.flatnonzero(board[:frame.prefix, 1] == 16)
+        board[roots, 17] = b[roots, 17]
+    if group == 'funding_state':
+        s[32:38] = f[32:38]
+    if group in ('successful_runs', 'server_history', 'root_age', 'run_history', 'funding_state'):
+        return dest
     if group == 'board_links':
         # Use the full board and its own action pointers together. A student
         # that skipped passes may have no previous action yet. Zone 22 isn't
@@ -132,6 +147,10 @@ def variant(frame, group):
             # Keep print, host, position, row number, broken/fired/granted.
             # Isolate those structural messages from the effect fields.
             extra[:, 7:16] = 0
+        # V4 and V5 already include subroutine facts. Replace the existing
+        # suffix to avoid counting the same visible row twice.
+        if group != 'other_facts':
+            board = board[board[:, 1] != 24]
         board = np.concatenate((board, extra))
     row = np.concatenate((dest[:52], board.ravel(), actions.ravel(), np.full(len(board), -1, np.int16)))
     row[0] = len(board)
@@ -183,7 +202,8 @@ def run(args):
     net, _ = load(args.checkpoint, schema(2, args.runtime), 'cpu')
     net.eval().requires_grad_(False)
     data, counts = prepare(net, replay(args), args.forced_passes)
-    print(json.dumps(dict(checkpoint=source, games=args.games, profile='manual-compact-3',
+    profile = 'manual-compact-5' if args.captions else 'manual-compact-3'
+    print(json.dumps(dict(checkpoint=source, games=args.games, profile=profile,
                           forced_passes=args.forced_passes, temperature=.6, source=reference_hash(),
                           counts=counts, zones=ZONES, groups=args.groups, torch=str(torch.__version__),
                           scripts={n: digest(Path(__file__).with_name(n)) for n in
@@ -207,5 +227,6 @@ if __name__ == '__main__':
     p.add_argument('--runtime', default='node')
     p.add_argument('--forced-passes', action='store_true', help='Bypass sole Continue on compact arms only')
     p.add_argument('--groups', nargs='+', choices=GROUPS, default=GROUPS)
+    p.add_argument('--captions', action='store_true', help='Start from compact 5 instead of compact 3')
     p.set_defaults(live_ice=True)
     run(p.parse_args())

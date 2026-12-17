@@ -72,6 +72,26 @@ class RestorationTest(unittest.TestCase):
         np.testing.assert_array_equal(full, position(True))
         np.testing.assert_array_equal(small, position(False))
 
+    def test_run_history_uses_only_visible_fields_and_subroutine_replacement_is_idempotent(self):
+        full, small = position(True), position(False)
+        for row in (full, small):
+            parts(row)[1][1, 1] = 16
+        state, pieces, _ = parts(full)
+        state[28:38] = [1, 0, 1, 0, 5, 4, 3, 2, 1, 1]
+        pieces[1, 17] = 6
+        pieces[2, 16:20] = [4, 1, 2, 1]
+        frame, = frames([(full, small)])
+        rich = variant(frame, 'text_subroutines')
+        ready, = frames([(full, rich)])
+        np.testing.assert_array_equal(variant(ready, 'text_subroutines'), rich)
+        restored_state, board, _ = parts(variant(ready, 'run_history'))
+        self.assertEqual(restored_state[28:38].tolist(), [1, 0, 1, 0] + [0] * 6)
+        self.assertEqual(board[1, 17], 6)
+        self.assertEqual(board[2, 16:20].tolist(), [4, 1, 2, 0])
+        self.assertEqual(board[:, 1].tolist(), [1, 16, 14, 15, 18, 24])
+        self.assertFalse(parts(variant(ready, 'root_age'))[1][2, 16:19].any())
+        self.assertFalse(parts(variant(ready, 'server_history'))[0][28:32].any())
+
     def test_invalid_pointers_and_privileged_fields_are_rejected(self):
         for column, value in [(20, 5), (20, 3), (21, 4), (0, 3), (16, 2)]:
             full = position(True)
