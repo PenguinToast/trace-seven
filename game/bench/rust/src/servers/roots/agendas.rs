@@ -1,12 +1,16 @@
 //! Corp choices from agenda abilities that resolve during a run. A prompt
 //! remembers the attacked server even when a later effect redirects the run.
 use super::*;
+use crate::game::TriggerSubject;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Choice {
     Spend(&'static str),
     Ice(&'static str, bool, Option<usize>),
-    RezOrder([Site; 2]),
+    RezOrder {
+        targets: [Site; 2],
+        listener: Option<Site>,
+    },
     Pass(Site, bool),
 }
 
@@ -46,6 +50,53 @@ fn laboratory_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     crate::servers::after_ice_rez(g, site)?;
     if g.phase != Phase::Initiation || g.servers.rez_offer.is_some() {
         return Err("Unsupported nested Laboratory rez interrupt");
+    }
+    Ok(())
+}
+
+// Both ice are already rezzed. Each active listener, including an Echo
+// in the selected pair, matches once per target before anything resolves.
+fn laboratory_pair(g: &mut Game, p: Prompt, targets: [Site; 2]) -> Result<(), &'static str> {
+    if crate::identity::text(g, Side::Runner) == crate::rig::offers::BARRY
+        || targets
+            .iter()
+            .any(|&site| crate::rig::hosts::attached(g, site, "saci"))
+        || active(g, Some(targets[0].0), "brasilia_government_grid")
+    {
+        return Err("Unsupported grouped Laboratory rez reactions");
+    }
+    if crate::identity::text(g, Side::Corp) == "thunderbolt_armaments_peace_through_power"
+        && targets.iter().any(|&s| {
+            card(g.servers.get(s).unwrap().id)
+                .subtypes
+                .iter()
+                .any(|t| matches!(t.as_str(), "ap" | "destroyer"))
+        })
+    {
+        return Err("Unsupported grouped Laboratory Thunderbolt order");
+    }
+    let mut listeners = sources(g)
+        .filter_map(|(site, source)| {
+            matches!(
+                card(source.id).id.as_str(),
+                "working_prototype" | "cybersand_harvester"
+            )
+            .then_some(site)
+        })
+        .chain(echo_listeners(g));
+    let listener = listeners.next();
+    let printed = targets.map(|site| crate::approach::brasilia::intrinsic(g, site));
+    if listeners.next().is_some() || (listener.is_some() && printed.contains(&true)) {
+        return Err("Unsupported mixed Laboratory rez order");
+    }
+    drop(listeners);
+    if listener.is_some() || printed == [true, true] {
+        g.rig.ice_rez = Some(g.serial);
+        ask(g, p.id, p.resume, Choice::RezOrder { targets, listener });
+    } else {
+        for target in targets {
+            laboratory_rez(g, target)?;
+        }
     }
     Ok(())
 }
@@ -121,7 +172,7 @@ pub(crate) fn pass(g: &mut Game, site: Site, other: bool) -> Result<(), &'static
 
 impl Choice {
     pub(super) fn focus(self, id: CardId) -> Value {
-        if matches!(self, Self::Pass(_, true) | Self::RezOrder(_)) {
+        if matches!(self, Self::Pass(_, true) | Self::RezOrder { .. }) {
             return Value::Null;
         }
         let c = card(id);
@@ -142,13 +193,21 @@ impl Choice {
                 purpose: Some("optional"),
                 ..base
             })),
-            Self::RezOrder(sites) => out.extend(sites.map(|site| Action {
-                id: Some(g.servers.get(site).unwrap().id),
-                site: Some(site),
-                purpose: Some("order"),
-                trigger: Some("rez"),
-                ..base
-            })),
+            Self::RezOrder { targets, listener } => {
+                for target in targets {
+                    // Manual timing projects the same listener twice but
+                    // distinguishes the rezzed ice in selection order.
+                    let site = listener.unwrap_or(target);
+                    out.push(Action {
+                        id: Some(g.servers.get(site).unwrap().id),
+                        site: Some(site),
+                        trigger_subject: listener.map(|_| TriggerSubject::Server(target)),
+                        purpose: Some("order"),
+                        trigger: Some("rez"),
+                        ..base
+                    });
+                }
+            }
             Self::Ice(server, derez, skip) => {
                 out.extend(targets(g, server, derez, skip));
                 if !derez {
@@ -202,11 +261,19 @@ impl Choice {
                     }
                 }
             }
-            Self::RezOrder(sites) => {
-                let [mut first, mut second] = sites;
-                if a.site == Some(second) {
+            Self::RezOrder { targets, listener } => {
+                let [mut first, mut second] = targets;
+                let selected = match listener {
+                    Some(source) if a.site == Some(source) => match a.trigger_subject {
+                        Some(TriggerSubject::Server(s)) => Some(s),
+                        _ => None,
+                    },
+                    None if a.trigger_subject.is_none() => a.site,
+                    _ => None,
+                };
+                if selected == Some(second) {
                     std::mem::swap(&mut first, &mut second);
-                } else if a.site != Some(first) {
+                } else if selected != Some(first) {
                     return Err("Invalid Laboratory rez order");
                 }
                 laboratory_rez(g, first)?;
@@ -238,28 +305,10 @@ impl Choice {
                         g.servers.get_mut(site).unwrap().rezzed = true;
                     }
                 }
-                if !derez
-                    && let [Some(one), Some(two)] = sites
-                    && crate::identity::text(g, Side::Corp)
-                        == "thunderbolt_armaments_peace_through_power"
-                    && [one, two].into_iter().any(|s| {
-                        card(g.servers.get(s).unwrap().id)
-                            .subtypes
-                            .iter()
-                            .any(|t| matches!(t.as_str(), "ap" | "destroyer"))
-                    })
-                {
-                    return Err("Unsupported grouped Laboratory Thunderbolt order");
-                }
                 if derez {
                     g.finish_turn();
-                } else if let [Some(one), Some(two)] = sites
-                    && [one, two]
-                        .into_iter()
-                        .all(|s| crate::approach::brasilia::intrinsic(g, s))
-                {
-                    g.rig.ice_rez = Some(g.serial);
-                    ask(g, p.id, p.resume, Self::RezOrder([one, two]));
+                } else if let [Some(one), Some(two)] = sites {
+                    laboratory_pair(g, p, [one, two])?;
                 } else {
                     for site in sites.into_iter().flatten() {
                         laboratory_rez(g, site)?;
@@ -334,6 +383,63 @@ mod tests {
         play(&mut g, |a| a.kind == "select");
         assert_eq!(g.run.as_ref().unwrap().extra_rows(1), 1);
         assert_eq!((g.side, g.phase), (Side::Runner, Phase::Initiation));
+    }
+
+    #[test]
+    fn laboratory_orders_both_targets_for_one_listener_before_paying_it() {
+        for (name, power, credit) in [
+            ("working_prototype", 2, 0),
+            ("cybersand_harvester", 0, 4),
+            ("echo", 1, 0),
+        ] {
+            let mut g = ready("lightning_laboratory", "palisade", false);
+            let mut ice = g.servers.sites[0].ice[0].clone();
+            ice.instance = 2;
+            let source = if name == "echo" {
+                // Only the selected Echo is harmonic. The other reaction
+                // still appears in the menu and must not grant a counter.
+                ice.id = id(name).unwrap();
+                ("hq", true, 1)
+            } else {
+                let mut asset = ice.clone();
+                asset.instance = 3;
+                asset.id = id(name).unwrap();
+                asset.rezzed = true;
+                g.servers.sites.push(crate::servers::Server {
+                    id: "remote1",
+                    root: vec![asset],
+                    ice: Vec::new(),
+                });
+                ("remote1", false, 0)
+            };
+            g.servers.sites[0].ice.push(ice);
+            g.identity.agendas.lab.push((0, None));
+            play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+            play(&mut g, |a| a.answer == Some(true));
+            let targets = [("hq", true, 1), ("hq", true, 0)];
+            for site in targets {
+                play(&mut g, |a| a.site == Some(site));
+            }
+            let mut menu = Vec::new();
+            g.actions(&mut menu);
+            assert_eq!(menu.len(), 2);
+            let p = g.servers.get(source).unwrap();
+            assert_eq!((p.power, p.credit), (0, 0));
+            for (target, action) in targets.into_iter().zip(menu) {
+                assert_eq!(action.site, Some(source));
+                assert_eq!(action.id, id(name).ok());
+                assert_eq!(action.trigger, Some("rez"));
+                assert_eq!(action.trigger_subject, Some(TriggerSubject::Server(target)));
+                let mut branch = g.clone();
+                branch.apply(action).unwrap();
+                let p = branch.servers.get(source).unwrap();
+                assert_eq!((p.power, p.credit), (power, credit));
+                assert_eq!(
+                    (branch.side, branch.phase),
+                    (Side::Runner, Phase::Initiation)
+                );
+            }
+        }
     }
 
     #[test]

@@ -164,7 +164,12 @@ impl<'a> Session<'a> {
                 }
                 if slot.is_none() {
                     let [corp, runner] = &self.pairs[next % self.pairs.len()];
-                    let game = Game::new(&format!("{}/{}", spec.seed, next), corp, runner)?;
+                    // The slot and wire ID are local to this stream. Only
+                    // the referee's chance sequence uses the archived seed.
+                    let game = match &spec.replay_seeds {
+                        Some(seeds) => Game::new(&seeds[next], corp, runner)?,
+                        None => Game::new(&format!("{}/{}", spec.seed, next), corp, runner)?,
+                    };
                     *slot = Some(Slot {
                         deal: next,
                         game,

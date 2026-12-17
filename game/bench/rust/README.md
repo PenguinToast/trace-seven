@@ -564,3 +564,17 @@ The additional rule work covers the following interactions.
 For the next legal-play checks, use `oracle.ts --pool standard --seed port-y --start 161 --games 161 --mode random --corp-text --limit 6000` and repeat with `--pool varied --start 271 --games 271`. E47 passed 428 of the 432 games. Three games stopped explicitly and one menu differed. All four cases above and alternate trigger choices became regression tests. E48 matched all 106,285 Standard and 176,087 varied steps with no truncation. Complicated simultaneous triggers and nested abilities still require the independent referee.
 
 The cumulative random corpus from port-e through port-y checked 4,002,118 steps in 6,154 complete games and four capped prefixes. All menus, transitions and compact tensors matched through those recorded steps. All 613 designs appeared in registrations. Logged play, rez and ability selections covered 562 designs across 248,029 actions. These measures count the actions actually taken. Identities and passive effects need separate tests. A capped prefix is never a training result.
+
+### Same source, different occurrences
+
+Run `node --experimental-strip-types bench/rust/rez_order_probe.ts --verify EXE`. The ten legal lines begin at the opening hand, choose either ordering and check the return to priority. The E48 binary diverged on all ten. The correction passed 764 steps including compact 7 tensors.
+
+* When Lightning Laboratory rezzes two ice together, the same active Working Prototype can react to each. The two choices name the source and the individual ice, in selection order. Resolve both before Runner priority. Harvester and Echo are also tested in Rust. More complex mixtures of listeners require recovery.
+* A low-threat Ablative Barrier still takes part in manual ordering. Check threat when resolving the effect.
+* Echo offers an order even when the ice is not harmonic. Ordering Brasília first may derez Echo. A derezzed source no longer receives power.
+
+The verifier now compares the public target of a repeated trigger. The previous comparison could check the source while overlooking a different subject. This exposed an additional mismatch for Hiram at step 1,615 of `port-t/154` in the varied pool. Use the Runner's public discard positions for simultaneous hardware trashes. Leave a private look at R&D out of the public menu. Compact 5 through 7 still use the same observation fields and distinguish options by menu position. The expanded rule comparison checks more detail than a compact policy digest.
+
+### Archived queues for performance testing
+
+`trace7-sim replay-policy WORKLOAD SEEDS` is a provisional binary stream for the [frozen throughput benchmark](../neural/README.md#frozen-queue-benchmark). The mode must be `policy`, with the marker seed `frozen-replay`. Supply one registration pair per game. SEEDS is a separate JSON array of full deal seeds. Consecutive ordinals within a prefix must increase by one. A new prefix may start at any ordinal, without revisiting a previous prefix. This keeps the chance stream independent of queue grouping and refill order. Both training commands reject this marker and embedded seed overrides.

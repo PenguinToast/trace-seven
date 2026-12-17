@@ -98,6 +98,12 @@ impl Phase {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TriggerSubject {
+    Server(crate::servers::Site),
+    Heap(usize),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Action {
     pub kind: &'static str,
@@ -128,6 +134,8 @@ pub struct Action {
     pub sub_index: Option<u8>,
     pub boost_credits: Option<i16>,
     pub trigger: Option<&'static str>,
+    // The public target of a reaction, when two occurrences have the same source.
+    pub trigger_subject: Option<TriggerSubject>,
     pub other: Option<usize>,
     pub(crate) corp_other: Option<usize>,
     // Private permutation reference. Never packed or used as an option feature.
