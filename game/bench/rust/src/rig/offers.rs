@@ -107,6 +107,15 @@ pub(super) fn search(g: &mut Game, slot: usize) -> Result<(), &'static str> {
 }
 
 impl Offer {
+    pub(super) fn focus(self, g: &Game) -> serde_json::Value {
+        if let Source::TrashProgram(slot) = self.zone {
+            // Before paying, this is the specific installed Simulchip,
+            // including any advancement counters. Once trashed it is a print.
+            super::credits::installed_focus(g, slot)
+        } else {
+            serde_json::json!({"id":card(self.source).id})
+        }
+    }
     fn begin(self, g: &mut Game) {
         let mut menu = Vec::new();
         self.options(g, &mut menu);

@@ -100,6 +100,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         return "success";
     }
     match g.phase {
+        Phase::EncounterIce if run.encounter.is_none() => "movement",
         Phase::EncounterChoice | Phase::Break => "encounter-ice",
         Phase::Damage => g.damage.as_ref().unwrap().run_phase(),
         Phase::Replace if crate::encounter::placing(g) => "encounter-ice",
@@ -282,14 +283,7 @@ impl Encoder {
             if i == 1 {
                 other = board.len() as i16 + 1
             }
-            for id in g
-                .servers
-                .removed
-                .iter()
-                .copied()
-                .chain(g.delayed.commandment.map(|(id, _)| id))
-                .chain(g.delayed.lockdown)
-                .chain(g.resolving)
+            for id in crate::run::other_cards(g, s)
                 .chain(
                     g.identity
                         .ob

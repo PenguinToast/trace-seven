@@ -4,6 +4,7 @@ use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 use serde_json::{Value, json};
 
+pub(crate) mod baker;
 pub(crate) mod companions;
 pub(crate) mod credits;
 mod draw;
@@ -88,6 +89,7 @@ pub struct Rig {
     pub(crate) funding: Option<credits::Allocation>,
     pub(crate) spend_order: Vec<usize>,
     safecracker: Option<usize>,
+    baker: Option<&'static str>,
     hyperbaric: Option<(usize, Phase)>,
     pub(crate) first_event: Option<u32>,
     pub(crate) hardware_in_run: Option<u32>,
@@ -102,7 +104,7 @@ pub struct Rig {
     conduit_at_end: Option<usize>,
     triggers: Vec<Trigger>,
     install_triggers: Option<equipment::InstallCounters>,
-    ending_run: bool,
+    pub(crate) ending_run: bool,
     ending_turn: bool,
     upkeep: Option<usize>,
     loading_on_steal: bool,
@@ -312,8 +314,15 @@ impl Rig {
 
     pub fn limit_used(&self, p: &Installed, serial: u32) -> bool {
         match card(p.id).id.as_str() {
-            "telework_contract" | "abaasy" | "bukhgalter" | "makler" | "baker" | "stargate"
-            | "eru_ayase_pessoa" | "madani" => p.used == Some(serial),
+            "telework_contract"
+            | "abaasy"
+            | "bukhgalter"
+            | "makler"
+            | "baker"
+            | "stargate"
+            | "eru_ayase_pessoa"
+            | "madani"
+            | "hannah_wheels_pilintra" => p.used == Some(serial),
             "swift" => self.first_run_event == Some(serial),
             "pan_weave" => self.hq_success(),
             "zenit_chip_jz_2mj" => self.successful_centrals != 0,
@@ -914,7 +923,8 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             }
             "hush" => g.servers.ice_count() > 1,
             "hannah_wheels_pilintra" => {
-                if g.servers.iter().any(|s| s.id.starts_with("remote")) {
+                if p.used != Some(g.serial) && g.servers.iter().any(|s| s.id.starts_with("remote"))
+                {
                     out.push(Action {
                         ability_mode: Some("run"),
                         dynamic: Some("resource-action"),
@@ -1174,9 +1184,6 @@ pub fn pay(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         match card(p.id).id.as_str() {
             "audrey_v2" => {
-                if g.run.is_some() {
-                    return Err("Unsupported Audrey pump during run");
-                }
                 g.rig.audrey = Some((slot, g.phase));
                 g.phase = Phase::RigChoice;
                 return Ok(());
@@ -1280,8 +1287,20 @@ fn activate_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
             return Ok(());
         }
         "hannah_wheels_pilintra" if a.dynamic == Some("resource-action") => {
+            if a.ability_mode == Some("run") {
+                if p.used == Some(g.serial) || !g.servers.iter().any(|s| s.id.starts_with("remote"))
+                {
+                    return Err("Hannah needs an unused activation and a remote");
+                }
+                // Spend and refund the click before the server menu. Choosing
+                // the only remote still prompts in manual timing.
+                p.used = Some(g.serial);
+                g.rig.run_source = Some(slot);
+                g.phase = Phase::RigChoice;
+                return Ok(());
+            }
             if a.ability_mode != Some("extra-clicks") {
-                return Err("Unsupported Hannah remote run");
+                return Err("Invalid Hannah ability");
             }
             g.clicks[RUNNER] += 1;
             g.tags = g.tags.saturating_sub(1);
@@ -1433,7 +1452,10 @@ pub fn focus_id(g: &Game) -> Option<CardId> {
     if let Some((slot, _)) = g.rig.hyperbaric {
         return credits::focus_id(g, g.rig.pieces[slot].id);
     }
-    if let Some(i) = g.rig.safecracker {
+    if g.rig.baker.is_some() && !g.rig.spend_order.is_empty() {
+        return None;
+    }
+    if let Some(i) = g.rig.safecracker.or(g.rig.baker.and(g.rig.run_source)) {
         let id = g.rig.pieces[i].id;
         return if g.rig.funding.is_some() {
             credits::focus_id(g, id)
@@ -1459,7 +1481,10 @@ pub fn focus(g: &Game) -> Value {
     if let Some((slot, _)) = g.rig.hyperbaric {
         return credits::focus(g, || credits::installed_focus(g, slot));
     }
-    if let Some(i) = g.rig.safecracker {
+    if g.rig.baker.is_some() && !g.rig.spend_order.is_empty() {
+        return Value::Null;
+    }
+    if let Some(i) = g.rig.safecracker.or(g.rig.baker.and(g.rig.run_source)) {
         let target = || credits::installed_focus(g, i);
         return if g.rig.funding.is_some() {
             credits::focus(g, target)
@@ -1471,7 +1496,7 @@ pub fn focus(g: &Game) -> Value {
         return nested::focus(g);
     }
     if let Some(offer) = g.rig.offer {
-        return json!({"id":card(offer.source).id});
+        return offer.focus(g);
     }
     if let Some((id, _, _)) = g.rig.charge {
         return json!({"id":card(id).id});
@@ -1495,6 +1520,9 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
             ..Default::default()
         }));
         return;
+    }
+    if g.rig.baker.is_some() {
+        return baker::choices(g, out);
     }
     if g.rig.safecracker.is_some() {
         return safecracker::choices(g, out);
@@ -1569,17 +1597,7 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
             ..choice
         }));
     } else {
-        let any = g
-            .rig
-            .run_source
-            .is_some_and(|i| card(g.rig.pieces[i].id).id == "debbie_downtown_moreira");
-        for s in g.servers.iter().filter(|s| {
-            if any {
-                crate::identity::run_cost(g, s.id) <= g.credits[1]
-            } else {
-                available_central(g, s.id)
-            }
-        }) {
+        for s in g.servers.iter().filter(|s| resource_target(g, s.id)) {
             out.push(Action {
                 mode: Some(s.id),
                 purpose: Some("run"),
@@ -1589,12 +1607,47 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
     }
 }
 
+fn resource_target(g: &Game, server: &str) -> bool {
+    match g
+        .rig
+        .run_source
+        .map(|i| card(g.rig.pieces[i].id).id.as_str())
+    {
+        Some("hannah_wheels_pilintra") => server.starts_with("remote"),
+        Some("debbie_downtown_moreira") => crate::identity::run_cost(g, server) <= g.credits[1],
+        _ => available_central(g, server),
+    }
+}
+
+pub(crate) fn audrey_paid(g: &mut Game) -> Result<(), &'static str> {
+    let (slot, resume) = g.rig.audrey.take().ok_or("Missing Audrey activation")?;
+    // A paid window can still have a run, or even a just-passed ICE.
+    // Only the currently active encounter retains this strength change.
+    if resume == Phase::EncounterIce {
+        if g.run.as_ref().and_then(|r| r.encounter.as_ref()).is_none()
+            || g.rig
+                .pieces
+                .get(slot)
+                .is_none_or(|p| card(p.id).id != "audrey_v2")
+        {
+            return Err("Missing Audrey or encounter after grip trash");
+        }
+        crate::breakers::boost(g, slot, 3);
+    }
+    g.side = Side::Runner;
+    g.phase = resume;
+    Ok(())
+}
+
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if let Some((slot, resume)) = g.rig.hyperbaric {
         if a.kind != "choice" || a.contribution.is_none() {
             return Err("Invalid Hyperbaric payment");
         }
         return charge_hyperbaric(g, slot, resume, a.contribution);
+    }
+    if g.rig.baker.is_some() {
+        return baker::resolve(g, a);
     }
     if g.rig.safecracker.is_some() {
         return safecracker::resolve(g, a);
@@ -1628,6 +1681,9 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         g.rig.charge = None;
         g.phase = resume;
+        if resume == Phase::Trigger {
+            return resume_triggers(g);
+        }
         return Ok(());
     }
     if let Some(i) = g.rig.rehost {
@@ -1649,14 +1705,17 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if a.kind != "select" || a.purpose != Some("trash") || a.id != Some(id) {
             return Err("Invalid Audrey grip selection");
         }
-        if matches!(card(id).id.as_str(), "steelskin_scarring" | "strike_fund") {
-            return Err("Unsupported grip trash reaction to Audrey pump");
-        }
+        let heap = g.discard[RUNNER].len();
         g.discard[RUNNER].push(g.deal.runner.hand.remove(i));
-        // Outside encounters this strength boost expires immediately.
-        g.rig.audrey = None;
-        g.phase = resume;
-        return Ok(());
+        if matches!(card(id).id.as_str(), "steelskin_scarring" | "strike_fund") {
+            crate::encounter::reactions::grip_trash(
+                g,
+                heap,
+                crate::encounter::Resume::Audrey(resume),
+            );
+            return Ok(());
+        }
+        return audrey_paid(g);
     }
     if let Some(p) = g.rig.drawing {
         return p.resolve(g, a);
@@ -1680,11 +1739,15 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Ok(());
     }
     let server = a.mode.ok_or("Missing resource run target")?;
-    let debbie = card(g.rig.pieces[i].id).id == "debbie_downtown_moreira";
-    if a.purpose != Some("run") || (!debbie && !available_central(g, server)) {
+    if a.purpose != Some("run") || !resource_target(g, server) {
         return Err("Invalid resource run target");
     }
-    // initiate charges a basic click. Red Team already paid before choosing.
+    if card(g.rig.pieces[i].id).id == "hannah_wheels_pilintra"
+        && crate::identity::run_cost(g, server) > 0
+    {
+        return Err("Unsupported optional toll on Hannah run");
+    }
+    // Cancel initiate's basic click. The resource already paid its own cost.
     g.clicks[RUNNER] += 1;
     crate::run::initiate(
         g,
@@ -1701,13 +1764,20 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
 pub fn run_end(g: &mut Game) -> bool {
     if !g.rig.ending_run {
         g.rig.ending_run = true;
-        g.rig.run_source = None;
+        let source = g.rig.run_source.take();
         g.side = Side::Runner;
         if crate::identity::zahya(g) {
             g.rig.triggers.push(Trigger::Zahya);
         }
+        let failed = g
+            .run
+            .as_ref()
+            .is_some_and(|r| !r.successful && g.servers.iter().any(|s| s.id == r.server));
         for (i, p) in g.rig.pieces.iter().enumerate() {
-            if p.trash_at_run_end || (g.rig.successful_rd && card(p.id).id == "conduit") {
+            if p.trash_at_run_end
+                || (g.rig.successful_rd && card(p.id).id == "conduit")
+                || (failed && source == Some(i) && card(p.id).id == "hannah_wheels_pilintra")
+            {
                 g.rig.triggers.push(Trigger::Installed(i));
             }
         }
@@ -1766,6 +1836,9 @@ fn run_end_effect(g: &mut Game, source: Trigger) -> bool {
             return false;
         }
     };
+    if card(g.rig.pieces[i].id).id == "hannah_wheels_pilintra" {
+        return crate::identity::end_tags(g, 1);
+    }
     if g.rig.pieces[i].trash_at_run_end {
         trash_source(g, i);
         return false;
@@ -1987,7 +2060,7 @@ impl Trigger {
                 ..choice
             },
             Self::Event => Action {
-                other: Some(0),
+                other: Some(crate::run::event_slot(g)),
                 id: g.resolving,
                 ..choice
             },
@@ -2053,6 +2126,9 @@ impl Trigger {
         };
         if let Some(counters) = g.rig.install_triggers {
             return equipment::resolve_install(g, i, counters);
+        }
+        if g.rig.loading_on_steal {
+            return companions::steal_trigger(g, i);
         }
         if companions::loads(g.rig.pieces[i].id) {
             companions::trigger(g, i);
@@ -2154,8 +2230,17 @@ pub fn triggers(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub fn choice_phase(g: &Game) -> &'static str {
+    if g.rig.loading_on_steal {
+        return "breach";
+    }
+    if let Some((_, resume)) = g.rig.audrey {
+        return resume.name();
+    }
     if let Some((_, resume)) = g.rig.hyperbaric {
         return resume.name();
+    }
+    if g.rig.baker.is_some() {
+        return "approach-server";
     }
     if g.rig.safecracker.is_some() {
         return "success";
@@ -2215,7 +2300,10 @@ pub fn apply_trigger(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Ok(());
     }
     trigger.resolve(g)?;
-    if matches!(g.phase, Phase::Effect | Phase::RigChoice | Phase::Identity) {
+    if matches!(
+        g.phase,
+        Phase::Effect | Phase::RigChoice | Phase::Identity | Phase::Agenda
+    ) {
         return Ok(());
     }
     resume_triggers(g)
@@ -2224,7 +2312,10 @@ pub fn apply_trigger(g: &mut Game, a: Action) -> Result<(), &'static str> {
 pub(crate) fn resume_triggers(g: &mut Game) -> Result<(), &'static str> {
     advance_triggers(g)?;
     if !g.rig.triggers.is_empty()
-        || matches!(g.phase, Phase::Effect | Phase::RigChoice | Phase::Identity)
+        || matches!(
+            g.phase,
+            Phase::Effect | Phase::RigChoice | Phase::Identity | Phase::Agenda
+        )
     {
         return Ok(());
     }
@@ -2859,6 +2950,50 @@ mod tests {
     }
 
     #[test]
+    fn hannah_refunds_before_choosing_and_tags_only_her_own_failed_run() {
+        let mut g = game(&["hannah_wheels_pilintra"]);
+        play(&mut g, "play");
+        assert_eq!(action(&g, "ability").ability_mode, Some("extra-clicks"));
+        let mut corp = crate::menu::test_game(Side::Corp, &["regolith_mining_license"], 3, 7);
+        corp.apply(action(&corp, "play")).unwrap();
+        g.servers = corp.servers;
+        let mut basic = g.clone();
+        basic.apply(action(&basic, "run")).unwrap();
+        crate::run::finish(&mut basic);
+        assert_eq!(basic.tags, 0);
+        let clicks = g.clicks[RUNNER];
+        let start = action(&g, "ability");
+        assert_eq!(start.ability_mode, Some("run"));
+        g.apply(start).unwrap();
+        assert_eq!((g.phase, g.clicks[RUNNER]), (Phase::RigChoice, clicks));
+        assert!(g.rig.limit_used(&g.rig.pieces[0], g.serial));
+        let mut targets = Vec::new();
+        g.actions(&mut targets);
+        assert_eq!(targets.len(), 1);
+        assert_eq!(targets[0].mode, Some("remote1"));
+        g.apply(targets[0]).unwrap();
+        assert_eq!((g.phase, g.clicks[RUNNER]), (Phase::Initiation, clicks));
+        let mut won = g.clone();
+        won.run.as_mut().unwrap().successful = true;
+        crate::run::finish(&mut won);
+        assert_eq!(won.tags, 0);
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        crate::run::finish(&mut g);
+        assert_eq!((g.phase, g.side, g.tags), (Phase::Identity, Side::Corp, 1));
+        g.apply(action(&g, "choice")).unwrap();
+        assert!(g.run.is_none());
+        assert_eq!((g.phase, g.tags), (Phase::Response, 1));
+        for _ in 0..2 {
+            g.apply(action(&g, "continue")).unwrap();
+        }
+        let extra = action(&g, "ability");
+        assert_eq!(extra.ability_mode, Some("extra-clicks"));
+        g.apply(extra).unwrap();
+        assert_eq!((g.tags, g.clicks[RUNNER]), (0, clicks + 1));
+        assert!(g.rig.pieces.is_empty());
+    }
+
+    #[test]
     fn resource_action_modes_and_click_prices_are_enforced() {
         let mut g = game(&["friend_of_a_friend", "friend_of_a_friend"]);
         play(&mut g, "play");
@@ -3173,9 +3308,15 @@ mod tests {
         play(&mut g, "play");
         g.apply(action(&g, "play")).unwrap();
         let credits = g.credits;
+        g.rig.pieces[1].advancement = 1;
         g.apply(action(&g, "ability")).unwrap();
+        assert_eq!(
+            focus(&g),
+            json!({"id":"simulchip","counters":{"advancement":1}})
+        );
         assert_eq!(action(&g, "select").purpose, Some("trash"));
         g.apply(action(&g, "select")).unwrap();
+        assert_eq!(focus(&g), json!({"id":"simulchip"}));
         assert_eq!(action(&g, "select").credit_cost, Some(0));
         g.apply(action(&g, "select")).unwrap();
         assert_eq!(g.phase, Phase::Response);
@@ -3238,10 +3379,13 @@ mod tests {
         g.active = Side::Corp;
         g.clicks[0] = 2;
         g.credits[0] = 3;
+        g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
         g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
         g.apply(action(&g, "trash-resource")).unwrap();
+        assert_eq!(g.servers.clone_power, 0);
         assert_eq!(g.rig.pieces.len(), 1);
         g.apply(action(&g, "select")).unwrap();
+        assert_eq!(g.servers.clone_power, 1);
         assert!(g.rig.pieces.is_empty());
         assert_eq!(g.credits[0], 1);
         assert_eq!(g.discard[0], [id("hedge_fund").unwrap()]);

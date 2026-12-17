@@ -12,7 +12,7 @@ pub(super) fn on_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     });
     let archived = !r.root && r.server == "archives";
     if root.is_some_and(|p| p.faceup()) && card(g.identities[0]).id == crate::identity::BANGUN {
-        crate::encounter::damage(g, 2)?;
+        crate::encounter::reactions::meat(g, 2)?;
         if g.winner.is_none() {
             tags(g, 1)?;
         }
@@ -66,13 +66,13 @@ fn tags(g: &mut Game, n: u8) -> Result<(), &'static str> {
 }
 
 pub(super) fn steal_fee(g: &Game, p: &Card) -> i16 {
-    let printed = if p.id == "bellona" { 5 } else { 0 };
+    let fee = crate::servers::roots::magistrate(g) + if p.id == "bellona" { 5 } else { 0 };
     if !g
         .delayed
         .lockdown
         .is_some_and(|id| card(id).id == "napd_cordon")
     {
-        return printed;
+        return fee;
     }
     let advancement = g
         .run
@@ -80,7 +80,7 @@ pub(super) fn steal_fee(g: &Game, p: &Card) -> i16 {
         .filter(|r| r.root)
         .and_then(|r| g.servers.get((r.access_server(), false, r.slot?)))
         .map_or(0, |p| i16::from(p.advancement));
-    printed + 4 + 2 * advancement
+    fee + 4 + 2 * advancement
 }
 
 pub(super) fn extra_cost(g: &Game, p: &Card) -> bool {
@@ -136,16 +136,18 @@ pub(super) fn steal(g: &mut Game, id: CardId) -> Result<(), &'static str> {
         g.reason = Some("points");
         return Ok(());
     }
-    if crate::rig::companions::steal(g, id)?
-        || crate::corp::agendas::runner_offer(g, id)?
-        || crate::identity::tao::offer(g, Some(id))
-    {
+    if crate::rig::companions::steal(g, id)? || crate::identity::tao::offer(g, Some(id)) {
         return Ok(());
     }
     corp_reactions(g, id)
 }
 
 pub(crate) fn corp_reactions(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    // Runner steal reactions can suspend the breach for an ordering choice.
+    // A subsequent Corp agenda prompt must return to access, never to that
+    // now-empty ordering menu or a Corp scoring continuation.
+    g.phase = Phase::Access;
+    g.side = Side::Runner;
     let server = g.run.as_ref().unwrap().server;
     if crate::servers::roots::on_agenda(g, server, false)? {
         if matches!(
@@ -257,7 +259,9 @@ pub(crate) fn after_steal(g: &mut Game, id: CardId) -> Result<(), &'static str> 
     }
     if thule {
         g.run.as_mut().unwrap().stolen_focus = Some(id);
-        if g.clicks[1] >= 1 && g.credits[1] + g.run.as_ref().unwrap().credits >= 2 {
+        if g.clicks[1] >= 1
+            && crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= 2
+        {
             g.phase = Phase::AccessChoice;
             return Ok(());
         }
@@ -273,18 +277,22 @@ fn core_then_next(g: &mut Game) -> Result<(), &'static str> {
     super::next(g)
 }
 
+pub(super) fn pay_thule(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    g.phase = Phase::Funding;
+    if super::payment(g, 2, a)? {
+        return super::next(g);
+    }
+    Ok(())
+}
+
 pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let r = g.run.as_ref().unwrap();
     if r.stolen_focus.is_some() {
         if !a.answer.ok_or("Missing Thule payment decision")? {
             return core_then_next(g);
         }
-        if r.credits > 0 {
-            return Err("Unsupported Thule run-credit payment");
-        }
         g.clicks[1] -= 1;
-        g.credits[1] -= 2;
-        return super::next(g);
+        return pay_thule(g, a);
     }
     let id = r.focused(g).ok_or("Missing access choice source")?;
     let name = card(id).id.as_str();
@@ -692,6 +700,36 @@ mod tests {
             g.run.as_ref().unwrap().focused(&g),
             Some(id("hedge_fund").unwrap())
         );
+    }
+
+    #[test]
+    fn thule_can_split_run_credits_without_charging_the_click_twice() {
+        let mut g = rd(&["ontological_dependence", "hedge_fund"]);
+        g.identities[0] = id("thule_subsea_safety_below").unwrap();
+        g.resolving = Some(id("overclock").unwrap());
+        g.run.as_mut().unwrap().credits = 3;
+        choose(&mut g, 0);
+        choose(&mut g, 0);
+        assert_eq!((g.phase, g.clicks[1], g.credits[1]), (Phase::Funding, 2, 5));
+        let options = menu(&g);
+        assert_eq!(
+            options
+                .iter()
+                .map(|a| a.contribution.unwrap())
+                .collect::<Vec<_>>(),
+            [2, 1, 0]
+        );
+        for a in options {
+            let mut trial = g.clone();
+            trial.apply(a).unwrap();
+            let amount = a.contribution.unwrap();
+            let r = trial.run.as_ref().unwrap();
+            assert_eq!(
+                (trial.core, trial.clicks[1], trial.credits[1], r.credits),
+                (0, 2, 3 + amount, 3 - amount)
+            );
+            assert_eq!(r.focused(&trial), Some(id("hedge_fund").unwrap()));
+        }
     }
 
     #[test]

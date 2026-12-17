@@ -28,6 +28,10 @@ struct Report {
     different_tensors: usize,
     tensor_differences: BTreeMap<String, usize>,
     first_tensor: BTreeMap<String, Value>,
+    // At most one entry per game in each category. Distinguish repeated
+    // seeds by trace number, including alternate choices on the same deal.
+    tensor_failures: Vec<Failure>,
+    rule_failures: Vec<Failure>,
     mismatches: BTreeMap<String, usize>,
     first: BTreeMap<String, Value>,
     unsupported_reasons: BTreeMap<String, usize>,
@@ -35,6 +39,14 @@ struct Report {
     // reproducer is the seed and the last independently matched decision.
     stops: Vec<Value>,
     first_unsupported: Option<Value>,
+}
+
+#[derive(Serialize)]
+struct Failure {
+    game: usize,
+    seed: String,
+    step: usize,
+    field: String,
 }
 
 impl Report {
@@ -80,6 +92,14 @@ impl Checks<'_> {
         if *oracle == native {
             return;
         }
+        if !self.failed {
+            self.report.rule_failures.push(Failure {
+                game: self.report.games - 1,
+                seed: self.seed.to_owned(),
+                step: self.step,
+                field: field.to_owned(),
+            });
+        }
         self.failed = true;
         *self.report.mismatches.entry(field.into()).or_default() += 1;
         if !self.report.first.contains_key(field) {
@@ -89,6 +109,18 @@ impl Checks<'_> {
                     "seed":self.seed,"step":self.step,"oracle":oracle,"native":native
                 }),
             );
+        }
+    }
+
+    fn rejected(&mut self, reason: &str, action: &Value) {
+        // The native engine just advertised this exact action. An invalid
+        // payment or illegal choice is a rule error, even if apply returned Err.
+        if reason.starts_with("Unsupported ") || reason.starts_with("Unimplemented ") {
+            self.report
+                .unsupported(self.seed, self.step, reason, action);
+        } else {
+            self.compare("apply", action, json!({"error":reason}));
+            self.report.mismatched += 1;
         }
     }
 
@@ -246,14 +278,7 @@ impl Checks<'_> {
             check("tags", json!(if side.is_corp() { 0 } else { g.tags }));
             check("badPub", json!(if side.is_corp() { g.bad_pub } else { 0 }));
             check("scored", names(&g.scored[i]));
-            let other = g
-                .servers
-                .removed
-                .iter()
-                .copied()
-                .chain(g.delayed.commandment.map(|(id, _)| id))
-                .chain(g.delayed.lockdown)
-                .chain(g.resolving)
+            let other = crate::run::other_cards(g, side)
                 .chain(g.identity.ob.and_then(|o| o.held))
                 .filter(|&id| card(id).side == side)
                 .chain(g.revealed.filter(|_| !side.is_corp()))
@@ -512,6 +537,19 @@ impl Checks<'_> {
                 .tensor_differences
                 .entry(field.clone())
                 .or_default() += 1;
+            if self
+                .report
+                .tensor_failures
+                .last()
+                .is_none_or(|previous| previous.game != self.report.games - 1)
+            {
+                self.report.tensor_failures.push(Failure {
+                    game: self.report.games - 1,
+                    seed: self.seed.to_owned(),
+                    step: self.step,
+                    field: field.clone(),
+                });
+            }
             if self.report.first_tensor.len() < 32 && !self.report.first_tensor.contains_key(&field)
             {
                 self.report.first_tensor.insert(field, json!({
@@ -761,7 +799,7 @@ pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
                             t.check(&game.game, &game.actions, choice, &words, &mut check);
                         }
                         if let Err(reason) = game.apply(choice) {
-                            check.report.unsupported(seed, *step, reason, &menu[choice]);
+                            check.rejected(reason, &menu[choice]);
                             *replay = None;
                         }
                     }
@@ -860,6 +898,41 @@ mod tests {
     }
 
     #[test]
+    fn internal_rejection_is_a_mismatch_even_when_the_menu_matched() {
+        let mut report = Report::default();
+        let action = json!({"kind":"choice"});
+        for (i, reason) in [
+            "Unsupported breaker",
+            "Invalid contribution",
+            "Missing payment",
+            "Unimplemented Runner install",
+        ]
+        .iter()
+        .enumerate()
+        {
+            report.games += 1;
+            let mut check = Checks {
+                report: &mut report,
+                seed: "same",
+                step: i,
+                failed: false,
+            };
+            check.rejected(reason, &action);
+        }
+        let result = report.finish().unwrap();
+        assert_eq!(result["passed"], false);
+        assert_eq!(result["unsupported"], 2);
+        assert_eq!(result["mismatched"], 2);
+        assert_eq!(
+            result["ruleFailures"],
+            json!([
+                {"seed":"same","game":1,"step":1,"field":"apply"},
+                {"seed":"same","game":2,"step":2,"field":"apply"}
+            ])
+        );
+    }
+
+    #[test]
     fn tensor_mismatch_fails_the_gate_without_truncating_rules_or_shifting_actions() {
         let g = crate::menu::test_game(Side::Runner, &[], 4, 5);
         let menu = [Action {
@@ -892,6 +965,12 @@ mod tests {
         let result = report.finish().unwrap();
         assert_eq!(result["checkedTensors"], 3);
         assert_eq!(result["differentTensors"], 2);
+        assert_eq!(
+            result["tensorFailures"],
+            json!([
+                {"game":0, "seed":"test", "step":0, "field":"dimension.board"}
+            ])
+        );
         assert_eq!(result["mismatched"], 0);
         assert_eq!(result["coverage"], 1.0);
         assert_eq!(result["passed"], false);

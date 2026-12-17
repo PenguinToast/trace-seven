@@ -12,6 +12,10 @@ pub struct Run {
     pub position: usize,
     // Supported runs move inward only and cannot pass the same ice twice.
     pub(crate) passed_ice: usize,
+    // Unrezzed passes do not consume S-Dobrado's first or second encounter.
+    pub(crate) encounters: usize,
+    // Cards removed during a run are placed after its resolving event.
+    event_slot: Option<usize>,
     // The public run balance includes event credits. Track the temporary
     // bad-publicity portion separately for manual allocation.
     pub credits: i16,
@@ -45,6 +49,7 @@ pub struct Run {
     // Store each affected physical copy per ezaM activation. A later install
     // at the same position cannot inherit a previous piece's bonus.
     pub(crate) boosted_ice: Vec<u32>,
+    pub(crate) weakened_ice: Vec<u32>,
     pub(crate) access_lock: bool,
     amaze: bool,
     pub(crate) ending_tags: bool,
@@ -56,6 +61,7 @@ impl Run {
     }
     pub(crate) fn strength_bonus(&self, instance: u32) -> i16 {
         self.boosted_ice.iter().filter(|&&x| x == instance).count() as i16
+            - 6 * self.weakened_ice.iter().filter(|&&x| x == instance).count() as i16
     }
 
     pub(crate) fn access_server(&self) -> &'static str {
@@ -98,6 +104,46 @@ impl Run {
     }
 }
 
+pub(crate) fn event_slot(g: &Game) -> usize {
+    g.run
+        .as_ref()
+        .and_then(|r| r.event_slot)
+        .unwrap_or_else(|| {
+            g.servers
+                .removed
+                .iter()
+                .filter(|&&id| card(id).side == Side::Runner)
+                .count()
+        })
+}
+
+pub(crate) fn other_cards(g: &Game, side: Side) -> impl Iterator<Item = CardId> + '_ {
+    let removed = g
+        .servers
+        .removed
+        .iter()
+        .copied()
+        .filter(move |&id| card(id).side == side);
+    let slot = if side.is_corp() {
+        g.servers.removed.len()
+    } else {
+        event_slot(g)
+    };
+    removed
+        .clone()
+        .take(slot)
+        .chain(
+            g.delayed
+                .commandment
+                .map(|(id, _)| id)
+                .into_iter()
+                .chain(g.delayed.lockdown)
+                .chain(g.resolving)
+                .filter(move |&id| card(id).side == side),
+        )
+        .chain(removed.skip(slot))
+}
+
 pub fn initiate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let server = a.server.ok_or("Missing run target")?;
     // A basic run opts in to its printed price directly. A run originating
@@ -135,6 +181,7 @@ pub(super) fn accepted_toll(g: &mut Game, server: &'static str) -> Result<(), &'
     g.run = Some(Run {
         server,
         position,
+        event_slot: g.resolving.map(|_| event_slot(g)),
         credits: credits + i16::from(g.bad_pub),
         publicity: i16::from(g.bad_pub),
         ..Run::default()
@@ -578,11 +625,10 @@ fn remove_accessed(g: &mut Game, terminal: bool) -> Result<CardId, &'static str>
 
 fn payment(g: &mut Game, cost: i16, action: Action) -> Result<bool, &'static str> {
     use crate::rig::credits::{self, Purpose};
-    let id = g
-        .run
-        .as_ref()
-        .unwrap()
-        .focused(g)
+    let run = g.run.as_ref().unwrap();
+    let id = run
+        .stolen_focus
+        .or_else(|| run.focused(g))
         .ok_or("Missing accessed card")?;
     let purpose = if card(id).kind == Kind::Agenda {
         Purpose::Other
@@ -724,8 +770,15 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
             if tool.is_some() {
                 g.deal.draw(false, 1)?;
             }
+            // Manual timing offers the intrinsic trash trigger even if
+            // Public Access Plaza will not actually give a tag.
+            let order =
+                p.id == "public_access_plaza" && crate::identity::top::order_plaza(g, id, plaza);
             crate::identity::access_trash(g)?;
             g.archive(id, true);
+            if order {
+                return Ok(());
+            }
             if plaza && crate::identity::take_tag(g)? {
                 return Err("Unsupported simultaneous Public Access Plaza tag reaction");
             }
@@ -770,6 +823,9 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
             return crate::approach::apply(g, a);
         }
         (Phase::Funding, "choice") => {
+            if g.run.as_ref().unwrap().stolen_focus.is_some() {
+                return breach_cards::pay_thule(g, a);
+            }
             let id = g
                 .run
                 .as_ref()
@@ -817,7 +873,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 match g.phase {
                     Phase::Initiation => crate::approach::start(g),
                     Phase::Movement => g.phase = Phase::Jack,
-                    _ => breach(g)?,
+                    _ => crate::rig::baker::before_approach(g)?,
                 }
             }
         }

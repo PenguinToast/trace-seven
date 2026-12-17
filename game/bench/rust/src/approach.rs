@@ -21,7 +21,11 @@ pub(crate) fn swap_ice(g: &mut Game, first: Site, second: Site) {
 
 pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if crate::rig::hosts::attached(g, site, "hush") {
-        return Err("Unsupported suppression on rez with Hush");
+        if !crate::rig::hosts::suppressible(g.servers.get(site).ok_or("Missing rezzed ice")?.id) {
+            return Err("Unsupported suppression on rez with Hush");
+        }
+        crate::rig::hosts::saci(g, site);
+        return Ok(());
     }
     crate::rig::hosts::saci(g, site);
     let p = g.servers.get_mut(site).ok_or("Missing rezzed ice")?;
@@ -263,6 +267,12 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     crate::rig::hosts::edit_ice(g, site.0, &[site.2], None);
     let s = &mut g.servers.sites[n];
     let id = s.ice.remove(site.2).id;
+    // An Ob interrupt exposes the new board before the run ends. Only
+    // removing ICE strictly inside the current layer shifts its position.
+    let r = g.run.as_mut().unwrap();
+    if site.2 + 1 < r.position {
+        r.position -= 1;
+    }
     if n >= 3 && s.ice.is_empty() && s.root.is_empty() {
         g.servers.sites.remove(n);
     }
@@ -467,6 +477,28 @@ mod tests {
         pass(&mut g);
         pass(&mut g);
         g
+    }
+
+    #[test]
+    fn event_horizon_removes_only_inner_distance_before_ob_offer() {
+        for (slot, remaining) in [(0, 1), (1, 2)] {
+            let mut g = approach(false);
+            g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+            let mut ice = installed("event_horizon");
+            ice.rezzed = true;
+            g.servers.sites[1].ice[slot] = ice;
+            pass(&mut g);
+            let trash = menu(&g).into_iter().find(|a| a.kind == "ability").unwrap();
+            g.apply(trash).unwrap();
+            assert!(g.identity.ob.is_some());
+            assert_eq!(g.run.as_ref().unwrap().position, remaining);
+            let decline = menu(&g)
+                .into_iter()
+                .find(|a| a.answer == Some(false))
+                .unwrap();
+            g.apply(decline).unwrap();
+            assert!(g.run.is_none());
+        }
     }
 
     #[test]

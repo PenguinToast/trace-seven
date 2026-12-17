@@ -15,10 +15,12 @@ pub(crate) enum Resume {
     Access,
     Stolen(CardId),
     Upkeep,
+    Audrey(Phase),
 }
 
 #[derive(Clone, Debug)]
 enum Prompt {
+    Prevent { slot: usize, n: usize, source: Side },
     Order,
     Offer(Option<usize>),
     Sabotage(Vec<usize>),
@@ -39,6 +41,7 @@ impl Reaction {
             Resume::Fired | Resume::ThenTag => "encounter-ice",
             Resume::IceRez => "approach-ice",
             Resume::Access | Resume::Stolen(_) => "breach",
+            Resume::Audrey(phase) => phase.name(),
             _ => unreachable!(),
         }
     }
@@ -88,6 +91,7 @@ impl Reaction {
             }
             Resume::Access => return crate::run::next(g),
             Resume::Upkeep => return crate::rig::companions::resume(g),
+            Resume::Audrey(_) => return crate::rig::audrey_paid(g),
             Resume::Stolen(id) => {
                 if !crate::corp::on_steal(g, id) {
                     return crate::run::next(g);
@@ -101,8 +105,12 @@ impl Reaction {
 /// A card trashed from the grip for Mystic Maemi can react just as it can
 /// to damage. The trash itself neither deals damage nor triggers damage effects.
 pub(crate) fn upkeep_trash(g: &mut Game, heap: usize) {
+    grip_trash(g, heap, Resume::Upkeep);
+}
+
+pub(crate) fn grip_trash(g: &mut Game, heap: usize, resume: Resume) {
     Reaction {
-        resume: Resume::Upkeep,
+        resume,
         waiting: Vec::new(),
         prompt: Prompt::Offer(Some(heap)),
         delayed_clone: false,
@@ -124,13 +132,50 @@ pub(crate) fn take(
     if g.damage.is_some() {
         return Err("Unsupported nested damage");
     }
-    if g.run.is_some()
-        && g.rig
-            .pieces
-            .iter()
-            .any(|p| card(p.id).id == "airbladex_jsrf_ed")
-    {
-        return Err("Unsupported Airblade net damage prevention");
+    let prevent = g
+        .run
+        .as_ref()
+        .filter(|r| !core && !r.ended)
+        .and_then(|_| entry::airblades(g).next());
+    if let Some(slot) = prevent {
+        if matches!(resume, Resume::Unsupported) {
+            return Err("Unsupported Airblade damage continuation");
+        }
+        if entry::airblades(g).nth(1).is_some() {
+            return Err("Unsupported simultaneous Airblade damage prevention");
+        }
+        if let Resume::Stolen(id) = resume {
+            g.run.as_mut().unwrap().stolen_focus = Some(id);
+        }
+        Reaction {
+            resume,
+            waiting: Vec::new(),
+            prompt: Prompt::Prevent { slot, n, source },
+            delayed_clone: false,
+        }
+        .open(g);
+        return Ok(true);
+    }
+    suffer(g, n, core, source, resume)
+}
+
+/// Meat damage cannot be prevented by Airblade even during a run.
+pub(crate) fn meat(g: &mut Game, n: usize) -> Result<(), &'static str> {
+    if g.damage.is_some() {
+        return Err("Unsupported nested damage");
+    }
+    suffer(g, n, false, Side::Corp, Resume::Unsupported).map(|_| ())
+}
+
+fn suffer(
+    g: &mut Game,
+    n: usize,
+    core: bool,
+    source: Side,
+    resume: Resume,
+) -> Result<bool, &'static str> {
+    if n == 0 {
+        return Ok(false);
     }
     // Match.sufferDamage never samples or trashes cards for a lethal hit.
     if n > g.deal.runner.hand.len() {
@@ -194,6 +239,7 @@ fn source(g: &Game, heap: Option<usize>) -> CardId {
 
 pub(crate) fn focus(g: &Game) -> Value {
     match g.damage.as_ref().unwrap().prompt {
+        Prompt::Prevent { slot, .. } => crate::rig::credits::installed_focus(g, slot),
         Prompt::Offer(heap) => json!({"id":card(source(g, heap)).id}),
         _ => Value::Null,
     }
@@ -202,6 +248,15 @@ pub(crate) fn focus(g: &Game) -> Value {
 pub(crate) fn options(g: &Game, out: &mut Vec<Action>) {
     let state = g.damage.as_ref().unwrap();
     match &state.prompt {
+        Prompt::Prevent { slot, n, .. } => {
+            let limit = usize::from(g.rig.pieces[*slot].power.unwrap_or(0)).min(*n);
+            out.extend((0..=limit).map(|i| Action {
+                kind: "choice",
+                purpose: Some("preventDamage"),
+                contribution: Some(i as i16),
+                ..Default::default()
+            }));
+        }
         Prompt::Order => out.extend(state.waiting.iter().map(|&heap| Action {
             kind: "choice",
             purpose: Some("order"),
@@ -227,6 +282,13 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
     }
     let mut state = g.damage.take().unwrap();
     match &mut state.prompt {
+        Prompt::Prevent { slot, n, source } => {
+            let count = action.contribution.unwrap() as u16;
+            entry::spend_airblade(g, *slot, count)?;
+            if suffer(g, *n - usize::from(count), false, *source, state.resume)? {
+                return Ok(());
+            }
+        }
         Prompt::Order => {
             let i = state
                 .waiting

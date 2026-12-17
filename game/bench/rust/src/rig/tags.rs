@@ -215,6 +215,7 @@ impl Pending {
         match self {
             Self::Transfer(_) | Self::Privileged | Self::Order => "success",
             Self::Mary(_) => "breach",
+            _ if g.run.as_ref().is_some_and(|r| r.ending_tags) => "run-end",
             _ if g.servers.rez_offer.is_some() => "approach-ice",
             _ if g.run.as_ref().is_some_and(|r| r.stolen_focus.is_some()) => "breach",
             _ if g.run.as_ref().is_some_and(|r| r.encounter.is_some()) => {
@@ -283,7 +284,7 @@ impl Pending {
                         },
                         purpose: Some("order"),
                         trigger: Some("tag"),
-                        other: event.then_some(0),
+                        other: event.then(|| crate::run::event_slot(g)),
                         ..Default::default()
                     });
                 }
@@ -340,6 +341,10 @@ impl Pending {
             Self::Trash(i, n) => {
                 let id = g.deal.corp.hand.remove(a.hand.unwrap());
                 g.archive(id, false);
+                // The basic action pays each extra HQ trash cost separately.
+                if card(g.identities[0]).id == "au_co_the_gold_standard_in_clones" {
+                    g.servers.clone_power = g.servers.clone_power.saturating_add(1);
+                }
                 if n > 1 {
                     g.rig.tag = Some(Self::Trash(i, n - 1));
                 } else {

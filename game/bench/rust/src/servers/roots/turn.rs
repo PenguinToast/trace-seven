@@ -8,6 +8,12 @@ pub(super) enum Question {
     Holo,
     Move,
     Reap,
+    CashOut,
+    Predict,
+    Reveal,
+    Donor,
+    Transfer(Site),
+    Extra,
     Search,
     Operation,
     Charlotte,
@@ -89,6 +95,8 @@ pub(crate) enum AfterTrash {
     Nihilo,
     Search,
     Reap,
+    Clearinghouse(u8),
+    Idiosyncresis(u8),
 }
 
 const CLONES: &str = "au_co_the_gold_standard_in_clones";
@@ -200,6 +208,10 @@ fn collect(g: &mut Game, end: bool) -> Result<(), &'static str> {
                     | "svyatogor_excavator"
                     | "refuge_campaign"
                     | "reaper_function"
+                    | "clearinghouse"
+                    | "idiosyncresis"
+                    | "balanced_coverage"
+                    | "hearts_and_minds"
                     | "luana_campos"
                     | "charlotte_cacador"
                     | "csr_campaign"
@@ -325,6 +337,11 @@ fn reward(g: &mut Game, id: CardId, after: AfterTrash) -> Result<(), &'static st
         AfterTrash::Campaign => draw(g, 1),
         AfterTrash::Nihilo => {}
         AfterTrash::Reap => crate::encounter::damage(g, 2)?,
+        AfterTrash::Clearinghouse(n) => crate::encounter::damage(g, usize::from(n))?,
+        AfterTrash::Idiosyncresis(n) => {
+            g.credits[0] += 3 * i16::from(n);
+            g.credits[1] = (g.credits[1] - 2 * i16::from(n)).max(0);
+        }
         AfterTrash::Search => {
             if g.deal
                 .corp
@@ -431,6 +448,19 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
         "phat_gioan_baotixita" => g.servers.get_mut(s).unwrap().power += 1,
         "adrian_seis" | "the_holo_man" => ask(g, p, Question::Move),
         "reaper_function" => ask(g, p, Question::Reap),
+        "clearinghouse" | "idiosyncresis" => ask(g, p, Question::CashOut),
+        "balanced_coverage" => {
+            if !g.deal.corp.deck.is_empty() {
+                ask(g, p, Question::Predict);
+            }
+        }
+        "hearts_and_minds" => {
+            if donors(g).next().is_some() {
+                ask(g, p, Question::Donor);
+            } else {
+                extra(g, p);
+            }
+        }
         "gaslight" => ask(g, p, Question::Search),
         "csr_campaign" => ask(g, p, Question::Draw),
         "charlotte_cacador" => {
@@ -465,12 +495,105 @@ fn bare(g: &Game, site: Site) -> bool {
     g.servers.iter().any(|s| s.id == site.0 && s.ice.is_empty())
 }
 
+const TYPES: [(&str, Kind); 10] = [
+    ("agenda", Kind::Agenda),
+    ("asset", Kind::Asset),
+    ("ice", Kind::Ice),
+    ("operation", Kind::Operation),
+    ("upgrade", Kind::Upgrade),
+    ("program", Kind::Program),
+    ("resource", Kind::Resource),
+    ("hardware", Kind::Hardware),
+    ("event", Kind::Event),
+    ("identity", Kind::Identity),
+];
+
+// Check the identities of facedown cards only while resolving the Corp's
+// private prompt, never to decide whether to include this trigger in order.
+fn targets(g: &Game) -> impl Iterator<Item = (Site, CardId)> + '_ {
+    installed(g).filter(|&(site, _)| crate::servers::advanceable(g.servers.get(site).unwrap()))
+}
+
+fn donors(g: &Game) -> impl Iterator<Item = Action> + '_ {
+    let pick = Action {
+        kind: "select",
+        purpose: Some("removeAdvancement"),
+        ..Action::default()
+    };
+    installed(g)
+        .filter(|&(site, _)| {
+            g.servers.get(site).unwrap().advancement > 0
+                && targets(g).any(|(other, _)| other != site)
+        })
+        .map(move |(site, id)| Action {
+            site: Some(site),
+            id: Some(id),
+            ..pick
+        })
+        .chain(g.rig.pieces.iter().enumerate().filter_map(move |(i, p)| {
+            (p.advancement > 0 && targets(g).next().is_some()).then_some(Action {
+                rig: Some(i),
+                id: Some(p.id),
+                ..pick
+            })
+        }))
+}
+
+fn extra(g: &mut Game, p: Prompt) {
+    if bare(g, p.site.unwrap()) && targets(g).next().is_some() {
+        ask(g, p, Question::Extra);
+    }
+}
+
 pub(super) fn choices(g: &Game, p: Prompt, q: Question, out: &mut Vec<Action>) {
     let mut pick = Action {
         kind: "select",
         ..Action::default()
     };
     match q {
+        Question::Predict => {
+            out.extend(
+                TYPES
+                    .into_iter()
+                    .map(|(name, _)| name)
+                    .chain(["decline"])
+                    .map(|mode| Action {
+                        kind: "choice",
+                        mode: Some(mode),
+                        purpose: Some("mode"),
+                        ..Action::default()
+                    }),
+            );
+        }
+        Question::Donor => {
+            out.extend(donors(g));
+            out.push(Action {
+                kind: "choice",
+                mode: Some("decline"),
+                purpose: Some("removeAdvancement"),
+                ..Action::default()
+            });
+        }
+        Question::Transfer(_) | Question::Extra => {
+            pick.purpose = Some("advance");
+            for (site, id) in targets(g) {
+                if !matches!(q, Question::Transfer(from) if site == from) {
+                    out.push(Action {
+                        id: Some(id),
+                        site: Some(site),
+                        ..pick
+                    });
+                }
+            }
+            if matches!(q, Question::Extra) {
+                out.push(Action {
+                    kind: "choice",
+                    mode: Some("decline"),
+                    purpose: pick.purpose,
+                    ..Action::default()
+                });
+            }
+        }
         Question::Wall(w) => w.choices(g, out),
         Question::WallAdvance(_) => {
             for (site, id) in installed(g).filter(|(site, _)| site.1) {
@@ -600,6 +723,64 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
     let yes = a.answer == Some(true);
     p.restore(g);
     match q {
+        Question::Predict => {
+            let top = g.deal.corp.deck[0];
+            if TYPES
+                .iter()
+                .any(|&(name, kind)| Some(name) == a.mode && kind == card(top).kind)
+            {
+                // The confirmation, unlike the prediction, focuses the top
+                // card of R&D for the Corp. Do not move it before the draw.
+                ask(
+                    g,
+                    Prompt {
+                        id: top,
+                        site: None,
+                        ..p
+                    },
+                    Question::Reveal,
+                );
+            }
+        }
+        Question::Reveal if yes => {
+            if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
+                return Err("Unsupported identity reveal trigger");
+            }
+            g.credits[0] += 2;
+        }
+        Question::CashOut if yes => {
+            let site = p.site.unwrap();
+            let n = g.servers.get(site).unwrap().advancement;
+            let reward = if card(p.id).id == "clearinghouse" {
+                AfterTrash::Clearinghouse(n)
+            } else {
+                AfterTrash::Idiosyncresis(n)
+            };
+            trash(g, site, reward)?;
+        }
+        Question::Donor => {
+            if let Some(from) = a.site {
+                ask(g, p, Question::Transfer(from));
+            } else if a.rig.is_some() {
+                return Err("Unsupported Hearts and Minds transfer from the rig");
+            } else {
+                extra(g, p);
+            }
+        }
+        Question::Transfer(_) | Question::Extra => {
+            if let Some(to) = a.site {
+                let target = &mut g.servers.get_mut(to).unwrap().advancement;
+                *target = target
+                    .checked_add(1)
+                    .ok_or("Too many advancement counters")?;
+            }
+            if let Question::Transfer(from) = q {
+                let donor = g.servers.get_mut(from).unwrap();
+                donor.advancement -= 1;
+                donor.extra.spent_advancement = true;
+                extra(g, p);
+            }
+        }
         Question::Wall(w) => w.choose(g, p, a.mode.unwrap()),
         Question::WallAdvance(w) => {
             let target = g.servers.get_mut(a.site.unwrap()).unwrap();

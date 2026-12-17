@@ -52,10 +52,21 @@ pub(super) fn target(
         return Err("Invalid ice host");
     }
     let site = a.site.unwrap();
-    if card(id).id == "hush" && g.servers.get(site).unwrap().rezzed {
+    let ice = g.servers.get(site).unwrap();
+    if card(id).id == "hush" && ice.rezzed && !suppressible(ice.id) {
         return Err("Unsupported suppression of active ice");
     }
     Ok(site)
+}
+
+// Restrict suppression to printed rows and the separately handled
+// rez/pass triggers. Dynamic strength and gained rows need other hooks.
+pub(crate) fn suppressible(ice: CardId) -> bool {
+    card(ice).printed.subroutines_only
+        || matches!(
+            card(ice).id.as_str(),
+            "virtual_service_agent" | "phoneutria" | "ping" | "unsmiling_tsarevna"
+        )
 }
 
 pub(crate) fn attached(g: &Game, site: Site, name: &str) -> bool {
@@ -74,6 +85,20 @@ pub(crate) fn saci(g: &mut Game, site: Site) {
 }
 
 pub(crate) fn purge(g: &mut Game) {
+    // Strength is cached through movement. Restore just the contributions
+    // from the purged counters, preserving other encounter and run modifiers.
+    if let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut()) {
+        if let Some(p) = g.servers.get(e.site)
+            && card(p.id).id == "sandstone"
+        {
+            e.bonus += i16::from(p.extra.virus.unwrap_or(0));
+        }
+        for p in &g.rig.pieces {
+            if p.host == Some(e.site) && card(p.id).id == "chisel" {
+                e.bonus += p.virus.unwrap_or(0) as i16;
+            }
+        }
+    }
     g.rig.purge();
     for p in g.servers.sites.iter_mut().flat_map(|s| &mut s.ice) {
         if let Some(n) = &mut p.extra.virus {
@@ -208,27 +233,12 @@ pub(crate) fn encounter(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let offset = modifier(g, site);
     let e = g.run.as_mut().unwrap().encounter.as_mut().unwrap();
     e.bonus += offset;
-    let ice = e.ice;
-    let cost = i16::from(e.count);
-    let barrier = super::programs::matches(ice, "barrier") || attached(g, site, "chromatophores");
     let can_charge = g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0);
-    for p in &mut g.rig.pieces {
+    for p in &g.rig.pieces {
         if p.host != Some(site) {
             continue;
         }
-        let run = g.run.as_mut().unwrap();
         match card(p.id).id.as_str() {
-            "physarum_entangler" if !barrier && g.credits[RUNNER] + run.credits >= cost => {
-                return Err("Unsupported Physarum bypass prompt");
-            }
-            "chisel" => {
-                let e = run.encounter.as_mut().unwrap();
-                if crate::encounter::strength(e) <= 0 {
-                    return Err("Unsupported Chisel host trash");
-                }
-                *p.virus.get_or_insert(0) += 1;
-                e.bonus -= 1;
-            }
             "flux_capacitor" if can_charge => return Err("Unsupported Flux Capacitor charge"),
             "pichacao" => return Err("Unsupported Pichacao pass prompt"),
             _ => {}

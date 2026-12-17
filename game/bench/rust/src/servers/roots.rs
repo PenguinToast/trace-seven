@@ -60,6 +60,16 @@ impl Prompt {
             if matches!(q, turn::Question::Costa | turn::Question::Holo) {
                 return Value::Null;
             }
+            if matches!(q, turn::Question::Reveal) {
+                if g.side != Side::Corp {
+                    return Value::Null;
+                }
+                let mut face = json!({"id":card(self.id).id});
+                if let Some(n) = super::requirement(g, self.id) {
+                    face["advancement"] = json!(n);
+                }
+                return face;
+            }
             if self.site.is_none() && !matches!(q, turn::Question::Filter | turn::Question::Top) {
                 return json!({"id":card(self.id).id});
             }
@@ -101,6 +111,14 @@ pub(crate) fn sources(g: &Game) -> impl Iterator<Item = (Site, &Installed)> {
 
 pub(crate) fn active(g: &Game, server: Option<&str>, name: &str) -> bool {
     sources(g).any(|(site, p)| server.is_none_or(|s| s == site.0) && card(p.id).id == name)
+}
+
+pub(crate) fn magistrate(g: &Game) -> i16 {
+    if active(g, None, "magistrate_revontulet") {
+        3
+    } else {
+        0
+    }
 }
 
 pub(crate) fn grid_funds(g: &Game, server: &str) -> i16 {
@@ -204,6 +222,13 @@ pub(crate) fn rez(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static
         // Ambushes still go through supported_access. A paid ability,
         // turn-start effect or other prompt is checked at its own timing.
         "urtica_cipher"
+        | "esca"
+        | "chekist_scion"
+        | "magistrate_revontulet"
+        | "balanced_coverage"
+        | "hearts_and_minds"
+        | "clearinghouse"
+        | "idiosyncresis"
         | "byte"
         | "letheia_nisei"
         | "mercia_b4ll4rd"
@@ -1219,6 +1244,127 @@ mod tests {
     }
 
     #[test]
+    fn coverage_predicts_without_leaking_the_top_card_then_offers_a_private_reveal() {
+        let mut g = remote(&["balanced_coverage"]);
+        let credit = g.credits[0];
+        let top = id("project_ingatan").unwrap();
+        g.deal.corp.deck[0] = top;
+        g.phase = Phase::Start;
+        turn::start(&mut g).unwrap();
+        let mut miss = g.clone();
+        miss.deal.corp.deck[0] = id("palisade").unwrap();
+        assert_eq!(options(&g).len(), 11);
+        assert_eq!(options(&g), options(&miss));
+        assert_eq!(
+            g.servers.prompt.unwrap().focus(&g),
+            miss.servers.prompt.unwrap().focus(&miss)
+        );
+        answer(&mut miss, |a| a.mode == Some("agenda"));
+        assert_eq!((miss.phase, miss.credits[0]), (Phase::Response, credit));
+        answer(&mut g, |a| a.mode == Some("agenda"));
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(
+            g.servers.prompt.unwrap().focus(&g),
+            json!({"id":"project_ingatan","advancement":3})
+        );
+        assert_eq!(g.deal.corp.deck[0], top);
+        let mut decline = g.clone();
+        answer(&mut decline, |a| a.answer == Some(false));
+        answer(&mut g, |a| a.answer == Some(true));
+        assert_eq!((g.credits[0], decline.credits[0]), (credit + 2, credit));
+        assert_eq!(g.deal.corp.hand, [top]);
+        assert_eq!(g.deal.corp.hand, decline.deal.corp.hand);
+    }
+
+    #[test]
+    fn advancement_cashouts_trash_before_the_reward_and_flatline_preempts_the_draw() {
+        for name in ["clearinghouse", "idiosyncresis"] {
+            let mut g = remote(&[name]);
+            let before = g.credits[0];
+            g.deal.runner.hand = vec![id("sure_gamble").unwrap()];
+            g.credits[1] = 3;
+            g.servers.sites[3].root[0].advancement = 2;
+            g.phase = Phase::Start;
+            turn::start(&mut g).unwrap();
+            let mut decline = g.clone();
+            answer(&mut decline, |a| a.answer == Some(false));
+            assert_eq!(decline.servers.sites[3].root[0].advancement, 2);
+            assert!(decline.discard[0].is_empty());
+            assert_eq!(decline.deal.corp.hand.len(), 1);
+            answer(&mut g, |a| a.answer == Some(true));
+            assert_eq!(g.discard[0], [id(name).unwrap()]);
+            assert_eq!(g.servers.sites.len(), 3);
+            if name == "clearinghouse" {
+                assert_eq!(g.winner, Some(Side::Corp));
+                assert!(g.deal.corp.hand.is_empty());
+            } else {
+                assert_eq!(g.credits, [before + 6, 0]);
+                assert_eq!(g.deal.corp.hand.len(), 1);
+            }
+        }
+    }
+
+    #[test]
+    fn hearts_moves_a_counter_to_another_advanceable_card_before_the_bare_bonus() {
+        let mut g = remote(&["hearts_and_minds", "offworld_office", "urtica_cipher"]);
+        for _ in 0..2 {
+            g.phase = Phase::Action;
+            answer(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        }
+        g.servers.sites[4].root[0].advancement = 1;
+        g.phase = Phase::Start;
+        turn::start(&mut g).unwrap();
+        assert_eq!(options(&g)[0].purpose, Some("removeAdvancement"));
+        pick(&mut g, "select");
+        assert_eq!(options(&g).len(), 1);
+        assert_eq!(options(&g)[0].id, id("urtica_cipher").ok());
+        pick(&mut g, "select");
+        assert_eq!(options(&g).len(), 3);
+        answer(&mut g, |a| a.id == id("urtica_cipher").ok());
+        let donor = &g.servers.sites[4].root[0];
+        assert_eq!(
+            donor.projection(true, Some(Side::Runner))["counters"]["advancement"],
+            0
+        );
+        assert_eq!(g.servers.sites[5].root[0].advancement, 2);
+        assert_eq!(g.phase, Phase::Response);
+    }
+
+    #[test]
+    fn magistrate_taxes_other_servers_and_loses_credits_only_on_nonwinning_scores() {
+        let mut g = remote(&["magistrate_revontulet", "sacrifice_zone_expansion"]);
+        let mut run = g.clone();
+        run.side = Side::Runner;
+        run.active = Side::Runner;
+        run.deal.corp.deck = vec![id("bellona").unwrap()];
+        run.credits[1] = 8;
+        let mut access = crate::run::Run::default();
+        access.server = "rd";
+        access.central = 1;
+        run.run = Some(access);
+        crate::run::begin_access(&mut run).unwrap();
+        assert_eq!(options(&run)[0].credit_cost, Some(8));
+        let mut poor = run.clone();
+        poor.credits[1] = 7;
+        assert_eq!(options(&poor).len(), 1);
+        assert_eq!(options(&poor)[0].access, Some("leave"));
+        answer(&mut run, |a| a.access == Some("steal"));
+        assert_eq!(run.credits[1], 0);
+
+        g.phase = Phase::Action;
+        answer(&mut g, |a| a.server == Some("new"));
+        g.servers.sites[4].root[0].advancement = 4;
+        g.credits[1] = 2;
+        let mut winning = g.clone();
+        winning.points[0] = i16::from(g.goals[0]) - 1;
+        pick(&mut winning, "score");
+        assert_eq!(winning.winner, Some(Side::Corp));
+        assert_eq!(winning.credits[1], 2);
+        pick(&mut g, "score");
+        assert_eq!(g.credits[1], 0);
+    }
+
+    #[test]
     fn rezzing_a_derezzed_campaign_adds_to_unspent_counters() {
         let mut g = remote(&["nico_campaign"]);
         let campaign = &mut g.servers.sites[3].root[0];
@@ -1375,6 +1521,49 @@ mod tests {
         assert!(options(&single).iter().all(|a| a.mode != Some("done")));
         answer(&mut single, |a| a.mode == Some("gain"));
         assert_eq!(single.phase, Phase::Response);
+    }
+
+    #[test]
+    fn epiphany_orders_the_first_plaza_trash_then_resumes_the_breach_once() {
+        let mut g = remote(&["public_access_plaza"]);
+        g.identities[0] = id("epiphany_analytica_nations_undivided").unwrap();
+        g.points[0] = 2;
+        g.side = Side::Runner;
+        g.active = Side::Runner;
+        let mut access = crate::run::Run::default();
+        access.server = "remote1";
+        access.roots.push(0);
+        g.run = Some(access);
+        crate::run::begin_access(&mut g).unwrap();
+        let mut inert = g.clone();
+        inert.points[0] = 0;
+        answer(&mut inert, |a| a.access == Some("trash"));
+        assert_eq!(options(&inert).len(), 2);
+        answer(&mut inert, |a| a.archives == Some(0));
+        assert_eq!((inert.identity.power, inert.tags), (1, 0));
+        answer(&mut g, |a| a.access == Some("trash"));
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(crate::identity::run_phase(&g), "breach");
+        assert_eq!(
+            g.run.as_ref().unwrap().visible_access(&g),
+            id("public_access_plaza").ok()
+        );
+        assert_eq!(crate::identity::top::focus(&g), Value::Null);
+        assert_eq!((g.identity.power, g.tags), (0, 0));
+        let order = options(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].archives, Some(0));
+        assert_eq!(order[1].id, Some(g.identities[0]));
+        for a in order {
+            assert_eq!(a.trigger, Some("trash"));
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            assert_eq!((branch.identity.power, branch.tags), (1, 1));
+            assert!(branch.run.is_none());
+            assert_eq!(branch.side, Side::Runner);
+            crate::identity::access_trash(&mut branch).unwrap();
+            assert_eq!(branch.identity.power, 1);
+        }
     }
 
     #[test]

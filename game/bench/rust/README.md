@@ -214,3 +214,18 @@ No rules or tensor mismatches remained through those stops. Only 247/576 games f
 On the Gateway benchmark above with seed `rust-e12`, the reference and both native revisions matched all counts, digest 1259351100 and 110 Corp wins in 256 games. The previous build, then this build twice, then the previous build took 145, 153, 157 and 141 ms. The added checks have a measurable cost in this small sample. This build ran at 1,632–1,670 games/s (220–225k voluntary choices/s). Bun took 23.03 s (11.1 games/s and 1,500 choices/s). These were warmed in-process random games during ongoing training, without model inference.
 
 The next focused check revisited eleven games stopped by simultaneous identity and installed-card turn-start effects and five more stopped by Backstitching. Sable and installed effects now use a single sampled mark in either order. MuslihaT can interrupt either side of a credit trigger. All sixteen games reached the next decision with matching observations, nine finished, and seven stopped later on another unsupported interaction, including bypassing ice with Backstitching. These are follow-ups to the table, not additional games.
+
+### More full-timing encounters, steals and payments
+
+New cases include encounter entry and bypass order, Hush suppression, ice-dependent costs and strength, delayed or simultaneous rez and steal effects, and split payments after a steal. The verifier now retains the first rules and tensor disagreement **per game** with the trace index as well as the seed. Rejecting a listed action is a failure unless the simulator explicitly reports an unsupported or unimplemented interaction.
+
+First contact with port-h caught a missing advancement counter at a Simulchip prompt, skipped Daeg/Hermes order and a spurious timing prompt after Send a Message. An older port-d game exposed an automatic pool debit in place of a Thule funding decision. After fixes the three complete port-h games matched, including an alternate trigger order. All three Penumbral Toolkit allocations on the port-d steal matched 139-step prefixes (use `--seed port-d --pool varied --start 32 --games 1 --mode random --limit 139 --pick 134=0 --tensors`, then choices 1 and 2).
+
+| Suite | Finished Standard + varied | Cutoff | Unsupported | Matched transitions | Matched policy inputs |
+|---|---:|---:|---:|---:|---:|
+| port-e | 62 + 57 | 1 | 72 | 89,767 | 89,839 |
+| port-f | 43 + 52 | 0 | 97 | 82,868 | 82,965 |
+| port-g | 48 + 45 | 0 | 99 | 81,931 | 82,030 |
+| port-h | 49 + 46 | 0 | 97 | 73,015 | 73,112 |
+
+The same first six pools now finish 307/576, up from 247. Across all eight, 402/768 finished. The other 365 unsupported games and one cutoff are incomplete. Comparisons stop at the first unsupported action. Zero observed differences across 327,946 policy inputs do not establish full card coverage. Runner installation, play effects and rezzing are still common stopping points. All 576 unrestricted-length starter/Gateway regression games finished, the installation counts stayed at 433 and 138, and the 69 targeted payment prefixes still matched. Keep the general training and evaluation pool on TypeScript.

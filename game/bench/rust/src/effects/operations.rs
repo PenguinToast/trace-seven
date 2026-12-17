@@ -56,6 +56,30 @@ fn threat(g: &Game) -> bool {
     g.points[0].max(g.points[1]) >= 3
 }
 
+// The first two tags resolve together. Reality Plus can make the bonus
+// affordable during that reaction, before the terminal operation ends.
+pub(crate) fn after_operation_tag(g: &mut Game) {
+    if g.resolving.is_some_and(|id| card(id).id == "oppo_research")
+        && g.effect.mode.is_none()
+        && threat(g)
+        && g.credits[0] >= 5
+    {
+        g.effect.mode = Some("bonus");
+        g.phase = Phase::Effect;
+    } else {
+        finish(g);
+    }
+}
+
+fn oppo_tags(g: &mut Game) -> Result<(), &'static str> {
+    let interrupted = crate::identity::take_tag(g)?;
+    g.tags += 1;
+    if !interrupted {
+        after_operation_tag(g);
+    }
+    Ok(())
+}
+
 pub(super) fn shuffle(g: &mut Game) {
     if let Some(s) = &mut g.samples {
         s.extend((2..=g.deal.corp.deck.len()).rev());
@@ -204,14 +228,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             {
                 return Err("Unsupported simultaneous terminal operation triggers");
             }
-            if threat(g) && g.credits[0] >= 5 {
-                return Err("Unsupported Oppo Research extra tags");
-            }
-            let interrupted = crate::identity::take_tag(g)?;
-            g.tags += 1;
-            if interrupted {
-                return Ok(());
-            }
+            return oppo_tags(g);
         }
         "pivot" => {
             if threat(g) {
@@ -447,12 +464,13 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
         ..Default::default()
     };
     match name {
-        "measured_response" | "active_policing" | "sudden_commandment"
+        "measured_response" | "active_policing" | "sudden_commandment" | "oppo_research"
             if name == "measured_response" || g.effect.mode == Some("bonus") =>
         {
             out.extend([true, false].map(|answer| Action {
                 kind: "choice",
                 answer: Some(answer),
+                purpose: (name == "oppo_research").then_some("optional"),
                 ..Default::default()
             }));
         }
@@ -680,6 +698,12 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
 pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'static str> {
     match name {
         "scapenet" => return contest::resolve(g, a),
+        "oppo_research" => {
+            if a.answer == Some(true) {
+                g.credits[0] -= 5;
+                return oppo_tags(g);
+            }
+        }
         "sudden_commandment" | "active_policing" if g.effect.mode == Some("bonus") => {
             if a.answer == Some(true) {
                 if name == "active_policing" {

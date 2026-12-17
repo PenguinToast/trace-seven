@@ -220,49 +220,36 @@ pub(super) fn host(g: &mut Game, a: Action) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub fn encounter_start(g: &Game, ice: CardId) -> Result<(), &'static str> {
+/// Match on-encounter triggers in rig order. Optional costs are checked
+/// only when the Runner resolves each trigger, after any strength changes.
+pub fn encounter_start(g: &Game, ice: CardId) -> Vec<usize> {
+    let site = g
+        .run
+        .as_ref()
+        .and_then(|r| r.encounter.as_ref())
+        .map(|e| e.site);
     let tags = &card(ice).subtypes;
-    for p in &g.rig.pieces {
+    let mut matches = Vec::new();
+    for (i, p) in g.rig.pieces.iter().enumerate() {
         match card(p.id).id.as_str() {
-            "airbladex_jsrf_ed" => return Err("Unsupported Airblade encounter prevention"),
-            "fransofia_ward" if g.credits[0] >= 15 => {
-                return Err("Unsupported Fransofia Ward encounter bypass");
-            }
-            "curupira" if p.power.unwrap_or(0) >= 3 && programs::ice_type(g, ice, "barrier") => {
-                return Err("Unsupported Curupira bypass choice");
-            }
-            "malandragem"
-                if g.points.iter().any(|&n| n >= 4)
-                    || g.run
-                        .as_ref()
-                        .and_then(|r| r.encounter.as_ref())
-                        .filter(|e| e.ice == ice)
-                        .is_none_or(|e| crate::encounter::strength(e) <= 3) =>
-            {
-                return Err("Unsupported Malandragem bypass choice");
-            }
+            "devil_charm" | "malandragem" => {}
+            "chisel" | "physarum_entangler" if site.is_some() && p.host == site => {}
+            "fransofia_ward" if g.credits[0] >= 15 => {}
+            "curupira" if programs::ice_type(g, ice, "barrier") => {}
+            "afterimage" if p.used != Some(g.serial) && programs::ice_type(g, ice, "sentry") => {}
             "laser_pointer"
                 if tags
                     .iter()
-                    .any(|s| matches!(s.as_str(), "ap" | "destroyer" | "observer")) =>
-            {
-                return Err("Unsupported Laser Pointer bypass choice");
-            }
+                    .any(|s| matches!(s.as_str(), "ap" | "destroyer" | "observer")) => {}
             "backstitching"
                 if g.run
                     .as_ref()
-                    .is_some_and(|r| Some(r.server) == g.identity.mark) =>
-            {
-                return Err("Unsupported Backstitching encounter bypass");
-            }
-            "devil_charm" => return Err("Unsupported Devil Charm encounter choice"),
-            "arruaceiras_crew" => {
-                return Err("Unsupported paid encounter effect");
-            }
-            _ => {}
+                    .is_some_and(|r| Some(r.server) == g.identity.mark) => {}
+            _ => continue,
         }
+        matches.push(i);
     }
-    Ok(())
+    matches
 }
 
 /// A card in the play area is still being paid for until payment completes.
@@ -317,8 +304,11 @@ pub fn before_action(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 "marrow" if a.kind == "score" => {
                     return Err("Unsupported Marrow sabotage on score");
                 }
-                "daeg_first_net_cat" if g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0) => {
-                    return Err("Unsupported Daeg charge on score or steal");
+                "daeg_first_net_cat"
+                    if a.kind == "score"
+                        && g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0) =>
+                {
+                    return Err("Unsupported Daeg charge on score");
                 }
                 _ => {}
             }

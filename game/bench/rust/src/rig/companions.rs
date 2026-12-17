@@ -9,36 +9,53 @@ pub(super) fn loads(id: CardId) -> bool {
     )
 }
 
-/// Called after the win check. Keep the accessed agenda visible during
-/// Runner ordering and resume the Corp's reactions once all credits land.
+/// Snapshot all installed Runner steal reactions after the win check. Manual
+/// timing keeps a trigger that currently has no target. An earlier ability
+/// can make it usable, so ask for the order before checking each effect.
 pub(crate) fn steal(g: &mut Game, id: CardId) -> Result<bool, &'static str> {
-    if !g.rig.pieces.iter().any(|p| loads(p.id)) {
+    let reacts = |id| {
+        loads(id)
+            || matches!(
+                card(id).id.as_str(),
+                "hermes" | "pantograph" | "daeg_first_net_cat"
+            )
+    };
+    if !g.rig.pieces.iter().any(|p| reacts(p.id)) {
         return Ok(false);
     }
     if !g.rig.triggers.is_empty()
-        || g.rig.pieces.iter().any(|p| {
-            matches!(
-                card(p.id).id.as_str(),
-                "hermes" | "pantograph" | "daeg_first_net_cat"
-            )
-        })
+        || g.rig.loading_on_steal
         || card(g.identities[RUNNER]).id == "tao_salonga_telepresence_magician"
             && g.servers.ice_count() >= 2
     {
-        return Err("Unsupported simultaneous Companion and other steal triggers");
+        return Err("Unsupported overlapping Runner identity or nested steal triggers");
     }
     for (slot, p) in g.rig.pieces.iter().enumerate() {
-        if loads(p.id) {
+        if reacts(p.id) {
             g.rig.triggers.push(Trigger::Installed(slot));
         }
     }
-    let order = g.rig.triggers.len() > 1;
-    if order {
-        g.run.as_mut().ok_or("Missing steal run")?.stolen_focus = Some(id);
-        g.rig.loading_on_steal = true;
+    g.run.as_mut().ok_or("Missing steal run")?.stolen_focus = Some(id);
+    g.rig.loading_on_steal = true;
+    g.side = Side::Runner;
+    g.phase = Phase::Trigger;
+    super::resume_triggers(g)?;
+    Ok(true)
+}
+
+pub(super) fn steal_trigger(g: &mut Game, slot: usize) -> Result<(), &'static str> {
+    let source = g.rig.pieces[slot].id;
+    if loads(source) {
+        g.rig.pieces[slot].credit += 1;
+    } else if card(source).id == "daeg_first_net_cat" {
+        if g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0) {
+            g.rig.charge = Some((source, Phase::Trigger, true));
+            g.phase = Phase::RigChoice;
+        }
+    } else {
+        crate::corp::agendas::runner_offer(g, slot)?;
     }
-    super::advance_triggers(g)?;
-    Ok(order)
+    Ok(())
 }
 
 pub(super) fn trigger(g: &mut Game, slot: usize) {
@@ -154,6 +171,68 @@ mod tests {
             }
         }
         g
+    }
+
+    fn steal_from_rd(g: &mut Game) {
+        g.deal.corp.deck = vec![id("off_the_books").unwrap()];
+        pick(g, |a| a.kind == "run" && a.server == Some("rd"));
+        for _ in 0..7 {
+            pick(g, |a| a.kind == "continue");
+        }
+        pick(g, |a| a.access == Some("steal"));
+        assert_eq!(g.phase, Phase::Trigger);
+        assert_eq!(crate::rig::trigger_phase(g), "breach");
+    }
+
+    #[test]
+    fn daeg_and_hermes_suspend_and_resume_each_other_in_both_orders() {
+        for order in [[0, 1], [1, 0]] {
+            let mut g = installed(&["daeg_first_net_cat", "hermes", "dr_nuka_vrolyck"]);
+            let mut corp = crate::menu::test_game(Side::Corp, &["tithe"], 3, 8);
+            pick(&mut corp, |a| a.kind == "play" && a.server == Some("hq"));
+            g.servers = corp.servers;
+            let hq = g.deal.corp.hand.len();
+            steal_from_rd(&mut g);
+            pick(&mut g, |a| {
+                a.trigger == Some("steal") && a.rig == Some(order[0])
+            });
+            for source in order {
+                if source == 0 {
+                    assert_eq!(g.phase, Phase::RigChoice);
+                    assert_eq!(crate::rig::choice_phase(&g), "breach");
+                    pick(&mut g, |a| a.kind == "select" && a.rig == Some(2));
+                } else {
+                    assert_eq!(g.phase, Phase::Agenda);
+                    pick(&mut g, |a| {
+                        a.site == Some(("hq", true, 0)) && a.id.is_none()
+                    });
+                }
+            }
+            assert_eq!(g.rig.pieces[2].power, Some(3));
+            assert_eq!(g.deal.corp.hand.len(), hq + 1);
+            assert_eq!(g.deal.corp.hand[hq], id("tithe").unwrap());
+            assert!(g.run.is_none() && g.servers.agenda.is_none());
+            assert_eq!(g.phase, Phase::Response);
+        }
+    }
+
+    #[test]
+    fn pantograph_can_create_a_target_for_a_previously_unavailable_daeg() {
+        for first in [0, 1] {
+            let mut g = installed(&["daeg_first_net_cat", "pantograph"]);
+            g.deal.runner.hand.push(id("dr_nuka_vrolyck").unwrap());
+            steal_from_rd(&mut g);
+            pick(&mut g, |a| {
+                a.trigger == Some("steal") && a.rig == Some(first)
+            });
+            pick(&mut g, |a| a.hand == Some(0));
+            if first == 1 {
+                pick(&mut g, |a| a.kind == "select" && a.rig == Some(2));
+            }
+            assert_eq!(g.rig.pieces[2].power, Some(2 + first as u16));
+            assert!(g.run.is_none() && g.rig.triggers.is_empty());
+            assert_eq!(g.phase, Phase::Response);
+        }
     }
 
     #[test]

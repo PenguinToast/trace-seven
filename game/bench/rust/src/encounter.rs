@@ -5,6 +5,7 @@ use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 use crate::servers::{Installed, Site};
 use serde_json::{Value, json};
+mod entry;
 pub(crate) mod reactions;
 pub(crate) use reactions::{Reaction, Resume, take};
 
@@ -25,6 +26,8 @@ pub struct Encounter {
 #[derive(Clone, Debug)]
 enum Pending {
     None,
+    Entry(Box<entry::Queue>),
+    Weaken,
     Funding,
     Trace(u8, Option<i16>),
     TrashProgram,
@@ -117,6 +120,7 @@ fn overlay(e: &Encounter, face: &mut Value) {
 pub fn focus(g: &Game) -> Value {
     let e = current(g);
     match &e.pending {
+        Pending::Entry(q) => return q.focus(g),
         Pending::InspectTop => {
             let id = g.deal.corp.deck[0];
             let mut face = json!({"id":card(id).id});
@@ -161,31 +165,18 @@ pub fn focus(g: &Game) -> Value {
 }
 
 pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
-    if g.resolving.is_some_and(|id| card(id).id == "s_dobrado") {
-        return Err("Unsupported S-Dobrado encounter bypass");
-    }
     let ice = g.servers.get(site).ok_or("Missing encountered ice")?.id;
     let name = card(ice).id.as_str();
-    if name == "sandstone" {
-        let p = g.servers.get_mut(site).unwrap();
-        let n = p.extra.virus.get_or_insert(0);
-        *n = n.checked_add(1).ok_or("Too many virus counters")?;
-    }
     let p = g.servers.get(site).unwrap();
-    let advance = name == "syailendra" && p.advancement >= 3;
-    let drain = name == "mestnichestvo" && p.advancement > 0;
     let count = match name {
         "winchester" if site.0 == "hq" => 3,
-        "jaguarundi" if g.points.iter().any(|&n| n >= 4) => {
-            return Err("Unsupported Jaguarundi threat click or tag");
-        }
         "envelopment" => 1 + p.power,
-        "starlit_knight" if g.points.iter().any(|&n| n >= 4) => 2u8.saturating_add(g.tags),
         _ => card(ice).printed.rows,
     };
     if count == 0 || count > 7 {
         return Err("Unsupported number of ice subroutines");
     }
+    g.run.as_mut().unwrap().encounters += 1;
     g.run.as_mut().unwrap().encounter = Some(Encounter {
         site,
         ice,
@@ -219,56 +210,16 @@ pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
             } else {
                 0
             },
-        pending: if drain {
-            Pending::Drain
-        } else if advance {
-            Pending::Advance
-        } else {
-            Pending::None
-        },
+        pending: Pending::None,
     });
     crate::rig::hosts::encounter(g, site)?;
-    crate::rig::encounter_start(g, ice)?;
     g.side = Side::Runner;
     g.passed = false;
-    g.phase = if advance || drain {
-        g.side = Side::Corp;
-        Phase::EncounterChoice
-    } else if name == "funhouse" {
-        Phase::EncounterChoice
-    } else {
-        Phase::EncounterIce
-    };
-    offer_afterimage(g)?;
-    Ok(())
+    entry::begin(g)
 }
 
-fn offer_afterimage(g: &mut Game) -> Result<(), &'static str> {
-    use crate::rig::{credits, programs};
-    let Some(i) = g
-        .rig
-        .pieces
-        .iter()
-        .position(|p| card(p.id).id == "afterimage" && p.used != Some(g.serial))
-    else {
-        return Ok(());
-    };
-    if !programs::ice_type(g, current(g).ice, "sentry")
-        || credits::money(g, credits::Purpose::StealthProgram) < 2
-    {
-        return Ok(());
-    }
-    if g.phase != Phase::EncounterIce
-        || g.rig.pieces.iter().enumerate().any(|(j, p)| {
-            (j != i && p.id == g.rig.pieces[i].id && p.used != Some(g.serial))
-                || (p.host == Some(current(g).site) && card(p.id).id == "chisel")
-        })
-    {
-        return Err("Unsupported simultaneous Afterimage encounter triggers");
-    }
-    g.rig.pending_break = Some(crate::breakers::PendingBreak::Bypass(i));
-    g.phase = Phase::Break;
-    Ok(())
+pub(crate) fn declined_bypass(g: &mut Game) -> Result<(), &'static str> {
+    entry::take_queue(g)?.advance(g)
 }
 
 fn toll(g: &Game) -> i16 {
@@ -399,6 +350,10 @@ fn program_target(g: &Game, id: CardId) -> bool {
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
     if g.phase == Phase::EncounterChoice {
+        if let Pending::Entry(q) = &current(g).pending {
+            q.options(g, out);
+            return;
+        }
         if matches!(current(g).pending, Pending::Trace(..)) {
             out.extend((0..=g.credits[g.side as usize]).map(|n| Action {
                 kind: "choice",
@@ -471,7 +426,9 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         }
         return;
     }
-    if g.side == Side::Runner {
+    if g.side == Side::Runner && g.run.as_ref().unwrap().encounter.is_none() {
+        crate::rig::priority(g, out);
+    } else if g.side == Side::Runner {
         crate::rig::arissana(g, out);
         crate::breakers::options(g, out);
     } else {
@@ -1122,7 +1079,7 @@ pub(crate) fn after_bypass(g: &mut Game) -> Result<(), &'static str> {
                 .iter()
                 .any(|&id| card(id).id == "jeitinho" && crate::rig::can_install(g, id)))
     {
-        return Err("Unsupported reaction to Afterimage bypass");
+        return Err("Unsupported reaction to ice bypass");
     }
     pass_effects(g)
 }
@@ -1147,7 +1104,10 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
                 .is_some_and(|p| card(p.id).subtypes.iter().any(|s| s == "decoder"));
     // A pass trigger resolves during movement, after encounter boosts expire.
     passed(g);
-    if pass_tag && crate::identity::take_tag(g)? {
+    if pass_tag
+        && !crate::rig::hosts::attached(g, current(g).site, "hush")
+        && crate::identity::take_tag(g)?
+    {
         current_mut(g).pending = Pending::PassTag;
     }
     Ok(())
@@ -1263,10 +1223,50 @@ fn pay(g: &mut Game, n: Option<i16>) -> Result<(), &'static str> {
     resolve(g)
 }
 
+/// Arruaceiras Crew takes its tag as a cost. Resolve any tag reactions
+/// before the reduction, which lasts only until the end of this encounter.
+pub(crate) fn crew(g: &mut Game, slot: usize, weaken: bool) -> Result<(), &'static str> {
+    if weaken {
+        g.rig.pieces[slot].used = Some(g.serial);
+        current_mut(g).pending = Pending::Weaken;
+        if crate::identity::take_tag(g)? {
+            return Ok(());
+        }
+        return after_tag(g);
+    }
+    use crate::rig::{self, credits};
+    let site = current(g).site;
+    if g.run.as_ref().unwrap().credits > 0 || credits::installed(g, credits::Purpose::Other) > 0 {
+        return Err("Unsupported Arruaceiras Crew payment choice");
+    }
+    if card(current(g).ice).id == "kessleroid"
+        || g.rig.pieces.iter().any(|p| p.host == Some(site))
+        || g.servers.iter().any(|s| {
+            s.id == site.0 && s.root.is_empty() && s.ice.len() == 1 && s.id.starts_with("remote")
+        })
+    {
+        return Err("Unsupported Crew trash of protected, hosting or last remote ice");
+    }
+    g.credits[1] -= 2;
+    rig::trash_source(g, slot);
+    crate::breakers::pass_ice(g);
+    g.run.as_mut().unwrap().encounter = None;
+    rig::hosts::edit_ice(g, site.0, &[site.2], None);
+    let s = g.servers.sites.iter_mut().find(|s| s.id == site.0).unwrap();
+    let p = s.ice.remove(site.2);
+    g.archive(p.id, true);
+    g.rig.trashed = true;
+    crate::identity::access_trash(g)
+}
+
 /// Funhouse's entry tag precedes priority. A later tag from a fired
 /// subroutine resumes the firing sequence without opening priority twice.
 pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
     g.side = Side::Runner;
+    if matches!(current(g).pending, Pending::Weaken) {
+        current_mut(g).pending = Pending::None;
+        current_mut(g).reduction += 2;
+    }
     if matches!(current(g).pending, Pending::PassTag) {
         current_mut(g).pending = Pending::None;
         g.phase = Phase::Movement;
@@ -1281,6 +1281,9 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
 }
 
 fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if matches!(current(g).pending, Pending::Entry(_)) {
+        return entry::take_queue(g)?.choose(g, a);
+    }
     if let Pending::Trace(i, corp) = current(g).pending {
         let spend = a.contribution.ok_or("Missing trace bid")?;
         let credits = &mut g.credits[g.side as usize];
@@ -1418,7 +1421,11 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return choose(g, a);
     }
     if a.kind != "continue" {
-        crate::breakers::apply(g, a)?;
+        if g.run.as_ref().unwrap().encounter.is_none() {
+            crate::rig::pay(g, a)?;
+        } else {
+            crate::breakers::apply(g, a)?;
+        }
         g.passed = false;
         return Ok(());
     }
@@ -1429,6 +1436,11 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     g.side = Side::Runner;
     g.passed = false;
+    if g.run.as_ref().unwrap().encounter.is_none() {
+        // The paid window still has to close. A trashed ice is never passed.
+        g.phase = Phase::Movement;
+        return Ok(());
+    }
     resolve(g)
 }
 
@@ -1448,7 +1460,7 @@ mod tests {
             .unwrap();
     }
 
-    fn encounter(name: &str, grip: &[&str]) -> Game {
+    fn before_run(name: &str, grip: &[&str]) -> Game {
         let mut g = crate::menu::test_game(Side::Runner, grip, 4, 10);
         g.servers.sites[0].ice.push(Installed {
             instance: 1,
@@ -1462,6 +1474,10 @@ mod tests {
             serial: 1,
             seen: false,
         });
+        g
+    }
+
+    fn begin(mut g: Game) -> Game {
         g.apply(
             menu(&g)
                 .into_iter()
@@ -1476,10 +1492,206 @@ mod tests {
         g
     }
 
+    fn encounter(name: &str, grip: &[&str]) -> Game {
+        begin(before_run(name, grip))
+    }
+
+    fn equipped(name: &str, rig: &[&str]) -> Game {
+        let mut g = before_run(name, rig);
+        for _ in rig {
+            g.apply(menu(&g).into_iter().find(|a| a.kind == "play").unwrap())
+                .unwrap();
+            if g.phase == Phase::Program {
+                g.apply(menu(&g).into_iter().find(|a| a.kind == "choice").unwrap())
+                    .unwrap();
+            }
+            pass(&mut g);
+            pass(&mut g);
+        }
+        g
+    }
+
     fn fire(g: &mut Game) {
         assert_eq!((g.phase, g.side), (Phase::EncounterIce, Side::Runner));
         pass(g);
         pass(g);
+    }
+
+    #[test]
+    fn devil_charm_rebases_rig_order_and_can_enable_an_initially_unavailable_bypass() {
+        let mut g = begin(equipped("sandstone", &["devil_charm", "malandragem"]));
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(
+            (order[0].trigger, order[0].rig),
+            (Some("encounter"), Some(0))
+        );
+        assert_eq!(order[1].rig, Some(1));
+        let mut reverse = g.clone();
+        reverse.apply(order[1]).unwrap();
+        assert_eq!(focus(&reverse)["id"], "devil_charm");
+        reverse.apply(menu(&reverse)[0]).unwrap();
+        assert_eq!(reverse.phase, Phase::EncounterIce);
+        assert_eq!(strength(current(&reverse)), -1);
+        crate::rig::purge(&mut reverse);
+        assert_eq!(strength(current(&reverse)), 0);
+        g.apply(order[0]).unwrap();
+        assert_eq!(menu(&g)[0].purpose, None);
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!(focus(&g)["id"], "malandragem");
+        assert_eq!(menu(&g)[1].mode, Some("spend"));
+        g.apply(menu(&g)[1]).unwrap();
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(strength(current(&g)), 0);
+        assert_eq!(g.servers.sites[0].ice[0].extra.virus, None);
+        assert_eq!(g.servers.removed, [id("devil_charm").unwrap()]);
+        assert_eq!(g.rig.pieces[0].power, Some(1));
+        assert_eq!(g.rig.pieces[0].used, Some(g.serial));
+        assert_eq!(g.run.as_ref().unwrap().strength_bonus(2), 0);
+    }
+
+    #[test]
+    fn airblade_interrupt_only_protects_the_intrinsic_instruction() {
+        let mut g = begin(equipped("funhouse", &["airbladex_jsrf_ed"]));
+        assert_eq!(focus(&g)["counters"]["power"], 3);
+        let mut decline = g.clone();
+        decline.apply(menu(&decline)[1]).unwrap();
+        assert_eq!(focus(&decline)["id"], "funhouse");
+        assert_eq!(decline.rig.pieces[0].power, Some(3));
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!((g.phase, g.tags), (Phase::EncounterIce, 0));
+        assert_eq!(g.rig.pieces[0].power, Some(2));
+        fire(&mut g);
+        assert_eq!(g.phase, Phase::EncounterChoice);
+        assert_eq!(focus(&g)["id"], "funhouse");
+    }
+
+    #[test]
+    fn airblade_prevents_before_flatline_and_resumes_remaining_subroutines() {
+        let mut g = equipped("tithe", &["airbladex_jsrf_ed"]);
+        g.rig.pieces[0].power = Some(1);
+        let mut g = begin(g);
+        let before = g.credits[0];
+        fire(&mut g);
+        assert_eq!(g.phase, Phase::Damage);
+        let options = menu(&g);
+        assert_eq!(
+            (options[0].purpose, options[1].contribution),
+            (Some("preventDamage"), Some(1))
+        );
+        let mut decline = g.clone();
+        decline.apply(options[0]).unwrap();
+        assert_eq!(decline.winner, Some(Side::Corp));
+        g.apply(options[1]).unwrap();
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.credits[0], before + 1);
+        assert_eq!(g.discard[1], [id("airbladex_jsrf_ed").unwrap()]);
+        assert_eq!(g.samples.unwrap(), Vec::<usize>::new());
+    }
+
+    #[test]
+    fn backstitching_only_on_the_mark_closes_later_ice_and_interrupt_queues() {
+        let mut g = equipped("sandstone", &["backstitching", "airbladex_jsrf_ed"]);
+        g.identity.mark = Some("rd");
+        let off_mark = begin(g.clone());
+        assert_eq!(focus(&off_mark)["id"], "airbladex_jsrf_ed");
+        g.identity.mark = Some("hq");
+        let mut g = begin(g);
+        assert_eq!(focus(&g)["id"], "backstitching");
+        assert_eq!(menu(&g)[0].purpose, Some("optional"));
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.rig.pieces[0].power, Some(3));
+        assert_eq!(g.discard[1], [id("backstitching").unwrap()]);
+        assert_eq!(g.servers.sites[0].ice[0].extra.virus, None);
+    }
+
+    #[test]
+    fn physarum_funds_each_subroutine_before_bypass_and_resumes_if_declined() {
+        let mut g = before_run("funhouse", &["physarum_entangler"]);
+        g.apply(menu(&g).into_iter().find(|a| a.kind == "play").unwrap())
+            .unwrap();
+        g.apply(menu(&g).into_iter().find(|a| a.kind == "select").unwrap())
+            .unwrap();
+        if g.phase == Phase::Program {
+            g.apply(menu(&g).into_iter().find(|a| a.kind == "choice").unwrap())
+                .unwrap();
+        }
+        pass(&mut g);
+        pass(&mut g);
+        let mut g = begin(g);
+        let pool = g.credits[1];
+        assert_eq!(g.phase, Phase::Break);
+        let mut declined = g.clone();
+        declined.apply(menu(&declined)[1]).unwrap();
+        assert_eq!(focus(&declined)["id"], "funhouse");
+        assert_eq!(declined.credits[1], pool);
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.credits[1], pool - i16::from(current(&g).count));
+        assert_eq!(current(&g).fired, 0);
+        assert_eq!(g.rig.pieces[0].used, None);
+    }
+
+    #[test]
+    fn crew_trash_closes_priority_without_firing_or_passing_the_ice() {
+        let mut g = begin(equipped("palisade", &["arruaceiras_crew"]));
+        let pool = g.credits[1];
+        let weaken = menu(&g)[0];
+        assert_eq!(weaken.ability_mode, Some("weaken"));
+        g.apply(weaken).unwrap();
+        assert_eq!(g.tags, 1);
+        let trash = menu(&g)[0];
+        assert_eq!(trash.ability_mode, Some("trash"));
+        g.apply(trash).unwrap();
+        assert_eq!(g.credits[1], pool - 2);
+        assert_eq!(g.discard[0], [id("palisade").unwrap()]);
+        assert_eq!(g.discard[1], [id("arruaceiras_crew").unwrap()]);
+        assert_eq!(g.phase, Phase::EncounterIce);
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "movement"
+        );
+        pass(&mut g);
+        pass(&mut g);
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.run.as_ref().unwrap().passed_ice, 0);
+    }
+
+    #[test]
+    fn s_dobrado_counts_encounters_only_and_charges_for_the_second() {
+        let mut g = before_run("funhouse", &[]);
+        let server = &mut g.servers.sites[0];
+        let mut second = server.ice[0].clone();
+        second.instance = 2;
+        server.ice.push(second);
+        g.resolving = Some(id("s_dobrado").unwrap());
+        g.points[0] = 4;
+        crate::run::initiate(
+            &mut g,
+            Action {
+                server: Some("hq"),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        g.run.as_mut().unwrap().passed_ice = 1;
+        for _ in 0..4 {
+            pass(&mut g);
+        }
+        assert_eq!((g.phase, g.clicks[1]), (Phase::Movement, 4));
+        for _ in 0..8 {
+            if g.phase == Phase::EncounterChoice {
+                break;
+            }
+            pass(&mut g);
+        }
+        assert_eq!(focus(&g)["id"], "s_dobrado");
+        let mut decline = g.clone();
+        decline.apply(menu(&g)[1]).unwrap();
+        assert_eq!(focus(&decline)["id"], "funhouse");
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!((g.phase, g.clicks[1]), (Phase::Movement, 3));
     }
 
     #[test]
@@ -1874,6 +2086,24 @@ mod tests {
         assert_eq!(flatlined.winner, Some(Side::Corp));
         assert_eq!(flatlined.core, 0);
         assert!(flatlined.samples.unwrap().is_empty());
+    }
+
+    #[test]
+    fn hush_suppresses_the_pass_tag_but_keeps_the_printed_credit_loss() {
+        let mut g = before_run("virtual_service_agent", &["hush"]);
+        g.apply(menu(&g).into_iter().find(|a| a.kind == "play").unwrap())
+            .unwrap();
+        g.apply(menu(&g).into_iter().find(|a| a.kind == "select").unwrap())
+            .unwrap();
+        pass(&mut g);
+        pass(&mut g);
+        let mut g = begin(g);
+        let balance = g.credits[1];
+        fire(&mut g);
+        assert_eq!(
+            (g.phase, g.credits[1], g.tags),
+            (Phase::Movement, balance - 1, 0)
+        );
     }
 
     #[test]

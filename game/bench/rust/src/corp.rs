@@ -210,6 +210,27 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
     // A winning score interrupts reactions and even empty remote cleanup.
     let phat = !win && roots::on_agenda(g, site.0, true)?;
     let djupstad = !win && roots::active(g, Some(site.0), "djupstad_grid");
+    let loss = if win { 0 } else { roots::magistrate(g) };
+    if loss > 0 {
+        if effect
+            || phat
+            || djupstad
+            || card(g.identities[0]).id == "haas_bioroid_precision_design"
+            || roots::active(g, Some(site.0), "perfect_recall")
+            || roots::active(g, None, "the_red_room")
+            || matches!(
+                c.id.as_str(),
+                "off_the_books"
+                    | "project_yagi_uda"
+                    | "project_ingatan"
+                    | "sericulture_expansion"
+                    | "embedded_reporting"
+            )
+        {
+            return Err("Unsupported Magistrate score trigger ordering");
+        }
+        g.credits[1] = (g.credits[1] - loss).max(0);
+    }
     if djupstad && (phat || effect || card(g.identities[0]).id == "haas_bioroid_precision_design") {
         return Err("Unsupported Djupstad score trigger ordering");
     }
@@ -1014,6 +1035,49 @@ mod tests {
         assert_eq!(g.credits[0], 0);
         assert_eq!(g.side, Side::Corp);
         assert_eq!(g.phase, Phase::Response);
+    }
+
+    #[test]
+    fn ordered_companion_income_then_free_rez_returns_to_runner_response() {
+        let mut g = roots(&["tithe"]);
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::Action;
+        g.credits[1] = 20;
+        g.clicks[1] = 4;
+        g.deal.runner.hand = ["paladin_poemu", "trickster_taka"]
+            .map(|k| id(k).unwrap())
+            .to_vec();
+        for _ in 0..2 {
+            play(&mut g, "play");
+            play(&mut g, "continue");
+            play(&mut g, "continue");
+        }
+        g.deal.corp.deck.insert(0, id("send_a_message").unwrap());
+        let run = menu(&g)
+            .into_iter()
+            .find(|a| a.kind == "run" && a.server == Some("rd"))
+            .unwrap();
+        g.apply(run).unwrap();
+        for _ in 0..7 {
+            play(&mut g, "continue");
+        }
+        play(&mut g, "choice");
+        assert_eq!(g.phase, Phase::Trigger);
+        for order in menu(&g) {
+            let mut branch = g.clone();
+            branch.apply(order).unwrap();
+            assert_eq!(branch.phase, Phase::Agenda);
+            assert_eq!(branch.side, Side::Corp);
+            for answer in menu(&branch) {
+                let mut resolved = branch.clone();
+                resolved.apply(answer).unwrap();
+                assert_eq!(resolved.phase, Phase::Response);
+                assert_eq!(resolved.side, Side::Runner);
+                assert!(resolved.run.is_none());
+                assert!(resolved.rig.pieces.iter().all(|p| p.credit == 1));
+            }
+        }
     }
 
     #[test]
