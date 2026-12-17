@@ -1,11 +1,13 @@
 """Reusable CUDA graphs for single-step rollout inference on fixed-shape buffers."""
 import torch
 
+SIZES = (16, 64, 128, 192, 256, 384, 512, 768, 1024)
+
 
 def bucket(size, board, actions):
     # Common cases only. Menus and boards have no hard limit in the arena.
     if board <= 192 and actions <= 64:
-        return next((n for n in (16, 64, 128, 192) if size <= n), None)
+        return next((n for n in SIZES if size <= n), None)
 
 
 def buffers(inputs, size):
@@ -41,6 +43,7 @@ class RolloutGraphs:
         self.net = net
         self.bf16 = bf16
         self.entries = {}
+        self.oom = set()
         self.fallback = self.replays = 0
 
     def _capture(self, static):
@@ -63,19 +66,29 @@ class RolloutGraphs:
         current.wait_stream(stream)
         return static, graph, output
 
-    def __call__(self, state, board, actions, hidden):
-        n, menus = actions.shape[:2]
-        size = bucket(n, board.size(1), menus)
-        if size is None:
-            self.fallback += 1
-            return self.net(state, board, actions, hidden)
-        inputs = state, board, actions, hidden
-        if size not in self.entries:
+    def _prepare(self, inputs, size):
+        # A large fixed buffer or its private graph pool may not fit even
+        # when the unpadded operation would. Release local references before
+        # retrying dynamically. Don't hide other CUDA or model errors.
+        try:
             static = buffers(inputs, size)
             populate(static, inputs)
             self.entries[size] = self._capture(static)
-        else:
+        except torch.cuda.OutOfMemoryError:
+            self.net._catalog = None
+            self.oom.add(size)
+
+    def __call__(self, state, board, actions, hidden):
+        n, menus = actions.shape[:2]
+        size = bucket(n, board.size(1), menus)
+        inputs = state, board, actions, hidden
+        if size in self.entries:
             populate(self.entries[size][0], inputs)
+        elif size is not None and size not in self.oom:
+            self._prepare(inputs, size)
+        if size not in self.entries:
+            self.fallback += 1
+            return self.net(*inputs)
         _, graph, output = self.entries[size]
         graph.replay()
         self.replays += 1

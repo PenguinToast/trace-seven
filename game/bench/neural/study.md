@@ -319,3 +319,19 @@ Use `python -B bench/neural/outcomes.py .neural/scale-b --at 32768` for paths to
 Use one common set of flags and the same source snapshot in two new directories. Start both studies from `--from-run .neural/scale-b --at 32768 --total 36864`, change the deal prefix, remove `--until`, and share a new `--control-cache .neural/fork-32k-controls`. Run the baseline first. For the second study add `--imitation-lr-scale 2 --scratch-style 1`. Optionally use `--initial-panels .neural/fork-32k-base` to reference the identical verified pre-training measurement. Every subsequently trained checkpoint plays its own full set of challenger games.
 
 Only the imitation optimizer learning rate changes on that lane. For Scratch, a separate per-deal draw chooses −1, 0 or +1. On ordinary frozen Corp turns add that offset to its own agenda play logits and subtract it from asset and upgrade play logits. Other actions, the learner's distribution, exercise games, both registered lists and the evaluation pilots are untouched. `remote_prevalence` reports the share of hidden unadvanced remote cards that were agendas at the first observed Runner action of each turn, split by observed age and ice. These training diagnostics use labels released at game end. The control logs the same random groups with no offset. Compare `python -B bench/neural/fork_curve.py .neural/fork-32k-base .neural/fork-32k-changed` by seat and opponent before deciding on any longer run.
+
+### Worker sweep at 32,768 games
+
+One cold and two warm rollouts per configuration used the same 1,024 league deals (`sweep-32k-a`), Scratch weights at 32,768, and lagged weights at 30,720. The table averages warm runs on the 4090. Only the learner's decisions with alternatives count in the learner column. All includes the frozen pilot and forced prompts. Peak is the larger warm PyTorch allocation during rollout. It excludes PPO, reserved memory and simulator processes.
+
+| Workers / slots | Cold s | Warm s | Games/s | Learner/s | All/s | Mean batch | Read s | Inference s | Peak MiB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 6 / 192 | 60.8 | 57.8 | 17.7 | 2,595 | 4,784 | 77 | 33.0 | 18.7 | 428 |
+| 8 / 384 | 54.6 | 53.0 | 19.3 | 2,861 | 5,272 | 126 | 30.3 | 16.7 | 703 |
+| 10 / 512 | 53.8 | 48.3 | 21.2 | 3,149 | 5,796 | 145 | 27.4 | 15.2 | 741 |
+| 12 / 768 | 46.6 | 41.4 | 24.7 | 3,636 | 6,732 | 182 | 23.9 | 12.6 | 780 |
+| 16 / 1,024 | 43.0 | 37.6 | 27.2 | 3,981 | 7,368 | 205 | 21.1 | 11.7 | 879 |
+
+The fastest setting yielded 53% more useful choices/s. It still spent 56% of rollout time waiting for and decoding simulator responses. Trajectories matched exactly across repeats within each setting. Batch shapes differ across settings and can change trajectories. Some CPU builds and tests overlapped. No competing GPU training ran during the sweep.
+
+A separate 256-game six-worker run compared immediate dispatch (2,951 learner choices/s) and up to one extra millisecond of waiting (2,622) against synchronized batches before and after (2,492 and 2,671). Immediate dispatch cut read time from 8.36 to 1.46 s but shrank the mean batch from 51 to 14. Both dispatch logs reproduced their respective trajectory hashes on replay. The matched forks use synchronized 16-worker rollouts, 1,024 games per update and two updates per block. Compare forks against their own baseline since this also changes the optimizer schedule.

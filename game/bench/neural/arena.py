@@ -166,7 +166,8 @@ def _label(trajectory, targets):
 
 @torch.inference_mode()
 def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bool,
-         record: bool = False, pool: WorkerPool | None = None, graphs=None) -> tuple[list[dict], list[Trajectory]]:
+         record: bool = False, pool: WorkerPool | None = None, graphs=None,
+         schedule=None) -> tuple[list[dict], list[Trajectory]]:
     start = perf_counter()
     if record and (config.get('search') or config.get('refinement')):
         raise ValueError('Hybrid evaluations are off-policy and cannot produce PPO trajectories')
@@ -201,6 +202,8 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
     if config.get('groups', 1) < 1:
         raise ValueError('Expected positive worker groups')
     groups = min(workers, config.get('groups', 1))
+    if schedule is not None and (not record or not sample or groups > 1 or workers < 2):
+        raise ValueError('Ready schedules require multi-worker sampled training without alternating groups')
     stats = dict(workers=workers, parallel=parallel, batches=0, neural_steps=0, max_batch=0,
                  read_s=0., pack_s=0., inference_s=0., sample_record_s=0.)
     generators = {} if sample else None
@@ -217,7 +220,13 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
         turn = 0
         while len(results) < len(jobs):
             batch, routes = [], []
-            for w in range(turn, workers, groups):
+            if schedule is None:
+                selected = range(turn, workers, groups)
+            else:
+                before = perf_counter()
+                selected = schedule.next(sim)
+                stats['read_s'] += perf_counter() - before
+            for w in selected:
                 if not sim.remaining[w]:
                     continue
                 before = perf_counter()
@@ -253,6 +262,8 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
                 for w, offset, size in routes:
                     sim.send(w, answers[offset:offset+size])
             turn = (turn + 1) % groups
+        if schedule is not None:
+            schedule.finish()
     if config.get('profile'):
         elapsed = perf_counter() - start
         steps = sum(g['steps'] for g in results.values())
