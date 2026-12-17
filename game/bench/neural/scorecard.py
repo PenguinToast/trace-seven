@@ -11,7 +11,7 @@ from statistics import NormalDist
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from controls import control_checksum, validate_profiles
+from controls import control_checksum, ensemble_identity, validate_profiles
 
 
 SIDES = ('corp', 'runner')
@@ -47,7 +47,21 @@ def load(rows, start, games, final):
     settings, deals, list_ids, labels = {}, {}, {}, {}
     controls, keys, baselines = {}, {}, defaultdict(list)
     opponents, past = set(), None
+    ensemble = None
     for row in rows:
+        if not settings:
+            ensemble = row.get('ensemble')
+        if row.get('ensemble') != ensemble:
+            raise ValueError('Mixed ensemble settings')
+        if 'ensemble' in row:
+            if (final or row.get('pool') != 'dev' or row.get('search') or row.get('refinement')
+                    or 'profiles' in row or row.get('sample') is not True
+                    or not isinstance(ensemble, dict) or not isinstance(ensemble.get('members'), list)
+                    or len(ensemble['members']) != 2):
+                raise ValueError('Invalid development ensemble')
+            expected = ensemble_identity(ensemble.get('method'), *ensemble['members'], row.get('past'))
+            if ensemble != expected['ensemble'] or row['checkpoint'] != expected['checkpoint']:
+                raise ValueError('Inconsistent ensemble identity')
         current = dict({key: row[key] for key in SETTINGS}, selective=row.get('selective', False),
                        refinement=row.get('refinement'), max_steps=row.get('max_steps', 3000),
                        routes=row.get('routes', False), runtime=row.get('runtime', 'node'),
@@ -100,7 +114,7 @@ def load(rows, start, games, final):
         # Historical development logs may only have the reference. A final
         # verdict requires a key so the exported games can be checked again.
         if (reference is not None and not digest(reference)) or (
-                (key is not None or final or compact) and
+                (key is not None or final or compact or ensemble is not None) and
                 (not digest(key) or not reference or current['split_controls'] is not True)):
             raise ValueError('Invalid control reference')
         if controls.setdefault(rival, reference) != reference or keys.setdefault(rival, key) != key:

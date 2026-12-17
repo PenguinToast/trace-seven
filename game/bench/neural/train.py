@@ -43,7 +43,7 @@ def reference_hash():
                     'bench/neural/*.ts', 'bench/rust/tensor.ts', 'bench/rust/live.ts',
                     'bench/rust/captions.ts', 'bench/rust/corp_text.ts',
                     'bench/rust/preview.json', 'bench/neural/arena.py', 'bench/neural/native_forward.py',
-                    'bench/neural/model.py',
+                    'bench/neural/model.py', 'bench/neural/ensemble.py',
                     'bench/neural/train.py', 'bench/neural/wire.py', 'bench/neural/controls.py',
                     'bench/neural/collect.py', 'bench/neural/workers.py', 'bench/neural/routes.py',
                     'bench/neural/styles.py', 'bench/worlds2026/swiss.json'):
@@ -73,8 +73,16 @@ def fingerprints(args):
                 raise ValueError('Generator ancestry or sampler does not match the frozen policy')
         refinement = dict(count=args.refine_worlds, proposals=args.proposals, limit=args.refine_limit,
                           generator=generator)
-    return dict(reference=reference_hash(), refinement=refinement, checkpoint=checkpoint,
-                past=hashlib.sha256(args.past.read_bytes()).hexdigest() if args.past else None)
+    past = hashlib.sha256(args.past.read_bytes()).hexdigest() if args.past else None
+    identity = dict(checkpoint=checkpoint)
+    if getattr(args, 'ensemble', None):
+        from controls import ensemble_identity
+        if (args.pool != 'dev' or args.decks or args.search or refinement or args.compact
+                or not args.control_cache or not args.sample):
+            raise ValueError('Use sampled development panels with isolated controls for ensembles')
+        method, partner = args.ensemble
+        identity = ensemble_identity(method, checkpoint, hashlib.sha256(Path(partner).read_bytes()).hexdigest(), past)
+    return dict(reference=reference_hash(), refinement=refinement, past=past, **identity)
 
 
 def arena_config(args):
@@ -387,6 +395,11 @@ def main(args, eval_pool=None):
     if args.mode != 'eval':
         net.configure_actions(args.server_context, args.kind_balance)
     step = checkpoint['step'] if checkpoint else 0
+    if args.mode == 'eval' and getattr(args, 'ensemble', None):
+        from ensemble import Ensemble
+        method, partner = args.ensemble
+        other, _ = load(Path(partner), spec, device)
+        net = Ensemble(net, other, method, args.temperature)
     report(device=torch.cuda.get_device_name(device) if device.type == 'cuda' else 'cpu',
            parameters=sum(p.numel() for p in net.parameters()), prints=len(spec['cardIds']), prior_choices=step)
     networks = {'net': net}
@@ -400,6 +413,8 @@ def main(args, eval_pool=None):
             raise ValueError('Specify --opponent league or past to use --past')
     if args.mode == 'eval':
         compare(networks, args, frozen, eval_pool)
+        if getattr(args, 'ensemble', None):
+            report(disagreement=net.disagreement())
     else:
         if args.output.exists():
             raise FileExistsError('Choose a new checkpoint output path')
@@ -591,6 +606,7 @@ def arguments(argv=None):
             else:
                 p.add_argument('--opponent', choices=levels + ['past'], default='hard')
                 p.add_argument('--baseline', choices=levels, default='hard')
+                p.add_argument('--ensemble', nargs=2, metavar=('METHOD', 'CHECKPOINT'))
                 p.add_argument('--compact', action='store_true',
                                help='evaluate a compact challenger with --manual and cached development controls')
                 p.add_argument('--search', type=positive, default=0, help='hybrid pilot with N sampled worlds')

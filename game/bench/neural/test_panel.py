@@ -101,6 +101,15 @@ class PanelTest(unittest.TestCase):
         self.assertFalse(args.directory.exists())
         self.assertFalse(self.invocations)
 
+    def test_pair_excludes_reserved_rival_and_confirmation_before_play(self):
+        self.profiles[self.net] = None
+        for flags, error in [((), 'separate from Past'), (('--confirm',), 'development')]:
+            args = self.args('--sample', '--ensemble', 'logits', str(self.past), *flags)
+            with self.assertRaisesRegex(ValueError, error):
+                panel.run(args)
+            self.assertFalse(args.directory.exists())
+            self.assertFalse(self.invocations)
+
     def test_unprofiled_legacy_panel_keeps_its_original_metadata(self):
         self.profiles[self.net] = None
         args = self.args('--games', '2', '--selective')

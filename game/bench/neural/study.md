@@ -1594,3 +1594,22 @@ The same development openings and cached controls permit paired comparisons over
 Relative to the 131,072 parent, Corp gained 4.6 percentage points on transfer (paired 95% interval −1.1 to +10.4) and 5.6 on Hard (−4.4 to +15.6). Runner gained 9.3 points on transfer (+3.6 to +14.9) and 10.4 on Hard (+0.6 to +20.2). Guarded accounts for 28 of the 40 extra transfer wins for Runner. For the last 16,384 games alone, all four estimates remain consistent with no change. These are exploratory comparisons on reused deals with a single training history. Both seats remain below 50% against Hard. Leave confirmation untouched.
 
 The last two 16,384-game intervals respectively used 1,021.37 and 1,064.94 training seconds, with 2,751,465 and 2,680,997 learner steps and 2,353,239 and 2,278,169 voluntary choices. Concurrent CPU work varied. At 196,608 the allocation totals were 4,845.06 Scratch seconds and 1,991.32 Imitation seconds, or 70.9% Scratch. The existing time rule therefore continued Scratch unchanged. The Imitation benchmark remains frozen.
+
+### Long-f through 212,992 Scratch games
+
+On the same 144 development openings, Scratch Corp won 88 against Medium, 99 against Guarded, 94 against Past and 64 against Hard. Runner won 68, 86, 81 and 37. Compared with the 131,072 checkpoint, transfer rose from 245 to 281 of 432 for Corp (+8.3 percentage points, paired 95% interval +2.3 to +14.4) and from 202 to 235 for Runner (+7.6, +2.0 to +13.3). Against Hard the changes were +10.4 (−0.8 to +21.6) and +4.9 (−4.1 to +13.8). Runner lost ground since 196,608. This is one training history on reused development deals.
+
+### Frozen policy pairs
+
+In the matched long-e 131,072 transfer panels, Scratch alone won 66 games as Corp and 71 as Runner that Imitation lost. Imitation alone won 111 and 110. Both won 167 and 143. The remaining 88 and 108 were nonwins for both. Different sampled moves can cause these differences even between equally skilled policies. The union of wins is unavailable to a player making decisions in real time.
+
+Run [ensemble_trial.py](ensemble_trial.py) from game/ with a fresh output directory and a path to Bun. Disable CUDA in the process environment to reproduce the CPU trial. It is independent of ongoing PPO and uses no teacher, planner or hidden target at inference. Each model gets the same open lists and acting player's view. Each updates its own memory by game and seat along the played trajectory. Both composite policies have mixed ancestry and are development-only.
+
+```powershell
+$env:CUDA_VISIBLE_DEVICES = '-1'
+python -B bench/neural/ensemble_trial.py .neural/ensemble-a --scratch .neural/long-f/scratch-196608.pt --imitation .neural/long-e/imitation-131072.pt --past .neural/long-d/imitation-049152.pt --runtime $bun --deals ensemble-a-dev
+```
+
+The first two arms play each parent separately. The primary comparison averages logits before sampling, equivalent to a normalized geometric mean. The secondary arm averages the two action distributions after applying temperature 0.6. All arms use smart timing and ordinary legal menus without extra selective break plans. Compare within this study because long-f used different settings. The default 144 openings yield 1,152 live games per arm and one set of 1,008 isolated controls. The trial binds checkpoints, rules and runtime, checks field and control equality, and retains every paired comparison in results.json. Assess transfer against both parents in each seat and inspect each opponent, with Hard reported separately. Inspect cost, top-choice disagreement and mean total variation over voluntary decisions. A change against Hard alone does not justify scaling.
+
+The two-opening smoke test exercised all four arms and both seats, with 16 live games per arm, 14 cold controls and 14 cache hits for each subsequent arm. These are execution checks only.

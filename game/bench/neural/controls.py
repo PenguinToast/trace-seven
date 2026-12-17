@@ -39,6 +39,15 @@ def _digest(value):
     return hashlib.sha256(_encode(value)).hexdigest()
 
 
+def ensemble_identity(method, first, second, past=None):
+    """A composite has its own identity. Neither member may be the reserved rival."""
+    if (method not in ('logits', 'probabilities') or first == second or past in (first, second)
+            or not all(isinstance(k, str) and re.fullmatch('[0-9a-f]{64}', k) for k in (first, second))):
+        raise ValueError('Expected two distinct ensemble checkpoints separate from Past')
+    definition = dict(method=method, members=sorted((first, second)))
+    return dict(checkpoint=_digest(definition), ensemble=definition)
+
+
 def control_checksum(key, rows):
     """Bind complete outcomes to their original deals and seats, independent of log order."""
     games = [(r['index'], r['corp'], r['runner'], r['outcome']) for r in rows]
