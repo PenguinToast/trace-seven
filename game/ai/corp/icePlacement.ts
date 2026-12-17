@@ -5,6 +5,7 @@ import { iceFee } from '../encounters.ts'
 import { addedDefense, gripAnswerRisk, iceThreat, protection, scoringDefense, serverDefense, trap } from './defense.ts'
 import { agendaRisk, alternateAccesses } from './agendaRisk.ts'
 import { centralDanger, centralExposure } from './centralAccess.ts'
+import { deepDive } from './splitRuns.ts'
 import { withIce } from './hqCover.ts'
 import { cashOutAfterInstall } from './strategy.ts'
 import { afterArchives } from './contest.ts'
@@ -134,9 +135,23 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
     if (v.mission.id === 'ballots' && remote(s) && !v.mission.targets.includes(s.id)) return skip
   }
   const cost = x.opponent?.list ? iceFee(x, f, s) : spec(f).cost ?? 0
-  if (x.opponent?.list && v.phase === 'action' && c.clicks === 1 && !deployed &&
+  if (x.opponent?.list && v.phase === 'action' && !deployed &&
       !remote(s) && cost + s.ice.length <= budget) {
-    const urgent = closeCentral(x, s, f)
+    const urgent = c.clicks === 1 ? closeCentral(x, s, f) : undefined
+    // Deep Dive needs all three successes. Even an empty Archives can
+    // be the cheapest place to stop it or take away the second pick.
+    const dive = deepDive(x)
+    if (dive && cost + s.ice.length <= c.credits) {
+      const { next } = withIce(x, s, f)
+      const after = deepDive(next)
+      const denied = dive.chance * (dive.hit + dive.split - (after ? after.hit + after.split : 0))
+      if (denied >= 0.25 && centralDanger(next) <= centralDanger(x)) {
+        const score = Math.max(urgent?.score ?? 0, 9.5 + denied * 2)
+        const price = cost + s.ice.length
+        const ordinary = s.id === 'archives' ? 0 : x.strategy.breach(s, f)?.hit ?? 0
+        return plan(score - 0.05 * price + 0.04 * ordinary, 'Block a required central run to deny Deep Dive.')
+      }
+    }
     if (urgent) return urgent
   }
   // Don't pay to stack more ice on a vacant scoring server if we

@@ -7,7 +7,8 @@ import { encounterBudget, paySteal, stealFee } from '../runner/targets.ts'
 import { counters, firstAgendaDamage, has, isAgenda, left, plan, type Plan, printedScoreDamage, remote, skip, spec, stealValue } from '../shared.ts'
 import { agendaRisk, centralAccesses } from './agendaRisk.ts'
 import { blocksByClicks, scoringDefense, serverDefense, rezPrice } from './defense.ts'
-import { centralDanger } from './centralAccess.ts'
+import { centralDanger, centralExposure } from './centralAccess.ts'
+import { revealRisk } from './revealRisk.ts'
 import { centralRace, forceContest, installDanger, winningContest } from './contest.ts'
 import { followUp } from './followUp.ts'
 import { buyClicks, extraAdvance } from './mirrormorph.ts'
@@ -539,7 +540,12 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   const reserve = Math.max(0, c.credits - now + income)
   const guard = scoringDefense(x, s, reserve)
   if (!s.ice.length) return skip
-  if (guard.tax < 1.3) return followUp(x, s, f, guard, reserve, now) ?? skip
+  // A Runner who stole here may check even a concealed install. Price
+  // this agenda against today's rig. A spent tool or a steal fee can
+  // reopen the room. Keep deliberate sacrifices and late races available.
+  const repeat = compare && x.m.lostRooms?.includes(s.id) && c.deck > 2 * (c.goal - c.points) &&
+    revealRisk(x, s, f, guard, reserve, now) >= 0.99 && centralExposure(x, 'hq').win < 0.5
+  if (guard.tax < 1.3 || repeat) return followUp(x, s, f, guard, reserve, now) ?? skip
   if (!guard.stop && blocksByClicks(x, s, f, reserve)) guard.stop = true
   const mission = x.v.mission?.id
   const late = mission === 'seal' && x.v.turn >= goal.sealTurns - 3

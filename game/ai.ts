@@ -3,9 +3,10 @@
 import type { Message } from './engine/messageFormat.ts'
 import type { OpponentList } from './ai/opponent.ts'
 import type { Action, View } from './types.ts'
-import { context } from './ai/context.ts'
+import { context, type Context } from './ai/context.ts'
 import { observeDecision, rememberAction, type Difficulty, type Memory } from './ai/memory.ts'
 import { corpStyle } from './ai/decks.ts'
+import { evidence, record, type Judgment } from './ai/judgment.ts'
 import { rank } from './ai/policy.ts'
 import { avoidOptionalLoop } from './ai/optionalVisits.ts'
 
@@ -27,9 +28,25 @@ export function choose(view: View, difficulty: Difficulty | number, memory: Memo
 /** Offline reviewers can inspect the selected plan without ranking twice. */
 export function decide(view: View, difficulty: Difficulty | number, memory: Memory, opponentList?: OpponentList, skirmish = true, roll?: number) {
   const x = observeDecision(view, difficulty, memory, opponentList, skirmish)
-  const preferred = rank(x, undefined, roll)
+  return select(x, memory, roll)
+}
+
+function select(x: Context, memory: Memory, roll?: number, review?: Judgment) {
+  const preferred = rank(x, undefined, roll, review)
   if (!preferred) throw Error('No legal decision for this seat')
   const selected = avoidOptionalLoop(x, preferred, memory)
   rememberAction(x, selected.action, memory)
-  return selected
+  return record(review, 'optional loop', selected)
+}
+
+/** Re-evaluate the exact deciding seat, including private variation and
+ * repetition guards. Inspection must never advance live seat memory. */
+export function reviewDecision(...args: Parameters<typeof decide>) {
+  const [view, difficulty, saved, opponentList, skirmish = true, roll] = args
+  const memory = structuredClone(saved)
+  const x = observeDecision(view, difficulty, memory, opponentList, skirmish)
+  const review: Judgment = { menu: [], scoring: [], decisions: [] }
+  const estimates = evidence(x)
+  const selected = select(x, memory, roll, review)
+  return { selected, ...review, ...estimates }
 }

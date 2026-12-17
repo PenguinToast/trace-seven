@@ -11558,5 +11558,8 @@
   "Draw a card that can fix the hand this turn.": "Возьмите карту, которая может улучшить вашу руку в этот ход.",
   "Force a costly contest before the Runner can finish setting up.": "Вынудите Бегущего потратиться на ответ, пока он не закончил подготовку.",
   "Take the known winning points before the Corp draws or shuffles.": "Заберите известные победные очки до того, как Корп возьмёт карты или перемешает колоду.",
-  "Make the Runner pay to reach the unprotected agenda.": "Заставьте Бегущего заплатить за путь к незащищённому проекту."
+  "Make the Runner pay to reach the unprotected agenda.": "Заставьте Бегущего заплатить за путь к незащищённому проекту.",
+  "Spotting risky remotes": "Оценка риска на удалённых серверах",
+  "In Hard Skirmish, after you steal an agenda from a remote, the Corp checks whether you can get back in before risking another agenda there.": "В «Схватке» на сложном уровне, если вы украли проект с удалённого сервера, Корп проверяет, сможете ли вы проникнуть туда снова, прежде чем рисковать ещё одним проектом.",
+  "In Hard Skirmish, the Runner checks your decklist for decoys and ways you could score next turn, even with no advancement counters yet.": "В «Схватке» на сложном уровне Бегущий ищет в списке вашей колоды приманки и способы засчитать в следующий ход даже проект без жетонов продвижения."
 }

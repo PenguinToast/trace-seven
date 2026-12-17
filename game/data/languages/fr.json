@@ -11515,5 +11515,8 @@
   "Draw a card that can fix the hand this turn.": "Piochez une carte susceptible d’améliorer votre main ce tour-ci.",
   "Force a costly contest before the Runner can finish setting up.": "Forcez le Runner à intervenir à grands frais avant qu’il n’ait fini de se préparer.",
   "Take the known winning points before the Corp draws or shuffles.": "Prenez les points de victoire repérés avant que la Corpo ne pioche ou ne mélange son deck.",
-  "Make the Runner pay to reach the unprotected agenda.": "Obligez le Runner à payer pour atteindre le projet sans protection."
+  "Make the Runner pay to reach the unprotected agenda.": "Obligez le Runner à payer pour atteindre le projet sans protection.",
+  "Spotting risky remotes": "Évaluer les risques sur les serveurs distants",
+  "In Hard Skirmish, after you steal an agenda from a remote, the Corp checks whether you can get back in before risking another agenda there.": "En Escarmouche au niveau Difficile, si vous volez un projet dans un serveur distant, la Corpo vérifie si vous pouvez y revenir avant d’y risquer un autre projet.",
+  "In Hard Skirmish, the Runner checks your decklist for decoys and ways you could score next turn, even with no advancement counters yet.": "En Escarmouche au niveau Difficile, le Runner cherche dans la liste de votre deck des leurres et des moyens de finaliser un projet au prochain tour, même s’il n’a aucun pion Avancement."
 }

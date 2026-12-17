@@ -1,5 +1,6 @@
 import { publicRunCredits } from '../runEconomy.ts'
 import { corpTraits } from '../traits.ts'
+import { immediateIncome } from '../corp/turnAssets.ts'
 import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import { firstRunEvent } from '../../engine/turnLimits.ts'
@@ -249,7 +250,7 @@ export function payToll(x: Context, s: Server, fee: { credits: number; clicks: n
   return hosted >= 3 || bank > 8 || (clicks === fee.clicks && responseRisk(x, x.v.runner.hand.length, bank))
 }
 
-function upgradeDamage(x: Context, s: Server, clicks: number) {
+export function upgradeDamage(x: Context, s: Server, clicks: number) {
   if (!x.opponent?.list) return 0
   let damage = 0, bank = x.v.corp.credits
   for (const f of s.root) {
@@ -316,6 +317,22 @@ const tagOperations = Object.keys(cardHints).filter(id => cardHints[id]?.tagDama
 const successTags = Object.keys(cardHints).filter(id => cardHints[id]?.avoidSuccessTag)
 const successHits = Object.keys(cardHints).filter(id => cardHints[id]?.successDamage)
 
+const payout = new WeakMap<Context, number>()
+
+// Only visible, active income. Count the payout before pricing the Corp's
+// three actions, even when the Runner has just drained its credit pool.
+function nextBank(x: Context) {
+  let credits = payout.get(x)
+  if (credits === undefined) {
+    const start = { ...x, v: { ...x.v, active: 'corp' as const, phase: 'start-window' as const } }
+    credits = x.v.corp.credits
+    for (const f of x.roots)
+      if (f.rezzed && !f.suppressed) credits += immediateIncome(start, f)
+    payout.set(x, credits)
+  }
+  return credits
+}
+
 // A steal can turn on a response even if neither player started the
 // run at threat. Only an unaccounted, nonwinning agenda matters.
 export function possibleStealThreat(x: Context) {
@@ -331,8 +348,18 @@ export function possibleStealThreat(x: Context) {
   return next
 }
 
-// Each operation is a separate payment or hit. Budget one unseen
-// copy unless HQ and the next draw both show one. A scored Basalt Spire can
+// One piece of a combo in HQ or on the next draw changes how much
+// setup to sacrifice. Registered copies alone justify a last-click
+// precaution, but seldom spending the entire turn on defense.
+function located(x: Context, id: string) {
+  return x.opponent?.held?.includes(id) || x.rd?.[0] === id
+}
+
+export function extraResponse(x: Context) {
+  return successHits.some(id => located(x, id))
+}
+
+// Each operation is a separate payment or hit. A charged Spire can
 // bring one back from Archives, including the copy just played.
 export function successHitRisk(x: Context, grip: number, cash: number, level = threat(x.v), spareClick = false) {
   const { opponent, v: { corp: c } } = x
@@ -341,14 +368,21 @@ export function successHitRisk(x: Context, grip: number, cash: number, level = t
     const hit = cardHints[id]!.successDamage!
     if (level < hit.threat || !opponent.list![id]) return false
     const copies = opponent.possible(id)
-    const knownPair = opponent.held?.includes(id) && x.rd?.[0] === id
+    const knownPair = (opponent.held?.filter(t => t === id).length ?? 0) + Number(x.rd?.[0] === id) >= 2
     // When one spare click can buy another complete defense, also
     // cover a second unconfirmed copy. Don't assume it for every run.
     const live = Math.min(copies, c.hand.length + 1, spareClick || knownPair ? 2 : 1)
     const recover = c.scored.filter(f => f.id === 'the_basalt_spire' && !f.suppressed && counters(f, 'agenda')).length
     const available = live + (live || has(c.discard, id) ? Math.min(c.deck - 1, recover) : 0)
-    const funded = Math.floor((c.credits + 3) / (1 + (cards[id].cost ?? 0)))
-    return responsesCovered(hit, grip, cash) < Math.min(available, funded, 3)
+    const covered = responsesCovered(hit, grip, cash)
+    if (covered >= Math.min(available, 3)) return false
+    const money = nextBank(x), price = cards[id].cost ?? 0
+    if (money + 2 - covered >= (covered + 1) * price) return true
+    // One transaction can fund two responses. Recovering it from
+    // Archives uses a counter that cannot also recover a response.
+    const hedge = (c.hand.length >= live && opponent.possible('hedge_fund')) ||
+      (c.deck > 1 && recover && has(c.discard, 'hedge_fund') && available - 1 > covered)
+    return covered === 1 && money >= 5 && money + 4 >= 2 * price && !!hedge
   })
 }
 
@@ -380,11 +414,13 @@ export function responseRisk(x: Context, grip: number, credits: number, level = 
 // Divide the remaining clicks between basic draws and credits. A card
 // above the hand limit won't survive the discard phase. Run credits
 // expire even earlier, before the Corp can play a response.
-export function canRecover(x: Context, hand: number, credits: number, clicks: number, deck = x.v.runner.deck, level = threat(x.v)) {
+export function canRecover(x: Context, hand: number, credits: number, clicks: number, deck = x.v.runner.deck, level = threat(x.v), spare = false) {
   const limit = x.v.runner.handSize
   const draws = Math.max(0, Math.min(clicks, deck, limit - hand))
-  for (let n = 0; n <= draws; n++)
-    if (!responseRisk(x, Math.min(limit, hand + n), credits + clicks - n, level)) return true
+  for (let n = 0; n <= draws; n++) {
+    const grip = Math.min(limit, hand + n), cash = credits + clicks - n
+    if (!responseRisk(x, grip, cash, level) && (!spare || !successHitRisk(x, grip, cash, level, true))) return true
+  }
   return false
 }
 
@@ -417,14 +453,23 @@ function canScoreNextTurn(x: Context, id: string, tags = x.v.runner.tags ?? 0) {
   return false
 }
 
-export function tagDamage(x: Context, tags: number) {
+export function tagDamage(x: Context, tags: number, lastChance = false) {
   if (!tags) return 0
   if (!x.opponent) return tagPunishment(x) ? 4 : 0
   let damage = 0
   for (const id of tagOperations) {
     const rule = cardHints[id]!.tagDamage!
     if (rule.onScore ? !canScoreNextTurn(x, id, tags) : !x.opponent.threat(id)) continue
-    damage = Math.max(damage, rule.perTag ? Math.min(tags, rule.max) : rule.max)
+    const hit = rule.perTag ? Math.min(tags, rule.max) : rule.max
+    damage = Math.max(damage, hit)
+    // Mindscaping leaves even the last tag available to End of the Line.
+    if (x.opponent.list && rule.perTag && !rule.spendsTag && x.v.corp.hand.length && x.v.corp.deck)
+      for (const other of tagOperations) {
+        const next = cardHints[other]!.tagDamage!
+        if (next.spendsTag && x.opponent.possible(other) && (lastChance || located(x, id) || located(x, other)) &&
+            (cards[id].cost ?? 0) + (cards[other].cost ?? 0) <= nextBank(x) + 1)
+          damage = Math.max(damage, hit + next.max)
+      }
   }
   return damage
 }

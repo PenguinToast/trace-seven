@@ -11517,5 +11517,8 @@
   "Draw a card that can fix the hand this turn.": "Pesca una carta che possa migliorare la tua mano in questo turno.",
   "Force a costly contest before the Runner can finish setting up.": "Costringi il Runner a intervenire a caro prezzo prima che finisca di prepararsi.",
   "Take the known winning points before the Corp draws or shuffles.": "Prendi i punti che sai essere decisivi prima che la Corp peschi o mescoli il mazzo.",
-  "Make the Runner pay to reach the unprotected agenda.": "Costringi il Runner a pagare per raggiungere l’obiettivo indifeso."
+  "Make the Runner pay to reach the unprotected agenda.": "Costringi il Runner a pagare per raggiungere l’obiettivo indifeso.",
+  "Spotting risky remotes": "Riconoscere i rischi nei server remoti",
+  "In Hard Skirmish, after you steal an agenda from a remote, the Corp checks whether you can get back in before risking another agenda there.": "In Schermaglia a livello Difficile, se rubi un obiettivo da un server remoto, la Corp verifica se puoi entrarci di nuovo prima di rischiare un altro obiettivo in quel server.",
+  "In Hard Skirmish, the Runner checks your decklist for decoys and ways you could score next turn, even with no advancement counters yet.": "In Schermaglia a livello Difficile, il Runner cerca nella lista del tuo mazzo possibili esche e modi per riscuotere un obiettivo nel prossimo turno anche se non ha segnalini progresso."
 }

@@ -11515,5 +11515,8 @@
   "Draw a card that can fix the hand this turn.": "Roba una carta que pugui millorar la teva mà aquest torn.",
   "Force a costly contest before the Runner can finish setting up.": "Obliga el Runner a pagar car si vol aturar-te abans d’acabar de preparar-se.",
   "Take the known winning points before the Corp draws or shuffles.": "Aconsegueix els punts que saps que et donaran la victòria abans que la Corp robi o barregi.",
-  "Make the Runner pay to reach the unprotected agenda.": "Fes que el Runner hagi de pagar per arribar al pla desprotegit."
+  "Make the Runner pay to reach the unprotected agenda.": "Fes que el Runner hagi de pagar per arribar al pla desprotegit.",
+  "Spotting risky remotes": "Detectar riscos als servidors remots",
+  "In Hard Skirmish, after you steal an agenda from a remote, the Corp checks whether you can get back in before risking another agenda there.": "A Escaramussa en mode Difícil, si robes un pla d’un servidor remot, la Corp comprova si hi pots tornar a entrar abans d’arriscar-hi un altre pla.",
+  "In Hard Skirmish, the Runner checks your decklist for decoys and ways you could score next turn, even with no advancement counters yet.": "A Escaramussa en mode Difícil, el Runner busca a la llista de la teva baralla possibles esquers i maneres de puntuar al torn següent fins i tot amb una carta sense comptadors d’avançament."
 }

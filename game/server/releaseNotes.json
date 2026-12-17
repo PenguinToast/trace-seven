@@ -1137,5 +1137,13 @@
     "changes": [
       "In Learn to play and Story, tap underlined terms in lesson summaries, mission goals and coaching tips to read their definitions."
     ]
+  },
+  {
+    "id": "hard-skirmish-remote-risks",
+    "title": "Spotting risky remotes",
+    "changes": [
+      "In Hard Skirmish, after you steal an agenda from a remote, the Corp checks whether you can get back in before risking another agenda there.",
+      "In Hard Skirmish, the Runner checks your decklist for decoys and ways you could score next turn, even with no advancement counters yet."
+    ]
   }
 ]

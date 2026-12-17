@@ -1,15 +1,51 @@
 import { cardHints } from '../../registry.ts'
-import type { Action, Face } from '../../types.ts'
+import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { counters, isAgenda, left, type Plan, remote, spec, stealValue } from '../shared.ts'
+import { counters, isAgenda, left, type Pick, type Plan, remote, spec, stealValue } from '../shared.ts'
 import { iceFee } from '../encounters.ts'
+import { centralDanger, centralExposure } from './centralAccess.ts'
 import { recyclingPlan } from './recyclePlan.ts'
 import { agendaRisk, alternateAccesses, centralAccesses } from './agendaRisk.ts'
 import { winningContest } from './contest.ts'
 import { scoringDefense } from './defense.ts'
 import { bonusAdvance, defaultServer, findScoringLine, incomeOnAdvance, lethalScore, scoringPoints } from './scoring.ts'
 
-type Pick = Plan & { action: Action }
+// One occupied, iced remote can turn an exposed five-advance install
+// into an immediate Flood score next turn. Keep a different scoring
+// room available, and recheck after any trash or loss of ice.
+function prepareFlood(x: Context, target: Face, best: Pick, options: Pick[]) {
+  const { v } = x, c = v.corp
+  if (!c.hand.some(f => f.id === 'flood_the_market') || cardHints[target.id!]?.advancement) return
+  const canFinish = (servers: Server[], credits: number, hand: Face[]) => {
+    const next = { ...x, m: { ...x.m, usedTools: [], installedHQ: false },
+      roots: servers.flatMap(s => s.root),
+      v: { ...v, servers, corp: { ...c, playedDouble: false, hand, credits, clicks: 3, deck: c.deck - 1 } } }
+    // A next-turn draw may restore one slot to HQ. Do not rely on its identity.
+    return servers.some(s => remote(s) && s.ice.length && !s.root.length && findScoringLine(next, s, target, true))
+  }
+  function safe(servers: Server[], credits: number, hand: Face[]) {
+    const state = { ...x, roots: servers.flatMap(s => s.root), v: { ...v, servers, corp: { ...c, hand, credits } } }
+    return centralExposure(state, 'hq').hit < 0.5 && centralDanger(state) < 0.25
+  }
+  const bank = c.credits + c.clicks
+  if (canFinish(v.servers, bank, c.hand) && safe(v.servers, bank, c.hand)) {
+    const credit = options.find(p => p.action.kind === 'credit')
+    if (credit) return { ...credit, score: best.score, reason: 'Keep the agenda in HQ for a score with a fresh set of clicks.' }
+  }
+  for (const p of options) {
+    const a = p.action, s = x.server(a.server), f = x.face(a.card)
+    if (a.kind !== 'play' || !s || !remote(s) || !f || !c.hand.includes(f)) continue
+    const type = spec(f).type
+    const filled = type === 'ice' && !s.ice.length && s.root.length ? { ...s, ice: [f] }
+      : (type === 'asset' || type === 'upgrade') && s.ice.length && !s.root.length ? { ...s, root: [f] } : undefined
+    if (!filled) continue
+    const servers = v.servers.map(t => t === s ? filled : t)
+    const hand = c.hand.filter(t => t !== f)
+    const credits = (a.poolAfter ?? c.credits) + c.clicks - 1
+    if (canFinish(servers, credits, hand) && safe(servers, credits, hand))
+      return { ...p, score: best.score, reason: 'Complete a protected remote to score from HQ next turn.' }
+  }
+}
 
 // A fresh set of clicks may let the Corp score directly from HQ.
 // Prefer that route if the remote is contestable or the hand protected.
@@ -20,6 +56,10 @@ export function bankScore(x: Context, best: Pick, options: Pick[]): Pick {
   const target = best.action.kind === 'play' ? x.face(best.action.card) : undefined
   const expose = target && isAgenda(target)
   if (!expose && (best.score >= 9 || best.action.kind === 'credit' || best.action.kind === 'ability')) return best
+  if (expose) {
+    const setup = prepareFlood(x, target, best, options)
+    if (setup) return setup
+  }
   const money = c.credits + c.clicks
   const next = { ...x, v: { ...v, corp: { ...c, clicks: 3, credits: money, deck: c.deck - 1 } } }
   for (const card of c.hand) {

@@ -1,6 +1,8 @@
 import { goal } from '../story/setup.ts'
 import type { Action, Face } from '../types.ts'
 import type { Context } from './context.ts'
+import { type Judgment, record } from './judgment.ts'
+import { planScores } from './corp/horizon.ts'
 import { bankScore, protectCentral } from './corp/tempo.ts'
 import { corpPolicy } from './corp/actions.ts'
 import { prepareAsset } from './corp/rezAssets.ts'
@@ -8,7 +10,7 @@ import { prepareUpgrade } from './corp/rezUpgrades.ts'
 import { heistRedraw, runnerRedraw } from './decks.ts'
 import { runner } from './runner/actions.ts'
 import { prepareRemote, prepareWin, taoSwap } from './runner/plans.ts'
-import { has, isAgenda, plan, type Plan, skip, spec } from './shared.ts'
+import { has, isAgenda, plan, type Pick, type Plan, skip, spec } from './shared.ts'
 import { choice } from './choices.ts'
 import { psiBid } from './psi.ts'
 import { varyPlay } from './variation.ts'
@@ -100,42 +102,57 @@ function evaluate(x: Context, a: Action, scorePlay: ScorePlay): Plan {
   }
 }
 
-export function rank(x: Context, scores?: Map<string, number>, roll?: number): (Plan & { action: Action }) | undefined {
+export function rank(x: Context, scores?: Map<string, number>, roll?: number, review?: Judgment): Pick | undefined {
   if (x.v.psiBid) {
     const bid = psiBid(x, roll)
-    if (bid) return bid
+    if (bid) return record(review, 'psi', bid)
   }
   if (x.v.side === 'runner' && (x.v.focus?.id === 'tao_salonga_telepresence_magician' || x.v.focus?.id === 'sipa')) {
     const swap = taoSwap(x)
-    if (swap) return swap
+    if (swap) return record(review, 'ice swap', swap)
   }
   const scorePlay: ScorePlay = x.v.side === 'corp' ? corpPolicy(x) : (a, f) => runner(x, a, f)
-  let best: (Plan & { action: Action }) | undefined
-  const options: (Plan & { action: Action })[] | undefined = (roll !== undefined || x.opponent?.list) && x.skirmish &&
+  let best: Pick | undefined
+  const options: Pick[] | undefined = (roll !== undefined || x.opponent?.list) && x.skirmish &&
     x.v.phase === 'action' && x.v.active === x.v.side && !x.v.run ? [] : undefined
   for (const action of x.v.actions) {
     const result = evaluate(x, action, scorePlay)
     scores?.set(action.key, result.score)
+    review?.menu.push({ action, ...result })
     if (options && (x.opponent?.list || action.kind === 'run' || action.kind === 'play') &&
         (result.score >= 0 || (x.opponent?.list && x.v.side === 'runner' && action.kind === 'draw')) && !action.secondary)
       options.push({ action, ...result })
     if (!best || result.score > best.score) best = { action, ...result }
   }
-  if (best && roll !== undefined && options && options.length > 1) best = varyPlay(x, best, options, roll)
-  if (best && x.v.side === 'corp') {
-    const funded = options ? bankScore(x, best, options) : best
-    const guarded = options && funded.action.kind === 'purge'
-      ? coverInsteadOfPurge(x, funded, options) : protectCentral(x, funded, scorePlay)
-    const next = options && guarded === best ? keepCover(x, best, options) ?? drawFirst(x, best, options) : guarded
-    const prepared = prepareUpgrade(x, prepareAsset(x, next))
-    if (prepared !== best) scores?.set(prepared.action.key, prepared.score)
-    return prepared
+  if (!best) return
+  record(review, 'menu', best)
+  if (roll !== undefined && options && options.length > 1)
+    best = record(review, 'variation', varyPlay(x, best, options, roll))
+  const prepared = x.v.side === 'corp' ? corpDecision(x, best, options, scorePlay, review)
+    : x.easy ? best : runnerDecision(x, best, options, review)
+  if (prepared !== best) scores?.set(prepared.action.key, prepared.score)
+  return prepared
+}
+
+function corpDecision(x: Context, best: Pick, options: Pick[] | undefined, evaluate: ScorePlay, review?: Judgment) {
+  let pick = best
+  if (options) {
+    pick = record(review, 'score from HQ', bankScore(x, best, options))
+    if (pick === best) pick = record(review, 'scoring schedule', planScores(x, pick, options, review?.scoring))
   }
-  if (best && !x.easy) {
-    let prepared = prepareRemote(x, prepareWin(x, best))
-    if (options && prepared === best) prepared = drawFirst(x, best, options)
-    if (prepared !== best) scores?.set(prepared.action.key, prepared.score)
-    return prepared
+  pick = record(review, 'central defense', options && pick.action.kind === 'purge'
+    ? coverInsteadOfPurge(x, pick, options) : protectCentral(x, pick, evaluate))
+  if (options && pick === best) {
+    const cover = keepCover(x, best, options)
+    pick = cover ? record(review, 'HQ cover', cover) : record(review, 'draw first', drawFirst(x, best, options))
   }
-  return best
+  pick = record(review, 'asset timing', prepareAsset(x, pick))
+  return record(review, 'upgrade timing', prepareUpgrade(x, pick))
+}
+
+function runnerDecision(x: Context, best: Pick, options: Pick[] | undefined, review?: Judgment) {
+  let pick = record(review, 'winning run', prepareWin(x, best))
+  pick = record(review, 'remote preparation', prepareRemote(x, pick))
+  if (options && pick === best) pick = record(review, 'draw first', drawFirst(x, best, options))
+  return pick
 }

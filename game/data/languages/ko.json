@@ -11567,5 +11567,8 @@
   "Draw a card that can fix the hand this turn.": "이번 차례에 손패를 개선할 수 있는 카드를 뽑으세요.",
   "Force a costly contest before the Runner can finish setting up.": "러너가 준비를 마치기 전에 대응에 큰 비용을 쓰도록 강제하세요.",
   "Take the known winning points before the Corp draws or shuffles.": "기업이 카드를 뽑거나 섞기 전에 위치가 확인된 승리에 필요한 점수를 얻으세요.",
-  "Make the Runner pay to reach the unprotected agenda.": "러너가 무방비 상태인 아젠다에 도달하려면 비용을 내게 하세요."
+  "Make the Runner pay to reach the unprotected agenda.": "러너가 무방비 상태인 아젠다에 도달하려면 비용을 내게 하세요.",
+  "Spotting risky remotes": "원격 서버의 위험 판단",
+  "In Hard Skirmish, after you steal an agenda from a remote, the Corp checks whether you can get back in before risking another agenda there.": "AI 대전의 어려움 난이도에서 플레이어가 원격 서버의 아젠다를 훔치면 기업은 그곳에 다른 아젠다를 설치하기 전에 플레이어가 다시 침입할 수 있는지 따져 봅니다.",
+  "In Hard Skirmish, the Runner checks your decklist for decoys and ways you could score next turn, even with no advancement counters yet.": "AI 대전의 어려움 난이도에서 러너는 플레이어의 덱 목록을 보고 어떤 카드를 미끼로 쓸 수 있는지, 발전 카운터가 없는 카드로도 다음 턴에 득점할 수 있는지 판단합니다."
 }

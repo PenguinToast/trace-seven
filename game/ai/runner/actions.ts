@@ -11,7 +11,7 @@ import { canRecharge, coreCost } from './core.ts'
 import { run } from './runs.ts'
 import { openTagDefense } from './tags.ts'
 import { drawForPressure } from './draw.ts'
-import { ambushBuffer, canRecover, clicksToClear, facingBangun, lethalTagOperation, responseRisk, runShield, scoreDamage, scoreExposure, stingDamage, successDraw, successHitRisk, tagDamage, tagPunishment } from './targets.ts'
+import { ambushBuffer, canRecover, clicksToClear, extraResponse, facingBangun, lethalTagOperation, responseRisk, runShield, scoreDamage, scoreExposure, stingDamage, successDraw, successHitRisk, tagDamage, tagPunishment } from './targets.ts'
 import { counters, has, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
 function defendResponse(x: Context, a: Action, f?: Face): Plan | undefined {
@@ -27,11 +27,17 @@ function defendResponse(x: Context, a: Action, f?: Face): Plan | undefined {
         if (a.kind === 'draw' && r.deck && canRecover(x, hand + 1, money, left, r.deck - 1)) return plan(12, why)
         if (a.kind === 'credit' && canRecover(x, hand, money + 1, left)) return plan(11, why)
       }
-      if (!left && successHitRisk(x, Math.min(hand, r.handSize), money, undefined, true)) {
-        const grip = Math.min(r.handSize, hand + Number(a.kind === 'draw' && r.deck > 0))
-        if (!successHitRisk(x, grip, money + Number(a.kind === 'credit'), undefined, true))
-          return plan(7, 'Cover a second copy of the Corp’s response with the last click.')
+      if ((!left || extraResponse(x)) && successHitRisk(x, Math.min(hand, r.handSize), money, undefined, true) &&
+          !canRecover(x, hand, money, left, r.deck, undefined, true)) {
+        const draw = Number(a.kind === 'draw' && r.deck > 0)
+        if (canRecover(x, hand + draw, money + Number(a.kind === 'credit'), left, r.deck - draw, undefined, true))
+          return plan(extraResponse(x) ? 8.3 : 7, 'Use the remaining clicks to cover another copy of the Corp’s response.')
       }
+    } else if (a.kind === 'remove-tag' && !tagDamage(x, r.tags ?? 0) &&
+        successHitRisk(x, hand, money - 2, undefined, true) &&
+        !canRecover(x, hand, money - 2, left, r.deck, undefined, true) &&
+        canRecover(x, hand, money, r.clicks, r.deck, undefined, true)) {
+      return plan(-1, why)
     } else if (a.kind === 'play' && !cards[id].subtypes.includes('run') && !cardHints[id]?.allCentrals) {
       // A payout can itself be the defense. Count the event leaving the
       // grip, its actual price and any extra click before comparing.
@@ -62,7 +68,7 @@ function defendResponse(x: Context, a: Action, f?: Face): Plan | undefined {
 function defendTags(x: Context, a: Action, f: Face | undefined, tags: number): Plan | undefined {
   const { v, opponent } = x, r = v.runner, hand = r.hand.length
   const clear = clicksToClear(tags, r.credits)
-  const damage = tagDamage(x, tags)
+  const damage = tagDamage(x, tags, clear === r.clicks)
   // Prefer a removal that also pays for setup, provided we can still
   // clear all tags or draw to safety with our remaining clicks.
   const lastTag = opponent?.tagPlan && tags === 1 && r.clicks === 1

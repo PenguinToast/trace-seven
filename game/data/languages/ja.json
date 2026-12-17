@@ -11549,5 +11549,8 @@
   "Draw a card that can fix the hand this turn.": "このターンに手札を改善できるカードを引きましょう。",
   "Force a costly contest before the Runner can finish setting up.": "ランナーの準備が整う前に、対抗するために大きな出費を強いましょう。",
   "Take the known winning points before the Corp draws or shuffles.": "コーポがカードを引くかシャッフルする前に、場所が分かっている勝利に必要なポイントを取りましょう。",
-  "Make the Runner pay to reach the unprotected agenda.": "無防備な計画書にたどり着くまでにランナーにコストを払わせよう。"
+  "Make the Runner pay to reach the unprotected agenda.": "無防備な計画書にたどり着くまでにランナーにコストを払わせよう。",
+  "Spotting risky remotes": "遠隔サーバーのリスクを見極める",
+  "In Hard Skirmish, after you steal an agenda from a remote, the Corp checks whether you can get back in before risking another agenda there.": "対AI戦の上級では、あなたが遠隔サーバーから計画書を盗むと、コーポは同じサーバーに次の計画書を置く前に、あなたが再び侵入できるかを見極めます。",
+  "In Hard Skirmish, the Runner checks your decklist for decoys and ways you could score next turn, even with no advancement counters yet.": "対AI戦の上級では、ランナーはあなたのデッキリストから、おとりに使えるカードや、アドバンスカウンターがない計画書でも次のターンに得点できる手段を探ります。"
 }

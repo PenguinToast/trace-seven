@@ -11568,5 +11568,8 @@
   "Draw a card that can fix the hand this turn.": "抽一张能改善本回合手牌的牌。",
   "Force a costly contest before the Runner can finish setting up.": "趁潜袭者还没准备好，迫使其付出高昂代价来应对。",
   "Take the known winning points before the Corp draws or shuffles.": "在公司抽牌或洗牌前拿到已知能让你获胜的议案分数。",
-  "Make the Runner pay to reach the unprotected agenda.": "让潜袭者必须付费才能接近这份缺乏保护的议案。"
+  "Make the Runner pay to reach the unprotected agenda.": "让潜袭者必须付费才能接近这份缺乏保护的议案。",
+  "Spotting risky remotes": "判断远程服务器的风险",
+  "In Hard Skirmish, after you steal an agenda from a remote, the Corp checks whether you can get back in before risking another agenda there.": "在人机对战的困难难度下，如果你从远程服务器窃取了议案，公司会先判断你能否再次攻入，再决定是否冒险在那里安装另一张议案。",
+  "In Hard Skirmish, the Runner checks your decklist for decoys and ways you could score next turn, even with no advancement counters yet.": "在人机对战的困难难度下，潜袭者会根据你的牌组清单判断哪些牌可能是诱饵，以及你能否在下个回合为尚无推进指示物的议案计分。"
 }
