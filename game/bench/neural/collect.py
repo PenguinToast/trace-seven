@@ -21,7 +21,7 @@ def collect(args):
     folder.mkdir(parents=True, exist_ok=False)
     start = time.monotonic()
     config = dict(pool=args.pool, games=args.games, seed=args.seed, workers=min(args.workers, args.games),
-                  maxSteps=args.max_steps, manual=args.manual)
+                  maxSteps=args.max_steps, manual=args.manual, version=args.version, selective=args.selective)
     if args.decks:
         config['decks'] = json.loads(args.decks.read_text(encoding='utf8'))
 
@@ -50,8 +50,10 @@ if __name__ == '__main__':
     parser.add_argument('--games', type=positive, default=179)
     parser.add_argument('--workers', type=positive, default=6)
     parser.add_argument('--seed', default='teacher')
-    parser.add_argument('--pool', choices=['all', 'open', 'standard', 'starter'], default='all')
+    parser.add_argument('--version', type=int, choices=[1, 2], default=2)
+    parser.add_argument('--pool', choices=['all', 'varied', 'open', 'standard', 'starter'], default='all')
     parser.add_argument('--manual', action='store_true', help='stop at all windows')
+    parser.add_argument('--selective', action='store_true', help='include quoted break subsets')
     parser.add_argument('--decks', type=Path, help='JSON array of [Corp deck, Runner deck] overrides pool')
     parser.add_argument('--max-steps', type=positive, default=6000)
     collect(parser.parse_args())

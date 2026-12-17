@@ -9,24 +9,34 @@ import { choose, type Memory, type Difficulty } from '../../ai.ts'
 import { observeDecision, rememberAction } from '../../ai/memory.ts'
 import { policyRoll } from '../../policyRoll.ts'
 import type { Side } from '../../types.ts'
-import { encode, dimensions } from './encode.ts'
+import { choose as historical } from '../guarded.ts'
+import * as first from './encode.ts'
+import * as second from './encode2.ts'
 import { matchups, type Pool } from './decks.ts'
+import { counters, plan, type Search } from './planning.ts'
+import { curriculum } from './curriculum.ts'
+import { options } from './options.ts'
 
 const cardIds = Object.keys(cards).sort()
-const schema = {
-  version: 1, dimensions, cardIds,
-  encoder: createHash('sha256').update(readFileSync(new URL('encode.ts', import.meta.url), 'utf8').toString().replaceAll('\r\n', '\n')).digest('hex'),
+function encoder(version = 1) {
+  if (![1, 2].includes(version)) throw Error('Unknown neural schema')
+  const { dimensions, encode } = version === 2 ? second : first
+  const hash = createHash('sha256')
+  for (const name of version === 2 ? ['encode.ts', 'encode2.ts'] : ['encode.ts'])
+    hash.update(readFileSync(new URL(name, import.meta.url), 'utf8').replaceAll('\r\n', '\n'))
+  return { schema: { version, dimensions, cardIds, encoder: hash.digest('hex') }, encode }
 }
 
 type Options = {
   pool: Pool; seed: string; games: number; shard: number; workers: number; maxSteps: number
-  file?: string; parallel: number; manual?: boolean; decks?: [Deck, Deck]
+  file?: string; parallel: number; manual?: boolean; decks?: [Deck, Deck]; version?: number; search?: number
+  selective?: boolean; supervise?: boolean
 }
-type Observation = ReturnType<typeof encode>
+type Observation = ReturnType<typeof first.encode>
 
 // Fixed little-endian int16 columns and variable counts, with no global cap on
 // the number of cards or legal actions. Inference never receives hidden labels.
-function pack(row: Observation, answer = -1, game?: Match) {
+function pack(dimensions: typeof first.dimensions, row: Observation, answer = -1, game?: Match) {
   const { state, board, actions } = row
   const b = board.length, a = actions.length
   if (!a || a > 32767 || b > 32767 || state.length !== dimensions.state)
@@ -67,19 +77,26 @@ function pack(row: Observation, answer = -1, game?: Match) {
 
 function setup(config: Options) {
   const { decks, pool, seed, manual } = config
+  const { encode, schema } = encoder(config.version)
   if (decks) {
     const [corp, runner] = decks
     if (corp.side !== 'corp' || runner.side !== 'runner' || !canPair(corp, runner) ||
         validate(corp).length || validate(runner).length) throw Error('Invalid custom matchup')
   }
   const width = decks ? 1 : matchups(pool).length
-  return (index: number) => {
-    const [corp, runner] = decks ?? matchups(pool, Math.floor(index / width))[index % width]
+  return (index: number, practice = false) => {
     const deal = seed + '/' + index
+    if (practice && (decks || (pool !== 'varied' && pool !== 'standard'))) throw Error('Invalid curriculum pool')
+    const lesson = practice && (pool === 'varied' || pool === 'standard') ? curriculum(deal, index, pool, manual) : undefined
+    const [corp, runner] = lesson ? [lesson.corp, lesson.runner] :
+      decks ?? matchups(pool, Math.floor(index / width))[index % width]
     const timing = manual ? { corp: { manualWindows: true }, runner: { manualWindows: true } } : undefined
-    const game = new Match(deal, corp, runner, undefined, undefined, false,
+    const game = lesson?.game ?? new Match(deal, corp, runner, undefined, undefined, false,
       corp.format === runner.format ? corp.format : undefined, timing)
-    return { game, deal, lists: { corp: runner.cards, runner: corp.cards }, corp, runner }
+    const previous: Partial<Record<Side, number[]>> = {}
+    const schedule = !decks && (pool === 'dev' || pool === 'confirm') ? [corp.name, runner.name] : undefined
+    return { game, deal, lists: { corp: runner.cards, runner: corp.cards }, corp, runner,
+      previous, encode, schema, schedule, selective: config.selective }
   }
 }
 const memories = (): Record<Side, Memory> => ({ corp: {}, runner: {} })
@@ -87,14 +104,16 @@ const memories = (): Record<Side, Memory> => ({ corp: {}, runner: {} })
 function collect(config: Options) {
   const start = setup(config)
   const { file, pool, maxSteps, shard, workers, games } = config
-  if (!file || pool === 'swiss') throw Error('Expected a training file and training decks')
+  if (!file || ['dev', 'confirm', 'swiss'].includes(pool)) throw Error('Expected a training file and training decks')
+  const { schema } = encoder(config.version)
   const out = openSync(file, 'wx')
   const designs = new Set<string>(), offered = new Set<string>(), selected = new Set<string>()
   let steps = 0, choices = 0, complete = 0
   try {
-    writeFileSync(out, JSON.stringify({ schema, pool, games, seed: config.seed, shard, workers, manual: !!config.manual }) + '\n')
+    writeFileSync(out, JSON.stringify({ schema, pool, games, seed: config.seed, shard, workers,
+      manual: !!config.manual, selective: !!config.selective }) + '\n')
     for (let i = shard; i < games; i += workers) {
-      const { game, deal, lists, corp, runner } = start(i)
+      const { game, deal, lists, corp, runner, previous, encode } = start(i)
       const teacher = memories(), observed = memories()
       const rows: Record<Side, Buffer[]> = { corp: [], runner: [] }
       for (const d of [corp, runner]) {
@@ -106,16 +125,17 @@ function collect(config: Options) {
         if (++n > maxSteps) throw Error('Possible teacher stall at ' + deal)
         const side = game.actingSeat, v = game.project(side), list = lists[side]
         const x = observeDecision(v, 'hard', observed[side], list)
-        const row = encode(v, list, observed[side])
+        const row = encode(config.selective ? options(v) : v, list, observed[side], previous[side])
         const key = choose(v, 'hard', teacher[side], list, true, policyRoll(deal, v))
         const answer = v.actions.findIndex(a => a.key === key)
         if (answer < 0) throw Error('Missing teacher action')
-        rows[side].push(pack(row, answer, game))
+        rows[side].push(pack(schema.dimensions, row, answer, game))
+        previous[side] = row.actions[answer]
         rememberAction(x, v.actions[answer], observed[side])
         for (const a of v.actions) if (a.kind === 'play' && a.id) offered.add(a.id)
         const action = v.actions[answer]
         if (action.kind === 'play' && action.id) selected.add(action.id)
-        if (v.actions.length > 1) choices++
+        if (row.actions.length > 1) choices++
         steps++
         game.apply(side, key)
       }
@@ -137,31 +157,62 @@ function collect(config: Options) {
   console.log(JSON.stringify({ steps, choices, complete, designs: [...designs], offered: [...offered], selected: [...selected] }))
 }
 
-type Pilot = Difficulty | 'net' | 'past'
-type Job = { index: number; corp: Pilot; runner: Pilot }
-type End = { winner?: Side; reason?: string; steps: number; corp: string; runner: string }
-type Request = { side: Side; pilot: 'net' | 'past'; row: string }
+type Pilot = Difficulty | 'net' | 'past' | 'guarded'
+type Job = { index: number; corp: Pilot; runner: Pilot; practice?: boolean }
+type End = { winner?: Side; reason?: string; steps: number; corp: string; runner: string; lists: string[];
+  schedule?: string[]; planning?: ReturnType<typeof counters>; targets?: Record<Side, string> }
+type Request = { side: Side; pilot: 'net' | 'past' } & ({ row: string } | { search: Search })
 
-function* play(start: ReturnType<typeof setup>, job: Job, limit: number): Generator<Request, End, number> {
-  const { game, deal, lists, corp, runner } = start(job.index)
+function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count = 0, supervise = false): Generator<Request, End, number> {
+  const { game, deal, lists, corp, runner, previous, encode, schema, schedule, selective } = start(job.index, job.practice)
   const memory = memories()
+  const archive = memories()
+  const tried = { corp: new Set<number>(), runner: new Set<number>() }
+  const planning = count && (job.corp === 'net' || job.runner === 'net') ? counters() : undefined
+  const targets: Record<Side, Buffer[]> = { corp: [], runner: [] }
   let steps = 0
   while (!game.winner && steps < limit) {
     const side = game.actingSeat, pilot = job[side], v = game.project(side), list = lists[side]
     if (pilot === 'net' || pilot === 'past') {
       const x = observeDecision(v, 'hard', memory[side], list)
-      const row = pack(encode(v, list, memory[side])).toString('base64')
-      const index = yield { side, pilot, row }
-      const action = v.actions[index]
+      const menu: ReturnType<typeof options> = selective ? options(v) : v
+      const obs = encode(menu, list, memory[side], previous[side])
+      const data = pack(schema.dimensions, obs, -1, supervise && pilot === 'net' ? game : undefined)
+      if (supervise && pilot === 'net') {
+        // Return labels only with a completed game, after the final action.
+        const tail = data.subarray(data.length - 2 * obs.board.length)
+        targets[side].push(Buffer.from(tail))
+        tail.fill(255)
+      }
+      const row = data.toString('base64')
+      let index = yield { side, pilot, row }
+      if (planning && pilot === 'net' && !menu.actions[index]?.plan) {
+        const { preferred, search } = plan(x, memory[side], list, v.actions[index], policyRoll(deal, v),
+          count, tried[side], planning, (view, opponent, m, last) => {
+            const leaf = encode(view, opponent, m, last)
+            return { actions: leaf.actions, pack: () => pack(schema.dimensions, leaf).toString('base64') }
+          })
+        index = search ? yield { side, pilot, search } : v.actions.findIndex(a => a.key === preferred.key)
+        if (v.actions[index]?.key !== preferred.key) planning.changed++
+      }
+      const action = menu.actions[index]
       if (!action) throw Error('Illegal neural action at ' + deal)
+      previous[side] = obs.actions[index]
       rememberAction(x, action, memory[side])
-      game.apply(side, action.key)
+      game.apply(side, action.key, action.plan)
+    } else if (pilot === 'guarded') {
+      game.apply(side, historical(v, 'hard', archive[side]))
     } else {
       game.apply(side, choose(v, pilot, memory[side], pilot === 'hard' ? list : undefined, true, policyRoll(deal, v)))
     }
     steps++
   }
-  return { winner: game.winner, reason: game.winCondition, steps, corp: corp.identity, runner: runner.identity }
+  const hashes = [corp, runner].map(d => createHash('sha256')
+    .update(JSON.stringify([d.identity, Object.entries(d.cards).sort()])).digest('hex').slice(0, 16))
+  return { winner: game.winner, reason: game.winCondition, steps, corp: corp.identity, runner: runner.identity,
+    lists: hashes, schedule, planning, targets: supervise && game.winner ? {
+      corp: Buffer.concat(targets.corp).toString('base64'), runner: Buffer.concat(targets.runner).toString('base64'),
+    } : undefined }
 }
 
 async function serve(config: Options, jobs: Job[], lines: AsyncIterator<string>) {
@@ -170,7 +221,7 @@ async function serve(config: Options, jobs: Job[], lines: AsyncIterator<string>)
   let next = 0, answers: number[] = []
   while (next < jobs.length || running.size) {
     while (next < jobs.length && running.size < config.parallel) {
-      running.set(next, play(start, jobs[next], config.maxSteps))
+      running.set(next, play(start, jobs[next], config.maxSteps, config.search, config.supervise))
       next++
     }
     const batch = [], results = []
@@ -192,7 +243,7 @@ async function serve(config: Options, jobs: Job[], lines: AsyncIterator<string>)
   }
 }
 
-if (process.argv[2] === 'schema') console.log(JSON.stringify(schema))
+if (process.argv[2] === 'schema') console.log(JSON.stringify(encoder(Number(process.argv[3] ?? 1)).schema))
 else {
   const lines = createInterface({ input: process.stdin })
   try {

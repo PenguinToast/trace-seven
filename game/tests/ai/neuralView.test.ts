@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { encode } from '../../bench/neural/encode.ts'
+import { encode as original } from '../../bench/neural/encode.ts'
+import { encode } from '../../bench/neural/encode2.ts'
 import { cards, decks } from '../../catalog.ts'
 import { publicAction } from '../../engine/projection.ts'
 import { add, exercise, fixture, install, pass, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { fixture as rig, next, put, rez } from '../rulings/rigCases.ts'
+import { decisionView } from './pilot.ts'
 
 const corp = decks['starter-corp'].cards, runner = decks['starter-runner'].cards
 
@@ -66,4 +69,39 @@ test('Complete Image can name every Runner print offered, including those outsid
     return actions.findIndex(a => !runner[a.id!])
   })
   assert.ok(named)
+})
+
+test('The chosen ice remains linked to Boomerang and its server after the marking prompt', () => {
+  function mark(which: number) {
+    const g = rig()
+    const ice = [0, 1].map(() => {
+      const agenda = put(g, 'offworld_office', 'new')
+      agenda.faceup = true
+      return rez(g, 'tocsin', agenda.server)
+    })
+    g.runner.points = g.runner.credits = 5
+    let previous: number[] | undefined
+    put(g, 'boomerang', undefined, d => {
+      if (!d.options.some(a => a.pickPurpose === 'markIce')) return next(d)
+      const v = decisionView(g, d)
+      const selected = v.actions.findIndex(a => a.card === ice[which].uid)
+      previous = encode(v, corp, {}).actions[selected]
+      return selected
+    })
+    assert.ok(previous)
+    const v = decisionView(g, { side: 'runner', phase: 'action', options: [...g['basics']('runner')] })
+    const { board, actions } = encode(v, corp, {}, previous)
+    const choice = board.find(row => row[1] === 23)!
+    const target = board[choice[20] - 1]
+    const destination = v.actions.findIndex(a => a.kind === 'run' && a.server === ice[which].server)
+    assert.equal(target[1], 15)
+    assert.equal(target[21], choice[21])
+    assert.equal(choice[21], actions[destination][3])
+    assert.equal(choice[2], board.find(row => row[1] === 22)![4])
+    return { legacy: original(v, corp, {}), choice, previous }
+  }
+  const left = mark(0), right = mark(1)
+  assert.deepEqual(left.legacy, right.legacy)
+  assert.notDeepEqual(left.choice, right.choice)
+  assert.notDeepEqual(left.previous, right.previous)
 })

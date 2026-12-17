@@ -7,7 +7,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from learning import Sequence, preserve_coverage, update
+from learning import Sequence, credit, preserve_coverage, update
 from model import ACTION, BOARD, STATE, Policy, batch_rows, schema
 
 
@@ -62,6 +62,17 @@ class PlayerTest(unittest.TestCase):
         self.assertEqual(metrics[0].item(), 2)
         self.assertEqual(metrics[3].item(), 3)
         self.assertTrue(metrics.isfinite().all())
+
+    def test_gae_counts_decisions_not_forced_prompts(self):
+        seq = Sequence([observation(n) for n in (2, 1, 1, 2, 1)], -1,
+                       [(0, x, np.zeros(32)) for x in (.1, .7, -.9, .2, .8)])
+        credit(seq, .5, .75)
+        # The next voluntary decision's value is .2. Its outcome is -1.
+        np.testing.assert_allclose(seq.returns, [-.7, -.7, -.7, -1., -1.])
+        np.testing.assert_allclose(seq.advantages[[0, 3]], [-.5, -1.2])
+        credit(seq, 1., 1.)
+        np.testing.assert_allclose(seq.returns, -np.ones(5))
+        np.testing.assert_allclose(seq.advantages, [-1.1, -1.7, -.1, -1.2, -1.8])
 
 
 if __name__ == '__main__':

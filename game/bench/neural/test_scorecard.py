@@ -1,0 +1,151 @@
+"""Synthetic results exercise the promotion criteria without playing confirmation games."""
+from functools import cache
+import json
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from scorecard import evaluate, FINAL, ROTATION, TRANSFER
+
+
+@cache
+def confirmation_schedule():
+    # Read only the declared deck pairs. Use the same list key format as sim.ts.
+    script = """
+        import { createHash } from 'node:crypto'
+        import { matchups } from './decks.ts'
+        const key = d => createHash('sha256').update(JSON.stringify([d.identity, Object.entries(d.cards).sort()]))
+          .digest('hex').slice(0, 16)
+        const pairs = Array.from({length: 24}, (_, i) => matchups('confirm', i)).flat()
+        console.log(JSON.stringify(pairs.map(([c, r]) => ({
+          corp: c.identity, runner: r.identity, schedule: [c.name, r.name], lists: [key(c), key(r)]
+        }))))
+    """
+    return json.loads(subprocess.check_output(
+        ['node', '--experimental-strip-types', '--input-type=module', '--eval', script],
+        cwd=Path(__file__).resolve().parent))
+
+
+def fixtures(n, opponents=('hard',), pool='dev', transfer_loss=False, start=0):
+    shared = dict(seed=7, pool=pool, sample=True, manual=False, version=2, search=0,
+                  reference='1'*64, checkpoint='2'*64, deals='example')
+    for index in range(start, start + n):
+        if pool == 'confirm':
+            board = confirmation_schedule()[index % ROTATION]
+        else:
+            c, r = index % 24, (index % 24 + index // 24) % 24
+            board = dict(corp=f'c{c%12}', runner=f'r{r%12}', lists=[f'{c:016x}', f'{24+r:016x}'],
+                         schedule=[f'{pool}-corp-{1+c%12}-{"ab"[c//12]}',
+                                   f'{pool}-runner-{1+r%12}-{"ab"[r//12]}'])
+        for opponent in opponents:
+            def game(corp, runner, winner):
+                return dict(shared, index=index, corp=corp, runner=runner,
+                            past='3'*64 if opponent == 'past' else None,
+                            outcome=dict(board, winner=winner))
+            control = 'corp' if index % 2 else 'runner'
+            yield game('hard', opponent, control)
+            if opponent != 'hard':
+                yield game(opponent, 'hard', control)
+            won = index % 3 != 0 and not (transfer_loss and opponent in TRANSFER)
+            yield game('net', opponent, 'corp' if won else 'runner')
+            yield game(opponent, 'net', 'runner' if won else 'corp')
+
+
+class ScoreTest(unittest.TestCase):
+    def test_controls_and_uncertainty_share_one_deal(self):
+        # Four identical opponent effects must not divide the standard
+        # error by two just because an opening was repeated four times.
+        report = evaluate(fixtures(12, FINAL), games=12, details=True)
+        corp = report['seats']['corp']
+        hard = corp['by_opponent']['hard']
+        self.assertEqual(report['verdict'], 'diagnostic')
+        self.assertEqual(hard['wins'], 8)
+        self.assertEqual(hard['hard_wins'], 6)
+        self.assertAlmostEqual(hard['wilson95'][0], .39062, places=4)
+        self.assertEqual(hard['paired95'], corp['equal_mix']['paired95'])
+        self.assertAlmostEqual(hard['delta'], 1/6)
+        self.assertEqual(corp['transfer']['games'], 36)
+        self.assertEqual(len(corp['own_lists']), 12)
+        self.assertEqual(len(corp['opposing_families']), 12)
+        self.assertIsNone(corp['own_identities']['c0']['hard']['paired95'])
+
+    def test_family_weighting_is_independent_of_repetition(self):
+        # Deals 0 and 12 exercise the same family pair. Only it wins.
+        rows = list(fixtures(13))
+        for row in rows:
+            if row['corp'] == 'net':
+                row['outcome']['winner'] = 'corp' if row['index'] % 12 == 0 else 'runner'
+        result = evaluate(rows)['seats']['corp']['by_opponent']['hard']
+        self.assertAlmostEqual(result['rate'], 1/12)
+        self.assertAlmostEqual(result['raw_rate'], 2/13)
+
+    def test_reject_mixed_or_incomplete_comparisons(self):
+        rows = list(fixtures(3, ('hard', 'past')))
+        for field, replacement in [('seed', 42), ('deals', 'other'), ('version', 1), ('search', 3),
+                                   ('reference', '4'*64), ('checkpoint', '4'*64), ('past', '4'*64),
+                                   ('selective', True)]:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                evaluate(rows[:-1] + [dict(rows[-1], **{field: replacement})])
+        with self.assertRaisesRegex(ValueError, 'Stalled'):
+            evaluate(rows[:-1] + [dict(rows[-1], outcome={})])
+        with self.assertRaisesRegex(ValueError, 'Duplicate'):
+            evaluate(rows + [rows[0]])
+        with self.assertRaisesRegex(ValueError, 'Unmatched comparisons'):
+            evaluate(rows[1:])
+        with self.assertRaisesRegex(ValueError, 'Missing'):
+            evaluate(rows, games=4)
+        with self.assertRaisesRegex(ValueError, 'Unmatched decks'):
+            evaluate(rows[:-1] + [dict(rows[-1], outcome=rows[0]['outcome'])])
+
+    def test_final_needs_a_complete_matrix_and_transfer_on_both_sides(self):
+        with self.assertRaises(ValueError):
+            evaluate(fixtures(24, FINAL, 'confirm'), games=24, final=True)
+        with self.assertRaises(ValueError):
+            evaluate(fixtures(12, FINAL, 'dev'), games=12, final=True)
+        passed = evaluate(fixtures(ROTATION, FINAL, 'confirm', start=17), start=17, games=ROTATION, final=True)
+        self.assertEqual(passed['verdict'], 'pass')
+        self.assertEqual(passed['seats']['corp']['transfer']['family_pairs'], 144)
+        failed = evaluate(fixtures(ROTATION, FINAL, 'confirm', transfer_loss=True), games=ROTATION, final=True)
+        self.assertEqual(failed['verdict'], 'fail')
+        self.assertFalse(failed['seats']['runner']['checks']['transfer_paired_lower_above_minus_5pp'])
+
+    def test_final_rejects_consistent_substitutions_and_reassigned_deals(self):
+        # Preserve all pairs and controls. Even a substitution shared by
+        # every pilot in the full matrix must invalidate the confirmation.
+        for field in ('lists', 'schedule', 'corp', 'index'):
+            rows = list(fixtures(ROTATION, FINAL, 'confirm'))
+            for row in rows:
+                out = row['outcome']
+                name, other = out['schedule']
+                if field == 'index':
+                    row['index'] = (row['index'] + 1) % ROTATION
+                elif field == 'schedule' and name in ('confirm-corp-1-a', 'confirm-corp-1-b'):
+                    out['schedule'] = [name[:-1] + ('b' if name.endswith('a') else 'a'), other]
+                elif name == 'confirm-corp-1-a' and field == 'lists':
+                    out['lists'] = ['e'*16, out['lists'][1]]
+                elif name == 'confirm-corp-1-a' and field == 'corp':
+                    out['corp'] = 'another_identity'
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, 'confirmation lineup'):
+                evaluate(rows, games=ROTATION, final=True)
+
+    def test_hybrid_confirmation_keeps_hard_controls_and_frozen_past(self):
+        rows = list(fixtures(ROTATION, FINAL, 'confirm'))
+        for row in rows:
+            row['search'] = 4
+            if 'net' in (row['corp'], row['runner']):
+                row['outcome']['planning'] = {'searched': 1}
+        self.assertEqual(evaluate(rows, games=ROTATION, final=True)['verdict'], 'pass')
+        control = next(r for r in rows if (r['corp'], r['runner']) == ('hard', 'past'))
+        control['outcome']['planning'] = {'searched': 1}
+        with self.assertRaisesRegex(ValueError, 'challenger search'):
+            evaluate(rows, games=ROTATION, final=True)
+        del control['outcome']['planning']
+        control['corp'] = 'guarded'
+        with self.assertRaisesRegex(ValueError, 'baseline hard'):
+            evaluate(rows, games=ROTATION, final=True)
+
+
+if __name__ == '__main__':
+    unittest.main()

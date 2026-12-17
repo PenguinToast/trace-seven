@@ -1,0 +1,103 @@
+"""Exercise the headless arena against the actual simulator with a tiny CPU pilot."""
+import io
+import json
+import sys
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+import numpy as np
+import torch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from arena import _resolve, play
+from model import schema
+
+
+class Counter(torch.nn.Module):
+    """Uniform choices. A seat's hidden state counts every one of its observations."""
+    width = 1
+    device = torch.device('cpu')
+
+    def __init__(self, spec):
+        super().__init__()
+        self.spec = spec
+
+    def forward(self, state, board, actions, hidden):
+        kind = actions[:, :, 1]
+        logits = torch.zeros_like(kind, dtype=torch.float32).masked_fill(kind == 0, -torch.inf)
+        return logits, hidden[:, 0], None, hidden + 1
+
+
+class ArenaTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        torch.set_num_threads(1)
+        torch.manual_seed(23)
+        spec = schema()
+        cls.pilots = dict(net=Counter(spec), past=Counter(spec).eval())
+        cls.config = dict(pool='starter', seed='arena-test', parallel=4, maxSteps=1200)
+
+    def test_deal_streams_memory_and_rewards_survive_worker_changes(self):
+        # Each worker starts at local index zero. A repeated deal uses a
+        # different opponent. Separate the job, seat and deal identifiers.
+        jobs = [dict(index=12, corp='net', runner='net'),
+                dict(index=8, corp='net', runner='past'),
+                dict(index=44, corp='past', runner='net'),
+                dict(index=12, corp='net', runner='medium'),
+                dict(index=36, corp='net', runner='net'),
+                dict(index=21, corp='medium', runner='medium')]
+        single, history = play(self.config, jobs, self.pilots, sample=True, record=True)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            multi, traces = play(dict(self.config, workers=2, profile=True), jobs, self.pilots,
+                                 sample=True, record=True)
+        self.assertEqual(single, multi)
+        self.assertEqual([game['i'] for game in multi], list(range(len(jobs))))
+        self.assertGreater(json.loads(output.getvalue())['arena']['max_batch'], 2)
+        seats = [(side, game['winner']) for job, game in zip(jobs, multi)
+                 for side in ('corp', 'runner') if job[side] == 'net']
+        self.assertEqual(len(traces), len(seats))
+        self.assertEqual(len(history), len(seats))
+        for (side, winner), one, many in zip(seats, history, traces):
+            self.assertEqual([step[0][2] for step in one], [step[0][2] for step in many])
+            for n, (row, logp, value, hidden) in enumerate(many):
+                self.assertEqual(row[4], int(side == 'runner'))
+                self.assertEqual(hidden[0], n)
+                self.assertEqual(value, n)
+                self.assertAlmostEqual(logp, -np.log(float(row[1])), places=5)
+                reward = (1 if winner == side else -1) if n == len(many)-1 else 0
+                self.assertEqual(row[3], reward)
+        self.assertTrue(self.pilots['net'].training)
+        self.assertFalse(self.pilots['past'].training)
+
+    def test_stalled_games_do_not_supply_training_targets(self):
+        jobs = [dict(index=i, corp='net', runner='net') for i in range(3)]
+        results, traces = play(dict(self.config, maxSteps=1, workers=2), jobs, self.pilots,
+                               sample=False, record=True)
+        self.assertEqual([game['steps'] for game in results], [1, 1, 1])
+        self.assertTrue(all('winner' not in game for game in results))
+        self.assertEqual(traces, [])
+
+    def test_targets_are_withheld_until_the_result(self):
+        jobs = [dict(index=2, corp='net', runner='net')]
+        normal, plain = play(self.config, jobs, self.pilots, sample=True, record=True)
+        labeled, learned = play(dict(self.config, supervise=True), jobs, self.pilots, sample=True, record=True)
+        self.assertEqual(normal, labeled)
+        self.assertNotIn('targets', labeled[0])
+        for first, second in zip(plain, learned, strict=True):
+            for (row, *_), (truth, *_) in zip(first, second, strict=True):
+                np.testing.assert_array_equal(row[:-row[0]], truth[:-row[0]])
+                self.assertTrue(np.all(row[-row[0]:] == -1))
+                self.assertTrue(np.any(truth[-row[0]:] >= 0))
+
+    def test_search_averages_paired_worlds_before_selecting_one_move(self):
+        search = dict(moves=[9, 4], outcomes=[[1, -1], ['a', 'b'], ['c', 'd']])
+        self.assertEqual(_resolve(search, iter([0., .7, 0., .9])), 9)
+        self.assertEqual(_resolve(search, iter([-.8, .8, -.9, .9])), 4)
+        with self.assertRaisesRegex(ValueError, 'off-policy'):
+            play(dict(self.config, search=3), [], self.pilots, sample=True, record=True)
+
+
+if __name__ == '__main__':
+    unittest.main()

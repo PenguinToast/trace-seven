@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto'
 import { cards, deckStats, factionLocked, fixedList, validate, type Card, type Deck } from '../../catalog.ts'
 import { library } from '../../lists.ts'
 import type { Side } from '../../types.ts'
 import registrations from '../worlds2026/swiss.json' with { type: 'json' }
+import { familyLists, type Split } from './families.ts'
 
-export type Pool = 'all' | 'standard' | 'open' | 'swiss' | 'starter'
+export type Pool = 'all' | 'standard' | 'open' | 'swiss' | 'starter' | 'varied' | Split
 type Pair = [Deck, Deck]
 
 const signature = (deck: Deck) => JSON.stringify([deck.identity, Object.entries(deck.cards).sort()])
@@ -58,12 +60,12 @@ function singleton(id: Card, templates: Deck[], format: string): Deck {
 
 // Change one playset or the identity. Keep agenda values and breaker counts
 // intact, then let the game check influence, deck size and other restrictions.
-function variant(card: Card, base: Deck): Deck | undefined {
+function variant(card: Card, base: Deck, accept = eligible): Deck | undefined {
   const name = card.title
   if (card.type === 'identity') {
     if (card.faction !== cards[base.identity].faction) return
     const deck = { ...base, name, identity: card.id }
-    if (eligible(deck)) return deck
+    if (accept(deck)) return deck
     return
   }
   for (const [key, n] of Object.entries(base.cards)) {
@@ -72,15 +74,19 @@ function variant(card: Card, base: Deck): Deck | undefined {
         out.subtypes.includes('icebreaker') !== card.subtypes.includes('icebreaker')) continue
     const deck = { ...base, name, cards: { ...base.cards, [card.id]: n } }
     delete deck.cards[key]
-    if (eligible(deck)) return deck
+    if (accept(deck)) return deck
   }
 }
 
-function training(side: Side, format: 'open' | 'standard') {
-  const templates = Object.values(library)
+function presets(side: Side, format: 'open' | 'standard') {
+  return Object.values(library)
     .filter(d => d.side === side && !fixedList(d.format))
     .map(({ name, identity, cards }) => ({ name, side, identity, cards, format }))
     .filter(eligible)
+}
+
+function training(side: Side, format: 'open' | 'standard') {
+  const templates = presets(side, format)
   const covered = new Set(templates.flatMap(d => [d.identity, ...Object.keys(d.cards)]))
   const decks: Deck[] = [...templates]
   // Give each missing design its own matchup. Spread substitutions across
@@ -105,20 +111,78 @@ function training(side: Side, format: 'open' | 'standard') {
   return decks
 }
 
+// Three passes. Each includes every preset and a different version of
+// each rare card where possible. Visit distinct presets first, then try
+// an already validated substitution as a second source for narrow slots.
+export const variedPasses = 3
+function varied(side: Side) {
+  const templates = presets(side, 'open')
+  const extras = training(side, 'open').slice(templates.length)
+  const passes = Array.from({ length: variedPasses }, () => [...templates] as Deck[])
+  const used = new Set(templates.map(signature))
+  const fresh = (d: Deck) => eligible(d) && !used.has(signature(d))
+  let offset = 0
+  for (const card of Object.values(cards)) {
+    if (card.side !== side || !card.formats.includes('open')) continue
+    const hasCard = (d: Deck) => d.identity === card.id || d.cards[card.id]
+    const present = templates.filter(hasCard).length
+    if (present >= variedPasses) continue
+    const options: Deck[] = []
+    if (card.type === 'identity' && card.limit === null) {
+      for (let i = 0; i < variedPasses; i++) {
+        const d = singleton(card, templates.filter((_, j) => j % variedPasses !== i), 'open')
+        if (!fresh(d)) throw Error('Cannot build singleton variant for ' + card.id)
+        options.push(d)
+        used.add(signature(d))
+      }
+    } else {
+      for (const base of [...templates.slice(offset), ...templates.slice(0, offset), ...extras]) {
+        if (hasCard(base)) continue
+        const d = variant(card, base, fresh)
+        if (!d) continue
+        used.add(signature(d))
+        options.push(d)
+        if (options.length === variedPasses) break
+      }
+      offset = (offset + 1) % templates.length
+    }
+    if (!options.length && !present) throw Error('No training variant for ' + card.id)
+    if (options.length) passes.forEach((pass, i) => pass.push(options[i % options.length]))
+  }
+  // Disperse related lists and avoid coupling consecutive catalog IDs.
+  return passes.map((pass, i) => pass.map(deck => ({
+    deck, key: createHash('sha256').update(i + signature(deck)).digest('hex'),
+  })).sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0).map(d => d.deck))
+}
+
 const pools = new Map<string, [Deck[], Deck[]]>()
+function lists(pool: Exclude<Pool, 'all' | 'starter'>, round: number) {
+  const key = pool === 'varied' ? pool + round % variedPasses : pool
+  if (!pools.has(key)) {
+    if (pool === 'varied') {
+      const corps = varied('corp'), runners = varied('runner')
+      corps.forEach((decks, i) => pools.set(pool + i, [decks, runners[i]]))
+    } else {
+      const decks = (side: Side) => pool === 'swiss' ? evaluation(side)
+        : pool === 'dev' || pool === 'confirm' ? familyLists(pool, side)
+        : training(side, pool)
+      pools.set(key, [decks('corp'), decks('runner')])
+    }
+  }
+  return pools.get(key)!
+}
+
 // One pass deals every list at least once. Rotate the shorter side one
 // position per pass to visit all pairings before repeating an opponent.
 export function matchups(pool: Pool, round = 0): Pair[] {
   if (!Number.isSafeInteger(round) || round < 0) throw Error('Expected a nonnegative round')
   const lessons: Pair[] = ['starter', 'boosted'].map(f => [library[f + '-corp'], library[f + '-runner']])
   if (pool === 'starter') return lessons
-  const format = pool === 'all' ? 'open' : pool
-  const lists = (side: Side) => format === 'swiss' ? evaluation(side) : training(side, format)
-  if (!pools.has(format)) pools.set(format, [lists('corp'), lists('runner')])
-  const [corps, runners] = pools.get(format)!
+  const [corps, runners] = lists(pool === 'all' ? 'open' : pool, round)
+  if (pool === 'varied') round = Math.floor(round / variedPasses)
   const pairs: Pair[] = corps.length >= runners.length
     ? corps.map((corp, i) => [corp, runners[(i + round) % runners.length]])
     : runners.map((runner, i) => [corps[(i + round) % corps.length], runner])
-  if (pool === 'all') pairs.push(...lessons)
+  if (pool === 'all' || pool === 'varied') pairs.push(...lessons)
   return pairs
 }
