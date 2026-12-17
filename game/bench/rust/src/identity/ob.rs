@@ -15,45 +15,76 @@ enum Yakov {
     AfterOb,
 }
 
+// The effect that caused the trash determines the continuation. The
+// physical card that went to Archives only determines Ob's search price.
+#[derive(Debug, Clone, Copy)]
+enum After {
+    Ability,
+    Turn(AfterTrash),
+    Ice(crate::approach::AfterTrash),
+    Letheia(Site, usize),
+    Hype(u32),
+    Azef(u32),
+    Kimberlite,
+    Lamplighter,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Offer {
     pub(crate) resume: Phase,
     trigger: CardId,
-    // An Excavator can trash any other card. Its benefit belongs to the
-    // source of the trash, independently of the card Ob prices.
-    turn: Option<AfterTrash>,
+    after: After,
     yakov: Option<Yakov>,
     inert: bool,
-    ice: Option<crate::approach::AfterTrash>,
-    letheia: Option<(Site, usize)>,
-    hype: Option<u32>,
-    azef: Option<u32>,
-    kimberlite: bool,
     searching: bool,
     pub(crate) held: Option<CardId>,
 }
 
-pub(crate) fn pause(g: &mut Game, trigger: CardId) -> bool {
-    if super::corp(g) != ID || g.identity.corp_used == Some(g.serial) {
+impl Offer {
+    pub(crate) fn run_phase(self) -> &'static str {
+        match self.after {
+            After::Lamplighter => "breach",
+            _ => self.resume.name(),
+        }
+    }
+}
+
+pub(crate) fn available(g: &Game) -> bool {
+    super::corp(g) == ID && g.identity.corp_used != Some(g.serial)
+}
+
+fn begin(g: &mut Game, trigger: CardId, after: After, yakov: Option<YakovSource>) -> bool {
+    if !available(g) {
         return false;
     }
     g.identity.ob = Some(Offer {
         resume: g.phase,
         trigger,
-        turn: None,
-        yakov: None,
-        inert: false,
-        ice: None,
-        letheia: None,
-        hype: None,
-        azef: None,
-        kimberlite: false,
+        after,
+        yakov: yakov.map(|(id, site)| Yakov::Order(id, site)),
+        inert: matches!(after, After::Turn(_)) && runner_trash(trigger),
         searching: false,
         held: None,
     });
     g.side = Side::Corp;
     g.phase = Phase::Identity;
     true
+}
+
+pub(crate) fn pause(g: &mut Game, trigger: CardId) -> bool {
+    begin(g, trigger, After::Ability, None)
+}
+
+pub(crate) fn lamplighter(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    // The only sibling in this window is Yakov's credit gain.
+    let id = *g.discard[0].last().ok_or("Missing Lamplighter trash")?;
+    if card(id).id != "lamplighter" || g.identity.ob.is_some() {
+        return Err("Invalid nested Lamplighter trash");
+    }
+    if begin(g, id, After::Lamplighter, None) {
+        return Ok(());
+    }
+    crate::reactions::resume(g)
 }
 
 // These printed effects match their own trash even when the Corp
@@ -72,14 +103,7 @@ pub(crate) fn pause_turn(
     after: AfterTrash,
     yakov: Option<YakovSource>,
 ) -> bool {
-    if !pause(g, trigger) {
-        return false;
-    }
-    let offer = g.identity.ob.as_mut().unwrap();
-    offer.turn = Some(after);
-    offer.inert = runner_trash(trigger);
-    offer.yakov = yakov.map(|(id, site)| Yakov::Order(id, site));
-    true
+    begin(g, trigger, After::Turn(after), yakov)
 }
 
 pub(crate) fn ordering(g: &Game) -> bool {
@@ -123,21 +147,11 @@ pub(crate) fn pause_ice(
     after: crate::approach::AfterTrash,
     yakov: Option<YakovSource>,
 ) -> bool {
-    if !pause(g, trigger) {
-        return false;
-    }
-    let offer = g.identity.ob.as_mut().unwrap();
-    offer.ice = Some(after);
-    offer.yakov = yakov.map(|(id, site)| Yakov::Order(id, site));
-    true
+    begin(g, trigger, After::Ice(after), yakov)
 }
 
 pub(crate) fn pause_letheia(g: &mut Game, trigger: CardId, site: Site, position: usize) -> bool {
-    if !pause(g, trigger) {
-        return false;
-    }
-    g.identity.ob.as_mut().unwrap().letheia = Some((site, position));
-    true
+    begin(g, trigger, After::Letheia(site, position), None)
 }
 
 pub(crate) fn pause_azef(
@@ -146,29 +160,15 @@ pub(crate) fn pause_azef(
     instance: u32,
     yakov: Option<YakovSource>,
 ) -> bool {
-    if !pause(g, trigger) {
-        return false;
-    }
-    let offer = g.identity.ob.as_mut().unwrap();
-    offer.azef = Some(instance);
-    offer.yakov = yakov.map(|(id, site)| Yakov::Order(id, site));
-    true
+    begin(g, trigger, After::Azef(instance), yakov)
 }
 
 pub(crate) fn pause_kimberlite(g: &mut Game, trigger: CardId) -> bool {
-    if !pause(g, trigger) {
-        return false;
-    }
-    g.identity.ob.as_mut().unwrap().kimberlite = true;
-    true
+    begin(g, trigger, After::Kimberlite, None)
 }
 
 pub(crate) fn pause_hype(g: &mut Game, trigger: CardId, target: u32) -> bool {
-    if !pause(g, trigger) {
-        return false;
-    }
-    g.identity.ob.as_mut().unwrap().hype = Some(target);
-    true
+    begin(g, trigger, After::Hype(target), None)
 }
 
 fn candidates(g: &Game, offer: Offer) -> impl Iterator<Item = (usize, CardId)> + '_ {
@@ -242,23 +242,17 @@ pub(crate) fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
     if matches!(offer.yakov, Some(Yakov::AfterOb)) {
         g.credits[0] += 2;
     }
-    if let Some(instance) = offer.azef {
-        return crate::corp::agendas::after_azef(g, instance);
-    }
-    if offer.kimberlite {
-        return crate::corp::agendas::after_kimberlite(g, offer.trigger);
-    }
-    if let Some(after) = offer.turn {
-        return turn::after_ob(g, offer.trigger, after);
-    }
-    if let Some(after) = offer.ice {
-        return after.resume(g);
-    }
-    if let Some((site, position)) = offer.letheia {
-        return servers::roots::after_letheia(g, offer.trigger, site, position);
-    }
-    if let Some(target) = offer.hype {
-        return servers::roots::hype_advance(g, target);
+    match offer.after {
+        After::Azef(instance) => return crate::corp::agendas::after_azef(g, instance),
+        After::Kimberlite => return crate::corp::agendas::after_kimberlite(g, offer.trigger),
+        After::Turn(after) => return turn::after_ob(g, offer.trigger, after),
+        After::Ice(after) => return after.resume(g),
+        After::Letheia(site, position) => {
+            return servers::roots::after_letheia(g, offer.trigger, site, position);
+        }
+        After::Hype(target) => return servers::roots::hype_advance(g, target),
+        After::Lamplighter => return crate::reactions::resume(g),
+        After::Ability => {}
     }
     match card(offer.trigger).id.as_str() {
         "mavirus" => crate::rig::purge(g),
@@ -362,8 +356,8 @@ pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static s
         && run.server == site.0
     {
         if matches!(
-            offer.ice,
-            Some(crate::approach::AfterTrash::Mic(Phase::ApproachIce))
+            offer.after,
+            After::Ice(crate::approach::AfterTrash::Mic(Phase::ApproachIce))
         ) && run.position == site.2 + 1
         {
             return Err("Unsupported Ob replacement of the approached M.I.C.");
@@ -392,7 +386,7 @@ pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static s
             g.identity.ob_rez = Some(offer);
         } else if card(id).id == "stavka" {
             if let Some(run) = g.run.as_mut() {
-                if matches!(offer.ice, Some(crate::approach::AfterTrash::Fired)) {
+                if matches!(offer.after, After::Ice(crate::approach::AfterTrash::Fired)) {
                     run.ob_rez = Some(offer);
                 }
             } else {

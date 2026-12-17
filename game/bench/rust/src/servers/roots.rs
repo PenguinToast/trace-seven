@@ -46,7 +46,6 @@ enum Step {
     CentralOrder,
     SacrificeOrder,
     Sacrifice,
-    PowerOrder(Option<bool>),
     Phat,
     Vera(bool),
     Divest(usize),
@@ -145,11 +144,7 @@ impl Prompt {
         }
         if matches!(
             self.step,
-            Step::InstallOrder
-                | Step::PowerOrder(_)
-                | Step::Hype
-                | Step::CentralOrder
-                | Step::SacrificeOrder
+            Step::InstallOrder | Step::Hype | Step::CentralOrder | Step::SacrificeOrder
         ) {
             return Value::Null;
         }
@@ -1164,12 +1159,6 @@ pub(crate) fn tranquility(g: &mut Game, site: Site) {
     .open(g);
 }
 
-pub(crate) fn on_score(g: &mut Game, server: &str) -> Result<bool, &'static str> {
-    let phat = g.servers.agenda_turn != Some(g.serial) && active(g, None, "phat_gioan_baotixita");
-    rewards::collect(g, server)?;
-    Ok(phat)
-}
-
 /// Match these sources before *either* seat resolves the steal. Snapshot
 /// the origin server (which need not be the attacked server) and the first
 /// agenda condition, but check targets and costs only when the ability fires.
@@ -1228,7 +1217,8 @@ fn installed_steal(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return Ok(());
             }
         }
-        "perfect_recall" | "the_red_room" | "lamplighter" => rewards::charge(g, site)?,
+        "lamplighter" => return rewards::lamplighter(g, site),
+        "perfect_recall" | "the_red_room" => rewards::charge(g, site)?,
         _ => return Err("Unknown installed steal source"),
     }
     crate::reactions::resume(g)
@@ -1817,7 +1807,6 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             return;
         }
         Step::AgendaRun(q) => return q.choices(g, out),
-        Step::PowerOrder(agenda) => return rewards::choices(g, p, agenda, out),
         Step::Stegodon(_) => {
             out.extend(score_ice::targets(g));
             out.push(Action {
@@ -2323,7 +2312,6 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
         }
         Step::AgendaRun(q) => return q.answer(g, p, a),
-        Step::PowerOrder(agenda) => return rewards::resolve(g, p, agenda, a),
         Step::Stegodon(slot) => {
             score_ice::resolve(g, slot, a)?;
             p.restore(g);
@@ -3553,19 +3541,30 @@ mod tests {
 
     #[test]
     fn red_room_gains_only_for_first_agenda_and_stops_a_run_elsewhere() {
-        let mut g = test_game(Side::Corp, &["the_red_room"], 3, 12);
+        let mut g = test_game(
+            Side::Corp,
+            &["the_red_room", "superconducting_hub", "superconducting_hub"],
+            3,
+            12,
+        );
         let install = options(&g)
             .into_iter()
             .find(|a| a.server == Some("hq"))
             .unwrap();
         g.apply(install).unwrap();
         pick(&mut g, "rez");
-        assert!(!on_score(&mut g, "remote1").unwrap());
-        assert!(!rewards::order(&mut g, id("vulnerability_audit").unwrap(), None).unwrap());
-        g.servers.agenda_turn = Some(g.serial);
-        assert!(!on_score(&mut g, "remote2").unwrap());
-        assert!(!rewards::order(&mut g, id("vulnerability_audit").unwrap(), None).unwrap());
-        assert_eq!(g.servers.sites[0].root[0].power, 1);
+        for i in 0..2 {
+            g.phase = Phase::Action;
+            answer(&mut g, |a| a.server == Some("new"));
+            g.servers.sites[3].root[0].advancement = 3;
+            pick(&mut g, "score");
+            if i == 0 {
+                answer(&mut g, |a| a.site == Some(("hq", false, 0)));
+            }
+            answer(&mut g, |a| a.answer == Some(false));
+            assert_eq!(g.servers.sites[0].root[0].power, 1);
+            assert_eq!(g.scored[0].len(), i + 1);
+        }
         g.active = Side::Runner;
         g.phase = Phase::ApproachServer;
         g.run = Some(crate::run::Run::default());

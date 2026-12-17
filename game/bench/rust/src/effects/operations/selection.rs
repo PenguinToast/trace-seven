@@ -478,21 +478,9 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         }
         "big_deal" if a.answer.is_some() => {
             if a.answer == Some(true) {
-                let site = g.effect.site.unwrap();
-                crate::corp::score(g, site)?;
-                if g.winner.is_some() {
-                    return Ok(());
-                }
-                if g.phase == Phase::Agenda
-                    && g.servers
-                        .agenda_id()
-                        .is_some_and(|id| card(id).id == "send_a_message")
-                {
-                    return Ok(());
-                }
-                if g.phase != Phase::Effect {
-                    return Err("Unsupported suspended score during Big Deal");
-                }
+                // The whole score window owns the operation until both seats
+                // have finished. A terminal win interrupts that continuation.
+                return crate::corp::score(g, g.effect.site.unwrap());
             }
         }
         "big_deal" | "touch_ups" if g.effect.mode.is_none() => {

@@ -200,126 +200,28 @@ pub(crate) fn forfeit_for_rez(g: &mut Game, slot: usize) -> Result<(), &'static 
 }
 
 pub(crate) fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
-    if card(g.servers.get(site).unwrap().id).id == "azef_protocol" {
+    // beforeScore precedes the additional trash cost, including during Big Deal.
+    let p = g.servers.get(site).ok_or("Missing scoring installation")?;
+    let azef = card(p.id).id == "azef_protocol";
+    if p.serial == g.serial {
+        crate::rig::companions::before_score(g);
+    }
+    if azef {
         return agendas::azef(g, site);
     }
     paid_score(g, site)
 }
 
 fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
-    if g.servers.get(site).unwrap().serial == g.serial {
-        // Additional costs precede the transfer and its victory check.
-        crate::rig::companions::before_score(g);
-    }
-    let installed = g.servers.get(site).unwrap();
+    let installed = g.servers.get(site).ok_or("Missing scoring installation")?;
     let id = installed.id;
-    let c = card(id);
-    let points = i16::from(c.points.ok_or("Missing agenda points")?);
+    let points = i16::from(card(id).points.ok_or("Missing agenda points")?);
     let win = g.points[0] + points >= i16::from(g.goals[0]);
-    // Manual reaction order includes a printed on-score ability even when
-    // it currently has no valid targets or pays out zero counters.
-    let mut printed = true;
-    let mut dividend = 0;
-    // Placement effects do not count as advancing for Issuaq.
-    let issuaq = !win
-        && card(g.identities[0]).id == "issuaq_adaptics_sustaining_diversity"
-        && installed.serial != g.serial
-        && installed.extra.last_advance != Some(g.serial);
-    let effect = match c.id.as_str() {
-        _ if win => false,
-        "offworld_office"
-        | "azef_protocol"
-        | "stoke_the_embers"
-        | "kingmaking"
-        | "let_them_dream"
-        | "next_big_thing"
-        | "remastered_edition"
-        | "transport_monopoly"
-        | "proprionegation"
-        | "lotus_haze"
-        | "longevity_serum"
-        | "send_a_message"
-        | "superconducting_hub"
-        | "orbital_superiority"
-        | "post_truth_dividend"
-        | "bellona"
-        | "greenmail"
-        | "artificial_cryptocrash"
-        | "tomorrows_headline"
-        | "sting"
-        | "see_how_they_run"
-        | "flower_sermon"
-        | "cyberdex_sandbox"
-        | "the_basalt_spire"
-        | "eminent_domain"
-        | "architect_deployment_test"
-        | "fujii_asset_retrieval"
-        | "melies_city_luxury_line"
-        | "lightning_laboratory"
-        | "midnight_3_arcology"
-        | "luminal_transubstantiation" => true,
-        "above_the_law" => g.rig.has_kind(Kind::Resource),
-        "sds_drone_deployment" => g.rig.has_kind(Kind::Program),
-        "megaprix_qualifier" => g.scored.iter().any(|s| s.contains(&id)),
-        "witch_hunt"
-            if g.servers.witch_turn != Some(g.serial)
-                && !matches!(
-                    card(g.identities[0]).id.as_str(),
-                    "nebula_talent_management_making_stars"
-                ) =>
-        {
-            true
-        }
-        // Manual timing offers an order even when all Archives cards are
-        // faceup. Test for valid targets only when the trigger resolves.
-        "hybrid_release" | "regenesis" => true,
-        "elivagar_bifurcation" => agendas::derez_target(g),
-        "kimberlite_field" => g
-            .servers
-            .iter()
-            .any(|s| s.root.iter().chain(&s.ice).any(|p| p.rezzed)),
-        "off_the_books" | "project_ingatan" | "sericulture_expansion" | "embedded_reporting" => {
-            let excess = installed.advancement.saturating_sub(c.advancement.unwrap());
-            dividend = excess
-                .checked_mul(if c.id == "embedded_reporting" { 2 } else { 1 })
-                .ok_or("Too many agenda counters")?;
-            false
-        }
-        "project_yagi_uda" => false,
-        "blood_in_the_water"
-        | "divested_trust"
-        | "false_lead"
-        | "salvo_testing"
-        | "sisyphus_protocol"
-        | "stegodon_mk_iv"
-        | "aggressive_trendsetting"
-        | "freedom_of_information"
-        | "ontological_dependence"
-        | "regulatory_capture"
-        | "sacrifice_zone_expansion"
-        | "slash_and_burn_agriculture"
-        | "vulnerability_audit"
-        | "oracle_thinktank"
-        | "project_vacheron" => {
-            printed = false;
-            false
-        }
-        _ => return Err("Unsupported agenda on score"),
-    };
-    // A winning score interrupts reactions and even empty remote cleanup.
-    let phat = !win && roots::on_score(g, site.0)?;
+    let first = g.servers.agenda_turn != Some(g.serial);
     let agenda = g.servers.remove_root(site, !win);
-    g.scored_older |= agenda.serial < g.serial;
+    let older = agenda.serial != g.serial;
+    g.scored_older |= older;
     g.scored[0].push(id);
-    if !win && c.id == "project_yagi_uda" {
-        yagi::score(g, agenda.advancement);
-    }
-    if dividend > 0 {
-        g.identity
-            .agendas
-            .dividends
-            .push((g.scored[0].len() - 1, dividend));
-    }
     g.points[0] += points;
     g.scored_this_turn += points as u8;
     g.servers.agenda_turn = Some(g.serial);
@@ -329,13 +231,27 @@ fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         g.reason = Some("points");
         return Ok(());
     }
-    if agendas::order::collect(g, site.0, id, printed.then_some(effect), phat, issuaq)?
-        || roots::rewards::order(g, id, printed.then_some(effect))?
-        || (printed && crate::identity::order_score(g, effect))
-    {
-        return Ok(());
-    }
-    resolve_scored(g, id, effect)
+    let award = crate::reactions::Score {
+        id,
+        parent: g.phase,
+        advanced: agenda.advancement,
+    };
+    let mut w = crate::reactions::Window::score(award, |g| {
+        if g.phase == Phase::Effect && g.resolving.is_some_and(|op| card(op).id == "big_deal") {
+            crate::effects::finish(g);
+        }
+        Ok(())
+    });
+    agendas::order::collect(
+        g,
+        &mut w,
+        site.0,
+        id,
+        first,
+        older && agenda.extra.last_advance != Some(g.serial),
+    )?;
+    crate::rig::companions::score(g, &mut w, older)?;
+    w.start(g)
 }
 
 pub(crate) fn zwicky(g: &Game) -> bool {
@@ -351,10 +267,49 @@ pub(crate) fn income(g: &mut Game, n: i16) {
     }
 }
 
-pub(crate) fn resolve_scored(g: &mut Game, id: CardId, effect: bool) -> Result<(), &'static str> {
-    if effect {
-        let c = card(id);
+fn resolve_scored(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    // An earlier trigger can change all of these targets. The newly scored
+    // copy itself never qualifies as the other Megaprix.
+    let c = card(id);
+    let available = match c.id.as_str() {
+        "above_the_law" => g.rig.has_kind(Kind::Resource),
+        "sds_drone_deployment" => g.rig.has_kind(Kind::Program),
+        "megaprix_qualifier" => g
+            .scored
+            .iter()
+            .flatten()
+            .filter(|&&q| q == id)
+            .nth(1)
+            .is_some(),
+        "elivagar_bifurcation" | "kimberlite_field" => agendas::derez_target(g),
+        "witch_hunt"
+            if g.servers.witch_turn == Some(g.serial)
+                || crate::identity::corp(g) == "nebula_talent_management_making_stars" =>
+        {
+            return Err("Unsupported Witch Hunt delayed tag interaction");
+        }
+        _ => true,
+    };
+    if available {
         match c.id.as_str() {
+            "project_yagi_uda" => yagi::score(g, crate::reactions::scoring(g)?.advanced),
+            "off_the_books"
+            | "project_ingatan"
+            | "sericulture_expansion"
+            | "embedded_reporting" => {
+                let excess = crate::reactions::scoring(g)?
+                    .advanced
+                    .saturating_sub(c.advancement.unwrap());
+                let dividend = excess
+                    .checked_mul(if c.id == "embedded_reporting" { 2 } else { 1 })
+                    .ok_or("Too many agenda counters")?;
+                if dividend > 0 {
+                    g.identity
+                        .agendas
+                        .dividends
+                        .push((g.scored[0].len() - 1, dividend));
+                }
+            }
             "next_big_thing" => agendas::charge(g, Side::Corp),
             "remastered_edition" | "proprionegation" => agendas::load_counters(g, 1),
             "lotus_haze" => agendas::load_counters(g, 3),
@@ -469,7 +424,7 @@ pub(crate) fn resolve_scored(g: &mut Game, id: CardId, effect: bool) -> Result<(
             | "send_a_message" => {
                 offer_agenda(g, id);
             }
-            _ => unreachable!(),
+            _ => return Err("Unsupported printed score reaction"),
         }
     }
     if g.winner.is_none() && !matches!(g.phase, Phase::Agenda | Phase::Damage) {
@@ -710,22 +665,13 @@ pub(crate) fn finish_agenda(g: &mut Game) -> Result<(), &'static str> {
     if resume == Phase::Access {
         g.side = Side::Runner;
         crate::reactions::resume(g)?;
-    } else if resume == Phase::Effect && card(id).id == "the_zwicky_group_invisible_hands" {
+    } else if resume == Phase::Effect
+        && card(id).id == "the_zwicky_group_invisible_hands"
+        && !crate::reactions::resolving(g, "score")
+    {
         return crate::effects::after_income(g);
     } else {
         crate::identity::after_score(g)?;
-        // Big Deal stays in play while Send a Message offers a free rez.
-        // Its terminal effect must start only after that choice completes.
-        if resume == Phase::Effect
-            && card(id).id == "send_a_message"
-            && g.resolving.is_some_and(|op| card(op).id == "big_deal")
-            && g.winner.is_none()
-        {
-            if g.phase != Phase::Effect {
-                return Err("Unsupported further score reaction during Big Deal");
-            }
-            crate::effects::finish(g);
-        }
     }
     Ok(())
 }

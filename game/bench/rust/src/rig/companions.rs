@@ -1,6 +1,6 @@
 //! The four resources bank a credit per own turn start and agenda theft.
 //! Keiko is a Companion but does not load credits or owe upkeep.
-use super::{Action, CardId, Game, Phase, RUNNER, Side, Trigger, card, trash_source};
+use super::{Action, CardId, Game, Phase, RUNNER, Side, card, trash_source};
 use crate::reactions::{Source, Window};
 
 pub(super) fn loads(id: CardId) -> bool {
@@ -81,37 +81,41 @@ pub(crate) fn before_score(g: &mut Game) {
     }
 }
 
-/// At a score the active Corp resolves its triggers before the Runner's.
-/// Copy indices are rebased by remove_source, including queued reactions.
-pub(crate) fn after_score(g: &mut Game) -> Result<(), &'static str> {
-    if !g.rig.triggers.is_empty() || g.rig.score_window.is_some() {
-        return Err("Unsupported overlapping Runner score reactions");
+/// Match the Runner at award, even before an interrupting Corp install
+/// can remove, replace or add listeners.
+pub(crate) fn score(g: &Game, window: &mut Window, older: bool) -> Result<(), &'static str> {
+    use crate::reactions::triggers;
+    if triggers(g.identities[1]).on_score {
+        window.push(Source::identity(g, Side::Runner), "score", |g, _| {
+            if crate::identity::tao::offer(g, None) {
+                return Ok(());
+            }
+            crate::reactions::resume(g)
+        });
     }
-    if card(g.identities[RUNNER]).id == "tao_salonga_telepresence_magician" {
-        g.rig.triggers.push(Trigger::Identity);
-    }
-    let eligible = g.rig.score_eligible.take().unwrap_or(g.rig.pieces.len());
-    for (slot, p) in g.rig.pieces.iter().take(eligible).enumerate() {
-        if super::muted(g, slot) {
-            continue;
-        }
-        if matches!(
-            card(p.id).id.as_str(),
-            "nanuq" | "hermes" | "pantograph" | "marrow" | "daeg_first_net_cat" | WORD
-        ) {
-            g.rig.triggers.push(Trigger::Installed(slot));
+    for (slot, p) in g.rig.active(g.serial) {
+        let rules = triggers(p.id);
+        if rules.on_score && (!rules.when_score || older) {
+            window.push(Source::rig(g, slot)?, "score", score_trigger);
         }
     }
-    if g.rig.triggers.is_empty() {
-        return Ok(());
-    }
-    g.rig.score_window = Some(g.phase);
-    g.side = Side::Runner;
-    g.phase = Phase::Trigger;
-    super::resume_triggers(g)
+    Ok(())
 }
 
-pub(super) fn score_trigger(g: &mut Game, i: usize) -> Result<(), &'static str> {
+#[cfg(test)]
+pub(super) fn after_score(g: &mut Game) -> Result<(), &'static str> {
+    let award = crate::reactions::Score {
+        id: *g.scored[0].last().ok_or("No scored agenda")?,
+        parent: g.phase,
+        advanced: 0,
+    };
+    let mut window = Window::score(award, |_| Ok(()));
+    score(g, &mut window, true)?;
+    window.start(g)
+}
+
+fn score_trigger(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let i = a.rig.ok_or("Missing Runner score listener")?;
     match card(g.rig.pieces[i].id).id.as_str() {
         WORD => {
             trash_source(g, i);
@@ -122,6 +126,9 @@ pub(super) fn score_trigger(g: &mut Game, i: usize) -> Result<(), &'static str> 
         "nanuq" | "daeg_first_net_cat" => score_or_steal(g, i, Phase::Trigger),
         "hermes" | "pantograph" => crate::corp::agendas::runner_score_offer(g, i)?,
         _ => return Err("Unknown Runner score source"),
+    }
+    if g.phase == Phase::Trigger {
+        return crate::reactions::resume(g);
     }
     Ok(())
 }

@@ -289,8 +289,6 @@ pub struct Servers {
     pub(crate) plutus: Option<CardId>,
     turn_end: bool,
     pub(crate) agenda_turn: Option<u32>,
-    // Stable instances, because scoring or an intervening install can shift a root.
-    pub(crate) power_triggers: Vec<u32>,
     pub(crate) skip_discard_turn: Option<u32>,
     pub(crate) score_lock_turn: Option<u32>,
     pub(crate) added_archives: Option<u32>,
@@ -343,7 +341,6 @@ impl Default for Servers {
             plutus: None,
             turn_end: false,
             agenda_turn: None,
-            power_triggers: Vec::new(),
             skip_discard_turn: None,
             score_lock_turn: None,
             added_archives: None,

@@ -255,8 +255,21 @@ impl Pending {
     }
 }
 
+/// Data captured at the transfer, before any earlier ability can change a
+/// target. Parent priority is independent of how many prompts a child takes.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Score {
+    pub id: CardId,
+    pub parent: Phase,
+    pub advanced: u8,
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Continuation {
+    Score {
+        award: Score,
+        finish: Finish,
+    },
     Return(Finish),
     Steal {
         recovered: bool,
@@ -295,6 +308,13 @@ impl Window {
         Self {
             interrupted: Some((g.phase, g.side)),
             ..Self::new(event, phase, finish)
+        }
+    }
+
+    pub(crate) fn score(award: Score, finish: Finish) -> Self {
+        Self {
+            after: Continuation::Score { award, finish },
+            ..Self::new("score", Phase::Trigger, finish)
         }
     }
 
@@ -447,6 +467,13 @@ impl Stack {
     }
 }
 
+pub(crate) fn scoring(g: &Game) -> Result<Score> {
+    match g.reactions.0.last().map(|f| f.window.after) {
+        Some(Continuation::Score { award, .. }) => Ok(award),
+        _ => Err("Missing parent score window"),
+    }
+}
+
 pub(crate) fn recovered_agenda(g: &Game) -> bool {
     g.reactions
         .0
@@ -595,6 +622,11 @@ fn dispatch(g: &mut Game, mut frame: Frame, choice: Option<Action>) -> Result {
     }
     match w.after {
         Continuation::Return(finish) | Continuation::Steal { finish, .. } => finish(g),
+        Continuation::Score { award, finish } => {
+            g.phase = award.parent;
+            g.side = Side::Corp;
+            finish(g)
+        }
         Continuation::AccessTrash { id, draw, finish } => finish(g, id, draw),
     }
 }

@@ -34,7 +34,6 @@ pub(crate) struct State {
     selected: Vec<usize>,
     recycling: bool,
     runner: Option<usize>,
-    queue: Option<order::Queue>,
     question: Option<order::Question>,
     install: Option<Pick>,
     pub(crate) stoke_install: bool,
@@ -68,18 +67,6 @@ enum Pick {
     Poetri(Option<usize>),
     Top(Option<usize>),
     Powers(Site, Option<(bool, usize)>),
-}
-
-pub(crate) fn advance_order(g: &mut Game) -> Option<Result<(), &'static str>> {
-    g.identity.agendas.queue.as_ref()?;
-    Some(order::next(g))
-}
-
-pub(crate) fn next_score_trigger(g: &mut Game) -> Option<Result<(), &'static str>> {
-    if !g.servers.power_triggers.is_empty() {
-        return Some(roots::rewards::resume(g));
-    }
-    advance_order(g)
 }
 
 /// Capture intrinsic and Corp identity occurrences at award. Even an
@@ -1027,7 +1014,7 @@ pub(super) fn resolve(
         return Ok(());
     }
     if let Some(q) = g.identity.agendas.question.take() {
-        return q.answer(g, a, choices.iter().position(|x| *x == a).unwrap(), resume);
+        return q.answer(g, a, resume);
     }
     if let Some(pick) = g.identity.agendas.install {
         return pick.answer(g, a);
