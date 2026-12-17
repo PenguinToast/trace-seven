@@ -2,24 +2,22 @@
 
 ## Does it meet 60 fps?
 
-Across warmed discards, **99.61%** of delivered frame intervals met 16.7 ms from the turn update through cleanup, compared with **99.72%** before. While the cards were actually moving, **99.70%** met the target (99.62% before). Chrome flagged zero partially updated frames during that movement. The p95 interval for the whole transition held at 16.67 ms in both layouts on both builds.
+While cards were moving, **99.74%** of delivered frame intervals met 16.7 ms (99.46% before). The longest was 25 ms. Chrome flagged zero partial updates during that movement. From the turn update through cleanup, **99.63%** met the target (99.58% before). These comparisons use warmed repeats. The p95 interval for the whole transition held at 16.67 ms in both layouts on both builds.
 
 | Warm frame delivery | Desktop before | Desktop after | Phone before | Phone after |
 | --- | ---: | ---: | ---: | ---: |
-| Over 16.7 ms during the whole transition | 7/1,263 | 11/1,976 | 0/1,199 | 4/1,902 |
-| Over 16.7 ms while cards moved | 5/683 | 3/1,007 | 0/632 | 3/967 |
-| Worst gap during movement | 41.7 ms | 25 ms | 16.7 ms | 33.3 ms |
-| Worst gap through cleanup | 41.7 ms | 108.3 ms | 16.7 ms | 33.3 ms |
+| Over 16.7 ms during the whole transition | 7/1,263 | 11/1,976 | 3/1,129 | 3/1,848 |
+| Over 16.7 ms while cards moved | 5/683 | 3/1,007 | 2/619 | 2/952 |
+| Worst gap during movement | 41.7 ms | 25 ms | 16.701 ms | 25 ms |
+| Worst gap through cleanup | 41.7 ms | 108.3 ms | 25 ms | 25 ms |
 
 The new effect gives you longer to read without delaying your next action. That also means more frames per discard. The moving-card counts exclude the stationary pause. All counts exclude idle intervals when Chrome needed no new frame.
 
-Mounting the spread adds work after the board updates. Median main-thread time there was 7.3 ms on desktop and 3.5 ms on the emulated phone. Chrome could composite the cards, label and tint directly. The shared crop as a card leaves the hand still paints on the main thread.
+Mounting the spread adds work after the board updates. Median main-thread time there was 7.3 ms on desktop and 4.3 ms on the emulated phone. Chrome could composite the cards, labels and tint directly. The shared crop as a card leaves the hand still paints on the main thread.
 
 We repeated four scene pairs in reverse order. The 108 ms desktop gap started after the overlay disappeared, with only 0.28 ms of renderer CPU in that interval. It didn’t reproduce. Neither did the slower facedown takeoffs. The cost of showing public discards on desktop **did** repeat. Through the point where cards first appear, median CPU was 12.0 → 18.9 ms in the primary comparison and 18.5 → 22.6 ms in reverse. This spans two layer updates. The board update itself got slightly cheaper, then the spread appeared in a second update. There were occasional late frames during that appearance in both orders.
 
-Keep the wait for board scrolling to settle. We tried starting the spread in the same update whenever no pan was active. On a scrolled 568×320 mat, a turn-change scroll canceled the 1.4 s animation in its first 17 ms in both Chromium and WebKit. With the wait, the same spread played to completion and landed on the pile.
-
-An eight-card public discard at 667×320 took 8.6 s across three pages at the default speed. Changing pages on a warm repeat incurred no layouts or paints, and all 289 delivery intervals met the target. The first exposure had one 50 ms gap changing pages.
+An eight-card public discard at 667×320 took 8.6 s across three pages at the default speed. Changing pages on a warm repeat incurred no layouts or paints. One of 253 intervals took 33 ms. The first exposure met 16.7 ms throughout both page turns.
 
 ### Setup
 
@@ -41,13 +39,27 @@ Decision buttons stay clear. On four layouts (320×568, 568×320, safe 667×320 
 
 The production build, `npm run check`, append-only release-note validation and 414 targeted engine, UI and replay tests passed.
 
+### Why wait for scrolling?
+
+We tried starting the spread in the same update whenever no pan was active. On a scrolled 568×320 mat a turn change could still move the hand afterward. In both Chromium and WebKit that scroll canceled the 1.4 s animation in its first 17 ms. We kept the wait.
+
+A settled live match exposed a second cause. The Runner was watching the Corp discard while scrolled to the bottom of the mat. A mutation observer keeping the hand in view corrected `scrollTop` from 314 to 315, even though the mat and pile stayed still. That one-pixel adjustment canceled three of six spreads. Skipping automatic bottom corrections of one pixel or less removed every scroll write in the same six trials. All six animations finished and landed on the pile.
+
+With that fix, the Corp discard played to completion across all 56 mobile configurations. Eleven short-screen configurations also passed Runner discard, R&D trash and damage checks with and without deliberate scrolling. Used wheel input in Chromium and Page Up in mobile WebKit. Turn changes still made larger adjustments (including 2 px and 25 px), and the animations landed on the pile. Profiling the original 568×320 failure yielded three full playbacks with all 460 delivery intervals at or below 16.7 ms.
+
+Skipping a small correction didn’t lose the next larger one. Drawing into mandatory discard moved the bottom by up to 159 px. All 54 layouts with a change larger than one pixel finished within one pixel of the bottom. Nine additional checks on crowded boards, including scrollable tablets, passed natural completion and scroll interruption.
+
+On WebKit at 385×571, whether the board stayed pinned to the bottom through the turn change varied between runs. The distribution of final scroll positions was the same before and after the fix.
+
 ## Builds compared
 
-For reproducibility, start with `ed780960` and compare production clients from that revision (`20b70cb1`) and with just the discard changes applied (`b830baae`).
+Each after build starts with `ed780960` and adds only the discard changes. The baseline for each pair is that revision's production client (`20b70cb1`).
 
 The initial responsive matrix used `7d94d8f0`. The localized and live input checks used `ae14cd20`, which also guards the short fallback flight when another reveal takes precedence in an open-hand replay. The last change affects how the public cards swap sides while turning.
 
-The final flip checks, frame profile and recordings used `b830baae`. The videos sample two real instances of the game every 1/60 second to show pacing. Measure delivered frames separately with Chrome tracing.
+The desktop timings, reversed controls and full flip checks used `b830baae`. The scroll fix only affects layouts with a scrollable mat. The touch measurements above use fresh before/after pairs with that fix (`2cb86797`), as do the short-landscape page test and scrolled-board check. Earlier matched results for both layouts on `b830baae` had 99.70% on-time delivery while cards moved and 99.61% through cleanup.
+
+The videos sample real game states every 1/60 second to show pacing. The after side uses `2cb86797` in all three. For the same match before and after the scroll fix, all three layouts were pixel-identical at every sampled pose, including takeoff. Measure delivered frames separately with Chrome tracing.
 
 ## Tracing a partial frame to the flip
 

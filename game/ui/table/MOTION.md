@@ -116,6 +116,8 @@ For viewport effects, pass the elements whose scrolling would invalidate the coo
 
 When a flight uses the mat itself as an anchor, the browser can adjust the scroll position as a hand closes a gap. Allow a queued event at the original position or a shift up by at most one pixel if the vertical scroll range shrank. Measure from takeoff so several small scrolls can’t accumulate. Horizontal scrolling still clears the flight. Check this by confirming sabotage with the Corp hand scrolled fully into view on a short phone.
 
+When keeping the bottom of the hand in view, skip scroll writes of one pixel or less. Otherwise, rounding a hand offset can dispatch a scroll on a stationary board and dismiss a receipt. Keep this tolerance at the source of the write so deliberate scrolling still interrupts the flight.
+
 `trackFlight` owns all animations in the batch. It cleans up on completion or cancellation of the longest animation, or an explicit `end`. Use `startTogether` when two surfaces have to match frame for frame. `input: 'finish'` accelerates a running batch without seeking it. Supply `advance` only if you can check that the destination remains valid. Use `groupFlights` to keep ownership of effects still finishing across revisions.
 
 ### Show end-of-turn discards
