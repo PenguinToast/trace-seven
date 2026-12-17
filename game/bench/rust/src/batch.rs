@@ -343,6 +343,7 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
                 Some("gain-1-credit") => -18,
                 Some("draw-1-card") => -19,
                 Some("remove-tags") => -20,
+                Some("untag") => -21,
                 Some(s) => 11 + server(Some(s)),
             },
             a.answer.map_or(-1, i32::from),
@@ -361,6 +362,8 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
                 Some("trash") => 6,
                 Some("breach") => 7,
                 Some("tag") => 8,
+                Some("turnEnd") => 9,
+                Some("score") => 10,
                 _ => unreachable!(),
             },
         ]);

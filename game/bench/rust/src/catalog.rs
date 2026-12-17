@@ -50,6 +50,7 @@ pub struct Card {
     #[serde(rename = "type")]
     pub kind: Kind,
     pub cost: Option<i16>,
+    pub link: Option<i16>,
     pub advancement: Option<u8>,
     pub strength: Option<i16>,
     #[serde(rename = "text", deserialize_with = "printed_rows")]

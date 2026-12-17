@@ -56,10 +56,9 @@ fn optional(out: &mut Vec<Action>) {
 }
 
 pub(crate) fn run_phase(g: &Game) -> &'static str {
-    if g.effect.breach.active()
-        || g.resolving
-            .is_some_and(|id| matches!(card(id).id.as_str(), "privileged_access" | "chastushka"))
-    {
+    // Breach replacements resolve during success. Only an actual breach
+    // enters the access queue (e.g. the Mercury/Cupellation choice).
+    if g.effect.breach.active() {
         "breach"
     } else {
         "success"
@@ -255,6 +254,9 @@ pub fn finish(g: &mut Game) {
         crate::identity::operation(g);
     }
     if terminal {
+        // Finish resolving the operation, including any responses to its
+        // tags, before the terminal rule closes the action phase.
+        g.clicks[0] = 0;
         crate::identity::action_end(g);
         g.phase = if g.hand(g.side).len() > g.hand_limit(g.side)
             && g.servers.skip_discard_turn != Some(g.serial)
@@ -621,6 +623,17 @@ mod tests {
         for _ in 0..7 {
             pick(g, |a| a.kind == "continue");
         }
+    }
+
+    #[test]
+    fn terminal_play_preserves_clicks_during_the_tag_reaction() {
+        let mut g = test_game(Side::Corp, &["oppo_research"], 3, 2);
+        g.rig.stole = true;
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        play_first(&mut g);
+        assert_eq!((g.phase, g.tags, g.clicks[0]), (Phase::Identity, 2, 2));
+        pick(&mut g, |a| a.mode == Some("gain"));
+        assert_eq!((g.phase, g.credits[0], g.clicks[0]), (Phase::End, 2, 0));
     }
 
     #[test]

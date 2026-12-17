@@ -128,6 +128,7 @@ pub struct Action {
     pub archives: Option<usize>,
     pub heap: Option<usize>,
     pub runner_score: Option<usize>,
+    pub corp_score: Option<usize>,
     pub server: Option<&'static str>,
     pub credit_cost: Option<i16>,
     pub click_cost: Option<u8>,
@@ -363,6 +364,7 @@ impl Game {
         self.scored_this_turn = 0;
         self.acted = false;
         if side == Side::Runner {
+            crate::rig::credits::refill(self);
             self.success = false
         }
         self.active = side;
@@ -414,6 +416,9 @@ impl Game {
                 }
                 if self.active == Side::Runner {
                     crate::rig::runner_start(self)?;
+                    if matches!(self.phase, Phase::RigChoice | Phase::Trigger) {
+                        return Ok(());
+                    }
                     crate::identity::runner_start(self)?;
                     if matches!(self.phase, Phase::Trigger | Phase::Identity) {
                         return Ok(());
@@ -426,6 +431,17 @@ impl Game {
             _ => unreachable!(),
         }
         Ok(())
+    }
+
+    pub(crate) fn after_action_end(&mut self) {
+        crate::identity::action_end(self);
+        self.phase = if self.hand(self.side).len() > self.hand_limit(self.side)
+            && self.servers.skip_discard_turn != Some(self.serial)
+        {
+            Phase::Discard
+        } else {
+            Phase::End
+        };
     }
 
     pub(crate) fn finish_turn(&mut self) {
@@ -565,6 +581,9 @@ impl Game {
         if self.phase == Phase::Identity {
             return crate::identity::resolve(self, a);
         }
+        if self.phase == Phase::Replace && crate::encounter::placing(self) {
+            return crate::encounter::replace(self, a);
+        }
         if self.phase == Phase::Replace
             && let Some(offer) = self.identity.ob
         {
@@ -579,6 +598,14 @@ impl Game {
         }
         if self.phase == Phase::RootChoice {
             return crate::servers::roots::resolve(self, a);
+        }
+        if corp
+            && self.run.is_some()
+            && self.phase.window().is_some()
+            && a.kind == "ability"
+            && a.id == Some(self.identities[0])
+        {
+            return crate::servers::roots::leo(self);
         }
         if corp
             && a.kind == "ability"
@@ -657,19 +684,15 @@ impl Game {
             }
             (Phase::Start | Phase::Response | Phase::End, "continue") => self.pass()?,
             (Phase::Action, "end-turn") if self.clicks[seat] == 0 => {
+                if corp && crate::servers::roots::mercia(self)? {
+                    return Ok(());
+                }
                 if corp && self.servers.witch_turn == Some(self.serial) {
                     self.tags = 0;
                     crate::identity::check_tag_install(self)?;
                     self.tags = 3;
                 }
-                crate::identity::action_end(self);
-                self.phase = if self.hand(self.side).len() > self.hand_limit(self.side)
-                    && self.servers.skip_discard_turn != Some(self.serial)
-                {
-                    Phase::Discard
-                } else {
-                    Phase::End
-                };
+                self.after_action_end();
             }
             (Phase::Action, kind) if self.clicks[seat] > 0 => {
                 self.acted = true;
@@ -707,6 +730,7 @@ impl Game {
                     "ability" => crate::corp::apply(self, a)?,
                     "remove-tag" if !corp && self.tags > 0 && self.credits[1] >= 2 => {
                         self.tags -= 1;
+                        crate::rig::tags::removed(self);
                         self.credits[1] -= 2;
                         self.clicks[1] -= 1;
                     }

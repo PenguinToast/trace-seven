@@ -13,6 +13,42 @@ pub(super) enum Pending {
     AfterReality,
     Trash(usize, usize),
     Mary(usize),
+    Badge(usize),
+    Valentina(usize),
+}
+
+pub(crate) fn removed(g: &mut Game) {
+    g.credits[1] += g
+        .rig
+        .pieces
+        .iter()
+        .filter(|p| card(p.id).id == "valentina_ferreira_carvalho")
+        .count() as i16;
+}
+
+pub(crate) fn on_trash(g: &mut Game) -> Result<(), &'static str> {
+    if g.rig.first_trash.replace(g.serial) == Some(g.serial) {
+        return Ok(());
+    }
+    if !g
+        .rig
+        .pieces
+        .iter()
+        .any(|p| card(p.id).id == "solidarity_badge")
+    {
+        return Ok(());
+    }
+    if g.rig.pieces.iter().any(|p| card(p.id).id == "audrey_v2")
+        || card(g.identities[1]).id.starts_with("rene_")
+    {
+        return Err("Unsupported simultaneous Runner trash triggers");
+    }
+    for p in &mut g.rig.pieces {
+        if card(p.id).id == "solidarity_badge" {
+            *p.power.get_or_insert(0) += 1;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn eligible(g: &Game) -> bool {
@@ -62,7 +98,9 @@ pub(super) fn transfer(g: &mut Game, gain: i16) {
 }
 
 pub(crate) fn privileged(g: &mut Game) -> Result<bool, &'static str> {
-    if !eligible(g) {
+    // Trigger order is chosen before either optional install inspects a
+    // private zone. Even an empty grip must not make the identity disappear.
+    if g.tags != 0 || card(g.identities[1]).id != SEBASTIAO {
         return Ok(false);
     }
     if g.points.iter().any(|&n| n >= 3)
@@ -164,7 +202,7 @@ pub(crate) fn access(g: &mut Game) -> bool {
 impl Pending {
     pub(super) fn focus(self) -> Option<usize> {
         match self {
-            Self::Trash(i, _) | Self::Mary(i) => Some(i),
+            Self::Trash(i, _) | Self::Mary(i) | Self::Badge(i) | Self::Valentina(i) => Some(i),
             _ => None,
         }
     }
@@ -186,6 +224,29 @@ impl Pending {
     }
     pub(super) fn options(self, g: &Game, out: &mut Vec<Action>) {
         match self {
+            Self::Badge(_) => {
+                for mode in ["decline", "draw", "untag"] {
+                    if mode != "untag" || g.tags > 0 {
+                        out.push(Action {
+                            kind: "choice",
+                            purpose: Some("mode"),
+                            mode: Some(mode),
+                            ..Default::default()
+                        })
+                    }
+                }
+            }
+            Self::Valentina(_) => {
+                for first_option in [Some(true), Some(false), None] {
+                    if first_option != Some(false) || g.tags > 0 {
+                        out.push(Action {
+                            kind: "choice",
+                            first_option,
+                            ..Default::default()
+                        })
+                    }
+                }
+            }
             Self::Trash(_, _) => {
                 for (i, &id) in g.deal.corp.hand.iter().enumerate() {
                     out.push(Action {
@@ -233,6 +294,44 @@ impl Pending {
         }
         g.rig.tag = None;
         match self {
+            Self::Badge(i) => {
+                if a.mode != Some("decline") {
+                    *g.rig.pieces[i].power.as_mut().unwrap() -= 1;
+                    if a.mode == Some("draw") {
+                        g.deal.draw(false, 1)?;
+                    } else {
+                        if g.rig
+                            .pieces
+                            .iter()
+                            .any(|p| card(p.id).id == "amanuensis" && p.power.unwrap_or(0) > 0)
+                        {
+                            return Err("Unsupported simultaneous badge and Amanuensis draw");
+                        }
+                        g.tags -= 1;
+                        removed(g);
+                    }
+                }
+                g.phase = Phase::Start;
+                return super::resume_triggers(g);
+            }
+            Self::Valentina(_) => {
+                match a.first_option {
+                    Some(true) => g.credits[1] += 2,
+                    Some(false) => {
+                        if g.rig
+                            .pieces
+                            .iter()
+                            .any(|p| card(p.id).id == "amanuensis" && p.power.unwrap_or(0) > 0)
+                        {
+                            return Err("Unsupported Valentina and Amanuensis draw");
+                        }
+                        g.tags -= 1;
+                        removed(g);
+                    }
+                    None => {}
+                }
+                g.phase = Phase::Response;
+            }
             Self::Trash(i, n) => {
                 let id = g.deal.corp.hand.remove(a.hand.unwrap());
                 g.archive(id, false);
@@ -250,8 +349,15 @@ impl Pending {
                 return crate::run::access_counted(g);
             }
             Self::Order => {
-                g.rig.tag = Some(Self::Privileged);
-                offers::connection(g);
+                if g.deal.runner.hand.iter().any(|&id| {
+                    programs::matches(id, "connection")
+                        && super::can_pay_install(g, id, g.credits[1] + 2)
+                }) {
+                    g.rig.tag = Some(Self::Privileged);
+                    offers::connection(g);
+                } else {
+                    crate::run::finish(g);
+                }
             }
             _ => return Err("Missing tag install"),
         }

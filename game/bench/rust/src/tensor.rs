@@ -90,21 +90,34 @@ fn index(table: &[&str], key: &str) -> i16 {
 fn phase(key: &str) -> i16 {
     index(PHASES, key) + 1
 }
-fn run_phase(g: &Game) -> &'static str {
-    if let Some(p) = g.servers.prompt {
-        return p.resume.name();
+/// A pending choice replaces the decision phase, but the run still reports
+/// the timing point where that choice interrupted it. Shared with the oracle
+/// verifier so the projected timing it checks is the one a policy observes.
+pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
+    if run.other_root.is_some() {
+        return "success";
     }
     match g.phase {
         Phase::EncounterChoice | Phase::Break => "encounter-ice",
+        Phase::Replace if crate::encounter::placing(g) => "encounter-ice",
+        Phase::Finished if run.encounter.is_some() => "encounter-ice",
+        Phase::IceRez => "approach-ice",
+        _ if g.servers.rez_offer.is_some() => "approach-ice",
         Phase::BreakerFunding => crate::breakers::funding_phase(g).name(),
+        _ if let Some(p) = g.servers.prompt => match p.resume {
+            Phase::Access => "breach",
+            phase => phase.name(),
+        },
         Phase::Toll => "approach-server",
         Phase::Identity => crate::identity::run_phase(g),
+        _ if g.identity.ob.is_some() => crate::identity::run_phase(g),
         Phase::RigChoice | Phase::Program => crate::rig::choice_phase(g),
         Phase::Trigger => crate::rig::trigger_phase(g),
         Phase::Effect => crate::effects::run_phase(g),
         Phase::SelectAccess
         | Phase::Access
         | Phase::AccessChoice
+        | Phase::Finished
         | Phase::Funding
         | Phase::Agenda => "breach",
         _ => g.phase.name(),
@@ -186,7 +199,7 @@ impl Encoder {
         let mut identity = [0; 2];
         let mut discard = 0;
         let mut heap = 0;
-        let mut runner_score = 0;
+        let mut score_row = [0; 2];
         let mut other = 0;
         self.servers.clear();
         self.choices.clear();
@@ -207,7 +220,11 @@ impl Encoder {
                 g.hand_limit(s) as i16,
             ]);
             identity[i] = board.len() as i16 + 1;
-            board.push(face(Some(g.identities[i]), 3 + j));
+            let mut identity_face = face(Some(g.identities[i]), 3 + j);
+            if s.is_corp() {
+                identity_face[9] = i16::from(g.identity.power);
+            }
+            board.push(identity_face);
             if g.side == s {
                 hand = board.len() as i16 + 1
             }
@@ -224,9 +241,7 @@ impl Encoder {
                 }
                 board.push(row);
             }
-            if i == 1 {
-                runner_score = board.len() as i16 + 1;
-            }
+            score_row[i] = board.len() as i16 + 1;
             board.extend(g.scored[i].iter().map(|&id| face(Some(id), 9 + j)));
             if i == 1 {
                 other = board.len() as i16 + 1
@@ -239,6 +254,12 @@ impl Encoder {
                 .filter(|_| s.is_corp())
                 .chain(g.delayed.lockdown)
                 .chain(g.resolving)
+                .chain(
+                    g.identity
+                        .ob
+                        .filter(|_| g.side.is_corp())
+                        .and_then(|o| o.held),
+                )
                 .filter(|&id| card(id).side == s)
                 .chain(g.revealed.filter(|_| i == 1))
                 .chain(g.rig.other_program().filter(|_| i == 1))
@@ -279,7 +300,7 @@ impl Encoder {
             }
             board.push(runner_face(p, 13));
             self.rig_rows[i] = board.len() as i16;
-            if let Some(id) = p.cupellation {
+            for &id in g.rig.faceup_hosted(p) {
                 let mut child = face(Some(id), 17);
                 child[20] = self.rig_rows[i];
                 board.push(child);
@@ -298,6 +319,7 @@ impl Encoder {
                 s.root.len() as i16,
                 s.ice.len() as i16,
             ]);
+            summary[9] = (g.identity.mark == Some(s.id)) as i16;
             summary[10 + i.min(3)] = 1;
             if g.run.as_ref().is_some_and(|r| r.server == s.id) {
                 summary[14] = 1;
@@ -378,7 +400,7 @@ impl Encoder {
         state[23] = self.servers.len() as i16;
         let mut access = 0;
         if let Some(r) = &g.run {
-            state[24] = phase(run_phase(g));
+            state[24] = phase(run_phase(g, r));
             state[26] = r.position as i16;
             state[27] = r.credits;
             let shown = if g.phase == Phase::Agenda && (r.server != "rd" || r.root) {
@@ -444,8 +466,10 @@ impl Encoder {
                 discard + i as i16
             } else if let Some(i) = a.heap {
                 heap + i as i16
+            } else if let Some(i) = a.corp_score {
+                score_row[0] + i as i16
             } else if let Some(i) = a.runner_score {
-                runner_score + i as i16
+                score_row[1] + i as i16
             } else if let Some(i) = g.identities.iter().position(|&id| Some(id) == a.id) {
                 identity[i]
             } else if let Some((server, ice, i)) = a.site {
@@ -531,5 +555,162 @@ impl Encoder {
         dst.extend_from_slice(self.board.as_flattened());
         dst.extend_from_slice(self.choices.as_flattened());
         dst.resize(dst.len() + n, -1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{catalog::id, menu::test_game};
+
+    fn pick(g: &mut Game, accepts: impl Fn(&Action) -> bool) {
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        let a = menu
+            .iter()
+            .find(|a| accepts(a))
+            .unwrap_or_else(|| panic!("No matching {:?} action among {menu:?}", g.phase));
+        g.apply(*a).unwrap();
+    }
+
+    fn pass(g: &mut Game, n: usize) {
+        for _ in 0..n {
+            pick(g, |a| a.kind == "continue");
+        }
+    }
+
+    // These rule fixtures exercise printed cards outside the training gate.
+    // Omit the constant deck prefix so pointers count from the first identity.
+    fn encode(g: &Game) -> (Vec<Face>, Vec<i16>) {
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        assert!(!menu.is_empty());
+        let mut encoder = Encoder::default();
+        let mut packed = vec![];
+        encoder.encode(g, &[], &menu, None, &mut packed);
+        (encoder.board, packed)
+    }
+
+    #[test]
+    fn replacing_a_breach_is_still_success_and_does_not_reveal_archives() {
+        for event in ["chastushka", "privileged_access"] {
+            let mut g = test_game(Side::Runner, &[event], 4, 8);
+            g.archive(id("send_a_message").unwrap(), false);
+            g.discard[1].push(id("daily_casts").unwrap());
+            pick(&mut g, |a| a.kind == "play");
+            pass(&mut g, 7);
+            assert_eq!(g.phase, Phase::Effect);
+            let (board, wire) = encode(&g);
+            assert_eq!(wire[4 + 24], phase("success"));
+            assert!(board.iter().all(|r| r[1] != 18));
+            if g.side == Side::Runner {
+                assert!(board.iter().any(|r| r[1] == 7 && r[0] == 0));
+                g.discard[0][0] = id("hedge_fund").unwrap();
+                assert_eq!(wire, encode(&g).1);
+            }
+        }
+    }
+
+    #[test]
+    fn nested_rez_keeps_approach_timing_and_rd_steal_does_not_reveal_the_next_card() {
+        let mut g = test_game(Side::Corp, &["anemone", "hedge_fund"], 1, 8);
+        pick(&mut g, |a| a.kind == "play" && a.server == Some("hq"));
+        pass(&mut g, 2);
+        pick(&mut g, |a| a.kind == "end-turn");
+        pass(&mut g, 6);
+        let mut rez = g.clone();
+        pick(&mut rez, |a| a.kind == "run" && a.server == Some("hq"));
+        pass(&mut rez, 3);
+        pick(&mut rez, |a| a.kind == "rez");
+        assert_eq!(rez.phase, Phase::IceRez);
+        assert_eq!(encode(&rez).1[4 + 24], phase("approach-ice"));
+
+        let agenda = id("send_a_message").unwrap();
+        g.deal.corp.deck[0] = agenda;
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("rd"));
+        pass(&mut g, 7);
+        assert!(
+            encode(&g)
+                .0
+                .iter()
+                .any(|r| r[1] == 18 && r[0] == agenda as i16)
+        );
+        pick(&mut g, |a| a.access == Some("steal"));
+        assert_eq!((g.phase, g.side), (Phase::Agenda, Side::Corp));
+        let (board, wire) = encode(&g);
+        assert!(board.iter().any(|r| r[1] == 10 && r[0] == agenda as i16));
+        assert!(board.iter().all(|r| r[1] != 18));
+        assert_eq!(wire[4 + 24], phase("breach"));
+        assert_eq!(&wire[4 + 38..4 + 40], &[0, 0]);
+        g.deal.corp.deck[0] = id("urtica_cipher").unwrap();
+        assert_eq!(wire, encode(&g).1);
+    }
+
+    #[test]
+    fn mark_and_faceup_host_are_public_but_rest_of_grip_stays_private() {
+        let mut g = test_game(
+            Side::Runner,
+            &["madani", "cupellation", "cleaver", "carpe_diem"],
+            4,
+            20,
+        );
+        pick(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+        pass(&mut g, 2);
+        pick(&mut g, |a| a.ability_mode == Some("host"));
+        pick(&mut g, |a| a.kind == "select" && a.hand == Some(0));
+        pick(&mut g, |a| a.kind == "choice");
+        pass(&mut g, 2);
+        pick(&mut g, |a| a.id == Some(id("carpe_diem").unwrap()));
+        let mark = g.identity.mark.unwrap();
+        let site = g.servers.iter().position(|s| s.id == mark).unwrap() as i16 + 1;
+        for side in [Side::Runner, Side::Corp] {
+            assert_eq!(g.side, side);
+            let (board, wire) = encode(&g);
+            let marks: Vec<_> = board
+                .iter()
+                .filter(|r| r[1] == 14 && r[9] == 1)
+                .map(|r| r[2])
+                .collect();
+            assert_eq!(marks, [site]);
+            let child = board.iter().find(|r| r[1] == 17).unwrap();
+            assert_eq!(child[0], id("cupellation").unwrap() as i16);
+            let parent = &board[child[20] as usize - 1];
+            assert_eq!((parent[0], parent[1]), (id("madani").unwrap() as i16, 13));
+            if side == Side::Runner {
+                pick(&mut g, |a| a.answer == Some(false));
+                pass(&mut g, 1);
+            } else {
+                g.deal.runner.hand[0] = id("sure_gamble").unwrap();
+                assert_eq!(wire, encode(&g).1);
+            }
+        }
+    }
+
+    #[test]
+    fn corp_identity_counter_and_searched_card_use_visible_zones_only() {
+        let mut g = test_game(Side::Corp, &[], 3, 8);
+        g.identities[0] = id("epiphany_analytica_nations_undivided").unwrap();
+        crate::identity::access_trash(&mut g).unwrap();
+        assert_eq!(encode(&g).0[0][9], 1);
+
+        let mut g = test_game(Side::Corp, &[], 3, 8);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        let held = id("nico_campaign").unwrap();
+        g.deal.corp.deck = vec![
+            held,
+            id("hedge_fund").unwrap(),
+            id("regolith_mining_license").unwrap(),
+        ];
+        assert!(crate::identity::ob::pause(&mut g, id("mavirus").unwrap()));
+        pick(&mut g, |a| a.answer == Some(true));
+        let before = encode(&g).1;
+        g.deal.corp.deck.reverse();
+        assert_eq!(before, encode(&g).1);
+        pick(&mut g, |a| a.id == Some(held));
+        let (board, wire) = encode(&g);
+        let other: Vec<_> = board.iter().filter(|r| r[1] == 11).map(|r| r[0]).collect();
+        assert_eq!(other, [held as i16]);
+        g.deal.corp.deck.reverse();
+        assert_eq!(wire, encode(&g).1);
     }
 }

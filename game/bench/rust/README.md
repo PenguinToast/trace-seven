@@ -137,3 +137,31 @@ This round also covers more printed events, operations, expend abilities, hosted
 Of the 125 longer stops, 42 occurred when installing Runner cards, 19 during rez and six during Pinhole Threading. The engine stops at unsupported rules. No constructed matchup has been added to the learner based on prefixes.
 
 A subsequent independent screen (`port-e`, 96 deals per pool, 1,500-prompt cap) exposed eight new differences, including simultaneous Runner reactions and identity counters. Keep this screen separate from the earlier development counts.
+
+### Native GPU rollout comparison
+
+Use the same `native.py` pair as above, `--device cuda --bf16 --cuda-graphs --transfer --forced-passes`, the 32,768-game weights and `--pool gateway --mode random --seed manual-graph-d --games 256 --parallel 192 --warmup 16` for the workload generator. The neural pilots replace its random move generator. Both processes used one simulator worker. The programs started in reverse order for the second lane.
+
+| Learner | Engine | Games/s | Voluntary decisions/s | Read seconds | Inference seconds | Arena seconds | Process wall seconds |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Scratch | Bun | 6.29 | 1,214 | 27.50 | 11.49 | 40.72 | 44.56 |
+| Scratch | Rust | 56.99 | 11,005 | .84 | 2.56 | 4.49 | 8.47 |
+| Imitation | Bun | 4.68 | 1,846 | 34.73 | 16.95 | 54.67 | 58.66 |
+| Imitation | Rust | 37.97 | 14,965 | 1.39 | 3.71 | 6.74 | 10.75 |
+
+Rates use arena time, with no PPO. Wall time includes imports, loading the model and writing results. The two engines had identical trajectory hashes per learner. Scratch made 49,435 voluntary decisions across 224,570 prompts and won 192 games as Corp. Imitation made 100,898 across 194,318 and won 153 as Corp. Inference time varied despite identical trajectories. These are single paired measurements on a shared desktop, with other CPU work in progress. Do not extrapolate them to a 16-worker full-pool training job.
+
+### Rechecking full games after the third mixed-pool screen
+
+The next replay addressed simultaneous score, resource and tag triggers, Runner credits and counters, and timing of interruptions during an operation or encounter. Pinhole Threading keeps the attacked server separate from the accessed root. It exposes the card only after the Runner selects it and protects agendas. Tests include 49 alternative Drafter installation continuations and eight further Ansel and Scatter Field branches. All six original Pinhole decisions and four alternative agenda accesses now match. Both trigger orders with Precision Design and Project Ingatan match. The observation encoder now shares the verifier's run phase and includes public mark, hosted and counter information.
+
+| Seed | Pool | Matched actions | Completed games | Reached cutoff | Unsupported | Mismatched |
+|---|---|---:|---:|---:|---:|---:|
+| port-a | Standard | 7,036/7,673 | 0 | 75 | 21 | 0 |
+| port-a | Varied | 6,938/7,680 | 0 | 75 | 21 | 0 |
+| port-d | Standard | 19,890/28,991 | 7 | 35 | 54 | 0 |
+| port-d | Varied | 19,178/28,723 | 10 | 32 | 54 | 0 |
+| port-e | Standard | 23,616/59,011 | 20 | 0 | 76 | 0 |
+| port-e | Varied | 28,486/62,081 | 27 | 0 | 69 | 0 |
+
+On this revision all 576 complete gated games, all 433 Corp installation prefixes and both compact tensor profiles matched again. The Runner probe reached 131/188 full prefixes (4,743 of 4,975 actions) with 57 explicit stops. Of the 192 long port-e games only 47 finished. Zero mismatches up to a stop does not establish support for an entire deck.

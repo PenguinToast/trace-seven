@@ -5,9 +5,11 @@ use crate::game::{Action, Game, Phase};
 
 pub(super) fn on_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     let r = g.run.as_ref().unwrap();
-    let root = r
-        .root
-        .then(|| g.servers.get((r.server, false, r.slot.unwrap())).unwrap());
+    let root = r.root.then(|| {
+        g.servers
+            .get((r.access_server(), false, r.slot.unwrap()))
+            .unwrap()
+    });
     let archived = !r.root && r.server == "archives";
     if root.is_some_and(|p| p.faceup()) && card(g.identities[0]).id == crate::identity::BANGUN {
         crate::encounter::damage(g, 2)?;
@@ -266,9 +268,11 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return steal(g, id);
     }
     let yes = a.answer.ok_or("Missing access decision")?;
-    let root = r
-        .root
-        .then(|| g.servers.get((r.server, false, r.slot.unwrap())).unwrap());
+    let root = r.root.then(|| {
+        g.servers
+            .get((r.access_server(), false, r.slot.unwrap()))
+            .unwrap()
+    });
     g.phase = Phase::Access;
     g.side = Side::Runner;
     match name {
@@ -383,6 +387,50 @@ mod tests {
 
     fn choose(g: &mut Game, index: usize) {
         g.apply(menu(g)[index]).unwrap();
+    }
+
+    #[test]
+    fn pinhole_discloses_only_the_selected_face_and_never_steals() {
+        let mut g = test_game(
+            Side::Corp,
+            &["offworld_office", "regolith_mining_license"],
+            3,
+            8,
+        );
+        for _ in 0..2 {
+            g.phase = Phase::Action;
+            let a = menu(&g)
+                .into_iter()
+                .find(|a| a.hand == Some(0) && a.server == Some("new"))
+                .unwrap();
+            g.apply(a).unwrap();
+        }
+        g.side = Side::Runner;
+        g.active = Side::Runner;
+        g.resolving = Some(id("pinhole_threading").unwrap());
+        g.run = Some(Run {
+            server: "archives",
+            ..Default::default()
+        });
+        crate::run::breach(&mut g).unwrap();
+        let targets = menu(&g);
+        assert_eq!(targets.len(), 2);
+        assert!(targets.iter().all(|a| a.id.is_none()));
+        g.apply(targets[0]).unwrap();
+        let r = g.run.as_ref().unwrap();
+        assert_eq!(
+            (r.server, r.access_server(), r.index, r.total),
+            ("archives", "remote1", 1, 0)
+        );
+        assert_eq!(r.visible_access(&g), Some(id("offworld_office").unwrap()));
+        assert!(!g.servers.get(("remote2", false, 0)).unwrap().seen);
+        let choices = menu(&g);
+        assert_eq!(choices.len(), 1);
+        assert_eq!(choices[0].access, Some("leave"));
+        g.apply(choices[0]).unwrap();
+        assert!(g.run.is_none());
+        assert_eq!(g.points[1], 0);
+        assert!(g.servers.get(("remote1", false, 0)).unwrap().seen);
     }
 
     #[test]

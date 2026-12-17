@@ -69,6 +69,32 @@ pub(crate) fn draw(g: &mut Game, count: usize, end: bool) -> Result<(), &'static
 
 pub(crate) fn turn_end(g: &mut Game) -> Result<(), &'static str> {
     let lat = crate::identity::lat_draw(g);
+    let class_act = g.deal.class_act
+        && g.rig
+            .pieces
+            .iter()
+            .any(|p| p.installed == g.serial && card(p.id).id == "the_class_act");
+    if g.active == Side::Runner {
+        if card(g.identities[1]).id == "hoshiko_shiro_untold_protagonist" {
+            g.rig.triggers.push(super::Trigger::Identity);
+        }
+        for (i, p) in g.rig.pieces.iter().enumerate() {
+            match card(p.id).id.as_str() {
+                "bling" => {}
+                "amanuensis" if g.tags > 0 => {}
+                _ => continue,
+            }
+            g.rig.triggers.push(super::Trigger::Installed(i));
+        }
+        if !g.rig.triggers.is_empty() {
+            if lat || class_act {
+                return Err("Unsupported simultaneous end-of-turn draw");
+            }
+            g.rig.ending_turn = true;
+            g.side = Side::Runner;
+            return super::resume_triggers(g);
+        }
+    }
     if g.deal.class_act
         && g.rig
             .pieces

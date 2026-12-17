@@ -94,7 +94,6 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             if threat(g) && g.credits[0] >= 5 {
                 return Err("Unsupported Oppo Research extra tags");
             }
-            g.clicks[0] = 0;
             let interrupted = crate::identity::take_tag(g)?;
             g.tags += 1;
             if interrupted {

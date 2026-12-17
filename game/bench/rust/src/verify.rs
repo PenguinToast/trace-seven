@@ -111,12 +111,15 @@ impl Checks<'_> {
                 && let Some(id) = r.visible_access(g)
             {
                 focus = json!({"id":print(id)});
-                accessing = json!({"id":print(id),"from":r.server,"index":r.index,"total":r.total});
+                accessing = json!({"id":print(id),"from":r.access_server(),"index":r.index});
+                if r.other_root.is_none() {
+                    accessing["total"] = json!(r.total);
+                }
                 if r.root
                     && let Some(slot) = r.slot
                 {
-                    let p = g.servers.get((r.server, false, slot)).unwrap();
-                    focus = p.projection(r.server.starts_with("remote"), None);
+                    let p = g.servers.get((r.access_server(), false, slot)).unwrap();
+                    focus = p.projection(r.access_server().starts_with("remote"), None);
                 }
                 if let Some(n) = crate::servers::requirement(g, id) {
                     focus["advancement"] = json!(n);
@@ -125,7 +128,7 @@ impl Checks<'_> {
                     focus = json!({"id":print(g.identities[0])});
                 }
             }
-            if g.phase == Phase::Identity {
+            if g.phase == Phase::Identity && !crate::identity::ordering_score(g) {
                 let id = crate::identity::focus(g);
                 focus = json!({"id": print(id)});
                 if let Some(n) = crate::servers::requirement(g, id) {
@@ -174,7 +177,16 @@ impl Checks<'_> {
                 focus = crate::breakers::focus(g);
             }
             if g.phase == Phase::Funding {
-                focus = json!({"id":print(g.resolving.unwrap()),"counters":{"credit":g.run.as_ref().unwrap().credits}});
+                if g.run
+                    .as_ref()
+                    .and_then(|r| r.focused(g))
+                    .is_some_and(|id| card(id).kind != crate::catalog::Kind::Agenda)
+                    && let Some(i) = crate::rig::credits::slot(g, "azimat")
+                {
+                    focus = g.rig.projection()[i].take();
+                } else {
+                    focus = json!({"id":print(g.resolving.unwrap()),"counters":{"credit":g.run.as_ref().unwrap().credits}});
+                }
             }
             if g.phase == Phase::Agenda {
                 focus = g.servers.agenda_focus();
@@ -198,43 +210,7 @@ impl Checks<'_> {
         self.compare(&format!("{field}.servers"), &oracle["servers"], servers);
         self.compare(&format!("{field}.rig"), &oracle["rig"], rig);
         let run = g.run.as_ref().map(|r| {
-            let phase = if matches!(g.phase, Phase::EncounterChoice | Phase::Break)
-                || g.phase == Phase::Finished && r.encounter.is_some()
-            {
-                "encounter-ice"
-            } else if g.phase == Phase::IceRez || g.servers.rez_offer.is_some() {
-                "approach-ice"
-            } else if g.phase == Phase::BreakerFunding {
-                crate::breakers::funding_phase(g).name()
-            } else if let Some(prompt) = g.servers.prompt {
-                if prompt.resume == Phase::Access {
-                    "breach"
-                } else {
-                    prompt.resume.name()
-                }
-            } else if g.phase == Phase::Toll {
-                "approach-server"
-            } else if g.phase == Phase::Identity || g.identity.ob.is_some() {
-                crate::identity::run_phase(g)
-            } else if matches!(g.phase, Phase::RigChoice | Phase::Program) {
-                crate::rig::choice_phase(g)
-            } else if g.phase == Phase::Trigger {
-                crate::rig::trigger_phase(g)
-            } else if g.phase == Phase::Effect {
-                crate::effects::run_phase(g)
-            } else if matches!(
-                g.phase,
-                Phase::SelectAccess
-                    | Phase::Access
-                    | Phase::AccessChoice
-                    | Phase::Finished
-                    | Phase::Funding
-                    | Phase::Agenda
-            ) {
-                "breach"
-            } else {
-                g.phase.name()
-            };
+            let phase = crate::tensor::run_phase(g, r);
             json!({"server":r.server,"phase":phase,"position":r.position,"credits":r.credits})
         });
         self.compare(&format!("{field}.run"), &oracle["run"], json!(run));
@@ -308,6 +284,7 @@ impl Checks<'_> {
                 // actionEnd effects have run, even if none will actually fire.
                 "end-turn"
                     if print(game.identities[0]) == "nebula_talent_management_making_stars"
+                        || crate::servers::roots::active(game, None, "mercia_b4ll4rd")
                         || game.servers.skip_discard_turn == Some(game.serial)
                         || game.scored[0].iter().any(|&id| print(id) == "witch_hunt") =>
                 {
@@ -327,6 +304,7 @@ impl Checks<'_> {
                 .or_else(|| action.archives.map(|i| format!("corp.discard.{i}")))
                 .or_else(|| action.heap.map(|i| format!("runner.discard.{i}")))
                 .or_else(|| action.runner_score.map(|i| format!("runner.scored.{i}")))
+                .or_else(|| action.corp_score.map(|i| format!("corp.scored.{i}")))
                 .or_else(|| {
                     game.identities
                         .iter()

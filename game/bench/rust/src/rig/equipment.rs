@@ -59,6 +59,7 @@ pub(super) fn check_install(g: &Game, id: CardId, cost: i16) -> Result<(), &'sta
 pub(super) struct InstallCounters {
     virus: Option<u16>,
     power: Option<u16>,
+    credit: i16,
 }
 
 pub(super) fn installed(g: &mut Game, id: CardId) -> Result<(), &'static str> {
@@ -68,13 +69,13 @@ pub(super) fn installed(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     {
         g.credits[RUNNER] += 1;
     }
-    if !matches!(card(id).kind, Kind::Program | Kind::Hardware)
-        || !g
-            .rig
+    let az = super::az_applies(g, id) && g.rig.az_discount != Some(g.serial);
+    let environment = matches!(card(id).kind, Kind::Program | Kind::Hardware)
+        && g.rig
             .pieces
             .iter()
-            .any(|p| card(p.id).id == "environmental_testing")
-    {
+            .any(|p| card(p.id).id == "environmental_testing");
+    if !environment && !az {
         return Ok(());
     }
     if g.resolving.is_some()
@@ -92,7 +93,7 @@ pub(super) fn installed(g: &mut Game, id: CardId) -> Result<(), &'static str> {
                 | "keiko"
         )
     {
-        return Err("Unsupported simultaneous install and Environmental Testing effects");
+        return Err("Unsupported simultaneous Runner install effects");
     }
     // Manual timing offers the entering card first, followed by listeners
     // in rig order. No counters have appeared before that decision.
@@ -101,12 +102,21 @@ pub(super) fn installed(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     let counters = InstallCounters {
         virus: incoming.virus.take(),
         power: incoming.power.take(),
+        credit: std::mem::take(&mut incoming.credit),
     };
-    if counters.virus.is_some() || counters.power.is_some() || card(id).id == "hush" {
+    if counters.virus.is_some()
+        || counters.power.is_some()
+        || counters.credit > 0
+        // These install triggers enter the queue even without a live target.
+        || matches!(card(id).id.as_str(),"hush"|"debbie_downtown_moreira"|"valentina_ferreira_carvalho")
+    {
         g.rig.triggers.push(super::Trigger::Installed(i));
     }
+    if az {
+        g.rig.triggers.push(super::Trigger::Identity);
+    }
     for (n, p) in g.rig.pieces.iter().enumerate() {
-        if card(p.id).id == "environmental_testing" {
+        if environment && card(p.id).id == "environmental_testing" {
             g.rig.triggers.push(super::Trigger::Installed(n));
         }
     }
@@ -134,6 +144,7 @@ pub(super) fn resolve_install(
     } else {
         p.virus = counters.virus;
         p.power = counters.power;
+        p.credit = counters.credit;
     }
     Ok(())
 }
@@ -185,6 +196,7 @@ pub fn encounter_start(g: &Game, ice: CardId) -> Result<(), &'static str> {
     let tags = &card(ice).subtypes;
     for p in &g.rig.pieces {
         match card(p.id).id.as_str() {
+            "airbladex_jsrf_ed" => return Err("Unsupported Airblade encounter prevention"),
             "fransofia_ward" if g.credits[0] >= 15 => {
                 return Err("Unsupported Fransofia Ward encounter bypass");
             }
@@ -233,10 +245,20 @@ pub fn before_action(g: &mut Game, a: Action) -> Result<(), &'static str> {
         && g.side == Side::Runner
         && a.id
             .is_some_and(|id| card(id).kind == Kind::Event && programs::matches(id, "run"))
-        && g.rig.first_run_event.replace(g.serial) != Some(g.serial)
-        && g.rig.pieces.iter().any(|p| card(p.id).id == "swift")
     {
-        g.clicks[RUNNER] += 1;
+        let swift = g.rig.first_run_event.replace(g.serial) != Some(g.serial)
+            && g.rig.pieces.iter().any(|p| card(p.id).id == "swift");
+        for p in &mut g.rig.pieces {
+            if card(p.id).id == "debbie_downtown_moreira" {
+                if swift {
+                    return Err("Unsupported simultaneous Debbie and Swift run-event triggers");
+                }
+                p.credit += 1;
+            }
+        }
+        if swift {
+            g.clicks[RUNNER] += 1;
+        }
     }
     if a.kind == "score" || a.access == Some("steal") {
         for p in &g.rig.pieces {
@@ -267,7 +289,6 @@ pub fn before_action(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if g.phase == Phase::End && g.passed && a.kind == "continue" && g.active == Side::Runner {
         for p in &mut g.rig.pieces {
             match card(p.id).id.as_str() {
-                "amanuensis" if g.tags > 0 => *p.power.get_or_insert(0) += 1,
                 "supercorridor" if g.credits[0] == g.credits[1] => {
                     return Err("Unsupported Supercorridor payout");
                 }

@@ -106,12 +106,19 @@ pub struct Server {
     pub root: Vec<Installed>,
 }
 
+#[derive(Debug, Clone, Copy)]
+enum Origin {
+    Hq(usize),
+    Archives(usize),
+    Rd(usize),
+    SetAside,
+}
+
 #[derive(Debug, Clone)]
 struct Pending {
     id: CardId,
-    slot: usize,
-    from_rd: bool,
-    set_aside: bool,
+    origin: Origin,
+    free: bool,
     site: usize,
     ice: bool,
     teia: bool,
@@ -126,10 +133,7 @@ impl Pending {
     }
 
     fn affordable(&self, g: &Game) -> bool {
-        self.teia
-            || self.set_aside
-            || g.resolving
-                .is_some_and(|id| card(id).id == "key_performance_indicators")
+        self.free
             || !self.ice
             || (self.row(&g.servers).len() - self.trash.len()) as i16 <= g.credits[0]
     }
@@ -243,6 +247,11 @@ impl Servers {
 
     pub fn replacement_focus(&self, g: &Game) -> Value {
         let mut face = Self::focus(self.replacement_id());
+        if let Some(Origin::Archives(i)) = self.pending.as_ref().map(|p| p.origin)
+            && !g.archives_public[i]
+        {
+            face["facedown"] = json!(true);
+        }
         if let Some(n) = self.replacement_id().and_then(|id| requirement(g, id)) {
             face["advancement"] = json!(n);
         }
@@ -313,6 +322,9 @@ impl Servers {
                                 face["advancement"] = json!(n);
                             }
                             let c = card(p.id);
+                            if p.rezzed && c.id == "winchester" && s.id == "hq" {
+                                face["subs"] = json!(vec![[0, 0]; 3]);
+                            }
                             let bonus = match c.id.as_str() {
                                 "bathynomus" if s.id == "archives" => 3,
                                 "boto" if g.points[0].max(g.points[1]) >= 4 => 2,
@@ -379,6 +391,11 @@ pub(crate) fn check_ice_rez(g: &Game, id: CardId) -> Result<(), &'static str> {
     if !matches!(
         c.id.as_str(),
         "bran_1_0"
+            | "bumi_1_0"
+            | "winchester"
+            | "flywheel"
+            | "jaguarundi"
+            | "grubber"
             | "tocsin"
             | "diviner"
             | "karuna"
@@ -470,7 +487,12 @@ pub(crate) fn ice_fee(g: &Game, id: CardId, extra: i16) -> Option<i16> {
     } else {
         0
     };
-    (g.credits[0] + discount >= fee).then_some(fee)
+    let available = g.credits[0] + discount;
+    (available >= fee
+        || g.run
+            .as_ref()
+            .is_some_and(|r| roots::grid_funds(g, r.server) >= fee - available))
+    .then_some(fee)
 }
 
 fn can_create(g: &Game) -> bool {
@@ -528,12 +550,15 @@ fn install_from_pile(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static
     let subroutine = g.phase == Phase::EncounterChoice;
     let use_click = !teia && !subroutine && !matches!(g.phase, Phase::Effect | Phase::Identity);
     let held = g.identity.ob.and_then(|p| p.held);
-    let (from_rd, slot, source) = match (a.hand, a.stack_slot) {
-        (Some(i), None) => (false, i, g.deal.corp.hand.get(i).copied()),
-        (None, Some(i)) if g.phase == Phase::Identity && i < 3 => {
-            (true, i, g.deal.corp.deck.get(i).copied())
+    let (origin, source) = match (a.hand, a.stack_slot, a.archives) {
+        (Some(i), None, None) => (Origin::Hq(i), g.deal.corp.hand.get(i).copied()),
+        (None, Some(i), None) if g.phase == Phase::Identity && i < 3 => {
+            (Origin::Rd(i), g.deal.corp.deck.get(i).copied())
         }
-        (None, None) if held.is_some() && g.phase == Phase::Identity => (false, 0, held),
+        (None, None, Some(i)) if subroutine => (Origin::Archives(i), g.discard[0].get(i).copied()),
+        (None, None, None) if held.is_some() && g.phase == Phase::Identity => {
+            (Origin::SetAside, held)
+        }
         _ => return Err("Missing Corp installation source"),
     };
     let id = source.ok_or("Invalid Corp installation source")?;
@@ -575,7 +600,13 @@ fn install_from_pile(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static
         let s = &g.servers.sites[i];
         (i, if ice { s.ice.len() as i16 } else { 0 })
     };
-    let free = held.is_some()
+    let free = teia
+        || held.is_some()
+        || (subroutine
+            && g.run
+                .as_ref()
+                .and_then(|r| r.encounter.as_ref())
+                .is_some_and(|e| card(e.ice).id == "drafter"))
         || g.resolving
             .is_some_and(|id| card(id).id == "key_performance_indicators");
     if !teia && a.credit_cost != Some(if free { 0 } else { fee }) {
@@ -585,21 +616,14 @@ fn install_from_pile(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static
         && roots::active(g, Some(dest), "tranquility_home_grid")
         && !g.servers.root_installs.contains(&(dest, g.serial))
         && (!use_click
-            || from_rd
+            || matches!(origin, Origin::Rd(_))
             || card(g.identities[0]).id == "a_teia_ip_recovery"
             || card(g.identities[0]).id == crate::identity::BANGUN && c.kind == Kind::Agenda)
     {
         return Err("Unsupported simultaneous Tranquility Home Grid installation");
     }
-    if subroutine {
-        if card(g.identities[0]).id == "a_teia_ip_recovery" && site >= 3 {
-            return Err("Unsupported A Teia installation during encounter");
-        }
-        if let Some(s) = g.servers.sites.get(site)
-            && !(if ice { &s.ice } else { &s.root }).is_empty()
-        {
-            return Err("Unsupported Scatter Field replacement");
-        }
+    if subroutine && card(g.identities[0]).id == "a_teia_ip_recovery" && site >= 3 {
+        return Err("Unsupported A Teia installation during encounter");
     }
     if dest == "new" {
         let id = REMOTES[g.servers.last_remote].as_str();
@@ -615,9 +639,8 @@ fn install_from_pile(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static
     }
     let mut pending = Pending {
         id,
-        slot,
-        from_rd,
-        set_aside: held.is_some(),
+        origin,
+        free,
         site,
         ice,
         teia,
@@ -702,9 +725,14 @@ pub fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 fn finish(g: &mut Game, mut pending: Pending) {
-    if pending.ice && !pending.trash.is_empty() {
+    if pending.ice {
         let server = g.servers.sites[pending.site].id;
-        crate::rig::hosts::edit_ice(g, server, &pending.trash, None);
+        if g.run.is_some() {
+            crate::encounter::outer_install(g, server, &pending.trash);
+        }
+        if !pending.trash.is_empty() {
+            crate::rig::hosts::edit_ice(g, server, &pending.trash, None);
+        }
     }
     // Archive in selection order but remove back to front so every slot
     // continues to address the copy shown to the player.
@@ -723,29 +751,31 @@ fn finish(g: &mut Game, mut pending: Pending) {
     for &i in pending.trash.iter().rev() {
         row.remove(i);
     }
-    if pending.ice
-        && !pending.teia
-        && !pending.set_aside
-        && !g
-            .resolving
-            .is_some_and(|id| card(id).id == "key_performance_indicators")
-    {
+    if pending.ice && !pending.free {
         g.credits[0] -= row.len() as i16;
     }
-    if pending.from_rd {
-        g.deal.corp.deck.remove(pending.slot);
-        g.phase = Phase::Response;
-        if card(pending.id).id == "stoke_the_embers" {
-            g.identity.top = Some(crate::identity::top::Stage::Reveal((
-                s.id,
-                false,
-                row.len(),
-            )));
-            g.phase = Phase::Identity;
+    match pending.origin {
+        Origin::Rd(slot) => {
+            g.deal.corp.deck.remove(slot);
+            g.phase = Phase::Response;
+            if card(pending.id).id == "stoke_the_embers" {
+                g.identity.top = Some(crate::identity::top::Stage::Reveal((
+                    s.id,
+                    false,
+                    row.len(),
+                )));
+                g.phase = Phase::Identity;
+            }
         }
-    } else if !pending.set_aside {
-        g.deal.corp.hand.remove(pending.slot);
-        g.servers.hq_install_turn = Some(g.serial);
+        Origin::Hq(slot) => {
+            g.deal.corp.hand.remove(slot);
+            g.servers.hq_install_turn = Some(g.serial);
+        }
+        Origin::Archives(slot) => {
+            g.discard[0].remove(slot);
+            g.archives_public.remove(slot);
+        }
+        Origin::SetAside => {}
     }
     g.servers.installed_count += 1;
     row.push(Installed {
@@ -914,6 +944,12 @@ pub(crate) fn advanceable(p: &Installed) -> bool {
         )
 }
 
+// The basic advance action reads the active definition. Printed effects
+// with their own filters use the underlying card's advanceable flag.
+fn can_advance(g: &Game, site: Site, p: &Installed) -> bool {
+    advanceable(p) && !(site.1 && crate::rig::hosts::attached(g, site, "hush"))
+}
+
 pub fn options(g: &Game, out: &mut Vec<Action>) {
     if g.side != Side::Corp || g.clicks[0] == 0 || g.credits[0] < 1 {
         return;
@@ -921,7 +957,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
     for s in g.servers.iter() {
         for (ice, row) in [(true, &s.ice), (false, &s.root)] {
             for (i, p) in row.iter().enumerate() {
-                if advanceable(p) {
+                if can_advance(g, (s.id, ice, i), p) {
                     out.push(Action {
                         kind: "advance",
                         id: Some(p.id),
@@ -942,7 +978,7 @@ pub fn advance(g: &mut Game, a: Action) -> Result<(), &'static str> {
         || g.clicks[0] == 0
         || g.credits[0] < 1
         || a.id != Some(p.id)
-        || !advanceable(p)
+        || !can_advance(g, site, p)
         || a.credit_cost != Some(1)
     {
         return Err("Invalid advancement");
