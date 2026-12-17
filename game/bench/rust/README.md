@@ -98,3 +98,18 @@ For a separate training profile add `--forced-passes` to **both** native.py invo
 On the same 96 random deals the two engines matched all retained tensors and outcomes. Automatic passes removed 36,861 of 52,148 inference calls (70.7%) and kept every one of the 12,307 decisions with alternatives. In a separate four-game training run, native and TS matched the trajectory hash, 721 model rows, 2,049 bypassed passes, 600 voluntary decisions and PPO metrics.
 
 To time larger policies, repeat the paired commands with both 32,768-game checkpoints, `--transfer --forced-passes`, 64 games, 32 slots, Gateway and `--seed parity-n1` on the workload generator, omitting training epochs. Both engines matched trajectory hashes, including 12,144 choices and 48 Corp wins with Scratch and 23,919 choices and 34 Corp wins with imitation. Native read time fell from 9.36 to .35 s with Scratch and 11.77 to .61 s with imitation. Total rollout time was 12.32 vs 23.18 s (native vs Bun) for Scratch and 32.10 vs 30.88 s for imitation. These CPU measurements overlapped training and builds. Inference on the imitation run alone varied from 18.43 to 30.54 s. Do not infer a reliable end-to-end speedup from these timings or interpret symmetric self-play seat counts as a strength comparison.
+
+### Longer mixed-pool replay
+
+Additional work on Runner draw interruptions, equipment, paid abilities, ice, optional rez choices, agenda scoring and access effects brought the 188-design Runner install check to 105 matching prefixes and 83 explicit stops (4,626/4,975 actions). The audit does not enable these designs in the native player. The same 433 Corp prefixes and the 576 complete starter, boosted and Gateway games still passed.
+
+Replace the short trace generation settings with `--seed port-d --limit 320 --games 96` to test beyond the first 80 prompts. Use `--mode random` separately with `--pool standard` and `--pool varied`. These tests exposed Hoshiko's access-dependent flip and an ordering prompt with Envelopment and Svyatogor. Rust now tracks access separately from run success. Unsupported simultaneous turn-start triggers stop before payouts. The shorter Standard trace also exposed Petty Cash in Archives. Its replay restores the click, removes the card from the game and still uses the first action.
+
+| Seed | Pool | Matched actions | Completed games | Reached cutoff | Unsupported | Mismatched |
+|---|---|---:|---:|---:|---:|---:|
+| port-a | Standard | 5,202/7,673 | 0 | 38 | 58 | 0 |
+| port-a | Varied | 4,721/7,680 | 0 | 34 | 62 | 0 |
+| port-d | Standard | 6,606/28,991 | 2 | 2 | 92 | 0 |
+| port-d | Varied | 8,117/28,723 | 2 | 7 | 87 | 0 |
+
+Only four of the 192 longer deals completed. Supported prefixes include early games and setup choices. No coverage statistic here estimates the fraction of complete constructed matches a policy can play.

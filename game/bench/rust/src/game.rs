@@ -37,6 +37,8 @@ pub enum Phase {
     Identity,
     Teia,
     RootChoice,
+    AccessChoice,
+    IceRez,
 }
 
 impl Phase {
@@ -62,9 +64,11 @@ impl Phase {
             | Self::Identity
             | Self::Teia
             | Self::RootChoice
+            | Self::IceRez
             | Self::CorpTrigger => "choice",
             Self::ApproachServer => "approach-server",
             Self::SelectAccess
+            | Self::AccessChoice
             | Self::Replace
             | Self::Program
             | Self::Effect
@@ -117,7 +121,10 @@ pub struct Action {
     pub other: Option<usize>,
     // Private permutation reference. Never packed or used as an option feature.
     pub(crate) stack_slot: Option<usize>,
+    // Explicitly projected position in a visible selection, if supplied.
+    pub deck_position: Option<usize>,
     pub archives: Option<usize>,
+    pub runner_score: Option<usize>,
     pub server: Option<&'static str>,
     pub credit_cost: Option<i16>,
     pub click_cost: Option<u8>,
@@ -141,9 +148,10 @@ pub struct Game {
     pub deal: Deal,
     pub credits: [i16; 2],
     pub clicks: [u8; 2],
-    pub points: [u8; 2],
+    pub points: [i16; 2],
     pub(crate) scored_this_turn: u8,
     mirror_actions: Vec<&'static str>,
+    pub(crate) acted: bool,
     pub discard: [Vec<CardId>; 2],
     pub goals: [u8; 2],
     pub identities: [CardId; 2],
@@ -153,6 +161,8 @@ pub struct Game {
     pub run: Option<crate::run::Run>,
     pub success: bool,
     pub tags: u8,
+    pub core: u8,
+    pub bad_pub: u8,
     pub passed: bool,
     pub scored: [Vec<CardId>; 2],
     pub resolving: Option<CardId>,
@@ -182,6 +192,7 @@ impl Game {
             points: [0; 2],
             scored_this_turn: 0,
             mirror_actions: Vec::new(),
+            acted: false,
             goals: [corp.goal, runner.goal],
             identities: [corp.identity, runner.identity],
             identity: Default::default(),
@@ -193,6 +204,8 @@ impl Game {
             run: None,
             success: false,
             tags: 0,
+            core: 0,
+            bad_pub: 0,
             passed: false,
             scored: Default::default(),
             resolving: None,
@@ -225,7 +238,11 @@ impl Game {
                 && r.total > 0
                 && matches!(
                     self.phase,
-                    Phase::Access | Phase::SelectAccess | Phase::Agenda | Phase::Funding
+                    Phase::Access
+                        | Phase::AccessChoice
+                        | Phase::SelectAccess
+                        | Phase::Agenda
+                        | Phase::Funding
                 )
         });
         self.hand(owner).iter().enumerate().map(move |(i, &id)| {
@@ -316,6 +333,7 @@ impl Game {
             Phase::Identity => crate::identity::choices(self, out),
             Phase::Teia => crate::servers::teia_options(self, out),
             Phase::RootChoice => crate::servers::roots::choices(self, out),
+            Phase::IceRez => crate::approach::rez_options(self, out),
             Phase::Finished => {}
             Phase::Replace => crate::servers::replacements(self, out),
             Phase::Program => crate::rig::replacements(self, out),
@@ -331,8 +349,10 @@ impl Game {
     }
 
     fn start(&mut self, side: Side) {
+        self.deal.runner_drawn = false;
         self.scored_this_turn = 0;
         self.mirror_actions.clear();
+        self.acted = false;
         if side == Side::Runner {
             self.success = false
         }
@@ -340,7 +360,11 @@ impl Game {
         self.side = side;
         self.serial += 1;
         self.turn += side.is_corp() as u32;
-        self.clicks[side as usize] = if side.is_corp() { 3 } else { 4 };
+        self.clicks[side as usize] = if side.is_corp() {
+            3
+        } else {
+            self.rig.base_clicks()
+        };
         self.phase = Phase::Start;
     }
 
@@ -382,13 +406,15 @@ impl Game {
                 self.after_start();
             }
             Phase::Response => self.phase = Phase::Action,
-            Phase::End => {
-                crate::identity::turn_end(self);
-                self.start(self.active.other());
-            }
+            Phase::End => crate::rig::turn_end(self)?,
             _ => unreachable!(),
         }
         Ok(())
+    }
+
+    pub(crate) fn finish_turn(&mut self) {
+        crate::identity::turn_end(self);
+        self.start(self.active.other());
     }
 
     fn choose_discard(&mut self, slot: usize) -> Result<(), &'static str> {
@@ -438,12 +464,30 @@ impl Game {
         if side.is_corp() {
             crate::corp::hand_limit(self)
         } else {
-            self.rig.hand_limit()
+            self.rig.hand_limit().saturating_sub(usize::from(self.core))
         }
     }
 
     fn operation(&mut self, a: Action) -> Result<(), &'static str> {
         let player = self.side as usize;
+        if a.dynamic == Some("discard-action") {
+            let slot = a.archives.ok_or("Missing Archives slot")?;
+            let id = *self.discard[0].get(slot).ok_or("Invalid Archives slot")?;
+            if player != 0 || a.id != Some(id) || card(id).id != "petty_cash" {
+                return Err("Unsupported Archives ability");
+            }
+            let cost = card(id).cost.ok_or("Missing Petty Cash price")?;
+            if self.credits[0] < cost {
+                return Err("Unaffordable Petty Cash");
+            }
+            // The Archives ability spends a click. The replay refunds it.
+            self.discard[0].remove(slot);
+            self.archives_public.remove(slot);
+            self.servers.removed.push(id);
+            self.credits[0] += 5 - cost;
+            crate::identity::operation(self);
+            return Ok(());
+        }
         let slot = a.hand.ok_or("Missing play slot")?;
         let id = *self.hand(self.side).get(slot).ok_or("Invalid play slot")?;
         if Some(id) != a.id {
@@ -459,6 +503,7 @@ impl Game {
         let (gain, draw, lose) = match card(id).id.as_str() {
             "hedge_fund" | "sure_gamble" => (9, 0, 0),
             "government_subsidy" => (15, 0, 0),
+            "petty_cash" => (5, 0, 0),
             "your_digital_life" => ((self.deal.corp.hand.len() - 1) as i16, 0, 0),
             "nanomanagement" => (0, 0, 0),
             "creative_commission" => (5, 0, 1),
@@ -493,16 +538,35 @@ impl Game {
     /// Consume an action from the current ordered menu. Batch callers check
     /// indices before entry. Do not expose this state to the learning policy.
     pub fn apply(&mut self, a: Action) -> Result<(), &'static str> {
+        crate::rig::before_action(self, a)?;
         let corp = self.side.is_corp();
         let seat = self.side as usize;
         if self.phase == Phase::Identity {
             return crate::identity::resolve(self, a);
         }
+        if self.phase == Phase::IceRez {
+            return crate::approach::rez_choice(self, a);
+        }
         if self.phase == Phase::RootChoice {
             return crate::servers::roots::resolve(self, a);
         }
-        if corp && a.kind == "ability" && a.site.is_some() && self.phase.window().is_some() {
+        if corp
+            && a.kind == "ability"
+            && let Some((_, ice, _)) = a.site
+            && self.phase.window().is_some()
+        {
+            if ice {
+                return crate::approach::activate(self, a);
+            }
             return crate::servers::roots::activate(self, a);
+        }
+        if !corp
+            && a.rig.is_some()
+            && a.credit_cost.unwrap_or(0) > 0
+            && self.run.as_ref().is_some_and(|r| r.credits > 0)
+            && !self.resolving.is_some_and(|id| card(id).id == "overclock")
+        {
+            return Err("Unsupported bad publicity breaker funding");
         }
         if self.phase == Phase::Teia {
             return crate::servers::teia_resolve(self, a);
@@ -555,14 +619,22 @@ impl Game {
             }
             (Phase::Start | Phase::Response | Phase::End, "continue") => self.pass()?,
             (Phase::Action, "end-turn") if self.clicks[seat] == 0 => {
+                if corp && self.servers.witch_turn == Some(self.serial) {
+                    self.tags = 0;
+                    crate::identity::check_tag_install(self)?;
+                    self.tags = 3;
+                }
                 crate::identity::action_end(self);
-                self.phase = if self.hand(self.side).len() > self.hand_limit(self.side) {
+                self.phase = if self.hand(self.side).len() > self.hand_limit(self.side)
+                    && self.servers.skip_discard_turn != Some(self.serial)
+                {
                     Phase::Discard
                 } else {
                     Phase::End
                 };
             }
             (Phase::Action, kind) if self.clicks[seat] > 0 => {
+                self.acted = true;
                 if corp
                     && card(self.identities[0]).id == "mirrormorph_endless_iteration"
                     && self.mirror_actions.len() < 3
@@ -602,8 +674,12 @@ impl Game {
                         } else {
                             crate::rig::basic_draw(self)
                         };
-                        self.deal.draw(corp, count)?;
                         self.clicks[seat] -= 1;
+                        if corp {
+                            self.deal.draw(true, count)?;
+                        } else {
+                            crate::rig::draw(self, count, false)?;
+                        }
                     }
                     "play" => self.operation(a)?,
                     "run" if !corp => return crate::run::initiate(self, a),
@@ -624,7 +700,7 @@ impl Game {
                         if card(p.id).kind != Kind::Resource {
                             return Err("Invalid resource");
                         }
-                        self.discard[1].push(self.rig.pieces.remove(i).id);
+                        crate::rig::trash_source(self, i);
                         self.credits[0] -= 2;
                         self.clicks[0] -= 1;
                     }

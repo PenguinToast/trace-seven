@@ -31,7 +31,7 @@ fn available(g: &Game, name: &str, clicks: u8) -> bool {
         "moshing" => g.hand(Side::Runner).len() >= 4,
         // No extra clicks or click-free actions in this subset.
         "in_the_groove" => clicks == 4,
-        "petty_cash" => clicks == 3,
+        "petty_cash" => !g.acted,
         _ => true,
     }
 }
@@ -114,6 +114,21 @@ pub fn hand_options(g: &Game, out: &mut Vec<Action>) {
             out.push(play);
         }
     }
+    if g.side.is_corp() && !g.acted {
+        for (index, &id) in g.discard[0].iter().enumerate() {
+            let print = card(id);
+            if print.id == "petty_cash" && print.cost.is_some_and(|n| credits >= n) {
+                out.push(Action {
+                    kind: "play",
+                    dynamic: Some("discard-action"),
+                    archives: Some(index),
+                    id: Some(id),
+                    credit_cost: print.cost,
+                    ..Action::default()
+                });
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -150,6 +165,26 @@ mod tests {
         let mut actions = Vec::new();
         hand_options(&g, &mut actions);
         actions
+    }
+
+    #[test]
+    fn petty_cash_replay_refunds_the_click_but_consumes_first_action() {
+        let mut g = test_game(Side::Corp, &["petty_cash"], 3, 3);
+        let cash = id("petty_cash").unwrap();
+        g.archive(cash, false);
+        g.archive(id("hedge_fund").unwrap(), true);
+        let mut actions = Vec::new();
+        hand_options(&g, &mut actions);
+        assert_eq!(actions.len(), 2);
+        assert_eq!(actions[1].archives, Some(0));
+        g.apply(actions[1]).unwrap();
+        assert_eq!((g.clicks[0], g.credits[0]), (3, 5));
+        assert_eq!(g.archives_public, [true]);
+        assert_eq!(g.discard[0], [id("hedge_fund").unwrap()]);
+        assert_eq!(g.servers.removed, [cash]);
+        actions.clear();
+        hand_options(&g, &mut actions);
+        assert!(actions.is_empty());
     }
 
     #[test]

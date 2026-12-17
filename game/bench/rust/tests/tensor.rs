@@ -154,6 +154,7 @@ fn unseen_root_ice_and_archives_hide_printed_properties_until_visible() {
         rezzed: false,
         advancement: 0,
         credit: 0,
+        power: 0,
         serial: 1,
         seen: false,
     };

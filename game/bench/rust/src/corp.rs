@@ -46,6 +46,7 @@ pub(crate) fn option(g: &Game, site: Site, p: &Installed) -> Option<Action> {
         if g.active != Side::Corp
             || !matches!(g.phase, Phase::Start | Phase::Response)
             || p.advancement < crate::servers::requirement(g, p.id)?
+            || g.servers.score_lock_turn == Some(g.serial)
             || g.servers.teia_no_score(site, g.serial)
             || (c.id == "vulnerability_audit" && p.serial == g.serial)
             || (c.id == "azef_protocol"
@@ -94,17 +95,74 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             }
         }
     }
+    if g.phase == Phase::Action && g.tags > 0 && g.clicks[0] > 0 {
+        for (i, &id) in g.scored[1].iter().enumerate() {
+            if card(id).id == "oracle_thinktank" {
+                out.push(Action {
+                    kind: "ability",
+                    id: Some(id),
+                    runner_score: Some(i),
+                    ..Action::default()
+                });
+            }
+        }
+    }
     roots::paid_options(g, out);
 }
 
 fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
-    let id = g.servers.get(site).unwrap().id;
+    let installed = g.servers.get(site).unwrap();
+    let id = installed.id;
     let c = card(id);
-    let points = c.points.ok_or("Missing agenda points")? as u8;
-    let win = g.points[0] + points >= g.goals[0];
-    let intrinsic = match c.id.as_str() {
-        "offworld_office" | "send_a_message" | "superconducting_hub" | "orbital_superiority" => {
+    let points = i16::from(c.points.ok_or("Missing agenda points")?);
+    let win = g.points[0] + points >= i16::from(g.goals[0]);
+    let effect = match c.id.as_str() {
+        // The additional cost precedes the transfer even on a winning play.
+        "azef_protocol" => return Err("Unsupported Azef scoring cost"),
+        _ if win => false,
+        "offworld_office"
+        | "send_a_message"
+        | "superconducting_hub"
+        | "orbital_superiority"
+        | "post_truth_dividend"
+        | "bellona"
+        | "greenmail"
+        | "artificial_cryptocrash"
+        | "tomorrows_headline"
+        | "sting"
+        | "fujii_asset_retrieval"
+        | "melies_city_luxury_line"
+        | "midnight_3_arcology"
+        | "luminal_transubstantiation" => true,
+        "above_the_law" => g.rig.has_kind(Kind::Resource),
+        "sds_drone_deployment" => g.rig.has_kind(Kind::Program),
+        "megaprix_qualifier" => g.scored.iter().any(|s| s.contains(&id)),
+        "witch_hunt"
+            if g.servers.witch_turn != Some(g.serial)
+                && !matches!(
+                    card(g.identities[0]).id.as_str(),
+                    "nbn_reality_plus" | "nebula_talent_management_making_stars"
+                ) =>
+        {
             true
+        }
+        "hybrid_release" | "regenesis" if !g.archives_public.contains(&false) => false,
+        "kimberlite_field" | "elivagar_bifurcation"
+            if !g
+                .servers
+                .iter()
+                .any(|s| s.root.iter().chain(&s.ice).any(|p| p.rezzed)) =>
+        {
+            false
+        }
+        "off_the_books"
+        | "project_yagi_uda"
+        | "project_ingatan"
+        | "sericulture_expansion"
+        | "embedded_reporting"
+            if Some(installed.advancement) == c.advancement =>
+        {
+            false
         }
         "blood_in_the_water"
         | "freedom_of_information"
@@ -112,7 +170,9 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         | "regulatory_capture"
         | "sacrifice_zone_expansion"
         | "slash_and_burn_agriculture"
-        | "vulnerability_audit" => false,
+        | "vulnerability_audit"
+        | "oracle_thinktank"
+        | "project_vacheron" => false,
         _ => return Err("Unsupported agenda on score"),
     };
     if !win {
@@ -120,43 +180,83 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
             return Err("Unsupported Malapert score search");
         }
         match card(g.identities[0]).id.as_str() {
-            "haas_bioroid_precision_design" if intrinsic => {
+            "haas_bioroid_precision_design" if effect => {
                 return Err("Unsupported score trigger ordering");
             }
             "issuaq_adaptics_sustaining_diversity" | "poetri_luxury_brands_all_the_rage" => {
                 return Err("Unsupported score identity");
             }
-            "the_zwicky_group_invisible_hands" if c.id == "offworld_office" => {
+            "the_zwicky_group_invisible_hands"
+                if matches!(c.id.as_str(), "offworld_office" | "bellona" | "greenmail") =>
+            {
                 return Err("Unsupported score credit trigger");
             }
             _ => {}
         }
     }
-    // The victory check interrupts the score before reactions and remote
-    // cleanup. In particular, a winning Offworld Office pays no credits.
+    // A winning score interrupts reactions and even empty remote cleanup.
     g.servers.remove_root(site, !win);
     g.scored[0].push(id);
     g.points[0] += points;
-    g.scored_this_turn += points;
+    g.scored_this_turn += points as u8;
     g.servers.agenda_turn = Some(g.serial);
     if win {
         g.phase = Phase::Finished;
         g.winner = Some(Side::Corp);
         g.reason = Some("points");
-    } else if c.id == "offworld_office" {
-        g.credits[0] += 7;
-    } else if c.id == "orbital_superiority" {
-        if g.tags > 0 {
-            crate::encounter::damage(g, 4);
-        } else {
-            crate::identity::check_tag_install(g)?;
-            if card(g.identities[0]).id == "nbn_reality_plus" {
-                return Err("Unsupported tag bonus on score");
+        return Ok(());
+    }
+    if effect {
+        match c.id.as_str() {
+            "offworld_office" => g.credits[0] += 7,
+            "bellona" => g.credits[0] += 5,
+            "greenmail" => g.credits[0] += 2,
+            "artificial_cryptocrash" => g.credits[1] = (g.credits[1] - 7).max(0),
+            "melies_city_luxury_line" => g.clicks[0] += 1,
+            "witch_hunt" => {
+                g.bad_pub += 1;
+                g.servers.witch_turn = Some(g.serial);
             }
-            g.tags += 1;
+            "luminal_transubstantiation" => {
+                g.clicks[0] += 3;
+                g.servers.score_lock_turn = Some(g.serial);
+            }
+            "midnight_3_arcology" => {
+                g.servers.skip_discard_turn = Some(g.serial);
+                if g.deal.draw(true, 3).is_err() {
+                    g.winner = Some(Side::Runner);
+                    g.phase = Phase::Finished;
+                    g.reason = Some("exhaustion");
+                }
+            }
+            "megaprix_qualifier" => {
+                g.points[0] += 1;
+                if g.points[0] >= i16::from(g.goals[0]) {
+                    g.winner = Some(Side::Corp);
+                    g.phase = Phase::Finished;
+                    g.reason = Some("points");
+                }
+            }
+            "orbital_superiority" if g.tags > 0 => crate::encounter::damage(g, 4)?,
+            "orbital_superiority" | "tomorrows_headline" => {
+                if crate::identity::take_tag(g)? {
+                    return Err("Unsupported tag bonus on score");
+                }
+            }
+            "fujii_asset_retrieval" => crate::encounter::damage(g, 2)?,
+            "sting" => {
+                let n = 1 + g.scored[1].iter().filter(|&&q| q == id).count();
+                crate::encounter::damage(g, n)?;
+            }
+            "above_the_law"
+            | "sds_drone_deployment"
+            | "post_truth_dividend"
+            | "superconducting_hub"
+            | "send_a_message" => {
+                offer_agenda(g, id);
+            }
+            _ => unreachable!(),
         }
-    } else if intrinsic {
-        offer_agenda(g, id);
     }
     if g.winner.is_none() && g.phase != Phase::Agenda {
         crate::identity::after_score(g)?;
@@ -180,11 +280,11 @@ fn offer_agenda(g: &mut Game, id: CardId) -> bool {
 /// remaining breach and its ordinal, then resume it after the Corp answers.
 pub fn on_steal(g: &mut Game, id: CardId) -> bool {
     g.servers.agenda_turn = Some(g.serial);
-    if card(id).id != "send_a_message" || !offer_agenda(g, id) {
-        return false;
+    match card(id).id.as_str() {
+        "send_a_message" => offer_agenda(g, id),
+        "the_basalt_spire" if !g.discard[0].is_empty() => offer_agenda(g, id),
+        _ => false,
     }
-    g.run.as_mut().unwrap().slot = None;
-    true
 }
 
 fn draw_choice(answer: bool) -> Action {
@@ -208,8 +308,55 @@ pub fn agenda_options(g: &Game, out: &mut Vec<Action>) {
     let Some(id) = g.servers.agenda_id() else {
         return;
     };
-    if card(id).id == "superconducting_hub" {
+    let name = card(id).id.as_str();
+    if name == "the_basalt_spire" {
+        if g.run.as_ref().unwrap().recovering {
+            for (i, &q) in g.discard[0].iter().enumerate() {
+                out.push(Action {
+                    kind: "select",
+                    purpose: Some("recover"),
+                    archives: Some(i),
+                    id: Some(q),
+                    ..Action::default()
+                });
+            }
+        } else {
+            out.extend([true, false].map(|answer| Action {
+                kind: "choice",
+                answer: Some(answer),
+                ..Action::default()
+            }));
+        }
+        return;
+    }
+    if matches!(name, "superconducting_hub" | "post_truth_dividend") {
         out.extend([draw_choice(true), draw_choice(false)]);
+        return;
+    }
+    if matches!(name, "sds_drone_deployment" | "above_the_law") {
+        let optional = name == "above_the_law";
+        let target = if optional {
+            Kind::Resource
+        } else {
+            Kind::Program
+        };
+        for (i, p) in g.rig.pieces.iter().enumerate() {
+            if card(p.id).kind == target {
+                out.push(Action {
+                    kind: "select",
+                    id: Some(p.id),
+                    rig: Some(i),
+                    purpose: Some("trash"),
+                    ..Action::default()
+                });
+            }
+        }
+        if optional {
+            out.push(Action {
+                purpose: Some("trash"),
+                ..decline_rez()
+            });
+        }
         return;
     }
     for s in g.servers.iter() {
@@ -229,12 +376,46 @@ pub fn agenda_options(g: &Game, out: &mut Vec<Action>) {
 
 pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let (id, resume) = g.servers.agenda.ok_or("No pending agenda")?;
-    if card(id).id == "superconducting_hub" {
+    let name = card(id).id.as_str();
+    if name == "the_basalt_spire" {
+        let run = g.run.as_mut().ok_or("Missing Basalt Spire breach")?;
+        if run.recovering {
+            let i = a.archives.ok_or("Missing recovery target")?;
+            if g.discard[0].get(i).copied() != a.id || a.id.is_none() {
+                return Err("Invalid recovery target");
+            }
+            if run.server == "hq" && run.central > 0 {
+                return Err("Unsupported Basalt Spire HQ multiaccess");
+            }
+            run.recovering = false;
+            run.remaining.retain(|&j| j != i);
+            for j in &mut run.remaining {
+                if *j > i {
+                    *j -= 1;
+                }
+            }
+            g.archives_public.remove(i);
+            g.deal.corp.hand.push(g.discard[0].remove(i));
+        } else if a.answer.ok_or("Missing recovery decision")? {
+            run.recovering = true;
+            return Ok(());
+        }
+    } else if matches!(name, "sds_drone_deployment" | "above_the_law") {
+        let mut menu = Vec::new();
+        agenda_options(g, &mut menu);
+        if !menu.contains(&a) {
+            return Err("Invalid agenda trash decision");
+        }
+        if let Some(i) = a.rig {
+            crate::rig::trash_source(g, i);
+        }
+    } else if matches!(name, "superconducting_hub" | "post_truth_dividend") {
         let answer = a.answer.ok_or("Missing draw decision")?;
         if a != draw_choice(answer) {
             return Err("Invalid draw decision");
         }
-        if answer && g.deal.draw(true, 2).is_err() {
+        let count = if name == "superconducting_hub" { 2 } else { 1 };
+        if answer && g.deal.draw(true, count).is_err() {
             g.servers.agenda = None;
             g.winner = Some(Side::Runner);
             g.reason = Some("exhaustion");
@@ -276,6 +457,29 @@ fn withdraw(g: &mut Game, site: Site) -> bool {
 }
 
 pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if let Some(i) = a.runner_score {
+        let id = *g.scored[1].get(i).ok_or("Missing stolen agenda")?;
+        if g.side != Side::Corp
+            || g.phase != Phase::Action
+            || g.tags == 0
+            || g.clicks[0] == 0
+            || a.kind != "ability"
+            || Some(id) != a.id
+            || card(id).id != "oracle_thinktank"
+        {
+            return Err("Invalid Oracle Thinktank recovery");
+        }
+        g.clicks[0] -= 1;
+        g.tags -= 1;
+        g.points[1] -= 1;
+        g.scored[1].remove(i);
+        g.deal.corp.deck.insert(0, id);
+        if let Some(samples) = &mut g.samples {
+            samples.extend((2..=g.deal.corp.deck.len()).rev());
+        }
+        g.deal.shuffle(true);
+        return Ok(());
+    }
     let site = a.site.ok_or("Missing Corp source")?;
     let p = g.servers.get(site).ok_or("Unknown Corp source")?;
     if option(g, site, p) != Some(a) {
@@ -297,6 +501,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
 /// After the start priority window and before the mandatory draw. Multiple
 /// campaigns ask for an ordering even if each would pay the same amount.
 pub fn start(g: &mut Game) -> Result<(), &'static str> {
+    crate::approach::corp_start(g)?;
     roots::start(g)?;
     if g.winner.is_some() || g.phase == Phase::RootChoice {
         return Ok(());
@@ -407,6 +612,71 @@ mod tests {
     fn play(g: &mut Game, kind: &str) {
         let a = menu(g).into_iter().find(|a| a.kind == kind).unwrap();
         g.apply(a).unwrap();
+    }
+
+    #[test]
+    fn scoring_locks_and_discard_exceptions_expire_at_the_end_of_the_turn() {
+        let mut g = roots(&["luminal_transubstantiation", "greenmail"]);
+        for s in &mut g.servers.sites[3..] {
+            s.root[0].advancement = 3;
+        }
+        let clicks = g.clicks[0];
+        play(&mut g, "score");
+        assert_eq!(g.clicks[0], clicks + 3);
+        assert!(menu(&g).iter().all(|a| a.kind != "score"));
+        g.serial += 2;
+        play(&mut g, "score");
+        assert_eq!(g.credits[0], 7);
+
+        let mut g = roots(&["midnight_3_arcology"]);
+        g.servers.sites[3].root[0].advancement = 4;
+        g.deal.draw(true, 4).unwrap();
+        play(&mut g, "score");
+        assert_eq!(g.deal.corp.hand.len(), 7);
+        for later in [false, true] {
+            let mut copy = g.clone();
+            copy.phase = Phase::Action;
+            copy.clicks[0] = 0;
+            if later {
+                copy.serial += 2;
+            }
+            play(&mut copy, "end-turn");
+            assert_eq!(copy.phase, if later { Phase::Discard } else { Phase::End });
+        }
+    }
+
+    #[test]
+    fn steal_trigger_tags_and_returns_priority_after_a_real_recovery_shuffle() {
+        let mut g = roots(&[]);
+        let card = id("oracle_thinktank").unwrap();
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.deal.corp.deck.insert(0, card);
+        g.run = Some(crate::run::Run::default());
+        let r = g.run.as_mut().unwrap();
+        r.server = "rd";
+        r.central = 1;
+        crate::run::begin_access(&mut g).unwrap();
+        play(&mut g, "choice");
+        assert_eq!((g.tags, g.points[1], g.phase), (1, 1, Phase::Identity));
+        assert_eq!(g.run.as_ref().unwrap().visible_access(&g), None);
+        let gain = menu(&g)
+            .into_iter()
+            .find(|a| a.mode == Some("gain"))
+            .unwrap();
+        g.apply(gain).unwrap();
+        assert!(g.run.is_none());
+        assert_eq!(g.side, Side::Runner);
+        g.side = Side::Corp;
+        g.active = Side::Corp;
+        g.phase = Phase::Action;
+        let before = g.deal.chance.counter();
+        let len = g.deal.corp.deck.len();
+        play(&mut g, "ability");
+        assert!(g.scored[1].is_empty() && g.deal.corp.deck.contains(&card));
+        assert_eq!((g.tags, g.points[1], g.clicks[0]), (0, 0, 2));
+        assert_eq!(g.deal.chance.counter() - before, len as u64);
     }
 
     #[test]

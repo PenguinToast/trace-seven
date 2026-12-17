@@ -40,7 +40,7 @@ pub fn play(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
     g.phase = Phase::Effect;
     match name {
         "neurospike" => {
-            crate::encounter::damage(g, usize::from(g.scored_this_turn));
+            crate::encounter::damage(g, usize::from(g.scored_this_turn))?;
             if g.winner.is_none() {
                 finish(g)
             }
@@ -269,6 +269,9 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         "hansei_review" => {
             let q = g.deal.corp.hand.remove(a.hand.ok_or("Missing HQ trash")?);
             g.archive(q, false);
+            if card(g.identities[0]).id == "au_co_the_gold_standard_in_clones" {
+                g.servers.clone_power = g.servers.clone_power.saturating_add(1);
+            }
         }
         "sprint" => {
             let i = a.hand.ok_or("Missing recycle target")?;
@@ -380,7 +383,10 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             for effect in a.mode.ok_or("Missing mode")?.split('-') {
                 match effect {
                     "draw" => {
-                        if g.deal.draw(corp, if corp { 3 } else { 4 }).is_err() {
+                        if let Err(e) = g.deal.draw(corp, if corp { 3 } else { 4 }) {
+                            if !corp {
+                                return Err(e);
+                            }
                             g.phase = Phase::Finished;
                             g.winner = Some(Side::Runner);
                             g.reason = Some("exhaustion");

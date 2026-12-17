@@ -3,6 +3,8 @@ use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 
+mod breach_cards;
+
 #[derive(Clone, Debug, Default)]
 pub struct Run {
     pub server: &'static str,
@@ -24,6 +26,8 @@ pub struct Run {
     pub(crate) broke: bool,
     hidden: Vec<usize>,
     stolen: bool,
+    pub(crate) stolen_focus: Option<CardId>,
+    pub(crate) recovering: bool,
     amaze: bool,
 }
 
@@ -42,6 +46,19 @@ impl Run {
             _ => g.discard[0].get(i).copied(),
         }
     }
+
+    pub(crate) fn visible_access(&self, g: &Game) -> Option<CardId> {
+        let id = self.stolen_focus.or_else(|| self.focused(g))?;
+        // Only reveal an R&D access to the Corp at an explicit reveal prompt.
+        if g.side == Side::Corp
+            && self.server == "rd"
+            && !self.root
+            && !matches!(card(id).id.as_str(), "behold" | "byte" | "mavirus")
+        {
+            return None;
+        }
+        Some(id)
+    }
 }
 
 pub fn initiate(g: &mut Game, a: Action) -> Result<(), &'static str> {
@@ -57,6 +74,9 @@ pub fn initiate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     } else {
         0
     };
+    if credits > 0 && g.bad_pub > 0 {
+        return Err("Unsupported combined Overclock and bad publicity payment");
+    }
     if g.resolving.is_none() {
         g.clicks[1] -= 1;
     }
@@ -69,7 +89,7 @@ pub fn initiate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     g.run = Some(Run {
         server,
         position,
-        credits,
+        credits: credits + i16::from(g.bad_pub),
         ..Run::default()
     });
     g.phase = Phase::Initiation;
@@ -96,15 +116,11 @@ pub(crate) fn finish(g: &mut Game) {
 
 fn choose(g: &mut Game, index: usize) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
-    let mut damage = 0;
     r.root = index < r.roots.len();
     r.slot = Some(if r.root {
         let i = r.roots.remove(index);
         let p = g.servers.get_mut((r.server, false, i)).unwrap();
         p.seen = true;
-        if card(p.id).id == "urtica_cipher" {
-            damage = 2 + usize::from(p.advancement);
-        }
         i
     } else if r.server == "archives" {
         r.remaining.remove(index - r.roots.len())
@@ -120,28 +136,23 @@ fn choose(g: &mut Game, index: usize) -> Result<(), &'static str> {
         };
         r.hidden.remove(i)
     });
-    let installed = r.root;
     let id = g
         .run
         .as_ref()
         .unwrap()
         .focused(g)
         .ok_or("Invalid access target")?;
-    if !crate::servers::supported_access(id, installed) {
-        return Err("Unsupported access effect");
-    }
     let r = g.run.as_mut().unwrap();
     r.index += 1;
+    g.identity.accessed = true;
     g.phase = Phase::Access;
-    if damage != 0 {
-        crate::encounter::damage(g, damage);
-    }
-    Ok(())
+    breach_cards::on_access(g, id)
 }
 
 pub(crate) fn next(g: &mut Game) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
     r.slot = None;
+    r.stolen_focus = None;
     match r.remaining.len() + r.roots.len() + usize::from(r.central > 0) {
         0 => finish(g),
         1 => return choose(g, 0),
@@ -281,8 +292,14 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             }
         }
         Phase::ApproachIce | Phase::Inward => crate::approach::options(g, out),
+        Phase::AccessChoice => breach_cards::options(g, out),
         Phase::Funding => {
-            let cost = i16::from(card(r.focused(g).unwrap()).trash.unwrap());
+            let p = card(r.focused(g).unwrap());
+            let cost = if p.kind == Kind::Agenda {
+                5
+            } else {
+                i16::from(p.trash.unwrap())
+            };
             for n in ((cost - g.credits[1]).max(0)..=cost.min(r.credits)).rev() {
                 out.push(Action {
                     contribution: Some(n),
@@ -318,11 +335,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         Phase::Access => {
             let p = card(r.focused(g).unwrap());
             if p.kind == Kind::Agenda {
-                out.push(Action {
-                    access: Some("steal"),
-                    credit_cost: Some(0),
-                    ..choice
-                });
+                breach_cards::agenda_options(g, p, out);
             } else {
                 out.push(Action {
                     access: Some("leave"),
@@ -338,17 +351,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                         ..choice
                     });
                 }
-                if r.root || r.server != "archives" {
-                    for (i, source) in g.rig.pieces.iter().enumerate() {
-                        if card(source.id).id == "gourmand" {
-                            out.push(Action {
-                                access: Some("trash"),
-                                access_rig: Some(i),
-                                ..choice
-                            });
-                        }
-                    }
-                }
+                crate::rig::access_abilities(g, out);
             }
         }
         _ => {
@@ -374,9 +377,56 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
     }
 }
 
+// Remove exactly the selected copy and rebase remaining access indices.
+// Mandatory interrupts such as Nightmare Archive also move the copy.
+fn remove_accessed(g: &mut Game, terminal: bool) -> Result<CardId, &'static str> {
+    let r = g.run.as_mut().unwrap();
+    let i = r.slot.take().ok_or("Missing access")?;
+    let (id, shifted) = if r.root {
+        let old = g.servers.remove_root((r.server, false, i), !terminal);
+        (old.id, &mut r.roots)
+    } else {
+        match r.server {
+            "hq" => (g.deal.corp.hand.remove(i), &mut r.hidden),
+            "rd" => (g.deal.corp.deck.remove(i), &mut r.hidden),
+            _ => {
+                g.archives_public.remove(i);
+                (g.discard[0].remove(i), &mut r.remaining)
+            }
+        }
+    };
+    for j in shifted {
+        if *j > i {
+            *j -= 1;
+        }
+    }
+    Ok(id)
+}
+
+// An Overclock split is a separate, visible decision before moving the card.
+fn payment(g: &mut Game, cost: i16, contribution: Option<i16>) -> Result<bool, &'static str> {
+    let r = g.run.as_mut().unwrap();
+    if cost > g.credits[1] + r.credits {
+        return Err("Cannot afford access cost");
+    }
+    if cost > 0 && r.credits > 0 && g.credits[1] > 0 && contribution.is_none() {
+        if !g.resolving.is_some_and(|id| card(id).id == "overclock") {
+            return Err("Unsupported bad publicity access funding split");
+        }
+        g.phase = Phase::Funding;
+        return Ok(false);
+    }
+    let n = contribution.unwrap_or(cost.min(r.credits));
+    if !(0..=cost.min(r.credits)).contains(&n) || cost - n > g.credits[1] {
+        return Err("Invalid access payment");
+    }
+    g.credits[1] -= cost - n;
+    r.credits -= n;
+    Ok(true)
+}
+
 fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
     let r = g.run.as_ref().unwrap();
-    let i = r.slot.ok_or("Missing access")?;
     let id = r.focused(g).ok_or("Invalid access")?;
     let p = card(id);
     let tool = action.access_rig;
@@ -393,21 +443,26 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
     {
         return Err("Invalid Gourmand activation");
     }
-    let steal = match action.access {
-        Some("leave") if p.kind != Kind::Agenda => {
-            return next(g);
-        }
+    match action.access {
+        Some("leave") if p.kind != Kind::Agenda || breach_cards::extra_cost(p) => next(g),
         Some("steal") if p.kind == Kind::Agenda => {
-            if !matches!(
-                p.id.as_str(),
-                "superconducting_hub"
-                    | "offworld_office"
-                    | "orbital_superiority"
-                    | "send_a_message"
-            ) {
-                return Err("Unsupported agenda on access");
+            match p.id.as_str() {
+                "bellona" if !payment(g, 5, action.contribution)? => return Ok(()),
+                "melies_city_luxury_line" => {
+                    g.clicks[1] = g.clicks[1]
+                        .checked_sub(1)
+                        .ok_or("Cannot afford steal click")?;
+                }
+                "sds_drone_deployment" => {
+                    if !g.rig.has_kind(Kind::Program) {
+                        return Err("Missing program to steal SDS");
+                    }
+                    g.phase = Phase::AccessChoice;
+                    return Ok(());
+                }
+                _ => {}
             }
-            true
+            breach_cards::steal(g, id)
         }
         Some("trash")
             if (p.trash.is_some() || tool.is_some()) && (r.root || r.server != "archives") =>
@@ -423,92 +478,31 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
             }
             if let Some(k) = tool {
                 crate::rig::trash_source(g, k);
-            } else {
-                let cost = i16::from(p.trash.unwrap());
-                if cost > g.credits[1] + r.credits {
-                    return Err("Cannot afford trash");
-                }
-                if r.credits > 0 && g.credits[1] > 0 && action.contribution.is_none() {
-                    g.phase = Phase::Funding;
-                    return Ok(());
-                }
-                let n = action.contribution.unwrap_or(cost.min(r.credits));
-                g.credits[1] -= cost - n;
+            } else if !payment(g, i16::from(p.trash.unwrap()), action.contribution)? {
+                return Ok(());
             }
-            false
+            remove_accessed(g, false)?;
+            let r = g.run.as_mut().unwrap();
+            if r.server == "archives" && r.root {
+                // An upgrade trashed here enters Archives during this breach.
+                r.remaining.push(g.discard[0].len());
+                r.total += 1;
+            }
+            g.rig.trashed = true;
+            if tool.is_some() {
+                g.deal.draw(false, 1)?;
+            }
+            crate::identity::access_trash(g)?;
+            g.archive(id, true);
+            next(g)
         }
-        _ => return Err("Invalid access action"),
-    };
-    let r = g.run.as_mut().unwrap();
-    if let Some(n) = action.contribution {
-        r.credits -= n
-    } else if !steal && tool.is_none() {
-        r.credits = (r.credits - i16::from(p.trash.unwrap())).max(0)
+        _ => Err("Invalid access action"),
     }
-    let shifted = if r.root {
-        let terminal = steal && g.points[1] + p.points.unwrap() as u8 >= g.goals[1];
-        g.servers.remove_root((r.server, false, i), !terminal);
-        &mut r.roots
-    } else {
-        match r.server {
-            "hq" => {
-                g.deal.corp.hand.remove(i);
-                &mut r.hidden
-            }
-            "rd" => {
-                g.deal.corp.deck.remove(i);
-                &mut r.hidden
-            }
-            _ => {
-                g.discard[0].remove(i);
-                g.archives_public.remove(i);
-                &mut r.remaining
-            }
-        }
-    };
-    for j in shifted {
-        if *j > i {
-            *j -= 1;
-        }
-    }
-    if steal {
-        r.stolen = true;
-        g.rig.stole = true;
-        g.scored[1].push(id);
-        g.points[1] += p.points.unwrap() as u8;
-        if g.points[1] >= g.goals[1] {
-            g.phase = Phase::Finished;
-            g.winner = Some(Side::Runner);
-            g.reason = Some("points");
-            return Ok(());
-        }
-        if card(g.identities[1]).id == "tao_salonga_telepresence_magician"
-            && g.servers.ice_count() > 1
-        {
-            return Err("Unsupported Tao steal swap");
-        }
-        if crate::corp::on_steal(g, id) {
-            return Ok(());
-        }
-    } else {
-        if r.server == "archives" && r.root {
-            // A trashed upgrade enters Archives during this very breach.
-            // Its new zone makes it an additional access.
-            r.remaining.push(g.discard[0].len());
-            r.total += 1;
-        }
-        g.rig.trashed = true;
-        if tool.is_some() {
-            g.deal.draw(false, 1)?;
-        }
-        crate::identity::access_trash(g)?;
-        g.archive(id, true)
-    }
-    next(g)
 }
 
 pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     match (g.phase, a.kind) {
+        (Phase::AccessChoice, _) => return breach_cards::resolve(g, a),
         (Phase::Toll, "choice") => {
             match a.mode {
                 Some("end") => {
@@ -534,10 +528,20 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
             return crate::approach::apply(g, a);
         }
         (Phase::Funding, "choice") => {
+            let id = g
+                .run
+                .as_ref()
+                .unwrap()
+                .focused(g)
+                .ok_or("Missing funded access")?;
             return access(
                 g,
                 Action {
-                    access: Some("trash"),
+                    access: Some(if card(id).kind == Kind::Agenda {
+                        "steal"
+                    } else {
+                        "trash"
+                    }),
                     ..a
                 },
             );

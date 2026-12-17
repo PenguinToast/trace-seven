@@ -101,7 +101,11 @@ fn run_phase(g: &Game) -> &'static str {
         Phase::Identity => crate::identity::run_phase(g),
         Phase::RigChoice => "run-end",
         Phase::Trigger => crate::rig::trigger_phase(g),
-        Phase::SelectAccess | Phase::Access | Phase::Funding | Phase::Agenda => "breach",
+        Phase::SelectAccess
+        | Phase::Access
+        | Phase::AccessChoice
+        | Phase::Funding
+        | Phase::Agenda => "breach",
         _ => g.phase.name(),
     }
 }
@@ -179,6 +183,7 @@ impl Encoder {
         let mut hand = 0;
         let mut identity = [0; 2];
         let mut discard = 0;
+        let mut runner_score = 0;
         let mut other = 0;
         self.servers.clear();
         self.choices.clear();
@@ -192,8 +197,8 @@ impl Encoder {
             state[offset..offset + 7].copy_from_slice(&[
                 g.credits[i],
                 g.clicks[i] as i16,
-                g.points[i] as i16,
-                g.goals[i] as i16 - g.points[i] as i16,
+                g.points[i],
+                i16::from(g.goals[i]) - g.points[i],
                 g.piles(s).deck.len() as i16,
                 g.hand(s).len() as i16,
                 g.hand_limit(s) as i16,
@@ -213,6 +218,9 @@ impl Encoder {
                     row[6] = (!g.archives_public[k]) as i16;
                 }
                 board.push(row);
+            }
+            if i == 1 {
+                runner_score = board.len() as i16 + 1;
             }
             board.extend(g.scored[i].iter().map(|&id| face(Some(id), 9 + j)));
             if i == 1 {
@@ -239,6 +247,7 @@ impl Encoder {
                 board.push(row);
             }
         }
+        state[12] = i16::from(g.bad_pub);
         state[20] = g.tags as i16;
         state[21] = g.rig.memory() as i16;
         state[22] = g.rig.max_memory() as i16;
@@ -282,6 +291,7 @@ impl Encoder {
                     row[6] = (!exposed) as i16;
                     row[7] = p.advancement as i16;
                     row[8] = p.credit as i16;
+                    row[9] = p.power as i16;
                     row[21] = slot as i16 + 1;
                     board.push(row);
                     if zone == 15 {
@@ -310,8 +320,11 @@ impl Encoder {
             state[27] = r.credits;
             let shown = if g.phase == Phase::Agenda && (r.server != "rd" || r.root) {
                 g.servers.agenda_id()
-            } else if g.side == Side::Runner && matches!(g.phase, Phase::Access | Phase::Funding) {
-                r.focused(g)
+            } else if g.phase == Phase::AccessChoice
+                || r.stolen_focus.is_some()
+                || (g.side == Side::Runner && matches!(g.phase, Phase::Access | Phase::Funding))
+            {
+                r.visible_access(g)
             } else {
                 None
             };
@@ -344,7 +357,10 @@ impl Encoder {
             let purpose = if g.phase == Phase::Discard {
                 Some("discard")
             } else {
-                a.purpose.or(a.archives.map(|_| "access"))
+                a.purpose.or(a
+                    .archives
+                    .filter(|_| a.dynamic != Some("discard-action"))
+                    .map(|_| "access"))
             };
             row[1] = if let Some(k) = a.access {
                 112 + index(&["steal", "trash", "leave", "ability"], k)
@@ -363,6 +379,8 @@ impl Encoder {
                 other + i as i16
             } else if let Some(i) = a.archives {
                 discard + i as i16
+            } else if let Some(i) = a.runner_score {
+                runner_score + i as i16
             } else if let Some(i) = g.identities.iter().position(|&id| Some(id) == a.id) {
                 identity[i]
             } else if let Some((server, ice, i)) = a.site {
