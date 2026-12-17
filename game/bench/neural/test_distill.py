@@ -241,10 +241,22 @@ class DistillTests(unittest.TestCase):
             args = dict(games=6, validation=2, spread_validation=False, forced_passes=True,
                         audited_initial=True, lr=1.e-5, epochs=2)
             meta = dict(profile=profile, arguments=args, source='a'*64, lane='scratch',
-                        teacher_free=True, audited_initial=dict(games=6), validation_deals=[4,5])
+                        teacher_free=True, audited_initial=dict(games=6, source_profile=profile, parent_games=20),
+                        inputs={'0000.json': '0'*64, '../experiment.json': '1'*64, '../workload.json': '2'*64},
+                        torch='test', simulator='3'*64, validation_deals=[4,5])
             write(path / 'study.json', meta)
             save(path / 'student.pt', net, opt, 2, **meta)
-            self.assertEqual(validate_student(path, base, 'scratch', 'a'*64)[0], 'v5-pass')
+            original = validate_student(path, base, 'scratch', 'a'*64)
+            self.assertEqual(original[0], 'v5-pass')
+            with self.assertRaisesRegex(ValueError, 'simulator changed'):
+                _unchanged(None, meta)
+            for changed in [dict(meta, simulator='4'*64),
+                            dict(meta, inputs={**meta['inputs'], '0000.json': '5'*64}),
+                            dict(meta, audited_initial=dict(meta['audited_initial'], source_profile='manual-compact-6-pass'))]:
+                write(path / 'study.json', changed)
+                save(path / 'student.pt', net, opt, 2, **changed)
+                self.assertNotEqual(original, validate_student(path, base, 'scratch', 'a'*64))
+            write(path / 'study.json', meta)
             for lane, source in [('scratch', 'b'*64), ('imitation', 'a'*64)]:
                 with self.assertRaisesRegex(ValueError, 'audited transfer'):
                     validate_student(path, base, lane, source)

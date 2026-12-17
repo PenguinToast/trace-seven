@@ -1376,3 +1376,9 @@ Using E68, each first native-c2 workload replayed all 432 accepted games. The tw
 | Imitation | 5,045 | 20.36 (54.06) | 14.48 → 10.45 | 29.93 → 29.01 |
 
 Host assembly improved 1.41× and 1.39×. The GPU path already widens on device. Timings exclude Python frame parsing, constructing the baseline seat list, allocation growth, hashing, recording, transfers and inference. Other local work was active. This isolated test weights the sizes by the sampled frames and cannot establish a gain in games per second. Keep the new library out of training pending an integrated comparison.
+
+### Does the extra Runner history survive self-distillation?
+
+Use native-c2 round zero for both compact 5 and compact 6. This fixes the source trajectories, gives both students the same full-policy targets and keeps the prior compact 5 training run separate. The original trajectories came from the direct compact 6 copy of the corresponding 131,072-game policy. Treat use by compact 5 as offline learning on another representation’s trajectories. Fit each lineage separately using 360 games, reserving 72 spread across the deck schedule. The 144 openings for evaluation use a separate development seed.
+
+The primary comparison within each lineage is compact 6 versus compact 5 student wins as Runner across Medium, Guarded and Past. Check the same contrast for direct copies and separately report Hard. Compare both students with their full ancestor to measure remaining transfer loss. The run history changes Runner inputs only. Both seats share the trained parameters, so the student’s Corp play can still change. A direct-copy Corp difference is also possible because the evaluator batches games together.

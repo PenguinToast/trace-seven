@@ -250,6 +250,8 @@ def _audited_initial(args, trace, parent, lane, source, inputs):
 
 
 def _unchanged(args, meta):
+    if 'simulator' in meta and meta['simulator'] != reference_hash():
+        raise ValueError('Self-distillation simulator changed')
     if 'audited_initial' in meta and (
             digest(args.checkpoint) != meta['source']
             or any(digest(args.trace / name) != sha for name, sha in meta['inputs'].items())):
