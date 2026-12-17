@@ -20,6 +20,7 @@ import { Editor } from './ui/decks.tsx'
 import { Practice } from './ui/skirmish.tsx'
 import { Lobby } from './ui/lobby.tsx'
 import { RoomJoinNotice } from './ui/lobby/RoomJoinNotice.tsx'
+import { useHostActivity } from './ui/lobby/useHostActivity.ts'
 import { usePuzzleCatalog } from './ui/puzzleCatalog.ts'
 import { PuzzlePages } from './ui/puzzleBuilder/Pages.tsx'
 import { HeistHome, HeistScreen, pendingHeist } from './ui/heist.tsx'
@@ -39,6 +40,7 @@ function App({ account }: { account: SessionControl }) {
   const language = useLanguage()
   const profile = useProfile(account, conn, language)
   const nav = useNavigation(conn, profile.cardBack)
+  useHostActivity(conn)
   const { cardStyles, heist } = profile
   const { animateArt } = useMotionPreferences()
   const { locale } = language

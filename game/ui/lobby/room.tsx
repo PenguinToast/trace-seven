@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import { decks, fixedList, deckIssues } from '../../catalog.ts'
 import { defaultCardBack, rival, roomVisitInterval, type RoomInfo, type SeatInfo } from '../../protocol.ts'
+import { hasSeat } from './activity.ts'
 import type { Side } from '../../types.ts'
 import { BackGallery, type BackChoice } from '../cards/CardBackSettings.tsx'
 import { Sleeve } from '../cards/Sleeve.tsx'
@@ -111,8 +112,10 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
   const other = rival(first)
   const ready = !!r.seats[first]?.ready
   const opponent = r.seats[other]
+  const openSeat = hasSeat(r)
   useEffect(() => {
-    if (!conn.online || !r.side) return
+    // Public vacancies use site activity, even if this screen stays open.
+    if (openSeat || !conn.online || !r.side) return
     let timer: number | undefined
     function visit() {
       window.clearTimeout(timer)
@@ -127,7 +130,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', visit)
     }
-  }, [conn.online, conn.lobbySession, r.id, r.side])
+  }, [conn.online, conn.lobbySession, r.id, r.side, openSeat])
   useEffect(() => {
     if (opponent) confirmClose(false)
   }, [opponent])
@@ -196,7 +199,9 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
     <div className="mpContent">
       <aside className="mpViewing">
         <RoomSettings room={r} />
-        <span className="mpExpiry">{t('Idle rooms are hidden by default after 15 minutes and close after 24 hours. A seated player viewing the room keeps it active.')}</span>
+        <span className="mpExpiry">{t(openSeat
+          ? 'While the host is connected, this seat stays listed for 12 hours after their last activity anywhere in Trace Seven. The room closes after 24 hours of inactivity.'
+          : 'Idle rooms are hidden by default after 15 minutes and close after 24 hours. A seated player viewing the room keeps it active.')}</span>
         {r.fullInfo && <span className="mpFullInfo">{fullInfoWarning(!!r.publicFullInfo, t)}</span>}
         {r.spectators && r.side && <div className="mpAudience">
           <span key={r.spectatorCount} role="status"><Glyph name="watch" /> {conn.online ? t('{count} watching', { count: r.spectatorCount ?? 0 }) : t('Reconnecting…')}</span>

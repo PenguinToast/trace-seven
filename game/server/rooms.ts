@@ -214,6 +214,8 @@ export async function changeRoom(
     const us = room.seats[side]!
     switch (op) {
       case 'roomActive':
+        // An app-wide visit may have raced another player taking the seat.
+        if (p.openOnly && ((room.private && !room.publicSeats) || room.seats[rival(side)])) return {}
         // Coalesce visits from multiple tabs and recent seat actions.
         if (Date.now() - (room.lastActiveAt ?? 0) < roomVisitInterval / 2) return {}
         break
