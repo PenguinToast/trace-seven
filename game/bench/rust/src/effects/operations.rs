@@ -234,9 +234,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             return after_search(g);
         }
         "active_policing" => {
-            if g.servers.witch_turn == Some(g.serial)
-                || card(g.identities[0]).id == "nuvem_sa_law_of_the_land"
-            {
+            if card(g.identities[0]).id == "nuvem_sa_law_of_the_land" {
                 return Err("Unsupported simultaneous terminal operation triggers");
             }
             if !can_install(g) {
@@ -299,9 +297,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             }
         }
         "oppo_research" => {
-            if g.servers.witch_turn == Some(g.serial)
-                || card(g.identities[0]).id == "nuvem_sa_law_of_the_land"
-            {
+            if card(g.identities[0]).id == "nuvem_sa_law_of_the_land" {
                 return Err("Unsupported simultaneous terminal operation triggers");
             }
             return oppo_tags(g);

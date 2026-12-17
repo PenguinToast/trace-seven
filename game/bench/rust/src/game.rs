@@ -374,8 +374,8 @@ impl Game {
             Phase::Program => crate::rig::replacements(self, out),
             Phase::Agenda => crate::corp::agenda_options(self, out),
             Phase::RigChoice => crate::rig::choices(self, out),
-            Phase::Trigger => crate::rig::triggers(self, out),
-            Phase::CorpTrigger => crate::corp::triggers(self, out),
+            // The shared stack has already handled ordering above.
+            Phase::Trigger | Phase::CorpTrigger => {}
             Phase::EncounterIce | Phase::EncounterChoice => crate::encounter::options(self, out),
             Phase::Break | Phase::BreakerFunding => crate::breakers::options(self, out),
             Phase::Effect => crate::effects::options(self, out),
@@ -386,6 +386,7 @@ impl Game {
     fn start(&mut self, side: Side) {
         self.deal.runner_drawn = false;
         self.scored_this_turn = 0;
+        self.servers.witches.clear();
         self.scored_older = false;
         self.acted = false;
         if side == Side::Runner {
@@ -413,16 +414,44 @@ impl Game {
         self.phase = Phase::Start;
     }
 
-    pub(crate) fn after_start(&mut self) {
-        if self.active == Side::Runner {
-            crate::servers::roots::turn::after_runner_start(self);
-        } else if self.deal.draw(true, 1).is_err() {
-            self.winner = Some(Side::Runner);
-            self.reason = Some("exhaustion");
-            self.phase = Phase::Finished;
+    fn turn_phase(&self) -> Phase {
+        if self.active.is_corp() {
+            Phase::CorpTrigger
         } else {
-            self.phase = Phase::Response;
+            Phase::Trigger
         }
+    }
+
+    pub(crate) fn turn_start_reactions(&mut self) -> Result<(), &'static str> {
+        // Both seats passed priority. Refill once and snapshot both owners
+        // before the first trigger can move a source or start another run.
+        let mut w = crate::reactions::Window::new("turnStart", self.turn_phase(), |g| {
+            g.side = g.active;
+            if g.active.is_corp() && g.deal.draw(true, 1).is_err() {
+                g.winner = Some(Side::Runner);
+                g.reason = Some("exhaustion");
+                g.phase = Phase::Finished;
+            } else {
+                g.phase = Phase::Response;
+            }
+            Ok(())
+        });
+        if self.active == Side::Runner {
+            crate::rig::credits::refill(self);
+            crate::rig::runner_start(self, &mut w)?;
+        }
+        crate::servers::roots::turn::start(self, &mut w)?;
+        w.start(self)
+    }
+
+    pub(crate) fn turn_end_reactions(&mut self) -> Result<(), &'static str> {
+        let mut w = crate::reactions::Window::new("turnEnd", self.turn_phase(), |g| {
+            g.finish_turn();
+            Ok(())
+        });
+        crate::servers::roots::turn::end(self, &mut w)?;
+        crate::rig::turn_end(self, &mut w)?;
+        w.start(self)
     }
 
     fn pass(&mut self) -> Result<(), &'static str> {
@@ -434,76 +463,52 @@ impl Game {
         self.passed = false;
         self.side = self.active;
         match self.phase {
-            Phase::Start => {
-                if self.active.is_corp() {
-                    crate::corp::start(self)?;
-                    if self.winner.is_some()
-                        || matches!(
-                            self.phase,
-                            Phase::CorpTrigger
-                                | Phase::RootChoice
-                                | Phase::Identity
-                                | Phase::Damage
-                        )
-                    {
-                        return Ok(());
-                    }
-                }
-                if self.active == Side::Runner {
-                    // Both seats have passed start-window priority. Recurring
-                    // sources refill immediately before turn-start triggers.
-                    crate::rig::credits::refill(self);
-                    crate::rig::runner_start(self)?;
-                    if matches!(
-                        self.phase,
-                        Phase::RigChoice | Phase::Trigger | Phase::Identity
-                    ) {
-                        return Ok(());
-                    }
-                }
-                self.after_start();
-            }
+            Phase::Start => self.turn_start_reactions()?,
             Phase::Response => self.phase = Phase::Action,
-            Phase::End => crate::servers::roots::turn::end(self)?,
+            Phase::End => self.turn_end_reactions()?,
             _ => unreachable!(),
         }
         Ok(())
     }
 
     fn finish_actions(&mut self) -> Result<(), &'static str> {
-        if !self.side.is_corp() {
-            if crate::rig::action_end(self)? {
-                return Ok(());
+        use crate::reactions::{Source, Window};
+        let mut w = Window::new("actionEnd", Phase::Trigger, |g| {
+            g.side = g.active;
+            g.after_action_end();
+            Ok(())
+        });
+        crate::identity::action_end(self, &mut w);
+        if self.active == Side::Runner {
+            crate::rig::action_end(self, &mut w)?;
+        } else {
+            crate::servers::roots::action_end(self, &mut w)?;
+            for &slot in &self.servers.witches {
+                w.push(Source::corp_score(self, slot)?, "actionEnd", |g, _| {
+                    use crate::identity::synapse;
+                    if g.tags > 0 {
+                        g.tags = 0;
+                        if synapse::removed(g, synapse::Resume::WitchHunt)? {
+                            return Ok(());
+                        }
+                    }
+                    g.after_witch_removal()
+                });
             }
-        } else if crate::servers::roots::mercia(self)? {
-            return Ok(());
-        } else if self.servers.witch_turn == Some(self.serial) {
-            // Witch Hunt removes tags as the Corp. Finish removal reactions
-            // before checking who reacts to becoming tagged again.
-            if self.tags > 0 {
-                use crate::identity::synapse;
-                self.tags = 0;
-                if synapse::removed(self, synapse::Resume::WitchHunt)? {
-                    return Ok(());
-                }
-            }
-            return self.after_witch_removal();
         }
-        self.after_action_end();
-        Ok(())
+        w.start(self)
     }
 
     pub(crate) fn after_witch_removal(&mut self) -> Result<(), &'static str> {
         if crate::identity::take_tags(self, 3)? {
             self.identity.witch_tags = true;
+            Ok(())
         } else {
-            self.after_action_end();
+            crate::reactions::resume(self)
         }
-        Ok(())
     }
 
     pub(crate) fn after_action_end(&mut self) {
-        crate::identity::action_end(self);
         let size = self.hand_size(self.side);
         let discard = self.servers.skip_discard_turn != Some(self.serial);
         // A negative maximum is visible during the turn. It flatlines the
@@ -683,9 +688,6 @@ impl Game {
             }
             crate::rig::draw(self, 1, false)?;
         }
-        if self.rig.unsupported_purge {
-            return Err("Unsupported nested purge reactions");
-        }
         if let Some(reason) = self.run.as_ref().and_then(|r| r.interrupt) {
             return Err(reason);
         }
@@ -696,16 +698,7 @@ impl Game {
         }
         crate::rig::resources::after_install(self)?;
         crate::rig::after_resource_action(self);
-        crate::rig::resume_alarm(self)?;
-        if self.servers.plutus.is_some()
-            && self.phase == Phase::Response
-            && self.resolving.is_none()
-            && self.winner.is_none()
-        {
-            self.servers.plutus = None;
-            self.phase = Phase::Start;
-            crate::servers::roots::turn::resume(self)?;
-        }
+        crate::reactions::effect_returned(self)?;
         // A play reaction such as Nuvem can pause before the click loss.
         // Complete the action itself before offering actionEnd triggers.
         let terminal =
@@ -805,14 +798,8 @@ impl Game {
         if self.phase == Phase::RigChoice {
             return crate::rig::resolve(self, a);
         }
-        if self.phase == Phase::Trigger {
-            return crate::rig::apply_trigger(self, a);
-        }
         if self.phase == Phase::Effect {
             return crate::effects::resolve(self, a);
-        }
-        if self.phase == Phase::CorpTrigger {
-            return crate::corp::apply_trigger(self, a);
         }
         if matches!(self.phase, Phase::EncounterIce | Phase::EncounterChoice) {
             return crate::encounter::apply(self, a);
@@ -874,8 +861,9 @@ impl Game {
                         self.clicks[seat] -= 1;
                     }
                     "purge" if corp && self.clicks[seat] >= 3 => {
-                        crate::rig::purge(self);
                         self.clicks[seat] -= 3;
+                        self.phase = Phase::Response;
+                        crate::rig::purge(self)?;
                     }
                     "draw" if !self.piles(self.side).deck.is_empty() => {
                         let count = if corp {

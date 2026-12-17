@@ -425,8 +425,11 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         "mavirus" => {
             let rezzed = root.is_some_and(|p| p.rezzed);
+            if yes && rezzed {
+                return crate::rig::hosts::purge_then(g, |g| ambush(g, 1, false));
+            }
             if yes {
-                crate::rig::purge(g);
+                return crate::rig::purge(g);
             }
             if rezzed {
                 ambush(g, 1, false)?;
@@ -2460,12 +2463,13 @@ mod tests {
         assert_eq!(g.points[1], 6);
         assert_eq!(g.scored[1], [id("project_vacheron").unwrap()]);
         for _ in 0..3 {
-            crate::servers::roots::turn::after_runner_start(&mut g);
+            g.active = Side::Runner;
+            g.turn_start_reactions().unwrap();
             assert!(g.winner.is_none());
         }
         g.scored[1].push(id("project_vacheron").unwrap());
         g.identity.agendas.vacheron.push((1, 4));
-        crate::servers::roots::turn::after_runner_start(&mut g);
+        g.turn_start_reactions().unwrap();
         assert_eq!(g.side, Side::Corp);
         assert_eq!(menu(&g)[0].runner_score, Some(0));
         assert_eq!(menu(&g)[1].runner_score, Some(1));

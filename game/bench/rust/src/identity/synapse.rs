@@ -174,7 +174,7 @@ impl Offer {
             Resume::Nihilo => {
                 g.bad_pub = g.bad_pub.saturating_sub(1);
                 g.phase = Phase::Start;
-                servers::roots::turn::resume(g)
+                crate::reactions::resume(g)
             }
             Resume::EndLine => {
                 g.phase = Phase::Effect;
@@ -217,7 +217,8 @@ mod tests {
                 id("sebastiao_souza_pessoa_activist_organizer").unwrap(),
             ];
             g.tags = tags;
-            g.servers.witch_turn = Some(g.serial);
+            g.scored[0].push(id("witch_hunt").unwrap());
+            g.servers.witches.push(0);
             let friend = id("friend_of_a_friend").unwrap();
             g.deal.runner.hand = vec![friend, friend];
             let mut runner = test_game(Side::Runner, &["valentina_ferreira_carvalho"], 4, 10);

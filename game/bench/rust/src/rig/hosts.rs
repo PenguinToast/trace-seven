@@ -191,31 +191,16 @@ pub(crate) fn saci(g: &mut Game, site: Site) {
     }
 }
 
-pub(crate) fn purge(g: &mut Game) {
-    purge_inner(g, false);
+pub(crate) fn purge(g: &mut Game) -> Result<(), &'static str> {
+    purge_then(g, |_| Ok(()))
 }
 
-pub(crate) fn flyswatter(g: &mut Game) {
-    purge_inner(g, true);
-}
+pub(crate) fn purge_then(
+    g: &mut Game,
+    finish: fn(&mut Game) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    use crate::reactions::{Source, Window, triggers};
 
-fn purge_inner(g: &mut Game, flyswatter: bool) {
-    // The first purge of a turn pays every copy already in the Corp's
-    // score area. Scoring a later copy does not reset this event.
-    if g.rig.last_purge.replace(g.serial) != Some(g.serial) {
-        let copies = g.scored[0]
-            .iter()
-            .filter(|&&id| card(id).id == "cyberdex_sandbox")
-            .count();
-        if copies > 0 {
-            if crate::corp::zwicky(g) {
-                // A draw reaction needs the precise outer purge continuation.
-                g.rig.unsupported_purge = true;
-                return;
-            }
-            g.credits[0] += 4 * copies as i16;
-        }
-    }
     // Strength is cached through movement. Restore just the contributions
     // from the purged counters, preserving other encounter and run modifiers.
     let suppressed = g
@@ -244,53 +229,36 @@ fn purge_inner(g: &mut Game, flyswatter: bool) {
     }
     // Counters disappear before the listeners are offered, even if no
     // counters were present. Installation order includes hosted programs.
-    let mut sources = g.rig.pieces.iter().enumerate().filter_map(|(i, p)| {
-        matches!(card(p.id).id.as_str(), "physarum_entangler" | "heliamphora").then_some(i)
-    });
-    let Some(first) = sources.next() else {
-        return;
-    };
-    if let Some(second) = sources.next() {
-        let resume = if flyswatter
-            && g.run.is_some()
-            && g.phase == super::Phase::ApproachIce
-            && g.side == Side::Corp
-        {
-            super::Phase::ApproachIce
-        } else if g.run.is_none()
-            && g.phase == super::Phase::Action
-            && g.active == Side::Corp
-            && g.resolving.is_none()
-        {
-            super::Phase::Response
-        } else {
-            g.rig.unsupported_purge = true;
-            return;
-        };
-        if !g.rig.triggers.is_empty() || g.rig.purging.is_some() {
-            g.rig.unsupported_purge = true;
-            return;
+    let mut w = Window::nested(g, "purge", super::Phase::Trigger, finish);
+    if g.rig.last_purge.replace(g.serial) != Some(g.serial) {
+        for (i, &id) in g.scored[0].iter().enumerate() {
+            if triggers(id).on_purge {
+                w.push(Source::corp_score(g, i)?, "purge", |g, _| {
+                    crate::corp::income(g, 4);
+                    if g.phase == super::Phase::Agenda {
+                        return Ok(());
+                    }
+                    crate::reactions::resume(g)
+                });
+            }
         }
-        g.rig.purging = Some(resume);
-        g.rig.triggers.extend(
-            [first, second]
-                .into_iter()
-                .chain(sources)
-                .map(super::Trigger::Installed),
-        );
-        g.phase = super::Phase::Trigger;
-        g.side = Side::Runner;
-    } else {
-        purge_listener(g, first);
     }
+    for (i, p) in g.rig.active(g.serial) {
+        if triggers(p.id).on_purge {
+            w.push(Source::rig(g, i)?, "purge", purge_listener);
+        }
+    }
+    w.start(g)
 }
 
-pub(super) fn purge_listener(g: &mut Game, i: usize) {
+fn purge_listener(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let i = a.rig.ok_or("Missing purge listener")?;
     match card(g.rig.pieces[i].id).id.as_str() {
         "physarum_entangler" => super::trash_source(g, i),
-        "heliamphora" => super::breach_tools::purge_heliamphora(g, i),
-        _ => g.rig.unsupported_purge = true,
+        "heliamphora" => return super::breach_tools::purge_heliamphora(g),
+        _ => return Err("Unknown Runner purge listener"),
     }
+    crate::reactions::resume(g)
 }
 
 pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str> {

@@ -20,6 +20,91 @@ fn pass(g: &mut Game) {
 }
 
 #[test]
+fn alarm_clock_suspends_unspent_income_and_returns_to_the_same_order() {
+    let mut g = test_game(Side::Runner, &[], 4, 5);
+    for (name, credit) in [("daily_casts", 2), ("alarm_clock", 0), ("rezeki", 0)] {
+        place(&mut g, id(name).unwrap(), credit, None).unwrap();
+    }
+    g.phase = Phase::Start;
+    pass(&mut g);
+    pick(&mut g, |a| {
+        a.trigger == Some("turnStart") && a.rig == Some(1)
+    });
+    for run in [false, true] {
+        let mut branch = g.clone();
+        pick(&mut branch, |a| a.answer == Some(run));
+        if run {
+            assert_eq!(branch.run.as_ref().unwrap().server, "hq");
+            assert_eq!(branch.clicks[RUNNER], 4);
+            pass(&mut branch);
+            pass(&mut branch);
+            pick(&mut branch, |a| a.kind == "jack-out");
+        }
+        assert!(branch.run.is_none());
+        assert_eq!(branch.credits[RUNNER], 5);
+        let order = menu(&branch);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].rig, Some(0));
+        assert_eq!(order[1].rig, Some(2));
+        // Paying out Daily Casts removes it. The last listener has moved.
+        branch.apply(order[0]).unwrap();
+        assert_eq!(branch.discard[RUNNER], [id("daily_casts").unwrap()]);
+        assert_eq!(branch.credits[RUNNER], 8);
+        assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Runner));
+        assert!(!crate::reactions::resolving(&branch, "turnStart"));
+    }
+}
+
+#[test]
+fn hoshiko_losses_wait_for_class_act_and_respect_income_order() {
+    let mut g = test_game(Side::Runner, &[], 4, 0);
+    g.identities[RUNNER] = id("hoshiko_shiro_untold_protagonist").unwrap();
+    g.identity.digital = true;
+    place(&mut g, id("the_class_act").unwrap(), 0, None).unwrap();
+    place(&mut g, id("rezeki").unwrap(), 0, None).unwrap();
+    let second = g.deal.runner.deck[1];
+    g.phase = Phase::Start;
+    pass(&mut g);
+    for income_first in [false, true] {
+        let mut branch = g.clone();
+        pick(&mut branch, |a| a.rig.is_some() == income_first);
+        assert_eq!(branch.credits[RUNNER], i16::from(income_first));
+        assert!(branch.deal.runner.hand.is_empty());
+        pick(&mut branch, |a| a.deck_position == Some(1));
+        assert_eq!(branch.deal.runner.hand, [second]);
+        assert_eq!(branch.credits[RUNNER], i16::from(!income_first));
+        assert_eq!(branch.phase, Phase::Response);
+    }
+}
+
+#[test]
+fn action_end_resumes_cacophony_only_after_the_underdome_draw() {
+    let mut g = test_game(Side::Runner, &[], 0, 5);
+    g.identities[0] = id("melies_u_only_the_brightest").unwrap();
+    let corp_credits = g.credits[0];
+    for name in ["the_class_act", "underdome_irregulars", "cacophony"] {
+        place(&mut g, id(name).unwrap(), 0, None).unwrap();
+    }
+    g.rig.pieces[2].power = Some(2);
+    g.rig.ice_rez = Some(g.serial);
+    let expected = g.deal.runner.deck[1..3].to_vec();
+    pick(&mut g, |a| a.kind == "end-turn");
+    pick(&mut g, |a| {
+        a.trigger == Some("actionEnd") && a.rig == Some(1)
+    });
+    pick(&mut g, |a| a.first_option == Some(true));
+    assert!(g.deal.runner.hand.is_empty());
+    pick(&mut g, |a| a.deck_position == Some(1));
+    assert_eq!(g.deal.runner.hand, expected);
+    assert_eq!(focus_id(&g), id("cacophony").ok());
+    assert_eq!(g.credits[0], corp_credits);
+    pick(&mut g, |a| a.answer == Some(false));
+    assert_eq!(g.credits[0], corp_credits + 1);
+    assert_eq!(g.phase, Phase::End);
+    assert!(!crate::reactions::resolving(&g, "actionEnd"));
+}
+
+#[test]
 fn hackerspace_has_an_independent_discount_and_ordered_children() {
     let mut g = test_game(
         Side::Runner,
@@ -81,7 +166,10 @@ fn nihilist_can_spend_two_different_sources_and_corp_can_deny_the_draw() {
     pick(&mut g, |a| a.rig == Some(1));
     assert_eq!(g.rig.pieces[0].virus, Some(2));
     let top = g.deal.corp.deck[0];
-    trigger(&mut g, 0).unwrap();
+    test_runner_start(&mut g).unwrap();
+    pick(&mut g, |a| {
+        a.trigger == Some("turnStart") && a.rig == Some(0)
+    });
     pick(&mut g, |a| a.answer == Some(true));
     pick(&mut g, |a| a.rig == Some(1));
     pick(&mut g, |a| a.rig == Some(0));
@@ -107,10 +195,10 @@ fn jeitinho_only_scores_after_all_three_centrals_and_can_win_on_zero_points() {
     place(&mut g, id, 0, None).unwrap();
     g.rig.successful_centrals = HQ | RD;
     let mut two = g.clone();
-    turn_end(&mut two).unwrap();
+    test_turn_end(&mut two).unwrap();
     assert_eq!(two.rig.pieces.len(), 1);
     g.rig.successful_centrals = ALL;
-    turn_end(&mut g).unwrap();
+    test_turn_end(&mut g).unwrap();
     pick(&mut g, |a| a.answer == Some(true));
     assert_eq!(g.winner, Some(Side::Runner));
     assert_eq!(g.reason, Some("jeitinho"));

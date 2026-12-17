@@ -622,6 +622,7 @@ impl Encoder {
             {
                 g.servers.agenda_id()
             } else if g.phase == Phase::AccessChoice
+                || crate::reactions::suspended_access(g)
                 || (g.phase == Phase::Replace && r.vaporframe.is_some())
                 || (g.phase == Phase::Damage
                     && (run_phase(g, r) == "breach" || r.other_root.is_some()))

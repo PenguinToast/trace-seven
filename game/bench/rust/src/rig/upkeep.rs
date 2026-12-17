@@ -66,39 +66,6 @@ pub(super) fn preview(g: &mut Game, i: usize) {
     }
 }
 
-pub(crate) fn action_end(g: &mut Game) -> Result<bool, &'static str> {
-    for (i, p) in g.rig.pieces.iter().enumerate() {
-        if muted(g, i) {
-            continue;
-        }
-        if card(p.id).id == "underdome_irregulars"
-            || (card(p.id).id == "cacophony" && p.power.unwrap_or(0) >= 2)
-        {
-            g.rig.triggers.push(Trigger::Installed(i));
-        }
-    }
-    if g.rig.triggers.is_empty() {
-        return Ok(false);
-    }
-    g.rig.ending_action = true;
-    g.phase = Phase::Trigger;
-    resume_triggers(g)?;
-    Ok(true)
-}
-
-pub(crate) fn resume_alarm(g: &mut Game) -> Result<(), &'static str> {
-    if g.run.is_none()
-        && g.phase == Phase::Response
-        && let Some(pending) = g.rig.alarm_pending.take()
-    {
-        g.rig.triggers = pending;
-        g.phase = Phase::Trigger;
-        g.side = Side::Runner;
-        resume_triggers(g)?;
-    }
-    Ok(())
-}
-
 pub(super) fn trigger(g: &mut Game, i: usize) -> Result<(), &'static str> {
     match card(g.rig.pieces[i].id).id.as_str() {
         "alarm_clock"
@@ -264,7 +231,7 @@ impl Choice {
         g.phase = Phase::Trigger;
         match self {
             Self::Alarm(i) if yes => {
-                g.rig.alarm_pending = Some(std::mem::take(&mut g.rig.triggers));
+                crate::reactions::after_effect(g, crate::reactions::resume)?;
                 g.rig.run_source = Some(i);
                 g.passed = false;
                 return crate::run::accepted_toll(g, "hq");
@@ -321,7 +288,7 @@ impl Choice {
                 } else if !g.deal.corp.deck.is_empty() {
                     Self::Prevent(i).ask(g)
                 } else {
-                    g.deal.draw(false, 2)?;
+                    draw::success(g, 2, 0)?;
                 }
             }
             Self::Prevent(_) if yes => {
@@ -332,7 +299,7 @@ impl Choice {
                 crate::identity::runner_trash(g)?;
             }
             Self::Prevent(_) => {
-                g.deal.draw(false, 2)?;
+                draw::success(g, 2, 0)?;
             }
             Self::Score(i) if yes => {
                 let id = remove_source(g, i);
@@ -350,7 +317,7 @@ impl Choice {
                 }
             }
             Self::Reward(_) if a.first_option == Some(true) => {
-                g.deal.draw(false, 2)?;
+                draw::success(g, 2, 0)?;
             }
             Self::Reward(_) if g.tags > 0 => {
                 g.tags -= 1;

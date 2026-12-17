@@ -13,7 +13,7 @@ pub(crate) const BANGUN: &str = "bangun_when_disaster_strikes";
 
 const PRAVDIVOST: &str = "pravdivost_consulting_political_solutions";
 const PRECISION: &str = "haas_bioroid_precision_design";
-const RESTORING: &str = "jinteki_restoring_humanity";
+pub(crate) const RESTORING: &str = "jinteki_restoring_humanity";
 const EARTH: &str = "earth_station_sea_headquarters";
 const HYOUBU: &str = "hyoubu_institute_absolute_clarity";
 const VIC: &str = "virtual_intelligence_p_i_you_can_call_me_vic";
@@ -63,7 +63,6 @@ pub struct Abilities {
     pub(crate) last_reveal: Option<(bool, crate::deal::CardId)>,
     pub(crate) score_tag: Option<(Phase, Option<crate::deal::CardId>)>,
     pub(crate) witch_tags: bool,
-    pub(crate) restoring_checked: bool,
     pub(crate) mirror: mirror::Tracker,
     pub(crate) accessed: bool,
     pub(crate) access_reality: bool,
@@ -115,20 +114,9 @@ fn runner(g: &Game) -> &str {
 }
 
 pub fn turn_end(g: &mut Game) {
-    if g.active == Side::Runner && corp(g) == MELIES {
-        g.identity.campus = None;
-        g.identity.flipped = false;
-    }
     g.identity.mirror = Default::default();
     g.identity.mark = None;
     g.identity.accessed = false;
-    if !std::mem::take(&mut g.identity.restoring_checked)
-        && g.active.is_corp()
-        && corp(g) == RESTORING
-        && g.archives_public.contains(&false)
-    {
-        g.credits[0] += 1;
-    }
 }
 
 pub(crate) fn hoshiko(g: &mut Game) {
@@ -154,10 +142,8 @@ pub(crate) fn identify_mark(g: &mut Game) {
 
 pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
     if g.identity.digital {
-        // A Class Act interruption must resume both draw and credit loss.
-        g.deal.draw(false, 1)?;
-        g.credits[1] = (g.credits[1] - 1).max(0);
-        return Ok(());
+        // Lose the credit only after The Class Act resolves the draw.
+        return crate::rig::draw::hoshiko(g);
     }
     if runner(g) == SABLE {
         identify_mark(g);
@@ -294,17 +280,24 @@ pub fn operation(g: &mut Game) {
     }
 }
 
-pub fn action_end(g: &mut Game) {
-    if g.active == Side::Runner && corp(g) == MELIES && !g.identity.flipped {
-        g.credits[0] += 1;
+pub(crate) fn action_end(g: &Game, w: &mut crate::reactions::Window) {
+    use crate::reactions::{Source, triggers};
+    if !triggers(g.identities[0]).on_action_end || g.identity.flipped {
+        return;
     }
-    if g.side == Side::Corp
-        && corp(g) == NEBULA
-        && !g.identity.flipped
-        && g.identity.played_operation == Some(g.serial)
-    {
-        g.credits[0] += 1;
-        g.identity.flipped = true;
+    let eligible = match corp(g) {
+        MELIES => g.active == Side::Runner,
+        NEBULA => g.active == Side::Corp && g.identity.played_operation == Some(g.serial),
+        _ => false,
+    };
+    if eligible {
+        w.push(Source::identity(g, Side::Corp), "actionEnd", |g, _| {
+            g.credits[0] += 1;
+            if corp(g) == NEBULA {
+                g.identity.flipped = true;
+            }
+            crate::reactions::resume(g)
+        });
     }
 }
 
@@ -370,8 +363,7 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
     }
     if std::mem::take(&mut g.identity.witch_tags) {
         g.side = Side::Corp;
-        g.after_action_end();
-        return Ok(());
+        return crate::reactions::resume(g);
     }
     if let Some((phase, psi)) = g.identity.score_tag.take() {
         g.side = Side::Corp;
@@ -822,17 +814,19 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return off.resolve(g, a);
     }
     if g.identity.dewi_pending {
-        if a.answer.ok_or("Missing Dewi flip choice")? {
-            if g.identity.dewi_back {
-                g.deal.draw(false, 1)?;
-            } else {
-                g.credits[1] += 1;
-            }
-            g.identity.dewi_back = !g.identity.dewi_back;
-        }
+        let flip = a.answer.ok_or("Missing Dewi flip choice")?;
         g.identity.dewi_pending = false;
         g.phase = Phase::Trigger;
-        return crate::rig::resume_triggers(g);
+        if flip {
+            // Flip before drawing. A Class Act selection can suspend the
+            // success window, but must never repeat the identity prompt.
+            g.identity.dewi_back = !g.identity.dewi_back;
+            if !g.identity.dewi_back {
+                return crate::rig::draw_success(g, 1);
+            }
+            g.credits[1] += 1;
+        }
+        return crate::reactions::resume(g);
     }
     if ordering_trash(g) {
         let i = trash_choices(g)
@@ -1072,16 +1066,57 @@ mod tests {
         let mut g = test_game(Side::Corp, &[], 0, 1);
         g.identities[0] = id(MELIES).unwrap();
         g.phase = Phase::End;
-        crate::servers::roots::turn::end(&mut g).unwrap();
+        g.turn_end_reactions().unwrap();
         let menu = actions(&g);
         assert_eq!(menu.len(), 3);
         g.apply(menu[1]).unwrap();
         assert_eq!(g.identity.campus, Some("rd"));
         assert_eq!(g.active, Side::Runner);
-        action_end(&mut g);
+        g.phase = Phase::Action;
+        g.clicks[1] = 0;
+        let end = actions(&g)
+            .into_iter()
+            .find(|a| a.kind == "end-turn")
+            .unwrap();
+        g.apply(end).unwrap();
         assert_eq!(g.credits[0], 2);
-        turn_end(&mut g);
+        g.phase = Phase::End;
+        g.turn_end_reactions().unwrap();
         assert_eq!(g.identity.campus, None);
+    }
+
+    #[test]
+    fn dewi_flips_before_class_act_then_resumes_the_success_window_once() {
+        let mut g = test_game(Side::Runner, &["the_class_act"], 4, 10);
+        g.identities[1] = id(DEWI).unwrap();
+        g.identity.dewi_back = true;
+        let install = actions(&g).into_iter().find(|a| a.kind == "play").unwrap();
+        g.apply(install).unwrap();
+        let stack = [id("sure_gamble").unwrap(), id("cleaver").unwrap()];
+        g.deal.runner.deck = stack.to_vec();
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        g.phase = Phase::ApproachServer;
+        g.run.insert(Default::default()).server = "hq";
+        crate::run::breach(&mut g).unwrap();
+        assert_eq!(g.phase, Phase::Identity);
+        let flip = actions(&g)
+            .into_iter()
+            .find(|a| a.answer == Some(true))
+            .unwrap();
+        g.apply(flip).unwrap();
+        assert!(!g.identity.dewi_pending && !g.identity.dewi_back);
+        assert_eq!(g.phase, Phase::RigChoice);
+        assert!(g.deal.runner.hand.is_empty());
+        assert!(crate::reactions::current(&g, "success"));
+        let bottom = actions(&g)
+            .into_iter()
+            .find(|a| a.deck_position == Some(1))
+            .unwrap();
+        g.apply(bottom).unwrap();
+        assert_eq!(g.deal.runner.hand, [stack[1]]);
+        assert_eq!(g.deal.runner.deck, [stack[0]]);
+        assert_eq!(g.phase, Phase::Access);
+        assert!(!crate::reactions::current(&g, "success"));
     }
 
     #[test]

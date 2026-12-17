@@ -972,7 +972,7 @@ mod tests {
         assert_eq!(g.credits[0], 0);
         g.run = None;
         g.phase = Phase::End;
-        turn::end(&mut g).unwrap();
+        g.turn_end_reactions().unwrap();
         play(&mut g, |a| a.purpose == Some("derez"));
         assert!(!g.servers.sites[0].ice[0].rezzed);
         assert!(g.servers.sites[0].ice[0].seen);

@@ -14,6 +14,7 @@ pub(super) enum Resume {
     Event,
     Bahia,
     Jailbreak,
+    Hoshiko,
     Success { credits: i16 },
 }
 
@@ -77,6 +78,10 @@ impl Selection {
             }
             Resume::Event => crate::effects::finish(g),
             Resume::Bahia => return crate::effects::after_run_mode(g),
+            Resume::Hoshiko => {
+                g.credits[1] = (g.credits[1] - 1).max(0);
+                return super::resume_triggers(g);
+            }
             Resume::Jailbreak => {
                 g.run.as_mut().ok_or("Missing Jailbreak run")?.central += 1;
                 return super::resume_triggers(g);
@@ -178,6 +183,22 @@ pub(super) fn success(g: &mut Game, count: usize, credits: i16) -> Result<(), &'
     Ok(())
 }
 
+pub(crate) fn hoshiko(g: &mut Game) -> Result<(), &'static str> {
+    if !interrupt(g, 1, Resume::Hoshiko)? {
+        g.deal.draw(false, 1)?;
+        g.credits[1] = (g.credits[1] - 1).max(0);
+    }
+    Ok(())
+}
+
+pub(crate) fn draw_success(g: &mut Game, count: usize) -> Result<(), &'static str> {
+    success(g, count, 0)?;
+    if g.rig.drawing.is_some() {
+        return Ok(());
+    }
+    super::resume_triggers(g)
+}
+
 pub(crate) fn draw(g: &mut Game, count: usize, end: bool) -> Result<(), &'static str> {
     let next = if end {
         Resume::EndTurn
@@ -196,20 +217,12 @@ pub(crate) fn draw(g: &mut Game, count: usize, end: bool) -> Result<(), &'static
     Ok(())
 }
 
-/// A single turn boundary for Runner effects and opposing derez effects.
-/// The Corp's own start/end handlers still own its active turn. Class Act
-/// can also be installed on a Corp turn and then joins the opposing seat.
-pub(crate) fn turn_end(g: &mut Game) -> Result<(), &'static str> {
-    use crate::reactions::{Source, Window, triggers};
-    let mut w = Window::new("turnEnd", Phase::Trigger, |g| {
-        g.finish_turn();
-        Ok(())
-    });
-    if g.active == Side::Runner {
-        if triggers(g.identities[1]).on_turn_end {
-            w.push(Source::identity(g, Side::Runner), "turnEnd", identity_end);
-        }
-        crate::servers::roots::turn::runner_end(g, &mut w)?;
+/// Class Act also joins the opposing player's turn-end window if it was
+/// installed during that turn. All other Runner listeners require our turn.
+pub(crate) fn turn_end(g: &mut Game, w: &mut crate::reactions::Window) -> Result<(), &'static str> {
+    use crate::reactions::{Source, triggers};
+    if g.active == Side::Runner && triggers(g.identities[1]).on_turn_end {
+        w.push(Source::identity(g, Side::Runner), "turnEnd", identity_end);
     }
     for (i, p) in g.rig.active(g.serial) {
         if !triggers(p.id).on_turn_end {
@@ -229,7 +242,7 @@ pub(crate) fn turn_end(g: &mut Game) -> Result<(), &'static str> {
             w.push(Source::rig(g, i)?, "turnEnd", rig_end);
         }
     }
-    w.start(g)
+    Ok(())
 }
 
 fn identity_end(g: &mut Game, _: Action) -> Result<(), &'static str> {

@@ -255,7 +255,7 @@ pub(crate) fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
         After::Ability => {}
     }
     match card(offer.trigger).id.as_str() {
-        "mavirus" => crate::rig::purge(g),
+        "mavirus" => return crate::rig::purge(g),
         "regolith_mining_license" => g.phase = Phase::Response,
         "humanoid_resources" => servers::roots::humanoid::after_trash(g, offer.trigger),
         "charlotte_cacador" => g.credits[0] += 3,
@@ -461,16 +461,34 @@ mod tests {
         choose(g, |a| a.server == Some(destination));
     }
 
+    // Match the actual turn-start parent. The trashed card may itself be
+    // waiting to pay out, but its replacement must never inherit that match.
+    fn start_excavation(g: &mut Game, trigger: &str) {
+        let excavator = id("svyatogor_excavator").unwrap();
+        let victim = id(trigger).unwrap();
+        for print in [excavator, victim] {
+            g.deal.corp.hand.push(print);
+            g.phase = Phase::Action;
+            choose(g, |a| a.id == Some(print) && a.server == Some("new"));
+            g.servers.sites.last_mut().unwrap().root[0].rezzed = true;
+        }
+        g.phase = Phase::Start;
+        g.clicks[0] = 3;
+        g.turn_start_reactions().unwrap();
+        if crate::reactions::ordering(g) {
+            choose(g, |a| {
+                a.trigger == Some("turnStart") && a.id == Some(excavator)
+            });
+        }
+        choose(g, |a| a.purpose == Some("trash") && a.id == Some(victim));
+        assert_eq!(g.discard[0], [victim]);
+        assert!(crate::reactions::current(g, "turnStart"));
+    }
+
     fn excavate(trigger: &str, target: &str) -> Game {
         let mut g = test_game(Side::Corp, &[], 3, 5);
         g.identities[0] = id(ID).unwrap();
-        g.phase = Phase::Start;
-        assert!(pause_turn(
-            &mut g,
-            id(trigger).unwrap(),
-            AfterTrash::Excavate,
-            None
-        ));
+        start_excavation(&mut g, trigger);
         install(&mut g, target);
         g
     }
@@ -481,13 +499,7 @@ mod tests {
             let mut g = test_game(Side::Corp, &[], 3, 5);
             g.identities = [id(ID).unwrap(), id(crate::rig::offers::BARRY).unwrap()];
             g.deal.runner.hand = vec![id("daily_casts").unwrap()];
-            g.phase = Phase::Start;
-            assert!(pause_turn(
-                &mut g,
-                id("superdeep_borehole").unwrap(),
-                AfterTrash::Excavate,
-                None
-            ));
+            start_excavation(&mut g, "superdeep_borehole");
             install(&mut g, ice);
             if ice == "piranhas" {
                 choose(&mut g, |a| a.answer == Some(true));
@@ -520,14 +532,9 @@ mod tests {
         let before = g.credits[0];
         let first = ("remote1", false, 0);
         let power = g.servers.get(first).unwrap().power;
-        assert!(pause_turn(
-            &mut g,
-            id("anthill_excavation_contract").unwrap(),
-            AfterTrash::Excavate,
-            None
-        ));
+        start_excavation(&mut g, "anthill_excavation_contract");
         install(&mut g, "regolith_mining_license");
-        let second = ("remote2", false, 0);
+        let second = ("remote4", false, 0);
         assert_eq!(g.credits[0], before);
         assert_eq!(g.servers.get(second).unwrap().credit, 0);
         for site in [first, second] {
@@ -550,7 +557,7 @@ mod tests {
     #[test]
     fn ob_reveals_restricted_assets_but_respects_their_different_rez_windows() {
         let mut g = excavate("mercia_b4ll4rd", "daily_quest");
-        let site = ("remote1", false, 0);
+        let site = ("remote3", false, 0);
         let quest = g.servers.get(site).unwrap();
         assert!(quest.seen && !quest.rezzed);
         assert_eq!((g.phase, g.credits[0]), (Phase::Response, 8));
@@ -558,6 +565,7 @@ mod tests {
         assert!(g.servers.get(site).unwrap().rezzed);
         assert_eq!(g.credits[0], 7);
 
+        let site = ("remote1", false, 0);
         for active in [Side::Corp, Side::Runner] {
             let mut g = test_game(Side::Corp, &[], 3, 5);
             g.identities[0] = id(ID).unwrap();
@@ -603,7 +611,7 @@ mod tests {
     #[test]
     fn ob_unaffordable_cost_reveals_and_plutus_waits_for_all_three_cards() {
         for (trigger, target, site) in [
-            ("wall_to_wall", "plutus", ("remote1", false, 0)),
+            ("wall_to_wall", "plutus", ("remote3", false, 0)),
             ("refuge_campaign", "bloop", ("hq", true, 0)),
         ] {
             let mut g = excavate(trigger, target);
@@ -613,7 +621,7 @@ mod tests {
             assert_eq!((g.phase, g.credits[0]), (Phase::Response, 8));
         }
         let mut g = excavate("wall_to_wall", "plutus");
-        let site = ("remote1", false, 0);
+        let site = ("remote3", false, 0);
         g.deal.corp.hand = vec![id("tithe").unwrap(); 3];
         choose(&mut g, |a| a.answer == Some(true));
         for slot in [1, 2, 0] {
@@ -622,7 +630,7 @@ mod tests {
             choose(&mut g, |a| a.hand == Some(slot));
         }
         assert!(g.servers.get(site).unwrap().rezzed);
-        assert_eq!(g.discard[0].len(), 3);
+        assert_eq!(&g.discard[0][1..], &[id("tithe").unwrap(); 3]);
         assert_eq!((g.phase, g.credits[0]), (Phase::Response, 8));
     }
 }
