@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from controls import ControlCache
+from scorecard import evaluate
 
 
 PAST = 'c' * 64
@@ -84,9 +85,27 @@ class ControlTest(unittest.TestCase):
         warm.commit()
         self.assertEqual(calls, [controls, live, live])
         self.assertEqual(warm.hits, 2 if opponent == 'hard' else 4)
+        self.assertEqual((cold.key, cold.checksum), (warm.key, warm.checksum))
         for job, row, before in zip(jobs, result, initial, strict=True):
             self.assertEqual(row, dict(before, winner='corp', steps=115) if job in live else before)
         self.assertEqual(json.dumps(self.cache(jobs, **settings).run(run)), json.dumps(initial))
+
+    def test_exported_games_bind_controls_to_deals_and_pilots(self):
+        jobs = schedule('past')
+        cache = self.cache(jobs, past=PAST, inference=INFERENCE)
+        results = cache.run(play)
+        rows = [dict(job, seed=17, pool='dev', deals='fixed', sample=True, manual=False, version=2,
+                     search=0, split_controls=True, checkpoint='f'*64, reference='a'*64, past=PAST,
+                     control_key=cache.key, control_reference=cache.checksum, outcome=outcome)
+                for job, outcome in zip(jobs, results, strict=True)]
+        self.assertEqual(evaluate(rows, start=2)['settings']['controls']['past'], cache.checksum)
+        # A different challenger result may use the same frozen controls.
+        rows[1]['outcome']['winner'] = 'corp'
+        self.assertEqual(evaluate(rows, start=2)['seats']['corp']['by_opponent']['past']['wins'], 1)
+        # Even identical winners cannot make the two control seats interchangeable.
+        rows[0]['outcome'], rows[2]['outcome'] = rows[2]['outcome'], rows[0]['outcome']
+        with self.assertRaisesRegex(ValueError, 'Control results'):
+            evaluate(rows, start=2)
 
     def test_disabled_cache_still_isolates_past_from_challengers(self):
         for opponent in ('past', 'guarded'):
@@ -99,6 +118,7 @@ class ControlTest(unittest.TestCase):
                 self.assertEqual(result, play(jobs))
                 self.assertEqual(calls, [jobs[::2], jobs[1::2]] if opponent == 'past' else [jobs])
                 self.assertEqual(cache.hits, 0)
+                self.assertIsNone(cache.key)
         self.assertFalse(self.folder.exists())
 
     def test_rejects_custom_decks_incomplete_matches_and_mixed_opponents(self):

@@ -97,7 +97,7 @@ class Block(nn.Module):
 
 
 class Policy(nn.Module):
-    def __init__(self, spec, width=256, depth=4, mechanics=False):
+    def __init__(self, spec, width=256, depth=4, mechanics=False, server_context=False, kind_balance=0.):
         super().__init__()
         if width % 8 or width < 8 or depth < 1:
             raise ValueError('Use a positive depth and width divisible by eight')
@@ -105,6 +105,7 @@ class Policy(nn.Module):
         self.config = dict(width=w, depth=depth, mechanics=mechanics)
         self.spec = spec
         self.linked = spec['version'] == 2
+        self.configure_actions(server_context, kind_balance)
         self._catalog = None
         table = card_features(spec['cardIds'])
         self.catalog_hash = hashlib.sha256(table.numpy().tobytes()).hexdigest()
@@ -134,6 +135,32 @@ class Policy(nn.Module):
         self.value = nn.Sequential(nn.Linear(w, w), nn.GELU(), nn.Linear(w, 2), nn.Tanh())
         self.belief = nn.Sequential(nn.Linear(w, w // 2), nn.GELU(), nn.Linear(w // 2, 1))
         self.effects = nn.Sequential(nn.LayerNorm(w), nn.Linear(w, len(CHANGES))) if mechanics else None
+
+    def configure_actions(self, server_context=False, kind_balance=None):
+        """Opt in at a training boundary. Keep the choices with the weights."""
+        if server_context and not self.linked:
+            raise ValueError('Server context requires version two links')
+        if kind_balance is not None and not 0 <= kind_balance <= 1:
+            raise ValueError('Expected kind balance between zero and one')
+        # Leave old checkpoint configurations byte-for-byte comparable.
+        if server_context:
+            self.config['server_context'] = True
+        if kind_balance:
+            self.config['kind_balance'] = kind_balance
+        elif kind_balance == 0:
+            self.config.pop('kind_balance', None)
+
+    def destinations(self, board, actions):
+        target = actions[:, :, 3].long()
+        if self.config.get('server_context'):
+            # An advance, score or rez names a piece but usually has no
+            # separate target. Follow its one-based link to the server whose
+            # summary already includes messages from the surrounding cards.
+            source = actions[:, :, 2].long()
+            server = F.pad(board[:, :, 21], (1, 0)).gather(1, source).long()
+            kind = actions[:, :, 1]
+            target = torch.where((target == 0) & (kind >= 5) & (kind <= 7), server, target)
+        return target
 
     @property
     def device(self):
@@ -174,16 +201,18 @@ class Policy(nn.Module):
         address = F.pad(pieces, (0, 0, 1, 0))
 
         def lookup(index):
-            return address.gather(1, actions[:, :, index:index+1].long().expand(-1, -1, self.width))
+            return address.gather(1, index.unsqueeze(-1).expand(-1, -1, self.width))
 
         legal = actions[:, :, 1] != 0
         moves = cards[actions[:, :, 0]] + self.kind(actions[:, :, 1]) + self.option(actions[:, :, 4:].float().asinh())
+        source = lookup(actions[:, :, 2].long())
+        target = lookup(self.destinations(board, actions))
         z = self.queries + self.state(state.float().asinh())[:, None]
         if self.linked:
             # Bind a candidate to its actual server or piece before both
             # recurrent encoding and value estimation. Keep the two phases
             # of a run (active window and traversal) separate.
-            moves = moves + self.source(lookup(2)) + self.target(lookup(3))
+            moves = moves + self.source(source) + self.target(target)
             prior = board[:, :, 1] == 22
             chosen = (prior * board[:, :, 3]).sum(1)
             last = prior[:, None].float() @ pieces
@@ -199,10 +228,18 @@ class Policy(nn.Module):
         past, final = self.history(current.reshape(len(hidden), -1, self.width), hidden.unsqueeze(0))
         context = self.context(torch.cat([current, past.reshape(n, self.width)], 1))
         if not self.linked:
-            moves = moves + self.source(lookup(2)) + self.target(lookup(3))
+            moves = moves + self.source(source) + self.target(target)
         readout = self.readout(moves + context[:, None], z)
         scores = self.policy(readout)
         logits = scores.gather(2, side[:, None].expand(-1, scores.size(1), -1)).squeeze(2).float()
+        balance = self.config.get('kind_balance', 0.)
+        if balance:
+            # A card with many possible destinations would otherwise receive
+            # more initial mass simply because the menu expands every option.
+            kinds = actions[:, :, 1].long()
+            counts = kinds.new_zeros(n, self.kind.num_embeddings)
+            counts.scatter_add_(1, kinds, torch.ones_like(kinds))
+            logits = logits - balance * counts.gather(1, kinds).float().log()
         value = self.value(context).gather(1, side).squeeze(1).float()
         belief = self.belief(pieces + context[:, None]).squeeze(2).float()
         prediction = logits.masked_fill(~legal, -torch.inf), value, belief, final[0].float()

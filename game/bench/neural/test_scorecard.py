@@ -1,5 +1,6 @@
 """Synthetic results exercise the promotion criteria without playing confirmation games."""
 from functools import cache
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -10,6 +11,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from scorecard import evaluate, FINAL, ROTATION, TRANSFER
 from curve import compare_panels
+from controls import control_checksum
 
 
 @cache
@@ -31,6 +33,24 @@ def confirmation_schedule():
 
 
 def fixtures(n, opponents=('hard',), pool='dev', transfer_loss=False, start=0):
+    rows = _fixtures(n, opponents, pool, transfer_loss, start)
+    if pool != 'confirm':
+        # Original development panels predate verifiable control exports.
+        yield from rows
+        return
+    panels = {opponent: [] for opponent in opponents}
+    for row in rows:
+        rival = next((p for p in (row['corp'], row['runner']) if p not in ('hard', 'net')), 'hard')
+        row['outcome'].update(i=len(panels[rival]), steps=100, reason='points')
+        panels[rival].append(row)
+    for opponent, panel in panels.items():
+        key = hashlib.sha256(opponent.encode()).hexdigest()
+        reference = control_checksum(key, [r for r in panel if 'net' not in (r['corp'], r['runner'])])
+        for row in panel:
+            yield dict(row, split_controls=True, control_key=key, control_reference=reference)
+
+
+def _fixtures(n, opponents, pool, transfer_loss, start):
     shared = dict(seed=7, pool=pool, sample=True, manual=False, version=2, search=0,
                   reference='1'*64, checkpoint='2'*64, deals='example')
     for index in range(start, start + n):
@@ -140,6 +160,22 @@ class ScoreTest(unittest.TestCase):
         failed = evaluate(fixtures(ROTATION, FINAL, 'confirm', transfer_loss=True), games=ROTATION, final=True)
         self.assertEqual(failed['verdict'], 'fail')
         self.assertFalse(failed['seats']['runner']['checks']['transfer_paired_lower_above_minus_5pp'])
+
+    def test_final_requires_verifiable_controls_and_rechecks_exported_content(self):
+        rows = list(fixtures(ROTATION, FINAL, 'confirm'))
+        # The same panel remains verifiable if its files or lines are read out of order.
+        self.assertEqual(evaluate(reversed(rows), games=ROTATION, final=True)['verdict'], 'pass')
+        for field in ('control_key', 'control_reference', 'split_controls'):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, 'control reference'):
+                evaluate(({k: v for k, v in r.items() if k != field} for r in rows), games=ROTATION, final=True)
+        for pilots in (('hard', 'hard'), ('hard', 'past'), ('past', 'hard')):
+            row = next(r for r in rows if (r['corp'], r['runner']) == pilots)
+            original = row['outcome']
+            for field, value in [('winner', 'corp'), ('steps', 123), ('reason', 'exhaustion')]:
+                row['outcome'] = dict(original, **{field: value})
+                with self.subTest(pilots=pilots, field=field), self.assertRaisesRegex(ValueError, 'Control results'):
+                    evaluate(rows, games=ROTATION, final=True)
+            row['outcome'] = original
 
     def test_final_rejects_consistent_substitutions_and_reassigned_deals(self):
         # Preserve all pairs and controls. Even a substitution shared by

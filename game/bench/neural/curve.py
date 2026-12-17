@@ -67,7 +67,8 @@ def curve(root):
 
     plan = read(root / 'experiment.json')
     fixed = plan['fixed']
-    stages = sorted({0} | {s['end'] for s in plan['steps'] if s['evaluate']})
+    first = fixed.get('anchor', {}).get('games', 0)
+    stages = sorted({first} | {s['end'] for s in plan['steps'] if s['evaluate']})
     initial, pending, rows = {}, [], []
     reference = None
     for end in stages:
@@ -85,7 +86,9 @@ def curve(root):
             paths = [root / info['report'] / (o + '.jsonl') for o in FINAL]
             settings, deals, opponents = load(read_rows(paths), 0, fixed['evaluation'], False)
             checkpoint = settings.pop('checkpoint')
-            if end:
+            if end and end == first:
+                expected = fixed['anchor']['models'][lane]
+            elif end:
                 expected = read(root / (name + '.json'))['sha256']
             elif lane == 'imitation':
                 expected = fixed['imitation']
@@ -97,23 +100,27 @@ def curve(root):
                     or settings['deals'] != fixed['training'] + '-development'
                     or set(opponents) != set(FINAL)):
                 raise ValueError(f'Unexpected development field for {name}')
-            match = settings, [(d.identities, d.lists, d.labels) for d in deals]
+            # Older studies predate isolated controls. Matching scripts and
+            # deals alone did not guarantee identical frozen model outcomes.
+            match = settings, [(d.identities, d.lists, d.labels,
+                                {k: v for k, v in d.winners.items() if 'net' not in k}) for d in deals]
             if reference is None:
                 reference = match
             elif reference != match:
-                raise ValueError(f'Unmatched settings or deals for {name}')
+                raise ValueError(f'Unmatched settings or deals, or changed control winners for {name}')
             lanes[lane] = deals
         if not lanes:
             continue
-        if end == 0:
+        if end == first:
             initial = lanes
         for seat in SIDES:
             for group, opponents in [('hard', ('hard',)), ('transfer', TRANSFER)]:
                 row = dict(games=end, seat=seat, group=group)
                 for lane, deals in lanes.items():
                     row[lane] = dict(rate=paired(deals, seat, opponents)['rate'])
-                    if end and lane in initial:
-                        row[lane]['since_zero'] = difference(deals, initial[lane], seat, opponents)
+                    if end != first and lane in initial:
+                        row[lane]['since_start' if first else 'since_zero'] = difference(
+                            deals, initial[lane], seat, opponents)
                 if len(lanes) == 2:
                     row['imitation_minus_scratch'] = difference(
                         lanes['imitation'], lanes['scratch'], seat, opponents)
@@ -135,12 +142,13 @@ def display(report):
     print(f"Development results on {report['deals']} matched deals per seat and opponent")
     print('Transfer averages Medium, Guarded and frozen Past.')
     print('Changes in percentage points include approximate paired 95% intervals when effects vary.')
-    print(f"{'Games':>6} {'Seat':6} {'Group':8} {'Scratch':>7} {'Since zero':25} "
-          f"{'Imitation':>9} {'Since zero':25} Imitation minus scratch")
+    print(f"{'Games':>6} {'Seat':6} {'Group':8} {'Scratch':>7} {'Since start':25} "
+          f"{'Imitation':>9} {'Since start':25} Imitation minus scratch")
     for row in report['rows']:
         a, b = row.get('scratch', {}), row.get('imitation', {})
         print(f"{row['games']:6} {row['seat']:6} {row['group']:8} {rate(a):>7} "
-              f"{delta(a.get('since_zero')):25} {rate(b):>9} {delta(b.get('since_zero')):25} "
+              f"{delta(a.get('since_start', a.get('since_zero'))):25} {rate(b):>9} "
+              f"{delta(b.get('since_start', b.get('since_zero'))):25} "
               f"{delta(row.get('imitation_minus_scratch'))}")
     if report['pending']:
         print('Pending panels', ', '.join(report['pending']))

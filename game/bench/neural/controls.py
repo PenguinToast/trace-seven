@@ -21,6 +21,13 @@ def _digest(value):
     return hashlib.sha256(_encode(value)).hexdigest()
 
 
+def control_checksum(key, rows):
+    """Bind complete outcomes to their original deals and seats, independent of log order."""
+    games = [(r['index'], r['corp'], r['runner'], r['outcome']) for r in rows]
+    games.sort(key=lambda game: game[:3])
+    return _digest([key, games])
+
+
 def runtime_identity(command):
     binary = shutil.which(command)
     if not binary:
@@ -55,7 +62,7 @@ class ControlCache:
     """
     def __init__(self, directory, config, jobs, reference, seed, sample, past=None, inference=None):
         self.jobs = jobs
-        self.checksum = None
+        self.key = self.checksum = None
         self.hits = 0
         self.path = self.pending = None
         if directory is None:
@@ -108,7 +115,7 @@ class ControlCache:
         # Temperature here belongs only to the challenger. Past's sampling
         # temperature and numeric settings are in its inference fingerprint.
         settings = {k: v for k, v in config.items() if k not in ('temperature', 'profile')}
-        self.key = _digest(dict(format=2, reference=reference, runtime=self.runtime,
+        self.key = _digest(dict(format=3, reference=reference, runtime=self.runtime,
                                 config=settings, jobs=jobs, seed=seed, sample=sample,
                                 past=past, inference=inference if past else None))
         self.path = Path(directory) / self.pool / (self.key + '.json')
@@ -131,13 +138,19 @@ class ControlCache:
                             results[i] = dict(row, i=i)
                 return results
             return play(self.jobs)
-        self.pending = None
+        self.pending = self.checksum = None
         self.hits = 0
         warm = self.path.exists()
+
+        def checksum(rows):
+            return control_checksum(self.key, (dict(self.jobs[i], outcome=row)
+                                               for i, row in zip(self.controls, rows, strict=True)))
+
         if warm:
             entry = json.loads(self.path.read_bytes())
             if (not isinstance(entry, dict) or not isinstance(entry.get('controls'), list)
-                    or entry.get('checksum') != _digest([self.key, entry['controls']])):
+                    or len(entry['controls']) != len(self.controls)
+                    or entry.get('checksum') != checksum(entry['controls'])):
                 raise ValueError('Control cache is corrupt or belongs to another schedule')
             controls = entry['controls']
         else:
@@ -152,7 +165,9 @@ class ControlCache:
             if len(rows) != len(indices):
                 raise ValueError('Incomplete evaluation group')
             for local, (i, row) in enumerate(zip(indices, rows)):
-                if (not isinstance(row, dict) or type(row.get('i')) is not int or row['i'] != local
+                # Stored controls use the same indices as their exported JSONL.
+                expected = i if control and warm else local
+                if (not isinstance(row, dict) or type(row.get('i')) is not int or row['i'] != expected
                         or type(row.get('steps')) is not int or not 0 < row['steps'] <= self.limit):
                     raise ValueError('Invalid or out-of-order evaluation result')
                 if control and (
@@ -167,10 +182,13 @@ class ControlCache:
 
         merge(self.controls, controls, control=True)
         merge(self.live, play([self.jobs[i] for i in self.live]), control=False)
-        self.checksum = _digest([self.key, controls])
         if warm:
+            self.checksum = entry['checksum']
             self.hits = len(controls)
-        elif all(row.get('winner') in SIDES for row in results):
+        else:
+            controls = [results[i] for i in self.controls]
+            self.checksum = checksum(controls)
+        if not warm and all(row.get('winner') in SIDES for row in results):
             # Retain the simulator's output order for byte-identical JSONL.
             entry = dict(controls=controls, checksum=self.checksum)
             self.pending = json.dumps(entry, separators=(',', ':'), allow_nan=False).encode()

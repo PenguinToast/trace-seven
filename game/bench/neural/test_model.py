@@ -66,6 +66,30 @@ class RelationsTest(unittest.TestCase):
             torch.testing.assert_close(array[0], array[1])
         self.assertFalse(torch.allclose(outputs[4][0], outputs[4][1]))
 
+    def test_server_for_installed_source_only_when_destination_missing(self):
+        net = Policy(self.net.spec, width=32, depth=2, server_context=True)
+        state, board, _ = batch_rows([self.position(1), self.position(2)], 'cpu', net.spec)
+        actions = torch.zeros(2, 6, 36, dtype=torch.int)
+        actions[:, :, 1] = torch.tensor([5, 6, 7, 4, 7, 5])
+        actions[:, :, 2] = torch.tensor([3, 3, 3, 3, 0, 3])
+        actions[:, -1, 3] = 2
+        self.assertEqual(net.destinations(board, actions).tolist(), [[1, 1, 1, 0, 0, 2], [2, 2, 2, 0, 0, 2]])
+        logits = net(state, board, actions, hidden=torch.zeros(2, 32))[0]
+        torch.testing.assert_close(logits[1, 0], logits[1, -1])
+        self.assertFalse(torch.isclose(logits[0, 0], logits[0, -1]))
+
+    def test_equal_kind_mass_for_neutral_logits_with_padding(self):
+        net = Policy(self.net.spec, width=32, depth=2, kind_balance=1.)
+        state, board, _ = batch_rows([self.position(1)], 'cpu', net.spec)
+        actions = torch.zeros(1, 5, 36, dtype=torch.int)
+        actions[0, :, 1] = torch.tensor([4, 4, 5, 4, 0])
+        torch.nn.init.zeros_(net.policy[-1].weight)
+        def probabilities():
+            return net(state, board, actions, hidden=torch.zeros(1, 32))[0].softmax(1)[0]
+        torch.testing.assert_close(probabilities(), torch.tensor([1/6, 1/6, .5, 1/6, 0.]))
+        net.configure_actions(kind_balance=0.)
+        torch.testing.assert_close(probabilities(), torch.tensor([.25, .25, .25, .25, 0.]))
+
 
 if __name__ == '__main__':
     unittest.main()

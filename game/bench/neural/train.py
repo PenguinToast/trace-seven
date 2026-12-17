@@ -23,6 +23,7 @@ from controls import ControlCache
 from learning import Sequence, credit, dataset, designs, epoch
 from model import Policy, checkpoint_version, load, save, schema
 from progress import add_progress, ordinary_stats, score_weight
+from opportunities import opportunity_stats
 from workers import WorkerPool
 
 
@@ -58,6 +59,7 @@ def arena_config(args):
                   temperature=getattr(args, 'temperature', 1.),
                   deterministic=args.deterministic,
                   ordinaryBeliefs=getattr(args, 'ordinary_beliefs', False),
+                  handicap=getattr(args, 'handicap', 0),
                   search=getattr(args, 'search', 0), selective=args.selective,
                   supervise=getattr(args, 'beliefs', False), routes=getattr(args, 'routes', False))
     if args.decks:
@@ -126,7 +128,7 @@ def compare(networks, args, frozen, pool=None):
                     binary=args.binary and not args.search, workers=args.workers, parallel=args.parallel,
                     split_controls=bool(args.control_cache), headless=args.headless,
                     temperature=args.temperature, deterministic=args.deterministic,
-                    control_reference=cache.checksum, **frozen)
+                    control_key=cache.key, control_reference=cache.checksum, **frozen)
         with args.results.open('x', encoding='utf8') as f:
             for job, result in zip(jobs, results):
                 print(json.dumps(dict(job, **meta, outcome=result)), file=f)
@@ -173,8 +175,9 @@ def improve(networks, optimizer, step, args, rng, metadata, pool):
             for seq in sequences:
                 for row in seq.rows:
                     digest.update(row)
-            report(rollout_sha256=digest.hexdigest())
+            report(rollout_sha256=digest.hexdigest(), opportunities=opportunity_stats(indexed, jobs, model.spec))
         report(iteration=iteration + 1, completed=sum('winner' in g for g in results),
+               practice_handicap=args.handicap,
                progress_weight=weight, ordinary_stats=ordinary_stats(indexed, jobs, results),
                schedule=hashlib.sha256(json.dumps(jobs, sort_keys=True).encode()).hexdigest(),
                learner={side: sum(len(s.rows) for s in sequences if s.rows[0][4] == i)
@@ -218,6 +221,8 @@ def main(args, eval_pool=None):
     rng = random.Random(args.seed)
     device = torch.device(args.device)
     frozen = fingerprints(args) if args.mode == 'eval' else None
+    if frozen and frozen['past'] == frozen['checkpoint']:
+        raise ValueError('Pick a separate frozen neural opponent')
     if args.checkpoint:
         args.version = checkpoint_version(args.checkpoint)
     elif args.mode == 'fit':
@@ -230,6 +235,8 @@ def main(args, eval_pool=None):
         net, checkpoint = load(args.checkpoint, spec, device)
     else:
         net = Policy(spec, args.width, args.depth, mechanics=args.version == 2).to(device)
+    if args.mode != 'eval':
+        net.configure_actions(args.server_context, args.kind_balance)
     step = checkpoint['step'] if checkpoint else 0
     report(device=torch.cuda.get_device_name(device) if device.type == 'cuda' else 'cpu',
            parameters=sum(p.numel() for p in net.parameters()), prints=len(spec['cardIds']), prior_choices=step)
@@ -255,6 +262,8 @@ def main(args, eval_pool=None):
         if args.mode == 'ppo':
             if args.curriculum and (args.decks or args.pool not in ('varied', 'standard')):
                 raise ValueError('Curriculum uses the varied or standard training pool')
+            if args.handicap and (not args.curriculum or args.opponent not in ('self', 'past', 'league')):
+                raise ValueError('Use a nonzero curriculum and neural self-play for handicapped starts')
             pure = args.opponent in ('self', 'past', 'league') and all(
                 c is None or c.get('metadata', {}).get('teacher_free') is True for c in [checkpoint, past])
             if args.teacher_free and not pure:
@@ -264,7 +273,8 @@ def main(args, eval_pool=None):
                 raise ValueError('--ordinary-beliefs requires --beliefs')
             metadata = dict(teacher_free=pure, games=history.get('games', 0),
                             progress_schedule=dict(initial=args.progress, fade=args.fade, start=args.progress_start),
-                            used_progress=bool(history.get('used_progress') or args.progress))
+                            used_progress=bool(history.get('used_progress') or args.progress),
+                            used_handicap=bool(history.get('used_handicap') or args.handicap))
             report(**metadata)
             with (WorkerPool() if args.persistent else nullcontext()) as pool:
                 improve(networks, optimizer, step, args, rng, metadata, pool)
@@ -311,6 +321,8 @@ def arguments(argv=None):
             p.add_argument('--length', type=positive, default=16)
             p.add_argument('--width', type=positive, default=256)
             p.add_argument('--depth', type=positive, default=4)
+            p.add_argument('--server-context', action='store_true', help='link advances, scoring and rezzing to their server')
+            p.add_argument('--kind-balance', type=fraction, help='subtract a fraction of log options per action kind')
             p.add_argument('--lr', type=float, default=3e-4 if mode == 'fit' else 1e-5)
         if mode == 'fit':
             p.add_argument('data', type=Path)
@@ -338,6 +350,9 @@ def arguments(argv=None):
                 p.add_argument('--version', type=int, choices=[1, 2], default=2, help='when starting from scratch')
                 p.add_argument('--iterations', type=positive, default=1)
                 p.add_argument('--curriculum', type=fraction, default=0., help='fraction of late-game training positions')
+                # The varied rotation includes six-point starter decks.
+                p.add_argument('--handicap', type=int, choices=range(1, 6), default=0,
+                               help='replace exercises with openings giving the Corp public starting points')
                 p.add_argument('--beliefs', action='store_true', help='train on hidden labels released after each game')
                 p.add_argument('--ordinary-beliefs', action='store_true', help='exclude exercises from belief training')
                 p.add_argument('--progress', type=fraction, default=0., help='initial ordinary-game point incentive')

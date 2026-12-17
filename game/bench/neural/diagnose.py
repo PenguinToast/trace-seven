@@ -12,6 +12,9 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from learning import batches, dataset
 from model import batch_rows, checkpoint_version, load, schema
+from opportunities import Opportunities
+
+LENGTH, BATCH = 16, 512
 
 
 def withhold(state, board):
@@ -33,21 +36,56 @@ def calibration(probabilities, truths):
                          for n, f, a in zip(count, pred, actual)])
 
 
+def _blocks(validation, carry_history):
+    if not carry_history:
+        for blocks in batches(validation, LENGTH, BATCH, random.Random(0)):
+            yield blocks, None
+        return
+    # Each trajectory appears once at each depth. A padded final block has
+    # no successor, so its padding cannot change a future observation.
+    active = list(range(len(validation)))
+    count = BATCH // LENGTH
+    start = 0
+    while active:
+        for i in range(0, len(active), count):
+            indices = active[i:i+count]
+            yield [(validation[j], start) for j in indices], indices
+        start += LENGTH
+        active = [j for j in active if len(validation[j].rows) > start]
+
+
 @torch.inference_mode()
-def diagnose(net, validation):
+def diagnose(net, validation, carry_history=False):
     net.eval()
     totals, probabilities, truths = defaultdict(list), defaultdict(list), defaultdict(list)
-    for blocks in batches(validation, 16, 512, random.Random(0)):
+    scan, offers = Opportunities(net.spec), defaultdict(list)
+    if carry_history:
+        visible = torch.zeros(len(validation), net.width, device=net.device)
+        blind = torch.zeros_like(visible)
+    for blocks, indices in _blocks(validation, carry_history):
         rows, valid = [], []
         for sequence, start in blocks:
-            part = sequence.rows[start:start+16]
-            rows.extend(part + [part[-1]] * (16-len(part)))
-            valid.extend([True]*len(part) + [False]*(16-len(part)))
+            part = sequence.rows[start:start+LENGTH]
+            rows.extend(part + [part[-1]] * (LENGTH-len(part)))
+            valid.extend([True]*len(part) + [False]*(LENGTH-len(part)))
         state, board, actions = batch_rows(rows, net.device, net.spec)
-        hidden = torch.zeros(len(blocks), net.width, device=net.device)
-        logits, value, belief, _ = net(state, board, actions, hidden)
-        masked, other_value, _, _ = net(state, withhold(state, board), actions, hidden)
+        if indices is None:
+            hidden = other_hidden = torch.zeros(len(blocks), net.width, device=net.device)
+        else:
+            slots = torch.tensor(indices, device=net.device)
+            hidden, other_hidden = visible.index_select(0, slots), blind.index_select(0, slots)
+        logits, value, belief, next_visible = net(state, board, actions, hidden)
+        masked, other_value, _, next_blind = net(state, withhold(state, board), actions, other_hidden)
+        if indices is not None:
+            visible.index_copy_(0, slots, next_visible.detach())
+            blind.index_copy_(0, slots, next_blind.detach())
         p, q = logits.log_softmax(1), masked.log_softmax(1)
+        # Category mass on the same observed positions across checkpoints.
+        # Forced moves would inflate accuracy without testing the policy.
+        for row, real, dist in zip(rows, valid, p.exp().cpu().numpy(), strict=True):
+            if real and row[1] > 1:
+                for name, indices in scan.positions(row).items():
+                    offers[name].append((int(row[2]) in indices, dist[indices].sum(), dist.argmax() in indices))
         chosen = torch.as_tensor([int(row[2]) for row in rows], device=net.device)[:, None]
         choice = (actions[:, :, 1].count_nonzero(1) > 1) & torch.tensor(valid, device=net.device)
         metrics = torch.stack([(p.exp()-q.exp()).abs().sum(1)*.5, (p.argmax(1) != q.argmax(1)).float(),
@@ -65,7 +103,11 @@ def diagnose(net, validation):
                 probabilities[name].append(prob[keep])
                 truths[name].append(labels[keep])
     keys = ('total_variation', 'changed_top', 'value_change', 'open_nll', 'masked_nll')
-    result = dict(validation_seats=len(validation), policy={}, belief={})
+    result = dict(validation_seats=len(validation), history='carry' if carry_history else 'reset',
+                  block_length=LENGTH, policy={}, belief={}, opportunities={})
+    for name, samples in offers.items():
+        teacher, mass, top = np.mean(samples, axis=0, dtype=np.float64)
+        result['opportunities'][name] = dict(prompts=len(samples), teacher=teacher, probability=mass, top=top)
     for side, chunks in totals.items():
         data = np.concatenate(chunks)
         if len(data):
@@ -81,6 +123,7 @@ if __name__ == '__main__':
     parser.add_argument('--checkpoint', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--device', default='cuda' if torch.cuda.is_available() else 'cpu')
+    parser.add_argument('--carry-history', action='store_true', help='retain separate full-seat histories for each probe')
     args = parser.parse_args()
     torch.set_num_threads(2)
     spec = schema(checkpoint_version(args.checkpoint))
@@ -90,7 +133,7 @@ if __name__ == '__main__':
         held.extend(dataset(folder, spec)[1])
     if not held:
         raise ValueError('No validation games')
-    metrics = diagnose(net, held)
+    metrics = diagnose(net, held, carry_history=args.carry_history)
     with args.output.open('x', encoding='utf8') as f:
         json.dump(metrics, f, allow_nan=False, indent=2)
     for group in metrics['belief'].values():
