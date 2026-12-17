@@ -248,6 +248,12 @@ impl Checks<'_> {
                             || crate::identity::ordering_trash(g)))
                 {
                     focus = Value::Null;
+                } else if let Some(hand) = r.vaporframe {
+                    let selected = g.deal.corp.hand[hand];
+                    focus = json!({"id":print(selected)});
+                    if let Some(n) = crate::servers::requirement(g, selected) {
+                        focus["advancement"] = json!(n);
+                    }
                 } else if let Some((agenda, _)) = r.trend {
                     focus = json!({"id":print(agenda)});
                     if let Some(n) = crate::servers::requirement(g, agenda) {

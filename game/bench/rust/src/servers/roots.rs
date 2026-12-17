@@ -2248,6 +2248,25 @@ pub(crate) fn trash_installed(g: &mut Game, site: Site) -> Installed {
     archive_installed(g, site)
 }
 
+pub(crate) type YakovSource = (CardId, Option<Site>);
+
+// Snapshot the active listener before trashing. Its address in the Ob order
+// menu is the resulting root slot, or the latest Archives card for self-trash.
+pub(crate) fn trash_for_ob(g: &mut Game, site: Site) -> (Installed, Option<YakovSource>) {
+    let yakov = sources(g)
+        .find(|(s, p)| s.0 == site.0 && card(p.id).id == YAKOV)
+        .map(|(mut s, p)| {
+            if s == site {
+                return (p.id, None);
+            }
+            if !site.1 && s.2 > site.2 {
+                s.2 -= 1;
+            }
+            (p.id, Some(s))
+        });
+    (archive_installed(g, site), yakov)
+}
+
 fn archive_installed(g: &mut Game, site: Site) -> Installed {
     let old = uninstall(g, site);
     g.archive(old.id, old.rezzed || old.faceup());

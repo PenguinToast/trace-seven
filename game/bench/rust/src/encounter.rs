@@ -57,7 +57,7 @@ pub struct Encounter {
 #[derive(Clone, Debug)]
 enum Outer {
     Priority(Box<Encounter>),
-    Movement(Box<Encounter>),
+    Movement(Box<Encounter>, u32),
 }
 
 #[derive(Clone, Debug)]
@@ -146,7 +146,7 @@ pub(crate) fn place_advancement(g: &mut Game, site: Site) -> Result<(), &'static
                 }
             }
             layer = match &mut e.outer {
-                Some(Outer::Priority(outer) | Outer::Movement(outer)) => Some(outer),
+                Some(Outer::Priority(outer) | Outer::Movement(outer, _)) => Some(outer),
                 None => None,
             };
         }
@@ -306,13 +306,14 @@ pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
 }
 
 pub(crate) fn repeat(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    let instance = g.servers.get(site).ok_or("Missing repeated ice")?.instance;
     let outer = g
         .run
         .as_mut()
         .and_then(|r| r.encounter.take())
         .filter(|e| e.site == site)
         .ok_or("Missing passed ice for repeat encounter")?;
-    enter(g, site, Some(Outer::Movement(Box::new(outer))))
+    enter(g, site, Some(Outer::Movement(Box::new(outer), instance)))
 }
 
 fn installed_rows(
@@ -1845,15 +1846,16 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
         crate::breakers::pass_ice(g);
         let outer = match outer {
             Outer::Priority(e) => e,
-            Outer::Movement(e) => {
-                if g.servers.get(e.site).is_none_or(|p| p.id != e.ice) {
+            Outer::Movement(e, instance) => {
+                if g.servers.get(e.site).is_none_or(|p| p.instance != instance) {
                     return Err("Unsupported movement of repeated ice");
                 }
+                let site = e.site;
                 g.run.as_mut().unwrap().encounter = Some(*e);
                 g.phase = Phase::Movement;
                 g.passed = false;
                 g.side = Side::Runner;
-                return Ok(());
+                return crate::servers::roots::agendas::resume_pass(g, site);
             }
         };
         if !g
@@ -2625,6 +2627,80 @@ mod tests {
             let run = branch.run.as_ref().unwrap();
             assert_eq!((run.passed_ice, run.encounters), (1, 2));
         }
+    }
+
+    #[test]
+    fn sisyphus_orders_score_slots_and_rechecks_each_cost_after_the_repeat() {
+        let mut g = before_run("anemone", &[]);
+        let protocol = id("sisyphus_protocol").unwrap();
+        g.scored[0] = vec![protocol, id("offworld_office").unwrap(), protocol];
+        g.credits[0] = 1;
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        g.deal.runner.hand = vec![id("sure_gamble").unwrap(); 4];
+        let mut g = begin(g);
+        fire(&mut g);
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        for (choice, slot) in order.into_iter().zip([0, 2]) {
+            assert_eq!(choice.id, Some(protocol));
+            assert_eq!(choice.corp_score, Some(slot));
+            assert_eq!(choice.trigger, Some("passIce"));
+            assert_eq!(choice.purpose, Some("order"));
+            let mut branch = g.clone();
+            branch.apply(choice).unwrap();
+            let (first, second) = if slot == 0 {
+                ("pay", "trash")
+            } else {
+                ("trash", "pay")
+            };
+            for (i, mode) in [first, second].into_iter().enumerate() {
+                assert_eq!((branch.phase, branch.side), (Phase::RootChoice, Side::Corp));
+                if i == 1 {
+                    assert!(menu(&branch).iter().all(|a| a.mode != Some(first)));
+                }
+                select(&mut branch, |a| a.mode == Some(mode));
+                if mode == "trash" {
+                    select(&mut branch, |a| a.hand == Some(0));
+                }
+                assert_eq!((current(&branch).broken, current(&branch).fired), (0, 0));
+                fire(&mut branch);
+            }
+            assert_eq!((branch.phase, branch.side), (Phase::Movement, Side::Runner));
+            assert_eq!(branch.deal.runner.hand.len(), 1);
+            assert_eq!(branch.credits[0], 0);
+            assert_eq!(branch.discard[0], [id("hedge_fund").unwrap()]);
+            let r = branch.run.as_ref().unwrap();
+            assert_eq!((r.passed_ice, r.encounters), (1, 3));
+        }
+    }
+
+    #[test]
+    fn sisyphus_can_decline_independently_and_order_unavailable_copies() {
+        let mut g = before_run("anemone", &[]);
+        g.scored[0] = vec![id("sisyphus_protocol").unwrap(); 3];
+        g.deal.runner.hand = vec![id("sure_gamble").unwrap(); 2];
+        g.deal.corp.hand.clear();
+        g.credits[0] = 1;
+        let mut g = begin(g);
+        let mut unavailable = g.clone();
+        unavailable.credits[0] = 0;
+        fire(&mut unavailable);
+        select(&mut unavailable, |a| a.corp_score == Some(1));
+        select(&mut unavailable, |a| a.corp_score == Some(2));
+        assert_eq!(unavailable.phase, Phase::Movement);
+
+        fire(&mut g);
+        select(&mut g, |a| a.corp_score == Some(1));
+        select(&mut g, |a| a.mode == Some("decline"));
+        let remaining = menu(&g);
+        assert_eq!(remaining.len(), 2);
+        assert_eq!(remaining[0].corp_score, Some(0));
+        assert_eq!(remaining[1].corp_score, Some(2));
+        g.apply(remaining[0]).unwrap();
+        select(&mut g, |a| a.mode == Some("pay"));
+        fire(&mut g);
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.run.as_ref().unwrap().encounters, 2);
     }
 
     #[test]

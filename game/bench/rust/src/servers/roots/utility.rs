@@ -269,7 +269,7 @@ fn pay_ob(g: &mut Game, site: Site, accept: bool) -> Result<(), &'static str> {
     after_payment(g)
 }
 
-pub(super) fn installable(g: &Game) -> impl Iterator<Item = Action> + '_ {
+pub(crate) fn installable(g: &Game) -> impl Iterator<Item = Action> + '_ {
     g.deal
         .corp
         .hand
@@ -285,6 +285,42 @@ pub(super) fn installable(g: &Game) -> impl Iterator<Item = Action> + '_ {
                 ..Default::default()
             })
         })
+}
+
+// Vaporframe's click and trash abilities share the free HQ installation.
+// Only the trash ability restricts the server for non-ice cards.
+pub(crate) fn destinations(g: &Game, hand: usize, out: &mut Vec<Action>) {
+    let start = out.len();
+    super::super::quotes(
+        g,
+        Action {
+            kind: "choice",
+            id: Some(g.deal.corp.hand[hand]),
+            purpose: Some("install"),
+            ..Default::default()
+        },
+        out,
+    );
+    for a in &mut out[start..] {
+        a.id = None;
+        a.credit_cost = Some(0);
+    }
+}
+
+pub(crate) fn free_install(g: &mut Game, hand: usize, a: Action) -> Result<(), &'static str> {
+    let id = g.deal.corp.hand[hand];
+    g.phase = Phase::Effect;
+    super::super::install_from_pile(
+        g,
+        Action {
+            id: Some(id),
+            hand: Some(hand),
+            ..a
+        },
+        false,
+        None,
+        true,
+    )
 }
 
 pub(super) fn activate(g: &mut Game, site: Site, name: &str) -> Result<(), &'static str> {
@@ -378,21 +414,7 @@ pub(super) fn choices(g: &Game, p: Prompt, q: Choice, out: &mut Vec<Action>) {
             }
         }
         Choice::Install => out.extend(installable(g)),
-        Choice::Destination(i) => {
-            super::super::quotes(
-                g,
-                Action {
-                    id: Some(g.deal.corp.hand[i]),
-                    purpose: Some("install"),
-                    ..option
-                },
-                out,
-            );
-            for a in out {
-                a.id = None;
-                a.credit_cost = Some(0);
-            }
-        }
+        Choice::Destination(i) => destinations(g, i, out),
     }
 }
 
@@ -471,19 +493,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
             Phase::Response,
         ),
         Choice::Destination(i) => {
-            let id = g.deal.corp.hand[i];
-            g.phase = Phase::Effect;
-            super::super::install_from_pile(
-                g,
-                Action {
-                    id: Some(id),
-                    hand: Some(i),
-                    ..a
-                },
-                false,
-                None,
-                true,
-            )?;
+            free_install(g, i, a)?;
             if g.phase == Phase::Effect {
                 g.phase = Phase::Response;
             }

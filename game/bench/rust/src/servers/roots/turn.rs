@@ -524,19 +524,7 @@ pub(crate) fn after_tag(g: &mut Game, site: Site) -> Result<(), &'static str> {
 
 pub(super) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &'static str> {
     forget(g, site);
-    // Snapshot the active listener, then address it in the post-trash menu.
-    let yakov = sources(g)
-        .find(|(s, p)| s.0 == site.0 && card(p.id).id == YAKOV)
-        .map(|(mut s, p)| {
-            if s == site {
-                return (p.id, None);
-            }
-            if !site.1 && s.2 > site.2 {
-                s.2 -= 1;
-            }
-            (p.id, Some(s))
-        });
-    let old = archive_installed(g, site);
+    let (old, yakov) = trash_for_ob(g, site);
     if old.rezzed && crate::identity::ob::pause_turn(g, old.id, after, yakov) {
         return Ok(());
     }

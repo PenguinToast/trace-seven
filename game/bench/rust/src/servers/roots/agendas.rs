@@ -6,6 +6,7 @@ use super::*;
 pub(super) enum Choice {
     Spend(&'static str),
     Ice(&'static str, bool, Option<usize>),
+    PassOrder(Site),
     Pass(Site, bool),
 }
 
@@ -118,33 +119,80 @@ pub(crate) fn pass(g: &mut Game, site: Site, other: bool) -> Result<(), &'static
         return Ok(());
     };
     if !p.rezzed
-        || g.identity.agendas.sisyphus == Some(g.serial)
         || !["code gate", "sentry"]
             .iter()
             .any(|kind| crate::rig::programs::ice_type(g, p.id, kind))
     {
         return Ok(());
     }
-    let mut cards = g.scored[0]
-        .iter()
-        .copied()
-        .filter(|&id| card(id).id == "sisyphus_protocol");
-    let Some(id) = cards.next() else {
+    if waiting(g).next().is_some() {
+        return Err("Unsupported nested pass during Sisyphus reactions");
+    }
+    let copies = &mut g.identity.agendas.sisyphus;
+    copies.retain(|(_, used)| *used == Some(g.serial));
+    for (slot, &id) in g.scored[0].iter().enumerate() {
+        if card(id).id == "sisyphus_protocol" && !copies.iter().any(|&(i, _)| i == slot) {
+            copies.push((slot, None));
+        }
+    }
+    if waiting(g).next().is_none() {
         return Ok(());
-    };
-    if other || cards.next().is_some() || g.phase != Phase::Movement {
+    }
+    if other || g.phase != Phase::Movement {
         return Err("Unsupported simultaneous Sisyphus pass reactions");
     }
-    g.identity.agendas.sisyphus = Some(g.serial);
-    if g.credits[0] > 0 || !g.deal.corp.hand.is_empty() {
-        ask(g, id, Phase::Movement, Choice::Pass(site, false));
+    resume_pass(g, site)
+}
+
+fn waiting(g: &Game) -> impl Iterator<Item = usize> + '_ {
+    g.identity
+        .agendas
+        .sisyphus
+        .iter()
+        .filter_map(|&(i, used)| used.is_none().then_some(i))
+}
+
+// Do not rematch on returning from a forced encounter. New score slots
+// cannot join this window. Forfeited ones are removed by agendas::removed.
+pub(crate) fn resume_pass(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    let (slot, ordering) = {
+        let mut pending = waiting(g);
+        let Some(slot) = pending.next() else {
+            return Ok(());
+        };
+        (slot, pending.next().is_some())
+    };
+    if ordering {
+        let id = g.scored[0][slot];
+        ask(g, id, Phase::Movement, Choice::PassOrder(site));
+        return Ok(());
     }
-    Ok(())
+    offer_repeat(g, site, slot)
+}
+
+fn offer_repeat(g: &mut Game, site: Site, slot: usize) -> Result<(), &'static str> {
+    let (_, used) = g
+        .identity
+        .agendas
+        .sisyphus
+        .iter_mut()
+        .find(|(i, used)| *i == slot && used.is_none())
+        .ok_or("Missing Sisyphus reaction")?;
+    *used = Some(g.serial);
+    // Even an unavailable trigger is ordered in manual timing. Recheck
+    // whether its cost is payable after all previous encounters and costs.
+    if g.credits[0] > 0 || !g.deal.corp.hand.is_empty() {
+        let id = g.scored[0][slot];
+        ask(g, id, Phase::Movement, Choice::Pass(site, false));
+        Ok(())
+    } else {
+        resume_pass(g, site)
+    }
 }
 
 impl Choice {
     pub(super) fn focus(self, id: CardId) -> Value {
-        if matches!(self, Self::Pass(_, true)) {
+        if matches!(self, Self::PassOrder(_) | Self::Pass(_, true)) {
             return Value::Null;
         }
         let c = card(id);
@@ -174,6 +222,13 @@ impl Choice {
                     });
                 }
             }
+            Self::PassOrder(_) => out.extend(waiting(g).map(|i| Action {
+                id: Some(g.scored[0][i]),
+                corp_score: Some(i),
+                purpose: Some("order"),
+                trigger: Some("passIce"),
+                ..base
+            })),
             Self::Pass(_, false) => {
                 for mode in ["decline", "pay", "trash"] {
                     if (mode == "pay" && g.credits[0] == 0)
@@ -254,6 +309,9 @@ impl Choice {
                     }
                 }
             }
+            Self::PassOrder(site) => {
+                return offer_repeat(g, site, a.corp_score.ok_or("Missing Sisyphus slot")?);
+            }
             Self::Pass(site, trash) => {
                 if trash {
                     let i = a.hand.ok_or("Missing Sisyphus trash")?;
@@ -264,7 +322,7 @@ impl Choice {
                     }
                 } else {
                     match a.mode {
-                        Some("decline") => return Ok(()),
+                        Some("decline") => return resume_pass(g, site),
                         Some("pay") => g.credits[0] -= 1,
                         Some("trash") => {
                             ask(g, p.id, p.resume, Self::Pass(site, true));
@@ -276,6 +334,7 @@ impl Choice {
                 if g.servers.get(site).is_some_and(|p| p.rezzed) {
                     return crate::encounter::repeat(g, site);
                 }
+                return resume_pass(g, site);
             }
         }
         Ok(())
