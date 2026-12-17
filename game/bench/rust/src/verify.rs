@@ -896,6 +896,7 @@ impl Replay {
                 "points" => "Agenda points",
                 "flatline" => "Flatline",
                 "superdeep_borehole" => "Superdeep Borehole",
+                "jeitinho" => "Three assassination agendas",
                 other => other,
             });
             check.compare("reason", &row["reason"], json!(reason));

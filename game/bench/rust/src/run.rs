@@ -219,7 +219,7 @@ impl Run {
         }
     }
 
-    fn cannot_steal_or_trash(&self, id: CardId) -> bool {
+    pub(crate) fn cannot_steal_or_trash(&self, id: CardId) -> bool {
         self.access_lock || self.protected.contains(&id)
     }
     pub fn seen_hq(&self, i: usize, id: CardId) -> bool {

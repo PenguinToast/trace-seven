@@ -3,7 +3,6 @@
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
-use crate::identity::hq_trash;
 use crate::servers::{Installed, Site};
 use serde_json::{Value, json};
 pub(crate) mod bypass;
@@ -244,7 +243,7 @@ pub(crate) fn standalone_focus(g: &Game, site: Site) -> Value {
 pub fn focus(g: &Game) -> Value {
     let e = current(g);
     match &e.pending {
-        Pending::Boto if hq_trash::ordering(g) => return Value::Null,
+        Pending::Boto if crate::reactions::ordering(g) => return Value::Null,
         Pending::Printed(printed::Prompt::Psi(bid @ psi::Bid::Funding(..))) => return bid.focus(g),
         Pending::Printed(printed::Prompt::Mycoweb(state)) => {
             if let Some(face) = state.focus(g) {
@@ -816,10 +815,6 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
                 });
             }
         }
-        Pending::Boto if hq_trash::ordering(g) => {
-            out.extend(hq_trash::choices(g));
-            return;
-        }
         Pending::Boto | Pending::ReturnToDeck => {
             pick.purpose = Some(if matches!(current(g).pending, Pending::Boto) {
                 "trash"
@@ -1001,13 +996,10 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.phase = Phase::EncounterIce;
                 return crate::rig::Stop::Fire.attempt(g);
             };
-            if g.rig.pieces[i].host == Some(current(g).site)
-                || g.rig.nested.child(i).is_some()
-                || !g.rig.nested.held(i).is_empty()
-            {
-                return Err("Unsupported hosted trash for Thunderbolt");
+            if g.rig.nested.child(i).is_some() || !g.rig.nested.held(i).is_empty() {
+                return Err("Unsupported Thunderbolt trash of a host with contents");
             }
-            crate::rig::trash_source(g, i);
+            crate::rig::runner_trash(g, i);
         }
         Pending::TrashAny | Pending::TrashSupport | Pending::Sorocaban(_) => {
             if matches!(current(g).pending, Pending::Sorocaban(_)) {
@@ -1016,8 +1008,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             let i = a.rig.unwrap();
             if card(current(g).ice).id == "anvil" {
                 // Anvil instructs the Runner to trash their own card.
-                crate::rig::remove_modifier(g, i);
-                crate::rig::trash_source(g, i);
+                crate::rig::runner_trash(g, i);
             } else {
                 crate::servers::roots::corp_trash(g, i)?;
             }
@@ -1075,21 +1066,13 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
         }
         Pending::Boto => {
-            if let Some(i) = a.hand {
-                let start = g.discard[0].len();
-                let id = g.deal.corp.hand.remove(i);
-                g.archive(id, false);
-                hq_trash::collect(g, start)?;
-            } else if hq_trash::ordering(g) {
-                hq_trash::choose(g, a)?;
-            } else {
+            let Some(i) = a.hand else {
                 return finish_printed(g);
-            }
-            if hq_trash::ordering(g) {
-                return Ok(());
-            }
-            g.side = Side::Runner;
-            return crate::rig::Stop::Fire.attempt(g);
+            };
+            return crate::reactions::hq::trash(g, &[i], false, |g| {
+                g.side = Side::Runner;
+                crate::rig::Stop::Fire.attempt(g)
+            });
         }
         Pending::Recover(_) => {
             if let Some(i) = a.archives {
@@ -2181,7 +2164,6 @@ fn pay_crew(g: &mut Game, slot: usize, amount: Option<i16>) -> Result<(), &'stat
         g.phase = Phase::EncounterChoice;
         return Ok(());
     }
-    let site = current(g).site;
     current_mut(g).pending = Pending::None;
     g.phase = Phase::EncounterIce;
     let (slot, _) = g
@@ -2193,8 +2175,8 @@ fn pay_crew(g: &mut Game, slot: usize, amount: Option<i16>) -> Result<(), &'stat
         .nth(copy)
         .ok_or("Missing Crew after payment")?;
     rig::trash_source(g, slot);
-    // Kessleroid prevents the effect, after the cost has been paid.
-    if card(current(g).ice).id == "kessleroid" && !rig::hosts::attached(g, site, "hush") {
+    // A prevention effect does not refund the Crew cost.
+    if protected_ice(g) {
         return Ok(());
     }
     trash_encountered(g, Resume::Unsupported)
@@ -2208,6 +2190,14 @@ fn resume_ganked(g: &mut Game) -> Result<(), &'static str> {
     g.side = Side::Runner;
     g.phase = Phase::Access;
     crate::run::next(g)
+}
+
+// The ice is visible. Check run-wide and title-based restrictions just
+// as at access, as well as this installation's own active protection.
+fn protected_ice(g: &Game) -> bool {
+    let e = current(g);
+    g.run.as_ref().unwrap().cannot_steal_or_trash(e.ice)
+        || card(e.ice).id == "kessleroid" && !crate::rig::hosts::attached(g, e.site, "hush")
 }
 
 fn trash_encountered(g: &mut Game, resume: Resume) -> Result<(), &'static str> {
@@ -3603,6 +3593,25 @@ mod tests {
     }
 
     #[test]
+    fn run_wide_and_visible_title_protection_survive_to_the_next_ice() {
+        for by_title in [false, true] {
+            let mut g = begin(equipped("palisade", &["arruaceiras_crew"]));
+            let id = current(&g).ice;
+            current_mut(&mut g).reduction = 10;
+            let run = g.run.as_mut().unwrap();
+            if by_title {
+                run.protected.push(id);
+            } else {
+                run.access_lock = true;
+            }
+            select(&mut g, |a| a.ability_mode == Some("trash"));
+            assert_eq!(current(&g).ice, id);
+            assert!(g.discard[0].is_empty());
+            assert_eq!(g.discard[1].len(), 1);
+        }
+    }
+
+    #[test]
     fn protected_ice_keeps_the_encounter_after_crew_pays_its_trash_cost() {
         let mut g = begin(equipped("kessleroid", &["arruaceiras_crew"]));
         current_mut(&mut g).reduction = 10;
@@ -4686,7 +4695,7 @@ mod tests {
             branch.apply(choice).unwrap();
             assert_eq!(branch.servers.clone_power, 2);
             assert!(branch.run.is_none());
-            assert!(!hq_trash::ordering(&branch));
+            assert!(!crate::reactions::ordering(&branch));
         }
     }
 

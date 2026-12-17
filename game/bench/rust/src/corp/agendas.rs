@@ -601,7 +601,7 @@ pub(super) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 pub(crate) fn focus(g: &Game) -> Value {
-    if crate::identity::hq_trash::ordering(g) {
+    if crate::reactions::ordering(g) {
         return Value::Null;
     }
     if let Some(s) = g.identity.agendas.dividend {
@@ -831,10 +831,6 @@ pub(super) fn handles(g: &Game, name: &str) -> bool {
 }
 
 pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {
-    if crate::identity::hq_trash::ordering(g) {
-        out.extend(crate::identity::hq_trash::choices(g));
-        return true;
-    }
     if let Some(s) = g.identity.agendas.dividend {
         s.options(g, out);
         return true;
@@ -992,9 +988,6 @@ pub(super) fn resolve(
     resume: Phase,
 ) -> Result<(), &'static str> {
     let name = card(id).id.as_str();
-    if crate::identity::hq_trash::ordering(g) {
-        return crate::identity::hq_trash::choose(g, a);
-    }
     if let Some(i) = g.identity.agendas.runner {
         return if card(g.rig.pieces[i].id).id == "pantograph" {
             crate::rig::resolve(g, a)
@@ -1105,7 +1098,12 @@ pub(super) fn resolve(
         }
         let trash = name == "longevity_serum" && !archives;
         let picks = std::mem::take(&mut g.identity.agendas.selected);
-        let start = g.discard[0].len();
+        if trash && (!picks.is_empty() || !g.discard[0].is_empty()) {
+            return crate::reactions::hq::trash(g, &picks, false, |g| {
+                g.identity.agendas.recycling = true;
+                Ok(())
+            });
+        }
         for (j, &original) in picks.iter().enumerate() {
             let i = original - picks[..j].iter().filter(|&&k| k < original).count();
             let target = if archives {
@@ -1115,16 +1113,7 @@ pub(super) fn resolve(
             } else {
                 g.deal.corp.hand.remove(i)
             };
-            if trash {
-                g.archive(target, false);
-            } else {
-                g.deal.corp.deck.insert(0, target);
-            }
-        }
-        if trash && !g.discard[0].is_empty() {
-            crate::identity::hq_trash::collect(g, start)?;
-            g.identity.agendas.recycling = true;
-            return Ok(());
+            g.deal.corp.deck.insert(0, target);
         }
         shuffle(g);
         g.identity.agendas.recycling = false;

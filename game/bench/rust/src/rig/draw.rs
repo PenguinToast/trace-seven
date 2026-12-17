@@ -58,7 +58,7 @@ impl Selection {
         g.deal.draw(false, self.count)?;
         match self.resume {
             Resume::Window(window) => g.phase = window,
-            Resume::EndTurn => g.finish_turn(),
+            Resume::EndTurn => return crate::reactions::resume(g),
             Resume::Vic => return finish_vic(g),
             Resume::Shelter => return super::resources::resume_install(g),
             Resume::Gourmand(id) => return crate::run::after_trash(g, id),
@@ -184,66 +184,82 @@ pub(crate) fn draw(g: &mut Game, count: usize, end: bool) -> Result<(), &'static
     }
     g.deal.draw(false, count)?;
     if end {
-        g.finish_turn();
+        return crate::reactions::resume(g);
     } else {
         g.phase = Phase::Response;
     }
     Ok(())
 }
 
+/// A single turn boundary for Runner effects and opposing derez effects.
+/// The Corp's own start/end handlers still own its active turn. Class Act
+/// can also be installed on a Corp turn and then joins the opposing seat.
 pub(crate) fn turn_end(g: &mut Game) -> Result<(), &'static str> {
-    let lat = crate::identity::lat_draw(g);
-    let class_act = g.deal.class_act
-        && g.rig
-            .pieces
-            .iter()
-            .any(|p| p.installed == g.serial && card(p.id).id == "the_class_act");
-    if g.active == Side::Runner {
-        if card(g.identities[1]).id == "hoshiko_shiro_untold_protagonist" {
-            g.rig.triggers.push(super::Trigger::Identity);
-        }
-        for (i, p) in g.rig.pieces.iter().enumerate() {
-            match card(p.id).id.as_str() {
-                "bling" | "supercorridor" => {}
-                "the_class_act" if class_act && p.installed == g.serial && !super::muted(g, i) => {}
-                "amanuensis" if g.tags > 0 => {}
-                "jeitinho" if g.rig.all_centrals() => {}
-                _ if p.credit >= 3 && super::companions::loads(p.id) && !super::muted(g, i) => {}
-                _ => continue,
-            }
-            g.rig.triggers.push(super::Trigger::Installed(i));
-        }
-        if !g.rig.triggers.is_empty() {
-            if lat {
-                return Err("Unsupported simultaneous end-of-turn draw");
-            }
-            g.rig.ending_turn = true;
-            g.side = Side::Runner;
-            return super::resume_triggers(g);
-        }
-    }
-    if g.deal.class_act
-        && g.rig
-            .pieces
-            .iter()
-            .any(|p| p.installed == g.serial && card(p.id).id == "the_class_act")
-    {
-        if lat || g.tags > 0 && g.rig.pieces.iter().any(|p| card(p.id).id == "amanuensis") {
-            return Err("Unsupported simultaneous Class Act turn-end triggers");
-        }
-        return draw(g, 4, true);
-    }
-    if lat {
-        if g.active == Side::Runner
-            && g.tags > 0
-            && g.rig.pieces.iter().any(|p| card(p.id).id == "amanuensis")
-        {
-            return Err("Unsupported simultaneous Lat turn-end triggers");
-        }
-        g.side = Side::Runner;
-        g.phase = Phase::Identity;
-    } else {
+    use crate::reactions::{Source, Window, triggers};
+    let mut w = Window::new("turnEnd", Phase::Trigger, |g| {
         g.finish_turn();
+        Ok(())
+    });
+    if g.active == Side::Runner {
+        if triggers(g.identities[1]).on_turn_end {
+            w.push(Source::identity(g, Side::Runner), "turnEnd", identity_end);
+        }
+        crate::servers::roots::turn::runner_end(g, &mut w)?;
+    }
+    for (i, p) in g.rig.active(g.serial) {
+        if !triggers(p.id).on_turn_end {
+            continue;
+        }
+        let name = card(p.id).id.as_str();
+        let eligible = match name {
+            "the_class_act" => p.installed == g.serial,
+            _ if g.active != Side::Runner => false,
+            "bling" | "supercorridor" => true,
+            "amanuensis" => g.tags > 0,
+            "jeitinho" => g.rig.all_centrals(),
+            _ if super::companions::loads(p.id) => p.credit >= 3,
+            _ => return Err("Unknown Runner end-of-turn condition"),
+        };
+        if eligible {
+            w.push(Source::rig(g, i)?, "turnEnd", rig_end);
+        }
+    }
+    w.start(g)
+}
+
+fn identity_end(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    match crate::identity::text(g, Side::Runner) {
+        crate::identity::LAT => {
+            if g.deal.runner.hand.len() == g.deal.corp.hand.len() {
+                g.phase = Phase::Identity;
+                return Ok(());
+            }
+        }
+        crate::identity::HOSHIKO => crate::identity::hoshiko(g),
+        _ => return Err("Unknown Runner turn-end identity"),
+    }
+    crate::reactions::resume(g)
+}
+
+fn rig_end(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let slot = a.rig.ok_or("Missing turn-end source")?;
+    let p = &mut g.rig.pieces[slot];
+    match card(p.id).id.as_str() {
+        "the_class_act" => return draw(g, 4, true),
+        "bling" => g.discard[1].append(&mut g.rig.bling),
+        "amanuensis" => *p.power.get_or_insert(0) += 1,
+        "supercorridor" => {
+            if g.credits[0] == g.credits[1] {
+                g.rig.resource_choice = Some(slot);
+                g.phase = Phase::RigChoice;
+            }
+        }
+        "jeitinho" => super::upkeep::trigger(g, slot)?,
+        _ if super::companions::loads(p.id) => super::companions::trigger(g, slot),
+        _ => return Err("Unknown Runner turn-end effect"),
+    }
+    if g.phase == Phase::Trigger {
+        crate::reactions::resume(g)?;
     }
     Ok(())
 }

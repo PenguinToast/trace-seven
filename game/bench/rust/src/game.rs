@@ -520,9 +520,6 @@ impl Game {
     }
 
     pub(crate) fn finish_turn(&mut self) {
-        if self.active == Side::Runner && crate::servers::roots::turn::after_runner_end(self) {
-            return;
-        }
         crate::identity::turn_end(self);
         self.start(self.active.other());
     }

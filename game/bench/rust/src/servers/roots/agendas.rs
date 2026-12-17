@@ -68,6 +68,9 @@ pub(super) fn start(g: &mut Game, i: usize) -> Result<(), &'static str> {
 }
 
 fn laboratory_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    if rez::single(g, site, rez::AfterRez::Priority)? {
+        return Ok(());
+    }
     crate::servers::after_ice_rez(g, site)?;
     if !crate::approach::lab_interrupted(g)
         && (g.phase != Phase::Initiation || g.servers.rez_offer.is_some())
@@ -140,22 +143,29 @@ fn targets<'a>(
         })
 }
 
-pub(super) fn end(g: &mut Game) -> bool {
-    let Some(n) = g.identity.agendas.lab.iter().position(|(_, s)| s.is_some()) else {
-        return false;
-    };
-    let (i, site) = g.identity.agendas.lab.remove(n);
+pub(super) fn end(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let slot = a
+        .corp_score
+        .ok_or("Missing Lightning Laboratory score slot")?;
+    let n = g
+        .identity
+        .agendas
+        .lab
+        .iter()
+        .position(|(i, s)| *i == slot && s.is_some())
+        .ok_or("Missing Laboratory turn-end match")?;
+    let (_, site) = g.identity.agendas.lab.remove(n);
     let server = site.unwrap();
     if targets(g, server, true, None).next().is_none() {
-        return false;
+        return crate::reactions::resume(g);
     }
     ask(
         g,
-        g.scored[0][i],
+        g.scored[0][slot],
         Phase::End,
         Choice::Ice(server, true, None),
     );
-    true
+    Ok(())
 }
 
 pub(crate) fn pass(g: &mut Game, site: Site, other: bool) -> Result<(), &'static str> {
@@ -344,17 +354,17 @@ impl Choice {
                     if derez {
                         turn::derez_lycian(g, site);
                     } else {
-                        if card(id).unique || card(id).id == "liability" {
-                            return Err(
-                                "Unsupported Laboratory special rez cost or unique replacement",
-                            );
+                        // Free means no discount or additional payment. Only an
+                        // existing active namesake needs uniqueness cleanup.
+                        if sites.iter().all(Option::is_some) && rez::replaces(g, site, id) {
+                            return Err("Unsupported grouped unique ice replacement");
                         }
-                        crate::servers::check_ice_rez(g, id)?;
+                        crate::servers::supported_ice(id)?;
                         g.servers.get_mut(site).unwrap().rezzed = true;
                     }
                 }
                 if derez {
-                    g.finish_turn();
+                    return crate::reactions::resume(g);
                 } else if let [Some(one), Some(two)] = sites {
                     laboratory_pair(g, [one, two])?;
                 } else {
@@ -429,6 +439,109 @@ mod tests {
         g.actions(&mut menu);
         let pick = menu.iter().find(|a| matches(a)).unwrap();
         g.apply(*pick).unwrap();
+    }
+
+    #[test]
+    fn laboratory_declines_second_rez_without_retiring_a_unique_ice_or_collecting_payment() {
+        for name in ["tyr", "bloop", "valentao", "piranhas", "biawak"] {
+            let mut g = ready("lightning_laboratory", name, false);
+            g.credits[0] = 0;
+            g.tags = 1;
+            let mut other = g.servers.sites[0].ice[0].clone();
+            other.id = id("afshar").unwrap();
+            other.instance = 2;
+            g.servers.sites[0].ice.push(other);
+            g.identity.agendas.lab.push((0, None));
+            play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+            play(&mut g, |a| a.answer == Some(true));
+            play(&mut g, |a| a.site == Some(("hq", true, 0)));
+            assert!(g.servers.sites[0].ice.iter().all(|p| !p.rezzed));
+            play(&mut g, |a| a.mode == Some("decline"));
+            assert!(g.servers.sites[0].ice[0].rezzed);
+            assert!(!g.servers.sites[0].ice[1].rezzed);
+            assert_eq!((g.credits[0], g.tags, g.bad_pub), (0, 1, 0));
+            assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
+            assert!(!crate::reactions::resolving(&g, "rez"));
+        }
+    }
+
+    #[test]
+    fn laboratory_resumes_each_prototype_occurrence_after_an_interrupted_rez() {
+        let mut g = ready("lightning_laboratory", "anemone", false);
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        let mut p = g.servers.sites[0].ice[0].clone();
+        p.id = id("palisade").unwrap();
+        p.instance = 2;
+        g.servers.sites[0].ice.push(p.clone());
+        p.id = id("working_prototype").unwrap();
+        p.rezzed = true;
+        p.instance = 3;
+        g.servers.sites[1].root.push(p);
+        g.identity.agendas.lab.push((0, None));
+        play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        play(&mut g, |a| a.answer == Some(true));
+        for i in 0..2 {
+            play(&mut g, |a| a.site == Some(("hq", true, i)));
+        }
+        let mut options = Vec::new();
+        g.actions(&mut options);
+        assert_eq!(options.len(), 3);
+        assert_eq!(options[0].id, id("anemone").ok());
+        g.apply(options[0]).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::IceRez, Side::Corp));
+        assert_eq!(g.servers.sites[1].root[0].power, 0);
+        play(&mut g, |a| a.mode == Some("decline"));
+        g.actions(&mut options);
+        assert_eq!(options.len(), 2);
+        for (i, action) in options.iter().enumerate() {
+            assert_eq!(
+                action.trigger_subject,
+                Some(TriggerSubject::Server(("hq", true, i)))
+            );
+        }
+        g.apply(options[1]).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
+        assert_eq!(g.servers.sites[1].root[0].power, 2);
+        assert!(!crate::reactions::resolving(&g, "runStart"));
+    }
+
+    #[test]
+    fn scored_message_orders_each_distinct_prototype_before_finishing_agenda() {
+        let mut g = crate::menu::test_game(Side::Corp, &["send_a_message"], 3, 10);
+        play(&mut g, |a| a.server == Some("new"));
+        g.servers.sites[3].root[0].advancement = 5;
+        let mut piece = g.servers.sites[3].root[0].clone();
+        piece.advancement = 0;
+        piece.rezzed = true;
+        piece.id = id("working_prototype").unwrap();
+        for i in 0..2 {
+            piece.instance = 8 + i as u32;
+            g.servers.sites[i].root.push(piece.clone());
+        }
+        piece.instance = 10;
+        piece.id = id("sleipnir").unwrap();
+        piece.rezzed = false;
+        g.servers.sites[3].ice.push(piece);
+        play(&mut g, |a| a.kind == "score");
+        play(&mut g, |a| a.kind == "select");
+        assert!(crate::reactions::ordering(&g));
+        let mut menu = Vec::new();
+        g.actions(&mut menu);
+        assert_eq!(menu.len(), 2);
+        for (i, action) in menu.into_iter().enumerate() {
+            assert_eq!(action.site, Some((g.servers.sites[i].id, false, 0)));
+            assert_eq!(action.trigger, Some("rez"));
+            assert_eq!(action.trigger_subject, None);
+            assert_eq!(g.servers.sites[i].root[0].power, 0);
+            let mut branch = g.clone();
+            branch.apply(action).unwrap();
+            assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Corp));
+            assert!(branch.servers.agenda.is_none());
+            assert!(!crate::reactions::resolving(&branch, "rez"));
+            for j in 0..2 {
+                assert_eq!(branch.servers.sites[j].root[0].power, 1);
+            }
+        }
     }
 
     #[test]
@@ -859,7 +972,7 @@ mod tests {
         assert_eq!(g.credits[0], 0);
         g.run = None;
         g.phase = Phase::End;
-        g.finish_turn();
+        turn::end(&mut g).unwrap();
         play(&mut g, |a| a.purpose == Some("derez"));
         assert!(!g.servers.sites[0].ice[0].rezzed);
         assert!(g.servers.sites[0].ice[0].seen);

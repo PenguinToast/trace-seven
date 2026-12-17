@@ -213,7 +213,7 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
         "ip_enforcement" | "kakurenbo" | "retirement_plan" | "trust_operation" | "peer_review"
         | "pivot" => operations::install_focus(g),
         "sudden_commandment" if g.effect.mode.is_none() => json!(null),
-        "simulation_reset" if crate::identity::hq_trash::ordering(g) => json!(null),
+        "simulation_reset" if crate::reactions::ordering(g) => json!(null),
         "digital_rights_management" if g.effect.mode.is_none() => json!(null),
         "bigger_picture" if g.effect.mode.is_some() => json!(null),
         "cultivate" | "chastushka" | "illumination" | "harmony_ar_therapy" | "burner" => {
@@ -819,11 +819,11 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         _ if operations::supported(name) => return operations::resolve(g, name, a),
         _ if events::choice_event(g, name) => return events::resolve(g, name, a),
         "hansei_review" => {
-            let q = g.deal.corp.hand.remove(a.hand.ok_or("Missing HQ trash")?);
-            g.archive(q, false);
-            if card(g.identities[0]).id == "au_co_the_gold_standard_in_clones" {
-                g.servers.clone_power = g.servers.clone_power.saturating_add(1);
-            }
+            let hand = a.hand.ok_or("Missing HQ trash")?;
+            return crate::reactions::hq::trash(g, &[hand], false, |g| {
+                finish(g);
+                Ok(())
+            });
         }
         "sprint" => {
             let i = a.hand.ok_or("Missing recycle target")?;
@@ -1021,6 +1021,49 @@ mod tests {
     fn to_breach(g: &mut Game) {
         for _ in 0..7 {
             pick(g, |a| a.kind == "continue");
+        }
+    }
+
+    #[test]
+    fn hansei_review_stays_in_play_until_hq_trash_reactions_finish() {
+        for name in [
+            "vaporframe_fabricator",
+            "nanoetching_matrix",
+            "calvin_b4l3y",
+            "public_access_plaza",
+        ] {
+            let mut g = test_game(Side::Corp, &["hansei_review", name, "hedge_fund"], 3, 5);
+            let op = id("hansei_review").unwrap();
+            let asset = id(name).unwrap();
+            let clones = id("au_co_the_gold_standard_in_clones").unwrap();
+            g.identities[0] = clones;
+            g.archive(asset, false);
+            play_first(&mut g);
+            let mut ordinary = g.clone();
+            pick(&mut ordinary, |a| a.hand == Some(1));
+            assert_eq!(
+                (ordinary.phase, ordinary.servers.clone_power),
+                (Phase::Response, 1)
+            );
+            pick(&mut g, |a| a.hand == Some(0));
+            assert_eq!(g.resolving, Some(op));
+            assert_eq!(g.servers.clone_power, 0);
+            assert_eq!(g.discard[0], [asset, asset]);
+            let order = menu(&g);
+            assert_eq!(order.len(), 2);
+            assert!(order.iter().all(|a| a.trigger == Some("trash")));
+            assert_eq!((order[0].archives, order[0].id), (Some(1), Some(asset)));
+            assert_eq!((order[1].archives, order[1].id), (None, Some(clones)));
+            for first in order {
+                let mut branch = g.clone();
+                branch.apply(first).unwrap();
+                assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Corp));
+                assert!(branch.resolving.is_none());
+                assert_eq!(branch.credits[0], 10);
+                assert_eq!(branch.discard[0], [asset, asset, op]);
+                assert_eq!(branch.archives_public, [false, false, true]);
+                assert_eq!(branch.servers.clone_power, 1);
+            }
         }
     }
 

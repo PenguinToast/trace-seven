@@ -11,7 +11,11 @@ fn charge(g: &mut Game, a: Action) -> Result<(), &'static str> {
 fn ability(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let source = a.site.ok_or("Missing rez source")?;
     let initiation = source.1 && g.phase == Phase::Initiation;
+    let message = source.1 && g.phase == Phase::Agenda;
     resolve_rez(g, source)?;
+    if message && (g.phase != Phase::Agenda || g.servers.rez_offer.is_some()) {
+        return Err("Unsupported interactive agenda rez while ordering");
+    }
     if initiation
         && !crate::approach::lab_interrupted(g)
         && (g.phase != Phase::Initiation || g.servers.rez_offer.is_some())
@@ -85,28 +89,83 @@ fn matched_rez(
     ice: bool,
     echo: Option<bool>,
 ) -> Result<(), &'static str> {
-    let mut window = Window::interrupt(g, "rez", Phase::RootChoice, finish);
+    let mut window = AfterRez::Priority.window(g);
     for site in printed.into_iter().chain(listeners(g, ice, echo.is_some())) {
         listener(&mut window, g, site, None, echo == Some(true))?;
     }
     window.start(g)
 }
 
-// Both selected ice are active before either event is collected. Match in
-// selection order, then board order. Even an Echo rezzed second sees both.
-pub(super) fn laboratory(g: &mut Game, targets: [Site; 2]) -> Result<(), &'static str> {
-    let sites = listeners(g, true, true);
-    let printed = targets.map(|site| crate::approach::brasilia::intrinsic(g, site));
-    if !sites.is_empty() && printed.contains(&true) {
-        return Err("Unsupported mixed printed Laboratory rez order");
+/// The window owns its caller's continuation even when zero listeners
+/// match. A nested agenda must finish exactly once, after the last effect.
+#[derive(Clone, Copy)]
+pub(crate) enum AfterRez {
+    Priority,
+    Agenda,
+}
+
+impl AfterRez {
+    fn window(self, g: &Game) -> Window {
+        Window::interrupt(
+            g,
+            "rez",
+            Phase::RootChoice,
+            match self {
+                Self::Priority => finish,
+                Self::Agenda => crate::corp::finish_agenda,
+            },
+        )
     }
+}
+
+pub(super) fn replaces(g: &Game, site: Site, id: CardId) -> bool {
+    card(id).unique
+        && g.servers.iter().any(|s| {
+            s.ice
+                .iter()
+                .enumerate()
+                .any(|(i, p)| (s.id, true, i) != site && p.rezzed && p.id == id)
+        })
+}
+
+// Legacy singleton handlers own their own continuation. Leave these
+// consumers in control until their prompts become ordinary listeners.
+pub(crate) fn single(g: &mut Game, site: Site, after: AfterRez) -> Result<bool, &'static str> {
+    let id = g.servers.get(site).ok_or("Missing rezzed ice")?.id;
+    if replaces(g, site, id)
+        || crate::identity::text(g, Side::Runner) == crate::rig::offers::BARRY
+        || crate::rig::hosts::attached(g, site, "saci")
+        || g.run.as_ref().is_some_and(|r| {
+            r.encounter.is_some()
+                || active(g, Some(r.server), "brasilia_government_grid")
+                || crate::identity::text(g, Side::Corp)
+                    == "thunderbolt_armaments_peace_through_power"
+        })
+        || matches!(after, AfterRez::Agenda)
+            && !active(g, None, "working_prototype")
+            && !active(g, None, "cybersand_harvester")
+    {
+        return Ok(false);
+    }
+    ice(g, &[site], after)?;
+    Ok(true)
+}
+
+pub(super) fn laboratory(g: &mut Game, targets: [Site; 2]) -> Result<(), &'static str> {
+    ice(g, &targets, AfterRez::Priority)
+}
+
+// All targets have been published before matching any occurrences.
+// Selection order, then intrinsic, then board order, including an Echo
+// that was rezzed last. Repeated sources retain per-target labels.
+fn ice(g: &mut Game, targets: &[Site], after: AfterRez) -> Result<(), &'static str> {
+    let sites = listeners(g, true, true);
     g.rig.ice_rez = Some(g.serial);
-    let mut window = Window::interrupt(g, "rez", Phase::RootChoice, finish);
-    for (target, intrinsic) in targets.into_iter().zip(printed) {
-        if intrinsic {
+    let mut window = after.window(g);
+    for &target in targets {
+        if crate::approach::brasilia::intrinsic(g, target) {
             listener(&mut window, g, target, None, false)?;
         } else {
-            // Includes suppression checks and non-triggered rez costs.
             crate::approach::on_rez(g, target)?;
         }
         let harmonic = card(g.servers.get(target).unwrap().id)

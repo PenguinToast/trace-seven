@@ -154,7 +154,6 @@ pub struct Rig {
     // The first central's accesses still determine Zahya's reward once a
     // nested second run returns to the original run-end window.
     pub(crate) pending_zahya: Option<Box<crate::run::Run>>,
-    ending_turn: bool,
     upkeep: Option<usize>,
     score_window: Option<Phase>,
     // Installs made by a nested Barry rez cannot react to the earlier score.
@@ -2575,15 +2574,12 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if g.side != Side::Corp || !menu.contains(&a) {
             return Err("Invalid Ryo HQ trash");
         }
-        let id = g.deal.corp.hand.remove(a.hand.unwrap());
-        g.archive(id, false);
-        if crate::identity::corp(g) == "au_co_the_gold_standard_in_clones" {
-            g.servers.clone_power += 1;
-        }
-        g.run.as_mut().unwrap().ryo_trash = false;
-        g.phase = Phase::Trigger;
-        g.side = Side::Runner;
-        return resume_triggers(g);
+        return crate::reactions::hq::trash(g, &[a.hand.unwrap()], false, |g| {
+            g.run.as_mut().unwrap().ryo_trash = false;
+            g.phase = Phase::Trigger;
+            g.side = Side::Runner;
+            resume_triggers(g)
+        });
     }
     if g.rig.drawing.is_none()
         && let Some(q) = g.rig.untag.take()
@@ -3003,6 +2999,13 @@ pub(crate) fn remove_modifier(g: &mut Game, i: usize) {
     }
 }
 
+/// Runner-selected trash during an encounter can change the current ice's
+/// strength before the next subroutine resolves.
+pub(crate) fn runner_trash(g: &mut Game, i: usize) {
+    remove_modifier(g, i);
+    trash_source(g, i);
+}
+
 /// A Corp trash and a return to the stack do not discount Boi-Tatá.
 pub(crate) fn lose_to_corp(g: &mut Game, i: usize) {
     remove_modifier(g, i);
@@ -3294,8 +3297,6 @@ impl Trigger {
                 "purge"
             } else if g.rig.ending_action {
                 "actionEnd"
-            } else if g.rig.ending_turn {
-                "turnEnd"
             } else if g.rig.ending_run {
                 "runEnd"
             } else if g.rig.score_window.is_some() {
@@ -3352,15 +3353,6 @@ impl Trigger {
                     return Ok(());
                 }
                 g.rig.az_discount = Some(g.serial);
-                return Ok(());
-            }
-            Self::Identity if g.rig.ending_turn => {
-                // Hoshiko's face now reflects this turn's access history.
-                // finish_turn performs the normal cleanup after all listeners.
-                if !g.identity.digital && g.identity.accessed {
-                    g.credits[1] += 2;
-                }
-                g.identity.digital = g.identity.accessed;
                 return Ok(());
             }
             Self::Identity if g.rig.score_window.is_some() => {
@@ -3448,25 +3440,16 @@ impl Trigger {
             | "cacophony"
             | "alarm_clock"
             | "whistleblower" => return upkeep::trigger(g, i),
-            "the_class_act" if g.rig.ending_turn => return draw::success(g, 4, 0),
             resources::BANKHAR => {
                 g.rig.resource_choice = Some(i);
                 g.phase = Phase::RigChoice;
             }
-            "bling" if g.rig.ending_turn => g.discard[RUNNER].append(&mut g.rig.bling),
             "gamedragon_pro" => nested::dragon(g, i, true),
             "climactic_showdown" => challenge::showdown(g, i),
             "maglectric_rapid_748_mod" => challenge::maglectric(g, i),
             "detente" => challenge::detente(g, i),
             "read_write_share" => nested::share(g, i, true),
             "mu_safecracker" => return safecracker::trigger(g, i),
-            "amanuensis" if g.rig.ending_turn => *p.power.get_or_insert(0) += 1,
-            "supercorridor" if g.rig.ending_turn => {
-                if g.credits[0] == g.credits[1] {
-                    g.rig.resource_choice = Some(i);
-                    g.phase = Phase::RigChoice;
-                }
-            }
             "solidarity_badge" => {
                 g.rig.tag = Some(tags::Pending::Badge(i));
                 g.phase = Phase::RigChoice;
@@ -3734,10 +3717,8 @@ pub(crate) fn resume_triggers(g: &mut Game) -> Result<(), &'static str> {
         g.after_action_end();
         return Ok(());
     }
-    if g.rig.ending_turn {
-        g.rig.ending_turn = false;
-        g.finish_turn();
-        return Ok(());
+    if crate::reactions::resolving(g, "turnEnd") {
+        return crate::reactions::resume(g);
     }
     if let Some(phase) = g.rig.score_window.take() {
         g.phase = phase;

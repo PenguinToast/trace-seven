@@ -681,8 +681,11 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if !site.1 || a.kind != "select" || a.id != Some(q.id) || q.rezzed {
             return Err("Invalid free rez target");
         }
-        crate::servers::check_ice_rez(g, q.id)?;
+        crate::servers::supported_ice(q.id)?;
         g.servers.get_mut(site).unwrap().rezzed = true;
+        if name == "send_a_message" && roots::rez::single(g, site, roots::rez::AfterRez::Agenda)? {
+            return Ok(());
+        }
         crate::servers::after_ice_rez(g, site)?;
         if g.servers.rez_offer.is_some() || g.phase == Phase::RigChoice {
             return Ok(());

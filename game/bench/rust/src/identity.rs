@@ -4,7 +4,6 @@ use crate::catalog::{Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 pub(crate) mod editorial;
-pub(crate) mod hq_trash;
 pub(crate) mod mirror;
 pub(crate) mod ob;
 pub(crate) mod synapse;
@@ -23,12 +22,12 @@ pub(crate) const DEWI: &str = "dewi_subrotoputri_pedagogical_dhalang";
 const RENE: &str = "rene_loup_arcemont_party_animal";
 const MERCURY: &str = "mercury_chrome_libertador";
 const MUSLIHAT: &str = "muslihat_multifarious_marketeer";
-const LAT: &str = "lat_ethical_freelancer";
+pub(crate) const LAT: &str = "lat_ethical_freelancer";
 const SABLE: &str = "nyusha_sable_sintashta_symphonic_prodigy";
 const NEBULA: &str = "nebula_talent_management_making_stars";
 const NUVEM: &str = "nuvem_sa_law_of_the_land";
 const REALITY: &str = "nbn_reality_plus";
-const HOSHIKO: &str = "hoshiko_shiro_untold_protagonist";
+pub(crate) const HOSHIKO: &str = "hoshiko_shiro_untold_protagonist";
 pub(crate) const MELIES: &str = "melies_u_only_the_brightest";
 pub(crate) const UNTAIAN: &str = "pt_untaian_lifes_building_blocks";
 const SYNAPSE: &str = "synapse_global_faster_than_thought";
@@ -60,7 +59,6 @@ pub struct Abilities {
     score_order: Option<ScoreOrder>,
     // None identifies Loup, Some(i) is an installed trigger source.
     access_order: Vec<Option<usize>>,
-    hq_order: Vec<Option<usize>>,
     before_access_trash: bool,
     pub(crate) ob: Option<ob::Offer>,
     // Install-and-rez can be nested inside an Excavator trigger outside a run.
@@ -132,12 +130,6 @@ pub fn turn_end(g: &mut Game) {
     }
     g.identity.mirror = Default::default();
     g.identity.mark = None;
-    if g.active == Side::Runner && runner(g) == HOSHIKO {
-        if !g.identity.digital && g.identity.accessed {
-            g.credits[1] += 2;
-        }
-        g.identity.digital = g.identity.accessed;
-    }
     g.identity.accessed = false;
     if !std::mem::take(&mut g.identity.restoring_checked)
         && g.active.is_corp()
@@ -148,10 +140,11 @@ pub fn turn_end(g: &mut Game) {
     }
 }
 
-pub(crate) fn lat_draw(g: &Game) -> bool {
-    g.active == Side::Runner
-        && runner(g) == LAT
-        && g.deal.runner.hand.len() == g.deal.corp.hand.len()
+pub(crate) fn hoshiko(g: &mut Game) {
+    if !g.identity.digital && g.identity.accessed {
+        g.credits[1] += 2;
+    }
+    g.identity.digital = g.identity.accessed;
 }
 
 pub(crate) fn has_turn_start(g: &Game) -> bool {
@@ -1107,8 +1100,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if a.answer.ok_or("Missing Lat response")? {
             return crate::rig::draw(g, 1, true);
         }
-        g.finish_turn();
-        return Ok(());
+        return crate::reactions::resume(g);
     }
     if g.side == Side::Runner && runner(g) == MERCURY {
         if a.answer.ok_or("Missing Mercury response")? {
@@ -1272,17 +1264,17 @@ mod tests {
         let mut g = test_game(Side::Runner, &[], 4, 0);
         g.identities[1] = id(HOSHIKO).unwrap();
         g.success = true;
-        turn_end(&mut g);
+        hoshiko(&mut g);
         assert!(!g.identity.digital);
         g.identity.accessed = true;
-        turn_end(&mut g);
+        hoshiko(&mut g);
         assert_eq!(g.credits[1], 2);
         runner_start(&mut g).unwrap();
         assert_eq!((g.credits[1], g.deal.runner.hand.len()), (1, 1));
-        g.identity.accessed = true;
-        turn_end(&mut g);
+        hoshiko(&mut g);
         assert_eq!(g.credits[1], 1);
         turn_end(&mut g);
+        hoshiko(&mut g);
         assert!(!g.identity.digital);
     }
 

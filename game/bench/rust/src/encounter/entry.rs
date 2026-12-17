@@ -218,9 +218,7 @@ impl Queue {
                         if strength(current(g)) > 0 {
                             *g.rig.pieces[i].virus.get_or_insert(0) += 1;
                             current_mut(g).bonus -= 1;
-                        } else if card(current(g).ice).id != "kessleroid"
-                            || crate::rig::hosts::attached(g, current(g).site, "hush")
-                        {
+                        } else if !protected_ice(g) {
                             // Later copies lose their shared host before they
                             // can resolve. Other simultaneous effects still
                             // require their own continuation.

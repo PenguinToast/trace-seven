@@ -234,27 +234,31 @@ pub(crate) fn after_runner_start(g: &mut Game) {
     order_inert(g);
 }
 
-// Runner reactions resolve first on their turn. Only after the last one
-// returns may the Corp order its end-of-turn derezzes.
-pub(crate) fn after_runner_end(g: &mut Game) -> bool {
-    g.servers.turn_end = true;
-    g.servers.turn_queue.clear();
-    for s in &g.servers.sites {
+/// Match the opposing seat at the same boundary as all Runner sources.
+/// The Laboratory can still match without targets and may derez Lycian
+/// before its own reaction. Source revalidation drops that occurrence.
+pub(crate) fn runner_end(g: &Game, w: &mut crate::reactions::Window) -> Result<(), &'static str> {
+    use crate::reactions::Source;
+    for s in g.servers.iter() {
         for (i, p) in s.ice.iter().enumerate() {
-            if p.rezzed && card(p.id).id == "lycian_multi_munition" {
-                g.servers.turn_queue.push(Some((s.id, true, i)));
+            let site = (s.id, true, i);
+            if p.rezzed
+                && card(p.id).id == "lycian_multi_munition"
+                && !crate::rig::hosts::attached(g, site, "hush")
+            {
+                w.push(Source::installed(g, site)?, "turnEnd", |g, a| {
+                    derez_lycian(g, a.site.ok_or("Missing end-of-turn ice")?);
+                    crate::reactions::resume(g)
+                });
             }
         }
     }
-    if g.servers.turn_queue.len() > 1 {
-        g.phase = Phase::CorpTrigger;
-        g.side = Side::Corp;
-        return true;
+    for &(slot, used) in &g.identity.agendas.lab {
+        if used.is_some() {
+            w.push(Source::corp_score(g, slot)?, "turnEnd", super::agendas::end);
+        }
     }
-    if let Some(Some(site)) = g.servers.turn_queue.pop() {
-        derez_lycian(g, site);
-    }
-    super::agendas::end(g)
+    Ok(())
 }
 
 pub(super) fn derez_lycian(g: &mut Game, site: Site) {
@@ -281,15 +285,6 @@ fn order_inert(g: &mut Game) {
 
 pub(crate) fn end(g: &mut Game) -> Result<(), &'static str> {
     if g.active == Side::Runner {
-        if g.identity.agendas.lab.iter().any(|(_, s)| s.is_some())
-            && g.servers.iter().any(|s| {
-                s.ice
-                    .iter()
-                    .any(|p| p.rezzed && card(p.id).id == "lycian_multi_munition")
-            })
-        {
-            return Err("Unsupported simultaneous Laboratory and Lycian derez");
-        }
         return crate::rig::turn_end(g);
     }
     collect(g, true)?;
@@ -423,12 +418,7 @@ pub(crate) fn apply_trigger(g: &mut Game, a: Action) -> Result<(), &'static str>
         .ok_or("Invalid Corp trigger")?;
     let site = g.servers.turn_queue.remove(n);
     if g.active == Side::Runner {
-        if g.servers.turn_end {
-            derez_lycian(g, site.unwrap());
-            g.finish_turn();
-        } else {
-            order_inert(g);
-        }
+        order_inert(g);
         return Ok(());
     }
     fire(g, site)?;
