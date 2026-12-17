@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from collect import positive
 from inference import RolloutGraphs, estimate_shapes
 from model import batch_rows
-from native import Manual, initialize, manual_schema
+from native import POLICY_LIMIT, Manual, initialize, manual_schema
 
 
 @torch.inference_mode()
@@ -22,7 +22,7 @@ def trial(file, exe, model, graphs, choices, audit):
     sim = Manual(file, exe, shadow=True)
     n = sim.spec['games']
     jobs = [dict(index=i, corp='net', runner='net') for i in range(n)]
-    config = dict(version=2, parallel=sim.spec['parallel'], maxSteps=6000, seed=sim.spec['seed'])
+    config = dict(version=2, parallel=sim.spec['parallel'], maxSteps=POLICY_LIMIT, seed=sim.spec['seed'])
     zero = torch.zeros(model.width, device=model.device)
     memory, ends = {}, {}
     shapes, policies, values = [], [], []

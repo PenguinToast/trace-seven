@@ -258,7 +258,7 @@ pub struct Servers {
     pub(crate) rez_order: Vec<Site>,
     pub(crate) first_faction_trash: Option<u32>,
     pub(crate) drago: Option<crate::game::Phase>,
-    pub(crate) hafrun_choose: bool,
+    pub(crate) ice_trash: Option<crate::approach::IceTrash>,
     pub(crate) wave_search: bool,
     pub(crate) barrier_source: Option<(bool, usize)>,
     pub(crate) nihilo: Option<Site>,
@@ -316,7 +316,7 @@ impl Default for Servers {
             rez_order: Vec::new(),
             first_faction_trash: None,
             drago: None,
-            hafrun_choose: false,
+            ice_trash: None,
             wave_search: false,
             barrier_source: None,
             nihilo: None,
@@ -577,6 +577,8 @@ pub(crate) fn after_echo(g: &mut Game, site: Site) -> Result<(), &'static str> {
                 | "hakarl_1_0"
                 | "stavka"
                 | "lycian_multi_munition"
+                | "bumi_1_0"
+                | "grubber"
         )
         && roots::order_rez(g, site)?
     {

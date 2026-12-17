@@ -13,11 +13,14 @@ export const LIVE_PROFILE = 'manual-compact-3'
 export const SUB_PROFILE = 'manual-compact-4'
 export const TEXT_PROFILE = 'manual-compact-5'
 export const POLICY_MAGIC = 0x37545003
+// Long manual games can repeatedly access an entire Archives. Match the
+// transport and audit limits in src/policy.rs and neural/native_audit.py.
+export const POLICY_LIMIT = 24_000
 
 export function forcedPasses(game: Match, steps: number) {
   let passes = 0
   while (!game.winner) {
-    if (steps + passes >= 6000) throw Error('Incomplete manual game')
+    if (steps + passes >= POLICY_LIMIT) throw Error('Incomplete manual game')
     const side = game.actingSeat, view = game.project(side)
     if (view.actions.length !== 1 || view.actions[0].kind !== 'continue') return { passes, view }
     game.apply(side, view.actions[0].key)

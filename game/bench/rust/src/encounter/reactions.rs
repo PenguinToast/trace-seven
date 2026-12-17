@@ -17,6 +17,7 @@ pub(crate) enum Resume {
     Operation,
     CompleteImage(CardId),
     Fired,
+    Seraph,
     StickAndPoke,
     ThenTag,
     Karuna,
@@ -114,6 +115,7 @@ impl Reaction {
     pub(crate) fn run_phase(&self) -> &'static str {
         match self.resume {
             Resume::Fired
+            | Resume::Seraph
             | Resume::StickAndPoke
             | Resume::ThenTag
             | Resume::Diviner(_)
@@ -198,6 +200,7 @@ impl Reaction {
                 }
                 return super::resolve(g);
             }
+            Resume::Seraph => return super::priority(g),
             Resume::Karuna => g.phase = Phase::EncounterChoice,
             Resume::Saisentan(matched) => {
                 g.phase = Phase::EncounterIce;

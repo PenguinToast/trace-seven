@@ -20,7 +20,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import play
-from native_audit import audit_games, replace_games
+from native_audit import POLICY_LIMIT, audit_games, replace_games
 from inference import RolloutGraphs
 from learning import Sequence, credit, epoch, pump_advantage
 from model import LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, PROFILE, Policy, schema, save, load
@@ -72,7 +72,7 @@ class Driver:
                 passes = int.from_bytes(buf[offset:offset+4], 'little')
                 offset += 4
             if (deal not in self.active or side > (2 if self.shadow else 1)
-                    or len(self.trace[deal]) + passes != steps or not 0 < steps <= 6000):
+                    or len(self.trace[deal]) + passes != steps or not 0 < steps <= POLICY_LIMIT):
                 raise ValueError('Invalid terminal or incomplete episode')
             if side < 2 and self.on_complete is not None:
                 self.on_complete(self.jobs[deal]['index'], self.trace[deal])
@@ -150,7 +150,7 @@ class Manual:
         if (pool or len(ids) != len(jobs) or config['version'] != 2 or config.get('workers', 1) != 1 or config.get('supervise')
                 or any(config.get(k) for k in ('selective', 'search', 'refinement', 'pastStyle'))
                 or len(jobs) != self.spec['games'] or self.spec['seed'] != config['seed']
-                or self.spec['parallel'] != config['parallel'] or config['maxSteps'] != 6000
+                or self.spec['parallel'] != config['parallel'] or config['maxSteps'] != POLICY_LIMIT
                 or any(j['index'] != ids[i] or j.get('practice') or
                        any(j[s] not in ('net', 'past') for s in SEATS) for i, j in enumerate(jobs))):
             raise ValueError('Incompatible manual schedule or simulator settings')
@@ -268,7 +268,7 @@ def run(args):
             verifier = nullcontext()
         with verifier as audit:
             sim = Manual(file, args.exe, args.reference, shadow=bool(args.audit_workers), audit=audit)
-            settings = dict(runtime=args.runtime, parallel=info['parallel'], seed=info['seed'], maxSteps=6000,
+            settings = dict(runtime=args.runtime, parallel=info['parallel'], seed=info['seed'], maxSteps=POLICY_LIMIT,
                             profile=True, bf16=args.bf16)
             jobs = [dict(index=j, corp='net', runner='net') for j in range(info['games'])]
             results, trajectories = play(settings, jobs, {'net': model}, sample=True, record=True,

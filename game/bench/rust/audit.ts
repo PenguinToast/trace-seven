@@ -9,7 +9,7 @@ import { type Deck, validate } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { canPair } from '../../lists.ts'
 import type { Side, View } from '../../types.ts'
-import { observation, forcedPasses, words } from './tensor.ts'
+import { observation, forcedPasses, words, POLICY_LIMIT } from './tensor.ts'
 
 export type Workload = {
   seed: string
@@ -25,7 +25,7 @@ export type Request = { deal: number; choices: number[]; complete: boolean }
 
 const timing = { corp: { manualWindows: true }, runner: { manualWindows: true } }
 const bigEndian = endianness() === 'BE'
-const limit = 6000
+const limit = POLICY_LIMIT
 
 // Only disagreements between an otherwise valid transcript and the referee
 // are recoverable. Bad input and engine exceptions must still stop the worker.

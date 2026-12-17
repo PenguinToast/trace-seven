@@ -66,6 +66,11 @@ pub(crate) fn suppressible(ice: CardId) -> bool {
         || matches!(
             card(ice).id.as_str(),
             "virtual_service_agent"
+                | "boto"
+                | "grubber"
+                | "paywall"
+                | "seraph"
+                | "funhouse"
                 | "anemone"
                 | "colossus"
                 | "phoneutria"

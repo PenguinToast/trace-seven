@@ -32,6 +32,7 @@ pub struct Run {
     pub credits: i16,
     pub(crate) publicity: i16,
     pub(crate) successful: bool,
+    pub(crate) quest_payout: bool,
     // Pending Sacrifice Zone copies for this success, including after
     // interrupted damage. A decline only removes the copy from this run.
     pub(crate) sacrifices: Vec<crate::servers::Site>,
@@ -75,6 +76,9 @@ pub struct Run {
     pub total: usize,
     pub index: usize,
     pub encounter: Option<crate::encounter::Encounter>,
+    // A self-trash removes the ICE immediately, but boosts on the rig
+    // survive its nested choices and the rest of the priority window.
+    pub(crate) displaced_boosts: Vec<i16>,
     // The current approach, including movement. A removed card no longer
     // has a public board address even when another ice takes its old slot.
     pub(crate) approached_ice: Option<u32>,
@@ -528,6 +532,7 @@ pub(crate) fn finish(g: &mut Game) {
     crate::encounter::complete_fire(g);
     crate::encounter::encounter_end(g);
     if let Some(r) = &mut g.run {
+        r.displaced_boosts.clear();
         if r.ganked.take().is_some() {
             r.encounter = None;
         }
@@ -816,6 +821,11 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(crate) fn after_success(g: &mut Game) -> Result<(), &'static str> {
+    // The active Runner resolves their entire queue before Corp triggers.
+    // This continuation can be entered again after an interrupted choice.
+    if std::mem::take(&mut g.run.as_mut().unwrap().quest_payout) {
+        g.credits[1] += 2;
+    }
     crate::servers::roots::collect_sacrifices(g)?;
     after_sacrifice(g)
 }

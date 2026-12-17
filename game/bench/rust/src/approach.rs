@@ -228,9 +228,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
         }
         "pulse" => g.clicks[1] = g.clicks[1].saturating_sub(1),
         "bumi_1_0" if !trojans(g).is_empty() => {
-            if (!message && g.phase != Phase::ApproachIce)
-                || crate::servers::roots::active(g, None, "working_prototype")
-            {
+            if !message && g.phase != Phase::ApproachIce {
                 return Err("Unsupported nested Bumi rez");
             }
             g.servers.rez_offer = Some(site);
@@ -308,8 +306,17 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     Ok(())
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum IceTrash {
+    Order(usize),
+    Disable,
+}
+
 pub(crate) fn rez_focus(g: &Game) -> Value {
-    if thunder_prompt(g).is_some() || harmonic::ordering(g) {
+    if thunder_prompt(g).is_some()
+        || harmonic::ordering(g)
+        || matches!(g.servers.ice_trash, Some(IceTrash::Order(_)))
+    {
         return Value::Null;
     }
     if let Some(prompt) = mitra::current(g) {
@@ -493,7 +500,26 @@ pub(crate) fn rez_options(g: &Game, out: &mut Vec<Action>) {
         }));
         return;
     }
-    if g.servers.hafrun_choose {
+    if let Some(IceTrash::Order(slot)) = g.servers.ice_trash {
+        let source = Action {
+            kind: "choice",
+            purpose: Some("order"),
+            trigger: Some("trash"),
+            archives: Some(slot),
+            id: Some(g.discard[0][slot]),
+            ..Action::default()
+        };
+        out.extend([
+            source,
+            Action {
+                archives: None,
+                id: Some(g.identities[0]),
+                ..source
+            },
+        ]);
+        return;
+    }
+    if let Some(IceTrash::Disable) = g.servers.ice_trash {
         out.extend(g.rig.pieces.iter().enumerate().map(|(i, p)| Action {
             kind: "select",
             id: Some(p.id),
@@ -636,22 +662,40 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.credits[1] += 2;
     } else if let Some(slot) = a.rig {
         g.run.as_mut().unwrap().no_break.push(slot);
-        g.servers.hafrun_choose = false;
-    } else if let Some(hand) = a.hand {
-        let id = g.deal.corp.hand.remove(hand);
-        g.archive(id, false);
-        if crate::identity::corp(g) == "au_co_the_gold_standard_in_clones" {
+        g.servers.ice_trash = None;
+    } else if a.hand.is_some() || matches!(g.servers.ice_trash, Some(IceTrash::Order(_))) {
+        let clones = crate::identity::corp(g) == "au_co_the_gold_standard_in_clones";
+        if let Some(hand) = a.hand {
+            let id = g.deal.corp.hand.remove(hand);
+            g.archive(id, false);
+            // These trash abilities are inert when the Corp trashes from HQ.
+            // They still enter the manual order alongside AU Co.'s counter.
+            if clones
+                && matches!(
+                    card(id).id.as_str(),
+                    "vaporframe_fabricator"
+                        | "nanoetching_matrix"
+                        | "calvin_b4l3y"
+                        | "public_access_plaza"
+                )
+            {
+                g.servers.ice_trash = Some(IceTrash::Order(g.discard[0].len() - 1));
+                return Ok(());
+            }
+        }
+        // Either ordering resolves both effects before the ice continues.
+        g.servers.ice_trash = None;
+        if clones {
             g.servers.clone_power += 1;
         }
-        if card(g.servers.get(g.servers.rez_offer.unwrap()).unwrap().id).id == "hafrun" {
+        if card(g.servers.get(site).unwrap().id).id == "hafrun" {
             if !g.rig.pieces.is_empty() {
-                g.servers.hafrun_choose = true;
+                g.servers.ice_trash = Some(IceTrash::Disable);
                 return Ok(());
             }
-        } else {
-            if crate::encounter::take(g, 2, false, Side::Corp, crate::encounter::Resume::IceRez)? {
-                return Ok(());
-            }
+        } else if crate::encounter::take(g, 2, false, Side::Corp, crate::encounter::Resume::IceRez)?
+        {
+            return Ok(());
         }
     }
     g.servers.rez_offer = None;
@@ -2167,6 +2211,66 @@ mod tests {
     }
 
     #[test]
+    fn au_co_orders_an_inert_hq_trash_before_the_ice_continues() {
+        for ice in ["hafrun", "anemone"] {
+            let mut g = approach(false);
+            let asset = id("vaporframe_fabricator").unwrap();
+            let clones = id("au_co_the_gold_standard_in_clones").unwrap();
+            g.identities[0] = clones;
+            g.servers.sites[1].ice[1] = installed(ice);
+            g.archive(asset, false);
+            g.deal.corp.hand = vec![asset, id("hedge_fund").unwrap()];
+            g.deal.runner.hand = vec![id("sure_gamble").unwrap(); 2];
+            pass(&mut g);
+            let rez = menu(&g)
+                .into_iter()
+                .find(|a| a.site == Some(("rd", true, 1)))
+                .unwrap();
+            g.apply(rez).unwrap();
+            let mut ordinary = g.clone();
+            ordinary.apply(menu(&ordinary)[1]).unwrap();
+            assert!(!menu(&ordinary).iter().any(|a| a.trigger == Some("trash")));
+
+            g.apply(menu(&g)[0]).unwrap();
+            let order = menu(&g);
+            assert_eq!(order.len(), 2);
+            assert!(
+                order
+                    .iter()
+                    .all(|a| a.purpose == Some("order") && a.trigger == Some("trash"))
+            );
+            assert_eq!((order[0].archives, order[0].id), (Some(1), Some(asset)));
+            assert_eq!((order[1].archives, order[1].id), (None, Some(clones)));
+            assert_eq!(rez_focus(&g), Value::Null);
+            assert_eq!(g.servers.clone_power, 0);
+            assert_eq!(g.archives_public, [false, false]);
+            assert_eq!(g.deal.runner.hand.len(), 2);
+            for choice in order {
+                let mut branch = g.clone();
+                branch.apply(choice).unwrap();
+                assert_eq!(branch.deal.corp.hand.len(), 1);
+                assert_eq!(branch.discard[0], [asset, asset]);
+                if ice == "hafrun" {
+                    assert_eq!(rez_focus(&branch)["id"], "hafrun");
+                    assert_eq!(branch.servers.clone_power, 1);
+                    let target = menu(&branch)[0];
+                    assert_eq!(target.rig, Some(0));
+                    branch.apply(target).unwrap();
+                    assert_eq!(branch.run.as_ref().unwrap().no_break, [0]);
+                } else {
+                    assert!(branch.deal.runner.hand.is_empty());
+                    assert_eq!(branch.servers.clone_power, 2);
+                }
+                assert_eq!(
+                    (branch.phase, branch.side),
+                    (Phase::ApproachIce, Side::Corp)
+                );
+                assert!(branch.servers.ice_trash.is_none() && branch.servers.rez_offer.is_none());
+            }
+        }
+    }
+
+    #[test]
     fn anemone_hq_cost_is_hidden_and_only_paid_when_accepted() {
         let mut g = approach(false);
         g.servers.sites[1].ice[1] = installed("anemone");
@@ -2188,6 +2292,38 @@ mod tests {
         assert_eq!(g.archives_public.last(), Some(&false));
         assert!(g.deal.runner.hand.is_empty() && g.deal.corp.hand.is_empty());
         assert!(g.winner.is_none());
+    }
+
+    #[test]
+    fn prototype_orders_with_grubber_and_targetless_bumi_on_a_central() {
+        for name in ["grubber", "bumi_1_0"] {
+            let mut g = approach(false);
+            g.servers.sites[1].ice[1] = installed(name);
+            let mut prototype = installed("working_prototype");
+            prototype.rezzed = true;
+            g.servers.sites.push(crate::servers::Server {
+                id: "remote1",
+                ice: vec![],
+                root: vec![prototype],
+            });
+            pass(&mut g);
+            let rez = menu(&g)
+                .into_iter()
+                .find(|a| a.site == Some(("rd", true, 1)))
+                .unwrap();
+            g.apply(rez).unwrap();
+            let order = menu(&g);
+            assert_eq!(
+                (order.len(), order[0].trigger, order[0].id),
+                (2, Some("rez"), rez.id)
+            );
+            for trigger in order {
+                let mut branch = g.clone();
+                branch.apply(trigger).unwrap();
+                assert_eq!(branch.servers.sites[3].root[0].power, 1);
+                assert_eq!(branch.phase, Phase::ApproachIce);
+            }
+        }
     }
 
     #[test]

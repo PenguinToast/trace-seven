@@ -508,3 +508,23 @@ Run `node --experimental-strip-types bench/rust/teia_probe.ts --verify EXE`. Use
 ### Deep Dive outside a run
 
 Use `node --experimental-strip-types bench/rust/dive_probe.ts --verify EXE`. Eight cases on unmodified training lists reached the old guard, including a choice with hardware already in play. The shared access resolver now handles theft, trash and associated payments. Like Détente, a single access outside a run must leave the run indicator absent. The second card costs a click and starts a separate access at index one. Only the exact copy left in place is excluded. Taking the first card shifts the remaining selectable slots. Return and shuffle only cards still set aside. All 578 transitions and observations in the eight prefixes matched, including declining the second access and taking two agendas. These probes end after the resolution and do not assert coverage of every access effect.
+
+### Audited training replays with long Archives runs
+
+To inspect one recorded training game with the original registrations, chance seed and action indices, run from the game directory. Use the full round file and final choices array. For example, the first game below is the Spree list in the initial mixed trial.
+
+```sh
+node --experimental-strip-types bench/rust/policy_probe.ts --workload RUN/scratch/0000.json --choices RUN/scratch/0000.choices.json --deal 109
+```
+
+Pipe the JSON lines to `EXE verify -` with byte-preserving redirection. Omit `--deal` to check the full round. For a profile that bypasses sole Continue, reconstruct those steps from the current TypeScript menu only. This checks every manual state, menu, chance transition and input with ordinary previous-action history. The separate streaming referee in `audit.ts` uses the actual neural history, where a bypassed Continue never enters memory. Use the original round file even for a game that required a retry. A retry subset has different local indices.
+
+The first three rounds at 131,072 Scratch games completed 1,296 verified games. The fourth stopped before training when deal 416 exceeded the old limit of 6,000 transitions. On CPU the same deal and weights also reached that limit in TypeScript. By turn 42 it had offered 1,421 access decisions. The first 3,963 choices from that CPU rollout matched a repeat through the original cutoff. With a 24,000-step training safety limit the Runner won at 7,597 transitions, including 2,453 forced passes. The Rust replay matched all 7,597 steps, inputs and menus and 7,598 states. Evaluation limits remain unchanged. An incomplete rollout still fails the training update.
+
+### Mixed self-play regressions
+
+The revised binary replayed 15 affected games from the first three rounds to their recorded terminals across 14,263 transitions, menus and compact observations. These are the final independently checked choice arrays. Some of the first provisional indices no longer identify a legal move once an earlier menu is corrected. Retain both transcripts and compare fresh play separately.
+
+* Keep pumped strength through interrupted resolution when ice trashes itself. Order the printed and threat pumps of Pressure Spike consistently. Finish the Seraph reward before priority. Hush suppresses entry text and strength bonuses on further ice while preserving printed subroutines.
+* Offer the Corp the correct ordering of Working Prototype with Grubber and Bumi, including a targetless trigger. Preserve the trash order choice with Âu Cơ before finishing Hafrún or Anemone. Pay Daily Quest after the Runner's success abilities, including the entire Ngā decision.
+* Spree offers moving an installed trojan in eligible priority windows, spends a counter after choosing the program and exposes only the legal ice on the attacked server. Use `node --experimental-strip-types bench/rust/spree_probe.ts --verify EXE`. Nine legal lines matched all 458 steps, including a repeated move, duplicate copies, unrezzed ice and bypass timing. More complex changes to live ice text or a nested encounter can still require recovery.
