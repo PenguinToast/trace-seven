@@ -27,6 +27,8 @@ for line in sys.stdin:
                  digest=",".join(map(str, choices)))
     if MODE == "blocked":
         reply["deal"] = 0
+    if MODE == "conflict" and "--report-mismatch" in sys.argv and deal != 2:
+        reply = dict(deal=deal, mismatch=1) if deal == 0 else dict(reply, digest="a"*64)
     print(json.dumps(reply), flush=True)
 if MODE == "extra":
     print("{}")
@@ -99,6 +101,28 @@ class StreamingTests(unittest.TestCase):
                     audit.submit(i, self.choices[i])
                 audit.finish(*self.inputs)
         self.assertTrue(all(proc.poll() is not None for proc in audit._processes))
+
+    def test_disputes_require_new_strict_evidence_for_each_matching_global_deal(self):
+        def replace(disputes):
+            self.assertEqual(list(disputes), [0, 1])
+            self.assertEqual(disputes[0]['mismatch'], 1)
+            self.assertEqual(disputes[1]['digest'], 'a'*64)
+            for i in disputes:
+                self.choices[i] = [4, i]
+                self.digests[i] = f'4,{i}'
+
+        with self.worker('conflict'), StreamAudit(self.path, 'node', 2, report_mismatch=True) as audit:
+            self.submit(audit)
+            report = audit.finish(*self.inputs, repair=replace)
+            self.assertEqual([r['digest'] for r in report], ['4,0', '4,1', '2,2'])
+
+    def test_bad_replacement_or_mutation_of_other_deals_is_fatal(self):
+        for index, error in [(0, 'TS disagreement'), (2, 'Unrelated choices')]:
+            with self.subTest(index=index), self.worker('conflict'), self.assertRaisesRegex(ValueError, error):
+                with StreamAudit(self.path, 'node', 1, report_mismatch=True) as audit:
+                    self.submit(audit)
+                    audit.finish(*self.inputs, repair=lambda _: self.choices[index].append(5))
+            self.choices[index].pop()
 
     def test_no_silent_exit_or_unbounded_process_count(self):
         with self.worker(), self.assertRaisesRegex(RuntimeError, 'without verification'):

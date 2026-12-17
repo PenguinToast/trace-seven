@@ -221,6 +221,13 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
                 out.push(choice("decline", None));
             }
         }
+        "unleash" if g.effect.mode == Some("draw") => {
+            out.extend([true, false].map(|answer| Action {
+                answer: Some(answer),
+                purpose: Some("draw"),
+                ..ask
+            }));
+        }
         "unleash" if g.effect.site.is_some() => {
             let p = g.servers.get(g.effect.site.unwrap()).unwrap();
             for i in 0..card(p.id).printed.rows {
@@ -589,7 +596,11 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         }
         "unleash" => {
             use crate::encounter::zato::Arrow;
-            if let Some(site) = a.site {
+            if g.effect.mode == Some("draw") {
+                if a.answer == Some(true) && !draw_corp(g, 2) {
+                    return Ok(());
+                }
+            } else if let Some(site) = a.site {
                 let id = g.servers.get(site).unwrap().id;
                 let c = card(id);
                 // Standalone fixed text only. Unique ice can move the target
@@ -597,7 +608,8 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 if g.run.is_some()
                     || c.unique
                     || c.printed.rows == 0
-                    || (0..c.printed.rows).any(|i| Arrow::printed(&c.id, i).is_none())
+                    || (c.id != "unsmiling_tsarevna"
+                        && (0..c.printed.rows).any(|i| Arrow::printed(&c.id, i).is_none()))
                 {
                     return Err("Unsupported Unleash rez or subroutine");
                 }
@@ -615,6 +627,22 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             if let Some(row) = a.contribution {
                 let site = g.effect.site.ok_or("Missing Unleash target")?;
                 let p = g.servers.get(site).ok_or("Missing Unleash ice")?;
+                if card(p.id).id == "unsmiling_tsarevna" {
+                    match row {
+                        0 => {
+                            if !crate::identity::take_tag(g)? {
+                                finish(g);
+                            }
+                            return Ok(());
+                        }
+                        1 => return damage(g, 2, false),
+                        2 => {
+                            g.effect.mode = Some("draw");
+                            return Ok(());
+                        }
+                        _ => return Err("Invalid Unleash subroutine"),
+                    }
+                }
                 // An end-the-run instruction has no effect outside a run.
                 Arrow::printed(&card(p.id).id, row as u8)
                     .ok_or("Unsupported Unleash subroutine")?
@@ -664,6 +692,31 @@ mod tests {
             assert_eq!(g.credits, [0, 4 - loss]);
             assert_eq!(g.phase, Phase::Response);
             assert_eq!(g.discard[0], [id("unleash").unwrap()]);
+        }
+    }
+
+    #[test]
+    fn unleash_tsarevna_resolves_each_text_without_an_encounter() {
+        for row in 0..3 {
+            let mut g = test_game(Side::Corp, &["unsmiling_tsarevna", "unleash"], 3, 0);
+            g.tags = 1;
+            g.deal.runner.hand = vec![id("sure_gamble").unwrap(); 3];
+            choose(&mut g, |a| a.kind == "play" && a.server == Some("hq"));
+            for _ in 0..2 {
+                choose(&mut g, |a| a.kind == "continue");
+            }
+            choose(&mut g, |a| a.kind == "play");
+            choose(&mut g, |a| a.kind == "select");
+            choose(&mut g, |a| a.contribution == Some(row));
+            if row == 2 {
+                choose(&mut g, |a| {
+                    a.answer == Some(true) && a.purpose == Some("draw")
+                });
+            }
+            assert_eq!(g.tags, u8::from(row == 0));
+            assert_eq!(g.deal.corp.hand.len(), if row == 2 { 2 } else { 0 });
+            assert_eq!(g.deal.runner.hand.len(), if row == 1 { 1 } else { 3 });
+            assert_eq!(g.phase, Phase::Response);
         }
     }
 

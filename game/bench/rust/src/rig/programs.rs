@@ -123,7 +123,12 @@ pub(crate) fn base_strength(g: &Game, p: &Installed) -> i16 {
     } else {
         0
     };
-    c.strength.unwrap_or(0)
+    let penalty = if subtype(p.id, "icebreaker") {
+        crate::corp::score_ice::penalty(g)
+    } else {
+        0
+    };
+    c.strength.unwrap_or(0) - penalty
         + bonus
         + 2 * turbines
         + if p.installed == g.serial {

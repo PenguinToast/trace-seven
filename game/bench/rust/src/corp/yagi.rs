@@ -1,0 +1,330 @@
+//! Project Yagi-Uda. The Corp chooses both copies before either is moved.
+//! The Runner's decision follows any installation reactions.
+use super::agendas;
+use crate::catalog::{Kind, Side, card};
+use crate::deal::CardId;
+use crate::game::{Action, Game, Phase};
+use crate::servers::{self, Installed, Site, roots};
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Choice {
+    Return,
+    Replace(Site),
+    Jack,
+}
+
+pub(crate) enum Next {
+    Choose(Choice),
+    Grid(Site),
+    Done,
+}
+
+pub(crate) fn score(g: &mut Game, advancement: u8) {
+    if advancement > 3 {
+        agendas::load_counters(g, advancement - 3);
+    }
+}
+
+fn eligible(g: &Game, site: Site, id: CardId) -> bool {
+    let c = card(id);
+    if site.1 != (c.kind == Kind::Ice) || !servers::teia_eligible(id, site.0) {
+        return false;
+    }
+    if site.1 {
+        return true;
+    }
+    let Some(s) = g.servers.iter().find(|s| s.id == site.0) else {
+        return false;
+    };
+    s.root.iter().enumerate().all(|(i, p)| {
+        i == site.2
+            || match c.kind {
+                Kind::Asset | Kind::Agenda => {
+                    !matches!(card(p.id).kind, Kind::Asset | Kind::Agenda)
+                }
+                _ => {
+                    !servers::has_subtype(c, "region")
+                        || !servers::has_subtype(card(p.id), "region")
+                }
+            }
+    })
+}
+
+fn outgoing(g: &Game) -> impl Iterator<Item = (Site, CardId)> + '_ {
+    roots::installed(g).filter(|&(site, _)| {
+        g.run
+            .as_ref()
+            .is_some_and(|r| !r.ended && !r.standalone && r.server == site.0)
+            && g.deal.corp.hand.iter().any(|&id| eligible(g, site, id))
+    })
+}
+
+pub(crate) fn available(g: &Game) -> bool {
+    g.run.is_some() && outgoing(g).next().is_some()
+}
+
+impl Choice {
+    pub(crate) fn options(self, g: &Game, out: &mut Vec<Action>) {
+        match self {
+            Self::Return => out.extend(outgoing(g).map(|(site, id)| Action {
+                kind: "select",
+                site: Some(site),
+                id: Some(id),
+                ..Default::default()
+            })),
+            Self::Replace(site) => {
+                for (i, &id) in g.deal.corp.hand.iter().enumerate() {
+                    if eligible(g, site, id) {
+                        out.push(Action {
+                            kind: "select",
+                            hand: Some(i),
+                            id: Some(id),
+                            ..Default::default()
+                        });
+                    }
+                }
+            }
+            Self::Jack => out.extend([true, false].map(|answer| Action {
+                kind: "choice",
+                purpose: Some("jackOut"),
+                answer: Some(answer),
+                ..Default::default()
+            })),
+        }
+    }
+
+    pub(crate) fn resolve(self, g: &mut Game, a: Action) -> Result<Next, &'static str> {
+        match self {
+            Self::Return => Ok(Next::Choose(Self::Replace(
+                a.site.ok_or("Missing Yagi-Uda target")?,
+            ))),
+            Self::Replace(site) => {
+                let grid = swap(g, site, a.hand.ok_or("Missing Yagi-Uda replacement")?)?;
+                Ok(grid.map_or(Next::Choose(Self::Jack), Next::Grid))
+            }
+            Self::Jack => {
+                if a.answer == Some(true) {
+                    g.run.as_mut().ok_or("Missing Yagi-Uda run")?.withdrawal = true;
+                    crate::run::finish(g);
+                } else {
+                    g.side = Side::Corp;
+                }
+                Ok(Next::Done)
+            }
+        }
+    }
+}
+
+fn swap(g: &mut Game, site: Site, hand: usize) -> Result<Option<Site>, &'static str> {
+    let id = g.deal.corp.hand[hand];
+    let r = g.run.as_ref().ok_or("Missing run for Yagi-Uda")?;
+    if let Some(e) = &r.encounter {
+        let old = g.servers.get(site).ok_or("Missing Yagi-Uda slot")?;
+        if e.site == site
+            || (site.1 && old.rezzed && card(old.id).id == "rime")
+            || crate::rig::hosts::attached(g, site, "monkeywrench")
+        {
+            return Err("Unsupported Yagi-Uda change to active encounter");
+        }
+    }
+    if card(id).kind == Kind::Agenda
+        && crate::identity::text(g, Side::Corp) == crate::identity::BANGUN
+    {
+        return Err("Unsupported Yagi-Uda Bangun trigger");
+    }
+    if site.0.starts_with("remote") && card(g.identities[0]).id == "a_teia_ip_recovery" {
+        return Err("Unsupported Yagi-Uda A Teia trigger");
+    }
+    let seen = r.seen_hq(hand, id);
+    if site.1 {
+        crate::rig::hosts::edit_ice(g, site.0, &[site.2], Some(site.2));
+    }
+    g.servers.installed_count += 1;
+    g.servers.hq_install_turn = Some(g.serial);
+    let faceup_agenda = card(id).id == "sacrifice_zone_expansion";
+    let incoming = Installed {
+        instance: g.servers.installed_count,
+        faceup_agenda,
+        id,
+        rezzed: false,
+        advancement: 0,
+        credit: 0,
+        power: 0,
+        extra: Default::default(),
+        serial: g.serial,
+        seen: seen || faceup_agenda,
+    };
+    let old = std::mem::replace(
+        g.servers.get_mut(site).ok_or("Missing Yagi-Uda target")?,
+        incoming,
+    );
+    let r = g.run.as_mut().unwrap();
+    if g.phase == Phase::ApproachIce && r.approached_ice == Some(old.instance) {
+        r.approached_ice = Some(g.servers.installed_count);
+    }
+    r.leave_hq(&[hand]);
+    g.deal.corp.hand.remove(hand);
+    g.deal.corp.hand.push(old.id);
+    g.bad_pub += old.extra.hosted_bad_pub;
+    if site.1 {
+        return Ok(None);
+    }
+    let i = g.servers.iter().position(|s| s.id == site.0).unwrap();
+    let grid = servers::note_root(g, i, id);
+    if crate::rig::resources::waits(g) {
+        return Err("Unsupported Shelter before Yagi-Uda jack out");
+    }
+    Ok(grid)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::id;
+    use crate::servers::Server;
+
+    const YAGI: &str = "project_yagi_uda";
+
+    fn options(g: &Game) -> Vec<Action> {
+        let mut out = Vec::new();
+        g.actions(&mut out);
+        out
+    }
+
+    fn select(g: &mut Game, choose: impl Fn(&Action) -> bool) {
+        let menu = options(g);
+        let a = menu
+            .iter()
+            .find(|a| choose(a))
+            .unwrap_or_else(|| panic!("Expected option in {menu:?}"));
+        g.apply(*a).unwrap();
+    }
+
+    fn installed(id_name: &str, instance: u32) -> Installed {
+        Installed {
+            id: id(id_name).unwrap(),
+            instance,
+            faceup_agenda: false,
+            rezzed: true,
+            advancement: 0,
+            credit: 0,
+            power: 0,
+            extra: Default::default(),
+            serial: 1,
+            seen: false,
+        }
+    }
+
+    fn scored(advancement: u8) -> Game {
+        let mut g = crate::menu::test_game(Side::Corp, &[YAGI], 3, 10);
+        select(&mut g, |a| a.kind == "play" && a.server == Some("new"));
+        g.servers.sites[3].root[0].advancement = advancement;
+        select(&mut g, |a| a.kind == "score");
+        assert_eq!(g.scored[0], [id(YAGI).unwrap()]);
+        assert!(!options(&g).iter().any(|a| a.corp_score.is_some()));
+        g.serial += 1;
+        g.phase = Phase::Action;
+        g.side = Side::Runner;
+        g.active = Side::Runner;
+        g.clicks[1] = 4;
+        g.servers.installed_count = 3;
+        g
+    }
+
+    fn run(g: &mut Game, server: &str) {
+        select(g, |a| a.kind == "run" && a.server == Some(server));
+        select(g, |a| a.kind == "continue");
+        assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Corp));
+    }
+
+    #[test]
+    fn yagi_needs_excess_and_a_legal_replacement_on_the_attacked_server() {
+        for advancement in [3, 4] {
+            let mut g = scored(advancement);
+            g.servers.sites[0].ice.push(installed("palisade", 2));
+            g.servers.sites[1]
+                .root
+                .push(installed("mahkota_langit_grid", 3));
+            g.deal.corp.hand = ["hedge_fund", "anoetic_void"]
+                .map(|name| id(name).unwrap())
+                .to_vec();
+            run(&mut g, "hq");
+            assert!(!options(&g).iter().any(|a| a.corp_score.is_some()));
+            g.deal.corp.hand.push(id("tithe").unwrap());
+            assert_eq!(
+                options(&g).iter().any(|a| a.corp_score.is_some()),
+                advancement == 4
+            );
+        }
+    }
+
+    #[test]
+    fn yagi_swaps_twice_in_one_approach_with_distinct_instances_and_no_install_fee() {
+        let mut g = scored(5);
+        g.servers.sites[0].ice.push(installed("palisade", 2));
+        g.deal.corp.hand = vec![id("tithe").unwrap()];
+        g.credits[0] = 0;
+        run(&mut g, "hq");
+        select(&mut g, |a| a.kind == "continue");
+        select(&mut g, |a| a.kind == "continue");
+        for (index, name) in ["tithe", "palisade"].into_iter().enumerate() {
+            select(&mut g, |a| a.corp_score == Some(0));
+            assert_eq!(
+                g.servers.prompt.unwrap().focus(&g)["counters"]["agenda"],
+                1 - index
+            );
+            select(&mut g, |a| a.site == Some(("hq", true, 0)));
+            select(&mut g, |a| a.hand == Some(0));
+            let p = &g.servers.sites[0].ice[0];
+            assert_eq!(p.id, id(name).unwrap());
+            assert!(!p.rezzed && !p.seen);
+            assert_eq!(p.instance, 4 + index as u32);
+            let r = g.run.as_ref().unwrap();
+            assert_eq!((r.position, r.approached_ice), (1, Some(p.instance)));
+            assert_eq!(g.side, Side::Runner);
+            let mut jack = g.clone();
+            select(&mut jack, |a| a.answer == Some(true));
+            assert!(jack.run.is_none());
+            select(&mut g, |a| a.answer == Some(false));
+            assert_eq!(
+                (g.phase, g.side, g.passed),
+                (Phase::ApproachIce, Side::Corp, false)
+            );
+        }
+        assert_eq!(g.credits[0], 0);
+        assert!(!options(&g).iter().any(|a| a.corp_score.is_some()));
+    }
+
+    #[test]
+    fn yagi_root_never_overwrites_a_neighbor_and_waits_for_the_retained_grid() {
+        let mut g = scored(4);
+        g.servers.sites.push(Server {
+            id: "remote2",
+            root: vec![
+                installed("tranquility_home_grid", 2),
+                installed("nico_campaign", 3),
+            ],
+            ice: Vec::new(),
+        });
+        g.deal.corp.hand = ["greenmail", "la_costa_grid", "hedge_fund"]
+            .map(|name| id(name).unwrap())
+            .to_vec();
+        run(&mut g, "remote2");
+        select(&mut g, |a| a.corp_score == Some(0));
+        select(&mut g, |a| a.site == Some(("remote2", false, 1)));
+        assert_eq!(options(&g).len(), 1);
+        select(&mut g, |a| a.hand == Some(0));
+        assert_eq!(
+            g.servers.prompt.unwrap().id,
+            id("tranquility_home_grid").unwrap()
+        );
+        let before = g.credits[0];
+        select(&mut g, |a| a.first_option == Some(true));
+        assert_eq!(g.credits[0], before + 2);
+        assert!(options(&g).iter().all(|a| a.purpose == Some("jackOut")));
+        select(&mut g, |a| a.answer == Some(false));
+        assert_eq!(g.phase, Phase::Initiation);
+        assert_eq!(g.deal.corp.hand.last(), Some(&id("nico_campaign").unwrap()));
+        assert_eq!(g.servers.sites[3].root[1].id, id("greenmail").unwrap());
+    }
+}

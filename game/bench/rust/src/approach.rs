@@ -208,13 +208,15 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if !g.run.as_ref().is_some_and(|r| r.server == site.0) {
         return Ok(());
     }
+    // Send a Message holds the breach open while the Corp resolves
+    // the free rez. Its own agenda prompt owns any follow-up question.
+    let message = g.phase == Phase::Agenda
+        && g.servers
+            .agenda_id()
+            .is_some_and(|id| card(id).id == "send_a_message");
     match name {
         "flyswatter" => crate::rig::purge(g),
         "wave" => {
-            let message = g.phase == Phase::Agenda
-                && g.servers
-                    .agenda_id()
-                    .is_some_and(|id| card(id).id == "send_a_message");
             if (!message && g.phase != Phase::ApproachIce)
                 || crate::servers::roots::active(g, None, "working_prototype")
                 || crate::servers::roots::active(g, None, "cybersand_harvester")
@@ -228,19 +230,17 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
         }
         "pulse" => g.clicks[1] = g.clicks[1].saturating_sub(1),
         "bumi_1_0" if !trojans(g).is_empty() => {
-            if g.phase != Phase::ApproachIce
+            if (!message && g.phase != Phase::ApproachIce)
                 || crate::servers::roots::active(g, None, "working_prototype")
             {
                 return Err("Unsupported nested Bumi rez");
             }
             g.servers.rez_offer = Some(site);
-            g.phase = Phase::IceRez;
+            if !message {
+                g.phase = Phase::IceRez;
+            }
         }
         "ping" => {
-            let message = g.phase == Phase::Agenda
-                && g.servers
-                    .agenda_id()
-                    .is_some_and(|id| card(id).id == "send_a_message");
             let nested = g.phase != Phase::ApproachIce;
             if crate::identity::take_tag(g)? {
                 // The agenda itself owns this continuation. An approach-ice
@@ -289,11 +289,13 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             g.phase = Phase::IceRez;
         }
         "unsmiling_tsarevna" => {
-            if g.phase != Phase::ApproachIce {
+            if !message && g.phase != Phase::ApproachIce {
                 return Err("Unsupported nested Tsarevna rez");
             }
             g.servers.rez_offer = Some(site);
-            g.phase = Phase::IceRez;
+            if !message {
+                g.phase = Phase::IceRez;
+            }
         }
         "anemone" | "hafrun" if !g.deal.corp.hand.is_empty() => {
             if g.phase != Phase::ApproachIce {
@@ -628,8 +630,12 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             crate::servers::roots::corp_trash(g, i)?;
         }
     } else if a.answer == Some(true) {
+        let run = g.run.as_mut().unwrap();
+        let instance = g.servers.get(site).unwrap().instance;
+        if !run.restricted_ice.contains(&instance) {
+            run.restricted_ice.push(instance);
+        }
         g.credits[1] += 2;
-        g.run.as_mut().unwrap().restricted_ice = g.servers.rez_offer;
     } else if let Some(slot) = a.rig {
         g.run.as_mut().unwrap().no_break.push(slot);
         g.servers.hafrun_choose = false;
@@ -759,7 +765,10 @@ pub(crate) fn quote(g: &Game, site: Site, p: &Installed) -> Option<Action> {
     if g.side != Side::Corp || p.rezzed || g.run.as_ref()?.server != site.0 {
         return None;
     }
-    let approached = g.phase == Phase::ApproachIce && !vacant(g) && location(g) == Some(site);
+    let approached = g.phase == Phase::ApproachIce
+        && !g.run.as_ref()?.redirected
+        && !vacant(g)
+        && location(g) == Some(site);
     let special = card(p.id).id == "rime"
         && matches!(
             g.phase,
@@ -876,7 +885,7 @@ pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
         g.side = g.side.other();
         return Ok(());
     }
-    if crate::run::finish_if_vanished(g) {
+    if crate::run::finish_if_vanished(g) || crate::corp::score_ice::restart(g) {
         return Ok(());
     }
     if g.phase == Phase::ApproachIce {
@@ -1621,6 +1630,95 @@ mod tests {
                 g.run.as_ref().unwrap().encounter.as_ref().unwrap().count,
                 card(id(name).unwrap()).printed.rows
             );
+        }
+    }
+
+    #[test]
+    fn stolen_message_lets_bumi_trash_a_trojan_elsewhere_before_run_end() {
+        let mut g = crate::menu::test_game(Side::Runner, &["saci"], 4, 10);
+        let message = id("send_a_message").unwrap();
+        g.servers.sites[0].ice.push(installed("palisade"));
+        g.servers.sites[2].ice.push(installed("bumi_1_0"));
+        g.archive(message, false);
+        let choose = |g: &mut Game, f: fn(&Action) -> bool| {
+            g.apply(menu(g).into_iter().find(f).unwrap()).unwrap();
+        };
+        choose(&mut g, |a| a.kind == "play");
+        choose(&mut g, |a| a.site == Some(("hq", true, 0)));
+        pass(&mut g);
+        pass(&mut g);
+        choose(&mut g, |a| a.kind == "run" && a.server == Some("archives"));
+        for _ in 0..16 {
+            if g.phase == Phase::Access {
+                break;
+            }
+            pass(&mut g);
+        }
+        choose(&mut g, |a| a.access == Some("steal"));
+        choose(&mut g, |a| a.site == Some(("archives", true, 0)));
+        assert_eq!((g.phase, g.side), (Phase::Agenda, Side::Corp));
+        assert_eq!(g.servers.agenda_id(), Some(message));
+        let answers = menu(&g);
+        assert_eq!(answers.len(), 2);
+        for a in answers {
+            let mut branch = g.clone();
+            assert_eq!(a.purpose, Some("trash"));
+            branch.apply(a).unwrap();
+            let trashed = a.rig.is_some();
+            assert_eq!(branch.rig.pieces.is_empty(), trashed);
+            assert_eq!(branch.discard[1].contains(&id("saci").unwrap()), trashed);
+            assert!(branch.run.is_none() && branch.servers.rez_offer.is_none());
+            assert_eq!(branch.scored[1], [message]);
+            assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Runner));
+        }
+    }
+
+    #[test]
+    fn stolen_message_waits_for_tsarevna_before_resuming_archives_access() {
+        let mut g = crate::menu::test_game(Side::Runner, &[], 4, 5);
+        let site = ("archives", true, 0);
+        let message = id("send_a_message").unwrap();
+        let office = id("offworld_office").unwrap();
+        g.servers.sites[2].ice.push(installed("unsmiling_tsarevna"));
+        g.archive(message, false);
+        g.archive(office, false);
+        let choose = |g: &mut Game, f: fn(&Action) -> bool| {
+            g.apply(menu(g).into_iter().find(f).unwrap()).unwrap();
+        };
+        choose(&mut g, |a| a.kind == "run" && a.server == Some("archives"));
+        for _ in 0..16 {
+            if g.phase == Phase::SelectAccess {
+                break;
+            }
+            pass(&mut g);
+        }
+        choose(&mut g, |a| a.archives == Some(0));
+        choose(&mut g, |a| a.access == Some("steal"));
+        let before = g.credits;
+        let rez = menu(&g).into_iter().find(|a| a.site == Some(site)).unwrap();
+        g.apply(rez).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::Agenda, Side::Corp));
+        assert_eq!(g.servers.agenda_id(), Some(message));
+        assert_eq!(g.servers.rez_offer, Some(site));
+        let answers = menu(&g);
+        assert_eq!(answers.len(), 2);
+        for a in answers {
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            let accepted = a.answer.unwrap();
+            let run = branch.run.as_ref().unwrap();
+            let instance = branch.servers.get(site).unwrap().instance;
+            assert_eq!(run.restricted_ice.contains(&instance), accepted);
+            assert_eq!(
+                branch.credits,
+                [before[0], before[1] + 2 * i16::from(accepted)]
+            );
+            assert_eq!((branch.phase, branch.side), (Phase::Access, Side::Runner));
+            assert_eq!(run.focused(&branch), Some(office));
+            assert!(branch.servers.rez_offer.is_none());
+            choose(&mut branch, |a| a.access == Some("steal"));
+            assert!(branch.run.is_none());
+            assert_eq!(branch.scored[1], [message, office]);
         }
     }
 

@@ -700,6 +700,15 @@ pub(super) fn after_install(g: &mut Game) -> Result<bool, &'static str> {
         resume_triggers(g)?;
         return Ok(true);
     }
+    // World Tree suspends the successful run through Muse's search and any
+    // child installation. Only the outermost completed install can resume it.
+    if g.rig.tree_install && g.winner.is_none() {
+        if n.resume.is_some() || !matches!(g.phase, Phase::Trigger | Phase::Response) {
+            return Err("Unsupported nested World Tree trigger");
+        }
+        super::breach_tools::resume(g)?;
+        return Ok(true);
+    }
     if n.resume.is_none() || g.winner.is_some() {
         return Ok(g.winner.is_some());
     }

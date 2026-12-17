@@ -80,6 +80,8 @@ pub(crate) fn suppressible(ice: CardId) -> bool {
                 | "stavka"
                 | "unsmiling_tsarevna"
                 | "palisade"
+                | "bathynomus"
+                | "tocsin"
                 | "capacitor"
                 | "scatter_field"
                 | "pharos"
@@ -129,6 +131,14 @@ pub(crate) fn attached(g: &Game, site: Site, name: &str) -> bool {
 }
 
 pub(crate) fn saci(g: &mut Game, site: Site) {
+    // All rez and derez events on ice pass here, with or without Saci.
+    // Stegodon checks whether any ice was derezzed during this run.
+    if site.1
+        && g.servers.get(site).is_some_and(|ice| !ice.rezzed)
+        && let Some(run) = &mut g.run
+    {
+        run.derezzed_ice = true;
+    }
     for p in &g.rig.pieces {
         if p.host == Some(site) && card(p.id).id == "saci" {
             g.credits[RUNNER] += 3;
@@ -137,6 +147,22 @@ pub(crate) fn saci(g: &mut Game, site: Site) {
 }
 
 pub(crate) fn purge(g: &mut Game) {
+    // The first purge of a turn pays every copy already in the Corp's
+    // score area. Scoring a later copy does not reset this event.
+    if g.rig.last_purge.replace(g.serial) != Some(g.serial) {
+        let copies = g.scored[0]
+            .iter()
+            .filter(|&&id| card(id).id == "cyberdex_sandbox")
+            .count();
+        if copies > 0 {
+            if crate::corp::zwicky(g) {
+                // A draw reaction needs the precise outer purge continuation.
+                g.rig.unsupported_purge = true;
+                return;
+            }
+            g.credits[0] += 4 * copies as i16;
+        }
+    }
     // Strength is cached through movement. Restore just the contributions
     // from the purged counters, preserving other encounter and run modifiers.
     let suppressed = g
@@ -218,7 +244,10 @@ pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str>
         return Err("Unsupported hosted cards on F2P return");
     }
     if let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut()) {
-        if p.host == Some(e.site) && card(p.id).id == "hush" {
+        // F2P's suppressed text only grants a paid break option. Returning
+        // Hush from the first subroutine cannot reopen that window, and
+        // the printed tag still resolves. Other hosts can change their rows.
+        if p.host == Some(e.site) && card(p.id).id == "hush" && card(e.ice).id != "f2p" {
             return Err("Unsupported restoring encounter text during F2P return");
         }
         // Undo only the modifier cached on entry. Botulus counters do not
@@ -260,7 +289,7 @@ pub(crate) fn edit_ice(g: &mut Game, server: &str, removed: &[usize], insert: Op
     }
 }
 
-fn contribution(p: &super::Installed, site: Site) -> i16 {
+pub(super) fn contribution(p: &super::Installed, site: Site) -> i16 {
     let Some(host) = p.host.filter(|host| host.0 == site.0) else {
         return 0;
     };

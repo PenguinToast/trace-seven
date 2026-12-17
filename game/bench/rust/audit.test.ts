@@ -26,14 +26,14 @@ function u32(n: number) {
   return bytes
 }
 
-function run(script: string, workload: Workload, input: Buffer | string) {
+function run(script: string, workload: Workload, input: Buffer | string, args: string[] = []) {
   const dir = mkdtempSync(join(tmpdir(), 'trace7-audit-'))
   const path = join(dir, 'work.json')
   writeFileSync(path, JSON.stringify({ parallel: 1, ...workload }))
   try {
     const flags = 'bun' in process.versions ? [] : ['--experimental-strip-types']
     const cmd = fileURLToPath(new URL(script, import.meta.url))
-    const result = spawnSync(process.execPath, [...flags, cmd, path],
+    const result = spawnSync(process.execPath, [...flags, cmd, path, ...args],
       { input, windowsHide: true, maxBuffer: 32 * 1024 * 1024 })
     if (result.error) throw result.error
     assert.equal(result.status, 0, result.stderr.toString())
@@ -109,6 +109,12 @@ test('JSONL requests use the global deal, wrap the registration pair and reset b
   assert.deepEqual(results, [expected, {
     deal: 0, digest: createHash('sha256').digest('hex'), steps: 0, passes: 0, winner: null,
   }, expected])
+})
+
+test('report disputed legal prefixes without accepting them as whole games', () => {
+  const input = [[0], [2]].map(choices => JSON.stringify({ deal: 1, choices, complete: true })).join('\n')
+  const replies = run('audit.ts', work, input, ['--report-mismatch']).toString().trimEnd().split('\n')
+  assert.deepEqual(replies.map(line => JSON.parse(line)), [{ deal: 1, mismatch: 1 }, { deal: 1, mismatch: 0 }])
 })
 
 test('reject malformed or illegal transcripts and bind the chosen index even on the last action', () => {

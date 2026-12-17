@@ -2,6 +2,8 @@
 //! can have a safe install, rez or prompt while a later trigger still stops.
 use super::{Installed, Site};
 use crate::catalog::{Kind, Side, card};
+use crate::corp::score_ice::{self, Source};
+use crate::corp::yagi;
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 use serde_json::{Value, json};
@@ -36,6 +38,7 @@ enum Step {
     Tranquility(AfterGrid),
     PhatOrder(usize),
     Tiered,
+    Stegodon(usize),
     Tributary,
     SacrificeOrder,
     Sacrifice,
@@ -47,6 +50,12 @@ enum Step {
     Divest(usize),
     Recall,
     Basalt(u8),
+    Sermon(u8),
+    Edition(u8),
+    Lotus(u8),
+    LotusDestination,
+    LotusAdvance,
+    Yagi(u8, yagi::Choice),
     ReturnResource,
     Trash,
     Recycle,
@@ -79,13 +88,18 @@ impl Prompt {
     }
 
     pub fn focus(self, g: &Game) -> Value {
-        if matches!(self.step, Step::Divest(_)) {
+        if matches!(self.step, Step::Divest(_) | Step::Stegodon(_)) {
             return json!({"id":card(self.id).id, "advancement":card(self.id).advancement});
         }
         if let Step::AgendaRun(q) = self.step {
             return q.focus(self.id);
         }
-        if let Step::Basalt(n) = self.step {
+        if let Step::Basalt(n)
+        | Step::Sermon(n)
+        | Step::Lotus(n)
+        | Step::Edition(n)
+        | Step::Yagi(n, _) = self.step
+        {
             return json!({"id":card(self.id).id,"advancement":card(self.id).advancement,"counters":{"agenda":n}});
         }
         if let Step::Contest(state) = self.step {
@@ -763,6 +777,17 @@ pub(crate) fn paid_options(g: &Game, out: &mut Vec<Action>) {
         }
         for (slot, &id) in g.scored[0].iter().enumerate() {
             if card(id).id == "false_lead"
+                || (crate::corp::agendas::can_spend(g, slot)
+                    && match card(id).id.as_str() {
+                        "remastered_edition" => {
+                            !g.rig.pieces.is_empty() || installed(g).next().is_some()
+                        }
+                        "transport_monopoly" => g.run.is_some(),
+                        "proprionegation" => crate::corp::score_ice::available(g),
+                        "lotus_haze" => movable_upgrades(g).next().is_some(),
+                        "project_yagi_uda" => yagi::available(g),
+                        _ => true,
+                    })
                 || (!g.deal.corp.deck.is_empty()
                     && g.identity
                         .agendas
@@ -788,6 +813,64 @@ pub(crate) fn scored_ability(g: &mut Game, a: Action) -> Result<(), &'static str
         return Err("Invalid scored ability");
     }
     let slot = a.corp_score.ok_or("Missing scored source")?;
+    if card(g.scored[0][slot]).id == "transport_monopoly" {
+        return crate::corp::monopoly::activate(g, slot);
+    }
+    if card(g.scored[0][slot]).id == "proprionegation" {
+        return crate::corp::score_ice::redirect(g, slot);
+    }
+    if card(g.scored[0][slot]).id == "project_yagi_uda" {
+        let left = crate::corp::agendas::spend(g, slot)?;
+        g.passed = false;
+        Prompt {
+            id: g.scored[0][slot],
+            site: None,
+            resume: g.phase,
+            step: Step::Yagi(left, yagi::Choice::Return),
+            first: None,
+        }
+        .open(g);
+        return Ok(());
+    }
+    if matches!(
+        card(g.scored[0][slot]).id.as_str(),
+        "remastered_edition" | "lotus_haze"
+    ) {
+        let left = crate::corp::agendas::spend(g, slot)?;
+        g.passed = false;
+        Prompt {
+            id: g.scored[0][slot],
+            site: None,
+            resume: g.phase,
+            step: if card(g.scored[0][slot]).id == "lotus_haze" {
+                Step::Lotus(left)
+            } else {
+                Step::Edition(left)
+            },
+            first: None,
+        }
+        .open(g);
+        return Ok(());
+    }
+    if card(g.scored[0][slot]).id == "flower_sermon" {
+        let left = crate::corp::agendas::spend(g, slot)?;
+        g.passed = false;
+        if !g.deal.corp.deck.is_empty() {
+            crate::identity::reveal(g);
+        }
+        draw(g, 2);
+        if g.winner.is_none() {
+            Prompt {
+                id: g.scored[0][slot],
+                site: None,
+                resume: g.phase,
+                step: Step::Sermon(left),
+                first: None,
+            }
+            .open(g);
+        }
+        return Ok(());
+    }
     if card(g.scored[0][slot]).id == "false_lead" {
         // Forfeiting is the cost. The click threshold is tested afterwards,
         // including in Corp windows when the effect can do nothing.
@@ -1036,6 +1119,7 @@ pub(crate) mod turn;
 
 #[derive(Debug, Clone, Copy)]
 enum AfterGrid {
+    Yagi(CardId, u8),
     Basic,
     Operation,
     Search,
@@ -1350,6 +1434,7 @@ pub(crate) fn hand_penalty(g: &Game) -> usize {
 }
 
 pub(crate) fn run_start(g: &mut Game) -> Result<(), &'static str> {
+    score_ice::collect(g);
     let first = g.servers.first_run.replace(g.serial) != Some(g.serial);
     let tributary = if first {
         let mut ice = g
@@ -1362,7 +1447,11 @@ pub(crate) fn run_start(g: &mut Game) -> Result<(), &'static str> {
             })
             .filter(|&site| !crate::rig::hosts::attached(g, site, "hush"));
         let site = ice.next();
-        if site.is_some() && (ice.next().is_some() || active(g, None, "tiered_subscription")) {
+        if site.is_some()
+            && (ice.next().is_some()
+                || active(g, None, "tiered_subscription")
+                || !g.servers.subscriptions.is_empty())
+        {
             return Err("Unsupported simultaneous Tributary run-start triggers");
         }
         site
@@ -1383,6 +1472,7 @@ pub(crate) fn run_start(g: &mut Game) -> Result<(), &'static str> {
         if n > 0 {
             if n > 1
                 || tributary.is_some()
+                || !g.servers.subscriptions.is_empty()
                 || (first && active(g, None, "tiered_subscription"))
                 || g.rig.pieces.iter().any(|p| {
                     matches!(
@@ -1399,11 +1489,13 @@ pub(crate) fn run_start(g: &mut Game) -> Result<(), &'static str> {
     if !first {
         return Ok(());
     }
-    g.servers.subscriptions = sources(g)
+    let mut listeners: Vec<_> = sources(g)
         .filter(|(_, p)| card(p.id).id == "tiered_subscription")
-        .map(|(site, _)| site)
+        .map(|(site, _)| Source::Installed(site))
         .collect();
-    g.servers.subscriptions.extend(tributary);
+    listeners.extend(tributary.map(Source::Installed));
+    listeners.append(&mut g.servers.subscriptions);
+    g.servers.subscriptions = listeners;
     Ok(())
 }
 
@@ -1423,30 +1515,45 @@ pub(crate) fn subscription_order(g: &mut Game) -> Result<(), &'static str> {
         if g.phase != Phase::Initiation {
             return Err("Unsupported Runner run-start choice before Tiered Subscriptions");
         }
-        let site = g.servers.subscriptions[0];
+        let first = g.servers.subscriptions[0].order(g);
         Prompt {
-            id: g.servers.get(site).unwrap().id,
+            id: first.id.unwrap(),
             site: None,
             resume: Phase::Initiation,
             first: None,
             step: Step::Tiered,
         }
         .open(g);
-    } else if let Some(site) = g.servers.subscriptions.pop() {
-        if site.1 {
-            Prompt {
-                id: g.servers.get(site).unwrap().id,
-                site: Some(site),
-                resume: Phase::Initiation,
-                first: None,
-                step: Step::Tributary,
+    } else if let Some(source) = g.servers.subscriptions.pop() {
+        match source {
+            Source::Installed(site) if site.1 => {
+                Prompt {
+                    id: g.servers.get(site).unwrap().id,
+                    site: Some(site),
+                    resume: Phase::Initiation,
+                    first: None,
+                    step: Step::Tributary,
+                }
+                .open(g);
             }
-            .open(g);
-        } else {
-            g.credits[0] += 1;
+            Source::Installed(_) => g.credits[0] += 1,
+            Source::Stegodon(slot) => stegodon(g, slot),
         }
     }
     Ok(())
+}
+
+fn stegodon(g: &mut Game, slot: usize) {
+    if score_ice::targets(g).next().is_some() {
+        Prompt {
+            id: g.scored[0][slot],
+            site: None,
+            resume: Phase::Initiation,
+            first: None,
+            step: Step::Stegodon(slot),
+        }
+        .open(g);
+    }
 }
 
 pub(crate) fn cayambe(g: &mut Game) -> Result<(), &'static str> {
@@ -1598,6 +1705,38 @@ pub(crate) fn installed(g: &Game) -> impl Iterator<Item = (Site, CardId)> + '_ {
     })
 }
 
+fn destinations(g: &Game, from: Site, id: CardId) -> impl Iterator<Item = &'static str> + '_ {
+    let c = card(id);
+    let region = super::has_subtype(c, "region");
+    g.servers
+        .iter()
+        .filter(move |s| {
+            s.id != from.0
+                && super::location(c, s.id)
+                && (!region
+                    || !s
+                        .root
+                        .iter()
+                        .any(|p| super::has_subtype(card(p.id), "region")))
+        })
+        .map(|s| s.id)
+}
+
+fn movable_upgrades(g: &Game) -> impl Iterator<Item = Action> + '_ {
+    installed(g)
+        .filter(|&(site, id)| {
+            card(id).kind == Kind::Upgrade
+                && g.servers.get(site).unwrap().rezzed
+                && destinations(g, site, id).next().is_some()
+        })
+        .map(|(site, id)| Action {
+            kind: "select",
+            site: Some(site),
+            id: Some(id),
+            ..Default::default()
+        })
+}
+
 fn trieste_targets(g: &Game) -> impl Iterator<Item = Action> + '_ {
     installed(g)
         .filter(|(site, id)| {
@@ -1652,6 +1791,7 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             return;
         }
         Step::Utility(q) => return utility::choices(g, p, q, out),
+        Step::Yagi(_, choice) => return choice.options(g, out),
         Step::SwapIce => {
             for s in g.servers.iter() {
                 for (i, q) in s.ice.iter().enumerate() {
@@ -1738,6 +1878,20 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             }
             return;
         }
+        Step::Lotus(_) => {
+            out.extend(movable_upgrades(g));
+            return;
+        }
+        Step::LotusDestination => {
+            out.extend(destinations(g, p.site.unwrap(), p.id).map(|dest| Action {
+                kind: "choice",
+                mode: Some(dest),
+                purpose: Some("moveUpgrade"),
+                ..Default::default()
+            }));
+            return;
+        }
+        Step::LotusAdvance => return turn::choices(g, p, turn::Question::Isaac, out),
         Step::Turn(q) => return turn::choices(g, p, q, out),
         Step::Trieste => {
             out.extend(trieste_targets(g));
@@ -1792,14 +1946,16 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
         }
         Step::PowerOrder(agenda) => return rewards::choices(g, p, agenda, out),
         Step::Tiered => {
-            out.extend(g.servers.subscriptions.iter().map(|&site| Action {
+            out.extend(g.servers.subscriptions.iter().map(|source| source.order(g)));
+            return;
+        }
+        Step::Stegodon(_) => {
+            out.extend(score_ice::targets(g));
+            out.push(Action {
                 kind: "choice",
-                purpose: Some("order"),
-                trigger: Some("runStart"),
-                site: Some(site),
-                id: Some(g.servers.get(site).unwrap().id),
+                mode: Some("decline"),
                 ..Default::default()
-            }));
+            });
             return;
         }
         Step::PhatOrder(_) => {
@@ -1858,6 +2014,15 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             }
             return;
         }
+        Step::Sermon(_) => {
+            out.extend(g.deal.corp.hand.iter().enumerate().map(|(i, &id)| Action {
+                hand: Some(i),
+                id: Some(id),
+                purpose: Some("returnToDeck"),
+                ..pick
+            }));
+            return;
+        }
         Step::Basalt(_) => {
             for (i, &id) in g.discard[0].iter().enumerate() {
                 out.push(Action {
@@ -1885,8 +2050,8 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             }));
             return;
         }
-        Step::Excavate | Step::Advance(_) => {
-            let counters = matches!(p.step, Step::Advance(_));
+        Step::Excavate | Step::Advance(_) | Step::Edition(_) => {
+            let counters = matches!(p.step, Step::Advance(_) | Step::Edition(_));
             pick.purpose = Some(if counters { "advance" } else { "trash" });
             for (site, id) in installed(g) {
                 if Some(site) != p.site {
@@ -1903,6 +2068,9 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
                     rig: Some(i),
                     ..pick
                 }));
+                if matches!(p.step, Step::Edition(_)) {
+                    return;
+                }
             }
         }
         Step::Trash | Step::PayEnd => {
@@ -2046,6 +2214,30 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     match p.step {
         Step::Contest(s) => return s.answer(g, p, a),
+        Step::Yagi(left, choice) => {
+            p.restore(g);
+            match choice.resolve(g, a)? {
+                yagi::Next::Choose(next) => {
+                    Prompt {
+                        step: Step::Yagi(left, next),
+                        ..p
+                    }
+                    .open(g);
+                    if matches!(next, yagi::Choice::Jack) {
+                        g.side = Side::Runner;
+                    }
+                }
+                yagi::Next::Grid(site) => Prompt {
+                    id: g.servers.get(site).unwrap().id,
+                    site: Some(site),
+                    step: Step::Tranquility(AfterGrid::Yagi(p.id, left)),
+                    ..p
+                }
+                .open(g),
+                yagi::Next::Done => {}
+            }
+            return Ok(());
+        }
         Step::Nanisivik => return nanisivik::answer(g, p, a),
         Step::Mahkota(target, fee) => {
             p.restore(g);
@@ -2182,6 +2374,25 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
             return crate::identity::after_score(g);
         }
+        Step::Lotus(_) => {
+            Prompt {
+                id: a.id.unwrap(),
+                site: a.site,
+                step: Step::LotusDestination,
+                ..p
+            }
+            .open(g);
+        }
+        Step::LotusDestination => {
+            p.restore(g);
+            turn::move_upgrade(g, p, a.mode.unwrap(), Step::LotusAdvance);
+        }
+        Step::LotusAdvance => {
+            p.restore(g);
+            if let Some(site) = a.site {
+                crate::encounter::place_advancement(g, site)?;
+            }
+        }
         Step::Turn(q) => return turn::answer(g, p, q, a),
         Step::Hype => {
             let target = g.servers.get(a.site.unwrap()).unwrap().instance;
@@ -2213,12 +2424,28 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             p.restore(g);
         }
         Step::PowerOrder(agenda) => return rewards::resolve(g, p, agenda, a),
-        Step::Tiered => {
-            g.servers.subscriptions.retain(|&s| Some(s) != a.site);
-            g.credits[0] += 1;
+        Step::Stegodon(slot) => {
+            score_ice::resolve(g, slot, a)?;
             p.restore(g);
             g.side = Side::Runner;
             return subscription_order(g);
+        }
+        Step::Tiered => {
+            let i = g
+                .servers
+                .subscriptions
+                .iter()
+                .position(|s| s.order(g) == a)
+                .ok_or("Missing run-start source")?;
+            p.restore(g);
+            g.side = Side::Runner;
+            match g.servers.subscriptions.remove(i) {
+                Source::Installed(_) => g.credits[0] += 1,
+                Source::Stegodon(slot) => stegodon(g, slot),
+            }
+            if g.phase == Phase::Initiation {
+                return subscription_order(g);
+            }
         }
         Step::PhatOrder(n) => {
             p.restore(g);
@@ -2256,6 +2483,16 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             if g.winner.is_none() {
                 match after {
                     AfterGrid::Basic => {}
+                    AfterGrid::Yagi(id, left) => {
+                        Prompt {
+                            id,
+                            site: None,
+                            step: Step::Yagi(left, yagi::Choice::Jack),
+                            ..p
+                        }
+                        .open(g);
+                        g.side = Side::Runner;
+                    }
                     AfterGrid::Encounter => return crate::encounter::resume_install(g),
                     AfterGrid::Operation => return crate::effects::after_corp_install(g),
                     AfterGrid::Search => return crate::corp::agendas::after_install(g),
@@ -2272,6 +2509,13 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             crate::rig::lose_to_corp(g, i);
             let id = g.discard[1].pop().unwrap();
             g.deal.runner.deck.insert(0, id);
+            p.restore(g);
+        }
+        Step::Sermon(_) => {
+            g.deal
+                .corp
+                .deck
+                .insert(0, g.deal.corp.hand.remove(a.hand.unwrap()));
             p.restore(g);
         }
         Step::Basalt(_) => {
@@ -2340,16 +2584,16 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return recycle(g, p);
             }
         }
-        Step::Advance(n) => {
-            let counter = if let Some(site) = a.site {
-                Some(&mut g.servers.get_mut(site).unwrap().advancement)
-            } else {
-                a.rig.map(|i| &mut g.rig.pieces[i].advancement)
-            };
-            if let Some(c) = counter {
+        Step::Advance(_) | Step::Edition(_) => {
+            if let Some(site) = a.site {
+                crate::encounter::place_advancement(g, site)?;
+            } else if let Some(i) = a.rig {
+                let c = &mut g.rig.pieces[i].advancement;
                 *c = c.checked_add(1).ok_or("Too many counters")?;
             }
-            if n > 1 {
+            if let Step::Advance(n) = p.step
+                && n > 1
+            {
                 Prompt {
                     step: Step::Advance(n - 1),
                     ..p

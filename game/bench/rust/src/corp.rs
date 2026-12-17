@@ -6,6 +6,9 @@ use crate::game::{Action, Game, Phase};
 use crate::servers::{Installed, Site, roots};
 
 pub(crate) mod agendas;
+pub(crate) mod monopoly;
+pub(crate) mod score_ice;
+pub(crate) mod yagi;
 
 pub fn hand_limit(g: &Game) -> usize {
     5 + usize::from(card(g.identities[0]).id == "haas_bioroid_precision_design")
@@ -214,6 +217,10 @@ fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         | "kingmaking"
         | "let_them_dream"
         | "next_big_thing"
+        | "remastered_edition"
+        | "transport_monopoly"
+        | "proprionegation"
+        | "lotus_haze"
         | "longevity_serum"
         | "send_a_message"
         | "superconducting_hub"
@@ -225,6 +232,8 @@ fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         | "tomorrows_headline"
         | "sting"
         | "see_how_they_run"
+        | "flower_sermon"
+        | "cyberdex_sandbox"
         | "the_basalt_spire"
         | "eminent_domain"
         | "architect_deployment_test"
@@ -260,12 +269,13 @@ fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
                 .ok_or("Too many agenda counters")?;
             false
         }
-        "project_yagi_uda" if Some(installed.advancement) == c.advancement => false,
+        "project_yagi_uda" => false,
         "blood_in_the_water"
         | "divested_trust"
         | "false_lead"
         | "salvo_testing"
         | "sisyphus_protocol"
+        | "stegodon_mk_iv"
         | "aggressive_trendsetting"
         | "freedom_of_information"
         | "ontological_dependence"
@@ -285,6 +295,9 @@ fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let agenda = g.servers.remove_root(site, !win);
     g.scored_older |= agenda.serial < g.serial;
     g.scored[0].push(id);
+    if !win && c.id == "project_yagi_uda" {
+        yagi::score(g, agenda.advancement);
+    }
     if dividend > 0 {
         g.identity
             .agendas
@@ -327,6 +340,10 @@ pub(crate) fn resolve_scored(g: &mut Game, id: CardId, effect: bool) -> Result<(
         let c = card(id);
         match c.id.as_str() {
             "next_big_thing" => agendas::charge(g, Side::Corp),
+            "remastered_edition" | "proprionegation" => agendas::load_counters(g, 1),
+            "lotus_haze" => agendas::load_counters(g, 3),
+            "transport_monopoly" => agendas::load_counters(g, 2),
+            "flower_sermon" => agendas::load_counters(g, 5),
             "eminent_domain" => agendas::research::offer(g, id, None),
             "architect_deployment_test" => {
                 if g.deal
@@ -426,7 +443,8 @@ pub(crate) fn resolve_scored(g: &mut Game, id: CardId, effect: bool) -> Result<(
                     crate::encounter::Resume::Score(g.phase),
                 )?;
             }
-            "above_the_law"
+            "cyberdex_sandbox"
+            | "above_the_law"
             | "kimberlite_field"
             | "elivagar_bifurcation"
             | "sds_drone_deployment"
@@ -498,6 +516,15 @@ pub fn agenda_options(g: &Game, out: &mut Vec<Action>) {
     };
     let name = card(id).id.as_str();
     if agendas::options(g, name, out) {
+        return;
+    }
+    if name == "cyberdex_sandbox" {
+        out.extend([true, false].map(|answer| Action {
+            kind: "choice",
+            purpose: Some("purge"),
+            answer: Some(answer),
+            ..Action::default()
+        }));
         return;
     }
     if name == "the_basalt_spire" {
@@ -573,6 +600,18 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let name = card(id).id.as_str();
     if g.side == Side::Runner || agendas::handles(g, name) {
         return agendas::resolve(g, a, id, resume);
+    } else if name == "cyberdex_sandbox" {
+        let mut menu = Vec::new();
+        agenda_options(g, &mut menu);
+        if !menu.contains(&a) {
+            return Err("Invalid Cyberdex Sandbox decision");
+        }
+        if a.answer == Some(true) {
+            crate::rig::purge(g);
+            if g.rig.unsupported_purge {
+                return Err("Unsupported nested purge on score");
+            }
+        }
     } else if name == "the_basalt_spire" {
         let run = g.run.as_mut().ok_or("Missing Basalt Spire breach")?;
         if run.recovering {
@@ -799,6 +838,66 @@ mod tests {
     }
 
     #[test]
+    fn lotus_only_moves_eligible_grids_and_can_spend_repeatedly() {
+        let mut g = roots(&["lotus_haze", "la_costa_grid", "tranquility_home_grid"]);
+        g.identities[0] = id("weyland_consortium_built_to_last").unwrap();
+        g.servers.sites[3].root[0].advancement = 4;
+        g.servers.sites[4].root[0].rezzed = true;
+        play(&mut g, "score");
+        // Both grids are remote-only. Even a facedown Region blocks a move.
+        assert!(!menu(&g).iter().any(|a| a.corp_score.is_some()));
+        g.servers.sites[4].root[0].id = id("project_yagi_uda").unwrap();
+        let source = g.servers.sites[3].root[0].instance;
+        let ability = menu(&g)
+            .into_iter()
+            .find(|a| a.corp_score == Some(0))
+            .unwrap();
+        g.apply(ability).unwrap();
+        assert_eq!(g.servers.prompt.unwrap().focus(&g)["counters"]["agenda"], 2);
+        play(&mut g, "select");
+        let dest = menu(&g);
+        assert_eq!(dest.len(), 1);
+        assert_eq!(dest[0].mode, Some("remote3"));
+        g.apply(dest[0]).unwrap();
+        let moved = g.servers.get(("remote3", false, 1)).unwrap();
+        assert!(moved.rezzed && moved.instance == source);
+        assert_eq!(g.phase, Phase::Response);
+        assert!(g.servers.get(("remote2", false, 0)).is_none());
+        assert!(agendas::can_spend(&g, 0));
+        assert!(!menu(&g).iter().any(|a| a.corp_score.is_some()));
+    }
+
+    #[test]
+    fn remastered_edition_needs_a_target_and_places_without_advancing() {
+        let mut no_targets = roots(&["remastered_edition"]);
+        no_targets.servers.sites[3].root[0].advancement = 4;
+        play(&mut no_targets, "score");
+        assert!(agendas::can_spend(&no_targets, 0));
+        assert!(!menu(&no_targets).iter().any(|a| a.corp_score.is_some()));
+
+        let mut g = roots(&["remastered_edition", "project_yagi_uda"]);
+        g.identities[0] = id("weyland_consortium_built_to_last").unwrap();
+        g.servers.sites[3].root[0].advancement = 4;
+        play(&mut g, "score");
+        let resources = (g.clicks, g.credits);
+        let activate = menu(&g)
+            .into_iter()
+            .find(|a| a.corp_score == Some(0))
+            .unwrap();
+        g.apply(activate).unwrap();
+        assert_eq!(g.servers.prompt.unwrap().focus(&g)["counters"]["agenda"], 0);
+        let options = menu(&g);
+        assert_eq!(options.len(), 1);
+        assert_eq!(options[0].purpose, Some("advance"));
+        g.apply(options[0]).unwrap();
+        let p = g.servers.get(("remote2", false, 0)).unwrap();
+        assert_eq!((p.advancement, p.extra.last_advance), (1, None));
+        assert_eq!((g.clicks, g.credits), resources);
+        assert_eq!(g.phase, Phase::Response);
+        assert!(!menu(&g).contains(&activate));
+    }
+
+    #[test]
     fn next_big_thing_spends_only_the_selected_copy_and_rebases_after_recovery() {
         let mut g = roots(&["next_big_thing"]);
         let agenda = id("next_big_thing").unwrap();
@@ -965,6 +1064,38 @@ mod tests {
     }
 
     #[test]
+    fn flower_sermon_draws_before_choosing_and_spends_once_each_turn() {
+        let mut g = roots(&["flower_sermon"]);
+        g.servers.sites[3].root[0].advancement = 4;
+        g.identities[0] = id("hyoubu_institute_absolute_clarity").unwrap();
+        let top = id("seamless_launch").unwrap();
+        let next = id("send_a_message").unwrap();
+        g.deal.corp.deck = vec![top, next];
+        let funds = g.credits[0];
+        play(&mut g, "score");
+        let a = menu(&g)
+            .into_iter()
+            .find(|a| a.corp_score == Some(0))
+            .unwrap();
+        let mut exhausted = g.clone();
+        exhausted.deal.corp.deck.truncate(1);
+        exhausted.apply(a).unwrap();
+        assert_eq!(exhausted.winner, Some(Side::Runner));
+        assert_eq!(exhausted.reason, Some("exhaustion"));
+        g.apply(a).unwrap();
+        assert_eq!(g.credits[0], funds + 1);
+        assert_eq!(g.servers.prompt.unwrap().focus(&g)["counters"]["agenda"], 4);
+        assert_eq!(g.deal.corp.hand, [top, next]);
+        assert!(menu(&g).iter().all(|a| a.purpose == Some("returnToDeck")));
+        g.apply(menu(&g)[1]).unwrap();
+        assert_eq!(g.deal.corp.deck, [next]);
+        assert_eq!(g.deal.corp.hand, [top]);
+        assert!(!menu(&g).contains(&a));
+        g.serial += 1;
+        assert!(menu(&g).contains(&a));
+    }
+
+    #[test]
     fn basalt_spire_mill_pays_nuvem_once_and_recovers_the_selected_copy() {
         let mut g = roots(&["the_basalt_spire"]);
         g.servers.sites[3].root[0].advancement = 5;
@@ -1110,6 +1241,52 @@ mod tests {
         assert!(saved.winner.is_none());
         g.after_action_end();
         assert_eq!((g.winner, g.reason), (Some(Side::Corp), Some("flatline")));
+    }
+
+    #[test]
+    fn sandbox_pays_each_scored_copy_only_for_the_first_purge() {
+        for accept in [true, false] {
+            let mut g = roots(&["cyberdex_sandbox"]);
+            g.servers.sites[3].root[0].advancement = 4;
+            let funds = g.credits[0];
+            play(&mut g, "score");
+            let choice = menu(&g)
+                .into_iter()
+                .find(|a| a.answer == Some(accept))
+                .unwrap();
+            assert_eq!(choice.purpose, Some("purge"));
+            g.apply(choice).unwrap();
+            assert_eq!(g.credits[0], funds + if accept { 4 } else { 0 });
+            crate::rig::purge(&mut g);
+            assert_eq!(g.credits[0], funds + 4);
+            g.scored[0].push(id("cyberdex_sandbox").unwrap());
+            crate::rig::purge(&mut g);
+            assert_eq!(g.credits[0], funds + 4);
+            g.serial += 1;
+            crate::rig::purge(&mut g);
+            assert_eq!(g.credits[0], funds + 12);
+        }
+    }
+
+    #[test]
+    fn income_operation_turns_off_regenesis_for_the_rest_of_this_turn() {
+        let mut g = roots(&["regenesis"]);
+        g.servers.sites[3].root[0].advancement = 5;
+        g.archive(id("longevity_serum").unwrap(), false);
+        g.serial += 2;
+        g.deal.corp.hand.push(id("hedge_fund").unwrap());
+        g.credits[0] = 5;
+        g.phase = Phase::Action;
+        let mut before = g.clone();
+        play(&mut g, "play");
+        assert_eq!(g.servers.added_archives, Some(g.serial));
+        play(&mut g, "score");
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.archives_public, [false, true]);
+        before.phase = Phase::Response;
+        play(&mut before, "score");
+        assert_eq!(before.phase, Phase::Agenda);
+        assert_eq!(menu(&before)[0].archives, Some(0));
     }
 
     #[test]
