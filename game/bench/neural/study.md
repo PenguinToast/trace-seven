@@ -13,6 +13,29 @@ python -B bench/neural/collect.py .neural/study/manual-v2 --games 813 --pool var
 python -B bench/neural/train.py fit .neural/study/varied-v2 --include .neural/study/standard-v2 --include .neural/study/manual-v2 --batch 1024 --width 192 --depth 3 --output .neural/study/imit-v2.pt
 ```
 
+### Route preferences and ice placement at 49,152 games
+
+Restart each lane from its own `long-d` optimizer. Play 4,096 more training games per lane and condition in blocks of 1,024. Compare three continuations. The first keeps baseline PPO. The second learns bounded adjustments using visible ice and breaker information. The third varies the destinations of ice installed by past Corp opponents during training only. The frozen evaluation rival is Scratch at 32,768, so compare exclusively within this panel. Use the same 144 development deals per seat and opponent, with all controls cached and all candidate games played. Transfer pools Medium, Guarded and the frozen rival equally.
+
+| Candidate | Baseline transfer wins /432 | Route change in pp (95%) | Ice change in pp (95%) | Baseline Hard wins /144 | Route change in pp (95%) | Ice change in pp (95%) |
+|---|---:|---:|---:|---:|---:|---:|
+| Scratch Corp | 221 | −0.7 (−5.9, +4.5) | −0.7 (−5.1, +3.7) | 16 | +2.8 (−4.2, +9.7) | −2.8 (−8.6, +3.0) |
+| Scratch Runner | 161 | +0.9 (−3.2, +5.1) | −0.9 (−5.3, +3.4) | 21 | −2.8 (−8.9, +3.3) | +3.5 (−2.1, +9.1) |
+| Imitation Corp | 291 | +3.5 (−1.0, +7.9) | +2.3 (−1.9, +6.5) | 63 | −2.1 (−10.2, +6.0) | −6.2 (−15.1, +2.6) |
+| Imitation Runner | 289 | −3.7 (−8.4, +1.0) | −1.9 (−7.0, +3.3) | 43 | −1.4 (−9.1, +6.3) | −7.6 (−15.4, +0.1) |
+
+Intervals are paired by deal and do not measure training-seed variation. Neither approach shows a consistent improvement. In one opponent breakdown the route model lost 14 extra games out of 144 as Imitation Runner against the past policy. Treat that as a warning given the many comparisons. Keep the baseline for both longer runs. These short continuations leave open whether the features help early exploration from random weights.
+
+```powershell
+$common = @('--from-run','.neural/long-d','--at',49152,'--total',53248,'--deals','routes-a','--new-rival','--rival','.neural/scale-b/scratch-032768.pt','--imitation','.neural/study/imit-v2.pt','--imitation-lr-scale',2,'--control-cache','.neural/routes-a-controls','--eval-games',144,'--games',1024,'--workers',16,'--parallel',1024,'--runtime',$env:BUN,'--binary','--headless','--persistent','--bucket','--bf16','--deterministic','--cuda-graphs','--ordinary-beliefs','--temperature',.6,'--resident')
+python -B bench/neural/scale.py .neural/routes-a-none @common
+python -B bench/neural/scale.py .neural/routes-a-routes @common --initial-panels .neural/routes-a-none --scratch-routes --imitation-routes
+python -B bench/neural/scale.py .neural/routes-a-ice @common --initial-panels .neural/routes-a-none --scratch-ice 2 --imitation-ice 2
+foreach ($fork in 'routes','ice') {
+    python -B bench/neural/fork_curve.py .neural/routes-a-none ".neural/routes-a-$fork"
+}
+```
+
 These batches contributed 753,267, 1,151,512 and 410,130 choices respectively. The training split covered all 613 designs and withheld 440 full matches for validation. The varied batch offered all 563 non-identity cards for play or installation and selected 528. This does not measure every passive effect or demonstrate mastery. The 192-wide model has 2,610,307 parameters.
 
 Train independently from random weights on both seats. The first run supplies a frozen self-play opponent. The second also starts from random weights. It mixes ordinary full matches with late-game positions from the same deck generator. The third continues that second training run with a mix of self-play and the first frozen opponent.
