@@ -154,7 +154,9 @@ class Driver:
 
 
 class Manual:
-    def __init__(self, workload, exe, reference=False, *, shadow=False, retry=None, audit=None, defer_hashes=False):
+    def __init__(self, workload, exe, reference=False, *, shadow=False, retry=None, audit=None, defer_hashes=False,
+                 save_failure=False):
+        self.save_failure = save_failure
         self.audit = audit
         if defer_hashes and not (shadow or retry is not None):
             raise ValueError('Deferred hashing requires a shadow or retry stream')
@@ -208,7 +210,7 @@ class Manual:
                 # A failed shadow is never an accepted rollout. Save only
                 # the sampled menu indices so the TS oracle can isolate a
                 # bad transition without rerunning the entire CUDA batch.
-                if self.shadow:
+                if self.shadow and self.save_failure:
                     path = self.workload.with_suffix('.failed.json')
                     try:
                         with path.open('x', encoding='utf8') as f:
@@ -342,7 +344,7 @@ def run(args):
             verifier = nullcontext()
         with verifier as audit:
             sim = Manual(file, args.exe, args.reference, shadow=bool(args.audit_workers),
-                         audit=audit, defer_hashes=defer_hashes)
+                         audit=audit, defer_hashes=defer_hashes, save_failure=True)
             settings = dict(runtime=args.runtime, parallel=info['parallel'], seed=info['seed'], maxSteps=POLICY_LIMIT,
                             profile=True, bf16=args.bf16)
             jobs = [dict(index=j, corp='net', runner='net') for j in range(info['games'])]

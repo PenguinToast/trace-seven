@@ -1299,3 +1299,31 @@ Field-a compares the 98,304 Runner with a forced attack and with installing befo
 Across six varied passes, 738 of 745 distinct constructed Corp decks and 577 of 580 Runner decks were at most three copies away from a preset. The last three passes added opponents but no distinct lists. Of 312 Corp and 251 Runner non-identity designs, 129 and 104 respectively occurred in three or fewer different lists. No two of those rare cards appeared together on the same side.
 
 The exchange-a generator keeps total copies of each design per seat and round. In six passes it produced 1,579 distinct Corp and 1,562 Runner lists. Every previously rare design gained at least one rare partner. The number of distinct co-listed rare pairs rose from zero to 357 and 331. These are properties of registrations alone. A changed list may draw or use the same cards in play. The strength test compares Scratch on the original schedule and exchanged schedule after the same eight updates. Hard stays separate from the primary transfer measurement.
+
+### Fresh manual rollouts and transfer cost
+
+Native-c2 used the original native-c registrations and training choices up to the first unsupported failure, then restarted from both 131,072-game checkpoints with E58. Both runs used compact 6 observations, individual full-timing choices, and sole Continue bypass. Eight on-policy updates per lineage each covered all 432 registrations. Every result required a fresh independent TypeScript audit. A disagreement discarded the entire game and both seat histories. Repair used the original registration and deal with unchanged weights and went through the referee again. A fresh rollout can choose differently from a failed prefix.
+
+| Lane | Games | Replays including disputes | Disputes | Voluntary decisions | Wall seconds | Decisions/s | Games/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scratch | 3,456 | 24 | 3 | 1,296,018 | 401.64 | 3,227 | 8.60 |
+| Imitation | 3,456 | 34 | 6 | 1,421,753 | 408.15 | 3,483 | 8.47 |
+
+The wall clock includes launching each packed trainer, collecting and auditing its data, PPO and saving weights. It excludes repeating the dense control and evaluating strength. Combined throughput was 3,356 voluntary decisions/s and 8.54 games/s. The 5,714,271 rule steps include mandatory passes. Of 809.79 wall seconds, 250.42 went to primary simulation and inference, 79.59 to recovery and 11.10 to residual audit wait. These figures include concurrent CPU work on this PC.
+
+For each branch the first two iterations were repeated from the same weights with the alternative staging path, reversing arm order across branches. All four pairs agreed on sampled transcripts, rewards, behavior, credit targets and saved updates. Rollout time dropped from 87.33 to 81.31 seconds, PPO from 101.54 to 101.13, total iteration time from 199.56 to 193.43. Keep packed transfer. These are four matched updates on a shared host.
+
+### Selecting shapes for a training graph trial
+
+`ppo_shapes.py` replays every accepted native-b trajectory and reconstructs the original per-seat PPO blocks. The seed, shuffle and per-epoch live and allocated counts must all agree with the archived logs. Use the first iteration to nominate 16 common shapes and measure coverage on the next seven, leaving all partial batches dynamic. Extra entries compare the proposed allocation against existing minibatch padding, counting misses at their original size.
+
+| Board and menu multiples | Scratch coverage | Board / menu extra | Imitation coverage | Board / menu extra |
+| --- | ---: | ---: | ---: | ---: |
+| Exact | 17.4% | 0 / 0 | 17.3% | 0 / 0 |
+| 4 and 4 | 55.5% | 0.7 / 0.2% | 56.8% | 0.8 / 0.4% |
+| 8 and 4 | 72.6% | 2.1 / 0.5% | 79.4% | 2.6 / 0.7% |
+| 16 and 8 | 91.0% | 6.0 / 0.7% | 93.6% | 6.4 / 1.6% |
+
+This estimates reuse, without a measured speedup. Padding changes kernel dimensions and can change floating-point updates. Compare the padded eager path against the original path separately from graph replay. Include capture time, memory use and optimizer stability.
+
+A separate CPU staging probe with synthetic behavior, real menus and archived action indices compared four alternating warm trials on 32 games per branch. Median row hashing and staging fell from 151 to 116 ms on native-c2 Scratch and 118 to 89 ms on native-b Imitation. Checksums, layouts and tensor bytes agreed. Device upload and PPO were excluded. The likely end-to-end saving is small, so the alternate constructor remains benchmark-only.

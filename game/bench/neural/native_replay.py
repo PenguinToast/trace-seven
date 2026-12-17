@@ -15,7 +15,7 @@ from native import Manual, POLICY_LIMIT
 from native_audit import _verify
 
 
-def replay(path, exe):
+def replay(path, exe, *, observe=None):
     sim = Manual(path, exe, shadow=True)
     n = sim.spec['games']
     choices = json.loads(path.with_suffix('.choices.json').read_bytes())
@@ -41,6 +41,8 @@ def replay(path, exe):
                 ends[result['i']] = result
             if not frame['batch']:
                 break
+            if observe is not None:
+                observe(frame['batch'])
             answers = []
             for i, size in driver.pending:
                 k = len(driver.trace[i])
