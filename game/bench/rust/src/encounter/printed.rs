@@ -209,7 +209,7 @@ impl Prompt {
                     g.run.as_mut().unwrap().encounter = None;
                     return crate::servers::after_swap(g, site, crate::servers::AfterSwap::Tatu);
                 }
-                return Ok(());
+                return crate::reactions::resume(g);
             }
         }
         resolve(g)

@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 pub(crate) mod bypass;
 mod entry;
 mod mycoweb;
+pub(crate) mod pass;
 pub(crate) use mycoweb::offer_stavka;
 mod printed;
 pub(crate) mod psi;
@@ -51,6 +52,7 @@ pub struct Encounter {
     sorocaban_spent: bool,
     chosen: Option<Kind>,
     cloud_offered: bool,
+    bypassed: bool,
     outer: Option<Outer>,
     pub reduction: i16,
     pub(crate) bonus: i16,
@@ -106,7 +108,6 @@ enum Pending {
     Advance,
     Protect,
     PassTag,
-    PassVertigo,
     Install(Site),
     Destination {
         id: CardId,
@@ -189,7 +190,7 @@ pub(crate) fn resolving_pass(g: &Game) -> bool {
         .is_some_and(|e| {
             matches!(
                 e.pending,
-                Pending::PassTag | Pending::PassVertigo | Pending::Printed(printed::Prompt::Swap)
+                Pending::PassTag | Pending::Printed(printed::Prompt::Swap)
             )
         })
 }
@@ -484,6 +485,7 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
         sorocaban_spent: false,
         chosen: None,
         cloud_offered: false,
+        bypassed: false,
         outer,
         reduction: 0,
         bonus: g.run.as_ref().unwrap().strength_bonus(p.instance)
@@ -1796,6 +1798,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
 pub(crate) fn after_bypass(g: &mut Game) -> Result<(), &'static str> {
     g.reactions.close_encounter(current(g).instance)?;
     current_mut(g).pending = Pending::None;
+    current_mut(g).bypassed = true;
     bypass::begin(g)
 }
 
@@ -1890,12 +1893,11 @@ fn after_encounter_end(g: &mut Game) -> Result<(), &'static str> {
                 if g.servers.get(e.site).is_none_or(|p| p.instance != instance) {
                     return Err("Unsupported movement of repeated ice");
                 }
-                let site = e.site;
                 g.run.as_mut().unwrap().encounter = Some(*e);
                 g.phase = Phase::Movement;
                 g.passed = false;
                 g.side = Side::Runner;
-                return crate::servers::roots::agendas::resume_pass(g, site);
+                return crate::reactions::resume(g);
             }
         };
         if !g
@@ -1913,90 +1915,12 @@ fn after_encounter_end(g: &mut Game) -> Result<(), &'static str> {
         crate::breakers::pass_ice(g);
         return resume_ganked(g);
     }
-    // Hush preserves printed subroutines but suppresses the host's pass
-    // text. Other cards still see the pass, including hosted programs.
     let site = current(g).site;
-    let name = if g.servers.get(site).is_some_and(|p| p.rezzed)
-        && !crate::rig::hosts::attached(g, site, "hush")
-    {
-        card(current(g).ice).id.as_str()
-    } else {
-        ""
-    };
-    let swap = name == "tatu_bola"
-        && g.deal
-            .corp
-            .hand
-            .iter()
-            .any(|&id| card(id).kind == Kind::Ice);
-    let tag = name == "phoneutria" && g.deal.runner.hand.len() >= 4
-        || name == "virtual_service_agent" && !current(g).first_by_decoder;
-    let vertigo = name == "vertigo";
-    let congratulations = name == "congratulations";
-    if congratulations {
-        g.credits[0] += 1;
-    }
-    passed(g);
-    crate::approach::pass_click(g, site, swap)?;
-    crate::rig::outer_pass(g, tag || vertigo)?;
-    crate::servers::roots::agendas::pass(g, site, tag || swap || congratulations || vertigo)?;
-    // Vertigo checks clicks as its trigger resolves. Pichação, controlled
-    // by the active Runner, can restore the click lost to the printed row.
-    if vertigo && g.clicks[1] == 0 {
-        if g.run.as_ref().unwrap().pass_click.is_some() {
-            current_mut(g).pending = Pending::PassVertigo;
-        } else {
-            g.run.as_mut().unwrap().access_lock = true;
-        }
-    }
-    if tag && g.run.as_ref().unwrap().pass_click.is_some() {
-        // The active Runner resolves Pichação before the Corp's tag.
-        current_mut(g).pending = Pending::PassTag;
-        return Ok(());
-    }
-    if tag && crate::identity::take_tag(g)? {
-        current_mut(g).pending = Pending::PassTag;
-    }
-    if swap {
-        if g.phase == Phase::RigChoice {
-            // The Runner resolves Sipa before the Corp chooses. Keep
-            // the matched reaction on the ice even if it changes server.
-            current_mut(g).pending = Pending::Printed(printed::Prompt::Swap);
-            return Ok(());
-        }
-        return ask(g, Pending::Printed(printed::Prompt::Swap));
-    }
-    Ok(())
-}
-
-pub(crate) fn after_sipa(g: &mut Game) -> Result<(), &'static str> {
-    g.phase = Phase::Movement;
-    if matches!(current(g).pending, Pending::Printed(printed::Prompt::Swap)) {
-        return ask(g, Pending::Printed(printed::Prompt::Swap));
-    }
-    Ok(())
-}
-
-pub(crate) fn after_pass_click(g: &mut Game) -> Result<(), &'static str> {
-    let Some(e) = g.run.as_ref().and_then(|r| r.encounter.as_ref()) else {
-        return Ok(());
-    };
-    if matches!(e.pending, Pending::PassVertigo) {
-        current_mut(g).pending = Pending::None;
-        if g.clicks[1] == 0 {
-            g.run.as_mut().unwrap().access_lock = true;
-        }
-    } else if matches!(e.pending, Pending::PassTag) && !crate::identity::take_tag(g)? {
-        current_mut(g).pending = Pending::None;
-    }
-    Ok(())
-}
-
-fn passed(g: &mut Game) {
     current_mut(g).pending = Pending::None;
     crate::breakers::pass_ice(g);
     g.run.as_mut().unwrap().passed_ice += 1;
     g.phase = Phase::Movement;
+    pass::begin(g, site)
 }
 
 // Brân installs inward for free. Hold original HQ/Archives and server
@@ -2182,40 +2106,26 @@ fn protected_ice(g: &Game) -> bool {
 fn trash_encountered(g: &mut Game, resume: Resume) -> Result<(), &'static str> {
     let site = current(g).site;
     let hostile = crate::run::installed_trash(g)?;
-    match current_mut(g).outer.take() {
-        Some(Outer::Priority(mut outer)) => {
-            // The run's position belongs to Konjin, not to the ice it
-            // selected. Only an inner removal on the same route shortens it.
-            let instance = outer.instance;
-            if g.servers
-                .get(outer.site)
-                .is_none_or(|p| p.instance != instance)
-            {
-                return Err("Missing interrupted installation");
-            }
-            outer.bonus -= crate::rig::hosts::modifier(g, outer.site);
-            let r = g.run.as_mut().unwrap();
-            // Live inputs fall back to the approached instance when the
-            // encounter slot is empty. The displaced window has no ice.
-            r.approached_ice = None;
-            if outer.site.0 == site.0 && site.2 < outer.site.2 {
-                outer.site.2 -= 1;
-                r.position = r.position.checked_sub(1).ok_or("Invalid Konjin position")?;
-            }
-            r.suspended_konjin = Some((instance, outer));
-        }
-        // Sisyphus re-encounters the passed copy. Nothing remains at its
-        // original address for later copies of the agenda to encounter.
-        Some(Outer::Movement(..))
-            if g.identity
-                .agendas
-                .sisyphus
-                .iter()
-                .any(|(_, used)| used.is_none()) =>
+    if let Some(Outer::Priority(mut outer)) = current_mut(g).outer.take() {
+        // The run's position belongs to Konjin, not to the ice it
+        // selected. Only an inner removal on the same route shortens it.
+        let instance = outer.instance;
+        if g.servers
+            .get(outer.site)
+            .is_none_or(|p| p.instance != instance)
         {
-            return Err("Unsupported ice removal during simultaneous Sisyphus reactions");
+            return Err("Missing interrupted installation");
         }
-        _ => {}
+        outer.bonus -= crate::rig::hosts::modifier(g, outer.site);
+        let r = g.run.as_mut().unwrap();
+        // Live inputs fall back to the approached instance when the
+        // encounter slot is empty. The displaced window has no ice.
+        r.approached_ice = None;
+        if outer.site.0 == site.0 && site.2 < outer.site.2 {
+            outer.site.2 -= 1;
+            r.position = r.position.checked_sub(1).ok_or("Invalid Konjin position")?;
+        }
+        r.suspended_konjin = Some((instance, outer));
     }
     outer_install(g, site.0, &[site.2]);
     g.run.as_mut().unwrap().vacated = true;
@@ -2265,6 +2175,11 @@ fn after_removal(g: &mut Game) -> Result<(), &'static str> {
     if let Some(replacement) = g.run.as_mut().unwrap().replacement_ice.take() {
         return replacement.pass(g);
     }
+    if crate::reactions::current(g, "passIce") {
+        // The repeated ice left play. Already matched agendas can still
+        // pay, but no other installation inherits the target.
+        return crate::reactions::resume(g);
+    }
     Ok(())
 }
 
@@ -2293,8 +2208,7 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
     }
     if matches!(current(g).pending, Pending::PassTag) {
         current_mut(g).pending = Pending::None;
-        g.phase = Phase::Movement;
-        return Ok(());
+        return crate::reactions::resume(g);
     }
     // The Cloud Eater end choice can still grant tags when every sub was
     // broken. In that case priority is already over.

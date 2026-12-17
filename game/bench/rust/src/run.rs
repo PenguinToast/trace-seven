@@ -61,7 +61,6 @@ pub struct Run {
     // A scored Transport Monopoly may prevent success in any paid run
     // window, even if the run ends before reaching the server.
     pub(crate) no_success: bool,
-    pub(crate) pass_click: Option<usize>,
     pub(crate) ended: bool,
     pub(crate) withdrawal: bool,
     pub(crate) shred_used: bool,
@@ -569,15 +568,6 @@ pub(crate) fn finish(g: &mut Game) {
     }
     g.reactions.end_run();
     if let Some(r) = &mut g.run {
-        if g.identity
-            .agendas
-            .sisyphus
-            .iter()
-            .any(|(_, used)| used.is_none())
-        {
-            r.interrupt = Some("Unsupported run end during simultaneous Sisyphus reactions");
-            return;
-        }
         match g.resolving.map(|id| card(id).id.as_str()) {
             Some("shred") if !r.successful && !r.withdrawal && !r.shred_used => {
                 // A Corp stop must resolve the reveal/trash decision first.

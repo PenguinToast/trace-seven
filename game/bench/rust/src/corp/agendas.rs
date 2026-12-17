@@ -13,7 +13,9 @@ pub(crate) struct State {
     pub(crate) lab: Vec<(usize, Option<&'static str>)>,
     // Physical score slots. None is matched but still waiting in the
     // current pass window, Some(serial) has resolved this turn.
-    pub(crate) sisyphus: Vec<(usize, Option<u32>)>,
+    // Only the per-copy turn limit lives here. The reaction stack owns
+    // the pending matches, including any interrupted by a re-encounter.
+    pub(crate) sisyphus: Vec<(usize, u32)>,
     pub(crate) stegodon: Vec<(usize, u32)>,
     // One counter per scored or stolen Next Big Thing. A spent copy stays
     // in the score area but cannot pay for the ability again.

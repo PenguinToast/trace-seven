@@ -824,3 +824,11 @@ For payments that need to interrupt an instruction, `credits::pay_then` finishes
 Run `node --experimental-strip-types bench/rust/breach_probe.ts --verify <exe>` and repeat for `forced_probe.ts`. E86 matched 10 of 24 breach scenarios and three of six forced encounters. E87b matched all 1,923 breach steps and 590 forced encounter steps, including the policy inputs. The forced cases cover Chisel and Capybara inside Konjin with an outer Zato left to resolve. A shared row classification now lets a selected Stick and Poke instruction survive removal of its ice, including a suspended damage reaction. The Thunderbolt granted row still stops explicitly.
 
 All 850 Rust tests, Clippy, the six original suites, 281 ordering scenarios and all 24,192 archived games passed. The TypeScript suite passed 195 tests including the next movement probes. The archive still exercises all 255 prior recoveries with exact policy inputs and no unsupported games or disagreements.
+
+### E88 · One pass window
+
+An unrezzed pass, a replacement, a bypass and a completed ordinary encounter all match `passIce` once. A forced encounter never increments the count. The same frame now orders hosted programs, unhosted cards, active ice and scored agendas. No-target listeners stay orderable, and payment or a repeated encounter can change what another copy can do. Sisyphus retains only its per-copy turn limit outside the frame. After moving ice, follow the same installation to its new site. After removal, do not let a replacement inherit the old encounter.
+
+Run `node --experimental-strip-types bench/rust/pass_probe.ts --verify <exe>`. On 16 legal scenarios the old build stopped on eight and silently diverged on two. Congratulations paid before the active Runner could decide on Pichação, and a grip too small for Phonêutria's tag incorrectly removed a Corp ordering choice. E88 matched all 1,151 actions and tensors including both orders of physical copies, Sipa's swap before Tatu-Bola, a click recovered before Vertigo, and two forced encounters paid from different sources.
+
+All 850 Rust tests, Clippy, the six original suites, 297 ordering scenarios and the 24,192 archived games passed. The 195 TypeScript tests and all 12 languages were verified with the E87 probes.

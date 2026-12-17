@@ -152,33 +152,11 @@ pub(super) fn nga(g: &mut Game, i: usize) {
     prompt(g, Choice::Nga(i));
 }
 
-/// Only the first fully broken outermost ice counts, even if the
-/// Runner installs Sipa later in the turn.
-pub(crate) fn outer_pass(g: &mut Game, simultaneous: bool) -> Result<(), &'static str> {
-    let r = g.run.as_ref().unwrap();
-    let e = r.encounter.as_ref().unwrap();
-    if e.broken.count_ones() != u32::from(e.count)
-        || !g
-            .servers
-            .iter()
-            .any(|s| s.id == e.site.0 && e.site.2 + 1 == s.ice.len())
-        || g.rig.outer_broken.replace(g.serial) == Some(g.serial)
-        || g.servers.ice_count() < 2
-    {
-        return Ok(());
+pub(crate) fn outer_pass(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if g.servers.ice_count() < 2 {
+        return crate::reactions::resume(g);
     }
-    let mut cards = g
-        .rig
-        .pieces
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| card(p.id).id == "sipa");
-    if let Some((i, _)) = cards.next() {
-        if cards.next().is_some() || simultaneous || r.pass_click.is_some() {
-            return Err("Unsupported simultaneous Sipa pass triggers");
-        }
-        prompt(g, Choice::Sipa(i));
-    }
+    prompt(g, Choice::Sipa(a.rig.ok_or("Missing Sipa")?));
     Ok(())
 }
 
@@ -402,7 +380,7 @@ impl Choice {
                     crate::approach::swap_ice(g, current, site);
                     g.run.as_mut().unwrap().encounter.as_mut().unwrap().site = site;
                 }
-                return crate::encounter::after_sipa(g);
+                return crate::reactions::resume(g);
             }
             Self::Cookbook(_) => {
                 if a.answer == Some(true)

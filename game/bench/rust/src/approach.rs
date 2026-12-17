@@ -402,7 +402,9 @@ pub(crate) fn rez_focus(g: &Game) -> Value {
     if let Some(source) = g.servers.barrier_source {
         return barrier::focus(g, source);
     }
-    if let Some(slot) = g.run.as_ref().and_then(|r| r.pass_click) {
+    if crate::reactions::current(g, "passIce")
+        && let Some(slot) = crate::reactions::running_rig(g)
+    {
         return crate::rig::credits::installed_focus(g, slot);
     }
     if g.servers.mic.is_some() {
@@ -475,7 +477,7 @@ pub(crate) fn rez_options(g: &Game, out: &mut Vec<Action>) {
     if let Some(p) = brasilia::prompt(g) {
         return p.options(g, out);
     }
-    if g.run.as_ref().is_some_and(|r| r.pass_click.is_some()) {
+    if crate::reactions::current(g, "passIce") {
         out.extend([true, false].map(|answer| Action {
             kind: "choice",
             answer: Some(answer),
@@ -632,16 +634,16 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if let Some(p) = brasilia::prompt(g) {
         return p.resolve(g, a);
     }
-    if let Some(slot) = g.run.as_mut().and_then(|r| r.pass_click.take()) {
-        if a.answer == Some(true) {
+    if crate::reactions::current(g, "passIce") {
+        let slot = crate::reactions::running_rig(g).ok_or("Missing pass source")?;
+        if a.answer.ok_or("Missing click decision")? {
             g.clicks[1] += 1;
             if g.rig.run_click.replace(g.serial) == Some(g.serial) {
                 let id = crate::rig::remove_source(g, slot);
                 g.deal.runner.hand.push(id);
             }
         }
-        g.phase = Phase::Movement;
-        return crate::encounter::after_pass_click(g);
+        return crate::reactions::resume(g);
     }
     if let Some(resume) = g.servers.mic.take() {
         if a.mode == Some("spend") {
@@ -895,26 +897,6 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
     });
 }
 
-/// Both unrezzed passes and completed encounters can trigger Pichação.
-/// The first click gained during any run this turn keeps the program in play.
-pub(crate) fn pass_click(g: &mut Game, site: Site, simultaneous: bool) -> Result<(), &'static str> {
-    let mut targets = g
-        .rig
-        .pieces
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| p.host == Some(site) && card(p.id).id == "pichacao");
-    if let Some((i, _)) = targets.next() {
-        if simultaneous || targets.next().is_some() {
-            return Err("Unsupported simultaneous Pichacao pass triggers");
-        }
-        g.run.as_mut().unwrap().pass_click = Some(i);
-        g.side = Side::Runner;
-        g.phase = Phase::IceRez;
-    }
-    Ok(())
-}
-
 fn liability(g: &Game, site: Site) -> bool {
     matches!(
         card(g.servers.get(site).unwrap().id).id.as_str(),
@@ -1009,7 +991,7 @@ pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
         g.side = Side::Runner;
         g.passed = false;
         g.phase = Phase::Movement;
-        pass_click(g, site, false)?;
+        crate::encounter::pass::begin(g, site)?;
     } else {
         start(g);
     }

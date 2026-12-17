@@ -193,7 +193,7 @@ pub struct Rig {
     companion: Option<u32>,
     first_success: Option<u32>,
     ryo_at: Option<u32>,
-    outer_broken: Option<u32>,
+    pub(crate) outer_broken: Option<u32>,
     pub(crate) weak_broken: Option<u32>,
     mark_ended: Option<u32>,
     mark_success: Option<u32>,

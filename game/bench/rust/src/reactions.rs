@@ -473,7 +473,7 @@ impl Stack {
         self.0.retain(|f| {
             !matches!(
                 f.window.event,
-                "runStart" | "approachIce" | "approachServer" | "encounter"
+                "runStart" | "approachIce" | "approachServer" | "encounter" | "passIce"
             )
         });
     }
@@ -766,7 +766,7 @@ fn dispatch(g: &mut Game, mut frame: Frame) -> Result {
     let w = &mut frame.window;
     if matches!(
         w.event,
-        "runStart" | "approachIce" | "approachServer" | "encounter"
+        "runStart" | "approachIce" | "approachServer" | "encounter" | "passIce"
     ) && g.run.as_ref().is_some_and(|r| r.ended || r.redirected)
     {
         w.pending.clear();

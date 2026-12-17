@@ -1395,20 +1395,21 @@ impl AfterSwap {
         }
     }
 
-    fn resume(self, g: &mut Game) {
+    fn resume(self, g: &mut Game) -> Result<(), &'static str> {
         g.side = Side::Runner;
         match self {
             Self::Mitra => g.phase = Phase::ApproachIce,
             Self::Tatu => {
                 // The credit gain follows the installation.
                 g.credits[0] += 4;
-                g.phase = Phase::Movement;
+                return crate::reactions::resume(g);
             }
             Self::Yagi(p) => {
                 g.servers.prompt = Some(p);
                 g.phase = Phase::RootChoice;
             }
         }
+        Ok(())
     }
 }
 
@@ -1425,13 +1426,12 @@ pub(crate) fn after_swap(g: &mut Game, site: Site, next: AfterSwap) -> Result<()
             return Ok(());
         }
     }
-    next.resume(g);
-    Ok(())
+    next.resume(g)
 }
 
 fn resume_teia(g: &mut Game) -> Result<(), &'static str> {
     if let Some(next) = g.servers.after_swap.take() {
-        next.resume(g);
+        next.resume(g)?;
     } else {
         g.phase = Phase::Response;
         if crate::corp::agendas::hybrid_install(g) {
