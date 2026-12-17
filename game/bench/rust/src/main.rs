@@ -14,6 +14,8 @@ mod vector;
 
 #[derive(Deserialize)]
 struct Workload {
+    #[serde(default)]
+    forced_passes: bool,
     games: usize,
     warmup: usize,
     seed: String,

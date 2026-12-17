@@ -38,8 +38,9 @@ def read(pipe, size):
 
 
 class Driver:
-    def __init__(self, process, jobs, width):
+    def __init__(self, process, jobs, width, forced_passes=False):
         self.process, self.jobs, self.width = process, jobs, width
+        self.forced_passes = forced_passes
         self.started, self.remaining = 0, [len(jobs)]
         self.active, self.pending = set(), []
         self.trace = [[] for _ in jobs]
@@ -49,7 +50,7 @@ class Driver:
             raise RuntimeError('Out-of-order policy frame')
         source = self.process.stdout
         magic, size, n, done = HEADER.unpack(read(source, HEADER.size))
-        if (magic != 0x37545001 or size > 2**29 or done > len(self.active)
+        if (magic != 0x37545001 + self.forced_passes or size > 2**29 or done > len(self.active)
                 or n != min(self.width, self.remaining[0] - done)):
             raise ValueError('Invalid manual policy header')
         buf = read(source, size)
@@ -57,11 +58,17 @@ class Driver:
         for _ in range(done):
             deal, side, steps = END.unpack_from(buf, offset)
             offset += END.size
-            if deal not in self.active or side > 1 or len(self.trace[deal]) != steps:
+            passes = 0
+            if self.forced_passes:
+                passes = int.from_bytes(buf[offset:offset+4], 'little')
+                offset += 4
+            if deal not in self.active or side > 1 or len(self.trace[deal]) + passes != steps or steps > 6000:
                 raise ValueError('Invalid terminal or incomplete episode')
             self.active.remove(deal)
             self.remaining[0] -= 1
             results.append(dict(i=deal, winner=SEATS[side], steps=steps))
+            if self.forced_passes:
+                results[-1]['forced_passes'] = passes
         seen = set()
         for _ in range(n):
             deal, count = ROW.unpack_from(buf, offset)
@@ -120,7 +127,7 @@ class Manual:
         cmd = ([*command[:-1], SCRIPT, self.workload] if self.reference else
                [self.exe, 'policy', self.workload])
         with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
-            driver = Driver(proc, jobs, self.spec['parallel'])
+            driver = Driver(proc, jobs, self.spec['parallel'], self.spec['forced_passes'])
             try:
                 yield driver
                 if driver.remaining[0] or driver.pending:
@@ -134,15 +141,15 @@ class Manual:
                     proc.kill()
 
 
-def manual_schema(runtime):
-    return dict(schema(2, runtime), profile=PROFILE)
+def manual_schema(runtime, forced_passes):
+    return dict(schema(2, runtime), profile=PROFILE + ('-pass' if forced_passes else ''))
 
 
 def initialize(args, spec, device):
     if not args.checkpoint:
         return Policy(spec, width=args.width, depth=args.depth, mechanics=True).to(device), True
     version = torch.load(args.checkpoint, map_location='cpu', weights_only=True, mmap=True)['schema']
-    if version != spec and not (args.transfer and dict(version, profile=PROFILE) == spec
+    if version != spec and not (args.transfer and dict(version, profile=spec['profile']) == spec
                                 and 'profile' not in version):
         raise ValueError('Use --transfer for initialization from a full v2 policy')
     model, state = load(args.checkpoint, version, device)
@@ -162,7 +169,7 @@ def run(args):
     if args.bf16 and device.type != 'cuda':
         raise ValueError('Use CUDA for bfloat16')
     rng = np.random.default_rng(args.seed)
-    spec = manual_schema(args.runtime)
+    spec = manual_schema(args.runtime, args.forced_passes)
     model, teacher_free = initialize(args, spec, device)
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, fused=device.type == 'cuda')
     graphs = {'net': RolloutGraphs(model, args.bf16)} if args.cuda_graphs else None
@@ -170,7 +177,8 @@ def run(args):
     args.output.mkdir(parents=True, exist_ok=False)
     (args.output / 'args.json').write_text(json.dumps(vars(args), default=str), encoding='utf8')
     for i in range(args.iterations):
-        info = dict(source, seed=source['seed'] if i == 0 else f"{source['seed']}/epoch-{i}")
+        info = dict(source, forced_passes=args.forced_passes,
+                    seed=source['seed'] if i == 0 else f"{source['seed']}/epoch-{i}")
         info.pop('result', None)
         file = args.output / f'{i:04d}.json'
         file.write_text(json.dumps(info), encoding='utf8')
@@ -196,13 +204,14 @@ def run(args):
         if len(sequences) != 2 * len(jobs):
             raise RuntimeError('Missing one or more seat trajectories')
         print(json.dumps(dict(iteration=i, teacher_free=teacher_free, rollout_sha256=digest.hexdigest(),
+                              forced_passes=sum(r.get('forced_passes', 0) for r in results),
                               games=len(results), corp_wins=sum(r['winner']=='corp' for r in results),
                               decisions=decisions, decisions_per_second=decisions/elapsed)), flush=True)
         for _ in range(args.epochs):
             print(json.dumps(dict(ppo=epoch(model, opt, sequences, args, rng, rl=True))), flush=True)
         if args.epochs:
             save(args.output / f'{i:04d}.pt', model, opt, (i+1)*args.epochs, teacher_free=teacher_free,
-                 games=(i+1)*len(results), profile=PROFILE, source=str(args.checkpoint))
+                 games=(i+1)*len(results), profile=spec['profile'], source=str(args.checkpoint))
         print(json.dumps(dict(total_s=perf_counter()-start, decisions_s=decisions/(perf_counter()-start))), flush=True)
 
 
@@ -213,6 +222,8 @@ if __name__ == '__main__':
     p.add_argument('--exe', type=Path, default=SCRIPT.parent / 'target' / 'release' / ('trace7-sim.exe' if os.name == 'nt' else 'trace7-sim'))
     p.add_argument('--runtime', default='node')
     p.add_argument('--reference', action='store_true')
+    p.add_argument('--forced-passes', action='store_true',
+                   help='Resolve forced Continue windows without an inference step')
     p.add_argument('--checkpoint', type=Path)
     p.add_argument('--transfer', action='store_true')
     p.add_argument('--seed', type=int, default=17)

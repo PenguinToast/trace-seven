@@ -17,6 +17,53 @@ fn lists() -> [Deck; 2] {
     ]
 }
 
+#[test]
+fn forced_passes_preserve_every_choice_and_terminal() {
+    let play = |forced_passes| {
+        let spec = Workload {
+            forced_passes,
+            games: 1,
+            parallel: 1,
+            seed: "pass".into(),
+        };
+        let mut wire = Vec::new();
+        let actions = [0u8; 4 * 6000];
+        policy::stream(&spec, &[lists()], &actions[..], &mut wire).unwrap();
+        let mut frames = wire.as_slice();
+        let mut menus = Vec::new();
+        let mut passes = 0;
+        let number = |b: &[u8]| u32::from_le_bytes(b[..4].try_into().unwrap()) as usize;
+        loop {
+            assert_eq!(number(frames), 0x37545001 + forced_passes as usize);
+            if number(&frames[12..]) == 1 {
+                assert_eq!(number(&frames[8..]), 0);
+                if forced_passes {
+                    passes = number(&frames[28..]);
+                }
+                let steps = number(&frames[24..]);
+                assert_eq!(steps, passes + menus.len());
+                assert!(passes > 0);
+                return (menus, passes, number(&frames[20..]), steps);
+            }
+            assert_eq!(number(&frames[8..]), 1);
+            let data = &frames[24..];
+            let word = |i: usize| i16::from_le_bytes(data[i * 2..i * 2 + 2].try_into().unwrap());
+            let start = 52 + word(0) as usize * 32;
+            let n = word(1) as usize;
+            if n == 1 && word(start + 1) == 12 {
+                assert!(!forced_passes);
+                passes += 1;
+            } else {
+                // Previous action is deliberately different. Compare the
+                // complete menu, including every source and target pointer.
+                menus.push((word(4), data[2 * start..2 * (start + 36 * n)].to_vec()));
+            }
+            frames = &frames[16 + number(&frames[4..])..];
+        }
+    };
+    assert_eq!(play(false), play(true));
+}
+
 fn action(lists: &[Deck; 2], seat: Side) -> Game {
     let mut g = Game::new("tensor", &lists[0], &lists[1]).unwrap();
     // Keep, pass, click for credits and discard the first card if over limit.
@@ -210,6 +257,7 @@ fn stack_search_shows_choices_without_exposing_their_private_stack_slots() {
 // Exercise the binary's stream over in-memory pipes. These are the only
 // workload fields it reads once the registered pairs have been validated.
 struct Workload {
+    forced_passes: bool,
     games: usize,
     parallel: usize,
     seed: String,
@@ -221,6 +269,7 @@ mod policy;
 #[test]
 fn policy_memory_is_private_to_each_seat_and_resets_when_a_slot_is_reused() {
     let spec = Workload {
+        forced_passes: false,
         games: 3,
         parallel: 2,
         seed: "history".into(),
