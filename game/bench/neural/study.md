@@ -1201,3 +1201,18 @@ The side investigation used provisional game lengths to estimate how often the G
 | 3,456 | 5,582 | 5,050 | 286.9 |
 
 At depth 432, raising the slot cap to 432 saves only 127 calls across both lanes. More slots than queued games give no additional capacity. Reducing the number of launches need not save time when padding, memory bandwidth or the simulator are the limiting factor. Test the scheduler first with frozen weights. Joining distinct PPO rounds into a single on-policy rollout would change how many times the actor updates.
+
+### Separating installation age and public run history
+
+History-split-a replayed frozen 131,072-game policies on 144 fresh development openings with the TypeScript rules engine on CPU. The four columns below keep weights fixed. They provide the original compact 5 observations, only the observed age of each root, only this turn's per-server visits and run results, and both additions (compact 6). Each arm faced Medium, Guarded, the frozen 49,152 Imitation and Hard. The fixed Hard Runner control won 286/432 against the first three and 56/144 against Hard Corp. All 5,184 games finished.
+
+| Runner and opponents | Original | Age | Runs | Both | Both minus original, pp [paired 95%] |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scratch vs first three /432 | 161 | 157 | 149 | 165 | +0.9 [−4.1, +6.0] |
+| Scratch vs Hard /144 | 31 | 26 | 30 | 30 | −0.7 [−8.8, +7.4] |
+| Imitation vs first three /432 | 176 | 183 | 188 | 211 | +8.1 [+2.7, +13.5] |
+| Imitation vs Hard /144 | 32 | 35 | 41 | 42 | +6.9 [−1.2, +15.1] |
+
+Imitation gained six against Medium, 26 against Guarded and three against Past. Its losses on points fell from 225 to 188 while flatlines rose from 31 to 33. Against Hard the direction reversed from the earlier 72-opening trial. The interaction between age and run fields was +3.7 pp [−2.1, +9.5] on the first three. These exploratory intervals leave room for substantial opponent effects. Reproduce with `history_split.py summary .neural/history-split-a`.
+
+Native-c will use the combined history for both lineages, fresh training prefix `native-c` and development prefix `native-c-development`. Keep eight separate 432-game updates, 384 slots, the two original rates, two PPO epochs and a fresh independent rules audit on every game. Repeat the first two updates in each lane with dense observation transfer as a packing control. Compare playing strength to the original weights with that same observation profile. A comparison across native-b and native-c would mix registration seeds, simulator changes and history features.

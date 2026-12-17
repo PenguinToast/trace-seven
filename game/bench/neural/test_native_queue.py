@@ -1,15 +1,104 @@
 """Scheduling must never substitute or reorder a deal's recorded choices."""
+from contextlib import contextmanager
+import hashlib
+from io import BytesIO
 import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import numpy as np
+import torch
 
-from native_queue import Deal, canonical, differences, dispatch, plan_queues
+from ceiling import Frames
+from model import Policy
+from native import Driver, END, HEADER, POLICY_MAGIC, ROW
+from native_forward import Forward
+from native_queue import Deal, WidthSample, canonical, differences, dispatch, execute, plan_queues
+from test_native_forward import SPEC, request
 
 
 class NativeQueueTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        torch.set_num_threads(1)
+        cls.model = Policy(SPEC, width=16, depth=1).eval()
+
+    def test_ceiling_represents_full_and_drain_frames_and_weights_total_elapsed_time(self):
+        # The sample is necessarily unbalanced, whereas the actual replay
+        # has exactly half thin frames. Both rates should be recoverable.
+        sizes = [9]*5 + [1]*5
+        sample = WidthSample(Frames(self.model, None, count=3), sizes)
+        self.assertEqual(sample.indices, WidthSample(Frames(self.model, None, count=3), sizes).indices)
+        self.assertEqual(len(sample.indices), 3)
+        self.assertEqual({sizes[i] for i in sample.indices}, {1, 9})
+        for n in sizes:
+            sample.observe([request(j, 'runner', 3, 2) for j in range(n)])
+        with patch('ceiling._time', return_value=[250., 750.]):
+            report = sample.measure(2)
+        self.assertEqual(report['sampled_indices'], sorted(sample.indices))
+        self.assertEqual((report['seen_frames'], report['seen_rows'], report['mean_rows']), (10, 50, 5))
+        rows = sum(sizes[i] for i in sample.indices)
+        self.assertEqual((report['frames'], report['rows'], report['sample_mean_rows']), (3, rows, rows/3))
+        self.assertEqual(report['rows_s'], rows*2)
+        self.assertEqual(report['estimated_rows_s'], 30.)
+        json.dumps(report, allow_nan=False)
+
+    def test_ceiling_requires_exact_dispatch_and_keeps_short_replays_intact(self):
+        sample = WidthSample(Frames(self.model, None, count=10), [1, 2])
+        self.assertEqual(sample.indices, {0, 1})
+        with self.assertRaisesRegex(ValueError, 'width'):
+            sample.observe([None, None])
+        sample.observe([request(0, 'corp', 2, 2)])
+        with self.assertRaisesRegex(ValueError, 'Incomplete'):
+            sample.measure(1)
+
+    def test_dense_retires_both_seats_without_evicting_the_other_cohort(self):
+        # Two overlapping queues each refill one slot after a two-seat
+        # deal, then close with a final single-seat terminal packet.
+        data = [request(i, side, 3, 2)['row'] for i, side in
+                [(0, 'corp'), (0, 'runner'), (1, 'runner')]]
+        stream = bytearray()
+        evidence = []
+        for i, rows in enumerate([data[:2], data[2:]]):
+            digest = hashlib.sha256()
+            for j, row in enumerate(rows):
+                done = int(i == 1 and j == 0)
+                body = END.pack(0, 0, 2) + bytes(4) if done else b''
+                body += ROW.pack(i, len(row)//2) + row
+                stream += HEADER.pack(POLICY_MAGIC + 15, len(body), 1, done) + body
+                digest.update(len(row).to_bytes(4, 'little') + row + bytes(4))
+            evidence.append(dict(deal=i, winner='corp', steps=len(rows), passes=0, digest=digest.hexdigest()))
+        stream += HEADER.pack(POLICY_MAGIC + 15, END.size + 4, 0, 1) + END.pack(1, 0, 1) + bytes(4)
+
+        @contextmanager
+        def actor(exe, job, threads):
+            sim = Driver(SimpleNamespace(stdout=BytesIO(stream), stdin=BytesIO()),
+                         [dict(corp='net', runner='net')]*2, 1, forced_passes=True,
+                         shadow=True, live_ice=True, subroutines=True, captions=True)
+            sim.monitor = sim.cpu = None
+            yield sim
+
+        deals = [Deal(str(i), [], [0]*e['steps'], e) for i, e in enumerate(evidence*2)]
+        dense = Forward(self.model, None, len(deals))
+        packed = Forward(self.model, None, len(deals), optimized=True)
+        before = []
+        run = dense.run
+
+        def inspect(batch):
+            before.append(set(dense._memory))
+            return run(batch)
+
+        with tempfile.TemporaryDirectory() as d, patch('native_queue.actor', actor), patch.object(dense, 'run', inspect):
+            queues = plan_queues(Path(d), deals, 2, 1)
+            a, _ = execute(queues, '', 2, 2, dense)
+            b, _ = execute(queues, '', 2, 2, packed)
+        self.assertEqual(before[-2:], [{4, 5}, {3}])
+        self.assertFalse(dense._memory)
+        self.assertEqual(a['scores'], b['scores'])
+
     def test_simultaneous_refills_and_final_long_game(self):
         self.assertEqual(dispatch([2, 2, 1, 5, 1], 2), [2, 2, 2, 2, 1, 1, 1])
         self.assertEqual(dispatch([3, 1, 4], 8), [3, 2, 2, 1])

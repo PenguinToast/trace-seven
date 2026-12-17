@@ -1,13 +1,20 @@
-"""CPU checks for the two frozen rollout paths, including nonconsecutive seats."""
+"""CPU checks for frozen and recorded rollouts, including nonconsecutive seats."""
+from io import BytesIO
+import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import Mock, patch
 
 import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from arena import play
+from learning import Sequence, credit
 from model import Policy, batch_rows
+from native import END, HEADER, ROW, POLICY_LIMIT, POLICY_MAGIC, Manual
+from native_audit import replace_games
 from native_forward import Forward
 
 
@@ -28,6 +35,42 @@ def request(i, side, b, a):
     moves[-1, [0, 2, 3, 35]] = (2, 1, b, -5)
     row[-b:] = -1
     return dict(i=i, side=side, row=row.tobytes())
+
+
+def manual(net, packed, frames, *, retry=False, record_menu=False):
+    """Drive the real binary reader with scripted native and TS responses."""
+    profile = net.spec['profile']
+    version = int(profile.split('-')[2])
+    forced = profile.endswith('-pass')
+    ids = [1] if retry else [0, 1, 2]
+    jobs = [dict(index=i, corp='net', runner='net') for i in ids]
+    settings = dict(seed='sampled', parallel=min(2, len(ids)), maxSteps=POLICY_LIMIT)
+    spec = dict(settings, games=len(ids), live_ice=True, subroutines=True, captions=True,
+                run_history=version >= 6, corp_text=version >= 7, forced_passes=forced)
+    if retry:
+        spec['ordinals'] = ids
+    file = Mock()
+    file.read_bytes.return_value = json.dumps(spec).encode()
+    sim = Manual(file, 'unused', reference=retry, shadow=not retry, retry=ids if retry else None)
+    magic = POLICY_MAGIC + 4 * (version - 2) + 2 * (not retry) + forced
+    stream = bytearray()
+    for rows, terminals in frames:
+        body = bytearray()
+        for i, winner, length in terminals:
+            body += END.pack(i, winner, length + forced)
+            if forced:
+                body += (1).to_bytes(4, 'little')
+        for i, side, b, a in rows:
+            data = request(ids[i], side, b, a)['row']
+            body += ROW.pack(i, len(data)//2) + data
+        stream += HEADER.pack(magic, len(body), len(rows), len(terminals)) + body
+    with patch('native.subprocess.Popen') as launch:
+        process = launch.return_value.__enter__.return_value
+        process.stdout, process.stdin = BytesIO(stream), BytesIO()
+        process.wait.return_value = 0
+        result, trajectories = play(settings, jobs, {'net': net}, sample=True, record=True,
+                                    simulator=sim, record_menu=record_menu, packed_rollout=packed)
+    return result, trajectories, sim
 
 
 class NativeForwardTest(unittest.TestCase):
@@ -110,6 +153,73 @@ class NativeForwardTest(unittest.TestCase):
             for bad in ([], [item, item], [dict(item, i=-1)], [dict(item, i=2)]):
                 self.assertRaises(ValueError, forward.run, bad)
             self.assertEqual(forward.upload_bytes, 0)
+
+    def test_recorded_choices_history_credit_and_recovery_are_identical(self):
+        # Game 1 retires with both seats already in memory. A replacement
+        # enters the vacated lane. TS later restarts game 1 as local game 0.
+        primary = [
+            ([(0, 'corp', 3, 1), (1, 'runner', 8, 4)], []),
+            ([(1, 'corp', 3, 7), (0, 'runner', 4, 2)], []),
+            ([(0, 'corp', 7, 4), (1, 'runner', 6, 5)], []),
+            ([(2, 'corp', 2, 3), (0, 'runner', 6, 7)], [(1, 2, 3)]),
+            ([(2, 'runner', 4, 1)], [(0, 0, 4)]),
+            ([(2, 'runner', 3, 2)], []),
+            ([], [(2, 1, 3)]),
+        ]
+        recovery = [
+            ([(0, 'runner', 8, 4)], []),
+            ([(0, 'corp', 3, 7)], []),
+            ([(0, 'runner', 6, 5)], []),
+            ([(0, 'corp', 4, 2)], []),
+            ([], [(0, 1, 4)]),
+        ]
+        for profile in ('manual-compact-5-pass', 'manual-compact-6', 'manual-compact-7'):
+            net = Policy(dict(SPEC, profile=profile), width=16, depth=1)
+            keep_menu = profile.endswith('7')
+            for packed in (False, True):
+                results, kept, sim = manual(net, packed, primary, record_menu=keep_menu)
+                self.assertTrue(net.training)
+                self.assertEqual([t.job for t in kept], [0, 0, 2, 2])
+                replay = manual(net, packed, recovery, retry=True, record_menu=keep_menu)
+                self.assertEqual(sim.trace[1], replay[2].trace[0][:3])
+                merged = replace_games(results, kept, sim, *replay)
+                observed = []
+                for seat, t in enumerate(merged):
+                    result = 1 if results[seat//2]['winner'] == ('corp', 'runner')[seat%2] else -1
+                    self.assertEqual([r[0][3] for r in t], [0] * (len(t)-1) + [result])
+                    self.assertFalse(t[0][3].any())
+                    if len(t) > 1:
+                        self.assertTrue(t[1][3].any())
+                    for row, logp, value, hidden, *menu in t:
+                        self.assertTrue((row[-int(row[0]):] == -1).all())
+                        self.assertEqual(row[4], seat % 2)
+                        if keep_menu:
+                            self.assertEqual(menu[0][row[2]], logp)
+                        observed.append((row.tobytes(), logp, value, hidden.tobytes(),
+                                         menu[0].tobytes() if menu else None))
+                    seq = Sequence([r[0] for r in t], result, [r[1:] for r in t])
+                    credit(seq, .8, .95)
+                    observed.append((seq.returns.tobytes(), seq.advantages.tobytes()))
+                current = results, sim.trace, sim.digests, observed
+                if packed:
+                    self.assertEqual(current, dense)
+                else:
+                    dense = current
+
+    def test_packed_path_rejects_evaluation_other_pilots_and_incompatible_profiles(self):
+        sim = Mock()
+        sim.spec = dict(captions=True, run_history=True, corp_text=True)
+        job = dict(index=0, corp='net', runner='net')
+        config = dict(seed='test', parallel=1, maxSteps=POLICY_LIMIT)
+        for changes in (dict(record=False), dict(sample=False), dict(networks={'net': self.net, 'past': self.net}),
+                        dict(jobs=[dict(job, runner='hard')]), dict(config=dict(config, search=1)),
+                        dict(simulator=Mock(spec_set=[]))):
+            args = dict(config=config, jobs=[job], networks={'net': self.net}, sample=True,
+                        record=True, simulator=sim, packed_rollout=True)
+            self.assertRaises(ValueError, play, **{**args, **changes})
+        sim.spec['corp_text'] = False
+        with self.assertRaisesRegex(ValueError, 'compact'):
+            play(config, [job], {'net': self.net}, sample=True, record=True, simulator=sim, packed_rollout=True)
 
 
 if __name__ == '__main__':

@@ -1,4 +1,4 @@
-"""Frozen, single-policy inference for validated native driver frames."""
+"""Single-policy inference for validated native driver frames."""
 from struct import Struct
 from time import perf_counter
 
@@ -76,7 +76,13 @@ class Forward:
         return inputs, index
 
     @torch.inference_mode()
-    def run(self, batch):
+    def step(self, batch, *, bf16):
+        """Advance one frame and expose logits, values and *pre-action* history.
+
+        The fourth return value is the packing boundary on perf_counter.
+        Read scores back before stepping again. The same host staging and
+        CUDA graph buffers are reused by the next batch.
+        """
         start = perf_counter()
         if not batch:
             raise ValueError('Expected a nonempty native batch')
@@ -94,12 +100,17 @@ class Forward:
         self.shape = len(batch), inputs[1].size(1), inputs[2].size(1)
         ready = perf_counter()
         self.pack_s += ready - start
-        with torch.autocast(self.model.device.type, dtype=torch.bfloat16, enabled=self.graphs is not None):
+        with torch.autocast(self.model.device.type, dtype=torch.bfloat16, enabled=bf16):
             logits, value, _, after = (self.graphs or self.model)(*inputs, hidden=hidden)
         if self.optimized:
             self._history.index_copy_(0, index, after)
         else:
             self._memory.update(zip(slots, after.unbind(), strict=True))
+        return logits, value, hidden, ready
+
+    @torch.inference_mode()
+    def run(self, batch):
+        logits, value, _, ready = self.step(batch, bf16=self.graphs is not None)
         # The blocking copy also makes the host staging area safe to reuse.
         scores = torch.cat((logits.float(), value[:, None]), dim=1).cpu().numpy()
         self.forward_s += perf_counter() - ready
