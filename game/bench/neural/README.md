@@ -334,3 +334,18 @@ python -B bench/neural/frame_pack.py .neural/native-c2/scratch/0000.json --exe E
 ```
 
 Only load a trusted build. This CPU benchmark samples frames by batch size from verified fixed-action replays, checks every staged byte, history address and tensor against `Forward._pack`, then alternates the timing order. Rust consumes the original binary body with an explicit mapping from local to original game numbers. The staging buffer contains per-seat history addresses and padded visible features. All views expire on the next call. The learner still uses its original packer.
+
+### Matching compact students with and without run history
+
+Use the same accepted first native-c2 round and the same full ancestor to fit each student in a lane. Give each job a new directory. The following commands run on CPU.
+
+```sh
+for lane in scratch imitation
+do
+  python -B bench/neural/distill.py .neural/native-c2/$lane .neural/distill-history-v6/$lane --checkpoint .neural/long-e/$lane-131072.pt --audited-initial --forced-passes --run-history --games 432 --validation 72 --spread-validation --epochs 2 --deals 0 --runtime BUN
+  python -B bench/neural/distill.py .neural/native-c2/$lane .neural/distill-history-v5/$lane --checkpoint .neural/long-e/$lane-131072.pt --audited-initial --forced-passes --captions --games 432 --validation 72 --spread-validation --epochs 2 --deals 0 --runtime BUN
+done
+python -B bench/neural/distill_trial.py .neural/distill-history-v6 .neural/distill-history-eval --without-history .neural/distill-history-v5 --scratch .neural/long-e/scratch-131072.pt --imitation .neural/long-e/imitation-131072.pt --past .neural/long-d/imitation-049152.pt --deals distill-history-development --games 144 --workers 3 --parallel 72 --runtime BUN
+```
+
+The comparison requires matching schedule, experiment, parent game count, source observation profile, training simulator fingerprint, PyTorch version, split and fit parameters. Within each lane both variants must also use exactly the same action archive, including its recovered games. The fit checks the simulator again before saving. Freeze the source directory and runtime throughout. The evaluator holds ten panels on one development suite with one set of controls. It compares direct copies, students and full ancestors separately.
