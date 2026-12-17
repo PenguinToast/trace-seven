@@ -1,10 +1,10 @@
 /** Offline, seat-perspective positions. Nothing in this module takes a live
- * Match, a real seed, the opposing decklist, or a private input transcript. */
+ * Match, a real seed, or the other player's private observations. */
 import { remote } from '../shared.ts'
-import { cards, deckCopies, type Deck } from '../../catalog.ts'
+import { cards, deckCopies, decks, type Deck } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import type { Piece } from '../../engine/api.ts'
-import { removedCopy, type Puzzle, type Slot } from '../../puzzles/types.ts'
+import { openingSerial, removedCopy, type Puzzle, type Slot } from '../../puzzles/types.ts'
 import type { Action, Face, View } from '../../types.ts'
 import { corpDeal } from '../../heist/corp.ts'
 import { bossFor, divisions, factionFor, factionKeys, lineups, type CorpKey, type IceClass } from '../../heist/plans.ts'
@@ -15,6 +15,7 @@ import { registry } from '../../registry.ts'
 import { runnerLists, runnerPools, sparLists, visibleGear } from './priors.ts'
 import type { Context } from '../context.ts'
 import type { Memory } from '../memory.ts'
+import type { OpponentList } from '../opponent.ts'
 
 const classes: IceClass[] = ['barrier', 'code gate', 'sentry']
 
@@ -61,6 +62,9 @@ function scenario(v: View, corp: CorpKey, commander: boolean, security?: Heist['
 }
 
 export type Evidence = {
+  // Explicitly supplied in offline open-list matches only. Heist and the
+  // historical sparring expert continue using their original public priors.
+  registered?: OpponentList
   // Seen during opening setup. The current rig may have changed since.
   gear?: string[]
   security?: Heist['security']
@@ -77,6 +81,7 @@ export function information(x: Context, evidence: Evidence = {}) {
   if (v.decision !== v.side || v.active !== v.side || v.phase !== 'action' || v.run || !v.decklist ||
       (h && (h.job !== 'hq' || (h.edition !== heistEdition && h.edition !== 15) || !h.systems)) || v.mission ||
       [...c.other, ...r.other].some(f => f.otherZone !== 'removed') || c.deckOrder || r.deckOrder) return
+  if (evidence.registered && (h || !c.identity.id || !r.identity.id || v.winner || !v.actions.length)) return
   const boss = (k: CorpKey) => bossFor({ corp: k, security: 4, edition: heistEdition })?.identity === c.identity.id
   const faction = factionFor(c.identity.id) ?? factionKeys.find(boss)
   if (h && !faction) return
@@ -88,7 +93,8 @@ export function information(x: Context, evidence: Evidence = {}) {
   const stolen = r.scored.filter(f => !owned.includes(f))
   const visible = [...r.hand, ...r.discard, ...r.other, ...rig, ...owned]
   const runnerIsUs = v.side === 'runner'
-  const pools = runnerPools(runnerIsUs ? [v.decklist] : runnerLists(v, evidence.gear ?? visibleGear(v)),
+  const pools = runnerPools(runnerIsUs ? [v.decklist] : evidence.registered ? [evidence.registered] :
+    runnerLists(v, evidence.gear ?? visibleGear(v)),
     visible, r.deck + r.hand.filter(f => !f.id).length)
   if (!pools.length) return
   const commander = !!(h && faction && boss(faction))
@@ -100,6 +106,7 @@ export function information(x: Context, evidence: Evidence = {}) {
   const hypotheses: string[][] = []
   const lists: Record<string, number>[] = []
   if (!runnerIsUs) lists.push(v.decklist)
+  else if (evidence.registered) lists.push(evidence.registered)
   else if (!scene || !faction || !h) lists.push(...sparLists(v, 'corp'))
   else {
     // At IV the visible commander replaces the raid identity. Keep every
@@ -123,7 +130,28 @@ export function information(x: Context, evidence: Evidence = {}) {
     hypotheses.push(pool)
   }
   if (!hypotheses.length) return
-  return { scene, hypotheses, pools, attached, rig, owned, stolen, evidence }
+  // Reserve disclosed cards before any zone draws from these pools. The
+  // transcript tracks distinct rival hand titles, and only R&D can have a
+  // remembered prefix, with gaps for filtered private looks.
+  const held: string[] = [], top: string[] = []
+  const revealed = x.m.revealed
+  if (evidence.registered && revealed?.side === v.side) {
+    const hand = (runnerIsUs ? c : r).hand
+    if (revealed.size !== c.deck || revealed.handSize !== hand.length) return
+    top.push(...revealed.top)
+    for (const id of new Set(revealed.hand)) if (!hand.some(f => f.id === id)) held.push(id)
+    if (held.length > hand.filter(f => !f.id).length || top.length > c.deck) return
+    function reserve(pool: string[], names: string[]) {
+      for (const id of names) if (id) {
+        const i = pool.indexOf(id)
+        if (i < 0) return false
+        pool.splice(i, 1)
+      }
+      return true
+    }
+    if (!reserve(hypotheses[0], top) || !reserve(runnerIsUs ? hypotheses[0] : pools[0], held)) return
+  }
+  return { scene, hypotheses, pools, attached, rig, owned, stolen, evidence, held, top }
 }
 
 type Information = NonNullable<ReturnType<typeof information>>
@@ -135,6 +163,7 @@ const counts = (ids: string[]) => {
 
 export function sample(x: Context, info: Information, index: number) {
   const { v } = x, c = v.corp, r = v.runner, h = v.heist
+  const open = !!info.evidence.registered
   const rand = generator(index, v.turn)
   const pool = shuffle([...info.hypotheses[Math.floor(rand() * info.hypotheses.length)]], rand)
   const ids = new Map<Face, string>()
@@ -148,24 +177,45 @@ export function sample(x: Context, info: Information, index: number) {
       if (!id) return
       ids.set(f, id)
     }
-    let occupied = s.root.some(f => f.id && cards[f.id].type !== 'upgrade')
-    const unknown = shuffle(s.root.filter(f => !f.id), rand)
+    if (open) for (const f of s.root) {
+      const known = info.evidence.guards?.get(f.uid)
+      if (!f.id && known) ids.set(f, known)
+    }
+    const shown = s.root.map(f => f.id ?? ids.get(f)).filter((id): id is string => !!id)
+    let occupied = shown.some(id => cards[id].type !== 'upgrade')
+    let region = open && shown.some(id => cards[id].subtypes.includes('region'))
+    const unknown = shuffle(s.root.filter(f => !f.id && !ids.has(f)), rand)
     const agenda = unknown.length && rand() < (info.evidence.remote?.(s) ?? x.agendaProbability(s))
     for (const f of unknown) {
       const allowed = (id: string) => {
         const t = cards[id].type
         if (registry[id]?.faceup) return false
+        if (region && cards[id].subtypes.includes('region')) return false
         if (info.evidence.remote && f.counters?.advancement && t !== 'agenda' && !registry[id]?.advanceable) return false
         return t === 'upgrade' || (remote(s) && !occupied && (t === 'asset' || t === 'agenda'))
       }
       const id = take(id => allowed(id) && (cards[id].type === 'agenda') === !!agenda) ?? take(allowed)
       if (!id) return
       if (cards[id].type !== 'upgrade') occupied = true
+      if (open && cards[id].subtypes.includes('region')) region = true
       ids.set(f, id)
     }
   }
   const hiddenHQ = c.hand.filter(f => !f.id)
-  if (info.evidence.hq !== undefined && hiddenHQ.length) {
+  function fillHand(hand: Face[], source: string[]) {
+    const dealt = [...info.held]
+    while (dealt.length < hand.length) {
+      const id = source.pop()
+      if (!id) return false
+      dealt.push(id)
+    }
+    shuffle(dealt, rand)
+    hand.forEach((f, i) => ids.set(f, dealt[i]))
+    return true
+  }
+  if (open && v.side === 'runner') {
+    if (!fillHand(hiddenHQ, pool)) return
+  } else if (info.evidence.hq !== undefined && hiddenHQ.length) {
     const wantAgenda = rand() < info.evidence.hq
     const deal: string[] = []
     for (let i = 0; i < hiddenHQ.length; i++) {
@@ -182,12 +232,16 @@ export function sample(x: Context, info: Information, index: number) {
     if (!id) return
     ids.set(f, id)
   }
+  info.top.forEach((id, i) => { if (id) pool.splice(i, 0, id) })
   if (pool.length !== c.deck) return
   const name = (f: Face) => f.id ?? ids.get(f)!
-  const slot = (f: Face): Slot => ({ id: name(f), rezzed: !!f.rezzed, counters: f.counters })
+  const slot = (f: Face): Slot => ({ id: name(f), rezzed: !!f.rezzed, counters: f.counters,
+    ...(open && f.installedThisTurn && { installed: openingSerial(v) }) })
   const choice = info.pools.length === 1 ? 0 : Math.floor(rand() * info.pools.length)
   const stack = shuffle([...info.pools[choice]], rand)
-  for (const f of r.hand) if (!f.id) {
+  if (open && v.side === 'corp') {
+    if (!fillHand(r.hand.filter(f => !f.id), stack)) return
+  } else for (const f of r.hand) if (!f.id) {
     const id = stack.pop()
     if (!id) return
     ids.set(f, id)
@@ -200,6 +254,15 @@ export function sample(x: Context, info: Information, index: number) {
   for (const s of h?.systems?.repeatTargets ?? []) flags['breach:' + s] = 1
   if (h?.systems?.corp.includes('afterimage')) flags.runs = Object.values(x.m.runs ?? {}).reduce((n, count) => n + count, 0)
   if (r.playedRunEvent) flags.playedRunEvent = 1
+  if (open) {
+    if (c.playedDouble) flags.double = 1
+    if (v.successfulRun) flags.success = 1
+    for (const server of v.servers) if (server.marked) flags['mark:' + server.id] = 1
+    if (v.side === 'runner') {
+      flags.runs = Math.max(flags.success ?? 0, Object.values(x.m.runs ?? {}).reduce((n, count) => n + count, 0))
+      for (const id of Object.keys(x.m.reached ?? {})) if (x.m.reached![id]) flags['success:' + id] = 1
+    }
+  }
   const puzzle: Puzzle = {
     id: 'rollout', side: v.side, title: 'Rollout', difficulty: 1, insight: '',
     hints: ['', ''], art: '', target: { kind: 'points' }, clicks: v[v.side].clicks, flags,
@@ -220,19 +283,28 @@ export function sample(x: Context, info: Information, index: number) {
     side: 'runner', identity: r.identity.id!, name: 'Runner', format: 'open',
     cards: counts([...r.hand, ...r.discard, ...r.other, ...info.rig, ...info.owned].map(name).concat(stack)),
   }
-  const campus = 1 + Math.floor(rand() * 3)
+  if (open) {
+    // Insertion order in counts() follows the sampled hand and draw pile.
+    // Supply only normalized starting lists, even to non-neural pilots.
+    for (const d of [corp, runner]) d.cards = Object.fromEntries(Object.entries(d.cards).sort())
+    if (c.goal === 6 && r.goal === 6 && c.identity.id === decks['starter-corp'].identity &&
+        r.identity.id === decks['starter-runner'].identity) corp.format = runner.format = 'starter'
+  }
+  const knownCampus = open && v.choices?.find(t => t.id === 'melies_u_only_the_brightest')?.server
+  const campus = (knownCampus && ['hq', 'rd', 'archives'].indexOf(knownCampus) + 1) || 1 + Math.floor(rand() * 3)
   return { puzzle, corp, runner, campus, info, seed: 'search/' + v.turn + '/' + index, scene: info.scene }
 }
 
 type World = NonNullable<ReturnType<typeof sample>>
 export function branch(x: Context, w: World) {
   const v = x.v
+  const open = !!w.info.evidence.registered
   // placePuzzle builds real engine pieces with fresh addresses.
   // Restore all visible effects before computing the legal action menu.
   const ref = new Map<string, Piece>()
   const address = (id: string) => ref.get(id)?.uid
   const mem: Memory = {
-    ...(v.side === 'corp' ? structuredClone(x.m) : {}),
+    ...(v.side === 'corp' || open ? structuredClone(x.m) : {}),
     turn: v.turn, runs: { ...x.m.runs }, reached: { ...x.m.reached }, success: x.m.success,
     checked: [], agendas: [], marks: {}, knownRoots: {}, seen: {}, bankhar: x.m.bankhar,
   }
@@ -241,6 +313,13 @@ export function branch(x: Context, w: World) {
     ref.set(f.uid, p)
     if (f.face) p.marks.face = f.face
     if (f.counters) Object.assign(p.counters, f.counters)
+    if (open) {
+      if (f.seenId) p.marks.runnerSeen = 1
+      for (const limit of f.turnLimits ?? []) if (limit.used) {
+        const stamp = registry[p.id]?.turnLimits?.find(t => t.label === limit.label)?.stamp
+        if (stamp) p.marks[stamp] = openingSerial(w.puzzle)
+      }
+    }
     if (f.facedown || !f.id) p.faceup = false
     // Bangun can install an ordinary agenda faceup. A remembered hidden
     // agenda also has an ID in the Runner's context, but stays facedown.
@@ -251,7 +330,8 @@ export function branch(x: Context, w: World) {
   function restore(g: Match) {
     g.turn = v.turn
     g.corp.badPub = v.corp.badPub ?? 0
-    if (g.corp.identity.id === 'melies_u_only_the_brightest') g.corp.identity.marks.secret = w.campus
+    if (g.corp.identity.id === 'melies_u_only_the_brightest' && (!open || v.side === 'runner' ||
+        v.choices?.some(choice => choice.id === g.corp.identity.id))) g.corp.identity.marks.secret = w.campus
     // A scored Jeitinho still belongs to the Runner. The standard puzzle
     // loader draws the scored pile from the Corp, so move these copies now.
     const owned = g.runner.discard.splice(v.runner.discard.length)
@@ -282,7 +362,7 @@ export function branch(x: Context, w: World) {
     for (const f of v.rig) {
       const p = ref.get(f.uid)!
       if (f.id === 'boomerang') {
-        const name = x.m.marks?.[f.uid]
+        const name = (open && v.choices?.find(t => t.source === f.uid)?.card) || x.m.marks?.[f.uid]
         p.marks.chosen = 1
         if (name && address(name)) {
           mem.marks![p.uid] = address(name)!
@@ -292,7 +372,9 @@ export function branch(x: Context, w: World) {
       if (f.id === 'tsakhia_bankhar_gantulga' && x.m.bankhar) p.marks['bankhar:' + x.m.bankhar] = g.serial
     }
   }
-  const g = new Match(w.seed, w.corp, w.runner, w.scene ? { heist: w.scene, setup: {} } : undefined, { position: w.puzzle, restore })
+  const timing = open ? { [v.side]: { manualWindows: v.manualWindows, stops: v.stops } } : undefined
+  const g = new Match(w.seed, w.corp, w.runner, w.scene ? { heist: w.scene, setup: {} } : undefined,
+    { position: w.puzzle, restore }, false, undefined, timing)
   for (const id of x.m.checked ?? []) if (address(id)) mem.checked!.push(address(id)!)
   for (const id of x.m.agendas ?? []) if (address(id)) mem.agendas!.push(address(id)!)
   for (const [k, t] of Object.entries(x.m.seen ?? {})) if (address(k)) mem.seen![address(k)!] = t
@@ -302,11 +384,36 @@ export function branch(x: Context, w: World) {
   if (synthetic.runner.points !== v.runner.points || synthetic.corp.points !== v.corp.points ||
       synthetic.runner.handSize !== v.runner.handSize || synthetic.runner.memory !== v.runner.memory ||
       synthetic.runner.goal !== v.runner.goal || synthetic.corp.goal !== v.corp.goal) return
+  if (open) {
+    if (g.winner || synthetic.phase !== 'action' || synthetic.decision !== v.side ||
+        synthetic.active !== v.active || synthetic[v.side].clicks !== v[v.side].clicks) return
+    // Keep the seat's remembered disclosures, with the cursor at the start
+    // of this branch's new transcript. The other seat begins with no history.
+    if (mem.revealed) {
+      mem.revealed.at = synthetic.logCount ?? 0
+      mem.revealed.offset = 0
+    }
+    delete mem.optionalVisits
+    delete mem.attempt
+  }
   // Match a legal action by intent. The engine keys are scoped to a
   // particular decision and cannot be replayed across simulated games.
   const resolve = (a: Action) => synthetic.actions.find(t => t.kind === a.kind && t.server === a.server &&
     t.id === a.id && t.card === (a.card ? address(a.card) : undefined) &&
     t.abilityMode === a.abilityMode && t.abilityIndex === a.abilityIndex && t.creditCost === a.creditCost &&
-    t.mode === a.mode && t.serverInstall?.server === a.serverInstall?.server)
+    t.mode === a.mode && t.serverInstall?.server === a.serverInstall?.server &&
+    (!open || (t.dynamic === a.dynamic && t.clickCost === a.clickCost && t.installCost === a.installCost &&
+      t.target === (a.target ? address(a.target) : undefined) && t.serverInstall?.cost === a.serverInstall?.cost)))
+  if (open) {
+    // Temporary restrictions and paid windows may be impossible to infer.
+    // Never compare candidates from a different action window.
+    if (synthetic.actions.length !== v.actions.length) return
+    const matches = new Set(v.actions.map(resolve))
+    if (matches.has(undefined) || matches.size !== v.actions.length) return
+    for (const choice of v.choices ?? []) {
+      if (!synthetic.choices?.some(t => t.id === choice.id && t.server === choice.server &&
+          t.value === choice.value && t.card === (choice.card ? address(choice.card) : undefined))) return
+    }
+  }
   return { g, mem, resolve, synthetic }
 }

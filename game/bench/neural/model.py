@@ -13,14 +13,22 @@ from torch.nn import functional as F
 from collect import SIM
 
 STATE, BOARD, ACTION = 48, 20, 24
+# Credits, clicks, points, cards remaining, hand size, bad publicity,
+# tags, unused memory and server count on the next observation of this seat.
+CHANGES = (5, 6, 7, 9, 10, 12, 13, 14, 15, 17, 18, 20, 21, 23)
 CATALOG = Path(__file__).resolve().parents[2] / 'data' / 'cards.json'
 
 
-def schema():
-    spec = json.loads(subprocess.check_output([*SIM, 'schema']))
-    if spec['dimensions'] != dict(state=STATE, board=BOARD, actions=ACTION):
+def schema(version=1):
+    spec = json.loads(subprocess.check_output([*SIM, 'schema', str(version)]))
+    board, actions = {1: (BOARD, ACTION), 2: (32, 36)}[version]
+    if spec['version'] != version or spec['dimensions'] != dict(state=STATE, board=board, actions=actions):
         raise ValueError('Update tensor layout for the new encoder')
     return spec
+
+
+def checkpoint_version(path):
+    return torch.load(path, map_location='cpu', weights_only=True, mmap=True)['schema']['version']
 
 
 def card_features(ids):
@@ -47,22 +55,24 @@ def card_features(ids):
     return table
 
 
-def batch_rows(rows, device):
+def batch_rows(rows, device, spec=None):
     """One transfer for a variable-size batch. The label tail is read only by the trainer."""
     n = len(rows)
     b = max(int(row[0]) for row in rows)
     a = max(int(row[1]) for row in rows)
+    board = spec['dimensions']['board'] if spec else BOARD
+    actions = spec['dimensions']['actions'] if spec else ACTION
     start = 4 + STATE
-    split = start + b * BOARD
-    end = split + a * ACTION
+    split = start + b * board
+    end = split + a * actions
     buf = np.zeros((n, end), dtype=np.int16)
     for dst, row in zip(buf, rows):
-        middle = start + int(row[0]) * BOARD
-        length = int(row[1]) * ACTION
+        middle = start + int(row[0]) * board
+        length = int(row[1]) * actions
         dst[:middle] = row[:middle]
         dst[split:split + length] = row[middle:middle + length]
     x = torch.from_numpy(buf[:, 4:]).to(device=device, dtype=torch.int32)
-    return (x[:, :STATE], x[:, STATE:split - 4].view(n, b, BOARD), x[:, split - 4:].view(n, a, ACTION))
+    return (x[:, :STATE], x[:, STATE:split - 4].view(n, b, board), x[:, split - 4:].view(n, a, actions))
 
 
 class Block(nn.Module):
@@ -87,13 +97,15 @@ class Block(nn.Module):
 
 
 class Policy(nn.Module):
-    def __init__(self, spec, width=256, depth=4):
+    def __init__(self, spec, width=256, depth=4, mechanics=False):
         super().__init__()
         if width % 8 or width < 8 or depth < 1:
             raise ValueError('Use a positive depth and width divisible by eight')
         w = self.width = width
-        self.config = dict(width=w, depth=depth)
+        self.config = dict(width=w, depth=depth, mechanics=mechanics)
         self.spec = spec
+        self.linked = spec['version'] == 2
+        self._catalog = None
         table = card_features(spec['cardIds'])
         self.catalog_hash = hashlib.sha256(table.numpy().tobytes()).hexdigest()
         self.register_buffer('prints', table, persistent=False)
@@ -102,8 +114,14 @@ class Policy(nn.Module):
         self.zone = nn.Embedding(32, w, padding_idx=0)
         self.kind = nn.Embedding(128, w, padding_idx=0)
         self.state = nn.Linear(STATE, w)
-        self.piece = nn.Linear(BOARD - 2, w)
-        self.option = nn.Linear(ACTION - 4, w)
+        self.piece = nn.Linear(spec['dimensions']['board'] - (4 if self.linked else 2), w)
+        self.option = nn.Linear(spec['dimensions']['actions'] - 4, w)
+        if self.linked:
+            self.send = nn.Sequential(nn.Linear(w, w // 4), nn.GELU())
+            self.receive = nn.Linear(w // 4, w, bias=False)
+            self.local_norm = nn.LayerNorm(w)
+            self.prior = nn.Linear(w, w, bias=False)
+            self.phase = nn.Embedding(96, w)
         self.input_norm = nn.LayerNorm(w)
         self.queries = nn.Parameter(torch.randn(8, w) * .2)
         self.blocks = nn.ModuleList(Block(w) for _ in range(depth))
@@ -115,24 +133,64 @@ class Policy(nn.Module):
         self.policy = nn.Sequential(nn.LayerNorm(w), nn.Linear(w, w), nn.GELU(), nn.Linear(w, 2))
         self.value = nn.Sequential(nn.Linear(w, w), nn.GELU(), nn.Linear(w, 2), nn.Tanh())
         self.belief = nn.Sequential(nn.Linear(w, w // 2), nn.GELU(), nn.Linear(w // 2, 1))
+        self.effects = nn.Sequential(nn.LayerNorm(w), nn.Linear(w, len(CHANGES))) if mechanics else None
 
     @property
     def device(self):
         return self.queries.device
 
-    def forward(self, state, board, actions, hidden):
+    def train(self, mode=True):
+        self._catalog = None
+        return super().train(mode)
+
+    def _members(self, pieces, board):
+        # Pool every attachment into its host, every server's members into
+        # that server. The message includes both identity and ordered position.
+        # Null links send zero to their own slot to avoid a shared write hotspot.
+        messages = self.send(pieces)
+        inbox = torch.zeros_like(messages)
+        origin = torch.arange(board.size(1), device=board.device)
+        for destination in (board[:, :, 20], board[:, :, 21]):
+            index = torch.where(destination > 0, destination - 1, origin)
+            inbox.scatter_add_(1, index.unsqueeze(-1).expand_as(messages),
+                               messages * (destination > 0).unsqueeze(-1))
+        return self.local_norm(pieces + self.receive(inbox))
+
+    def forward(self, state, board, actions, hidden, selected=None):
         # No positional embeddings on sets. Preserve actual ice and deck
         # positions explicitly. A zero pointer is a missing source or target.
         side = state[:, :1].long()
         n = state.shape[0]
-        cards = self.design.weight + self.text(self.prints) * 8.
-        pieces = cards[board[:, :, 0]] + self.zone(board[:, :, 1]) + self.piece(board[:, :, 2:].float().asinh())
+        cards = self._catalog
+        if cards is None or not torch.is_inference_mode_enabled():
+            cards = self.design.weight + self.text(self.prints) * 8.
+            if not self.training and torch.is_inference_mode_enabled():
+                self._catalog = cards
+        fields = torch.cat([board[:, :, 2:20], board[:, :, 22:]], -1) if self.linked else board[:, :, 2:]
+        pieces = cards[board[:, :, 0]] + self.zone(board[:, :, 1]) + self.piece(fields.float().asinh())
         pieces = self.input_norm(pieces)
+        if self.linked:
+            pieces = self._members(pieces, board)
+        address = F.pad(pieces, (0, 0, 1, 0))
+
+        def lookup(index):
+            return address.gather(1, actions[:, :, index:index+1].long().expand(-1, -1, self.width))
+
         legal = actions[:, :, 1] != 0
         moves = cards[actions[:, :, 0]] + self.kind(actions[:, :, 1]) + self.option(actions[:, :, 4:].float().asinh())
+        z = self.queries + self.state(state.float().asinh())[:, None]
+        if self.linked:
+            # Bind a candidate to its actual server or piece before both
+            # recurrent encoding and value estimation. Keep the two phases
+            # of a run (active window and traversal) separate.
+            moves = moves + self.source(lookup(2)) + self.target(lookup(3))
+            prior = board[:, :, 1] == 22
+            chosen = (prior * board[:, :, 3]).sum(1)
+            last = prior[:, None].float() @ pieces
+            timing = self.phase(state[:, 3]) + self.phase(state[:, 4] + 32) + self.phase(state[:, 24] + 64)
+            z = z + .4 * timing[:, None] + self.prior(last + self.kind(chosen)[:, None])
         options = torch.cat([pieces, self.input_norm(moves)], 1)
         valid = torch.cat([board[:, :, 1] != 0, legal], 1)
-        z = self.queries + self.state(state.float().asinh())[:, None]
         for i, block in enumerate(self.blocks):
             z = block(z, options, valid) if i % 2 == 0 else block(z)
         current = z.mean(1)
@@ -140,27 +198,33 @@ class Policy(nn.Module):
         # seat histories flattened in sequence-major order during training.
         past, final = self.history(current.reshape(len(hidden), -1, self.width), hidden.unsqueeze(0))
         context = self.context(torch.cat([current, past.reshape(n, self.width)], 1))
-        address = F.pad(pieces, (0, 0, 1, 0))
-        def lookup(index):
-            return address.gather(1, actions[:, :, index:index+1].long().expand(-1, -1, self.width))
-        moves = moves + self.source(lookup(2)) + self.target(lookup(3)) + context[:, None]
-        scores = self.policy(self.readout(moves, z))
+        if not self.linked:
+            moves = moves + self.source(lookup(2)) + self.target(lookup(3))
+        readout = self.readout(moves + context[:, None], z)
+        scores = self.policy(readout)
         logits = scores.gather(2, side[:, None].expand(-1, scores.size(1), -1)).squeeze(2).float()
         value = self.value(context).gather(1, side).squeeze(1).float()
         belief = self.belief(pieces + context[:, None]).squeeze(2).float()
-        return logits.masked_fill(~legal, -torch.inf), value, belief, final[0].float()
+        prediction = logits.masked_fill(~legal, -torch.inf), value, belief, final[0].float()
+        if selected is None:
+            return prediction
+        # Training only. The recorded action indexes a finished representation.
+        # It can never alter the policy, value, beliefs or recurrent state.
+        chosen = readout[torch.arange(n, device=state.device), selected]
+        return (*prediction, self.effects(chosen).float())
 
 
-def save(path, model, optimizer, step):
+def save(path, model, optimizer, step, **metadata):
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix('.partial')
     torch.save(dict(schema=model.spec, catalog_hash=model.catalog_hash, config=model.config,
-                    step=step, model=model.state_dict(), optimizer=optimizer.state_dict()), temp)
+                    step=step, model=model.state_dict(), optimizer=optimizer.state_dict(), metadata=metadata), temp)
     temp.replace(path)
 
 
 def load(path, spec, device):
     checkpoint = torch.load(path, map_location='cpu', weights_only=True)
+    checkpoint.setdefault('metadata', {})
     if checkpoint['schema'] != spec:
         raise ValueError('Incompatible card vocabulary or encoder')
     model = Policy(spec, **checkpoint['config'])

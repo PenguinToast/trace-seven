@@ -6,7 +6,7 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
-from model import ACTION, BOARD, STATE, batch_rows
+from model import BOARD, CHANGES, STATE, batch_rows
 
 
 @dataclass
@@ -16,25 +16,28 @@ class Sequence:
     rows: list
     result: int
     behavior: list | None = None
+    returns: np.ndarray | None = None
+    advantages: np.ndarray | None = None
 
 
-def designs(sequence):
+def designs(sequence, spec=None):
     # Both registered lists and identities appear before the first action.
     row = sequence.rows[0]
-    at = 4 + STATE
-    board = row[at:at + int(row[0]) * BOARD].reshape(-1, BOARD)
+    at = 4 + (spec['dimensions']['state'] if spec else STATE)
+    width = spec['dimensions']['board'] if spec else BOARD
+    board = row[at:at + int(row[0]) * width].reshape(-1, width)
     return set(board[board[:, 1] <= 4, 0].tolist())
 
 
-def preserve_coverage(train, validation):
+def preserve_coverage(train, validation, spec=None):
     # A rare design can occur in only one matchup in a short collection.
     # Move the entire deal back to training if it is its only source.
     seen = set()
     for seq in train[::2]:
-        seen.update(designs(seq))
+        seen.update(designs(seq, spec))
     held_out = []
     for i in range(0, len(validation), 2):
-        ids = designs(validation[i])
+        ids = designs(validation[i], spec)
         group = held_out if ids <= seen else train
         group.extend(validation[i:i+2])
         seen.update(ids)
@@ -42,6 +45,7 @@ def preserve_coverage(train, validation):
 
 
 def dataset(folder, spec):
+    dims = spec['dimensions']
     manifest = json.loads((folder / 'collection.json').read_text(encoding='utf8'))
     train, validation = [], []
     total = 0
@@ -70,7 +74,8 @@ def dataset(folder, spec):
                 board = data[starts].astype(np.int64)
                 actions = data[starts+1].astype(np.int64)
                 chosen = data[starts+2]
-                if (offsets[0] or np.any(lengths != 4 + STATE + board * (BOARD + 1) + actions * ACTION)
+                expected = 4 + dims['state'] + board * (dims['board'] + 1) + actions * dims['actions']
+                if (offsets[0] or np.any(lengths != expected)
                         or np.any(chosen < 0) or np.any(chosen >= actions) or np.any(data[starts+4] != side)):
                     raise ValueError(f'Invalid teacher actions or layout in {file}')
                 outcome = int(data[starts[-1]+3])
@@ -85,7 +90,28 @@ def dataset(folder, spec):
             raise ValueError(f'Unexpected trailing data in {file}')
     if total != manifest['steps']:
         raise ValueError('Incomplete data')
-    return preserve_coverage(train, validation)
+    return preserve_coverage(train, validation, spec)
+
+
+def credit(seq, actor_lambda, value_lambda):
+    """Undiscounted GAE on one seat's decision clock, before shuffling blocks.
+
+    For zero intermediate rewards the lambda return is the convex combination
+    of the next decision's old value and its lambda return. Forced transitions
+    consume no decisions. They still receive a value target.
+    """
+    if seq.result not in (-1, 1) or len(seq.rows) != len(seq.behavior):
+        raise ValueError('Expected one complete seat trajectory')
+    seq.returns = np.empty(len(seq.rows), dtype=np.float32)
+    seq.advantages = np.empty_like(seq.returns)
+    actor = critic = seq.result
+    for i in reversed(range(len(seq.rows))):
+        old = seq.behavior[i][1]
+        seq.returns[i] = critic
+        seq.advantages[i] = actor - old
+        if seq.rows[i][1] > 1:
+            actor = old + actor_lambda * (actor - old)
+            critic = old + value_lambda * (critic - old)
 
 
 def batches(sequences, length, batch_size, rng):
@@ -98,45 +124,65 @@ def batches(sequences, length, batch_size, rng):
         yield blocks[start:start + count]
 
 
-def update(net, optimizer, blocks, length, rl, amp):
+def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., beliefs=False):
     device = net.device
     n = len(blocks) * length
-    rows, memories = [], []
-    # result, real step, previous log probability, previous value
+    rows, memories, following = [], [], []
+    # value target, real step, behavior log probability, frozen advantage
     targets = np.zeros((n, 4), dtype=np.float32)
     for j, (seq, start) in enumerate(blocks):
         part = seq.rows[start:start + length]
         rows.extend(part)
         rows.extend([part[-1]] * (length - len(part)))
+        if net.effects is not None:
+            after = seq.rows[start+1:start+length+1]
+            following.extend(row[4:4+STATE] for row in after)
+            following.extend([None] * (length - len(after)))
         dst = targets[j*length:j*length + len(part)]
         dst[:, 0], dst[:, 1] = seq.result, 1.
         if rl:
             behavior = seq.behavior[start:start+length]
             memories.append(behavior[0][2])
-            dst[:, 2:] = [item[:2] for item in behavior]
+            dst[:, 0] = seq.returns[start:start+length]
+            dst[:, 2] = [item[0] for item in behavior]
+            dst[:, 3] = seq.advantages[start:start+length]
     hidden = (torch.as_tensor(np.stack(memories), device=device) if rl
               else torch.zeros(len(blocks), net.width, device=device))
-    state, board, actions = batch_rows(rows, device)
-    y, valid, old_logp, old_value = torch.from_numpy(targets).to(device).unbind(1)
+    state, board, actions = batch_rows(rows, device, net.spec)
+    y, valid, old_logp, advantage = torch.from_numpy(targets).to(device).unbind(1)
     answer = torch.as_tensor(np.array([row[2] for row in rows], dtype=np.int64), device=device)
     active = valid * (actions[:, :, 1].count_nonzero(dim=1) > 1)
     choices = active.sum().clamp_min(1)
+    effect_loss = torch.zeros((), device=device)
     with torch.set_grad_enabled(optimizer is not None):
         with torch.autocast(device.type, dtype=torch.bfloat16, enabled=amp):
-            logits, value, belief, _ = net(state, board, actions, hidden=hidden)
+            output = net(state, board, actions, hidden=hidden, selected=answer if following else None)
+            logits, value, belief, _ = output[:4]
+        if following:
+            valid_effects = torch.as_tensor([x is not None for x in following], device=device)
+            blank = np.zeros(STATE, dtype=np.int16)
+            after = torch.as_tensor(np.stack([blank if x is None else x for x in following]), device=device)
+            delta = (after - state)[:, CHANGES].float().asinh()
+            error = F.smooth_l1_loss(output[4], delta, reduction='none').mean(1)
+            effect_loss = (error * valid_effects).sum() / valid_effects.sum().clamp_min(1)
         logp = logits.log_softmax(1)
         selected = logp.gather(1, answer[:, None]).squeeze(1)
         critic = ((value - y).square() * valid).sum() / valid.sum()
         entropy = -(logp.exp() * logp.masked_fill(~logp.isfinite(), 0.)).sum(1)
+        drift = clipped = torch.zeros((), device=device)
         if rl:
-            # Full undiscounted outcome, relative to the acting seat's frozen
-            # prediction. No artificial decay from repeated priority windows.
-            advantage = y - old_value
-            ratio = (selected - old_logp).exp()
+            log_ratio = selected - old_logp
+            ratio = log_ratio.exp()
+            drift = ((ratio - 1. - log_ratio) * active).sum()
+            clipped = (((ratio - 1.).abs() > .2) * active).sum()
             surrogate = torch.minimum(ratio * advantage, ratio.clamp(.8, 1.2) * advantage)
-            policy = -((surrogate + .005 * entropy) * active).sum() / choices
-            loss = policy + .25 * critic
+            policy = -((surrogate + bonus * entropy) * active).sum() / choices
+            loss = policy + .25 * critic + kl_penalty * drift / choices
         else:
+            policy = -(selected * active).sum() / choices
+            loss = policy + .1 * critic
+        accuracy = torch.zeros(4, device=device)
+        if beliefs or not rl:
             labels = np.full(belief.shape, -1, dtype=np.float32)
             for dst, row in zip(labels, rows):
                 b = int(row[0])
@@ -145,31 +191,45 @@ def update(net, optimizer, blocks, length, rl, amp):
             mask = (labels >= 0) * valid[:, None]
             auxiliary = F.binary_cross_entropy_with_logits(belief, labels.clamp_min(0), reduction='none')
             auxiliary = (auxiliary * mask).sum() / mask.sum().clamp_min(1)
-            policy = -(selected * active).sum() / choices
-            loss = policy + .1 * critic + .2 * auxiliary
+            loss = loss + .2 * auxiliary
+            with torch.no_grad():
+                err = (belief.sigmoid() - labels).square()
+                roots = mask * (board[:, :, 1] == 16)
+                accuracy = torch.stack([(err * mask).sum(), mask.sum(), (err * roots).sum(), roots.sum()])
+        loss = loss + .2 * effect_loss
         if optimizer is not None:
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(net.parameters(), 1., error_if_nonfinite=True)
             optimizer.step()
         hits = (selected >= logp.amax(1) - 1e-6).float() * active
-        return torch.stack([active.sum(), hits.sum(), policy * active.sum(), valid.sum(),
-                            critic * valid.sum(), (entropy * active).sum()]).detach()
+        totals = torch.stack([active.sum(), hits.sum(), policy * active.sum(), valid.sum(),
+                              critic * valid.sum(), (entropy * active).sum(), drift, clipped, effect_loss * valid.sum()])
+        return torch.cat([totals.detach(), accuracy])
 
 
 def epoch(net, optimizer, sequences, args, rng, rl=False):
     net.train(optimizer is not None)
     amp = net.device.type == 'cuda' and torch.cuda.is_bf16_supported() and not rl
-    metrics = torch.zeros(6, device=net.device, dtype=torch.float64)
+    metrics = torch.zeros(13, device=net.device, dtype=torch.float64)
     for i, chunk in enumerate(batches(sequences, args.length, args.batch, rng), 1):
-        metrics += update(net, optimizer, chunk, args.length, rl, amp)
+        metrics += update(net, optimizer, chunk, args.length, rl, amp,
+                          args.entropy if rl else 0., args.kl_penalty if rl else 0., rl and args.beliefs)
         if i % 250 == 0:
             print(f'  batch {i}, choices {int(metrics[0]):,}, loss {float(metrics[2]/metrics[0]):.4f}', flush=True)
-    count, correct, policy, steps, critic, entropy = metrics.tolist()
+    count, correct, policy, steps, critic, entropy, drift, clipped, effect_loss, brier, labels, roots, slots = metrics.tolist()
     if not count:
         raise ValueError('No multi-option decisions')
     result = dict(steps=int(steps), choices=int(count), policy_loss=round(policy/count, 5),
                   value_mse=round(critic/steps, 5), entropy=round(entropy/count, 5))
-    if not rl:
+    if net.effects is not None:
+        result['change_loss'] = round(effect_loss/steps, 5)
+    if labels:
+        result['belief_brier'] = round(brier/labels, 5)
+    if slots:
+        result['root_brier'] = round(roots/slots, 5)
+    if rl:
+        result.update(behavior_kl=round(drift/count, 6), clip_fraction=round(clipped/count, 5))
+    else:
         result['teacher_top_score'] = round(correct/count, 5)
     return result

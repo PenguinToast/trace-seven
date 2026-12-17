@@ -1,0 +1,84 @@
+/** A bounded, open-list hybrid for evaluation only. The live Match never enters search. */
+import { choose, type Context, type Memory } from '../../ai.ts'
+import { observeDecision, rememberAction } from '../../ai/memory.ts'
+import { avoidOptionalLoop } from '../../ai/optionalVisits.ts'
+import type { OpponentList } from '../../ai/opponent.ts'
+import { rank } from '../../ai/policy.ts'
+import { candidates } from '../../ai/simulation/candidates.ts'
+import { branch } from '../../ai/simulation/position.ts'
+import { policyRoll } from '../../policyRoll.ts'
+import type { Action, View } from '../../types.ts'
+import { worlds, type World } from './worlds.ts'
+
+type Leaf = string | number
+export type Search = { moves: number[]; outcomes: Leaf[][] }
+export const counters = () => ({ windows: 0, searched: 0, changed: 0, branches: 0, incomplete: 0, proposed: 0 })
+type Stats = ReturnType<typeof counters>
+type Features = (v: View, list: OpponentList, m: Memory, previous?: number[]) => {
+  actions: number[][]; pack: () => string
+}
+
+// Continue on the synthetic boards until the next own turn. Opponents vary
+// across worlds, never across alternatives within the same world. Future
+// moves get only that acting seat's view and the opposite starting counts.
+function trial(x: Context, world: World, move: Action, opponent: 'medium' | 'hard', features: Features): Leaf | undefined {
+  const start = branch(x, world)
+  if (!start) return
+  const { g, mem, synthetic } = start
+  const selected = start.resolve(move)
+  const me = x.v.side, lists = { corp: world.runner.cards, runner: world.corp.cards }
+  if (!selected || synthetic.phase !== 'action' || synthetic.decision !== me) return
+  const root = observeDecision(synthetic, 'hard', mem, lists[me])
+  let previous = features(synthetic, lists[me], mem).actions[synthetic.actions.indexOf(selected)]
+  rememberAction(root, selected, mem)
+  g.apply(me, selected.key)
+  const other: Memory = {}
+  for (let i = 0; i < 220; i++) {
+    if (g.winner) return g.winner === me ? 1 : -1
+    const side = g.actingSeat, v = g.project(side)
+    if (side !== me) {
+      g.apply(side, choose(v, opponent, other, lists[side], true, policyRoll(world.seed, v)))
+      continue
+    }
+    const position = observeDecision(v, 'hard', mem, lists[side])
+    const row = features(v, lists[side], mem, previous)
+    if (g.turn > x.v.turn && g.active === me && v.phase === 'action' && !v.run) return row.pack()
+    const preferred = rank(position, undefined, policyRoll(world.seed, v))
+    if (!preferred) return
+    const { action } = avoidOptionalLoop(position, preferred, mem)
+    previous = row.actions[v.actions.findIndex(a => a.key === action.key)]
+    rememberAction(position, action, mem)
+    g.apply(side, action.key)
+  }
+}
+
+export function plan(x: Context, memory: Memory, list: OpponentList, proposal: Action, roll: number | undefined,
+  count: number, tried: Set<number>, stats: Stats, features: Features) {
+  const v = x.v
+  const available = !tried.has(v.turn) && v.phase === 'action' &&
+    v.side === v.active && !v.run && v[v.side].clicks > 0
+  const scores = available ? new Map<string, number>() : undefined
+  const ranked = rank(x, scores, roll)
+  if (!ranked) throw Error('No tactical candidate')
+  const preferred = avoidOptionalLoop(x, ranked, memory).action
+  const fallback = { preferred, search: undefined }
+  if (!scores || preferred.kind === 'score' || preferred.kind === 'end-turn') return fallback
+  const options = candidates(x, preferred, scores, v.actions.length)
+  if (options.length < 2) return fallback
+  const alternative = options.slice(1).find(a => a.key === proposal.key) ?? options[1]
+  tried.add(v.turn)
+  stats.windows++
+  if (alternative.key === proposal.key) stats.proposed++
+  const moves = [preferred, alternative]
+  const outcomes: Leaf[][] = []
+  const samples = worlds(x, list, count)
+  for (const [j, world] of samples.entries()) {
+    const values = moves.map(move => trial(x, world, move, j % 2 ? 'medium' : 'hard', features))
+    stats.branches += values.length
+    if (values.every(value => value !== undefined)) outcomes.push(values)
+  }
+  stats.incomplete += count - outcomes.length
+  if (outcomes.length < Math.ceil(count * .75)) return fallback
+  stats.searched++
+  return { preferred, search: { moves: moves.map(a => v.actions.indexOf(a)), outcomes } }
+}
