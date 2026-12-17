@@ -249,6 +249,9 @@ export class Match implements Game {
   private stackInfo: { changes: number; revealed?: string } = { changes: 0 }
   readonly spectators: boolean
   readonly publicFormat?: string
+  // Offline workers can omit presentation-only explanations and stat
+  // deltas. Timing, legal menus, disclosures and transcripts stay intact.
+  declare readonly headless?: true
   readonly transcript: Transcript
   readonly manualFunding = { corp: false, runner: false }
   readonly manualWindows = { corp: false, runner: false }
@@ -354,10 +357,12 @@ export class Match implements Game {
   winCondition?: WinCondition
   constructor(seed: string, corp: Deck, runner: Deck,
     scenario?: MissionId | { mission?: MissionId; setup?: MissionSetup; heist?: never } | { heist: Heist; setup: MissionSetup },
-    puzzle?: (Puzzle & { replay?: true }) | AnalysisPosition, spectators = false, publicFormat?: string, timing?: InitialTiming) {
+    puzzle?: (Puzzle & { replay?: true }) | AnalysisPosition, spectators = false, publicFormat?: string, timing?: InitialTiming,
+    presentation: 'full' | 'headless' = 'full') {
     this.seed = seed
     this.spectators = spectators
     this.publicFormat = publicFormat
+    if (presentation === 'headless') this.headless = true
     this.transcript = new Transcript(this, spectators)
     this.lists = { corp: Object.freeze({ ...corp.cards }), runner: Object.freeze({ ...runner.cards }) }
     this.goal = corp.format === 'starter' && runner.format === 'starter' ? 6 : 7
@@ -3287,7 +3292,7 @@ export class Match implements Game {
         { accessing: this.accessing.access }),
       ...decision,
     }
-    if (viewer === side && !this.winner && this.serial)
+    if (!this.headless && viewer === side && !this.winner && this.serial)
       explainCardActions(this, view, d, active, suppressed)
     if (d.side === viewer && !view.reaction?.queued) {
       const groups = interchangeableSources(this, d, face, choices, view.actions)

@@ -1,10 +1,10 @@
 """Run all four matched opponents from one locked configuration."""
 import argparse
+from contextlib import redirect_stdout
 import hashlib
 import json
 from pathlib import Path
 import secrets
-import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -17,12 +17,15 @@ def digest(file):
 
 
 def run(args):
+    from train import arguments, main
     confirm = args.confirm
     games = args.games or (ROTATION if confirm else 144)
     if confirm and (games % ROTATION or args.deals):
         raise ValueError('Confirmation needs complete rotations and generates a fresh prefix')
     if args.routes and not args.search:
         raise ValueError('Specify --search for route planning')
+    if confirm and args.control_cache:
+        raise ValueError('Confirmation always runs fresh controls')
     checkpoint = digest(args.checkpoint)
     frozen = digest(args.past)
     if checkpoint == frozen:
@@ -32,10 +35,13 @@ def run(args):
     pool = 'confirm' if confirm else 'dev'
     deals = args.deals or pool + '-' + secrets.token_hex(16)
     common = ['--pool', pool, '--checkpoint', str(args.checkpoint), '--games', str(games), '--deals', deals,
-              '--workers', str(args.workers), '--parallel', str(args.parallel), '--baseline', 'hard']
+              '--workers', str(args.workers), '--parallel', str(args.parallel), '--baseline', 'hard',
+              '--runtime', args.runtime, '--groups', str(args.groups)]
+    if args.control_cache:
+        common += ['--control-cache', str(args.control_cache)]
     if args.search:
         common += ['--search', str(args.search)]
-    for flag in ('routes', 'sample', 'manual', 'selective'):
+    for flag in ('routes', 'sample', 'manual', 'selective', 'binary', 'profile', 'headless'):
         if getattr(args, flag):
             common.append('--' + flag)
     plan = dict(opponents=FINAL, common=common, checkpoint=checkpoint, past=frozen)
@@ -45,12 +51,13 @@ def run(args):
     # reorder, screen or discard deals based on intermediate match outcomes.
     for opponent in ('guarded', 'past', 'medium', 'hard'):
         path = folder / (opponent + '.jsonl')
-        cmd = [sys.executable, '-B', '-u', str(Path(__file__).with_name('train.py')), 'eval', *common,
-               '--opponent', opponent, '--results', str(path)]
+        cmd = ['eval', *common, '--opponent', opponent, '--results', str(path)]
         if opponent == 'past':
             cmd += ['--past', str(args.past)]
-        with (folder / (opponent + '.log')).open('x', encoding='utf8') as log:
-            subprocess.run(cmd, stdout=log, check=True)
+        # Keep torch and the CUDA context alive. Re-seed each opponent and
+        # recheck its checkpoint and source hashes just like standalone eval.
+        with (folder / (opponent + '.log')).open('x', encoding='utf8') as log, redirect_stdout(log):
+            main(arguments(cmd))
         files.append(path)
         print(f'Finished {opponent}', flush=True)
     report = evaluate(read_rows(files), games=games, final=confirm, details=True)
@@ -72,9 +79,12 @@ if __name__ == '__main__':
     parser.add_argument('--games', type=positive)
     parser.add_argument('--parallel', type=positive, default=192)
     parser.add_argument('--workers', type=positive, default=6)
+    parser.add_argument('--runtime', default='node')
+    parser.add_argument('--groups', type=positive, default=1)
+    parser.add_argument('--control-cache', type=Path)
     parser.add_argument('--search', type=positive)
     parser.add_argument('--deals', help='repeat a prefix on the development field')
     parser.add_argument('--confirm', action='store_true', help='consume the independent confirmation field')
-    for name in ('routes', 'sample', 'manual', 'selective'):
+    for name in ('routes', 'sample', 'manual', 'selective', 'binary', 'profile', 'headless'):
         parser.add_argument('--' + name, action='store_true')
     raise SystemExit(run(parser.parse_args()))

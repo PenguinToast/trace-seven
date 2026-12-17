@@ -1,0 +1,96 @@
+"""Exercise Windows-size pipe writes, short reads and worker remapping on CPU."""
+import io
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import unittest
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+BUN = os.getenv('BUN') or shutil.which('bun')
+sys.path.insert(0, str(HERE))
+from wire import read_reply, words
+
+
+def example(command, binary):
+    # Include every byte value, CRLF, empty labels, a payload larger than
+    # the pipe buffer, a mixed reply and a terminal reply with no requests.
+    source = """
+        import { writeReply } from './wire.ts'
+        const binary = BINARY
+        const row = Buffer.alloc(1024 * 1024 + 2)
+        for (let i = 0; i < row.length; i++) row[i] = i & 255
+        const tail = Buffer.from([255, 255, 13, 10, 0, 128, 255, 127])
+        writeReply(binary, [{ i: 0, pilot: 'past', side: 'runner', row }], [])
+        writeReply(binary, [{ i: 2, pilot: 'net', side: 'corp', row: tail }], [
+          { i: 0, winner: 'runner', steps: 7, targets: { corp: Buffer.alloc(0), runner: tail } },
+          { i: 1, steps: 500 }
+        ])
+        writeReply(binary, [], [{ i: 2, winner: 'corp', steps: 8, targets: { corp: row, runner: tail } }])
+    """.replace('BINARY', 'true' if binary else 'false')
+    return subprocess.check_output([*command, '--eval', source], cwd=HERE, timeout=30)
+
+
+class Fragmented(io.BytesIO):
+    def read(self, size=-1):
+        return super().read(min(size, 3 if size < 16 else 4093))
+
+
+class WireTest(unittest.TestCase):
+    def test_raw_frames_preserve_signed_words_and_result_boundaries(self):
+        node = ['node', '--experimental-strip-types', '--input-type=module']
+        commands = [node]
+        if BUN:
+            commands.append([BUN, '--no-env-file'])
+        for command in commands:
+            with self.subTest(command=command[0]):
+                data = example(command, True)
+                binary = Fragmented(data)
+                text = io.BytesIO(example(command, False))
+                for _ in range(3):
+                    raw, encoded = read_reply(binary, True), read_reply(text, False)
+                    for reply in (raw, encoded):
+                        for request in reply['batch']:
+                            request['row'] = words(request['row']).tobytes()
+                        for result in reply['results']:
+                            if 'targets' in result:
+                                result['targets'] = {k: words(v).tobytes() for k, v in result['targets'].items()}
+                    self.assertEqual(raw, encoded)
+                self.assertEqual(raw['results'][0]['targets']['runner'], bytes([255, 255, 13, 10, 0, 128, 255, 127]))
+                self.assertIsNone(read_reply(binary, True))
+                self.assertIsNone(read_reply(text, False))
+                for broken in (data[:6], data[:120]):
+                    with self.assertRaises(EOFError):
+                        read_reply(io.BytesIO(broken), True)
+                with self.assertRaises(ValueError):
+                    read_reply(io.BytesIO(b'not JSON'), True)
+
+    def test_binary_workers_match_json_history_including_supervision(self):
+        import torch
+        from arena import play
+        from model import schema
+        from test_arena import Counter
+        torch.manual_seed(23)
+        torch.set_num_threads(1)
+        spec = schema(2)
+        pilots = dict(net=Counter(spec), past=Counter(spec))
+        config = dict(pool='starter', seed='wire-test', parallel=4, maxSteps=1200, supervise=True)
+        jobs = [dict(index=12, corp='net', runner='net'), dict(index=8, corp='net', runner='past'),
+                dict(index=12, corp='past', runner='net'), dict(index=21, corp='medium', runner='medium')]
+        reference, history = play(dict(config, binary=False), jobs, pilots, sample=True, record=True)
+        results, traces = play(dict(config, binary=True, workers=2, runtime=BUN or 'node'),
+                               jobs, pilots, sample=True, record=True)
+        self.assertEqual(reference, results)
+        self.assertEqual([r['i'] for r in results], list(range(len(jobs))))
+        self.assertEqual(len(history), 4)
+        for left, right in zip(history, traces, strict=True):
+            for (a, *_), (b, *_) in zip(left, right, strict=True):
+                self.assertEqual(a.tobytes(), b.tobytes())
+                self.assertTrue(np.any(b[-b[0]:] >= 0))
+
+
+if __name__ == '__main__':
+    unittest.main()

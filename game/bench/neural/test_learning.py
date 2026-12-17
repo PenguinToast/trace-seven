@@ -1,13 +1,15 @@
 """Checks for the player information boundary and seat-level credit assignment."""
+import random
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from learning import Sequence, credit, preserve_coverage, update
+from learning import Sequence, batches, credit, epoch, preserve_coverage, update
 from model import ACTION, BOARD, STATE, Policy, batch_rows, schema
 
 
@@ -62,6 +64,38 @@ class PlayerTest(unittest.TestCase):
         self.assertEqual(metrics[0].item(), 2)
         self.assertEqual(metrics[3].item(), 3)
         self.assertTrue(metrics.isfinite().all())
+
+    def test_bucketing_reduces_padding_and_preserves_recurrent_blocks(self):
+        seqs = []
+        for j in range(9):
+            sizes = (2, 17 if j % 2 else 2, 1)
+            seq = Sequence([observation(n, side=j % 2) for n in sizes], 1 - 2*(j % 2),
+                           [(-np.log(n), .2, np.full(32, (j+i)/10, dtype=np.float32))
+                            for i, n in enumerate(sizes)])
+            credit(seq, .8, .95)
+            seqs.append(seq)
+
+        def order(bucket):
+            rng = random.Random(17)
+            groups = [[(id(s), start) for s, start in chunk] for chunk in batches(seqs, 2, 8, rng, bucket)]
+            return groups, rng.random()
+
+        plain, a = order(False)
+        grouped, b = order(True)
+        self.assertEqual((grouped, b), order(True))
+        self.assertEqual(a, b)
+        self.assertEqual(plain[-1], grouped[-1])
+        self.assertCountEqual(sum(plain, []), sum(grouped, []))
+        args = SimpleNamespace(length=2, batch=8, entropy=.003, kl_penalty=.2, beliefs=False, profile=True)
+        before = epoch(self.net, None, seqs, args, random.Random(17), rl=True)
+        args.bucket = True
+        after = epoch(self.net, None, seqs, args, random.Random(17), rl=True)
+        for key in ('policy_loss', 'value_mse', 'entropy', 'behavior_kl'):
+            self.assertAlmostEqual(before[key], after[key], places=4)
+        self.assertEqual(after['choices'], 18)
+        self.assertEqual(after['padding']['steps'], dict(live=27, allocated=36, multiple=1.333))
+        self.assertEqual(after['padding']['actions']['live'], 105)
+        self.assertLess(after['padding']['actions']['allocated'], before['padding']['actions']['allocated'])
 
     def test_gae_counts_decisions_not_forced_prompts(self):
         seq = Sequence([observation(n) for n in (2, 1, 1, 2, 1)], -1,

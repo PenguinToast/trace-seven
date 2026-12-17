@@ -43,7 +43,10 @@ def load(rows, start, games, final):
     opponents, past = set(), None
     for row in rows:
         current = dict({key: row[key] for key in SETTINGS}, selective=row.get('selective', False),
-                       routes=row.get('routes', False))
+                       routes=row.get('routes', False), runtime=row.get('runtime', 'node'),
+                       groups=row.get('groups', 1), binary=row.get('binary', False),
+                       workers=row.get('workers'), parallel=row.get('parallel'),
+                       split_controls=row.get('split_controls', False), headless=row.get('headless', False))
         if not settings:
             settings = current
             if not digest(current['checkpoint']) or not digest(current['reference']):
@@ -55,6 +58,8 @@ def load(rows, start, games, final):
                 raise ValueError('Invalid evaluation settings')
             if type(current['search']) is not int or current['search'] < 0:
                 raise ValueError('Invalid search budget')
+            if final and current['split_controls']:
+                raise ValueError('Confirmation requires fresh controls')
         elif current != settings:
             raise ValueError('Mixed settings: ' + ', '.join(k for k in current if settings[k] != current[k]))
         i = row['index']

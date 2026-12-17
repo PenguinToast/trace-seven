@@ -10,9 +10,10 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from collect import positive
+from controls import runtime_identity
 from panel import digest
 from model import Policy, load, save, schema
-from train import reference_hash
+from train import fraction, reference_hash
 
 HERE = Path(__file__).resolve().parent
 LANES = ('scratch', 'imitation')
@@ -77,12 +78,20 @@ def run(args):
             or init['metadata'].get('games') or not init['config'].get('mechanics')):
         raise ValueError('Start imitation from supervised v2 weights with the effect head')
     cfg = init['config']
-    spec = schema(2)
+    spec = schema(2, args.runtime)
     load(seed, spec, 'cpu')
     load(rival, spec, 'cpu')
     fixed = dict(source=sources(), imitation=digest(seed), rival=digest(rival), config=cfg,
                  training=args.deals, games=args.games, workers=args.workers, parallel=args.parallel,
-                 evaluation=args.eval_games)
+                 evaluation=args.eval_games, runtime=runtime_identity(args.runtime), groups=args.groups, binary=args.binary,
+                 bf16=args.bf16, batch=args.batch, cache=args.cache, bucket=args.bucket,
+                 headless=args.headless, persistent=args.persistent, progress=args.progress,
+                 fade=args.fade, ordinary_beliefs=args.ordinary_beliefs)
+    engine = ['--runtime', args.runtime, '--groups', args.groups]
+    if args.binary:
+        engine.append('--binary')
+    if args.headless:
+        engine.append('--headless')
     if fixed['rival'] == fixed['imitation']:
         raise ValueError('Reserve a separate evaluation opponent')
     root.mkdir(parents=True, exist_ok=True)
@@ -99,6 +108,8 @@ def run(args):
         return root / f'{lane}-{end:06d}.pt'
 
     def verify_inputs():
+        if runtime_identity(args.runtime) != fixed['runtime']:
+            raise RuntimeError('Simulator changed since launch')
         if sources() != fixed['source'] or digest(seed) != fixed['imitation'] or digest(rival) != fixed['rival']:
             raise RuntimeError('Inputs changed since launch')
 
@@ -125,7 +136,8 @@ def run(args):
         invoke('panel.py', [folder, '--checkpoint', file, '--past', rival,
                             '--games', args.eval_games, '--deals', args.deals + '-development',
                             '--workers', args.workers, '--parallel', args.parallel,
-                            '--sample', '--selective'], folder.with_suffix('.log'))
+                            '--sample', '--selective', '--profile', *engine,
+                            *(['--control-cache', root / 'controls'] if args.cache else [])], folder.with_suffix('.log'))
         report = json.loads((folder / 'report.json').read_text(encoding='utf8'))
         overview = dict(lane=lane, end=end, report=folder.name, seats={
             side: dict(hard=seat['by_opponent']['hard'], transfer=seat['transfer'])
@@ -162,8 +174,17 @@ def run(args):
                      '--pool', 'varied', '--curriculum', step['curriculum'], '--deals', args.deals,
                      '--start', start, '--seed', 17, '--matched', '--profile', '--beliefs', '--selective',
                      '--width', cfg['width'], '--depth', cfg['depth'], '--workers', args.workers,
-                     '--parallel', args.parallel, '--batch', 1024, '--lr', step['lr'], '--entropy', .003,
-                     '--gae', .8, '--value-lambda', .95, '--kl-penalty', .2]
+                     '--parallel', args.parallel, '--batch', args.batch, '--lr', step['lr'], '--entropy', .003,
+                     '--gae', .8, '--value-lambda', .95, '--kl-penalty', .2, *engine]
+            if args.bf16:
+                train.append('--bf16')
+            if args.bucket:
+                train.append('--bucket')
+            if args.persistent:
+                train.append('--persistent')
+            if args.ordinary_beliefs:
+                train.append('--ordinary-beliefs')
+            train += ['--progress', args.progress, '--fade', args.fade]
             if lane == 'scratch':
                 train.append('--teacher-free')
             if start:
@@ -214,4 +235,16 @@ if __name__ == '__main__':
     parser.add_argument('--eval-games', type=positive, default=144)
     parser.add_argument('--workers', type=positive, default=6)
     parser.add_argument('--parallel', type=positive, default=192)
+    parser.add_argument('--runtime', default='node')
+    parser.add_argument('--binary', action='store_true')
+    parser.add_argument('--groups', type=positive, default=1)
+    parser.add_argument('--bf16', action='store_true')
+    parser.add_argument('--batch', type=positive, default=1024)
+    parser.add_argument('--bucket', action='store_true')
+    parser.add_argument('--headless', action='store_true')
+    parser.add_argument('--persistent', action='store_true')
+    parser.add_argument('--ordinary-beliefs', action='store_true')
+    parser.add_argument('--progress', type=fraction, default=0.)
+    parser.add_argument('--fade', type=positive, default=8192)
+    parser.add_argument('--cache', action='store_true', help='reuse scripted development controls')
     run(parser.parse_args())

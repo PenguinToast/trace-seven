@@ -6,7 +6,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-SIM = ['node', '--experimental-strip-types', str(Path(__file__).with_name('sim.ts'))]
+
+def sim_command(runtime='node'):
+    name = Path(runtime).stem.lower()
+    if name not in ('node', 'bun'):
+        raise ValueError('Provide a node or bun executable')
+    flags = ['--experimental-strip-types'] if name == 'node' else ['--no-env-file', '--no-install']
+    return [runtime, *flags, str(Path(__file__).with_name('sim.ts'))]
 
 
 def positive(s):
@@ -21,14 +27,15 @@ def collect(args):
     folder.mkdir(parents=True, exist_ok=False)
     start = time.monotonic()
     config = dict(pool=args.pool, games=args.games, seed=args.seed, workers=min(args.workers, args.games),
-                  maxSteps=args.max_steps, manual=args.manual, version=args.version, selective=args.selective)
+                  maxSteps=args.max_steps, manual=args.manual, version=args.version, selective=args.selective,
+                  headless=args.headless)
     if args.decks:
         config['decks'] = json.loads(args.decks.read_text(encoding='utf8'))
 
     def run(shard):
         path = folder / f'{shard:03}.bin'
         options = dict(config, shard=shard, file=str(path.resolve()))
-        output = subprocess.check_output(SIM, input=json.dumps(options).encode())
+        output = subprocess.check_output(sim_command(args.runtime), input=json.dumps(options).encode())
         return json.loads(output)
 
     with ThreadPoolExecutor(config['workers']) as workers:
@@ -39,7 +46,7 @@ def collect(args):
     coverage = {k: sorted(set().union(*(r[k] for r in results))) for k in ('designs', 'offered', 'selected')}
     totals['seconds'] = round(time.monotonic() - start, 2)
     # Write the manifest last. A partial shard is never a valid training set.
-    summary = dict(config, **totals, **coverage)
+    summary = dict(config, runtime=args.runtime, **totals, **coverage)
     (folder / 'collection.json').write_text(json.dumps(summary, indent=2), encoding='utf8')
     print(totals, {k: len(v) for k, v in coverage.items()})
 
@@ -47,6 +54,8 @@ def collect(args):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path, help='new directory under .neural')
+    parser.add_argument('--runtime', default='node', help='node or bun executable')
+    parser.add_argument('--headless', action='store_true')
     parser.add_argument('--games', type=positive, default=179)
     parser.add_argument('--workers', type=positive, default=6)
     parser.add_argument('--seed', default='teacher')

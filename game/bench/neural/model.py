@@ -10,7 +10,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from collect import SIM
+from collect import sim_command
 
 STATE, BOARD, ACTION = 48, 20, 24
 # Credits, clicks, points, cards remaining, hand size, bad publicity,
@@ -19,8 +19,8 @@ CHANGES = (5, 6, 7, 9, 10, 12, 13, 14, 15, 17, 18, 20, 21, 23)
 CATALOG = Path(__file__).resolve().parents[2] / 'data' / 'cards.json'
 
 
-def schema(version=1):
-    spec = json.loads(subprocess.check_output([*SIM, 'schema', str(version)]))
+def schema(version=1, runtime='node'):
+    spec = json.loads(subprocess.check_output([*sim_command(runtime), 'schema', str(version)]))
     board, actions = {1: (BOARD, ACTION), 2: (32, 36)}[version]
     if spec['version'] != version or spec['dimensions'] != dict(state=STATE, board=board, actions=actions):
         raise ValueError('Update tensor layout for the new encoder')
