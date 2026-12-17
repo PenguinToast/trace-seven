@@ -11,6 +11,7 @@ use std::sync::LazyLock;
 #[serde(rename_all = "camelCase")]
 struct Rules {
     count: usize,
+    install: Vec<String>,
     steal: Vec<String>,
     score: Vec<String>,
     trash: Vec<String>,
@@ -21,6 +22,8 @@ struct Rules {
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Triggers {
+    pub install: bool,
+    pub on_install: bool,
     pub steal: bool,
     pub score: bool,
     pub on_score: bool,
@@ -42,6 +45,8 @@ static INDEX: LazyLock<Vec<Triggers>> = LazyLock::new(|| {
             set(&mut index[catalog::id(id).expect("unregistered reaction source") as usize]);
         }
     };
+    mark(&rules.install, |t| t.install = true);
+    mark(&rules.on["install"], |t| t.on_install = true);
     mark(&rules.steal, |t| t.steal = true);
     mark(&rules.score, |t| t.score = true);
     mark(&rules.on["score"], |t| t.on_score = true);

@@ -309,13 +309,6 @@ pub fn action_end(g: &mut Game) {
     }
 }
 
-pub fn check_tag_install(g: &Game) -> Result<(), &'static str> {
-    if crate::rig::tags::eligible(g) {
-        return Err("Unsupported simultaneous Sebastiao connection installation");
-    }
-    Ok(())
-}
-
 pub fn take_tag(g: &mut Game) -> Result<bool, &'static str> {
     take_tags(g, 1)
 }
@@ -472,7 +465,7 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
 /// Agenda prompts also serve standalone paid abilities. Only an actual
 /// score window can resume a pending listener.
 pub fn after_score(g: &mut Game) -> Result<(), &'static str> {
-    if crate::reactions::resolving(g, "score") {
+    if crate::reactions::current(g, "score") {
         return crate::reactions::resume(g);
     }
     Ok(())

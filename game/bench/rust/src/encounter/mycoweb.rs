@@ -79,13 +79,7 @@ impl State {
                     Self::Rez(_) => !p.rezzed,
                     Self::Copy(source, row) => {
                         let name = if row == 2 { "sentry" } else { "code gate" };
-                        let ty = if site == current(g).site {
-                            crate::rig::programs::ice_type(g, p.id, name)
-                        } else {
-                            subtype(p.id, name)
-                                || p.extra.lycian_types & (if row == 2 { 4 } else { 2 }) != 0
-                                || crate::rig::hosts::attached(g, site, "chromatophores")
-                        };
+                        let ty = crate::rig::programs::installed_type(g, site, p, name);
                         p.rezzed && ty && (row == 2 || site != source) && rows(g, site, p) > 0
                     }
                     _ => false,

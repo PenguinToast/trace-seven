@@ -9,10 +9,9 @@ pub(crate) enum Resume {
     LightTheFire,
     RunStart,
     Unsupported,
+    #[cfg(test)]
     Install,
-    MutualFavor,
     InstallQueue(&'static str),
-    SuccessInstall,
     PaidAccess,
     Event,
     Operation,
@@ -130,7 +129,7 @@ impl Reaction {
             | Resume::Abaasy => "encounter-ice",
             Resume::IceRez(phase) => phase.name(),
             Resume::Methuselah(_) | Resume::RunStart => "initiation",
-            Resume::SacrificeZone | Resume::Argus | Resume::SuccessInstall => "success",
+            Resume::SacrificeZone | Resume::Argus => "success",
             Resume::Access
             | Resume::Thule
             | Resume::PaidAccess
@@ -206,16 +205,15 @@ impl Reaction {
         match self.resume {
             Resume::Unsupported => return Err("Unsupported suspended damage"),
             Resume::RunStart => g.phase = Phase::Initiation,
+            #[cfg(test)]
             Resume::Install => {
                 g.phase = Phase::Response;
                 crate::rig::resume_paid_install(g)?;
             }
-            Resume::MutualFavor => crate::effects::finish(g),
             Resume::InstallQueue(_) => {
                 g.phase = Phase::Trigger;
                 return crate::rig::resume_triggers(g);
             }
-            Resume::SuccessInstall => return crate::effects::after_run_mode(g),
             Resume::PaidAccess => return crate::run::paid_access(g),
             Resume::LightTheFire => crate::rig::fire::after_damage(g),
             Resume::Event => {

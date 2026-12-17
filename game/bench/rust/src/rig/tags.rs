@@ -174,34 +174,7 @@ pub(super) fn complete(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(super) fn after_valentina(g: &mut Game) -> Result<(), &'static str> {
-    if let Some((offer, pending)) = g.rig.valentina_offer.take() {
-        if let Some(tag) = pending {
-            g.rig.tag = Some(tag);
-            g.phase = Phase::RigChoice;
-            return offer.complete(g);
-        }
-        g.rig.offer = Some(offer);
-        g.phase = Phase::Trigger;
-        return super::resume_triggers(g);
-    }
-    // The Price remains in play through Valentina's choice and any
-    // tag-removal reactions. Discard it only once that whole window closes.
-    if g.resolving.is_some_and(|id| card(id).id == "the_price") {
-        if g.rig.install_triggers.is_some() {
-            g.phase = Phase::Trigger;
-            return super::resume_triggers(g);
-        }
-        crate::effects::finish(g);
-        return Ok(());
-    }
-    if g.resolving
-        .is_some_and(|id| card(id).id == "privileged_access")
-    {
-        crate::effects::next_privileged(g);
-        return Ok(());
-    }
-    g.phase = Phase::Response;
-    Ok(())
+    super::install::resume(g)
 }
 
 pub(crate) fn trash_cost(g: &Game, slot: usize) -> usize {

@@ -28,6 +28,7 @@ enum Origin {
         epoch: u32,
     },
     Archives(usize),
+    Heap(usize),
     Persistent(usize),
     CorpScore(usize),
     RunnerScore(usize),
@@ -47,6 +48,13 @@ pub(crate) struct Source {
 }
 
 impl Source {
+    pub(crate) fn heap(g: &Game, slot: usize) -> Result<Self> {
+        Ok(Self {
+            id: *g.discard[1].get(slot).ok_or("Missing heap source")?,
+            origin: Origin::Heap(slot),
+        })
+    }
+
     pub(crate) fn identity(g: &Game, side: Side) -> Self {
         Self {
             id: g.identities[side as usize],
@@ -215,6 +223,12 @@ impl Source {
                 // The matched source is the pre-trash snapshot. Its Archives
                 // path disappears when the physical card moves to HQ.
                 a.archives = grid.archive;
+            }
+            Origin::Heap(i) => {
+                if g.discard[1].get(i) != Some(&self.id) {
+                    return None;
+                }
+                a.heap = Some(i);
             }
             Origin::Archives(i) => {
                 if g.discard[0].get(i) != Some(&self.id) {
@@ -424,6 +438,13 @@ impl Stack {
         }
     }
 
+    pub(crate) fn heap_removed(&mut self, slot: usize) {
+        self.rebase(slot, |source| match source {
+            Origin::Heap(i) => Some(i),
+            _ => None,
+        });
+    }
+
     pub(crate) fn hq_removed(&mut self, slot: usize) {
         self.rebase(slot, |source| match source {
             Origin::Hq(i) => Some(i),
@@ -495,6 +516,15 @@ pub(crate) fn access_trash(g: &Game) -> Option<(CardId, bool)> {
             Continuation::AccessTrash { id, draw, .. } => Some((id, draw)),
             _ => None,
         })
+}
+
+/// True only when this window can receive the next continuation. A suspended
+/// outer event still resolves, but cannot be resumed through a child window.
+pub(crate) fn current(g: &Game, event: &str) -> bool {
+    g.reactions
+        .0
+        .last()
+        .is_some_and(|f| f.window.event == event)
 }
 
 pub(crate) fn resolving(g: &Game, event: &str) -> bool {

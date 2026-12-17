@@ -10,11 +10,7 @@ pub(super) fn second_options(g: &Game, out: &mut Vec<Action>) {
             ..Default::default()
         }));
     } else {
-        for s in g.servers.iter() {
-            if s.id.starts_with("remote") && crate::servers::roots::can_run(g, s.id) {
-                out.push(choice(s.id, Some("run")));
-            }
-        }
+        out.extend(second_targets(g).map(|s| choice(s, Some("run"))));
     }
 }
 pub(super) fn second(g: &mut Game, a: Action) -> Result<(), &'static str> {
@@ -33,10 +29,13 @@ pub(super) fn second(g: &mut Game, a: Action) -> Result<(), &'static str> {
         Ok(())
     } else {
         let server = a.mode.ok_or("Missing remote server")?;
-        if crate::identity::run_cost(g, server) > 0 {
-            return Err("Unsupported remote event toll between runs");
-        }
         g.effect.mode = None;
+        // Keep the ended run and any pending reactions until the Runner
+        // actually accepts the second initiation cost.
+        if crate::identity::run_cost(g, server) > 0 {
+            g.effect.event_toll = Some(EventToll::Second(server));
+            return Ok(());
+        }
         crate::run::second_run(g, server)
     }
 }
