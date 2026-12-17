@@ -76,6 +76,8 @@ pub(super) fn installed(g: &mut Game, id: CardId, first_program: bool) -> Result
     if !environment && !az && !lily {
         if card(id).id == "read_write_share" {
             super::nested::share(g, g.rig.pieces.len() - 1, false);
+        } else if card(id).id == "boomerang" {
+            super::nested::mark_ice(g, g.rig.pieces.len() - 1);
         } else if card(id).id == "muse" {
             if g.rig
                 .offer
@@ -132,7 +134,7 @@ pub(super) fn installed(g: &mut Game, id: CardId, first_program: bool) -> Result
         || counters.power.is_some()
         || counters.credit > 0
         // These install triggers enter the queue even without a live target.
-        || matches!(card(id).id.as_str(),"hush"|"debbie_downtown_moreira"|"valentina_ferreira_carvalho")
+        || matches!(card(id).id.as_str(),"boomerang"|"hush"|"debbie_downtown_moreira"|"valentina_ferreira_carvalho")
     {
         g.rig.triggers.push(super::Trigger::Installed(i));
     }
@@ -162,6 +164,8 @@ pub(super) fn resolve_install(
     let p = &mut g.rig.pieces[i];
     if card(p.id).id == "lilypad" {
         super::nested::lilypad(g, i);
+    } else if card(p.id).id == "boomerang" {
+        super::nested::mark_ice(g, i);
     } else if card(p.id).id == "environmental_testing" {
         let counter = p.power.get_or_insert(0);
         *counter += 1;

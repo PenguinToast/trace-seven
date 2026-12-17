@@ -1,0 +1,155 @@
+//! ICE costs involving another installed card. The paid benefit waits for
+//! the trash window, including an optional Ob search and installation.
+use super::*;
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum AfterTrash {
+    Stavka(u32),
+    Anvil(u32),
+    Envelopment,
+    Mic(Phase),
+    End,
+}
+
+impl AfterTrash {
+    pub(crate) fn resume(self, g: &mut Game) -> Result<(), &'static str> {
+        let run = g.run.as_mut().ok_or("Missing run after ice trash")?;
+        match self {
+            Self::Stavka(instance) => {
+                run.boosted_ice.extend([instance; 5]);
+                g.side = Side::Corp;
+                g.phase = Phase::ApproachIce;
+            }
+            Self::Anvil(instance) => {
+                let e = run
+                    .encounter
+                    .as_mut()
+                    .ok_or("Unsupported replacement of Anvil")?;
+                if g.servers.get(e.site).is_none_or(|p| p.instance != instance) {
+                    return Err("Unsupported displacement of Anvil");
+                }
+                e.printed_limit = Some(0);
+                g.side = Side::Runner;
+                g.phase = Phase::EncounterIce;
+            }
+            Self::Envelopment => {
+                crate::encounter::complete_fire(g);
+                g.side = Side::Runner;
+                g.phase = Phase::Movement;
+            }
+            Self::Mic(resume) if g.clicks[1] > 0 => {
+                g.servers.mic = Some(resume);
+                g.phase = Phase::IceRez;
+                g.side = Side::Runner;
+            }
+            Self::Mic(_) | Self::End => {
+                g.side = Side::Runner;
+                crate::run::finish(g);
+            }
+        }
+        Ok(())
+    }
+}
+
+fn candidates(g: &Game, source: Site) -> impl Iterator<Item = Action> + '_ {
+    let derez = card(g.servers.get(source).unwrap().id).id == "hakarl_1_0";
+    g.servers.iter().flat_map(move |s| {
+        [(true, &s.ice), (false, &s.root)]
+            .into_iter()
+            .flat_map(move |(ice, row)| {
+                row.iter().enumerate().filter_map(move |(k, p)| {
+                    let site = (s.id, ice, k);
+                    (site != source && (!derez || p.rezzed)).then_some(Action {
+                        kind: "select",
+                        id: Some(p.id),
+                        site: Some(site),
+                        purpose: (!derez).then_some("trash"),
+                        ..Default::default()
+                    })
+                })
+            })
+    })
+}
+
+pub(crate) fn available(g: &Game, site: Site) -> bool {
+    candidates(g, site).next().is_some()
+}
+
+pub(super) fn offer(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    if available(g, site) {
+        if g.phase != Phase::ApproachIce || g.identity.ob.is_some() {
+            return Err("Unsupported nested sacrifice on rez");
+        }
+        g.servers.rez_offer = Some(site);
+        g.phase = Phase::IceRez;
+    }
+    Ok(())
+}
+
+pub(crate) fn options(g: &Game, source: Site, out: &mut Vec<Action>) {
+    out.extend(candidates(g, source));
+    out.push(Action {
+        kind: "choice",
+        mode: Some("decline"),
+        purpose: (card(g.servers.get(source).unwrap().id).id != "hakarl_1_0").then_some("trash"),
+        ..Default::default()
+    });
+}
+
+pub(crate) fn choose(g: &mut Game, source: Site, a: Action) -> Result<(), &'static str> {
+    let Some(site) = a.site else {
+        return Ok(());
+    };
+    let p = g.servers.get(source).ok_or("Missing ice source")?;
+    let after = match card(p.id).id.as_str() {
+        "stavka" => AfterTrash::Stavka(p.instance),
+        "anvil" => AfterTrash::Anvil(p.instance),
+        "hakarl_1_0" => {
+            let target = g.servers.get_mut(site).ok_or("Missing derez target")?;
+            target.rezzed = false;
+            target.seen = true;
+            g.servers.bioroid_lock = Some(g.serial);
+            crate::rig::hosts::saci(g, site);
+            return Ok(());
+        }
+        _ => return Err("Invalid ice cost source"),
+    };
+    trash(g, site, after)
+}
+
+pub(crate) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &'static str> {
+    if g.identity.ob.is_some() {
+        return Err("Unsupported nested Ob sacrifice");
+    }
+    let r = g.run.as_ref().ok_or("Missing run for sacrifice")?;
+    if !matches!(after, AfterTrash::End | AfterTrash::Mic(Phase::ApproachIce))
+        && r.server == site.0
+        && site.0.starts_with("remote")
+        && g.servers
+            .iter()
+            .any(|s| s.id == site.0 && s.ice.len() + s.root.len() == 1)
+    {
+        return Err("Unsupported removal of attacked remote");
+    }
+    if site.1 {
+        if r.encounter.is_none() && r.server == site.0 && site.2 + 1 < r.position {
+            g.run.as_mut().unwrap().position -= 1;
+        }
+        let rime = g
+            .servers
+            .get(site)
+            .is_some_and(|p| p.rezzed && card(p.id).id == "rime");
+        crate::encounter::outer_install(g, site.0, &[site.2]);
+        if rime
+            && let Some(e) = &mut g.run.as_mut().unwrap().encounter
+            && e.site.0 == site.0
+        {
+            e.bonus -= 1;
+        }
+    }
+    let old = crate::servers::roots::trash_installed(g, site);
+    if old.rezzed && crate::identity::ob::pause_ice(g, old.id, after) {
+        return Ok(());
+    }
+    after.resume(g)
+}

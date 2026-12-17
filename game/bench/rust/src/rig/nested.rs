@@ -4,6 +4,8 @@ use super::*;
 
 #[derive(Clone, Copy, Debug)]
 enum Choice {
+    MarkIce(usize),
+    ReturnCopy(CardId),
     Madani(usize),
     GachaInstall,
     GachaKeep,
@@ -46,7 +48,11 @@ impl State {
     pub(super) fn focus(&self) -> Option<usize> {
         match self.choice {
             Some(
-                Choice::Madani(i) | Choice::Share(i, _) | Choice::Lilypad(i) | Choice::Muse(i, _),
+                Choice::MarkIce(i)
+                | Choice::Madani(i)
+                | Choice::Share(i, _)
+                | Choice::Lilypad(i)
+                | Choice::Muse(i, _),
             ) => Some(i),
             _ => None,
         }
@@ -132,6 +138,21 @@ impl State {
     }
 }
 
+pub(super) fn mark_ice(g: &mut Game, i: usize) {
+    // Resolving the install with no ice leaves this particular copy unlinked.
+    if g.servers.ice_count() > 0 {
+        offer(g, Choice::MarkIce(i));
+    }
+}
+
+pub(super) fn return_copy(g: &mut Game, id: CardId) -> bool {
+    if !g.discard[RUNNER].contains(&id) {
+        return false;
+    }
+    offer(g, Choice::ReturnCopy(id));
+    true
+}
+
 pub(super) fn muse(g: &mut Game, i: usize) {
     offer(g, Choice::Muse(i, None));
 }
@@ -204,6 +225,9 @@ pub(super) fn paid(g: &mut Game, slot: usize) -> Result<(), &'static str> {
 
 pub(super) fn focus_id(g: &Game) -> Option<CardId> {
     let n = &g.rig.nested;
+    if let Some(Choice::ReturnCopy(id)) = n.choice {
+        return Some(id);
+    }
     n.focus().map(|i| g.rig.pieces[i].id).or(n.gacha)
 }
 
@@ -214,7 +238,7 @@ pub(super) fn focus(g: &Game) -> Value {
         n.project_held(&mut faces, false);
         return faces[i].take();
     }
-    n.gacha.map_or(Value::Null, |id| json!({"id":card(id).id}))
+    focus_id(g).map_or(Value::Null, |id| json!({"id":card(id).id}))
 }
 
 fn other_offset(g: &Game) -> usize {
@@ -248,9 +272,27 @@ fn install(g: &Game, id: CardId, discount: i16) -> Option<Action> {
 pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
     let n = &g.rig.nested;
     match n.choice.unwrap() {
-        Choice::Recover(_) => {
+        Choice::MarkIce(_) => {
+            for server in g.servers.iter() {
+                for (index, ice) in server.ice.iter().enumerate() {
+                    out.push(Action {
+                        kind: "select",
+                        site: Some((server.id, true, index)),
+                        id: ice.rezzed.then_some(ice.id),
+                        purpose: Some("markIce"),
+                        ..Default::default()
+                    });
+                }
+            }
+        }
+        choice @ (Choice::Recover(_) | Choice::ReturnCopy(_)) => {
             for (i, &id) in g.discard[RUNNER].iter().enumerate() {
-                if card(id).printed.trash_cost {
+                let eligible = if let Choice::ReturnCopy(source) = choice {
+                    id == source
+                } else {
+                    card(id).printed.trash_cost
+                };
+                if eligible {
                     out.push(Action {
                         kind: "select",
                         id: Some(id),
@@ -410,6 +452,20 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     let choice = g.rig.nested.choice.take().unwrap();
     let (id, discount) = match choice {
+        Choice::MarkIce(i) => {
+            // Follow the physical ice if it moves, never a replacement in its slot.
+            g.rig.pieces[i].boomerang = Some(g.servers.get(a.site.unwrap()).unwrap().instance);
+            return resume(g, false);
+        }
+        Choice::ReturnCopy(_) => {
+            if let Some(slot) = a.heap {
+                let id = remove_heap(g, slot);
+                g.deal.runner.deck.insert(0, id);
+                crate::effects::shuffle_stack(g);
+            }
+            crate::run::finish(g);
+            return Ok(());
+        }
         Choice::Recover(remaining) => {
             if let Some(slot) = a.heap {
                 g.deal.runner.deck.insert(0, g.discard[RUNNER].remove(slot));
@@ -450,7 +506,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     g.deal.runner.deck.remove(found);
                     id
                 }
-                Zone::Heap => g.discard[RUNNER].remove(a.heap.unwrap()),
+                Zone::Heap => remove_heap(g, a.heap.unwrap()),
                 Zone::Grip => g.deal.runner.hand.remove(a.hand.unwrap()),
             };
             if !programs::matches(id, "trojan") {

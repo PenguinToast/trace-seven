@@ -28,6 +28,7 @@ fn breaker_count(g: &Game) -> i16 {
 pub(crate) fn interface(g: &Game, id: CardId) -> Option<Interface> {
     let (target, fee, batch, pump_cost, boost) = match card(id).id.as_str() {
         "mayfly" => ("all", 1, 1, 1, 1),
+        "nanuq" => ("all", 2, 2, 1, 1),
         "cleaver" => ("barrier", 1, 2, 2, 1),
         "cats_cradle" => ("code gate", 1, 1, 1, 1),
         "tunnel_vision" => {

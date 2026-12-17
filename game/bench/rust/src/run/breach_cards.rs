@@ -35,7 +35,7 @@ pub(super) fn on_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
             return Err("Unsupported Ganked encounter");
         }
         "esca" => {
-            g.credits[1] = (g.credits[1] - 1).max(0);
+            crate::rig::credits::corp_loss(g, 1);
             if g.tags > 0 {
                 crate::encounter::damage(g, 1)?;
             }
@@ -604,8 +604,27 @@ mod tests {
     }
 
     #[test]
+    fn gamenet_rewards_esca_loss_but_not_the_runners_own_trash_payment() {
+        let mut g = test_game(Side::Runner, &[], 3, 10);
+        g.identities[0] = id("gamenet_where_dreams_are_real").unwrap();
+        g.credits[0] = 5;
+        begin(&mut g, &["esca"]);
+        assert_eq!(g.credits, [6, 9]);
+        let trash = menu(&g)
+            .into_iter()
+            .find(|a| a.access == Some("trash"))
+            .unwrap();
+        let cost = trash.credit_cost.unwrap();
+        assert!(cost > 0);
+        g.apply(trash).unwrap();
+        assert_eq!(g.credits, [6, 9 - cost]);
+    }
+
+    #[test]
     fn cordon_adds_to_the_printed_steal_cost_but_leaves_decline_free() {
         let mut g = rd(&["bellona"]);
+        g.identities[0] = id("gamenet_where_dreams_are_real").unwrap();
+        let corp = g.credits[0];
         g.delayed.lockdown = Some(id("napd_cordon").unwrap());
         g.credits[1] = 8;
         assert_eq!(menu(&g).len(), 1);
@@ -614,10 +633,10 @@ mod tests {
         assert_eq!(menu(&g)[0].credit_cost, Some(9));
         let mut leave = g.clone();
         choose(&mut leave, 1);
-        assert_eq!(leave.credits[1], 9);
+        assert_eq!(leave.credits, [corp, 9]);
         assert!(leave.scored[1].is_empty());
         choose(&mut g, 0);
-        assert_eq!(g.credits[1], 0);
+        assert_eq!(g.credits, [corp + 1, 0]);
         assert_eq!(g.scored[1], [id("bellona").unwrap()]);
     }
 
@@ -678,6 +697,40 @@ mod tests {
         assert_eq!(r.visible_access(&g), Some(id("offworld_office").unwrap()));
         g.side = Side::Corp;
         assert_eq!(r.visible_access(&g), None);
+    }
+
+    #[test]
+    fn trash_in_an_encounter_does_not_consume_loup_or_charge_audrey() {
+        let mut g = test_game(Side::Runner, &["audrey_v2"], 4, 12);
+        g.identities[1] = id("rene_loup_arcemont_party_animal").unwrap();
+        let play = menu(&g).into_iter().find(|a| a.kind == "play").unwrap();
+        g.apply(play).unwrap();
+        let credits = g.credits[1];
+        crate::identity::runner_trash(&mut g).unwrap();
+        assert!(g.deal.runner.hand.is_empty());
+        assert_eq!(g.rig.pieces[0].virus, None);
+        begin(&mut g, &["nico_campaign", "nico_campaign", "hedge_fund"]);
+        let trash = menu(&g)
+            .into_iter()
+            .find(|a| a.access == Some("trash"))
+            .unwrap();
+        g.apply(trash).unwrap();
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].id, Some(g.identities[1]));
+        assert_eq!(order[1].rig, Some(0));
+        assert!(g.deal.runner.hand.is_empty());
+        for a in order {
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            assert_eq!(branch.credits[1], credits - trash.credit_cost.unwrap() + 1);
+            assert_eq!(branch.deal.runner.hand.len(), 1);
+            assert_eq!(branch.rig.pieces[0].virus, Some(1));
+            branch.apply(trash).unwrap();
+            assert_eq!(branch.phase, Phase::Access);
+            assert_eq!(branch.deal.runner.hand.len(), 1);
+            assert_eq!(branch.rig.pieces[0].virus, Some(2));
+        }
     }
 
     #[test]

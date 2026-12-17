@@ -16,6 +16,7 @@ const EARTH: &str = "earth_station_sea_headquarters";
 const HYOUBU: &str = "hyoubu_institute_absolute_clarity";
 const VIC: &str = "virtual_intelligence_p_i_you_can_call_me_vic";
 const ZAHYA: &str = "zahya_sadeghi_versatile_smuggler";
+pub(crate) const DEWI: &str = "dewi_subrotoputri_pedagogical_dhalang";
 const RENE: &str = "rene_loup_arcemont_party_animal";
 const MERCURY: &str = "mercury_chrome_libertador";
 const MUSLIHAT: &str = "muslihat_multifarious_marketeer";
@@ -38,6 +39,8 @@ pub struct Abilities {
     editorial: Option<editorial::Pending>,
     pub(crate) agendas: crate::corp::agendas::State,
     score_order: Option<ScoreOrder>,
+    // None identifies Loup, Some(i) is a particular installed Audrey.
+    access_order: Vec<Option<usize>>,
     pub(crate) ob: Option<ob::Offer>,
     swap: Option<tao::Swap>,
     pub(crate) bangun: Option<crate::servers::Site>,
@@ -49,6 +52,8 @@ pub struct Abilities {
     pub(crate) accessed: bool,
     pub(crate) access_reality: bool,
     pub(crate) digital: bool,
+    dewi_back: bool,
+    dewi_pending: bool,
     runner_used: Option<u32>,
     pub(crate) corp_used: Option<u32>,
     played_operation: Option<u32>,
@@ -156,7 +161,27 @@ pub fn before_breach(g: &mut Game) -> bool {
     false
 }
 
+pub(crate) fn dewi_success(g: &mut Game) {
+    // The identity participates in the order menu even if there is no
+    // target. Check memory only when its trigger reaches resolution.
+    let memory = g.rig.memory();
+    let limit = g.rig.max_memory();
+    let eligible = if g.identity.dewi_back {
+        memory < limit
+    } else {
+        memory == limit
+    };
+    if eligible {
+        g.phase = Phase::Identity;
+        g.side = Side::Runner;
+        g.identity.dewi_pending = true;
+    }
+}
+
 pub fn run_phase(g: &Game) -> &'static str {
+    if g.identity.dewi_pending {
+        return "success";
+    }
     if let Some(pending) = g.identity.editorial {
         return pending.run_phase();
     }
@@ -366,6 +391,7 @@ fn after_recovery(g: &mut Game) -> Result<(), &'static str> {
         let id = *g.scored[0].last().ok_or("Missing scored agenda")?;
         return crate::corp::resolve_scored(g, id, effect);
     }
+    crate::rig::companions::after_score(g)?;
     tao::offer(g, None);
     Ok(())
 }
@@ -401,20 +427,54 @@ pub fn ask_zahya(g: &mut Game) {
     g.side = Side::Runner;
 }
 
-pub fn access_trash(g: &mut Game) -> Result<(), &'static str> {
+/// Trashing ice mid-encounter is a Runner trash but never an access.
+pub(crate) fn runner_trash(g: &mut Game) -> Result<(), &'static str> {
     crate::rig::tags::on_trash(g)?;
     if top::power(g) {
         g.identity.power += 1;
     }
-    for p in &mut g.rig.pieces {
-        if card(p.id).id == "audrey_v2" {
-            *p.virus.get_or_insert(0) += 1;
-        }
-    }
-    if runner(g) == RENE && g.identity.runner_used != Some(g.serial) {
+    Ok(())
+}
+
+fn resolve_trash(g: &mut Game, slot: Option<usize>) -> Result<(), &'static str> {
+    if let Some(i) = slot {
+        *g.rig.pieces[i].virus.get_or_insert(0) += 1;
+    } else {
         g.identity.runner_used = Some(g.serial);
         g.credits[1] += 1;
         g.deal.draw(false, 1)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn ordering_trash(g: &Game) -> bool {
+    !g.identity.access_order.is_empty()
+}
+
+fn trash_choices(g: &Game) -> impl Iterator<Item = Action> + '_ {
+    g.identity.access_order.iter().map(|&rig| Action {
+        kind: "choice",
+        purpose: Some("order"),
+        trigger: Some("accessTrash"),
+        id: Some(rig.map_or(g.identities[1], |i| g.rig.pieces[i].id)),
+        rig,
+        ..Default::default()
+    })
+}
+
+pub fn access_trash(g: &mut Game) -> Result<(), &'static str> {
+    runner_trash(g)?;
+    if runner(g) == RENE && g.identity.runner_used != Some(g.serial) {
+        g.identity.access_order.push(None);
+    }
+    for (i, p) in g.rig.pieces.iter().enumerate() {
+        if card(p.id).id == "audrey_v2" {
+            g.identity.access_order.push(Some(i));
+        }
+    }
+    if g.identity.access_order.len() == 1 {
+        let slot = g.identity.access_order.pop().unwrap();
+        resolve_trash(g, slot)?;
     }
     Ok(())
 }
@@ -508,6 +568,10 @@ pub(crate) fn on_success(g: &mut Game) -> bool {
 }
 
 pub fn choices(g: &Game, out: &mut Vec<Action>) {
+    if ordering_trash(g) {
+        out.extend(trash_choices(g));
+        return;
+    }
     if let Some(pending) = g.identity.editorial {
         return pending.options(g, out);
     }
@@ -599,6 +663,32 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if g.identity.dewi_pending {
+        if a.answer.ok_or("Missing Dewi flip choice")? {
+            if g.identity.dewi_back {
+                g.deal.draw(false, 1)?;
+            } else {
+                g.credits[1] += 1;
+            }
+            g.identity.dewi_back = !g.identity.dewi_back;
+        }
+        g.identity.dewi_pending = false;
+        g.phase = Phase::Trigger;
+        return crate::rig::resume_triggers(g);
+    }
+    if ordering_trash(g) {
+        let i = trash_choices(g)
+            .position(|opt| opt == a)
+            .ok_or("Invalid access trash order")?;
+        let slot = g.identity.access_order.remove(i);
+        resolve_trash(g, slot)?;
+        if g.identity.access_order.len() == 1 {
+            let last = g.identity.access_order.pop().unwrap();
+            resolve_trash(g, last)?;
+            return crate::run::next(g);
+        }
+        return Ok(());
+    }
     if let Some(pending) = g.identity.editorial {
         return pending.resolve(g, a);
     }

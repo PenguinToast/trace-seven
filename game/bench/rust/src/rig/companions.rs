@@ -17,18 +17,17 @@ pub(crate) fn steal(g: &mut Game, id: CardId) -> Result<bool, &'static str> {
         loads(id)
             || matches!(
                 card(id).id.as_str(),
-                "hermes" | "pantograph" | "daeg_first_net_cat"
+                "hermes" | "pantograph" | "daeg_first_net_cat" | "nanuq"
             )
     };
     if !g.rig.pieces.iter().any(|p| reacts(p.id)) {
         return Ok(false);
     }
-    if !g.rig.triggers.is_empty()
-        || g.rig.loading_on_steal
-        || card(g.identities[RUNNER]).id == "tao_salonga_telepresence_magician"
-            && g.servers.ice_count() >= 2
-    {
-        return Err("Unsupported overlapping Runner identity or nested steal triggers");
+    if !g.rig.triggers.is_empty() || g.rig.loading_on_steal {
+        return Err("Unsupported nested steal triggers");
+    }
+    if card(g.identities[RUNNER]).id == "tao_salonga_telepresence_magician" {
+        g.rig.triggers.push(Trigger::Identity);
     }
     for (slot, p) in g.rig.pieces.iter().enumerate() {
         if reacts(p.id) {
@@ -47,6 +46,8 @@ pub(super) fn steal_trigger(g: &mut Game, slot: usize) -> Result<(), &'static st
     let source = g.rig.pieces[slot].id;
     if loads(source) {
         g.rig.pieces[slot].credit += 1;
+    } else if card(source).id == "nanuq" {
+        expel(g, slot);
     } else if card(source).id == "daeg_first_net_cat" {
         if g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0) {
             g.rig.charge = Some((source, Phase::Trigger, true));
@@ -54,6 +55,30 @@ pub(super) fn steal_trigger(g: &mut Game, slot: usize) -> Result<(), &'static st
         }
     } else {
         crate::corp::agendas::runner_offer(g, slot)?;
+    }
+    Ok(())
+}
+
+fn expel(g: &mut Game, slot: usize) {
+    let id = super::remove_source(g, slot);
+    g.servers.removed.push(id);
+}
+
+/// At a score, the active Corp resolves its triggers before Nanuq.
+pub(crate) fn after_score(g: &mut Game) -> Result<(), &'static str> {
+    let mut copies = g
+        .rig
+        .pieces
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| card(p.id).id == "nanuq");
+    if let Some((i, _)) = copies.next() {
+        if copies.next().is_some()
+            || card(g.identities[RUNNER]).id == "tao_salonga_telepresence_magician"
+        {
+            return Err("Unsupported simultaneous Nanuq score reactions");
+        }
+        expel(g, i);
     }
     Ok(())
 }

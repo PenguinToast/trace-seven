@@ -38,10 +38,16 @@ pub(crate) fn on_trash(g: &mut Game) -> Result<(), &'static str> {
     {
         return Ok(());
     }
-    if g.rig.pieces.iter().any(|p| card(p.id).id == "audrey_v2")
-        || card(g.identities[1]).id.starts_with("rene_")
+    // The badge reacts to trash. Loup and Audrey react only after that
+    // entire event has resolved, when the card was trashed on access.
+    if g.rig
+        .pieces
+        .iter()
+        .filter(|p| card(p.id).id == "solidarity_badge")
+        .count()
+        > 1
     {
-        return Err("Unsupported simultaneous Runner trash triggers");
+        return Err("Unsupported simultaneous Solidarity Badge triggers");
     }
     for p in &mut g.rig.pieces {
         if card(p.id).id == "solidarity_badge" {

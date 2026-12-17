@@ -26,6 +26,7 @@ pub(super) fn supported(name: &str) -> bool {
     matches!(
         name,
         "nonequivalent_exchange"
+            | "caveat_emptor"
             | "mindscaping"
             | "corporate_hospitality"
             | "top_down_solutions"
@@ -89,6 +90,12 @@ pub(super) fn shuffle(g: &mut Game) {
 
 pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
     match name {
+        "caveat_emptor" => {
+            if card(g.identities[0]).id == "the_zwicky_group_invisible_hands" {
+                return Err("Unsupported Zwicky operation credit reaction");
+            }
+            return Ok(());
+        }
         "argus_crackdown" | "napd_cordon" => {}
         "armed_asset_protection" => {
             let mut types = 0u16;
@@ -252,14 +259,13 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
 
 fn remove_tags(g: &mut Game, n: u8) -> Result<(), &'static str> {
     g.tags = g.tags.checked_sub(n).ok_or("Insufficient tags")?;
-    if n > 0 {
-        crate::rig::tags::removed(g);
-    }
+    // These costs are paid by the Corp. Valentina only rewards a
+    // Runner-initiated removal, including when an effect spends many tags.
     Ok(())
 }
 
 fn policing(g: &mut Game) {
-    g.delayed.click_penalty += 1;
+    g.delayed.next_clicks -= 1;
     if threat(g) && g.credits[0] >= 2 {
         g.effect.mode = Some("bonus");
         g.phase = Phase::Effect;
@@ -474,6 +480,7 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
                 ..Default::default()
             }));
         }
+        "caveat_emptor" => out.extend(text_pair()),
         "scapenet" => contest::options(g, out),
         "sudden_commandment" => operation_options(g, out, false),
         "bigger_picture" if g.effect.mode.is_none() => {
@@ -697,6 +704,11 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
 
 pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'static str> {
     match name {
+        "caveat_emptor" => {
+            let fewer = a.first_option.ok_or("Missing Caveat Emptor reward")?;
+            g.credits[0] += if fewer { 6 } else { 10 };
+            g.delayed.next_clicks += if fewer { -1 } else { 1 };
+        }
         "scapenet" => return contest::resolve(g, a),
         "oppo_research" => {
             if a.answer == Some(true) {
@@ -708,7 +720,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             if a.answer == Some(true) {
                 if name == "active_policing" {
                     g.credits[0] -= 2;
-                    g.delayed.click_penalty += 1;
+                    g.delayed.next_clicks -= 1;
                 } else {
                     g.credits[0] -= 3;
                     g.clicks[0] += 1;

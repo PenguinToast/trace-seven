@@ -69,6 +69,9 @@ pub(super) fn apply(g: &mut Game, mut swap: Swap, a: Action) -> Result<(), &'sta
     g.identity.swap = None;
     g.phase = swap.resume;
     if let Some(id) = swap.stolen {
+        if swap.resume == Phase::Trigger {
+            return crate::rig::resume_triggers(g);
+        }
         g.run.as_mut().unwrap().stolen_focus = None;
         return crate::run::corp_reactions(g, id);
     }

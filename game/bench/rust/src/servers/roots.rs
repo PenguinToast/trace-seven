@@ -1025,7 +1025,7 @@ fn selected(first: Option<usize>, second: Option<usize>) -> impl Iterator<Item =
         .chain(second.map(|i| i - usize::from(first.is_some_and(|n| n < i))))
 }
 
-fn trash_installed(g: &mut Game, site: Site) -> Installed {
+pub(crate) fn uninstall(g: &mut Game, site: Site) -> Installed {
     let old = if site.1 {
         crate::rig::hosts::edit_ice(g, site.0, &[site.2], None);
         let i = g.servers.sites.iter().position(|s| s.id == site.0).unwrap();
@@ -1039,6 +1039,11 @@ fn trash_installed(g: &mut Game, site: Site) -> Installed {
         g.servers.remove_root(site, true)
     };
     g.bad_pub += old.extra.hosted_bad_pub;
+    old
+}
+
+pub(crate) fn trash_installed(g: &mut Game, site: Site) -> Installed {
+    let old = uninstall(g, site);
     g.archive(old.id, old.rezzed || old.faceup());
     old
 }

@@ -389,7 +389,7 @@ impl Game {
         } else {
             self.rig
                 .base_clicks()
-                .saturating_sub(std::mem::take(&mut self.delayed.click_penalty))
+                .saturating_add_signed(std::mem::take(&mut self.delayed.next_clicks))
         };
         self.phase = Phase::Start;
     }

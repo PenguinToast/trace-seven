@@ -349,7 +349,10 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
     crate::identity::success(g, server);
     crate::rig::success(g, server)?;
     crate::servers::roots::success(g, server)?;
-    if matches!(g.phase, Phase::Trigger | Phase::Effect | Phase::RigChoice) {
+    if matches!(
+        g.phase,
+        Phase::Trigger | Phase::Effect | Phase::RigChoice | Phase::Identity
+    ) {
         return Ok(());
     }
     after_success(g)
@@ -632,6 +635,8 @@ fn payment(g: &mut Game, cost: i16, action: Action) -> Result<bool, &'static str
         .ok_or("Missing accessed card")?;
     let purpose = if card(id).kind == Kind::Agenda {
         Purpose::Other
+    } else if g.rig.lampades.is_some() {
+        Purpose::StealthProgram
     } else {
         Purpose::Trash
     };
@@ -641,7 +646,11 @@ fn payment(g: &mut Game, cost: i16, action: Action) -> Result<bool, &'static str
         }
         return credits::ordered(g, action.rig.ok_or("Missing spend source")?);
     }
-    if credits::pay(g, purpose, cost, action.contribution)? && g.rig.spend_order.is_empty() {
+    let paid = credits::pay(g, purpose, cost, action.contribution)?;
+    if g.rig.shackleton.is_some() {
+        return Err("Unsupported Shackleton interruption during access");
+    }
+    if paid && g.rig.spend_order.is_empty() {
         return Ok(true);
     }
     g.phase = Phase::Funding;
@@ -682,19 +691,14 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
         g.rig.pieces[k].cupellation = Some(hosted);
         return next(g);
     }
-    if let Some(k) = tool
-        && (action.access != Some("trash")
-            || p.kind == Kind::Agenda
-            || action.contribution.is_some()
-            || action.credit_cost.is_some()
-            || !g
-                .rig
-                .pieces
-                .get(k)
-                .is_some_and(|s| card(s.id).id == "gourmand"))
-    {
-        return Err("Invalid Gourmand activation");
+    if tool.is_some() && g.phase != Phase::Funding {
+        let mut menu = vec![];
+        crate::rig::access_abilities(g, &mut menu);
+        if action.access != Some("trash") || !menu.contains(&action) {
+            return Err("Invalid access trash ability");
+        }
     }
+    let lampades = tool.is_some_and(|k| card(g.rig.pieces[k].id).id == "lampades");
     match action.access {
         Some("leave")
             if p.kind != Kind::Agenda
@@ -709,6 +713,8 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
             if fee > 0 && !payment(g, fee, action)? {
                 return Ok(());
             }
+            // Combined steal costs count once, after payment reactions finish.
+            crate::rig::credits::corp_demand(g, fee);
             match p.id.as_str() {
                 "melies_city_luxury_line" => {
                     g.clicks[1] = g.clicks[1]
@@ -751,7 +757,16 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
             ) {
                 return Err("Unsupported access trash effect");
             }
-            if let Some(k) = tool {
+            if lampades {
+                // The counter is spent only after all funding reactions. A
+                // depleted Toolkit may leave play and shift the source slot.
+                g.rig.lampades = tool;
+                if !payment(g, p.cost.ok_or("Missing Lampades cost")?, action)? {
+                    return Ok(());
+                }
+                let k = g.rig.lampades.take().ok_or("Missing Lampades")?;
+                *g.rig.pieces[k].power.as_mut().unwrap() -= 1;
+            } else if let Some(k) = tool {
                 crate::rig::trash_source(g, k);
             } else if !payment(g, trash_cost(g, r, p).unwrap(), action)? {
                 return Ok(());
@@ -767,7 +782,7 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
                 r.total += 1;
             }
             g.rig.trashed = true;
-            if tool.is_some() {
+            if tool.is_some() && !lampades {
                 g.deal.draw(false, 1)?;
             }
             // Manual timing offers the intrinsic trash trigger even if
@@ -776,6 +791,17 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
                 p.id == "public_access_plaza" && crate::identity::top::order_plaza(g, id, plaza);
             crate::identity::access_trash(g)?;
             g.archive(id, true);
+            if crate::identity::ordering_trash(g) {
+                if order || plaza {
+                    return Err("Unsupported Plaza with simultaneous access trash triggers");
+                }
+                let run = g.run.as_mut().unwrap();
+                run.slot = None;
+                run.stolen_focus = Some(id);
+                g.phase = Phase::Identity;
+                g.side = Side::Runner;
+                return Ok(());
+            }
             if order {
                 return Ok(());
             }
@@ -793,12 +819,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
         (Phase::AccessChoice, _) => return breach_cards::resolve(g, a),
         (Phase::Toll, "choice") => {
             if g.rig.funding.is_some() {
-                if !crate::rig::credits::pay(
-                    g,
-                    crate::rig::credits::Purpose::Other,
-                    5,
-                    a.contribution,
-                )? {
+                if !crate::rig::credits::pay_toll(g, 5, a.contribution)? {
                     return Ok(());
                 }
                 return breach(g);
@@ -810,7 +831,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 }
                 Some("click") => g.clicks[1] -= 2,
                 Some("pay") => {
-                    if !crate::rig::credits::pay(g, crate::rig::credits::Purpose::Other, 5, None)? {
+                    if !crate::rig::credits::pay_toll(g, 5, None)? {
                         return Ok(());
                     }
                 }
@@ -835,6 +856,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
             return access(
                 g,
                 Action {
+                    access_rig: g.rig.lampades,
                     access: Some(if card(id).kind == Kind::Agenda {
                         "steal"
                     } else {
@@ -895,6 +917,27 @@ mod tests {
             .find(|a| f(a))
             .unwrap_or_else(|| panic!("Missing {:?} action: {rows:?}", g.phase));
         g.apply(action).unwrap();
+    }
+
+    #[test]
+    fn gamenet_counts_only_the_credit_option_of_a_server_toll() {
+        let mut g = test_game(Side::Runner, &[], 4, 5);
+        g.identities[0] = id("gamenet_where_dreams_are_real").unwrap();
+        let corp = g.credits[0];
+        g.phase = Phase::Toll;
+        g.run = Some(Run {
+            server: "archives",
+            credits: 1,
+            publicity: 1,
+            ..Default::default()
+        });
+        let mut click = g.clone();
+        pick(&mut click, |a| a.mode == Some("click"));
+        assert_eq!(click.credits, [corp, 5]);
+        pick(&mut g, |a| a.mode == Some("pay"));
+        assert_eq!(g.credits, [corp, 5]);
+        pick(&mut g, |a| a.contribution == Some(1));
+        assert_eq!(g.credits, [corp + 1, 1]);
     }
 
     #[test]

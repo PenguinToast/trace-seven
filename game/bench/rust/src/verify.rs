@@ -156,7 +156,9 @@ impl Checks<'_> {
                 if let Some(n) = crate::servers::requirement(g, id) {
                     focus["advancement"] = json!(n);
                 }
-                if r.stolen_focus.is_some() && g.phase == Phase::Trigger {
+                if r.stolen_focus.is_some()
+                    && (g.phase == Phase::Trigger || crate::identity::ordering_trash(g))
+                {
                     focus = Value::Null;
                 } else if r.stolen_focus.is_some() {
                     focus = json!({"id":print(g.identities[0])});
@@ -172,7 +174,10 @@ impl Checks<'_> {
                     g.rig.program_focus()
                 };
             }
-            if g.phase == Phase::Identity && !crate::identity::ordering_score(g) {
+            if g.phase == Phase::Identity
+                && !crate::identity::ordering_score(g)
+                && !crate::identity::ordering_trash(g)
+            {
                 let id = crate::identity::focus(g);
                 focus = json!({"id": print(id)});
                 if let Some(n) = crate::servers::requirement(g, id) {

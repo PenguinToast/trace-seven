@@ -2,6 +2,38 @@
 //! credits stay on the physical card through each individual payment.
 use super::{Game, card};
 
+/// A Corp effect that makes the Runner lose or pay credits grants GameNET
+/// one credit per positive demand, independent of its size or funding sources.
+/// Runner-initiated payments (breakers, trashing assets) do not qualify.
+pub(crate) fn corp_demand(g: &mut Game, amount: i16) {
+    if amount > 0
+        && g.run.as_ref().is_some_and(|r| !r.ended)
+        && card(g.identities[0]).id == "gamenet_where_dreams_are_real"
+    {
+        g.credits[0] += 1;
+    }
+}
+
+/// Credit loss can only touch the pool, even when run credits are available.
+pub(crate) fn corp_loss(g: &mut Game, amount: i16) {
+    let loss = amount.min(g.credits[1]);
+    corp_demand(g, loss);
+    g.credits[1] -= loss;
+}
+
+/// Count a toll once at debit, never while reviewing intermediate allocations.
+pub(crate) fn pay_toll(
+    g: &mut Game,
+    cost: i16,
+    contribution: Option<i16>,
+) -> Result<bool, &'static str> {
+    let paid = pay(g, Purpose::Other, cost, contribution)?;
+    if paid {
+        corp_demand(g, cost);
+    }
+    Ok(paid)
+}
+
 /// An actual positive spend is the event. Spending from several cards
 /// on one cost still gives each first-spend ability a single trigger.
 fn debit(g: &mut Game, slot: usize, n: i16) -> bool {
