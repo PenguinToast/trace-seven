@@ -149,7 +149,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         // The original encounter is suspended until that cost resolves,
         // even when its ICE is no longer installed.
         _ if let Some(p) = g.servers.prompt
-            && p.ob_install() =>
+            && (p.ob_install() || p.resolving_ice()) =>
         {
             p.resume.name()
         }

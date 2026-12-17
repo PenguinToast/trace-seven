@@ -236,8 +236,10 @@ fn steal_damage(g: &Game, id: CardId) -> usize {
 
 pub(crate) fn after_steal(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     let c = card(id);
-    let thule = match crate::identity::corp(g) {
-        "poetri_luxury_brands_all_the_rage" if c.id == "send_a_message" => {
+    let has_thule = match crate::identity::corp(g) {
+        "poetri_luxury_brands_all_the_rage" | "thule_subsea_safety_below"
+            if c.id == "send_a_message" =>
+        {
             crate::corp::agendas::order_message(g, id);
             return Ok(());
         }
@@ -262,11 +264,10 @@ pub(crate) fn after_steal(g: &mut Game, id: CardId) -> Result<(), &'static str> 
         "thule_subsea_safety_below" => true,
         _ => false,
     };
-    if thule
+    if has_thule
         && matches!(
             c.id.as_str(),
-            "send_a_message"
-                | "fujii_asset_retrieval"
+            "fujii_asset_retrieval"
                 | "sting"
                 | "tomorrows_headline"
                 | "oracle_thinktank"
@@ -311,30 +312,32 @@ pub(crate) fn after_steal(g: &mut Game, id: CardId) -> Result<(), &'static str> 
     if crate::corp::on_steal(g, id) {
         return Ok(());
     }
-    if thule {
-        g.run.as_mut().unwrap().stolen_focus = Some(id);
-        if g.clicks[1] >= 1
-            && crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= 2
-        {
-            g.phase = Phase::AccessChoice;
-            return Ok(());
-        }
-        return core_then_next(g);
+    if has_thule {
+        return thule(g, id);
     }
     super::next(g)
 }
 
-fn core_then_next(g: &mut Game) -> Result<(), &'static str> {
-    if crate::encounter::take(g, 1, true, Side::Corp, crate::encounter::Resume::Access)? {
+pub(crate) fn thule(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    g.run.as_mut().unwrap().stolen_focus = Some(id);
+    if g.clicks[1] >= 1 && crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= 2 {
+        g.phase = Phase::AccessChoice;
         return Ok(());
     }
-    super::next(g)
+    thule_damage(g)
+}
+
+fn thule_damage(g: &mut Game) -> Result<(), &'static str> {
+    if crate::encounter::take(g, 1, true, Side::Corp, crate::encounter::Resume::Thule)? {
+        return Ok(());
+    }
+    crate::corp::agendas::after_thule(g)
 }
 
 pub(super) fn pay_thule(g: &mut Game, a: Action) -> Result<(), &'static str> {
     g.phase = Phase::Funding;
     if super::payment(g, 2, a)? {
-        return super::next(g);
+        return crate::corp::agendas::after_thule(g);
     }
     Ok(())
 }
@@ -360,13 +363,15 @@ fn ganked(g: &mut Game, a: Action) -> Result<(), &'static str> {
     {
         return Err("Unsupported off-server Ganked encounter");
     }
-    // Neither Event Horizon nor Ballista moves a suspended breach
-    // target when its trash choice lets the run continue.
+    // These rows resolve without moving the suspended access. Pharos
+    // uses normal tag timing and Tree Line pays out before its stop.
     let ice = card(a.id.unwrap());
-    if !matches!(ice.id.as_str(), "event_horizon" | "ballista")
-        && (ice.printed.rows == 0
-            || (0..ice.printed.rows)
-                .any(|i| crate::encounter::zato::Arrow::printed(&ice.id, i).is_none()))
+    if !matches!(
+        ice.id.as_str(),
+        "event_horizon" | "ballista" | "pharos" | "tree_line"
+    ) && (ice.printed.rows == 0
+        || (0..ice.printed.rows)
+            .any(|i| crate::encounter::zato::Arrow::printed(&ice.id, i).is_none()))
     {
         return Err("Unsupported Ganked ice effect");
     }
@@ -452,7 +457,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if r.stolen_focus.is_some() {
         if !a.answer.ok_or("Missing Thule payment decision")? {
-            return core_then_next(g);
+            return thule_damage(g);
         }
         g.clicks[1] -= 1;
         return pay_thule(g, a);
@@ -475,7 +480,11 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             Some("damage") => {
                 g.servers.removed.push(id);
                 g.run.as_mut().unwrap().stolen_focus = Some(id);
-                return core_then_next(g);
+                if crate::encounter::take(g, 1, true, Side::Corp, crate::encounter::Resume::Access)?
+                {
+                    return Ok(());
+                }
+                return super::next(g);
             }
             _ => return Err("Invalid Nightmare Archive mode"),
         }
@@ -713,6 +722,32 @@ mod tests {
     }
 
     #[test]
+    fn ganked_stopping_rows_fire_before_the_remaining_access_is_abandoned() {
+        for (name, tags, income) in [("tree_line", 0, 1), ("pharos", 1, 0)] {
+            let mut g = test_game(Side::Runner, &[], 3, 5);
+            let mut ice = unrezzed_ice(name);
+            ice.rezzed = true;
+            g.servers.sites[1].ice.push(ice);
+            begin(&mut g, &["ganked", "hedge_fund"]);
+            let before = g.credits[0];
+            choose(&mut g, 0);
+            assert_eq!(g.phase, Phase::EncounterIce);
+            assert_eq!(
+                g.run.as_ref().unwrap().visible_access(&g),
+                id("ganked").ok()
+            );
+            for _ in 0..2 {
+                let pass = menu(&g).into_iter().find(|a| a.kind == "continue").unwrap();
+                g.apply(pass).unwrap();
+            }
+            assert_eq!((g.tags, g.credits[0]), (tags, before + income));
+            assert!(g.run.is_none());
+            assert_eq!(g.discard[0], [id("ganked").unwrap()]);
+            assert_eq!(g.deal.corp.deck, [id("hedge_fund").unwrap()]);
+        }
+    }
+
+    #[test]
     fn unrezzed_ganked_skips_ob_and_holds_access_through_event_horizons_choices() {
         let mut g = test_game(Side::Runner, &["cleaver"], 4, 10);
         let play = menu(&g).into_iter().find(|a| a.kind == "play").unwrap();
@@ -856,6 +891,92 @@ mod tests {
     }
 
     #[test]
+    fn divested_trust_chooses_the_forfeited_copy_and_does_not_cancel_send_a_message() {
+        let trust = id("divested_trust").unwrap();
+        let mut g = rd(&["offworld_office"]);
+        let hub = id("superconducting_hub").unwrap();
+        g.scored[0] = vec![trust, hub, trust];
+        g.points = [3, 0];
+        choose(&mut g, 0);
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        for (i, a) in order.into_iter().enumerate() {
+            assert_eq!(a.corp_score, Some(i * 2));
+            let mut b = g.clone();
+            b.apply(a).unwrap();
+            let mut declined = b.clone();
+            choose(&mut declined, 1);
+            choose(&mut declined, 0);
+            choose(&mut b, 0);
+            assert_eq!(
+                b.scored[0],
+                if i == 0 { [hub, trust] } else { [trust, hub] }
+            );
+            assert_eq!(
+                declined.scored[0],
+                if i == 0 { [trust, hub] } else { [hub, trust] }
+            );
+            assert!(b.run.is_none() && declined.run.is_none());
+        }
+        for trust_first in [false, true] {
+            let mut g = rd(&["send_a_message"]);
+            g.scored[0].push(trust);
+            g.points[0] = 1;
+            g.servers.sites[0].ice.push(unrezzed_ice("palisade"));
+            choose(&mut g, 0);
+            assert_eq!(menu(&g)[0].runner_score, Some(0));
+            choose(&mut g, usize::from(trust_first));
+            for recover in [trust_first, !trust_first] {
+                if recover {
+                    assert_eq!(menu(&g)[0].answer, Some(true));
+                } else {
+                    assert_eq!(menu(&g)[0].site, Some(("hq", true, 0)));
+                }
+                choose(&mut g, 0);
+            }
+            assert!(g.run.is_none() && g.servers.divest.is_none());
+            assert!(g.servers.sites[0].ice[0].rezzed);
+            assert_eq!(g.points, [0, 0]);
+            assert_eq!(
+                g.deal.corp.hand.last(),
+                Some(&id("send_a_message").unwrap())
+            );
+        }
+    }
+
+    #[test]
+    fn message_free_rez_preserves_the_breach_through_echo_ordering_or_hakarl_derez() {
+        for name in ["echo", "hakarl_1_0"] {
+            let mut g = rd(&["send_a_message", "hedge_fund"]);
+            let mut existing = unrezzed_ice(if name == "echo" { "echo" } else { "palisade" });
+            existing.instance = 82;
+            existing.rezzed = true;
+            g.servers.sites[0].ice.push(existing);
+            g.servers.sites[1].ice.push(unrezzed_ice(name));
+            choose(&mut g, 0);
+            choose(&mut g, 0);
+            assert_eq!(g.phase, Phase::Agenda);
+            assert_eq!(menu(&g).len(), 2);
+            for a in menu(&g) {
+                let mut b = g.clone();
+                b.apply(a).unwrap();
+                assert_eq!(b.phase, Phase::Access);
+                assert_eq!(
+                    b.run.as_ref().unwrap().visible_access(&b),
+                    id("hedge_fund").ok()
+                );
+                if name == "echo" {
+                    for k in [0, 1] {
+                        assert_eq!(b.servers.sites[k].ice[0].power, 1);
+                    }
+                } else {
+                    assert_eq!(b.servers.sites[0].ice[0].rezzed, a.site.is_none());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn perfect_recall_uses_the_breached_server_when_it_differs_from_the_run_target() {
         let mut g = rd(&["offworld_office", "hedge_fund"]);
         let r = g.run.as_mut().unwrap();
@@ -870,6 +991,120 @@ mod tests {
         choose(&mut g, 0);
         assert_eq!(g.servers.sites[1].root[0].power, 1);
         assert_eq!(g.servers.sites[2].root[0].power, 0);
+    }
+
+    #[test]
+    fn storgotic_and_clone_counters_wait_for_their_damage_window() {
+        for active in [Side::Corp, Side::Runner] {
+            let mut g = test_game(active, &[], 2, 5);
+            g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
+            g.identities[1] = id("sebastiao_souza_pessoa_activist_organizer").unwrap();
+            let mut resonator = unrezzed_ice("storgotic_resonator");
+            resonator.rezzed = true;
+            g.servers.sites[0].root.push(resonator);
+            g.deal.runner.hand = vec![id("strike_fund").unwrap()];
+            if active == Side::Corp {
+                assert!(
+                    crate::encounter::take(
+                        &mut g,
+                        1,
+                        false,
+                        Side::Corp,
+                        crate::encounter::Resume::CorpAction
+                    )
+                    .unwrap()
+                );
+            } else {
+                g.deal.runner.hand.push(id("sure_gamble").unwrap());
+                begin(&mut g, &["fujii_asset_retrieval"]);
+                choose(&mut g, 0);
+                assert_eq!(g.side, Side::Runner);
+                assert_eq!(g.servers.sites[0].root[0].power, 0);
+                assert_eq!(g.servers.clone_power, 0);
+                choose(&mut g, 0);
+            }
+            assert_eq!((g.phase, g.side), (Phase::Damage, Side::Corp));
+            let order = menu(&g);
+            assert_eq!(order.len(), 2);
+            assert_eq!(
+                (order[0].trigger, order[1].trigger),
+                (Some("trash"), Some("damage"))
+            );
+            for action in order {
+                let mut branch = g.clone();
+                branch.apply(action).unwrap();
+                assert_eq!(branch.servers.sites[0].root[0].power, 1);
+                assert_eq!(branch.servers.clone_power, 1);
+                if active == Side::Corp {
+                    assert_eq!((branch.phase, branch.side), (Phase::Damage, Side::Runner));
+                    choose(&mut branch, 0);
+                }
+                assert_eq!(branch.phase, Phase::Response);
+                assert_eq!(branch.side, active);
+            }
+        }
+    }
+
+    #[test]
+    fn plaza_credits_epiphany_at_the_chosen_time_around_a_tag_install() {
+        let mut g = test_game(Side::Runner, &["dr_nuka_vrolyck"], 3, 10);
+        g.identities[0] = id("epiphany_analytica_nations_undivided").unwrap();
+        g.identities[1] = id("sebastiao_souza_pessoa_activist_organizer").unwrap();
+        g.points[1] = 2;
+        let mut plaza = unrezzed_ice("public_access_plaza");
+        plaza.rezzed = true;
+        g.servers.sites[0].root.push(plaza);
+        g.run = Some(Run {
+            server: "hq",
+            roots: vec![0],
+            ..Run::default()
+        });
+        begin_access(&mut g).unwrap();
+        let trash = menu(&g)
+            .into_iter()
+            .find(|a| a.access == Some("trash"))
+            .unwrap();
+        g.apply(trash).unwrap();
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        for action in order {
+            let mut branch = g.clone();
+            branch.apply(action).unwrap();
+            assert_eq!((branch.tags, branch.phase), (1, Phase::RigChoice));
+            assert_eq!(branch.identity.power, u8::from(action.archives.is_none()));
+            let r = branch.run.as_ref().unwrap();
+            assert!(r.focused(&branch).is_none());
+            assert_eq!(r.visible_access(&branch), id("public_access_plaza").ok());
+            choose(&mut branch, 0);
+            assert_eq!((branch.identity.power, branch.phase), (1, Phase::Response));
+            assert_eq!(branch.rig.pieces.len(), 1);
+        }
+    }
+
+    #[test]
+    fn vera_survives_either_reality_plus_reward_before_the_next_access() {
+        let mut g = rd(&["oracle_thinktank", "hedge_fund", "hedge_fund", "hedge_fund"]);
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        let mut vera = unrezzed_ice("vera_ivanovna_shuyskaya");
+        vera.rezzed = true;
+        g.servers.sites[0].root.push(vera);
+        choose(&mut g, 0);
+        assert_eq!(menu(&g)[0].runner_score, Some(0));
+        choose(&mut g, 0);
+        assert_eq!((g.phase, g.tags), (Phase::Identity, 1));
+        for reward in menu(&g) {
+            let mut branch = g.clone();
+            branch.apply(reward).unwrap();
+            assert_eq!((branch.phase, branch.side), (Phase::RootChoice, Side::Corp));
+            assert_eq!(menu(&branch)[1].answer, Some(false));
+            choose(&mut branch, 1);
+            assert_eq!(branch.tags, 1);
+            assert_eq!(branch.deal.runner.hand, g.deal.runner.hand);
+            assert_eq!(
+                branch.run.as_ref().unwrap().focused(&branch),
+                id("hedge_fund").ok()
+            );
+        }
     }
 
     #[test]
@@ -1558,6 +1793,46 @@ mod tests {
             assert_eq!(branch.phase, Phase::Access);
             assert_eq!(branch.deal.runner.hand.len(), 1);
             assert_eq!(branch.rig.pieces[0].virus, Some(2));
+        }
+    }
+
+    #[test]
+    fn thule_and_send_a_message_resume_each_other_after_damage_or_payment() {
+        let mut g = rd(&["send_a_message", "hedge_fund"]);
+        g.identities[0] = id("thule_subsea_safety_below").unwrap();
+        g.servers.sites[1].ice.push(unrezzed_ice("palisade"));
+        g.deal.runner.hand = vec![id("strike_fund").unwrap()];
+        choose(&mut g, 0);
+        assert_eq!(menu(&g)[0].runner_score, Some(0));
+        assert_eq!(menu(&g)[1].id, Some(g.identities[0]));
+        for thule_first in [false, true] {
+            for pay in [false, true] {
+                let mut branch = g.clone();
+                choose(&mut branch, usize::from(thule_first));
+                if !thule_first {
+                    choose(&mut branch, 0);
+                }
+                assert_eq!(
+                    (branch.phase, branch.side),
+                    (Phase::AccessChoice, Side::Runner)
+                );
+                choose(&mut branch, usize::from(!pay));
+                if !pay {
+                    assert_eq!(branch.phase, Phase::Damage);
+                    choose(&mut branch, 0);
+                }
+                if thule_first {
+                    assert_eq!((branch.phase, branch.side), (Phase::Agenda, Side::Corp));
+                    choose(&mut branch, 0);
+                }
+                assert!(branch.servers.sites[1].ice[0].rezzed);
+                assert_eq!(branch.core, u8::from(!pay));
+                assert_eq!(branch.credits[1], if pay { 3 } else { 7 });
+                assert_eq!(
+                    branch.run.as_ref().unwrap().focused(&branch),
+                    id("hedge_fund").ok()
+                );
+            }
         }
     }
 

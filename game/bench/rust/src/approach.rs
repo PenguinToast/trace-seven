@@ -76,7 +76,10 @@ pub(crate) fn thunderbolt(g: &mut Game, site: Site) -> Result<bool, &'static str
     {
         return Ok(false);
     }
-    if g.phase != Phase::ApproachIce
+    // A single Lightning Laboratory rez can happen at initiation before
+    // either player receives priority. Thunderbolt is then automatic.
+    let automatic = g.phase == Phase::Initiation && !brasilia::intrinsic(g, site);
+    if (!automatic && g.phase != Phase::ApproachIce)
         || g.run.as_ref().unwrap().thunder_order.is_some()
         || active(g, Some(site.0), "brasilia_government_grid")
         || active(g, None, "working_prototype")
@@ -799,11 +802,7 @@ pub(crate) fn vacant(g: &Game) -> bool {
 fn approach_price(g: &Game, site: Site) -> Option<i16> {
     let extra = g.resolving.is_some_and(|id| card(id).id == "tread_lightly");
     let discount = crate::servers::roots::vovo_discount(g, site.0, true);
-    crate::servers::ice_fee(
-        g,
-        g.servers.get(site)?.id,
-        (if extra { 3 } else { 0 }) - discount,
-    )
+    crate::servers::installed_ice_fee(g, site, (if extra { 3 } else { 0 }) - discount)
 }
 
 pub(crate) fn quote(g: &Game, site: Site, p: &Installed) -> Option<Action> {
@@ -1610,6 +1609,24 @@ mod tests {
     }
 
     #[test]
+    fn hush_removes_only_its_hosts_reverb_discount() {
+        let mut g = approach(false);
+        g.credits[0] = 15;
+        let host = ("rd", true, 1);
+        let other = ("archives", true, 0);
+        *g.servers.get_mut(host).unwrap() = installed("reverb");
+        *g.servers.get_mut(other).unwrap() = installed("reverb");
+        let printed = card(id("reverb").unwrap()).cost.unwrap();
+        g.rig.pieces[0].id = id("hush").unwrap();
+        g.rig.pieces[0].host = Some(host);
+        assert_eq!(approach_price(&g, host), Some(printed));
+        assert_eq!(approach_price(&g, other), Some(printed - 2));
+        g.rig.pieces[0].host = Some(other);
+        assert_eq!(approach_price(&g, host), Some(printed - 2));
+        assert_eq!(approach_price(&g, other), Some(printed));
+    }
+
+    #[test]
     fn hush_removes_liability_and_stops_the_pass_bonus_until_returned() {
         let mut g = approach(false);
         let site = ("rd", true, 1);
@@ -1655,6 +1672,9 @@ mod tests {
             "syailendra",
             "mestnichestvo",
             "stavka",
+            "logjam",
+            "valentao",
+            "reverb",
         ] {
             let mut g = approach(false);
             let site = ("rd", true, 1);
@@ -1672,6 +1692,8 @@ mod tests {
                 .unwrap();
             g.apply(rez).unwrap();
             assert_eq!(g.phase, Phase::ApproachIce);
+            assert_eq!(g.bad_pub, 0);
+            assert_eq!(g.servers.get(site).unwrap().advancement, 3);
             assert_eq!(g.rig.pieces[0].virus, Some(2));
             pass(&mut g);
             pass(&mut g);

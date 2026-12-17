@@ -12,6 +12,37 @@ pub(super) enum Agenda {
     Steal,
 }
 
+/// Use the engine's installed order (ice then root on each server).
+/// Blanking the root does not blank the protecting ice.
+pub(crate) fn listeners(g: &Game) -> impl Iterator<Item = (Site, &Installed)> {
+    g.servers.iter().flat_map(move |s| {
+        let ice = s.ice.iter().enumerate().filter_map(move |(i, p)| {
+            let site = (s.id, true, i);
+            (p.rezzed
+                && card(p.id).id == "lamplighter"
+                && !crate::rig::hosts::attached(g, site, "hush"))
+            .then_some((site, p))
+        });
+        let blank = crate::rig::fire::blank(g, s.id);
+        let root = s
+            .root
+            .iter()
+            .enumerate()
+            .filter_map(move |(i, p)| (p.rezzed && !blank).then_some(((s.id, false, i), p)));
+        ice.chain(root)
+    })
+}
+
+pub(crate) fn lamplighter(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    if crate::identity::corp(g) == "ob_superheavy_logistics_extract_export_excel"
+        && g.identity.corp_used != Some(g.serial)
+    {
+        return Err("Unsupported Ob after Lamplighter");
+    }
+    trash_installed(g, site);
+    Ok(())
+}
+
 pub(super) fn collect(
     g: &mut Game,
     server: &str,
@@ -22,9 +53,9 @@ pub(super) fn collect(
         return Err("Unsupported nested agenda power triggers");
     }
     let first = g.servers.agenda_turn != Some(g.serial);
-    g.servers.power_triggers = sources(g)
+    g.servers.power_triggers = listeners(g)
         .filter(|(site, p)| match card(p.id).id.as_str() {
-            "perfect_recall" => site.0 == server,
+            "perfect_recall" | "lamplighter" => site.0 == server,
             "the_red_room" => first,
             _ => false,
         })
@@ -60,13 +91,18 @@ pub(super) fn collect(
 fn charge(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let p = g.servers.get_mut(site).ok_or("Missing power source")?;
     let instance = p.instance;
-    p.power = p.power.checked_add(1).ok_or("Too many power counters")?;
+    if !site.1 {
+        p.power = p.power.checked_add(1).ok_or("Too many power counters")?;
+    }
     g.servers.power_triggers.retain(|&n| n != instance);
+    if site.1 {
+        return lamplighter(g, site);
+    }
     Ok(())
 }
 
 fn pending(g: &Game) -> impl Iterator<Item = (Site, &Installed)> {
-    sources(g).filter(|(_, p)| g.servers.power_triggers.contains(&p.instance))
+    listeners(g).filter(|(_, p)| g.servers.power_triggers.contains(&p.instance))
 }
 
 fn spend(g: &mut Game, site: Site, id: CardId) -> Result<bool, &'static str> {
@@ -342,6 +378,43 @@ mod tests {
             assert_eq!(branch.run.as_ref().unwrap().visible_access(&branch), None);
             assert_eq!(menu(&branch)[0].site, Some(("archives", false, 1)));
             assert_eq!(menu(&branch)[1].archives, Some(0));
+        }
+    }
+
+    #[test]
+    fn lamplighter_trashes_in_order_and_leaves_unrezzed_and_unrelated_ice_installed() {
+        let mut g = test_game(Side::Corp, &[], 3, 8);
+        let mut agenda = root(1, "superconducting_hub", false);
+        agenda.advancement = 3;
+        g.servers.sites[0].ice.push(root(2, "lamplighter", true));
+        g.servers.sites.push(Server {
+            id: "remote1",
+            ice: vec![root(3, "lamplighter", true), root(4, "lamplighter", false)],
+            root: vec![agenda, root(5, "perfect_recall", true)],
+        });
+        g.phase = Phase::Response;
+        choose(&mut g, |a| a.kind == "score");
+        let order = menu(&g);
+        assert_eq!(order.len(), 3);
+        assert_eq!(order[0].corp_score, Some(0));
+        assert_eq!(order[1].site, Some(("remote1", true, 0)));
+        assert_eq!(order[2].site, Some(("remote1", false, 0)));
+        for agenda_first in [false, true] {
+            let mut b = g.clone();
+            if !agenda_first {
+                b.apply(order[1]).unwrap();
+            }
+            b.apply(order[0]).unwrap();
+            choose(&mut b, |a| a.answer == Some(false));
+            if agenda_first {
+                b.apply(order[1]).unwrap();
+            }
+            assert_eq!(b.phase, Phase::Response);
+            assert_eq!(b.servers.sites[3].ice.len(), 1);
+            assert_eq!(b.servers.sites[3].ice[0].instance, 4);
+            assert_eq!(b.servers.sites[0].ice.len(), 1);
+            assert_eq!(b.servers.sites[3].root[0].power, 1);
+            assert_eq!(b.discard[0], [id("lamplighter").unwrap()]);
         }
     }
 

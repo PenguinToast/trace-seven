@@ -169,6 +169,11 @@ impl Prompt {
                     if !matches!(
                         name,
                         "whitespace"
+                            // Damage, conditional stops and the choice to
+                            // jack out resolve in the inner encounter.
+                            | "anemone"
+                            | "karuna"
+                            | "diviner"
                             // Boto only trashes from HQ. Its optional end-run
                             // rows never change the suspended ice's location.
                             | "boto"

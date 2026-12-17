@@ -39,8 +39,19 @@ enum ScoreOrder {
     Recovered,
 }
 
+#[derive(Debug, Clone)]
+pub(crate) enum BreachTag {
+    Vera(Box<crate::servers::roots::Prompt>),
+    Plaza {
+        card: CardId,
+        draw: bool,
+        power: bool,
+    },
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Abilities {
+    pub(crate) breach_tag: Option<BreachTag>,
     pub(crate) synapse: Option<synapse::Offer>,
     pub(crate) campus: Option<&'static str>,
     campus_recover: bool,
@@ -436,6 +447,17 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
         .is_some_and(|id| card(id).id == "send_a_message")
     {
         return crate::corp::finish_agenda(g);
+    }
+    if let Some(pending) = g.identity.breach_tag.take() {
+        g.side = Side::Runner;
+        g.phase = Phase::Access;
+        return match pending {
+            BreachTag::Vera(prompt) => prompt.after_vera_tag(g),
+            BreachTag::Plaza { card, draw, power } => {
+                g.identity.power += u8::from(power);
+                crate::run::finish_trash_effects(g, card, draw)
+            }
+        };
     }
     if g.run.as_ref().is_some_and(|r| r.stolen_focus.is_some()) {
         g.side = Side::Runner;

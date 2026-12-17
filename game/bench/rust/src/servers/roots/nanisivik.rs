@@ -76,6 +76,9 @@ pub(super) fn answer(g: &mut Game, p: Prompt, a: Action) -> Result<(), &'static 
         if g.resolving.is_some_and(|id| card(id).id == "take_a_dive") {
             g.effect.power = 1;
         }
+        if super::detached::supports(name, row as u8) {
+            return super::detached::start(g, p.id, row as u8, Phase::ApproachServer);
+        }
         let end = if (name, row) == ("whitespace", 1) {
             g.run.as_mut().unwrap().fired_subroutine = true;
             g.credits[1] <= 6

@@ -170,6 +170,16 @@ pub(super) fn after_valentina(g: &mut Game) -> Result<(), &'static str> {
         g.phase = Phase::Trigger;
         return super::resume_triggers(g);
     }
+    // The Price remains in play through Valentina's choice and any
+    // tag-removal reactions. Discard it only once that whole window closes.
+    if g.resolving.is_some_and(|id| card(id).id == "the_price") {
+        if g.rig.install_triggers.is_some() {
+            g.phase = Phase::Trigger;
+            return super::resume_triggers(g);
+        }
+        crate::effects::finish(g);
+        return Ok(());
+    }
     if g.resolving
         .is_some_and(|id| card(id).id == "privileged_access")
     {

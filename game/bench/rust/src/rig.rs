@@ -18,7 +18,7 @@ pub(crate) mod fire;
 pub(crate) mod heap;
 pub(crate) mod hosts;
 mod nested;
-pub(crate) use nested::after_install as resume_paid_install;
+pub(crate) use nested::{after_install as resume_paid_install, operation_memory};
 pub(crate) mod offers;
 mod plan;
 pub(crate) mod replacement;
@@ -154,6 +154,8 @@ pub struct Rig {
     upkeep: Option<usize>,
     loading_on_steal: bool,
     score_window: Option<Phase>,
+    // Installs made by a nested Barry rez cannot react to the earlier score.
+    score_eligible: Option<usize>,
     starting_run: bool,
     window: Option<window::Choice>,
     alarm_pending: Option<Vec<Trigger>>,
@@ -830,8 +832,9 @@ fn begin_install(
             || g.rig.nested.active()
             || g.rig.valentina_offer.is_some()
             || (g.rig.offer.is_some()
-                || g.resolving
-                    .is_some_and(|id| card(id).id != "privileged_access")
+                || g.resolving.is_some_and(|id| {
+                    !matches!(card(id).id.as_str(), "privileged_access" | "the_price")
+                })
                 || g.rig.tree_install)
                 && !(g.rig.offer.is_some_and(offers::Offer::connection) && g.rig.tag.is_some()))
     {
@@ -1071,12 +1074,8 @@ fn place_paid(
         g.effect.installed = Some(g.rig.pieces.len() - 1);
     }
     equipment::installed(g, id, first_program, paid)?;
-    if offers::via_topan(g)
-        || (matches!(
-            c.id.as_str(),
-            "wake_implant_v2a_jrj" | "marrow" | "basilar_synthgland_2kvj"
-        ) && g.rig.install_triggers.is_some())
-    {
+    let damage = equipment::install_damage(id);
+    if offers::via_topan(g) || (damage.is_some() && g.rig.install_triggers.is_some()) {
         return Ok(());
     }
     if c.id == "borrowed_goods" && g.tags == 0 && g.rig.install_triggers.is_none() {
@@ -1100,11 +1099,8 @@ fn place_paid(
     if c.id == "the_class_act" {
         g.deal.class_act = true;
     }
-    let (amount, core) = match c.id.as_str() {
-        "pan_weave" | "wake_implant_v2a_jrj" | "hippocampic_mechanocytes" => (1, false),
-        "begemot" | "marrow" | "zenit_chip_jz_2mj" | "ghosttongue" => (1, true),
-        "basilar_synthgland_2kvj" => (2, true),
-        _ => return Ok(()),
+    let Some((amount, core)) = damage else {
+        return Ok(());
     };
     if g.resolving.is_some_and(|id| card(id).id == "mutual_favor")
         && g.run.is_none()
@@ -1737,11 +1733,7 @@ pub(crate) fn paid_abilities(g: &Game, slot: usize, p: &Installed) -> impl Itera
         rig: Some(slot),
         ..Action::default()
     };
-    let purpose = if card(p.id).kind == Kind::Hardware {
-        credits::Purpose::Hardware
-    } else {
-        credits::Purpose::Ability
-    };
+    let purpose = credits::Purpose::activation(p.id);
     let ability_pool = credits::money(g, purpose);
     let encountering = g.phase == Phase::EncounterIce
         && g.run
@@ -3002,6 +2994,11 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
         });
     }
     let piece = g.rig.pieces.remove(i);
+    if let Some(n) = &mut g.rig.score_eligible
+        && i < *n
+    {
+        *n -= 1;
+    }
     if card(piece.id).id == "gamedragon_pro"
         && let Some(r) = &mut g.run
     {
@@ -4709,27 +4706,38 @@ mod tests {
     }
 
     #[test]
-    fn topan_install_and_marrows_core_damage_can_resolve_in_either_order() {
-        for first in ["marrow", "topan_ormas_leader"] {
-            let mut g = game(&["marrow", "sure_gamble", "sure_gamble", "sure_gamble"]);
-            g.identities[RUNNER] = id("topan_ormas_leader").unwrap();
-            g.apply(action(&g, "ability")).unwrap();
-            g.apply(action(&g, "select")).unwrap();
-            let mut options = Vec::new();
-            g.actions(&mut options);
-            assert_eq!(options.len(), 2);
-            assert_eq!(g.phase, Phase::Trigger);
-            assert!(options.iter().all(|a| a.trigger == Some("install")));
-            let choose = options
-                .into_iter()
-                .find(|a| a.id == id(first).ok())
-                .unwrap();
-            g.apply(choose).unwrap();
-            assert_eq!(g.phase, Phase::Response);
-            assert_eq!(g.clicks[1], 3);
-            assert_eq!(g.deal.runner.hand.len(), 1);
-            assert_eq!(g.discard[1].len(), 2);
-            assert_eq!(g.rig.pieces[0].id, id("marrow").unwrap());
+    fn topan_and_equipment_damage_resolve_once_in_either_order() {
+        for (name, core) in [
+            ("marrow", 1),
+            ("ghosttongue", 1),
+            ("zenit_chip_jz_2mj", 1),
+            ("pan_weave", 0),
+            ("begemot", 1),
+        ] {
+            for first in [name, "topan_ormas_leader"] {
+                let mut g = game(&[name, "sure_gamble", "sure_gamble", "sure_gamble"]);
+                g.identities[RUNNER] = id("topan_ormas_leader").unwrap();
+                g.apply(action(&g, "ability")).unwrap();
+                g.apply(action(&g, "select")).unwrap();
+                let mut options = Vec::new();
+                g.actions(&mut options);
+                assert_eq!(g.phase, Phase::Trigger, "{name}");
+                assert!(options.iter().all(|a| a.trigger == Some("install")));
+                assert_eq!(options.len(), 2);
+                assert_eq!(options[0].id, id(name).ok());
+                assert_eq!(options[1].id, Some(g.identities[RUNNER]));
+                assert_eq!((g.core, g.discard[1].len()), (0, 0));
+                let choose = options
+                    .into_iter()
+                    .find(|a| a.id == id(first).ok())
+                    .unwrap();
+                g.apply(choose).unwrap();
+                assert_eq!(g.phase, Phase::Response);
+                assert_eq!(g.clicks[1], 3);
+                assert_eq!(g.deal.runner.hand.len(), 1);
+                assert_eq!((g.core, g.discard[1].len()), (core, 2));
+                assert_eq!(g.rig.pieces[0].id, id(name).unwrap());
+            }
         }
     }
 
@@ -6784,6 +6792,136 @@ mod tests {
     }
 
     #[test]
+    fn barry_cannot_install_a_retroactive_hermes_on_score_or_steal() {
+        let message = id("send_a_message").unwrap();
+        let hermes = id("hermes").unwrap();
+        for steal in [false, true] {
+            let mut g = crate::menu::test_game(
+                Side::Corp,
+                &["envelopment", "tithe", "send_a_message"],
+                3,
+                5,
+            );
+            let installs = if steal { 2 } else { 3 };
+            for _ in 0..installs {
+                let install = Action {
+                    kind: "play",
+                    hand: Some(0),
+                    id: Some(g.hand(Side::Corp)[0]),
+                    server: Some("new"),
+                    credit_cost: Some(0),
+                    ..Default::default()
+                };
+                crate::servers::install(&mut g, install).unwrap();
+            }
+            g.identities[RUNNER] = id(offers::BARRY).unwrap();
+            g.deal.runner.hand = vec![hermes];
+            place(&mut g, id("swift").unwrap(), 0, None).unwrap();
+            if steal {
+                g.active = Side::Runner;
+                g.side = Side::Runner;
+                g.clicks[RUNNER] = 4;
+                g.apply(action(&g, "run")).unwrap();
+                to_access(&mut g);
+                let mut menu = vec![];
+                g.actions(&mut menu);
+                g.apply(*menu.iter().find(|a| a.access == Some("steal")).unwrap())
+                    .unwrap();
+            } else {
+                g.phase = Phase::Response;
+                g.servers.sites[5].root[0].advancement = 5;
+                g.apply(action(&g, "score")).unwrap();
+            }
+            assert_eq!(g.servers.agenda_id(), Some(message));
+            g.apply(action(&g, "select")).unwrap();
+            assert_eq!(focus_id(&g), Some(g.identities[RUNNER]));
+            assert_eq!(g.servers.sites[3].ice[0].power, if steal { 0 } else { 4 });
+            if steal {
+                assert_eq!(g.run.as_ref().unwrap().stolen_focus, Some(message));
+            }
+            g.apply(action(&g, "select")).unwrap();
+            assert_eq!(g.servers.sites[3].ice[0].power, 4);
+            assert_eq!(g.phase, Phase::Response);
+            assert_eq!(g.side, g.active);
+            assert!(g.run.is_none() && g.servers.agenda_id().is_none());
+            assert!(g.rig.score_eligible.is_none());
+            assert_eq!(g.rig.pieces[0].id, hermes);
+            // The other unrezzed card is a legal target on the next score.
+            g.active = Side::Corp;
+            g.side = Side::Corp;
+            g.scored[0].push(id("offworld_office").unwrap());
+            companions::after_score(&mut g).unwrap();
+            assert_eq!(action(&g, "select").site, Some(("remote2", true, 0)));
+        }
+    }
+
+    #[test]
+    fn the_price_waits_for_valentina_and_tag_income_before_entering_the_heap() {
+        let price = id("the_price").unwrap();
+        let valentina = id("valentina_ferreira_carvalho").unwrap();
+        let event = id("sure_gamble").unwrap();
+        let mut g = game(&["the_price"]);
+        g.deal.runner.deck = vec![event, valentina, event, event];
+        g.tags = 1;
+        g.points[0] = 3;
+        g.apply(action(&g, "play")).unwrap();
+        g.apply(action(&g, "select")).unwrap();
+        assert_eq!(g.resolving, Some(price));
+        assert_eq!(focus_id(&g), Some(valentina));
+        assert_eq!(g.discard[RUNNER], vec![event; 3]);
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        assert_eq!(menu.len(), 3);
+        for a in menu {
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            let (gain, tags) = match a.first_option {
+                Some(true) => (2, 1),
+                Some(false) => (1, 0),
+                None => (0, 1),
+            };
+            assert_eq!(branch.tags, tags);
+            assert_eq!(branch.credits[1], g.credits[1] + gain);
+            assert_eq!(branch.phase, Phase::Response);
+            assert_eq!(branch.resolving, None);
+            assert_eq!(branch.discard[RUNNER], vec![event, event, event, price]);
+        }
+    }
+
+    #[test]
+    fn the_price_orders_bling_and_valentina_before_finishing() {
+        let mut g = game(&["bling", "the_price"]);
+        let event = id("sure_gamble").unwrap();
+        g.deal.runner.deck = vec![
+            id("valentina_ferreira_carvalho").unwrap(),
+            event,
+            event,
+            event,
+            event,
+        ];
+        g.points[1] = 3;
+        play(&mut g, "play");
+        g.apply(action(&g, "play")).unwrap();
+        g.apply(action(&g, "select")).unwrap();
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        assert_eq!(menu.len(), 2);
+        for first in menu {
+            let mut branch = g.clone();
+            branch.apply(first).unwrap();
+            for _ in 0..2 {
+                assert_eq!(branch.resolving, id("the_price").ok());
+                branch.apply(action(&branch, "choice")).unwrap();
+            }
+            assert_eq!(branch.phase, Phase::Response);
+            assert_eq!(branch.resolving, None);
+            assert_eq!(branch.credits[1], g.credits[1] + 2);
+            assert_eq!(branch.rig.bling, [event]);
+            assert!(branch.rig.install_triggers.is_none());
+        }
+    }
+
+    #[test]
     fn valentina_install_and_runner_tag_removal_grant_separate_income() {
         let mut g = game(&["valentina_ferreira_carvalho"]);
         g.points[0] = 3;
@@ -6802,6 +6940,51 @@ mod tests {
         }
         g.apply(action(&g, "remove-tag")).unwrap();
         assert_eq!((g.tags, g.credits[1]), (0, 19));
+    }
+
+    #[test]
+    fn mantle_credits_pay_for_hardware_but_do_not_activate_paules_cafe() {
+        let mut g = game(&["paules_cafe", "mantle", "prognostic_q_loop", "pennyshaver"]);
+        for _ in 0..3 {
+            play(&mut g, "play");
+        }
+        let mut options = Vec::new();
+        g.actions(&mut options);
+        g.apply(
+            *options
+                .iter()
+                .find(|a| a.ability_mode == Some("host"))
+                .unwrap(),
+        )
+        .unwrap();
+        g.apply(action(&g, "select")).unwrap();
+        assert_eq!(g.phase, Phase::Response);
+        g.credits[1] = 0;
+        options.clear();
+        g.actions(&mut options);
+        assert!(!options.iter().any(|a| a.ability_mode == Some("install")));
+        let mut hardware = g.clone();
+        hardware.deal.runner.deck = vec![id("sure_gamble").unwrap()];
+        hardware
+            .apply(*options.iter().find(|a| a.rig == Some(2)).unwrap())
+            .unwrap();
+        assert_eq!(hardware.rig.pieces[1].credit, 0);
+
+        // The activation is still legal even if no hosted install will be
+        // affordable afterwards. Only the pool can pay this activation.
+        g.credits[1] = 1;
+        options.clear();
+        g.actions(&mut options);
+        g.apply(
+            *options
+                .iter()
+                .find(|a| a.ability_mode == Some("install"))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!((g.credits[1], g.rig.pieces[1].credit), (0, 1));
+        assert_eq!(g.rig.pieces[0].extra_hosts, [id("pennyshaver").unwrap()]);
     }
 
     #[test]

@@ -19,7 +19,7 @@ pub(crate) enum Resume {
     Fired,
     Seraph,
     StickAndPoke,
-    ThenTag,
+    ThenTag(u8),
     Karuna,
     Diviner(bool),
     Saisentan(bool),
@@ -27,12 +27,14 @@ pub(crate) enum Resume {
     Score(Phase),
     CorpAction,
     SacrificeZone,
+    Argus,
     Phat(Phase, usize),
     PhatOffer(crate::servers::roots::Prompt),
     Ambush,
     Bangun,
     IceRez,
     Access,
+    Thule,
     Stolen(CardId),
     Hostile(CardId, bool),
     Upkeep,
@@ -69,6 +71,7 @@ enum Prompt {
         start: usize,
     },
     Order,
+    CorpOrder(Site),
     Offer(Option<usize>),
     Sabotage(Vec<usize>),
 }
@@ -108,7 +111,8 @@ pub(crate) struct Reaction {
     // immediately after the first trashed card's own ability, if any.
     waiting: Vec<Prompt>,
     prompt: Prompt,
-    delayed_clone: bool,
+    clone_power: bool,
+    storgotic: Option<Site>,
 }
 
 impl Reaction {
@@ -117,15 +121,16 @@ impl Reaction {
             Resume::Fired
             | Resume::Seraph
             | Resume::StickAndPoke
-            | Resume::ThenTag
+            | Resume::ThenTag(_)
             | Resume::Diviner(_)
             | Resume::Saisentan(_)
             | Resume::Karuna
             | Resume::Abaasy => "encounter-ice",
             Resume::IceRez => "approach-ice",
             Resume::Methuselah(_) => "initiation",
-            Resume::SacrificeZone | Resume::SuccessInstall => "success",
+            Resume::SacrificeZone | Resume::Argus | Resume::SuccessInstall => "success",
             Resume::Access
+            | Resume::Thule
             | Resume::PaidAccess
             | Resume::Hostile(_, _)
             | Resume::Stolen(_)
@@ -143,7 +148,10 @@ impl Reaction {
 
     fn open(self, g: &mut Game) {
         g.phase = Phase::Damage;
-        g.side = if matches!(self.prompt, Prompt::Sabotage(_) | Prompt::Prana { .. }) {
+        g.side = if matches!(
+            self.prompt,
+            Prompt::Sabotage(_) | Prompt::Prana { .. } | Prompt::CorpOrder(_)
+        ) {
             Side::Corp
         } else {
             Side::Runner
@@ -151,7 +159,18 @@ impl Reaction {
         g.damage = Some(self);
     }
 
-    fn advance(mut self, g: &mut Game) -> Result<(), &'static str> {
+    fn clone_counter(&mut self, g: &mut Game) {
+        if std::mem::take(&mut self.clone_power) {
+            g.servers.clone_power = g.servers.clone_power.saturating_add(1);
+        }
+    }
+
+    // The active player exhausts their queue before the other player's
+    // counters appear, even though both Corp effects are automatic alone.
+    fn pending(&mut self, g: &mut Game) -> Result<bool, &'static str> {
+        if g.active == Side::Corp && self.corp_order(g)? {
+            return Ok(true);
+        }
         automatic_if_last(g, &mut self.waiting)?;
         if !self.waiting.is_empty() {
             self.prompt = if self.waiting.len() == 1 {
@@ -159,11 +178,28 @@ impl Reaction {
             } else {
                 Prompt::Order
             };
+            return Ok(true);
+        }
+        self.corp_order(g)
+    }
+
+    fn corp_order(&mut self, g: &mut Game) -> Result<bool, &'static str> {
+        if let Some(site) = self.storgotic {
+            if self.clone_power {
+                self.prompt = Prompt::CorpOrder(site);
+                return Ok(true);
+            }
+            self.storgotic = None;
+            crate::servers::roots::utility::charge_storgotic(g, site)?;
+        }
+        self.clone_counter(g);
+        Ok(false)
+    }
+
+    fn advance(mut self, g: &mut Game) -> Result<(), &'static str> {
+        if self.pending(g)? {
             self.open(g);
             return Ok(());
-        }
-        if self.delayed_clone {
-            g.servers.clone_power = g.servers.clone_power.saturating_add(1);
         }
         g.side = Side::Runner;
         match self.resume {
@@ -196,9 +232,11 @@ impl Reaction {
                 g.deal.draw(false, 1)?;
                 return super::resolve(g);
             }
-            Resume::Fired | Resume::ThenTag => {
+            Resume::Fired | Resume::ThenTag(_) => {
                 g.phase = Phase::EncounterIce;
-                if matches!(self.resume, Resume::ThenTag) && crate::identity::take_tag(g)? {
+                if let Resume::ThenTag(n) = self.resume
+                    && crate::identity::take_tags(g, n)?
+                {
                     return Ok(());
                 }
                 return super::resolve(g);
@@ -229,6 +267,10 @@ impl Reaction {
                 // including when it spent the last click of the turn.
                 g.side = Side::Corp;
                 g.phase = Phase::Response;
+            }
+            Resume::Argus => {
+                g.phase = Phase::ApproachServer;
+                return crate::run::after_argus(g);
             }
             Resume::SacrificeZone => {
                 g.phase = Phase::ApproachServer;
@@ -261,6 +303,7 @@ impl Reaction {
                 g.side = Side::Corp;
             }
             Resume::Access => return crate::run::next(g),
+            Resume::Thule => return crate::corp::agendas::after_thule(g),
             Resume::Hostile(id, draw) => {
                 if draw {
                     g.deal.draw(false, 1)?;
@@ -356,7 +399,8 @@ pub(crate) fn grip_trash(g: &mut Game, heap: usize, resume: Resume) -> Result<bo
         resume,
         waiting,
         prompt: Prompt::Order,
-        delayed_clone: false,
+        clone_power: false,
+        storgotic: None,
     }
     .advance(g)?;
     Ok(true)
@@ -399,7 +443,8 @@ pub(crate) fn take(
             resume,
             waiting: Vec::new(),
             prompt: Prompt::Prana { site, n, source },
-            delayed_clone: false,
+            clone_power: false,
+            storgotic: None,
         }
         .open(g);
         return Ok(true);
@@ -418,7 +463,8 @@ pub(crate) fn take(
             resume,
             waiting: Vec::new(),
             prompt: Prompt::Prevent { slot, n, source },
-            delayed_clone: false,
+            clone_power: false,
+            storgotic: None,
         }
         .open(g);
         return Ok(true);
@@ -488,24 +534,24 @@ pub(super) fn suffer(
         g.discard[1].push(id);
     }
     let mut waiting = trash_triggers(g, start, source);
-    if source == Side::Corp {
-        crate::servers::roots::damage_trash(g, start, !waiting.is_empty())?;
-    }
     let resume = after_hit(g, resume, start);
     if core && !g.delayed.esa && card(g.identities[1]).id == ESA {
         g.delayed.esa = true;
         waiting.push(Prompt::Offer(None));
     }
-    automatic_if_last(g, &mut waiting)?;
-    // Active player resolves their window first. On Runner turns the new
-    // public counter is not visible while they decide on their reactions.
-    let clone =
-        source == Side::Corp && crate::identity::corp(g) == "au_co_the_gold_standard_in_clones";
-    let delayed_clone = clone && !waiting.is_empty() && g.active == Side::Runner;
-    if clone && !delayed_clone {
-        g.servers.clone_power = g.servers.clone_power.saturating_add(1);
-    }
-    if waiting.is_empty() {
+    let mut state = Reaction {
+        resume,
+        waiting,
+        prompt: Prompt::Order,
+        clone_power: source == Side::Corp
+            && crate::identity::corp(g) == "au_co_the_gold_standard_in_clones",
+        storgotic: if source == Side::Corp {
+            crate::servers::roots::utility::storgotic(g, start)
+        } else {
+            None
+        },
+    };
+    if !state.pending(g)? {
         return Ok(false);
     }
     if matches!(resume, Resume::Unsupported) {
@@ -514,13 +560,7 @@ pub(super) fn suffer(
     if let Resume::Stolen(id) = resume {
         g.run.as_mut().unwrap().stolen_focus = Some(id);
     }
-    Reaction {
-        resume,
-        waiting,
-        prompt: Prompt::Order,
-        delayed_clone,
-    }
-    .advance(g)?;
+    state.open(g);
     Ok(true)
 }
 
@@ -562,6 +602,26 @@ pub(crate) fn options(g: &Game, out: &mut Vec<Action>) {
             }));
         }
         Prompt::Order => out.extend(state.waiting.iter().map(|p| p.order(g))),
+        Prompt::CorpOrder(site) => {
+            let order = Action {
+                kind: "choice",
+                purpose: Some("order"),
+                ..Default::default()
+            };
+            out.extend([
+                Action {
+                    id: Some(g.servers.get(*site).unwrap().id),
+                    site: Some(*site),
+                    trigger: Some("trash"),
+                    ..order
+                },
+                Action {
+                    id: Some(g.identities[0]),
+                    trigger: Some("damage"),
+                    ..order
+                },
+            ]);
+        }
         Prompt::Prana { .. } | Prompt::Offer(_) => out.extend([true, false].map(|answer| Action {
             kind: "choice",
             answer: Some(answer),
@@ -629,6 +689,14 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
                 return Ok(());
             }
             state.resume = after_hit(g, state.resume, start);
+        }
+        Prompt::CorpOrder(_) => {
+            if let Some(site) = action.site {
+                crate::servers::roots::utility::charge_storgotic(g, site)?;
+                state.storgotic = None;
+            } else {
+                state.clone_counter(g);
+            }
         }
         Prompt::Order => {
             let i = menu.iter().position(|a| *a == action).unwrap();
@@ -702,7 +770,10 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
 }
 
 fn sabotage(g: &mut Game, picked: Vec<usize>, resume: Resume) -> Result<(), &'static str> {
-    if matches!(resume, Resume::Access | Resume::Ambush | Resume::Stolen(_)) {
+    if matches!(
+        resume,
+        Resume::Access | Resume::Thule | Resume::Ambush | Resume::Stolen(_)
+    ) {
         let start = g.discard[0].len();
         let drawn = g.deal.corp.deck.len().min(2 - picked.len());
         let run = g.run.as_mut().ok_or("Missing sabotage breach")?;

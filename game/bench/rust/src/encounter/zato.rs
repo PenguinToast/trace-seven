@@ -152,12 +152,17 @@ impl Offer {
                 {
                     return Err("Unsupported Raindrops with Zato");
                 }
-                let arrow = Arrow::printed(name, n).ok_or("Unsupported Zato subroutine")?;
-                return crate::approach::sacrifice::trash(
-                    g,
-                    site,
-                    crate::approach::AfterTrash::Zato(arrow),
-                );
+                use crate::approach::AfterTrash;
+                let after = if name == "envelopment" && n + 1 < current(g).count {
+                    // Only rows preceding its printed self-trash end the run.
+                    // The live power count disappears as soon as we pay Zato.
+                    AfterTrash::Zato(Arrow::End)
+                } else if crate::servers::roots::detached::supports(name, n) {
+                    AfterTrash::Detached(current(g).ice, n)
+                } else {
+                    AfterTrash::Zato(Arrow::printed(name, n).ok_or("Unsupported Zato subroutine")?)
+                };
+                return crate::approach::sacrifice::trash(g, site, after);
             }
         }
         current_mut(g).pending = Pending::Zato(self);

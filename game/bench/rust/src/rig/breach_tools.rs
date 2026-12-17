@@ -12,7 +12,11 @@ pub(super) enum Prompt {
         host: usize,
         index: usize,
     },
-    Reorder(usize),
+    Order(Vec<usize>),
+    Reorder {
+        slot: usize,
+        remaining: Vec<usize>,
+    },
     Arrange {
         id: CardId,
         slot: Option<usize>,
@@ -43,7 +47,8 @@ impl Prompt {
     fn slot(&self) -> Option<usize> {
         match self {
             Self::Archives { host, .. } => Some(*host),
-            Self::Reorder(slot)
+            Self::Order(_) => None,
+            Self::Reorder { slot, .. }
             | Self::Trade(slot)
             | Self::Search { slot, .. }
             | Self::Swap { slot, .. } => Some(*slot),
@@ -90,7 +95,16 @@ impl Prompt {
                     ..choice
                 });
             }
-            Self::Archives { .. } | Self::Reorder(_) => {
+            Self::Order(slots) => {
+                out.extend(slots.iter().map(|&i| Action {
+                    id: Some(g.rig.pieces[i].id),
+                    rig: Some(i),
+                    purpose: Some("order"),
+                    trigger: Some("replaceBreach"),
+                    ..choice
+                }));
+            }
+            Self::Archives { .. } | Self::Reorder { .. } => {
                 out.extend([true, false].map(|answer| Action {
                     answer: Some(answer),
                     ..choice
@@ -203,9 +217,15 @@ impl Prompt {
                 r.total = r.total.saturating_sub(1);
                 crate::run::next(g)
             }
-            Self::Reorder(slot) => {
+            Self::Order(mut remaining) => {
+                let slot = a.rig.unwrap();
+                remaining.retain(|&i| i != slot);
+                Self::Reorder { slot, remaining }.open(g);
+                Ok(())
+            }
+            Self::Reorder { slot, remaining } => {
                 if a.answer != Some(true) {
-                    return crate::run::after_cataloguer(g);
+                    return offer_cataloguers(g, remaining);
                 }
                 let id = g.rig.pieces[slot].id;
                 let slot = deplete(g, slot)?;
@@ -332,26 +352,43 @@ pub(crate) fn replace(g: &mut Game) -> Result<bool, &'static str> {
     if g.run.as_ref().unwrap().server != "rd" {
         return Ok(false);
     }
-    let mut tools = g
+    let slots: Vec<_> = g
         .rig
         .pieces
         .iter()
         .enumerate()
-        .filter(|(_, p)| card(p.id).id == "cataloguer" && p.power.unwrap_or(0) > 0);
-    let Some((i, _)) = tools.next() else {
+        .filter_map(|(i, p)| {
+            (card(p.id).id == "cataloguer" && p.power.unwrap_or(0) > 0).then_some(i)
+        })
+        .collect();
+    if slots.is_empty() {
         return Ok(false);
-    };
-    if tools.next().is_some()
-        || g.rig
-            .run_source
-            .is_some_and(|j| card(g.rig.pieces[j].id).id == "stargate")
+    }
+    if g.rig
+        .run_source
+        .is_some_and(|j| card(g.rig.pieces[j].id).id == "stargate")
         || g.resolving
             .is_some_and(|id| matches!(card(id).id.as_str(), "khusyuk" | "pinhole_threading"))
     {
         return Err("Unsupported simultaneous Cataloguer replacement choices");
     }
-    Prompt::Reorder(i).open(g);
+    offer_cataloguers(g, slots)?;
     Ok(true)
+}
+
+// Declining consumes one physical copy's offer. Once any copy replaces the
+// breach, the remaining copies are no longer eligible, even if it trashed itself.
+fn offer_cataloguers(g: &mut Game, slots: Vec<usize>) -> Result<(), &'static str> {
+    match slots.as_slice() {
+        [] => return crate::run::after_cataloguer(g),
+        &[slot] => Prompt::Reorder {
+            slot,
+            remaining: Vec::new(),
+        },
+        _ => Prompt::Order(slots),
+    }
+    .open(g);
+    Ok(())
 }
 
 fn deplete(g: &mut Game, slot: usize) -> Result<Option<usize>, &'static str> {
@@ -510,6 +547,51 @@ mod tests {
         assert_eq!(g.archives_public, vec![true, false, false, true]);
         assert_eq!(g.discard[0].last(), Some(&hedge));
         assert!(g.rig.pieces.is_empty());
+    }
+
+    #[test]
+    fn cataloguers_offer_each_copy_once_until_one_replaces_the_breach() {
+        let mut g = test_game(Side::Runner, &["cataloguer"; 3], 4, 20);
+        let [a, b] = ["hedge_fund", "ping"].map(|s| id(s).unwrap());
+        g.deal.corp.deck = vec![a, b];
+        for _ in 0..3 {
+            play(&mut g);
+        }
+        run(&mut g, "rd");
+        let order = |g: &Game| {
+            let mut rows = Vec::new();
+            g.actions(&mut rows);
+            rows.iter()
+                .filter(|a| a.trigger == Some("replaceBreach"))
+                .filter_map(|a| a.rig)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(order(&g), [0, 1, 2]);
+        pick(&mut g, |a| a.rig == Some(1));
+        pick(&mut g, |a| a.answer == Some(false));
+        assert_eq!(order(&g), [0, 2]);
+        pick(&mut g, |a| a.rig == Some(2));
+        let mut all_decline = g.clone();
+        for _ in 0..2 {
+            pick(&mut all_decline, |a| a.answer == Some(false));
+        }
+        assert_eq!(
+            all_decline.run.as_ref().unwrap().focused(&all_decline),
+            Some(a)
+        );
+        assert!(all_decline.rig.pieces.iter().all(|p| p.power == Some(2)));
+        pick(&mut g, |a| a.answer == Some(true));
+        pick(&mut g, |a| a.deck_position == Some(2));
+        assert_eq!(g.deal.corp.deck, [b, a]);
+        assert!(g.run.is_none());
+        assert_eq!(
+            g.rig
+                .pieces
+                .iter()
+                .filter_map(|p| p.power)
+                .collect::<Vec<_>>(),
+            [2, 2, 1]
+        );
     }
 
     #[test]

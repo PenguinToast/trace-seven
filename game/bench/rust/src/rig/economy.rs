@@ -76,7 +76,11 @@ pub(crate) fn finish(g: &mut Game, gain: i16, draw: usize) -> Result<(), &'stati
 }
 
 pub(super) fn pending(g: &Game) -> Option<CardId> {
-    if g.phase == Phase::RigChoice && g.run.is_none() && g.rig.drawing.is_none() {
+    if g.phase == Phase::RigChoice
+        && g.run.is_none()
+        && g.rig.drawing.is_none()
+        && g.rig.tag.is_none()
+    {
         g.resolving
     } else {
         None

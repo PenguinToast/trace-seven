@@ -301,7 +301,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
     match (name, g.effect.mode) {
         ("mitosis", _) => {
             if a.mode == Some("decline") {
-                return end_mitosis(g, None);
+                return end_mitosis(g);
             }
             servers::install(
                 g,
@@ -354,8 +354,8 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
 }
 
 // Both installs finish before any counters or score/rez restrictions apply.
-fn end_mitosis(g: &mut Game, second: Option<servers::Site>) -> Result<(), &'static str> {
-    for site in g.effect.site.into_iter().chain(second) {
+fn end_mitosis(g: &mut Game) -> Result<(), &'static str> {
+    for &site in &g.effect.sites {
         let p = g.servers.get_mut(site).ok_or("Missing Mitosis target")?;
         p.advancement += 2;
         p.extra.mitosis = true;
@@ -382,13 +382,18 @@ pub(super) fn latest(g: &Game) -> Result<servers::Site, &'static str> {
 }
 
 pub(super) fn installed(g: &mut Game, name: &str) -> Result<(), &'static str> {
-    let site = latest(g)?;
+    let site = match (name, g.effect.site.take()) {
+        ("kakurenbo" | "mitosis", Some(original)) => original,
+        _ => latest(g)?,
+    };
     match name {
         "mitosis" => {
-            if g.effect.site.is_some() {
-                return end_mitosis(g, Some(site));
+            // Only the operation's own installs count. A Teia may have
+            // installed another card before this continuation resumed.
+            g.effect.sites.push(site);
+            if g.effect.sites.len() == 2 {
+                return end_mitosis(g);
             }
-            g.effect.site = Some(site);
             if g.deal
                 .corp
                 .hand
@@ -398,7 +403,7 @@ pub(super) fn installed(g: &mut Game, name: &str) -> Result<(), &'static str> {
                 g.phase = Phase::Effect;
                 return Ok(());
             }
-            return end_mitosis(g, None);
+            return end_mitosis(g);
         }
         "kakurenbo" => g.servers.get_mut(site).unwrap().advancement += 2,
         "ip_enforcement" if g.tags > 0 => g.servers.get_mut(site).unwrap().advancement += 1,

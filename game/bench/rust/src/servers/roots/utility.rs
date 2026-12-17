@@ -133,26 +133,26 @@ pub(crate) fn next_central(g: &mut Game) -> Result<bool, &'static str> {
 
 // Corp-caused trash only, never a Runner cost or the game's cleanup of a
 // host. The first qualifying batch consumes the turn even without an asset.
-fn faction_trash(g: &mut Game, pending: bool) -> Result<(), &'static str> {
+fn faction_trash(g: &mut Game) -> Option<Site> {
     if g.servers.first_faction_trash == Some(g.serial) {
-        return Ok(());
+        return None;
     }
     g.servers.first_faction_trash = Some(g.serial);
-    let mut changed = false;
-    for s in &mut g.servers.sites {
-        for p in &mut s.root {
-            if p.rezzed && card(p.id).id == "storgotic_resonator" {
-                if pending || changed {
-                    return Err("Unsupported simultaneous Storgotic triggers");
-                }
-                p.power = p
-                    .power
-                    .checked_add(1)
-                    .ok_or("Too many Storgotic counters")?;
-                changed = true;
-            }
-        }
-    }
+    // Storgotic Resonator is unique. Capture its public site when the
+    // batch is trashed, before any Runner effects can recover a card.
+    sources(g).find_map(|(site, p)| (card(p.id).id == "storgotic_resonator").then_some(site))
+}
+
+pub(crate) fn charge_storgotic(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    let p = g
+        .servers
+        .get_mut(site)
+        .filter(|p| p.rezzed && card(p.id).id == "storgotic_resonator")
+        .ok_or("Missing Storgotic Resonator")?;
+    p.power = p
+        .power
+        .checked_add(1)
+        .ok_or("Too many Storgotic counters")?;
     Ok(())
 }
 
@@ -160,8 +160,8 @@ pub(crate) fn corp_trash(g: &mut Game, i: usize) -> Result<(), &'static str> {
     let faction = &card(g.identities[1]).faction;
     let hit = !faction.starts_with("neutral") && &card(g.rig.pieces[i].id).faction == faction;
     crate::rig::lose_to_corp(g, i);
-    if hit {
-        faction_trash(g, false)?;
+    if hit && let Some(site) = faction_trash(g) {
+        charge_storgotic(g, site)?;
     }
     Ok(())
 }
@@ -171,18 +171,25 @@ pub(crate) fn damage_trash(
     start: usize,
     reactions: bool,
 ) -> Result<(), &'static str> {
+    if let Some(site) = storgotic(g, start) {
+        if reactions {
+            return Err("Unsupported simultaneous Storgotic grip trash");
+        }
+        charge_storgotic(g, site)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn storgotic(g: &mut Game, start: usize) -> Option<Site> {
     let faction = &card(g.identities[1]).faction;
     if !faction.starts_with("neutral")
         && g.discard[1][start..]
             .iter()
             .any(|&id| &card(id).faction == faction)
     {
-        faction_trash(
-            g,
-            reactions || crate::identity::corp(g) == "au_co_the_gold_standard_in_clones",
-        )?;
+        return faction_trash(g);
     }
-    Ok(())
+    None
 }
 
 pub(super) fn plutus(g: &mut Game, site: Site) -> Result<(), &'static str> {
@@ -214,6 +221,9 @@ pub(crate) fn ob_cost(
 }
 
 fn after_payment(g: &mut Game) -> Result<(), &'static str> {
+    if crate::rig::offers::waiting_for_barry(g) {
+        return Ok(());
+    }
     if let Some(offer) = g.identity.ob_rez.take() {
         if g.winner.is_some() {
             return Ok(());

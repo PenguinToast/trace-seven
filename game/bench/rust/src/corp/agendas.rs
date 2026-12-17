@@ -45,6 +45,7 @@ pub(crate) struct State {
 enum Steal {
     Order(Option<research::Tucana>),
     Poetri,
+    Thule,
     Tucana(research::Tucana),
     Printed,
 }
@@ -103,6 +104,20 @@ pub(crate) fn order_message(g: &mut Game, id: CardId) {
     steal_prompt(g, id);
 }
 
+pub(crate) fn after_thule(g: &mut Game) -> Result<(), &'static str> {
+    g.side = Side::Runner;
+    g.phase = Phase::Access;
+    if matches!(g.identity.agendas.steal, Some(Steal::Printed)) {
+        let id = g
+            .run
+            .as_ref()
+            .and_then(|r| r.stolen_focus)
+            .ok_or("Missing agenda after Thule")?;
+        return after_reaction(g, id);
+    }
+    crate::run::next(g)
+}
+
 pub(super) fn after_reaction(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     let pending = match g.identity.agendas.steal.take() {
         Some(Steal::Order(_)) => return Err("Unresolved steal trigger order"),
@@ -111,6 +126,7 @@ pub(super) fn after_reaction(g: &mut Game, id: CardId) -> Result<(), &'static st
             true
         }
         Some(Steal::Poetri) => poetri(g, id),
+        Some(Steal::Thule) => return crate::run::breach_cards::thule(g, id),
         Some(Steal::Printed) => super::on_steal(g, id),
         None => false,
     };
@@ -924,13 +940,19 @@ pub(super) fn resolve(
         g.side = Side::Runner;
         g.phase = resume;
         let pending = if a.runner_score.is_some() {
-            g.identity.agendas.steal = Some(site.map_or(Steal::Poetri, Steal::Tucana));
+            g.identity.agendas.steal = Some(match site {
+                Some(t) => Steal::Tucana(t),
+                None if crate::identity::corp(g) == "thule_subsea_safety_below" => Steal::Thule,
+                None => Steal::Poetri,
+            });
             super::on_steal(g, id)
         } else {
             g.identity.agendas.steal = Some(Steal::Printed);
             if let Some(site) = site {
                 research::offer(g, id, Some(site));
                 true
+            } else if crate::identity::corp(g) == "thule_subsea_safety_below" {
+                return crate::run::breach_cards::thule(g, id);
             } else {
                 poetri(g, id)
             }

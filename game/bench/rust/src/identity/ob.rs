@@ -342,7 +342,12 @@ pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static s
     if ice {
         servers::check_ice_rez(g, id)?;
         g.servers.get_mut(site).unwrap().rezzed = true;
-        if card(id).id == "stavka" {
+        if g.active == Side::Corp
+            && g.run.is_none()
+            && card(g.identities[1]).id == crate::rig::offers::BARRY
+        {
+            g.identity.ob_rez = Some(offer);
+        } else if card(id).id == "stavka" {
             if let Some(run) = g.run.as_mut() {
                 if matches!(offer.ice, Some(crate::approach::AfterTrash::Fired)) {
                     run.ob_rez = Some(offer);
@@ -352,6 +357,13 @@ pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static s
             }
         }
         servers::after_ice_rez(g, site)?;
+        if crate::rig::offers::waiting_for_barry(g) {
+            if g.run.as_ref().is_some_and(|run| run.ob_rez.is_some()) {
+                return Err("Unsupported Barry during a nested Stavka rez");
+            }
+            g.identity.ob_rez = Some(offer);
+            return Ok(());
+        }
         let pending = match g.run.as_mut() {
             Some(run) => &mut run.ob_rez,
             None => &mut g.identity.ob_rez,
@@ -415,6 +427,41 @@ mod tests {
         ));
         install(&mut g, target);
         g
+    }
+
+    #[test]
+    fn barry_waits_for_corp_rez_but_precedes_excavator_including_decline() {
+        for ice in ["envelopment", "piranhas"] {
+            let mut g = test_game(Side::Corp, &[], 3, 5);
+            g.identities = [id(ID).unwrap(), id(crate::rig::offers::BARRY).unwrap()];
+            g.deal.runner.hand = vec![id("daily_casts").unwrap()];
+            g.phase = Phase::Start;
+            assert!(pause_turn(
+                &mut g,
+                id("superdeep_borehole").unwrap(),
+                AfterTrash::Excavate,
+                None
+            ));
+            install(&mut g, ice);
+            if ice == "piranhas" {
+                choose(&mut g, |a| a.answer == Some(true));
+                assert_eq!(g.bad_pub, 1);
+            } else {
+                assert_eq!(g.servers.get(("hq", true, 0)).unwrap().power, 4);
+            }
+            assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Runner));
+            assert_eq!(g.credits[0], 5);
+            for accept in [true, false] {
+                let mut branch = g.clone();
+                choose(&mut branch, |a| a.hand.is_some() == accept);
+                assert_eq!(branch.side, Side::Corp);
+                assert_eq!(branch.phase, Phase::Response);
+                assert_eq!(branch.credits[0], 8);
+                assert_eq!(branch.clicks, g.clicks);
+                assert_eq!(branch.deal.runner.hand.is_empty(), accept);
+                assert!(branch.identity.ob_rez.is_none());
+            }
+        }
     }
 
     #[test]

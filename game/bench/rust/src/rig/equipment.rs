@@ -27,6 +27,16 @@ pub(super) fn memory(id: CardId) -> u8 {
     }
 }
 
+/// The same damage is applied directly or as one ordered install trigger.
+pub(super) fn install_damage(id: CardId) -> Option<(usize, bool)> {
+    match card(id).id.as_str() {
+        "pan_weave" | "wake_implant_v2a_jrj" | "hippocampic_mechanocytes" => Some((1, false)),
+        "begemot" | "marrow" | "zenit_chip_jz_2mj" | "ghosttongue" => Some((1, true)),
+        "basilar_synthgland_2kvj" => Some((2, true)),
+        _ => None,
+    }
+}
+
 pub(super) fn check_install(g: &Game, id: CardId) -> Result<(), &'static str> {
     let console = programs::matches(id, "console");
     for p in &g.rig.pieces {
@@ -253,15 +263,7 @@ pub(super) fn installed(
             && !event_hermes
             && !passive_environment)
         || !g.rig.triggers.is_empty()
-        || matches!(
-            card(id).id.as_str(),
-            "pan_weave"
-                | "hippocampic_mechanocytes"
-                | "begemot"
-                | "ghosttongue"
-                | "zenit_chip_jz_2mj"
-                | "keiko"
-        )
+        || matches!(card(id).id.as_str(), "hippocampic_mechanocytes" | "keiko")
     {
         return Err("Unsupported simultaneous Runner install effects");
     }
@@ -281,11 +283,12 @@ pub(super) fn installed(
         },
     };
     if counters.virus.is_some()
-        || matches!(card(id).id.as_str(),"gamedragon_pro"|"marrow"|"basilar_synthgland_2kvj"|"read_write_share")
+        || install_damage(id).is_some()
+        || matches!(card(id).id.as_str(),"gamedragon_pro"|"read_write_share")
         || counters.power.is_some()
         || counters.credit > 0
         // These install triggers enter the queue even without a live target.
-        || matches!(card(id).id.as_str(),"muse"|"wake_implant_v2a_jrj"|"asmund_pudlat"|"boomerang"|"hush"|"debbie_downtown_moreira"|"valentina_ferreira_carvalho"|"borrowed_goods")
+        || matches!(card(id).id.as_str(),"muse"|"asmund_pudlat"|"boomerang"|"hush"|"debbie_downtown_moreira"|"valentina_ferreira_carvalho"|"borrowed_goods")
     {
         g.rig.triggers.push(super::Trigger::Installed(i));
     }
@@ -360,27 +363,21 @@ pub(super) fn resolve_install(
             }
         }
     } else if card(p.id).id == "valentina_ferreira_carvalho" {
-        if super::offers::via_topan(g) && super::valentina_live(g) {
+        if super::valentina_live(g)
+            && (super::offers::via_topan(g)
+                || g.resolving.is_some_and(|id| card(id).id == "the_price"))
+        {
             g.rig.valentina_offer = g.rig.offer.take().map(|offer| (offer, None));
             g.rig.tag = Some(super::tags::Pending::Valentina(i));
             g.phase = Phase::RigChoice;
         }
     } else if card(p.id).id == "read_write_share" {
         super::nested::share(g, i, false);
-    } else if card(p.id).id == "wake_implant_v2a_jrj" {
-        crate::encounter::take(
-            g,
-            1,
-            false,
-            Side::Runner,
-            crate::encounter::Resume::InstallQueue(super::choice_phase(g)),
-        )?;
-    } else if matches!(card(p.id).id.as_str(), "marrow" | "basilar_synthgland_2kvj") {
-        let amount = if card(p.id).id == "marrow" { 1 } else { 2 };
+    } else if let Some((amount, core)) = install_damage(p.id) {
         crate::encounter::take(
             g,
             amount,
-            true,
+            core,
             Side::Runner,
             crate::encounter::Resume::InstallQueue(super::choice_phase(g)),
         )?;

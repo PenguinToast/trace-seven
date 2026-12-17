@@ -171,6 +171,16 @@ pub(crate) enum Purpose {
 }
 
 impl Purpose {
+    /// Quote and debit the same source class. Mantle can fund hardware or
+    /// program abilities, Taka only programs, and neither funds Paule's Café.
+    pub(super) fn activation(id: super::CardId) -> Self {
+        match card(id).kind {
+            super::Kind::Hardware => Self::Hardware,
+            super::Kind::Program => Self::Ability,
+            _ => Self::Other,
+        }
+    }
+
     fn stealth(self) -> bool {
         matches!(self, Self::StealthProgram | Self::StealthHardware)
     }

@@ -198,18 +198,16 @@ pub(super) fn resolve(g: &mut Game, stage: Stage, a: Action) -> Result<(), &'sta
     g.identity.top = None;
     match stage {
         Stage::Plaza(id, give_tag, gourmand) => {
-            // With no intervening tag reaction the two orders commute.
-            if give_tag {
-                super::check_tag_install(g)?;
-                g.tags += 1;
-            }
-            g.identity.power += 1;
             g.side = Side::Runner;
             g.phase = Phase::Access;
-            if gourmand {
-                g.deal.draw(false, 1)?;
+            let pending_power = give_tag && a.archives.is_some();
+            if !pending_power {
+                g.identity.power += 1;
             }
-            return crate::run::after_trash(g, id);
+            if give_tag {
+                return crate::run::plaza_tag(g, id, gourmand, pending_power);
+            }
+            return crate::run::finish_trash_effects(g, id, gourmand);
         }
         Stage::Order(id) => {
             g.side = Side::Runner;

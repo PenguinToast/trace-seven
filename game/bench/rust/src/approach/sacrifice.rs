@@ -7,6 +7,7 @@ pub(crate) enum AfterTrash {
     Stavka(u32),
     Anvil(u32),
     Zato(crate::encounter::zato::Arrow),
+    Detached(crate::deal::CardId, u8),
     Fired,
     Mic(Phase),
     Mitra,
@@ -42,6 +43,9 @@ impl AfterTrash {
                 }
                 e.printed_limit = Some(0);
                 return crate::encounter::priority(g);
+            }
+            Self::Detached(id, row) => {
+                return crate::servers::roots::detached::start(g, id, row, Phase::EncounterIce);
             }
             Self::Zato(arrow) => {
                 g.side = Side::Runner;
@@ -115,7 +119,13 @@ pub(super) fn offer(g: &mut Game, site: Site) -> Result<(), &'static str> {
         {
             return crate::encounter::offer_stavka(g, site);
         }
-        if (g.phase != Phase::ApproachIce
+        let message = g.phase == Phase::Agenda
+            && g.servers
+                .agenda_id()
+                .is_some_and(|id| card(id).id == "send_a_message")
+            && card(g.servers.get(site).unwrap().id).id == "hakarl_1_0";
+        if (!message
+            && g.phase != Phase::ApproachIce
             && g.identity.ob_rez.is_none()
             && g.run.as_ref().is_none_or(|r| r.ob_rez.is_none()))
             || g.identity.ob.is_some()
@@ -123,7 +133,9 @@ pub(super) fn offer(g: &mut Game, site: Site) -> Result<(), &'static str> {
             return Err("Unsupported nested sacrifice on rez");
         }
         g.servers.rez_offer = Some(site);
-        g.phase = Phase::IceRez;
+        if !message {
+            g.phase = Phase::IceRez;
+        }
     }
     Ok(())
 }

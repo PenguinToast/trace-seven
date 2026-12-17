@@ -884,7 +884,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             let index = a.rig.ok_or("Missing trash target")?;
             crate::servers::roots::corp_trash(g, index)?;
             if g.rig.memory() > g.rig.max_memory() {
-                return Err("Unsupported memory overflow");
+                return crate::rig::operation_memory(g);
             }
         }
         "public_trail" => {
