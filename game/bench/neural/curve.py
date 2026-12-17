@@ -1,5 +1,6 @@
 """Compare completed development panels in a running or finished scale experiment."""
 import argparse
+from collections import Counter
 from dataclasses import replace
 import json
 from pathlib import Path
@@ -29,7 +30,7 @@ def difference(current, earlier, seat, opponents):
     return dict(delta=result['delta'], paired95=interval)
 
 
-def compare_panels(current, earlier):
+def matched_panels(current, earlier):
     """Permit one treatment difference between otherwise matched development runs."""
     def extract(folder):
         settings, deals, opponents = load(
@@ -53,6 +54,60 @@ def compare_panels(current, earlier):
             raise ValueError('Different deck assignments')
         if any(a.winners[key] != b.winners[key] for key in a.winners if 'net' not in key):
             raise ValueError('A control winner changed between panels')
+    return changed[0], settings, baseline, new, old
+
+
+def family_effects(new, old, side, rivals):
+    """Omit one whole family at a time, retaining both variants together."""
+    counts = Counter(d.families for d in new)
+    if len(counts) != 144 or len(set(counts.values())) != 1:
+        raise ValueError('Expected equally many openings for each of the 12 by 12 family pairs')
+    index = SIDES.index(side)
+    groups = {}
+    for axis, j in [('own', index), ('opposing', 1-index)]:
+        families = {}
+        for a, b in zip(new, old, strict=True):
+            row = families.setdefault(a.families[j], dict(games=0, before=0, after=0, hard=0))
+            row['games'] += len(rivals)
+            for rival in rivals:
+                key = ('net', rival) if side == 'corp' else (rival, 'net')
+                control = ('hard', rival) if side == 'corp' else (rival, 'hard')
+                row['before'] += int(b.winners[key] == side)
+                row['after'] += int(a.winners[key] == side)
+                row['hard'] += int(a.winners[control] == side)
+        changes = [r['after'] - r['before'] for r in families.values()]
+        # This balanced grid has equally many games in every retained family.
+        n = len(new) * len(rivals) * 11 // 12
+        groups[axis] = dict(families=families, improved=sum(x > 0 for x in changes),
+                            tied=changes.count(0), declined=sum(x < 0 for x in changes),
+                            leave_one_out=[(sum(changes) - x) / n for x in (max(changes), min(changes))])
+    return groups
+
+
+def compare_panels(current, earlier, *, families=False, repeats=()):
+    key, settings, baseline, new, old = matched_panels(current, earlier)
+    streams = [settings['deals']]
+    if repeats:
+        seen = set(settings['controls'].values()) - {None}
+
+        def protocol(run):
+            return {k: v for k, v in run.items() if k not in ('deals', 'controls')}
+
+        lineup = [(d.lists, d.identities, d.labels) for d in new]
+        for candidate, control in repeats:
+            treatment, now, then, more, original = matched_panels(candidate, control)
+            if (key != treatment or protocol(now) != protocol(settings) or protocol(then) != protocol(baseline)
+                    or lineup != [(d.lists, d.identities, d.labels) for d in more]):
+                raise ValueError('Repeat changed policies, protocol or deck assignments')
+            if now['deals'] in streams:
+                raise ValueError('Repeated deal stream')
+            controls = set(now['controls'].values()) - {None}
+            if len(controls) != len(FINAL) or len(seen) < len(FINAL) or seen & controls:
+                raise ValueError('Expected fresh isolated controls in each repeat')
+            seen.update(controls)
+            streams.append(now['deals'])
+            new.extend(more)
+            old.extend(original)
     rows = []
     for side in SIDES:
         for group in (*TRANSFER, 'transfer', 'hard'):
@@ -60,8 +115,12 @@ def compare_panels(current, earlier):
             before, after = (paired(deals, side, rivals) for deals in (old, new))
             rows.append(dict(seat=side, group=group, games=after['games'], before=before['wins'],
                              after=after['wins'], **difference(new, old, side, rivals)))
-    key = changed[0]
-    return dict(deals=len(new), treatment=key, before=baseline[key], after=settings[key], rows=rows)
+            if families:
+                rows[-1].update(family_effects(new, old, side, rivals))
+    report = dict(deals=len(new), treatment=key, before=baseline[key], after=settings[key], rows=rows)
+    if repeats:
+        report['streams'] = streams
+    return report
 
 
 def curve(root):
@@ -162,9 +221,15 @@ if __name__ == '__main__':
     parser.add_argument('directory', type=Path)
     parser.add_argument('--json', action='store_true')
     parser.add_argument('--against', type=Path, help='compare this development panel with an earlier panel')
+    parser.add_argument('--families', action='store_true', help='include per-family wins and leave-one-out changes')
+    parser.add_argument('--repeat', nargs=2, type=Path, action='append', metavar=('CURRENT', 'EARLIER'),
+                        help='pool a matched repeat on the same lineups with a different deal prefix')
     args = parser.parse_args()
+    if (args.families or args.repeat) and not args.against:
+        parser.error('--families and --repeat require --against')
     try:
-        output = compare_panels(args.directory, args.against) if args.against else curve(args.directory)
+        output = (compare_panels(args.directory, args.against, families=args.families, repeats=args.repeat)
+                  if args.against else curve(args.directory))
         if args.json or args.against:
             print(json.dumps(output, allow_nan=False))
         else:

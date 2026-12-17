@@ -6,8 +6,8 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from curve import curve
-from scorecard import FINAL
+from curve import compare_panels, curve, family_effects
+from scorecard import Deal, FINAL, TRANSFER
 from test_scorecard import fixtures
 
 
@@ -20,7 +20,7 @@ class CurveTest(unittest.TestCase):
                     steps=[dict(end=4096, evaluate=True), dict(end=16384, evaluate=True)])
         (self.root / 'experiment.json').write_text(json.dumps(plan))
 
-    def panel(self, lane, end, wins, **override):
+    def panel(self, lane, end, wins, *, control=None, **override):
         name = f'{lane}-{end:06d}'
         folder = self.root / (name + '-panel')
         folder.mkdir()
@@ -31,6 +31,9 @@ class CurveTest(unittest.TestCase):
             with (folder / (opponent + '.jsonl')).open('w') as out:
                 for row in fixtures(4, (opponent,)):
                     row.update(checkpoint=digest, deals='test-development', selective=True)
+                    if control:
+                        row['control_reference'] = control * 63 + str(FINAL.index(opponent))
+                        row['split_controls'] = True
                     row.update(override)
                     if 'net' in (row['corp'], row['runner']):
                         seat = 'corp' if row['corp'] == 'net' else 'runner'
@@ -64,6 +67,49 @@ class CurveTest(unittest.TestCase):
         self.assertEqual(rows['runner', 'hard']['imitation_minus_scratch']['delta'], 1)
         self.assertIsNone(rows['runner', 'hard']['scratch']['since_zero']['paired95'])
         self.assertEqual(rows['corp', 'transfer']['scratch']['rate'], 0)
+
+    def test_repeat_requires_fresh_deals_and_keeps_policies(self):
+        self.panel('scratch', 0, lambda *_: False, control='a')
+        self.panel('imitation', 0, lambda *_: True, control='a')
+        paths = self.root / 'imitation-000000-panel', self.root / 'scratch-000000-panel'
+        with self.assertRaisesRegex(ValueError, 'Repeated deal stream'):
+            compare_panels(*paths, repeats=[paths])
+        self.panel('scratch', 4096, lambda *_: True, deals='second', checkpoint='1'*64, control='b')
+        self.panel('imitation', 4096, lambda *_: False, deals='second', checkpoint='2'*64, control='b')
+        repeat = self.root / 'imitation-004096-panel', self.root / 'scratch-004096-panel'
+        report = compare_panels(*paths, repeats=[repeat])
+        self.assertEqual(report['streams'], ['test-development', 'second'])
+        self.assertEqual(report['deals'], 8)
+        self.assertTrue(all(row['delta'] == 0 for row in report['rows']))
+        with self.assertRaisesRegex(ValueError, 'Repeat changed'):
+            compare_panels(*paths, repeats=[repeat[::-1]])
+        self.panel('scratch', 8192, lambda *_: True, deals='third', checkpoint='1'*64, control='b')
+        self.panel('imitation', 8192, lambda *_: True, deals='third', checkpoint='2'*64, control='b')
+        stale = self.root / 'imitation-008192-panel', self.root / 'scratch-008192-panel'
+        with self.assertRaisesRegex(ValueError, 'fresh isolated controls'):
+            compare_panels(*paths, repeats=[repeat, stale])
+        with self.assertRaisesRegex(ValueError, 'family pairs'):
+            compare_panels(*paths, families=True)
+
+    def test_omitting_both_variants_finds_gain_confined_to_one_runner_family(self):
+        new, old = [], []
+        for c in range(12):
+            for r in range(12):
+                for variant in 'ab':
+                    labels = (f'dev-corp-{c+1}-{variant}', f'dev-runner-{r+1}-{variant}')
+                    for target, won in [(old, False), (new, r == 0)]:
+                        winners = {(o, 'net'): 'runner' if won else 'corp' for o in TRANSFER}
+                        winners.update({(o, 'hard'): 'runner' if c == 3 else 'corp' for o in TRANSFER})
+                        target.append(Deal((), (), labels, winners))
+        result = family_effects(new, old, 'runner', TRANSFER)
+        self.assertEqual(result['own']['improved'], 1)
+        self.assertEqual(result['own']['tied'], 11)
+        self.assertEqual(result['own']['families']['dev-runner-1'], dict(games=72, before=0, after=72, hard=6))
+        self.assertEqual(result['own']['leave_one_out'], [0, 1/11])
+        self.assertEqual(result['opposing']['improved'], 12)
+        self.assertEqual(result['opposing']['leave_one_out'], [1/12, 1/12])
+        with self.assertRaisesRegex(ValueError, 'family pairs'):
+            family_effects(new[:-1], old[:-1], 'runner', TRANSFER)
 
     def test_reject_mismatched_panels(self):
         self.panel('scratch', 0, lambda *args: True)
