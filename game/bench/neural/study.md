@@ -455,3 +455,13 @@ The original evaluation stopped on Scratch Corp vs Guarded Runner at deal 24. Th
 For the separate credit assignment test, start two fresh 4,096-game forks per lane with the same source and seed `gae-32k-a`. Set `--total 36864 --new-rival --rival .neural/belief-a/scratch/none/1024.pt` and restore the original imitation rate. Use one shared controls directory for this new field. Reuse the baseline's starting panel with `--initial-panels` and change only `--scratch-gae .95 --imitation-gae .95` on the treatment. Compare with `fork_curve.py BASE LONG`. It verifies that the first rollout precedes any difference between arms. The frozen Scratch opponent provides a teacher-free comparison. Guarded remains related to Hard.
 
 The critic trace parameter stays at .95. With roughly 100 voluntary decisions per learner game, the actor's direct weight on a terminal signal 20 decisions later rises from .8²⁰ ≈ .012 to .95²⁰ ≈ .358. The critic supplies the remaining bootstrap estimates. Monitor advantage RMS, clipping and policy divergence alongside paired wins. Larger trace parameters can increase variance.
+
+The new opening panel at 32,768 games used 144 deals per seat and opponent. Use `outcomes.py .neural/long-d --at 32768` to score the same-seat comparisons. The output reports reaching the step cap separately from every actual ending. A capped game is a negative swing only when the paired Hard baseline won.
+
+| Pilot | Corp transfer / 432 | Runner transfer / 432 | Corp vs Hard / 144 | Runner vs Hard / 144 |
+|---|---:|---:|---:|---:|
+| Scratch | 128 | 124 | 8 | 26 |
+| Imitation | 278 | 224 | 55 | 30 |
+| Hard control | 366 | 304 | 84 | 60 |
+
+Against transfer opponents Scratch Runner lost to points 288 times and flatlined 20 times. Imitation Runner lost to points 172 times and flatlined 36 times. The control Runner lost to points 119 times and flatlined nine times. These are results on development lists. The historical Guarded opponent and imitation-derived neural opponent make this a related field. Performance here is insufficient evidence of general play against humans.
