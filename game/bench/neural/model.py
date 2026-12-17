@@ -183,7 +183,7 @@ class Policy(nn.Module):
                                messages * (destination > 0).unsqueeze(-1))
         return self.local_norm(pieces + self.receive(inbox))
 
-    def forward(self, state, board, actions, hidden, selected=None, detach_belief=False):
+    def forward(self, state, board, actions, hidden, selected=None, detach_belief=False, return_chosen=False):
         # No positional embeddings on sets. Preserve actual ice and deck
         # positions explicitly. A zero pointer is a missing source or target.
         side = state[:, :1].long()
@@ -249,14 +249,19 @@ class Policy(nn.Module):
         # Training only. The recorded action indexes a finished representation.
         # It can never alter the policy, value, beliefs or recurrent state.
         chosen = readout[torch.arange(n, device=state.device), selected]
-        return (*prediction, self.effects(chosen).float())
+        output = (*prediction, self.effects(chosen).float())
+        return (*output, chosen) if return_chosen else output
 
 
-def save(path, model, optimizer, step, **metadata):
+def save(path, model, optimizer, step, *, hazard=None, **metadata):
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix('.partial')
-    torch.save(dict(schema=model.spec, catalog_hash=model.catalog_hash, config=model.config,
-                    step=step, model=model.state_dict(), optimizer=optimizer.state_dict(), metadata=metadata), temp)
+    state = dict(schema=model.spec, catalog_hash=model.catalog_hash, config=model.config,
+                 step=step, model=model.state_dict(), optimizer=optimizer.state_dict(), metadata=metadata)
+    if hazard is not None:
+        metadata.update(hazard_mode=hazard.mode, used_hazard=True)
+        state['hazard'] = hazard.snapshot()
+    torch.save(state, temp)
     temp.replace(path)
 
 

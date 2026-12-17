@@ -6,6 +6,7 @@ Intervals quantify uncertainty over deals for this pair of trained models.
 They do not cover variation from repeating training with other seeds.
 """
 import argparse
+from dataclasses import replace
 import json
 import math
 from pathlib import Path
@@ -18,7 +19,8 @@ from panel import digest
 from scorecard import FINAL, SIDES, TRANSFER, digest as is_digest, evaluate, load, paired, read_rows
 
 
-TREATMENTS = {'scratch': ('scratch_style', 0.), 'imitation': ('imitation_lr_scale', 1.)}
+TREATMENTS = {'scratch': dict(scratch_style=0., scratch_hazard='none'),
+              'imitation': dict(imitation_lr_scale=1., imitation_hazard='none')}
 
 
 def read(path):
@@ -26,7 +28,8 @@ def read(path):
 
 
 def common(fixed):
-    return {k: v for k, v in fixed.items() if k not in ('lane', 'scratch_style', 'imitation_lr_scale')}
+    options = {'lane', *TREATMENTS['scratch'], *TREATMENTS['imitation']}
+    return {k: v for k, v in fixed.items() if k not in options}
 
 
 def panel(root, fixed, lane, end, checkpoint):
@@ -97,15 +100,46 @@ def history(root, plan, lane):
             raise ValueError(f'Incomplete assignments in {file}')
         scale = fixed.get('imitation_lr_scale', 1.) if lane == 'imitation' else 1.
         style = fixed.get('scratch_style', 0.) if lane == 'scratch' else 0.
+        hazard = fixed.get(lane + '_hazard', 'none')
         rate = (.00012 if lane == 'scratch' else .000008 * scale) * (1 + start / 16384) ** -.5
         if (not math.isfinite(rate) or rate <= 0 or not math.isfinite(style) or style < 0
+                or hazard not in ('none', 'detached', 'shared') or step.get('hazard', 'none') != hazard
+                or record.get('hazard', 'none') != hazard
+                or record.get('last', {}).get('hazard', {}).get('mode', 'none') != hazard
                 or step['lr'] != rate or step.get('past_style', 0.) != style):
             raise ValueError(f'Incorrect treatment in {file}')
-        protocol.append((dict(step, lr=0., past_style=0.), assignments))
+        protocol.append((dict(step, lr=0., past_style=0., hazard='none'), assignments))
         if step['evaluate']:
             panels[end] = record['sha256']
         start = end
     return protocol, panels
+
+
+def flatlines(rows, deals):
+    """Code the event as a binary indicator for the paired Runner estimator."""
+    events = [{} for _ in deals]
+    for row in rows:
+        if row['runner'] == 'net':
+            outcome = row['outcome']
+            if not outcome.get('reason') or outcome['reason'] == 'flatline' and outcome['winner'] != 'corp':
+                raise ValueError('Missing or inconsistent Runner loss reason')
+            events[row['index']][row['corp'], 'net'] = 'runner' if outcome['reason'] == 'flatline' else 'corp'
+    return [replace(d, winners={**d.winners, **e}) for d, e in zip(deals, events, strict=True)]
+
+
+def rollouts(root, plan, learner):
+    hashes = []
+    for step in plan['steps']:
+        if step['lane'] != learner:
+            continue
+        record = read(root / f"{learner}-{step['end']:06d}.json")
+        lines = (root / record['log']).read_text(encoding='utf8').splitlines()
+        records = (json.loads(s) for s in lines if s.startswith('{'))
+        batch = [row['rollout_sha256'] for row in records if 'rollout_sha256' in row]
+        if len(batch) != len(record['assignments']) or not all(is_digest(v) for v in batch):
+            raise ValueError('Missing rollout hashes in detached control')
+        hashes.extend(batch)
+    return hashes
 
 
 def compare(base, fork, lane=None):
@@ -122,15 +156,24 @@ def compare(base, fork, lane=None):
     first = a['anchor']['games']
     report = dict(start=first, deals=a['evaluation'], lanes={})
     for learner in lanes:
-        key, default = TREATMENTS[learner]
-        before, after = a.get(key, default), b.get(key, default)
-        if before == after:
+        changes = [(k, a.get(k, v), b.get(k, v)) for k, v in TREATMENTS[learner].items()
+                   if a.get(k, v) != b.get(k, v)]
+        if not changes:
             continue
+        if len(changes) > 1:
+            raise ValueError(f'Vary one intervention at a time for {learner}')
+        key, before, after = changes[0]
         left, right = [history(root, p, learner) for root, p in zip(roots, plans)]
         if left[0] != right[0]:
             raise ValueError('Mismatched schedules or training assignments')
         comparisons = []
         report['lanes'][learner] = dict(treatment=key, before=before, after=after, rows=comparisons)
+        detached = key.endswith('_hazard') and {before, after} == {'none', 'detached'}
+        if detached:
+            first_run, second_run = [rollouts(root, p, learner) for root, p in zip(roots, plans)]
+            if first_run != second_run:
+                raise ValueError('Rollouts changed in detached control')
+            report['lanes'][learner]['identical_rollouts'] = len(first_run)
         for end in left[1]:
             _, old_rows, old_field, old = panel(base, a, learner, end, left[1][end])
             _, new_rows, new_field, new = panel(fork, b, learner, end, right[1][end])
@@ -141,6 +184,13 @@ def compare(base, fork, lane=None):
                 continue
             if field != old_field or field != new_field:
                 raise ValueError('Development settings, controls or lineups changed')
+            if detached and any((x['index'], x['corp'], x['runner'], x['outcome']) !=
+                                (y['index'], y['corp'], y['runner'], y['outcome'])
+                                for x, y in zip(old_rows, new_rows, strict=True)):
+                raise ValueError('Evaluation games changed in detached control')
+            hazard = key.endswith('_hazard')
+            if hazard:
+                old_fatal, new_fatal = flatlines(old_rows, old), flatlines(new_rows, new)
             for seat in SIDES:
                 for group in ('transfer', *TRANSFER, 'hard'):
                     rivals = TRANSFER if group == 'transfer' else (group,)
@@ -149,22 +199,37 @@ def compare(base, fork, lane=None):
                                             initial=start['wins'], baseline=control['wins'], fork=treatment['wins'],
                                             baseline_rate=control['rate'], fork_rate=treatment['rate'],
                                             **difference(new, old, seat, rivals)))
+                    if hazard and seat == 'runner':
+                        comparisons[-1]['flatline_losses'] = dict(
+                            baseline=paired(old_fatal, seat, rivals)['wins'],
+                            fork=paired(new_fatal, seat, rivals)['wins'],
+                            **difference(new_fatal, old_fatal, seat, rivals))
     if not report['lanes']:
         raise ValueError('No common learner with a changed treatment')
     return report
 
 
 def display(report):
+    def setting(value):
+        return value if isinstance(value, str) else f'{value:g}'
+
+    def change(row):
+        bounds = row['paired95']
+        interval = f' [{100*bounds[0]:+.1f}, {100*bounds[1]:+.1f}]' if bounds else ''
+        return f"{100*row['delta']:+6.1f}{interval}"
+
     print(f"Start at {report['start']:,} games. Matched development deals per opponent: {report['deals']}")
     print('Changes in percentage points, paired 95% intervals clustered by deal.')
     for lane, trial in report['lanes'].items():
-        print(f"{lane}  {trial['treatment']}  {trial['before']:g} to {trial['after']:g}")
+        print(f"{lane}  {trial['treatment']}  {setting(trial['before'])} to {setting(trial['after'])}")
+        if 'identical_rollouts' in trial:
+            print(f"Matched {trial['identical_rollouts']} rollouts and all panel outcomes exactly.")
         print(' End   Seat    Group     Games Start  Base  Fork  Change [95%]')
         for r in trial['rows']:
-            lo = r['paired95']
-            interval = f' [{100*lo[0]:+.1f}, {100*lo[1]:+.1f}]' if lo else ''
             print(f"{r['end']:6} {r['seat']:7} {r['group']:9} {r['games']:5} {r['initial']:5} "
-                  f"{r['baseline']:5} {r['fork']:5} {100*r['delta']:+6.1f}{interval}")
+                  f"{r['baseline']:5} {r['fork']:5} {change(r)}")
+            if f := r.get('flatline_losses'):
+                print(f"       Runner flatline losses    {f['baseline']:5} {f['fork']:5} {change(f)}")
 
 
 if __name__ == '__main__':

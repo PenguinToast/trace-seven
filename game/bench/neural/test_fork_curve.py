@@ -23,6 +23,7 @@ class ScheduleTest(unittest.TestCase):
     def test_default_flags_and_per_lane_treatments(self):
         args = arguments(['out', '--imitation', 'seed', '--rival', 'frozen', '--deals', 'branch'])
         self.assertEqual((args.lane, args.imitation_lr_scale, args.scratch_style), (None, 1., 0.))
+        self.assertEqual((args.scratch_hazard, args.imitation_hazard), ('none', 'none'))
         self.assertIsNone(args.initial_panels)
         self.assertIsNone(args.control_cache)
         baseline = list(schedule(36864, 2048))
@@ -38,9 +39,12 @@ class ScheduleTest(unittest.TestCase):
         for lane in LANES:
             single = list(schedule(36864, 2048, lane=lane))
             self.assertEqual(single, [s for s in baseline if s['lane'] == lane])
+            treatment = list(schedule(36864, 2048, **{lane + '_hazard': 'shared'}))
+            self.assertEqual(treatment, [dict(s, hazard='shared') if s['lane'] == lane else s for s in baseline])
         for kwargs in [dict(imitation_lr_scale=x) for x in (0, -1, float('inf'), float('nan'))] + [
                 dict(scratch_style=-1), dict(scratch_style=float('nan')), dict(lane='unknown'),
-                dict(lane='imitation', scratch_style=1.), dict(lane='scratch', imitation_lr_scale=2.)]:
+                dict(lane='imitation', scratch_style=1.), dict(lane='scratch', imitation_lr_scale=2.),
+                dict(lane='imitation', scratch_hazard='detached'), dict(imitation_hazard='invalid')]:
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 list(schedule(36864, 2048, **kwargs))
 
@@ -166,6 +170,79 @@ class ForkTest(unittest.TestCase):
             (path.parent / source.name).write_bytes(source.read_bytes())
         with self.assertRaisesRegex(ValueError, 'checkpoint'):
             compare(self.base, self.fork)
+
+    def test_hazard_comparison_reports_paired_runner_flatlines_and_rejects_multiple_changes(self):
+        plan_path = self.fork / 'experiment.json'
+        plan = read(plan_path)
+        plan['fixed']['imitation_hazard'] = 'shared'
+        write(plan_path, plan)
+        with self.assertRaisesRegex(ValueError, 'one intervention'):
+            compare(self.base, self.fork, 'imitation')
+        del plan['fixed']['imitation_lr_scale']
+        for step in plan['steps']:
+            if step['lane'] == 'imitation':
+                step.update(hazard='shared', lr=step['lr']/2)
+                f = self.fork / f"imitation-{step['end']:06d}.json"
+                write(f, dict(read(f), **step, last=dict(hazard=dict(mode='shared'))))
+        write(plan_path, plan)
+        for opponent in FINAL:
+            path = self.base / 'imitation-000032-panel-fake' / (opponent + '.jsonl')
+            games = [json.loads(line) for line in path.read_text().splitlines()]
+            for game in games:
+                if game['runner'] == 'net' and game['index'] < 2:
+                    game['outcome']['reason'] = 'flatline'
+            path.write_text(''.join(json.dumps(g) + '\n' for g in games))
+        result = compare(self.base, self.fork)
+        self.assertEqual(result['lanes']['scratch']['treatment'], 'scratch_style')
+        trial = result['lanes']['imitation']
+        self.assertEqual(trial['treatment'], 'imitation_hazard')
+        for row in trial['rows']:
+            if row['seat'] == 'corp':
+                self.assertNotIn('flatline_losses', row)
+            elif row['group'] == 'transfer':
+                losses = row['flatline_losses']
+                self.assertEqual((losses['baseline'], losses['fork'], losses['delta']), (6, 0, -.5))
+                self.assertAlmostEqual(losses['paired95'][1], -.5 + 1.959964 / 12**.5, places=6)
+
+    def test_detached_head_requires_identical_rollouts_and_candidate_results(self):
+        # Repeat the baseline with a different file hash but unchanged results.
+        other = self.base.parent / 'detached'
+        self.study(other, False)
+        plan = read(other / 'experiment.json')
+        plan['fixed']['scratch_hazard'] = 'detached'
+        for step in plan['steps']:
+            if step['lane'] != 'scratch':
+                continue
+            step['hazard'] = 'detached'
+            name = f"scratch-{step['end']:06d}"
+            for directory in (self.base, other):
+                path = directory / (name + '.json')
+                block = read(path)
+                block['log'] = name + '.log'
+                if directory == other:
+                    path.with_suffix('.pt').write_bytes((name + '/probe').encode())
+                    block.update(hazard='detached', last=dict(hazard=dict(mode='detached')),
+                                 sha256=digest(path.with_suffix('.pt')))
+                    if step['evaluate']:
+                        for p in (directory / (name + '-panel-fake')).glob('*.jsonl'):
+                            rows = (dict(json.loads(s), checkpoint=block['sha256'])
+                                    for s in p.read_text().splitlines())
+                            p.write_text(''.join(json.dumps(r) + '\n' for r in rows))
+                write(path, block)
+                log = directory / block['log']
+                log.write_text(''.join(json.dumps(dict(rollout_sha256=k)) + '\n' for k in block['assignments']))
+        write(other / 'experiment.json', plan)
+        report = compare(self.base, other)
+        self.assertEqual(report['lanes']['scratch']['identical_rollouts'], 4)
+        panel = other / 'scratch-000032-panel-fake' / 'medium.jsonl'
+        games = [json.loads(line) for line in panel.read_text().splitlines()]
+        games[-1]['outcome']['steps'] += 1
+        panel.write_text(''.join(json.dumps(game) + '\n' for game in games))
+        with self.assertRaisesRegex(ValueError, 'Evaluation games changed'):
+            compare(self.base, other)
+        log.write_text(''.join(json.dumps(dict(rollout_sha256='0'*64)) + '\n' for _ in range(2)))
+        with self.assertRaisesRegex(ValueError, 'Rollouts changed'):
+            compare(self.base, other)
 
 
 if __name__ == '__main__':
