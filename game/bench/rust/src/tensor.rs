@@ -373,7 +373,7 @@ impl Encoder {
             } else {
                 corp_other = board.len() as i16 + 1
             }
-            for id in crate::run::other_cards(g, s)
+            for (position, id) in crate::run::other_cards(g, s)
                 .chain(
                     g.identity
                         .ob
@@ -384,25 +384,25 @@ impl Encoder {
                 .chain(g.revealed.filter(|_| i == 1))
                 .chain(g.rig.nested.aside.iter().copied().filter(|_| i == 1))
                 .chain(g.rig.other_program().filter(|_| i == 1))
+                .enumerate()
             {
                 let mut row = face(Some(id), 11 + j);
-                if g.resolving == Some(id)
-                    && matches!(
-                        card(id).id.as_str(),
-                        "overclock" | "concerto" | "aircheck" | "trick_shot"
-                    )
+                // Gachapon can reveal or remove another copy of the event.
+                // Only the copy at its original play-area slot is resolving.
+                if s == Side::Runner
+                    && g.resolving == Some(id)
+                    && position == crate::run::event_slot(g)
                 {
-                    row[8] = g.run.as_ref().map_or(g.effect.credits, |r| {
-                        r.expired_event_credits.unwrap_or_else(|| r.event_balance())
-                    });
-                }
-                if g.resolving == Some(id)
-                    && matches!(card(id).id.as_str(), "raindrops_cut_stone" | "spree")
-                {
-                    row[9] = i16::from(g.effect.power);
-                }
-                if g.resolving == Some(id) && card(id).id == "bahia_bands" {
-                    row[8] = g.effect.credits;
+                    match card(id).id.as_str() {
+                        "overclock" | "concerto" | "aircheck" | "trick_shot" => {
+                            row[8] = g.run.as_ref().map_or(g.effect.credits, |r| {
+                                r.expired_event_credits.unwrap_or_else(|| r.event_balance())
+                            });
+                        }
+                        "raindrops_cut_stone" | "spree" => row[9] = i16::from(g.effect.power),
+                        "bahia_bands" => row[8] = g.effect.credits,
+                        _ => {}
+                    }
                 }
                 board.push(row);
             }
@@ -824,6 +824,47 @@ mod tests {
         let mut packed = vec![];
         encoder.encode(g, &[], &menu, None, &mut packed);
         (encoder.board, packed)
+    }
+
+    #[test]
+    fn gachapon_copy_never_inherits_the_resolving_events_counters() {
+        for (name, column, counters) in [("overclock", 8, 5), ("spree", 9, 3)] {
+            let mut g = test_game(Side::Runner, &["gachapon", name], 4, 15);
+            let event = id(name).unwrap();
+            // One copy already removed, one played, one set aside by Gachapon.
+            g.servers.removed.push(event);
+            g.deal.runner.deck = [
+                "cleaver",
+                name,
+                "sure_gamble",
+                "muse",
+                "propeller",
+                "cupellation",
+            ]
+            .map(|card| id(card).unwrap())
+            .to_vec();
+            pick(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+            pass(&mut g, 2);
+            pick(&mut g, |a| a.kind == "play" && a.id == Some(event));
+            pick(&mut g, |a| a.mode == Some("hq"));
+            pick(&mut g, |a| a.id == id("gachapon").ok());
+            let balances = |g: &Game| {
+                encode(g)
+                    .0
+                    .iter()
+                    .filter(|row| row[1] == 12 && row[0] == event as i16)
+                    .map(|row| row[column])
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(balances(&g), [0, counters, 0]);
+            pick(&mut g, |a| a.mode == Some("decline"));
+            for i in [2, 4, 6] {
+                pick(&mut g, |a| a.other == Some(i));
+            }
+            // The unselected copy is now removed after the active event.
+            assert_eq!(g.phase, Phase::Initiation);
+            assert_eq!(balances(&g), [0, counters, 0]);
+        }
     }
 
     fn protect_hq(g: &mut Game, name: &str, rezzed: bool) {
