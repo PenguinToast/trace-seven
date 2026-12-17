@@ -88,18 +88,28 @@ impl Offer {
                 }
                 use crate::approach::AfterTrash;
                 let e = current(g);
-                if n < e.before || n >= e.count - e.after {
-                    return Err("Unsupported Zato gained subroutine");
-                }
-                let n = n - e.before;
-                let after = if name == "envelopment" && n + 1 < e.count - e.before - e.after {
-                    // Only rows preceding its printed self-trash end the run.
-                    // The live power count disappears as soon as we pay Zato.
-                    AfterTrash::Zato(Arrow::End)
-                } else if row::Prompt::printed(name, n).is_some() {
-                    AfterTrash::Detached(e.ice, n)
-                } else {
-                    AfterTrash::Zato(Arrow::printed(name, n).ok_or("Unsupported Zato subroutine")?)
+                let after = match row::position(e, n)? {
+                    row::Position::StickAndPoke => {
+                        if e.outer.is_some() || g.run.as_ref().unwrap().ganked.is_some() {
+                            return Err("Unsupported nested Zato gained subroutine");
+                        }
+                        AfterTrash::ZatoStickAndPoke
+                    }
+                    row::Position::Thunderbolt => {
+                        return Err("Unsupported Zato Thunderbolt subroutine");
+                    }
+                    row::Position::Base(n)
+                        if name == "envelopment" && n + 1 < e.count - e.before - e.after =>
+                    {
+                        // The live power count disappears as soon as we pay Zato.
+                        AfterTrash::Zato(Arrow::End)
+                    }
+                    row::Position::Base(n) if row::Prompt::printed(name, n).is_some() => {
+                        AfterTrash::Detached(e.ice, n)
+                    }
+                    row::Position::Base(n) => AfterTrash::Zato(
+                        Arrow::printed(name, n).ok_or("Unsupported Zato subroutine")?,
+                    ),
                 };
                 g.reactions.close_encounter(current(g).instance)?;
                 crate::approach::sacrifice::trash(g, site, after)

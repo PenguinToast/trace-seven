@@ -26,6 +26,11 @@ pub(crate) fn begin(g: &mut Game) -> Result<bool, &'static str> {
     let r = g.run.as_mut().unwrap();
     match (card(g.rig.pieces[i].id).id.as_str(), r.server) {
         ("eru_ayase_pessoa", "archives") | ("beatriz_friere_gonzalez", "hq") => {
+            // Beatriz grants her bonus as part of the replacement, before
+            // any actual breach reactions are matched. Eru listens later.
+            if r.server == "hq" {
+                r.central += 1;
+            }
             r.breach_server = Some("rd");
             r.roots.clear();
             let rd = g.servers.iter().find(|s| s.id == "rd").unwrap();

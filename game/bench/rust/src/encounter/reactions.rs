@@ -12,13 +12,16 @@ pub(crate) enum Resume {
     #[cfg(test)]
     Install,
     InstallQueue(&'static str),
+    Reaction(&'static str),
     PaidAccess,
     Event,
     Operation,
     CompleteImage(CardId),
     Fired,
     Seraph,
-    StickAndPoke,
+    StickAndPoke {
+        detached: bool,
+    },
     ThenTag(u8),
     Karuna,
     Diviner(bool),
@@ -120,7 +123,7 @@ impl Reaction {
         match self.resume {
             Resume::Fired
             | Resume::Seraph
-            | Resume::StickAndPoke
+            | Resume::StickAndPoke { .. }
             | Resume::Chisel
             | Resume::ThenTag(_)
             | Resume::Diviner(_)
@@ -142,7 +145,7 @@ impl Reaction {
             | Resume::Carnivore(_)
             | Resume::Eye => "breach",
             Resume::Audrey(phase) | Resume::Shelter(phase) => phase.name(),
-            Resume::InstallQueue(phase) => phase,
+            Resume::InstallQueue(phase) | Resume::Reaction(phase) => phase,
             _ => unreachable!(),
         }
     }
@@ -215,6 +218,7 @@ impl Reaction {
                 g.phase = Phase::Trigger;
                 return crate::rig::resume_triggers(g);
             }
+            Resume::Reaction(_) => return crate::reactions::resume(g),
             Resume::PaidAccess => return crate::run::paid_access(g),
             Resume::LightTheFire => crate::rig::fire::after_damage(g),
             Resume::Event => {
@@ -228,9 +232,13 @@ impl Reaction {
                 g.side = Side::Corp;
                 g.phase = Phase::Effect;
             }
-            Resume::StickAndPoke => {
-                g.phase = Phase::EncounterIce;
+            Resume::StickAndPoke { detached } => {
                 g.deal.draw(false, 1)?;
+                if detached {
+                    g.phase = Phase::Movement;
+                    return Ok(());
+                }
+                g.phase = Phase::EncounterIce;
                 return super::resolve(g);
             }
             Resume::Fired | Resume::ThenTag(_) => {
@@ -492,6 +500,11 @@ pub(super) fn suffer(
     }
     // Match.sufferDamage never samples or trashes cards for a lethal hit.
     if n > g.deal.runner.hand.len() {
+        if let Resume::Reaction(phase) = resume
+            && let Some(r) = &mut g.run
+        {
+            r.lost_in_window = Some(phase);
+        }
         g.phase = Phase::Finished;
         g.winner = Some(Side::Corp);
         g.reason = Some("flatline");

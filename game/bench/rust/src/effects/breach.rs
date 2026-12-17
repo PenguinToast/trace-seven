@@ -1,155 +1,98 @@
-//! An empty Cupellation is still a source in a manual HQ breach order.
-//! Only after choosing the source is its eligibility to pay checked.
+//! Match at the actual breach, after replacements. A source can qualify
+//! with no power, target or funds. Check those when its instruction runs.
 use super::*;
-use serde_json::{Value, json};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Source {
-    Mercury,
-    Rotary(usize),
-    Extra(usize),
-    Cupellation(usize),
-    Power { slot: usize, limit: u16 },
-}
-
-impl Source {
-    fn slot(self) -> Option<usize> {
-        match self {
-            Self::Mercury => None,
-            Self::Extra(i)
-            | Self::Rotary(i)
-            | Self::Cupellation(i)
-            | Self::Power { slot: i, .. } => Some(i),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Default)]
-pub(super) struct Queue {
-    pending: Vec<Source>,
-    asking: Option<Source>,
-}
-
-impl Queue {
-    pub(super) fn active(&self) -> bool {
-        !self.pending.is_empty() || self.asking.is_some()
-    }
-}
+use crate::reactions::{self, Source, Window, triggers};
+use crate::rig::credits;
+use serde_json::Value;
 
 pub(crate) fn begin(g: &mut Game) -> Result<(), &'static str> {
-    // Docklands Pass checks the first actual breach, even if Transport
-    // Monopoly prevented success or an earlier success replaced the breach.
-    if g.run.as_ref().unwrap().access_server() == "hq"
-        && g.rig.first_hq_breach.replace(g.serial) != Some(g.serial)
-        && g.rig
+    let run = g.run.as_ref().ok_or("Missing breach")?;
+    let server = run.access_server();
+    if !matches!(server, "hq" | "rd") {
+        return crate::run::begin_access(g);
+    }
+    // Docklands Pass is an access modifier, not an orderable reaction.
+    if server == "hq" && g.rig.first_hq_breach.replace(g.serial) != Some(g.serial) {
+        let extra = g
+            .rig
             .pieces
             .iter()
-            .any(|p| card(p.id).id == "docklands_pass")
-    {
-        g.run.as_mut().unwrap().central += 1;
+            .enumerate()
+            .filter(|(i, p)| card(p.id).id == "docklands_pass" && !crate::rig::muted(g, *i))
+            .count();
+        g.run.as_mut().unwrap().central += extra;
     }
-    let mercury = crate::identity::before_breach(g);
-    let run = g.run.as_ref().unwrap();
-    let server = run.access_server();
-    if matches!(server, "hq" | "rd") {
-        for (slot, p) in g.rig.pieces.iter().enumerate() {
-            if crate::rig::muted(g, slot) {
-                continue;
+    let mut w = Window::new("breach", Phase::Effect, crate::run::begin_access);
+    crate::identity::match_breach(g, &mut w);
+    for (i, p) in g.rig.pieces.iter().enumerate() {
+        if !triggers(p.id).on_breach || crate::rig::muted(g, i) {
+            continue;
+        }
+        let eligible = match card(p.id).id.as_str() {
+            "manuel_lattes_de_moura" => g.tags > 0,
+            "eru_ayase_pessoa" => {
+                server == "rd"
+                    && g.run.as_ref().unwrap().server == "archives"
+                    && g.points.iter().any(|&n| n >= 3)
             }
-            // Replacements never enter this queue. Multiple copies may be
-            // ordered independently, and each spends only its own power.
-            let source = match (card(p.id).id.as_str(), server) {
-                ("manuel_lattes_de_moura", _) if g.tags > 0 => Source::Extra(slot),
-                ("beatriz_friere_gonzalez", "rd")
-                    if run.server == "hq" && g.rig.run_source == Some(slot) =>
-                {
-                    Source::Extra(slot)
-                }
-                ("eru_ayase_pessoa", "rd")
-                    if run.server == "archives" && g.points.iter().any(|&n| n >= 3) =>
-                {
-                    Source::Extra(slot)
-                }
-                ("cupellation", "hq") => Source::Cupellation(slot),
-                ("rotary", _) => Source::Rotary(slot),
-                ("devadatta_drone", "rd") if p.power.unwrap_or(0) > 0 => {
-                    Source::Power { slot, limit: 1 }
-                }
-                ("wake_implant_v2a_jrj", "rd") if p.power.unwrap_or(0) > 0 => {
-                    Source::Power { slot, limit: 3 }
-                }
-                ("the_twinning", _) => Source::Power { slot, limit: 2 },
-                _ => continue,
-            };
-            g.effect.breach.pending.push(source);
+            "cupellation" => server == "hq",
+            "rotary" | "the_twinning" => true,
+            "devadatta_drone" | "wake_implant_v2a_jrj" => {
+                server == "rd" && p.power.unwrap_or(0) > 0
+            }
+            _ => return Err("Unsupported breach listener"),
+        };
+        if eligible {
+            w.push(Source::rig(g, i)?, "breach", fire);
         }
     }
-    if !g.effect.breach.active() {
-        return if mercury {
-            Ok(())
-        } else {
-            crate::run::begin_access(g)
-        };
-    }
-    if mercury {
-        g.effect.breach.pending.insert(0, Source::Mercury);
-    }
-    next(g, None)
+    w.start(g)
 }
 
-fn next(g: &mut Game, mut selected: Option<Source>) -> Result<(), &'static str> {
-    g.phase = Phase::Effect;
-    let extra = crate::rig::credits::installed(g, crate::rig::credits::Purpose::Ability);
-    let q = &mut g.effect.breach;
-    loop {
-        let source = if let Some(s) = selected.take() {
-            s
-        } else {
-            match q.pending.len() {
-                0 => return crate::run::begin_access(g),
-                1 => q.pending.pop().unwrap(),
-                _ => return Ok(()),
-            }
-        };
-        if let Source::Extra(_) = source {
+fn fire(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let i = a.rig.ok_or("Missing breach installation")?;
+    let p = &g.rig.pieces[i];
+    match card(p.id).id.as_str() {
+        "manuel_lattes_de_moura" | "eru_ayase_pessoa" => {
             g.run.as_mut().unwrap().central += 1;
-            continue;
         }
-        if let Source::Power { slot, .. } = source
-            && g.rig.pieces[slot].power.unwrap_or(0) == 0
-        {
-            continue;
-        }
-        if let Source::Cupellation(i) = source {
-            if g.rig.pieces[i].cupellation.is_none() {
-                continue;
-            }
-            if g.credits[1] + g.run.as_ref().unwrap().credits + extra == 0 {
-                continue;
+        "cupellation" => {
+            if p.cupellation.is_some()
+                && g.credits[1]
+                    + g.run.as_ref().unwrap().credits
+                    + credits::installed(g, credits::Purpose::Ability)
+                    > 0
+            {
+                return Ok(());
             }
         }
-        q.asking = Some(source);
-        return Ok(());
+        "rotary" => return Ok(()),
+        _ if power_limit(g, i).is_some_and(|n| n > 0) => return Ok(()),
+        _ => {}
     }
+    reactions::resume(g)
+}
+
+fn power_limit(g: &Game, i: usize) -> Option<u16> {
+    let p = &g.rig.pieces[i];
+    let max = match card(p.id).id.as_str() {
+        "devadatta_drone" => 1,
+        "wake_implant_v2a_jrj" => 3,
+        "the_twinning" => 2,
+        _ => return None,
+    };
+    Some(p.power.unwrap_or(0).min(max))
 }
 
 pub(super) fn focus(g: &Game) -> Value {
-    match g.effect.breach.asking {
-        None => Value::Null,
-        Some(Source::Mercury) => json!({"id":card(g.identities[1]).id}),
-        Some(
-            Source::Extra(i)
-            | Source::Rotary(i)
-            | Source::Cupellation(i)
-            | Source::Power { slot: i, .. },
-        ) => g.rig.projection()[i].clone(),
-    }
+    reactions::running_rig(g).map_or(Value::Null, |i| g.rig.projection()[i].clone())
 }
 
 pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
-    let q = &g.effect.breach;
-    if let Some(Source::Power { slot, limit }) = q.asking {
-        let n = g.rig.pieces[slot].power.unwrap_or(0).min(limit);
+    let Some(i) = reactions::running_rig(g) else {
+        return;
+    };
+    if let Some(n) = power_limit(g, i) {
         out.extend((0..=n).map(|amount| Action {
             kind: "choice",
             contribution: Some(amount as i16),
@@ -157,119 +100,64 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
         }));
         return;
     }
-    if q.asking.is_some() {
-        let purpose = matches!(q.asking, Some(Source::Rotary(_))).then(|| {
-            let r = g.run.as_ref().unwrap();
-            let count = if r.access_server() == "hq" {
-                g.deal.corp.hand.len()
-            } else {
-                g.deal.corp.deck.len()
-            };
-            if count <= r.central + g.rig.next_main
-                || r.flagship.is_some()
-                || r.adrian == Some(true)
-            {
-                "accessLimit"
-            } else {
-                "optional"
-            }
-        });
-        out.extend([true, false].map(|answer| Action {
-            kind: "choice",
-            answer: Some(answer),
-            purpose,
-            ..Default::default()
-        }));
-        return;
-    }
-    for &s in &q.pending {
-        let rig = s.slot();
-        let id = rig.map_or(g.identities[1], |i| g.rig.pieces[i].id);
-        out.push(Action {
-            kind: "choice",
-            id: Some(id),
-            rig,
-            purpose: Some("order"),
-            trigger: Some("breach"),
-            ..Default::default()
-        });
-    }
+    let purpose = (card(g.rig.pieces[i].id).id == "rotary").then(|| {
+        let r = g.run.as_ref().unwrap();
+        let count = if r.access_server() == "hq" {
+            g.deal.corp.hand.len()
+        } else {
+            g.deal.corp.deck.len()
+        };
+        if count <= r.central + g.rig.next_main || r.flagship.is_some() || r.adrian == Some(true) {
+            "accessLimit"
+        } else {
+            "optional"
+        }
+    });
+    out.extend([true, false].map(|answer| Action {
+        kind: "choice",
+        answer: Some(answer),
+        purpose,
+        ..Default::default()
+    }));
 }
 
 pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    let q = &mut g.effect.breach;
-    if let Some(s) = q.asking.take() {
-        if let Source::Power { slot, limit } = s {
-            let n = a
-                .contribution
-                .and_then(|x| u16::try_from(x).ok())
-                .filter(|&x| x <= limit)
-                .ok_or("Invalid breach power amount")?;
-            let p = &mut g.rig.pieces[slot];
-            let power = p.power.as_mut().ok_or("Missing breach power")?;
-            *power = power.checked_sub(n).ok_or("Insufficient breach power")?;
-            g.run.as_mut().unwrap().central += usize::from(n);
-        } else if g.rig.funding.is_some() || a.answer.ok_or("Missing breach decision")? {
-            match s {
-                Source::Power { .. } | Source::Extra(_) => unreachable!(),
-                Source::Mercury => crate::identity::mercury_bonus(g)?,
-                Source::Rotary(_) => {
-                    if !q.pending.is_empty() && crate::rig::tags::eligible(g) {
-                        return Err("Unsupported Rotary install with pending breach reactions");
-                    }
-                    if crate::identity::take_tag(g)? {
-                        g.effect.rotary = true;
-                        return Ok(());
-                    }
-                    g.run.as_mut().unwrap().central += 1;
-                }
-                Source::Cupellation(i) => {
-                    let n = g.rig.pieces.len();
-                    let paid = crate::rig::credits::pay(
-                        g,
-                        crate::rig::credits::Purpose::Ability,
-                        1,
-                        a.contribution,
-                    )?;
-                    if g.rig.shackleton.is_some()
-                        || !g.rig.spend_order.is_empty()
-                        || n != g.rig.pieces.len()
-                    {
-                        return Err("Unsupported nested or depleting Cupellation payment");
-                    }
-                    let q = &mut g.effect.breach;
-                    if !paid {
-                        q.asking = Some(s);
-                        return Ok(());
-                    }
-                    for p in &mut q.pending {
-                        match p {
-                            Source::Extra(k)
-                            | Source::Rotary(k)
-                            | Source::Cupellation(k)
-                            | Source::Power { slot: k, .. }
-                                if *k > i =>
-                            {
-                                *k -= 1
-                            }
-                            _ => {}
-                        }
-                    }
-                    crate::rig::trash_source(g, i);
-                    g.run.as_mut().unwrap().central += 2;
-                }
-            }
-        }
-        next(g, None)
-    } else {
-        let i = q
-            .pending
-            .iter()
-            .position(|p| p.slot() == a.rig)
-            .ok_or("Missing breach source")?;
-        let s = q.pending.remove(i);
-        next(g, Some(s))
+    let i = reactions::running_rig(g).ok_or("Missing breach source")?;
+    if let Some(limit) = power_limit(g, i) {
+        let n = a
+            .contribution
+            .and_then(|x| u16::try_from(x).ok())
+            .filter(|&x| x <= limit)
+            .ok_or("Invalid breach power amount")?;
+        *g.rig.pieces[i]
+            .power
+            .as_mut()
+            .ok_or("Missing breach power")? -= n;
+        g.run.as_mut().unwrap().central += usize::from(n);
+        return reactions::resume(g);
     }
+    if g.rig.funding.is_none() && !a.answer.ok_or("Missing breach decision")? {
+        return reactions::resume(g);
+    }
+    match card(g.rig.pieces[i].id).id.as_str() {
+        "rotary" => {
+            if crate::identity::take_tag(g)? {
+                return Ok(());
+            }
+            after_rotary(g)
+        }
+        "cupellation" => credits::pay_then(g, credits::Purpose::Ability, 1, a.contribution, paid),
+        _ => Err("Unexpected breach response"),
+    }
+}
+
+// Emptying a credit source can remove an earlier rig slot. Locate the
+// original installation again only after all payment reactions return.
+fn paid(g: &mut Game) -> Result<(), &'static str> {
+    let i = reactions::running_rig(g).ok_or("Missing paid Cupellation")?;
+    crate::rig::trash_source(g, i);
+    g.run.as_mut().unwrap().central += 2;
+    reactions::resume(g)
 }
 
 /// The tag is paid before the additional access is granted. Reality Plus
@@ -277,7 +165,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
 pub(crate) fn after_rotary(g: &mut Game) -> Result<(), &'static str> {
     g.side = Side::Runner;
     g.run.as_mut().ok_or("Missing Rotary breach")?.central += 1;
-    next(g, None)
+    reactions::resume(g)
 }
 
 #[cfg(test)]

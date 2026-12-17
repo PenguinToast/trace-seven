@@ -1414,24 +1414,25 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             complete_fire(g);
             continue;
         }
-        let before = current(g).before;
-        if i >= current(g).count - current(g).after {
-            if g.rig.pieces.is_empty() {
-                return crate::rig::Stop::Fire.attempt(g);
-            }
-            ask(g, Pending::Thunderbolt)?;
-            g.side = Side::Runner;
-            return Ok(());
-        }
-        if i < before {
-            if take(g, 1, false, Side::Corp, Resume::StickAndPoke)? {
+        let i = match row::position(current(g), i)? {
+            row::Position::Thunderbolt => {
+                if g.rig.pieces.is_empty() {
+                    return crate::rig::Stop::Fire.attempt(g);
+                }
+                ask(g, Pending::Thunderbolt)?;
+                g.side = Side::Runner;
                 return Ok(());
             }
-            g.deal.draw(false, 1)?;
-            complete_fire(g);
-            continue;
-        }
-        let i = i - before;
+            row::Position::StickAndPoke => {
+                if row::stick_and_poke(g, false)? {
+                    return Ok(());
+                }
+                complete_fire(g);
+                continue;
+            }
+            row::Position::Base(index) => index,
+        };
+        let before = current(g).before;
         let mut end = false;
         match (name, i) {
             ("envelopment", _) if i + 1 < current(g).count - before - current(g).after => {
@@ -5093,6 +5094,45 @@ mod tests {
         assert_eq!(own.phase, Phase::Movement);
         assert_eq!(current(&own).fired, 0b111);
         assert_eq!(own.clicks[1], before - 2);
+    }
+
+    #[test]
+    fn zato_preserves_granted_row_across_damage_and_offsets_the_printed_row() {
+        let mut g = equipped("palisade", &["stick_and_poke", "airbladex_jsrf_ed"]);
+        let mut grid = g.servers.sites[0].ice[0].clone();
+        grid.id = id("zato_city_grid").unwrap();
+        grid.instance = 2;
+        g.servers.sites[0].root.push(grid);
+        let lost = id("sure_gamble").unwrap();
+        g.deal.runner.hand = vec![lost];
+        let draw = g.deal.runner.deck[0];
+        let g = begin(g);
+        assert_eq!(menu(&g).len(), 2);
+        let choose_row = |n| {
+            let mut branch = g.clone();
+            select(&mut branch, |a| a.contribution == Some(n));
+            // Let Zato resolve. Airblade can separately prevent the net damage.
+            select(&mut branch, |a| a.answer == Some(false));
+            select(&mut branch, |a| a.answer == Some(true));
+            assert_eq!(branch.discard[0], [id("palisade").unwrap()]);
+            branch
+        };
+        let gained = choose_row(0);
+        assert_eq!(gained.phase, Phase::Damage);
+        assert_eq!(gained.deal.runner.hand, [lost]);
+        assert!(gained.run.as_ref().unwrap().encounter.is_none());
+        for prevent in [false, true] {
+            let mut branch = gained.clone();
+            select(&mut branch, |a| a.contribution == Some(i16::from(prevent)));
+            assert_eq!((branch.phase, branch.side), (Phase::Movement, Side::Runner));
+            assert_eq!(branch.deal.runner.hand.last(), Some(&draw));
+            assert_eq!(branch.deal.runner.hand.len(), 1 + usize::from(prevent));
+            assert_eq!(branch.discard[1].is_empty(), prevent);
+            assert!(branch.run.as_ref().unwrap().fired_subroutine);
+        }
+        let printed = choose_row(1);
+        assert_eq!(printed.deal.runner.hand, [lost]);
+        assert!(printed.run.is_none());
     }
 
     #[test]

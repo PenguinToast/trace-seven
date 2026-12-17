@@ -38,7 +38,9 @@ pub struct Run {
     // reactions still resolve before the run-end window opens.
     pub(crate) stop_before_breach: bool,
     // Terminal effects leave the interrupted run window on the table.
-    pub(crate) lost_in_window: Option<Phase>,
+    // The public run timing can differ from the prompt phase. Capture
+    // it before lethal damage discards the stack of suspended reactions.
+    pub(crate) lost_in_window: Option<&'static str>,
     pub(crate) fired_subroutine: bool,
     pub(crate) ryo_trash: bool,
     pub(crate) breached_target: bool,
@@ -512,7 +514,7 @@ fn start(
         window.start(g)?;
     }
     if g.winner.is_some() {
-        g.run.as_mut().unwrap().lost_in_window = Some(Phase::Initiation);
+        g.run.as_mut().unwrap().lost_in_window = Some(Phase::Initiation.name());
         return Ok(());
     }
     Ok(())

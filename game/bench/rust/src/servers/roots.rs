@@ -338,7 +338,7 @@ fn draw(g: &mut Game, n: usize) {
         if let Some(run) = &mut g.run
             && g.phase.window().is_some()
         {
-            run.lost_in_window = Some(g.phase);
+            run.lost_in_window = Some(g.phase.name());
         }
         g.winner = Some(Side::Runner);
         g.phase = Phase::Finished;
