@@ -1517,3 +1517,11 @@ All four forks completed 4,096 games without a truncation. The [Runner action-ki
 | Imitation Runner | 250 → 261 | +2.5 [−2.6, +7.7] | 73 → 70 | 94 → 96 | 83 → 95 | 55 → 49 | −4.2 [−13.8, +5.5] |
 
 Final logged entropy increased from .818 to .904 for Scratch and .427 to .554 for Imitation. The latter's peak behavior KL rose from .000736 to .004366. Training took 367 → 364 and 322 → 365 seconds. The Runner gain disappeared when restricting the comparison to Medium and Guarded (−7 and −1 wins out of 288). Hard moved in opposite directions by seat for Scratch. These are exploratory intervals across multiple outcomes on one training seed. Leave the barrier off for scaling and evaluate Imitation update size independently.
+
+### One recovery batch after streaming verification
+
+In 14 of 16 Native-b iterations both explicit stops and complete disagreements required replay. A smaller mixed count in subsequent experiments limits the upside. The [joint recovery option](README.md#replaying-retired-and-disputed-games-together) exchanges the overlap between streaming audit and early repairs for fewer sequential rollouts of very small batches.
+
+In a CPU FP32 smoke test, take the first eight Scratch deals of Audit-e round zero with the same frozen policy and seed. After the primary rollout, withhold deals 0 and 2 from the verifier and discard both seat histories for each. Simulate digest disagreements for deals 3 and 7. Verify all reconstructed games independently. Compare separate pairs of two against a single batch of four, then repeat in reverse order. This deliberately high failure rate exercises the code. No weights were updated.
+
+Both modes matched the eight verified transcripts and all 2,926 voluntary actions on both repetitions. Each mode reproduced its own behavior hash. Between modes the largest absolute differences were 1.91e−6 for log probability, 2.98e−7 for value, 1.01e−6 for recurrent history, 1.19e−7 for returns and 2.98e−7 for advantage. All five differences were zero on retained games. Recovery alone took 8.33 → 5.40 seconds and 7.83 → 5.50 seconds. The remaining audit cost 1.42–1.69 seconds. Unrelated CPU activity varied considerably. Keep this optional pending live, matched throughput tests. Whole-game replays with a different batch shape can lead to different training trajectories.

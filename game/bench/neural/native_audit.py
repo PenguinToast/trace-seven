@@ -39,6 +39,20 @@ def replace_games(results, original, sim, recovered, fresh, retry):
     return merged
 
 
+def retire_disputes(results, original, disputed):
+    """Remove both seats from each conflict, skipping already retired gaps."""
+    active = [i for i, r in enumerate(results) if r['winner'] is not None]
+    if len(original) != 2 * len(active) or not set(disputed).issubset(active):
+        raise ValueError('Dispute outside completed native trajectories')
+    kept = []
+    for j, i in enumerate(active):
+        if i in disputed:
+            results[i] = dict(results[i], winner=None)
+        else:
+            kept.extend(original[2*j:2*j+2])
+    return kept
+
+
 def _schedule(file, runtime, workers):
     raw = file.read_bytes()
     n = json.loads(raw)['games']
@@ -51,11 +65,16 @@ def _schedule(file, runtime, workers):
     return raw, n, width, [*sim_command(runtime)[:-1], script, file]
 
 
-def _complete(n, results, choices, digests):
-    if (not n == len(results) == len(choices) == len(digests)
-            or any(r['i'] != i or r['winner'] not in ('corp', 'runner') or not choices[i]
-                   for i, r in enumerate(results))):
+def _complete(n, results, choices, digests, *, retired=()):
+    if not n == len(results) == len(choices) == len(digests):
         raise ValueError('Incomplete audit input')
+    for i, r in enumerate(results):
+        if i in retired:
+            valid = r['winner'] is None
+        else:
+            valid = r['winner'] in ('corp', 'runner') and bool(choices[i])
+        if r['i'] != i or not valid:
+            raise ValueError('Incomplete audit input')
 
 
 def _verify(i, row, result, digest):
@@ -190,19 +209,25 @@ class StreamAudit:
         self._sent[deal] = frozen
         self._pool.submit(self._replay, deal, frozen).add_done_callback(self._done.put)
 
-    def finish(self, results, choices, digests, *, repair=None):
+    def finish(self, results, choices, digests, *, repair=None, retired=()):
         """Optionally replace entire disputed games, then require fresh strict evidence."""
         if self.report_mismatch != (repair is not None):
             raise ValueError('Mismatch recovery requires an explicit replay handler')
         if self._pool is None or self._sealed:
             raise RuntimeError('Expected an active streaming audit')
         self._sealed = True
-        _complete(self.n, results, choices, digests)
-        if len(self._sent) != self.n:
+        # Only marked incomplete games may lack a replay. They must receive
+        # a new, strictly verified pair alongside any completed disagreements.
+        pending = set(retired)
+        if pending and (repair is None or len(pending) != len(retired)
+                        or any(type(i) is not int or not 0 <= i < self.n for i in pending)):
+            raise ValueError('Invalid retired deals')
+        _complete(self.n, results, choices, digests, retired=pending)
+        if self._sent.keys() != set(range(self.n)) - pending:
             raise ValueError('Missing submitted replay')
         disputed = {}
         rows = [None] * self.n
-        for _ in range(self.n):
+        for _ in self._sent:
             try:
                 future = self._done.get(timeout=120)  # progress deadline, independent of batch size
             except Empty as error:
@@ -222,21 +247,22 @@ class StreamAudit:
                 raise subprocess.CalledProcessError(proc.returncode, proc.args)
             if proc.stdout.read(1):
                 raise ValueError('Extra replay evidence')
-        if any(tuple(choices[i]) != self._sent[i] for i in range(self.n)):
+        if any(tuple(choices[i]) != original for i, original in self._sent.items()):
             raise ValueError('Replay choices changed after submission')
         if self.file.read_bytes() != self.raw:
             raise ValueError('Manual schedule changed during replay')
-        if disputed:
+        replacements = pending.union(disputed)
+        if replacements:
             repair(dict(sorted(disputed.items())))
             # Keep the global deal and both deck lists. A second disagreement,
             # including on a replacement, is always fatal.
             for row in audit_games(self.file, self.runtime, self.width, results, choices, digests,
-                                   only=sorted(disputed)):
+                                   only=sorted(replacements)):
                 rows[row['deal']] = row
             if self.file.read_bytes() != self.raw:
                 raise ValueError('Manual schedule changed during recovery')
             for i, row in enumerate(rows):
-                if i not in disputed and tuple(choices[i]) != self._sent[i]:
+                if i not in replacements and tuple(choices[i]) != self._sent[i]:
                     raise ValueError('Unrelated choices changed during recovery')
                 _verify(i, row, results[i], digests[i])
         self._finished = True
