@@ -321,3 +321,16 @@ python -B bench/neural/index_bench.py .neural/native-c2/scratch --games 128 --de
 Use `python -B bench/neural/score_pace.py .neural/score-pace-a-scratch.json --lane scratch --deals score-pace-a --pairs 432 --parallel 64 --workers 2 --runtime BUN` and repeat with the Imitation lane and a separate output. The CPU test uses full observations and selective timing. It checks the frozen checkpoint hashes and ancestry under `.neural/long-e`. Each pair shares a deal and per-seat random streams. Inputs and recurrent memories must agree until the first differing Corp action. The two branches then continue independently. Use `--temperature 1` for an identical-policy control.
 
 The simulator records the points ledger only for terminal analysis. Scores can decrease on forfeits and stay at final values for early finishes. Each scheduled opening counts once, including identical games. Incomplete games invalidate the run. Intervals describe paired variation across openings only. The diagnostic writes no weights.
+
+### Measuring compact observation packing
+
+Build a local, disposable library from the game directory and run on a complete, audited workload. On Linux use `libframe_pack.so` for the library filename.
+
+```sh
+rustc --edition 2024 --crate-type cdylib -O -C codegen-units=1 --out-dir .neural bench/rust/frame_pack.rs
+export FRAME_PACK_LIBRARY=.neural/frame_pack.dll
+python -B -m unittest discover -s bench/neural -p test_frame_pack.py
+python -B bench/neural/frame_pack.py .neural/native-c2/scratch/0000.json --exe EXE --library "$FRAME_PACK_LIBRARY" --repeats 21
+```
+
+Only load a trusted build. This CPU benchmark samples frames by batch size from verified fixed-action replays, checks every staged byte, history address and tensor against `Forward._pack`, then alternates the timing order. Rust consumes the original binary body with an explicit mapping from local to original game numbers. The staging buffer contains per-seat history addresses and padded visible features. All views expire on the next call. The learner still uses its original packer.
