@@ -7,7 +7,8 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
-from hazard import batch_labels
+import hazard as flatline
+import milestones
 from model import BOARD, CHANGES, STATE, batch_rows
 
 
@@ -21,6 +22,7 @@ class Sequence:
     returns: np.ndarray | None = None
     advantages: np.ndarray | None = None
     hazard: np.ndarray | None = None
+    milestones: np.ndarray | None = None
 
 
 def designs(sequence, spec=None):
@@ -211,11 +213,14 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
     active = valid * (actions[:, :, 1].count_nonzero(dim=1) > 1)
     choices = active.sum().clamp_min(1)
     effect_loss = torch.zeros((), device=device)
-    risk = batch_labels(blocks, length) if hazard is not None else None
+    outcomes = None
+    if hazard is not None:
+        source = milestones if isinstance(hazard, milestones.Milestones) else flatline
+        outcomes = source.batch_labels(blocks, length)
     with torch.set_grad_enabled(optimizer is not None):
         with torch.autocast(device.type, dtype=torch.bfloat16, enabled=amp):
             output = net(state, board, actions, hidden=hidden, selected=answer if following else None,
-                         detach_belief=detached, return_chosen=risk is not None)
+                         detach_belief=detached, return_chosen=outcomes is not None)
             logits, value, belief, _ = output[:4]
         if following:
             delta = (after - state)[:, CHANGES].float().asinh()
@@ -254,13 +259,13 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
                 roots = mask & (board[:, :, 1] == 16)
                 accuracy = torch.stack([(err * mask).sum(), mask.sum(), (err * roots).sum(), roots.sum()])
         loss = loss + .2 * effect_loss
-        if risk is not None:
-            hazard_loss = hazard.loss(output[5], risk)
+        if outcomes is not None:
+            outcome_loss = hazard.loss(output[5], outcomes)
             if hazard.mode == 'shared':
-                loss = loss + hazard_loss
+                loss = loss + outcome_loss
         if optimizer is not None:
             optimizer.zero_grad(set_to_none=True)
-            if risk is not None:
+            if outcomes is not None:
                 hazard.optimizer.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(net.parameters(), 1., error_if_nonfinite=True)
@@ -269,9 +274,9 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
                 # and separate clip cannot rescale the policy's AdamW update.
                 probe_loss.backward()
                 torch.nn.utils.clip_grad_norm_(net.belief.parameters(), 1., error_if_nonfinite=True)
-            if risk is not None:
+            if outcomes is not None:
                 if hazard.mode == 'detached':
-                    hazard_loss.backward()
+                    outcome_loss.backward()
                 # Keep the separate head out of the policy gradient norm.
                 torch.nn.utils.clip_grad_norm_(hazard.head.parameters(), 1., error_if_nonfinite=True)
                 hazard.optimizer.step()
@@ -290,7 +295,7 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
         raise ValueError('Expected belief mode none, shared or detached')
     if hazard is not None:
         if not rl:
-            raise ValueError('Use flatline supervision only in neural self-play')
+            raise ValueError('Use outcome supervision only in neural self-play')
         hazard.totals.zero_()
     net.train(optimizer is not None)
     amp = net.device.type == 'cuda' and torch.cuda.is_bf16_supported() and (not rl or args.bf16)
@@ -321,7 +326,7 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
     if slots:
         result['root_brier'] = round(roots/slots, 5)
     if hazard is not None:
-        result['hazard'] = hazard.report()
+        result['milestones' if isinstance(hazard, milestones.Milestones) else 'hazard'] = hazard.report()
     if rl:
         result.update(behavior_kl=round(drift/count, 6), clip_fraction=round(clipped/count, 5))
     else:

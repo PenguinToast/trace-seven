@@ -465,3 +465,37 @@ The new opening panel at 32,768 games used 144 deals per seat and opponent. Use 
 | Hard control | 366 | 304 | 84 | 60 |
 
 Against transfer opponents Scratch Runner lost to points 288 times and flatlined 20 times. Imitation Runner lost to points 172 times and flatlined 36 times. The control Runner lost to points 119 times and flatlined nine times. These are results on development lists. The historical Guarded opponent and imitation-derived neural opponent make this a related field. Performance here is insufficient evidence of general play against humans.
+
+### Which runs turn into steals?
+
+`run_audit.py` plays fresh development games and logs the resources, visible defenses and programs at commitment, then records run outcomes. A basic retry follows the last **failed** basic run declared against the same server that turn. A revisit follows **any** earlier run on that target with at least one card access, even an automatic access. These groups can overlap. Redirects and replacements can move the actual access elsewhere. Favorable changes such as a cheaper defense, more credits or another program are descriptive. A second attempt can provide value even without a steal. Capped games stay in the raw trace and are excluded from rates.
+
+Run this from `game/` for each policy. Replace both occurrences of LANE with `scratch` or `imitation`.
+
+```sh
+python -B bench/neural/run_audit.py .neural/actions-a-LANE --checkpoint .neural/scale-b/LANE-032768.pt --past .neural/study/imit-ppo.pt --games 24 --deals scale-d-development --device cpu --runtime bun --workers 4 --parallel 48 --deterministic --binary --selective --headless
+```
+
+Both seats finished all 24 deals against each of Guarded, frozen imitation, Medium and Hard, 384 games across the two policies. These CPU samples use temperature 0.6 and their own batch shapes. Only the neural Runner's games are summarized here (96 games per policy). Counts are runs with at least one access or steal, including automatic effects. The second table counts individual steals.
+
+| Policy | All runs | Accessed | Stole | Basic retries / accessed / stole | Immediate retry with unchanged measured conditions / stole |
+|---|---:|---:|---:|---:|---:|
+| Scratch | 3,173 | 2,493 | 203 | 114 / 17 / 2 | 59 / 1 |
+| Imitation | 1,593 | 1,135 | 258 | 87 / 6 / 6 | 14 / 0 |
+
+| Same-turn revisit target | Scratch runs / steals | Imitation runs / steals |
+|---|---:|---:|
+| Archives | 292 / 0 | 1 / 0 |
+| Remote | 153 / 0 | 1 / 0 |
+| HQ | 220 / 18 | 23 / 2 |
+| R&D | 251 / 25 | 97 / 14 |
+
+The difference by target motivates a test of learning delayed outcomes. The earlier count of explicit access prompts missed automatic accesses. To count the later revisit groups on existing JSONL, apply `run_audit.annotate` to each game's ordered run list before calling `summary` by seat. Recomputing the audit matched all existing summary fields.
+
+### Selected actions and delayed outcomes
+
+The `ppo --milestones none|detached|shared` switch tests auxiliary prediction without changing PPO rewards, legal moves or policy inputs. Require v2 with mechanics, `--selective` and self-play or a same-ancestry neural league. In a complete ordinary game, count the learner's voluntary agenda plays from HQ and advances. For each, predict whether **that physical copy** is scored or stolen by the end of the next Corp turn or earlier game end. A score followed by a forfeit still counts. Several actions can label the same agenda. For voluntary basic runs predict any engine-recorded card access and any steal on the corresponding Run object. Exclude exercises, incomplete games, forced choices, unstarted runs and actions of frozen opponents. Each label describes what happened under the selected continuation. It cannot say what an unchosen move would have achieved.
+
+The four independent logits come from a normalized chosen-action representation. Average binary cross-entropy equally across represented seats with weight 0.2. The predictor has its own AdamW optimizer at 0.001 and separate clipping. Only shared mode passes gradients into the policy. Checkpoints carry head and optimizer state plus provenance. No predictions or outcomes enter inference. The earlier flatline auxiliary and this experiment are mutually exclusive per policy.
+
+Use `scale.py --scratch-milestones MODE --imitation-milestones MODE` on matched forks, with `--initial-panels` pointing to the control fork. Compare with `fork_curve.py`. The first rollout must match, and all detached rollouts and comparable live evaluation results must match. In a CPU pilot from the 32,768 Scratch checkpoint with 12 mixed games per update, two updates matched the no-head trajectory hashes and every policy and optimizer tensor in detached mode. Shared matched the first rollout and diverged on the second as expected. This is an isolation check. Playing strength still requires paired development evaluation.

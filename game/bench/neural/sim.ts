@@ -25,6 +25,8 @@ import { worlds } from './worlds.ts'
 import { drawWorlds } from './resample.ts'
 import { leaves, type Leaf } from './refine.ts'
 import { loadModel, score } from './generative.ts'
+import { AuditedMatch } from './runAudit.ts'
+import { MilestoneMatch } from './milestones.ts'
 
 const cardIds = Object.keys(cards).sort()
 function encoder(version = 1) {
@@ -37,6 +39,8 @@ function encoder(version = 1) {
 }
 
 type Options = {
+  milestones?: boolean
+  runAudit?: boolean
   timingProbe?: { compact: boolean; forcedPasses: boolean }
   refinement?: { count: number; proposals: number; limit: number; model?: string }
   hiddenFolder?: string; proposals?: number
@@ -89,6 +93,13 @@ function pack(dimensions: typeof first.dimensions, row: Observation, answer = -1
 }
 
 function setup(config: Options) {
+  if (config.milestones && (!config.training || config.version !== 2 || !config.selective || config.file ||
+      config.search || config.hiddenFolder || config.refinement || config.timingProbe || config.runAudit ||
+      ['dev', 'confirm', 'swiss'].includes(config.pool)))
+    throw Error('Milestone supervision requires ordinary v2 self-play')
+  if (config.runAudit && (config.pool !== 'dev' || config.training || config.file || config.decks ||
+      config.search || config.hiddenFolder || config.refinement || config.timingProbe || config.supervise))
+    throw Error('Run measurement is for ordinary development evaluation only')
   const refinement = config.refinement
   if (refinement && (config.training || config.hiddenFolder || config.search || config.binary ||
       config.pool !== 'dev' || config.version !== 2 || refinement.proposals < refinement.count ||
@@ -118,7 +129,8 @@ function setup(config: Options) {
     const [corp, runner] = lesson ? [lesson.corp, lesson.runner] :
       decks ?? (gateway ? gateway[index % gateway.length] : matchups(pool, Math.floor(index / width))[index % width])
     const timing = manual ? { corp: { manualWindows: true }, runner: { manualWindows: true } } : undefined
-    const game = lesson?.game ?? new Match(deal, corp, runner, undefined, undefined, false,
+    const Simulator = config.runAudit ? AuditedMatch : config.milestones && !practice ? MilestoneMatch : Match
+    const game = lesson?.game ?? new Simulator(deal, corp, runner, undefined, undefined, false,
       corp.format === runner.format ? corp.format : undefined, timing, headless ? 'headless' : 'full')
     if (practice && config.handicap) {
       if (!config.training) throw Error('Opening handicaps are training-only')
@@ -193,6 +205,8 @@ function collect(config: Options) {
 type Pilot = Difficulty | 'net' | 'past' | 'guarded'
 type Job = { index: number; corp: Pilot; runner: Pilot; practice?: boolean }
 type End = { winner?: Side; reason?: string; steps: number; corp: string; runner: string; lists: string[]; points?: number[];
+  runAudit?: ReturnType<AuditedMatch['runSummary']>
+  milestones?: ReturnType<MilestoneMatch['outcomes']>
   step_cap?: number; turns?: number
   timing?: { prompts: number; choices: number; passes: number }
   collection?: { observations: number; inconsistent: number; unavailable: number }
@@ -221,9 +235,14 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
   const stats = refinement && (job.corp === 'net' || job.runner === 'net') ? refinementStats() : undefined
   const targets: Record<Side, Buffer[]> = { corp: [], runner: [] }
   const timing = probe && { prompts: 0, choices: 0, passes: 0 }
+  const audit = game instanceof AuditedMatch ? game : undefined
+  const events = game instanceof MilestoneMatch ? game : undefined
+  if (events && [job.corp, job.runner].some(p => p !== 'net' && p !== 'past'))
+    throw Error('Expected only neural pilots with milestone labels')
   let steps = 0
   while (!game.winner && steps < limit) {
     const side = game.actingSeat, pilot = job[side], v = game.project(side), list = lists[side]
+    if (audit && side === 'runner') audit.observeRunner(v)
     if (pilot === 'net' || pilot === 'past') {
       if (timing) {
         timing.prompts++
@@ -326,6 +345,8 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
       if (!action) throw Error('Illegal neural action at ' + deal)
       previous[side] = obs.actions[index]
       rememberAction(x, action, memory[side])
+      events?.selected(side, action, pilot === 'net' && menu.actions.length > 1,
+        v.phase === 'action' && v.active === side && !v.run)
       game.apply(side, action.key, action.plan)
     } else if (pilot === 'guarded') {
       game.apply(side, historical(v, 'hard', archive[side]))
@@ -340,7 +361,7 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
     writeFileSync(join(hiddenFolder, job.index + '.jsonl'), labels.join(''), { flag: 'wx' })
   return { winner: game.winner, reason: game.winCondition, steps, corp: corp.identity, runner: runner.identity, collection,
     ...(!game.winner && steps === limit && !training ? { step_cap: limit, turns: game.turn } : {}),
-    refinement: stats, timing,
+    refinement: stats, timing, runAudit: audit?.runSummary(), milestones: events?.outcomes(),
     points: training && game.winner ? [game.corp.points, game.runner.points] : undefined,
     lists: hashes, schedule, planning, targets: supervise && game.winner ? {
       corp: Buffer.concat(targets.corp), runner: Buffer.concat(targets.runner),

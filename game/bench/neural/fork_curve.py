@@ -19,8 +19,8 @@ from panel import digest
 from scorecard import FINAL, SIDES, TRANSFER, digest as is_digest, evaluate, load, paired, read_rows
 
 
-TREATMENTS = {'scratch': dict(scratch_style=0., scratch_hazard='none', scratch_gae=.8),
-              'imitation': dict(imitation_lr_scale=1., imitation_hazard='none', imitation_gae=.8)}
+TREATMENTS = {'scratch': dict(scratch_style=0., scratch_hazard='none', scratch_gae=.8, scratch_milestones='none'),
+              'imitation': dict(imitation_lr_scale=1., imitation_hazard='none', imitation_gae=.8, imitation_milestones='none')}
 
 
 def read(path):
@@ -100,17 +100,20 @@ def history(root, plan, lane):
             raise ValueError(f'Incomplete assignments in {file}')
         scale = fixed.get('imitation_lr_scale', 1.) if lane == 'imitation' else 1.
         style = fixed.get('scratch_style', 0.) if lane == 'scratch' else 0.
-        hazard = fixed.get(lane + '_hazard', 'none')
+        for name in ('hazard', 'milestones'):
+            mode = fixed.get(lane + '_' + name, 'none')
+            if (mode not in ('none', 'detached', 'shared') or step.get(name, 'none') != mode
+                    or record.get(name, 'none') != mode
+                    or record.get('last', {}).get(name, {}).get('mode', 'none') != mode):
+                raise ValueError(f'Incorrect treatment in {file}')
         gae = fixed.get(lane + '_gae', .8)
         rate = (.00012 if lane == 'scratch' else .000008 * scale) * (1 + start / 16384) ** -.5
         if (not math.isfinite(rate) or rate <= 0 or not math.isfinite(style) or style < 0
                 or not 0 <= gae <= 1 or step.get('gae', .8) != gae or record.get('gae', .8) != gae
-                or hazard not in ('none', 'detached', 'shared') or step.get('hazard', 'none') != hazard
-                or record.get('hazard', 'none') != hazard
-                or record.get('last', {}).get('hazard', {}).get('mode', 'none') != hazard
+                or (step.get('hazard', 'none') != 'none' and step.get('milestones', 'none') != 'none')
                 or step['lr'] != rate or step.get('past_style', 0.) != style):
             raise ValueError(f'Incorrect treatment in {file}')
-        protocol.append((dict(step, lr=0., past_style=0., hazard='none', gae=.8), assignments))
+        protocol.append((dict(step, lr=0., past_style=0., hazard='none', milestones='none', gae=.8), assignments))
         if step['evaluate']:
             panels[end] = record['sha256']
         start = end
@@ -170,18 +173,18 @@ def compare(base, fork, lane=None):
             raise ValueError('Mismatched schedules or training assignments')
         comparisons = []
         report['lanes'][learner] = dict(treatment=key, before=before, after=after, rows=comparisons)
-        detached = key.endswith('_hazard') and {before, after} == {'none', 'detached'}
+        detached = key.endswith(('_hazard', '_milestones')) and {before, after} == {'none', 'detached'}
         if detached:
             first_run, second_run = [rollouts(root, p, learner) for root, p in zip(roots, plans)]
             if first_run != second_run:
                 raise ValueError('Rollouts changed in detached control')
             report['lanes'][learner]['identical_rollouts'] = len(first_run)
-        if key.endswith('_gae'):
-            # GAE is first applied after a complete rollout. Only later games
+        if key.endswith(('_gae', '_milestones')):
+            # These are first applied after a complete rollout. Only later games
             # may change when this is the sole training intervention.
             initial_hashes = [rollouts(root, p, learner)[0] for root, p in zip(roots, plans)]
             if initial_hashes[0] != initial_hashes[1]:
-                raise ValueError('Initial rollout changed before actor GAE was applied')
+                raise ValueError(f'Initial rollout changed before {key} was applied')
             report['lanes'][learner]['initial_rollout'] = initial_hashes[0]
         for end in left[1]:
             _, old_rows, old_field, old = panel(base, a, learner, end, left[1][end])
