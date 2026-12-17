@@ -331,21 +331,23 @@ pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static s
     if g.servers.prompt.is_some() {
         return Err("Unsupported suspended Ob install effect");
     }
-    if crate::rig::resources::during_ob(g, offer)? {
-        return Ok(());
+    let target = std::num::NonZeroU32::new(g.servers.installed_count)
+        .ok_or("Missing Ob installation instance")?;
+    if !g.servers.iter().any(|s| {
+        s.root
+            .iter()
+            .chain(&s.ice)
+            .any(|p| p.instance == target.get() && offer.held == Some(p.id))
+    }) {
+        return Err("Missing Ob install");
     }
+    g.identity.ob = None;
+    servers::AfterInstall::Ob(offer, target).begin(g)
+}
+
+pub(crate) fn rez_installed(g: &mut Game, offer: Offer, site: Site) -> Result<(), &'static str> {
     let id = offer.held.ok_or("Missing Ob card")?;
-    let ice = card(id).kind == Kind::Ice;
-    let site: Site = g
-        .servers
-        .iter()
-        .find_map(|s| {
-            let row = if ice { &s.ice } else { &s.root };
-            row.last()
-                .filter(|p| p.instance == g.servers.installed_count && p.id == id)
-                .map(|_| (s.id, ice, row.len() - 1))
-        })
-        .ok_or("Missing Ob install")?;
+    let ice = site.1;
     if ice
         && let Some(run) = &g.run
         && run.server == site.0
@@ -361,7 +363,6 @@ pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static s
             return Err("Unsupported Ob Rime boost during an encounter");
         }
     }
-    g.identity.ob = None;
     g.phase = offer.resume;
     // Ob waives the printed credits, but the Corp must be offered the
     // additional cost even if it cannot pay. The card is now on the board.

@@ -205,8 +205,6 @@ pub struct Rig {
     pending_resource: bool,
     first_root: Option<u32>,
     shelter_pending: bool,
-    shelter_run: Option<Phase>,
-    shelter_ob: Option<crate::identity::ob::Offer>,
     // Bankhar marks a public server on the current turn, never a hidden ice.
     pub(crate) bankhar: Option<(u32, &'static str)>,
     resource_choice: Option<usize>,
@@ -2804,8 +2802,8 @@ pub fn choice_phase(g: &Game) -> &'static str {
     if g.run.as_ref().is_some_and(|r| r.ryo_trash) {
         return "success";
     }
-    if let Some(phase) = g.rig.shelter_run {
-        return phase.name();
+    if let Some(parent) = crate::reactions::install_parent(g) {
+        return parent.run_phase();
     }
     if let Some(q) = &g.rig.untag {
         return q.phase();
@@ -3397,7 +3395,7 @@ mod tests {
                 branch.deal.runner.hand.len(),
                 usize::from(a.answer.unwrap())
             );
-            assert!(branch.rig.shelter_ob.is_none());
+            assert!(!crate::reactions::current(&branch, "install"));
         }
     }
 

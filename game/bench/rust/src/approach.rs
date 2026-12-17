@@ -2257,6 +2257,61 @@ mod tests {
     }
 
     #[test]
+    fn ob_waits_for_runner_install_reactions_before_rez_and_ending_the_run() {
+        let mut g = approach(false);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        let target = id("anthill_excavation_contract").unwrap();
+        g.deal.corp.deck = vec![target, id("hedge_fund").unwrap()];
+        crate::rig::place(&mut g, id("lago_paranoa_shelter").unwrap(), 0, None).unwrap();
+        g.deal.runner.deck = vec![id("sure_gamble").unwrap(); 2];
+        let mut ice = installed("event_horizon");
+        ice.rezzed = true;
+        g.servers.sites[1].ice[1] = ice;
+        // The approach fixture predates physical targets. Its manually
+        // installed cards must not share the next installation's instance.
+        let mut count = 0;
+        for server in &mut g.servers.sites {
+            for p in server.root.iter_mut().chain(&mut server.ice) {
+                count += 1;
+                p.instance = count;
+            }
+        }
+        g.servers.installed_count = count;
+        pass(&mut g);
+        for select in [
+            (|a: &Action| a.kind == "ability" && a.id == id("event_horizon").ok())
+                as fn(&Action) -> bool,
+            |a| a.answer == Some(true),
+            |a| a.kind == "select" && a.id == id("anthill_excavation_contract").ok(),
+            |a| a.server == Some("new"),
+        ] {
+            g.apply(menu(&g).into_iter().find(select).unwrap()).unwrap();
+        }
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::RigChoice));
+        assert_eq!(crate::rig::choice_phase(&g), "approach-ice");
+        assert!(g.run.is_some() && crate::reactions::current(&g, "install"));
+        let site = ("remote1", false, 0);
+        assert!(!g.servers.get(site).unwrap().rezzed);
+        let options = menu(&g);
+        assert_eq!(options.len(), 2);
+        for a in options {
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            assert!(branch.run.is_none());
+            let installed = branch.servers.get(site).unwrap();
+            assert_eq!(
+                (installed.id, installed.rezzed, installed.credit),
+                (target, true, 8)
+            );
+            assert!(crate::reactions::install_parent(&branch).is_none());
+            assert_eq!(
+                branch.deal.runner.deck.len(),
+                if a.answer == Some(true) { 0 } else { 2 }
+            );
+        }
+    }
+
+    #[test]
     fn leo_can_trash_only_a_rezzed_bioroid_at_the_attacked_server_to_end_the_run() {
         let mut g = approach(false);
         g.identities[0] = id("leo_construction_labor_solutions").unwrap();

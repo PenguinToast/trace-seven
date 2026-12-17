@@ -6,6 +6,53 @@ use crate::reactions::triggers;
 
 type Result = std::result::Result<(), &'static str>;
 
+/// Resolve the Runner's installation listeners before the next instruction.
+/// An Ob search can itself interrupt a run or a simultaneous trash order.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum AfterInstall {
+    Approach,
+    Encounter,
+    Ob(crate::identity::ob::Offer, std::num::NonZeroU32),
+}
+
+impl AfterInstall {
+    pub(crate) fn begin(self, g: &mut Game) -> Result {
+        let mut window = Window::install(self);
+        crate::rig::resources::match_shelter(g, &mut window)?;
+        window.start(g)
+    }
+
+    pub(crate) fn phase(self) -> Phase {
+        match self {
+            Self::Approach => Phase::ApproachIce,
+            Self::Encounter => Phase::EncounterIce,
+            Self::Ob(offer, _) => offer.resume,
+        }
+    }
+
+    pub(crate) fn run_phase(self) -> &'static str {
+        match self {
+            Self::Ob(offer, _) => offer.run_phase(),
+            _ => self.phase().name(),
+        }
+    }
+
+    pub(crate) fn resume(self, g: &mut Game) -> Result {
+        g.side = Side::Corp;
+        g.phase = self.phase();
+        match self {
+            Self::Approach => Ok(()),
+            Self::Encounter => crate::encounter::resume_install(g),
+            Self::Ob(offer, target) => {
+                let Some(site) = reactions::installed_site(g, target) else {
+                    return crate::identity::ob::resume(g, offer);
+                };
+                crate::identity::ob::rez_installed(g, offer, site)
+            }
+        }
+    }
+}
+
 pub(super) fn placed(g: &mut Game, site: Site, server: usize, id: CardId, bonus: bool) -> Result {
     let mut window = Window::new(
         "install",
